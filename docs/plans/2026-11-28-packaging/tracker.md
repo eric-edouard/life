@@ -20,10 +20,11 @@ Status: ⏳ waiting · 🔄 in progress · 👀 in review · ✅ merged.
 | I2. Getting to know you | #1580 | – | I, onboarding design | W | ⏳ |
 | W. Windows host | #1581 | – | A1, A2, G, onboarding design | I2 | ⏳ |
 
-Progress: 🟩🟩🟩🟩🟩🟩🟩⬜⬜⬜ 67% (8 of 12) — ⏸ G · ⏸ app swap (owner) · ⏳ M, I (designs), I2, W
+Progress: 🟩🟩🟩🟩🟩🟩🟩⬜⬜⬜ 67% (8 of 12) — ⏸ G · ⏳ app swap (next time on AC) · ⏳ M, I (designs), I2, W
 
 ## Log
 
+- 29 Nov: the owner chose to swap without notifications until Life is installed (no APNS_TOPIC change). The lander swaps once the Mac is on AC. #1653 (load-proof run-step test, #1624) merged.
 - 28 Nov: #1652 merged (fd5906799). The Mac's swap to the new app is held for the owner: keep pushes on the old app (APNS_TOPIC) or swap and go without until Life is installed. Later server batches wait with it.
 - 28 Nov: #1652 (app id rename, #1597) passed its verdict and went to the lander. Owner, once after it lands: build Life once from Xcode while signed in (creates the app group, profiles and time-sensitive capability), delete the old Lifelog app, install Life, pair again.
 
