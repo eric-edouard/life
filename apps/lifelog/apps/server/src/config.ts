@@ -170,8 +170,8 @@ const Env = z.object({
   ALERT_EMAIL_TO: z.email().optional(),
   // Pushes to the phone (apns.ts), with a token-based .p8 key: only an install holding the app's own
   // key (the developer's) sets these, and signs and sends its pushes itself, to APNS_ENVIRONMENT and
-  // with APNS_TOPIC. Every other install sends its pushes through the push relay, which holds that
-  // key. The owner's builds are development-signed, so their tokens are sandbox tokens.
+  // with APNS_TOPIC. An install without them sends no push yet. The owner's builds are
+  // development-signed, so their tokens are sandbox tokens.
   APNS_ENVIRONMENT: z.enum(["sandbox", "production"]).default("sandbox"),
   APNS_KEY_ID: z.string().min(1).optional(),
   // The .p8 file's contents.

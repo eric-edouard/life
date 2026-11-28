@@ -1,5 +1,5 @@
 // One push to the phone, as APNs takes it: signed with the app's .p8 key, and composed from what a push may say
-// (`@life/server/src/core/push`). No database, no events: the push relay runs this file alone.
+// (`@life/server/src/core/push`). No database, no events.
 
 import { createPrivateKey, type KeyObject, sign } from "node:crypto";
 import { connect } from "node:http2";

@@ -227,7 +227,6 @@ test("a code serves once and only with its verifier; an unpaired registration is
 });
 
 /** Life's sign-in state as it is on disk: what `pairing.phone` and a client's `phone` are read from. */
-/** Life's sign-in state as it is on disk: what `pairing.phone` and a client's `phone` are read from. */
 const stateNow = () =>
   JSON.parse(readFileSync(SECRETS.oauth, "utf8")) as {
     clients: Record<string, { phone?: string }>;

@@ -39,8 +39,8 @@ import Testing
 }
 
 /// A link that names half of the Mac's key, or a relay that is not HTTPS, pairs over Tailscale: no iroh key at all.
-@Test func aMacKeyNeedsItsIdAndAnHTTPSRelay() throws {
-    func mac(_ link: String) throws -> MacKey? {
+@Test func aMacAddressNeedsItsIdAndAnHTTPSRelay() throws {
+    func mac(_ link: String) throws -> MacAddress? {
         let url = try #require(URL(string: link))
         return try #require(LifePairing(link: url)).mac
     }
@@ -53,5 +53,5 @@ import Testing
     // Not a key's shape at all: iroh is what would refuse it, so the phone keeps none rather than a broken one.
     #expect(try mac("\(pair)&mac=nope&relay=\(https)") == nil)
     let relay = try #require(URL(string: "https://relay.example.test"))
-    #expect(try mac("\(pair)&mac=\(id)&relay=\(https)") == MacKey(id: id, relay: relay))
+    #expect(try mac("\(pair)&mac=\(id)&relay=\(https)") == MacAddress(id: id, relay: relay))
 }

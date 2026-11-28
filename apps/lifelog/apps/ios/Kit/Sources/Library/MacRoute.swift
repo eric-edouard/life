@@ -2,8 +2,8 @@ import Foundation
 import Synchronization
 
 /// The Mac's iroh endpoint id and the relay it is reached through: what the pairing link names (`mac=`, `relay=`), and
-/// what `MacLink` dials. Not a secret: it is the Mac's public key, and the relay is a public one.
-public struct MacKey: Codable, Equatable, Hashable, Sendable {
+/// what `MacLink` dials. Not a secret: the endpoint id is the Mac's public key, and the relay is a public one.
+public struct MacAddress: Codable, Equatable, Hashable, Sendable {
     /// The Mac's iroh endpoint id: 64 hex characters, as the Mac writes it in the pairing link (`EndpointId.toString`).
     public let id: String
     /// The relay the two meet through when they cannot reach each other directly (`RelayMode.customFromUrls`).
@@ -15,17 +15,17 @@ public struct MacKey: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-/// Where a pairing put the Mac: the origin the phone's requests are made for, and the key and relay that carry them
-/// over iroh. One for the Life paired now; `MacLink` is pointed at it on launch and by a pairing.
+/// Where a pairing put the Mac: the origin the phone's requests are made for, and the address that carries them over
+/// iroh. One for the Life paired now; `MacLink` is pointed at it on launch and by a pairing.
 public struct MacTarget: Equatable, Sendable {
     public let origin: URL
-    public let key: MacKey
+    public let address: MacAddress
 
-    /// None when nothing names a Mac key: the pairing names no Mac, so the origin carries the requests.
-    public init?(origin: URL, key: MacKey?) {
-        guard let key else { return nil }
+    /// None when nothing names a Mac address: the pairing names no Mac, so the origin carries the requests.
+    public init?(origin: URL, address: MacAddress?) {
+        guard let address else { return nil }
         self.origin = origin
-        self.key = key
+        self.address = address
     }
 }
 

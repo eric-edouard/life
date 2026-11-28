@@ -24,6 +24,14 @@
     }
   },
   {
+    "case": "the server on this device's loopback (a demo Life on the simulator's Mac)",
+    "link": "lifelog://pair?url=http%3A%2F%2F127.0.0.1%3A46300%2Fvoice&token=abc_DEF-123-xyz_789",
+    "pairing": {
+      "server": "http://127.0.0.1:46300/voice",
+      "token": "abc_DEF-123-xyz_789"
+    }
+  },
+  {
     "case": "plain HTTP",
     "link": "lifelog://pair?url=http%3A%2F%2Fmac.example.ts.net&token=abcdefghijklmnop",
     "pairing": null

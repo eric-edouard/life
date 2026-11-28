@@ -10,9 +10,9 @@ public struct LifeEndpoint: Codable, Equatable, Sendable {
     public let resource: String
     /// The Mac this pairing named over iroh (`mac=`, `relay=`), if it did: absent in a pairing made before it, and in
     /// one over Tailscale. Kept so `MacLink` is pointed at the same Mac on the next launch.
-    public let mac: MacKey?
+    public let mac: MacAddress?
 
-    public init(origin: URL, clientID: String, tokenEndpoint: URL, resource: String, mac: MacKey? = nil) {
+    public init(origin: URL, clientID: String, tokenEndpoint: URL, resource: String, mac: MacAddress? = nil) {
         self.origin = origin
         self.clientID = clientID
         self.tokenEndpoint = tokenEndpoint

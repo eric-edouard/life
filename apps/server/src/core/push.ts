@@ -15,16 +15,8 @@ export type PushLevel = z.infer<typeof PushLevel>;
 
 const pushId = z.string().regex(PUSH_ID);
 
-/** The alert kinds that name a card, an appointment or a spoken ask; `voice.waiting` alone names nothing. */
-type AlertKind =
-  | "calendar.added"
-  | "card.new"
-  | "thread.answered"
-  | "thread.failed"
-  | "thread.heard";
-
 /** An alert that names what it is about: the phone reads that from the connector and writes the notification's words. */
-const alertOf = <Kind extends AlertKind>(kind: Kind) =>
+const alertSchemaOf = <Kind extends string>(kind: Kind) =>
   z
     .object({
       kind: z.literal(kind),
@@ -34,11 +26,11 @@ const alertOf = <Kind extends AlertKind>(kind: Kind) =>
     .strict();
 
 export const Push = z.discriminatedUnion("kind", [
-  alertOf("card.new"),
-  alertOf("calendar.added"),
-  alertOf("thread.heard"),
-  alertOf("thread.answered"),
-  alertOf("thread.failed"),
+  alertSchemaOf("card.new"),
+  alertSchemaOf("calendar.added"),
+  alertSchemaOf("thread.heard"),
+  alertSchemaOf("thread.answered"),
+  alertSchemaOf("thread.failed"),
   // An alert about nothing to name: the Pendant's audio waits for the app.
   z.object({ kind: z.literal("voice.waiting") }).strict(),
   // Background: the app reads its inbox at once (its badge follows from what it reads), or collects what is ready. Apple

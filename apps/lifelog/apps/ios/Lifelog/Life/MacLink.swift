@@ -14,7 +14,7 @@ nonisolated enum MacLinkError: Error, Equatable {
     case refused
 }
 
-/// The phone's path to its Mac over iroh: one endpoint, one connection to the Mac's key, and a bridge on this phone's
+/// The phone's path to its Mac over iroh: one endpoint, one connection to the Mac's address, and a bridge on this phone's
 /// loopback that every request for the paired origin goes through (`MacRoute`), so the clients keep speaking plain
 /// HTTP/1.1 to the address they know. The Mac accepts `life/http/1` only from a phone endpoint id that proved a live
 /// pairing code on `life/pair/1` first, so this endpoint's secret key is kept in the Keychain: one id per install, the
@@ -24,8 +24,9 @@ nonisolated enum MacLinkError: Error, Equatable {
 /// QUIC streams encrypted between the two endpoint keys, and nothing else; the Mac's answers come back the same way.
 /// n0's public relay, the one the pairing names (`relay=`), carries those packets whenever the two cannot reach each
 /// other directly, and sees what a relay sees: the two endpoint ids, the two IP addresses, when each was online and how
-/// much they exchanged, never a byte inside. Turning it off is unpairing the phone, or quitting Life on the Mac: with
-/// no Mac to reach, no endpoint is made and no packet leaves. The secret key never leaves the phone: it signs.
+/// much they exchanged, never a byte inside. The endpoint is made, and reaches that relay, at each launch and each return
+/// to the foreground while the phone is paired with a Mac, whether the Mac is up or not; turning it off is unpairing the
+/// phone. The secret key never leaves the phone: it signs.
 @MainActor
 final class MacLink {
     static let shared = MacLink()
@@ -46,8 +47,8 @@ final class MacLink {
 
     /// The Mac this phone reaches now: nil until a pairing names one (and after one that names none).
     private(set) var target: MacTarget?
-    /// The endpoint held now, and the Mac key it was made for: another key or relay makes another endpoint.
-    private var endpoint: (mac: MacKey, endpoint: Endpoint)?
+    /// The endpoint held now, and the Mac address it was made for: another address makes another endpoint.
+    private var endpoint: (mac: MacAddress, endpoint: Endpoint)?
     /// The Mac's `life/http/1` connection, dialed when a request arrives and none is live (`background sync` and a
     /// network change alike), dropped when it dies.
     private var connection: Connection?
@@ -100,7 +101,7 @@ final class MacLink {
     /// and the hook that sends this origin's requests there (`MacRoute`).
     private func start(_ target: MacTarget) async throws {
         // The endpoint first: a key or relay it refuses fails here, before anything routes to the bridge.
-        _ = try await endpoint(for: target.key)
+        _ = try await endpoint(for: target.address)
         let parameters = NWParameters.tcp
         // This phone's own loopback only: nothing outside it can reach the bridge.
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
@@ -177,9 +178,9 @@ final class MacLink {
     /// Throws when the Mac cannot be reached at all, which the pairing shows as a failed step like a refusal.
     func prove(code: String) async throws -> Bool {
         guard let target else { throw MacLinkError.notPointed }
-        let endpoint = try await endpoint(for: target.key)
+        let endpoint = try await endpoint(for: target.address)
         let connection = try await endpoint.connect(
-            addr: try Self.address(of: target.key), alpn: Data(Self.pairAlpn.utf8))
+            addr: try Self.address(of: target.address), alpn: Data(Self.pairAlpn.utf8))
         let isProved: Bool
         do {
             let stream = try await connection.openBi()
@@ -219,7 +220,7 @@ final class MacLink {
         guard let target else { throw MacLinkError.notPointed }
         let held: Connection
         do {
-            held = try await live(target.key)
+            held = try await live(target.address)
         } catch {
             gaveUp(target)
             throw error
@@ -228,7 +229,7 @@ final class MacLink {
             return try await held.openBi()
         } catch {
             connection = nil
-            do { return try await live(target.key).openBi() } catch {
+            do { return try await live(target.address).openBi() } catch {
                 gaveUp(target)
                 throw error
             }
@@ -236,7 +237,7 @@ final class MacLink {
     }
 
     /// The Mac's live connection, or one dial that requests arriving together share.
-    private func live(_ mac: MacKey) async throws -> Connection {
+    private func live(_ mac: MacAddress) async throws -> Connection {
         if let connection, connection.closeReason() == nil { return connection }
         connection = nil
         if let dialing { return try await dialing.value }
@@ -246,7 +247,7 @@ final class MacLink {
         return try await dialing.value
     }
 
-    private func dial(_ mac: MacKey) async throws -> Connection {
+    private func dial(_ mac: MacAddress) async throws -> Connection {
         let endpoint = try await endpoint(for: mac)
         let connection = try await endpoint.connect(
             addr: try Self.address(of: mac), alpn: Data(Self.httpAlpn.utf8))
@@ -265,9 +266,9 @@ final class MacLink {
 
     // MARK: The endpoint
 
-    /// The endpoint for one Mac key: made once, kept while the key and its relay hold. Minimal preset (no discovery, no
+    /// The endpoint for one Mac address: made once, kept while it holds. Minimal preset (no discovery, no
     /// n0 default): the one relay the pairing named, and this install's kept key.
-    private func endpoint(for mac: MacKey) async throws -> Endpoint {
+    private func endpoint(for mac: MacAddress) async throws -> Endpoint {
         if let endpoint, endpoint.mac == mac { return endpoint.endpoint }
         if let endpoint {
             self.endpoint = nil
@@ -298,7 +299,7 @@ final class MacLink {
         return made
     }
 
-    private nonisolated static func address(of mac: MacKey) throws -> EndpointAddr {
+    private nonisolated static func address(of mac: MacAddress) throws -> EndpointAddr {
         EndpointAddr(
             id: try EndpointId.fromString(s: mac.id), relayUrl: mac.relay.absoluteString, addresses: [])
     }

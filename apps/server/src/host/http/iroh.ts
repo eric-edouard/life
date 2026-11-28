@@ -1,6 +1,7 @@
 // What leaves the Mac here: iroh's end-to-end encrypted packets, carried through n0's public relay (`IROH_RELAY`), which
-// sees the two endpoint ids, IP addresses, timing and volume, never content. To whom: n0, `aps1-1.relay.n0.iroh.link`.
-// Turn it off: the connector off, or quit Life: no endpoint runs then.
+// sees the two endpoint ids, IP addresses, timing and volume, never content. The Mac keeps its connection to it the whole
+// time the connector runs; the phone's endpoint joins at each launch and return to the foreground while it is paired, up
+// or not. To whom: n0, `aps1-1.relay.n0.iroh.link`. Turn it off: the connector off, quit Life, or unpairing the phone.
 import net from "node:net";
 import type { Duplex } from "node:stream";
 import { Endpoint, RelayMode, SecretKey } from "@number0/iroh";

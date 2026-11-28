@@ -122,7 +122,7 @@ final class LifeStore {
         // The Mac this pairing named (`MacLink`): iroh first, its origin only when a dial fails.
         Task {
             await MacLink.shared.point(
-                at: stored.flatMap { MacTarget(origin: $0.endpoint.origin, key: $0.endpoint.mac) })
+                at: stored.flatMap { MacTarget(origin: $0.endpoint.origin, address: $0.endpoint.mac) })
         }
         if let kept = cache.load(Self.itemsKey), let value = try? ThreadRead.parsed(kept.text) {
             parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
@@ -566,7 +566,8 @@ final class LifeStore {
         tokens.save(credentials)
         pairedOrigin = credentials.endpoint.origin
         // The Mac this Life named, or none: the bridge this phone keeps follows the pairing (`MacLink`).
-        await MacLink.shared.point(at: MacTarget(origin: credentials.endpoint.origin, key: credentials.endpoint.mac))
+        await MacLink.shared.point(
+            at: MacTarget(origin: credentials.endpoint.origin, address: credentials.endpoint.mac))
         // Another Life may be this one: nothing of the last one stays.
         cache.clear()
         thread.startOver()

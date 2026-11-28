@@ -34,7 +34,7 @@ export function services(
   config: Config,
   db: Db,
   {
-    // The app's own key when this install holds it, the push relay otherwise.
+    // The app's own key when this install holds it; otherwise none, and no push is sent.
     apns = pusherFor(config),
     // Every job's audio: the bucket, which index.ts passes; in memory for tests.
     audio = memoryAudioStore(),
@@ -67,7 +67,7 @@ export function services(
       vouched: () => mac.vouchedThrough().getTime(),
     }),
   }: {
-    apns?: Pusher;
+    apns?: Pusher | null;
     audio?: AudioStore;
     excerpts?: ExcerptSampler;
     health?: HealthWatch;

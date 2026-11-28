@@ -1,9 +1,8 @@
-import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import type { Push } from "@life/server/src/core/push";
 import {
   latestPushToken,
-  PUSH_RELAY,
   type Pusher,
   phoneNudger,
   pusherFor,
@@ -25,7 +24,6 @@ const { privateKey, publicKey } = generateKeyPairSync("ec", {
 
 let env: Awaited<ReturnType<typeof testDb>>;
 let sent: { origin: string; request: PushRequest }[] = [];
-let posted: { origin: string; request: unknown }[] = [];
 
 const config = testConfig("http://localhost:1", {
   APNS_KEY_ID: "KEY1234567",
@@ -43,7 +41,7 @@ const pusher = (status = 200, body = "") =>
     sent.push({ origin, request });
     return Promise.resolve({ apnsId: "apns-1", body, status });
   });
-const appWith = (apns: Pusher) =>
+const appWith = (apns: Pusher | null) =>
   createApp(
     services(config, env.db, {
       apns,
@@ -61,7 +59,6 @@ afterAll(() => {
 beforeEach(() => {
   env.reset();
   sent = [];
-  posted = [];
 });
 
 const putToken = (
@@ -142,7 +139,7 @@ test("a token APNs calls dead is dropped, so pushes wait for the phone's next on
   expect(seen.map((e) => e.name)).toContain("apns.token_dropped");
 });
 
-test("a relay's 429 or a failed answer never drops the phone's token", async () => {
+test("APNs' 429 or a failed answer never drops the phone's token", async () => {
   const push = pusher(429, JSON.stringify({ reason: "TooManyRequests" }));
   storePushToken(env.db, PUSH_TOKEN);
   await phoneNudger(env.db, push)("transcript");
@@ -152,34 +149,23 @@ test("a relay's 429 or a failed answer never drops the phone's token", async () 
   expect(latestPushToken(env.db)).toBe(PUSH_TOKEN);
 });
 
-test("an install without the app's own key posts its pushes to the push relay", async () => {
-  const relay = spyOn(globalThis, "fetch").mockImplementation(((
-    url: string | URL | Request,
-    init?: RequestInit
-  ) => {
-    posted.push({
-      origin: String(url),
-      request: JSON.parse(String(init?.body)),
-    });
-    return Promise.resolve(
-      Response.json(
-        { reason: "BadDeviceToken" },
-        { headers: { "apns-id": "relay-1" }, status: 410 }
-      )
-    );
-  }) as unknown as typeof fetch);
+test("an install without the app's own key records a skip and sends nothing", async () => {
+  const none = pusherFor(testConfig("http://localhost:1"));
+  expect(none).toBeNull();
   storePushToken(env.db, PUSH_TOKEN);
-  const direct = pusherFor(testConfig("http://localhost:1"));
-  expect(direct).toBeTypeOf("function");
-  await phoneNudger(env.db, direct)("summary", { job: "j1" });
-  expect(posted[0]?.origin).toBe(PUSH_RELAY);
-  expect(posted[0]?.request).toEqual({
-    push: { kind: "voice.ready" },
-    token: PUSH_TOKEN,
+  await phoneNudger(env.db, none)("summary", { job: "j1" });
+  const res = await appWith(none).request(
+    `/events?since=${new Date(Date.now() - 60_000).toISOString()}`,
+    { headers: { Authorization: `Bearer ${OWNER_TOKEN}` } }
+  );
+  const seen = (await res.json()) as { fields: object; name: string }[];
+  expect(seen.find((e) => e.name === "apns.skipped")?.fields).toMatchObject({
+    kind: "processing",
+    ready: "summary",
+    reason: "no_key",
+    token: "abababab",
   });
-  // APNs' own answer comes back through the relay: a dead token is dropped.
-  expect(latestPushToken(env.db)).toBeNull();
-  relay.mockRestore();
+  expect(seen.map((e) => e.name)).not.toContain("apns.sent");
 });
 
 test("only the device token stores a push token, and only hex", async () => {

@@ -10,21 +10,19 @@ public struct LifePairing: Equatable, Sendable {
     public let code: String
     /// The Mac's iroh key and relay (`mac=`, `relay=`), when the link names them: the phone reaches the Mac over iroh
     /// first and its origin only if that fails (`MacLink`). Nil: Life over Tailscale as before.
-    public let mac: MacKey?
+    public let mac: MacAddress?
 
-    public init(origin: URL, code: String, mac: MacKey? = nil) {
+    public init(origin: URL, code: String, mac: MacAddress? = nil) {
         self.origin = origin
         self.code = code
         self.mac = mac
     }
 
-    private static let loopback: Set<String?> = ["127.0.0.1", "localhost"]
-
     public init?(link: URL) {
         guard link.scheme == "lifelog", link.host() == "pair",
             let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems,
             let origin = items.first(where: { $0.name == "life" })?.value.flatMap(URL.init(string:)),
-            origin.scheme == "https" || (origin.scheme == "http" && Self.loopback.contains(origin.host())),
+            LoopbackHost.allows(origin),
             origin.host() != nil,
             let code = items.first(where: { $0.name == "code" })?.value,
             code.wholeMatch(of: /[A-Za-z0-9]{6}/) != nil
@@ -37,13 +35,13 @@ public struct LifePairing: Equatable, Sendable {
     /// The Mac an offer names: `mac=` and `relay=`, both of them, an endpoint id's own shape and a relay over HTTPS, or
     /// none. Read once, so a link that names half of it pairs over Tailscale rather than failing: its Mac is simply not
     /// reachable this way.
-    static func mac(of items: [URLQueryItem]) -> MacKey? {
+    static func mac(of items: [URLQueryItem]) -> MacAddress? {
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
         // The id's shape only: iroh is what refuses anything that is not a key, at the dial, and the phone then has no
         // bridge rather than a broken one.
         guard let id = value("mac"), id.wholeMatch(of: /[A-Za-z0-9_-]{32,64}/) != nil,
             let relay = value("relay").flatMap(URL.init(string:)), relay.scheme == "https", relay.host() != nil
         else { return nil }
-        return MacKey(id: id, relay: relay)
+        return MacAddress(id: id, relay: relay)
     }
 }

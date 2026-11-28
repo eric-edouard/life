@@ -140,7 +140,7 @@ export function healthRoutes(
           "a name or a count: a `kind` from `core/push.ts` (Life's contract) and its `pushId`, 16 hex, " +
           "which the phone routes on and rewrites the notification from; `level` is Apple's interruption " +
           "level (`passive` makes no sound). Words and a badge are refused. Sent once, recorded as an " +
-          "`apns.*` event of kind `notice`; `stored` is true even when no push token or key is set.",
+          "`apns.*` event of kind `notice`; `stored` is true even when no push is sent: no push token yet, or no APNs key on this install.",
         method: "post",
         path: "/notifications",
         request: {

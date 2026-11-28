@@ -5,7 +5,7 @@ import Testing
 @testable import ServerAPI
 
 /// The links every app must read alike (`fixtures/wire/pairing-links.json`, shared with the Android app): the server
-/// and token over HTTPS only.
+/// and token over HTTPS, or plain HTTP on this device's own loopback.
 @Test func aPairingLinkGivesTheServerAndTokenOverHTTPSOnly() throws {
     struct Case: Decodable {
         struct Expected: Decodable { let server: String, token: String }

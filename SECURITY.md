@@ -192,13 +192,14 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
   leave his inbox (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
   removes their notifications.
-- To Life's push relay, when it is deployed (`life-push.fly.dev`; built in `apps/lifelog/apps/server/push-relay`, not
-  deployed yet): the same pushes from any install without the app's own APNs key; it sees the phone's push token,
-  the push kind, its ids and its level, signs them with that key and sends them on to Apple's push service, keeping
-  none of them. An install holding the app's own APNs key sends them to Apple directly.
-- To n0, through the one iroh relay (`aps1-1.relay.n0.iroh.link`, `IROH_RELAY`): the phone's traffic to this Mac when a
-  direct path fails, encrypted end to end between the Mac's key and the phone's, so the relay can't read it; it sees the
-  two endpoint ids, their IP addresses, when they connect and how much moves. One n0 relay until Life runs its own.
+- To Apple's push service, from an install holding the app's own APNs key: the same pushes as above, ids only. Another
+  install sends none yet: a push relay that would hold that key and forward them is planned, not built.
+- To n0, through the one iroh relay (`aps1-1.relay.n0.iroh.link`, `IROH_RELAY`): the Mac's endpoint keeps a connection
+  to it the whole time Life runs with the connector on, and the phone's endpoint connects to it at each launch and each
+  return to the foreground while the phone is paired with a Mac, so n0 sees both endpoint ids and both IP addresses even
+  when the traffic itself goes direct; it also sees when they connect and how much moves. Never content: the traffic is
+  encrypted end to end between the Mac's key and the phone's, and the relay can't read it. One n0 relay until Life runs
+  its own. Off switches: the connector off or Life quit on the Mac; unpairing the phone.
 - The encrypted backup, when `backup` is set, to the folder he chose.
 - Life's brand (nothing of his), at its paths in the repo, so his agents can style what they make.
 - To a messaging network, through its bridge, on his sign-in from his app (`sign_in_to_network`): the cookies, password
