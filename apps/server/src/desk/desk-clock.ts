@@ -668,11 +668,8 @@ const spentOf = (db: Desk["db"], id: string, since = "") =>
     )
     .get(SPENDING_STOP, id, since);
 
-/**
- * The `budget` instruction on assignment `s`: the latest on its matter, or with none its agent's project (the project's
- * cap), else the latest on everything; none: the default stop.
- * ponytail: the project is the agent's now, so a re-point puts the assignment's past spend under the new project's cap.
- */
+/** Assignment `s`'s `budget`: the latest on its matter, or with none its agent's project (its cap), else on everything. */
+// ponytail: the project is the agent's now, so a re-point puts the assignment's past spend under the new project's cap.
 function budgetOf(db: Desk["db"], s: AssignmentRow) {
   const project = s.matter_id ? undefined : agentOf(db, s.agent_id)?.project;
   if (!(s.matter_id || project)) {
