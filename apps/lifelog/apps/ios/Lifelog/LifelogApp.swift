@@ -196,7 +196,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         if case .removed(let gone)? = NotificationRoute(userInfo: userInfo) {
             await LifeStore.removeNotifications(sparingResults: true) { gone.contains($0) }
             // The badge follows the same read: what left the inbox no longer counts.
-            await life.refreshItems()
+            await life.refreshItems(sparingResults: true)
             return .newData
         }
         guard userInfo["lifelog"] as? String == "processing" else { return .noData }

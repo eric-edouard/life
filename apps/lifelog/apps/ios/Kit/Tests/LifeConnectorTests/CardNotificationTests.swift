@@ -236,8 +236,8 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         try await api.readInbox(pushId: "push-1", at: $0)
     }
     #expect(read?.life == origin && read?.card.title.isEmpty == false)
-    // The badge a notification carries is the read's own count of what blocks, never a push's.
-    #expect(read?.badge == Inbox.badge(in: try wireText("life/read_inbox.json")))
+    // The badge a notification carries is the read's own count of what blocks, never a push's: the fixture's `blocking`.
+    #expect(read?.badge == 5)
     // Paired with B between the push and its read: the read refuses rather than reading B under A's name.
     store.save(credentials(host: b, access: "access-b"))
     let crossed = await CardNotification.read(pushId: "push-1", pairedWith: origin, asksFaceID: false) {
