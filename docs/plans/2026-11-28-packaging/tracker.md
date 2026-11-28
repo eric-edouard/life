@@ -15,15 +15,16 @@ Status: ⏳ waiting · 🔄 in progress · 👀 in review · ✅ merged.
 | M. Mac app | #1578 | – | A1, one-Mac-app bundle 4, onboarding design | A2, G, T, I | ⏳ |
 | I. iPhone onboarding, day one | #1579 | – | A1, voice rename B2/B3, onboarding design | A2, G, T, M | ⏳ |
 | D2. D's follow-up: uv on PATH, one tag table, signed and notarized release | #1596 | #1614 | D | R | ✅ |
-| iPhone app id → com.ericedouard.life | #1597 | #1652 | R | A1 | 🛬 |
+| iPhone app id → com.ericedouard.life | #1597 | #1652 | R | A1 | ✅ |
 | Pilots' release + rehearsal (fresh Mac account) | #1582 | – | A2, G, H, M, I, D, #1597 | – | ⏳ |
 | I2. Getting to know you | #1580 | – | I, onboarding design | W | ⏳ |
 | W. Windows host | #1581 | – | A1, A2, G, onboarding design | I2 | ⏳ |
 
-Progress: 🟩🟩🟩🟩🟩🟩⬜⬜⬜⬜ 58% (7 of 12) — 🛬 #1597 landing · ⏸ G · ⏳ M, I (designs), I2, W
+Progress: 🟩🟩🟩🟩🟩🟩🟩⬜⬜⬜ 67% (8 of 12) — ⏸ G · ⏸ app swap (owner) · ⏳ M, I (designs), I2, W
 
 ## Log
 
+- 28 Nov: #1652 merged (fd5906799). The Mac's swap to the new app is held for the owner: keep pushes on the old app (APNS_TOPIC) or swap and go without until Life is installed. Later server batches wait with it.
 - 28 Nov: #1652 (app id rename, #1597) passed its verdict and went to the lander. Owner, once after it lands: build Life once from Xcode while signed in (creates the app group, profiles and time-sensitive capability), delete the old Lifelog app, install Life, pair again.
 
 - 28 Nov: R done: the paired-phone gate on main's Mac link (#1649) and ids-only pushes (#1646) merged; #1636 closed. The push relay for the pilots waits on the owner's yes (#1638). Bridge clone cache (#1648) merged. The app id rename (#1597) started; the owner re-pairs once after it.
