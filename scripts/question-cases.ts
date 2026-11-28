@@ -9,7 +9,7 @@
 // a miss refused and kept beside the recordings; `record` asks on a miss; `fresh` asks every time. His chats' app stores,
 // payments and the embedder are still read live: what drifted shows as a replay miss, and that case alone records again.
 // Grades are kept by what was judged, so a reply judged once is never paid again. Without `--run` it only counts the
-// cases. Prints counts, never a question or a reply; `--in-copy <id>` is one case asked inside its clone.
+// cases. Prints counts, never a question or a reply; inside a clone a case is asked by `desk/ask-in-copy.ts`.
 // `--across <run> <run> … [--baselines n]` counts the points found across runs already made, no model.
 
 import { createHash, randomBytes } from "node:crypto";
@@ -26,7 +26,6 @@ import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import { readJson, readLines, writeJson } from "@life/server/src/core/files";
-import { recentEvents } from "@life/server/src/core/log";
 import {
   DESK_STORE,
   LIFE_CODE_DIR,
@@ -35,11 +34,7 @@ import {
 } from "@life/server/src/core/paths";
 import { SECRETS } from "@life/server/src/core/secret";
 import { settings } from "@life/server/src/core/settings";
-import { openDoor } from "@life/server/src/desk/desk-door";
-import { RUNTIMES } from "@life/server/src/desk/desk-helper";
-import { openDesk } from "@life/server/src/desk/desk-store";
 import { copyDb, stage } from "@life/server/src/host/export";
-import { askDesk } from "@life/server/src/host/http/mcp-main-session";
 import {
   EXCHANGE_COUNTS,
   INDEX,
@@ -56,9 +51,9 @@ import { judge, judgedBy, tally } from "@life/server/src/memory/tally";
 import { dayNow } from "@life/server/src/memory/zones";
 import type { MainSessionAnswer } from "@life/server/src/records/main-session-wire";
 import {
-  readLifelogConfig,
+  readVoiceServerConfig,
   VOICE_URL,
-} from "@life/server/src/sources/lifelog-call";
+} from "@life/server/src/sources/voice-server-call";
 import { z } from "zod";
 import { type ReplayMode, replayProxy } from "./model-replay";
 
@@ -307,26 +302,8 @@ interface Asked {
   answer: MainSessionAnswer;
   calls: ToolCall[];
 }
+/** Where the clone's ask writes what it answered (`desk/ask-in-copy.ts`), inside the clone. */
 const ASKED = "asked.json";
-
-/**
- * Inside a case's clone (a second Life, `--in-copy`): its desk's store and door, no tick (a tick would run his
- * complaints, intentions and arrivals on the copy), and the case asked as his words in the app.
- */
-async function askInCopy(id: string) {
-  const [c] = casesOf(readJson(CASES), [id]);
-  if (!c) {
-    throw new Error(`no question case ${id}`);
-  }
-  // Its calls are the lines past the copied log's: the frozen clock writes every one in the snapshot day's file.
-  const callsSoFar = () =>
-    recentEvents<ToolCall>(1, "mcp.call", join(LIFE_STATE_DIR, "log"));
-  const before = (await callsSoFar()).length;
-  openDoor({ db: openDesk(), runtimes: RUNTIMES });
-  const answer = await askDesk({ words: c.question }, () => undefined);
-  const calls = (await callsSoFar()).slice(before);
-  writeJson(join(dirname(LIFE_STATE_DIR), ASKED), { answer, calls });
-}
 
 /**
  * One case asked in a clone of the snapshot, as a second Life of its own (its data, state, machine folder and ports;
@@ -353,9 +330,9 @@ async function askInClone(
         "bun",
         "--cwd",
         LIFE_CODE_DIR,
-        "scripts/question-cases.ts",
-        "--in-copy",
-        c.id,
+        "apps/server/src/desk/ask-in-copy.ts",
+        c.question,
+        join(at, ASKED),
       ],
       {
         env: {
@@ -467,7 +444,8 @@ async function runCases(cases: Case[], mode: ReplayMode, from?: string) {
   const voice = replayProxy(join(snap.dir, "voice.jsonl"), mode, snap.lifelog);
   const env = {
     ANTHROPIC_BASE_URL: model.url,
-    LIFELOG_TOKEN: mode === "replay" ? "replayed" : readLifelogConfig().token,
+    LIFELOG_TOKEN:
+      mode === "replay" ? "replayed" : readVoiceServerConfig().token,
     LIFELOG_URL: voice.url,
   };
   const rec = await metered(
@@ -580,7 +558,6 @@ if (import.meta.main) {
       across: { type: "boolean" },
       baselines: { type: "string" },
       from: { type: "string" },
-      "in-copy": { type: "string" },
       mode: { type: "string" },
       only: { type: "string" },
       run: { type: "boolean" },
@@ -601,9 +578,6 @@ if (import.meta.main) {
     console.log(`laterOk: ${across.laterOk} of ${across.never.length}`);
     const last = positionals.at(-1)?.split("+")[0];
     writeJson(join(RESULTS, `across-${last}.json`), across);
-  } else if (values["in-copy"]) {
-    await askInCopy(values["in-copy"]);
-    process.exit(0);
   } else if (values.snapshot) {
     console.log(await makeSnapshot(values.snapshot));
   } else if (values.run) {

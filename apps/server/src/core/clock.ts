@@ -24,6 +24,12 @@ export const DAY = 24 * HOUR;
 /** An instant in ms, as the ledgers write it. */
 export const iso = (ms: number) => new Date(ms).toISOString();
 
+/** The build number, the UTC build time as `YYYYMMDD.HHMM`: it only grows. */
+export const buildNumber = () => {
+  const now = clock().toISOString();
+  return `${now.slice(0, 10).replaceAll("-", "")}.${now.slice(11, 16).replace(":", "")}`;
+};
+
 /** The day `days` before `today` (both `YYYY-MM-DD`). */
 export const daysBefore = (today: string, days: number) => {
   const d = new Date(`${today}T12:00:00Z`);
@@ -40,4 +46,4 @@ export function minutes(ms: number) {
 }
 
 /** Whether this Life is a frozen copy measured (`LIFE_NOW`: a question case's second Life), never his own. */
-export const isFrozen = () => Boolean(process.env.LIFE_NOW);
+export const isFrozenCopy = () => Boolean(process.env.LIFE_NOW);

@@ -1,6 +1,6 @@
 import type { AuthInfo, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { isFrozen } from "../../core/clock";
+import { isFrozenCopy } from "../../core/clock";
 import { log } from "../../core/log";
 import { IDS, refusalClassOf } from "../../core/log-line";
 import { clip } from "../../memory/units";
@@ -43,7 +43,7 @@ export type Tool<S extends z.ZodObject> = (
   args: z.infer<S>,
   agent: string | undefined,
   call: ToolCall
-) => Promise<string | Record<string, unknown> | null>;
+) => Promise<string | Record<string, unknown> | readonly unknown[] | null>;
 
 const respond = (body: string, isError: boolean) => ({
   content: [{ text: body, type: "text" as const }],
@@ -68,7 +68,7 @@ export const argNamesOf = (args: unknown) =>
 
 /**
  * The arguments with every string clipped to 200 chars: kept only in a frozen Life's log (a question case's clone,
- * `isFrozen`, removed after the case; its bench reads them back, `openedOf` in scripts/question-cases.ts), never his Life's.
+ * `isFrozenCopy`, removed after the case; its bench reads them back, `openedOf` in scripts/question-cases.ts), never his Life's.
  */
 const cut = (args: unknown) =>
   JSON.parse(
@@ -89,6 +89,10 @@ const unchecked = (s: z.ZodObject) => ({
 
 /** The servers built for his own Life's agents on pi and a frozen copy's (`buildServer(true)`, `isSecondLifeReading`): a tool that is not `READ_ONLY` is never theirs. */
 export const READERS = new WeakSet<McpServer>();
+
+/** A read by his own app: his token (no agent claim), on the full server (the reads-only one serves agents over stdio). */
+export const isHisRead = (server: McpServer, agent?: string) =>
+  !(agent || READERS.has(server));
 
 /** Registers one tool. Each call logs who asked (OAuth client, agent claim), its arguments' names, and what surfaced without its text: length, cited ids, error and, for an error, its class (`refused`), and the steps it reported with their ms. */
 export function tool<S extends z.ZodObject>(
@@ -164,7 +168,7 @@ export function tool<S extends z.ZodObject>(
       const body = result.content.map((c) => c.text).join("");
       log("mcp.call", {
         ...callerOf(ctx.http?.authInfo),
-        args: isFrozen() ? cut(args) : argNamesOf(args),
+        args: isFrozenCopy() ? cut(args) : argNamesOf(args),
         chars: body.length,
         error: result.isError,
         ids: [...new Set(body.match(IDS))],

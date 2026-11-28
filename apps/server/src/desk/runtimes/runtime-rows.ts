@@ -8,15 +8,18 @@ import { errorOf } from "../../core/log-line";
 import type { RuntimeName } from "../../core/names";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { cliEnv, HOME, isOwnLife, WINDOWS } from "../../core/platform";
-import { exec, firstLine, readLoginEnv } from "../../core/proc";
+import { exec, firstLine, readLoginEnv, readProgram } from "../../core/proc";
 import { settings } from "../../core/settings";
 import { readOpenSessionRecords } from "../../host/open-session-records";
 import { mailedTo } from "../../host/report";
 import { CODEX_AGENT_OFF, CODEX_HOME, CODEX_OFF } from "../../models/llm";
 import { readMailAddresses } from "../../sources/mail";
 import { SEND_FACTS_ENV, SEND_GUARD_HOOK, type SendFacts } from "../send-guard";
+import {
+  connectorReadsOf,
+  isSecondLifeReading,
+} from "./connector-reads-server";
 import { type Agent, DOOR_KEY_ENV, READS_SERVER } from "./contract";
-import { connectorReadsOf, isSecondLifeReading } from "./session-runtime";
 
 // The runtime rows: each runtime's own facts, the one place they live (`acp-runtime.ts` names no runtime). A row is its
 // pinned ACP adapter's command, env and session `_meta`, the config ids of its model and effort, its no-ask mode, the
@@ -68,18 +71,6 @@ export interface Row {
   spawn: (
     a: Agent
   ) => Promise<{ command: string[]; env: Record<string, string> }>;
-}
-
-/**
- * The program the desk launches for a CLI: found on the PATH as it is now (`cliEnv`), less any `node_modules/.bin` (where
- * `bun run` puts Life's own pinned Codex, which is not his); the bare name when none is found.
- */
-export function readProgram(name: string) {
-  const path = (cliEnv().PATH ?? "")
-    .split(":")
-    .filter((d) => !d.endsWith("node_modules/.bin"))
-    .join(":");
-  return Bun.which(name, { PATH: path }) ?? name;
 }
 
 /** `Runtime.block` for a CLI: why `<program> --version` fails, none when it answers. */
