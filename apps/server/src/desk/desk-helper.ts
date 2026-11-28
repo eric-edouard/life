@@ -29,7 +29,7 @@ import { endTurnsCutByRestart } from "./turn-ends";
 // `MACHINE_DIR`, its own store and its door; never the memory lock. Off, it returns before any of them.
 
 /** The runtimes the desk drives, by name. */
-const RUNTIMES = {
+export const RUNTIMES = {
   ...Object.fromEntries(
     Object.entries(runtimeRowsOf()).map(([name, row]) => [
       name,

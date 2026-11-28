@@ -35,10 +35,7 @@ agents that act for him. This page says what it protects and what it does not.
 ## Models
 
 Model calls that read his data run with no tools and no instruction files, and return JSON checked by schemas, with
-every quote checked against its source. One call is given tools, and only when a developer runs it: the question
-cases' agent (`scripts/question-cases.ts`, his word of 10 Nov 2026), Codex on his subscription with Life's connector
-as its only tools, serving its reads and none of its writes. It has no shell, no web and a read-only sandbox, so
-recorded content it reads can steer it to read more, and to nothing else. The text goes to the provider the owner chose (his subscriptions, or
+every quote checked against its source. The text goes to the provider the owner chose (his subscriptions, or
 OpenRouter and allmodels.io with his keys, through the hosts he chose; OpenRouter's only when it lists them as keeping no data). Photos of his Photos library are described on the Mac by
 a local model (llama.cpp, `describePhotos` setting): none of those images goes to a provider. Today's arriving mail is sieved first by Apple's on-device model (Foundation Models, never Private Cloud Compute): nothing leaves the Mac for it, and a mail it calls automated goes no further by day. The rest (a person's mail, any it refuses, Thai mail, every mail when this Mac has no Apple model) and today's arriving chat lines, mail and chat alike with their sitting (the thread's earlier lines that day), and the turns of a closed voice conversation he spoke in go to his provider, like the night's. A file inside a
 message (a photo, a PDF's pages) is described by the provider's fast model: that image goes to the provider, once,
@@ -82,8 +79,10 @@ only a complaint its own assignment received, as data; the complaint is never li
 by another agent, and his tick on the anonymized report only asks the caretaker for a card with its exact text.
 It corrects Life's memory itself (`correct_memory`), only with `said` found in the words of a complaint at work on its
 assignment: recorded text it reads can supply none (his ruling of 22 Nov 2026).
-Besides the desk, Life starts no agent, except the question cases' agent a developer's script starts to measure Life
-("Models", above; his word, 10 Nov 2026), which reads through the connector. An agent run is outside Life's boundary: it has
+Besides the desk, Life starts no agent. A developer's question cases (`scripts/question-cases.ts`) run a desk of their
+own, on a frozen copy of his Life as a second Life: its agent reads that copy, its model requests go through a proxy
+on this Mac to the same provider (or are answered from its recordings, kept beside the copy), and every writer outward
+is dropped from the copy's settings. An agent run is outside Life's boundary: it has
 the Mac's access (his files, his accounts). The risk that remains: an agent acting on text it read can do, alone, anything his keys allow but what the send guard
 refuses, a send by a path the guard can't read included; past the guard, the gate is its instruction, not enforcement. Between that and harm stand the model's judgment, wakes
 that hand facts and never words (a payment's category, the money app's own word, is a fact; a text can choose a wake, never ride on it), and Life's own send path (a card's draft, his answer). The risk is his, accepted.

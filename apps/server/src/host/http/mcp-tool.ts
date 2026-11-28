@@ -1,5 +1,6 @@
 import type { AuthInfo, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { isFrozen } from "../../core/clock";
 import { log } from "../../core/log";
 import { IDS, refusalClassOf } from "../../core/log-line";
 import { clip } from "../../memory/units";
@@ -66,8 +67,8 @@ export const argNamesOf = (args: unknown) =>
   args && typeof args === "object" ? Object.keys(args) : [];
 
 /**
- * The arguments with every string clipped to 200 chars: kept only by the question cases' isolated server (`ARGUMENT_LOGGERS`),
- * whose log is a temporary folder its bench reads back (`openedOf`, scripts/question-cases.ts) and then deletes.
+ * The arguments with every string clipped to 200 chars: kept only in a frozen Life's log (a question case's clone,
+ * `isFrozen`, removed after the case; its bench reads them back, `openedOf` in scripts/question-cases.ts), never his Life's.
  */
 const cut = (args: unknown) =>
   JSON.parse(
@@ -86,11 +87,8 @@ const unchecked = (s: z.ZodObject) => ({
   "~standard": { ...s["~standard"], validate: (value: unknown) => ({ value }) },
 });
 
-/** The servers built to serve reads only (`buildServer(true)`): a tool that is not `READ_ONLY` is never theirs. */
+/** The servers built for pi agents and a second Life's agents (`buildServer(true)`): a tool that is not `READ_ONLY` is never theirs. */
 export const READERS = new WeakSet<McpServer>();
-
-/** The servers whose calls log their arguments, clipped (`cut`): the question cases' isolated one only, never his Life's log. */
-export const ARGUMENT_LOGGERS = new WeakSet<McpServer>();
 
 /** Registers one tool. Each call logs who asked (OAuth client, agent claim), its arguments' names, and what surfaced without its text: length, cited ids, error and, for an error, its class (`refused`), and the steps it reported with their ms. */
 export function tool<S extends z.ZodObject>(
@@ -166,7 +164,7 @@ export function tool<S extends z.ZodObject>(
       const body = result.content.map((c) => c.text).join("");
       log("mcp.call", {
         ...callerOf(ctx.http?.authInfo),
-        args: ARGUMENT_LOGGERS.has(server) ? cut(args) : argNamesOf(args),
+        args: isFrozen() ? cut(args) : argNamesOf(args),
         chars: body.length,
         error: result.isError,
         ids: [...new Set(body.match(IDS))],

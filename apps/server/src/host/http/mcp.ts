@@ -98,7 +98,6 @@ import { networkSignInTool } from "./mcp-network-sign-in";
 import { personPicturesTool } from "./mcp-people";
 import { spendingTool } from "./mcp-spending";
 import {
-  ARGUMENT_LOGGERS,
   agentIn,
   argNamesOf,
   callerOf,
@@ -114,7 +113,7 @@ import {
 // Life's connector: one MCP server, served by the watcher on loopback (`serve`, server.ts; a tunnel forwards
 // the `connector` setting's origin to it) at /mcp, for Claude and ChatGPT. Every tool calls the same read function as the memory CLI (`bun life memory ...`), so there is
 // no second implementation. Life reads; it forwards the owner's explicit corrections (`correct_memory`), on his explicit request in a
-// chat changes his Reminders (`change_todo_item`, through `changeTodoItem`); nothing else. Built with `readsOnly` (`buildServer(true)`), for the question cases' agent and an agent of his own Life on pi over stdio, it registers only the reads.
+// chat changes his Reminders (`change_todo_item`, through `changeTodoItem`); nothing else. Built with `readsOnly` (`buildServer(true)`), for pi agents and a second Life's agents over stdio, it registers only the reads.
 // Auth: a Bearer JWT that the connector's OAuth server issued for this resource (EdDSA, `life:read`), to the owner only.
 
 /** A push's card or appointment id: 16 hex (`pushIdOf`). */
@@ -226,10 +225,10 @@ export async function correct(
 
 /**
  * The connector's tools, without its transport or auth: `createMcp` serves it over HTTP; with `readsOnly` only the
- * tools that read are registered, none that writes or acts, served over stdio to the question cases' agent (which also
- * `logsArguments` into its own log) and to an agent of his own Life on pi (`life connector-reads`).
+ * tools that read are registered, none that writes or acts, served over stdio to pi agents and a second Life's agents
+ * (`life connector-reads`).
  */
-export function buildServer(readsOnly = false, logsArguments = false) {
+export function buildServer(readsOnly = false) {
   // Over stdio (reads only) there may be no public origin, and no icons.
   const origin = settings().connector?.origin;
   const server = new McpServer(
@@ -256,9 +255,6 @@ export function buildServer(readsOnly = false, logsArguments = false) {
   );
   if (readsOnly) {
     READERS.add(server);
-  }
-  if (logsArguments) {
-    ARGUMENT_LOGGERS.add(server);
   }
   tool(
     server,

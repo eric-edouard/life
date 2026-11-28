@@ -46,7 +46,7 @@ test("a case passes when the reply states every point it must hold and none it m
   const seen: unknown[] = [];
   const run = (grades: Record<string, "stated" | "absent">) =>
     runCase(c as NonNullable<typeof c>, {
-      ask: () => Promise.resolve({ reply: "She lives in Lyon since March." }),
+      ask: () => Promise.resolve("She lives in Lyon since March."),
       dir: "/nowhere",
       grade: (facts, claims) => {
         seen.push(facts, claims);
@@ -78,11 +78,11 @@ test("a case passes when the reply states every point it must hold and none it m
   ]);
 });
 
-test("a reply that is not one is the case's error; the report is counts by kind and asker", async () => {
+test("an ask that fails is the case's error; the report is counts by kind and asker", async () => {
   const [c] = casesOf(file);
   await expect(
     runCase(c as NonNullable<typeof c>, {
-      ask: () => Promise.resolve("no json here"),
+      ask: () => Promise.reject(new Error("refused")),
       dir: "/nowhere",
       grade: () => Promise.resolve([]),
       run: "r1",

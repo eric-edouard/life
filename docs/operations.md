@@ -307,7 +307,6 @@ late with harm), or spoken asks above about one a day for a month.
 - Codex always loads `AGENTS.md` from its home, so Life gives it a home of its own, `MACHINE_DIR/codex`, with no instruction
   files and one login: `CODEX_HOME="$HOME/Library/Application Support/Life/codex" codex login --device-auth`.
 - Model calls see no tools and no instruction files: `apps/server/src/models/llm.ts` runs them in an empty temp folder.
-  The one exception is the question cases' agent (Measuring, below): Codex, given Life's connector, reads only.
 - The model bench names its candidates through `LIFE_LLM` (`engine/model[/effort]`, an API engine's as its routes), only
   on a copy of the data; `LIFE_LLM` is refused on the live data.
 
@@ -410,20 +409,29 @@ first.
   The calls are the night's and the watcher's (`voiceNaming`, `inBatches`, the engine in settings). Show him the numbers before
   switching on `voiceGuessesShown`, the setting that shows a sure or likely guess as "probably X" when a
   conversation's words are opened (`fetch`) and nowhere else; absent means off, like `voiceNaming`.
-- **Question cases:** `bun scripts/question-cases.ts [--only id,…] [--run]` asks his question cases
-  (`docs/evals/question-cases.json` in his data: his question as he asked it, the points a right reply holds, those
-  it must not say) to a headless agent, Codex's main tier, whose only tools are Life's connector serving its reads
-  (never a tool that writes or acts). The memory under test is his own, as it stands. The agent's connector runs on
-  a state dir of its own, with his settings, voice store and search index by links and its own log, so nothing it
-  does lands in his Life's log. A reply is checked by the eval judge, his engine's judge tier: each point graded
-  stated or not, the case passing when it states all it must and none it must not; a misgrade becomes a judge case.
-  Without `--run` it only counts the cases. A run is metered like an eval, refused over the Codex reserve before
-  each case, keeps what the agent and the judge read under the run's folder, writes its results (each reply, its
-  points, the tools called, how much they returned, and in `calls` each call's tool, arguments and size in order, names
-  and queries included) to his data, `docs/evals/question-cases/<run>.json`, and
-  prints counts only: by kind and asker, passed of asked, then calls by tool and read parts opened (`openedOf`). It
-  spends his Codex plan for the agent and his engine
-  for the judge: show him the count of cases first. `--across <run> <run> … [--baselines n]` (no model) counts the
+- **Question cases:** `bun scripts/question-cases.ts [--only id,…] [--run [--from <snapshot>] [--mode replay|record|fresh]]`
+  asks his question cases (`docs/evals/question-cases.json` in his data: his question as he asked it, the points a
+  right reply holds, those it must not say) as his words in the app: `askDesk`, the desk's door, the main session on
+  its runtime as he runs it (Claude Code), reading through the connector's reads. Not of his live Life: of a snapshot,
+  `--snapshot <name>`, made in `question-cases/<name>/` beside Life's state (never inside it): `stage()`'s copy, with
+  the index, passages and vectors, no desk, and no writer outward (his to-do list, calendars, mail, backup and hand-out
+  dropped from its settings), its instant in `snapshot.json`. Each case runs in an APFS clone of it as a second Life
+  (its own folders and ports, 46700 to 46702), no desk tick, a fresh main session, its clock frozen at the snapshot's
+  instant (`LIFE_NOW`), removed after. Its model requests (`ANTHROPIC_BASE_URL`) and its reads of lifelog go through
+  the record/replay proxy (`scripts/model-replay.ts`), which keys each request by what Life sent (the messages and
+  Life's tools, never Claude Code's own prompt, reminders or metadata) and keeps each reply in the snapshot's
+  `model.jsonl` and `voice.jsonl`. `replay`, the default, asks nothing live and costs nothing: a request with no
+  recording is refused, written to the snapshot's `misses/`, and its case fails. `record` asks the provider on a miss
+  (his Claude plan, refused over its reserve before each case); `fresh` asks every time. Live still: his chats' app
+  stores, payments and the embedder, read as of the frozen instant; what drifted shows as a miss, and `record` asks
+  that case alone again. A reply is checked by the eval judge, his engine's judge tier: each point graded stated or
+  not, the case passing when it states all it must and none it must not; a misgrade becomes a judge case. Grades are
+  kept in the snapshot's `grades.jsonl` by what was judged (the points, the reply, `judgedBy()`), so a replay pays no
+  judge either; the marks are `tally()`'s every run. Without `--run` it only counts the cases. A run writes its results
+  (each reply, its refs and acts, its points, the snapshot, the reads called, how much they returned, and in `calls`
+  each call's tool, arguments and size) to his data, `docs/evals/question-cases/<run>.json`, and prints counts only:
+  by kind and asker, passed of asked, what the proxies replayed and asked, then calls by tool and read parts opened
+  (`openedOf`). `--across <run> <run> … [--baselines n]` (no model) counts the
   points across runs already made, a run being one result file or several joined by `+`: per run, points ok, cases passed
   and `WRONG` marks; then the must-hold points with no `ok` in the first `n` runs, by case id and point number, with
   their marks in every run, and how many are `ok` in two of the later runs. Ids and numbers only, printed and written to

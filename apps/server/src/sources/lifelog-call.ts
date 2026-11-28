@@ -49,7 +49,8 @@ export function lifelogMissing() {
   }
 }
 
-function config() {
+/** lifelog's address and token, or why it can't be read. */
+export function readLifelogConfig() {
   const why = lifelogMissing();
   if (why) {
     throw new Error(why);
@@ -68,7 +69,7 @@ export async function call(
   method = body === undefined ? "GET" : "POST",
   type = "application/json"
 ) {
-  const { url, token } = config();
+  const { url, token } = readLifelogConfig();
   const res = await fetch(`${url}${path}`, {
     body:
       body === undefined || body instanceof Uint8Array
