@@ -11,6 +11,7 @@ import { errorOf, fromModel } from "../core/log-line";
 import { Engine } from "../core/names";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { CODEX, cliEnv, isOwnLife, MACHINE_DIR } from "../core/platform";
+import { OPENROUTER_DEEPSEEK } from "../core/prices";
 import { exec, firstLine, readProgram } from "../core/proc";
 import { settings } from "../core/settings";
 import type { IntegrationTerms } from "../records/integration";
@@ -144,7 +145,7 @@ const ALLMODELS_MODELS: Record<Tier, string> = {
  * judge tier at high because it is the yardstick: the stored baselines were graded at high and it moves only on purpose.
  */
 const routed = (effort: string) =>
-  `openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=${effort} allmodels:${DEEPSEEK_FLASH}=high`;
+  `${OPENROUTER_DEEPSEEK}@deepinfra/fp8,morph/fp8=${effort} allmodels:${DEEPSEEK_FLASH}=high`;
 const OPENROUTER_MODELS: Record<Tier, string> = {
   deep: routed("low"),
   fast: routed("medium"),
