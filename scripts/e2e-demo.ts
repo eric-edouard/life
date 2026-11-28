@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { cliEnv } from "@life/server/src/core/platform";
 import { exec, execOk, untilAnswers } from "@life/server/src/core/proc";
 import {
+  APP_ID,
   boot,
   buildApp,
   createSimulator,
@@ -167,14 +168,7 @@ db.run("update assignment set wait_until = '2099-01-01T00:00:00.000Z' where agen
   await boot(sim);
   await install(sim, app);
   await device(
-    [
-      "open",
-      "com.ericedouard.lifelog",
-      "--platform",
-      "ios",
-      "--device",
-      session,
-    ],
+    ["open", APP_ID, "--platform", "ios", "--device", session],
     300_000
   );
   const link = (await life(["pair", "--link"])).trim();
@@ -234,7 +228,7 @@ async function run(step: Step) {
           sim,
           "com.apple.Preferences",
         ]);
-        await device(["open", "com.ericedouard.lifelog"]);
+        await device(["open", APP_ID]);
       }
       const ok =
         (step.turnsEnded === undefined || turnsEnded() >= step.turnsEnded) &&

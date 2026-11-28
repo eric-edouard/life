@@ -332,3 +332,9 @@ test("the route takes a kind and its id, and refuses any word or a badge", async
   expect(refused).toEqual([400, 400, 400, 400, 400, 400, 400]);
   expect(sent).toHaveLength(1);
 });
+
+test("the topic defaults to the iPhone app's id, read from project.yml", () => {
+  expect(testConfig("http://localhost:1").APNS_TOPIC).toBe(
+    "com.ericedouard.life"
+  );
+});
