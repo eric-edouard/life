@@ -64,6 +64,9 @@ const KEPT_OUT = [
   ...Object.values(SECRETS),
 ].map((p) => pathIn(LIFE_STATE_DIR, p));
 const KEPT_OUT_END = [".bak", ".lock", "-wal", "-shm", ".tmp"];
+/** Whether `p`, a path in Life's state, is kept out or inside a kept-out folder. */
+const isKeptOut = (p: string) =>
+  KEPT_OUT.some((k) => p === k || p.startsWith(`${k}/`));
 
 /** Every file under `dir`, its path relative to `dir` (a link is not a file: a broken one never stops an export). */
 export const filesUnder = (dir: string) =>
@@ -194,15 +197,17 @@ export function stateInDataOf(data: string, state: string) {
 
 /**
  * Stages everything Life holds in `dir` (made, never one with anything in it), consistent: his data cloned under
- * memory's lock (an APFS clone, in ms), each store copied whole by SQLite, the watcher's cursor before its store (the
- * watcher writes it after, so a restored store never lags its cursor). Throws when the lock is held. A file of the
- * same path, size and mtime as in `previous` (the last staging's manifest) keeps its hash, as restic trusts the same:
- * the folder clones keep mtimes, the stores' copies are new files and always hashed.
+ * memory's lock (an APFS clone, in ms), with `underLock` run there too (a question-case snapshot copies the kept-out
+ * stores beside it, which stay as they are copied), each store copied whole by SQLite, the watcher's cursor before its
+ * store (the watcher writes it after, so a restored store never lags its cursor). Throws when the lock is held. A file
+ * of the same path, size and mtime as in `previous` (the last staging's manifest) keeps its hash, as restic trusts the
+ * same: the folder clones keep mtimes, the stores' copies are new files and always hashed.
  */
 export async function stage(
   dir: string,
   archive = ARCHIVE,
-  previous: StagedFile[] = []
+  previous: StagedFile[] = [],
+  underLock: () => void = () => undefined
 ) {
   if (!isEmpty(dir)) {
     throw new Error(`${dir} is not empty`);
@@ -211,6 +216,7 @@ export async function stage(
   mkdirSync(join(dir, "archive"), { recursive: true });
   const cloned = await locked(() => {
     cpSync(OWNER_DATA_DIR, join(dir, "data"), { recursive: true });
+    underLock();
     return Promise.resolve(true);
   });
   if (cloned === null) {
@@ -223,13 +229,10 @@ export async function stage(
   }
   cpSync(LIFE_STATE_DIR, join(dir, "state"), {
     // Never copied: a kept-out folder (a work folder's packages) would cost a copy only to be removed.
-    filter: (from) => {
-      const p = pathIn(LIFE_STATE_DIR, from);
-      return !KEPT_OUT.some((k) => p === k || p.startsWith(`${k}/`));
-    },
+    filter: (from) => !isKeptOut(pathIn(LIFE_STATE_DIR, from)),
     recursive: true,
   });
-  for (const p of filesUnder(join(dir, "state"))) {
+  for (const p of filesUnder(join(dir, "state")).filter((f) => !isKeptOut(f))) {
     const staged = join(dir, "state", p);
     if (KEPT_OUT_END.some((e) => p.endsWith(e))) {
       rmSync(staged, { force: true });

@@ -9,15 +9,15 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { sha256Of } from "../core/hash";
-import { PROJECT_WORK_FOLDERS } from "../core/paths";
+import { LIFE_STATE_DIR, PROJECT_WORK_FOLDERS } from "../core/paths";
 import { SECRETS, writeSecret } from "../core/secret";
 import { PASSAGES } from "../memory/memory-files";
-import { LOCK } from "../memory/memory-lock";
+import { isLocked, LOCK } from "../memory/memory-lock";
 import { writePassages } from "../memory/passages";
 import { DESCRIPTIONS } from "../sources/photo-descriptions";
-import { stage, stateInDataOf } from "./export";
+import { rowsIn, stage, stateInDataOf } from "./export";
 
 const SECRET = /oauth|local\.key|\.bak$/;
 
@@ -113,6 +113,20 @@ test("an export goes to any folder name, an apostrophe too; it is refused while 
   } finally {
     rmSync(LOCK, { force: true });
   }
+});
+
+test("a step run under memory's lock with the data's clone (a question-case snapshot's stores) is kept as it copied them", async () => {
+  const archive = mkdtempSync(join(tmpdir(), "life-archive-"));
+  const dir = join(mkdtempSync(join(tmpdir(), "life-export-")), "out");
+  const staged = join(dir, "state", relative(LIFE_STATE_DIR, PASSAGES));
+  await stage(dir, archive, [], () => {
+    expect(isLocked()).toBe(true);
+    mkdirSync(dirname(staged), { recursive: true });
+    const db = new Database(staged);
+    db.run("create table copied_under_the_lock (id text)");
+    db.close();
+  });
+  expect(rowsIn(staged)).toEqual({ copied_under_the_lock: 0 });
 });
 
 test("a staged file of the last staging's size and mtime keeps its hash; a changed one is hashed again", async () => {

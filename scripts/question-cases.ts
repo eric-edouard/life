@@ -19,11 +19,13 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  renameSync,
   rmSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
+import { take } from "@life/server/src/core/lock";
 import { readJson, readLines, writeJson } from "@life/server/src/core/files";
 import {
   DESK_STORE,
@@ -198,57 +200,72 @@ const inStaged = (life: string, p: string) =>
   join(life, "state", relative(LIFE_STATE_DIR, p));
 
 /**
- * Makes the frozen copy `name` (see the header): his Life staged, the stores `stage()` leaves out to be rebuilt copied
- * as they stand, no desk, the outward writers dropped, and `snapshot.json`: its instant and lifelog's address.
+ * Makes the frozen copy `name` (see the header) in a staging folder, renamed to `name` once whole: his Life staged, the
+ * stores `stage()` leaves out to be rebuilt copied with his data under memory's lock (the index, passages and vectors
+ * required), no desk, the outward writers dropped, and `snapshot.json` last: its instant and his day then.
  */
 async function makeSnapshot(name: string) {
   const dir = join(SNAPSHOTS, name);
-  const life = join(dir, "life");
-  await stage(life);
-  // What no read of Life opens: notes (Life's own), his working docs and the designs' screenshots.
-  for (const p of [
-    join(life, "notes"),
-    join(life, "data", "docs"),
-    inStaged(life, join(LIFE_STATE_DIR, "design-shots")),
-  ]) {
-    rmSync(p, { force: true, recursive: true });
+  if (existsSync(dir)) {
+    throw new Error(`${dir} exists`);
   }
-  rmSync(dirname(inStaged(life, DESK_STORE)), { force: true, recursive: true });
-  for (const p of [INDEX, PASSAGES, VECTORS].filter(existsSync)) {
-    copyDb(p, inStaged(life, p));
+  const staging = join(SNAPSHOTS, `${name}.staging`);
+  const life = join(staging, "life");
+  rmSync(staging, { force: true, recursive: true });
+  try {
+    let made = { day: "", now: "" };
+    await stage(life, undefined, [], () => {
+      for (const p of [INDEX, PASSAGES, VECTORS]) {
+        mkdirSync(dirname(inStaged(life, p)), { recursive: true });
+        copyDb(p, inStaged(life, p));
+      }
+      for (const p of [EXCHANGE_COUNTS, MENTIONS, RECORDED_DAYS].filter(
+        existsSync
+      )) {
+        cpSync(p, inStaged(life, p), { recursive: true });
+      }
+      made = { day: dayNow(), now: clock().toISOString() };
+    });
+    // What no read of Life opens: notes (Life's own), his working docs and the designs' screenshots.
+    for (const p of [
+      join(life, "notes"),
+      join(life, "data", "docs"),
+      inStaged(life, join(LIFE_STATE_DIR, "design-shots")),
+    ]) {
+      rmSync(p, { force: true, recursive: true });
+    }
+    rmSync(dirname(inStaged(life, DESK_STORE)), {
+      force: true,
+      recursive: true,
+    });
+    // A key of the copy's own, made once (`stage()` leaves secrets out): every clone then shows the same push ids.
+    secretIn("pushIdKey", inStaged(life, SECRETS.pushIdKey));
+    const file = join(life, "state", "settings.json");
+    const {
+      appointmentsCalendar: _a,
+      backup: _b,
+      mail: _m,
+      pastCalendar: _p,
+      todoList: _t,
+      ...kept
+    } = readJson<Record<string, unknown>>(file) ?? {};
+    // Its desk: no hand-out, no agents repo, every agent on Claude, whose model requests the proxy answers.
+    if (kept.desk) {
+      kept.desk = {
+        ...kept.desk,
+        agentsRepo: undefined,
+        defaultRuntime: "claude",
+        handOut: undefined,
+        roleRuntimes: undefined,
+      };
+    }
+    writeJson(file, kept);
+    writeJson(join(staging, "snapshot.json"), made);
+    renameSync(staging, dir);
+    return dir;
+  } finally {
+    rmSync(staging, { force: true, recursive: true });
   }
-  for (const p of [EXCHANGE_COUNTS, MENTIONS, RECORDED_DAYS].filter(
-    existsSync
-  )) {
-    cpSync(p, inStaged(life, p), { recursive: true });
-  }
-  // A key of the copy's own, made once (`stage()` leaves secrets out): every clone then shows the same push ids.
-  secretIn("pushIdKey", inStaged(life, SECRETS.pushIdKey));
-  const file = join(life, "state", "settings.json");
-  const {
-    appointmentsCalendar: _a,
-    backup: _b,
-    mail: _m,
-    pastCalendar: _p,
-    todoList: _t,
-    ...kept
-  } = readJson<Record<string, unknown>>(file) ?? {};
-  // Its desk: no hand-out, no agents repo, every agent on Claude, whose model requests the proxy answers.
-  if (kept.desk) {
-    kept.desk = {
-      ...kept.desk,
-      agentsRepo: undefined,
-      defaultRuntime: "claude",
-      handOut: undefined,
-      roleRuntimes: undefined,
-    };
-  }
-  writeJson(file, kept);
-  writeJson(join(dir, "snapshot.json"), {
-    day: dayNow(),
-    now: clock().toISOString(),
-  });
-  return dir;
 }
 
 /** A snapshot: its folder and name, its instant and his local day then. */
@@ -258,22 +275,43 @@ interface Snapshot {
   name: string;
   now: string;
 }
+/** The finished snapshot `name`, else the newest finished one by its instant. */
 const readSnapshot = (name?: string): Snapshot => {
-  const picked =
-    name ??
-    (existsSync(SNAPSHOTS) ? readdirSync(SNAPSHOTS).sort().at(-1) : undefined);
-  if (!picked) {
-    throw new Error("no snapshot: make one with --snapshot <name>");
+  const finished = (existsSync(SNAPSHOTS) ? readdirSync(SNAPSHOTS) : [])
+    .filter((n) => !name || n === name)
+    .flatMap((n) => {
+      const made = readJson<{ day: string; now: string }>(
+        join(SNAPSHOTS, n, "snapshot.json")
+      );
+      return made ? [{ ...made, dir: join(SNAPSHOTS, n), name: n }] : [];
+    });
+  const snap = finished.toSorted((a, b) => a.now.localeCompare(b.now)).at(-1);
+  if (!snap) {
+    throw new Error(
+      name
+        ? `no finished snapshot ${name}`
+        : "no snapshot: make one with --snapshot <name>"
+    );
   }
-  const dir = join(SNAPSHOTS, picked);
-  const made = readJson<{ day: string; now: string }>(
-    join(dir, "snapshot.json")
-  );
-  if (!made) {
-    throw new Error(`${dir} is not a finished snapshot`);
-  }
-  return { ...made, dir, name: picked };
+  return snap;
 };
+
+/**
+ * Runs `run` as the one question-case process on this Mac (a lock file in `SNAPSHOTS`, stale once its process is
+ * gone): a snapshot being made, a run's clones and its second Life's ports are never shared.
+ */
+async function alone<T>(run: () => Promise<T>) {
+  mkdirSync(SNAPSHOTS, { mode: 0o700, recursive: true });
+  const lock = join(SNAPSHOTS, "run.lock");
+  if (!take(lock)) {
+    throw new Error(`another question-case process holds ${lock}`);
+  }
+  try {
+    return await run();
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
 
 /**
  * The judge, each grade kept in `file` by what it judged (the points, the reply, `judgedBy()`): a reply judged once is
@@ -599,13 +637,14 @@ if (import.meta.main) {
     const last = positionals.at(-1)?.split("+")[0];
     writeJson(join(RESULTS, `across-${last}.json`), across);
   } else if (values.snapshot) {
-    console.log(await makeSnapshot(values.snapshot));
+    const name = values.snapshot;
+    console.log(await alone(() => makeSnapshot(name)));
   } else if (values.run) {
     const cases = casesOf(readJson(CASES), values.only?.split(","));
     if (cases.length === 0) {
       throw new Error("no question case matches --only");
     }
-    await runCases(cases, mode, values.from);
+    await alone(() => runCases(cases, mode, values.from));
   } else {
     console.table(countsOf(casesOf(readJson(CASES), values.only?.split(","))));
   }

@@ -419,8 +419,8 @@ first.
   right reply holds, those it must not say) as his words in the app: `askDesk`, the desk's door, the main session on
   its runtime as he runs it (Claude Code), reading through the connector's reads. Not of his live Life: of a snapshot,
   `--snapshot <name>`, made in `question-cases/<name>/` in Life's folder on this Mac (`MACHINE_DIR`, never a checkout): `stage()`'s copy, with
-  the index, passages and vectors, no desk, and no writer outward (his to-do list, calendars, mail, backup and hand-out
-  dropped from its settings), its instant in `snapshot.json`. Each case runs in an APFS clone of it as a second Life
+  the index, passages and vectors copied with his data under memory's lock, named once whole, no desk, and no writer outward (his to-do list, calendars, mail, backup and hand-out
+  dropped from its settings), its instant and day in `snapshot.json`; one question-case process runs at a time. Each case runs in an APFS clone of it as a second Life
   (its own folders and ports, 46700 to 46702), no desk tick, a fresh main session, its clock frozen at the snapshot's
   instant (`LIFE_NOW`), removed after with its Claude transcripts. Its model requests (`ANTHROPIC_BASE_URL`) and its reads of lifelog go through
   the record/replay proxy (`scripts/model-replay.ts`), which keys each request by what Life sent (the messages and
