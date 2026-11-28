@@ -4,11 +4,9 @@
 // the answer with the reads' `mcp.call` lines it made written to the out file. Refused anywhere but a frozen copy. Its
 // desk drives Claude alone, the one runtime whose model requests go through the replay proxy: no fallback to pi.
 
-import { join } from "node:path";
-import { isFrozenCopy } from "../core/clock";
+import { clock, isFrozenCopy } from "../core/clock";
 import { writeJson } from "../core/files";
-import { recentEvents } from "../core/log";
-import { LIFE_STATE_DIR } from "../core/paths";
+import { logEvents, logFileOf } from "../core/log";
 import { askDesk } from "../host/http/mcp-main-session";
 import { openDoor } from "./desk-door";
 import { RUNTIMES } from "./desk-helper";
@@ -20,11 +18,11 @@ if (!(isFrozenCopy() && words && out)) {
     "usage, in a frozen copy only: ask-in-copy.ts <question> <out file>"
   );
 }
-// Its calls are the lines past the copied log's: the frozen clock writes every one in the snapshot day's file.
-const callsSoFar = () =>
-  recentEvents(1, "mcp.call", join(LIFE_STATE_DIR, "log"));
-const before = (await callsSoFar()).length;
+// Its calls are the lines past the copied log's in the frozen instant's file, where the frozen clock writes every one.
+const day = logFileOf(clock().toISOString());
+const callsSoFar = () => logEvents(day, "mcp.call");
+const before = callsSoFar().length;
 openDoor({ db: openDesk(), runtimes: { claude: RUNTIMES.claude } });
 const answer = await askDesk({ words }, () => undefined);
-writeJson(out, { answer, calls: (await callsSoFar()).slice(before) });
+writeJson(out, { answer, calls: callsSoFar().slice(before) });
 process.exit(0);

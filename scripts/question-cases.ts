@@ -87,12 +87,13 @@ const Case = z
 type Case = z.infer<typeof Case>;
 const Cases = z.object({ about: z.string(), cases: z.array(Case) }).strict();
 /**
- * One call the main session made to its reads, as its `mcp.call` line says: the tool, its arguments as it sent
- * them (strings clipped to 200 chars by the log) and how much it returned.
+ * One call the main session made, as its `mcp.call` line says: the tool, its arguments as it sent them (strings
+ * clipped to 200 chars by the log), how much it returned, and whether the tool only reads.
  */
 interface ToolCall {
   args?: unknown;
   chars?: number;
+  read?: boolean;
   tool?: string;
 }
 
@@ -250,12 +251,15 @@ async function makeSnapshot(name: string) {
   }
   writeJson(file, kept);
   writeJson(join(dir, "snapshot.json"), {
+    day: dayNow(),
     now: clock().toISOString(),
   });
   return dir;
 }
 
+/** A snapshot: its folder and name, its instant and his local day then. */
 interface Snapshot {
+  day: string;
   dir: string;
   name: string;
   now: string;
@@ -268,7 +272,7 @@ const readSnapshot = (name?: string): Snapshot => {
     throw new Error("no snapshot: make one with --snapshot <name>");
   }
   const dir = join(SNAPSHOTS, picked);
-  const made = readJson<{ now: string }>(
+  const made = readJson<{ day: string; now: string }>(
     join(dir, "snapshot.json")
   );
   if (!made) {
@@ -374,9 +378,6 @@ async function askInClone(
     if (!asked) {
       throw new Error("asked nothing");
     }
-    if (asked.answer.kind === "error") {
-      throw new Error(asked.answer.what);
-    }
     return asked;
   } finally {
     rmSync(at, { force: true, recursive: true });
@@ -400,8 +401,9 @@ const isPassed = (r: Row) => "passed" in r && r.passed;
 
 /**
  * Every case in order, each asked in its clone and checked, each row handed to `keep` as soon as it is done. A case
- * that fails is its row, never the end of the run; when it may ask live, his Claude reserve, read before each case,
- * ends it, after what was paid is kept.
+ * that fails (an error answered, a recording the proxies missed, a grade not kept in replay) is its row, with the calls
+ * it made, never the end of the run; when it may ask live, his Claude reserve, read before each case, ends it, after
+ * what was paid is kept.
  */
 async function runAll(
   cases: Case[],
@@ -409,6 +411,7 @@ async function runAll(
     dir: string;
     env: Record<string, string>;
     keep: (rows: Row[]) => void;
+    misses: () => number;
     mode: ReplayMode;
     run: string;
     snap: Snapshot;
@@ -421,18 +424,26 @@ async function runAll(
       // biome-ignore lint/performance/noAwaitInLoops: one case at a time: one second Life, on one set of ports
       await spareQuota(ENGINE);
     }
+    const missed = o.misses();
     let asked: Asked | undefined;
     const row = await runCase(c, {
       ask: async (x) => {
         asked = await askInClone(x, o.snap, o.env);
-        return asked.answer.kind === "reply" ? asked.answer.text : "";
+        if (asked.answer.kind === "error") {
+          throw new Error(asked.answer.what);
+        }
+        if (o.misses() > missed) {
+          throw new Error(`${o.misses() - missed} recordings missed`);
+        }
+        return asked.answer.text;
       },
       dir: join(o.dir, c.id),
       grade,
       run: o.run,
-      today: dayNow(new Date(o.snap.now)),
+      today: o.snap.day,
     }).catch((e: Error) => ({ error: e.message, id: c.id }));
-    const calls = asked?.calls ?? [];
+    // Reads only: what the session acted on is the answer's `acts`.
+    const calls = (asked?.calls ?? []).filter((k) => k.read);
     const answer = asked?.answer.kind === "reply" ? asked.answer : undefined;
     rows.push({
       ...row,
@@ -479,6 +490,7 @@ async function runCases(cases: Case[], mode: ReplayMode, from?: string) {
         dir: join(OUT, "evals", rec.run),
         env,
         keep: (r) => writeJson(join(RESULTS, `${rec.run}.json`), { cases: r }),
+        misses: () => model.misses.length + voice.misses.length,
         mode,
         run: rec.run,
         snap,

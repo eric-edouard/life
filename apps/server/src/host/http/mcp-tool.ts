@@ -94,7 +94,7 @@ export const READERS = new WeakSet<McpServer>();
 export const isHisRead = (server: McpServer, agent?: string) =>
   !(agent || READERS.has(server));
 
-/** Registers one tool. Each call logs who asked (OAuth client, agent claim), its arguments' names, and what surfaced without its text: length, cited ids, error and, for an error, its class (`refused`), and the steps it reported with their ms. */
+/** Registers one tool. Each call logs who asked (OAuth client, agent claim), its arguments' names, whether the tool only reads (`read`), and what surfaced without its text: length, cited ids, error and, for an error, its class (`refused`), and the steps it reported with their ms. */
 export function tool<S extends z.ZodObject>(
   server: McpServer,
   name: string,
@@ -173,6 +173,7 @@ export function tool<S extends z.ZodObject>(
         error: result.isError,
         ids: [...new Set(body.match(IDS))],
         ms: Math.round(performance.now() - started),
+        read: annotations.readOnlyHint,
         ...(result.isError ? { refused: refusalClassOf(body) } : {}),
         ...(steps.length ? { steps } : {}),
         tool: name,
