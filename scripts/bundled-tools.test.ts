@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execOk } from "@life/server/src/core/proc";
@@ -36,4 +36,5 @@ test("a bridge's clone is reused at its tag and made again when not", async () =
   await cloneAtTag(url, "v1", src);
   expect(existsSync(join(src, "built"))).toBe(false);
   expect(existsSync(`${src}.partial`)).toBe(false);
+  await rm(dir, { force: true, recursive: true });
 });
