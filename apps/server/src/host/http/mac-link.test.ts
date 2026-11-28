@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import type { RecvStream, SendStream } from "@number0/iroh";
-import { pipe } from "./mac-link";
+import {
+  handleConnection,
+  type MacLinkConnection,
+  PAIR_ALPN,
+  pipe,
+} from "./mac-link";
+import { isPairedPhone, pair } from "./oauth";
 
 /** A phone's stream, made up: `request` read in pieces, the answer kept as written, slowly (a phone on a slow link). */
 function streamOf(request: Uint8Array) {
@@ -50,4 +57,138 @@ test("a stream carries a request whole to the port and its answer whole back, th
   const refused = streamOf(new Uint8Array());
   await pipe(refused, server.port);
   expect(refused.ends).toEqual(["reset"]);
+});
+
+/** An endpoint id, as the phone writes it: lowercase hex, 64 of them. */
+const phoneId = (name: string) =>
+  createHash("sha256").update(name).digest("hex");
+
+/**
+ * A made-up connection: its streams (`streams` of them to pipe, or the proof's frames to read whole), and how the Mac
+ * closed it.
+ */
+function connectionOf({
+  alpn = [...Buffer.from("life/1")],
+  frames = [],
+  id,
+  streams = 2,
+}: {
+  alpn?: number[];
+  frames?: string[];
+  id: string;
+  streams?: number;
+}) {
+  const answer: number[] = [];
+  const closed: bigint[] = [];
+  let left = frames.length > 0 ? 1 : streams;
+  const stream = () => ({
+    recv: {
+      readToEnd: async () => [...Buffer.from(frames.join(""))],
+      stop: async () => undefined,
+    },
+    send: {
+      finish: () => Promise.resolve(),
+      reset: () => Promise.resolve(),
+      writeAll: (bytes: number[]) => {
+        answer.push(...bytes);
+        return Promise.resolve();
+      },
+    },
+  });
+  return {
+    answer,
+    closed,
+    connection: {
+      acceptBi: () => {
+        left -= 1;
+        return left < 0
+          ? Promise.reject(new Error("the phone hung up"))
+          : Promise.resolve(stream());
+      },
+      alpn: () => alpn,
+      close: (code: bigint) => {
+        closed.push(code);
+      },
+      closed: () => Promise.resolve("the phone hung up"),
+      remoteId: () => ({ toString: () => id }),
+    } as unknown as MacLinkConnection,
+  };
+}
+
+/** The pipe a test watches: every stream handed over, and nothing else. */
+function spy() {
+  const piped: unknown[] = [];
+  const pipeTo = ((stream: unknown) => {
+    piped.push(stream);
+    return Promise.resolve();
+  }) as unknown as typeof pipe;
+  return { piped, pipeTo };
+}
+
+test("an id Life never paired is closed before a byte is piped", async () => {
+  const { closed, connection } = connectionOf({ id: phoneId("stranger") });
+  const { piped, pipeTo } = spy();
+  await handleConnection(connection, pipeTo);
+  expect(closed).toEqual([401n]);
+  expect(piped).toHaveLength(0);
+});
+
+test("a proof with the live code binds the phone's ids, and its streams are piped from then on", async () => {
+  const code = pair();
+  const [app, notifications] = [
+    phoneId("app-process"),
+    phoneId("notification-process"),
+  ];
+  const proof = connectionOf({
+    alpn: PAIR_ALPN,
+    frames: [`${code}\n`, notifications],
+    id: app,
+  });
+  await handleConnection(proof.connection, spy().pipeTo);
+  expect(Buffer.from(proof.answer).toString()).toBe("ok");
+  expect(proof.closed).toEqual([0n]);
+  expect(isPairedPhone(app)).toBe(true);
+  // The sibling id the proof named is paired too: the notifications dial on their own key.
+  expect(isPairedPhone(notifications)).toBe(true);
+
+  const { piped, pipeTo } = spy();
+  const life = connectionOf({ id: notifications });
+  await handleConnection(life.connection, pipeTo).catch(() => undefined);
+  expect(piped).toHaveLength(2);
+  expect(life.closed).toEqual([]);
+});
+
+test("a proof with a wrong code, or a line that is not an id, answers refused and binds nothing", async () => {
+  pair();
+  const id = phoneId("refused");
+  const wrong = connectionOf({
+    alpn: PAIR_ALPN,
+    frames: [`WRONG1\n${id}`],
+    id,
+  });
+  await handleConnection(wrong.connection, spy().pipeTo);
+  expect(Buffer.from(wrong.answer).toString()).toBe("refused");
+  expect(isPairedPhone(id)).toBe(false);
+
+  const notAnID = connectionOf({
+    alpn: PAIR_ALPN,
+    frames: [`${pair()}\n${id}\nnot-a-key`],
+    id,
+  });
+  await handleConnection(notAnID.connection, spy().pipeTo);
+  expect(Buffer.from(notAnID.answer).toString()).toBe("refused");
+  expect(isPairedPhone(id)).toBe(false);
+});
+
+test("a code split across two frames still proves", async () => {
+  const code = pair();
+  const id = phoneId("split-frames");
+  const proof = connectionOf({
+    alpn: PAIR_ALPN,
+    frames: [code.slice(0, 3), `${code.slice(3)}\n${id}`],
+    id,
+  });
+  await handleConnection(proof.connection, spy().pipeTo);
+  expect(Buffer.from(proof.answer).toString()).toBe("ok");
+  expect(isPairedPhone(id)).toBe(true);
 });

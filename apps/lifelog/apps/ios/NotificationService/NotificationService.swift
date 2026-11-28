@@ -1,5 +1,6 @@
 import Foundation
 import LifeConnector
+import MacLink
 import UserNotifications
 
 /// Rewrites a card's push ("Life · 1 new card" and its `pushId`, `host/card-push.ts`) with the card's own words, read
@@ -10,6 +11,12 @@ import UserNotifications
 nonisolated final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
     /// One session for the process: several pushes at once make one refresh.
     private static let api = MCPLifeAPI(client: MCPClient(session: LifeSession(store: LifeToken())))
+
+    override init() {
+        // This process's own Mac link key, before the first request: the app's role runs beside it.
+        MacLinkDialer.configure(secret: MacLinkSecret.shared, role: "notification")
+        super.init()
+    }
 
     private struct Pending {
         let deliver: (UNNotificationContent) -> Void

@@ -23,6 +23,10 @@ struct PairOffer: Identifiable {
     }
 }
 
+/// The Mac refused this phone's proof of the link's code (`life/pair/1`): it paired nothing by that code, so neither
+/// half of the link is asked anything.
+struct MacRefusedThisPhone: Error {}
+
 extension URL {
     /// A server as the owner reads it: its host, and its port when it isn't the usual one.
     var addressWords: String { [host(), port.map(String.init)].compactMap(\.self).joined(separator: ":") }
@@ -178,6 +182,8 @@ struct PairSheet: View {
     private func pair() async {
         phase = .pairing
         runs = [:]
+        // The Mac takes only a phone that proved the link's code, before either half asks anything of it (mac-link.ts).
+        let proved = await provesThisPhone()
         for connection in offer.connections {
             runs[connection] = Run()
             let step = { (step: PairStep) in
@@ -185,6 +191,7 @@ struct PairSheet: View {
                 return
             }
             do {
+                guard proved else { throw MacRefusedThisPhone() }
                 switch connection {
                 case .life: if let link = offer.life { try await life.pair(link, onStep: step) }
                 case .server: if let link = offer.server { try await sync.pair(link, onStep: step) }
@@ -199,6 +206,15 @@ struct PairSheet: View {
             }
         }
         phase = .done
+    }
+
+    /// Whether this phone proved the link's code to the Mac (`life/pair/1`): true when the offer names no Mac link, or
+    /// no Life half whose code it could prove.
+    private func provesThisPhone() async -> Bool {
+        guard let macLink = offer.life?.macLink ?? offer.server?.macLink, let code = offer.life?.code else {
+            return true
+        }
+        return await (try? MacLinkDialer.shared.prove(code: code, to: macLink)) == true
     }
 
     /// Paired, but the inbox is the first proof: if it did not read, its line fails with why.

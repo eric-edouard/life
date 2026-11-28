@@ -179,6 +179,8 @@ targets:
       - NotificationService
       - Shared/AppGroup.swift
       - Lifelog/Life/Keychain.swift
+      # The secret its Mac link key is derived from, shared with the app (`MacLinkSecret`).
+      - Lifelog/Life/MacLinkSecret.swift
       - Lifelog/Life/LifeToken.swift
     dependencies:
       - package: LifelogKit

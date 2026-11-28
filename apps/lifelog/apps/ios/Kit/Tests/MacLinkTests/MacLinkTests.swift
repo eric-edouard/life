@@ -129,3 +129,19 @@ func aDroppedConnectionIsALostConnection(reads: [Result<Data, any Error>]) async
     let (_, _, error) = await exchange(URLRequest(url: URL(string: "http://127.0.0.1:46200/mcp")!), FakeStream(reads))
     #expect((error as? URLError)?.code == .networkConnectionLost)
 }
+
+/// One secret, one key per role: the ids a proof names are the same on every launch, and differ with the secret.
+@Test func aPhoneKeyIsOnePerRoleFromTheOneSecret() {
+    let secret = Data(repeating: 7, count: 32)
+    MacLinkDialer.configure(secret: secret, role: "app")
+    #expect(MacLinkDialer.roles == ["app", "notification"])
+    let ids = MacLinkDialer.ids
+    #expect(ids.count == 2)
+    #expect(ids.allSatisfy { $0.wholeMatch(of: /[0-9a-f]{64}/) != nil })
+    // The notifications' process names the same ids: a proof pairs the whole phone, whichever role proves it.
+    MacLinkDialer.configure(secret: secret, role: "notification")
+    #expect(MacLinkDialer.ids == ids)
+    // Another secret is another phone.
+    MacLinkDialer.configure(secret: Data(repeating: 8, count: 32), role: "app")
+    #expect(MacLinkDialer.ids != ids)
+}

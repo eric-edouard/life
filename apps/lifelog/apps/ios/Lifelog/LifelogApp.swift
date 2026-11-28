@@ -2,6 +2,7 @@ import AppIntents
 import BackgroundTasks
 import Incidents
 import Library
+import MacLink
 import OwnerSettings
 import ServerAPI
 import SwiftUI
@@ -79,6 +80,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             E2E.install()
         #endif
         _ = ScreenTiming.launched
+        // This process's Mac link key, before any store sends: the Mac pipes only the phones it paired.
+        MacLinkDialer.configure(secret: MacLinkSecret.shared, role: "app")
         // Before any store opens: a restored library the owner chose replaces the live one.
         BackupStore.applyScheduledSwitch()
         library = Self.libraryAtLaunch()

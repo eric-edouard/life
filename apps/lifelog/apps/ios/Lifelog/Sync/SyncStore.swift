@@ -375,6 +375,8 @@ final class SyncStore {
         case ServerClient.ClientError.server(_, _, let message): message
         case ServerClient.ClientError.notPaired: notPaired
         case let error as URLError where error.isTransient: "No connection to the server. Try again once online."
+        // The Mac refused this phone over the Mac link (`MacLinkDialer`): pair again.
+        case let error as URLError where error.code == .userAuthenticationRequired: notPaired
         default: report(error)
         }
     }
