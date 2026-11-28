@@ -686,10 +686,16 @@ export const isQuietLineDeleted = (line: {
 export function quietLineOf(db: Database, id: string) {
   const line = db
     .query<
-      { assignment_id: string; doing: string; eta: string | null; rev: string },
+      {
+        assignment_id: string;
+        at: string;
+        doing: string;
+        eta: string | null;
+        rev: string;
+      },
       [string]
     >(
-      "select assignment_id, doing, eta, rev from quiet_line where assignment_id = ?"
+      "select assignment_id, doing, eta, at, rev from quiet_line where assignment_id = ?"
     )
     .get(id);
   return line && !isQuietLineDeleted(line) ? line : undefined;

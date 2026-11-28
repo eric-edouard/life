@@ -27,9 +27,9 @@ import { dayNow } from "../memory/zones";
 import { readOwnerName } from "../models/prompt-parts";
 import { firstNameOf } from "../records/truth";
 import { undoOf } from "./answer-result";
-import { isQuietLineDeleted, quietLineRefOf, readDesk } from "./desk-read";
+import { quietLineOf, quietLineRefOf, readDesk } from "./desk-read";
 import { hasColumn } from "./desk-shape";
-import { estimateOf, type HandedKind } from "./desk-turn-reads";
+import { estimateOf, HANDED_END, type HandedKind } from "./desk-turn-reads";
 import { openChecksNow, unchangedOf, versionOf } from "./inbox";
 
 // The Life thread (`read_thread`): his asks to Life and its answers (the desk's `thread_entry` rows), the agents' cards
@@ -100,18 +100,13 @@ function entriesOf(db: Database, from: string, to: string) {
   const handed = db.query<
     {
       assignment_id: string;
-      doing: string | null;
-      eta: string | null;
       handed_at: string;
       kind: HandedKind;
-      rev: string | null;
       running: number;
     },
     [number]
   >(
-    // A project runs until its assignment closes; other work, until the first turn after its hand-over ends.
-    `select h.kind, h.handed_at, h.assignment_id, q.doing, q.eta, q.rev, case when h.kind = 'project' then s.closed_at is null else not exists (select 1 from turn t where t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null) end as running
-      from handed_work h join assignment s on s.id = h.assignment_id left join quiet_line q on q.assignment_id = h.assignment_id and q.at >= h.handed_at where h.entry_id = ? order by h.handed_at`
+    `select h.kind, h.handed_at, h.assignment_id, ${HANDED_END} is null as running from handed_work h where h.entry_id = ? order by h.handed_at`
   );
   const isOlder = Boolean(
     db.query("select 1 from thread_entry where asked_at < ? limit 1").get(from)
@@ -120,10 +115,10 @@ function entriesOf(db: Database, from: string, to: string) {
     entries: rows.map((e) => ({
       ...e,
       handed: handed.all(e.id).map((h) => {
-        // Its agent's quiet line, written since the hand-over (what it does now, its eta as the time from the hand-over,
-        // else the kind's estimate); one a deletion named is hidden until the desk deletes it.
-        const line =
-          h.rev && !isQuietLineDeleted({ ...h, rev: h.rev }) ? h : null;
+        // While it runs, its agent's quiet line written since the hand-over: what it does now, its eta as the time from
+        // the hand-over (else the kind's estimate).
+        const q = h.running ? quietLineOf(db, h.assignment_id) : undefined;
+        const line = q && q.at >= h.handed_at ? q : undefined;
         return {
           doing: line?.doing ?? null,
           estimateMs: line?.eta

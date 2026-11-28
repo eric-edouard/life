@@ -242,6 +242,23 @@ test("a project's handed work runs until its assignment closes, and shows its ag
     estimateMs: 7_200_000,
     state: "under_way",
   });
+  // His deletion naming that line hides it at once: no words, no eta.
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: new Date().toISOString(),
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: ["quiet:asg_p@r1"],
+      said: "0123456789abcdef",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
+  const hidden = await handed();
+  expect(hidden?.doing).toBeNull();
+  expect(hidden?.estimateMs).not.toBe(7_200_000);
   db.run("update assignment set closed_at = ? where id = 'asg_p'", [
     new Date().toISOString(),
   ]);

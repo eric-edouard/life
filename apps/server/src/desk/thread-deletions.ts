@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { clock } from "../core/clock";
+import { isQuietLineDeleted } from "../host/desk-read";
 import { deletionsNow } from "../memory/memory-files";
 
 // His deletion on the Life thread: an entry a `deleted` correction names (`thread:<id>`, `deleteFromMemory`) is blanked
@@ -8,7 +9,6 @@ import { deletionsNow } from "../memory/memory-files";
 // is deleted the same way, hidden at read meanwhile (`quietLineOf`).
 
 const ENTRY = /^thread:(\d+)$/;
-const QUIET = /^quiet:(.+)@([^@]+)$/;
 
 /** Every thread entry a deletion names, not yet blanked, blanked now; how many. Run on each tick and before an answer is written. */
 export function blankDeletedThreadEntries(db: Database) {
@@ -21,16 +21,19 @@ export function blankDeletedThreadEntries(db: Database) {
   );
   // A question the main session asked from it (`main_question`) holds his words too: it goes.
   const question = db.prepare("delete from main_question where entry = ?");
-  const quiet = db.prepare(
+  const quiet = db
+    .query<{ assignment_id: string; rev: string }, []>(
+      "select assignment_id, rev from quiet_line"
+    )
+    .all()
+    .filter(isQuietLineDeleted);
+  const unquote = db.prepare(
     "delete from quiet_line where assignment_id = ? and rev = ?"
   );
   const at = clock().toISOString();
   return db.transaction(() => {
-    for (const r of deletionsNow().refs) {
-      const [, id, rev] = QUIET.exec(r) ?? [];
-      if (id && rev) {
-        quiet.run(id, rev);
-      }
+    for (const q of quiet) {
+      unquote.run(q.assignment_id, q.rev);
     }
     return ids.reduce((n, id) => {
       question.run(id);
