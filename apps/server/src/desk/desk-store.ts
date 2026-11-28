@@ -10,7 +10,7 @@ import { isOldShape, NOT_MIGRATED } from "../host/desk-shape";
 import { HANDED_KINDS, type HandedKind } from "../host/desk-turn-reads";
 import type { EventChannel } from "../host/event-channels";
 import type { Messaging } from "../host/events";
-import { ASK_SPOKEN, COMPLAINT_RECEIVED } from "../host/events";
+import { ASK_SPOKEN, COMPLAINT_RECEIVED, IMPORT_PAUSED } from "../host/events";
 import type { Decision } from "../memory/decision-lines";
 import { askPlaceOf } from "../memory/memory-files";
 import type { LedgerEntry } from "../records/ledger-entry";
@@ -284,16 +284,20 @@ export const saveSpokenAsksCursor = (db: Database, c: SpokenAsksCursor) =>
 
 /**
  * Gives back what assignment `id` received from an intake and never handed to a turn (its agent finished, or its first
- * turn never began, while one came): his complaints and his spoken asks. Their receipts (the event rows) go, and each
+ * turn never began, while one came): his complaints, his spoken asks and paused imports. Their receipts (the event rows) go, and each
  * intake takes them again on its next tick, for an agent that will read them: the complaints' cursor steps back to the
- * first of them, the spoken asks join the asks that wait. In the caller's transaction.
+ * first of them, the spoken asks join the asks that wait, a paused import is received again once its receipt is gone.
+ * In the caller's transaction.
  */
 function giveBack(db: Database, id: string) {
   const back = db
-    .query<{ event_id: string; name: string }, [string, string, string]>(
-      "delete from event where assignment_id = ? and name in (?, ?) and handed = 0 and consumed_at is null and dropped_at is null returning event_id, name"
+    .query<
+      { event_id: string; name: string },
+      [string, string, string, string]
+    >(
+      "delete from event where assignment_id = ? and name in (?, ?, ?) and handed = 0 and consumed_at is null and dropped_at is null returning event_id, name"
     )
-    .all(id, COMPLAINT_RECEIVED, ASK_SPOKEN);
+    .all(id, COMPLAINT_RECEIVED, ASK_SPOKEN, IMPORT_PAUSED);
   const complaints = back.flatMap((e) =>
     e.name === COMPLAINT_RECEIVED ? (askPlaceOf(e.event_id) ?? []) : []
   );

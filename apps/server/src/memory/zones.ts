@@ -84,6 +84,16 @@ export function dayStart(date: string, tz?: string, hm = "00:00") {
 }
 
 /**
+ * The wall clock of the zone Life had at the instant `at`: a day and a time to the instant they name there
+ * (`dayStart`). A WhatsApp export writes its times in the phone's zone when it exported, whatever the day (sources read
+ * no memory: it is passed in).
+ */
+export function wallClockAt(at: string) {
+  const tz = zoneAt(at);
+  return (day: string, hm: string) => dayStart(day, tz, hm).toISOString();
+}
+
+/**
  * When a move from `was` to `tz` noticed at `now` takes effect: now when both zones are on the same day, else at the
  * next midnight of the one ahead, so a local day never goes back and never starts mid-way. ponytail: that can leave
  * up to a day in the old zone's times.
