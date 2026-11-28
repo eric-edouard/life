@@ -19,3 +19,5 @@ Paths are under `apps/server/src/` unless they start elsewhere; found by a code 
 - At the cap the agent asks one card: keep going (one more step) or stop here (it `finish`es). A budget recorded later
   is its own number. Simplified by the owner on 29 Nov 2026: no room against the monthly amount. pi's in-turn stop
   (`/spending`) reads the same.
+
+Built: https://github.com/eric-edouard/life/pull/1657
