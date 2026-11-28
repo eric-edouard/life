@@ -139,7 +139,7 @@ test("the rows put the door's key in the environment, never in a command; each n
   );
 });
 
-test("a second Life's agent takes none of his settings, tools or instruction files: its door alone, a frozen copy's its reads too (their secrets never an argument), its turns sent where `ANTHROPIC_BASE_URL` says; his own runs as he set the programs up", async () => {
+test("a second Life's agent takes none of his settings, tools or instruction files: its door alone, a frozen copy's its reads too (their secrets never an argument), a frozen copy's turns sent to a loopback `ANTHROPIC_BASE_URL` alone; his own runs as he set the programs up", async () => {
   const rows = runtimeRowsOf(false);
   expect(
     (rows.claude.meta?.(a) as { claudeCode: { options: object } } | undefined)
@@ -165,17 +165,30 @@ test("a second Life's agent takes none of his settings, tools or instruction fil
   expect(env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
   expect(env.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1");
   expect(env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBe("1");
-  process.env.ANTHROPIC_BASE_URL = "http://127.0.0.1:9";
-  try {
-    expect((await rows.claude.spawn(a)).env.ANTHROPIC_BASE_URL).toBe(
-      "http://127.0.0.1:9"
-    );
+  // Only a frozen copy's turns go to a replay proxy, and only on this Mac's loopback: a remote one is refused.
+  const baseUrlOf = async (url: string, row = rows.claude) => {
+    process.env.ANTHROPIC_BASE_URL = url;
+    try {
+      return (await row.spawn(a)).env.ANTHROPIC_BASE_URL;
+    } finally {
+      delete process.env.ANTHROPIC_BASE_URL;
+    }
+  };
+  await asFrozenCopy(async () => {
+    for (const url of [
+      "http://127.0.0.1:9",
+      "http://localhost:9",
+      "http://[::1]:9",
+    ]) {
+      expect(await baseUrlOf(url)).toBe(url);
+    }
+    expect(await baseUrlOf("https://gateway.example.com")).toBeUndefined();
+    expect(await baseUrlOf("not a url")).toBeUndefined();
     expect(
-      (await runtimeRowsOf(true).claude.spawn(a)).env.ANTHROPIC_BASE_URL
+      await baseUrlOf("http://127.0.0.1:9", runtimeRowsOf(true).claude)
     ).toBeUndefined();
-  } finally {
-    delete process.env.ANTHROPIC_BASE_URL;
-  }
+  });
+  expect(await baseUrlOf("http://127.0.0.1:9")).toBeUndefined();
   const second = JSON.parse((await rows.codex.spawn(a)).env.CODEX_CONFIG ?? "");
   expect(second.project_doc_max_bytes).toBe(0);
   for (const f of [...CODEX_OFF, ...CODEX_AGENT_OFF]) {

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { APIFY_KEY_ENV } from "../../apify/backend";
-import { clock, MIN } from "../../core/clock";
+import { clock, isFrozenCopy, MIN } from "../../core/clock";
 import { linesOf } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -286,12 +286,24 @@ export const loginEnvLess = async (engine: string[]) =>
     )
   );
 
+/** The hosts of this Mac's loopback, as `URL.hostname` gives them. */
+const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "[::1]"];
+
+/**
+ * Where a frozen copy's Claude turns go (a question case's replay, `scripts/model-replay.ts`): `ANTHROPIC_BASE_URL` when
+ * it is on this Mac's loopback, else none: a remote gateway would get the turns and what the reads answered.
+ */
+const replayProxyOf = () => {
+  const set = process.env.ANTHROPIC_BASE_URL;
+  const host = set && isFrozenCopy() ? URL.parse(set)?.hostname : undefined;
+  return host && LOOPBACK_HOSTS.includes(host) ? set : undefined;
+};
+
 /**
  * His own Life's agent: his settings, rules, skills and connectors as any session of his, in the no-ask mode. A second
  * Life's agent: none of his settings (hooks, plugins, permissions), no MCP server but the door and the connector reads
  * over its own Life, no built-in tool (no shell, no file), those tools allowed and the mode explicit; none of his
- * CLAUDE.md or memory, no traffic but its turns', sent to `ANTHROPIC_BASE_URL` when one is set (a question case's
- * replay, `scripts/model-replay.ts`).
+ * CLAUDE.md or memory, no traffic but its turns', a frozen copy's sent to its replay proxy (`replayProxyOf`).
  */
 const claudeRow = (isOwn: boolean): Row => ({
   block: () => readCliBlock("claude"),
@@ -358,8 +370,8 @@ const claudeRow = (isOwn: boolean): Row => ({
               CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
               CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
               CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-              ...(process.env.ANTHROPIC_BASE_URL
-                ? { ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL }
+              ...(replayProxyOf()
+                ? { ANTHROPIC_BASE_URL: replayProxyOf() }
                 : {}),
             }),
       },
