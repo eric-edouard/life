@@ -175,13 +175,9 @@ test("a second Life's agent takes none of his settings, tools or instruction fil
     }
   };
   await asFrozenCopy(async () => {
-    for (const url of [
-      "http://127.0.0.1:9",
-      "http://localhost:9",
-      "http://[::1]:9",
-    ]) {
-      expect(await baseUrlOf(url)).toBe(url);
-    }
+    expect(await baseUrlOf("http://127.0.0.1:9")).toBe("http://127.0.0.1:9");
+    expect(await baseUrlOf("http://localhost:9")).toBe("http://localhost:9");
+    expect(await baseUrlOf("http://[::1]:9")).toBe("http://[::1]:9");
     expect(await baseUrlOf("https://gateway.example.com")).toBeUndefined();
     expect(await baseUrlOf("not a url")).toBeUndefined();
     expect(
