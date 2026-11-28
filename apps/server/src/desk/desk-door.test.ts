@@ -25,6 +25,15 @@ const desk: Desk = {
 };
 const fetchDoor = doorFetch(desk);
 const ahead = (ms: number) => iso(clock().getTime() + ms);
+/** pi's extension asking agent `id`'s spending stop with what its turn was billed so far (`/spending`), under `key`. */
+const spending = (id: string, usd: number, key = doorOf(id).key) =>
+  fetchDoor(
+    new Request(`http://127.0.0.1/spending/${id}`, {
+      body: JSON.stringify({ usd }),
+      headers: { authorization: `Bearer ${key}` },
+      method: "POST",
+    })
+  );
 
 /** A made-up agent in a desk turn on its one assignment: the door's tools act on that turn's. */
 const agent = (brief = "Test brief: a made-up bakery's order") => {
@@ -302,14 +311,7 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
       "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
       [id, s, clock().toISOString()]
     );
-    const spent = (key: string, usd: number) =>
-      fetchDoor(
-        new Request(`http://127.0.0.1/spending/${id}`, {
-          body: JSON.stringify({ usd }),
-          headers: { authorization: `Bearer ${key}` },
-          method: "POST",
-        })
-      );
+    const spent = (key: string, usd: number) => spending(id, usd, key);
     // 2% of the month's 100 dollars: a stop at 2.
     expect(await (await spent(doorOf(id).key, 1.5)).json()).toEqual({
       stop: null,
@@ -367,17 +369,8 @@ test("a project's cap is its latest budget: at it the line offers one more step;
         t,
       ]);
     const spent = async (usd: number) =>
-      (
-        (await (
-          await fetchDoor(
-            new Request(`http://127.0.0.1/spending/${id}`, {
-              body: JSON.stringify({ usd }),
-              headers: { authorization: `Bearer ${doorOf(id).key}` },
-              method: "POST",
-            })
-          )
-        ).json()) as { stop: string | null }
-      ).stop;
+      ((await (await spending(id, usd)).json()) as { stop: string | null })
+        .stop;
     const first = turn("first");
     // Its cap, not 2% of the month's 100 dollars.
     expect(await spent(4)).toBeNull();

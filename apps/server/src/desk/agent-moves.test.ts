@@ -29,7 +29,7 @@ import {
 } from "./agent-actions";
 import { advanceMoves, applyHandOver } from "./agent-moves";
 import { cardHomeOf } from "./card-home";
-import { readPeopleOnce, wakeDue } from "./desk-clock";
+import { readPeopleOnce, spendingStopInTurn, wakeDue } from "./desk-clock";
 import { type Desk, openDesk } from "./desk-store";
 import { foldAssignments } from "./matter-net";
 import { fakeRuntime } from "./runtimes/fake-runtime";
@@ -159,6 +159,15 @@ test("a move's notes turn is never held or replaced at the spending stop: the ol
       await wakeDue(desk);
       expect(fake.said.at(-1)?.message).toContain("write_notes");
       expect(phaseOf(desk).move?.phase).toBe("notes");
+      // Nor ended inside it (pi's `/spending`): it could ask no card, and the new holder would wait forever.
+      expect(await spendingStopInTurn(desk, old, 1)).toBeNull();
+      expect(
+        desk.db
+          .query(
+            "select count(*) as n from turn where stopped_spending is not null"
+          )
+          .get()
+      ).toEqual({ n: 0 });
     } finally {
       setSettings({ budget: null });
     }

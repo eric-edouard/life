@@ -462,9 +462,9 @@ async function wake(
     if (!found || found.at > clock().getTime()) {
       return null;
     }
-    // His answer since the tick's read goes first: the stop is asked on a wake of its own only, never a move's notes.
+    // His answer since the tick's read goes first: the stop is asked on a wake of its own only.
     const due =
-      stop && found.rank > 0 && found.cause !== MOVE_NOTES
+      stop && found.rank > 0 && isStoppable(found.cause)
         ? { ...found, cause: SPENDING_STOP }
         : found;
     const id = db.run(
@@ -669,23 +669,27 @@ const spentOf = (db: Desk["db"], id: string, since = "") =>
     .get(SPENDING_STOP, id, since);
 
 /**
- * The `budget` instruction on assignment `s`: its matter's, else its agent's project's latest (`project:<id>`, the
- * project's cap); none: the default stop.
+ * The `budget` instruction on assignment `s`: the latest on its matter, or with none its agent's project (the project's
+ * cap), else the latest on everything; none: the default stop.
  * ponytail: the project is the agent's now, so a re-point puts the assignment's past spend under the new project's cap.
  */
 function budgetOf(db: Desk["db"], s: AssignmentRow) {
-  if (s.matter_id) {
-    return instructionsFor({ matter: s.matter_id }).find(
-      (i) => i.effect === "budget"
-    );
+  const project = s.matter_id ? undefined : agentOf(db, s.agent_id)?.project;
+  if (!(s.matter_id || project)) {
+    return;
   }
-  const project = agentOf(db, s.agent_id)?.project;
-  return project
-    ? instructionsFor({ projects: [project] }).findLast(
-        (i) => i.effect === "budget" && i.scope === `project:${project}`
-      )
-    : undefined;
+  const own = s.matter_id ? `matter:${s.matter_id}` : `project:${project}`;
+  const budgets = instructionsFor(
+    s.matter_id ? { matter: s.matter_id } : { projects: [project ?? ""] }
+  ).filter((i) => i.effect === "budget");
+  return (
+    budgets.findLast((i) => i.scope === own) ??
+    budgets.findLast((i) => i.scope === "all")
+  );
 }
+
+/** Whether a turn of cause `cause` may be held or ended at the spending stop: never a move's notes (it can ask no card, and the handover would wait on it). */
+const isStoppable = (cause: string) => cause !== MOVE_NOTES;
 
 /**
  * Where assignment `s` stands against its spending stop (`spendingStopOf`), for a wake that is not his answer: `waits`
@@ -720,12 +724,12 @@ async function spendingStopNow(
     (await readMatterBook(await readPeople(), dayNow())).some(
       (v) => v.id === s.matter_id && v.important
     );
-  const stop =
-    (spendingStopOf(monthly, isImportant, budget) ?? base) * (r.stops + 1);
+  const step = spendingStopOf(monthly, isImportant, budget) ?? base;
+  const stop = step * (r.stops + 1);
   return r.usd < stop
     ? null
     : {
-        line: `This work has been billed ${r.usd.toFixed(2)} dollars, past its spending stop of ${stop.toFixed(2)}. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options: keep going, up to ${(stop + stop / (r.stops + 1)).toFixed(2)} dollars, and stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If he picks stop here, \`finish\` with what you have.`,
+        line: `This work has been billed ${r.usd.toFixed(2)} dollars, past its spending stop of ${stop.toFixed(2)}. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options: keep going, up to ${(stop + step).toFixed(2)} dollars, and stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If he picks stop here, \`finish\` with what you have.`,
       };
 }
 
@@ -742,7 +746,10 @@ export async function spendingStopInTurn(
 ) {
   const t = openTurn(db, agent);
   const s = t && assignmentOf(db, t.assignment_id);
-  if (!(t && s) || agentOf(db, agent)?.role === "main") {
+  if (
+    !(t && s && isStoppable(t.cause)) ||
+    agentOf(db, agent)?.role === "main"
+  ) {
     return null;
   }
   const stop = await spendingStopNow(db, s, monthBudgetOf()?.monthly, usd);
@@ -785,9 +792,8 @@ export async function wakeDue(desk: Desk) {
     // biome-ignore lint/performance/noAwaitInLoops: whether one started decides whether the next may
     const a = await runnableAgentOf(desk, d.a, blockOnce);
     // A runtime paused on its failing provider waits too (`Runtime.paused`): only here, never for his own asks.
-    // A move's notes turn is never held at the stop: the handover would wait on it.
     const stop =
-      d.rank > 0 && d.cause !== MOVE_NOTES
+      d.rank > 0 && isStoppable(d.cause)
         ? await spendingStopNow(desk.db, d.s, month?.monthly)
         : null;
     if (
