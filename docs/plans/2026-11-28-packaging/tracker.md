@@ -6,7 +6,7 @@ Status: ⏳ waiting · 🔄 in progress · 👀 in review · ✅ merged.
 | Bundle | Issue | PR | Needs | Runs beside | Status |
 |---|---|---|---|---|---|
 | D. Distribution and bundling | #1572 | #1594 | – | R, A1 | ✅ |
-| R. Reach and push (re-cut on iroh) | #1573 | #1646 + gate | #1604 | A1 | 🔄 |
+| R. Reach and push (re-cut on iroh) | #1573 | #1641 (other session), #1649, #1646 | #1604 | A1 | ✅ |
 | A1. The integration read | #1574 | #1613 | – | R | ✅ |
 | A2. Core with nothing of the owner's | #1575 | #1633, #1639 | A1; R for voice files | G, T, M, I | ✅ |
 | G. Connect Google | #1576 | #1640 | A1 | A2, T, M, I | ⏸ verdict passed, held for the owner's Google sign-in |
@@ -15,15 +15,16 @@ Status: ⏳ waiting · 🔄 in progress · 👀 in review · ✅ merged.
 | M. Mac app | #1578 | – | A1, one-Mac-app bundle 4, onboarding design | A2, G, T, I | ⏳ |
 | I. iPhone onboarding, day one | #1579 | – | A1, voice rename B2/B3, onboarding design | A2, G, T, M | ⏳ |
 | D2. D's follow-up: uv on PATH, one tag table, signed and notarized release | #1596 | #1614 | D | R | ✅ |
-| iPhone app id → com.ericedouard.life | #1597 | – | R | A1 | ⏳ |
+| iPhone app id → com.ericedouard.life | #1597 | – | R | A1 | 🔄 |
 | Pilots' release + rehearsal (fresh Mac account) | #1582 | – | A2, G, H, M, I, D, #1597 | – | ⏳ |
 | I2. Getting to know you | #1580 | – | I, onboarding design | W | ⏳ |
 | W. Windows host | #1581 | – | A1, A2, G, onboarding design | I2 | ⏳ |
 
-Progress: 🟩🟩🟩🟩🟩⬜⬜⬜⬜⬜ 50% (6 of 12) — 🔄 R (gate, push) · ⏸ G · ⏳ M, I (designs), #1597, I2, W
+Progress: 🟩🟩🟩🟩🟩🟩⬜⬜⬜⬜ 58% (7 of 12) — 🔄 #1597 · ⏸ G · ⏳ M, I (designs), I2, W
 
 ## Log
 
+- 28 Nov: R done: the paired-phone gate on main's Mac link (#1649) and ids-only pushes (#1646) merged; #1636 closed. The push relay for the pilots waits on the owner's yes (#1638). Bridge clone cache (#1648) merged. The app id rename (#1597) started; the owner re-pairs once after it.
 - 28 Nov: H merged (#1644). G #1640 passed (full + two confirms) and is held until the owner can publish the consent screen and sign in again. R: another session's Mac link (#1641) merged first, so R became a gate PR (paired phones only, on main's mac-link.ts) and the ids-only push PR #1646; the relay deploy waits on the owner.
 - 28 Nov: A2 (#1633), its backup offer (#1639: off unless picked) and T (#1637: the audit agent answered "safe") merged. G #1640 is in review fixes; Gmail is a full copy in archive/gmail.sqlite (owner's OK). Google project life-oauth-261128 with a Desktop client (1Password); the home and privacy pages are live; domain verification and Publish wait on an unlocked Mac. Leftovers: #1642 (Gmail), #1643 (backup password home).
 - 28 Nov: A1 merged (#1613) and D2 merged (#1614). A2 and G started; A1's verdict fixes go in their own PR.
