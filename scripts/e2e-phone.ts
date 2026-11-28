@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DERIVED, RESULT, SHOTS } from "./e2e-dirs";
+import { APP_ID } from "./simulator";
 
 // The iPhone app's end-to-end flows (apps/lifelog/apps/ios/LifelogE2E): build once when Swift changed, keep three
 // cloned simulators warm, run one flow per test class over them, print failures only.
@@ -103,15 +104,7 @@ for (const d of udids) {
   if (d.state !== "Booted") {
     run(["xcrun", "simctl", "boot", d.udid]);
   }
-  run([
-    "xcrun",
-    "simctl",
-    "privacy",
-    d.udid,
-    "grant",
-    "all",
-    "com.ericedouard.lifelog",
-  ]);
+  run(["xcrun", "simctl", "privacy", d.udid, "grant", "all", APP_ID]);
   // The prototype is drawn dark; the app's Appearance is Auto, so the simulators are dark like it.
   run(["xcrun", "simctl", "ui", d.udid, "appearance", "dark"]);
 }

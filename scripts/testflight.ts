@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { buildNumber } from "@life/server/src/core/clock";
 import { $ } from "bun";
+import project from "../apps/lifelog/apps/ios/project.yml";
 
 // The iPhone app on TestFlight: archived, uploaded and added to the app's internal group with `asc`, one command:
 //   bun scripts/testflight.ts [--notes "what to test"]
@@ -10,9 +11,7 @@ import { $ } from "bun";
 
 const ROOT = join(import.meta.dir, "..");
 const IOS = join(ROOT, "apps", "lifelog", "apps", "ios");
-const bundleId = (await Bun.file(join(IOS, "project.yml")).text()).match(
-  /LIFELOG_BUNDLE_ID: (\S+)/
-)?.[1];
+const bundleId: string = project.settings.base.LIFELOG_BUNDLE_ID;
 const notesAt = process.argv.indexOf("--notes");
 const notes = notesAt > 0 ? process.argv[notesAt + 1] : undefined;
 

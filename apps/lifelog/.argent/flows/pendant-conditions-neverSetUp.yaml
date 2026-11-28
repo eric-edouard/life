@@ -8,5 +8,5 @@ steps:
       expectedText: Recording.
       timeoutMs: 15000
 executionPrerequisite: Run right after `xcrun simctl launch
-  --terminate-running-process <UDID> com.ericedouard.lifelog -fixtureLibrary
+  --terminate-running-process <UDID> com.ericedouard.life -fixtureLibrary
   -fakePendant neverSetUp` (argent injection armed by a prior restart-app).
