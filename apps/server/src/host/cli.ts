@@ -502,6 +502,13 @@ const commands: Record<string, () => number | Promise<number>> = {
       );
       return 2;
     }
+    // A phone link's code is proved by a phone, never an agent: an agent could never get through the Mac link.
+    if (agent && args.includes("--link")) {
+      console.error(
+        `bun life pair: --link makes a phone link, and a phone link pairs no agent (${agent}); pair the phone alone, then the agent by its code`
+      );
+      return 2;
+    }
     const code = pair(agent);
     if (!args.includes("--link")) {
       console.log(code);

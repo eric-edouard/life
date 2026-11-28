@@ -105,9 +105,12 @@ PKCE). Its origin also forwards `/voice/…` to the voice server on loopback, as
 (never its map page). Life serves no page; the app's local port needs a local key and is never exposed. The connector is
 on unless set off (`connector: false`); without a tunnel its origin is this Mac's loopback. Exposure is through the Mac
 link (`host/http/mac-link.ts`: an iroh endpoint by the Mac's own key, `LIFE_STATE_DIR/mac-link.key`, made at the first
-pairing, which starts the link; no public discovery; each stream piped to the connector's port, so the same tokens gate
-it as any caller; the pairing QR carries the Mac's id; the iPhone app dials it with a new key each launch, kept
-nowhere, and asks to use the local network so the path can go direct), his tailnet, optionally a tunnel he controls.
+pairing, which starts the link; no public discovery; the link takes only paired phones: the first connection proves the
+pairing code on `life/pair/1` and binds the phone's endpoint ids (one per app process role) for good, no sign-in moving
+them; every other id is closed before a byte reaches the connector's port, where the same tokens gate every stream as
+any caller; the pairing
+QR carries the Mac's id; the iPhone dials with one key per process role, derived from one secret kept in its Keychain
+group, and asks to use the local network so the path can go direct), his tailnet, optionally a tunnel he controls.
 
 Life's helper reads voice's `secrets.json` (owner-only; `host/voice.ts` its one writer): to start voice's launchd jobs
 with their keys and to read voice with the phone's device token. His own Life.app's "Pair an app" QR (never a checkout's or a second
@@ -253,8 +256,9 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   signed-out network in to another account.
 - The Mac link's relay forwards the iPhone app's traffic when a direct path fails. It is encrypted end to end between
   the Mac's and the phone's keys, so the relay can't read it. It sees metadata: the devices' IP addresses, when they
-  connect and how much data moves. n0's public relay during development, Life's own before launch. Anyone holding the
-  Mac's id reaches the connector's port as an internet caller reaches a tunnel: Life's tokens still gate every route.
+  connect and how much data moves. n0's public relay during development, Life's own before launch. Only a phone that
+  proved a live pairing code reaches the connector's port; nothing removes a phone yet, so a lost phone's ids stay
+  paired (its tokens still gate every route).
 - Full Disk Access makes Life a high-value target on the Mac.
 - A grant he gives through an access card (Photos, Contacts, Calendars, Accessibility, Full Disk Access) is Life.app's, so
   every agent's: macOS can't tell Life's scripts apart (his decision of 28 Nov 2026, mini projects ticket 04). Accessibility
