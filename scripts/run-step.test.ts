@@ -1,46 +1,81 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { startStep, TIMED_OUT } from "./run-step";
 
-const STUCK_WORKER = /(\d+) [\d.]+% CPU running .*spin\.test\.ts/;
+const STUCK_WORKER = /(\d+) [\d.]+% CPU running .*stuck\.test\.ts/;
 
 test("a step past its limit is killed and the stuck test file is named, not the one before it", async () => {
   const dir = mkdtempSync(join(tmpdir(), "run-step-"));
-  const spin = join(dir, "spin.test.ts");
+  const running = join(dir, "running");
+  const stuck = join(dir, "stuck.test.ts");
   const first = join(dir, "first.test.ts");
+  mkdirSync(running);
   writeFileSync(
     first,
     'import { test } from "bun:test";\ntest("passes", () => {});\n'
   );
   writeFileSync(
-    spin,
-    'import { test } from "bun:test";\ntest("spins", () => { for (;;) {} });\n'
+    stuck,
+    'import { test } from "bun:test";\ntest("blocks", () => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); });\n'
   );
-  const { result } = startStep(
-    [
-      process.execPath,
-      "test",
-      "--isolate",
-      "--preload",
-      join(import.meta.dir, "note-test-file.ts"),
-      first,
-      spin,
-    ],
-    // Long enough for a worker to start on a loaded Mac.
-    10_000,
-    join(dir, "running")
-  );
-  const { code, output } = await result;
-  expect(code).toBe(TIMED_OUT);
-  expect(output).toContain("stuck: killed after 10 s");
-  const worker = output.match(STUCK_WORKER);
-  expect(worker).not.toBeNull();
-  await Bun.sleep(500);
-  expect(() => process.kill(Number(worker?.[1]), 0)).toThrow();
-  rmSync(dir, { force: true, recursive: true });
+  // The limit's timer is captured, not waited on: the step is killed once the stuck file is noted.
+  let fire: () => void = () => undefined;
+  const timer = spyOn(globalThis, "setTimeout").mockImplementation(((
+    callback: () => void
+  ) => {
+    fire = callback;
+    return 0 as unknown as Timer;
+  }) as unknown as typeof setTimeout);
+  const limit = 60_000;
+  try {
+    const { result } = startStep(
+      [
+        process.execPath,
+        "test",
+        "--isolate",
+        "--preload",
+        join(import.meta.dir, "note-test-file.ts"),
+        first,
+        stuck,
+      ],
+      limit,
+      running
+    );
+    timer.mockRestore();
+    // tmpdir's path can differ from the one bun notes (a symlink), so the file name alone.
+    const deadline = Date.now() + 20_000;
+    let noted = false;
+    while (!noted && Date.now() < deadline) {
+      // biome-ignore lint/performance/noAwaitInLoops: the step is polled until it notes its file
+      await Bun.sleep(50);
+      noted = readdirSync(running).some((name) =>
+        readFileSync(join(running, name), "utf8")
+          .trim()
+          .endsWith("stuck.test.ts")
+      );
+    }
+    fire();
+    const { code, output } = await result;
+    expect(code).toBe(TIMED_OUT);
+    expect(output).toContain(`stuck: killed after ${limit / 1000} s`);
+    const worker = output.match(STUCK_WORKER);
+    expect(worker).not.toBeNull();
+    await Bun.sleep(500);
+    expect(() => process.kill(Number(worker?.[1]), 0)).toThrow();
+  } finally {
+    timer.mockRestore();
+    rmSync(dir, { force: true, recursive: true });
+  }
 }, 30_000);
 
 test("a step that ends in time gives its exit code and output", async () => {
@@ -85,9 +120,17 @@ test("without `ps` a step past its limit is still killed", async () => {
   const ps = spyOn(Bun, "spawnSync").mockImplementation(() => {
     throw new Error("EPERM");
   });
-  const { result } = startStep(["sleep", "60"], 200, tmpdir());
-  expect((await result).code).toBe(TIMED_OUT);
-  ps.mockRestore();
+  const spawn = spyOn(Bun, "spawn");
+  try {
+    const { result } = startStep(["sleep", "60"], 200, tmpdir());
+    expect((await result).code).toBe(TIMED_OUT);
+    const step = spawn.mock.results[0]?.value as Bun.Subprocess;
+    await step.exited;
+    expect(() => process.kill(step.pid, 0)).toThrow();
+  } finally {
+    ps.mockRestore();
+    spawn.mockRestore();
+  }
 });
 
 test("a step that ended is not signalled again", async () => {
