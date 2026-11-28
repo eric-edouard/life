@@ -139,22 +139,15 @@ test("the rows put the door's key in the environment, never in a command; each n
   );
 });
 
-test("a second Life's agent takes none of his settings, tools or instruction files: its door alone, a frozen copy's its reads too (their secrets in its environment, never an argument), its turns sent where `ANTHROPIC_BASE_URL` says; his own runs as he set the programs up", async () => {
+test("a second Life's agent takes none of his settings, tools or instruction files: its door alone, a frozen copy's its reads too (their secrets never an argument), its turns sent where `ANTHROPIC_BASE_URL` says; his own runs as he set the programs up", async () => {
   const rows = runtimeRowsOf(false);
   expect(
     (rows.claude.meta?.(a) as { claudeCode: { options: object } } | undefined)
       ?.claudeCode.options
   ).toMatchObject({ allowedTools: ["mcp__desk"] });
-  expect((await rows.claude.spawn(a)).env.LIFELOG_TOKEN).toBeUndefined();
-  process.env.LIFELOG_TOKEN = "t-made-up";
-  try {
-    await asFrozenCopy(async () => {
-      expect((await rows.claude.spawn(a)).env.LIFELOG_TOKEN).toBe("t-made-up");
-      expect(JSON.stringify(rows.claude.meta?.(a))).not.toContain("t-made-up");
-    });
-  } finally {
-    delete process.env.LIFELOG_TOKEN;
-  }
+  // Claude Code puts its MCP servers on its command line; Codex keeps them off it (`acp-runtime.ts` places the secrets).
+  expect(rows.claude.isMcpConfigAnArgument).toBe(true);
+  expect(rows.codex.isMcpConfigAnArgument).toBeUndefined();
   expect(await asFrozenCopy(() => rows.claude.meta?.(a))).toMatchObject({
     claudeCode: {
       options: {

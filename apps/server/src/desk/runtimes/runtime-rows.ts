@@ -15,10 +15,7 @@ import { mailedTo } from "../../host/report";
 import { CODEX_AGENT_OFF, CODEX_HOME, CODEX_OFF } from "../../models/llm";
 import { readMailAddresses } from "../../sources/mail";
 import { SEND_FACTS_ENV, SEND_GUARD_HOOK, type SendFacts } from "../send-guard";
-import {
-  connectorReadsOf,
-  isSecondLifeReading,
-} from "./connector-reads-server";
+import { isSecondLifeReading } from "./connector-reads-server";
 import { type Agent, DOOR_KEY_ENV, READS_SERVER } from "./contract";
 
 // The runtime rows: each runtime's own facts, the one place they live (`acp-runtime.ts` names no runtime). A row is its
@@ -31,7 +28,7 @@ import { type Agent, DOOR_KEY_ENV, READS_SERVER } from "./contract";
 // runtime's no-ask mode, and every permission ask approved; the guard (`send-guard.ts`) runs before each shell and MCP
 // call, a hook of the session's own flags, never written into his config. A second Life's agent (a demo, `isOwnLife` false) runs apart from his setup,
 // since his connectors and files reach his own Life: its door alone (a frozen copy's, also the connector's reads of
-// that copy, `isSecondLifeReading`, their secrets in the adapter's environment), none of his settings, rules, MCP servers,
+// that copy, `isSecondLifeReading`, their secrets never on a command line, `acp-runtime.ts`), none of his settings, rules, MCP servers,
 // sessions or environment, and never handed to his apps.
 // ponytail: his own use of a session in the Claude or Codex app starts no process of the desk's: Claude's counts as running
 // while any process runs the CLI on it (the app keeps one while he has the session open, between his turns too, so a
@@ -51,6 +48,8 @@ export interface Row {
   continueOnMac?: (a: Agent, ref: string) => Promise<void>;
   /** The door's `Authorization` value for `key`: Claude puts the key in its adapter's env (`DOOR_KEY_ENV`) and sends that variable's name, which it expands. */
   header: (key: string) => string;
+  /** Whether its program writes its MCP servers into its own arguments (Claude Code's `--mcp-config`): no secret then goes in a server's description (`acp-runtime.ts`). */
+  isMcpConfigAnArgument?: boolean;
   /** A link that opens session `ref` in his app. */
   link: (ref: string) => string;
   /** Lists a fresh session in his app, once, after Life's process lets it go (`sessionRuntime`); never throws. None: his app lists none. */
@@ -300,6 +299,7 @@ const claudeRow = (isOwn: boolean): Row => ({
   // ponytail: his Claude app is the Mac's; a Windows link waits for a Windows install.
   continueOnMac: isOwn && !WINDOWS ? continueInClaudeApp : undefined,
   header: () => `Bearer \${${DOOR_KEY_ENV}}`,
+  isMcpConfigAnArgument: true,
   link: (ref) => `claude://claude.ai/epitaxy/local_${ref}`,
   listInApp: isOwn && !WINDOWS ? listInClaudeApp : undefined,
   // Every session of an agent, the fresh ones too, carries its title as its name in his app's list (`--name`).
@@ -358,8 +358,6 @@ const claudeRow = (isOwn: boolean): Row => ({
               CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
               CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
               CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-              // The reads' secrets, which its MCP servers inherit: never in `--mcp-config`, an argument.
-              ...(isSecondLifeReading() ? connectorReadsOf().secrets : {}),
               ...(process.env.ANTHROPIC_BASE_URL
                 ? { ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL }
                 : {}),

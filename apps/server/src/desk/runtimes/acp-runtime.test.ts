@@ -53,6 +53,7 @@ const rowFor = (
       command: [process.execPath, FAKE, dir],
       env: {
         FAKE_ACP_LOG: join(dir, "log.jsonl"),
+        FAKE_ACP_SECRET: "t-made-up",
         ...(a.title === "stall" ? { FAKE_ACP_STALL: "1" } : {}),
         ...(a.title === "no-mode" ? { FAKE_ACP_NO_MODE: "1" } : {}),
       },
@@ -110,14 +111,35 @@ async function asFrozenCopy<T>(f: () => Promise<T> | T) {
   }
 }
 
-test("start: the door goes in as an HTTP MCP server with its header (a frozen copy's reads beside it, in their own folder, no secret in their description), the model and effort are set before the prompt, the run begins after it, usage is mapped", async () => {
+/** Runs `f` with the reads' secret and the app's places set, as Life.app sets them (`Helper.swift`). */
+async function withAppEnv<T>(f: () => Promise<T>) {
+  const set = {
+    LIFE_CODE_DIR: "/Made Up.app/Contents/Resources",
+    LIFE_EVENTKIT: "/Made Up.app/Contents/Helpers/life-eventkit",
+    LIFELOG_TOKEN: "t-made-up",
+  };
+  const was = Object.fromEntries(
+    Object.keys(set).map((k) => [k, process.env[k]])
+  );
+  Object.assign(process.env, set);
+  try {
+    return await f();
+  } finally {
+    for (const [k, v] of Object.entries(was)) {
+      if (v === undefined) {
+        delete process.env[k];
+      } else {
+        process.env[k] = v;
+      }
+    }
+  }
+}
+
+test("start: the door goes in as an HTTP MCP server with its header (a frozen copy's reads beside it, in their own folder, with the app's places and their secret, never logged), the model and effort are set before the prompt, the run begins after it, usage is mapped", async () => {
   const dir = made();
-  process.env.LIFELOG_TOKEN = "t-made-up";
-  const run = await asFrozenCopy(() =>
-    acpRuntime(rowFor(dir)).start(agentIn(), "[answer]")
-  ).finally(() => {
-    delete process.env.LIFELOG_TOKEN;
-  });
+  const run = await withAppEnv(() =>
+    asFrozenCopy(() => acpRuntime(rowFor(dir)).start(agentIn(), "[answer]"))
+  );
   expect(run.link).toBe(`fake://${run.ref}`);
   await run.begun;
   expect(await run.ended).toEqual({
@@ -139,6 +161,7 @@ test("start: the door goes in as an HTTP MCP server with its header (a frozen co
   ]);
   const lines = logOf(dir);
   expect(lines[1]?.new).toMatchObject({
+    adapterHasSecret: false,
     mcpServers: [
       {
         headers: [
@@ -150,6 +173,12 @@ test("start: the door goes in as an HTTP MCP server with its header (a frozen co
       {
         args: expect.arrayContaining(["-c", "connector-reads"]),
         command: "/bin/sh",
+        env: expect.arrayContaining([
+          "LIFE_CODE_DIR",
+          "LIFE_EVENTKIT",
+          "LIFELOG_TOKEN",
+        ]),
+        hasSecret: true,
         name: "life_connector",
       },
     ],
@@ -161,6 +190,31 @@ test("start: the door goes in as an HTTP MCP server with its header (a frozen co
     { configId: "model", value: "haiku" },
     { configId: "effort", value: "low" },
   ]);
+});
+
+test("a program that puts its MCP servers on its command line (Claude Code) gets the reads' secret in its own environment, never in the server's description", async () => {
+  const dir = made();
+  const run = await withAppEnv(() =>
+    asFrozenCopy(() =>
+      acpRuntime(
+        rowFor(dir, () => Promise.resolve("idle"), {
+          isMcpConfigAnArgument: true,
+          onlyToolPrefixes: ["mcp__desk__", "mcp__life_connector__"],
+        })
+      ).start(agentIn(), "[answer]")
+    )
+  );
+  await run.ended;
+  expect(logOf(dir)[1]?.new).toMatchObject({
+    adapterHasSecret: true,
+    mcpServers: [
+      { name: "desk" },
+      {
+        env: expect.not.arrayContaining(["LIFELOG_TOKEN"]),
+        hasSecret: false,
+      },
+    ],
+  });
 });
 
 test("a fresh session is listed in his app once, after its adapter is gone and before its turn ends; a resumed one never (his ask of 26 Nov 2026)", async () => {
