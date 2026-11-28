@@ -1,7 +1,7 @@
 // `bun scripts/question-cases.ts [--only id,…] [--run [--from <snapshot>] [--mode replay|record|fresh]]`: his question
 // cases, each asked as his words in the app (`askDesk` → the desk's door → the main session, as he runs it) of a
 // frozen copy of his Life, its reply checked for what it must hold and must not say (docs/operations.md, "Measuring").
-// `--snapshot <name>` makes the copy, beside Life's state: `stage()`'s (consistent, under memory's lock), with the
+// `--snapshot <name>` makes the copy, in Life's folder on this Mac: `stage()`'s (consistent, under memory's lock), with the
 // index, passages and vectors, no desk (each case's main session is a fresh one, never his) and no writer outward (his
 // to-do list, calendars, mail, backup and hand-out dropped from its settings); its clock frozen at the copy's instant
 // (`LIFE_NOW`). Each case runs in an APFS clone of it, as a second Life of its own, its model requests and its voice
@@ -32,6 +32,7 @@ import {
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
 } from "@life/server/src/core/paths";
+import { MACHINE_DIR } from "@life/server/src/core/platform";
 import { SECRETS } from "@life/server/src/core/secret";
 import { copyDb, stage } from "@life/server/src/host/export";
 import {
@@ -51,13 +52,14 @@ import { dayNow } from "@life/server/src/memory/zones";
 import type { MainSessionAnswer } from "@life/server/src/records/main-session-wire";
 import { readVoiceServerConfig } from "@life/server/src/sources/voice-server-call";
 import { z } from "zod";
+import { removeClaudeTranscriptsOf } from "./claude-transcripts";
 import { type ReplayMode, replayProxy } from "./model-replay";
 
 /** His question cases, and where each run's results go: his data, never this repo. */
 const CASES = join(OWNER_DATA_DIR, "docs/evals/question-cases.json");
 const RESULTS = join(OWNER_DATA_DIR, "docs/evals/question-cases");
-/** His frozen copies, beside Life's state: never inside a tree `stage()` copies. */
-const SNAPSHOTS = join(dirname(LIFE_STATE_DIR), "question-cases");
+/** His frozen copies, in Life's folder on this Mac: never in a checkout, nor inside a tree `stage()` copies. */
+const SNAPSHOTS = join(MACHINE_DIR, "question-cases");
 /** The engine a case spends when it asks live: his main session's, Claude Code on his subscription. */
 const ENGINE = "claude";
 /** A case's own second Life: its ports (its door at +2), clear of the app's and the demo's. */
@@ -378,6 +380,7 @@ async function askInClone(
     return asked;
   } finally {
     rmSync(at, { force: true, recursive: true });
+    removeClaudeTranscriptsOf(join(at, "state"));
   }
 }
 
