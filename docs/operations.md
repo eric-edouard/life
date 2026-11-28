@@ -427,7 +427,7 @@ first.
   Life's tools, never Claude Code's own prompt, reminders or metadata) and keeps each reply in the snapshot's
   `model.jsonl` and `voice.jsonl`. `replay`, the default, asks nothing live and costs nothing: a request with no
   recording is refused, written to the snapshot's `misses/`, and its case fails. `record` asks the provider on a miss
-  (his Claude plan, refused over its reserve before each case); `fresh` asks every time. Live still: his chats' app
+  (his Claude plan); `fresh` asks every time. Live still: his chats' app
   stores, payments and the embedder, read as of the frozen instant; what drifted shows as a miss, and `record` asks
   that case alone again. A reply is checked by the eval judge, his engine's judge tier: each point graded stated or
   not, the case passing when it states all it must and none it must not; a misgrade becomes a judge case. Grades are

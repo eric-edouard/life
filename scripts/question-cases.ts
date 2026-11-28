@@ -12,7 +12,7 @@
 // cases. Prints counts, never a question or a reply; inside a clone a case is asked by `desk/ask-in-copy.ts`.
 // `--across <run> <run> … [--baselines n]` counts the points found across runs already made, no model.
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   cpSync,
@@ -20,7 +20,6 @@ import {
   mkdirSync,
   readdirSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
@@ -33,7 +32,7 @@ import {
   OWNER_DATA_DIR,
 } from "@life/server/src/core/paths";
 import { MACHINE_DIR } from "@life/server/src/core/platform";
-import { SECRETS } from "@life/server/src/core/secret";
+import { SECRETS, secretIn } from "@life/server/src/core/secret";
 import { copyDb, stage } from "@life/server/src/host/export";
 import {
   EXCHANGE_COUNTS,
@@ -46,7 +45,6 @@ import {
 } from "@life/server/src/memory/memory-files";
 import { parseReadPartRef } from "@life/server/src/memory/read-part";
 import { ended, metered } from "@life/server/src/memory/run";
-import { spareQuota } from "@life/server/src/memory/schedule";
 import { judge, judgedBy, tally } from "@life/server/src/memory/tally";
 import { dayNow } from "@life/server/src/memory/zones";
 import type { MainSessionAnswer } from "@life/server/src/records/main-session-wire";
@@ -225,11 +223,7 @@ async function makeSnapshot(name: string) {
     cpSync(p, inStaged(life, p), { recursive: true });
   }
   // A key of the copy's own, made once (`stage()` leaves secrets out): every clone then shows the same push ids.
-  writeFileSync(
-    inStaged(life, SECRETS.pushIdKey),
-    randomBytes(32).toString("hex"),
-    { mode: 0o600 }
-  );
+  secretIn("pushIdKey", inStaged(life, SECRETS.pushIdKey));
   const file = join(life, "state", "settings.json");
   const {
     appointmentsCalendar: _a,
@@ -402,8 +396,7 @@ const isPassed = (r: Row) => "passed" in r && r.passed;
 /**
  * Every case in order, each asked in its clone and checked, each row handed to `keep` as soon as it is done. A case
  * that fails (an error answered, a recording the proxies missed, a grade not kept in replay) is its row, with the calls
- * it made, never the end of the run; when it may ask live, his Claude reserve, read before each case, ends it, after
- * what was paid is kept.
+ * it made, never the end of the run.
  */
 async function runAll(
   cases: Case[],
@@ -420,12 +413,9 @@ async function runAll(
   const rows: Row[] = [];
   const grade = keptJudge(join(o.snap.dir, "grades.jsonl"), o.mode);
   for (const c of cases) {
-    if (o.mode !== "replay") {
-      // biome-ignore lint/performance/noAwaitInLoops: one case at a time: one second Life, on one set of ports
-      await spareQuota(ENGINE);
-    }
     const missed = o.misses();
     let asked: Asked | undefined;
+    // biome-ignore lint/performance/noAwaitInLoops: one case at a time: one second Life, on one set of ports
     const row = await runCase(c, {
       ask: async (x) => {
         asked = await askInClone(x, o.snap, o.env);

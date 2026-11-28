@@ -74,13 +74,14 @@ export function same(given: string, want: string) {
 
 const KEY = /^[0-9a-f]{64}$/;
 /**
- * A random secret in its file, made once, then read: written whole to a file of its own, then linked in place, which
- * fails if another process got there first (its key it is), so no reader ever sees half a key or an empty one.
+ * A random secret in its file (`path`, its own by default; a frozen copy's for a question case), made once, then read:
+ * written whole to a file of its own, then linked in place, which fails if another process got there first (its key it
+ * is), so no reader ever sees half a key or an empty one.
  */
 export function secretIn(
-  name: "deskKey" | "localKey" | "macLinkKey" | "pushIdKey"
+  name: "deskKey" | "localKey" | "macLinkKey" | "pushIdKey",
+  path = SECRETS[name]
 ): string {
-  const path = SECRETS[name];
   if (existsSync(path)) {
     const key = readFileSync(path, "utf8");
     if (KEY.test(key)) {
