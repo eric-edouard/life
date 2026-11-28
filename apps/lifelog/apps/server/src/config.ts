@@ -167,14 +167,16 @@ const Env = z.object({
   // domain verified there) to ALERT_EMAIL_TO. No alert email without both and RESEND_API_KEY.
   ALERT_EMAIL_FROM: z.string().min(1).optional(),
   ALERT_EMAIL_TO: z.email().optional(),
-  // Pushes to the phone (apns.ts), with a token-based .p8 key. Without the key nothing is
-  // pushed. The owner's builds are development-signed, so their tokens are sandbox tokens.
+  // Pushes to the phone (apns.ts), with a token-based .p8 key: only an install holding the app's own
+  // key (the developer's) sets these, and signs and sends its pushes itself, to APNS_ENVIRONMENT and
+  // with APNS_TOPIC. An install without them sends no push yet. The owner's builds are
+  // development-signed, so their tokens are sandbox tokens.
   APNS_ENVIRONMENT: z.enum(["sandbox", "production"]).default("sandbox"),
   APNS_KEY_ID: z.string().min(1).optional(),
   // The .p8 file's contents.
   APNS_PRIVATE_KEY: z.string().min(1).optional(),
   APNS_TEAM_ID: z.string().min(1).optional(),
-  // The app's bundle id (LIFELOG_BUNDLE_ID in apps/ios/project.yml).
+  // The app's bundle id (LIFELOG_BUNDLE_ID in apps/ios/project.yml), for a development build under another one.
   APNS_TOPIC: z.string().min(1).default("com.ericedouard.lifelog"),
   // Where audio is kept without a bucket (audio-store.ts); the S3_* settings win when set.
   AUDIO_DIR: z.string().min(1).optional(),

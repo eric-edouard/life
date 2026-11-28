@@ -195,7 +195,8 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   approved), once, on his answer to its outgoing option. It goes to Google's Gmail API, then to its recipients; a file is
   written for a moment to a private temporary folder for gog, and removed after. One such card is the caretaker's
   feedback: its audit of something Life's code got wrong, anonymized by the caretaker (no names, places, messages or
-  handles of his), as a mail to Life's developer (`DEVELOPER_CONTACT`, the alias `feedback@ericedouard.com`), sent only on his Send of that exact text (his
+  handles of his), or a paused import's shape report (file-name patterns, keys and counts; never a message's words, though a key can be a word like a name), as a
+  mail to Life's developer (`DEVELOPER_CONTACT`, the alias `feedback@ericedouard.com`), sent only on his Send of that exact text (his
   ruling of 22 Nov 2026: "Bug reports should be an email to me. It just writes an email through their usual gate").
 - To GitHub, through `gh` as his account, with the `github` source on: requests for the issues and comments of the repos
   he listed in `githubRepos`; and a card's draft (a comment's text, or a new issue's title and text),
@@ -206,20 +207,19 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   and the to-do items with Google Tasks as the backend. All through `gog`, to Google's APIs; unset, none.
   <!-- Placeholder for bundle G (life#1576, branch packaging-g): Gmail reading and Life's own Google OAuth client
   (desktop, PKCE, loopback; its tokens on the Mac) go here. -->
-- To his own voice server: his corrections about recordings, for each voice ask a "Life heard you" notice, then its outcome
-  under the same id ("Life answered" or "Life couldn't do it"), never his words or Life's, and, for each new card in his
-  inbox, a push (his yes of 18 Nov 2026; every kind of card since 19 Nov 2026): the words "1 new card" or "N more new
-  cards", the number of cards that block him (the badge), the push's level (passive, active or time-sensitive) and,
-  for one card, an id of 16 hex characters made with a key that never leaves the Mac (never a ref, a name, a title or
-  a question). The voice server pushes it to his phone through Apple's push service (`api.push.apple.com`;
-  `api.sandbox.push.apple.com` for a development build); his phone then reads the card from the connector and
-  writes the notification's text itself, shown on his lock screen and his Watch. When cards leave his inbox (answered,
-  withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone removes their notifications.
-  An appointment Life added to his calendar is pushed the same way (his word of 21 Nov 2026): the words "Added to
-  your calendar", its kind `calendar.added`, its level and its opaque id alone; the phone reads the event from the
-  connector (`read_appointments`).
-  <!-- Placeholder for bundle R (life#1573, branch packaging-r): the ids-only push service `life-push` (it holds the
-  app's APNs key and forwards ids only) and the people digest's alert turned into an id go here, with its host. -->
+- To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
+  phone, ids only (his yes of 28 Nov 2026; `core/push.ts`): a push kind from a fixed list (a new card, an appointment
+  added to his calendar, a voice ask heard, answered or failed, cards gone from his inbox, the Pendant's audio waiting
+  or processed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
+  key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
+  phone counts its inbox itself. An alert's words are fixed per kind ("New card", "Added to your calendar", "Life heard
+  you"…), the same for everyone, written where it is sent (`apns.ts`); his phone then reads the card or the
+  event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
+  leave his inbox (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
+  removes their notifications.
+- To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
+  install holding the app's own APNs key: the same pushes as above, ids only. Another install sends none yet: a push
+  relay that would hold that key and forward them is planned (life#1638), not built.
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
   ciphertext.

@@ -159,8 +159,14 @@ subscription per run. `LIFE_DEMO_RUNTIME=codex bun run e2e:demo` runs the same s
 - **Offline** (his model provider unreachable, `isOnline`: travelling, a VPN down): a tick runs nothing and logs
   `offline`; a run that fails while offline spends no try and sends no mail.
 - Everything looks back 7 days.
-- **Backfill:** no tick reads past days with a model until prompts are frozen. Imports and future model backfills require `backfillEngine`, with
-  no fallback to `engine`; the night still uses `engine`.
+- **Backfill:** a tick reads past days with a model only once `backfillFrom` is set: a user's pick under setup's "How
+  far back" is the yes that "ask first" and frozen prompts call for; the cost it was shown is an estimate
+  (`backfillEstimateOf`), and what bounds it is the quota's reserve and the month's budget. `host/backfill.ts` runs,
+  once the night is done, one week per tick: hearing voice notes, historical units, episodes and extract newest month
+  first, then matters and conversation summaries oldest first (a night's share of summaries per tick), stopping at the
+  quota reserve or the month's budget. Its range ends where the night's window started on the day of the pick; a new
+  pick keeps the weeks read and places the matters again. `backfillFrom: null` stops it. Its progress is `LIFE_STATE_DIR/memory/backfill.json` and the source's integration line.
+  Imports and backfills run on `backfillEngine`, else `engine`.
 - **Quota:** over 75% of the Codex quota (`reserved`) imports and
   `scripts/eval.ts` and the bench refuse to start (the bench's own grading, `eval.ts --json`, skips the check). The
   night always runs. The quota is read from `codex app-server` (no model call) at the start and end of
@@ -229,7 +235,7 @@ enabled source is available and the passages' collected windows are complete.
 
 ## The watcher
 
-- New cards: `pushNewCardsIfChanged` (`host/card-push.ts`) runs each minute and pushes what is new in his inbox, each kind at the level his `notifications` setting gives it (the badge counts what blocks him, `blockingCountOf`); `checksNow` reads the checks again only when its key changed (a file it reads, truth/ included, never units: the watcher's syncs write them; his day, the open decisions, a desk start, the queued voices: one read of the voice server a minute, whose last list stands while it is down); while a run holds the memory lock only a new decision pushes (`seen-cards.json` in the watcher's folder, written when it changes; the first run pushes nothing).
+- New cards: `pushNewCardsIfChanged` (`host/card-push.ts`) runs each minute and pushes what is new in his inbox, each kind at the level his `notifications` setting gives it; `checksNow` reads the checks again only when its key changed (a file it reads, truth/ included, never units: the watcher's syncs write them; his day, the open decisions, a desk start, the queued voices: one read of the voice server a minute, whose last list stands while it is down); while a run holds the memory lock only a new decision pushes (`seen-cards.json` in the watcher's folder, written when it changes; the first run pushes nothing).
 - Voice units come from the store the watcher keeps (`LIFE_STATE_DIR/watch/`; `bun life status`), one per
   conversation and local day; a live conversation with a stored chapter unit keeps its chapters, which go when the voice server
   retires or drops it. Extraction reads today's conversations once the voice server has settled them (`closed`). Only
