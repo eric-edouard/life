@@ -292,10 +292,11 @@ in JSON, sent once as text; it acts through the same tools (`answer_check`, `cha
 `correct_memory`, `change_todo_item`).
 
 - **The Mac link** (`mac-link.ts`): only a phone Life paired gets in. A phone proves the pairing code on `life/pair/1`
-  first — one bi-stream with the code, then one endpoint id per app process, answered `ok` or `refused` — and a sign-in
-  moves those ids onto the client it approves. Every other endpoint id is closed with application code 401 before a
-  byte is piped. On ALPN `life/1` the iPhone app sends one HTTP request per bi-stream, with `Connection: close`; the
-  Mac pipes each stream's bytes to the public port and the answer back until the port closes it.
+  first — one bi-stream with the code, then one endpoint id per app process, answered `ok` or `refused` — and those ids
+  stay bound for good: no sign-in moves them, and nothing removes a phone yet. Every other endpoint id is closed with
+  application code 401 before a byte is piped. On ALPN `life/1` the iPhone app sends one HTTP request per bi-stream,
+  with `Connection: close`; the Mac pipes each stream's bytes to the public port and the answer back until the port
+  closes it.
 - **The voice server** (`voice-forward.ts`: `/voice/*`, with the `lifelog` setting): the phone's one origin. Each
   request goes to the voice server on loopback as it came, without the prefix, its body and answer streamed (up to
   65 MiB; Life's own routes keep 256 KiB) with no time limit for its long polls; the voice server's tokens are its only

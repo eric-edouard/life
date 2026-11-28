@@ -17,11 +17,11 @@ import { isPairedPhone, provePairing } from "./oauth";
 const ALPN = [...Buffer.from("life/1")];
 /** The protocol a phone proves the pairing code on, before it is piped anything: one stream, the proof read whole. */
 export const PAIR_ALPN = [...Buffer.from("life/pair/1")];
-/** How large the proof may be: the code's line, then one endpoint id per process of the phone (64 bytes each). */
+/** How large the proof may be: the code's line, then one endpoint id per process of the phone (64 characters each). */
 const PROOF_BYTES = 512;
 /** How long the Mac keeps a proven connection open for the phone to hang up: past it, the Mac closes it. */
 const PAIR_WAIT_MS = 10_000;
-/** The endpoint id's line in a proof, as the phone writes it: its key's public half, lowercase hex. */
+/** The endpoint id's line in a proof, as iroh writes it: its key's public half, 64 lowercase hex characters. */
 const PHONE_ID = /^[0-9a-f]{64}$/;
 
 /**
@@ -112,7 +112,8 @@ export interface MacLinkConnection {
 
 /**
  * One connection, from its handshake: a proof on `life/pair/1` (`pairConnection`), or a phone Life paired, whose every
- * stream is piped. Any other endpoint id is closed with application code 401 and nothing is piped.
+ * stream is piped. Any other endpoint id is closed with application code 401 and nothing is piped. A gate that cannot
+ * read Life's sign-in state throws, and nothing is piped at all.
  */
 export async function handleConnection(
   connection: MacLinkConnection,
@@ -120,10 +121,14 @@ export async function handleConnection(
 ) {
   const id = connection.remoteId().toString();
   if (Buffer.from(connection.alpn()).equals(Buffer.from(PAIR_ALPN))) {
-    await pairConnection(connection, id);
+    try {
+      await pairConnection(connection, id);
+    } finally {
+      connection.close(0n, []);
+    }
     return;
   }
-  if (!paired(id)) {
+  if (!isPairedPhone(id)) {
     connection.close(401n, [...Buffer.from("not paired")]);
     return;
   }
@@ -133,18 +138,9 @@ export async function handleConnection(
   }
 }
 
-/** Whether Life paired this endpoint id; sign-in state that cannot be read is not a pairing. */
-function paired(id: string) {
-  try {
-    return isPairedPhone(id);
-  } catch {
-    return false;
-  }
-}
-
 /**
  * A phone's proof of the pairing code, on the one stream it opens: `ok` when it bound the ids it named, `refused`
- * otherwise. The Mac then waits for the phone to hang up (10 s at most) and closes, so the connection is never held.
+ * otherwise. The Mac then waits for the phone to hang up (10 s at most); the caller closes.
  */
 async function pairConnection(connection: MacLinkConnection, id: string) {
   const proof = await connection.acceptBi();
@@ -156,20 +152,10 @@ async function pairConnection(connection: MacLinkConnection, id: string) {
   const proved =
     !!code &&
     siblings.every((each) => PHONE_ID.test(each)) &&
-    provedInState(code, [id, ...siblings]);
+    provePairing(code, [id, ...siblings]);
   await proof.send.writeAll([...Buffer.from(proved ? "ok" : "refused")]);
   await proof.send.finish();
   await waitForPhoneGone(connection);
-  connection.close(0n, []);
-}
-
-/** The proof against Life's sign-in state; a failure reading it is a refusal. */
-function provedInState(code: string, ids: string[]) {
-  try {
-    return provePairing(code, ids);
-  } catch {
-    return false;
-  }
 }
 
 /** The phone's hang-up, or `PAIR_WAIT_MS`: never waits on it forever. */

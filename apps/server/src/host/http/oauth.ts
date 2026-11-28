@@ -19,6 +19,8 @@ import { HEADERS, TOKENS, text } from "./http";
 // `<origin>/auth`. An app is approved by a pairing code shown on the Mac (Life's panel, "Pair an app"):
 // whoever holds the Mac approves. PKCE is required, an authorization code serves once, a refresh token is replaced each
 // time it is used (and works one more time within a minute, for an answer that never arrived), and every token is for this one resource and owner.
+// The state also holds the endpoint ids of the phones that proved a pairing code on the Mac link (`provePairing`): those
+// ids alone are piped, and signing in moves none of them.
 
 /** The one subject the issuer signs for. */
 const SUB = "owner";
@@ -28,7 +30,7 @@ const CODE_MS = MIN;
 const PAIRING_MS = 5 * MIN;
 const PAIRING_TRIES = 5;
 /** How many endpoint ids one proof may bind: the phone's processes, and a few to spare. */
-const BOUND_PHONES = 4;
+const BOUND_PHONE_IDS = 4;
 /** How long a used refresh token still works, once more: for an app that missed the answer. */
 const GRACE_MS = MIN;
 /** How many registered apps may wait for their pairing at once. */
@@ -46,12 +48,7 @@ const DOCUMENT_HOSTS = new Set(["chatgpt.com", "claude.ai", "claude.com"]);
 const Stored = z.object({
   clients: z.record(
     z.string(),
-    z.object({
-      name: z.string(),
-      // The phones that signed in as this client: their endpoint ids, once the pairing's code was spent here.
-      phones: z.array(z.string()).optional(),
-      redirects: z.array(z.string()),
-    })
+    z.object({ name: z.string(), redirects: z.array(z.string()) })
   ),
   key: z.record(z.string(), z.unknown()).optional(),
   pairing: z
@@ -59,11 +56,13 @@ const Stored = z.object({
       agent: z.string().optional(),
       expires: z.number(),
       hash: z.string(),
-      // The phones that proved this code (`provePairing`); they stay until it expires or a new `pair()` replaces it.
-      phones: z.array(z.string()).optional(),
+      // The connection that proved this code (`provePairing`): it alone may prove it again.
+      prover: z.string().optional(),
       tries: z.number(),
     })
     .optional(),
+  // The endpoint ids of every phone that proved a pairing code: alone the ones the Mac link pipes a byte.
+  phoneIds: z.array(z.string()).optional(),
   refresh: z.record(
     z.string(),
     z.object({
@@ -128,74 +127,52 @@ function livePairing(code: string, now: number) {
   return p;
 }
 
-/** The pairing `code` is the live one of, or none; a right one is spent. Its phones go with it. */
-function paired(code: string, now: number) {
+/** The pairing `code` is the live one of, or none; a right one is spent, and the sign-in it approves reads only its agent. */
+function spendPairing(code: string, now: number) {
   const p = livePairing(code, now);
   if (!p) {
     return;
   }
   update((s) => ({ ...s, pairing: undefined }));
-  return { agent: p.agent, phones: p.phones };
+  return { agent: p.agent };
 }
 
 /**
  * The phone's proof of the pairing code (`life/pair/1`, host/http/mac-link.ts): the live pairing's rules, and the first
- * right proof binds the endpoint ids it names to it — `ids[0]` is the proving connection's, the rest its sibling
- * processes (the app and the notifications, each with its own key). The code itself stays for the sign-in: the same
- * proving id again is ok, any other phone is refused, a wrong code spends a try, and a pairing made for an agent binds
- * nothing (a phone reaches Life with its own tokens instead). At most `BOUND_PHONES` ids: more is refused.
+ * right proof binds the endpoint ids it names — `ids[0]` is the proving connection's, the rest its sibling processes
+ * (the app and the notifications, each with its own key). They stay bound: no sign-in touches them. The code itself
+ * stays for the sign-in: the same proving id again is ok, any other phone is refused, a wrong code spends a try, and a
+ * pairing made for an agent binds nothing (a phone reaches Life with its own tokens instead). At most
+ * `BOUND_PHONE_IDS` distinct ids: more is refused. Never spends the code.
  */
 export function provePairing(
   code: string,
   ids: string[],
   now = clock().getTime()
 ) {
-  const [prover] = ids;
   // The code is checked first, so a wrong one spends a try however many ids the proof names.
   const p = livePairing(code, now);
-  if (!p || p.agent || !prover || ids.length > BOUND_PHONES) {
+  const [prover] = ids;
+  if (!(p && prover) || p.agent || new Set(ids).size > BOUND_PHONE_IDS) {
     return false;
   }
-  if (p.phones?.includes(prover)) {
-    return true;
+  if (p.prover) {
+    return prover === p.prover;
   }
-  if (p.phones) {
-    return false;
-  }
-  update((s) => ({ ...s, pairing: { ...p, phones: ids } }));
+  update((s) => {
+    const kept = s.phoneIds ?? [];
+    // A phone names its own id among its siblings: each one is bound once.
+    const fresh = ids.filter(
+      (id, at) => ids.indexOf(id) === at && !kept.includes(id)
+    );
+    return { ...s, pairing: { ...p, prover }, phoneIds: [...kept, ...fresh] };
+  });
   return true;
 }
 
-/**
- * Whether `id` is a phone Life paired: one of the live pairing's, or one a sign-in moved onto the client it approved.
- * No other endpoint id is piped a byte.
- */
-export function isPairedPhone(id: string, now = clock().getTime()) {
-  const state = read();
-  const live = state.pairing;
-  return (
-    (live !== undefined &&
-      live.expires >= now &&
-      !!live.phones?.includes(id)) ||
-    Object.values(state.clients).some((client) => client.phones?.includes(id))
-  );
-}
-
-/**
- * The sign-in that spends a pairing's code gives its phones to the client it approves, when that client is stored (one
- * that named itself by a metadata document is never kept, and has nothing to bind). Nothing bound: nothing to move.
- * ponytail: a client's phones stay until the client is removed from sign-in state; revoking them from the app's list is
- * not built.
- */
-function approving(client: string, phones: string[] | undefined) {
-  const stored = phones && read().clients[client];
-  if (!stored) {
-    return;
-  }
-  update((s) => ({
-    ...s,
-    clients: { ...s.clients, [client]: { ...stored, phones } },
-  }));
+/** Whether `id` is a phone that proved a pairing code: no other endpoint id is piped a byte (mac-link.ts). */
+export function isPairedPhone(id: string) {
+  return read().phoneIds?.includes(id) === true;
 }
 
 /** The signing key, made once and kept with the rest of Life's sign-in state; loaded once per process. */
@@ -222,8 +199,6 @@ const publicJwk = ({ d: _, ...pub }: Record<string, unknown>) => pub as JWK;
 
 interface Client {
   name: string;
-  /** The phones a sign-in approved here (`approving`): their endpoint ids, never secrets. */
-  phones?: string[];
   redirects: string[];
 }
 const parsed = (raw: string): unknown => {
@@ -385,7 +360,8 @@ export function createIssuer(
       return text("Unknown app or return address.", 400);
     }
     const typed = String(form.get("pairing") ?? "");
-    const pairing = req.method === "POST" ? paired(typed, now()) : undefined;
+    const pairing =
+      req.method === "POST" ? spendPairing(typed, now()) : undefined;
     if (!pairing) {
       const hidden = Object.entries(a.data)
         .map(
@@ -407,8 +383,6 @@ export function createIssuer(
         clients: { ...s.clients, [a.data.client_id]: registered },
       }));
     }
-    // The pairing's phones, if one proved it, are this client's from now on: only they connect over iroh as it.
-    approving(a.data.client_id, pairing.phones);
     const code = randomBytes(24).toString("base64url");
     codes.set(code, {
       agent: pairing.agent,

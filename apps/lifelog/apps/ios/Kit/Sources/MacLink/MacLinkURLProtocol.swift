@@ -171,6 +171,12 @@ enum MacLinkExchange {
     }
 }
 
+/// What a process is on the Mac link: the app and its notification extension dial with a key of their own, and a proof
+/// names every role's id, so one pairing pairs the whole phone.
+public enum MacLinkRole: String, CaseIterable, Sendable {
+    case app, notification
+}
+
 /// The phone's one iroh endpoint and its connection to each Mac, shared by every request of this process. Each process
 /// role dials with its own key, SHA-256 of one secret kept in the app's Keychain group and the role (`configure`): stable
 /// for the life of the install, so the Mac knows this phone by the ids a proof names. No discovery: the Mac is dialed by
@@ -182,25 +188,45 @@ public actor MacLinkDialer {
     private static let proveAlpn = Data("life/pair/1".utf8)
     /// The Mac link starts up to 5 s after the first pairing makes the Mac's key (`KEY_EVERY`, mac-link.ts).
     private static let dialFor = Duration.seconds(10)
-    /// This phone's processes, each with a key of its own: what a proof names, so the Mac pairs them all at once.
-    public static let roles = ["app", "notification"]
-    /// This process's endpoint key, and the ids of every role's: set once, at launch, before any request (`configure`).
-    private nonisolated(unsafe) static var key: Data?
-    /// Every role's endpoint id, as a proof writes it (the tests read it too).
-    nonisolated(unsafe) static var ids: [String] = []
 
-    /// Sets this process's key from the one shared secret and its role, and the ids of every role's key (one per line in
-    /// a proof, lowercase hex as the Mac checks). Called at launch, before any request: a dial with no key throws.
-    public nonisolated static func configure(secret: Data, role: String) {
-        key = Self.key(of: secret, role: role)
-        ids =
-            roles.compactMap { try? SecretKey.fromBytes(bytes: Self.key(of: secret, role: $0)) }
-            .map { key in key.public().toBytes().map { String(format: "%02x", $0) }.joined() }
+    /// The keys one secret gives: this process's own, and every role's endpoint id as a proof names it.
+    private struct Keys: Sendable {
+        let ids: [String]
+        let own: Data
+    }
+
+    /// This process's role, where its secret comes from (`configure`), and the keys once derived.
+    private nonisolated(unsafe) static var role = MacLinkRole.app
+    private nonisolated(unsafe) static var secretOf: (@Sendable () -> Data?)?
+    private nonisolated(unsafe) static var derived: Keys?
+
+    /// Sets this process's role and where the one secret comes from (`MacLinkSecret.read`); its keys are derived at the
+    /// first dial or prove, so a launch reads no Keychain that may still be locked.
+    public nonisolated static func configure(role: MacLinkRole, secret: @escaping @Sendable () -> Data?) {
+        self.role = role
+        secretOf = secret
+        derived = nil
+    }
+
+    /// Every role's endpoint id, one per line in a proof (the tests read it too).
+    nonisolated static var ids: [String] { keys()?.ids ?? [] }
+
+    /// This process's key and every role's id, from the secret; nil while there is no secret to read.
+    private nonisolated static func keys() -> Keys? {
+        if let derived { return derived }
+        guard let secret = secretOf?() else { return nil }
+        let ids = MacLinkRole.allCases.compactMap { each in
+            (try? SecretKey.fromBytes(bytes: key(of: secret, role: each))).map { "\($0.public())" }
+        }
+        guard ids.count == MacLinkRole.allCases.count else { return nil }
+        let both = Keys(ids: ids, own: key(of: secret, role: role))
+        derived = both
+        return both
     }
 
     /// One role's 32-byte key: the secret and the role, hashed apart so no process shares an endpoint id.
-    private nonisolated static func key(of secret: Data, role: String) -> Data {
-        Data(SHA256.hash(data: secret + Data(role.utf8)))
+    private nonisolated static func key(of secret: Data, role: MacLinkRole) -> Data {
+        Data(SHA256.hash(data: secret + Data(role.rawValue.utf8)))
     }
 
     private var endpoint: Task<Endpoint, any Error>?
@@ -219,7 +245,7 @@ public actor MacLinkDialer {
             if let held = connections[address.mac], (try? await held.value) === connection {
                 connections[address.mac] = nil
             }
-            let refused = Self.refusedAsNotPaired(connection, error)
+            let refused = Self.isClosedAsNotPaired(connection, error)
             try? connection.close(errorCode: 0, reason: Data())
             throw refused ? URLError(.userAuthenticationRequired) : error
         }
@@ -241,7 +267,6 @@ public actor MacLinkDialer {
 
     /// A new stream: on the connection held, or a new one when it is gone.
     private func stream(to address: MacLinkAddress) async throws -> (Connection, BiStream) {
-        guard Self.key != nil else { throw URLError(.userAuthenticationRequired) }
         if let held = connections[address.mac], let connection = try? await held.value,
             connection.closeReason() == nil, let stream = try? await connection.openBi()
         {
@@ -264,20 +289,19 @@ public actor MacLinkDialer {
 
     /// Whether the Mac closed this connection as "not paired": it closes with application code 401 and `not paired` as
     /// the reason (`mac-link.ts`), which iroh words in its close reason or its thrown error.
-    private static func refusedAsNotPaired(_ connection: Connection, _ error: any Error) -> Bool {
-        let said = "\(connection.closeReason() ?? "") \(error)"
-        return said.contains("not paired") || said.contains("401")
+    private static func isClosedAsNotPaired(_ connection: Connection, _ error: any Error) -> Bool {
+        "\(connection.closeReason() ?? "") \(error)".contains("not paired")
     }
 
     // ponytail: the endpoint keeps the relay of the first Mac dialed; rebind when a phone pairs with a Mac on another relay.
     private func bound(relay: String) throws -> Task<Endpoint, any Error> {
-        guard let key = Self.key else { throw URLError(.userAuthenticationRequired) }
+        guard let keys = Self.keys() else { throw URLError(.cannotConnectToHost) }
         if let endpoint { return endpoint }
         let bind = Task {
             let builder = EndpointBuilder()
             builder.applyMinimal()
             builder.relayMode(mode: try RelayMode.customFromUrls(urls: [relay]))
-            try builder.secretKey(bytes: key)
+            try builder.secretKey(bytes: keys.own)
             return try await builder.bind()
         }
         endpoint = bind

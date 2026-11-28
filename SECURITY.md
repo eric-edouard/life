@@ -106,8 +106,9 @@ PKCE). Its origin also forwards `/voice/…` to the voice server on loopback, as
 on unless set off (`connector: false`); without a tunnel its origin is this Mac's loopback. Exposure is through the Mac
 link (`host/http/mac-link.ts`: an iroh endpoint by the Mac's own key, `LIFE_STATE_DIR/mac-link.key`, made at the first
 pairing, which starts the link; no public discovery; the link takes only paired phones: the first connection proves the
-pairing code on `life/pair/1` and binds the phone's endpoint ids (one per app process role), and every other id is
-closed before a byte reaches the connector's port, where the same tokens gate every stream as any caller; the pairing
+pairing code on `life/pair/1` and binds the phone's endpoint ids (one per app process role) for good, no sign-in moving
+them; every other id is closed before a byte reaches the connector's port, where the same tokens gate every stream as
+any caller; the pairing
 QR carries the Mac's id; the iPhone dials with one key per process role, derived from one secret kept in its Keychain
 group, and asks to use the local network so the path can go direct), his tailnet, optionally a tunnel he controls.
 

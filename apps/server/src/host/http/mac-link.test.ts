@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { RecvStream, SendStream } from "@number0/iroh";
+import { SECRETS } from "../../core/secret";
 import {
   handleConnection,
   type MacLinkConnection,
@@ -59,7 +61,7 @@ test("a stream carries a request whole to the port and its answer whole back, th
   expect(refused.ends).toEqual(["reset"]);
 });
 
-/** An endpoint id, as the phone writes it: lowercase hex, 64 of them. */
+/** An endpoint id, as iroh writes it: its key's public half, 64 lowercase hex characters (the tests make theirs up). */
 const phoneId = (name: string) =>
   createHash("sha256").update(name).digest("hex");
 
@@ -135,10 +137,8 @@ test("an id Life never paired is closed before a byte is piped", async () => {
 
 test("a proof with the live code binds the phone's ids, and its streams are piped from then on", async () => {
   const code = pair();
-  const [app, notifications] = [
-    phoneId("app-process"),
-    phoneId("notification-process"),
-  ];
+  const app = phoneId("app-process");
+  const notifications = phoneId("notification-process");
   const proof = connectionOf({
     alpn: PAIR_ALPN,
     frames: [`${code}\n`, notifications],
@@ -191,4 +191,23 @@ test("a code split across two frames still proves", async () => {
   await handleConnection(proof.connection, spy().pipeTo);
   expect(Buffer.from(proof.answer).toString()).toBe("ok");
   expect(isPairedPhone(id)).toBe(true);
+});
+
+test("sign-in state that cannot be read closes with no 401 and pipes nothing", async () => {
+  const kept = existsSync(SECRETS.oauth) ? readFileSync(SECRETS.oauth) : null;
+  const { closed, connection } = connectionOf({ id: phoneId("unreadable") });
+  const { piped, pipeTo } = spy();
+  try {
+    writeFileSync(SECRETS.oauth, "{ not json");
+    await expect(handleConnection(connection, pipeTo)).rejects.toThrow();
+  } finally {
+    // Every test after this one reads the state it found: a corrupted one would take them with it.
+    if (kept) {
+      writeFileSync(SECRETS.oauth, kept);
+    } else {
+      rmSync(SECRETS.oauth);
+    }
+  }
+  expect(closed).toEqual([]);
+  expect(piped).toHaveLength(0);
 });

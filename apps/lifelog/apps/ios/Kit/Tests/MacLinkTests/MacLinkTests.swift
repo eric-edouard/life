@@ -130,18 +130,48 @@ func aDroppedConnectionIsALostConnection(reads: [Result<Data, any Error>]) async
     #expect((error as? URLError)?.code == .networkConnectionLost)
 }
 
-/// One secret, one key per role: the ids a proof names are the same on every launch, and differ with the secret.
-@Test func aPhoneKeyIsOnePerRoleFromTheOneSecret() {
-    let secret = Data(repeating: 7, count: 32)
-    MacLinkDialer.configure(secret: secret, role: "app")
-    #expect(MacLinkDialer.roles == ["app", "notification"])
-    let ids = MacLinkDialer.ids
-    #expect(ids.count == 2)
-    #expect(ids.allSatisfy { $0.wholeMatch(of: /[0-9a-f]{64}/) != nil })
-    // The notifications' process names the same ids: a proof pairs the whole phone, whichever role proves it.
-    MacLinkDialer.configure(secret: secret, role: "notification")
-    #expect(MacLinkDialer.ids == ids)
-    // Another secret is another phone.
-    MacLinkDialer.configure(secret: Data(repeating: 8, count: 32), role: "app")
-    #expect(MacLinkDialer.ids != ids)
+/// The one dialer's keys come from the secret this process reads: the two tests that set it run one after the other.
+@Suite(.serialized)
+struct MacLinkDialerKeys {
+    /// One secret, one key per role: the ids a proof names are the same on every launch, and differ with the secret.
+    @Test func aPhoneKeyIsOnePerRoleFromTheOneSecret() {
+        let secret = Data(repeating: 7, count: 32)
+        #expect(MacLinkRole.allCases.map(\.rawValue) == ["app", "notification"])
+        MacLinkDialer.configure(role: .app, secret: { secret })
+        let ids = MacLinkDialer.ids
+        #expect(ids.count == 2)
+        #expect(Set(ids).count == 2)
+        // As iroh writes an endpoint: its key's public half in hex, the shape the Mac reads a proof's lines in.
+        #expect(ids.allSatisfy { $0.wholeMatch(of: /[0-9a-f]{64}/) != nil })
+        // The notifications' process names the same ids: a proof pairs the whole phone, whichever role proves it.
+        MacLinkDialer.configure(role: .notification, secret: { secret })
+        #expect(MacLinkDialer.ids == ids)
+        // Another secret is another phone.
+        MacLinkDialer.configure(role: .app, secret: { Data(repeating: 8, count: 32) })
+        #expect(MacLinkDialer.ids != ids)
+    }
+
+    /// A phone with no secret to read yet (a Keychain locked before the first unlock) reaches no Mac, and reads as one
+    /// that could not connect, never as one the Mac unpaired.
+    @Test func aPhoneWithNoSecretYetReachesNoMac() async throws {
+        MacLinkDialer.configure(role: .app, secret: { nil })
+        let address = try #require(
+            MacLinkAddress(mac: String(repeating: "ab12", count: 16), relay: "https://relay.example./"))
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:46200/mcp")!)
+        request.macLink = address
+        do {
+            try await MacLinkDialer.shared.exchange(request, with: address) { _ in
+            } body: { _ in
+            }
+            Issue.record("a request with no secret reached a Mac")
+        } catch {
+            #expect((error as? URLError)?.code == .cannotConnectToHost)
+        }
+        do {
+            _ = try await MacLinkDialer.shared.prove(code: "ABCDEF", to: address)
+            Issue.record("a proof with no secret reached a Mac")
+        } catch {
+            #expect((error as? URLError)?.code == .cannotConnectToHost)
+        }
+    }
 }

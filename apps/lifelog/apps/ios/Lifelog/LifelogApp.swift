@@ -80,8 +80,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             E2E.install()
         #endif
         _ = ScreenTiming.launched
-        // This process's Mac link key, before any store sends: the Mac pipes only the phones it paired.
-        MacLinkDialer.configure(secret: MacLinkSecret.shared, role: "app")
+        // This process's role and where its Mac link key comes from, before any store sends: the Mac pipes only the
+        // phones it paired.
+        MacLinkDialer.configure(role: .app, secret: MacLinkSecret.read)
         // Before any store opens: a restored library the owner chose replaces the live one.
         BackupStore.applyScheduledSwitch()
         library = Self.libraryAtLaunch()

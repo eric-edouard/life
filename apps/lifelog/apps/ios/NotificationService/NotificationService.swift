@@ -13,8 +13,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
     private static let api = MCPLifeAPI(client: MCPClient(session: LifeSession(store: LifeToken())))
 
     override init() {
-        // This process's own Mac link key, before the first request: the app's role runs beside it.
-        MacLinkDialer.configure(secret: MacLinkSecret.shared, role: "notification")
+        // This process's own role and secret, before the first request: the app's role runs beside it.
+        MacLinkDialer.configure(role: .notification, secret: MacLinkSecret.read)
         super.init()
     }
 
