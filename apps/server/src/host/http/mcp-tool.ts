@@ -87,7 +87,7 @@ const unchecked = (s: z.ZodObject) => ({
   "~standard": { ...s["~standard"], validate: (value: unknown) => ({ value }) },
 });
 
-/** The servers built for pi agents and a second Life's agents (`buildServer(true)`): a tool that is not `READ_ONLY` is never theirs. */
+/** The servers built for his own Life's agents on pi and a frozen copy's (`buildServer(true)`, `isSecondLifeReading`): a tool that is not `READ_ONLY` is never theirs. */
 export const READERS = new WeakSet<McpServer>();
 
 /** Registers one tool. Each call logs who asked (OAuth client, agent claim), its arguments' names, and what surfaced without its text: length, cited ids, error and, for an error, its class (`refused`), and the steps it reported with their ms. */

@@ -12,7 +12,7 @@
 // cases. Prints counts, never a question or a reply; `--in-copy <id>` is one case asked inside its clone.
 // `--across <run> <run> … [--baselines n]` counts the points found across runs already made, no model.
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   appendFileSync,
   cpSync,
@@ -20,6 +20,7 @@ import {
   mkdirSync,
   readdirSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
@@ -32,6 +33,7 @@ import {
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
 } from "@life/server/src/core/paths";
+import { SECRETS } from "@life/server/src/core/secret";
 import { settings } from "@life/server/src/core/settings";
 import { openDoor } from "@life/server/src/desk/desk-door";
 import { RUNTIMES } from "@life/server/src/desk/desk-helper";
@@ -221,6 +223,12 @@ async function makeSnapshot(name: string) {
   )) {
     cpSync(p, inStaged(life, p), { recursive: true });
   }
+  // A key of the copy's own, made once (`stage()` leaves secrets out): every clone then shows the same push ids.
+  writeFileSync(
+    inStaged(life, SECRETS.pushIdKey),
+    randomBytes(32).toString("hex"),
+    { mode: 0o600 }
+  );
   const file = join(life, "state", "settings.json");
   const {
     appointmentsCalendar: _a,
