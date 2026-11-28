@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { APIFY_KEY_ENV } from "../../apify/backend";
-import { clock, isFrozenCopy, MIN } from "../../core/clock";
+import { isFrozenCopy, MIN, realTime } from "../../core/clock";
 import { linesOf } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -448,7 +448,7 @@ const codexRow = (isOwn: boolean): Row => {
   const isOpenNow = (path: string) => {
     try {
       return (
-        clock().getTime() - statSync(join(home, "sessions", path)).mtimeMs <
+        realTime() - statSync(join(home, "sessions", path)).mtimeMs <
           OPEN_FOR && isRolloutTurnOpen(rolloutLines(path))
       );
     } catch (e) {

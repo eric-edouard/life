@@ -16,6 +16,11 @@ const FROZEN = (() => {
 
 // Life's one clock: every read of "now" goes through `clock()`, so a test can stop it.
 export const clock = () => (FROZEN === null ? new Date() : new Date(FROZEN));
+/**
+ * The Mac's real time in ms, a frozen copy's too: what timers, timeouts and files' times are measured on. The life's
+ * "now" (what day it is in the memory) is `clock()`.
+ */
+export const realTime = () => Date.now();
 
 export const SECOND = 1000;
 export const MIN = 60 * SECOND;
