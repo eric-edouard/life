@@ -2,6 +2,7 @@ import { clock } from "@life/server/src/core/clock";
 import { HOUR_PRICES, priceOn } from "@life/server/src/core/prices";
 import { isTimeZone } from "@life/server/src/core/time-zone";
 import { z } from "zod";
+import project from "../../ios/project.yml";
 
 // Seconds at Scribe's base rate that this audio will cost on `day`, add-ons included (prices: Life's `core/prices.ts`).
 export const billableSeconds = (
@@ -176,8 +177,12 @@ const Env = z.object({
   // The .p8 file's contents.
   APNS_PRIVATE_KEY: z.string().min(1).optional(),
   APNS_TEAM_ID: z.string().min(1).optional(),
-  // The app's bundle id (LIFELOG_BUNDLE_ID in apps/ios/project.yml), for a development build under another one.
-  APNS_TOPIC: z.string().min(1).default("com.ericedouard.lifelog"),
+  // The app's bundle id (LIFELOG_BUNDLE_ID, read from apps/ios/project.yml); set it for a development build under
+  // another one.
+  APNS_TOPIC: z
+    .string()
+    .min(1)
+    .default(project.settings.base.LIFELOG_BUNDLE_ID),
   // Where audio is kept without a bucket (audio-store.ts); the S3_* settings win when set.
   AUDIO_DIR: z.string().min(1).optional(),
   // The build's git commit, which Lifelog Host passes from its Info.plist; names the build in

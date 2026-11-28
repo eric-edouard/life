@@ -12,7 +12,7 @@ settings:
     # The two settings to change to build under another team: every bundle id, the app group and the background
     # task derive from LIFELOG_BUNDLE_ID.
     DEVELOPMENT_TEAM: FA22AU429R
-    LIFELOG_BUNDLE_ID: com.ericedouard.lifelog
+    LIFELOG_BUNDLE_ID: com.ericedouard.life
     CODE_SIGN_STYLE: Automatic
     # The build number every target's Info.plist reads, so the extensions and the watch match the app. "1" only where
     # nothing passes one: install-phone.ts passes the UTC build time (YYYYMMDD.HHMM), the one place it is computed.
