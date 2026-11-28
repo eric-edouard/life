@@ -65,6 +65,7 @@ test("a step past its limit is killed and the stuck test file is named, not the 
       );
     }
     fire();
+    expect(noted).toBe(true);
     const { code, output } = await result;
     expect(code).toBe(TIMED_OUT);
     expect(output).toContain(`stuck: killed after ${limit / 1000} s`);
