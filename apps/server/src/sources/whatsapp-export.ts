@@ -12,15 +12,16 @@ import { digest } from "../core/hash";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { ShapeReport, shapeOf } from "../core/shape-report";
 import { ARCHIVE, insertAll } from "./archived";
+import { SAME_WITHIN } from "./instagram-export";
 import { openWhatsapp } from "./whatsapp";
 
 // WhatsApp's own export of a chat ("Export chat", from the phone): a `.txt` of lines, without or with media. A line
 // is a message (`[DD/MM/YYYY, HH:MM:SS] Name: text` on an iPhone, `DD/MM/YYYY, HH:MM - Name: text` on Android, a 12h
-// clock too), a system line (no name), or a continuation of the message above. Its wall times are Life's zone of that
-// day. The copy is kept as it came in `imports/whatsapp/`, and its messages land in the WhatsApp archive as export
+// clock too), a system line (no name), or a continuation of the message above. Its wall times are in the phone's zone
+// when it exported, read as Life's zone when the copy was made. The copy is kept as it came in `imports/whatsapp/`, and its messages land in the WhatsApp archive as export
 // rows (`docs/glossary.md`), like Instagram's: the archiver reads them as messages, never as arrivals.
 
-/** The instant a wall clock in Life's zone reaches (`instantOfWall`, passed in: sources read no memory). */
+/** The instant a wall clock in one zone reaches (`wallClockAt`, passed in: sources read no memory). */
 export type AtWall = (day: string, hm: string) => string;
 
 /** One message of an export, as the archive's row says it. */
@@ -245,7 +246,7 @@ export function copyWhatsappExport(from: string, copies = whatsappCopiesDir()) {
   const path = join(copies, `${hex}${name ? ` ${name}` : ""}.txt`);
   const isNew = !(
     existsSync(copies) &&
-    readdirSync(copies).some((f) => COPY.exec(f)?.[1] === hex)
+    readdirSync(copies).some((f) => whatsappCopyOf(f)?.id === hex)
   );
   if (isNew) {
     mkdirSync(copies, { recursive: true });
@@ -255,13 +256,11 @@ export function copyWhatsappExport(from: string, copies = whatsappCopiesDir()) {
 }
 
 /**
- * What the archive does with an export copy: nothing while another has to be read first (its export rows are in by
- * id), and nothing once the night is over. `failed` is the copies whose shape Life does not know: they are skipped, and
- * read again only by a new process (an update), with nothing stored.
+ * What a pass over the copies did: the messages it added, and the copies whose shape Life does not know (skipped, and
+ * read again only by a new process, an update, with nothing stored).
  */
 export interface WhatsappImport {
   added: number;
-  copies: number;
   failed: ShapeReport[];
 }
 
@@ -269,37 +268,45 @@ const INSERT = `insert or ignore into messages
   (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
   values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
+/** A message as two exports of one chat both say it: its side, its sender and its words. */
+const sayingOf = (m: {
+  fromMe: boolean | number;
+  senderName: string;
+  text: string;
+}) => `${m.fromMe ? 1 : 0}\u0000${m.senderName}\u0000${m.text}`;
+
 /**
  * Reads each copy in `imports/whatsapp/` not in `tried` and with no rows in the WhatsApp archive yet, and writes its
  * messages as export rows (`export:<hex>/<ms>/<n>`, chat `export:<hex>`): only those before the archive's earliest
- * copied message (`ponytail:` one cut for the whole archive, no per-message match; no copied message yet, all of them).
+ * copied message (`ponytail:` one cut for the whole archive, no per-message match; no copied message yet, all of them),
+ * and none another export already holds (the same side, sender and words within `SAME_WITHIN`: a later export of the
+ * same chat adds only what is new). Each copy's wall times are read in the zone of when it was copied (`atWallOf`).
  * Insert only, one transaction. `tried` takes each copy either way, so a failure waits for a new process (an update).
  */
 export function importWhatsappExports(
   tried: Set<string>,
   o: {
     archive?: string;
-    atWall: AtWall;
+    atWallOf: (copiedAt: string) => AtWall;
     copies?: string;
-    now?: number;
     ownerNames: string[];
   }
 ): WhatsappImport {
   const copies = o.copies ?? whatsappCopiesDir();
   if (!existsSync(copies)) {
-    return { added: 0, copies: 0, failed: [] };
+    return { added: 0, failed: [] };
   }
   const fresh = readdirSync(copies)
     .flatMap((f) => {
-      const [, hex, name] = COPY.exec(f) ?? [];
-      return hex ? [{ hex, name, path: join(copies, f) }] : [];
+      const copy = whatsappCopyOf(f);
+      return copy ? [{ ...copy, path: join(copies, f) }] : [];
     })
-    .filter((c) => !tried.has(c.hex))
-    .sort((a, b) => a.hex.localeCompare(b.hex));
+    .filter((c) => !tried.has(c.id))
+    .sort((a, b) => a.id.localeCompare(b.id));
   if (fresh.length === 0) {
-    return { added: 0, copies: 0, failed: [] };
+    return { added: 0, failed: [] };
   }
-  const seenAt = new Date(o.now ?? clock().getTime()).toISOString();
+  const seenAt = clock().toISOString();
   const db = openWhatsapp(o.archive ?? ARCHIVE);
   const failed: ShapeReport[] = [];
   const rows: (string | number | null)[][] = [];
@@ -310,19 +317,34 @@ export function importWhatsappExports(
           "select min(at) as at from messages where id not like 'export:%'"
         )
         .get()?.at ?? undefined;
+    // What the exports already hold, by saying: the instants each was said at.
+    const held = new Map<string, number[]>();
+    const hold = (saying: string, ms: number) =>
+      held.set(saying, [...(held.get(saying) ?? []), ms]);
+    for (const h of db
+      .query<
+        { at: string; fromMe: number; senderName: string; text: string },
+        []
+      >(
+        "select at, fromMe, senderName, text from messages where id like 'export:%'"
+      )
+      .all()) {
+      hold(sayingOf(h), Date.parse(h.at));
+    }
     for (const copy of fresh) {
-      tried.add(copy.hex);
+      tried.add(copy.id);
       const have = db
         .query("select 1 from messages where chat = ? limit 1")
-        .get(`export:${copy.hex}`);
+        .get(`export:${copy.id}`);
       if (have) {
         continue;
       }
       let read: WhatsappExport;
       try {
         read = parseWhatsappExport(readFileSync(copy.path, "utf8"), {
-          ...o,
+          atWall: o.atWallOf(statSync(copy.path).mtime.toISOString()),
           name: copy.name,
+          ownerNames: o.ownerNames,
         });
       } catch (error) {
         if (!(error instanceof ShapeReport)) {
@@ -332,12 +354,17 @@ export function importWhatsappExports(
         continue;
       }
       read.messages.forEach((m, n) => {
-        if (cut && m.at >= cut) {
+        const ms = Date.parse(m.at);
+        const saying = sayingOf(m);
+        if (
+          (cut && m.at >= cut) ||
+          held.get(saying)?.some((at) => Math.abs(at - ms) <= SAME_WITHIN)
+        ) {
           return;
         }
         rows.push([
-          `export:${copy.hex}/${Date.parse(m.at)}/${n + 1}`,
-          `export:${copy.hex}`,
+          `export:${copy.id}/${ms}/${n + 1}`,
+          `export:${copy.id}`,
           read.chatName,
           m.sender,
           m.senderName,
@@ -349,8 +376,12 @@ export function importWhatsappExports(
           seenAt,
         ]);
       });
+      // Held for the copies after it, never for itself: a chat may say "ok" twice in a minute.
+      for (const m of read.messages) {
+        hold(sayingOf(m), Date.parse(m.at));
+      }
     }
-    return { added: insertAll(db, INSERT, rows), copies: fresh.length, failed };
+    return { added: insertAll(db, INSERT, rows), failed };
   } finally {
     db.close();
   }

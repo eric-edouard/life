@@ -10,7 +10,7 @@ import { openReadOnly } from "../core/sqlite";
 import { ownerNamesOf } from "../memory/arrival-reader";
 import { loadTruth } from "../memory/read-truth";
 import { ARCHIVED, type Archived, keptStores } from "../memory/sources";
-import { instantOfWall } from "../memory/zones";
+import { wallClockAt } from "../memory/zones";
 import { ARCHIVE, archiveDb } from "../sources/archived";
 import { copyWhatsapp } from "../sources/whatsapp";
 import { importWhatsappExports } from "../sources/whatsapp-export";
@@ -276,7 +276,7 @@ const triedExports = new Set<string>();
 function readWhatsappExports(ownerNames: string[]) {
   try {
     const { added, failed } = importWhatsappExports(triedExports, {
-      atWall: instantOfWall,
+      atWallOf: wallClockAt,
       ownerNames,
     });
     if (added > 0) {

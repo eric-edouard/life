@@ -2,7 +2,7 @@
 // assistant's export copy, whose parse throws a shape report (`core/shape-report.ts`). Worked out at read and never
 // stored: the shape report alone leaves, never a word of his. Cached an hour, like the integrations' reads.
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { cached } from "../core/cached";
 import { MIN } from "../core/clock";
@@ -22,8 +22,10 @@ import {
   whatsappCopyOf,
 } from "../sources/whatsapp-export";
 
-/** One export copy that cannot be read now: its source, its shape report, and the report's digest. */
+/** One export copy that cannot be read now: its source, its shape report, the report's digest, and when it was copied. */
 export interface PausedImport {
+  /** When its copy was made (the latest, for a report two copies share): the caretaker's "anything new since". */
+  at: string;
   /** A hash of the report's JSON: the caretaker's event id is `import-paused:<digest>`. */
   digest: string;
   report: Shape;
@@ -74,15 +76,18 @@ const pausedWhatsappCopies = (dirs: PausedImportDirs) => {
       if (!(copy && !hasExportRows(db, copy.id))) {
         return [];
       }
+      const path = join(dir, file);
       try {
         // The archive's own parser; the owner names and zone are not needed to fail on a shape.
-        parseWhatsappExport(readFileSync(join(dir, file), "utf8"), {
+        parseWhatsappExport(readFileSync(path, "utf8"), {
           atWall: (day, hm) => `${day}T${hm}:00.000Z`,
           ownerNames: [],
         });
         return [];
       } catch (error) {
-        return error instanceof ShapeReport ? [error] : [];
+        return error instanceof ShapeReport
+          ? [{ at: statSync(path).mtime.toISOString(), report: error }]
+          : [];
       }
     });
   } catch {
@@ -96,24 +101,30 @@ const pausedWhatsappCopies = (dirs: PausedImportDirs) => {
 /** The assistant export copies whose parse throws a shape report, as their one reader finds them (parsed once). */
 const pausedAssistantCopies = (dirs: PausedImportDirs) =>
   ASSISTANTS.flatMap((source) =>
-    unreadableCopiesOf(source, exportsDir(source, dirs.data)).map((report) => ({
-      report,
+    unreadableCopiesOf(source, exportsDir(source, dirs.data)).map((copy) => ({
+      ...copy,
       source,
     }))
   );
 
 const readPausedImports = (dirs: PausedImportDirs): PausedImport[] => {
   const found = new Map<string, PausedImport>();
-  const add = (source: SourceName, report: ShapeReport) => {
+  const add = (source: SourceName, at: string, report: ShapeReport) => {
     const { fields } = report;
     const id = digest("sha256", JSON.stringify(fields), 12);
-    found.set(id, { digest: id, report: fields, source });
+    const was = found.get(id)?.at ?? "";
+    found.set(id, {
+      at: at > was ? at : was,
+      digest: id,
+      report: fields,
+      source,
+    });
   };
-  for (const report of pausedWhatsappCopies(dirs)) {
-    add("whatsapp", report);
+  for (const { at, report } of pausedWhatsappCopies(dirs)) {
+    add("whatsapp", at, report);
   }
-  for (const { report, source } of pausedAssistantCopies(dirs)) {
-    add(source, report);
+  for (const { at, report, source } of pausedAssistantCopies(dirs)) {
+    add(source, at, report);
   }
   return [...found.values()];
 };

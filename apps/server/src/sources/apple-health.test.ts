@@ -9,7 +9,7 @@ import {
   newestAppleHealth,
   nightsOf,
   readAppleHealth,
-  readHeldAppleHealth,
+  readAppleHealthHolding,
   syncAppleHealth,
 } from "./apple-health";
 
@@ -109,7 +109,7 @@ test("sync pages after its copied cursor, replaces a changed id and rebuilds a l
     );
   }) as typeof globalThis.fetch);
   try {
-    expect(readHeldAppleHealth(dir)).toBeNull();
+    expect(readAppleHealthHolding(dir)).toBeNull();
     expect(newestAppleHealth(dir)).toEqual({ at: null });
     expect(readAppleHealth(new Date(0), undefined, dir)).toEqual([]);
     await syncAppleHealth(dir);
@@ -122,7 +122,7 @@ test("sync pages after its copied cursor, replaces a changed id and rebuilds a l
       text: "walking, 280 kcal",
       until: base.endAt,
     });
-    expect(readHeldAppleHealth(dir)).toEqual({
+    expect(readAppleHealthHolding(dir)).toEqual({
       count: 1,
       earliest: base.startAt,
       noun: "readings",

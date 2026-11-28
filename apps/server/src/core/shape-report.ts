@@ -124,10 +124,8 @@ const SAID = "Life does not know this export's structure";
  * and its fields are the shape itself (a log line's, the caretaker's mail).
  */
 export class ShapeReport extends Error {
-  readonly counts: Record<string, number>;
-  readonly files: string[];
-  readonly format: string;
-  readonly keys: string[];
+  /** The shape alone, as a log line's fields. */
+  readonly fields: Shape;
 
   // No `cause`: a parser's own error can quote the file's words.
   constructor(shape: Shape) {
@@ -143,20 +141,7 @@ export class ShapeReport extends Error {
     };
     super(`${SAID}: ${JSON.stringify(fields)}`);
     this.name = "ShapeReport";
-    this.counts = fields.counts;
-    this.files = fields.files;
-    this.format = fields.format;
-    this.keys = fields.keys;
-  }
-
-  /** The shape alone, as a log line's fields. */
-  get fields(): Shape {
-    return {
-      counts: this.counts,
-      files: this.files,
-      format: this.format,
-      keys: this.keys,
-    };
+    this.fields = fields;
   }
 }
 

@@ -84,11 +84,13 @@ export function dayStart(date: string, tz?: string, hm = "00:00") {
 }
 
 /**
- * The instant a wall clock reaches in Life's zone (`dayStart`): where he was that day, the day's own UTC guess giving
- * the zone's first read. What an export's own wall times need (sources read no memory: it is passed in).
+ * The wall clock of the zone Life had at the instant `at`: a day and a time to the instant they name there
+ * (`dayStart`). A WhatsApp export writes its times in the phone's zone when it exported, whatever the day (sources read
+ * no memory: it is passed in).
  */
-export function instantOfWall(day: string, hm: string) {
-  return dayStart(day, zoneAt(`${day}T${hm}:00Z`), hm).toISOString();
+export function wallClockAt(at: string) {
+  const tz = zoneAt(at);
+  return (day: string, hm: string) => dayStart(day, tz, hm).toISOString();
 }
 
 /**

@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "../core/hash";
@@ -22,6 +28,8 @@ const OTHER = "Jane Doe";
 const ownerNames = [ME];
 /** A wall clock as an instant, with no zone to read: the day he was in is the one the export says. */
 const atWall = (day: string, hm: string) => `${day}T${hm}:00.000Z`;
+/** The importer's wall clock for a copy: UTC, whenever it was copied. */
+const atWallOf = () => atWall;
 const read = (text: string, name?: string) =>
   parseWhatsappExport(text, { atWall, name, ownerNames });
 const tmp = (prefix: string) => mkdtempSync(join(tmpdir(), prefix));
@@ -113,11 +121,11 @@ test("an imported export reads as messages of its chat, never as arrivals", () =
   const tried = new Set<string>();
   const first = importWhatsappExports(tried, {
     archive,
-    atWall,
+    atWallOf,
     copies,
     ownerNames,
   });
-  expect(first).toEqual({ added: 4, copies: 1, failed: [] });
+  expect(first).toEqual({ added: 4, failed: [] });
   expect(tried.has(copy.hex)).toBe(true);
 
   const messages = readWhatsapp(new Date(0), archive, join(dir, "wa"));
@@ -135,12 +143,54 @@ test("an imported export reads as messages of its chat, never as arrivals", () =
   // A second pass, as a new process reads it: the rows are in, so nothing is added again.
   const second = importWhatsappExports(new Set<string>(), {
     archive,
-    atWall,
+    atWallOf,
     copies,
     ownerNames,
   });
-  expect(second).toEqual({ added: 0, copies: 1, failed: [] });
+  expect(second).toEqual({ added: 0, failed: [] });
   expect(readWhatsapp(new Date(0), archive, join(dir, "wa"))).toHaveLength(4);
+});
+
+test("a later export of the same chat adds only what is new, its times read in the zone of when it was copied", () => {
+  const dir = tmp("wa-twice-");
+  const copies = join(dir, "imports", "whatsapp");
+  const first = join(dir, "first.txt");
+  writeFileSync(first, IOS_CHAT);
+  copyWhatsappExport(first, copies);
+  // The same chat exported a day later: its old lines again, one new one.
+  const later = join(dir, "later.txt");
+  writeFileSync(
+    later,
+    `${IOS_CHAT}[11/03/2025, 08:00:00] ${OTHER}: fixed now\n`
+  );
+  const copy = copyWhatsappExport(later, copies);
+  utimesSync(
+    copy.path,
+    new Date("2025-03-11T10:00:00Z"),
+    new Date("2025-03-11T10:00:00Z")
+  );
+  const copiedAt: string[] = [];
+  const archive = join(dir, "archive");
+  const done = importWhatsappExports(new Set<string>(), {
+    archive,
+    atWallOf: (at) => {
+      copiedAt.push(at);
+      return atWall;
+    },
+    copies,
+    ownerNames,
+  });
+  expect(done.added).toBe(5);
+  expect(copiedAt).toContain("2025-03-11T10:00:00.000Z");
+  expect(
+    readWhatsapp(new Date(0), archive, join(dir, "wa")).map((m) => m.text)
+  ).toEqual([
+    "morning",
+    "the boiler is broken\nstill dripping",
+    "<attached: 00000001-PHOTO-2025-03-10.jpg>",
+    "image omitted",
+    "fixed now",
+  ]);
 });
 
 test("only messages before the archive's earliest copied message are written", () => {
@@ -159,7 +209,7 @@ test("only messages before the archive's earliest copied message are written", (
   expect(
     importWhatsappExports(new Set<string>(), {
       archive,
-      atWall,
+      atWallOf,
       copies,
       ownerNames,
     }).added
@@ -190,7 +240,7 @@ test("a file of no known shape is a shape report, and no copy of it is kept", ()
   const tried = new Set<string>();
   const done = importWhatsappExports(tried, {
     archive: join(dir, "archive"),
-    atWall,
+    atWallOf,
     copies,
     ownerNames,
   });

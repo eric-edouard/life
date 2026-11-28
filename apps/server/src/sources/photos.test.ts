@@ -9,7 +9,7 @@ import { toAppleS } from "./imessage";
 import { writeDescriptions } from "./photo-descriptions";
 import {
   newestPhoto,
-  readHeldPhoto,
+  readPhotoHolding,
   readPhotoOffsets,
   readPhotos,
   waitingPhotos,
@@ -209,7 +209,7 @@ test("trashed, hidden, screenshots, unpicked burst frames and undated photos are
     readPhotos(since, before, dir, []).map((e) => e.id);
   expect(read(new Date("2026-10-15T00:00:00Z"))).toEqual(["photos:keep"]);
   expect(read()).toEqual(["photos:keep", "photos:after-window"]);
-  expect(readHeldPhoto(dir)).toEqual({
+  expect(readPhotoHolding(dir)).toEqual({
     count: 3,
     earliest: "2026-09-30T23:59:00.000Z",
     noun: "photos",

@@ -19,7 +19,7 @@ import {
 import { localDate } from "../memory/zones";
 import { providerOf, readEngine, readEngineCheck } from "../models/llm";
 import type { IntegrationTerms, Requirement } from "../records/integration";
-import type { Descriptor, Held, Newest } from "../sources/contract";
+import type { Descriptor, Holding, Newest } from "../sources/contract";
 import { NETWORKS, type Network } from "../sources/networks";
 import { newestTurn, readVoiceServerStatus } from "../sources/voice-server";
 import { archiveFailing } from "./archive";
@@ -27,7 +27,7 @@ import {
   type BackfillState,
   backfillEstimateOf,
   backfillProgressOf,
-  type HeldSource,
+  type HoldingSource,
   readBackfillState,
 } from "./backfill";
 import { latestBridgeChecks } from "./bridge-check";
@@ -283,11 +283,11 @@ const VOICE_TERMS: IntegrationTerms = {
   },
 };
 
-/** A source's held, read once an hour: its "holds" line and "How far back" both use it. */
-const heldOf = (d: Descriptor) =>
-  cached(`held:${d.name}`, 60 * MIN, () => {
+/** A source's holding, read once an hour: its "holds" line and "How far back" both use it. */
+const holdingOf = (d: Descriptor) =>
+  cached(`holding:${d.name}`, 60 * MIN, () => {
     try {
-      return d.held?.() ?? null;
+      return d.holding?.() ?? null;
     } catch {
       return null;
     }
@@ -298,14 +298,17 @@ const COUNT = new Intl.NumberFormat("en-US");
 /** A noun's final s, dropped for a count of one. */
 const FINAL_S = /s$/;
 
-/** A source's held as one line: "48,000 messages since 2014", a count of one singular. Nothing when it holds nothing. */
-export function holdsLineOf(held: Held | null) {
-  if (!held?.count) {
+/** A source's holding as one line: "48,000 messages since 2014", a count of one singular. Nothing when it holds nothing. */
+export function holdsLineOf(holding: Holding | null) {
+  if (!holding?.count) {
     return;
   }
-  const noun = held.count === 1 ? held.noun.replace(FINAL_S, "") : held.noun;
-  const since = held.earliest ? ` since ${held.earliest.slice(0, 4)}` : "";
-  return `${COUNT.format(held.count)} ${noun}${since}`;
+  const noun =
+    holding.count === 1 ? holding.noun.replace(FINAL_S, "") : holding.noun;
+  const since = holding.earliest
+    ? ` since ${holding.earliest.slice(0, 4)}`
+    : "";
+  return `${COUNT.format(holding.count)} ${noun}${since}`;
 }
 
 /** A paused import's line, the same for every source: the caretaker offers its shape report. */
@@ -314,12 +317,12 @@ const PAUSED_LINE =
 
 /**
  * The backfill's line for a source: its paused import's first; else, while the backfill runs, the year it reads and the
- * hours left (the estimate's before a week is done); nothing when it is done. Pure: the state, the held and the day.
+ * hours left (the estimate's before a week is done); nothing when it is done. Pure: the state, the holding and the day.
  */
 export function backfillLineOf(o: {
   engine: Engine;
   from: string | undefined;
-  held: Held | null;
+  holding: Holding | null;
   name: string;
   on: boolean;
   paused: boolean;
@@ -329,7 +332,9 @@ export function backfillLineOf(o: {
   if (o.paused) {
     return PAUSED_LINE;
   }
-  if (!(o.on && o.from && o.held?.earliest && o.held.earliest < o.today)) {
+  if (
+    !(o.on && o.from && o.holding?.earliest && o.holding.earliest < o.today)
+  ) {
     return;
   }
   const progress = backfillProgressOf(o.state, o.from, o.today);
@@ -340,7 +345,7 @@ export function backfillLineOf(o: {
     progress.hoursLeft > 0
       ? progress.hoursLeft
       : backfillEstimateOf(
-          [{ held: o.held, name: o.name }],
+          [{ holding: o.holding, name: o.name }],
           o.from,
           o.engine,
           o.today
@@ -351,17 +356,19 @@ export function backfillLineOf(o: {
 
 /**
  * "How far back" for the AI's integration: three ranges, each priced by `backfillEstimateOf` over every ready source's
- * held on the engine now; "Everything" starts at the earliest. Pure: the held, the engine and the pick come in.
+ * holding on the engine now; "Everything" starts at the earliest. Pure: the holding, the engine and the pick come in.
  */
 export function howFarBackOf(o: {
   engine: Engine;
   picked: string | undefined;
-  sources: readonly HeldSource[];
+  sources: readonly HoldingSource[];
   today: string;
 }): HowFarBack {
   const earliest = o.sources.reduce<string | undefined>(
     (at, s) =>
-      s.held?.earliest && (!at || s.held.earliest < at) ? s.held.earliest : at,
+      s.holding?.earliest && (!at || s.holding.earliest < at)
+        ? s.holding.earliest
+        : at,
     undefined
   );
   const choices = [
@@ -380,27 +387,27 @@ export function howFarBackOf(o: {
   return { choices, ...(o.picked ? { picked: o.picked } : {}) };
 }
 
-/** Every ready source's held, read once an hour: "How far back" prices what each offers. */
-const heldSourcesOf = async (): Promise<HeldSource[]> =>
+/** Every ready source's holding, read once an hour: "How far back" prices what each offers. */
+const holdingSourcesOf = async (): Promise<HoldingSource[]> =>
   Promise.all(
     readySources().map(async (d) => ({
-      held: await heldOf(d),
+      holding: await holdingOf(d),
       name: d.name as string,
     }))
   );
 
-/** A source's two lines, its held's and the backfill's: what its integration adds to its facts. */
+/** A source's two lines, its holding's and the backfill's: what its integration adds to its facts. */
 const linesOf = (o: {
   engine: Engine;
   from: string | undefined;
-  held: Held | null;
+  holding: Holding | null;
   name: string;
   on: boolean;
   paused: boolean;
   state: BackfillState | undefined;
   today: string;
 }) => {
-  const holds = holdsLineOf(o.held);
+  const holds = holdsLineOf(o.holding);
   const backfill = backfillLineOf(o);
   return { ...(backfill ? { backfill } : {}), ...(holds ? { holds } : {}) };
 };
@@ -463,20 +470,22 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
   const { integration: aiTerms, label } = providerOf(engine);
   const today = localDate(now.toISOString());
   const from = settings().backfillFrom;
-  const [reads, engineCheck, state, heldSources, paused] = await Promise.all([
-    readIntegrationReads(now),
-    cached(`engine check:${engine}`, MIN, () => readEngineCheck(engine)),
-    readBackfillState(),
-    heldSourcesOf(),
-    pausedImportsNow(),
-  ]);
-  const held = new Map(heldSources.map((s) => [s.name, s.held]));
+  const [reads, engineCheck, state, holdingSources, paused] = await Promise.all(
+    [
+      readIntegrationReads(now),
+      cached(`engine check:${engine}`, MIN, () => readEngineCheck(engine)),
+      readBackfillState(),
+      holdingSourcesOf(),
+      pausedImportsNow(),
+    ]
+  );
+  const holding = new Map(holdingSources.map((s) => [s.name, s.holding]));
   const pausedNames = new Set(paused.map((p) => p.source));
   const linesFor = (d: Descriptor) =>
     linesOf({
       engine,
       from,
-      held: held.get(d.name as string) ?? null,
+      holding: holding.get(d.name as string) ?? null,
       name: d.name as string,
       on: reads.on.has(d.name),
       paused: pausedNames.has(d.name),
@@ -489,7 +498,7 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
     howFarBack: howFarBackOf({
       engine,
       picked: from,
-      sources: heldSources,
+      sources: holdingSources,
       today,
     }),
     icon: engine,

@@ -4,7 +4,7 @@ import { clock } from "../core/clock";
 import { appendJsonl, readAppended } from "../core/files";
 import { isoDateTime } from "../records/fields";
 import type { SourceEvent } from "../records/source";
-import type { Held, Newest } from "../sources/contract";
+import type { Holding, Newest } from "../sources/contract";
 import { MEMORY } from "./memory-files";
 
 // What he told Life in a chat with ChatGPT or Claude (`tell_life`, the connector): his words, verbatim, and the question
@@ -60,7 +60,7 @@ export const newestToldLife = (): Newest => ({
 });
 
 /** What he told Life: how many lines, and the first, from the read-once told cache. */
-export const readHeldToldLife = (): Held => {
+export const readToldLifeHolding = (): Holding => {
   const all = readAll();
   return {
     count: all.length,

@@ -5,7 +5,7 @@ import { log } from "../core/log";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { keysOf, ShapeReport, shapeOf } from "../core/shape-report";
 import type { SourceEvent } from "../records/source";
-import { type Held, isWithin, type Newest } from "./contract";
+import { type Holding, isWithin, type Newest } from "./contract";
 
 // His conversations with AI assistants, from the exports of claude.ai and ChatGPT (~/Life/docs/
 // claude-import-scope-2026-10-21.md). Each export is kept as it came in `imports/<source>/` in his data (an export
@@ -338,7 +338,7 @@ function reportUnknownCopy(
   return report;
 }
 
-/** The shape reports of an assistant's copies Life cannot read now (`exportCopiesOf` finds them as it reads). */
+/** The shape reports of an assistant's copies Life cannot read now, each with when it was copied (`exportCopiesOf` finds them as it reads). */
 export function unreadableCopiesOf(
   source: Assistant,
   dir = exportsDir(source)
@@ -346,7 +346,10 @@ export function unreadableCopiesOf(
   exportCopiesOf(source, dir);
   return [...unreadable]
     .filter(([path]) => path.startsWith(join(dir, "/")))
-    .map(([, { report }]) => report);
+    .map(([, { mtime, report }]) => ({
+      at: new Date(mtime).toISOString(),
+      report,
+    }));
 }
 
 /**
@@ -498,7 +501,7 @@ export const readAssistant =
       .sort((a, b) => a.at.localeCompare(b.at));
 
 /** What an export holds: how many conversations and the first message among them. */
-export const readHeldAssistant = (source: Assistant): Held => {
+export const readAssistantHolding = (source: Assistant): Holding => {
   const conversations = conversationsOf(source);
   return {
     count: conversations.length,

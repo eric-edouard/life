@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { MACHINE_DIR } from "../core/platform";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
-import type { Held, MessageAt, Newest, NewRow } from "./contract";
+import type { Holding, MessageAt, Newest, NewRow } from "./contract";
 
 // Life's archive (apps/server/src/host/archive.ts): opening a store to copy into it, and reading it back read-only: WhatsApp and the bridges'
 // chats, a message deleted for everyone with the text the archive kept, an edited one by its latest text; each version
@@ -16,7 +16,7 @@ export const ARCHIVE = join(MACHINE_DIR, "archive");
 export const archiveDb = (name: string, dir = ARCHIVE) =>
   join(dir, `${name}.sqlite`);
 
-/** What a store's table counts, for `held`: a table's name is not always the word for what it holds. */
+/** What a store's table counts, for `holding`: a table's name is not always the word for what it holds. */
 const NOUNS: Record<string, string> = {
   calls: "calls",
   events: "events",
@@ -25,11 +25,11 @@ const NOUNS: Record<string, string> = {
 };
 
 /** What an archive holds: how many rows in `table` and the first, without reading message bodies. */
-export function readHeldArchived(
+export function readArchivedHolding(
   name: string,
   table: string,
   dir = ARCHIVE
-): Held {
+): Holding {
   const db = openReadOnly(archiveDb(name, dir));
   try {
     const r = db

@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { APIFY_KEY_ENV } from "../apify/backend";
-import { daysBefore } from "../core/clock";
+import { clock, daysBefore } from "../core/clock";
 import { FULL_DISK } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -25,7 +25,7 @@ import { dryRun, importExport, importInstagramExport } from "../memory/imports";
 import { reindex } from "../memory/index-writer";
 import { integrity, loadTruth } from "../memory/read-truth";
 import { SOURCES } from "../memory/sources";
-import { dayNow, dayRange, instantOfWall } from "../memory/zones";
+import { dayNow, dayRange, wallClockAt } from "../memory/zones";
 import { engineKeys, readEngine } from "../models/llm";
 import { entryLine } from "../records/ledger-entry";
 import {
@@ -81,7 +81,7 @@ const pluginOff = () => {
 async function whatsappExportOf(dir: string) {
   try {
     return readWhatsappExport(dir, {
-      atWall: instantOfWall,
+      atWall: wallClockAt(clock().toISOString()),
       ownerNames: ownerNamesOf(await loadTruth()),
     });
   } catch (error) {

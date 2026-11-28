@@ -6,7 +6,7 @@ import { HOME } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import { handleKey, readContacts } from "./contacts";
-import type { Held, MessageAt, Newest, NewRow, Picture } from "./contract";
+import type { Holding, MessageAt, Newest, NewRow, Picture } from "./contract";
 import { sourceFile } from "./contract";
 
 // iMessage and SMS from the Mac's Messages database, opened read-only. Never written.
@@ -28,7 +28,7 @@ export const fromAppleS = (s: number) => new Date((s + APPLE_EPOCH_S) * 1000);
 export const toAppleS = (ms: number) => ms / 1000 - APPLE_EPOCH_S;
 
 /** What Messages holds: how many messages and the first, without loading text or attachments. */
-export function readHeldImessage(path = DB): Held {
+export function readImessageHolding(path = DB): Holding {
   const db = openReadOnly(path);
   try {
     const r = db

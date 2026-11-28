@@ -7,7 +7,7 @@ import { expand, settings } from "../core/settings";
 import type { InferredRepo } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import type { Person, Project } from "../records/truth";
-import type { Held, Newest, RepoMap } from "./contract";
+import type { Holding, Newest, RepoMap } from "./contract";
 
 // Git commits as a source: local `git log` of every repo in the `repos` setting's folder, read-only. A repo-day is a
 // unit like a chat-day.
@@ -57,7 +57,7 @@ export function listRepos(root = work()): Repo[] {
 }
 
 /** What his repos hold: how many commits and the first, from their author times, without subjects or file changes. */
-export function readHeldCommit(root = work()): Held {
+export function readCommitHolding(root = work()): Holding {
   const times = listRepos(root).flatMap(({ path }) => {
     const out = git(path, ["log", "--all", "--no-merges", "--format=%aI"]);
     if (out.exitCode !== 0) {

@@ -9,24 +9,24 @@ import type { SourceEvent } from "../records/source";
 import {
   newestAppleHealth,
   readAppleHealth,
-  readHeldAppleHealth,
+  readAppleHealthHolding,
 } from "../sources/apple-health";
 import {
   archiveDb,
   incomingArchived,
+  readArchivedHolding,
   readArchivedMessageAt,
-  readHeldArchived,
 } from "../sources/archived";
 import {
   FORMATS,
   hasExportCopy,
   newestAssistant,
   readAssistant,
-  readHeldAssistant,
+  readAssistantHolding,
 } from "../sources/assistants";
 import { bridgedSource } from "../sources/bridged";
 import type { AppStore, Descriptor } from "../sources/contract";
-import { newestCommit, readGit, readHeldCommit } from "../sources/git";
+import { newestCommit, readCommitHolding, readGit } from "../sources/git";
 import {
   copyGithub,
   githubSend,
@@ -41,18 +41,18 @@ import {
   incomingImessage,
   isImessageGroup,
   newestImessage,
-  readHeldImessage,
   readImessage,
   readImessageAt,
+  readImessageHolding,
   readSharedPictures,
 } from "../sources/imessage";
 import {
   incomingMail,
   mailRoot,
   newestMail,
-  readHeldMail,
   readMail,
   readMailAt,
+  readMailHolding,
 } from "../sources/mail";
 import { matrixSend } from "../sources/matrix";
 import { messagesAppSend } from "../sources/messages-app";
@@ -67,7 +67,7 @@ import {
 import {
   newestPhoto,
   PHOTOS_DB,
-  readHeldPhoto,
+  readPhotoHolding,
   readPhotos,
 } from "../sources/photos";
 import { copyScreen, newestScreen, readScreen } from "../sources/screen";
@@ -86,11 +86,11 @@ import {
   whatsappLinkOf,
   whatsappRoomOf,
 } from "../sources/whatsapp";
-import { newestAgent, readAgent, readHeldAgent } from "./agent-source";
+import { newestAgent, readAgent, readAgentHolding } from "./agent-source";
 import { deletedEventsOf } from "./deletions";
 import { deletionsNow } from "./memory-files";
 import { readFiles, showFiles } from "./message-files";
-import { newestToldLife, readHeldToldLife, readToldLife } from "./told-life";
+import { newestToldLife, readToldLife, readToldLifeHolding } from "./told-life";
 
 // The registry: every source's descriptor (`Descriptor`, `contract.ts`). The tables of sources are derived from it
 // (`tablesOf`, below).
@@ -128,7 +128,7 @@ const LISTED: Descriptor[] = [
     group: isImessageGroup,
     handleOf,
     hasPhoneHandles: true,
-    held: readHeldImessage,
+    holding: readImessageHolding,
     incoming: incomingImessage,
     integration: {
       privacy:
@@ -242,7 +242,7 @@ const LISTED: Descriptor[] = [
     capturesOnItsOwn: true,
     chatLinkOf: (handle) =>
       handle.includes("@") ? `mailto:${handle}` : undefined,
-    held: readHeldMail,
+    holding: readMailHolding,
     incoming: incomingMail,
     integration: {
       privacy:
@@ -301,7 +301,7 @@ const LISTED: Descriptor[] = [
   ...(["claude", "chatgpt"] as const).map((name): Descriptor => {
     const { label } = FORMATS[name];
     return {
-      held: () => readHeldAssistant(name),
+      holding: () => readAssistantHolding(name),
       imported: true,
       integration: {
         privacy: `Read from the ${label} export file you drop in; nothing new is fetched. What Life reads goes to the AI you chose.`,
@@ -323,7 +323,7 @@ const LISTED: Descriptor[] = [
   }),
   // What he told Life in a chat with ChatGPT or Claude (`tell_life`): his words marked, a question as the assistant's.
   {
-    held: readHeldToldLife,
+    holding: readToldLifeHolding,
     kind: "chat",
     label: "Told Life",
     name: "told-life",
@@ -333,7 +333,7 @@ const LISTED: Descriptor[] = [
   },
   // The agent's done tasks (decision 14, 21 Oct): Life's own ledger, never silent by its own fault.
   {
-    held: readHeldAgent,
+    holding: readAgentHolding,
     kind: "agent",
     label: "Agents",
     name: AGENT_WORD,
@@ -342,7 +342,7 @@ const LISTED: Descriptor[] = [
     silentAfter: Number.POSITIVE_INFINITY,
   },
   {
-    held: readHeldCommit,
+    holding: readCommitHolding,
     integration: {
       privacy:
         "Read on this computer from the repos in your folder; what Life reads of their commits goes to the AI you chose, and turning the source off stops it.",
@@ -385,7 +385,7 @@ const LISTED: Descriptor[] = [
     store: { copies: "events", copy: () => copyScreen() },
   },
   {
-    held: readHeldAppleHealth,
+    holding: readAppleHealthHolding,
     integration: {
       privacy:
         "Sent by your phone's app to this computer; what Life reads goes to the AI you chose, and turning the source off stops it.",
@@ -407,7 +407,7 @@ const LISTED: Descriptor[] = [
   // His photo library, read in place from Photos' own store: Photos keeps its history, so nothing is copied.
   {
     hasPhoneHandles: true,
-    held: readHeldPhoto,
+    holding: readPhotoHolding,
     integration: {
       privacy:
         "The photos themselves never leave this computer: a local model describes them on the Mac, and only those descriptions go to the AI you chose.",
@@ -441,7 +441,7 @@ export const SOURCES = LISTED.map((s): Descriptor => {
   return store
     ? {
         ...s,
-        held: () => readHeldArchived(s.name, store.copies),
+        holding: () => readArchivedHolding(s.name, store.copies),
         missing: () =>
           unreadable(archiveDb(s.name), `${s.label} not archived yet`),
       }
@@ -481,7 +481,7 @@ export function earliestOf(source: Descriptor): string | null {
     return null;
   }
   try {
-    return source.held?.()?.earliest ?? null;
+    return source.holding?.()?.earliest ?? null;
   } catch {
     return null;
   }

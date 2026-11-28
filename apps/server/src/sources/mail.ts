@@ -4,7 +4,7 @@ import { htmlTextOf } from "../core/html-text";
 import { HOME } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
-import type { Held, MessageAt, Newest, NewRow } from "./contract";
+import type { Holding, MessageAt, Newest, NewRow } from "./contract";
 import { sourceFile } from "./contract";
 
 // Apple Mail's local store, every account Mail.app syncs, opened read-only. Never written.
@@ -40,7 +40,7 @@ const openIndex = (root: string) =>
   openReadOnly(join(root, "MailData", "Envelope Index"));
 
 /** What Mail holds: how many messages and the first in its index; no message file or body is opened. */
-export function readHeldMail(root = mailRoot()): Held {
+export function readMailHolding(root = mailRoot()): Holding {
   const db = openIndex(root);
   try {
     const r = db

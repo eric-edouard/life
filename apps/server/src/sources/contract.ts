@@ -10,9 +10,9 @@ import type { Person } from "../records/truth";
 
 /**
  * What a source holds: how many of `noun` it has (`messages`, `photos`, `commits`...), and the earliest instant among
- * them, from the same read (`descriptor.held`).
+ * them, from the same read (`descriptor.holding`).
  */
-export interface Held {
+export interface Holding {
   count: number;
   earliest: string | null;
   /** The plural word for what `count` counts, for a sentence about it. */
@@ -175,7 +175,7 @@ export type Descriptor = {
   /** Its newest item (the status snapshot's card); a voice source's is the voice server's to tell. */
   newest?: () => Newest | Promise<Newest>;
   /** What it holds, in one read of its metadata, no message text; null when its store is not there. */
-  held?: () => Held | null;
+  holding?: () => Holding | null;
   /** How long it may stay silent before its card turns amber (`toneOf`, integration-health.ts). */
   silentAfter: number;
 } & (

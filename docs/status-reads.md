@@ -119,7 +119,7 @@ judgement the status window's source cards show. A source also carries `holds` (
 messages since 2014") and `backfill` (the year it reads and its hours left, or "Import paused: ..."); the AI carries
 `howFarBack` (`choices`: three ranges, each its `from` day, `label`, `tokens`, `hours` and `usd` when billed, and `picked`,
 the day he chose, written with `change_setting {backfillFrom}`). Nothing stored; each read is cached (newest 3 s, bridges
-15 s, the engine check 1 minute, voice 15 s, held and a source's lines 1 hour).
+15 s, the engine check 1 minute, voice 15 s, holding and a source's lines 1 hour).
 
 ## changes
 

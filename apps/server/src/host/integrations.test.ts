@@ -4,7 +4,7 @@ import { SOURCES } from "../memory/sources";
 import { providerOf } from "../models/llm";
 import type { IntegrationTerms } from "../records/integration";
 import { NETWORKS } from "../sources/networks";
-import type { HeldSource } from "./backfill";
+import type { HoldingSource } from "./backfill";
 import { integrationHealthOf } from "./integration-health";
 import {
   aiFactsOf,
@@ -132,23 +132,23 @@ test("Telegram with no keys yet waits on him, with the key's words; signed in wi
   expect(key && isDoneOf(key, "telegram", reads())).toBe(true);
 });
 
-/** A made-up held, as a source's own read gives it. */
-const held = (count: number, earliest: string, noun = "messages") => ({
+/** A made-up holding, as a source's own read gives it. */
+const holding = (count: number, earliest: string, noun = "messages") => ({
   count,
   earliest,
   noun,
 });
 
 test("a source's holds line: its count in thousands, its noun, and the year its earliest came", () => {
-  expect(holdsLineOf(held(48_000, "2014-05-02T10:00:00.000Z"))).toBe(
+  expect(holdsLineOf(holding(48_000, "2014-05-02T10:00:00.000Z"))).toBe(
     "48,000 messages since 2014"
   );
   // A count of one drops the noun's final s.
-  expect(holdsLineOf(held(1, "2024-01-02T00:00:00.000Z", "notes"))).toBe(
+  expect(holdsLineOf(holding(1, "2024-01-02T00:00:00.000Z", "notes"))).toBe(
     "1 note since 2024"
   );
   expect(holdsLineOf(null)).toBeUndefined();
-  expect(holdsLineOf(held(0, "2020-01-01T00:00:00.000Z"))).toBeUndefined();
+  expect(holdsLineOf(holding(0, "2020-01-01T00:00:00.000Z"))).toBeUndefined();
 });
 
 /** A backfill line's shape: its year and its hours. */
@@ -161,7 +161,7 @@ test("a source's backfill line: the year it reads and its hours left, the estima
     backfillLineOf({
       engine: "claude",
       from,
-      held: held(12_000, "2019-03-04T00:00:00.000Z"),
+      holding: holding(12_000, "2019-03-04T00:00:00.000Z"),
       name: "whatsapp",
       on: true,
       paused: false,
@@ -179,12 +179,12 @@ test("a source's backfill line: the year it reads and its hours left, the estima
       weeks: { "2026-11-01": 60, "2026-11-08": 60, "2026-11-15": 60 },
     })
   ).toBeUndefined();
-  // The backfill off, or nothing held: no line.
+  // The backfill off, or nothing holding: no line.
   expect(
     backfillLineOf({
       engine: "claude",
       from: undefined,
-      held: held(12_000, "2019-03-04T00:00:00.000Z"),
+      holding: holding(12_000, "2019-03-04T00:00:00.000Z"),
       name: "whatsapp",
       on: true,
       paused: false,
@@ -196,7 +196,7 @@ test("a source's backfill line: the year it reads and its hours left, the estima
     backfillLineOf({
       engine: "claude",
       from,
-      held: null,
+      holding: null,
       name: "whatsapp",
       on: true,
       paused: false,
@@ -210,7 +210,7 @@ test("a paused import's line wins over the backfill's, and stands with the backf
   const paused = backfillLineOf({
     engine: "claude",
     from: "2026-11-01",
-    held: held(12_000, "2019-03-04T00:00:00.000Z"),
+    holding: holding(12_000, "2019-03-04T00:00:00.000Z"),
     name: "whatsapp",
     on: true,
     paused: true,
@@ -224,7 +224,7 @@ test("a paused import's line wins over the backfill's, and stands with the backf
     backfillLineOf({
       engine: "claude",
       from: undefined,
-      held: null,
+      holding: null,
       name: "whatsapp",
       on: false,
       paused: true,
@@ -235,10 +235,13 @@ test("a paused import's line wins over the backfill's, and stands with the backf
 });
 
 test("how far back: three ranges, priced on what the ready sources hold, the earliest as Everything, and the pick", () => {
-  const sources: HeldSource[] = [
-    { held: held(48_000, "2014-05-02T00:00:00.000Z"), name: "whatsapp" },
-    { held: held(300, "2019-03-04T00:00:00.000Z", "photos"), name: "photos" },
-    { held: null, name: "git" },
+  const sources: HoldingSource[] = [
+    { holding: holding(48_000, "2014-05-02T00:00:00.000Z"), name: "whatsapp" },
+    {
+      holding: holding(300, "2019-03-04T00:00:00.000Z", "photos"),
+      name: "photos",
+    },
+    { holding: null, name: "git" },
   ];
   const howFarBack = howFarBackOf({
     engine: "claude",

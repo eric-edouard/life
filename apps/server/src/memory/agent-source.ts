@@ -1,7 +1,7 @@
 import { AGENT_WORD } from "../core/names";
 import { askedAgent } from "../records/ledger-entry";
 import type { SourceEvent } from "../records/source";
-import type { Held, Newest } from "../sources/contract";
+import type { Holding, Newest } from "../sources/contract";
 import { lastUpdate, tasksOf } from "./memory-files";
 import { wall } from "./zones";
 
@@ -21,7 +21,7 @@ const done = () =>
   });
 
 /** What his agents hold: how many tasks closed done, and the first, from the ledger's read-once cache. */
-export const readHeldAgent = (): Held => {
+export const readAgentHolding = (): Holding => {
   const tasks = done();
   return {
     count: tasks.length,

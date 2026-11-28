@@ -5,7 +5,7 @@ import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
 import type { PausedImport } from "../host/paused-imports";
 import { receivePausedImports } from "./complaint-intake";
-import { type Desk, openDesk } from "./desk-store";
+import { closeAssignmentRow, type Desk, openDesk } from "./desk-store";
 import { fakeRuntime } from "./runtimes/fake-runtime";
 
 // The caretaker's intake of an export Life cannot read: one event per paused import, ever, its payload facts only.
@@ -15,6 +15,7 @@ let desk: Desk;
 
 /** A made-up paused import: a shape report with no words of his in it. */
 const PAUSED: PausedImport = {
+  at: "2026-01-02T03:04:05.000Z",
   digest: "abc123def456",
   report: {
     counts: { lines: 12 },
@@ -68,9 +69,33 @@ test("a paused import queues one event on the caretaker's assignment, its payloa
   }
 });
 
+test("a paused import its caretaker never read is given back when the assignment closes, and received again", async () => {
+  const spy = spyOn(
+    await import("../host/paused-imports"),
+    "pausedImportsNow"
+  ).mockResolvedValue([PAUSED]);
+  try {
+    const assignment = desk.db
+      .query<{ assignment_id: string }, []>(
+        "select assignment_id from event where name = 'import.paused'"
+      )
+      .get()?.assignment_id as string;
+    closeAssignmentRow(desk.db, assignment, { outcome: "done" });
+    expect(events()).toHaveLength(0);
+    await receivePausedImports(desk);
+    expect(events().map((e) => e.event_id)).toEqual([
+      "import-paused:abc123def456",
+    ]);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
 test("a stopped caretaker leaves a paused import for a later tick", async () => {
   const stopped = desk.db
-    .query<{ id: string }, []>("select id from agent where role = 'caretaker'")
+    .query<{ id: string }, []>(
+      "select id from agent where role = 'caretaker' and status = 'active'"
+    )
     .get();
   if (stopped) {
     desk.db.run("update agent set status = 'stopped' where id = ?", [

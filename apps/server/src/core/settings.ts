@@ -131,7 +131,7 @@ export const Settings = z
     backfillEngine: Engine.optional(),
     /**
      * The local day (`YYYY-MM-DD`) the backfill reads his history from: absent means no backfill. His pick of a range in
-     * setup is the approval of that range's shown cost (`host/backfill.ts`).
+     * setup is the approval; the month's amount and the quota's reserve bound it (`host/backfill.ts`).
      */
     backfillFrom: z.iso.date().optional(),
     /** The daily restic snapshot (`backup.ts`): its repository, and the command that prints its password. Without it, no backup. */
@@ -376,11 +376,11 @@ export const readBackfillEngine = (
   { backfillEngine, engine }: Settings = readSettings()
 ): Engine | undefined => backfillEngine ?? engine;
 
-/** What his word may change through `change_setting`: the monthly amount (question 22), in billed dollars, the edge's look (`Aura`), the apps he pays with (`PayWith`, the whole list), and the day the backfill reads from (his pick, the approval of its shown cost). */
+/** What his word may change through `change_setting`: the monthly amount (question 22), in billed dollars, the edge's look (`Aura`), the apps he pays with (`PayWith`, the whole list), and the day the backfill reads from (his pick, its approval; `null` stops it). */
 export const SettingChange = z
   .object({
     aura: Aura.optional(),
-    backfillFrom: z.iso.date().optional(),
+    backfillFrom: z.iso.date().nullable().optional(),
     monthlyUsd: z.number().positive().max(100_000).optional(),
     payWith: PayWith.optional(),
   })
@@ -413,7 +413,7 @@ export function changeSetting({
   });
   return {
     aura: settings().aura,
-    backfillFrom: settings().backfillFrom,
+    backfillFrom: settings().backfillFrom ?? null,
     budget: settings().budget,
     payWith: settings().payments?.payWith,
   };

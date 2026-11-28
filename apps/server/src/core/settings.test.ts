@@ -157,12 +157,15 @@ test("his halo settings are saved whole beside his amount; a value past its safe
   expect(() => changeSetting({})).toThrow("Not done");
 });
 
-test("his word sets the day the backfill reads from, a real local day; the backfill runs on his engine unless he names another", () => {
+test("his word sets the day the backfill reads from, a real local day, or stops it; the backfill runs on his engine unless he names another", () => {
   const before = readSettings();
   try {
     expect(changeSetting({ backfillFrom: "2021-03-04" }).backfillFrom).toBe(
       "2021-03-04"
     );
+    // His word stops it: no day, no backfill.
+    expect(changeSetting({ backfillFrom: null }).backfillFrom).toBeNull();
+    expect(readSettings().backfillFrom).toBeUndefined();
     setSettings({ backfillEngine: "openrouter", engine: "claude" });
     expect(readBackfillEngine()).toBe("openrouter");
     setSettings({ backfillEngine: null });

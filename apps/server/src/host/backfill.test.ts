@@ -6,23 +6,29 @@ import { writeJson } from "../core/files";
 import { setSettings } from "../core/settings";
 import type { Evidence } from "../memory/gather";
 import { OUT } from "../memory/memory-files";
-import type { Held } from "../sources/contract";
+import { isLocked } from "../memory/memory-lock";
+import type { Holding } from "../sources/contract";
 import {
   type BackfillState,
   type BackfillSteps,
   backfill,
+  backfillEndOf,
   backfillEstimateOf,
   backfillProgressOf,
   backfillWeeks,
-  type HeldSource,
+  type HoldingSource,
   readBackfillState,
   TOKENS_PER_HOUR,
   TOKENS_PER_ITEM,
 } from "./backfill";
 
-// Made-up holdings: no disk, no store, only what a source's `held` says it holds.
+// Made-up holdings: no disk, no store, only what a source's `holding` says it holds.
 
-const held = (count: number, earliest: string | null, noun: string): Held => ({
+const holding = (
+  count: number,
+  earliest: string | null,
+  noun: string
+): Holding => ({
   count,
   earliest,
   noun,
@@ -34,16 +40,19 @@ const TODAY = "2025-01-01";
 const per = (noun: string) => TOKENS_PER_ITEM[noun] ?? 0;
 
 test("items in the range are counted by days from the later of the picked day and the source's first", () => {
-  const sources: HeldSource[] = [
+  const sources: HoldingSource[] = [
     // 366 days of holding, from midday on 1 July: 184 of them are in the range.
     {
-      held: held(1000, "2024-01-01T12:00:00.000Z", "messages"),
+      holding: holding(1000, "2024-01-01T12:00:00.000Z", "messages"),
       name: "imessage",
     },
     // A source whose first item is after the picked day: all of it is in the range.
-    { held: held(10, "2024-11-01T12:00:00.000Z", "photos"), name: "photos" },
+    {
+      holding: holding(10, "2024-11-01T12:00:00.000Z", "photos"),
+      name: "photos",
+    },
     // Picked before its first item: the whole of it, and nothing older.
-    { held: held(3, "2024-12-01T12:00:00.000Z", "commits"), name: "git" },
+    { holding: holding(3, "2024-12-01T12:00:00.000Z", "commits"), name: "git" },
   ];
   const estimate = backfillEstimateOf(sources, "2024-07-01", "claude", TODAY);
   expect(estimate.tokens).toBe(
@@ -55,8 +64,11 @@ test("items in the range are counted by days from the later of the picked day an
 });
 
 test("a picked day before a source's first item counts the whole of it", () => {
-  const sources: HeldSource[] = [
-    { held: held(100, "2024-01-01T00:00:00.000Z", "messages"), name: "mail" },
+  const sources: HoldingSource[] = [
+    {
+      holding: holding(100, "2024-01-01T00:00:00.000Z", "messages"),
+      name: "mail",
+    },
   ];
   expect(
     backfillEstimateOf(sources, "2019-01-01", "claude", TODAY).tokens
@@ -64,10 +76,13 @@ test("a picked day before a source's first item counts the whole of it", () => {
 });
 
 test("nothing in range: a picked day after today, a source with no first item, or a source missing", () => {
-  const sources: HeldSource[] = [
-    { held: held(100, "2024-01-01T00:00:00.000Z", "messages"), name: "mail" },
-    { held: held(5, null, "notes"), name: "notes" },
-    { held: null, name: "photos" },
+  const sources: HoldingSource[] = [
+    {
+      holding: holding(100, "2024-01-01T00:00:00.000Z", "messages"),
+      name: "mail",
+    },
+    { holding: holding(5, null, "notes"), name: "notes" },
+    { holding: null, name: "photos" },
   ];
   expect(backfillEstimateOf(sources, "2026-01-01", "claude", TODAY)).toEqual({
     hours: 0,
@@ -75,7 +90,7 @@ test("nothing in range: a picked day after today, a source with no first item, o
   });
   expect(
     backfillEstimateOf(
-      [{ held: null, name: "photos" }],
+      [{ holding: null, name: "photos" }],
       "2024-01-01",
       "claude",
       TODAY
@@ -84,8 +99,11 @@ test("nothing in range: a picked day after today, a source with no first item, o
 });
 
 test("a billed engine's credits are priced, a subscription has no dollars", () => {
-  const sources: HeldSource[] = [
-    { held: held(1000, "2024-01-01T00:00:00.000Z", "messages"), name: "mail" },
+  const sources: HoldingSource[] = [
+    {
+      holding: holding(1000, "2024-01-01T00:00:00.000Z", "messages"),
+      name: "mail",
+    },
   ];
   // A day the OpenRouter row prices, the whole of a source first read on its first day.
   const day = "2026-12-01";
@@ -101,8 +119,11 @@ test("a billed engine's credits are priced, a subscription has no dollars", () =
 });
 
 test("a noun the table doesn't know is estimated as a message would be", () => {
-  const sources: HeldSource[] = [
-    { held: held(100, "2024-01-01T00:00:00.000Z", "widgets"), name: "made-up" },
+  const sources: HoldingSource[] = [
+    {
+      holding: holding(100, "2024-01-01T00:00:00.000Z", "widgets"),
+      name: "made-up",
+    },
   ];
   expect(
     backfillEstimateOf(sources, "2024-01-01", "claude", TODAY).tokens
@@ -149,10 +170,14 @@ function madeUp(over: Partial<BackfillSteps> = {}) {
   const summarized: string[] = [];
   const steps: BackfillSteps = {
     canStart: () => Promise.resolve(true),
-    collect: () => Promise.resolve({ failed: 0 }),
+    collect: () => Promise.resolve({ deferred: [], failed: 0 }),
     episodes: () => Promise.resolve({ failed: 0 }),
     evidence: () =>
-      Promise.resolve({ failed: [] } as unknown) as Promise<Evidence>,
+      Promise.resolve({
+        built: [],
+        events: [],
+        failed: [],
+      } as unknown) as Promise<Evidence>,
     extract: () => Promise.resolve({ failed: 0 }),
     hear: (window) => {
       heard.push(window.from);
@@ -164,7 +189,7 @@ function madeUp(over: Partial<BackfillSteps> = {}) {
     },
     summaries: (from) => {
       summarized.push(from);
-      return Promise.resolve();
+      return Promise.resolve(true);
     },
     zones: () => Promise.resolve({ deferred: [], gaps: [], runs: [] }),
     ...over,
@@ -263,7 +288,68 @@ test("progress: the mean of the weeks read, the year being read, and the hours l
 });
 
 test("the range ends before the night's seven days and starts at the picked day", () => {
-  expect(backfillWeeks(FROM, DAY).at(-1)?.to).toBe("2024-01-03");
-  expect(backfillWeeks(FROM, DAY)).toHaveLength(5);
-  expect(backfillWeeks("2024-01-04", DAY)).toEqual([]);
+  const to = backfillEndOf(DAY);
+  expect(backfillWeeks(FROM, to).at(-1)?.to).toBe("2024-01-03");
+  expect(backfillWeeks(FROM, to)).toHaveLength(5);
+  expect(backfillWeeks("2024-01-04", to)).toEqual([]);
+});
+
+test("the zones are derived under the memory lock, and the range's end is fixed at the pick", async () => {
+  setSettings({ backfillFrom: FROM });
+  rmSync(STATE, { force: true });
+  let wasLocked = false;
+  const run = madeUp({
+    zones: () => {
+      wasLocked = isLocked();
+      return Promise.resolve({ deferred: [], gaps: [], runs: [] });
+    },
+  });
+  await backfill(NOW, run.steps);
+  expect(wasLocked).toBe(true);
+  expect(readBackfillState()?.to).toBe("2024-01-03");
+  // A month later, the range still ends where it did: the night has read the days since.
+  const later = madeUp();
+  await backfill(new Date("2024-02-10T05:00:00.000Z"), later.steps);
+  expect(later.heard).toEqual([]);
+  expect(later.mattered).toEqual([]);
+});
+
+test("a deferred day's units are neither collected nor read by the episodes or the extract", async () => {
+  setSettings({ backfillFrom: FROM });
+  rmSync(STATE, { force: true });
+  const unit = (date: string) => ({ unit: { date } });
+  const read: string[][] = [];
+  const run = madeUp({
+    collect: () => Promise.resolve({ deferred: ["2024-01-04"], failed: 0 }),
+    episodes: (evidence) => {
+      read.push(evidence.built.map((b) => b.unit.date));
+      return Promise.resolve({ failed: 0 });
+    },
+    evidence: () =>
+      Promise.resolve({
+        built: [unit("2024-01-03"), unit("2024-01-04")],
+        events: [],
+        failed: [],
+      } as unknown as Evidence),
+  });
+  await backfill(NOW, run.steps);
+  expect(read[0]).toEqual(["2024-01-03"]);
+});
+
+test("a new pick after phase B places the matters again from its first week; summaries left over keep phase B open", async () => {
+  setSettings({ backfillFrom: FROM });
+  writeJson(STATE, {
+    ...done(...WEEKS),
+    from: "2023-12-20",
+    phaseB: "done",
+  });
+  const repick = madeUp({ summaries: () => Promise.resolve(false) });
+  await backfill(NOW, repick.steps);
+  expect(repick.heard).toEqual([]);
+  expect(repick.mattered).toEqual(WEEKS);
+  expect(readBackfillState()?.phaseB).toBe("2024-01-03");
+  const rest = madeUp();
+  await backfill(NOW, rest.steps);
+  expect(rest.mattered).toEqual(["2024-01-03"]);
+  expect(readBackfillState()?.phaseB).toBe("done");
 });

@@ -52,7 +52,7 @@ bun life memory historical-units --from 2026-01-01 --to 2026-09-30
 
 Each night reads the last 7 days. Older months can be collected for search without model calls, one month at a time;
 their end must be before those 7 days. Omit the dates to collect every available month. Collection reports unavailable
-sources and uncertain time zones. Historical model backfill is paused until its prompts are ready.
+sources and uncertain time zones. The model backfill starts from the day picked under setup's "How far back".
 
 ## Personal add-ons
 
