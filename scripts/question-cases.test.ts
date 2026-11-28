@@ -1,8 +1,13 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { replayProxy } from "./model-replay";
 import {
   callsOf,
   casesOf,
   countsOf,
+  keptJudge,
   marksAcross,
   openedOf,
   readRun,
@@ -202,4 +207,66 @@ test("the marks across read an old result file (tools as names) and a new one (w
       { cases: 1, passed: 1, points: 1, pointsOk: 1, wrong: 0 },
     ],
   });
+});
+
+test("in replay, a recorded answer with one changed point is a case error, and neither the model nor the judge is asked", async () => {
+  let providerCalls = 0;
+  const upstream = Bun.serve({
+    fetch: () => {
+      providerCalls += 1;
+      return Response.json({ text: "She lives in Lyon since March." });
+    },
+    port: 0,
+  });
+  const dir = mkdtempSync(join(tmpdir(), "question-cases-"));
+  let judgeCalls = 0;
+  const judged: Parameters<typeof keptJudge>[2] = (facts) => {
+    judgeCalls += 1;
+    return Promise.resolve(
+      facts.map((f) => ({
+        fact: f.id,
+        grade: f.id.startsWith("c") ? ("stated" as const) : ("absent" as const),
+        memoryLines: [],
+        why: "",
+      }))
+    );
+  };
+  const [c] = casesOf(file);
+  const asked = async (mode: "record" | "replay", changed = false) => {
+    const proxy = replayProxy(
+      join(dir, "model.jsonl"),
+      mode,
+      `http://127.0.0.1:${upstream.port}`
+    );
+    try {
+      return await runCase(
+        changed
+          ? { ...(c as NonNullable<typeof c>), contain: ["Ana moved to Nice"] }
+          : (c as NonNullable<typeof c>),
+        {
+          ask: async (x) =>
+            (
+              (await (
+                await fetch(`${proxy.url}/v1/messages`, {
+                  body: JSON.stringify({ messages: [x.question] }),
+                  method: "POST",
+                })
+              ).json()) as { text: string }
+            ).text,
+          dir,
+          grade: keptJudge(join(dir, "grades.jsonl"), mode, judged),
+          run: "run-1",
+          today: "2026-03-01",
+        }
+      );
+    } finally {
+      proxy.stop();
+    }
+  };
+  expect((await asked("record")).passed).toBe(true);
+  expect([providerCalls, judgeCalls]).toEqual([1, 1]);
+  expect((await asked("replay")).passed).toBe(true);
+  await expect(asked("replay", true)).rejects.toThrow("no recorded grade");
+  upstream.stop(true);
+  expect([providerCalls, judgeCalls]).toEqual([1, 1]);
 });

@@ -25,8 +25,8 @@ import {
 import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
-import { take } from "@life/server/src/core/lock";
 import { readJson, readLines, writeJson } from "@life/server/src/core/files";
+import { take } from "@life/server/src/core/lock";
 import {
   DESK_STORE,
   LIFE_CODE_DIR,
@@ -317,7 +317,11 @@ async function alone<T>(run: () => Promise<T>) {
  * The judge, each grade kept in `file` by what it judged (the points, the reply, `judgedBy()`): a reply judged once is
  * never paid again; the marks are still `tally()`'s, every run. In `replay` a grade not kept is refused, never asked.
  */
-function keptJudge(file: string, mode: ReplayMode): typeof judge {
+export function keptJudge(
+  file: string,
+  mode: ReplayMode,
+  ask: typeof judge = judge
+): typeof judge {
   const kept = new Map<string, Awaited<ReturnType<typeof judge>>>(
     existsSync(file)
       ? readLines(file, 0).map((l) => {
@@ -337,7 +341,7 @@ function keptJudge(file: string, mode: ReplayMode): typeof judge {
     if (mode === "replay") {
       throw new Error("no recorded grade");
     }
-    const grades = await judge(facts, lines, o);
+    const grades = await ask(facts, lines, o);
     kept.set(key, grades);
     appendFileSync(file, `${JSON.stringify({ grades, key })}\n`);
     return grades;
@@ -493,7 +497,9 @@ async function runCases(cases: Case[], mode: ReplayMode, from?: string) {
   const snap = readSnapshot(from);
   // The voice server's address and token together, as his Life reads them now; a replay forwards nothing.
   const voiceServer =
-    mode === "replay" ? { token: "replayed", url: "" } : readVoiceServerConfig();
+    mode === "replay"
+      ? { token: "replayed", url: "" }
+      : readVoiceServerConfig();
   const model = replayProxy(join(snap.dir, "model.jsonl"), mode);
   const voice = replayProxy(
     join(snap.dir, "voice.jsonl"),
