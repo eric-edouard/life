@@ -162,7 +162,7 @@ there: sync follows the Pendant's own events.
   bytes. No audio or content. It shows in Diagnostics (debug builds) and is in the app container at
   `Library/Application Support/lifelog/background-wakes.json`, for example
   `xcrun devicectl device copy from --device <id> --domain-type appDataContainer --domain-identifier
-  com.ericedouard.life --source "Library/Application Support/lifelog/background-wakes.json" --destination .`
+  <app id> --source "Library/Application Support/lifelog/background-wakes.json" --destination .` (`<app id>`: `LIFELOG_BUNDLE_ID`, `apps/ios/project.yml`)
 - 🔬 To verify on hardware: pushed pages after the backlog (the log shows "pushed"), wakes per detector stretch,
   battery cost of the open stream, and that recording continues while it is open.
 

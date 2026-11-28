@@ -32,5 +32,5 @@ steps:
         text: All saved
       timeoutMs: 40000
 executionPrerequisite: Run within 1 s of `xcrun simctl launch
-  --terminate-running-process <UDID> com.ericedouard.life -fixtureLibrary
+  --terminate-running-process <UDID> <APP_ID> -fixtureLibrary
   -fakePendant offlineBacklog` (argent injection armed by a prior restart-app).

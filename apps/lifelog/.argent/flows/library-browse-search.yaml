@@ -143,6 +143,6 @@ steps:
       selector:
         identifier: miniPlayer.stop
 executionPrerequisite: lifelog (Debug) launched with `xcrun simctl launch
-  --terminate-running-process <UDID> com.ericedouard.life -fixtureLibrary
+  --terminate-running-process <UDID> <APP_ID> -fixtureLibrary
   -fakePendant healthyRecording` (argent injection armed), on the Pendant tab,
   no sheet open.

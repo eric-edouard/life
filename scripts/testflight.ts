@@ -19,7 +19,7 @@ const asc = async (...args: string[]) =>
   (await $`asc ${args} --output json`.quiet().json()) as {
     data: { id: string; attributes: { name: string } }[];
   };
-const [app] = (await asc("apps", "list", "--bundle-id", `${bundleId}`)).data;
+const [app] = (await asc("apps", "list", "--bundle-id", bundleId)).data;
 if (!app) {
   throw new Error(
     `no app ${bundleId} in App Store Connect: the owner creates its record once`
