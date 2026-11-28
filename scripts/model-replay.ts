@@ -3,9 +3,11 @@
 // from its recordings by the request's fingerprint, so a case asked again over the same frozen copy costs nothing and
 // reads nothing live. `replay` answers only from the recordings (a miss is refused and its
 // request kept beside them, to see what changed); `record` asks the provider on a miss and keeps the reply; `fresh`
-// asks the provider every time and keeps the newest reply. Only replies are kept, never requests but a miss's.
+// asks the provider every time and keeps the newest reply. Only replies are kept, never requests but a miss's. Each
+// proxy answers only under its own random path (`url`), so no other process on the Mac reads its recordings or its
+// upstream through it.
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readLines } from "@life/server/src/core/files";
@@ -91,8 +93,8 @@ const isKept = (status: number, body: string) =>
   status < 500 && status !== 429 && !STREAM_ERROR.test(body);
 
 /**
- * Starts the proxy before `upstream` (the model provider by default) over the recordings at `file` (JSONL, appended).
- * `misses` lists each fingerprint replay refused.
+ * Starts the proxy before `upstream` (the model provider by default) over the recordings at `file` (JSONL, appended),
+ * at `url`, which holds its secret path. `misses` lists each fingerprint replay refused.
  */
 export function replayProxy(
   file: string,
@@ -107,15 +109,16 @@ export function replayProxy(
   mkdirSync(dirname(file), { recursive: true });
   const misses: string[] = [];
   const asked = { provider: 0, replayed: 0 };
+  const secret = `/${randomBytes(16).toString("hex")}`;
   const server = Bun.serve({
     async fetch(req) {
       const url = new URL(req.url);
+      if (!url.pathname.startsWith(`${secret}/`)) {
+        return new Response("not this proxy's caller", { status: 403 });
+      }
+      const path = `${url.pathname.slice(secret.length)}${url.search}`;
       const body = await req.text();
-      const fp = fingerprintOf(
-        req.method,
-        `${url.pathname}${url.search}`,
-        body
-      );
+      const fp = fingerprintOf(req.method, path, body);
       const hit = mode === "fresh" ? undefined : kept.get(fp);
       if (hit) {
         asked.replayed += 1;
@@ -130,7 +133,7 @@ export function replayProxy(
         mkdirSync(seen, { recursive: true });
         writeFileSync(
           join(seen, `${fp}.txt`),
-          `${req.method} ${url.pathname}${url.search}\n${body}`
+          `${req.method} ${path}\n${body}`
         );
         // A 400, which Claude Code never retries: a miss stays a miss.
         return Response.json(
@@ -149,7 +152,7 @@ export function replayProxy(
       headers.delete("content-length");
       headers.set("accept-encoding", "identity");
       asked.provider += 1;
-      const res = await fetch(`${upstream}${url.pathname}${url.search}`, {
+      const res = await fetch(`${upstream}${path}`, {
         body: req.method === "GET" || req.method === "HEAD" ? undefined : body,
         headers,
         method: req.method,
@@ -175,6 +178,6 @@ export function replayProxy(
     asked,
     misses,
     stop: () => server.stop(true),
-    url: `http://127.0.0.1:${server.port}`,
+    url: `http://127.0.0.1:${server.port}${secret}`,
   };
 }

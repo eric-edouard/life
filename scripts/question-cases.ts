@@ -33,7 +33,6 @@ import {
   OWNER_DATA_DIR,
 } from "@life/server/src/core/paths";
 import { SECRETS } from "@life/server/src/core/secret";
-import { settings } from "@life/server/src/core/settings";
 import { copyDb, stage } from "@life/server/src/host/export";
 import {
   EXCHANGE_COUNTS,
@@ -50,10 +49,7 @@ import { spareQuota } from "@life/server/src/memory/schedule";
 import { judge, judgedBy, tally } from "@life/server/src/memory/tally";
 import { dayNow } from "@life/server/src/memory/zones";
 import type { MainSessionAnswer } from "@life/server/src/records/main-session-wire";
-import {
-  readVoiceServerConfig,
-  VOICE_URL,
-} from "@life/server/src/sources/voice-server-call";
+import { readVoiceServerConfig } from "@life/server/src/sources/voice-server-call";
 import { z } from "zod";
 import { type ReplayMode, replayProxy } from "./model-replay";
 
@@ -252,7 +248,6 @@ async function makeSnapshot(name: string) {
   }
   writeJson(file, kept);
   writeJson(join(dir, "snapshot.json"), {
-    lifelog: settings().lifelog?.url ?? VOICE_URL,
     now: clock().toISOString(),
   });
   return dir;
@@ -260,7 +255,6 @@ async function makeSnapshot(name: string) {
 
 interface Snapshot {
   dir: string;
-  lifelog: string;
   name: string;
   now: string;
 }
@@ -272,7 +266,7 @@ const readSnapshot = (name?: string): Snapshot => {
     throw new Error("no snapshot: make one with --snapshot <name>");
   }
   const dir = join(SNAPSHOTS, picked);
-  const made = readJson<{ lifelog: string; now: string }>(
+  const made = readJson<{ now: string }>(
     join(dir, "snapshot.json")
   );
   if (!made) {
@@ -455,12 +449,18 @@ async function runAll(
 /** The run: the snapshot's proxies started, every case asked, the rows kept in his data, counts printed. */
 async function runCases(cases: Case[], mode: ReplayMode, from?: string) {
   const snap = readSnapshot(from);
+  // The voice server's address and token together, as his Life reads them now; a replay forwards nothing.
+  const voiceServer =
+    mode === "replay" ? { token: "replayed", url: "" } : readVoiceServerConfig();
   const model = replayProxy(join(snap.dir, "model.jsonl"), mode);
-  const voice = replayProxy(join(snap.dir, "voice.jsonl"), mode, snap.lifelog);
+  const voice = replayProxy(
+    join(snap.dir, "voice.jsonl"),
+    mode,
+    voiceServer.url
+  );
   const env = {
     ANTHROPIC_BASE_URL: model.url,
-    LIFELOG_TOKEN:
-      mode === "replay" ? "replayed" : readVoiceServerConfig().token,
+    LIFELOG_TOKEN: voiceServer.token,
     LIFELOG_URL: voice.url,
   };
   const rec = await metered(

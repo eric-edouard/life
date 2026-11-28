@@ -11,7 +11,7 @@ const ask = (url: string, messages: unknown, extra = {}) =>
     method: "POST",
   });
 
-test("a reply is recorded once, replayed without the provider, and a changed ask is refused in replay", async () => {
+test("a reply is recorded once, replayed without the provider, a changed ask is refused in replay, and a caller without the secret path is refused", async () => {
   let upstreamCalls = 0;
   const upstream = Bun.serve({
     fetch: () => {
@@ -67,6 +67,9 @@ test("a reply is recorded once, replayed without the provider, and a changed ask
     { content: "Who is Ana?", role: "user" },
   ]);
   expect(changed.status).toBe(400);
+  // Without its secret path, not even a recorded ask is answered.
+  const stranger = await ask(new URL(replay.url).origin, words);
+  expect(stranger.status).toBe(403);
   replay.stop();
   upstream.stop(true);
   expect(upstreamCalls).toBe(1);
