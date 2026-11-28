@@ -106,8 +106,8 @@ export function healthRoutes(
     .openapi(
       createRoute({
         description:
-          "The app's push token (hex), for silent pushes and alerts such as the morning's " +
-          "voices to name. Sent by the app's sync runs until this server has it; replaces the one before.",
+          "The app's push token (hex), for silent pushes and alerts. A push names its kind and " +
+          "ids, never words. Sent by the app's sync runs until this server has it; replaces the one before.",
         method: "put",
         path: "/notifications/push-token",
         request: {

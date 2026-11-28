@@ -2,13 +2,14 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import type { Push } from "@life/server/src/core/push";
 import {
+  apnsRequestOf,
   latestPushToken,
   type Pusher,
+  type PushRequest,
   phoneNudger,
   pusherFor,
   storePushToken,
 } from "./apns";
-import { apnsRequestOf, type PushRequest } from "./apns-request";
 import { createApp } from "./app";
 import { sha256Hex } from "./config";
 import { services } from "./services";
@@ -130,8 +131,9 @@ test("a token APNs calls dead is dropped, so pushes wait for the phone's next on
   );
   const seen = (await res.json()) as { fields: object; name: string }[];
   expect(seen.find((e) => e.name === "apns.sent")?.fields).toMatchObject({
+    about: "processing",
     apnsId: "apns-1",
-    kind: "processing",
+    kind: "voice.ready",
     reason: "Unregistered",
     status: 410,
     token: "abababab",
@@ -160,7 +162,7 @@ test("an install without the app's own key records a skip and sends nothing", as
   );
   const seen = (await res.json()) as { fields: object; name: string }[];
   expect(seen.find((e) => e.name === "apns.skipped")?.fields).toMatchObject({
-    kind: "processing",
+    about: "processing",
     ready: "summary",
     reason: "no_key",
     token: "abababab",

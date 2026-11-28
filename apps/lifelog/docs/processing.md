@@ -404,7 +404,7 @@ in the foreground or woken in the background. iOS may hold or drop such pushes, 
 force-quit, so the next Bluetooth sync or launch catches up. Each push is an `apns.sent` event. The same token gets one
 alert of the server's own, "Open lifelog" when the Pendant's audio has waited on the phone past the owner's delay (see
 Latency), and the ones Life asks for. Every push is a `Push` (`@life/server/src/core/push`): a kind, a level and opaque
-ids, never words, a count or a badge; an alert's fixed words per kind live in `apns-request.ts`. Only an install
+ids, never words, a count or a badge; an alert's fixed words per kind live in `apns.ts`. Only an install
 holding the app's own APNs key sends a push; one without it sends none yet, and records the push as an `apns.skipped`
 event.
 
@@ -480,5 +480,4 @@ app asks before it pairs, naming the server, and warns when it would replace ano
 both are read on every request. There is no built-in server: a phone without a pairing is not paired. In debug
 builds, launch with `LIFELOG_DEVICE_TOKEN` and `LIFELOG_SERVER_URL` in the environment to pair with that server.
 The links an app must accept or refuse are `fixtures/wire/pairing-links.json`, which Kit's `PairingTests` read; the
-Android app tests the same file. HTTPS only, but for a server on this device's own loopback, which `LoopbackHost` names
-once for both link readers.
+Android app tests the same file.

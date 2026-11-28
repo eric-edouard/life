@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // What a push to his phone may say, the one schema Life and its voice server share: ids only (a card's or an
 // appointment's push id, a kind, a level), never words, a ref, a name or a count. The words an alert shows are fixed per
-// kind where it is sent (`apns-request.ts`, the voice server), and the phone writes the card's own text itself, from the
+// kind where it is sent (`apns.ts`, the voice server), and the phone writes the card's own text itself, from the
 // connector.
 
 /** A push id as it travels: 16 hex of an HMAC of a card's or an appointment's ref, under a key that never leaves the Mac. */
