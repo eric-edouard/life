@@ -208,7 +208,14 @@ async function makeSnapshot(name: string) {
   const dir = join(SNAPSHOTS, name);
   const life = join(dir, "life");
   await stage(life);
-  rmSync(join(life, "notes"), { force: true, recursive: true });
+  // What no read of Life opens: notes (Life's own), his working docs and the designs' screenshots.
+  for (const p of [
+    join(life, "notes"),
+    join(life, "data", "docs"),
+    inStaged(life, join(LIFE_STATE_DIR, "design-shots")),
+  ]) {
+    rmSync(p, { force: true, recursive: true });
+  }
   rmSync(dirname(inStaged(life, DESK_STORE)), { force: true, recursive: true });
   for (const p of [INDEX, PASSAGES, VECTORS].filter(existsSync)) {
     copyDb(p, inStaged(life, p));
