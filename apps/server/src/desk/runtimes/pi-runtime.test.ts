@@ -376,18 +376,35 @@ test("every role's agent on pi gets the same powers: its door, the connector's r
   }
 });
 
-test("the connector's reader gets its Life's place as it is, never another of Life's variables: pi's `$NAME` and leading `!` escaped, in Life's state folder", () => {
+test("the connector's reader gets its Life's place as it is (the app's code and EventKit tool too), never another of Life's variables: pi's `$NAME` and leading `!` escaped, in Life's state folder", () => {
+  const app = {
+    LIFE_CODE_DIR: process.env.LIFE_CODE_DIR,
+    LIFE_EVENTKIT: process.env.LIFE_EVENTKIT,
+  };
   process.env.LIFE_NOW = "!a$b";
   process.env.LIFE_DESK_KEY = "a-made-up-key";
+  process.env.LIFE_CODE_DIR = "/Made Up.app/Contents/Resources";
+  process.env.LIFE_EVENTKIT = "/Made Up.app/Contents/Helpers/life-eventkit";
   try {
     const entry = piReadsOf();
     expect((entry.env as Record<string, string>).LIFE_NOW).toBe("$!a$$b");
+    expect(entry.env.LIFE_CODE_DIR).toBe("/Made Up.app/Contents/Resources");
+    expect(entry.env.LIFE_EVENTKIT).toBe(
+      "/Made Up.app/Contents/Helpers/life-eventkit"
+    );
     expect(entry.env.LIFE_DESK_KEY).toBeUndefined();
     expect(entry.env.BUN_BE_BUN).toBe("");
     expect(entry.args.at(-1)).toBe("connector-reads");
   } finally {
     delete process.env.LIFE_NOW;
     delete process.env.LIFE_DESK_KEY;
+    for (const [k, v] of Object.entries(app)) {
+      if (v === undefined) {
+        delete process.env[k];
+      } else {
+        process.env[k] = v;
+      }
+    }
   }
 });
 
