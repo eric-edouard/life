@@ -41,12 +41,11 @@ import {
   moveOn,
   notesTurnsOf,
 } from "../host/move-read";
-import { monthBudgetOf, spendingStopOf } from "../host/spending";
+import { budgetOf, monthBudgetOf, spendingStopOf } from "../host/spending";
 import { MAX_PAGE } from "../memory/changes";
 import { decisionsNow } from "../memory/decisions";
 import { onlyDraftOf } from "../memory/draft";
 import { CONTEST_WAIT, cardsHearingOf } from "../memory/draft-contest";
-import { instructionsFor } from "../memory/instructions";
 import { readMatterBook } from "../memory/matters";
 import { type People, readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
@@ -668,23 +667,6 @@ const spentOf = (db: Desk["db"], id: string, since = "") =>
     )
     .get(SPENDING_STOP, id, since);
 
-/** Assignment `s`'s `budget`: the latest on its matter, or with none its agent's project (its cap), else on everything. */
-// ponytail: the project is the agent's now, so a re-point puts the assignment's past spend under the new project's cap.
-function budgetOf(db: Desk["db"], s: AssignmentRow) {
-  const project = s.matter_id ? undefined : agentOf(db, s.agent_id)?.project;
-  if (!(s.matter_id || project)) {
-    return;
-  }
-  const own = s.matter_id ? `matter:${s.matter_id}` : `project:${project}`;
-  const budgets = instructionsFor(
-    s.matter_id ? { matter: s.matter_id } : { projects: [project ?? ""] }
-  ).filter((i) => i.effect === "budget");
-  return (
-    budgets.findLast((i) => i.scope === own) ??
-    budgets.findLast((i) => i.scope === "all")
-  );
-}
-
 /** Whether a turn of cause `cause` may be held or ended at the spending stop: never a move's notes (it can ask no card, and the handover would wait on it). */
 const isStoppable = (cause: string) => cause !== MOVE_NOTES;
 
@@ -700,7 +682,10 @@ async function spendingStopNow(
   monthly: number | undefined,
   turnUsd = 0
 ): Promise<SpendingStop | "waits" | null> {
-  const instruction = budgetOf(db, s);
+  const instruction = budgetOf(
+    s.matter_id ?? undefined,
+    s.matter_id ? undefined : (agentOf(db, s.agent_id)?.project ?? undefined)
+  );
   const spent = spentOf(db, s.id, instruction?.at);
   if (!spent) {
     return null;
