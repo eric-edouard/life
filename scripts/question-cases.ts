@@ -240,10 +240,15 @@ async function makeSnapshot(name: string) {
     todoList: _t,
     ...kept
   } = readJson<Record<string, unknown>>(file) ?? {};
-  const desk = kept.desk as Record<string, unknown> | undefined;
-  if (desk) {
-    desk.handOut = undefined;
-    desk.agentsRepo = undefined;
+  // Its desk: no hand-out, no agents repo, every agent on Claude, whose model requests the proxy answers.
+  if (kept.desk) {
+    kept.desk = {
+      ...kept.desk,
+      agentsRepo: undefined,
+      defaultRuntime: "claude",
+      handOut: undefined,
+      roleRuntimes: undefined,
+    };
   }
   writeJson(file, kept);
   writeJson(join(dir, "snapshot.json"), {
@@ -278,9 +283,9 @@ const readSnapshot = (name?: string): Snapshot => {
 
 /**
  * The judge, each grade kept in `file` by what it judged (the points, the reply, `judgedBy()`): a reply judged once is
- * never paid again; the marks are still `tally()`'s, every run.
+ * never paid again; the marks are still `tally()`'s, every run. In `replay` a grade not kept is refused, never asked.
  */
-function keptJudge(file: string): typeof judge {
+function keptJudge(file: string, mode: ReplayMode): typeof judge {
   const kept = new Map<string, Awaited<ReturnType<typeof judge>>>(
     existsSync(file)
       ? readLines(file, 0).map((l) => {
@@ -296,6 +301,9 @@ function keptJudge(file: string): typeof judge {
     const hit = kept.get(key);
     if (hit) {
       return hit;
+    }
+    if (mode === "replay") {
+      throw new Error("no recorded grade");
     }
     const grades = await judge(facts, lines, o);
     kept.set(key, grades);
@@ -410,7 +418,7 @@ async function runAll(
   }
 ) {
   const rows: Row[] = [];
-  const grade = keptJudge(join(o.snap.dir, "grades.jsonl"));
+  const grade = keptJudge(join(o.snap.dir, "grades.jsonl"), o.mode);
   for (const c of cases) {
     if (o.mode !== "replay") {
       // biome-ignore lint/performance/noAwaitInLoops: one case at a time: one second Life, on one set of ports
