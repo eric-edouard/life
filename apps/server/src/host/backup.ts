@@ -4,6 +4,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statfsSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -17,6 +18,7 @@ import { exec } from "../core/proc";
 import { SECRETS, writeSecret } from "../core/secret";
 import { expand, readSettings, setSettings, settings } from "../core/settings";
 import { localTime } from "../memory/zones";
+import { freeSpaceOf } from "./computer";
 import { type Manifest, stage } from "./export";
 
 // The daily restic snapshot (docs/operations.md, "Backups and exports") to the `backup` setting's repository, run by
@@ -48,11 +50,29 @@ export function backupWarningOf(now: Date, s: Status | undefined) {
 export const backupSize = (s = readBackup()) =>
   `${((s?.bytes ?? 0) / 1e9).toFixed(1)} GB`;
 
+/** A cloud folder setup offers a copy in: the name he knows it by, its path, and what its volume has free there, where it can be read. */
+interface CloudFolder {
+  free?: string;
+  name: string;
+  path: string;
+}
+
+/** What the volume holding `path` has free, in the Finder's words (`freeSpaceOf`); none where it can't be read. */
+const readFreeAt = (path: string) => {
+  try {
+    const { bavail, bsize } = statfsSync(path);
+    return freeSpaceOf(bavail * bsize);
+  } catch {
+    // A volume nothing mounts (a drive letter on Windows): no free space to show.
+  }
+};
+
 /**
  * The cloud folders on this computer, each with the name he knows it by, in the order setup offers them (the first
- * preselected). On the Mac: iCloud Drive, then each Google Drive's My Drive, then each OneDrive. On Windows there is no
- * iCloud Drive: each OneDrive its own variables name, then Google Drive's `My Drive` drive and its mirror under his
- * home. `bun life backup folders` prints them. Its environment and `exists` come in, so a test needs no real drive.
+ * preselected): on the Mac iCloud Drive, then each Google Drive's My Drive, then each OneDrive; on Windows, which has no
+ * iCloud Drive, each OneDrive its own variables name, then Google Drive's `My Drive` drive and its mirror under his home.
+ * `bun life backup folders` prints them, with what each volume has free (`free`, read here, so no host reads a disk its
+ * own way). Its environment and `exists` come in, so a test needs no real drive.
  */
 export function cloudFoldersOf(
   home = HOME,
@@ -65,15 +85,20 @@ export function cloudFoldersOf(
     exists?: (path: string) => boolean;
     windows?: boolean;
   } = {}
-): { name: string; path: string }[] {
+): CloudFolder[] {
   const folders = windows
     ? windowsCloudFolders(home, env)
     : macCloudFolders(home);
-  return folders.filter((f) => exists(f.path));
+  return folders
+    .filter((f) => exists(f.path))
+    .map((f) => {
+      const free = readFreeAt(f.path);
+      return free ? { ...f, free } : f;
+    });
 }
 
 /** The Mac's: iCloud Drive, each Google Drive's My Drive, each OneDrive, under `~/Library/CloudStorage`. */
-function macCloudFolders(home: string) {
+function macCloudFolders(home: string): { name: string; path: string }[] {
   const storage = join(home, "Library/CloudStorage");
   const folders = existsSync(storage) ? readdirSync(storage).sort() : [];
   return [
@@ -120,7 +145,6 @@ function windowsCloudFolders(
   ];
 }
 
-/**
 /**
  * A new install's `backup` setting: a repository in the folder he picked, its password Life's own secret (`startBackup`
  * mints it), which restic reads from its key file itself (`passwordOf`): no `password` at all, the field an older setting

@@ -387,6 +387,8 @@ final class Setup {
           self.open(page, in: "ai")
         }
         guard code == 0 else { return .failed(nil) }
+        // Back he comes, from the browser he allowed Life in.
+        NSApp.activate()
         await self.supervisor.restart()
         return .done
       },
@@ -741,10 +743,11 @@ final class Setup {
   }
 }
 
-/// A cloud folder the helper offers a copy in (`life backup folders`), named as he knows it.
+/// A cloud folder the helper offers a copy in (`life backup folders`), named as he knows it, with what its volume has free.
 struct CloudFolder: Decodable, Identifiable {
   let name: String
   let path: String
+  let free: String
 
   var id: String { path }
 }

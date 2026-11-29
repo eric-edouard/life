@@ -156,10 +156,9 @@ const commands: Record<string, () => number | Promise<number>> = {
     return 0;
   },
   /**
-   * What the app shows, as JSON, so it reads none of Life's files: whether Life is set up, whether the desk is on, the keys
-   * of its AI engines, whether a phone is paired, the status page the watcher serves on this Mac with the key that opens
-   * it (`localKey`), and the helper commands a host keeps running with how often it runs the nightly and restarts a
-   * stopped command (`appAnswer`, host/app-answer.ts).
+   * What the app shows, as JSON, so it reads none of Life's files: whether Life is set up, whether a phone is paired, the
+   * status page the watcher serves on this Mac with the key that opens it (`localKey`), and the helper commands a host
+   * keeps running with how often it runs the nightly and restarts a stopped command (`appAnswer`, host/app-answer.ts).
    */
   app() {
     console.log(JSON.stringify(appAnswer()));
@@ -518,8 +517,8 @@ const commands: Record<string, () => number | Promise<number>> = {
     return Promise.resolve(0);
   },
   /**
-   * A key or an account made in his own browser: `sign-in openrouter|claude [install]`. Its stdout lines are the host's
-   * protocol, `open: <url>` and `installing`; `ai` picks the engine, this gets what it needs.
+   * The sign-in command, a key or an account made in his own browser: `sign-in openrouter|claude [install]`. Its stdout
+   * lines are the host's protocol, `open: <url>` and `installing`; `ai` picks the engine, this gets what it needs.
    */
   "sign-in": () => signInCommand(process.argv.slice(3)),
   /** What the voice watcher says about itself (derived/watch/health.json). */
@@ -551,7 +550,7 @@ const commands: Record<string, () => number | Promise<number>> = {
  * one entry: host never imports the desk).
  */
 export async function main(more: typeof commands = {}) {
-  // The keys a sign-in made, over the environment's copies: a newer sign-in is never shadowed by an older Keychain one.
+  // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();
   const all = { ...commands, ...more };
   // On Windows no command is the host itself: Life.app's Swift supervisor has no Windows twin, so `life.exe` is it.

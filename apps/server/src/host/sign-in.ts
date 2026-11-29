@@ -1,14 +1,16 @@
 import { createHash, randomBytes } from "node:crypto";
-import { delimiter, join } from "node:path";
 import { MIN } from "../core/clock";
-import { HOME, WINDOWS } from "../core/platform";
-import { exec } from "../core/proc";
-import { readSignInKeys, writeSignInKey } from "../core/secret";
-import { engineKeys } from "../models/llm";
+import { cliEnv, WINDOWS } from "../core/platform";
+import { exec, readProgram } from "../core/proc";
+import { writeSignInKey } from "../core/secret";
+import { claudeSignedInNow, engineKeys } from "../models/llm";
 
-// Keys and accounts a sign-in makes in his browser: OpenRouter's key, and Claude Code's install and sign-in. The host
-// reads its stdout line by line: `open: <url>` is a page it opens in the default browser (the command never opens one),
-// `installing` means Claude Code is being installed. Exit 0 is done; anything else failed, with a short reason on stderr.
+// The sign-in command: a key or an account made in his own browser, which the setup window runs and reads line by line.
+// `open: <url>` is a page it opens in the default browser (the command never opens one), `installing` means Claude Code
+// is being installed. Exit 0 is done; anything else failed, with a short reason on stderr.
+// Privacy: the OpenRouter code goes to openrouter.ai once, for the key (`/api/v1/auth/keys`); Claude Code's installer is
+// downloaded from claude.ai, and its sign-in is its own, in his browser. What they make stays on this Mac
+// (`SECRETS.signInKeys`). Turn it off by picking another engine in setup (SECURITY.md, "What leaves the Mac").
 
 const OPENROUTER_AUTH = "https://openrouter.ai/auth";
 const OPENROUTER_KEYS = "https://openrouter.ai/api/v1/auth/keys";
@@ -46,31 +48,8 @@ export const codeOf = (url: URL, state: string) =>
     : undefined;
 
 /** The name OpenRouter's key is stored under: its engine's own key, else the usual one. */
-const openRouterKeyName = () =>
+export const openRouterKeyName = () =>
   engineKeys().openrouter?.[0] ?? "OPENROUTER_API_KEY";
-
-/** Where Claude Code's installer puts `claude`: `%USERPROFILE%\\.local\\bin` on Windows, `~/.local/bin` on the Mac. */
-const CLAUDE_BIN = join(HOME, ".local", "bin");
-
-/**
- * The environment Claude and its installer run in: his, less every key Life keeps, so a Claude Code on his plan never
- * bills the API instead. Its installer's folder goes first on PATH: this process started before the install has an
- * older PATH, and `claude --version` and `claude auth` must find it at once.
- */
-const toolEnv = () => {
-  const secret = new Set([
-    "ANTHROPIC_API_KEY",
-    ...Object.values(engineKeys()).flat(),
-    ...Object.keys(readSignInKeys()),
-  ]);
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([name, value]) => value !== undefined && !secret.has(name)
-    )
-  ) as Record<string, string>;
-  env.PATH = [CLAUDE_BIN, env.PATH].filter(Boolean).join(delimiter);
-  return env;
-};
 
 /** The key the code mints, or none when OpenRouter refused the exchange. */
 async function exchangeOf(code: string, verifier: string) {
@@ -93,7 +72,7 @@ async function exchangeOf(code: string, verifier: string) {
 }
 
 /** OpenRouter's PKCE sign-in: a loopback server waits for his browser's answer, then the key it mints is kept. */
-async function signInOpenRouter(): Promise<number> {
+export async function signInOpenRouter(): Promise<number> {
   const verifier = randomBytes(32).toString("base64url");
   const state = randomBytes(16).toString("base64url");
   let code: string | undefined;
@@ -116,7 +95,7 @@ async function signInOpenRouter(): Promise<number> {
   });
   const { port } = server;
   if (port === undefined) {
-    server.stop(true);
+    server.stop();
     console.error("OpenRouter: the loopback server didn't listen.");
     return 1;
   }
@@ -124,7 +103,7 @@ async function signInOpenRouter(): Promise<number> {
     `open: ${authUrlOf({ challenge: challengeOf(verifier), port, state })}`
   );
   await answer.promise;
-  server.stop(true);
+  server.stop();
   if (!code) {
     console.error("OpenRouter: no answer in 10 minutes.");
     return 1;
@@ -138,9 +117,12 @@ async function signInOpenRouter(): Promise<number> {
   return 0;
 }
 
-/** Claude Code's installer, when `claude --version` doesn't run. */
+/** Whether Claude Code is on this Mac, as the engine check reads it: `readProgram` gives the bare name back when not. */
+const isClaudeFound = () => readProgram("claude") !== "claude";
+
+/** Claude Code's installer, when it isn't on this Mac. */
 async function installClaude(): Promise<number> {
-  if ((await exec(["claude", "--version"], { env: toolEnv() })).code === 0) {
+  if (isClaudeFound()) {
     return 0;
   }
   console.log("installing");
@@ -155,7 +137,7 @@ async function installClaude(): Promise<number> {
           "irm https://claude.ai/install.ps1 | iex",
         ]
       : ["bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash"],
-    { env: toolEnv(), timeout: WAIT }
+    { env: cliEnv(), timeout: WAIT }
   );
   if (installed.code !== 0) {
     console.error("Claude Code's installer failed.");
@@ -163,33 +145,29 @@ async function installClaude(): Promise<number> {
   return installed.code;
 }
 
-/** Whether Claude Code is signed in, from its own status. */
-async function claudeSignedIn() {
-  const status = await exec(["claude", "auth", "status", "--json"], {
-    env: toolEnv(),
-  });
-  try {
-    return JSON.parse(status.stdout).loggedIn === true;
-  } catch {
-    return false;
-  }
-}
-
 /** Claude Code's sign-in in his browser: its own login runs, and its status says when he is in. */
 async function signInClaude(): Promise<number> {
-  if (await claudeSignedIn()) {
+  const program = readProgram("claude");
+  if (await claudeSignedInNow(program)) {
     return 0;
   }
-  const login = Bun.spawn(["claude", "auth", "login"], {
-    env: toolEnv(),
+  const login = Bun.spawn([program, "auth", "login"], {
+    env: cliEnv(),
     stderr: "ignore",
     stdin: "ignore",
     stdout: "ignore",
   });
+  // The host ends this command when he leaves setup: its login ends with it, never left in his browser.
+  const ends = () => {
+    login.kill();
+    process.exit(1);
+  };
+  process.once("SIGINT", ends);
+  process.once("SIGTERM", ends);
   for (let waited = 0; waited < WAIT; waited += 2000) {
     // biome-ignore lint/performance/noAwaitInLoops: the status is polled every 2 s until he signs in
     await Bun.sleep(2000);
-    if (await claudeSignedIn()) {
+    if (await claudeSignedInNow(program)) {
       login.kill();
       return 0;
     }
@@ -199,7 +177,7 @@ async function signInClaude(): Promise<number> {
   return 1;
 }
 
-/** `life sign-in openrouter|claude [install]`: a key or an account made in his browser. */
+/** The sign-in command, `life sign-in openrouter|claude [install]`: a key or an account made in his browser. */
 export const signInCommand = (args: string[]): Promise<number> => {
   const [what, verb] = args;
   if (what === "openrouter") {

@@ -210,6 +210,10 @@ export const embedderArgsOf = (model: string) => [
 const identityHomeOf = (at: VoicePaths) => join(at.support, "identity");
 const identityProjectOf = (at: VoicePaths) => join(at.resources, "identity");
 
+/** Whether voice's server has the key it transcribes with, without which it can't start. */
+export const hasElevenLabsKeyOf = (secrets: Record<string, unknown>) =>
+  secretOf(secrets, "elevenLabsKey") !== undefined;
+
 /**
  * The one table: how each child runs now, a reason it can't (a string), or nothing when it isn't wanted (speaker
  * recognition turned off).
@@ -248,7 +252,7 @@ export const VOICE_LAUNCHES: Record<
           ),
         },
   server: (v) =>
-    secretOf(v.secrets, "elevenLabsKey")
+    hasElevenLabsKeyOf(v.secrets)
       ? {
           args: [],
           binary: join(
@@ -588,7 +592,7 @@ export async function voiceStatus(
     backups: inputs.backups,
     chatgpt: existsSync(join(CODEX_HOME, "auth.json")),
     claudeToken: secretOf(inputs.secrets, "claudeToken") !== undefined,
-    elevenLabsKey: secretOf(inputs.secrets, "elevenLabsKey") !== undefined,
+    elevenLabsKey: hasElevenLabsKeyOf(inputs.secrets),
     line: voiceLineOf(children, answering),
     logs: Object.fromEntries(VOICE_CHILDREN.map((c) => [c, logOf(jobOf(c))])),
     recorded: existsSync(recordingsEnvOf(at.support).DATABASE_PATH),
