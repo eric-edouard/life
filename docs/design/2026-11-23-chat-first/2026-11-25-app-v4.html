@@ -581,8 +581,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .turn>.ans:has(>.hi){justify-content:flex-start}
 .turn>.more,.turn>.histb{margin-top:8px}
 /* his words: the turn's title, its size stepping down with its length; pinned, a long one clamps to two lines */
-.turn>.bm{position:sticky!important;top:0;z-index:2;align-self:stretch;max-width:none;margin:0;padding:10px 2px 12px;border-radius:0;background:none!important;font-weight:650!important;letter-spacing:-.015em;line-height:1.2;animation:none;text-wrap:pretty}
-.turn>.bm{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.turn>.bm{position:sticky!important;top:0;z-index:2;align-self:stretch;max-width:none;margin:0;padding:10px 2px 12px;border-radius:0;background:none!important;font-weight:650!important;letter-spacing:-.015em;line-height:1.2;animation:none;text-wrap:pretty;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .turn>.bm .rx{position:relative;left:auto;bottom:auto}
 .turn>.bm.qs{font-size:26px}.turn>.bm.qm{font-size:19px;line-height:1.28}.turn>.bm.ql{font-size:16px;line-height:1.35}
 .turn>.bm::before{content:"";position:absolute;left:-16px;right:-16px;top:-40px;bottom:-22px;z-index:-1;background:rgba(0,0,0,.7);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);-webkit-mask:linear-gradient(#000 calc(100% - 30px),transparent);mask:linear-gradient(#000 calc(100% - 30px),transparent);opacity:0;transition:opacity .25s ease;pointer-events:none}
@@ -1117,10 +1116,10 @@ function land(){rest();pulse=1;}
 function rest(){clear();state='rest';setEdge('rest');idleField();}
 function waiting(text){clear();var sk=SKIP?openAskId():null;collapseLatest();closeSkipped(sk);add('bm',esc(text||'What’s waiting on me?'));
   if(!ASKS.length){add('bt','Nothing waits on you.');rest();return;}
-  add('bt wide','<div class="xmd"><p>'+waitLead()+'</p></div><div class="fc">'+ASKS.map(rowHTML).join('')+'</div>');rest();}
+  add('bt wide','<div class="xmd"><p>'+waitLead(ASKS.length,ASKS.length&&M[ASKS[0]].ask)+'</p></div><div class="fc">'+ASKS.map(rowHTML).join('')+'</div>');rest();}
 /* the headline of what waits: how many, and the first, in words */
-function waitLead(){var n=ASKS.length,w=['','One thing waits','Two things wait','Three things wait','Four things wait','Five things wait','Six things wait'][n]||n+' things wait';
-  return w+' on you'+(n>1?'; first, '+M[ASKS[0]].ask.replace(/^./,function(c){return c.toLowerCase();}):'')+'.';}
+function waitLead(n,first){var w=['','One thing waits','Two things wait','Three things wait','Four things wait','Five things wait','Six things wait'][n]||n+' things wait';
+  return w+' on you'+(n>1?'; first, '+first.replace(/^./,function(c){return c.toLowerCase();}):'')+'.';}
 document.querySelector('[data-act="waiting"]').addEventListener('click',function(e){e.stopPropagation();waiting();});
 document.querySelector('[data-act="pendant"]').addEventListener('click',function(e){e.stopPropagation();openProfile('pendant',this);});
 notifyAsk();
@@ -1907,7 +1906,7 @@ function tileHTML(id){var m=M[id];return '<div class="ltc"><div class="ltt">'+di
   '<div class="answers"><button type="button" class="prim">'+m.act+'</button><div class="two"><button type="button" class="sec lt">Later</button></div></div></div>';}
 function listVsTiles(mode,n,btn){document.querySelectorAll('[data-v4^="lt"]').forEach(function(b){b.setAttribute('aria-pressed',String(b===btn));});
   clear();thread.innerHTML='';var ids=LTD.slice(0,n).map(function(_,i){return 'lt'+i;});
-  add('bm','What’s waiting on me?');var lead='<div class="xmd"><p>'+n+' things wait on you.</p></div>';
+  add('bm','What’s waiting on me?');var lead='<div class="xmd"><p>'+waitLead(n,LTD[0][1])+'</p></div>';
   if(mode==='list'||mode==='capped'){var top=mode==='capped'?ids.slice(0,LIST_CAP):ids,rest=ids.slice(top.length);add('bt wide',lead+'<div class="fc">'+top.map(rowHTML).join('')+'</div>');
     if(rest.length){var mb=document.createElement('button');mb.type='button';mb.className='more cs-in';mb.dataset.more=rest.join(',');mb.textContent=rest.length+' more';thread.appendChild(mb);}}
   else{var d=add('bt wide',lead+'<div class="ltw">'+ids.map(tileHTML).join('')+'</div><div class="ltn">'+ids.map(function(_,i){return '<i'+(i?'':' class="on"')+'></i>';}).join('')+'<span>1 of '+n+'</span></div>');

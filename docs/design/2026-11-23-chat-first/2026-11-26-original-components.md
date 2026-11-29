@@ -249,7 +249,7 @@ principle wins.
 | Coral leaves once settled | `.fr.settled .td{color:inherit}` (`:303`) | Log: once settled "its due date no longer coral". |
 | Green (`ok` #30d158) only for "it worked" | the tick in a settled line (`:304`), the done button (`:404`), a saved setting (`:492`) | brand.md: `ok` it worked. |
 | Life's blue only for Life's own reading or pick | "Life's pick" on a question's option (`.xbest`, `:261`), "What Ben is like" on a profile (`.plike`, `:227`), the aura while working | brand.md: `ai` an agent or a guess of Life's. **Settled (answer 3):** blue everywhere, the pick cards included. |
-| An app's own colour only on its own draft | WhatsApp green on the chat's bubbles, draft and "Open WhatsApp ↗" (`:439-443`); Messages blue for iMessage (`:471-474`) | Log, "A draft": branded per app so he sees where it goes. His answer 5. |
+| An app's own colour only on its own draft | WhatsApp green on the chat's bubbles, draft and the arrow that opens the chat; Messages blue for iMessage (`:471-474`) | Log, "A draft": branded per app so he sees where it goes. His answer 5. |
 | Emoji in monotone | `filter:grayscale(1)` on reactions and the rating (`:451`) | His answer 6: emoji add no colour. |
 | Everything else is cream on black, with `muted` for the line | `.fr small{color:var(--muted)}` (`:144`) | brand.md: hierarchy by size and weight, not colour. |
 

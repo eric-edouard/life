@@ -117,7 +117,7 @@ line links there.
 
 ### The thread
 
-- One endless conversation, opening at its bottom, with Show earlier and day separators; it grows only with what he
+- One endless conversation, opening at its bottom, with "Pull down for earlier turns" and day separators; it grows only with what he
   and Life say (owner, 23 Nov 2026).
 - What Life says comes in progressively: text word by word, blocks one after another, each from blurred to sharp; his
   own words appear at once; under Reduce Motion everything appears whole (owner, 23 Nov 2026).
