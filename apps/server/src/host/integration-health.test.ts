@@ -217,24 +217,16 @@ test("the AI offline is broken, and says where it could not reach", () => {
 });
 
 test("Google reads his accounts once he's signed in: before that it waits on him, and off it's off", () => {
-  const google = (on: boolean, done: boolean, short: string[] = []) =>
+  const google = (on: boolean, done: boolean) =>
     integrationHealthOf({
       kind: "google",
       on,
       requirements: [{ done, kind: "sign_in", with: "google" }],
-      short,
     });
   expect(google(true, true)).toEqual({
     state: "working",
     tone: "ok",
     word: "connected",
-  });
-  // Signed in, but Google granted less than Life reads (#1667): not working, and the fix named.
-  expect(google(true, true, ["ana@example.test"])).toEqual({
-    state: "waiting_on_user",
-    tone: "bad",
-    why: "Google didn't grant everything for ana@example.test: sign in again and tick every box (`bun life connect-google ana@example.test`).",
-    word: "can't read",
   });
   expect(google(true, false)).toEqual({
     state: "waiting_on_user",

@@ -7,7 +7,7 @@
 
 import { cached, safe } from "../core/cached";
 import { clock, daysBefore, MIN } from "../core/clock";
-import { hasEveryGrant, readGoogleAccounts } from "../core/gog";
+import { readGoogleAccounts, readRefusedScopes } from "../core/gog";
 import type { Engine } from "../core/names";
 import { systemZone } from "../core/platform";
 import { settings } from "../core/settings";
@@ -85,8 +85,26 @@ export async function readIntegrationReads(now: Date) {
       // Who is signed in with Google: gog's own list, read once per 5 minutes and no accounts when it fails.
       readGoogleAccounts(),
     ]);
+  // Only while Google is set: one cheap read per service per working account proves Google granted what gog asked for
+  // (his consent screen lets him untick any, #1667); its answers are dropped.
+  const accountsShortOfGrant = isGoogleSet(mac.on)
+    ? await cached("google grants", 5 * MIN, async () =>
+        (
+          await Promise.all(
+            google
+              .filter((a) => a.valid)
+              .map(async (a) =>
+                (await readRefusedScopes(a.address)).length > 0
+                  ? [a.address]
+                  : []
+              )
+          )
+        ).flat()
+      )
+    : [];
   return {
     ...mac,
+    accountsShortOfGrant,
     bridges: bridgeChecks,
     failingStores,
     google,
@@ -552,14 +570,16 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
   const google = integrationOf({
     facts: {
       kind: "google",
+      // An account Google granted less than Life reads: signing in again, every box ticked, is his fix.
+      missing:
+        reads.accountsShortOfGrant.length > 0
+          ? `Sign in with Google again for ${reads.accountsShortOfGrant.join(", ")} and tick every box.`
+          : undefined,
       on: isGoogleSet(reads.on),
       requirements: GOOGLE_TERMS.requirements.map((x) => ({
         ...x,
         done: isDoneOf(x, "google", reads),
       })),
-      short: reads.google
-        .filter((a) => a.valid && !hasEveryGrant(a))
-        .map((a) => a.address),
     },
     group: "sources",
     icon: "google",

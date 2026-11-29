@@ -101,7 +101,7 @@ export type IntegrationFacts = {
     }
   | { kind: "ai"; online: boolean; host: string }
   | { kind: "voice"; answering: boolean; line: string }
-  | { kind: "google"; short: string[] }
+  | { kind: "google" }
 );
 
 /** An integration's state, in the order the user meets it: off, a requirement missing, not readable, then by kind. */
@@ -137,16 +137,8 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
     case "ai":
       return aiHealthOf(f);
     case "google":
-      // Signed out, its sign-in requirement has already stopped it; an account Google granted less than Life reads needs
-      // signing in again (`short`, its addresses).
-      return f.short.length > 0
-        ? {
-            state: "waiting_on_user",
-            tone: "bad",
-            why: `Google didn't grant everything for ${f.short.join(", ")}: sign in again and tick every box (\`bun life connect-google ${f.short[0]}\`).`,
-            word: "can't read",
-          }
-        : { state: "working", tone: "ok", word: "connected" };
+      // Signed out, its sign-in requirement has already stopped it: here it reads his Google accounts.
+      return { state: "working", tone: "ok", word: "connected" };
     default:
       return voiceHealthOf(f);
   }
