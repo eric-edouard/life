@@ -36,6 +36,9 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     /// His words were a tap on a quick edit (a draft's chip): `edit:tap`, not `edit:words`.
     public var tap: Bool?
     public var why: String?
+    /// The screen's tab it was asked on (the setup interview's words keep theirs on a retry); nil in an entry saved
+    /// before this was kept.
+    public var tab: String?
     /// Why it failed, in plain words: the server's own line names settings and ports, so the ones it is known to send
     /// are said as he would.
     public var failure: String {
@@ -181,6 +184,7 @@ public final class LifeThread {
         guard !text.isEmpty else { return false }
         var entry = ThreadEntry(id: UUID(), at: now(), words: text, key: UUID().uuidString, phase: .sending)
         entry.tap = tap ? true : nil
+        entry.tab = screen.tab
         pending.append(entry)
         save()
         Task { await deliver(entry.id, screen: screen) }
@@ -256,10 +260,12 @@ public final class LifeThread {
         let (lines, feed) = AsyncStream.makeStream(of: Data.self)
         // Lines are drawn in order, here, never from the call's own thread.
         let drawing = Task { for await data in lines { if let line = MainSessionLine(data) { apply(line, to: id) } } }
+        // The tab it was asked on: the setup interview's words stay the interview's, whatever screen sends them again.
+        let asked = MainSessionScreen(open: screen.open, tab: e.tab ?? screen.tab, visible: screen.visible)
         let outcome: Result<MainSessionResult, Error>
         do {
             let text = try await api.askMainSession(
-                .ask(e.words, screen: screen, tap: e.tap == true), answerKey: e.key, onProgress: { feed.yield($0) })
+                .ask(e.words, screen: asked, tap: e.tap == true), answerKey: e.key, onProgress: { feed.yield($0) })
             outcome = .success(MainSessionResult(text))
         } catch {
             outcome = .failure(error)

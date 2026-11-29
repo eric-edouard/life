@@ -106,6 +106,12 @@ const BODIES: Record<keyof typeof BLOCKS, unknown> = {
     rows: [["Mon", 10]],
     total: 10,
   },
+  which_person: {
+    people: [
+      { line: "Google contact", name: "Kit Moreau" },
+      { line: "your sister", name: "Kit Laurent" },
+    ],
+  },
 };
 
 test("every kind of answer block, as the server checks it", () => {

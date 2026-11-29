@@ -28,7 +28,7 @@ In this order: each one makes the next one simpler.
 
 ## Packaging and onboarding
 
-Everything happens in the Mac app at first run, the setup interview included: a screen in the app, never an assistant.
+Everything happens in the Mac app at first run, the setup interview excepted: the phone asks it after pairing, and the main session runs it.
 The gaps, biggest first:
 
 - A signed, notarized, downloadable Life.app.

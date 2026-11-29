@@ -31,8 +31,9 @@ import {
 // `bun run check`: it takes minutes, the simulator and a real agent's turns (docs/operations.md, "Demo stress tests").
 
 /**
- * One step: an action (tap a label, open the first row holding a text, go back, wait for the agent's turns to end),
- * then what must show (`until`) or be gone (`gone`). `refresh` reopens the app between looks, as a push would.
+ * One step: an action (tap a label, open the first row holding a text, type words and send them, go back, wait for the
+ * agent's turns to end), then what must show (`until`) or be gone (`gone`). `refresh` reopens the app between looks, as
+ * a push would.
  */
 interface Step {
   /** After the tap, accept this many of the system's own prompts (a permission, then the one it brings). */
@@ -42,11 +43,15 @@ interface Step {
   name: string;
   open?: string;
   refresh?: boolean;
+  /** Scrolls down once before the check: what it checks is below the fold. */
+  scroll?: boolean;
   tap?: string;
   /** Taps the element with this accessibility id (a label several elements share). */
   tapId?: string;
   /** Wait until the agent has ended this many turns. */
   turnsEnded?: number;
+  /** Types these words into the thread's field ("Ask Life or hold to talk", a label of its own), then taps its "Send". */
+  type?: string;
   until?: string;
   waitS?: number;
 }
@@ -94,7 +99,8 @@ const FOUND_TO_CLOSED: Step[] = [
 
 /**
  * The phone's onboarding after a first pairing (docs/design/2026-11-28-onboarding/phone.html): each permission asked in
- * context, one allowed and one left for later, the pendant left, the messaging apps' sign-in sheet, the rows left.
+ * context, one allowed and one left for later, the pendant left, the messaging apps' sign-in sheet, the rows left, the
+ * setup question answered with made-up words.
  */
 const ONBOARDING: Step[] = [
   {
@@ -131,7 +137,24 @@ const ONBOARDING: Step[] = [
     tapId: "onboarding-Not now",
     until: "which of these do you use?",
   },
-  { name: "the steps left, as rows", until: "Let Life know where you are" },
+  // The apps box's button carries the pills' id scheme: tap it by id, the label "Later" also matches his bubbles.
+  {
+    name: "the messaging apps left, the setup question",
+    tapId: "onboarding-Later",
+    until: "Tell me what’s going on",
+  },
+  {
+    name: "the steps left, as rows",
+    scroll: true,
+    until: "Let Life know where you are",
+  },
+  {
+    name: "his answer to the setup question: the main session's first answer",
+    turnsEnded: 1,
+    type: "I'm training for a half marathon in April, and I need to sort the lease renewal with Dupont before March",
+    until: "Not now",
+    waitS: 240,
+  },
 ];
 
 /** Every scenario, by name; add one here. */
@@ -265,6 +288,11 @@ async function run(step: Step) {
   if (step.tapId) {
     await device(["press", `id="${step.tapId}"`]);
   }
+  if (step.type) {
+    // The field and its Send are found by their labels, as they have no id of their own (`AccessibilityIDs`).
+    await device(["fill", 'label="Ask Life or hold to talk"', step.type]);
+    await device(["press", 'label="Send"']);
+  }
   for (let i = 0; i < (step.alerts ?? 0); i += 1) {
     // Best effort: an accept can be refused while the next prompt slides in; the step's check says what showed.
     // biome-ignore lint/performance/noAwaitInLoops: one prompt after the other
@@ -282,6 +310,9 @@ async function run(step: Step) {
   if (step.back) {
     // The system's back button by name: agent-device's `back` pressed the Pendant item on the iPhone Duo.
     await device(["find", "BackButton", "click"]);
+  }
+  if (step.scroll) {
+    await device(["scroll", "down"]);
   }
   await untilAnswers(
     async () => {

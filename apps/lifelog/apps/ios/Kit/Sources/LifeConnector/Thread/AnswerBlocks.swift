@@ -1,6 +1,6 @@
 import Foundation
 
-// Mirror of `apps/server/src/records/answer-blocks.ts` (catalog 1), the source of truth: change that file first, then this.
+// Mirror of `apps/server/src/records/answer-blocks.ts` (catalog 2), the source of truth: change that file first, then this.
 
 /// One of Life's components in an answer: a fenced block, ```` ```life:<kind> ````, around its JSON
 /// (`records/answer-blocks.ts`, the one catalog). The server checks every block before the phone sees it; this reads the
@@ -41,9 +41,11 @@ public enum LifeBlock: Equatable, Sendable {
     case question(Question)
     case settings(keys: [String]?, offer: Offer?)
     case table(Table)
+    /// Several people a name could be, drawn as face tiles; a tap sends the tile's words, `<name> (<line>)`, as his words.
+    case whichPerson([Party])
 
     /// The version of Life's blocks this phone draws, sent with every ask.
-    public static let catalog = 1
+    public static let catalog = 2
 
     /// A block as the server sent it: its kind and its JSON with keys sorted, so a fence and a `block` line compare equal.
     public static func key(kind: String, json: Data) -> String? {
@@ -87,11 +89,36 @@ public enum LifeBlock: Equatable, Sendable {
                 Document(
                     from: from, kind: kind, title: title, lines: lines.map(Self.cell), total: o["total"].map(Self.cell))
             )
+        case "which_person":
+            guard let people = Self.people(o["people"]) else { return nil }
+            self = .whichPerson(people)
         default: return nil
         }
         if case .items(let refs) = self, refs.isEmpty { return nil }
         if case .pictures(let refs) = self, refs.isEmpty { return nil }
     }
+
+    /// A `which_person` body's people: each a `Party` with an `unknown:` ref, two at least. A tile may name someone Life
+    /// does not hold (a contact), so its ref is `unknown:` plus its words, `<name> (<line>)` (`whichPersonWords`). Nil
+    /// when any of them is missing, so a block that does not read whole is dropped; a name twice is the server's to
+    /// refuse.
+    private static func people(_ value: Any?) -> [Party]? {
+        guard let tiles = value as? [[String: Any]] else { return nil }
+        let people = tiles.compactMap { tile -> Party? in
+            guard let name = tile["name"] as? String, !name.isEmpty,
+                let line = tile["line"] as? String, !line.isEmpty
+            else { return nil }
+            return Party(
+                ref: "unknown:\(name) (\(line))", name: name, kind: .person, line: line, picture: nil)
+        }
+        guard people.count == tiles.count, people.count >= 2 else {
+            return nil
+        }
+        return people
+    }
+
+    /// What a `which_person` tile's tap sends as his words: `<name> (<line>)`, its ref without the `unknown:`.
+    public static func whichPersonWords(of party: Party) -> String { "\(party.name) (\(party.line ?? ""))" }
 
     /// A cell as it reads: a number without a needless ".0".
     private static func cell(_ value: Any) -> String {

@@ -67,7 +67,7 @@ struct PersonChips: View {
 }
 
 /// The people an answer may be, as face tiles side by side (v3's `.a-jfaces`): a face, the name, their line; a tap
-/// answers, and the picked one stays lit while the others fade.
+/// answers once: the picked one stays lit while the others fade, and no second tap goes.
 struct PersonCards: View {
     let people: [Party]
     var pick: (Party) -> Void = { _ in }
@@ -77,6 +77,7 @@ struct PersonCards: View {
         HStack(spacing: Metrics.Spacing.s + 2) {
             ForEach(people, id: \.ref) { party in
                 Button {
+                    guard picked == nil else { return }
                     Motion.animate { picked = party.ref }
                     pick(party)
                 } label: {
