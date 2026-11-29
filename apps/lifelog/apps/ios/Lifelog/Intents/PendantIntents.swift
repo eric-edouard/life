@@ -46,7 +46,7 @@ struct ResumeRecordingIntent: AppIntent {
 /// For a Personal Automation (an app closes, Wi-Fi joins, the charger connects, a time): wakes lifelog without
 /// opening it, even after a force-quit, and starts the same run a Bluetooth sync does (docs/pendant.md).
 struct SyncLifelogIntent: AppIntent {
-    static let title: LocalizedStringResource = "Sync lifelog"
+    static let title: LocalizedStringResource = "Sync Life"
     static let description = IntentDescription(
         "Wakes Life in the background to sync the Pendant, upload and pull.")
     static var supportedModes: IntentModes { .background }
@@ -69,7 +69,7 @@ nonisolated struct LifelogShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: SyncLifelogIntent(),
             phrases: ["Sync \(.applicationName)", "Sync my Pendant in \(.applicationName)"],
-            shortTitle: "Sync lifelog", systemImageName: "arrow.triangle.2.circlepath")
+            shortTitle: "Sync Life", systemImageName: "arrow.triangle.2.circlepath")
         AppShortcut(
             intent: PauseRecordingIntent(),
             phrases: ["Pause recording in \(.applicationName)", "Pause my Pendant in \(.applicationName)"],
