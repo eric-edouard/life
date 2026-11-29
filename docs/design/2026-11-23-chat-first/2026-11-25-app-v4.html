@@ -587,20 +587,17 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .a-place em{grid-column:2;grid-row:1/3;font-style:normal;font-size:var(--text-line);font-weight:650;color:var(--muted)}
 /* a day: its events as a vertical timeline, then what waits on him as rows that unfold their card in place */
 .a-day{margin-top:18px;text-align:left}
-.a-ev{display:grid;grid-template-columns:58px 1fr;align-items:baseline;padding:9px 0}
 .a-ev .at{font-size:var(--text-title);font-weight:650;font-variant-numeric:tabular-nums}
 .a-ev b{display:block;font-size:var(--text-title);font-weight:650;line-height:1.3}
 .a-ev small{display:block;color:var(--muted);font-size:var(--text-line);line-height:1.35}
 .a-ev.new{background:var(--tint);border-radius:12px;margin:0 -8px;padding-left:8px;padding-right:8px}
-.v-line .a-ev{grid-template-columns:54px 22px 1fr;padding:0}
-.v-line .a-ev i{align-self:stretch;position:relative}
-.v-line .a-ev i::before{content:"";position:absolute;left:4px;top:7px;width:10px;height:10px;border-radius:5px;background:var(--faint)}
-.v-line .a-ev i::after{content:"";position:absolute;left:8px;top:21px;bottom:-5px;width:2px;border-radius:1px;background:var(--tint)}
-.v-line .a-ev:first-child i::before{background:var(--fg)}
-.v-line .a-ev:last-child i::after{display:none}
-.v-line .a-ev span{padding-bottom:20px}
-.v-big .a-ev{grid-template-columns:1fr;padding:0 0 18px}
-.v-big .a-ev .at{font-size:var(--text-profile);letter-spacing:-.02em;line-height:1.1}
+.a-ev{display:grid;grid-template-columns:54px 22px 1fr;align-items:baseline}
+.a-ev i{align-self:stretch;position:relative}
+.a-ev i::before{content:"";position:absolute;left:4px;top:7px;width:10px;height:10px;border-radius:5px;background:var(--faint)}
+.a-ev i::after{content:"";position:absolute;left:8px;top:21px;bottom:-5px;width:2px;border-radius:1px;background:var(--tint)}
+.a-ev:first-child i::before{background:var(--fg)}
+.a-ev:last-child i::after{display:none}
+.a-ev span{padding-bottom:20px}
 .a-also{margin:22px 0 4px;font-size:var(--text-header);font-weight:650;letter-spacing:-.01em;line-height:1.25;text-align:left}
 .a-dec{width:100%;display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:12px;padding:9px 0;text-align:left}
 .a-dec .disc{width:40px;height:40px}
@@ -620,14 +617,10 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .a-old b{display:block;font-size:var(--text-body);font-weight:600;line-height:1.35}.a-old small{display:block;color:var(--muted);font-size:var(--text-line)}
 .a-can{display:flex;flex-direction:column;gap:8px;margin-top:22px}
 .a-can button{height:48px;padding:0 18px;border-radius:24px;background:var(--tile);text-align:left;font-size:var(--text-body);font-weight:600}
-/* an item alone (decision 3 A): v3's card; its buttons (decision 4 A): Later and the main one side by side */
+/* an item alone (decision 3 A): v3's card */
 .s-card{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:22px;background:var(--card);text-align:left;font-size:var(--text-body);line-height:1.42}
 .thread>.s-card{align-self:stretch}
 .s-card>.pg{margin:0!important;padding:0!important;background:none!important;animation:none}
-.s-act{flex-direction:row!important;margin-top:auto;gap:8px!important}
-.ph .s-later{flex:none;height:44px;padding:0 18px;border-radius:22px;background:var(--tint)!important;font-size:15px;font-weight:600}
-.ph .s-go{flex:1;height:44px;border-radius:22px;background:var(--fg)!important;color:#000!important;font-size:15px;font-weight:650;display:flex;align-items:center;justify-content:center;text-decoration:none}
-.s-go:disabled{background:var(--tint)!important;color:var(--muted)!important}
 /* the home's header: the judge's smaller one (decision 1 B), App v4's "Hi" and his name, small (1 C) */
 .d1B .a-hi.up{position:absolute;top:-41px}.d1B .a-hi.up h2{display:none}.d1B .a-hi.up p{margin:0;color:var(--fg);font-size:15px;font-weight:650}
 .d1B .a-home{margin-top:0}.d1B .a-home .a-k{font-size:var(--text-header);font-weight:650;color:var(--fg)}
@@ -657,18 +650,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .fups{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;animation:rise .35s ease-out}
 .fups button{min-height:36px;padding:7px 14px!important;border-radius:18px;background:var(--tint)!important;font-size:13.5px!important;font-weight:600;line-height:1.3;text-align:left}
 /* new component: a day as a timeline: the time, a dot on a thread, the event and where; a new slot on a faint wash */
-.tl{display:flex;flex-direction:column}
-.tle{display:grid;grid-template-columns:50px 20px 1fr;align-items:start;border-radius:12px;margin:0 -8px;padding:0 8px;transition:background .4s ease}
-.tle .at{font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.35}
-.tle i{align-self:stretch;position:relative}
-.tle i::before{content:"";position:absolute;left:4px;top:6px;width:9px;height:9px;border-radius:5px;background:var(--muted)}
-.tle i::after{content:"";position:absolute;left:7.5px;top:19px;bottom:-3px;width:2px;border-radius:1px;background:var(--tint)}
-.tle:last-child i::after{display:none}
-.tle>span:last-child{padding-bottom:14px}
-.tle b{display:block;font-size:15px;font-weight:650;line-height:1.35}
-.tle small{display:block;font-size:13.5px;color:var(--muted);line-height:1.35}
 .inplace .cb-ch{padding-right:40px}
-.tle.new{background:var(--tint)}.tle.new i::before{background:var(--fg)}
 </style>
 </head>
 <body>
@@ -774,8 +756,8 @@ function lineHTML(id){var m=M[id],st=stateOf(id);
   if(st==='later')return (m.kind==='fix'?'Reminder · ':'Later · ')+esc(m.later)+' · <button type="button" data-unlater="'+id+'">Undo</button>';
   return (m.state==='waiting'?esc(m.line):m.sub)+(m.when?' · '+(m.when==='today'?'<em class="td">today</em>':m.when):'');}
 function rowHTML(id){var m=M[id];return '<div class="fr'+(isInert(id)?' settled':'')+(stateOf(id)==='outdated'?' outdated':'')+'" data-open="'+id+'">'+disc(id)+'<span class="tx"><b>'+m.ask+'</b><small>'+lineHTML(id)+'</small></span>'+(m.task&&stateOf(id)==='needs'?'<button type="button" class="lt" data-later="'+id+'">Later</button>':'')+'</div>';}
-/* work under way: a still ring filled to how far it is (decision 9 A), or a spinner (9 B) */
-function underwayMark(p){return chose(9,'A')?pieSVG(p||0):'<span class="spin sm"></span>';}
+/* work under way: a still ring filled to how far it is (decision 7 A), or a spinner (7 B) */
+function underwayMark(p){return chose(7,'A')?pieSVG(p||0):'<span class="spin sm"></span>';}
 function isInert(id){var st=stateOf(id);return st==='queued'||st==='settled'||st==='underway'||st==='outdated';}
 function previewHTML(id){return '<div class="fr pvc'+(isInert(id)?' settled':'')+'" data-open="'+id+'">'+disc(id)+'<span class="tx"><b>'+M[id].t+'</b><small>'+lineHTML(id)+'</small></span></div>';}
 /* the page opens with exactly the row: the same face, name and line, in the same roles, only larger */
@@ -789,7 +771,7 @@ function bodyHTML(id){var m=M[id];
   if(m.state==='waiting')return '<div class="nx">'+m.next+'</div><div class="sec">Last from '+m.sub+'</div>'+chatHTML({name:m.sub,items:[m.last]});
   var why=m.why?'<div class="why">'+m.why+'</div>':'';
   if(m.body)return why+m.body(id);
-  if(m.kind==='message')return (m.older&&!m.done?(chose(5,'A')?'<div class="a-old" aria-label="Older draft, replaced">'+disc(id)+'<span><b>'+esc(m.older.draft)+'</b><small>'+m.older.why+'</small></span></div>':'<div class="fr outdated">'+disc(id)+'<span class="tx"><b>'+esc(m.older.draft)+'</b><small>'+m.older.why+'</small></span></div>'):'')+chatHTML(m.chat,m.chat.file,m.why)+qesHTML(id);
+  if(m.kind==='message')return (m.older&&!m.done?(chose(4,'A')?'<div class="a-old" aria-label="Older draft, replaced">'+disc(id)+'<span><b>'+esc(m.older.draft)+'</b><small>'+m.older.why+'</small></span></div>':'<div class="fr outdated">'+disc(id)+'<span class="tx"><b>'+esc(m.older.draft)+'</b><small>'+m.older.why+'</small></span></div>'):'')+chatHTML(m.chat,m.chat.file,m.why)+qesHTML(id);
   if(m.kind==='spend')return why+'<div class="spend">'+m.spend+'</div>';
   if(m.kind==='pick'){var h=why;m.picks.forEach(function(c,i){h+='<div role="button" tabindex="0" class="oc'+(m.picked===i?' on':'')+'" data-pick="'+id+'" data-i="'+i+'"><div class="n"><span class="rd"></span>'+c.n+(c.best?' <em class="best">Life\u2019s pick</em>':'')+'</div><div class="f">'+c.d+'</div>'+(c.map?'<a class="gm" href="'+c.map+'" target="_blank" rel="noopener"><span class="lg">'+GMAPS+'</span>Google Maps<span class="ar">'+OPEN+'</span></a>':'')+'</div>';});var pl=m.picked!=null&&m.picks[m.picked].link;return h+(pl?lkpHTML(pl):'')+'<div class="foot">'+m.after+'</div>';}
   if(m.kind==='payment')return '<div class="box"><div class="amt">'+m.pay.amount+'</div><div class="kv"><span>To</span><b>'+m.pay.to+'</b></div><div class="kv"><span>IBAN</span><b class="mono">'+m.pay.iban+'</b></div><div class="kv"><span>Reference</span><b>'+m.pay.ref+'</b></div><div class="foot">As on their invoice</div></div>';
@@ -800,8 +782,6 @@ function bodyHTML(id){var m=M[id];
   if(m.kind==='choice'){var h='';m.choice.forEach(function(c,i){h+='<button type="button" class="opt'+(m.picked===i?' on':'')+'" data-pick="'+id+'" data-i="'+i+'"><span class="rd"></span>'+c+'</button>';});return h;}
   return '';}
 function barHTML(id,inline){var m=M[id];applyFix(id);if(m.done||m.state==='waiting')return '';
-  if(chose(4,'A')){var main=m.kind==='payment'&&m.bank?'<a class="s-go" href="#" onclick="return false">Open '+m.bank+'</a>':m.act?'<button type="button" class="s-go" data-act="'+id+'">'+m.act+'</button>':'';
-    return '<div class="answers s-act"><button type="button" class="s-later" data-plater="'+id+'">'+(m.defer||'Later')+'</button>'+main+'</div>';}
   var dis=((m.kind==='choice'||m.kind==='pick')&&m.picked===null)?' disabled':'';
   var label=m.act;if(m.kind==='choice'&&m.picked!==null)label='Confirm '+m.choice[m.picked].split(',')[0];if(m.kind==='pick'&&m.picked!==null)label=(m.verb||'Contact')+' '+m.picks[m.picked].n.split(',')[0];
   var pills='<button type="button" class="sec lt" data-plater="'+id+'">'+(m.defer||'Later')+'</button>';
@@ -824,9 +804,9 @@ function pageHTML(id){applyFix(id);var n=M[id].note,draft=M[id].kind==='message'
    earlier turns: a full-screen pager, one turn a page, that snaps from turn to turn. A turn Life starts has no title:
    its line of why and its card rise from below. App v4's parts render inside unchanged. */
 /* display decisions (2026-11-29-decide.html): where one thing had several displays, his pick on the decision page
-   (localStorage), else the option from turn by turn v3; #decide=<n><option> shows one option alone, for that page */
-var DECIDE=/[#&]decide=(\d+)([A-D])/.exec(location.hash),PICK={1:'A',2:'A',3:'A',4:'A',5:'A',6:'A',7:'B',8:'A',9:'A'};
-try{Object.assign(PICK,JSON.parse(localStorage.getItem('life-decisions')||'{}'));}catch(e){}
+   (localStorage "life-picks"), else the option from turn by turn v3; #decide=<n><option> shows one option alone, for that page */
+var DECIDE=/[#&]decide=(\d+)([A-D])/.exec(location.hash),PICK={1:'A',2:'A',3:'A',4:'A',5:'A',6:'A',7:'A'};
+try{Object.assign(PICK,JSON.parse(localStorage.getItem('life-picks')||'{}'));}catch(e){}
 if(DECIDE)PICK[DECIDE[1]]=DECIDE[2];
 Object.keys(PICK).forEach(function(k){ph.classList.add('d'+k+PICK[k]);});
 function chose(n,x){return PICK[n]===x;}
@@ -1246,15 +1226,14 @@ function xq(d){var q=d.q,a=q.answers;function b(i,inner,cls){return '<button typ
   function mv(x){return x.work?'<span class="xmv" aria-hidden="true"></span>':'';}
   if(q.kind==='which'||q.kind==='offer'||q.kind==='confirm'){var ord=a.map(function(x,i){return i;}).sort(function(i,j){return (a[i].rec?1:0)-(a[j].rec?1:0);});return '<div class="answers xyn">'+ord.map(function(i){var x=a[i];return b(i,mv(x)+x.t,x.rec?'rec':'');}).join('')+'</div>';}
   if(q.kind==='value')return '<div class="answers xsgm">'+a.map(function(x,i){return b(i,x.t);}).join('')+'</div>';
-  if(q.kind==='person')return '<div class="'+(chose(8,'A')?'a-jfaces':'answers xfaces')+'">'+a.map(function(x,i){return b(i,'<span class="disc">'+x.f+'</span><b>'+x.t+'</b><small>'+x.s+'</small>');}).join('')+'</div>';
+  if(q.kind==='person')return '<div class="'+(chose(6,'A')?'a-jfaces':'answers xfaces')+'">'+a.map(function(x,i){return b(i,'<span class="disc">'+x.f+'</span><b>'+x.t+'</b><small>'+x.s+'</small>');}).join('')+'</div>';
   if(q.kind==='options')return '<div class="answers xopts">'+a.map(function(x,i){return b(i,'<span class="xrd"></span><span><b>'+mv(x)+x.t+(x.best?'<span class="xbest">Life’s pick</span>':'')+'</b><small>'+x.s+'</small></span>');}).join('')+'</div>';
   return '';}
-/* a place: v3's tile, a tap opening Maps (decision 6 A), or App v4's row with its Maps chip (6 B) */
-function placeHTML(name,address){if(chose(6,'B'))return '<div class="fc"><div class="fr"><span class="disc">'+XPIN+'</span><span class="tx"><b>'+name+'</b><small>'+address+'</small></span><span class="xmaps">'+XGM+'Maps ↗</span></div></div>';
+/* a place: v3's tile, a tap opening Maps (decision 5 A), or App v4's row with its Maps chip (5 B) */
+function placeHTML(name,address){if(chose(5,'B'))return '<div class="fc"><div class="fr"><span class="disc">'+XPIN+'</span><span class="tx"><b>'+name+'</b><small>'+address+'</small></span><span class="xmaps">'+XGM+'Maps ↗</span></div></div>';
   return '<a class="a-place" href="https://maps.apple.com/?q='+encodeURIComponent(name+', '+address)+'" target="_blank" rel="noopener"><b>'+name+'</b><small>'+address+'</small><em>Maps</em></a>';}
-/* new component: a day as a timeline, each event its time, a dot on the day's thread, what and where; a new slot lit */
-function dayTL(evs){if(chose(7,'D'))return '<div class="tl">'+evs.map(function(e){return '<div class="tle'+(e.isNew?' new':'')+'"><span class="at">'+e.at+'</span><i></i><span><b>'+e.t+'</b>'+(e.where?'<small>'+e.where+'</small>':'')+'</span></div>';}).join('')+'</div>';
-  var v={A:'rows',B:'line',C:'big'}[PICK[7]];return '<div class="a-day v-'+v+'">'+evs.map(function(e){return '<div class="a-ev'+(e.isNew?' new':'')+'"><span class="at">'+e.at+'</span>'+(v==='line'?'<i></i>':'')+'<span><b>'+e.t+'</b><small>'+(e.where||'')+'</small></span></div>';}).join('')+'</div>';}
+/* a day as a timeline (v3's): the time, a dot on the day's line, what and where; a new slot lit; each event its time, a dot on the day's thread, what and where; a new slot lit */
+function dayTL(evs){return '<div class="a-day">'+evs.map(function(e){return '<div class="a-ev'+(e.isNew?' new':'')+'"><span class="at">'+e.at+'</span><i></i><span><b>'+e.t+'</b><small>'+(e.where||'')+'</small></span></div>';}).join('')+'</div>';}
 var TRY=[
  {id:'today',me:'What’s on today?',blocks:[
    ['text','<p>Three things today.</p>'],
@@ -1617,7 +1596,7 @@ function quickEdit(id,i,btn){var m=M[id],q=m.qe[i],pg=btn.closest('.pg');btn.dis
   m.hist=(m.hist||[]).concat([{d:m.chat.draft,qe:m.qe}]);m.qe=m.qe.filter(function(x,j){return j!==i;});swapDraft(pg,id,q.d,1100);}
 function quickBack(id,btn){var m=M[id],h=m.hist.pop();m.qe=h.qe;swapDraft(btn.closest('.pg'),id,h.d,350);}
 function redraft(id,text){clear();var m=M[id],e=thread.querySelector('.pg.ask:not(.inplace)[data-m="'+id+'"]');
-  if(e){var h=e.offsetHeight,r=document.createElement('div');r.className=chose(5,'A')?'a-old':'fr old';r.innerHTML=disc(id)+'<span'+(chose(5,'A')?'':' class="tx"')+'><b>'+esc(m.chat.draft)+'</b><small>Earlier draft</small></span>';e.replaceWith(r);
+  if(e){var h=e.offsetHeight,r=document.createElement('div');r.className=chose(4,'A')?'a-old':'fr old';r.innerHTML=disc(id)+'<span'+(chose(4,'A')?'':' class="tx"')+'><b>'+esc(m.chat.draft)+'</b><small>Earlier draft</small></span>';e.replaceWith(r);
     var t=r.offsetHeight;r.style.height=h+'px';r.style.overflow='hidden';r.offsetHeight;r.style.transition='height .35s ease';r.style.height=t+'px';setTimeout(function(){r.style.cssText='';},400);}
   add('bm',esc(text));STEPS.v4=[['d',1400,'Rewriting','your reply to Jade','J']];working();var l=lfLine();
   lfRun(l,'v4',function(){m.hist=[];m.qe=JQE.slice();m.chat.draft=m.redraft(text);var e2=add('pg expanded ask',pageHTML(id)+barHTML(id,true));e2.dataset.m=id;rest();});}
@@ -2096,8 +2075,8 @@ function frame(now){var dt=Math.min(.05,(now-last)/1000);last=now;var t=now/1000
   requestAnimationFrame(frame);}
 requestAnimationFrame(frame);setEdge('rest');
 /* the decision page shows one option alone: the phone only, playing the one scene that shows it, Life's steps skipped */
-if(DECIDE){document.documentElement.classList.add('decide');var SAMPLE={2:function(){var r=thread.querySelector('[data-dec],[data-open]');if(r)r.click();},3:'[data-v4="draft"]',4:'[data-v4="draft"]',5:'#o1',6:'[data-try="shop"]',7:'[data-try="today"]',8:'[data-try="person"]',9:'[data-v4="async"]'}[DECIDE[1]];
-  setTimeout(function(){if(typeof SAMPLE==='function')SAMPLE();else if(SAMPLE)document.querySelector(SAMPLE).click();if(DECIDE[1]==='6')setTimeout(function(){thread.scrollTop=thread.scrollHeight;},2500);},1200);}
+if(DECIDE){document.documentElement.classList.add('decide');var SAMPLE={2:function(){var r=thread.querySelector('[data-dec],[data-open]');if(r)r.click();},3:'[data-v4="draft"]',4:'#o1',5:'[data-try="shop"]',6:'[data-try="person"]',7:'[data-v4="async"]'}[DECIDE[1]];
+  setTimeout(function(){if(typeof SAMPLE==='function')SAMPLE();else if(SAMPLE)document.querySelector(SAMPLE).click();if(DECIDE[1]==='5')setTimeout(function(){thread.scrollTop=thread.scrollHeight;},2500);},1200);}
 })();
 
 (function(){var box=document.getElementById('fitbox'),ph=document.getElementById('ph');
