@@ -42,6 +42,8 @@ public enum MCPError: Error, Equatable, Sendable {
         guard let url = error as? URLError else { return .failed("\(error)") }
         switch url.code {
         case .cancelled: return .cancelled
+        // The Mac refused this phone's connection (`MacLinkDialer`): it is no longer one it paired.
+        case .userAuthenticationRequired: return .notPaired
         case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: return .offline
         case .cannotFindHost, .cannotConnectToHost, .timedOut, .networkConnectionLost,
             .dnsLookupFailed,

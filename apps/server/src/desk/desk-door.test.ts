@@ -25,6 +25,15 @@ const desk: Desk = {
 };
 const fetchDoor = doorFetch(desk);
 const ahead = (ms: number) => iso(clock().getTime() + ms);
+/** pi's extension asking agent `id`'s spending stop with what its turn was billed so far (`/spending`), under `key`. */
+const spending = (id: string, usd: number, key = doorOf(id).key) =>
+  fetchDoor(
+    new Request(`http://127.0.0.1/spending/${id}`, {
+      body: JSON.stringify({ usd }),
+      headers: { authorization: `Bearer ${key}` },
+      method: "POST",
+    })
+  );
 
 /** A made-up agent in a desk turn on its one assignment: the door's tools act on that turn's. */
 const agent = (brief = "Test brief: a made-up bakery's order") => {
@@ -311,14 +320,7 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
       "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
       [id, s, clock().toISOString()]
     );
-    const spent = (key: string, usd: number) =>
-      fetchDoor(
-        new Request(`http://127.0.0.1/spending/${id}`, {
-          body: JSON.stringify({ usd }),
-          headers: { authorization: `Bearer ${key}` },
-          method: "POST",
-        })
-      );
+    const spent = (key: string, usd: number) => spending(id, usd, key);
     // 2% of the month's 100 dollars: a stop at 2.
     expect(await (await spent(doorOf(id).key, 1.5)).json()).toEqual({
       stop: null,
@@ -339,6 +341,63 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
       told: "woken",
     });
     expect((await spent("wrong", 9)).status).toBe(401);
+  } finally {
+    setSettings({ budget: null });
+  }
+});
+
+test("a project's cap is its latest budget: at it the line offers one more step; his answer gives it; a budget recorded after a stop is its own number", async () => {
+  const { setSettings } = await import("../core/settings");
+  const { recordInstruction } = await import("../memory/instructions");
+  setSettings({ budget: { monthlyUsd: 100 } });
+  try {
+    const id = register(desk, {
+      brief: "Test brief: a made-up bakery's site",
+      folder: dir,
+      project: "test-bakery-site",
+      runtime: "fake",
+    });
+    const s = on(desk, id).id;
+    const cap = (text: string) =>
+      recordInstruction({
+        effect: "budget",
+        said: text,
+        scope: "project:test-bakery-site",
+        text,
+      }).at;
+    const at = cap("Up to 5 dollars");
+    const turn = (cause: string) =>
+      desk.db.run(
+        "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, ?, ?)",
+        [id, s, cause, at]
+      ).lastInsertRowid;
+    const end = (t: number | bigint, usd: number) =>
+      desk.db.run("update turn set cost_usd = ?, ended_at = ? where id = ?", [
+        usd,
+        at,
+        t,
+      ]);
+    const spent = async (usd: number) =>
+      ((await (await spending(id, usd)).json()) as { stop: string | null })
+        .stop;
+    const first = turn("first");
+    // Its cap, not 2% of the month's 100 dollars.
+    expect(await spent(4)).toBeNull();
+    expect(await spent(6)).toContain(
+      'past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options: keep going, up to 10.00 dollars, and stop here'
+    );
+    end(first, 6);
+    // His answer gives one more step: 6 + 3 is under 10.
+    const answer = turn("answer");
+    expect(await spent(3)).toBeNull();
+    expect(await spent(5)).toContain("past its spending stop of 10.00");
+    end(answer, 5);
+    await Bun.sleep(5);
+    // He says the project may go to 50: its own number, not 50 times the stops before it (11 spent).
+    cap("Up to 50 dollars");
+    turn("answer");
+    expect(await spent(38)).toBeNull();
+    expect(await spent(40)).toContain("past its spending stop of 50.00");
   } finally {
     setSettings({ budget: null });
   }

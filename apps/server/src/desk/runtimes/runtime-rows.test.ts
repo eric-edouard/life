@@ -139,22 +139,15 @@ test("the rows put the door's key in the environment, never in a command; each n
   );
 });
 
-test("a second Life's agent takes none of his settings, tools or instruction files: its door alone, a frozen copy's its reads too (their secrets in its environment, never an argument), its turns sent where `ANTHROPIC_BASE_URL` says; his own runs as he set the programs up", async () => {
+test("a second Life's agent takes none of his settings, tools or instruction files: its door alone, a frozen copy's its reads too (their secrets never an argument), a frozen copy's turns sent to a loopback `ANTHROPIC_BASE_URL` alone; his own runs as he set the programs up", async () => {
   const rows = runtimeRowsOf(false);
   expect(
     (rows.claude.meta?.(a) as { claudeCode: { options: object } } | undefined)
       ?.claudeCode.options
   ).toMatchObject({ allowedTools: ["mcp__desk"] });
-  expect((await rows.claude.spawn(a)).env.LIFELOG_TOKEN).toBeUndefined();
-  process.env.LIFELOG_TOKEN = "t-made-up";
-  try {
-    await asFrozenCopy(async () => {
-      expect((await rows.claude.spawn(a)).env.LIFELOG_TOKEN).toBe("t-made-up");
-      expect(JSON.stringify(rows.claude.meta?.(a))).not.toContain("t-made-up");
-    });
-  } finally {
-    delete process.env.LIFELOG_TOKEN;
-  }
+  // Claude Code puts its MCP servers on its command line; Codex keeps them off it (`acp-runtime.ts` places the secrets).
+  expect(rows.claude.isMcpConfigAnArgument).toBe(true);
+  expect(rows.codex.isMcpConfigAnArgument).toBeUndefined();
   expect(await asFrozenCopy(() => rows.claude.meta?.(a))).toMatchObject({
     claudeCode: {
       options: {
@@ -172,17 +165,26 @@ test("a second Life's agent takes none of his settings, tools or instruction fil
   expect(env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
   expect(env.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1");
   expect(env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBe("1");
-  process.env.ANTHROPIC_BASE_URL = "http://127.0.0.1:9";
-  try {
-    expect((await rows.claude.spawn(a)).env.ANTHROPIC_BASE_URL).toBe(
-      "http://127.0.0.1:9"
-    );
+  // Only a frozen copy's turns go to a replay proxy, and only on this Mac's loopback: a remote one is refused.
+  const baseUrlOf = async (url: string, row = rows.claude) => {
+    process.env.ANTHROPIC_BASE_URL = url;
+    try {
+      return (await row.spawn(a)).env.ANTHROPIC_BASE_URL;
+    } finally {
+      delete process.env.ANTHROPIC_BASE_URL;
+    }
+  };
+  await asFrozenCopy(async () => {
+    expect(await baseUrlOf("http://127.0.0.1:9")).toBe("http://127.0.0.1:9");
+    expect(await baseUrlOf("http://localhost:9")).toBe("http://localhost:9");
+    expect(await baseUrlOf("http://[::1]:9")).toBe("http://[::1]:9");
+    expect(await baseUrlOf("https://gateway.example.com")).toBeUndefined();
+    expect(await baseUrlOf("not a url")).toBeUndefined();
     expect(
-      (await runtimeRowsOf(true).claude.spawn(a)).env.ANTHROPIC_BASE_URL
+      await baseUrlOf("http://127.0.0.1:9", runtimeRowsOf(true).claude)
     ).toBeUndefined();
-  } finally {
-    delete process.env.ANTHROPIC_BASE_URL;
-  }
+  });
+  expect(await baseUrlOf("http://127.0.0.1:9")).toBeUndefined();
   const second = JSON.parse((await rows.codex.spawn(a)).env.CODEX_CONFIG ?? "");
   expect(second.project_doc_max_bytes).toBe(0);
   for (const f of [...CODEX_OFF, ...CODEX_AGENT_OFF]) {

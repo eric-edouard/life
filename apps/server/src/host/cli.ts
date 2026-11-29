@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { APIFY_KEY_ENV } from "../apify/backend";
-import { daysBefore } from "../core/clock";
+import { clock, daysBefore } from "../core/clock";
 import { FULL_DISK } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -17,24 +17,32 @@ import {
   setSettings,
   settings,
 } from "../core/settings";
+import { ShapeReport } from "../core/shape-report";
+import { ownerNamesOf } from "../memory/arrival-reader";
 import { DAYS } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
 import { dryRun, importExport, importInstagramExport } from "../memory/imports";
 import { reindex } from "../memory/index-writer";
 import { integrity, loadTruth } from "../memory/read-truth";
 import { SOURCES } from "../memory/sources";
-import { dayNow, dayRange } from "../memory/zones";
+import { dayNow, dayRange, wallClockAt } from "../memory/zones";
 import { engineKeys, readEngine } from "../models/llm";
 import { entryLine } from "../records/ledger-entry";
 import {
   copyInstagramExport,
   isInstagramExport,
 } from "../sources/instagram-export";
+import {
+  copyWhatsappExport,
+  isNamedWhatsappExport,
+  isWhatsappExport,
+  readWhatsappExport,
+} from "../sources/whatsapp-export";
 import { checks } from "../todo-list/backend";
 import { REMCTL_RELEASE, remctlVersion } from "../todo-list/remctl";
 import { archiveCommand } from "./archive";
 import { timings } from "./asks";
-import { backup, backupSettingsOf, cloudFolderOf } from "./backup";
+import { backup, backupSettingsOf, cloudFoldersOf } from "./backup";
 import { bridgeCommand } from "./bridges";
 import {
   changeDirectoryEntry,
@@ -68,6 +76,73 @@ const pluginOff = () => {
   }
   return Boolean(why);
 };
+
+/** A WhatsApp chat export as `import` reads it (his names from truth/ for his own side), or the shape Life can't read. */
+async function whatsappExportOf(dir: string) {
+  try {
+    return readWhatsappExport(dir, {
+      atWall: wallClockAt(clock().toISOString()),
+      ownerNames: ownerNamesOf(await loadTruth()),
+    });
+  } catch (error) {
+    if (error instanceof ShapeReport) {
+      return error;
+    }
+    throw error;
+  }
+}
+
+const WRONG_FILE =
+  "That is no WhatsApp chat export: in WhatsApp choose Export chat, then import its .txt (or the folder holding it). Nothing was kept.";
+
+/** `import <folder> --dry`: what an assistant's, Instagram's or a WhatsApp export holds, counted, nothing kept. */
+async function dryImport(dir: string) {
+  if (!isInstagramExport(dir) && isWhatsappExport(dir)) {
+    const parsed = await whatsappExportOf(dir);
+    console.log(
+      JSON.stringify(
+        parsed instanceof ShapeReport
+          ? parsed.fields
+          : {
+              chat: parsed.chatName,
+              from: parsed.messages[0]?.at,
+              messages: parsed.messages.length,
+              to: parsed.messages.at(-1)?.at,
+            }
+      )
+    );
+    return parsed instanceof ShapeReport ? 2 : 0;
+  }
+  console.log(
+    JSON.stringify(
+      isInstagramExport(dir)
+        ? copyInstagramExport(dir, { dry: true })
+        : dryRun(dir)
+    )
+  );
+  return 0;
+}
+
+/**
+ * `import <a WhatsApp export>`: kept as it came in `imports/whatsapp/`; the archiver reads it on its next pass. One named
+ * as WhatsApp's that Life can't read yet is kept too (an update reads it); any other unreadable file is the wrong one.
+ */
+async function importWhatsappCopy(dir: string) {
+  const parsed = await whatsappExportOf(dir);
+  const isUnknown = parsed instanceof ShapeReport;
+  if (isUnknown && !isNamedWhatsappExport(dir)) {
+    console.error(WRONG_FILE);
+    return 2;
+  }
+  const copied = copyWhatsappExport(dir);
+  const kept = copied.isNew ? "kept" : "kept already";
+  console.log(
+    isUnknown
+      ? `WhatsApp: Life can't read this export's format yet; it is ${kept} and read by itself after an update.`
+      : `WhatsApp: ${parsed.messages.length} messages ${kept}; the archiver reads them on its next pass.`
+  );
+  return 0;
+}
 
 const commands: Record<string, () => number | Promise<number>> = {
   /**
@@ -168,8 +243,17 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log(`${done.id}: ${entryLine(done)}`);
     return 0;
   },
-  /** The daily restic snapshot to the `backup` repository, and weekly its forget, prune and check (apps/server/src/host/backup.ts). */
-  backup,
+  /**
+   * The daily restic snapshot to the `backup` repository, and weekly its forget, prune and check (apps/server/src/host/backup.ts);
+   * `backup folders` prints the cloud folders setup offers for it, as JSON, the first preselected.
+   */
+  backup: () => {
+    if (process.argv[3] !== "folders") {
+      return backup();
+    }
+    console.log(JSON.stringify(cloudFoldersOf()));
+    return 0;
+  },
   /** The messaging bridges: `bridge [status] | add|link|remove <network> [flow]` (host/bridges.ts, docs/use/bridges.md). */
   bridge: () => bridgeCommand(process.argv.slice(3)),
   /**
@@ -290,8 +374,9 @@ const commands: Record<string, () => number | Promise<number>> = {
   /**
    * One verb for whatever is brought in (`import <folder> [--dry]`): a Life export (a manifest: `restore`, into a new
    * install, checked before and counted after), his claude.ai or ChatGPT export (a newer one lands beside the older),
-   * or his Instagram export (an unzipped folder: its messages go into the Instagram archive, with Life quit, since
-   * the archive has one writer). `--dry` only counts.
+   * his Instagram export (an unzipped folder: its messages go into the Instagram archive, with Life quit, since the
+   * archive has one writer), or a WhatsApp chat export (a `.txt`, or the folder holding it: kept as it came, and the
+   * archiver writes its messages on its next pass). `--dry` only counts.
    */
   async import() {
     const { positionals, values } = parseArgs({
@@ -301,7 +386,7 @@ const commands: Record<string, () => number | Promise<number>> = {
     });
     const [dir] = positionals;
     if (!dir) {
-      console.error("usage: bun life import <folder> [--dry]");
+      console.error("usage: bun life import <folder|chat.txt> [--dry]");
       return 2;
     }
     if (existsSync(join(dir, "manifest.json"))) {
@@ -317,14 +402,8 @@ const commands: Record<string, () => number | Promise<number>> = {
       );
       return 0;
     }
-    const isInstagram = isInstagramExport(dir);
     if (values.dry) {
-      console.log(
-        JSON.stringify(
-          isInstagram ? copyInstagramExport(dir, { dry: true }) : dryRun(dir)
-        )
-      );
-      return 0;
+      return dryImport(dir);
     }
     // Its copy goes into his data: a new install starts first (`init`), or brings a Life export.
     if (!started()) {
@@ -332,6 +411,10 @@ const commands: Record<string, () => number | Promise<number>> = {
         "Start Life first (or import a Life export): an export of his goes into a set-up Life"
       );
       return 2;
+    }
+    const isInstagram = isInstagramExport(dir);
+    if (!isInstagram && isWhatsappExport(dir)) {
+      return importWhatsappCopy(dir);
     }
     return step(async () => {
       const result = isInstagram
@@ -353,11 +436,12 @@ const commands: Record<string, () => number | Promise<number>> = {
       return result;
     })({}, []);
   },
-  /** A new install's data, once: `init --name <his name> --engine claude|openrouter|both [--language <his memory's>] [--email a]… [--phone +33…]…`. */
+  /** A new install's data, once: `init`, its options in the usage line below. */
   async init() {
     const { values: v } = parseArgs({
       args: process.argv.slice(3),
       options: {
+        backup: { type: "string" },
         email: { multiple: true, type: "string" },
         engine: { type: "string" },
         language: { type: "string" },
@@ -368,17 +452,30 @@ const commands: Record<string, () => number | Promise<number>> = {
     const choice = ENGINE_CHOICES.find((c) => c === v.engine);
     if (!(v.name && choice)) {
       console.error(
-        `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")} [--language English] [--email a]… [--phone +33…]…`
+        `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")} [--backup <folder>] [--language English] [--email a]… [--phone +33…]…`
+      );
+      return 2;
+    }
+    // The engine and the backup are his choices, never defaults: no `--backup`, no backup. Its repository has a
+    // password of its own, so one already there (another install's) is never taken.
+    const before = readSettings();
+    const folder = v.backup ? resolve(v.backup) : undefined;
+    const fresh = folder ? backupSettingsOf(folder) : undefined;
+    if (
+      folder &&
+      fresh &&
+      !(
+        statSync(folder, { throwIfNoEntry: false })?.isDirectory() &&
+        !existsSync(fresh.repository)
+      )
+    ) {
+      console.error(
+        `init: --backup needs a folder with no Life backup in it: ${folder}`
       );
       return 2;
     }
     await init({ email: v.email ?? [], name: v.name, phone: v.phone ?? [] });
-    // The engine is the choice, never a default; the backup goes to the cloud folder this Mac has, with a password of
-    // its own. A repository already there (another install's) is never taken: its password is not this one.
-    const before = readSettings();
-    const folder = before.backup ? undefined : cloudFolderOf();
-    const fresh = folder ? backupSettingsOf(folder) : undefined;
-    const isNew = fresh !== undefined && !existsSync(fresh.repository);
+    const isNew = fresh && !before.backup;
     if (isNew) {
       writeSecret("backupKey", randomBytes(32).toString("base64url"));
     }
@@ -403,6 +500,13 @@ const commands: Record<string, () => number | Promise<number>> = {
     if (agent && ROLE_ASKERS.includes(agent)) {
       console.error(
         `bun life pair [--link] [<agent>]: ${ROLE_ASKERS.join(", ")} are roles, not agents`
+      );
+      return 2;
+    }
+    // A phone link's code is proved by a phone, never an agent: an agent could never get through the Mac link.
+    if (agent && args.includes("--link")) {
+      console.error(
+        `bun life pair: --link makes a phone link, and a phone link pairs no agent (${agent}); pair the phone alone, then the agent by its code`
       );
       return 2;
     }

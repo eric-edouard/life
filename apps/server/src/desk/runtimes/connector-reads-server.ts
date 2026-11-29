@@ -18,9 +18,15 @@ export const isSecondLifeReading = () => isFrozenCopy();
 
 /** The secrets the connector's reads use, from the desk's own environment: never on a command line (`connectorReadsOf`). */
 const READER_SECRETS = ["GOG_KEYRING_PASSWORD", "LIFELOG_TOKEN"];
-/** What places the reads in their Life and its time: its folders, its frozen instant and the test switch. Never a key: they may end up on a command line. */
+/**
+ * What places the reads in their Life and its time: its folders, the app's code and EventKit tool (`Helper.swift`; the
+ * compiled helper stops without its code, `core/paths.ts`), its frozen instant and the test switch. Never a key: they may
+ * end up on a command line.
+ */
 const READER_PLACE = [
   "LIFE_BRIDGES_DIR",
+  "LIFE_CODE_DIR",
+  "LIFE_EVENTKIT",
   "LIFE_MACHINE_DIR",
   "LIFE_NOW",
   "LIFE_OWNER_DATA_DIR",

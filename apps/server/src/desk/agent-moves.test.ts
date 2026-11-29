@@ -2,6 +2,7 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { existsSync, readdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock, DAY, iso, MIN } from "../core/clock";
+import { setSettings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
 import { agentOf, assignmentOf } from "../host/desk-read";
 import { isOldShape } from "../host/desk-shape";
@@ -28,7 +29,7 @@ import {
 } from "./agent-actions";
 import { advanceMoves, applyHandOver } from "./agent-moves";
 import { cardHomeOf } from "./card-home";
-import { readPeopleOnce, wakeDue } from "./desk-clock";
+import { readPeopleOnce, spendingStopInTurn, wakeDue } from "./desk-clock";
 import { type Desk, openDesk } from "./desk-store";
 import { foldAssignments } from "./matter-net";
 import { fakeRuntime } from "./runtimes/fake-runtime";
@@ -143,6 +144,33 @@ test("a matter moves: the old agent writes its notes in its own session, then a 
       holder: { id: to, movedFrom: { id: old }, runtime: "other" },
       move: { phase: "done" },
     });
+  });
+});
+
+test("a move's notes turn is never held or replaced at the spending stop: the old agent still writes its notes", async () => {
+  await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
+    const { desk, fake, old } = await holding();
+    setSettings({ budget: { monthlyUsd: 100 } });
+    try {
+      // Billed past its stop (2% of 100).
+      desk.db.run("update turn set cost_usd = 3 where agent_id = ?", [old]);
+      move(desk, { runtime: "other", steps: [STEP] });
+      await advanceMoves(desk);
+      await wakeDue(desk);
+      expect(fake.said.at(-1)?.message).toContain("write_notes");
+      expect(phaseOf(desk).move?.phase).toBe("notes");
+      // Nor ended inside it (pi's `/spending`): it could ask no card, and the new holder would wait forever.
+      expect(await spendingStopInTurn(desk, old, 1)).toBeNull();
+      expect(
+        desk.db
+          .query(
+            "select count(*) as n from turn where stopped_spending is not null"
+          )
+          .get()
+      ).toEqual({ n: 0 });
+    } finally {
+      setSettings({ budget: null });
+    }
   });
 });
 

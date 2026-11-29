@@ -16,12 +16,28 @@ import {
 const LOG = process.env.FAKE_ACP_LOG ?? "";
 const log = (line: object) =>
   appendFileSync(LOG, `${JSON.stringify({ pid: process.pid, ...line })}\n`);
-/** A session's params as logged: each MCP server's environment by its names alone, never a value (a shell's secrets). */
+/** The made-up secret a test gives the reads (`FAKE_ACP_SECRET`): only whether it arrived is logged, never a value. */
+const SECRET = process.env.FAKE_ACP_SECRET;
+const hasSecret = (values: unknown[]) =>
+  SECRET !== undefined && values.includes(SECRET);
+/**
+ * A session's params as logged: each MCP server's environment by its names alone and whether the secret is in it, and
+ * whether this adapter's own environment holds it (where Claude Code's servers find it).
+ */
 const namesOf = <T extends { mcpServers?: object[] }>(p: T) => ({
   ...p,
+  adapterHasSecret: hasSecret(
+    Object.entries(process.env)
+      .filter(([k]) => k !== "FAKE_ACP_SECRET")
+      .map((e) => e[1])
+  ),
   mcpServers: p.mcpServers?.map((s) =>
     "env" in s && Array.isArray(s.env)
-      ? { ...s, env: s.env.map((e: { name: string }) => e.name) }
+      ? {
+          ...s,
+          env: s.env.map((e: { name: string }) => e.name),
+          hasSecret: hasSecret(s.env.map((e: { value: string }) => e.value)),
+        }
       : s
   ),
 });

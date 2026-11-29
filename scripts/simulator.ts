@@ -1,12 +1,14 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { exec, execOk } from "@life/server/src/core/proc";
+import project from "../apps/lifelog/apps/ios/project.yml";
 
 // The iOS simulator for the scripts that drive the phone app (`e2e-demo.ts`): build the Debug app,
 // find or create a simulator, boot it, install, launch, photograph a display, shut down.
 
 const REPO = join(import.meta.dir, "..");
-export const APP_ID = "com.ericedouard.lifelog";
+// The iPhone app's id, from its one place (`LIFELOG_BUNDLE_ID`, project.yml).
+export const APP_ID: string = project.settings.base.LIFELOG_BUNDLE_ID;
 
 interface Device {
   isAvailable: boolean;

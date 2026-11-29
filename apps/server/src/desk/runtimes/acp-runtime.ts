@@ -36,16 +36,28 @@ import {
 // differs is in the row.
 
 /**
- * The connector's reads (`connectorReadsOf`) as an ACP stdio server: started in its own folder by `sh` (an ACP server
- * names no folder), its secrets left to the adapter's environment (the row's), never in the server's description.
+ * The connector's reads (`connectorReadsOf`) as an ACP stdio server, for a row whose session gets them: started in its
+ * own folder by `sh` (an ACP server names no folder). Their secrets go where the row's program hands them to its servers,
+ * never on a command line: in the server's description, which Codex keeps off its command line and gives the server
+ * (it passes a server nothing else of its own environment); or, for a program that writes its servers into its
+ * arguments (`isMcpConfigAnArgument`), in the adapter's environment, which its servers inherit.
  */
-const readsServerOf = () => {
+const readsOf = (row: Row) => {
+  if (!(row.onlyToolPrefixes && isSecondLifeReading())) {
+    return;
+  }
   const r = connectorReadsOf();
   return {
-    args: ["-c", 'cd "$0" && exec "$@"', r.cwd, r.command, ...r.args],
-    command: "/bin/sh",
-    env: Object.entries(r.env).map(([name, value]) => ({ name, value })),
-    name: READS_SERVER,
+    adapterEnv: row.isMcpConfigAnArgument ? r.secrets : {},
+    server: {
+      args: ["-c", 'cd "$0" && exec "$@"', r.cwd, r.command, ...r.args],
+      command: "/bin/sh",
+      env: Object.entries({
+        ...r.env,
+        ...(row.isMcpConfigAnArgument ? {} : r.secrets),
+      }).map(([name, value]) => ({ name, value })),
+      name: READS_SERVER,
+    },
   };
 };
 
@@ -150,12 +162,13 @@ const openOf =
   ): Open =>
   async (a, resume, opening, isAsk) => {
     const { command, env } = await row.spawn(a);
+    const reads = readsOf(row);
     const {
       child,
       close: closeProcess,
       exited,
       stopping,
-    } = spawnFor(a, command, env, opening);
+    } = spawnFor(a, command, { ...env, ...reads?.adapterEnv }, opening);
     const notStarted = new Promise<never>((_, reject) =>
       child.once("error", reject)
     );
@@ -276,9 +289,7 @@ const openOf =
             url: a.door.url,
           },
           // A second Life's agent reads its own Life through the connector's reads; his own reads through his connectors.
-          ...(row.onlyToolPrefixes && isSecondLifeReading()
-            ? [readsServerOf()]
-            : []),
+          ...(reads ? [reads.server] : []),
         ],
         ...(row.meta ? { _meta: row.meta(a) } : {}),
       };

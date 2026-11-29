@@ -69,9 +69,10 @@ step with its regression case, never a `correct` line, even when he confirms it.
 
 ## Anything a person sees
 
-Anything a person sees (the iPhone app, the Mac app, notifications, mail, Ask Life's answers, cards) starts from
-`docs/design/sources-of-truth.md` and follows its order: product rules, philosophy and guidelines, App v4 and its
-rulebook, the brand, the glossary; then what the system really does; then what is built. Decisions in
+Anything a person sees (the iPhone app, the Mac app, notifications, mail, Ask Life's answers, cards) starts from the
+life-design skill (`.claude/skills/life-design/SKILL.md`, the rules in force; every design brief names it), then
+`docs/design/sources-of-truth.md` when it needs more, in its order: product rules, philosophy and guidelines, App v4
+and its rulebook, the brand, the glossary; then what the system really does; then what is built. Decisions in
 `docs/design/philosophy.md` are never asked again or designed away. Designs and "done means ran live":
 `.claude/rules/surfaces.md`.
 
@@ -111,7 +112,7 @@ doc named.
 - **Nothing leaves the Mac but what `SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.
 - **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks
   to is named in `SECURITY.md` "What leaves the Mac" and at its code (a privacy line: what leaves, to whom, how to turn
-  it off), updated in the same PR that adds it. Nothing leaves that the user can't own or turn off; anything hosted for
+  it off), updated in the same PR that adds it (`scripts/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
   users (the relay, push) can't read their data: end-to-end encrypted, ids only.
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
   Life serves no page and signs its own tokens.
@@ -155,6 +156,7 @@ invariant into the rule file or doc it belongs to, and a one-line pointer here o
 
 **Ask first:** a new table in the archive; a migration of stored data; re-running the whole archive through a model;
 bumping a prompt version; removing a regression case; anything that spends his model quota heavily (a backfill).
+A user's pick under setup's "How far back" (`backfillFrom`) is that yes for his backfill, bounded by his month's amount and the quota's reserve.
 
 **Never:** commit anything of his; hand-edit or wipe `memory/`; touch the archive's files; push or add a remote to the
 data repo; add a send beside a card's draft, a connector tool or an action; let Life's own code act or send on recorded

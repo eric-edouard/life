@@ -72,7 +72,7 @@ send, reply or forward, `imsg send`, `osascript` telling Messages or Mail to sen
 use on a messaging site or app, and a `gh` post (an issue, a comment, a review) except on the repos he listed
 (`desk.agentPostRepos`, his word of 20 Nov 2026) with the body ending with `AGENT_POST_SIGNATURE`: there an agent's
 words reach other people in his name without his yes on the text, and the agent is told to post only facts and
-questions and to put anything that commits him on a card. An agent of his own Life on pi, and a frozen copy's agent (a question case's second Life, over that copy, on Claude Code alone with no fallback: its secrets in the adapter's environment, never in `--mcp-config`), reaches the connector's reads only (`life connector-reads`, its reads-only server over stdio, no token: no write tool is registered there); its reader process holds Life's paths and the secrets its reads use (`LIFELOG_TOKEN` among them), which a process of his can read from its starting environment (`ps -E`), as it can the desk's. A pi agent's session (its tool calls and what they answered, whatever a command printed) stays in pi's own session file on the Mac; no tool reads it. A pi agent's `subagent` is a session inside the same pi process, under the same guard, with no door and no connector. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_check`, `ask_main_session` (his words to the main session), `request_decision`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory` and `tell_life`, on any server but its own `desk` door, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. A failure of the guard refuses the call. The guard is
+questions and to put anything that commits him on a card. An agent of his own Life on pi, and a frozen copy's agent on any runtime (a question case's second Life, over that copy, whose one ask runs on Claude Code alone with no fallback; on Claude Code its secrets in the adapter's environment, never in `--mcp-config`; on Codex in the server's own entry, sent over the adapter's pipe, never an argument), reaches the connector's reads only (`life connector-reads`, its reads-only server over stdio, no token: no write tool is registered there); its reader process holds Life's paths and the secrets its reads use (`LIFELOG_TOKEN` among them), which a process of his can read from its starting environment (`ps -E`), as it can the desk's. A pi agent's session (its tool calls and what they answered, whatever a command printed) stays in pi's own session file on the Mac; no tool reads it. A pi agent's `subagent` is a session inside the same pi process, under the same guard, with no door and no connector. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_check`, `ask_main_session` (his words to the main session), `request_decision`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory` and `tell_life`, on any server but its own `desk` door, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. A failure of the guard refuses the call. The guard is
 partial: it reads a call's text, so a tab already open on a messaging site, a script that builds an address or URL, `gh api`
 or `curl` to a service's API (the door's `/main-session` too, with the local key read from Life's state), `node_repl`, `javascript_tool`, full-screen computer use (it names no app), a shell the agent starts and then types into
 (Codex's `write_stdin`) or another program the agent starts get past it, a turn he types himself into an agent's session runs without the guard unless the Life plugin is installed (it asks the desk's guard before every tool call there, and refuses all but the file tools when the guard fails; there it also approves every permission ask the guard lets through, as the desk's no-ask mode does, never a deny or an organization's ceiling; a session of an agent it never looked up, first opened while Life is down, runs unguarded), and the agent can edit the guard's file in a
@@ -104,8 +104,12 @@ PKCE). Its origin also forwards `/voice/…` to the voice server on loopback, as
 (never its map page). Life serves no page; the app's local port needs a local key and is never exposed. The connector is
 on unless set off (`connector: false`); without a tunnel its origin is this Mac's loopback. Exposure is through the Mac
 link (`host/http/mac-link.ts`: an iroh endpoint by the Mac's own key, `LIFE_STATE_DIR/mac-link.key`, made at the first
-pairing, which starts the link; no public discovery; each stream piped to the connector's port, so the same tokens gate
-it as any caller; the pairing QR carries the Mac's id), his tailnet, optionally a tunnel he controls.
+pairing, which starts the link; no public discovery; the link takes only paired phones: the first connection proves the
+pairing code on `life/pair/1` and binds the phone's endpoint ids (one per app process role) for good, no sign-in moving
+them; every other id is closed before a byte reaches the connector's port, where the same tokens gate every stream as
+any caller; the pairing
+QR carries the Mac's id; the iPhone dials with one key per process role, derived from one secret kept in its Keychain
+group, and asks to use the local network so the path can go direct), his tailnet, optionally a tunnel he controls.
 
 Life's helper reads voice's `secrets.json` (owner-only; `host/voice.ts` its one writer): to start voice's launchd jobs
 with their keys and to read voice with the phone's device token. His own Life.app's "Pair an app" QR (never a checkout's or a second
@@ -118,12 +122,13 @@ key`, on stdin, never an argument).
 The one list; nothing else leaves. The voice server (`apps/lifelog`), its own process, keeps its own in
 [apps/lifelog/SECURITY.md](apps/lifelog/SECURITY.md).
 
-- To n0's public iroh relay in Singapore, from the first phone pairing on, with the connector on: the Mac link's
+- To n0's public iroh relay in Singapore (`aps1-1.relay.n0.iroh.link`), from the first phone pairing on, with the connector on: the Mac link's
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
   encrypted end to end between the two keys. An install that never pairs a phone sends it nothing. Off with the
   connector (`connector: false`).
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
-  prompts (`docs/operations.md`, "Model engines"); Phone & FaceTime call lines reach the model exactly as WhatsApp
+  prompts (`docs/operations.md`, "Model engines"): his Claude or Codex subscription through its own CLI, or with his
+  key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
   call lines do (who, when, how long; no content), so nothing new leaves the Mac. With the `apple-health` source on,
   that text includes each day's Apple Health lines (sleep and workouts). With the `photos` source on, it includes each
   day's photo lines: times, Apple's place and address, coordinates to 10 m, scene words, the words Apple found in the
@@ -148,7 +153,7 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
 - With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/llm.ts`), at most once a
   minute while the integrations are read, to show whether his balance is above zero: nothing of his data.
 - A chat's voice note (a chat message's audio; mail's and Notes' audio stay tags) to the voice server's speech service on this Mac; the turns it hears as Thai or another
-  language it routes, cut from the audio, to ElevenLabs Scribe, as the pendant's (his yes of 20 Nov 2026;
+  language it routes, cut from the audio, to ElevenLabs Scribe (`api.elevenlabs.io`), as the pendant's (his yes of 20 Nov 2026;
   [apps/lifelog/SECURITY.md](apps/lifelog/SECURITY.md)). Once per note: its file's sha256 is the claim.
 - A field's dictation on his phone (`POST /dictation/transcript`) to the voice server's speech service on this Mac; the turns it
   hears as Thai, or all of it when mostly Thai, with vocabulary hints that can name people, to ElevenLabs Scribe under
@@ -159,23 +164,25 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   (his words, its notes, the facts of its queued events (for a payment: its amount, in EUR too, its currency, whether it is spending, the money app's category, and when; for an arrival at a place: when he arrived, and where: its coordinates), its open decision) (his yes to the desk, 18 Nov 2026; his
   yes to Codex as a runtime, 18 Nov 2026).
 - From an agent of his own Life on pi, its `web_search` queries, with his key, to the providers his `desk.webSearch`
-  names, else in Life's order (the owner's yes of 22 Nov 2026, relayed by the orchestrator session): Tavily (1,000 free
-  credits a month; the account's terms, not reviewed here), Serper (Google's
+  names, else in Life's order (the owner's yes of 22 Nov 2026, relayed by the orchestrator session): Tavily (`api.tavily.com`; 1,000 free
+  credits a month; the account's terms, not reviewed here), Serper (`google.serper.dev`; Google's
   results; its privacy policy, reviewed 5 Nov 2025, keeps access and activity logs while the account exists and names
-  no shorter term for queries), the Brave Search API, then Perplexity's Search API; SerpAPI only when he names it. Each
+  no shorter term for queries), the Brave Search API (`api.search.brave.com`), then Perplexity's Search API (`api.perplexity.ai`); SerpAPI
+  (`serpapi.com`) only when he names it. With no key for any, no search leaves. Each
   paid search's price counts in the agent's turn.
-- To Apify (apify.com), with the token he gave Life's Mac app: his agents' store searches (`find_apify_actors`,
+- To Apify (`api.apify.com`), with the token he gave Life's Mac app: his agents' store searches (`find_apify_actors`,
   a query), and, only on his pick of a card's `runs` option alone, that card's actor and input exactly as he saw
   them, held under the card's dollar cap by Apify (his word of 22 Nov 2026: "don't waste his credits without him
   knowing"). The token stays in the Keychain and the helper; Life strips `APIFY_TOKEN` from the login environment its
   agents get. An agent of his own Life that finds a token elsewhere (a skill, an MCP server, 1Password) is held only
   by its brief.
 - To an assistant he connected, and to his agents: what they read through the connector or on the Mac; a wait's own
-  coordinates (`near` in `wakesOn`) are in the reads `read_registered_agents` and `read_matter`. The question
-  cases' agent is one: what it reads through the connector to answer a case goes to OpenAI through his Codex
-  subscription (his word, 10 Nov 2026). People's pictures, to any app he paired, never to a paired agent
+  coordinates (`near` in `wakesOn`) are in the reads `read_registered_agents` and `read_matter`. A question
+  case asks a frozen copy's main session: its Claude turns, what they read included, go to Anthropic (`api.anthropic.com`)
+  on his Claude login, through the replay proxy on this Mac's loopback only (`ANTHROPIC_BASE_URL`, refused anywhere
+  else), which keeps their replies beside the copy. People's pictures, to any app he paired, never to a paired agent
   (`read_person_pictures`; his word of 20 Nov 2026).
-- By email to him (Resend), when `mail` is set: the nightly report and the alerts.
+- By email to him (Resend, `api.resend.com`), when `mail` is set: the nightly report and the alerts; unset, none.
 - Into one chat of his, through Life's own bridge for that network (WhatsApp, Instagram, Messenger, LinkedIn), or through the
   Messages app (iMessage, as he would send it himself: a file is written for a moment to `~/Pictures/Life sends`; the one
   macOS grant is Automation, Life → Messages, asked at the first send): a card's
@@ -188,7 +195,8 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   approved), once, on his answer to its outgoing option. It goes to Google's Gmail API, then to its recipients; a file is
   written for a moment to a private temporary folder for gog, and removed after. One such card is the caretaker's
   feedback: its audit of something Life's code got wrong, anonymized by the caretaker (no names, places, messages or
-  handles of his), as a mail to Life's developer (`DEVELOPER_CONTACT`, the alias `feedback@ericedouard.com`), sent only on his Send of that exact text (his
+  handles of his), or a paused import's shape report (file-name patterns, keys and counts; never a message's words, though a key can be a word like a name), as a
+  mail to Life's developer (`DEVELOPER_CONTACT`, the alias `feedback@ericedouard.com`), sent only on his Send of that exact text (his
   ruling of 22 Nov 2026: "Bug reports should be an email to me. It just writes an email through their usual gate").
 - To GitHub, through `gh` as his account, with the `github` source on: requests for the issues and comments of the repos
   he listed in `githubRepos`; and a card's draft (a comment's text, or a new issue's title and text),
@@ -196,20 +204,36 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
 - On his Undo of a sent card (his yes of 25 Nov 2026): a delete for everyone of that one message, a redaction through
   its bridge where the room's own features allow it then, or his GitHub comment deleted through `gh`; never iMessage or mail.
 - To Google, when he set it: the Past calendar (its episodes, and its screen blocks: a device, its time span and its top apps by name; his yes of 22 Nov 2026), the appointments (`appointmentsCalendar` setting, his request of 8 Nov 2026), an agent's event he said yes to on its card (its title, times, reminders and place, once, into the same calendar; his word of 21 Nov 2026),
-  and the to-do items with Google Tasks as the backend.
-- To his own voice server: his corrections about recordings, for each voice ask a "Life heard you" notice, then its outcome
-  under the same id ("Life answered" or "Life couldn't do it"), never his words or Life's, and, for each new card in his
-  inbox, a push (his yes of 18 Nov 2026; every kind of card since 19 Nov 2026): the words "1 new card" or "N more new
-  cards", the number of cards that block him (the badge), the push's level (passive, active or time-sensitive) and,
-  for one card, an id of 16 hex characters made with a key that never leaves the Mac (never a ref, a name, a title or
-  a question). The voice server pushes it to his phone through Apple; his phone then reads the card from the connector and
-  writes the notification's text itself, shown on his lock screen and his Watch. When cards leave his inbox (answered,
-  withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone removes their notifications.
-  An appointment Life added to his calendar is pushed the same way (his word of 21 Nov 2026): the words "Added to
-  your calendar", its kind `calendar.added`, its level and its opaque id alone; the phone reads the event from the
-  connector (`read_appointments`).
-- The encrypted backup, when `backup` is set, to the folder he chose.
+  and the to-do items with Google Tasks as the backend. All through `gog`, to Google's APIs; unset, none.
+  <!-- Placeholder for bundle G (life#1576, branch packaging-g): Gmail reading and Life's own Google OAuth client
+  (desktop, PKCE, loopback; its tokens on the Mac) go here. -->
+- To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
+  phone, ids only (his yes of 28 Nov 2026; `core/push.ts`): a push kind from a fixed list (a new card, an appointment
+  added to his calendar, a voice ask heard, answered or failed, cards gone from his inbox, the Pendant's audio waiting
+  or processed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
+  key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
+  phone counts its inbox itself. An alert's words are fixed per kind ("New card", "Added to your calendar", "Life heard
+  you"…), the same for everyone, written where it is sent (`apns.ts`); his phone then reads the card or the
+  event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
+  leave his inbox (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
+  removes their notifications.
+- To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
+  install holding the app's own APNs key: the same pushes as above, ids only. Another install sends none yet: a push
+  relay that would hold that key and forward them is planned (life#1638), not built.
+- The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
+  with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
+  ciphertext.
 - Life's brand (nothing of his), at its paths in the repo, so his agents can style what they make.
+- The connector's sign-in page (`host/http/oauth.ts`, where an assistant is paired) loads Life's font from Google
+  Fonts (its stylesheet starts with `assets/brand/tokens.css`, which imports it: `fonts.googleapis.com`, `fonts.gstatic.com`): the browser that opens it tells Google its IP address and
+  the font, nothing of his.
+- Downloads, which carry nothing of his but the Mac's IP address: the describer's model files from Hugging Face
+  (`huggingface.co`, once, when `describePhotos` is on); RemCTL from its GitHub release (`github.com`, once, when
+  Reminders is his to-do list's backend); Life.app's update check, Sparkle reading the latest release's
+  `appcast.xml` on `github.com`, when he lets it check; and speaker recognition's model files from Hugging Face and its
+  pinned code from GitHub, once, at the voice server's setup. Each pinned file is checked against its sha256.
+  Building Life from source downloads its pinned tools from their GitHub releases and git's source from
+  `mirrors.edge.kernel.org`, each checked the same way.
 - To a messaging network, through its bridge, on his sign-in from his app (`sign_in_to_network`): the cookies, password
   and codes he gives there, once, from his phone over his tailnet to the bridge on loopback; Life stores none and logs
   none; the bridge keeps its session as when he links on the Mac (his yes of 26 Nov 2026).
@@ -232,8 +256,9 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   signed-out network in to another account.
 - The Mac link's relay forwards the iPhone app's traffic when a direct path fails. It is encrypted end to end between
   the Mac's and the phone's keys, so the relay can't read it. It sees metadata: the devices' IP addresses, when they
-  connect and how much data moves. n0's public relay during development, Life's own before launch. Anyone holding the
-  Mac's id reaches the connector's port as an internet caller reaches a tunnel: Life's tokens still gate every route.
+  connect and how much data moves. n0's public relay during development, Life's own before launch. Only a phone that
+  proved a live pairing code reaches the connector's port; nothing removes a phone yet, so a lost phone's ids stay
+  paired (its tokens still gate every route).
 - Full Disk Access makes Life a high-value target on the Mac.
 - A grant he gives through an access card (Photos, Contacts, Calendars, Accessibility, Full Disk Access) is Life.app's, so
   every agent's: macOS can't tell Life's scripts apart (his decision of 28 Nov 2026, mini projects ticket 04). Accessibility

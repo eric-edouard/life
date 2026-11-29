@@ -86,11 +86,17 @@ export function fingerprintOf(method: string, path: string, body: string) {
     .digest("hex");
 }
 
-/** A failure inside a stream that began well (overloaded mid-answer): a 200 whose events end in an error. */
-const STREAM_ERROR = /^event: error$/m;
-/** A reply worth keeping: anything the upstream meant, never a failure it may not repeat (a 5xx, a rate limit, a stream's error). */
-const isKept = (status: number, body: string) =>
-  status < 500 && status !== 429 && !STREAM_ERROR.test(body);
+/** A stream's event lines. */
+const EVENT = /^event: \S+$/gm;
+/**
+ * A reply worth keeping: a success, and a stream only once complete (its last event `message_stop`). Never a failure
+ * (a 401, a rate limit, a 5xx) nor a stream cut or failed midway (overloaded mid-answer), which a retry must ask again.
+ */
+const isKept = (status: number, type: string, body: string) =>
+  status >= 200 &&
+  status < 300 &&
+  (!type.startsWith("text/event-stream") ||
+    body.match(EVENT)?.at(-1) === "event: message_stop");
 
 /**
  * Starts the proxy before `upstream` (the model provider by default) over the recordings at `file` (JSONL, appended),
@@ -159,7 +165,7 @@ export function replayProxy(
       });
       const text = await res.text();
       const type = res.headers.get("content-type") ?? "text/plain";
-      if (isKept(res.status, text)) {
+      if (isKept(res.status, type, text)) {
         const r: Recording = { body: text, fp, status: res.status, type };
         kept.set(fp, r);
         appendFileSync(file, `${JSON.stringify(r)}\n`);

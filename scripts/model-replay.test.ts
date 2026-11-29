@@ -140,30 +140,66 @@ test("a fingerprint leaves out Claude Code's reminders, cache marks, built-in to
   ).toBe(4);
 });
 
-test("a stream that fails after a good start is passed on, never kept", async () => {
-  let upstreamCalls = 0;
-  const failed = 'event: error\ndata: {"type":"overloaded_error"}\n\n';
-  const upstream = Bun.serve({
-    fetch: () => {
-      upstreamCalls += 1;
-      return new Response(failed, {
-        headers: { "content-type": "text/event-stream" },
-      });
-    },
-    port: 0,
-  });
-  const file = join(mkdtempSync(join(tmpdir(), "replay-")), "recordings.jsonl");
-  const proxy = replayProxy(
-    file,
-    "record",
-    `http://127.0.0.1:${upstream.port}`
-  );
-  const words = [{ content: "Hi", role: "user" }];
-  expect(await (await ask(proxy.url, words)).text()).toBe(failed);
-  await (await ask(proxy.url, words)).text();
-  proxy.stop();
-  upstream.stop(true);
-  expect(upstreamCalls).toBe(2);
+test("a failure, or a stream failed or cut midway, is passed on, never kept: the next ask goes to the provider again", async () => {
+  const START = 'event: message_start\ndata: {"type":"message_start"}\n\n';
+  const replies = [
+    [`${START}event: error\ndata: {"type":"overloaded_error"}\n\n`, 200],
+    [START, 200],
+    ['{"type":"error"}', 401],
+  ] as const;
+  for (const [body, status] of replies) {
+    let upstreamCalls = 0;
+    const upstream = Bun.serve({
+      fetch: () => {
+        upstreamCalls += 1;
+        return new Response(body, {
+          headers: { "content-type": "text/event-stream" },
+          status,
+        });
+      },
+      port: 0,
+    });
+    const file = join(
+      mkdtempSync(join(tmpdir(), "replay-")),
+      "recordings.jsonl"
+    );
+    const proxy = replayProxy(
+      file,
+      "record",
+      `http://127.0.0.1:${upstream.port}`
+    );
+    const words = [{ content: "Hi", role: "user" }];
+    // biome-ignore lint/performance/noAwaitInLoops: one upstream at a time
+    expect(await (await ask(proxy.url, words)).text()).toBe(body);
+    await (await ask(proxy.url, words)).text();
+    proxy.stop();
+    upstream.stop(true);
+    expect(upstreamCalls).toBe(2);
+  }
+});
+
+test("two tool answers that differ only outside reminders have different fingerprints", () => {
+  const answered = (text: string) =>
+    fingerprintOf(
+      "POST",
+      "/v1/messages",
+      JSON.stringify({
+        messages: [
+          {
+            content: [
+              {
+                content: `<system-reminder>r</system-reminder>${text}`,
+                tool_use_id: "t1",
+                type: "tool_result",
+              },
+            ],
+            role: "user",
+          },
+        ],
+        model: "m",
+      })
+    );
+  expect(answered("Ana is in Lyon")).not.toBe(answered("Ana is in Porto"));
 });
 
 test("a REST read is replayed by its method, path and query, its content type kept", async () => {
