@@ -297,10 +297,10 @@ Life serves no web pages but Windows' setup (below). The watcher's server serves
 data before a token. Every route is a Hono app; `server.ts` mounts one app per port and `Bun.serve` only listens. The web
 app and the legacy portrait (`/me`) were removed on 8 Nov 2026; the server version will build what it needs.
 
-One window on a page: on Windows, setup (`host/windows/setup-server.ts`) serves its own page from inside `life.exe`, on
-`127.0.0.1` alone, every call but the page's files behind the local key and its own origin and `Host` checked (the
-owner's ruling of 28 Nov 2026). It reads `life app`, the settings and the integrations in its own process, and runs
-setup's allowlisted commands one at a time; nothing else of Life serves a page.
+One window on a page: on Windows, setup (`host/windows/setup-server.ts`, a Hono app) serves its own page from inside
+`life.exe`, on `127.0.0.1` alone, every call but the page's files behind the local key and its own origin and `Host`
+checked (the owner's ruling of 28 Nov 2026). It reads `life app`, the settings and the integrations in its own process,
+and runs setup's allowlisted commands (`children.ts` starts them); nothing else of Life serves a page.
 
 His own apps (the iPhone app first) read Life as a client of the connector, never through a second API: paired like any
 app (`bun life pair`, OAuth with PKCE), they call `/mcp`'s tools at the connector's origin (the iPhone app through the

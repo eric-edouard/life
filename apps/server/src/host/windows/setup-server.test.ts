@@ -1,11 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { localKey } from "../http/local-key";
-import {
-  isSetupCommand,
-  openInBrowser,
-  type SetupRunner,
-  serveSetup,
-} from "./setup-server";
+import { openInBrowser, type SetupRunner } from "./children";
+import { isSetupCommand, serveSetup } from "./setup-server";
 
 // Setup's page on Windows: its own address (`Host`), the local key and the page's origin, and the one list of commands it
 // may run. The page's files, the integrations and the QR are untested here: they hold no decision of their own.

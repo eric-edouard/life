@@ -11,7 +11,11 @@ import {
 } from "@life/server/src/core/pinned";
 import { codexPath } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
-import { FEED_FILE, PACKAGE_ID } from "@life/server/src/host/windows/update";
+import {
+  DEFAULT_VERSION,
+  FEED_FILE,
+  PACKAGE_ID,
+} from "@life/server/src/host/windows/update";
 import { buildHost } from "../apps/lifelog/apps/server/scripts/build-host";
 import { buildResources } from "./helper";
 
@@ -19,7 +23,7 @@ import { buildResources } from "./helper";
 // and the desk in one Bun binary), the resources it reads beside it, its tools (`tools\bin`, MinGit's `tools\git\cmd`) and
 // voice's server, packed by Velopack's `vpk` into `dist/windows/releases`: Setup.exe, the full package and the feed
 // `life.exe` updates from. It builds on the Mac, Linux or a Windows runner. Usage: `bun scripts/windows.ts [version]`
-// (default `LIFE_VERSION`, else 0.1.0). The orchestrator runs it; `vpk` comes from `dotnet tool install -g vpk`.
+// (default `LIFE_VERSION`, else `DEFAULT_VERSION`). The orchestrator runs it; `vpk` comes from `dotnet tool install -g vpk`.
 
 const ROOT = join(import.meta.dir, "..");
 const OUT = join(ROOT, "dist", "windows");
@@ -187,5 +191,5 @@ async function build(version: string) {
 }
 
 if (import.meta.main) {
-  await build(process.argv[2] ?? process.env.LIFE_VERSION ?? "0.1.0");
+  await build(process.argv[2] ?? process.env.LIFE_VERSION ?? DEFAULT_VERSION);
 }

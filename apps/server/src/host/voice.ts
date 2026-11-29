@@ -400,25 +400,31 @@ export async function voiceStart(
     keep: keepRunning,
     loaded: isLoaded,
     stop: stopRunning,
-  },
-  /** Whether this system has no launchd: there, the host keeps `voice run server` itself (`supervisedOf`), so no job is written. */
-  windows = WINDOWS
+  }
 ): Promise<Partial<Record<VoiceChild, string>>> {
   // Life's jobs go while Host runs: written at a login before Host's processes showed, launchd would run them at every login.
   if (await o.hostRuns()) {
     await voiceStop(o.stop);
     return Object.fromEntries(VOICE_CHILDREN.map((c) => [c, HOST_RUNS]));
   }
-  // The flag given is the system: a Mac test reads Windows' table with it (speaker recognition is the platform's, in
-  // `readVoiceInputs`, which the status and a child's own run read too).
-  const read = await readVoiceInputs(at, mintVoiceSecrets());
-  const inputs = { ...read, windows };
-  mkdirSync(join(at.support, "audio"), { recursive: true });
+  return startVoiceChildren(await readVoiceInputs(at, mintVoiceSecrets()), o);
+}
+
+/** Every child from what `readVoiceInputs` read: `inputs.windows` is the system, and the one place it is decided. */
+export async function startVoiceChildren(
+  inputs: VoiceInputs,
+  o: {
+    keep: typeof keepRunning;
+    loaded: typeof isLoaded;
+    stop: typeof stopRunning;
+  }
+): Promise<Partial<Record<VoiceChild, string>>> {
+  mkdirSync(join(inputs.at.support, "audio"), { recursive: true });
   const states: Partial<Record<VoiceChild, string>> = {};
   for (const child of VOICE_CHILDREN) {
     const launch = VOICE_LAUNCHES[child](inputs);
     if (typeof launch !== "object") {
-      if (!windows) {
+      if (!inputs.windows) {
         // biome-ignore lint/performance/noAwaitInLoops: one job at a time
         await o.stop(jobOf(child));
       }
@@ -426,16 +432,16 @@ export async function voiceStart(
       continue;
     }
     // No launchd here: the host keeps the server itself, so a launch that can run is running.
-    if (windows) {
+    if (inputs.windows) {
       states[child] = "running";
       continue;
     }
     const args = jobArgsOf(child, launch, inputs.build);
-    if (await isKeptAs(jobOf(child), at.support, args, o.loaded)) {
+    if (await isKeptAs(jobOf(child), inputs.at.support, args, o.loaded)) {
       states[child] = "running";
       continue;
     }
-    await o.keep(jobOf(child), at.support, args);
+    await o.keep(jobOf(child), inputs.at.support, args);
     states[child] = "restarted";
   }
   return states;

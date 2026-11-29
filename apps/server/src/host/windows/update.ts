@@ -1,7 +1,9 @@
 import { existsSync, statSync } from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { HOUR, MIN } from "../../core/clock";
 import { sha256Of } from "../../core/hash";
+import { settings } from "../../core/settings";
 
 // Velopack's updates, without its SDK: the installed app reads the release's feed (`releases.win.json`), downloads the
 // package the newest Full asset names into Velopack's own `packages`, checks its sha256 and size, and hands it to
@@ -23,7 +25,7 @@ export interface FeedAsset {
 }
 
 /** Whether `a` is a higher version than `b`, part by part: Velopack's feed carries no prerelease. */
-export function newerVersion(a: string, b: string) {
+export function isNewerVersion(a: string, b: string) {
   const parts = (v: string) =>
     v.split(".").map((n) => Number.parseInt(n, 10) || 0);
   const [theirs, ours] = [parts(a), parts(b)];
@@ -36,11 +38,12 @@ export function newerVersion(a: string, b: string) {
 }
 
 /** The newest Full package of `assets` above `current`, or none: a Delta needs the package it patches already here. */
-export const checkForUpdate = (current: string, assets: FeedAsset[]) =>
+export const newestUpdateOf = (current: string, assets: FeedAsset[]) =>
   assets
-    .filter((a) => a.Type === "Full" && newerVersion(a.Version, current))
+    .filter((a) => a.Type === "Full" && isNewerVersion(a.Version, current))
     .reduce<FeedAsset | undefined>(
-      (best, a) => (best && !newerVersion(a.Version, best.Version) ? best : a),
+      (best, a) =>
+        best && !isNewerVersion(a.Version, best.Version) ? best : a,
       undefined
     );
 
@@ -129,4 +132,78 @@ export function applyUpdate(packageFile: string, root: string) {
       windowsHide: true,
     }
   ).unref();
+}
+
+/** The version Life reports when the build names none (`LIFE_VERSION`): one place, for the update's look and the build. */
+export const DEFAULT_VERSION = "0.1.0";
+
+/** What the update loop does to this PC: a test gives its own, so a tick installs nothing and reaches no feed. */
+export interface UpdateMachine {
+  /** Applies the package once the supervisor quits; false where Velopack did not install Life, so it is kept. */
+  apply: (file: string) => boolean;
+  /** The newest package downloaded, or none: no feed, no network, `updateChecks` off, or Velopack did not install Life. */
+  look: () => Promise<string | undefined>;
+}
+
+/** The newest release's Full package, downloaded and checked, or none: a look that failed changes nothing. */
+const lookForUpdate = async () => {
+  try {
+    const root = velopackRoot();
+    const source = updateFeed();
+    if (!(root && source) || settings().updateChecks === false) {
+      return;
+    }
+    const asset = newestUpdateOf(
+      process.env.LIFE_VERSION ?? DEFAULT_VERSION,
+      await readFeed(source)
+    );
+    return asset
+      ? await downloadUpdate(asset, source, join(root, "packages"))
+      : undefined;
+  } catch {
+    // No feed, no network, or a package that is not the one the feed names: nothing is installed.
+  }
+};
+
+/** `lookForUpdate`'s package handed to `Update.exe`, where Velopack installed Life. */
+const applyToVelopack = (file: string) => {
+  const root = velopackRoot();
+  if (!root) {
+    return false;
+  }
+  applyUpdate(file, root);
+  return true;
+};
+
+/** How often the supervisor looks for a Velopack update: six hours. */
+const UPDATE_MINUTES = (6 * HOUR) / MIN;
+
+/**
+ * The update loop: at start and every six hours the newest release's Full package, downloaded and checked, then applied
+ * at the first minute an update may land (`isIdle`: setup done, no nightly running), the supervisor stopping (`quit`) for
+ * `Update.exe` to start the new exe.
+ */
+export function updateLoopOf(
+  { isIdle, quit }: { isIdle: () => boolean; quit: () => void },
+  machine: UpdateMachine = { apply: applyToVelopack, look: lookForUpdate }
+) {
+  let pending: string | undefined;
+  let minutes = 0;
+  /** The six-hourly look: one package at a time, kept until it lands. */
+  const look = async () => {
+    pending ??= await machine.look();
+  };
+  /** The supervisor's minute: the six-hourly look, and the pending package applied once an update may land. */
+  const tick = () => {
+    minutes += 1;
+    if (minutes % UPDATE_MINUTES === 0) {
+      look();
+    }
+    if (!(pending && isIdle() && machine.apply(pending))) {
+      return;
+    }
+    pending = undefined;
+    quit();
+  };
+  return { look, tick };
 }

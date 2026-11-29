@@ -171,12 +171,6 @@ const DONE = join("memory", "migrations.jsonl");
 const doneLine = (name: string) =>
   `${JSON.stringify({ at: clock().toISOString(), name, schemaVersion: 1 })}\n`;
 
-/** The steps `migrations.jsonl` ticks. A step is deleted once it has run on his install; a new one is added here. */
-const STEP_NAMES = [VOICE_STEP];
-
-/** Its `migrations.jsonl` for a new memory: every step already done, since there is nothing to migrate (`init`). */
-export const newMemoryMigrations = () => STEP_NAMES.map(doneLine).join("");
-
 type Row = Record<string, unknown>;
 const rekeyed = (v: unknown) =>
   typeof v === "string" && v.startsWith(`${OLD_VOICE}|`)

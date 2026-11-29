@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  anotherSupervisorRunning,
+  isAnotherSupervisorRunning,
   type SupervisorAnswer,
   type SupervisorMachine,
   supervisorOf,
@@ -174,13 +174,13 @@ test("a second start decides by the page: a live one means a supervisor runs, a 
   gone.stop(true);
   try {
     // No file: the first supervisor, whatever a pid file of an older session said.
-    expect(await anotherSupervisorRunning(file)).toBe(false);
+    expect(await isAnotherSupervisorRunning(file)).toBe(false);
     // The running supervisor's page, its key in the fragment as `serveSetup` writes it.
     writeFileSync(file, `http://127.0.0.1:${page.port}/#key`);
-    expect(await anotherSupervisorRunning(file)).toBe(true);
+    expect(await isAnotherSupervisorRunning(file)).toBe(true);
     // A port nothing answers on: its file is taken over.
     writeFileSync(file, `http://127.0.0.1:${port}/#key`);
-    expect(await anotherSupervisorRunning(file)).toBe(false);
+    expect(await isAnotherSupervisorRunning(file)).toBe(false);
   } finally {
     page.stop(true);
     rmSync(dir, { force: true, recursive: true });
@@ -193,12 +193,12 @@ test("the page is asked without the key, and a refused or slow one means this st
   writeFileSync(file, "http://127.0.0.1:1/#secret");
   try {
     const asked: string[] = [];
-    const answered = await anotherSupervisorRunning(file, (url) => {
+    const answered = await isAnotherSupervisorRunning(file, (url) => {
       asked.push(url);
       return Promise.resolve();
     });
     expect([answered, asked]).toEqual([true, ["http://127.0.0.1:1/"]]);
-    const refused = await anotherSupervisorRunning(file, () =>
+    const refused = await isAnotherSupervisorRunning(file, () =>
       Promise.reject(new Error("refused"))
     );
     expect(refused).toBe(false);

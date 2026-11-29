@@ -2,11 +2,6 @@ import { cpSync, existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-/**
- * Life's own files (prompts, assets): the checkout, or the app's resources (`LIFE_CODE_DIR`). The app's compiled helper
- * has no checkout around it and runs only with the app's environment (its paths and Keychain secrets): run by hand, it
- * stops here; by hand, use the checkout's `bun life`.
- */
 /** Bun's embedded files' own root: `/$bunfs` on the Mac, a `B:\~BUN` drive on Windows. */
 const EMBEDDED = /^(?:\/\$bunfs|[A-Za-z]:[\\/]~BUN)/i;
 /** Whether this process is the app's compiled helper (its code in Bun's embedded files), not a checkout's bun. */
@@ -73,8 +68,31 @@ if (!process.env.LIFE_CODE_DIR && IS_COMPILED_HELPER) {
     "Life's helper runs from Life.app only; by hand, use `bun life` in a checkout"
   );
 }
+/**
+ * Life's own files (prompts, assets): the checkout, or the app's resources (`LIFE_CODE_DIR`). The app's compiled helper
+ * has no checkout around it and runs only with the app's environment (its paths and Keychain secrets): run by hand, it
+ * stops here; by hand, use the checkout's `bun life`.
+ */
 export const LIFE_CODE_DIR =
   process.env.LIFE_CODE_DIR ?? join(import.meta.dir, "..", "..", "..", "..");
+/** Life's entry in a checkout (`bun life`): the compiled exe carries its own. */
+const LIFE_ENTRY = join(
+  LIFE_CODE_DIR,
+  "apps",
+  "server",
+  "src",
+  "desk",
+  "life-entry.ts"
+);
+/**
+ * How to run this same program with `args`: the compiled exe, or a checkout's bun and Life's entry. The one answer, for
+ * the supervisor's children and the connector's reads beside them.
+ */
+export const selfCommandOf = (args: string[]): [string, ...string[]] => {
+  // Named first: `scripts/imports.test.ts` reads an array beginning with `process.execPath` as a model call.
+  const program = process.execPath;
+  return [program, ...(IS_COMPILED_HELPER ? [] : [LIFE_ENTRY]), ...args];
+};
 /** `bun test` sets NODE_ENV=test: tests never touch the real log or data, nor mail with his key (a test sets its own). */
 export const TEST = process.env.NODE_ENV === "test";
 if (TEST) {

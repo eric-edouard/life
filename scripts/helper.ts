@@ -23,7 +23,7 @@ const BUNDLES = [
 /**
  * The files `LIFE_CODE_DIR` holds, into `resources`: the bundles above and the ACP adapters (each built for bun), pi and
  * the jiti it loads Life's extension with, the prompts, the assets and the skills, and the pinned codex at `codex` — the
- * Windows one for `scripts/windows.ts`, and nothing when this install carries no build for it.
+ * Windows one for `scripts/windows.ts` — left out only when that other system's build isn't here; this system's must be.
  */
 export async function buildResources(resources: string, codex = CODEX) {
   await mkdir(join(resources, "docs"), { recursive: true });
@@ -78,7 +78,10 @@ export async function buildResources(resources: string, codex = CODEX) {
   ]);
   if (existsSync(join(ROOT, codex))) {
     await cp(join(ROOT, codex), join(resources, codex));
+  } else if (codex === CODEX) {
+    throw new Error(`resources: no codex at ${codex}: run bun install`);
   } else {
+    // Another system's build (`scripts/windows.ts`): this install may carry no codex for it.
     console.log(`resources: no codex build at ${codex}, left out`);
   }
   return resources;

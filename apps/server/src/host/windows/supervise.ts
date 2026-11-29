@@ -1,26 +1,20 @@
-import {
-  closeSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOUR, MIN } from "../../core/clock";
-import { APP_MACHINE_DIR, LOGS, WINDOWS } from "../../core/platform";
-import { rereadSettings, settings } from "../../core/settings";
+import { MIN } from "../../core/clock";
+import { APP_MACHINE_DIR, WINDOWS } from "../../core/platform";
+import { rereadSettings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
 import { integrationsNow } from "../integrations";
 import { NIGHTLY_EVERY_MINUTES, RESTART_AFTER_SECONDS } from "../supervised";
-import { writeRunKey } from "./launch-at-login";
 import {
-  helperArgsOf,
+  type Child,
   onLines,
   openInBrowser,
-  type SetupServer,
-  serveSetup,
-} from "./setup-server";
+  startChild,
+  stopChild,
+} from "./children";
+import { writeRunKey } from "./launch-at-login";
+import { type SetupServer, serveSetup } from "./setup-server";
 import {
   clickOf,
   type TrayClick,
@@ -31,14 +25,7 @@ import {
 import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
 import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
-import {
-  applyUpdate,
-  checkForUpdate,
-  downloadUpdate,
-  readFeed,
-  updateFeed,
-  velopackRoot,
-} from "./update";
+import { updateLoopOf } from "./update";
 
 // The Windows supervisor: `life.exe` with no command. It keeps the helper commands `life app` names running as its own
 // children (its Mac twin is Life.app's Supervisor.swift), runs the nightly on its interval, and shows the tray
@@ -46,12 +33,6 @@ import {
 
 /** Where PowerShell reads its script and icons from: Life's own folder, beside the supervisor's other files, never the source tree. */
 const TRAY_DIR = join(APP_MACHINE_DIR, "tray");
-
-/** A child of the supervisor: the process it started, its tree stopped with it. */
-export interface Child {
-  exited: Promise<unknown>;
-  pid: number;
-}
 
 /** `life app`'s answer as the supervisor needs it: what to keep running, and how often to run the nightly and restart a child. */
 export interface SupervisorAnswer {
@@ -182,15 +163,15 @@ export function supervisorOf(machine: SupervisorMachine) {
     answer = { ...answer, started: false, supervised: [] };
   }
 
-  /** Whether a nightly still runs: an update waits for it (`supervise.ts`'s own loop). */
-  const nightlyRunning = () => nightly !== null;
+  /** Whether a nightly still runs: an update waits for it (`update.ts`'s own loop). */
+  const isNightlyRunning = () => nightly !== null;
 
   return {
+    isNightlyRunning,
     latestAnswer: () => answer,
     menu,
     minute,
     nightly: nightlyNow,
-    nightlyRunning,
     reconcile,
     stop,
   };
@@ -198,7 +179,7 @@ export function supervisorOf(machine: SupervisorMachine) {
 
 /** Whether another supervisor runs: its page answers (`setup.url`, read without the key). No file, a refused connection
  * or no answer in a second means none does, and this start takes over (a pid outlives its process and gets reused). */
-export async function anotherSupervisorRunning(
+export async function isAnotherSupervisorRunning(
   file = PAGE_FILE,
   reachPage: (url: string) => Promise<unknown> = (url) =>
     fetch(url, { signal: AbortSignal.timeout(1000) })
@@ -212,83 +193,6 @@ export async function anotherSupervisorRunning(
   } catch {
     return false;
   }
-}
-
-/** How often the supervisor looks for a Velopack update: six hours. */
-const UPDATE_MINUTES = (6 * HOUR) / MIN;
-
-/**
- * The update loop: at start and every six hours, the newest release's Full package, downloaded and checked, then applied
- * at the first minute an update may land (`idle`: no nightly runs, and setup is done), the supervisor stopping (`quit`)
- * for `Update.exe` to start the new exe. Only where Velopack installed Life and `updateChecks` is on; a look that failed
- * changes nothing and the next one tries again.
- */
-function startUpdateLoop({
-  idle,
-  quit,
-}: {
-  idle: () => boolean;
-  quit: () => void;
-}) {
-  let pending: string | undefined;
-  let minutes = 0;
-  const look = async () => {
-    try {
-      const root = velopackRoot();
-      const source = updateFeed();
-      if (pending || !(root && source) || settings().updateChecks === false) {
-        return;
-      }
-      const current = process.env.LIFE_VERSION ?? "0.1.0";
-      const asset = checkForUpdate(current, await readFeed(source));
-      if (asset) {
-        pending = await downloadUpdate(asset, source, join(root, "packages"));
-      }
-    } catch {
-      // No feed, no network, or a package that is not the one the feed names: nothing is installed.
-    }
-  };
-  /** The supervisor's minute: the six-hourly look, and the pending package applied once an update may land. */
-  const tick = () => {
-    minutes += 1;
-    if (minutes % UPDATE_MINUTES === 0) {
-      look();
-    }
-    const root = pending && velopackRoot();
-    if (!(pending && root && idle())) {
-      return;
-    }
-    const file = pending;
-    pending = undefined;
-    applyUpdate(file, root);
-    quit();
-  };
-  return { look, tick };
-}
-/** Starts a child of this supervisor with `args`, its output appended to its own log. */
-function startChild(name: string, args: string[]): Child {
-  mkdirSync(LOGS, { recursive: true });
-  const log = openSync(
-    join(LOGS, `life-${name.replaceAll(" ", "-")}.log`),
-    "a"
-  );
-  const child = Bun.spawn(helperArgsOf(args), {
-    env: process.env,
-    stderr: log,
-    stdin: "ignore",
-    stdout: log,
-    windowsHide: true,
-  });
-  // `Bun.spawn` keeps its own copy of the descriptor: this one would stay open, one per restart.
-  closeSync(log);
-  return { exited: child.exited, pid: child.pid };
-}
-
-/** Ends a child and everything it started, in one go. */
-function stopChild(child: Child) {
-  Bun.spawnSync(["taskkill", "/PID", String(child.pid), "/T", "/F"], {
-    windowsHide: true,
-  });
 }
 
 /**
@@ -340,7 +244,7 @@ export async function superviseCommand(): Promise<number> {
     return 2;
   }
   // The page decides: a running supervisor's answers, so this start only shows it and leaves.
-  if (await anotherSupervisorRunning()) {
+  if (await isAnotherSupervisorRunning()) {
     try {
       // Awaited: this process leaves now, and the browser would never be told.
       await openInBrowser(readFileSync(PAGE_FILE, "utf8").trim());
@@ -413,12 +317,11 @@ export async function superviseCommand(): Promise<number> {
   }
   tell(await supervisor.menu());
   supervisor.nightly();
-  // Velopack's update: at start and every six hours, applied at the first minute no nightly runs and setup is done.
-  const updates = startUpdateLoop({
-    idle: () => {
-      const now = supervisor.latestAnswer();
-      return now.started && now.phonePaired && !supervisor.nightlyRunning();
-    },
+  // Velopack's update: at start and every six hours, applied at the first minute setup is done and no nightly runs (an
+  // update may fix a setup that never got to pairing).
+  const updates = updateLoopOf({
+    isIdle: () =>
+      supervisor.latestAnswer().started && !supervisor.isNightlyRunning(),
     quit,
   });
   updates.look();

@@ -31,6 +31,7 @@ import {
   recordingsLineOf,
   serverEnvOf,
   setVoiceKey,
+  startVoiceChildren,
   VOICE_CHILDREN,
   VOICE_LAUNCHES,
   type VoiceInputs,
@@ -132,11 +133,9 @@ test("on Windows voice is the server alone: no Mac helper, no speaker recognitio
 
 test("a Windows start writes no job and removes none: the host keeps voice's server itself", async () => {
   const support = mkdtempSync(join(tmpdir(), "voice-support-"));
-  const paths = { ...at, serverEnv: join(support, "server.env"), support };
   const kept: string[] = [];
   const stopped: string[] = [];
   const o = {
-    hostRuns: () => Promise.resolve(false),
     keep: (job: string) => {
       kept.push(job);
       return Promise.resolve();
@@ -148,19 +147,25 @@ test("a Windows start writes no job and removes none: the host keeps voice's ser
     },
   };
   try {
-    setVoiceKey("elevenLabsKey", "el-key");
-    // Speaker recognition is the platform's, decided in `readVoiceInputs` (this Mac's answer here, so it stays on); the
-    // flag only keeps the job from being written.
-    expect(await voiceStart(paths, o, true)).toEqual({
+    // What `readVoiceInputs` reads on Windows: the server alone, so nothing claims a helper is running.
+    expect(
+      await startVoiceChildren(
+        inputs({
+          at: { ...at, support },
+          secrets: { elevenLabsKey: "el" },
+          windows: true,
+        }),
+        o
+      )
+    ).toEqual({
       embedder: "off",
-      identity: "running",
+      identity: "off",
       quiet: "off",
       server: "running",
     });
     expect(kept).toEqual([]);
     expect(stopped).toEqual([]);
   } finally {
-    rmSync(VOICE_SECRETS, { force: true });
     rmSync(support, { force: true, recursive: true });
   }
 });

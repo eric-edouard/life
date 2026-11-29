@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { Hono } from "hono";
 import { renderSVG } from "uqr";
 import manrope from "../../../../../apps/mac/Fonts/Manrope.ttf" with {
   type: "file",
@@ -7,21 +8,21 @@ import mark from "../../../../../assets/brand/life-l.svg" with { type: "file" };
 import tokensCss from "../../../../../assets/brand/tokens.css" with {
   type: "file",
 };
-import { IS_COMPILED_HELPER } from "../../core/paths";
-import { readSettings } from "../../core/settings";
+import { readSettings, rereadSettings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
 import { text } from "../http/http";
 import { keyRefusal, localKey } from "../http/local-key";
 import { integrationsNow } from "../integrations";
+import { openInBrowser, runHelper, type SetupRunner } from "./children";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
 
 // Setup's page on Windows: the Mac's setup window, as a page the supervisor serves on 127.0.0.1 alone (`serveSetup`),
 // behind the local key (`http/local-key.ts`) and with its own origin checked, so no other page and no rebinding name reaches
-// it. The page runs setup's helper commands (`POST /run`, one at a time, allowlisted below) and reads the integrations, the
-// app's answer and the settings in process:
-// nothing of it is read from the source tree, and nothing of it leaves the PC. The task's own page is `setup/index.html`.
+// it. The page runs setup's helper commands (`POST /run`, allowlisted below) and reads the integrations, the app's answer
+// and the settings in process: nothing of it is read from the source tree, and nothing of it leaves the PC. The page's own
+// files are in `setup/`; the processes it starts are `children.ts`.
 
 /** The page itself: Bun types an `.html` import as a bundle, and with `type: "file"` it is the file's path, as the
  * icons' are. */
@@ -45,13 +46,6 @@ const MARK = readFileSync(mark, "utf8").replace(
   'fill="currentColor"'
 );
 
-/** What a setup command answers, line by line, and the last line of its errors. */
-export type SetupRunner = (
-  args: string[],
-  input: string | undefined,
-  onLine: (line: string) => void
-) => Promise<{ code: number; error?: string }>;
-
 /** The page's server: its address (with the key in its fragment), opening it at a step, and its stop. */
 export interface SetupServer {
   /** Closes the server: the supervisor quitting. */
@@ -62,32 +56,14 @@ export interface SetupServer {
   url: string;
 }
 
-/** This program: the compiled `life.exe`, or a checkout's bun and its entry. */
-const SELF = process.execPath;
-const ENTRY = process.argv[1] as string;
-
-/** Arguments for `args` run by this same program, never a second copy of Life's code. */
-export const helperArgsOf = (args: string[]) =>
-  IS_COMPILED_HELPER ? [SELF, ...args] : [SELF, ENTRY, ...args];
-
-/**
- * Opens `url` in his browser: `explorer.exe` hands it to the default one and leaves, so a start that leaves at once
- * (`superviseCommand`) waits until the browser has been told.
- */
-export const openInBrowser = (
-  url: string,
-  spawn: (args: string[]) => { exited: Promise<unknown> } = (args) =>
-    Bun.spawn(args, { windowsHide: true })
-) => spawn(["explorer.exe", url]).exited;
-
 /** The arguments `init` takes, with their values: setup's one command with flags. */
 const INIT_FLAGS = new Set(["--email", "--engine", "--language", "--name"]);
 /** What `init --engine` offers (`ENGINE_CHOICES`): memory on one engine, or memory on one and the desk on the other. */
 const ENGINES = ["both", "claude", "openrouter"];
 
-/** Setup's commands that take no argument, and those whose arguments are fixed, as their words. */
-const PLAIN = new Set(["computer"]);
-const WHOLE = new Set([
+/** Setup's commands that take no argument, and those whose words are the whole command. */
+const NO_ARGUMENT_COMMANDS = new Set(["computer"]);
+const WHOLE_COMMANDS = new Set([
   "ai both",
   "ai claude",
   "ai openrouter",
@@ -136,7 +112,10 @@ const ONE_ARG: Record<string, (arg: string) => boolean> = {
 export function isSetupCommand(args: readonly string[]): boolean {
   const [command = "", ...rest] = args;
   const words = args.join(" ");
-  if (WHOLE.has(words) || (rest.length === 0 && PLAIN.has(command))) {
+  if (
+    WHOLE_COMMANDS.has(words) ||
+    (rest.length === 0 && NO_ARGUMENT_COMMANDS.has(command))
+  ) {
     return true;
   }
   if (command === "init") {
@@ -154,50 +133,6 @@ const isOwnHost = (host: string | null, port: number) =>
 const isOwnOrigin = (origin: string | null, port: number) =>
   origin === `http://127.0.0.1:${port}` ||
   origin === `http://localhost:${port}`;
-
-/** Lines of a stream, each handed to `onLine` as it comes: a command's output, the tray's clicks. */
-export async function onLines(
-  stream: ReadableStream<Uint8Array>,
-  onLine: (line: string) => void
-) {
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for await (const chunk of stream) {
-    buffer += decoder.decode(chunk, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      onLine(line);
-    }
-  }
-  if (buffer) {
-    onLine(buffer);
-  }
-}
-
-/** One helper command of setup's, its stdout lines as they come and the last line of its errors. */
-const runHelper: SetupRunner = async (args, input, onLine) => {
-  const child = Bun.spawn(helperArgsOf(args), {
-    env: process.env,
-    stderr: "pipe",
-    stdin: input === undefined ? "ignore" : "pipe",
-    stdout: "pipe",
-    windowsHide: true,
-  });
-  if (input !== undefined && child.stdin) {
-    child.stdin.write(input);
-    await child.stdin.end();
-  }
-  let error = "";
-  const errors = onLines(child.stderr, (line) => {
-    if (line.trim()) {
-      error = line;
-    }
-  });
-  await onLines(child.stdout, onLine);
-  await errors;
-  return { code: await child.exited, ...(error ? { error } : {}) };
-};
 
 /** The page's own files, as they are served: the tokens without their font import, the mark in the page's colour, and
  * the rest of the bundle. Null for anything that is not one of them. */
@@ -275,52 +210,55 @@ async function runSetupCommand(req: Request, run: SetupRunner, port: number) {
  */
 export function serveSetup(run: SetupRunner = runHelper): SetupServer {
   const key = keyRefusal();
-  const server = Bun.serve({
-    fetch: async (req): Promise<Response> => {
-      const port = server.port ?? 0;
-      if (!isOwnHost(req.headers.get("host"), port)) {
+  // The port the system chose, known once the listener has it: every request comes after that.
+  let port = 0;
+  const app = new Hono()
+    .use(async (c, next) => {
+      if (!isOwnHost(c.req.header("host") ?? null, port)) {
         return text("not this address", 421);
       }
-      const { pathname, searchParams } = new URL(req.url);
-      const file = fileOf(pathname);
+      const file = fileOf(c.req.path);
       if (file) {
         return file;
       }
-      const refused = await key(req);
+      const refused = await key(c.req.raw);
       if (refused) {
         return refused;
       }
-      if (pathname === "/app") {
-        return Response.json(appAnswer());
-      }
-      if (pathname === "/settings") {
-        // Read fresh: setup's `init` and `settings set` run in their own processes and write it.
-        return Response.json(readSettings());
-      }
-      if (pathname === "/integrations") {
-        return Response.json(await integrationsNow());
-      }
-      if (pathname === "/qr") {
-        const code = searchParams.get("text") ?? "";
-        return new Response(
-          renderSVG(code, {
-            blackColor: "black",
-            // The page's cream shows between the squares, and stays the quiet zone a camera needs.
-            whiteColor: "transparent",
-          }),
-          { headers: { "content-type": "image/svg+xml" } }
-        );
-      }
-      return pathname === "/run" && req.method === "POST"
-        ? await runSetupCommand(req, run, port)
-        : text("not found", 404);
-    },
+      await next();
+    })
+    .get("/app", () => Response.json(appAnswer()))
+    // Read fresh: setup's `init` and `settings set` run in their own processes and write it.
+    .get("/settings", () => Response.json(readSettings()))
+    .get("/integrations", async () => {
+      // Setup's `init` and `settings set` write the file this process read once: read it again for the rows.
+      rereadSettings();
+      return Response.json(await integrationsNow());
+    })
+    .get("/qr", (c) => {
+      const code = c.req.query("text") ?? "";
+      return new Response(
+        renderSVG(code, {
+          blackColor: "black",
+          // The page's cream shows between the squares, and stays the quiet zone a camera needs.
+          whiteColor: "transparent",
+        }),
+        { headers: { "content-type": "image/svg+xml" } }
+      );
+    })
+    .post("/run", (c) => runSetupCommand(c.req.raw, run, port))
+    .notFound(() => text("not found", 404));
+  const server = Bun.serve({
+    // No stack traces or source in an error page: this answers setup, before any key.
+    development: false,
+    fetch: app.fetch,
     hostname: "127.0.0.1",
     // A command can be silent for minutes (a sign-in waiting for his browser, `voice start`, a backup): never cut it.
     idleTimeout: 0,
     port: 0,
   });
-  const url = `http://127.0.0.1:${server.port ?? 0}/#${localKey()}`;
+  port = server.port ?? 0;
+  const url = `http://127.0.0.1:${port}/#${localKey()}`;
   return {
     close: () => server.stop(true),
     open: (step) => openInBrowser(step ? `${url}&step=${step}` : url),

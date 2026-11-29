@@ -12,10 +12,13 @@ const velopackHookOf = (args: string[]) =>
  * Runs the hook and says whether this start was one: uninstalling takes Life out of the Run key, so nothing starts it
  * again; the others have nothing to do but let the installer's files land.
  */
-export function runVelopackHook(args: string[]) {
+export function runVelopackHook(
+  args: string[],
+  remove: () => void = removeRunKey
+) {
   const hook = velopackHookOf(args);
   if (hook === "--veloapp-uninstall") {
-    removeRunKey();
+    remove();
   }
   return hook !== undefined;
 }

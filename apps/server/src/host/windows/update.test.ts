@@ -10,11 +10,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256Of } from "../../core/hash";
 import {
-  checkForUpdate,
   downloadUpdate,
   type FeedAsset,
-  newerVersion,
+  isNewerVersion,
+  newestUpdateOf,
   readFeed,
+  updateLoopOf,
   velopackRoot,
 } from "./update";
 
@@ -30,13 +31,13 @@ const asset = (over: Partial<FeedAsset> = {}): FeedAsset => ({
 });
 
 test("a version is higher part by part, never the same one", () => {
-  expect(newerVersion("0.2.0", "0.1.0")).toBe(true);
-  expect(newerVersion("0.1.10", "0.1.9")).toBe(true);
-  expect(newerVersion("1.0", "0.9.9")).toBe(true);
-  expect(newerVersion("0.1.0", "0.1.0")).toBe(false);
-  expect(newerVersion("0.1.0", "0.2.0")).toBe(false);
+  expect(isNewerVersion("0.2.0", "0.1.0")).toBe(true);
+  expect(isNewerVersion("0.1.10", "0.1.9")).toBe(true);
+  expect(isNewerVersion("1.0", "0.9.9")).toBe(true);
+  expect(isNewerVersion("0.1.0", "0.1.0")).toBe(false);
+  expect(isNewerVersion("0.1.0", "0.2.0")).toBe(false);
   // Velopack's feed may carry a fourth part (the build).
-  expect(newerVersion("0.2.0.1", "0.2.0")).toBe(true);
+  expect(isNewerVersion("0.2.0.1", "0.2.0")).toBe(true);
 });
 
 test("the update is the newest Full package above this one, a Delta never", () => {
@@ -50,10 +51,10 @@ test("the update is the newest Full package above this one, a Delta never", () =
     asset({ FileName: "LifeApp-0.2.0-full.nupkg", Version: "0.2.0" }),
     asset({ FileName: "LifeApp-0.2.5-full.nupkg", Version: "0.2.5" }),
   ];
-  expect(checkForUpdate("0.1.0", assets)?.Version).toBe("0.2.5");
+  expect(newestUpdateOf("0.1.0", assets)?.Version).toBe("0.2.5");
   // Nothing newer: no update.
-  expect(checkForUpdate("0.3.0", assets)).toBeUndefined();
-  expect(checkForUpdate("0.1.0", [])).toBeUndefined();
+  expect(newestUpdateOf("0.3.0", assets)).toBeUndefined();
+  expect(newestUpdateOf("0.1.0", [])).toBeUndefined();
 });
 
 test("the feed and its package are read from a local folder, the sha256 and size checked", async () => {
@@ -71,7 +72,7 @@ test("the feed and its package are read from a local folder, the sha256 and size
     );
     // Another package id is not Life's.
     expect(await readFeed(feed)).toEqual([good]);
-    expect(checkForUpdate("0.1.0", await readFeed(feed))?.FileName).toBe(
+    expect(newestUpdateOf("0.1.0", await readFeed(feed))?.FileName).toBe(
       good.FileName
     );
     // Copied from the folder, into Velopack's own packages.
@@ -108,4 +109,39 @@ test("Velopack installed Life only where its Update.exe sits two folders above t
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
+});
+
+test("an update lands only at an idle minute, then the supervisor quits", async () => {
+  let isIdle = false;
+  let quits = 0;
+  const applied: string[] = [];
+  const packageFile = "C:\\packages\\LifeApp-0.2.0-full.nupkg";
+  const loop = updateLoopOf(
+    {
+      isIdle: () => isIdle,
+      quit: () => {
+        quits += 1;
+      },
+    },
+    {
+      apply: (file) => {
+        applied.push(file);
+        return true;
+      },
+      look: () => Promise.resolve(packageFile),
+    }
+  );
+  // The start's own look: a package waits.
+  await loop.look();
+  // Setup not done or a nightly running: a tick neither applies nor quits.
+  loop.tick();
+  loop.tick();
+  expect([applied, quits]).toEqual([[], 0]);
+  // Idle: the package lands, and the supervisor stops for Update.exe.
+  isIdle = true;
+  loop.tick();
+  expect([applied, quits]).toEqual([[packageFile], 1]);
+  // Applied once: nothing left to land.
+  loop.tick();
+  expect([applied, quits]).toEqual([[packageFile], 1]);
 });

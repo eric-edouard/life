@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { HOUR } from "../core/clock";
 import { HOME } from "../core/platform";
 import { SECRETS } from "../core/secret";
@@ -157,6 +157,22 @@ test("a backup setting with no password and no key file is no backup target, nev
   try {
     expect(await readBackupTarget()).toBeUndefined();
   } finally {
+    setSettings({ backup: before ?? null });
+  }
+});
+
+test("a setting Life made reads its password from Life's key file, once that file is there", async () => {
+  const before = settings().backup;
+  setSettings({ backup: { repository: "~/made-up-backup" } });
+  try {
+    mkdirSync(dirname(SECRETS.backupKey), { recursive: true });
+    writeFileSync(SECRETS.backupKey, " made-up-restic-key\n");
+    expect(await readBackupTarget()).toEqual({
+      password: "made-up-restic-key",
+      repository: join(HOME, "made-up-backup"),
+    });
+  } finally {
+    rmSync(SECRETS.backupKey, { force: true });
     setSettings({ backup: before ?? null });
   }
 });
