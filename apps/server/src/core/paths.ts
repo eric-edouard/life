@@ -26,24 +26,45 @@ export const appMachineDir = (
     : join(home, "Library", "Application Support", "Life");
 
 /**
+ * Whether the PATH a process was started with already puts the exe's own `tools\bin` first: the re-run's child does, so
+ * it runs Life; one started bare (Velopack's shortcut, the Start menu, a plain shell) does not.
+ */
+export const isToolsFirstOnPath = (
+  path: string | undefined,
+  toolsDir: string
+) => path?.split(";")[0]?.toLowerCase() === toolsDir.toLowerCase();
+/**
  * The compiled Windows exe runs with no environment set (Velopack's installer and its shortcuts start it bare): its code
  * is the `resources` folder beside it and its data and state Life.app's own folders, as `Helper.swift` passes them on the
  * Mac; its pinned tools come first on `PATH` (`tools\bin`, MinGit's own `tools\git\cmd`), which every child it starts
  * inherits. Set before the reads below, so they are what the rest of Life sees.
+ *
+ * It then starts once more, when it did not start with its tools already first: Bun on Windows resolves a bare program
+ * name (`Bun.spawn`/`Bun.spawnSync` with no `env`, `Bun.which`) against the environment the process STARTED with, never
+ * this mutated `process.env` (`process.env.Path` included), so `git` would stay not found for Life's own calls and for
+ * any child it starts without an explicit env. The child has the tools and a starting PATH that begins with them, so it
+ * runs Life and never re-runs. In a compiled Bun exe `process.argv` is `["bun", "/$bunfs/root/<name>", ...args]`
+ * (`["bun", "B:\~BUN\root\<name>", ...args]` on Windows): the user's arguments follow the embedded entry.
  */
 if (IS_COMPILED_HELPER && process.platform === "win32") {
   const exe = dirname(process.execPath);
+  const tools = join(exe, "tools", "bin");
   const app = appMachineDir(process.platform, process.env, homedir());
   process.env.LIFE_CODE_DIR ??= join(exe, "resources");
   process.env.LIFE_OWNER_DATA_DIR ??= join(app, "data");
   process.env.LIFE_STATE_DIR ??= join(app, "state");
-  process.env.PATH = [
-    join(exe, "tools", "bin"),
-    join(exe, "tools", "git", "cmd"),
-    process.env.PATH,
-  ]
+  const startingPath = process.env.PATH;
+  process.env.PATH = [tools, join(exe, "tools", "git", "cmd"), startingPath]
     .filter(Boolean)
     .join(";");
+  if (!isToolsFirstOnPath(startingPath, tools)) {
+    const child = Bun.spawnSync([process.execPath, ...process.argv.slice(2)], {
+      env: process.env,
+      stdio: ["inherit", "inherit", "inherit"],
+      windowsHide: true,
+    });
+    process.exit(child.exitCode ?? 1);
+  }
 }
 if (!process.env.LIFE_CODE_DIR && IS_COMPILED_HELPER) {
   throw new Error(
