@@ -14,6 +14,7 @@ import { SECRETS } from "../core/secret";
 import {
   backupLine,
   backupSettingsOf,
+  backupWarningOf,
   cloudFoldersOf,
   readBackupTarget,
 } from "./backup";
@@ -35,6 +36,11 @@ test("the backup line is flagged when the last run went wrong or the last snapsh
   ).toEndWith(
     ", 5.5 GB · project files left out: state/projects/bakery-page/app.sock"
   );
+  expect(backupWarningOf(hours(1), s)).toBeNull();
+  expect(
+    backupWarningOf(hours(1), { ...s, projectFilesLeftOut: ["x.sock"] })
+  ).toBe("files left out");
+  expect(backupWarningOf(hours(49), s)).toBe("old");
   expect(backupLine(hours(1), { error: "restic backup: no repository" })).toBe(
     "Last backup: none · restic backup: no repository · OVER 48 H OLD"
   );

@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  setSystemTime,
+  test,
+} from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
 import { setSettings } from "../core/settings";
@@ -118,6 +126,11 @@ const OPTION = { id: "do", label: "Do it" };
 const draft = { channel: "whatsapp", text: "Can you come Friday?", to: "Kit" };
 const read = () =>
   Promise.resolve({ ...draft, chat: "155@s.whatsapp.net", to: "Kit Moreau" });
+// The wire fixtures' event is on a fixed day (shared with the phone's tests): the clock stays before it, so the card's
+// deadline, two days on, never passes the event's start.
+beforeAll(() => setSystemTime(new Date("2026-11-20T00:00:00Z")));
+afterAll(() => setSystemTime());
+
 const ask = (title: string, more: object) =>
   requestDecision(
     "planner",

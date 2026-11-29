@@ -25,7 +25,7 @@ import { isBookkeeping, TODO_CHANGE_KINDS } from "../../records/ledger-entry";
 import { readContacts } from "../../sources/contacts";
 import type { Descriptor, Newest } from "../../sources/contract";
 import { checks } from "../../todo-list/backend";
-import { backupOld, backupSize, readBackup } from "../backup";
+import { backupSize, backupWarningOf, readBackup } from "../backup";
 import { readHealth } from "../health";
 import { inboxChecksNow } from "../inbox";
 import {
@@ -607,7 +607,7 @@ function processingRunCard(
 
 function backupCard(r: Reads): Card {
   const b = readBackup();
-  const old = backupOld(r.now, b);
+  const warn = backupWarningOf(r.now, b);
   return {
     ...firstOf(
       [!isOn("backup"), { tone: "idle", word: "off" }],
@@ -615,20 +615,17 @@ function backupCard(r: Reads): Card {
         !!b?.error,
         { ask: ASK("the backup failing"), tone: "bad", word: "failed" },
       ],
-      [old, { tone: "warn", word: "old" }],
-      [!!b?.projectFilesLeftOut, { tone: "warn", word: "files left out" }],
+      [!!warn, { tone: "warn", word: warn ?? "" }],
       [true, { tone: "ok", word: "ok" }]
     ),
     at: b?.okAt,
-    content: b?.error
-      ? [`Error: ${b.error}`]
-      : b?.projectFilesLeftOut?.map((f) => `Left out: ${f}`),
+    content: b?.error ? [`Error: ${b.error}`] : b?.projectFilesLeftOut,
     facts: [
       { at: b?.okAt, label: "Last snapshot" },
       { label: "Size", value: backupSize(b) },
     ],
     group: "pipeline",
-    headline: old ? "over 48 h old, last" : "snapshot kept",
+    headline: warn === "old" ? "over 48 h old, last" : "snapshot kept",
     id: "backup",
     name: OUTPUTS.backup.label,
   };
