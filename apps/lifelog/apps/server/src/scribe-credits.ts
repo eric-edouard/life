@@ -102,7 +102,13 @@ export function creditsWatch(
   };
   return {
     check: checkOnce,
-    firstRead: () => first ?? checkOnce().catch(() => undefined),
+    // The same promise for every caller: paid sends asked while it runs go on in the order they asked.
+    firstRead: () => {
+      if (!first) {
+        checkOnce();
+      }
+      return first as Promise<unknown>;
+    },
     level: () => levelOf(plan),
     read: () => plan,
   };

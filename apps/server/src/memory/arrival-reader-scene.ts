@@ -1,8 +1,8 @@
-import { afterAll, beforeAll } from "bun:test";
+import { afterAll, beforeAll, beforeEach, setSystemTime } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clock, MIN } from "../core/clock";
+import { clock, HOUR, MIN } from "../core/clock";
 import type { FoundationAnswer } from "../models/foundation-model";
 import { stamp } from "../models/llm";
 import type { SourceEvent } from "../records/source";
@@ -14,7 +14,7 @@ import { readReplies } from "./read-replies";
 import { OWNER } from "./read-truth";
 import { voiceUnitId } from "./unit-ids";
 import { applyRules, messageUnits } from "./units";
-import { localDate } from "./zones";
+import { dayNow, dayStart, localDate } from "./zones";
 
 // The arrival reader tests' scene: made-up chats and mail with Sam, someone he knows; Apple and his engine are fakes counting their calls.
 export const SAM = "33600000001@s.whatsapp.net";
@@ -61,7 +61,14 @@ let trial = 0;
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "arrival-reader-"));
 });
-afterAll(() => rm(dir, { force: true, recursive: true }));
+// Each test starts at midday where he is: lines from the last hour never span his midnight, two days and two reads.
+beforeEach(() => {
+  setSystemTime(new Date(dayStart(dayNow()).getTime() + 12 * HOUR));
+});
+afterAll(() => {
+  setSystemTime();
+  return rm(dir, { force: true, recursive: true });
+});
 
 /** His engine's confirm saying one normal ask is left; the default answer. */
 export const ASK = {
