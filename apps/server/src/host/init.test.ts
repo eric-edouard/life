@@ -63,7 +63,7 @@ test("each engine choice is its own settings: memory on Claude, on OpenRouter, o
   });
 });
 
-test("life engine: setup's picks set the desk's runtime by the one mapping; any other engine leaves the desk alone", () => {
+test("life ai sets the engine and the desk's runtime by the one mapping; life engine leaves the desk alone", () => {
   const install = mkdtempSync(join(tmpdir(), "life-engine-"));
   const state = join(install, "state");
   const run = (args: string[]) =>
@@ -87,9 +87,17 @@ test("life engine: setup's picks set the desk's runtime by the one mapping; any 
     return { engine, runtime: desk?.defaultRuntime };
   };
   expect(run(["init", "--name", "Ada Example", "--engine", "claude"])).toBe(0);
-  expect(run(["engine", "both"])).toBe(0);
+  expect(run(["ai", "openrouter"])).toBe(0);
+  expect(saved()).toEqual({ engine: "openrouter", runtime: "pi" });
+  expect(run(["ai", "both"])).toBe(0);
   expect(saved()).toEqual({ engine: "openrouter", runtime: "claude" });
+  expect(run(["engine", "claude"])).toBe(0);
+  expect(saved()).toEqual({ engine: "claude", runtime: "claude" });
+  expect(run(["ai", "openrouter"])).toBe(0);
+  expect(run(["engine", "openrouter"])).toBe(0);
+  expect(saved()).toEqual({ engine: "openrouter", runtime: "pi" });
   expect(run(["engine", "codex"])).toBe(0);
-  expect(saved()).toEqual({ engine: "codex", runtime: "claude" });
-  expect(run(["engine", "nothing"])).toBe(2);
+  expect(saved()).toEqual({ engine: "codex", runtime: "pi" });
+  expect(run(["engine", "both"])).toBe(2);
+  expect(run(["ai", "codex"])).toBe(2);
 }, 60_000);

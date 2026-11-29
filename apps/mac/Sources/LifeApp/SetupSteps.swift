@@ -98,7 +98,7 @@ struct LangsStep: View {
 
   var body: some View {
     SetupPage(
-      setup: setup, answer: setup.elevenReady ? "Continue" : nil, act: { Task { await setup.startVoice() } }
+      setup: setup, answer: setup.voiceKeySet ? "Continue" : nil, act: { Task { await setup.startVoice() } }
     ) {
       Part(at: 0) { Question("Which languages are spoken around you?") }
       Part(at: 1) { Lead("So Life hears your day right. Tick every one, even the occasional.") }
@@ -113,28 +113,33 @@ struct LangsStep: View {
     }
   }
 
-  /// What hears his voice: this Mac alone, or ElevenLabs for the languages it can't, on his own account.
+  /// What hears his voice: this Mac alone, or ElevenLabs for the languages it can't, on his own account. Voice's server
+  /// starts only with an ElevenLabs key, so the key is asked even when this Mac hears everything.
   @ViewBuilder private var eleven: some View {
-    if !setup.needsElevenLabs {
-      Tile {
+    let elsewhere = setup.hearsElsewhere.joined(separator: ", ")
+    let local = setup.languageMode == "local"
+    Tile {
+      if local {
         Sentence("All heard on this Mac.")
-        PrivacyLine("Your voice never leaves this Mac.")
+      } else if setup.mac?.capable == true {
+        Sentence(
+          Text(elsewhere).font(Brand.sans(15, 650))
+            + Text(" is heard by ElevenLabs; the rest on this Mac."))
+      } else {
+        Sentence("ElevenLabs hears your voice for this Mac.")
       }
-    } else {
-      Tile { elevenBody }
+      if !local { LabeledValue(value: "$0.20 an hour heard") { Text("Paid to ElevenLabs") } }
+      elevenKey
+      PrivacyLine(
+        local
+          ? "Your pendant's words are heard on this Mac. Voice still starts with an ElevenLabs key."
+          : setup.mac?.capable == true
+            ? "Only the parts in \(elsewhere) go to ElevenLabs, on your account. A few hours a month are free."
+            : "Only your recordings go to ElevenLabs, on your account. A few hours a month are free.")
     }
   }
 
-  @ViewBuilder private var elevenBody: some View {
-    let elsewhere = setup.hearsElsewhere.joined(separator: ", ")
-    if setup.mac?.capable == true {
-      Sentence(
-        Text(elsewhere).font(Brand.sans(15, 650))
-          + Text(" is heard by ElevenLabs; the rest on this Mac."))
-    } else {
-      Sentence("ElevenLabs hears your voice for this Mac.")
-    }
-    LabeledValue(value: "$0.20 an hour heard") { Text("Paid to ElevenLabs") }
+  @ViewBuilder private var elevenKey: some View {
     if setup.voiceKeySet {
       FlowLinesView(flow: setup.elevenDone) {}
     } else if let flow = setup.flows["voice"] {
@@ -146,10 +151,6 @@ struct LangsStep: View {
     } else {
       Chip(words: "Set up ElevenLabs") { Task { await setup.setUpElevenLabs() } }
     }
-    PrivacyLine(
-      setup.mac?.capable == true
-        ? "Only the parts in \(elsewhere) go to ElevenLabs, on your account. A few hours a month are free."
-        : "Only your recordings go to ElevenLabs, on your account. A few hours a month are free.")
   }
 
   /// The field the key goes in, and the chip that keeps it: their page makes it, he pastes it here.
@@ -404,7 +405,8 @@ struct PhoneStep: View {
         }
       }
     }
-    .task { await setup.enterPhone() }
+    .onAppear { setup.enterPhone() }
+    .onDisappear { setup.hideCode() }
   }
 
   /// The mail he was sent, and where it is: one column, as it arrives.
@@ -416,7 +418,8 @@ struct PhoneStep: View {
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  /// The QR the phone scans, the code an assistant asks for, and the wait; a tick once the phone is in.
+  /// The QR the phone scans (on his tap, for 5 minutes), the code an assistant asks for, and the wait; a tick once the
+  /// phone is in.
   private var scan: some View {
     VStack(alignment: .leading, spacing: 10) {
       NumberedStep(n: 2, words: "Then open Life and scan this")
@@ -427,6 +430,10 @@ struct PhoneStep: View {
       } else {
         if let qr = setup.qr {
           QRCode(image: qr).frame(maxWidth: .infinity)
+        } else {
+          // Shown on his tap only: the code opens his voice archive for its 5 minutes.
+          Chip(words: "Show the code") { setup.showCode() }
+            .frame(maxWidth: .infinity)
         }
         HStack(spacing: 10) {
           Spinner()

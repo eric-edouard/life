@@ -209,7 +209,7 @@ snapshot must date it and mark it stale, and where it is stored is a separate de
 # The menu bar and the setup window
 
 Life.app's menu bar and setup window (`apps/mac/Sources/LifeApp/`), native SwiftUI, read the integrations
-(`/status/integrations`) and act only through the helper's commands (`init`, `engine`, `settings set`, `backup start`,
+(`/status/integrations`) and act only through the helper's commands (`init`, `ai`, `settings set`, `backup start`,
 `pair`, `voice key`, `connect-google`).
 
 - **Code.** `apps/server/src/host/status/snapshot.ts` reads every part (sources, capture, pipeline, memory, outputs, the Mac)

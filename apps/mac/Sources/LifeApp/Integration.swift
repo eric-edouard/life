@@ -30,10 +30,13 @@ struct Integration: Decodable, Identifiable {
   /// Whether he turned it on: anything but off has a row in the menu.
   var isOn: Bool { state != .off }
 
-  /// Whether it can't be read without Full Disk Access, which macOS grants by hand in System Settings.
-  var needsFullDiskAccess: Bool {
-    requirements.contains { $0.kind == "permission" && $0.check == "full_disk_access" }
+  /// Its Full Disk Access requirement, which macOS grants by hand in System Settings: none when it needs none.
+  var fullDiskAccessRequirement: Requirement? {
+    requirements.first { $0.kind == "permission" && $0.check == "full_disk_access" }
   }
+
+  /// Whether it can't be read without Full Disk Access.
+  var needsFullDiskAccess: Bool { fullDiskAccessRequirement != nil }
 
   /// The app's own icon while this Mac has that app, else a rounded square with the name's first letter: an integration
   /// wears what he knows it by.

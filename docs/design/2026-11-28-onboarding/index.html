@@ -180,7 +180,7 @@ var STEPS=[
    '<div class="field"><label for="n">Name</label><input id="n" value="Sam Rivera"></div><div class="field"><label for="e">Email</label><input id="e" value="sam.rivera@example.com"></div>'+
    '<div class="priv">Your name stays on this '+here()+'. The email is where your phone’s invite goes.</div>';},go:'That’s me'},
  {id:'ai',label:'The AI',bundle:'M',skip:function(){return S.reinstall&&'the AI is already set';},draw:drawAI,go:function(){return done('ai')?'Continue':null;}},
- {id:'langs',label:'Your languages',bundle:'M',draw:drawLangs,go:function(){return needsEleven()&&!done('voice')?null:'Continue';}},
+ {id:'langs',label:'Your languages',bundle:'M',draw:drawLangs,go:function(){return done('voice')?'Continue':null;}},
  {id:'sources',label:'What Life reads',bundle:'M',draw:drawSources,go:sourcesGo},
  {id:'far',label:'How far back',bundle:'H',draw:drawFar,go:function(){return {months:'Read 3 months',year:'Read the last year',all:'Read everything'}[S.far];}},
  {id:'backup',label:'Backups',bundle:'M',skip:function(){return S.reinstall&&'a backup is already set';},draw:drawBackup,go:function(){return S.shown?'I saved it':'Back up here';}},
@@ -235,12 +235,13 @@ function voiceFlow(){return [{t:'Sign in to ElevenLabs, or make an account',wait
 function drawLangs(){var off=Object.keys(S.langs).filter(function(l){return S.langs[l]&&(win()||LOCAL.indexOf(l)<0);});
   var h='<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">'+
     LANGS.map(function(l){return '<button type="button" class="val" data-lang="'+l+'" aria-pressed="'+!!S.langs[l]+'">'+l+'</button>';}).join('')+'<button type="button" class="val other">Other…</button></div>';
-  if(!needsEleven())return h+'<div class="tile"><div class="say">All heard on this Mac.</div><div class="priv">Your voice never leaves this Mac.</div></div>';
-  var all=win()||S.intel;
-  return h+'<div class="tile"><div class="say">'+(all?'ElevenLabs hears your voice for this '+here()+'.':'<b>'+off.join(', ')+'</b> is heard by ElevenLabs; the rest on this Mac.')+'</div>'+
-    '<div class="kv"><span>For a pendant worn all day</span><b>'+(all?'about $22':'about $6')+' a month, paid to ElevenLabs</b></div>'+
+  /* the answer sets voice's language mode; voice's server starts only with an ElevenLabs key, so the key is asked even
+     when this Mac hears everything */
+  var all=win()||S.intel,local=!needsEleven();
+  return h+'<div class="tile"><div class="say">'+(local?'All heard on this Mac.':all?'ElevenLabs hears your voice for this '+here()+'.':'<b>'+off.join(', ')+'</b> is heard by ElevenLabs; the rest on this Mac.')+'</div>'+
+    (local?'':'<div class="kv"><span>For a pendant worn all day</span><b>'+(all?'about $22':'about $6')+' a month, paid to ElevenLabs</b></div>')+
     (S.flows.voice?flowSteps('voice'):'<button type="button" class="chip" style="align-self:flex-start" data-eleven>Set up ElevenLabs</button>')+
-    '<div class="priv">Only '+(all?'your recordings':'the parts in '+off.join(', '))+' go to ElevenLabs, on your account. A few hours a month are free.</div></div>';}
+    '<div class="priv">'+(local?'Your pendant’s words are heard on this Mac. Voice still starts with an ElevenLabs key.':'Only '+(all?'your recordings':'the parts in '+off.join(', '))+' go to ElevenLabs, on your account. A few hours a month are free.')+'</div></div>';}
 /* --- what Life reads. On a Mac, one grant (Full Disk Access) opens most of it, so it is asked once, drawn as macOS
    draws it; sign-ins and a folder follow. Messaging apps are the phone's (bridges sign in there). --- */
 /* a broken integration's line: its fail, or the one grant it is still waiting on */
@@ -310,7 +311,7 @@ function drawPhone(){var paired=S.phone==='paired';
   return '<h2 class="q">'+(paired?'Your phone is in':'Now your iPhone')+'</h2><p class="lead">'+(paired?'Life goes on from there. This window closes.':'Everything else happens on your phone, with Life.')+'</p>'+
     '<div class="two-up"><div style="display:flex;flex-direction:column;gap:10px"><div class="num"><i>1</i>Open the invite we emailed to sam.rivera@example.com</div>'+
     '<div class="mail"><small>From TestFlight · now</small><b>You’re invited to test Life</b><div class="tf"><i>L</i><span>Life<br><small>for iPhone</small></span></div><span class="bt2">View in TestFlight</span></div></div>'+
-    '<div class="qrw"><div class="num" style="align-self:flex-start"><i>2</i>Then open Life and scan this</div>'+(paired?'<div class="say ok" style="margin-top:60px">✓ Paired with Sam’s iPhone</div>':qr())+
+    '<div class="qrw"><div class="num" style="align-self:flex-start"><i>2</i>Then open Life and scan this</div>'+(paired?'<div class="say ok" style="margin-top:60px">✓ Paired with Sam’s iPhone</div>':S.code?qr():'<button type="button" class="chip" data-code>Show the code</button>')+
     (paired?'':'<div class="num"><span class="spin"></span>Waiting for your phone…</div>')+'</div></div>';}
 function qr(){var n=25,s='',r=7;function rnd(i){r=(r*9301+49297)%233280;return r/233280;}
   for(var y=0;y<n;y++)for(var x=0;x<n;x++){var f=(x<7&&y<7)||(x>=n-7&&y<7)||(x<7&&y>=n-7);
@@ -360,9 +361,11 @@ function wire(){var b=document.getElementById('box');
   each('[data-bk]',function(e){S.backup=+e.dataset.bk;render();});
   each('[data-connect]',connectAll);
   each('[data-go]',function(){var s=live()[S.step];if(s.id==='backup'&&!S.shown){S.shown=true;return render();}next(1);});
-  each('[data-back]',function(){next(-1);});}
+  each('[data-back]',function(){next(-1);});
+  /* the code carries voice's device token: shown on his tap, gone after its 5 minutes (here 5 seconds, then the pairing) */
+  each('[data-code]',function(){S.code=true;render();later(function(){S.phone='paired';render();},5000);});}
 function next(d){clear();S.step=Math.max(0,Math.min(live().length-1,S.step+d));var s=live()[S.step];
-  if(s.id==='phone'){S.phone='waiting';later(function(){S.phone='paired';render();},5000);}render();}
+  if(s.id==='phone'){S.phone='waiting';S.code=false;}render();}
 function pair(a,b,second){return '<div class="two"><button type="button" '+a[0]+' aria-pressed="'+!second+'">'+a[1]+'</button><button type="button" '+b[0]+' aria-pressed="'+second+'">'+b[1]+'</button></div>';}
 function side(){var L=live(),h='<h1>Onboarding: the host</h1><p>The setup window on a Mac, the same as a page in the browser on Windows, and the menu bar or tray after. Every screen reads one list, the integrations. A screen whose answer is known is skipped.</p>'+
   pair(['data-plat="mac"','Mac'],['data-plat="win"','Windows'],win())+pair(['data-re="0"','First install'],['data-re="1"','Reinstall'],S.reinstall)+

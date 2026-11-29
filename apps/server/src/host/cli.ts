@@ -137,6 +137,21 @@ async function importWhatsappCopy(dir: string) {
 
 const commands: Record<string, () => number | Promise<number>> = {
   /**
+   * Setup's answer to "Which AI should Life think with?" after `init`: `ai <claude|openrouter|both>` sets the engine and
+   * the desk's runtime together, by `init`'s one mapping (`engineSettingsOf`).
+   */
+  ai() {
+    const [arg] = process.argv.slice(3);
+    const choice = ENGINE_CHOICES.find((c) => c === arg);
+    if (!choice) {
+      console.error(`usage: bun life ai <${ENGINE_CHOICES.join("|")}>`);
+      return 2;
+    }
+    setSettings(engineSettingsOf(choice, readSettings().desk));
+    console.log(`ai: ${choice}`);
+    return 0;
+  },
+  /**
    * What the app shows, as JSON, so it reads none of Life's files: whether Life is set up, whether the desk is on, the keys
    * of its AI engines, whether a phone is paired, and the status page the watcher serves on this Mac with the key that opens
    * it (`localKey`).
@@ -321,30 +336,20 @@ const commands: Record<string, () => number | Promise<number>> = {
     await closed;
     return 0;
   },
-  /**
-   * Which engine runs the model steps: `engine [<engine>|both]`; with no argument, prints the current one. Setup's AI
-   * picks (`claude`, `openrouter`, `both`) also set the desk's runtime, by `init`'s one mapping (`engineSettingsOf`).
-   */
+  /** Which engine runs the model steps: `engine [<engine>]`; with no argument, prints the current one. The desk is left alone. */
   engine() {
     const [arg] = process.argv.slice(3);
     if (arg === undefined) {
       console.log(readEngine());
       return 0;
     }
-    const choice = ENGINE_CHOICES.find((c) => c === arg);
     const engine = Engine.safeParse(arg);
-    if (!(choice || engine.success)) {
-      console.error(
-        `usage: bun life engine [${[...Engine.options, "both"].join("|")}]`
-      );
+    if (!engine.success) {
+      console.error(`usage: bun life engine [${Engine.options.join("|")}]`);
       return 2;
     }
-    setSettings(
-      choice
-        ? engineSettingsOf(choice, readSettings().desk)
-        : { engine: engine.data }
-    );
-    console.log(`engine: ${arg}`);
+    setSettings({ engine: engine.data });
+    console.log(`engine: ${engine.data}`);
     return 0;
   },
   /** Everything Life holds, into a new folder with its manifest (apps/server/src/host/export.ts): `export <dir>`. No secrets. */

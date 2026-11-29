@@ -156,6 +156,7 @@ final class Setup {
   // Step 8: his phone.
   private(set) var qr: NSImage?
   private(set) var pairingCode = ""
+  private var codeShown: Task<Void, Never>?
   private(set) var paired = false
   private var pairedAtEntry = false
   private var phoneEntered = false
@@ -329,11 +330,11 @@ final class Setup {
     await runFlow("ai")
   }
 
-  /// The command a pick runs, from what the helper says now: the engine switch once Life runs, else `init` with his name,
+  /// The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name,
   /// his email and the Mac's language.
   private var aiCommand: [String]? {
     guard let ai else { return nil }
-    if supervisor.info?.started == true { return ["engine", ai.rawValue] }
+    if supervisor.info?.started == true { return ["ai", ai.rawValue] }
     return ["init", "--name", name, "--engine", ai.rawValue, "--language", Self.memoryLanguage]
       + (email.isEmpty ? [] : ["--email", email])
   }
@@ -455,16 +456,16 @@ final class Setup {
 
   // MARK: - Step 4: his languages
 
-  /// Whether ElevenLabs is needed at all: this Mac can't hear his voice itself, or one of his languages is Thai.
-  var needsElevenLabs: Bool { mac?.capable != true || langs.contains("Thai") }
-
-  /// The languages he ticked that this Mac can't hear: what ElevenLabs would hear.
+  /// The languages he ticked that this Mac can't hear: what ElevenLabs hears.
   var hearsElsewhere: [String] {
     Self.languages.filter { langs.contains($0) && !Self.heardHere.contains($0) }
   }
 
-  /// Whether the ElevenLabs part is answered: nothing is needed, or voice has its key.
-  var elevenReady: Bool { !needsElevenLabs || voiceKeySet }
+  /// Voice's language mode (its `transcriber` switch) from his languages: all on this Mac, ElevenLabs for the ones it
+  /// can't, or ElevenLabs whole on a Mac that can't hear speech itself.
+  var languageMode: String {
+    mac?.capable != true ? "scribe" : hearsElsewhere.isEmpty ? "local" : "speech"
+  }
 
   /// A language's pill: ticking one is the whole answer, so it is taken at once.
   func toggle(_ language: String) {
@@ -499,6 +500,7 @@ final class Setup {
   /// and the pendant becomes a source Life reads.
   func startVoice() async {
     _ = await Helper.run(["voice", "start"])
+    _ = await Helper.run(["voice", "language-mode", languageMode])
     if !sources.contains("voice") {
       await writeSettings(["sources": sources + ["voice"]])
       await supervisor.restart()
@@ -541,9 +543,9 @@ final class Setup {
   /// The ticked sources, as the integrations read now.
   var tickedSources: [Integration] { sourceIntegrations.filter { ticked.contains($0.id) } }
 
-  /// Whether Full Disk Access is granted: a source that needs it works.
+  /// Whether Full Disk Access is granted: the server's own answer, the permission requirement's `done`.
   var fullDiskAccess: Bool {
-    supervisor.integrations.contains { $0.needsFullDiskAccess && $0.state == .working }
+    supervisor.integrations.contains { $0.fullDiskAccessRequirement?.done == true }
   }
 
   /// The answer: what connecting would do, none while a ticked row connects or waits in System Settings, and what is
@@ -674,26 +676,33 @@ final class Setup {
 
   // MARK: - Step 8: his phone
 
-  /// The phone step shown: the QR for a new phone, made again every 4.5 minutes because a code lasts 5, and whether Life
-  /// was already paired when he came (then nothing closes this window).
-  func enterPhone() async {
+  /// The phone step shown: whether Life was already paired when he came (then nothing closes this window).
+  func enterPhone() {
     pairedAtEntry = supervisor.info?.phonePaired == true
     phoneEntered = true
     paired = false
-    while !Task.isCancelled {
-      await makeLink()
-      try? await Task.sleep(for: .seconds(270))
-      if paired || Task.isCancelled { return }
+  }
+
+  /// A fresh pairing link (`life pair --link`) on his tap, its QR and the code inside it that an assistant asks him for,
+  /// gone after its 5 minutes: the QR carries voice's device token, so it never sits on an unattended screen.
+  func showCode() {
+    codeShown?.cancel()
+    codeShown = Task {
+      let out = await Helper.run(["pair", "--link"]).out.trimmed
+      guard !Task.isCancelled, let link = URL(string: out) else { return }
+      pairingCode =
+        URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code" }?.value ?? ""
+      qr = QR.image(out)
+      try? await Task.sleep(for: .seconds(300))
+      hideCode()
     }
   }
 
-  /// A fresh pairing link (`life pair --link`), its QR, and the code inside it that an assistant asks him for.
-  private func makeLink() async {
-    let out = await Helper.run(["pair", "--link"]).out.trimmed
-    guard let link = URL(string: out) else { return }
-    pairingCode =
-      URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code" }?.value ?? ""
-    qr = QR.image(out)
+  /// The code off the screen: its 5 minutes are up, or he left the step.
+  func hideCode() {
+    codeShown?.cancel()
+    qr = nil
+    pairingCode = ""
   }
 
   /// The window closes by itself only when the phone pairs while this step shows, and never when he opened it with a

@@ -278,7 +278,8 @@ late with harm), or spoken asks above about one a day for a month.
 - Calls go through `apps/server/src/models/llm.ts` (an API engine's through `routers.ts`): `claude -p` or the pinned `codex` on the owner's subscription, or
   an API engine with his keys (allmodels since 28 Oct 2026, openrouter since 8 Nov), chosen with
   `bun life engine <engine>` or by asking Life. A new install's engine is his pick in the Mac's setup (`init --engine`: Claude,
-  OpenRouter, or both, memory on OpenRouter and agents on Claude); OpenRouter's key comes from its sign-in in the setup window
+  OpenRouter, or both, memory on OpenRouter and agents on Claude; changed later with `bun life ai <pick>`, which also moves
+  the desk's runtime, while `bun life engine` never touches the desk); OpenRouter's key comes from its sign-in in the setup window
   (Keychain). An absent `engine` stays `claude` for an
   existing install. Each provider is one entry in `PROVIDERS` there: its models by tier, effort,
   call, keys, its quota, and how many of its calls a step runs at once (`callsAtOnce`: 32 for

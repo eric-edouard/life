@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   let supervisor = Supervisor()
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    // Sparkle's updater starts with the app and lives as long as it: until now only the panel's menu held it.
+    // Sparkle's updater starts with the app and lives as long as it.
     _ = updates
     Task {
       await supervisor.start()
