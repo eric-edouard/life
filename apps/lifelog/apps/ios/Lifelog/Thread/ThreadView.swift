@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The one endless conversation, opening clean (`OpeningScreen`, the app v4 prototype): his greeting, what is broken, at most
 /// three asks that block him and a pill for the rest, then what he asks this sitting. One list of turns (`rows`) laid
-/// out by his thread layout: pager, one turn on the screen and earlier turns as a pager (`TurnByTurn.swift`); threaded,
+/// out by his thread layout: pager, one turn on the screen and earlier turns as a pager (`Pager.swift`); threaded,
 /// every turn stacked, Show earlier bringing the thread back a day at a time; or mix, threaded with the last turn at least
 /// a screen tall. What a turn shows is the same in every mode.
 struct ThreadView: View {
@@ -96,8 +96,10 @@ struct ThreadView: View {
     }
 
     private static let greeting = "greeting"
-    /// The id of the thread's tail while this sitting has no turn yet.
-    private static let tail = UUID()
+    /// The thread's end mark, what scrolling to the end shows, and the margin under it: the prototype leaves 52 pt
+    /// between the last answer and the field.
+    private static let endMark: CGFloat = 1
+    private static let bottomMargin = Metrics.Spacing.xl + Metrics.Spacing.xs
 
     /// The opening screen's rows: what is broken, then the asks.
     private var openingRefs: [String] { opening.broken + opening.top + (showsMore ? opening.more : []) }
@@ -371,33 +373,27 @@ struct ThreadView: View {
                         openingRows
                     }
                     let sitting = all.filter { !($0.entry.at < at) }
-                    ForEach(Array(sitting.dropLast().enumerated()), id: \.element.id) { i, row in
+                    ForEach(Array(sitting.enumerated()), id: \.element.id) { i, row in
                         let previous = i == 0 ? opening.at : sitting[i - 1].entry.at
                         broughtRows(after: previous, upTo: row.entry.at)
-                        rowView(row, after: previous, proxy: proxy)
+                        // In mix, the last turn is a page at least the screen tall, his ask at its top.
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                            rowView(row, after: previous, proxy: proxy)
+                        }
+                        .frame(minHeight: layout == .mix && i == sitting.count - 1 ? pageHeight : nil, alignment: .top)
                     }
-                    let beforeLast = sitting.count > 1 ? sitting[sitting.count - 2].entry.at : opening.at
-                    if let last = sitting.last { broughtRows(after: beforeLast, upTo: last.entry.at) }
-                    // The last turn and what came after it; in mix, a page at least the screen tall, his ask at its top.
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                        if let last = sitting.last { rowView(last, after: beforeLast, proxy: proxy) }
-                        broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)
-                        // An ask he was sent to (a notification, a link) that is no row above: Life brings it to the
-                        // bottom, unfolded with its answers.
-                        if let ask = focusedAsk, row(of: ask.ref) == nil { ItemRow(ask: ask).id(ask.ref) }
-                        // Life out of reach: one notice at the end, where he reads (the prototype's `.sys`).
-                        Notices(openSettings: actions.openSettings)
-                    }
-                    .frame(minHeight: layout == .mix && !sitting.isEmpty ? pageHeight : nil, alignment: .top)
-                    // The page goes by its turn's id: his ask scrolls to the top (`thread.entries.count`, below).
-                    .id(sitting.last?.id ?? Self.tail)
-                    Color.clear.frame(height: 1).id("end")
+                    broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)
+                    // An ask he was sent to (a notification, a link) that is no row above: Life brings it to the bottom,
+                    // unfolded with its answers.
+                    if let ask = focusedAsk, row(of: ask.ref) == nil { ItemRow(ask: ask).id(ask.ref) }
+                    // Life out of reach: one notice at the end, where he reads (the prototype's `.sys`).
+                    Notices(openSettings: actions.openSettings)
+                    Color.clear.frame(height: Self.endMark).id("end")
                 }
                 .motion(seenRows == 0 ? nil : Motion.rise, value: rows.map(\.id))
                 .onChange(of: rows.count, initial: true) { seenRows = rows.count }
                 .padding(.horizontal, Metrics.Spacing.l).padding(.top, Metrics.Spacing.l).padding(
-                    // The prototype leaves 52 pt between the last answer and the field.
-                    .bottom, Metrics.Spacing.xl + Metrics.Spacing.xs
+                    .bottom, Self.bottomMargin
                 )
             }
             // A short thread rests just above the field: a safe-area padding, which the bottom anchor respects
@@ -447,8 +443,7 @@ struct ThreadView: View {
             .onScrollGeometryChange(for: CGFloat.self) {
                 // The visible height (the field and the keyboard are outside it), less the end mark, its spacing and
                 // the bottom margin under the last turn.
-                $0.containerSize.height - 1 - Metrics.Spacing.m
-                    - Metrics.Spacing.xl - Metrics.Spacing.xs
+                $0.containerSize.height - Self.endMark - Metrics.Spacing.m - Self.bottomMargin
             } action: { _, height in
                 pageHeight = max(height, 0)
                 if followsEnd, isScrollable { proxy.scrollTo("end", anchor: .bottom) }

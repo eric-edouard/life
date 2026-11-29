@@ -1,7 +1,7 @@
 import LifeConnector
 import SwiftUI
 
-// Turn by turn's outer views (docs/design/philosophy.md, "The thread", 29 Nov 2026; drawn in App v4): the turn on the
+// The pager layout's outer views (docs/design/philosophy.md, "The thread", 29 Nov 2026; drawn in App v4): the turn on the
 // screen and earlier turns as a pager. What a turn shows comes from `ThreadView`, the same as in the threaded layout.
 
 /// The turn on the screen. His words are its title, rising from the field a little above the middle; while Life works,

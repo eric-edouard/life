@@ -27,11 +27,11 @@ The rules in force, newest decision first. The dated history is `docs/design/phi
 - A missing part is proposed as one general component with its data shape, marked "new component".
 - The test: swap the example for a very different one (a photo cleanup for a party). If the screen breaks, it's bespoke.
 
-## Turn by turn
+## Thread layouts
 
-The app's thread is turn by turn, one turn on the screen: the rule is `docs/design/philosophy.md`, "The thread" (its
-lines of 29 Nov), drawn in App v4's prototype and built in the app (`ThreadView`, `TurnByTurn.swift`), threaded as his
-setting's other choice. `references/turns.md`.
+The app's thread has three layouts, his setting: pager (the default, one turn on the screen), threaded and mix (threaded,
+the last turn a page). The rule is `docs/design/philosophy.md`, "The thread" (its lines of 29 Nov), drawn in App v4's
+prototype and built in the app (`ThreadView`, `Pager.swift`). `references/turns.md`.
 
 ## Answers
 
