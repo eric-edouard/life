@@ -27,6 +27,28 @@ const ANTHROPIC = "https://api.anthropic.com";
 const REMINDER = /<system-reminder>[\s\S]*?<\/system-reminder>\s*/g;
 /** A file Claude Code saved a long tool answer to: its path names the case's agent folder and a fresh id. */
 const SAVED_FILE = /\/\S*?\/\.claude\/projects\/[^\s"]*/g;
+/**
+ * The instructions of Life's servers (those its `mcp__<server>__…` tools name) as Claude Code puts them in its text: a
+ * `## <server>` block of its "MCP Server Instructions", in its system text or a reminder. Life's instructions hold no
+ * blank line, so a block ends at the first one.
+ */
+const instructionsOf = (servers: string[], texts: string[]) => {
+  if (servers.length === 0) {
+    return [];
+  }
+  const block = new RegExp(
+    `^## (${servers.map((n) => n.replace(/\W/g, "\\$&")).join("|")})\n[\\s\\S]*?(?=\\n\\n|<\\/system-reminder>|$(?![\\s\\S]))`,
+    "gm"
+  );
+  return texts.flatMap((t) => [...t.matchAll(block)].map((m) => m[0]));
+};
+/** Every string in `v`, at any depth. */
+const stringsIn = (v: unknown): string[] =>
+  typeof v === "string"
+    ? [v]
+    : v && typeof v === "object"
+      ? Object.values(v).flatMap(stringsIn)
+      : [];
 /** A block's tool call, when it is a tool's answer: answers to calls made at once come back in the order they ended. */
 const answeredOf = (b: unknown) =>
   (b as { tool_use_id?: string } | null)?.tool_use_id ?? "";
@@ -62,7 +84,7 @@ const lifePartOf = (v: unknown): unknown => {
 
 /**
  * A request's fingerprint: its method, path and body. A model request's body counts everything that shapes the answer
- * (model, messages, Life's tools `mcp__…`, thinking, effort, streaming, limits), without what Claude Code adds of its own
+ * (model, messages, Life's tools `mcp__…` and its servers' instructions, thinking, effort, streaming, limits), without what Claude Code adds of its own
  * and changes from run to run: its system prompt, metadata, built-in tools, reminders, its environment message
  * (`role: "system"`, which names the agent's folder), the paths of long answers it saved, and the order answers to calls
  * made at once came back in. So a Claude Code update alone asks nothing again.
@@ -70,6 +92,7 @@ const lifePartOf = (v: unknown): unknown => {
 export function fingerprintOf(method: string, path: string, body: string) {
   const r = (body.startsWith("{") ? JSON.parse(body) : null) as {
     messages?: { role?: string }[];
+    system?: unknown;
     tools?: { name?: string }[];
   } | null;
   const asked = r?.messages
@@ -81,8 +104,26 @@ export function fingerprintOf(method: string, path: string, body: string) {
         tools: (r.tools ?? []).filter((t) => t.name?.startsWith("mcp__")),
       })
     : body;
+  const instructions = instructionsOf(
+    [
+      ...new Set(
+        (r?.tools ?? []).flatMap(
+          (t) => /^mcp__(.+?)__/.exec(t.name ?? "")?.[1] ?? []
+        )
+      ),
+    ],
+    stringsIn([r?.system, r?.messages])
+  );
+  // Only when there are any: a request without them keeps the fingerprint it had.
   return createHash("sha256")
-    .update(JSON.stringify({ asked, method, path }))
+    .update(
+      JSON.stringify({
+        asked,
+        ...(instructions.length > 0 ? { instructions } : {}),
+        method,
+        path,
+      })
+    )
     .digest("hex");
 }
 

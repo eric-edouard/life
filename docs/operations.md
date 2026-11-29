@@ -430,8 +430,8 @@ first.
   dropped from its settings), its instant and day in `snapshot.json`; one question-case process runs at a time. Each case runs in an APFS clone of it as a second Life
   (its own folders and ports, 46700 to 46702), no desk tick, a fresh main session, its clock frozen at the snapshot's
   instant (`LIFE_NOW`), the ids it makes the same on every run (`newId`), the question on its worker's stdin, the worker ending with its driver; removed after with its Claude transcripts (a clone path too long for Claude to name its folder in full is refused). Its model requests (`ANTHROPIC_BASE_URL`) and its reads of lifelog go through
-  the record/replay proxy (`scripts/model-replay.ts`), which keys each request by what Life sent (the messages and
-  Life's tools, never Claude Code's own prompt, reminders or metadata) and keeps each reply in the snapshot's
+  the record/replay proxy (`scripts/model-replay.ts`), which keys each request by what Life sent (the messages,
+  Life's tools and its servers' instructions, never Claude Code's own prompt, reminders or metadata) and keeps each reply in the snapshot's
   `model.jsonl` and `voice.jsonl`. `replay`, the default, asks nothing live and costs nothing: a request with no
   recording is refused, written to the snapshot's `misses/`, and its case fails. `record` asks the provider on a miss
   (his Claude plan); `fresh` asks every time. Live still: his chats' app
