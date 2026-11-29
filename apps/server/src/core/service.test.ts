@@ -17,6 +17,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { clock } from "./clock";
+import { linesOf } from "./files";
+import { LOG_DIR, logFileOf } from "./log";
 import { rotateProcessLogs } from "./service";
 
 test("one rotation rule: every process log of Life's past 10 MB is copied to its .old.log and emptied; under it, another name, an .old.log, a link, a file of holes or one that fails is left, and the rest still rotate", () => {
@@ -113,4 +116,15 @@ test("a backup is whole even when the disk takes a write in parts", () => {
     short.mockRestore();
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+test("a log folder that isn't there yet is nothing to rotate, not an error every minute", () => {
+  const gone = join(tmpdir(), `life-logs-gone-${process.pid}-${Date.now()}`);
+  const wrongs = () =>
+    linesOf(join(LOG_DIR, logFileOf(clock().toISOString()))).filter((l) =>
+      l.includes('"step":"watch.logs"')
+    ).length;
+  const before = wrongs();
+  expect(rotateProcessLogs(gone)).toEqual([]);
+  expect(wrongs()).toBe(before);
 });

@@ -33,6 +33,7 @@ const NOT_CALLED: Record<string, string> = {
   "www.apple.com": "a plist's DTD",
   "www.facebook.com": "a contact card's link, parsed",
   "www.google.com": "a Google Maps link to a place, opened by him",
+  "www.w3.org": "an XML namespace",
 };
 
 const isTestFile = (path: string) =>

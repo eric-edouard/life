@@ -134,9 +134,13 @@ export const Settings = z
      * setup is the approval; the month's amount and the quota's reserve bound it (`host/backfill.ts`).
      */
     backfillFrom: z.iso.date().optional(),
-    /** The daily restic snapshot (`backup.ts`): its repository, and the command that prints its password. Without it, no backup. */
+    /**
+     * The daily restic snapshot (`backup.ts`): its repository, and `password`, the shell command an older setting stored
+     * that prints it (a command needs a `sh`: the Mac only). Left out, restic reads Life's key file itself
+     * (`SECRETS.backupKey`). Without the setting there is no backup.
+     */
     backup: z
-      .object({ password: z.string(), repository: z.string() })
+      .object({ password: z.string().optional(), repository: z.string() })
       .strict()
       .optional(),
     /**
@@ -305,6 +309,11 @@ export const Settings = z
       ])
       .optional(),
     /**
+     * Life's update check (`host/windows/update.ts` on Windows, Sparkle in Life.app): on unless `false`. A Windows install
+     * Velopack made reads the release's feed at start and every six hours and applies what it finds once no nightly runs.
+     */
+    updateChecks: z.boolean().optional(),
+    /**
      * Voice's processes on this Mac (`host/voice.ts`): `speakers`, speaker recognition, on unless false; `backups`, the
      * server's daily restic snapshot into Life's backup repository (the `backup` setting), off unless true.
      */
@@ -346,6 +355,11 @@ let read: Settings | undefined;
 export const settings = () => {
   read ??= readSettings();
   return read;
+};
+
+/** For a process that outlives settings changes made by other processes (the Windows host): the next `settings()` reads the file again. */
+export const rereadSettings = () => {
+  read = undefined;
 };
 
 /** Writes some parts, keeping the rest (a part set to null is removed: off): the whole is checked before anything is written. */

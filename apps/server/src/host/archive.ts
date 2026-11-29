@@ -5,6 +5,7 @@ import { hold } from "../core/lock";
 import { type LogEvent, log, recentEvents } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_CODE_DIR } from "../core/paths";
+import { WINDOWS } from "../core/platform";
 import { exec, readRunning } from "../core/proc";
 import { openReadOnly } from "../core/sqlite";
 import { ownerNamesOf } from "../memory/arrival-reader";
@@ -76,9 +77,13 @@ export const appsToOpen = (
 
 /**
  * Opens each store's app that is not running, hidden and in the background (`ps -c` names them as `store.app` does), each
- * `open` given 5 s at most, so a hung LaunchServices never holds up the copies.
+ * `open` given 5 s at most, so a hung LaunchServices never holds up the copies. Windows has no Mac store apps to keep
+ * open, whatever a store's list says: there it does nothing.
  */
 async function keepAppsOpen() {
+  if (WINDOWS) {
+    return;
+  }
   const now = clock().getTime();
   const running = (await exec(["ps", "-axco", "comm="])).stdout.split("\n");
   await Promise.all(

@@ -16,6 +16,8 @@ Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/co
 
 - `LIFE_NOW` (an ISO instant) freezes `clock()` for a second Life, so a question case's copy reads the same "now" on
   every run; refused with his own data.
+- `LIFE_UPDATE_FEED` names a local folder holding `releases.win.json` and its packages, which a Windows `life.exe` reads as
+  its update feed instead of the release's (`host/windows/update.ts`): a test of an update needs no release.
 - `OWNER_DATA_DIR` is a git repository of its own with no remote. The nightly commits there and pushes nothing (`commitMemory`
   refuses a repo with a remote, and a folder that is not a repo's root).
 - A checkout can point `~/Life` and `derived/` at the app's folders as links: one live copy, read by the app and by
@@ -37,7 +39,7 @@ Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/co
 - Generated files under `derived/` are never hand-edited; `.claude/rules/derived.md` says which are state to keep.
 - What stays bounded: the nightly deletes each run's model files and each eval's judge calls (`LIFE_STATE_DIR/memory/runs`, `/evals`) after 30 days and the
   event log's days (`LIFE_STATE_DIR/log`) after a year (`dropOld`; the backups keep 24 months). Each
-  process log in `~/Library/Logs` (`life-*`, `lifelog-*`, `com.ericedouard.life.*`) past 10 MB is copied to its `.old.log`
+  process log in `~/Library/Logs` (`life-*`, `lifelog-*`, `com.ericedouard.life.*`; on Windows `%LOCALAPPDATA%\Life\Logs`) past 10 MB is copied to its `.old.log`
   and emptied in place by the watcher's minute (`rotateProcessLogs`; both apps' supervisors open them to append); a bridge
   logs to its own capped `logs/bridge.log`, only its errors to the bridges job's log. The backup hashes only files whose
   size or mtime changed since the last staging (`stage`'s `previous`).
@@ -336,6 +338,9 @@ checks 5% of the data. By hand: `bun life backup`. `bun life backup folders` lis
 Mac for setup to offer (iCloud Drive, Google Drive, OneDrive, the first preselected); `backup start <folder>` (setup's
 Backups step) points `backup` at the one picked and mints its password (`SECRETS.backupKey`), showing the key once
 (the voice server's own snapshot uses it too). Without it there is no backup.
+
+Whichever runs first makes the repository: both read "no repository there" with `isNoResticRepository`
+(`apps/server/src/core/restic.ts`) and run `restic init`.
 
 Voice's daily snapshot (`voice.backups`, off unless true) goes into that same repository, with that same password.
 

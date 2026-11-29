@@ -10,7 +10,7 @@ import {
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
 } from "../core/paths";
-import { APP_DATA, CODEX, isOwnLife } from "../core/platform";
+import { APP_DATA, CODEX, isOwnLife, WINDOWS } from "../core/platform";
 import { exec, execOk } from "../core/proc";
 import { SECRETS, writeSecret } from "../core/secret";
 import {
@@ -37,7 +37,8 @@ import type { MacLinkAddress } from "./http/mac-link";
 // Voice: the pendant pipeline's processes on this Mac (its server, the Mac helper, speaker recognition, the embedder),
 // each a launchd job Life's helper installs (`voiceStart`), so a Life crash, quit or update never stops them: the server
 // holds the only copy of the pendant's audio. Each job runs `life voice run <child>`, which becomes the child (`execve`)
-// with its environment worked out here: the one table of what each runs.
+// with its environment worked out here: the one table of what each runs. On Windows voice is the server alone
+// (ElevenLabs Scribe; no Mac helper, speaker recognition or embedder), kept by the host rather than launchd.
 
 /** Speaker recognition's port, on loopback beside it. */
 const IDENTITY_PORT = 47_614;
@@ -62,14 +63,19 @@ export interface VoicePaths {
   support: string;
 }
 
-/** The paths of the Life.app this helper runs from (`Contents/Helpers/life`). */
+/**
+ * The paths of the Life.app this helper runs from (`Contents/Helpers/life`): on Windows, `life.exe` in the app's folder,
+ * its resources beside it (`core/paths.ts`'s `LIFE_CODE_DIR`), not the Mac's `../Resources`.
+ */
 export function voicePathsHere(): VoicePaths {
   const helpers = dirname(process.execPath);
   const support = join(APP_DATA, "lifelog");
   return {
     codex: join(LIFE_CODE_DIR, CODEX),
     helpers,
-    resources: resolve(helpers, "..", "Resources"),
+    resources: WINDOWS
+      ? join(helpers, "resources")
+      : resolve(helpers, "..", "Resources"),
     serverEnv: join(support, "server.env"),
     support,
   };
@@ -91,6 +97,8 @@ export interface VoiceInputs {
   publicUrl: string;
   secrets: Record<string, unknown>;
   speakers: boolean;
+  /** Whether this is the Windows host, where voice is the server alone (no Mac helper, no speaker recognition, no embedder). */
+  windows: boolean;
 }
 
 /** A child's program, arguments and environment (its own; `PASSED` is added at the run). */
@@ -212,11 +220,14 @@ export const VOICE_LAUNCHES: Record<
   VoiceChild,
   (v: VoiceInputs) => VoiceLaunch | string | undefined
 > = {
-  embedder: ({ at }) => ({
-    args: embedderArgsOf(join(at.resources, "embedder", "model.gguf")),
-    binary: join(at.helpers, "llama", "llama-server"),
-    env: {},
-  }),
+  embedder: ({ at, windows }) =>
+    windows
+      ? undefined
+      : {
+          args: embedderArgsOf(join(at.resources, "embedder", "model.gguf")),
+          binary: join(at.helpers, "llama", "llama-server"),
+          env: {},
+        },
   identity: ({ at, secrets, speakers }) =>
     speakers
       ? {
@@ -225,17 +236,27 @@ export const VOICE_LAUNCHES: Record<
           env: identityEnvOf(identityHomeOf(at), secrets),
         }
       : undefined,
-  quiet: ({ at, secrets }) => ({
-    args: [],
-    binary: join(at.helpers, "lifelog-quiet"),
-    env: { LIFELOG_CODEX: at.codex, LIFELOG_URL: VOICE_URL },
-    readsAtStart: digest("sha256", secretOf(secrets, "claudeToken") ?? "", 16),
-  }),
+  quiet: ({ at, secrets, windows }) =>
+    windows
+      ? undefined
+      : {
+          args: [],
+          binary: join(at.helpers, "lifelog-quiet"),
+          env: { LIFELOG_CODEX: at.codex, LIFELOG_URL: VOICE_URL },
+          readsAtStart: digest(
+            "sha256",
+            secretOf(secrets, "claudeToken") ?? "",
+            16
+          ),
+        },
   server: (v) =>
     hasElevenLabsKeyOf(v.secrets)
       ? {
           args: [],
-          binary: join(v.at.helpers, "lifelog-server"),
+          binary: join(
+            v.at.helpers,
+            v.windows ? "lifelog-server.exe" : "lifelog-server"
+          ),
           env: serverEnvOf(v),
         }
       : "Add your ElevenLabs key in Life's setup to start transcribing.",
@@ -266,7 +287,8 @@ export async function readVoiceInputs(
     hasTunnel: origin !== undefined && connector().hasTunnel,
     publicUrl: origin ? `${origin}/voice` : VOICE_URL,
     secrets,
-    speakers: settings().voice?.speakers !== false,
+    speakers: !WINDOWS && settings().voice?.speakers !== false,
+    windows: WINDOWS,
   };
 }
 
@@ -356,29 +378,48 @@ export const jobArgsOf = (
 
 /**
  * Each child's launchd job written as it should run now: (re)started only when its plist changed, stopped when it is
- * not wanted or can't run. Returns what each is: `running`, `restarted`, `off` or why it can't run.
+ * not wanted or can't run. Returns what each is: `running`, `restarted`, `off` or why it can't run. On Windows nothing
+ * is written or removed: the host keeps `voice run server` and a child that can run is `running`.
  */
 export async function voiceStart(
   at = voicePathsHere(),
   o = { keep: keepRunning, loaded: isLoaded, stop: stopRunning }
 ): Promise<Partial<Record<VoiceChild, string>>> {
-  const inputs = await readVoiceInputs(at, mintVoiceSecrets());
-  mkdirSync(join(at.support, "audio"), { recursive: true });
+  return startVoiceChildren(await readVoiceInputs(at, mintVoiceSecrets()), o);
+}
+
+/** Every child from what `readVoiceInputs` read: `inputs.windows` is the system, and the one place it is decided. */
+export async function startVoiceChildren(
+  inputs: VoiceInputs,
+  o: {
+    keep: typeof keepRunning;
+    loaded: typeof isLoaded;
+    stop: typeof stopRunning;
+  }
+): Promise<Partial<Record<VoiceChild, string>>> {
+  mkdirSync(join(inputs.at.support, "audio"), { recursive: true });
   const states: Partial<Record<VoiceChild, string>> = {};
   for (const child of VOICE_CHILDREN) {
     const launch = VOICE_LAUNCHES[child](inputs);
     if (typeof launch !== "object") {
-      // biome-ignore lint/performance/noAwaitInLoops: one job at a time
-      await o.stop(jobOf(child));
+      if (!inputs.windows) {
+        // biome-ignore lint/performance/noAwaitInLoops: one job at a time
+        await o.stop(jobOf(child));
+      }
       states[child] = launch ?? "off";
       continue;
     }
-    const args = jobArgsOf(child, launch, inputs.build);
-    if (await isKeptAs(jobOf(child), at.support, args, o.loaded)) {
+    // No launchd here: the host keeps the server itself, so a launch that can run is running.
+    if (inputs.windows) {
       states[child] = "running";
       continue;
     }
-    await o.keep(jobOf(child), at.support, args);
+    const args = jobArgsOf(child, launch, inputs.build);
+    if (await isKeptAs(jobOf(child), inputs.at.support, args, o.loaded)) {
+      states[child] = "running";
+      continue;
+    }
+    await o.keep(jobOf(child), inputs.at.support, args);
     states[child] = "restarted";
   }
   return states;
@@ -388,7 +429,7 @@ export async function voiceStart(
 export const hasVoiceJobs = () =>
   VOICE_CHILDREN.some((c) => existsSync(plistOf(jobOf(c), "", []).path));
 
-/** Every child's job stopped and removed. */
+/** Every child's job stopped and removed (nothing on Windows, where no job exists). */
 export async function voiceStop(stop = stopRunning) {
   for (const child of VOICE_CHILDREN) {
     // biome-ignore lint/performance/noAwaitInLoops: one job at a time
@@ -427,6 +468,17 @@ export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
       env,
       timeout: 3_600_000,
     });
+  }
+  if (WINDOWS) {
+    // Windows has no execve: the child runs in this process's place for as long as it lives, its output going where
+    // the host's log goes, so the host stops both with one kill.
+    const running = Bun.spawn([launch.binary, ...launch.args], {
+      env,
+      stderr: "inherit",
+      stdout: "inherit",
+      windowsHide: true,
+    });
+    return await running.exited;
   }
   // Typed optional by Node's types; Bun has it (voice.test.ts checks): a missing one throws, a run.error.
   (process.execve as NonNullable<typeof process.execve>)(

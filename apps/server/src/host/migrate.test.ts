@@ -220,3 +220,17 @@ test("the voice source step renames typed fields only, line for line: text, proj
   ).toBe(true);
   expect(Object.keys(VOICE_FILES).map(read)).toEqual(after);
 });
+
+test("a new memory has nothing to rename: the step only marks itself done", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-migrate-new-"));
+  const state = mkdtempSync(join(tmpdir(), "life-migrate-new-state-"));
+  mkdirSync(join(dir, "memory"));
+  const zones = '{"from":"2026-11-01T00:00:00.000Z","tz":"UTC"}\n';
+  writeFileSync(join(dir, "memory", "zones.jsonl"), zones);
+  expect(migrateVoiceSource(dir, state)).toEqual({});
+  expect(
+    readFileSync(join(dir, "memory", "migrations.jsonl"), "utf8")
+  ).toContain('"name":"voice-source-2026-12"');
+  expect(readFileSync(join(dir, "memory", "zones.jsonl"), "utf8")).toBe(zones);
+  expect(migrateVoiceSource(dir, state)).toBeNull();
+});

@@ -1,15 +1,22 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
+import {
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "../core/proc";
 import { integrity, loadTruth } from "../memory/read-truth";
 import { ownerIn } from "../records/truth";
 import { voiceServer } from "../sources/store-fixtures";
-import { engineSettingsOf, init } from "./init";
+import { engineSettingsOf, init, started } from "./init";
 
 test("init makes a new owner's data that validates, commits it, and never runs twice", async () => {
-  const data = join(mkdtempSync(join(tmpdir(), "life-init-")), "data");
+  const parent = mkdtempSync(join(tmpdir(), "life-init-"));
+  const data = join(parent, "data");
   await init({ email: ["sam@example.com"], name: "Sam Doe", phone: [] }, data);
   const truth = await loadTruth(data);
   expect(integrity(truth)).toEqual([]);
@@ -18,10 +25,43 @@ test("init makes a new owner's data that validates, commits it, and never runs t
   expect(git(data, ["log", "--format=%s"]).stdout.toString().trim()).toBe(
     "Life: start"
   );
+  // Built whole beside it, then moved in: nothing is left beside it.
+  expect(readdirSync(parent)).toEqual(["data"]);
+  // What a commit holds: the truth, the first zone, the repo — nothing of what only runs.
+  expect(git(data, ["ls-files"]).stdout.toString().trim().split("\n")).toEqual([
+    "memory/zones.jsonl",
+    "truth/areas.yaml",
+    "truth/chats.yaml",
+    "truth/me.md",
+    "truth/people.yaml",
+    "truth/projects/.gitkeep",
+  ]);
   expect(
     init({ email: [], name: "Someone Else", phone: [] }, data)
   ).rejects.toThrow("is not empty");
 }, 20_000); // eight git runs: seconds on Windows, where a process starts slowly
+
+test("a symlinked data folder keeps its link: the folder it points at is what gets made", async () => {
+  const parent = mkdtempSync(join(tmpdir(), "life-init-link-"));
+  const target = join(parent, "elsewhere");
+  const link = join(parent, "data");
+  symlinkSync(target, link);
+  await init({ email: [], name: "Sam Doe", phone: [] }, link);
+  expect(lstatSync(link).isSymbolicLink()).toBe(true);
+  expect(started(target)).toBe(true);
+  expect(readdirSync(parent).sort()).toEqual(["data", "elsewhere"]);
+}, 20_000);
+
+test("a failure leaves data as it was, and nothing built beside it", () => {
+  const parent = mkdtempSync(join(tmpdir(), "life-init-fail-"));
+  const data = join(parent, "data");
+  // A first zone that can't be written (`toISOString` throws): it fails with the truth already written, before the commit.
+  expect(
+    init({ email: [], name: "Sam Doe", phone: [] }, data, new Date(Number.NaN))
+  ).rejects.toThrow();
+  expect(readdirSync(parent)).toEqual([]);
+  expect(started(data)).toBe(false);
+}, 20_000);
 
 test("init seeds where he is by the phone's zone first", async () => {
   const data = join(mkdtempSync(join(tmpdir(), "life-init-zone-")), "data");

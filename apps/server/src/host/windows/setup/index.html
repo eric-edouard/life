@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta content="width=device-width,initial-scale=1" name="viewport">
+    <title>Set up Life</title>
+    <link href="./tokens.css" rel="stylesheet">
+    <link href="./setup.css" rel="stylesheet">
+  </head>
+  <!-- Setup's page on Windows: the Mac's setup window, step by step (host/windows/setup-server.ts serves it on 127.0.0.1
+     alone, its key in the fragment). The page draws itself (setup.js) and runs setup's helper commands. -->
+  <body>
+    <main class="page">
+      <div class="body" id="body"></div>
+      <div class="foot">
+        <button aria-label="Back" class="back" hidden id="back" type="button">
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="18"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2.2"
+            viewBox="0 0 24 24"
+            width="18"
+          >
+            <path d="m14.5 5-7 7 7 7" />
+          </svg>
+        </button>
+        <div class="dots" id="dots"></div>
+        <button class="go" hidden id="go" type="button"></button>
+      </div>
+    </main>
+    <script defer src="/setup.js"></script>
+  </body>
+</html>
