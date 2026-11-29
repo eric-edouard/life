@@ -144,7 +144,4 @@ export function readPhone(
 }
 
 export const newestPhone = () =>
-  newestArchived(
-    "phone",
-    "select at, 'Phone & FaceTime call' as words from calls order by at desc limit 1"
-  );
+  newestArchived("phone", "select at from calls order by at desc limit 1");

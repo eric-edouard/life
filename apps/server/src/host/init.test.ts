@@ -67,16 +67,19 @@ test("life engine: setup's picks set the desk's runtime by the one mapping; any 
   const install = mkdtempSync(join(tmpdir(), "life-engine-"));
   const state = join(install, "state");
   const run = (args: string[]) =>
-    Bun.spawnSync(["bun", join(import.meta.dir, "../desk/life-entry.ts"), ...args], {
-      env: {
-        ...process.env,
-        HOME: install,
-        LIFE_MACHINE_DIR: join(install, "machine"),
-        LIFE_OWNER_DATA_DIR: join(install, "data"),
-        LIFE_STATE_DIR: state,
-        NODE_ENV: "",
-      },
-    }).exitCode;
+    Bun.spawnSync(
+      ["bun", join(import.meta.dir, "../desk/life-entry.ts"), ...args],
+      {
+        env: {
+          ...process.env,
+          HOME: install,
+          LIFE_MACHINE_DIR: join(install, "machine"),
+          LIFE_OWNER_DATA_DIR: join(install, "data"),
+          LIFE_STATE_DIR: state,
+          NODE_ENV: "",
+        },
+      }
+    ).exitCode;
   const saved = () => {
     const { desk, engine } = JSON.parse(
       readFileSync(join(state, "settings.json"), "utf8")

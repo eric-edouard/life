@@ -48,8 +48,7 @@ export function readArchivedHolding(
 }
 
 /**
- * A store's newest items as the status snapshot shows them: `sql` gives rows newest first, each its `at`, his `words` and,
- * for a store with parts, a `label`.
+ * A store's newest items: `sql` gives rows newest first, each its `at` and, for a store with parts, a `label`.
  */
 export function newestArchived(
   name: SourceEvent["source"],
@@ -58,15 +57,12 @@ export function newestArchived(
 ): Newest {
   const db = openReadOnly(archiveDb(name, dir));
   try {
-    const rows = db
-      .query<{ at: string; label?: string; words: string }, []>(sql)
-      .all();
+    const rows = db.query<{ at: string; label?: string }, []>(sql).all();
     return {
       at: rows[0]?.at ?? null,
       parts: rows.flatMap((r) =>
         r.label ? [{ at: r.at, label: r.label }] : []
       ),
-      words: rows.map((r) => r.words),
     };
   } finally {
     db.close();

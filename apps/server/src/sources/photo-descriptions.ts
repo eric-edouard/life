@@ -94,34 +94,6 @@ export function readHandled(path = DESCRIPTIONS) {
   );
 }
 
-/** How many photos are described and how many have no image, and the last failure with its time. */
-export function readTally(path = DESCRIPTIONS) {
-  return readRows(
-    (db) => {
-      const counts = new Map(
-        db
-          .query<{ n: number; outcome: Outcome }, [string]>(
-            "select outcome, count(*) as n from descriptions where prompt = ? group by outcome"
-          )
-          .all(PHOTO_DESCRIPTION_PROMPT)
-          .map((r) => [r.outcome, r.n])
-      );
-      return {
-        described: counts.get("described") ?? 0,
-        failure:
-          db
-            .query<{ at: string; error: string | null }, [string]>(
-              "select at, error from descriptions where prompt = ? and outcome = 'failed' order by at desc limit 1"
-            )
-            .get(PHOTO_DESCRIPTION_PROMPT) ?? undefined,
-        noImage: counts.get("no-image") ?? 0,
-      };
-    },
-    { described: 0, failure: undefined, noImage: 0 },
-    path
-  );
-}
-
 /**
  * The one writer: the Mac's pass and the cloud import. A described photo is never written over (what the Mac described
  * stays); a failed one or one with no image is, by the next try.

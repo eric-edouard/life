@@ -518,7 +518,4 @@ export function readGmail(
 
 /** Its newest message, for its card. */
 export const newestGmail = () =>
-  newestArchived(
-    "gmail",
-    "select m.at, m.chatName || ': ' || m.text as words from messages m order by m.at desc limit 1"
-  );
+  newestArchived("gmail", "select at from messages order by at desc limit 1");

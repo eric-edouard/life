@@ -19,6 +19,9 @@ import {
   readBackupTarget,
 } from "./backup";
 
+/** The backup key as `backup start` prints it: one word, long enough to be minted. */
+const PRINTED_KEY = /^\S{40,}$/;
+
 test("the backup line is flagged when the last run went wrong or the last snapshot is over 48 h old", () => {
   const okAt = "2026-10-15T03:00:00.000Z";
   const s = { bytes: 5_500_000_000, okAt, snapshot: "abcd1234" };
@@ -112,18 +115,25 @@ test("backup start sets one only in the folder it is given, once, never in one t
         },
       });
     run(["init", "--name", "Ada Example", "--engine", "openrouter"]);
-    let last = { exitCode: 0, stdout: Buffer.from("") };
+    let last: { exitCode: number; stdout: Uint8Array } = {
+      exitCode: 0,
+      stdout: new Uint8Array(),
+    };
     for (const command of commands) {
       last = run(command);
     }
     if (last.exitCode !== 0) {
       return last.exitCode;
     }
-    const saved = JSON.parse(readFileSync(join(state, "settings.json"), "utf8"));
+    const saved = JSON.parse(
+      readFileSync(join(state, "settings.json"), "utf8")
+    );
     const keyFile = join(state, "backup.key");
     return {
       backup: saved.backup,
-      key: existsSync(keyFile) ? readFileSync(keyFile, "utf8").trim() : undefined,
+      key: existsSync(keyFile)
+        ? readFileSync(keyFile, "utf8").trim()
+        : undefined,
       printed: new TextDecoder().decode(last.stdout).trim(),
       voiceBackups: saved.voice?.backups,
     };
@@ -142,7 +152,7 @@ test("backup start sets one only in the folder it is given, once, never in one t
     if (typeof made !== "object") {
       throw new Error(`backup start failed: ${made}`);
     }
-    expect(made.printed).toMatch(/^\S{40,}$/);
+    expect(made.printed).toMatch(PRINTED_KEY);
     expect(made.printed).toBe(made.key ?? "");
     // A second start in the same install refuses: one backup per install.
     expect(attempt(start, ["backup", "start", folder])).toBe(2);

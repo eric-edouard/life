@@ -62,7 +62,10 @@ export function cloudFoldersOf(home = HOME): { name: string; path: string }[] {
     },
     ...folders
       .filter((f) => f.startsWith("GoogleDrive-"))
-      .map((f) => ({ name: "Google Drive", path: join(storage, f, "My Drive") })),
+      .map((f) => ({
+        name: "Google Drive",
+        path: join(storage, f, "My Drive"),
+      })),
     ...folders
       .filter((f) => f.startsWith("OneDrive"))
       .map((f) => ({ name: "OneDrive", path: join(storage, f) })),

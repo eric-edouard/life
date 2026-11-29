@@ -68,26 +68,16 @@ export function readMailHolding(root = mailRoot()): Holding {
   }
 }
 
-/** The newest message in Mail's store, its sender and subject (the status snapshot). */
+/** When the newest message in Mail's store came. */
 export function newestMail(): Newest {
   const db = openIndex(mailRoot());
   try {
     const r = db
-      .query<
-        { at: number; comment: string | null; subject: string | null },
-        []
-      >(
-        `select m.date_received as at, s.subject, a.comment from messages m
-           left join subjects s on s.ROWID = m.subject left join addresses a on a.ROWID = m.sender
-         order by m.date_received desc limit 1`
+      .query<{ at: number }, []>(
+        "select date_received as at from messages order by date_received desc limit 1"
       )
       .get();
-    return r
-      ? {
-          at: new Date(r.at * 1000).toISOString(),
-          words: [`${r.comment || "?"}: ${r.subject ?? ""}`],
-        }
-      : { at: null };
+    return { at: r ? new Date(r.at * 1000).toISOString() : null };
   } finally {
     db.close();
   }

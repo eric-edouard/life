@@ -331,28 +331,6 @@ test("photos waiting for a description: newest first, not videos, the image Phot
   ).toEqual(["BB2", "AA1"]);
 });
 
-test("the Photos card says how many photos are described, how many have no image, and the last failure", () => {
-  const dir = library([
-    { uuid: "AA1" },
-    { uuid: "BB2" },
-    { kind: 1, uuid: "CC3" },
-  ]);
-  const descriptions = join(dirname(dir), "descriptions.sqlite");
-  expect(newestPhoto(dir, descriptions).facts).toBeUndefined();
-  writeDescriptions(
-    [
-      { model: "m", outcome: "described", text: "A beach.", uuid: "AA1" },
-      { error: "timed out", model: "m", outcome: "failed", uuid: "BB2" },
-    ],
-    descriptions
-  );
-  const { facts } = newestPhoto(dir, descriptions);
-  expect(facts?.map((f) => [f.label, f.value])).toEqual([
-    ["Described", "1 of 2"],
-    ["Last failure", "timed out"],
-  ]);
-});
-
 test("a photo carries Life's description of it, in its facts and its text", () => {
   const dir = library([{ uuid: "AA1" }, { uuid: "BB2" }]);
   const descriptions = join(dirname(dir), "descriptions.sqlite");
