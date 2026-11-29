@@ -412,7 +412,7 @@ export const EMAIL_STEP = "email.";
 /** Where reports are mailed (the `mail` setting); none: they are kept on the Mac. */
 export const mailedTo = () => settings().mail?.to;
 
-/** The nightly report's key for the night run `run` (`sendReport`): the status snapshot knows the report went by it. */
+/** The nightly report's key for the night run `run` (`sendReport`). */
 export const reportKey = (run: string) => `nightly/${run}`;
 
 /**

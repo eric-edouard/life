@@ -19,15 +19,11 @@ export interface Holding {
   noun: string;
 }
 
-/** A source's newest item, for the status snapshot: when it came, his words in it, by part. */
+/** When a source's newest item came, by part: what its integration's health reads. */
 export interface Newest {
   at: string | null;
-  /** More lines for its card (a repo's name, how many committed today). */
-  facts?: { at?: string; label: string; value: string }[];
-  /** Each part's newest (the bridged networks): the quietest one decides the card's colour. */
+  /** Each part's newest (the bridged networks): the quietest one decides the health. */
   parts?: { at: string; label: string }[];
-  /** His words in it: the app shows them only while Show content is on. */
-  words?: string[];
 }
 
 /**
