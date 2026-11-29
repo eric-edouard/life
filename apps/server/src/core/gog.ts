@@ -121,6 +121,9 @@ const SCOPE_PROBES: { args: string[]; kind: GogKind; scope: string }[] = [
   { args: ["list", "--max=1"], kind: "contacts", scope: CONTACTS_SCOPE },
 ];
 
+/** How gog words Google's 403 for a scope not granted: `insufficientPermissions`. */
+const INSUFFICIENT = /insufficient/i;
+
 /** The scopes Life reads that Google refused `address` (a probe answering "insufficient"); any other failure counts as granted. */
 export async function readRefusedScopes(
   address: string,
@@ -130,7 +133,7 @@ export async function readRefusedScopes(
     SCOPE_PROBES.map((p) =>
       gogJson(p.kind, address, [...p.args, "--readonly"], run).then(
         () => [],
-        (e: Error) => (/insufficient/i.test(e.message) ? [p.scope] : [])
+        (e: Error) => (INSUFFICIENT.test(e.message) ? [p.scope] : [])
       )
     )
   );
