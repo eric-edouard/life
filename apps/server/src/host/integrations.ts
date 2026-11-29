@@ -7,7 +7,7 @@
 
 import { cached, safe } from "../core/cached";
 import { clock, daysBefore, MIN } from "../core/clock";
-import { readGoogleAccounts } from "../core/gog";
+import { hasEveryGrant, readGoogleAccounts } from "../core/gog";
 import type { Engine } from "../core/names";
 import { systemZone } from "../core/platform";
 import { settings } from "../core/settings";
@@ -557,6 +557,9 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
         ...x,
         done: isDoneOf(x, "google", reads),
       })),
+      short: reads.google
+        .filter((a) => a.valid && !hasEveryGrant(a))
+        .map((a) => a.address),
     },
     group: "sources",
     icon: "google",

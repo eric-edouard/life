@@ -100,6 +100,47 @@ export interface GoogleAccount {
   valid: boolean;
 }
 
+const SCOPE = "https://www.googleapis.com/auth/";
+
+/** The read-only scope Google Contacts is read under: `connectGoogle` asks for it, and only a grant carrying it is read. */
+export const CONTACTS_SCOPE = `${SCOPE}contacts.readonly`;
+
+/**
+ * Each service Life reads, its scope and one cheap read that proves Google granted it: gog lists the scopes it asked
+ * for, but his consent screen lets him untick any (#1667).
+ * ponytail: gmail.send has no read to prove it; a refused send shows on the send itself.
+ */
+const SCOPE_PROBES: { args: string[]; kind: GogKind; scope: string }[] = [
+  { args: ["labels", "list"], kind: "gmail", scope: `${SCOPE}gmail.readonly` },
+  {
+    args: ["calendars", "--max=1"],
+    kind: "calendar",
+    scope: `${SCOPE}calendar`,
+  },
+  { args: ["lists", "list", "--max=1"], kind: "tasks", scope: `${SCOPE}tasks` },
+  { args: ["list", "--max=1"], kind: "contacts", scope: CONTACTS_SCOPE },
+];
+
+/** The scopes Life reads that Google refused `address` (a probe answering "insufficient"); any other failure counts as granted. */
+export async function readRefusedScopes(
+  address: string,
+  run?: GogRunner
+): Promise<string[]> {
+  const refused = await Promise.all(
+    SCOPE_PROBES.map((p) =>
+      gogJson(p.kind, address, [...p.args, "--readonly"], run).then(
+        () => [],
+        (e: Error) => (/insufficient/i.test(e.message) ? [p.scope] : [])
+      )
+    )
+  );
+  return refused.flat();
+}
+
+/** Whether a working account holds every scope Life reads; one short of any needs signing in again. */
+export const hasEveryGrant = (account: GoogleAccount) =>
+  SCOPE_PROBES.every((p) => hasGrant(account, p.scope));
+
 /** Whether an account's grant covers `scope`: a token that still works, and a granted scope URL starting with it. */
 export const hasGrant = (account: GoogleAccount, scope: string) =>
   account.valid && account.scopes.some((s) => s.startsWith(scope));
@@ -155,7 +196,19 @@ async function readAccountsNow() {
       "list",
       "--check",
     ]);
-    return googleAccountsOf(answer);
+    // A working token's scopes are only what Google granted: what gog asked for, less what a probe was refused.
+    return await Promise.all(
+      googleAccountsOf(answer).map(async (a) => {
+        if (!a.valid) {
+          return a;
+        }
+        const refused = await readRefusedScopes(a.address);
+        return {
+          ...a,
+          scopes: a.scopes.filter((s) => !refused.some((r) => s.startsWith(r))),
+        };
+      })
+    );
   } catch (e) {
     log("source.read", {
       ...errorOf(e),

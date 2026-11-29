@@ -1,5 +1,6 @@
 import { MIN } from "../core/clock";
 import {
+  CONTACTS_SCOPE,
   type GogRunner,
   type GoogleAccount,
   gogJson,
@@ -13,10 +14,6 @@ import type { Contact } from "./contacts";
 // Life joins to the ones his Mac's Contacts give (`writeContactPeople`), so a sender only Google knows is named too.
 // Only people he saved are listed (not Google's "other contacts"); a person's primary email and phone are what a
 // listing gives. Read only while the `gmail` source is on, which is its off switch; nothing is stored here.
-
-/** The read-only scope Google Contacts is read under: `connectGoogle` asks for it, and only a grant carrying it is read. */
-export const CONTACTS_SCOPE =
-  "https://www.googleapis.com/auth/contacts.readonly";
 
 /** People per page: gog's own maximum, so a book of a few thousand people is a handful of pages. */
 const PAGE = 1000;
