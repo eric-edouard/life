@@ -613,6 +613,14 @@
           ],
           "row": "data-try-words",
           "status": "designed"
+        },
+        {
+          "name": "A read fails",
+          "scene": [
+            "[data-try=\"unread\"]"
+          ],
+          "row": "data-try-unread",
+          "status": "designed"
         }
       ]
     },
