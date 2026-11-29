@@ -6,7 +6,7 @@ import Observation
 /// is due).
 @MainActor @Observable
 final class Supervisor {
-  /// The helper's last `app` answer: whether Life is set up, whether the desk runs, and its status reads.
+  /// The helper's last `app` answer: whether Life is set up, whether a phone is paired, and its status reads.
   private(set) var info: Info?
   /// The integrations as the watcher last read them: the menu's rows and, next, the setup window's steps.
   private(set) var integrations: [Integration] = []

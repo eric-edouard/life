@@ -117,7 +117,7 @@ export async function startDescriber() {
         "4096",
       ],
     ],
-    { env: cliEnv(), stderr: "ignore", stdout: "ignore" }
+    { env: cliEnv(), stderr: "ignore", stdout: "ignore", windowsHide: true }
   );
   // The watcher exits for new code mid-pass: the server must not outlive it.
   const kill = () => proc.kill();

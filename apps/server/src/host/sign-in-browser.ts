@@ -172,6 +172,7 @@ export async function signInWithChrome(
       env: { HOME: process.env.HOME, TMPDIR: process.env.TMPDIR },
       stderr: "ignore",
       stdout: "ignore",
+      windowsHide: true,
     }
   );
   // Chrome stopped first, then its profile deleted: a Chrome still closing writes its cookies back.

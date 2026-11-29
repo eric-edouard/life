@@ -6,7 +6,7 @@ import { clock, daysBefore } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { Engine, ROLE_ASKERS } from "../core/names";
-import { isOn, off } from "../core/outputs";
+import { off } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
 import { readSettings, type Settings, setSettings } from "../core/settings";
@@ -24,7 +24,6 @@ import {
   copyInstagramExport,
   isInstagramExport,
 } from "../sources/instagram-export";
-import { readVoiceSecrets } from "../sources/voice-server-call";
 import {
   copyWhatsappExport,
   isNamedWhatsappExport,
@@ -32,6 +31,7 @@ import {
   readWhatsappExport,
 } from "../sources/whatsapp-export";
 import { checks } from "../todo-list/backend";
+import { appAnswer } from "./app-answer";
 import { archiveCommand } from "./archive";
 import { timings } from "./asks";
 import { backup, cloudFoldersOf, startBackup } from "./backup";
@@ -49,29 +49,19 @@ import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";
 import { connectGoogle } from "./connect-google";
 import { stage } from "./export";
-import { connector, LOCAL_PORT } from "./http/http";
-import { localKey } from "./http/local-key";
+import { connector } from "./http/http";
 import { macLinkAddress } from "./http/mac-link";
 import { buildServer } from "./http/mcp";
-import { hasPairedPhone, pair } from "./http/oauth";
+import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
 import { ENGINE_CHOICES, engineSettingsOf, init, started } from "./init";
 import { migrateSettings } from "./migrate";
 import { duration } from "./report";
 import { restore } from "./restore";
 import { signInCommand } from "./sign-in";
-import {
-  NIGHTLY_EVERY_MINUTES,
-  RESTART_AFTER_SECONDS,
-  supervisedOf,
-} from "./supervised";
-import {
-  hasElevenLabsKeyOf,
-  pairLinkOf,
-  pairTokenOf,
-  voiceCommand,
-} from "./voice";
+import { pairLinkOf, pairTokenOf, voiceCommand } from "./voice";
 import { status, watch } from "./watch";
+import { superviseCommand } from "./windows/supervise";
 
 /** `change-todo-item` and `auto-add` need the actions output: off, they say so and do nothing. */
 const pluginOff = () => {
@@ -80,15 +70,6 @@ const pluginOff = () => {
     console.error(why);
   }
   return Boolean(why);
-};
-
-/** Whether voice's ElevenLabs key is set, as `voice` reads it: the key its server needs. */
-const hasVoiceKey = () => {
-  try {
-    return hasElevenLabsKeyOf(readVoiceSecrets());
-  } catch {
-    return false;
-  }
 };
 
 /** A WhatsApp chat export as `import` reads it (his names from truth/ for his own side), or the shape Life can't read. */
@@ -177,24 +158,10 @@ const commands: Record<string, () => number | Promise<number>> = {
   /**
    * What the app shows, as JSON, so it reads none of Life's files: whether Life is set up, whether a phone is paired, the
    * status page the watcher serves on this Mac with the key that opens it (`localKey`), and the helper commands a host
-   * keeps running with how often it runs the nightly and restarts a stopped command (`supervisedOf`).
+   * keeps running with how often it runs the nightly and restarts a stopped command (`appAnswer`, host/app-answer.ts).
    */
   app() {
-    const desk = isOn("desk");
-    console.log(
-      JSON.stringify({
-        nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
-        phonePaired: hasPairedPhone(),
-        restartAfterSeconds: RESTART_AFTER_SECONDS,
-        started: started(),
-        status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
-        supervised: supervisedOf({
-          desk,
-          hasVoiceKey: hasVoiceKey(),
-          windows: WINDOWS,
-        }),
-      })
-    );
+    console.log(JSON.stringify(appAnswer()));
     return 0;
   },
   /** Keeps every WhatsApp message before a delete wipes it: `archive [--once]`, `archive deleted [days]`, `archive whatsapp <folder>`. */
@@ -532,9 +499,9 @@ const commands: Record<string, () => number | Promise<number>> = {
       return 0;
     }
     const { origin } = connector();
-    console.log(
-      pairLinkOf(origin, code, pairTokenOf(), await macLinkAddress())
-    );
+    // The Mac link's address is the Mac's alone: Windows' phone reaches the server through its connector.
+    const mac = WINDOWS ? undefined : await macLinkAddress();
+    console.log(pairLinkOf(origin, code, pairTokenOf(), mac));
     return 0;
   },
   /**
@@ -556,6 +523,11 @@ const commands: Record<string, () => number | Promise<number>> = {
   "sign-in": () => signInCommand(process.argv.slice(3)),
   /** What the voice watcher says about itself (derived/watch/health.json). */
   status: () => Promise.resolve(status()),
+  /**
+   * The Windows host: `life.exe` with no command runs this one (host/windows/supervise.ts). It keeps the commands
+   * `life app` names running as its children, runs the nightly on its interval and shows the tray, until it is quit.
+   */
+  supervise: () => superviseCommand(),
   /** Validates truth/: schemas plus every reference between people, chats, projects and areas. */
   async validate() {
     const issues = integrity(await loadTruth());
@@ -581,7 +553,8 @@ export async function main(more: typeof commands = {}) {
   // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();
   const all = { ...commands, ...more };
-  const name = process.argv[2] ?? "";
+  // On Windows no command is the host itself: Life.app's Swift supervisor has no Windows twin, so `life.exe` is it.
+  const name = process.argv[2] ?? (WINDOWS ? "supervise" : "");
   const command = all[name];
   if (!command) {
     console.error(`usage: bun life <${Object.keys(all).join("|")}>`);

@@ -6,10 +6,13 @@ import {
   changeSetting,
   readBackfillEngine,
   readSettings,
+  rereadSettings,
+  SETTINGS,
   SettingChange,
   Settings,
   setSettings,
   settings,
+  writeSettings,
 } from "./settings";
 
 test("a corrupt settings file throws instead of switching engine; a missing one is every default, and no engine", () => {
@@ -208,4 +211,19 @@ test("his word sets the apps he pays with, the whole list, keeping his payments'
   refused({ app: { name: "Test Bank", url: "http://bank.example.com" } });
   refused({ payer: "Shop Ltd" });
   refused({ currency: "euro" });
+});
+
+test("a process that outlives a settings change reads the file again after rereadSettings", () => {
+  const before = readSettings();
+  try {
+    setSettings({ engine: "claude" });
+    // The file changes behind this process's back, as setup's own `init` process changes it.
+    writeSettings(SETTINGS, { ...readSettings(), engine: "codex" });
+    expect(settings().engine).toBe("claude");
+    rereadSettings();
+    expect(settings().engine).toBe("codex");
+  } finally {
+    setSettings({ engine: before.engine ?? null });
+    rereadSettings();
+  }
 });

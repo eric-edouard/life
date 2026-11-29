@@ -1,11 +1,20 @@
-import { existsSync, readdirSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+} from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { clock } from "../core/clock";
 import type { Engine, RuntimeName } from "../core/names";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { systemZone } from "../core/platform";
-import { git } from "../core/proc";
+import { gitOut } from "../core/proc";
 import type { Settings } from "../core/settings";
 import { integrity, loadTruth } from "../memory/read-truth";
 import { noteZones, readZoneHere } from "../memory/zones";
@@ -50,42 +59,73 @@ export const isEmpty = (dir: string) =>
 export const started = (data = OWNER_DATA_DIR) =>
   existsSync(join(data, "truth", "people.yaml"));
 
-/** Creates `data` for a new owner; refuses a folder that is not empty. */
+/** Where `data` really is: a link's target, so a new install fills that and never replaces the link itself. */
+function realDirOf(data: string) {
+  try {
+    return realpathSync(data);
+  } catch {
+    try {
+      // Not there yet: a link's own target, when it is one.
+      return resolve(dirname(data), readlinkSync(data));
+    } catch {
+      return data;
+    }
+  }
+}
+
+/**
+ * Creates `data` for a new owner; refuses a folder that is not empty. Built whole in a folder beside it, then moved in at
+ * the end: `started()` turns true only once the truth and the first commit are both there, so no other `life` process
+ * ever sees a half-made data folder.
+ */
 export async function init(owner: Owner, data = OWNER_DATA_DIR, now = clock()) {
-  const truth = join(data, "truth");
-  if (!isEmpty(data)) {
+  const dir = realDirOf(data);
+  if (!isEmpty(dir)) {
     throw new Error(`${data} is not empty: nothing was changed`);
   }
-  await mkdir(join(truth, "projects"), { recursive: true });
-  await mkdir(join(data, "memory"), { recursive: true });
-  const me = {
-    handles: { email: owner.email, phone: owner.phone },
-    id: "me",
-    name: owner.name,
-  };
-  await Promise.all([
-    writeFile(join(truth, "people.yaml"), yaml("people", [me])),
-    writeFile(join(truth, "chats.yaml"), yaml("chats", [])),
-    writeFile(join(truth, "areas.yaml"), yaml("areas", [])),
-    writeFile(join(truth, "projects", ".gitkeep"), ""),
-    writeFile(join(truth, "me.md"), `# Me\n\n${owner.name}.\n`),
-    // Where he is (the phone's zone, else the Mac's). Unlike a tick, a first line must name one, even with the voice server
-    // unreadable: there is no earlier zone to stand.
-    readZoneHere().then((tz) =>
-      noteZones(
-        [{ from: now.toISOString(), tz: tz ?? systemZone() ?? "UTC" }],
-        join(data, "memory", "zones.jsonl")
-      )
-    ),
-  ]);
-  const issues = integrity(await loadTruth(data));
-  if (issues.length > 0) {
-    throw new Error(`the new truth does not validate: ${issues.join("; ")}`);
+  const stage = `${dir}.new-${process.pid}`;
+  rmSync(stage, { force: true, recursive: true });
+  try {
+    const truth = join(stage, "truth");
+    mkdirSync(join(stage, "memory"), { recursive: true });
+    await mkdir(join(truth, "projects"), { recursive: true });
+    const me = {
+      handles: { email: owner.email, phone: owner.phone },
+      id: "me",
+      name: owner.name,
+    };
+    await Promise.all([
+      writeFile(join(truth, "people.yaml"), yaml("people", [me])),
+      writeFile(join(truth, "chats.yaml"), yaml("chats", [])),
+      writeFile(join(truth, "areas.yaml"), yaml("areas", [])),
+      writeFile(join(truth, "projects", ".gitkeep"), ""),
+      writeFile(join(truth, "me.md"), `# Me\n\n${owner.name}.\n`),
+      // Where he is (the phone's zone, else the Mac's). Unlike a tick, a first line must name one, even with the voice server
+      // unreadable: there is no earlier zone to stand.
+      readZoneHere().then((tz) =>
+        noteZones(
+          [{ from: now.toISOString(), tz: tz ?? systemZone() ?? "UTC" }],
+          join(stage, "memory", "zones.jsonl")
+        )
+      ),
+    ]);
+    const issues = integrity(await loadTruth(stage));
+    if (issues.length > 0) {
+      throw new Error(`the new truth does not validate: ${issues.join("; ")}`);
+    }
+    gitOut(stage, ["init", "-q"]);
+    // The nightly commits as Life: a new Mac may have no identity for commits at all.
+    gitOut(stage, ["config", "user.name", "Life"]);
+    gitOut(stage, ["config", "user.email", "life@localhost"]);
+    gitOut(stage, ["add", "-A"]);
+    gitOut(stage, ["commit", "-q", "-m", "Life: start"]);
+    // An empty folder in its place: Windows can't rename onto one.
+    if (existsSync(dir)) {
+      rmdirSync(dir);
+    }
+    renameSync(stage, dir);
+  } catch (error) {
+    rmSync(stage, { force: true, recursive: true });
+    throw error;
   }
-  git(data, ["init", "-q"]);
-  // The nightly commits as Life: a new Mac may have no identity for commits at all.
-  git(data, ["config", "user.name", "Life"]);
-  git(data, ["config", "user.email", "life@localhost"]);
-  git(data, ["add", "-A"]);
-  git(data, ["commit", "-q", "-m", "Life: start"]);
 }

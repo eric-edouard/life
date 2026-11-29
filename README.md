@@ -244,6 +244,7 @@ Use Life:
   assistant chats
 - [Back up and restore](docs/use/backup.md)
 - [Move to a new Mac](docs/use/move.md)
+- [Install Life on Windows](docs/use/windows.md)
 
 How Life works:
 

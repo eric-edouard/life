@@ -279,11 +279,28 @@ there): `docs/status-reads.md`.
 
 The app shows no agents list or role names; agent health lives only in Settings' diagnostics (`docs/product.md`).
 
+## The Windows host
+
+`life.exe` (`apps/server/src/host/windows/`, built by `scripts/windows.ts`, packed by Velopack's `vpk` as the app `LifeApp`)
+is the Windows app: started with no command it is the supervisor, its twin of Life.app's `Supervisor.swift`. It runs the
+same helper commands as the Mac app (`life app` names them), keeps them running with the nightly on its interval, and
+shows the tray (`tray.ps1`) where the Mac has a menu bar. Setup is a page it serves on `127.0.0.1` behind the local key
+(`setup-server.ts`), opened in the browser; its compiled exe runs with no environment set, taking its code from the resources
+folder beside it (`core/paths.ts`), and everything it writes of its own — data, state, logs, the tray's script and icons,
+setup's address — under `%LOCALAPPDATA%\Life`, never the roaming AppData other apps share, nor the `LifeApp` folder
+Velopack installed it in. Updates are Velopack's without its SDK: `life.exe` reads the release's
+`releases.win.json`, downloads and checks the package, and `Update.exe` installs it (`host/windows/update.ts`).
+
 ## Pages
 
-Life serves no web pages. The watcher's server serves the connector, its issuer and the brand, and none of the owner's
+Life serves no web pages but Windows' setup (below). The watcher's server serves the connector, its issuer and the brand, and none of the owner's
 data before a token. Every route is a Hono app; `server.ts` mounts one app per port and `Bun.serve` only listens. The web
 app and the legacy portrait (`/me`) were removed on 8 Nov 2026; the server version will build what it needs.
+
+One window on a page: on Windows, setup (`host/windows/setup-server.ts`, a Hono app) serves its own page from inside
+`life.exe`, on `127.0.0.1` alone, every call but the page's files behind the local key and its own origin and `Host`
+checked (the owner's ruling of 28 Nov 2026). It reads `life app`, the settings and the integrations in its own process,
+and runs setup's allowlisted commands (`children.ts` starts them); nothing else of Life serves a page.
 
 His own apps (the iPhone app first) read Life as a client of the connector, never through a second API: paired like any
 app (`bun life pair`, OAuth with PKCE), they call `/mcp`'s tools at the connector's origin (the iPhone app through the

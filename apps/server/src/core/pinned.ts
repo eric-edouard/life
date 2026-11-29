@@ -59,6 +59,24 @@ export const GIT_SOURCE: Pin = {
   url: `https://mirrors.edge.kernel.org/pub/software/scm/git/git-${GIT_VERSION}.tar.xz`,
 };
 
+/** restic on Windows (x64), from its release: a zip holding `restic.exe`. */
+export const RESTIC_WINDOWS: Pin = {
+  sha256: "da948ad707ed690426473aaba2046cd61f8f90f6f0e7dab6be0d5796531de67d",
+  url: "https://github.com/restic/restic/releases/download/v0.19.1/restic_0.19.1_windows_amd64.zip",
+};
+
+/** gog on Windows (x64), from its release, the same version as the Mac's: a zip holding `gog.exe`. */
+export const GOG_WINDOWS: Pin = {
+  sha256: "8c506b4350543545b47f528c1c35fa288b49e37292cf7d694660cf93c79703ba",
+  url: `https://github.com/steipete/gogcli/releases/download/v${GOG_VERSION}/gogcli_${GOG_VERSION}_windows_amd64.zip`,
+};
+
+/** MinGit, Windows' own git, which `scripts/windows.ts` unpacks: Windows has no git at all until one is installed. */
+export const MIN_GIT_WINDOWS: Pin = {
+  sha256: "4a92850b6e917da4fd010669b614b55dccf5b0ec333a534cc4be4700dfefdafd",
+  url: `https://github.com/git-for-windows/git/releases/download/v${GIT_VERSION}.windows.1/MinGit-${GIT_VERSION}-64-bit.zip`,
+};
+
 /** What the bundles keep of the release: the server and the libraries it loads from beside it (@loader_path). */
 const LLAMA_LOADED = [
   "llama-server",

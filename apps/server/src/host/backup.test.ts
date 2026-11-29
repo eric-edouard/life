@@ -5,17 +5,20 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { HOUR } from "../core/clock";
 import { HOME } from "../core/platform";
 import { SECRETS } from "../core/secret";
+import { setSettings, settings } from "../core/settings";
 import {
   backupLine,
   backupSettingsOf,
   backupWarningOf,
   cloudFoldersOf,
+  passwordOf,
   readBackupTarget,
 } from "./backup";
 
@@ -87,10 +90,55 @@ test("the cloud folders setup offers: iCloud Drive, then each Google Drive's, th
   }
 });
 
-test("a new install's backup setting is a repository in the cloud folder, its password Life's own secret", () => {
+test("Windows' cloud folders: each OneDrive its variables name, then Google Drive's My Drive", () => {
+  const home = "C:\\Users\\ada";
+  const exists = (paths: string[]) => (path: string) => paths.includes(path);
+  const env = {
+    OneDrive: "C:\\Users\\ada\\OneDrive",
+    OneDriveCommercial: "C:\\Users\\ada\\OneDrive - Example",
+    // The same folder twice: one entry.
+    OneDriveConsumer: "C:\\Users\\ada\\OneDrive",
+    USERPROFILE: home,
+  };
+  const both = [
+    "C:\\Users\\ada\\OneDrive",
+    "C:\\Users\\ada\\OneDrive - Example",
+    "G:\\My Drive",
+  ];
+  expect(
+    cloudFoldersOf(home, { env, exists: exists(both), windows: true })
+  ).toEqual([
+    { name: "OneDrive", path: "C:\\Users\\ada\\OneDrive" },
+    { name: "OneDrive", path: "C:\\Users\\ada\\OneDrive - Example" },
+    { name: "Google Drive", path: "G:\\My Drive" },
+  ]);
+  // Nothing mounted, no variable: nothing offered.
+  expect(
+    cloudFoldersOf(home, { env: {}, exists: () => false, windows: true })
+  ).toEqual([]);
+  // Google Drive's mirror mode: `My Drive` in his home.
+  expect(
+    cloudFoldersOf(home, {
+      env: {},
+      exists: exists([`${home}\\My Drive`]),
+      windows: true,
+    })
+  ).toEqual([{ name: "Google Drive", path: `${home}\\My Drive` }]);
+});
+
+test("a new install's backup setting is a repository in the cloud folder, its password Life's own key file", () => {
+  // No shell command at all: restic reads `SECRETS.backupKey` itself (`--password-file`), on Windows too.
   expect(backupSettingsOf("/cloud/iCloud Drive")).toEqual({
-    password: `cat '${SECRETS.backupKey}'`,
     repository: "/cloud/iCloud Drive/Life backup/restic",
+  });
+});
+
+test("restic is told the password by Life's key file for a setting Life made, by the old setting's command", () => {
+  // An older setting stores a shell command, whose output `sh` prints; one Life makes has none, and restic reads its key
+  // file itself (`--password-file`), on Windows too.
+  expect(passwordOf({})).toEqual({ RESTIC_PASSWORD_FILE: SECRETS.backupKey });
+  expect(passwordOf({ password: "echo made-up" })).toEqual({
+    RESTIC_PASSWORD_COMMAND: "echo made-up",
   });
 });
 
@@ -100,6 +148,33 @@ test("Life's backup target is the setting resolved: the repository expanded, the
     password: "made-up",
     repository: join(HOME, "made-up-backup"),
   });
+});
+
+test("a backup setting with no password and no key file is no backup target, never a failure", async () => {
+  const before = settings().backup;
+  // A setting Life made: restic reads the key file, and this test run has none.
+  setSettings({ backup: { repository: "~/made-up-backup" } });
+  try {
+    expect(await readBackupTarget()).toBeUndefined();
+  } finally {
+    setSettings({ backup: before ?? null });
+  }
+});
+
+test("a setting Life made reads its password from Life's key file, once that file is there", async () => {
+  const before = settings().backup;
+  setSettings({ backup: { repository: "~/made-up-backup" } });
+  try {
+    mkdirSync(dirname(SECRETS.backupKey), { recursive: true });
+    writeFileSync(SECRETS.backupKey, " made-up-restic-key\n");
+    expect(await readBackupTarget()).toEqual({
+      password: "made-up-restic-key",
+      repository: join(HOME, "made-up-backup"),
+    });
+  } finally {
+    rmSync(SECRETS.backupKey, { force: true });
+    setSettings({ backup: before ?? null });
+  }
 });
 
 test("backup start sets one only in the folder it is given, once, never in one that already holds a Life backup, and prints its key; backup folders lists what setup offers", () => {
@@ -170,6 +245,69 @@ test("backup start sets one only in the folder it is given, once, never in one t
       env: { ...process.env, HOME: folder },
     });
     expect(JSON.parse(offered.stdout.toString())).toEqual([]);
+  } finally {
+    rmSync(folder, { force: true, recursive: true });
+  }
+}, 60_000);
+
+test("a backup whose repository isn't there yet makes one: `restic init` before the first snapshot", () => {
+  const folder = mkdtempSync(join(tmpdir(), "life-restic-"));
+  const bin = join(folder, "bin");
+  mkdirSync(bin);
+  const log = join(folder, "restic.log");
+  // A stand-in for restic: it records each command, finds no repository, and answers the snapshot with one line of JSON.
+  writeFileSync(
+    join(bin, "restic"),
+    `#!/bin/sh
+echo "$@" >> '${log}'
+case "$1" in
+  cat) echo "Fatal: unable to open config file: no repository" >&2; exit 1;;
+  backup) echo '{"total_bytes_processed":0,"backup_end":"2026-10-15T03:00:00.000Z","snapshot_id":"abcd1234efgh"}';;
+esac
+exit 0
+`,
+    { mode: 0o755 }
+  );
+  const install = mkdtempSync(join(folder, "install-"));
+  const state = join(install, "state");
+  const env = {
+    ...process.env,
+    HOME: install,
+    LIFE_MACHINE_DIR: join(install, "machine"),
+    LIFE_OWNER_DATA_DIR: join(install, "data"),
+    LIFE_STATE_DIR: state,
+    NODE_ENV: "",
+    PATH: `${bin}:${process.env.PATH}`,
+  };
+  const run = (args: string[]) =>
+    Bun.spawnSync(
+      ["bun", join(import.meta.dir, "../desk/life-entry.ts"), ...args],
+      { env }
+    );
+  try {
+    const init = run([
+      "init",
+      "--name",
+      "Ada Example",
+      "--engine",
+      "openrouter",
+    ]);
+    expect(init.exitCode).toBe(0);
+    // A backup whose repository nothing has made yet (voice off, or its first snapshot not run).
+    const settingsFile = join(state, "settings.json");
+    writeFileSync(
+      settingsFile,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(settingsFile, "utf8")),
+        backup: { repository: join(folder, "restic") },
+      })
+    );
+    // Its exit code is the night's, staging included; the repository is made either way.
+    run(["backup"]);
+    expect(readFileSync(log, "utf8").split("\n").slice(0, 2)).toEqual([
+      "cat config",
+      "init",
+    ]);
   } finally {
     rmSync(folder, { force: true, recursive: true });
   }

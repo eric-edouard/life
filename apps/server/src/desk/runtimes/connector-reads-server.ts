@@ -1,13 +1,8 @@
 // The connector's reads for a second Life's agents: whether they get them (a frozen copy's only) and the stdio server
 // that serves them (`life connector-reads`), given by every runtime the same way.
 
-import { join } from "node:path";
 import { isFrozenCopy } from "../../core/clock";
-import {
-  IS_COMPILED_HELPER,
-  LIFE_CODE_DIR,
-  LIFE_STATE_DIR,
-} from "../../core/paths";
+import { LIFE_STATE_DIR, selfCommandOf } from "../../core/paths";
 
 /**
  * Whether a second Life's agents read that Life (the connector's reads, `connectorReadsOf`, beside their door): only a
@@ -49,23 +44,10 @@ const envOf = (keep: (name: string) => boolean) =>
  */
 export const connectorReadsOf = () => {
   const env = envOf((n) => READER_PLACE.includes(n));
+  const [command, ...args] = selfCommandOf(["connector-reads"]);
   return {
-    args: [
-      ...(IS_COMPILED_HELPER
-        ? []
-        : [
-            join(
-              LIFE_CODE_DIR,
-              "apps",
-              "server",
-              "src",
-              "desk",
-              "life-entry.ts"
-            ),
-          ]),
-      "connector-reads",
-    ],
-    command: process.execPath,
+    args,
+    command,
     // Life's state, never the agent's folder: bun reads a folder's `.env` and `bunfig.toml` at start.
     cwd: LIFE_STATE_DIR,
     env: { ...env, BUN_BE_BUN: "" },

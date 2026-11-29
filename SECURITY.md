@@ -153,7 +153,8 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   His words of 28 Nov 2026: DeepSeek Flash latest, a zero data retention policy, flagged for audits as the default
   route. Turn it off by choosing Claude in setup, or by asking Life.
 - Claude in setup, with no Claude Code on the Mac: Life runs Anthropic's installer (`claude.ai/install.sh`, the
-  download only, nothing of his); Claude Code's sign-in is its own, in his browser. Not choosing Claude sends nothing.
+  download only, nothing of his; Windows, its PowerShell form, `claude.ai/install.ps1`, the same); Claude Code's sign-in
+  is its own, in his browser. Not choosing Claude sends nothing.
 - Anonymous diagnostics to Life's developer: proposed, not built (issue #1599, his ask of 28 Nov 2026); nothing leaves
   until it ships with its fields listed here and a way to turn it off.
 - With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/llm.ts`), at most once a
@@ -251,6 +252,9 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   pinned code from GitHub, once, at the voice server's setup. Each pinned file is checked against its sha256.
   Building Life from source downloads its pinned tools from their GitHub releases and git's source from
   `mirrors.edge.kernel.org`, each checked the same way.
+- On Windows, the update check: `life.exe` reads `releases.win.json` and downloads its package from `github.com`, at
+  start and every 6 hours, while `updateChecks` is on (Velopack's `Update.exe` applies it on this PC; no Velopack server
+  is involved). The file's sha256 and size are checked against the feed before it is installed.
 - To a messaging network, through its bridge, on his sign-in from his app (`sign_in_to_network`): the cookies, password
   and codes he gives there, once, from his phone over his tailnet to the bridge on loopback; Life stores none and logs
   none; the bridge keeps its session as when he links on the Mac (his yes of 26 Nov 2026).
