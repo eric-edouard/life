@@ -31,6 +31,31 @@ import Testing
         ])
 }
 
+@Test func aWhichPersonBlockDrawsItsPeopleOrIsDropped() {
+    let text = """
+        Which one?
+        ```life:which_person
+        {"people":[{"name":"Ana Rivera","line":"Google"},{"name":"Ana Costa","line":"Phone"}]}
+        ```
+        """
+    #expect(
+        AnswerPart.parts(of: text) == [
+            .markdown("Which one?"),
+            .block(.whichPerson([.init(line: "Google", name: "Ana Rivera"), .init(line: "Phone", name: "Ana Costa")])),
+        ])
+    // One person alone, a person with no line, and a body that is not people at all: dropped, never drawn.
+    for body in [
+        #"{"people":[{"name":"Ana Rivera","line":"Google"}]}"#,
+        #"{"people":[{"name":"Ana Rivera","line":"Google"},{"name":"Ana Costa"}]}"#,
+        #"{"people":[]}"#,
+        #"{"people":["Ana Rivera"]}"#,
+    ] {
+        #expect(AnswerPart.parts(of: "```life:which_person\n\(body)\n```") == [])
+    }
+    // The version the phone draws is the server's catalog, which has `which_person` (catalog 2).
+    #expect(LifeBlock.catalog == 2)
+}
+
 @Test func aFailedAskSaysItsReasonInPlainWords() {
     var entry = ThreadEntry(id: UUID(), at: Date(), words: "Hi", key: "", phase: .failed)
     #expect(entry.failure == "I couldn't answer that.")

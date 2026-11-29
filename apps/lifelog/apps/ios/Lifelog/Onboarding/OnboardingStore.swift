@@ -73,7 +73,7 @@ final class OnboardingStore {
         case .location: await permissions.ask(.location)
         case .health: await permissions.ask(.appleHealth)
         case .microphone: await permissions.ask(.microphone)
-        case .pendant, .messaging: break
+        case .pendant, .messaging, .setupInterview: break
         }
         await permissions.refresh()
     }

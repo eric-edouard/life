@@ -74,12 +74,40 @@ private func freshDefaults() -> UserDefaults {
 
 @Test func everyStepSaysItsOwnWordsOnce() {
     #expect(
-        OnboardingStep.allCases == [.notifications, .location, .bluetooth, .microphone, .health, .pendant, .messaging])
-    #expect(OnboardingStep.allCases.map(\.isPermission) == [true, true, true, true, true, false, false])
+        OnboardingStep.allCases
+            == [.notifications, .location, .bluetooth, .microphone, .health, .pendant, .messaging, .setupInterview])
+    #expect(OnboardingStep.allCases.map(\.isPermission) == [true, true, true, true, true, false, false, false])
     #expect(OnboardingStep.pendant.answer == "Omi" && OnboardingStep.messaging.answer == "Connect")
     #expect(OnboardingStep.pendant.later == "Not now" && OnboardingStep.location.later == "Later")
     #expect(OnboardingStep.notifications.thanks != nil && OnboardingStep.health.thanks == nil)
     #expect(OnboardingStep.messaging.leftTitle == "Connect your messaging apps")
+    #expect(OnboardingStep.setupInterview.leftTitle == "Tell Life what’s going on")
+    #expect(OnboardingStep.setupInterview.why.hasSuffix("what you want this year."))
+    #expect(OnboardingStep.setupInterview.question == "Just talk." && OnboardingStep.setupInterview.later == "Later")
+    #expect(OnboardingStep.setupInterview.thanks == nil)
+}
+
+@Test func theSetupInterviewIsTheLastStepAskedAndNeverKnown() {
+    var onboarding = Onboarding()
+    onboarding.begin()
+    // The steps before it: the permissions, the pendant, his messaging apps.
+    #expect(
+        OnboardingStep.allCases.last == .setupInterview && OnboardingStep.allCases.dropLast().last == .messaging)
+    // Asked once everything before it is done, and asked again after a Later.
+    for step in OnboardingStep.allCases where step != .setupInterview {
+        onboarding.answer(step, isLeft: false)
+    }
+    #expect(onboarding.next(known: []) == .setupInterview)
+    onboarding.answer(.setupInterview, isLeft: true)
+    #expect(onboarding.next(known: []) == nil)
+    onboarding.ask(again: .setupInterview)
+    #expect(onboarding.next(known: []) == .setupInterview)
+    // Never known: the phone has no answer for what he says in it, so the phone cannot skip it.
+    #expect(
+        !Onboarding.known(asked: Set(OnboardingStep.allCases), hasPendant: true, messaging: [])
+            .contains(.setupInterview))
+    // The tab the field's words go with is the server's own (`SETUP_INTERVIEW`).
+    #expect(Onboarding.setupInterviewTab == "setup interview")
 }
 
 @Test func knownIsWhatThePhoneAlreadyHasAndMessagingOnlyWhenNothingIsLeftToConnect() throws {

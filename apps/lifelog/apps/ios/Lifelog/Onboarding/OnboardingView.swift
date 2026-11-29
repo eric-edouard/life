@@ -118,6 +118,7 @@ struct OnboardingView: View {
         case .health: "heart"
         case .pendant: "circle.circle"
         case .messaging: "bubble.left.and.bubble.right"
+        case .setupInterview: "text.bubble"
         }
     }
 
@@ -151,6 +152,8 @@ struct OnboardingView: View {
             permission(step)
         } else if step == .pendant {
             pendantControls
+        } else if step == .setupInterview {
+            interview(step)
         }
         // The messaging step's controls are its box, put as a turn.
     }
@@ -170,6 +173,16 @@ struct OnboardingView: View {
                     asking = nil
                     putStep()
                 }
+            })
+    }
+
+    /// The setup interview: nothing to grant, so one quiet Later; his first words, in the field, answer it (`RootView`).
+    private func interview(_ step: OnboardingStep) -> some View {
+        AnswerPills(
+            answers: [step.later], hasLater: false, isOneRow: true, identify: Self.identify,
+            say: { word in
+                mine(word)
+                left(step)
             })
     }
 

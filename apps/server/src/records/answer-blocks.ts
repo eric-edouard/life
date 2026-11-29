@@ -6,7 +6,7 @@ import { z } from "zod";
 // grammar (`parseRef`). No style, and nothing in a block acts but Life's own items.
 
 /** The catalog's version: the phone says which it draws (`MainSessionAsk.catalog`); a kind newer than that is dropped. */
-const CATALOG = 1;
+const CATALOG = 2;
 
 const LIFE = "life:";
 /** A ref written `life:<ref>`; one written bare, as `read_inbox` gives an ask's `ref`, is taken as the same ref. */
@@ -106,6 +106,25 @@ export const BLOCKS = {
         message: "every row has one cell per column",
       }),
     since: 1,
+  },
+  /** People he may mean, drawn as faces he taps; a tap sends that name as his words. */
+  which_person: {
+    body: z
+      .object({
+        people: z
+          .array(
+            z
+              .object({
+                line: z.string().trim().min(1).max(80),
+                name: z.string().trim().min(1).max(80),
+              })
+              .strict()
+          )
+          .min(2)
+          .max(4),
+      })
+      .strict(),
+    since: 2,
   },
 } as const;
 export type BlockKind = keyof typeof BLOCKS;

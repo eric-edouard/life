@@ -124,3 +124,39 @@ test("an items block of bare refs, as read_inbox gives them, is drawn as life: r
     error: "shape",
   });
 });
+
+test("a which_person block of 2 to 4 faces is drawn on a phone of catalog 2, and dropped on one of catalog 1", () => {
+  const json =
+    '{"people":[{"name":"Ana Rivera","line":"Google contact"},{"name":"Ana Costa","line":"your sister"}]}';
+  expect(parseBlock({ json, kind: "which_person" }, 2)).toEqual({
+    body: {
+      people: [
+        { line: "Google contact", name: "Ana Rivera" },
+        { line: "your sister", name: "Ana Costa" },
+      ],
+    },
+    kind: "which_person",
+  });
+  expect(parseBlock({ json, kind: "which_person" }, 1)).toEqual({
+    error: "kind",
+  });
+  // One face asks nothing, and a face's own fields are all it takes.
+  expect(
+    parseBlock(
+      {
+        json: '{"people":[{"name":"Ana","line":"Google contact"}]}',
+        kind: "which_person",
+      },
+      2
+    )
+  ).toEqual({ error: "shape" });
+  expect(
+    parseBlock(
+      {
+        json: '{"people":[{"name":"Ana","line":"one"},{"name":"Bo","line":"two","ref":"life:person:1"}]}',
+        kind: "which_person",
+      },
+      2
+    )
+  ).toEqual({ error: "shape" });
+});

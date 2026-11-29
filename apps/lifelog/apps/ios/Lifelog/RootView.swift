@@ -58,6 +58,8 @@ struct RootView: View {
     private var thread: LifeThread { life.thread }
     /// What he sees now, as refs only: the thread, or the profile pushed over it.
     private var screen: MainSessionScreen { MainSessionScreen(open: profiles.last?.ref ?? life.opened, tab: "thread") }
+    /// Whether the setup interview is the step asking now: the field's words answer Life's setup question, never a tap.
+    private var isSetupInterview: Bool { onboarding.record.isBegun && onboarding.next == .setupInterview }
     /// The edge's look, and the state the halo settings show while open.
     private let aura = AuraPreview.shared
     private var edge: EdgeState {
@@ -251,7 +253,10 @@ struct RootView: View {
         life.clearFocus()
         // Sent: the keyboard goes. The field is disabled while Life writes and would take the focus back after it.
         isAsking = false
-        thread.ask(text, screen: screen)
+        let isInterview = isSetupInterview
+        // His first words are the setup interview's: they go on its own tab (`SETUP_INTERVIEW`), and the step is done.
+        let ask = isInterview ? MainSessionScreen(open: screen.open, tab: Onboarding.setupInterviewTab) : screen
+        if thread.ask(text, screen: ask), isInterview { onboarding.answer(.setupInterview, isLeft: false) }
         text = ""
     }
 

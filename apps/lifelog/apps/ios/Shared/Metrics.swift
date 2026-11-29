@@ -68,6 +68,16 @@ enum Metrics {
         static let personRow: CGFloat = 52
     }
 
+    /// A face tile in a which-person block (App v4's `o-face`): the disc with a name's initials, and the ring in his ink
+    /// round the one he picked, a gap of the screen's colour off the disc.
+    enum FaceTile {
+        static let disc: CGFloat = 64
+        static let ring: CGFloat = 2
+        static let ringGap: CGFloat = 3
+        /// The circle the ring is drawn on: the disc, and the gap and the ring on both sides.
+        static let ringFrame: CGFloat = disc + 2 * (ringGap + ring)
+    }
+
     /// Corner radii (docs/brand.md, Shape): a button is a full pill, the other three are these.
     enum Radius {
         /// A small control, a quote inside a draft, a thumbnail, a field.

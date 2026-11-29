@@ -1,11 +1,18 @@
 import Foundation
 
-/// One thing the first pairing asks: a permission the phone prompts for, the pendant, or his messaging apps.
+/// One thing the first pairing asks: a permission the phone prompts for, the pendant, his messaging apps, or the setup
+/// interview that ends it.
 public enum OnboardingStep: String, Codable, CaseIterable, Sendable {
-    case notifications, location, bluetooth, microphone, health, pendant, messaging
+    case notifications, location, bluetooth, microphone, health, pendant, messaging, setupInterview
 
-    /// Whether the system's own prompt follows, and his answer to it is the phone's.
-    public var isPermission: Bool { self != .pendant && self != .messaging }
+    /// Whether the system's own prompt follows, and his answer to it is the phone's. A case added here is no permission
+    /// until it says so.
+    public var isPermission: Bool {
+        switch self {
+        case .notifications, .location, .bluetooth, .microphone, .health: true
+        case .pendant, .messaging, .setupInterview: false
+        }
+    }
 
     /// Why he would want it.
     public var why: String {
@@ -18,6 +25,8 @@ public enum OnboardingStep: String, Codable, CaseIterable, Sendable {
         case .health: "Sleep and workouts tell me how your days really go."
         case .pendant: "A pendant hears your day, so you never take notes."
         case .messaging: "So I can read your chats and draft your replies:"
+        case .setupInterview:
+            "Tell me what’s going on in your life right now: what you’re working on, who matters, what you want this year."
         }
     }
 
@@ -31,13 +40,19 @@ public enum OnboardingStep: String, Codable, CaseIterable, Sendable {
         case .health: "Can I read your Health?"
         case .pendant: "Do you have one?"
         case .messaging: "which of these do you use?"
+        case .setupInterview: "Just talk."
         }
     }
 
-    /// The filled pill's word.
+    /// The filled pill's word: none is drawn for the setup interview, which has only its Later (`OnboardingView`);
+    /// "Talk" keeps it total.
     public var answer: String {
-        if isPermission { return "Allow" }
-        return self == .pendant ? "Omi" : "Connect"
+        switch self {
+        case .notifications, .location, .bluetooth, .microphone, .health: "Allow"
+        case .pendant: "Omi"
+        case .messaging: "Connect"
+        case .setupInterview: "Talk"
+        }
     }
 
     /// The quiet pill's word: Not now for the pendant, Later for the rest.
@@ -53,6 +68,7 @@ public enum OnboardingStep: String, Codable, CaseIterable, Sendable {
         case .health: "Let Life read your Health"
         case .pendant: "Pair your pendant"
         case .messaging: "Connect your messaging apps"
+        case .setupInterview: "Tell Life what’s going on"
         }
     }
 
@@ -75,6 +91,10 @@ public struct Onboarding: Codable, Equatable, Sendable {
 
     /// The defaults key it is kept under.
     public static let key = "onboarding"
+
+    /// The screen tab the phone sends while Life's setup question shows: mirror of `SETUP_INTERVIEW`
+    /// (`apps/server/src/desk/main-session.ts`, the source). Words sent with it answer the setup interview.
+    public static let setupInterviewTab = "setup interview"
 
     /// What he answered so far; a value missing or unreadable reads as nothing answered yet.
     public static func read(_ defaults: UserDefaults) -> Onboarding {
@@ -119,7 +139,8 @@ public struct Onboarding: Codable, Equatable, Sendable {
 
     /// The steps the phone already has an answer for, never asked: the permissions iOS was asked (`asked`), a pendant
     /// it knows, and messaging once nothing is left to connect from the phone, or when Life's list could not be read
-    /// (nil), so an empty box is never asked; a later launch reads it again.
+    /// (nil), so an empty box is never asked; a later launch reads it again. The setup interview is never known: only he
+    /// answers it, or leaves it.
     public static func known(
         asked: Set<OnboardingStep>, hasPendant: Bool, messaging: [Integration]?
     ) -> Set<OnboardingStep> {

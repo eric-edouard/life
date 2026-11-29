@@ -31,8 +31,9 @@ import {
 // `bun run check`: it takes minutes, the simulator and a real agent's turns (docs/operations.md, "Demo stress tests").
 
 /**
- * One step: an action (tap a label, open the first row holding a text, go back, wait for the agent's turns to end),
- * then what must show (`until`) or be gone (`gone`). `refresh` reopens the app between looks, as a push would.
+ * One step: an action (tap a label, open the first row holding a text, type words and send them, go back, wait for the
+ * agent's turns to end), then what must show (`until`) or be gone (`gone`). `refresh` reopens the app between looks, as
+ * a push would.
  */
 interface Step {
   /** After the tap, accept this many of the system's own prompts (a permission, then the one it brings). */
@@ -47,6 +48,8 @@ interface Step {
   tapId?: string;
   /** Wait until the agent has ended this many turns. */
   turnsEnded?: number;
+  /** Types these words into the thread's field ("Ask Life or hold to talk", a label of its own), then taps its "Send". */
+  type?: string;
   until?: string;
   waitS?: number;
 }
@@ -94,7 +97,8 @@ const FOUND_TO_CLOSED: Step[] = [
 
 /**
  * The phone's onboarding after a first pairing (docs/design/2026-11-28-onboarding/phone.html): each permission asked in
- * context, one allowed and one left for later, the pendant left, the messaging apps' sign-in sheet, the rows left.
+ * context, one allowed and one left for later, the pendant left, the messaging apps' sign-in sheet, the setup question
+ * answered with made-up words, the rows left.
  */
 const ONBOARDING: Step[] = [
   {
@@ -130,6 +134,18 @@ const ONBOARDING: Step[] = [
     name: "the pendant left, the messaging apps",
     tapId: "onboarding-Not now",
     until: "which of these do you use?",
+  },
+  // The apps box's one button has no id of its own: its label is "Later" while no app is ticked.
+  {
+    name: "the messaging apps left, the setup question",
+    tap: "Later",
+    until: "Tell me what’s going on",
+  },
+  {
+    name: "his answer to the setup question, typed and sent",
+    turnsEnded: 1,
+    type: "I'm training for a half marathon in April and my brother Tom is helping me move flats next month",
+    waitS: 240,
   },
   { name: "the steps left, as rows", until: "Let Life know where you are" },
 ];
@@ -264,6 +280,11 @@ async function run(step: Step) {
   }
   if (step.tapId) {
     await device(["press", `id="${step.tapId}"`]);
+  }
+  if (step.type) {
+    // The field and its Send are found by their labels, as they have no id of their own (`AccessibilityIDs`).
+    await device(["fill", 'label="Ask Life or hold to talk"', step.type]);
+    await device(["press", 'label="Send"']);
   }
   for (let i = 0; i < (step.alerts ?? 0); i += 1) {
     // Best effort: an accept can be refused while the next prompt slides in; the step's check says what showed.
