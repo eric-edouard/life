@@ -621,6 +621,22 @@
           ],
           "row": "data-try-unread",
           "status": "designed"
+        },
+        {
+          "name": "A day",
+          "scene": [
+            "[data-try=\"today\"]"
+          ],
+          "row": "data-try-today",
+          "status": "designed"
+        },
+        {
+          "name": "An answer that brings its draft",
+          "scene": [
+            "[data-try=\"jadeanswer\"]"
+          ],
+          "row": "data-try-jadeanswer",
+          "status": "designed"
         }
       ]
     },
