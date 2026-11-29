@@ -168,7 +168,7 @@ only. Phones
 reach it through Life's origin over the Mac link (iroh, by the Mac's key in the pairing link), or wherever Life's
 connector is served (`bun life connect` puts it on the owner's tailnet, `--public` too for ChatGPT and Claude.ai).
 
-- `bun run --cwd apps/lifelog/apps/server build:host [out]` writes `lifelog-server`, one file with its migrations inside; it needs
+- `bun run --cwd apps/lifelog/apps/server build:server [out]` writes `lifelog-server`, one file with its migrations inside; it needs
   no Bun or checkout, and migrates its file at boot. `bun scripts/app.ts` puts it in the app.
 - One process writes the file: the server holds `<file>.lock` and a second one exits before it migrates.
 - Variables are `Env` in `apps/server/src/config.ts`; `apps/server/.env.example` lists them. Life.app's voice sets the

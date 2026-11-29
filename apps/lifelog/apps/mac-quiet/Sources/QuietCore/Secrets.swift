@@ -15,6 +15,10 @@ public struct Secrets: Codable, Equatable, Sendable {
     public var elevenLabsKey: String?
     public var identitySecret: String?
 
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case macToken, claudeToken, deviceToken, elevenLabsKey, identitySecret
+    }
+
     public init(
         macToken: String? = nil, claudeToken: String? = nil, deviceToken: String? = nil,
         elevenLabsKey: String? = nil, identitySecret: String? = nil
@@ -52,8 +56,14 @@ public struct Secrets: Codable, Equatable, Sendable {
         return try Data(contentsOf: file)
     }
 
-    /// Writes the file with mode 0600 from the first byte, in a folder made 0700 if it didn't exist.
+    /// Writes the file with mode 0600 from the first byte, in a folder made 0700 if it didn't exist. The keys this
+    /// struct doesn't name are kept as stored: Life's voice writes the same file (an old backup password among them).
     public func save(to file: URL) throws {
+        var stored =
+            (try Self.ownerOnly(file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        for key in CodingKeys.allCases { stored.removeValue(forKey: key.rawValue) }
+        let own = try JSONSerialization.jsonObject(with: JSONEncoder().encode(self)) as? [String: Any] ?? [:]
+        stored.merge(own) { $1 }
         let manager = FileManager.default
         try manager.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
@@ -62,7 +72,7 @@ public struct Secrets: Codable, Equatable, Sendable {
         try? manager.removeItem(at: temporary)
         guard
             manager.createFile(
-                atPath: temporary.path, contents: try JSONEncoder().encode(self),
+                atPath: temporary.path, contents: try JSONSerialization.data(withJSONObject: stored, options: .sortedKeys),
                 attributes: [.posixPermissions: 0o600])
         else { throw CocoaError(.fileWriteUnknown) }
         _ = try manager.replaceItemAt(file, withItemAt: temporary)

@@ -3,14 +3,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256Hex } from "../src/config";
-import { buildHost } from "./build-host";
+import { buildServer } from "./build-server";
 
 const TOKEN = "host-test-token";
 
 test("the host binary runs alone: it migrates a new archive, answers and labels pages", async () => {
   const dir = await mkdtemp(join(tmpdir(), "lifelog-host-"));
   try {
-    const binary = await buildHost(dir);
+    const binary = await buildServer(dir);
     const port = 40_000 + Math.floor(Math.random() * 10_000);
     const server = Bun.spawn([binary], {
       env: {
@@ -98,7 +98,7 @@ test("the host binary runs alone: it migrates a new archive, answers and labels 
 test("the host binary compiles for Windows, its VAD worker and runtime inside", async () => {
   const dir = await mkdtemp(join(tmpdir(), "lifelog-host-windows-"));
   try {
-    const binary = await buildHost(dir, "bun-windows-x64");
+    const binary = await buildServer(dir, "bun-windows-x64");
     const bytes = await Bun.file(binary).bytes();
     // A PE executable, with the worker and the runtime's files embedded by name.
     expect(String.fromCharCode(bytes[0] ?? 0, bytes[1] ?? 0)).toBe("MZ");

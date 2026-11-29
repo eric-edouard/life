@@ -10,7 +10,7 @@ import {
   uvRelease,
 } from "@life/server/src/core/pinned";
 import { execOk } from "@life/server/src/core/proc";
-import { buildHost } from "../apps/lifelog/apps/server/scripts/build-host";
+import { buildServer } from "../apps/lifelog/apps/server/scripts/build-server";
 import {
   bundleBridges,
   bundledNotice,
@@ -198,7 +198,7 @@ const quietBin = (
   ])
 ).trim();
 await cp(join(quietBin, "lifelog-quiet"), join(helpers, "lifelog-quiet"));
-await buildHost(helpers);
+await buildServer(helpers);
 await rename(join(helpers, "NOTICE"), join(resources, "voice-NOTICE"));
 await run([
   "sh",

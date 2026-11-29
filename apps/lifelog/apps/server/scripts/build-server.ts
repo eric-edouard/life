@@ -2,14 +2,14 @@
 // migrations, the VAD worker (a second entrypoint) and onnxruntime-web's WASM runtime are inside it;
 // NOTICE, the licenses of what it bundles, goes beside it. `out` defaults to `.build/host`; `target`
 // cross-compiles (`bun-windows-x64`).
-//   bun run --cwd apps/server build:host [out]
+//   bun run --cwd apps/server build:server [out]
 import { copyFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { $ } from "bun";
 
 const root = resolve(import.meta.dir, "..");
 
-export async function buildHost(out: string, target?: string) {
+export async function buildServer(out: string, target?: string) {
   // The runtime's files, from wherever the package is installed (the worker finds them by name).
   const ort = dirname(Bun.resolveSync("onnxruntime-web", root));
   const runtime = ["ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"]
@@ -28,5 +28,5 @@ export async function buildHost(out: string, target?: string) {
 
 if (import.meta.main) {
   const out = resolve(process.argv[2] ?? join(root, "../../.build/host"));
-  console.log(`built ${await buildHost(out)}`);
+  console.log(`built ${await buildServer(out)}`);
 }
