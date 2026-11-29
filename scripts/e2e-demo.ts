@@ -145,7 +145,7 @@ const ONBOARDING: Step[] = [
   {
     name: "his answer to the setup question: the main session's first answer",
     turnsEnded: 1,
-    type: "I'm training for a half marathon in April and my brother Tom is helping me move flats next month",
+    type: "I'm training for a half marathon in April, and I need to sort the lease renewal with Dupont before March",
     until: "Not now",
     waitS: 240,
   },
