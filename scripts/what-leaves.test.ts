@@ -17,7 +17,6 @@ const RESERVED = [".test", ".example", ".invalid", ".localhost"];
 // Hosts the code names but sends nothing to, each with its reason.
 const NOT_CALLED: Record<string, string> = {
   "brave.com": "a price's source, cited",
-  "code.claude.com": "a help link",
   "designs.ericedouard.com": "the designs app, a developer's tool",
   "docs.perplexity.ai": "a price's source, cited",
   "docs.tavily.com": "a price's source, cited",
@@ -30,12 +29,10 @@ const NOT_CALLED: Record<string, string> = {
   "platform.claude.com": "a price's source, cited",
   "serper.dev": "a price's source, cited",
   "t.me": "a Telegram link, parsed or shown",
-  "tailscale.com": "a help link",
   "wa.me": "a WhatsApp link, parsed or shown",
   "www.apple.com": "a plist's DTD",
   "www.facebook.com": "a contact card's link, parsed",
   "www.google.com": "a Google Maps link to a place, opened by him",
-  "www.w3.org": "an XML namespace",
 };
 
 const isTestFile = (path: string) =>
