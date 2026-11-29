@@ -169,6 +169,27 @@ test("nothing paid goes before the first read of the credits: a wake at boot wai
   expect(jobRow(jobId).state).toBe("queued");
 });
 
+test("dictation asked while the first balance read runs keeps its place: a note asked after it finds no slot", async () => {
+  const balance = Promise.withResolvers<Response>();
+  fake.respond = (call) =>
+    call.path.endsWith("/v1/user/subscription")
+      ? balance.promise
+      : Response.json({});
+  const app = appWith(oneSlot);
+  const dictation = dictate(app);
+  const note = app.s.worker.paidSend(
+    "voice-note:test",
+    { priority: "ordinary", waitMs: 0 },
+    () => null,
+    () => Promise.resolve("sent")
+  );
+  balance.resolve(Response.json({}));
+  expect(await note).toEqual({ unsent: "no Scribe slot came in time" });
+  await dictation.posted;
+  dictation.free();
+  await dictation.done;
+});
+
 test("paid sends and the tick wait for the balance read, not for the low-credit email", async () => {
   const app = appWith({
     ALERT_EMAIL_FROM: "Alerts <alerts@example.com>",

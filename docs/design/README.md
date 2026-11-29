@@ -25,7 +25,7 @@ is baked into it.
 
 | Design | What it is |
 |---|---|
-| [App v4](2026-11-23-chat-first/2026-11-25-app-v4.html) | The interactive phone, every scenario in its side panel |
+| [App v4](2026-11-23-chat-first/2026-11-25-app-v4.html) | The interactive phone, every scenario in its side panel, played turn by turn as turn by turn v3 draws it (29 Nov): his words rise to a title, then a caption; the answer lands whole and scrolls; earlier turns in a snapping pager; the judge's fixes and spoon-fed payment cards |
 | [Rulebook](2026-11-23-chat-first/2026-11-26-original-components.md) | What each of its parts is and does |
 
 ## Parity

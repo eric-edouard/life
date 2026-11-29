@@ -1,5 +1,4 @@
 import { statfsSync } from "node:fs";
-import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { MIN } from "../core/clock";
@@ -20,8 +19,8 @@ import type { AccessCheck } from "../records/integration";
 // Terminal's or bun's (macOS gives a child's access to its responsible app). Full Disk Access has no status call: it is
 // a read of a file only it opens; free space is the home volume's.
 
-/** A file only Full Disk Access opens: the user's privacy database itself. */
-const TCC_DB = join(HOME, "Library/Application Support/com.apple.TCC/TCC.db");
+/** A file only Full Disk Access opens: the system's privacy database, on every Mac (the user's own is gone on macOS 27). */
+export const TCC_DB = "/Library/Application Support/com.apple.TCC/TCC.db";
 const GB = 1024 ** 3;
 /** How long a prompt may wait for his answer on the Mac before its helper gives up. */
 const PROMPT_WAIT = 10 * MIN;
