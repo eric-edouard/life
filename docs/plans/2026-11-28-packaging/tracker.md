@@ -20,11 +20,12 @@ Status: ⏳ waiting · 🔄 in progress · 👀 in review · ✅ merged.
 | I2. Getting to know you | #1580 | – | I, onboarding design | W | ⏳ |
 | W. Windows host | #1581 | – | A1, A2, G, onboarding design | I2 | ⏳ |
 
-Progress: 🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 75% (9 of 12) — 🔄 M, I, push relay landing (#1678) · ⏳ I2, W, pilots' emails, the first release (owner's yes)
+Progress: 🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 75% (9 of 12) — 🔄 M (#1682 passed, live check on mains power), I, Mac link re-pair fix · ⏳ I2, W, pilots' emails, the first release (owner's yes)
 
 ## Log
 
 - 29 Nov: the owner approved the onboarding designs; M and I builders started. His yeses: deploy the push relay on Fly (builder started), set the release signing secrets (four set from 1Password; notarizing moves to the ASC API key, builder started). Google: eamilhat, Lynx and madworks accounts connected through Life's client; Make a Dent skipped. Pilots' emails to come.
+- 29 Nov: push relay merged (#1678). M passed its verdict (#1682, net −146); its live check waits for mains power. The owner's real re-pair over the Mac link failed after the paired-phones gate (#1649): a builder is fixing it.
 - 29 Nov: the release workflow (#1675: notarized with the App Store Connect API key, every secret set) merged; not run, a release waits on the owner's yes. The push relay is live at life-push.fly.dev (one auto-stop machine, under $2 a month) and #1678 is landing. Dev Mac builds now keep their own Keychain service (#1681), after a dev build made macOS ask the owner for each "Life" item. Load flakes fixed (#1663).
 - 29 Nov: G merged (#1640, c6cf036ac) and swapped. The owner's main account is signed in through Life's client (calendar, contacts, Gmail read and send, tasks); his three other accounts wait on his choice. The swap build carried no Google client (LIFE_GOOGLE_CLIENT unset): the sign-in used the 1Password copy; the release build must set it (#1582). A builder fixes the three load-flaky tests in one PR.
 - 29 Nov: Google's consent screen moved to hostedbyme.app (pages from eric-edouard/hostedbyme on GitHub Pages; ericedouard.com property and record removed, owner's call) and published, In production, unverified. G (#1640): a new full review found two Blocking archive bugs (recipients split on commas, own words cut before storing); fixed, confirm "no debt added", sent to the lander. Follow-up #1661 (one mail across Mail and Gmail).
@@ -32,7 +33,7 @@ Progress: 🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 75% (9 of 12) — 🔄 M, I, pu
 - 28 Nov: #1652 merged (fd5906799). The Mac's swap to the new app is held for the owner: keep pushes on the old app (APNS_TOPIC) or swap and go without until Life is installed. Later server batches wait with it.
 - 28 Nov: #1652 (app id rename, #1597) passed its verdict and went to the lander. Owner, once after it lands: build Life once from Xcode while signed in (creates the app group, profiles and time-sensitive capability), delete the old Lifelog app, install Life, pair again.
 
-- 28 Nov: R done: the paired-phone gate on main's Mac link (#1649) and ids-only pushes (#1646) merged; #1636 closed. The push relay for the pilots waits on the owner's yes (#1638). Bridge clone cache (#1648) merged. The app id rename (#1597) started; the owner re-pairs once after it.
+- 28 Nov: R done: the paired-phone gate on main's Mac link (#1649) and ids-only pushes (#1646) merged; #1636 closed. The push relay for the pilots (#1638) is built on `push-relay.ts` and waits on the owner's yes to deploy it. Bridge clone cache (#1648) merged. The app id rename (#1597) started; the owner re-pairs once after it.
 - 28 Nov: H merged (#1644). G #1640 passed (full + two confirms) and is held until the owner can publish the consent screen and sign in again. R: another session's Mac link (#1641) merged first, so R became a gate PR (paired phones only, on main's mac-link.ts) and the ids-only push PR #1646; the relay deploy waits on the owner.
 - 28 Nov: A2 (#1633), its backup offer (#1639: off unless picked) and T (#1637: the audit agent answered "safe") merged. G #1640 is in review fixes; Gmail is a full copy in archive/gmail.sqlite (owner's OK). Google project life-oauth-261128 with a Desktop client (1Password); the home and privacy pages are live; domain verification and Publish wait on an unlocked Mac. Leftovers: #1642 (Gmail), #1643 (backup password home).
 - 28 Nov: A1 merged (#1613) and D2 merged (#1614). A2 and G started; A1's verdict fixes go in their own PR.

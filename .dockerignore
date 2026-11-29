@@ -1,0 +1,26 @@
+# What `fly deploy .` sends: only the push relay's own files (push-relay/Dockerfile copies exactly these), not the repo.
+# Docker can't re-include a file whose folder it skipped, so each folder on the way is let through, then emptied again.
+*
+!apps
+apps/*
+!apps/lifelog
+apps/lifelog/*
+!apps/lifelog/apps
+apps/lifelog/apps/*
+!apps/lifelog/apps/ios
+apps/lifelog/apps/ios/*
+!apps/lifelog/apps/ios/project.yml
+!apps/lifelog/apps/server
+apps/lifelog/apps/server/*
+!apps/lifelog/apps/server/src
+apps/lifelog/apps/server/src/*
+!apps/lifelog/apps/server/src/apns-request.ts
+!apps/lifelog/apps/server/src/push-relay.ts
+!apps/server
+apps/server/*
+!apps/server/src
+apps/server/src/*
+!apps/server/src/core
+apps/server/src/core/*
+!apps/server/src/core/clock.ts
+!apps/server/src/core/push.ts

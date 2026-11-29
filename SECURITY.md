@@ -221,13 +221,18 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   or processed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
   phone counts its inbox itself. An alert's words are fixed per kind ("New card", "Added to your calendar", "Life heard
-  you"…), the same for everyone, written where it is sent (`apns.ts`); his phone then reads the card or the
+  you"…), the same for everyone, written where it is sent (`apns-request.ts`); his phone then reads the card or the
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
   leave his inbox (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
-  install holding the app's own APNs key: the same pushes as above, ids only. Another install sends none yet: a push
-  relay that would hold that key and forward them is planned (life#1638), not built.
+  install holding the app's own APNs key: the same pushes as above, ids only.
+- To Life's push relay (`life-push.fly.dev`, `apps/lifelog/apps/server/push-relay`), from any install without the app's
+  own APNs key: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
+  kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service, keeping
+  none of them; a log line has the kind and the token's first 8 characters. Fly, and the relay's hourly limit per
+  caller (in memory), see the Mac's IP address. It stops when no phone app is paired, or when the app is removed from
+  the phone: Apple then refuses its token, which is dropped.
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
   ciphertext.
