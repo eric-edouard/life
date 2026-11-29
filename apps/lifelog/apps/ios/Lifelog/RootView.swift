@@ -266,11 +266,11 @@ struct RootView: View {
     private var urgent: Int { life.waitingCount ?? 0 }
     private var isCountShown: Bool { (life.openCount ?? 0) > 0 }
 
-    /// The two round buttons: what waits on him (its count; tap lists them in the thread, no call), and the pendant (long press: Settings).
+    /// The two round buttons: what waits on him (its count; tap lists every open ask in the thread, as the Duo's hand does, no call), and the pendant (long press: Settings).
     private var buttons: some View {
         HStack {
             Button {
-                thread.showWaiting(life.waitingRefs ?? [])
+                thread.showWaiting(life.openRefs ?? [])
             } label: {
                 // Life out of reach changes nothing here: the notice in the thread says it (the prototype's `.sys`).
                 // The owner's temporary variant of 27 Nov 2026: "Waiting on you: N" (every open ask), then the urgent count in red.

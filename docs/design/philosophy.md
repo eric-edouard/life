@@ -117,7 +117,7 @@ line links there.
 
 ### The thread
 
-- One endless conversation, opening at its bottom, with Show earlier and day separators; it grows only with what he
+- One endless conversation, opening at its bottom, with "Pull down for earlier turns" and day separators; it grows only with what he
   and Life say (owner, 23 Nov 2026).
 - What Life says comes in progressively: text word by word, blocks one after another, each from blurred to sharp; his
   own words appear at once; under Reduce Motion everything appears whole (owner, 23 Nov 2026).
@@ -471,6 +471,12 @@ Newest first. The notes merged into this page, at their last commit: [current sp
   happens if he doesn't answer, Life's plan steps, the sources read, next suggestions. One shape for every card or a
   shape per kind is explored in variations on App v4's data, unfolding on a tap.
 - The edge glow is off by default in the app, on only by his setting; the designs keep it.
+- App v4 plays turn by turn, with the judge's fixes from turn by turn v3 (all but stacking cards instead of swiping): a
+  headline on every answer, faces first when two people share a name, a replaced draft kept faded with its reason
+  above the new card, a smaller home header, a failed read that leads with what Life knows, then what it can still do,
+  and "Pull down for earlier turns" at the top. A payment card shows the amount, the payee's IBAN as on the invoice,
+  a main button opening the bank app he pays with, and "Paid?" with Mark as done when Life can't see the payment. On a regular iPhone, tapping the count lists every open ask, as
+  the Duo's hand does.
 
 - The turn by turn prototypes play the real flow ([real flow][realflow]): one quiet step line while Life works
   ([product][product-rules]); a question about a message an agent already drafted a reply to brings that card, Send one
