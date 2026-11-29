@@ -39,8 +39,8 @@ Life backs up once a day, after the night's run or from 09:00, and keeps snapsho
 [Operations](../operations.md#backups-and-exports) describes. A new install sets this up only in a cloud folder you
 pick (iCloud Drive, Google Drive or OneDrive), with a password of its own.
 
-Voice backs up into the same repository every day when "Back up every day" is on in Settings.
-The nightly report's Last backup line, and the Backup card in the status window, say when the last one finished.
+Voice backs up into the same repository every day once a backup is set.
+The nightly report's Last backup line says when the last one finished.
 
 ## Restore
 
@@ -51,9 +51,8 @@ The nightly report's Last backup line, and the Backup card in the status window,
    ```
 
    The export lands inside it at its original path, ending in `Library/Application Support/Life/backup-staging`.
-2. On a Mac where Life has never been set up, open Life. Instead of **Start Life**, press **Import an export…** and pick
-   that `backup-staging` folder. Life checks every file against the export's list before it starts.
+2. On a Mac where Life has never been set up, import that `backup-staging` folder as
+   [moving to a new Mac](move.md) does (`bun life import`). Life checks every file against the export's list first.
 3. Give the secrets again in Life's settings, and pair your assistants again.
 
-An export from **Export everything…** in Life's settings restores the same way, from step 2:
-[move to a new Mac](move.md).
+An export from `bun life export` restores the same way, from step 2.

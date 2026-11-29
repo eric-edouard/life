@@ -527,7 +527,7 @@ const commands: Record<string, () => number | Promise<number>> = {
     }
     return issues.length === 0 ? 0 : 1;
   },
-  /** Voice's processes as launchd jobs (host/voice.ts): `voice start [--refresh]|stop|status`, its keys and recordings for Life.app's Settings (`key`, `backup-password`, `sign-in-chatgpt`, `export`, `import`), or `voice run <child>`, which launchd runs. */
+  /** Voice's processes as launchd jobs (host/voice.ts): `voice start [--refresh]|stop|status`, its keys and recordings for Life.app (`key`, `backup-password`, `sign-in-chatgpt`, `export`, `import`), or `voice run <child>`, which launchd runs. */
   voice: () => voiceCommand(process.argv.slice(3)),
   /** Follows the voice server's change feed and keeps the voice units current; never returns (kept running by the app). */
   watch,

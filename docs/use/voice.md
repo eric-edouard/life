@@ -18,15 +18,14 @@ With voice on, Life also gets:
 
 ## In the app
 
-1. Open Life's settings. Under **Voice**, paste your ElevenLabs API key and press **Start fresh** (or **Import an
-   export…** to bring recordings from another Mac). Life.app runs voice on this Mac from then on, even while Life is
-   closed.
-2. Under **Voice summaries**, sign in to ChatGPT or save a Claude token: summaries run on that subscription.
-3. Under **Sources**, turn on **Pendant**, Life's name for the voice source.
-4. In Life's menu, press **Pair an app** and point your iPhone's Camera at the code: one scan pairs the phone with Life
-   and with voice.
+1. Open Life. Its setup asks which languages you speak; when ElevenLabs has to hear any of them, it asks for your
+   ElevenLabs key there. Its **Continue** starts voice and turns on **Pendant**, Life's name for the voice source.
+   Life.app runs voice on this Mac from then on, even while Life is closed. To bring recordings
+   from another Mac, use **Voice**, **Import an export…** in Life's menu.
+2. Setup's last step shows a QR code (later: **Open Life on your phone** in Life's menu). Scan it with your iPhone's
+   Camera: one scan pairs the phone with Life and with voice.
 
-Open the status window: the **Watcher** card says when Life last heard from the voice server. A conversation's words are
+Life's menu shows **Voice** and **Pendant**, each with a dot, red when something is wrong. A conversation's words are
 searchable within minutes; its episodes and facts come after the night's run.
 
 ## From a checkout

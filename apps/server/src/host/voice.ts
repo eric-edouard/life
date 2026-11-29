@@ -601,7 +601,7 @@ export async function voiceCommand(args: string[]) {
     return 2;
   }
   if (verb === "start") {
-    // `--refresh` (Life.app's launch and Save): only jobs already written; the first start is Settings' or the cut-over's.
+    // `--refresh` (Life.app's launch and Save): only jobs already written; the first start is setup's or the cut-over's.
     if (args.includes("--refresh") && !hasVoiceJobs()) {
       console.log("voice: no jobs to refresh");
       return 0;

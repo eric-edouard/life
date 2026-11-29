@@ -113,7 +113,7 @@ QR carries the Mac's id; the iPhone dials with one key per process role, derived
 group, and asks to use the local network so the path can go direct), his tailnet, optionally a tunnel he controls.
 
 Life's helper reads voice's `secrets.json` (owner-only; `host/voice.ts` its one writer): to start voice's launchd jobs
-with their keys and to read voice with the phone's device token. His own Life.app's "Pair an app" QR (never a checkout's or a second
+with their keys and to read voice with the phone's device token. His own Life.app's pairing QR (setup's last step, "Open Life on your phone") (never a checkout's or a second
 Life's: `pairTokenOf`) carries that device token and voice's address beside Life's pairing code, so one scan pairs both: anyone who sees the QR in its 5 minutes holds
 the whole voice archive (his yes of 28 Nov 2026). Life.app writes voice's keys only through the helper (`life voice
 key`, on stdin, never an argument).
@@ -144,11 +144,14 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   read only, Life's own left out) that overlap it: each guest it offers as a possible speaker (a name, or an address no
   one is known by), with the event's title and time in their brief (his yes of 22 Nov 2026: that provider already gets his
   messages).
-- A new user's default model route, once packaging bundle M ships (not built yet): OpenRouter, model
+- A new user's default model route, picked in Life.app's setup: OpenRouter, model
   `~deepseek/deepseek-flash-latest`, every request with `provider: {"zdr": true}`, so only providers that keep nothing
-  serve it (any such provider, wider than the two hosts of 22 Nov, on his words below); the key is made by OpenRouter's OAuth (PKCE) with a spending `limit` ($20 by default), about $5–20 a month.
+  serve it (any such provider, wider than the two hosts of 22 Nov, on his words below); the key is made by OpenRouter's OAuth (PKCE) with a spending `limit` ($20 by default), about $5–20 a month: he signs in
+  on OpenRouter's own page inside Life's window, and the code it returns goes back to `openrouter.ai` once, for the key.
   His words of 28 Nov 2026: DeepSeek Flash latest, a zero data retention policy, flagged for audits as the default
   route. Turn it off by choosing Claude in setup, or by asking Life.
+- Claude in setup, with no Claude Code on the Mac: Life.app runs Anthropic's installer (`claude.ai/install.sh`, the
+  download only, nothing of his); Claude Code's sign-in is its own, in his browser. Not choosing Claude sends nothing.
 - Anonymous diagnostics to Life's developer: proposed, not built (issue #1599, his ask of 28 Nov 2026); nothing leaves
   until it ships with its fields listed here and a way to turn it off.
 - With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/llm.ts`), at most once a
