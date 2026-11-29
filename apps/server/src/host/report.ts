@@ -357,16 +357,11 @@ export const actFailedReport = (a: LedgerEntry) =>
   });
 
 /**
- * The cards in red, something of Life's broken now: the alert mails them (`redReport`); amber and idle don't. A run's
- * (pipeline) counts its own tries and mails once out of them; the Mac's repeats the archive's and the watcher's. A
- * crash loop earlier in the day counts too, so one between two ticks is still mailed.
+ * The cards in red, something of Life's broken now: the alert mails them (`redReport`); amber and idle don't. A crash
+ * loop earlier in the day counts too, so one between two ticks is still mailed.
  */
-const QUIET_GROUPS = new Set(["mac", "pipeline"]);
 export const redCards = (cards: Card[]) =>
-  cards.filter(
-    (c) =>
-      isCrashLoopCard(c) || (c.tone === "bad" && !QUIET_GROUPS.has(c.group))
-  );
+  cards.filter((c) => isCrashLoopCard(c) || c.tone === "bad");
 
 /** A red card's alert key: one mail a day per problem; a crash loop's, on the day of its last crash. */
 export const alertKeyOf = (c: Card, now: Date) =>
@@ -386,7 +381,7 @@ export const redReport = (
     },
     notes: [
       "A source Life can't read holds its days back: no episodes or observations for them until it reads again.",
-      "Details: the app's status cards, derived/log",
+      "Details: the menu bar's rows, derived/log",
     ],
     preheader: `Broken now: ${red.map((c) => c.name).join(", ")}.`,
     stats: red.map((c) => ({ label: c.name, value: c.word })),
@@ -412,7 +407,7 @@ export const EMAIL_STEP = "email.";
 /** Where reports are mailed (the `mail` setting); none: they are kept on the Mac. */
 export const mailedTo = () => settings().mail?.to;
 
-/** The nightly report's key for the night run `run` (`sendReport`): the status snapshot knows the report went by it. */
+/** The nightly report's key for the night run `run` (`sendReport`). */
 export const reportKey = (run: string) => `nightly/${run}`;
 
 /**

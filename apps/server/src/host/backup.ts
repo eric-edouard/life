@@ -1,13 +1,20 @@
-import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import {
+  existsSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { join, resolve } from "node:path";
 import { clock, HOUR } from "../core/clock";
 import { readJson } from "../core/files";
 import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { HOME, MACHINE_DIR } from "../core/platform";
 import { exec } from "../core/proc";
-import { SECRETS } from "../core/secret";
-import { expand, settings } from "../core/settings";
+import { SECRETS, writeSecret } from "../core/secret";
+import { expand, readSettings, setSettings, settings } from "../core/settings";
 import { localTime } from "../memory/zones";
 import { type Manifest, stage } from "./export";
 
@@ -41,28 +48,61 @@ export const backupSize = (s = readBackup()) =>
   `${((s?.bytes ?? 0) / 1e9).toFixed(1)} GB`;
 
 /**
- * The cloud folders on this computer, in the order setup offers them (the first preselected): iCloud Drive, then each
- * Google Drive's My Drive, then each OneDrive. `bun life backup folders` prints them.
+ * The cloud folders on this computer, each with the name he knows it by, in the order setup offers them (the first
+ * preselected): iCloud Drive, then each Google Drive's My Drive, then each OneDrive. `bun life backup folders` prints
+ * them.
  */
-export function cloudFoldersOf(home = HOME): string[] {
+export function cloudFoldersOf(home = HOME): { name: string; path: string }[] {
   const storage = join(home, "Library/CloudStorage");
   const folders = existsSync(storage) ? readdirSync(storage).sort() : [];
   return [
-    join(home, "Library/Mobile Documents/com~apple~CloudDocs"),
+    {
+      name: "iCloud Drive",
+      path: join(home, "Library/Mobile Documents/com~apple~CloudDocs"),
+    },
     ...folders
       .filter((f) => f.startsWith("GoogleDrive-"))
-      .map((f) => join(storage, f, "My Drive")),
+      .map((f) => ({
+        name: "Google Drive",
+        path: join(storage, f, "My Drive"),
+      })),
     ...folders
       .filter((f) => f.startsWith("OneDrive"))
-      .map((f) => join(storage, f)),
-  ].filter((f) => existsSync(f));
+      .map((f) => ({ name: "OneDrive", path: join(storage, f) })),
+  ].filter((f) => existsSync(f.path));
 }
 
-/** A new install's `backup` setting: a repository in the folder he picked, its password Life's own secret (`init --backup` mints it). */
+/** A new install's `backup` setting: a repository in the folder he picked, its password Life's own secret (`startBackup` mints it). */
 export const backupSettingsOf = (folder: string) => ({
   password: `cat '${SECRETS.backupKey}'`,
   repository: join(folder, "Life backup", "restic"),
 });
+
+/**
+ * `bun life backup start <folder>` (setup's Backups step): a new backup in `folder`, its password minted here and printed
+ * once, and voice's daily snapshot into it too (automatic).
+ */
+export function startBackup(folder: string): string {
+  const dir = resolve(folder);
+  const { repository } = backupSettingsOf(dir);
+  const isFolder =
+    statSync(dir, { throwIfNoEntry: false })?.isDirectory() &&
+    !existsSync(repository);
+  if (!isFolder) {
+    throw new Error(`backup: needs a folder with no Life backup in it: ${dir}`);
+  }
+  const before = readSettings();
+  if (before.backup) {
+    throw new Error("backup: a backup is already set");
+  }
+  const key = randomBytes(32).toString("base64url");
+  writeSecret("backupKey", key);
+  setSettings({
+    backup: backupSettingsOf(dir),
+    voice: { ...before.voice, backups: true },
+  });
+  return key;
+}
 
 /**
  * Life's `backup` setting as voice needs it, its password read the way restic reads its command (`RESTIC_PASSWORD_COMMAND`):

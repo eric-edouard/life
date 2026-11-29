@@ -1,5 +1,5 @@
 // A messaging network's bridge check (`bun life bridge`'s): whether its bridge can read now, the command that fixes it,
-// and whether it is signed in. A check may take 10 s, so the status window and the integration read get the last one
+// and whether it is signed in. A check may take 10 s, so the integration read gets the last one
 // found, refreshed in the background (`latestBridgeChecks`).
 
 import { enabledSources } from "../memory/sources";
@@ -102,7 +102,7 @@ let checkedAt = Number.NEGATIVE_INFINITY;
 let check: Promise<void> | undefined;
 
 /**
- * Every network's bridge check as last found: the status window reads every 3 s and a check may take 10 s, so a stale
+ * Every network's bridge check as last found: the menu and setup read every 3 s and a check may take 10 s, so a stale
  * one starts a fresh one in the background (every 15 s at most). Only a process's first read waits for one (10 s at
  * most, once), so a fresh process, like the tick's source alert, sees its bridges.
  */

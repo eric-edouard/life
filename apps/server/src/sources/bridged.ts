@@ -672,10 +672,7 @@ export const bridgedSource = (network: Network): Descriptor => {
     messageAt: (id) => readArchivedMessageAt(name, id),
     name,
     newest: () =>
-      newestArchived(
-        name,
-        "select at, coalesce(chatName, '?') || ': ' || text as words from messages order by at desc limit 1"
-      ),
+      newestArchived(name, "select at from messages order by at desc limit 1"),
     pictures: () => (isBridgeAdded(name) ? ghostPicturesOf(name) : []),
     read: (since, before) => readBridged(network, since, undefined, before),
     // A chat the bridge copied is its room; one Beeper or an export copied is not the bridge's.

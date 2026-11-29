@@ -271,8 +271,8 @@ No Turborepo: `bun run check` runs every step at once, and a task cache would bu
 `Life.app` (`apps/mac/`, SwiftUI, menu bar) is how Life is installed. It runs the compiled helper (`scripts/helper.ts`): the
 archive and the watcher kept running, the nightly tick every 30 minutes, data and state under `~/Library/Application
 Support/Life`, secrets from the Keychain. The app never reads Life's files: it asks the helper (`app`, `settings`,
-`init`, `pair`, `connect`), so their shape lives in one place. It starts Life at launch. Updates come through Sparkle.
-Its menu-bar panel and status window are native SwiftUI, reading the status snapshot from the watcher's local status reads
+`init`, `ai`, `backup start`, `pair`), so their shape lives in one place. It starts Life at launch. Updates come through Sparkle.
+Its menu bar and setup window are native SwiftUI, reading the integrations from the watcher's local status reads
 (`apps/server/src/host/http/status-reads.ts` on `LOCAL_PORT` (`http.ts`), behind its local key (`keyRefusal`, `local-key.ts`; `LIFE_STATE_DIR/local.key`, mode 600); no tunnel ever points
 there): `docs/status-reads.md`.
 

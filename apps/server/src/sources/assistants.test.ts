@@ -156,16 +156,12 @@ const putCopy = (source: "chatgpt" | "claude", name: string, json: unknown) => {
   writeFileSync(join(exportsDir(source), name), JSON.stringify(json));
 };
 
-test("the status card shows his newest imported message once an export is in", () => {
+test("his newest imported message is read once an export is in", () => {
   rmSync(exportsDir("chatgpt"), { force: true, recursive: true });
-  expect(newestAssistant("chatgpt")).toEqual({
-    at: null,
-    facts: [{ label: "Conversations", value: "0" }],
-  });
+  expect(newestAssistant("chatgpt")).toEqual({ at: null });
   putCopy("chatgpt", "conversations.json", chatgptExport);
   expect(newestAssistant("chatgpt")).toEqual({
     at: new Date(1_772_000_100_000).toISOString(),
-    facts: [{ label: "Conversations", value: "1" }],
   });
 });
 

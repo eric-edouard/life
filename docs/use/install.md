@@ -12,7 +12,7 @@ a Mac with macOS 14 or later, an iPhone, and the invitation the person who gave 
    your computer and your choices need.
 
 You do not need Terminal, git, Homebrew or any developer tool. Life carries its own git, Google command line and
-messaging bridges inside the app, and keeps itself up to date: when a new version is out, Life offers it from its menu.
+messaging bridges inside the app, and keeps itself up to date: when a new version is out, Life offers it in a small window of its own.
 
 Life does not copy your data to anyone. What leaves your Mac, and to whom, is listed in
 [SECURITY.md](../../SECURITY.md#what-leaves-the-mac).
@@ -27,7 +27,7 @@ Life does not copy your data to anyone. What leaves your Mac, and to whom, is li
 ## When something does not work
 
 - macOS says Life cannot be opened: you opened the copy inside the disk image. Drag it to **Applications** and open that one.
-- The QR code does not scan: check that the Mac and the phone are online, then ask the setup window for a new code.
+- The QR code does not scan: check that the Mac and the phone are online, then wait: the setup window shows a new code every few minutes.
 - Anything else: write to the person who gave you Life, with what you saw on the screen.
 
 Next: [connect your assistant](connect.md).

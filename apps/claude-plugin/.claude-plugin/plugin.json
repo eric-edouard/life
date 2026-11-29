@@ -6,7 +6,7 @@
     "connector_url": {
       "type": "string",
       "title": "Life's address",
-      "description": "The address Life shows under Reaching Life, ending in /mcp."
+      "description": "The address `bun life connect` prints, ending in /mcp."
     }
   }
 }

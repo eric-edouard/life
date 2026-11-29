@@ -277,11 +277,7 @@ export function readGithub(
 
 /** Its newest message, for its card. */
 export const newestGithub = () =>
-  newestArchived(
-    "github",
-    `select m.at, coalesce(${titleOf("m")}, '?') || ': ' || m.text as words
-      from messages m order by m.at desc limit 1`
-  );
+  newestArchived("github", "select at from messages order by at desc limit 1");
 
 /** The send's answer: the posted comment's or issue's id as `read` gives it, or `not sent` / `may have gone`. */
 function answerOf(

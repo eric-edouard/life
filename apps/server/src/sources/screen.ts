@@ -404,7 +404,7 @@ export function newestScreen(dir = ARCHIVE, biome = BIOME): Newest {
   const peers = readPeers(biome);
   const newest = newestArchived(
     "screen",
-    "select max(at) as at, device as label, '' as words from events group by device order by at desc",
+    "select max(at) as at, device as label from events group by device order by at desc",
     dir
   );
   const platformOf = (id: string) => peers.find((p) => p.id === id)?.platform;

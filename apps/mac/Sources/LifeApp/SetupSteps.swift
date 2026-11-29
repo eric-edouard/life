@@ -1,0 +1,454 @@
+import AppKit
+import SwiftUI
+
+/// Step 1, this Mac: what it is, whether it can hear his voice itself, and the answer that starts Life.
+struct ComputerStep: View {
+  let setup: Setup
+
+  var body: some View {
+    SetupPage(setup: setup, answer: "Start", act: { setup.begin() }) {
+      Part(at: 0) { Mark() }
+      Part(at: 1) { Question("Welcome to Life") }
+      Part(at: 2) {
+        Lead("Life keeps your memory on this Mac. Nothing of yours goes anywhere you don’t choose.")
+      }
+      Part(at: 3) {
+        Tile {
+          LabeledValue(value: setup.mac?.line ?? "Reading this Mac…") { Text("This Mac") }
+          if let mac = setup.mac {
+            Sentence(
+              mac.capable
+                ? "It can hear your voice itself."
+                : "Your voice will be heard by ElevenLabs: this Mac can’t do it itself yet.")
+          }
+        }
+      }
+    }
+  }
+}
+
+/// Step 2, him: his name and the address his phone's invite goes to, both read from this Mac where it can.
+struct YouStep: View {
+  @Bindable var setup: Setup
+
+  var body: some View {
+    SetupPage(
+      setup: setup, answer: setup.name.trimmed.isEmpty ? nil : "That’s me", act: { setup.advance() }
+    ) {
+      Part(at: 0) { Question("Is this you?") }
+      Part(at: 1) { Lead("Read from this Mac. Life calls you by your first name.") }
+      Part(at: 2) { Field(label: "Name", text: $setup.name) }
+      Part(at: 3) { Field(label: "Email", text: $setup.email) }
+      Part(at: 4) {
+        PrivacyLine(
+          "Life uses your name to know which messages are yours. The email is where your phone’s invite goes.")
+      }
+    }
+  }
+}
+
+/// Step 3, how Life thinks: three cards that each say where his words go, then the lines that make the choice real.
+struct AIStep: View {
+  let setup: Setup
+
+  var body: some View {
+    SetupPage(setup: setup, answer: setup.flows["ai"]?.done == true ? "Continue" : nil, act: { setup.advance() }) {
+      Part(at: 0) { Question("Which AI should Life think with?") }
+      Part(at: 1) {
+        Lead(
+          "Life sends it your words to understand them, on your own account. You can switch later by asking Life.")
+      }
+      Part(at: 2) { cards }
+      if let flow = setup.flows["ai"] {
+        Part(at: 3) {
+          Tile { FlowLinesView(flow: flow) { Task { await setup.runFlow("ai") } } }
+        }
+      }
+      if let ai = setup.ai, ai != .claude {
+        Part(at: 4) {
+          PrivacyLine(
+            "OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time."
+          )
+        }
+      }
+    }
+  }
+
+  /// The three answers, dimmed and taking no tap while the flow starts the one already picked.
+  private var cards: some View {
+    let running = setup.flows["ai"]?.running == true
+    return VStack(spacing: 8) {
+      ForEach(AIPick.allCases) { pick in
+        OptionCard(
+          title: pick.name, small: pick.line, fig: pick.fig.isEmpty ? nil : pick.fig,
+          figSmall: pick.figSmall, chosen: setup.ai == pick
+        ) {
+          Task { await setup.pick(pick) }
+        }
+      }
+    }
+    .disabled(running)
+    .opacity(running ? 0.5 : 1)
+  }
+}
+
+/// Step 4, his languages: the pills, then — only when this Mac can't do it alone — what ElevenLabs takes and its key.
+struct LangsStep: View {
+  @Bindable var setup: Setup
+
+  var body: some View {
+    SetupPage(
+      setup: setup, answer: setup.voiceKeySet ? "Continue" : nil, act: { Task { await setup.startVoice() } }
+    ) {
+      Part(at: 0) { Question("Which languages are spoken around you?") }
+      Part(at: 1) { Lead("So Life hears your day right. Tick every one, even the occasional.") }
+      Part(at: 2) {
+        HStack(spacing: 8) {
+          ForEach(Setup.languages, id: \.self) { language in
+            LanguagePill(language: language, on: setup.langs.contains(language)) { setup.toggle(language) }
+          }
+        }
+      }
+      Part(at: 3) { eleven }
+    }
+  }
+
+  /// What hears his voice: this Mac alone, or ElevenLabs for the languages it can't, on his own account. Voice's server
+  /// starts only with an ElevenLabs key, so the key is asked even when this Mac hears everything.
+  @ViewBuilder private var eleven: some View {
+    let elsewhere = setup.hearsElsewhere.joined(separator: ", ")
+    let local = setup.languageMode == "local"
+    Tile {
+      if local {
+        Sentence("All heard on this Mac.")
+      } else if setup.mac?.capable == true {
+        Sentence(
+          Text(elsewhere).font(Brand.sans(15, 650))
+            + Text(" is heard by ElevenLabs; the rest on this Mac."))
+      } else {
+        Sentence("ElevenLabs hears your voice for this Mac.")
+      }
+      if !local { LabeledValue(value: "$0.20 an hour heard") { Text("Paid to ElevenLabs") } }
+      elevenKey
+      PrivacyLine(
+        local
+          ? "Your pendant's words are heard on this Mac. Voice still starts with an ElevenLabs key."
+          : setup.mac?.capable == true
+            ? "Only the parts in \(elsewhere) go to ElevenLabs, on your account. A few hours a month are free."
+            : "Only your recordings go to ElevenLabs, on your account. A few hours a month are free.")
+    }
+  }
+
+  @ViewBuilder private var elevenKey: some View {
+    if setup.voiceKeySet {
+      FlowLinesView(flow: setup.elevenDone) {}
+    } else if let flow = setup.flows["voice"] {
+      FlowLinesView(flow: flow) { Task { await setup.runFlow("voice") } }
+      if flow.done {
+        OpenedInBrowser(page: Setup.elevenLabsKeys)
+        keyField
+      }
+    } else {
+      Chip(words: "Set up ElevenLabs") { Task { await setup.setUpElevenLabs() } }
+    }
+  }
+
+  /// The field the key goes in, and the chip that keeps it: their page makes it, he pastes it here.
+  private var keyField: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Field(label: "Paste your key here", text: $setup.elevenKey, secure: true)
+      HStack(spacing: 10) {
+        Chip(words: "Save") { Task { await setup.saveElevenLabsKey() } }
+        if let why = setup.elevenWhy {
+          Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
+        }
+      }
+    }
+  }
+}
+
+/// Step 5, what Life reads: one permission opens most of it, so it is asked once and what needs it is grouped apart from
+/// what only needs a sign-in.
+struct SourcesStep: View {
+  let setup: Setup
+
+  var body: some View {
+    SetupPage(setup: setup, answer: setup.sourcesAnswer, act: { Task { await setup.connect() } }) {
+      Part(at: 0) { Question("What should Life read?") }
+      Part(at: 1) {
+        Lead("The more it reads, the more it can answer. Tick what you want; add the rest any time.")
+      }
+      if setup.permissionSources.isEmpty {
+        Part(at: 2) { rows(setup.otherSources) }
+      } else {
+        Part(at: 2) { GroupHeading(words: "One permission opens these", note: "Full Disk Access, in System Settings") }
+        Part(at: 3) { rows(setup.permissionSources) }
+        Part(at: 4) { GroupHeading(words: "And these") }
+        Part(at: 5) { rows(setup.otherSources) }
+      }
+      if !setup.say.isEmpty {
+        Part(at: 6) {
+          VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(setup.say.enumerated()), id: \.offset) { _, words in Sentence(words) }
+          }
+        }
+      }
+      if let line = messagingLine {
+        Part(at: 7) { PrivacyLine(line) }
+      }
+    }
+  }
+
+  /// One group of sources, a row each: what it is good for, what leaves, and where it stands.
+  private func rows(_ list: [Integration]) -> some View {
+    VStack(spacing: 18) {
+      ForEach(list) { integration in
+        SourceRow(
+          integration: integration,
+          ticked: setup.ticked.contains(integration.id) || integration.isOn,
+          why: setup.rowWhy[integration.id],
+          act: { setup.toggle(integration) },
+          fix: { setup.openFullDiskAccess() })
+      }
+    }
+  }
+
+  /// The messaging apps are the phone's: they sign in there, after this window.
+  private var messagingLine: String? {
+    let names = setup.messagingNames
+    guard let last = names.last else { return nil }
+    let listed = names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
+    return "\(listed) connect from your phone, after this."
+  }
+}
+
+/// Step 6, how far back: what his sources already hold, one range priced in nights and dollars, and his pick as the OK.
+struct FarStep: View {
+  let setup: Setup
+
+  var body: some View {
+    SetupPage(setup: setup, answer: answer, act: { read() }) {
+      Part(at: 0) { Question("How far back should Life read?") }
+      Part(at: 1) { Lead("Life reads in the background, newest first. You can use it from tonight.") }
+      if let far = setup.aiIntegration?.howFarBack {
+        Part(at: 2) {
+          if !setup.holdingSources.isEmpty {
+            Tile {
+              ForEach(setup.holdingSources) { integration in
+                LabeledValue(value: integration.holds ?? "") {
+                  HStack(spacing: 8) {
+                    Integration.icon(integration.icon, size: 20)
+                    Text(integration.name)
+                  }
+                }
+              }
+            }
+          }
+        }
+        Part(at: 3) { ranges(far) }
+        Part(at: 4) {
+          PrivacyLine(
+            "Read by \(setup.aiIntegration?.name ?? "the AI you chose"), on your account. Your pick is your OK: Life never asks again for this."
+          )
+        }
+        if let why = setup.saveWhy {
+          Part(at: 5) { Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag) }
+        }
+      } else {
+        Part(at: 2) {
+          HStack(spacing: 10) {
+            Spinner()
+            Text("Reading what your sources hold…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+          }
+        }
+      }
+    }
+  }
+
+  /// The three ranges, priced by the helper: Life's own pick is the last year, and it starts chosen.
+  private func ranges(_ far: Integration.HowFarBack) -> some View {
+    VStack(spacing: 8) {
+      ForEach(Array(far.choices.enumerated()), id: \.element.id) { index, choice in
+        OptionCard(
+          title: choice.label,
+          small: choice.hours < 8 ? "ready tonight" : "about \(Int(choice.hours.rounded())) hours",
+          fig: choice.usd.map { "about $\(Int($0.rounded()))" } ?? "On your Claude plan",
+          pick: index == 1,
+          chosen: setup.farPicked?.from == choice.from
+        ) { setup.select(far: choice.from) }
+      }
+    }
+  }
+
+  /// The answer names the range he picked, the last year until he picks another.
+  private var answer: String? {
+    guard let choices = setup.aiIntegration?.howFarBack?.choices, let chosen = setup.farPicked,
+      let at = choices.firstIndex(where: { $0.from == chosen.from }),
+      Setup.farAnswers.indices.contains(at)
+    else { return nil }
+    return Setup.farAnswers[at]
+  }
+
+  private func read() {
+    guard let from = setup.farPicked?.from else { return }
+    Task { await setup.read(from: from) }
+  }
+}
+
+/// Step 7, the copy: the cloud folder it goes to, then the recovery key shown once and never again.
+struct BackupStep: View {
+  let setup: Setup
+
+  var body: some View {
+    if let key = setup.backupKey {
+      saved(key)
+    } else {
+      choice
+    }
+  }
+
+  /// Where the copy goes: the cloud folders this Mac already has, and what macOS may ask on the first night.
+  private var choice: some View {
+    SetupPage(
+      setup: setup, answer: setup.folders.isEmpty ? "Skip for now" : "Back up here",
+      act: { start() }
+    ) {
+      Part(at: 0) { Question("Where should Life keep a copy?") }
+      Part(at: 1) { Lead("Every night, encrypted, so a lost Mac loses nothing.") }
+      if setup.folders.isEmpty {
+        Part(at: 2) { Sentence("No iCloud Drive, Google Drive or OneDrive on this Mac yet.") }
+      } else {
+        Part(at: 2) { folders }
+        Part(at: 3) {
+          Tile {
+            if setup.fullDiskAccess {
+              Sentence("Nothing to allow: Full Disk Access covers it.")
+            } else {
+              Sentence("macOS may ask once to let Life use \(name). Choose Allow.")
+            }
+          }
+        }
+        Part(at: 4) { PrivacyLine("Only a locked copy goes there. Its key stays with you.") }
+      }
+      if let why = setup.backupWhy {
+        Part(at: 5) { Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag) }
+      }
+    }
+    .task { await setup.readFolders() }
+  }
+
+  private var folders: some View {
+    VStack(spacing: 8) {
+      ForEach(setup.folders) { folder in
+        OptionCard(
+          title: folder.name,
+          small: "Found on this Mac, \(MacFacts.freeSpace(of: URL(filePath: folder.path))) free",
+          chosen: setup.folder?.path == folder.path
+        ) { setup.select(folder: folder) }
+      }
+    }
+  }
+
+  /// The key, once: what he copies, and the one sentence saying nobody else can open the copy.
+  private func saved(_ key: String) -> some View {
+    SetupPage(setup: setup, answer: "I saved it", act: { setup.savedKey() }) {
+      Part(at: 0) { Question("Keep this key somewhere safe") }
+      Part(at: 1) { Lead("It opens your backup if this Mac is lost. It is shown only now.") }
+      Part(at: 2) { KeyBlock(key: key) }
+      Part(at: 3) {
+        HStack {
+          Spacer()
+          Chip(words: "Copy") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(key, forType: .string)
+          }
+          Spacer()
+        }
+      }
+      Part(at: 4) {
+        PrivacyLine("Without this key nobody can read the copy: not \(setup.provider), not Life’s developer.")
+      }
+    }
+  }
+
+  /// The cloud's own name, for the two sentences that name it.
+  private var name: String {
+    setup.folder?.name ?? "this folder"
+  }
+
+  private func start() {
+    guard !setup.folders.isEmpty else {
+      setup.advance()
+      return
+    }
+    Task { await setup.startBackup() }
+  }
+}
+
+/// Step 8, his phone: the invite as it lands, the code the phone scans, and the window's own end when the phone pairs.
+struct PhoneStep: View {
+  let setup: Setup
+
+  var body: some View {
+    SetupPage(setup: setup, answer: nil, act: {}) {
+      Part(at: 0) { Question(setup.paired ? "Your phone is in" : "Now your iPhone") }
+      Part(at: 1) {
+        Lead(
+          setup.paired
+            ? "Life goes on from there. This window closes."
+            : "Everything else happens on your phone, with Life.")
+      }
+      Part(at: 2) {
+        HStack(alignment: .top, spacing: 16) {
+          invite
+          scan
+        }
+      }
+    }
+    .onAppear { setup.enterPhone() }
+    .onDisappear { setup.hideCode() }
+  }
+
+  /// The mail he was sent, and where it is: one column, as it arrives.
+  private var invite: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      NumberedStep(n: 1, words: "Open the TestFlight invite sent to \(setup.email)")
+      MailMock()
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// The QR the phone scans (on his tap, for 5 minutes), the code an assistant asks for, and the wait; a tick once the
+  /// phone is in.
+  private var scan: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      NumberedStep(n: 2, words: "Then open Life and scan this")
+      if setup.paired {
+        Text("✓ Paired").font(Brand.sans(15)).foregroundStyle(Brand.ok)
+          .frame(maxWidth: .infinity)
+          .padding(.top, 60)
+      } else {
+        if let qr = setup.qr {
+          QRCode(image: qr).frame(maxWidth: .infinity)
+        } else {
+          // Shown on his tap only: the code opens his voice archive for its 5 minutes.
+          Chip(words: "Show the code") { setup.showCode() }
+            .frame(maxWidth: .infinity)
+        }
+        HStack(spacing: 10) {
+          Spinner()
+          Text("Waiting for your phone…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+        }
+        if !setup.pairingCode.isEmpty { code }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// The code an assistant asks for, under the QR: the link's own, in the face Life keeps for figures.
+  private var code: some View {
+    (Text("Connecting ChatGPT or Claude? Type ").font(Brand.sans(13)).foregroundColor(Brand.muted)
+      + Text(setup.pairingCode).font(Brand.mono(13)).foregroundColor(Brand.fg))
+      .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}

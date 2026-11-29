@@ -85,8 +85,8 @@ holds what Life may keep, in your own words, and that governs what Life writes f
 
 ## Optional: about you and the people close to you
 
-Some parts of Life read more personally. Each is off until you switch it on in Life's settings, under **About you and
-the people close to you**, and each costs more model calls a night.
+Some parts of Life read more personally. Each is off until you switch it on ([personal
+add-ons](docs/use/settings.md#personal-add-ons)), and each costs more model calls a night.
 
 | Switch | What it adds |
 |---|---|
@@ -168,17 +168,13 @@ bun scripts/app.ts      # builds dist/Life.app, signed ad hoc
 open dist/Life.app
 ```
 
-1. In Life's settings, enter your name, your email and the language Life writes your memory in, and press
-   **Start Life**.
-2. Under **Thinking**, pick the model Life reads with. You pay its usage, nothing else.
-   - An OpenRouter key: paste it, nothing else to install. An allmodels.io key, optional, is its fallback.
-   - Your ChatGPT subscription: sign Codex in once, from the checkout:
-     `CODEX_HOME="$HOME/Library/Application Support/Life/codex" bunx codex login --device-auth`.
-   - Your Claude subscription: [Claude Code](https://claude.com/claude-code) installed and signed in on the Mac.
-3. Under **Sources**, turn on the ones you want, press **Open Full Disk Access** and allow Life there.
-4. Turn on **Open Life at login**, so it starts with the Mac.
-5. [Connect your assistant](docs/use/connect.md) through Tailscale, and pair it with a code from Life's menu.
-6. Ask your assistant to read your page and set Life up with you: your goals, the people close to you, your
+1. Life's setup window opens. Answer it step by step: this Mac, your name and email, the AI Life thinks with (your
+   Claude plan, DeepSeek through OpenRouter, or both; it signs you in and installs Claude Code if it is missing), the
+   languages spoken around you, what Life reads (it opens Full Disk Access for you), how far back, where to keep a
+   copy, then your iPhone. Life opens at login from then on. You pay the AI's usage, nothing else.
+2. [Connect your assistant](docs/use/connect.md) through Tailscale, and pair it with the code under setup's QR
+   (**Open Life on your phone** in Life's menu).
+3. Ask your assistant to read your page and set Life up with you: your goals, the people close to you, your
    projects, and what Life must not keep.
 
 The rest: [settings](docs/use/settings.md).
@@ -222,8 +218,9 @@ Its author uses Life every day; no one else does yet. It runs on a Mac only.
 The app is not signed with a Developer ID or notarized. An ad hoc build loses its Keychain items and its Full Disk
 Access each time you rebuild it, unless you set `LIFE_SIGN_IDENTITY` ([apps/mac/README.md](apps/mac/README.md)).
 
-The email report, backups, bridges, the Past calendar and the appointments, Google Tasks, pairing an agent, the code
-folder and older months have no screen yet: each takes Terminal ([settings](docs/use/settings.md)).
+The email report, bridges, the Past calendar and the appointments, Google Tasks, the code folder, older months,
+personal add-ons and moving to a new Mac have no screen yet: each takes Terminal ([settings](docs/use/settings.md),
+[move](docs/use/move.md)).
 
 The models misread: a fact can have the wrong person, the wrong day, or miss that something was done. Every fact cites
 its source, so check it before you act on it, and tell your assistant when it's wrong.
