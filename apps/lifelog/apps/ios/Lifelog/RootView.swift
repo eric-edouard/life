@@ -254,9 +254,11 @@ struct RootView: View {
         life.clearFocus()
         // Sent: the keyboard goes. The field is disabled while Life writes and would take the focus back after it.
         isAsking = false
-        // His words answer the setup question only while it shows (`ThreadView`'s opening screen): they then go on its own
-        // tab (`SETUP_INTERVIEW`), and the step is done. With a turn on the screen they answer that turn.
-        let ask = Onboarding.screen(screen, asking: onboarding.next, isOpeningShown: isOpeningShown)
+        // His words answer the setup question only while it shows (`ThreadView`'s opening screen, with no profile pushed
+        // and no sheet over it): they then go on its own tab (`SETUP_INTERVIEW`), and the step is done. With a turn on
+        // the screen they answer that turn.
+        let ask = Onboarding.screen(
+            screen, asking: onboarding.next, isOpeningShown: isOpeningShown && profiles.isEmpty && sheet == nil)
         let isInterview = ask.tab == Onboarding.setupInterviewTab
         if thread.ask(text, screen: ask), isInterview {
             onboarding.answer(.setupInterview, isLeft: false)

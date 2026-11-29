@@ -95,7 +95,7 @@ struct WhichPersonBlock: View {
     var say: (String) -> Void = { _ in }
 
     var body: some View {
-        PersonCards(people: people) { say($0.ref) }
+        PersonCards(people: people) { say(LifeBlock.whichPersonWords(of: $0)) }
     }
 }
 

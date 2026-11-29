@@ -90,9 +90,6 @@ struct OnboardingView: View {
     /// Where the newest turn ends: scrolled to as each turn lands.
     private static let now = "onboarding-now"
 
-    /// The pills' ids (`onboarding-Later`), apart from the thread's own Later chips.
-    private static func identify(_ answer: String) -> String? { AID.onboarding(answer) }
-
     private func say(_ words: String) { turns.append(.life(words)) }
     private func mine(_ words: String) { turns.append(.me(words)) }
 
@@ -162,7 +159,7 @@ struct OnboardingView: View {
     private func permission(_ step: OnboardingStep) -> some View {
         AnswerPills(
             answers: [step.later, step.answer], recommended: step.answer, hasLater: false, isOneRow: true,
-            identify: Self.identify,
+            identify: AID.onboarding,
             say: { word in
                 mine(word)
                 guard word == step.answer else { return left(step) }
@@ -180,7 +177,7 @@ struct OnboardingView: View {
     /// The setup interview: nothing to grant, so one quiet Later; his first words, in the field, answer it (`RootView`).
     private func interview(_ step: OnboardingStep) -> some View {
         AnswerPills(
-            answers: [step.later], hasLater: false, isOneRow: true, identify: Self.identify,
+            answers: [step.later], hasLater: false, isOneRow: true, identify: AID.onboarding,
             say: { word in
                 mine(word)
                 left(step)
@@ -206,7 +203,7 @@ struct OnboardingView: View {
         if asking != .pendant {
             AnswerPills(
                 answers: [OnboardingStep.pendant.later, OnboardingStep.pendant.answer],
-                recommended: OnboardingStep.pendant.answer, hasLater: false, isOneRow: true, identify: Self.identify,
+                recommended: OnboardingStep.pendant.answer, hasLater: false, isOneRow: true, identify: AID.onboarding,
                 say: { word in
                     guard word == OnboardingStep.pendant.answer else {
                         mine(word)
@@ -217,7 +214,7 @@ struct OnboardingView: View {
         } else if case .failed = pendantPairing {
             AnswerPills(
                 answers: ["Later", "Try again"], recommended: "Try again", hasLater: false, isOneRow: true,
-                identify: Self.identify,
+                identify: AID.onboarding,
                 say: { word in
                     mine(word)
                     guard word == "Try again" else {

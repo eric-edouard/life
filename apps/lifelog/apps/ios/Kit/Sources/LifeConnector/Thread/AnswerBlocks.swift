@@ -98,22 +98,27 @@ public enum LifeBlock: Equatable, Sendable {
         if case .pictures(let refs) = self, refs.isEmpty { return nil }
     }
 
-    /// A `which_person` body's people: each a `Party` whose ref is its words, `<name> (<line>)`, two at least and every
-    /// one named once. A tile may name someone Life does not hold (a contact), so its ref is its words. Nil when any of
-    /// them is missing, or two share a name and line, so a block that does not read whole is dropped.
+    /// A `which_person` body's people: each a `Party` with an `unknown:` ref, two at least. A tile may name someone Life
+    /// does not hold (a contact), so its ref is `unknown:` plus its words, `<name> (<line>)` (`whichPersonWords`). Nil
+    /// when any of them is missing, so a block that does not read whole is dropped; a name twice is the server's to
+    /// refuse.
     private static func people(_ value: Any?) -> [Party]? {
         guard let tiles = value as? [[String: Any]] else { return nil }
         let people = tiles.compactMap { tile -> Party? in
             guard let name = tile["name"] as? String, !name.isEmpty,
                 let line = tile["line"] as? String, !line.isEmpty
             else { return nil }
-            return Party(ref: "\(name) (\(line))", name: name, kind: .person, line: line, picture: nil)
+            return Party(
+                ref: "unknown:\(name) (\(line))", name: name, kind: .person, line: line, picture: nil)
         }
-        guard people.count == tiles.count, people.count >= 2, Set(people.map(\.ref)).count == people.count else {
+        guard people.count == tiles.count, people.count >= 2 else {
             return nil
         }
         return people
     }
+
+    /// What a `which_person` tile's tap sends as his words: `<name> (<line>)`, its ref without the `unknown:`.
+    public static func whichPersonWords(of party: Party) -> String { "\(party.name) (\(party.line ?? ""))" }
 
     /// A cell as it reads: a number without a needless ".0".
     private static func cell(_ value: Any) -> String {

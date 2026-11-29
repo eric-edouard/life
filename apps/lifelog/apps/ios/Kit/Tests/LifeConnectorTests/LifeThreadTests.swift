@@ -44,16 +44,22 @@ import Testing
             .block(
                 .whichPerson([
                     .init(
-                        ref: "Ana Rivera (Google)", name: "Ana Rivera", kind: .person, line: "Google", picture: nil),
-                    .init(ref: "Ana Costa (Phone)", name: "Ana Costa", kind: .person, line: "Phone", picture: nil),
+                        ref: "unknown:Ana Rivera (Google)", name: "Ana Rivera", kind: .person, line: "Google",
+                        picture: nil),
+                    .init(
+                        ref: "unknown:Ana Costa (Phone)", name: "Ana Costa", kind: .person, line: "Phone",
+                        picture: nil),
                 ])),
         ])
-    // One person alone, a person with no line, the same person twice, and a body that is not people at all: dropped,
-    // never drawn.
+    // His tap's words: the name and its line.
+    if case .block(.whichPerson(let people)) = AnswerPart.parts(of: text)[1] {
+        #expect(LifeBlock.whichPersonWords(of: people[0]) == "Ana Rivera (Google)")
+    }
+    // One person alone, a person with no line, and a body that is not people at all: dropped, never drawn. A name twice
+    // is not dropped here: the server refuses it.
     for body in [
         #"{"people":[{"name":"Ana Rivera","line":"Google"}]}"#,
         #"{"people":[{"name":"Ana Rivera","line":"Google"},{"name":"Ana Costa"}]}"#,
-        #"{"people":[{"name":"Ana Rivera","line":"Google"},{"name":"Ana Rivera","line":"Google"}]}"#,
         #"{"people":[]}"#,
         #"{"people":["Ana Rivera"]}"#,
     ] {
