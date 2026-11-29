@@ -120,17 +120,25 @@ line links there.
 - One endless conversation, opening at its bottom, with "Pull down for earlier turns" and day separators; it grows only with what he
   and Life say (owner, 23 Nov 2026).
 - What Life says comes in progressively: text word by word, blocks one after another, each from blurred to sharp; his
-  own words appear at once; under Reduce Motion everything appears whole (owner, 23 Nov 2026).
-- The thread follows Life's reveal in batches: the message is laid out first, then one smooth move when the revealed
-  part reaches the bottom, leaving about half the view, never taking the message's top under the top edge
-  (owner, 23 Nov 2026).
+  own words appear at once; under Reduce Motion everything appears whole (owner, 23 Nov 2026; the answer now lands
+  whole, its blocks one after another, 29 Nov).
+- The thread follows Life's reveal in batches (owner, 23 Nov 2026; replaced 29 Nov: one turn on the screen, nothing
+  pushes in).
 - Small blocks stay as they are; a page-sized answer shows whole while it is the latest and collapses into its card
   when he next writes, never on its own (owner, 23 Nov 2026).
-- Turn by turn on the one thread: each turn (his question, Life's answer) is at least a screen tall, a short answer
-  centred under the question and a long one as long as it needs, never scrolled inside a card. His question heads its
-  turn, its size stepped down by length (short, medium, long), pinned at the top over a soft edge while its answer
-  scrolls under it, two lines at most there and whole back at its turn's top. A release near a turn's top settles
-  there; inside a turn the scroll is free (owner, 28 Nov 2026; his question replaces 23 Nov's tinted bubble).
+- Turn by turn, one turn on the screen, as turn by turn v3 draws it: his words are a title card, rising from the field
+  when typed or written in low as he speaks, then lifting; while Life works, one quiet line under them; when the answer
+  lands, his words shrink to a caption at the top and the whole answer arrives at once, its parts one after another,
+  scrolling under the caption when taller than the screen. A new ask sends the turn away up and blurred. Earlier turns
+  are a full-screen pager, one turn a page, snapping from turn to turn, opened by "Pull down for earlier turns", a pull
+  down or a wheel up. A turn Life starts has no title: one line of why, then its card rising from below. Every answer
+  from Life is aligned left and opens with a large headline (owner, 29 Nov 2026; replaces 28 Nov's pinned question and
+  23 Nov's word-by-word reveal and following).
+- His picks of 29 Nov: the opening screen is a big "Hi" on the left, no date, then Life saying "Here's what's waiting on
+  you" and the rows, with room between them, centred in the height; items in a list are rows that unfold their card
+  under the row; a thing alone is one dark card; a replaced draft stays faded with why; a place is a tile with "Maps";
+  which person is face tiles; work under way is a still ring. Cards swiped sideways are parked, his idea kept for later
+  (owner, 29 Nov 2026).
 
 ### Items and asks
 
@@ -443,6 +451,11 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [lab decisions][lab], [prototype audit][audit], [waiting list audit][waiting], [fresh eyes][fresh-eyes],
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
+
+### 29 Nov 2026
+
+- App v4's Ask Life is rebuilt from turn by turn v3 (the title card, the caption, one answer that scrolls, the pager of
+  earlier turns), and his seven picks on the decision page are in ([The thread](#the-thread)).
 
 ### 28 Nov 2026
 
