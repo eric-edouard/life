@@ -61,7 +61,7 @@ let trial = 0;
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "arrival-reader-"));
 });
-// Each test starts at midday where he is: lines from the last hour never span his midnight, two days and two reads.
+// Each test starts at midday in his zone, so its recent lines never fall on two local days (each day is a unit of its own).
 beforeEach(() => {
   setSystemTime(new Date(dayStart(dayNow()).getTime() + 12 * HOUR));
 });
