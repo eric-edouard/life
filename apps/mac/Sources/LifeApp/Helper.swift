@@ -2,9 +2,9 @@ import Foundation
 import os
 
 /// Life's helper: the compiled binary in the bundle (`Contents/Helpers/life`), run with its files (`LIFE_CODE_DIR`), the
-/// owner's data and Life's state under Application Support, and every secret the Keychain holds for it. The app never
-/// reads Life's files itself: it asks the helper (`app`, `settings`, `init`, `engine`, `backup`, `pair`, `voice`,
-/// `connect-google`), so their shape lives in one place.
+/// owner's data and Life's state under Application Support (Life keeps its secrets there, `SECRETS`), and any secret an
+/// older Life left in the Keychain. The app never reads Life's files itself: it asks the helper (`app`, `computer`,
+/// `settings`, `init`, `engine`, `backup`, `pair`, `sign-in`, `voice`, `connect-google`), so their shape lives in one place.
 enum Helper {
   static let support = FileManager.default.homeDirectoryForCurrentUser
     .appending(path: "Library/Application Support/Life")
@@ -25,7 +25,8 @@ enum Helper {
     return (extra + [ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"]).joined(separator: ":")
   }
 
-  /// The helper's environment: `path`, Life's folders, and every secret the Keychain holds for it.
+  /// The helper's environment: `path`, Life's folders, and the secrets an older Life left in the Keychain (Life writes
+  /// its own as files now, `SECRETS` in `core/secret.ts`).
   static var environment: [String: String] {
     var env = ProcessInfo.processInfo.environment
     env["PATH"] = path
@@ -57,7 +58,8 @@ enum Helper {
   }
 
   /// One command to its end: its exit code, what it printed (JSON for the app's reads) and its errors apart. `input` goes
-  /// to its stdin (a key, never an argument other processes could list). Every command the app runs goes through here.
+  /// to its stdin (a key, never an argument other processes could list). A command the app reads line by line as it runs
+  /// is `stream`'s; the rest go through here.
   static func run(
     executable: URL, _ args: [String], environment: [String: String], input: String? = nil
   ) async -> (code: Int32, out: String, err: String) {
@@ -130,12 +132,8 @@ enum Helper {
 /// The helper's `app` answer: what the app knows about this Mac without reading Life's files.
 struct Info: Decodable {
   let started: Bool
-  /// Whether the desk is on (the `desk` setting): its helper runs only then.
-  let desk: Bool
   /// No phone paired means setup never finished: the app opens its window.
   let phonePaired: Bool
-  /// The keys each engine takes, by engine (`PROVIDERS` in llm.ts): the subscription engines take none.
-  let engineKeys: [String: [String]]
   /// How often the nightly's due work runs, and how long a stopped helper command waits before it starts again.
   let nightlyEveryMinutes: Int
   let restartAfterSeconds: Int

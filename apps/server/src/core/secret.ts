@@ -40,8 +40,8 @@ export const SECRETS = {
   /** The key a card's push id is made with (`pushIdOf`, `sources/voice-server-push.ts`); it never leaves the Mac. */
   pushIdKey: join(LIFE_STATE_DIR, "push-id.key"),
   /**
-   * The keys a sign-in made, OpenRouter's: written by `life sign-in` alone, and loaded into the helper's environment at
-   * its start, winning over the environment, so a newer sign-in is never shadowed by an older Keychain copy.
+   * The keys the sign-in command made, OpenRouter's: written by `life sign-in` alone, and loaded into the helper's
+   * environment at its start, winning over the environment, so a newer sign-in is never shadowed by an older copy.
    */
   signInKeys: join(LIFE_STATE_DIR, "sign-in-keys.json"),
   /**
@@ -68,7 +68,7 @@ export function writeSecret(name: Secret, text: string) {
   renameSync(tmp, path);
 }
 
-/** The keys a sign-in made, by name: `{}` without the file or when it doesn't parse. */
+/** The keys the sign-in command made, by name: `{}` without the file or when it doesn't parse. */
 export function readSignInKeys(): Record<string, string> {
   try {
     const keys = JSON.parse(readFileSync(SECRETS.signInKeys, "utf8")) as Record<
@@ -83,7 +83,7 @@ export function readSignInKeys(): Record<string, string> {
   }
 }
 
-/** Adds a key a sign-in made to its file, every other key kept. */
+/** Adds a key the sign-in command made to its file, every other key kept. */
 export function writeSignInKey(name: string, value: string) {
   writeSecret(
     "signInKeys",

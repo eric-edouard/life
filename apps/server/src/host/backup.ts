@@ -3,6 +3,7 @@ import {
   existsSync,
   readdirSync,
   rmSync,
+  statfsSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -16,6 +17,7 @@ import { exec } from "../core/proc";
 import { SECRETS, writeSecret } from "../core/secret";
 import { expand, readSettings, setSettings, settings } from "../core/settings";
 import { localTime } from "../memory/zones";
+import { freeSpaceOf } from "./computer";
 import { type Manifest, stage } from "./export";
 
 // The daily restic snapshot (docs/operations.md, "Backups and exports") to the `backup` setting's repository, run by
@@ -47,12 +49,25 @@ export function backupWarningOf(now: Date, s: Status | undefined) {
 export const backupSize = (s = readBackup()) =>
   `${((s?.bytes ?? 0) / 1e9).toFixed(1)} GB`;
 
+/** A cloud folder setup offers a copy in: the name he knows it by, its path, and what its volume has free there. */
+interface CloudFolder {
+  free: string;
+  name: string;
+  path: string;
+}
+
+/** What the volume holding `path` has free, in the Finder's words (`freeSpaceOf`). */
+const readFreeAt = (path: string) => {
+  const { bavail, bsize } = statfsSync(path);
+  return freeSpaceOf(bavail * bsize);
+};
+
 /**
  * The cloud folders on this computer, each with the name he knows it by, in the order setup offers them (the first
  * preselected): iCloud Drive, then each Google Drive's My Drive, then each OneDrive. `bun life backup folders` prints
- * them.
+ * them, with each one's free space (`free`, read here, so no host reads a disk its own way).
  */
-export function cloudFoldersOf(home = HOME): { name: string; path: string }[] {
+export function cloudFoldersOf(home = HOME): CloudFolder[] {
   const storage = join(home, "Library/CloudStorage");
   const folders = existsSync(storage) ? readdirSync(storage).sort() : [];
   return [
@@ -69,7 +84,9 @@ export function cloudFoldersOf(home = HOME): { name: string; path: string }[] {
     ...folders
       .filter((f) => f.startsWith("OneDrive"))
       .map((f) => ({ name: "OneDrive", path: join(storage, f) })),
-  ].filter((f) => existsSync(f.path));
+  ]
+    .filter((f) => existsSync(f.path))
+    .map((f) => ({ ...f, free: readFreeAt(f.path) }));
 }
 
 /** A new install's `backup` setting: a repository in the folder he picked, its password Life's own secret (`startBackup` mints it). */

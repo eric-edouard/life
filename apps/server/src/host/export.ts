@@ -231,11 +231,11 @@ function leftOut(projectFiles: string[]) {
           .flatMap((l) => l.match(ENV_KEY)?.[1] ?? [])
       : [],
     keychain:
-      "every item of the service Life (the app keeps its secrets there)",
+      "every item of the service Life (an older Life kept secrets there; nothing writes one now)",
     /** A project's files that could not be copied (a socket, an unreadable file, a store that won't open). */
     projectFiles,
     secrets:
-      "the secret files (SECRETS: Life's sign-in, the ask cursor, the app's key, the bridges' account, gog's keyring password): apps pair again and the bridges' account logs in again, unless they are copied by hand",
+      "the secret files (SECRETS: Life's own sign-in, the ask cursor, the app's key, the bridges' account, gog's keyring password, and the sign-in keys: OpenRouter's is made again by `life sign-in openrouter`): apps pair again and the bridges' account logs in again, unless they are copied by hand",
   };
 }
 

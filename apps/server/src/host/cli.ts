@@ -18,13 +18,13 @@ import { dryRun, importExport, importInstagramExport } from "../memory/imports";
 import { reindex } from "../memory/index-writer";
 import { integrity, loadTruth } from "../memory/read-truth";
 import { dayNow, dayRange, wallClockAt } from "../memory/zones";
-import { engineKeys, readEngine } from "../models/llm";
+import { readEngine } from "../models/llm";
 import { entryLine } from "../records/ledger-entry";
 import {
   copyInstagramExport,
   isInstagramExport,
 } from "../sources/instagram-export";
-import { readVoiceSecrets, secretOf } from "../sources/voice-server-call";
+import { readVoiceSecrets } from "../sources/voice-server-call";
 import {
   copyWhatsappExport,
   isNamedWhatsappExport,
@@ -65,7 +65,12 @@ import {
   RESTART_AFTER_SECONDS,
   supervisedOf,
 } from "./supervised";
-import { pairLinkOf, pairTokenOf, voiceCommand } from "./voice";
+import {
+  hasElevenLabsKeyOf,
+  pairLinkOf,
+  pairTokenOf,
+  voiceCommand,
+} from "./voice";
 import { status, watch } from "./watch";
 
 /** `change-todo-item` and `auto-add` need the actions output: off, they say so and do nothing. */
@@ -80,7 +85,7 @@ const pluginOff = () => {
 /** Whether voice's ElevenLabs key is set, as `voice` reads it: the key its server needs. */
 const hasVoiceKey = () => {
   try {
-    return secretOf(readVoiceSecrets(), "elevenLabsKey") !== undefined;
+    return hasElevenLabsKeyOf(readVoiceSecrets());
   } catch {
     return false;
   }
@@ -170,18 +175,14 @@ const commands: Record<string, () => number | Promise<number>> = {
     return 0;
   },
   /**
-   * What the app shows, as JSON, so it reads none of Life's files: whether Life is set up, whether the desk is on, the keys
-   * of its AI engines, whether a phone is paired, the status page the watcher serves on this Mac with the key that opens
-   * it (`localKey`), and the helper commands a host keeps running with how often it runs the nightly and restarts a
-   * stopped command (`supervisedOf`).
+   * What the app shows, as JSON, so it reads none of Life's files: whether Life is set up, whether a phone is paired, the
+   * status page the watcher serves on this Mac with the key that opens it (`localKey`), and the helper commands a host
+   * keeps running with how often it runs the nightly and restarts a stopped command (`supervisedOf`).
    */
   app() {
     const desk = isOn("desk");
     console.log(
       JSON.stringify({
-        /** Whether the desk is on: the app starts its helper (`desk`) only then. */
-        desk,
-        engineKeys: engineKeys(),
         nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
         phonePaired: hasPairedPhone(),
         restartAfterSeconds: RESTART_AFTER_SECONDS,
@@ -549,8 +550,8 @@ const commands: Record<string, () => number | Promise<number>> = {
     return Promise.resolve(0);
   },
   /**
-   * A key or an account made in his own browser: `sign-in openrouter|claude [install]`. Its stdout lines are the host's
-   * protocol, `open: <url>` and `installing`; `ai` picks the engine, this gets what it needs.
+   * The sign-in command, a key or an account made in his own browser: `sign-in openrouter|claude [install]`. Its stdout
+   * lines are the host's protocol, `open: <url>` and `installing`; `ai` picks the engine, this gets what it needs.
    */
   "sign-in": () => signInCommand(process.argv.slice(3)),
   /** What the voice watcher says about itself (derived/watch/health.json). */
@@ -577,7 +578,7 @@ const commands: Record<string, () => number | Promise<number>> = {
  * one entry: host never imports the desk).
  */
 export async function main(more: typeof commands = {}) {
-  // The keys a sign-in made, over the environment's copies: a newer sign-in is never shadowed by an older Keychain one.
+  // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();
   const all = { ...commands, ...more };
   const name = process.argv[2] ?? "";

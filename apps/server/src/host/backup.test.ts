@@ -21,6 +21,8 @@ import {
 
 /** The backup key as `backup start` prints it: one word, long enough to be minted. */
 const PRINTED_KEY = /^\S{40,}$/;
+/** What a folder has free, as the Finder writes it. */
+const FREE_SPACE = /^\d+(\.\d)? (GB|TB)$/;
 
 test("the backup line is flagged when the last run went wrong or the last snapshot is over 48 h old", () => {
   const okAt = "2026-10-15T03:00:00.000Z";
@@ -58,12 +60,16 @@ test("the cloud folders setup offers: iCloud Drive, then each Google Drive's, th
     mkdir("Library/CloudStorage/OneDrive-Personal");
     mkdir("Library/CloudStorage/GoogleDrive-ada@example.test/My Drive");
     mkdir("Library/Mobile Documents/com~apple~CloudDocs");
+    // Each carries what its volume has free, as the Finder writes it, read here and not by the app.
+    const free = expect.stringMatching(FREE_SPACE);
     expect(cloudFoldersOf(home)).toEqual([
       {
+        free,
         name: "iCloud Drive",
         path: join(home, "Library/Mobile Documents/com~apple~CloudDocs"),
       },
       {
+        free,
         name: "Google Drive",
         path: join(
           home,
@@ -71,6 +77,7 @@ test("the cloud folders setup offers: iCloud Drive, then each Google Drive's, th
         ),
       },
       {
+        free,
         name: "OneDrive",
         path: join(home, "Library/CloudStorage/OneDrive-Personal"),
       },

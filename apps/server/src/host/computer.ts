@@ -62,9 +62,10 @@ export async function computerOf() {
       // No local speech on Windows yet.
       capable: false,
       line: computerLineOf({
+        // Windows has no machine name of its own here: only its CPU's model.
+        chip: cpus()[0]?.model,
         free,
         memory: `${Math.round(totalmem() / 1024 ** 3)} GB`,
-        name: cpus()[0]?.model,
       }),
     };
   }

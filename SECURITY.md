@@ -28,11 +28,11 @@ agents that act for him. This page says what it protects and what it does not.
 - Search by meaning embeds on the Mac: Life sends the texts it searches only to Lifelog Host's embedder on loopback
   (`EMBEDDER_URL`, a constant in `core/embedder.ts`, the voice server's too); their vectors are derived
   (`derived/memory/vectors.sqlite`), kept out of exports.
-- Secrets are in the macOS Keychain (Life.app, service "Life"; a dev build without a team signature uses its own
-  service and never reads the release's) or `.env` (a checkout, gitignored); the secret files Life writes are
-  named in `SECRETS` (`apps/server/src/core/secret.ts`), mode 600, and kept out of every export and backup. One is gog's keyring
-  password, a file and not a Keychain item: the app blocks on the prompt a new item raises. Life makes it at the first
-  Connect Google (`bun life connect-google`), or keeps one from a shell with `bun life gog-keyring`.
+- Secrets are files, each named in `SECRETS` (`apps/server/src/core/secret.ts`), mode 600, under Life's state or voice's
+  folder (`.env`, gitignored, for a checkout), and kept out of every export and backup. The sign-in keys are
+  `LIFE_STATE_DIR/sign-in-keys.json`, written by `life sign-in` alone. gog's keyring password is one of them: Life makes it at
+  the first Connect Google (`bun life connect-google`), or keeps one from a shell with `bun life gog-keyring`. The app
+  writes no Keychain item; one an older Life left there is still handed to the helper in its environment.
 
 ## Models
 

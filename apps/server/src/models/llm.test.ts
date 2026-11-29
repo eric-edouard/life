@@ -446,11 +446,12 @@ test("a model call has no tools, no MCP, no settings, no secrets, and runs in an
 
 const SECRETISH = /KEY|TOKEN|SECRET/i;
 
-/** How code could start a model CLI: an argv or a shell command that begins with one, or Codex's pinned binary. */
+/** How code could start a model CLI: an argv or a shell command that begins with one, one found by `readProgram`, or Codex's pinned binary. */
 const STARTS_MODEL = [
   /\[\s*["'`][^"'`]*\b(?:claude|codex)["'`]/,
   /\$`\s*\S*\b(?:claude|codex)\b/,
   /\bCODEX(?:_BIN)?\b/,
+  /readProgram\(\s*["'`](?:claude|codex)["'`]\s*\)/,
   /\[\s*process\.execPath/,
 ];
 const RUNS_PROGRAMS = /Bun\.spawn|Bun\.\$|\bexec\(|spawnSync|child_process/;

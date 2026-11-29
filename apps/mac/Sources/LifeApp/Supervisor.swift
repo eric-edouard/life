@@ -22,7 +22,6 @@ final class Supervisor {
     ) { [weak self] _ in MainActor.assumeIsolated { self?.stop() } }
   }
 
-
   func refresh() async {
     info = await Helper.info() ?? info
     await refreshIntegrations()
@@ -37,7 +36,7 @@ final class Supervisor {
     await refresh()
     guard let info, info.started else { return }
     if services.isEmpty {
-      for args in info.supervised { keep(args) }
+      for args in info.supervised { keep(args, restartAfter: info.restartAfterSeconds) }
       // Voice's launchd jobs, when written, as the settings now say (`life voice start --refresh`): at launch and after
       // every change; the first start is setup's (or the cut-over's). They outlive the app; a job whose launch is
       // unchanged is left running. Not awaited: nothing above may wait (two starts at once would keep two watchers).
@@ -78,7 +77,7 @@ final class Supervisor {
     services = [:]
   }
 
-  private func keep(_ args: [String]) {
+  private func keep(_ args: [String], restartAfter: Int) {
     let name = args.joined(separator: " ")
     let p = Helper.process(args)
     p.standardOutput = log(name)
@@ -86,8 +85,8 @@ final class Supervisor {
     p.terminationHandler = { [weak self] _ in
       Task { @MainActor in
         guard let self, self.services[name] === p else { return }
-        try? await Task.sleep(for: .seconds(self.info?.restartAfterSeconds ?? 5))
-        if self.services[name] === p { self.keep(args) }
+        try? await Task.sleep(for: .seconds(restartAfter))
+        if self.services[name] === p { self.keep(args, restartAfter: restartAfter) }
       }
     }
     do {

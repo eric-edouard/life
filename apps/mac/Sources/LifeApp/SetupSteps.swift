@@ -342,7 +342,7 @@ struct BackupStep: View {
       ForEach(setup.folders) { folder in
         OptionCard(
           title: folder.name,
-          small: "Found on this Mac, \(freeSpace(of: URL(filePath: folder.path))) free",
+          small: "Found on this Mac, \(folder.free) free",
           chosen: setup.folder?.path == folder.path
         ) { setup.select(folder: folder) }
       }
@@ -451,13 +451,4 @@ struct PhoneStep: View {
       + Text(setup.pairingCode).font(Brand.mono(13)).foregroundColor(Brand.fg))
       .frame(maxWidth: .infinity, alignment: .leading)
   }
-}
-
-/// What a folder's volume has free, as the Finder would write it: "212 GB", "1.8 TB".
-func freeSpace(of url: URL) -> String {
-  let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-  let formatter = ByteCountFormatter()
-  formatter.countStyle = .file
-  formatter.allowedUnits = [.useGB, .useTB]
-  return formatter.string(fromByteCount: values?.volumeAvailableCapacityForImportantUsage ?? 0)
 }
