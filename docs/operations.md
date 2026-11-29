@@ -281,7 +281,7 @@ late with harm), or spoken asks above about one a day for a month.
   engine; his decision of 22 Nov 2026), so it works without Claude installed, pi agents included: the Mac app's first setup
   asks once for the OpenRouter key (Keychain), and no phone setup flow exists yet. An absent `engine` stays `claude` for an
   existing install. Each provider is one entry in `PROVIDERS` there: its models by tier, effort,
-  call, keys, whether it may run tools, its quota, and how many of its calls a step runs at once (`callsAtOnce`: 32 for
+  call, keys, its quota, and how many of its calls a step runs at once (`callsAtOnce`: 32 for
   an API engine, 4 for one that starts a program on the Mac).
 - An API engine's model is its routes (`routesOf`): `router:author/model@host,host[=effort]`, then the next router's
   after a space; a router left out is the engine's own, an effort left out the tier's (a route's effort wins over `LIFE_LLM`'s). Each router (`ROUTERS`) is one endpoint and one key. The hosts are
