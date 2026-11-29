@@ -21,7 +21,7 @@ const NOT_CALLED: Record<string, string> = {
   "designs.ericedouard.com": "the designs app, a developer's tool",
   "docs.perplexity.ai": "a price's source, cited",
   "docs.tavily.com": "a price's source, cited",
-  "elevenlabs.io": "where he makes his ElevenLabs key, and a price's source",
+  "elevenlabs.io": "where he makes his ElevenLabs key (its page, in setup's window), and a price's source",
   "maps.apple.com": "a link to a place, opened by him",
   "matrix.to": "a link inside a message, parsed",
   "my.telegram.org": "where he makes his Telegram app keys, shown to him",

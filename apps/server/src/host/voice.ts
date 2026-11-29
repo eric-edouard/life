@@ -234,7 +234,7 @@ export const VOICE_LAUNCHES: Record<
           binary: join(v.at.helpers, "lifelog-server"),
           env: serverEnvOf(v),
         }
-      : "Add your ElevenLabs key in Settings to start transcribing.",
+      : "Add your ElevenLabs key in Life's setup to start transcribing.",
 };
 
 /** What every launch is worked out from, read now: the secrets as stored, `server.env` (owner-only), his settings. */
@@ -287,7 +287,7 @@ export function mintVoiceSecrets() {
   return secrets;
 }
 
-/** The keys the owner gives voice in Life.app's Settings: ElevenLabs' (transcription) and the Claude token (summaries). */
+/** The keys the owner gives voice: ElevenLabs' (transcription, in Life.app's setup) and the Claude token (summaries). */
 const OWNER_KEYS = ["elevenLabsKey", "claudeToken"];
 
 /** One owner key set (blank removes it), every other secret kept as stored. */

@@ -286,9 +286,9 @@ await run([
   join(contents, "Resources", "Life.icns"),
   iconset,
 ]);
-// The L (the menu bar's) and the whole wordmark, as vector template images: at 72 dpi their 18 px high are 18 pt.
+// The L (the menu bar's and setup's), as a vector template image: at 72 dpi its 18 px high are 18 pt.
 await Promise.all(
-  ["life-l", "life"].map((name) =>
+  ["life-l"].map((name) =>
     run([
       "rsvg-convert",
       "-f",

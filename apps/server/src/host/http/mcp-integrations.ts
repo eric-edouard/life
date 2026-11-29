@@ -4,7 +4,7 @@ import { integrationsNow } from "../integrations";
 import { tool } from "./mcp-tool";
 
 // The connector's integrations (`host/integrations.ts`): `read_integrations`, his token only, for his app's setup and
-// onboarding. The same read the status window's source cards and `bun life bridge` use; nothing stored.
+// onboarding. The same read Life.app's menu and setup and `bun life bridge` use; nothing stored.
 
 export function integrationsTool(server: McpServer, notHis: string) {
   tool(

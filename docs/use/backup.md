@@ -53,6 +53,6 @@ The nightly report's Last backup line says when the last one finished.
    The export lands inside it at its original path, ending in `Library/Application Support/Life/backup-staging`.
 2. On a Mac where Life has never been set up, import that `backup-staging` folder as
    [moving to a new Mac](move.md) does (`bun life import`). Life checks every file against the export's list first.
-3. Give the secrets again in Life's settings, and pair your assistants again.
+3. Open Life: its setup asks for the secrets again. Pair your assistants again.
 
 An export from `bun life export` restores the same way, from step 2.
