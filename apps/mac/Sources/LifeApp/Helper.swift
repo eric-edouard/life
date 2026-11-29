@@ -149,7 +149,7 @@ struct Source: Decodable, Identifiable {
   var id: String { name }
 }
 
-/// The app's few secrets, as generic passwords under the service "Life".
+/// The app's few secrets, as generic passwords under `service`.
 enum Keychain {
   /// "Life" only for a build signed by a team (a release): an ad-hoc or unsigned dev build gets its own service, so
   /// running one never reads the owner's items (macOS would ask him once per item, per build).
