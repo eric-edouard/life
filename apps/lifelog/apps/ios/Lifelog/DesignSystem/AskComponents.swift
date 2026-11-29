@@ -93,15 +93,9 @@ struct QuestionBlock: View {
 struct WhichPersonBlock: View {
     let people: [Party]
     var say: (String) -> Void = { _ in }
-    /// Whether his pick went: once.
-    @State private var hasSaid = false
 
     var body: some View {
-        PersonCards(people: people) { party in
-            guard !hasSaid else { return }
-            hasSaid = true
-            say(party.ref)
-        }
+        PersonCards(people: people) { say($0.ref) }
     }
 }
 
