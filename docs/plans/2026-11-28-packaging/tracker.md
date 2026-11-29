@@ -18,7 +18,7 @@ Status: ⏳ waiting · 🔄 in progress · 👀 in review · ✅ merged.
 | iPhone app id → com.ericedouard.life | #1597 | #1652 | R | A1 | ✅ |
 | Pilots' release + rehearsal (fresh Mac account) | #1582 | – | A2, G, H, M, I, D, #1597 | – | ⏳ |
 | I2. Getting to know you | #1580 | – | I, onboarding design | W | ⏳ |
-| W. Windows host | #1581 | – | A1, A2, G, onboarding design | I2 | ⏳ |
+| W. Windows host | #1581 | (open) | A1, A2, G, onboarding design | I2 | 🔄 |
 
 Progress: 🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 83% (10 of 12) — 🔄 I2 (#1580) · ⏳ W (where to test Windows: owner), pilots' emails, the first release (owner's yes), I on the owner's phone
 

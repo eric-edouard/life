@@ -278,6 +278,16 @@ there): `docs/status-reads.md`.
 
 The app shows no agents list or role names; agent health lives only in Settings' diagnostics (`docs/product.md`).
 
+## The Windows host
+
+`life.exe` (`apps/server/src/host/windows/`, built by `scripts/windows.ts`, packed by Velopack's `vpk` as the app `LifeApp`)
+is the Windows app: started with no command it is the supervisor, its twin of Life.app's `Supervisor.swift`. It runs the
+same helper commands as the Mac app (`life app` names them), keeps them running with the nightly on its interval, and
+shows the tray (`tray.ps1`) where the Mac has a menu bar. Setup is a page it serves on `127.0.0.1` behind the local key
+(`setup-server.ts`), opened in the browser; its compiled exe runs with no environment set, taking its code, data and state
+from the folders beside it (`core/paths.ts`). Updates are Velopack's without its SDK: `life.exe` reads the release's
+`releases.win.json`, downloads and checks the package, and `Update.exe` installs it (`host/windows/update.ts`).
+
 ## Pages
 
 Life serves no web pages. The watcher's server serves the connector, its issuer and the brand, and none of the owner's

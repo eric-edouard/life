@@ -2,6 +2,7 @@ import { existsSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 import {
+  appMachineDir,
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
@@ -56,9 +57,11 @@ export const LOGS = WINDOWS
   : join(HOME, "Library", "Logs");
 
 /** Life.app's own folder on this computer: its data, its state, the archive, Codex's home, the backup's staging and the services' locks. Local AppData on Windows: it is never synced to another PC. */
-const APP_MACHINE_DIR = WINDOWS
-  ? join(winDir("LOCALAPPDATA", "AppData", "Local"), "Life")
-  : join(APP_DATA, "Life");
+const APP_MACHINE_DIR = appMachineDir(
+  process.platform,
+  TEST ? {} : process.env,
+  HOME
+);
 /** Life.app's own data and state folders (`Helper.swift` passes them to every helper). */
 export const APP_FOLDERS = {
   data: join(APP_MACHINE_DIR, "data"),
@@ -99,18 +102,26 @@ if (process.env.LIFE_NOW && isOwnLife()) {
   throw new Error("LIFE_NOW is for a second Life, never his own data");
 }
 
-/** The pinned codex's native binary for this system, under Life's files (`node_modules`, or the app's helper). */
-export const CODEX = (() => {
-  const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
+/**
+ * The pinned codex's native binary for `platform` and `arch`, under Life's files (`node_modules`, or the app's helper):
+ * `scripts/windows.ts` builds the Windows package on the Mac, so it asks for that system's.
+ */
+export function codexPath(
+  platform: NodeJS.Platform = process.platform,
+  arch: string = process.arch
+) {
+  const name = arch === "arm64" ? "aarch64" : "x86_64";
   const systems: Partial<Record<NodeJS.Platform, string>> = {
     linux: "unknown-linux-musl",
     win32: "pc-windows-msvc",
   };
-  const system = systems[process.platform] ?? "apple-darwin";
-  const exe = WINDOWS ? "codex.exe" : "codex";
-  const pkg = `codex-${process.platform}-${process.arch}`;
-  return `node_modules/@openai/${pkg}/vendor/${arch}-${system}/bin/${exe}`;
-})();
+  const system = systems[platform] ?? "apple-darwin";
+  const exe = platform === "win32" ? "codex.exe" : "codex";
+  const pkg = `codex-${platform}-${arch}`;
+  return `node_modules/@openai/${pkg}/vendor/${name}-${system}/bin/${exe}`;
+}
+/** The pinned codex's native binary for this system. */
+export const CODEX = codexPath();
 
 /**
  * The environment a model CLI needs to run, by name: the Unix ones and Windows' own (absent ones are skipped). No API

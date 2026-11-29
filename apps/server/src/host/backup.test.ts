@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOUR } from "../core/clock";
 import { HOME } from "../core/platform";
+import { setSettings, settings } from "../core/settings";
 import {
   backupLine,
   backupSettingsOf,
@@ -116,9 +117,8 @@ test("Windows' cloud folders: each OneDrive its variables name, then Google Driv
 });
 
 test("a new install's backup setting is a repository in the cloud folder, its password Life's own key file", () => {
-  // No shell command: restic reads `SECRETS.backupKey` itself (`--password-file`), on Windows too.
+  // No shell command at all: restic reads `SECRETS.backupKey` itself (`--password-file`), on Windows too.
   expect(backupSettingsOf("/cloud/iCloud Drive")).toEqual({
-    password: "",
     repository: "/cloud/iCloud Drive/Life backup/restic",
   });
 });
@@ -129,6 +129,17 @@ test("Life's backup target is the setting resolved: the repository expanded, the
     password: "made-up",
     repository: join(HOME, "made-up-backup"),
   });
+});
+
+test("a backup setting with no password and no key file is no backup target, never a failure", async () => {
+  const before = settings().backup;
+  // A setting Life made: restic reads the key file, and this test run has none.
+  setSettings({ backup: { repository: "~/made-up-backup" } });
+  try {
+    expect(await readBackupTarget()).toBeUndefined();
+  } finally {
+    setSettings({ backup: before ?? null });
+  }
 });
 
 test("backup start sets one only in the folder it is given, once, never in one that already holds a Life backup, and prints its key; backup folders lists what setup offers", () => {

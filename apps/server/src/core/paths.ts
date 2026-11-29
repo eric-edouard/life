@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 /**
  * Life's own files (prompts, assets): the checkout, or the app's resources (`LIFE_CODE_DIR`). The app's compiled helper
@@ -11,6 +11,40 @@ import { join } from "node:path";
 const EMBEDDED = /^(?:\/\$bunfs|[A-Za-z]:[\\/]~BUN)/i;
 /** Whether this process is the app's compiled helper (its code in Bun's embedded files), not a checkout's bun. */
 export const IS_COMPILED_HELPER = EMBEDDED.test(import.meta.dir);
+/**
+ * Life.app's own folder on this computer: its data, its state, the archive, Codex's home, the backup's staging and the
+ * services' locks. Local AppData on Windows, which is never synced to another PC; Application Support on the Mac.
+ * `platform.ts`'s `APP_FOLDERS` is this, so the compiled exe's defaults and the app's own folders never part.
+ */
+export const appMachineDir = (
+  platform: NodeJS.Platform,
+  env: NodeJS.ProcessEnv,
+  home: string
+) =>
+  platform === "win32"
+    ? join(env.LOCALAPPDATA ?? join(home, "AppData", "Local"), "Life")
+    : join(home, "Library", "Application Support", "Life");
+
+/**
+ * The compiled Windows exe runs with no environment set (Velopack's installer and its shortcuts start it bare): its code
+ * is the `resources` folder beside it and its data and state Life.app's own folders, as `Helper.swift` passes them on the
+ * Mac; its pinned tools come first on `PATH` (`tools\bin`, MinGit's own `tools\git\cmd`), which every child it starts
+ * inherits. Set before the reads below, so they are what the rest of Life sees.
+ */
+if (IS_COMPILED_HELPER && process.platform === "win32") {
+  const exe = dirname(process.execPath);
+  const app = appMachineDir(process.platform, process.env, homedir());
+  process.env.LIFE_CODE_DIR ??= join(exe, "resources");
+  process.env.LIFE_OWNER_DATA_DIR ??= join(app, "data");
+  process.env.LIFE_STATE_DIR ??= join(app, "state");
+  process.env.PATH = [
+    join(exe, "tools", "bin"),
+    join(exe, "tools", "git", "cmd"),
+    process.env.PATH,
+  ]
+    .filter(Boolean)
+    .join(";");
+}
 if (!process.env.LIFE_CODE_DIR && IS_COMPILED_HELPER) {
   throw new Error(
     "Life's helper runs from Life.app only; by hand, use `bun life` in a checkout"

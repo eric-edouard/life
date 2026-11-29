@@ -16,6 +16,8 @@ Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/co
 
 - `LIFE_NOW` (an ISO instant) freezes `clock()` for a second Life, so a question case's copy reads the same "now" on
   every run; refused with his own data.
+- `LIFE_UPDATE_FEED` names a local folder holding `releases.win.json` and its packages, which a Windows `life.exe` reads as
+  its update feed instead of the release's (`host/windows/update.ts`): a test of an update needs no release.
 - `OWNER_DATA_DIR` is a git repository of its own with no remote. The nightly commits there and pushes nothing (`commitMemory`
   refuses a repo with a remote, and a folder that is not a repo's root).
 - A checkout can point `~/Life` and `derived/` at the app's folders as links: one live copy, read by the app and by

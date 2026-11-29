@@ -248,7 +248,7 @@ append-only memory breaks "Content never runs Life's code". Parsers are mended u
 ### I2. Getting to know you and the first task (wave 2; ~+600; needs I)
 - Section 3, steps 4–5.
 
-### W. Windows host (wave 2; ~+1,200; needs A1, A2, G)
+### W. Windows host (wave 2; ~+3,000; needs A1, A2, G)
 - `bun build --compile --target=bun-windows-x64` for Life and voice; MinGit, `gog.exe`, the embedder beside them.
 - A Bun supervisor with a tray icon replaces launchd and the Swift app: starts the archive, the watcher, the night's
   tick and voice; its menu shows the integrations' dots.

@@ -121,17 +121,17 @@ function windowsCloudFolders(
 }
 
 /**
+/**
  * A new install's `backup` setting: a repository in the folder he picked, its password Life's own secret (`startBackup`
- * mints it). `password` is a shell command printing it, empty for a setting Life makes since restic reads the file
- * itself (`passwordOf`): a command needs a `sh`, which Windows has none of.
+ * mints it), which restic reads from its key file itself (`passwordOf`): no `password` at all, the field an older setting
+ * stores its shell command in (a command needs a `sh`, which Windows has none of).
  */
 export const backupSettingsOf = (folder: string) => ({
-  password: "",
   repository: join(folder, "Life backup", "restic"),
 });
 
 /** What restic is told of the password: the file, for a setting Life made; the command an older setting stored, elsewhere. */
-const passwordOf = (target: { password: string }) =>
+const passwordOf = (target: { password?: string }) =>
   target.password
     ? { RESTIC_PASSWORD_COMMAND: target.password }
     : { RESTIC_PASSWORD_FILE: SECRETS.backupKey };
@@ -178,9 +178,12 @@ export async function readBackupTarget() {
     : undefined;
 }
 
-/** The password itself: the key's file, or the stored command's output (none where there is no `sh`). */
-async function passwordNow(command: string) {
+/** The password itself: the key's file (none where it isn't there), or the stored command's output (none where there is no `sh`). */
+async function passwordNow(command?: string) {
   if (!command) {
+    if (!existsSync(SECRETS.backupKey)) {
+      return;
+    }
     const key = readFileSync(SECRETS.backupKey, { encoding: "utf8" });
     return key.trim() || undefined;
   }

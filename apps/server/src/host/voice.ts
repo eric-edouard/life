@@ -64,14 +64,19 @@ export interface VoicePaths {
   support: string;
 }
 
-/** The paths of the Life.app this helper runs from (`Contents/Helpers/life`). */
+/**
+ * The paths of the Life.app this helper runs from (`Contents/Helpers/life`): on Windows, `life.exe` in the app's folder,
+ * its resources beside it (`core/paths.ts`'s `LIFE_CODE_DIR`), not the Mac's `../Resources`.
+ */
 export function voicePathsHere(): VoicePaths {
   const helpers = dirname(process.execPath);
   const support = join(APP_DATA, "lifelog");
   return {
     codex: join(LIFE_CODE_DIR, CODEX),
     helpers,
-    resources: resolve(helpers, "..", "Resources"),
+    resources: WINDOWS
+      ? join(helpers, "resources")
+      : resolve(helpers, "..", "Resources"),
     serverEnv: join(support, "server.env"),
     support,
   };

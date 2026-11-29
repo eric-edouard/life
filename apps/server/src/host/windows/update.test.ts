@@ -1,0 +1,111 @@
+import { expect, test } from "bun:test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { sha256Of } from "../../core/hash";
+import {
+  checkForUpdate,
+  downloadUpdate,
+  type FeedAsset,
+  newerVersion,
+  readFeed,
+  velopackRoot,
+} from "./update";
+
+/** One asset of the feed, as `vpk` writes it. */
+const asset = (over: Partial<FeedAsset> = {}): FeedAsset => ({
+  FileName: "LifeApp-0.2.0-full.nupkg",
+  PackageId: "LifeApp",
+  SHA256: "",
+  Size: 0,
+  Type: "Full",
+  Version: "0.2.0",
+  ...over,
+});
+
+test("a version is higher part by part, never the same one", () => {
+  expect(newerVersion("0.2.0", "0.1.0")).toBe(true);
+  expect(newerVersion("0.1.10", "0.1.9")).toBe(true);
+  expect(newerVersion("1.0", "0.9.9")).toBe(true);
+  expect(newerVersion("0.1.0", "0.1.0")).toBe(false);
+  expect(newerVersion("0.1.0", "0.2.0")).toBe(false);
+  // Velopack's feed may carry a fourth part (the build).
+  expect(newerVersion("0.2.0.1", "0.2.0")).toBe(true);
+});
+
+test("the update is the newest Full package above this one, a Delta never", () => {
+  const assets = [
+    asset({ Version: "0.1.0" }),
+    asset({
+      FileName: "LifeApp-0.3.0-delta.nupkg",
+      Type: "Delta",
+      Version: "0.3.0",
+    }),
+    asset({ FileName: "LifeApp-0.2.0-full.nupkg", Version: "0.2.0" }),
+    asset({ FileName: "LifeApp-0.2.5-full.nupkg", Version: "0.2.5" }),
+  ];
+  expect(checkForUpdate("0.1.0", assets)?.Version).toBe("0.2.5");
+  // Nothing newer: no update.
+  expect(checkForUpdate("0.3.0", assets)).toBeUndefined();
+  expect(checkForUpdate("0.1.0", [])).toBeUndefined();
+});
+
+test("the feed and its package are read from a local folder, the sha256 and size checked", async () => {
+  const feed = mkdtempSync(join(tmpdir(), "life-feed-"));
+  const packages = join(feed, "packages");
+  const bytes = "a package, made up";
+  const file = join(feed, "LifeApp-0.2.0-full.nupkg");
+  try {
+    writeFileSync(file, bytes);
+    const sum = await sha256Of(file);
+    const good = asset({ SHA256: sum, Size: statSync(file).size });
+    writeFileSync(
+      join(feed, "releases.win.json"),
+      JSON.stringify({ Assets: [good, asset({ PackageId: "Other" })] })
+    );
+    // Another package id is not Life's.
+    expect(await readFeed(feed)).toEqual([good]);
+    expect(checkForUpdate("0.1.0", await readFeed(feed))?.FileName).toBe(
+      good.FileName
+    );
+    // Copied from the folder, into Velopack's own packages.
+    expect(await downloadUpdate(good, feed, packages)).toBe(
+      join(packages, good.FileName)
+    );
+    expect(statSync(join(packages, good.FileName)).size).toBe(good.Size);
+    // A package that is not the file the feed names is removed and refused.
+    const wrong = { ...good, SHA256: "0".repeat(64) };
+    expect(downloadUpdate(wrong, feed, join(feed, "refused"))).rejects.toThrow(
+      "is not the file the feed names"
+    );
+    expect(
+      statSync(join(feed, "refused", good.FileName), { throwIfNoEntry: false })
+    ).toBeUndefined();
+    // Its size too.
+    const small = { ...good, Size: good.Size + 1 };
+    expect(downloadUpdate(small, feed, join(feed, "refused"))).rejects.toThrow(
+      "is not the file the feed names"
+    );
+  } finally {
+    rmSync(feed, { force: true, recursive: true });
+  }
+});
+
+test("Velopack installed Life only where its Update.exe sits two folders above the exe", () => {
+  const root = mkdtempSync(join(tmpdir(), "life-velopack-"));
+  const exe = join(root, "current", "life.exe");
+  try {
+    mkdirSync(join(root, "current"), { recursive: true });
+    expect(velopackRoot(exe)).toBeUndefined();
+    writeFileSync(join(root, "Update.exe"), "");
+    expect(velopackRoot(exe)).toBe(root);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});

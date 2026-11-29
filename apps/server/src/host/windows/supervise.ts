@@ -7,9 +7,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { MIN } from "../../core/clock";
+import { HOUR, MIN } from "../../core/clock";
 import { APP_DATA, WINDOWS } from "../../core/platform";
 import { rotateProcessLogs } from "../../core/service";
+import { settings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
 import { integrationsNow } from "../integrations";
 import { writeRunKey } from "./launch-at-login";
@@ -30,6 +31,14 @@ import {
 import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
 import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
+import {
+  applyUpdate,
+  checkForUpdate,
+  downloadUpdate,
+  readFeed,
+  updateFeed,
+  velopackRoot,
+} from "./update";
 
 // The Windows host: `life.exe` with no command. It keeps the helper commands `life app` names running as its own
 // children (its Mac twin is Life.app's Supervisor.swift), runs the nightly on its interval, and shows the tray
@@ -178,7 +187,17 @@ export function supervisorOf(machine: HostMachine) {
     answer = { ...answer, started: false, supervised: [] };
   }
 
-  return { menu, minute, nightly: nightlyNow, reconcile, stop };
+  /** Whether a nightly still runs: an update waits for it (`supervise.ts`'s own loop). */
+  const nightlyRunning = () => nightly !== null;
+
+  return {
+    menu,
+    minute,
+    nightly: nightlyNow,
+    nightlyRunning,
+    reconcile,
+    stop,
+  };
 }
 
 /** Whether `pid` is a live process: a signal 0 asks, and a refusal that is not "no such process" still means one. */
@@ -201,6 +220,50 @@ export function anotherHostRunning(file = PID_FILE, alive = isAlive): boolean {
   }
 }
 
+/** How often the host looks for a Velopack update: six hours. */
+const UPDATE_MINUTES = (6 * HOUR) / MINUTE;
+
+/**
+ * The update loop: at start and every six hours, the newest release's Full package, downloaded and checked, then applied
+ * at the first minute no nightly runs (`idle`), the host stopping (`quit`) for `Update.exe` to start the new exe. Only
+ * where Velopack installed Life and `updateChecks` is on; a look that failed changes nothing and the next one tries again.
+ */
+function updatesOf({ idle, quit }: { idle: () => boolean; quit: () => void }) {
+  let pending: string | undefined;
+  let minutes = 0;
+  const look = async () => {
+    try {
+      const root = velopackRoot();
+      const source = updateFeed();
+      if (pending || !(root && source) || settings().updateChecks === false) {
+        return;
+      }
+      const current = process.env.LIFE_VERSION ?? "0.1.0";
+      const asset = checkForUpdate(current, await readFeed(source));
+      if (asset) {
+        pending = await downloadUpdate(asset, source, join(root, "packages"));
+      }
+    } catch {
+      // No feed, no network, or a package that is not the one the feed names: nothing is installed.
+    }
+  };
+  /** The host's minute: the six-hourly look, and the pending package applied once no nightly runs. */
+  const tick = () => {
+    minutes += 1;
+    if (minutes % UPDATE_MINUTES === 0) {
+      look();
+    }
+    const root = pending && velopackRoot();
+    if (!(pending && root && idle())) {
+      return;
+    }
+    const file = pending;
+    pending = undefined;
+    applyUpdate(file, root);
+    quit();
+  };
+  return { look, tick };
+}
 /** Starts a child of this host with `args`, its output appended to its own log. */
 function childOf(name: string, args: string[]): Child {
   mkdirSync(LOGS, { recursive: true });
@@ -342,6 +405,9 @@ export async function superviseCommand(): Promise<number> {
   }
   tell(await host.menu());
   host.nightly();
+  // Velopack's update: at start and every six hours, applied at the first minute no nightly runs.
+  const updates = updatesOf({ idle: () => !host.nightlyRunning(), quit });
+  updates.look();
   timer = setInterval(() => {
     // A minute that failed changes nothing: the next one reconciles again, and the tray keeps its last rows.
     host
@@ -351,6 +417,7 @@ export async function superviseCommand(): Promise<number> {
       .catch(() => undefined);
     // His process logs, by the own Life alone, the same one rule the Mac's watcher applies.
     rotateProcessLogs(LOGS);
+    updates.tick();
   }, MINUTE);
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
