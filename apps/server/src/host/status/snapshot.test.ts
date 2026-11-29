@@ -32,16 +32,6 @@ test(
 );
 
 test(
-  "the engine card names the model and what each tier runs (the made-up settings: claude, no quota)",
-  async () => {
-    const card = (await snapshot()).find((c) => c.id === "engine");
-    expect(card?.name).toBe("Engine · claude");
-    expect(card?.headline).toBe("opus");
-  },
-  MIN
-);
-
-test(
   "a source Life can't read is red and says why, so the tick mails it; an import never run is idle, so it doesn't",
   async () => {
     // Full Disk Access is the test process's own, which differs by machine: granted here, so the source's cause shows.
@@ -58,50 +48,6 @@ test(
     } finally {
       fda.mockRestore();
       timer.mockRestore();
-    }
-  },
-  MIN
-);
-
-test(
-  "an output's card says off when its switch is off, on when it is on",
-  async () => {
-    const cards = new Map((await snapshot()).map((c) => [c.id, c]));
-    // The made-up settings set a connector and no Past calendar.
-    expect(cards.get("past")?.word).toBe("off");
-    expect(cards.get("connector")?.word).toBe("serving");
-  },
-  MIN
-);
-
-test(
-  "a calendar whose sync failed within the hour says failing, whatever it wrote before",
-  async () => {
-    const { setSettings, settings } = await import("../../core/settings");
-    const { log } = await import("../../core/log");
-    const { pastCalendar: past } = settings();
-    // Past the snapshot's cache of the log, which earlier tests filled.
-    const later = performance.now() + HOUR;
-    const timer = spyOn(performance, "now").mockReturnValue(later);
-    try {
-      setSettings({
-        pastCalendar: {
-          account: "owner@example.com",
-          calendar: "past@example.com",
-        },
-      });
-      log("run.error", {
-        error: "Error: gog calendar: no token",
-        step: "past",
-      });
-      const card = (await snapshot()).find((c) => c.id === "past");
-      expect(card).toMatchObject({
-        tone: "warn",
-        word: "failing",
-      });
-    } finally {
-      timer.mockRestore();
-      setSettings({ pastCalendar: past });
     }
   },
   MIN

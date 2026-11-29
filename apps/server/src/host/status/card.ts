@@ -2,7 +2,7 @@
 // outside the snapshot (the desk's, `desk-card.ts`) uses the same. The nightly report's alert mails the red ones
 // (`redCards`); nothing else reads a card.
 
-export type Tone = "bad" | "busy" | "idle" | "ok" | "teal" | "warn";
+export type Tone = "bad" | "idle" | "ok" | "warn";
 
 export interface Card {
   /** When its headline happened. */
