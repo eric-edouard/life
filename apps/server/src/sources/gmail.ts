@@ -6,11 +6,11 @@ import { gogCall } from "../core/gog";
 import { exec } from "../core/proc";
 import { takesProblemOf } from "./chat-takes";
 import type { ChatTakes, Outgoing, SendPath } from "./contract";
-import { messageIdOfMail, readMailAddresses } from "./mail";
+import { messageIdOfMail, readOwnMailAddressesNow } from "./mail";
 
 // The one mail send: gog's Gmail does it, from an account gog holds (the only place Life names `gogCall("gmail"`,
-// `scripts/imports.test.ts`). A new mail, or a reply in the thread of one message of his; never reply-all, a quote, a
-// signature or tracking: the mail is exactly what his card showed.
+// `scripts/imports.test.ts`; the archive's copy reads, `--readonly`, in `gmail-archive.ts`). A new mail, or a reply in
+// the thread of one message of his; never reply-all, a quote, a signature or tracking: the mail is exactly what his card showed.
 
 interface Run {
   code: number;
@@ -19,8 +19,8 @@ interface Run {
   stdout: string;
 }
 interface Options {
-  /** The addresses of his mail accounts. */
-  addresses?: () => string[];
+  /** His own mail addresses (`readOwnMailAddressesNow`). */
+  addresses?: () => Promise<string[]>;
   /** Runs gog (`gogCall`'s command line and environment). */
   run?: (
     cmd: string[],
@@ -54,9 +54,9 @@ const addressesIn = (list: string) => list.split(",").map((a) => a.trim());
 const isAddresses = (list: string) =>
   addressesIn(list).every((a) => ADDRESS.test(a));
 
-/** What he does when gog can't act as `account` for Gmail: one step, gog's own. */
+/** What he does when gog can't act as `account` for Gmail: sign in again, the one way Life signs in (`connectGoogle`). */
 const reauthorize = (account: string) =>
-  `gog can't use ${account} for Gmail: run \`gog auth add ${account} --services=gmail --force-consent\` and sign in`;
+  `Sign in with Google again: \`bun life connect-google ${account}\``;
 
 /** gog's answer to the send: the sent id, or `not sent` (gog didn't start, or can't act for the account) or `may have gone`. */
 function answerOf(r: Run, from: string) {
@@ -89,7 +89,7 @@ function answerOf(r: Run, from: string) {
  * gives it, not Life's `mail:<Message-ID>` (gog's answer holds no RFC id; Mail's copy has its own id later).
  */
 export function gmailSend({
-  addresses = readMailAddresses,
+  addresses = readOwnMailAddressesNow,
   run = (cmd, o) => exec(cmd, o),
   staging = tmpdir(),
 }: Options = {}): SendPath {
@@ -150,7 +150,7 @@ export function gmailSend({
       if (d.file && d.file.bytes.length > FILE_MAX) {
         return `a mail's file is at most ${FILE_MAX / 1e6} MB`;
       }
-      if (!addresses().some((a) => a.toLowerCase() === d.from?.toLowerCase())) {
+      if (!(await addresses()).includes(d.from.toLowerCase())) {
         return `${d.from} isn't one of his mail addresses`;
       }
       if (!(isAddresses(d.to) && (!d.cc || isAddresses(d.cc)))) {
