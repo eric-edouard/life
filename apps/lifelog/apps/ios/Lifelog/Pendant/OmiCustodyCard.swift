@@ -18,7 +18,7 @@ struct OmiCustodyCard: View {
 
     private var detail: String {
         let risk =
-            "Its firmware deletes audio from the Omi as soon as the phone receives it, before lifelog has saved it. If the phone dies or quits mid-transfer, that audio is lost."
+            "Its firmware deletes audio from the Omi as soon as the phone receives it, before Life has saved it. If the phone dies or quits mid-transfer, that audio is lost."
         guard let fixed = OmiFirmware.custodyFixedIn else { return risk + " An Omi firmware update will fix this." }
         let version = fixed.map(String.init).joined(separator: ".")
         return risk + " Firmware \(version) fixes it: update it in the Omi app, under Device Settings."

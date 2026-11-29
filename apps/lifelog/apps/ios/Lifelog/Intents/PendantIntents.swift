@@ -46,9 +46,9 @@ struct ResumeRecordingIntent: AppIntent {
 /// For a Personal Automation (an app closes, Wi-Fi joins, the charger connects, a time): wakes lifelog without
 /// opening it, even after a force-quit, and starts the same run a Bluetooth sync does (docs/pendant.md).
 struct SyncLifelogIntent: AppIntent {
-    static let title: LocalizedStringResource = "Sync lifelog"
+    static let title: LocalizedStringResource = "Sync Life"
     static let description = IntentDescription(
-        "Wakes lifelog in the background to sync the Pendant, upload and pull.")
+        "Wakes Life in the background to sync the Pendant, upload and pull.")
     static var supportedModes: IntentModes { .background }
 
     @Dependency private var sync: SyncStore
@@ -69,7 +69,7 @@ nonisolated struct LifelogShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: SyncLifelogIntent(),
             phrases: ["Sync \(.applicationName)", "Sync my Pendant in \(.applicationName)"],
-            shortTitle: "Sync lifelog", systemImageName: "arrow.triangle.2.circlepath")
+            shortTitle: "Sync Life", systemImageName: "arrow.triangle.2.circlepath")
         AppShortcut(
             intent: PauseRecordingIntent(),
             phrases: ["Pause recording in \(.applicationName)", "Pause my Pendant in \(.applicationName)"],
@@ -91,9 +91,9 @@ extension CaptureStore.RequestOutcome {
         case .pending:
             return "\(verb) requested — waiting for the Pendant to confirm."
         case .failed(.rejected(_, let reason)):
-            return "The Pendant refused the \(verb.lowercased()) (\(reason)). Open lifelog to check what it's doing."
+            return "The Pendant refused the \(verb.lowercased()) (\(reason)). Open Life to check what it's doing."
         case .failed(.unconfirmed):
-            return "The Pendant didn't confirm the \(verb.lowercased()). Open lifelog to check what it's doing."
+            return "The Pendant didn't confirm the \(verb.lowercased()). Open Life to check what it's doing."
         case .notConnected:
             return
                 "The Pendant isn't connected, so nothing was sent. Holding its button about 2 s also toggles recording."

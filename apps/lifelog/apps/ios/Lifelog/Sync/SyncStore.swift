@@ -169,7 +169,7 @@ final class SyncStore {
         if UIApplication.shared.applicationState != .active { await current?.value }
     }
 
-    /// Shortcuts' "Sync lifelog", which may have just launched the app: the same run as a Bluetooth sync, waited for as
+    /// Shortcuts' "Sync Life", which may have just launched the app: the same run as a Bluetooth sync, waited for as
     /// a silent push's is. Says what happened, in a sentence.
     func syncForShortcut() async -> String {
         appEvent("intent.sync")
