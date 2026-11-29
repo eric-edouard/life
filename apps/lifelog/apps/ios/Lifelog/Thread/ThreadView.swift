@@ -35,14 +35,14 @@ struct ThreadView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
 
-    private var shown: [ThreadEntry] { thread.entries.filter { opening.isShown($0.at) } }
-
     /// An entry of the thread, or an agent's late reply (with the entry it answers) landing where it arrived: at the
     /// bottom once it comes, led by a line that links back.
     private struct Row: Identifiable {
         let entry: ThreadEntry
         var origin: ThreadEntry?
         var id: UUID { entry.id }
+        /// His ask heads it; a late reply or a tapped quick edit (which changes its draft in place) has no question.
+        var hasQuestion: Bool { origin == nil && entry.tap != true }
     }
 
     private var rows: [Row] { rows { opening.isShown($0) } }
@@ -65,7 +65,7 @@ struct ThreadView: View {
     }
 
     /// The entry whose answer already shows the ask `ref` as a row.
-    private func row(of ref: String) -> UUID? { shown.first { holds($0, ref) }?.id }
+    private func row(of ref: String) -> UUID? { rows.first { $0.origin == nil && holds($0.entry, ref) }?.id }
 
     /// The greeting, then what is broken (never capped), the asks that block him and the pill for the rest. Fix rows
     /// open in place (docs/product.md: what is broken comes first).
@@ -133,8 +133,7 @@ struct ThreadView: View {
         if previous.map({ !calendar.isDate($0, inSameDayAs: entry.at) }) ?? true {
             mark(dayName(entry.at)).padding(.top, previous == nil ? 0 : Metrics.Spacing.s)
         }
-        if row.origin != nil || entry.tap == true {
-            // A late reply, or a tapped quick edit changing its draft in place: no question, so no turn of its own.
+        if !row.hasQuestion {
             turnAnswer(row) { id in Motion.animate { proxy.scrollTo(id, anchor: .top) } }.appears(Motion.arrives)
         } else {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -209,8 +208,19 @@ struct ThreadView: View {
         case brought(String)
     }
 
-    /// The turn on the screen: this sitting's latest; nil, the opening screen.
+    /// The turn on the screen: an ask he was sent to (a notification, a link) that the opening screen doesn't show, else
+    /// this sitting's latest; nil, the opening screen.
     private var currentTurn: (id: String, turn: Turn)? {
+        let latest = latestTurn
+        if let ref = life.focused, life.ask(ref) != nil,
+            latest != nil || !(opening.broken + opening.top + (showsMore ? opening.more : [])).contains(ref)
+        {
+            return (ref, .brought(ref))
+        }
+        return latest
+    }
+
+    private var latestTurn: (id: String, turn: Turn)? {
         let at = opening.at ?? .distantPast
         let row = rows.last { !($0.entry.at < at) }
         let brought = opening.brought.last
@@ -232,10 +242,13 @@ struct ThreadView: View {
         }
         .motion(Motion.turn, value: currentTurn?.id)
         .motion(Motion.turn, value: isPagerOpen)
+        // Life out of reach: its one notice above the field, whatever the screen shows.
+        .safeAreaInset(edge: .bottom) {
+            Notices(openSettings: actions.openSettings).padding(.horizontal, Metrics.Spacing.l)
+        }
         .padding(.top, topHeight).padding(.bottom, fieldHeight)
-        // A new ask closes earlier turns.
-        .onChange(of: thread.entries.count) { isPagerOpen = false }
-        .onChange(of: opening.brought.count) { isPagerOpen = false }
+        // A new turn closes earlier turns.
+        .onChange(of: currentTurn?.id) { isPagerOpen = false }
     }
 
     private func openPager() {
@@ -248,7 +261,7 @@ struct ThreadView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) { openingRows }
                     .padding(.horizontal, Metrics.Spacing.l)
-                    .frame(maxWidth: .infinity, minHeight: geo.size.height)
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
             }
             .pullsDown(openPager)
             .overlay(alignment: .top) {
@@ -278,9 +291,9 @@ struct ThreadView: View {
             }
         case .row(let row):
             let entry = row.entry
-            let isHis = row.origin == nil && entry.tap != true
             TurnStage(
-                hasTitle: isHis, hasLanded: entry.phase != .sending && entry.phase != .waiting, pullDown: openPager
+                hasTitle: row.hasQuestion, hasLanded: entry.phase != .sending && entry.phase != .waiting,
+                pullDown: openPager
             ) {
                 question(of: entry, step: .question)
             } answer: {
@@ -293,7 +306,7 @@ struct ThreadView: View {
     private func earlierPage(_ row: Row) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Text("\(dayName(row.entry.at)) \(row.entry.at.clock)").font(.meta).foregroundStyle(Palette.faint)
-            if row.origin == nil, !row.entry.words.isEmpty {
+            if row.hasQuestion {
                 Text(row.entry.words).font(.profileName).foregroundStyle(Palette.fg)
             }
             turnAnswer(row) { _ in }

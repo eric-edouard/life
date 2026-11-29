@@ -149,7 +149,7 @@ private struct Arriving: ViewModifier {
     }
 }
 
-/// What a thing arriving looks like at its start: faded, blurred and 8 pt below its place (`amount` 1), or as it is (0).
+/// A turn going away: faded, blurred and 10 pt above its place (`amount` 1), or as it is (0).
 private struct GoneAway: ViewModifier {
     let amount: Double
 
@@ -158,6 +158,7 @@ private struct GoneAway: ViewModifier {
     }
 }
 
+/// What a thing arriving looks like at its start: faded and 8 pt below its place (`amount` 1), or as it is (0).
 private struct Blurred: ViewModifier {
     let amount: Double
 
