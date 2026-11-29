@@ -138,7 +138,6 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .thread{overflow-y:auto;scrollbar-width:none}
 .thread::-webkit-scrollbar{display:none}
 .more{align-self:center;height:32px;padding:0 14px!important;border-radius:16px;background:var(--tint)!important;font-size:13px!important;font-weight:650}
-.more:not([data-more]){background:none!important;color:var(--muted)}
 .pg{align-self:stretch;display:flex;flex-direction:column;gap:14px;animation:rise .35s ease-out}
 .pg .kick{font-size:12.5px;color:var(--muted)}
 .pg h3{margin:-8px 0 0;font-size:26px;font-weight:700;letter-spacing:-.015em;line-height:1.15}
@@ -314,7 +313,6 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .ssend{pointer-events:auto;flex:none;width:24px;height:24px;border-radius:12px;background:none!important;box-shadow:inset 0 0 0 1.3px rgba(255,248,234,.35);color:rgba(255,248,234,.6)!important;display:flex!important;align-items:center;justify-content:center}
 .ssend svg{width:13px;height:13px;stroke-width:2.6}
 
-.pend{visibility:hidden!important}
 .ink-in{animation:ink .45s cubic-bezier(.2,.7,.2,1) both}
 
 .answers{display:flex;flex-direction:column;gap:8px}
@@ -434,7 +432,6 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .qe:disabled{opacity:1}
 .cb-cd{transition:filter .3s ease,opacity .3s ease,outline-color .6s ease}
 .cb-cd.rw{filter:blur(5px);opacity:.3}
-.fr.old{opacity:.4;cursor:default}
 /* undo after a send: what the other side will see, then the choice */
 .ucf{display:flex;flex-direction:column;gap:10px;padding:4px 0 8px 58px;font-size:14px;line-height:1.45;color:#b9b4aa;animation:rise .3s ease-out}
 .ucf .xyn{display:flex;gap:8px}
@@ -558,9 +555,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .a-line{position:absolute;left:0;right:0;top:0;font-size:var(--text-title);font-weight:600;line-height:1.35}
 .a-line .v{color:var(--muted);font-weight:450}
 .a-line.note{font-size:var(--text-line);font-weight:450;color:var(--muted)}
-/* the home: "Hi" and the day; with matters waiting, "Hi" up top and the cards above the field */
-/* in flow, so a tall card scrolls instead of hiding "Hi"; where it fits, v3's places: the hint at the top, "Hi" at 44,
-   the cards 4 above the field */
+/* the home: "Hi", Life's line and the rows, centred in the height; the hint at the top */
 .thread.athome{justify-content:safe center;padding:40px 20px 16px}
 .athome .a-hint{position:absolute;top:0;left:0;right:0}
 .a-home{display:flex;flex-direction:column;gap:14px}
@@ -1142,12 +1137,9 @@ function openAsk(id,row){
    so folding it gives back the row); several items come as rows */
 var SHOWN={dentist:'Bright Dental still owes you a <b>new time</b>, by Friday.',
   boiler:'Paul still owes you his <b>quote</b>, by Thursday.',jade:'Jade is waiting on your <b>answer</b> about Saturday.'};
-function expand(id){var w=SHOWN[id]||'Here it is:';add('bt',w);var tmp=document.createElement('div');tmp.innerHTML=previewHTML(id);
-  var r=tmp.firstChild;r.style.display='none';thread.appendChild(r);
-  var e=document.createElement('div');e.className='pg expanded ask inplace pend';e.dataset.m=id;
-  e.innerHTML='<button type="button" class="ipx" data-close aria-label="Fold">\u2303</button>'+pageHTML(id)+barHTML(id,true);thread.appendChild(e);focus='ip:'+id;
-  var n=w.replace(/<[^>]+>/g,'').split(/\s+/).length;
-  setTimeout(function(){e.classList.remove('pend');e.classList.add('ink-in');batchFollow(e,e);},reduceMotion?0:n*28+120);}
+function expand(id){add('bt',SHOWN[id]||'Here it is:');
+  var e=add('pg expanded ask inplace','<button type="button" class="ipx" data-close aria-label="Fold">\u2303</button>'+pageHTML(id)+barHTML(id,true));e.dataset.m=id;
+  var tmp=document.createElement('div');tmp.innerHTML=previewHTML(id);var r=tmp.firstChild;r.style.display='none';e.before(r);focus='ip:'+id;}
 function send(text,queued){HOW=state==='listen'?'voice':'typed';if(!queued&&!SYSD.offline&&v4Route(text))return;clear();
   if(SYSD.offline&&!queued){var sk0=SKIP?openAskId():null;closeSkipped(sk0);var qb=add('bm',esc(text)+'<span class="q">'+CLOCKI+'when you’re back</span>');QUEUE.push({text:text,el:qb});sysOffline();rest();return;}
   var tr=queued?null:TRY.filter(function(x){return x.me.toLowerCase()===text.trim().toLowerCase();})[0];if(tr){tryAsk(tr.id);return;}
@@ -1183,7 +1175,6 @@ var GOALS={still:{spd:0.02,bo:.05,tide:.2,blue:0,pool:0,blur:15},rest:{spd:1,bo:
    whose answers can start real work */
 var XPIN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg>';
 var XDOC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></svg>';
-var XGM='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22.5s-7.5-7.2-7.5-13a7.5 7.5 0 0 1 15 0c0 5.8-7.5 13-7.5 13Z" fill="#34A853"/><circle cx="12" cy="9.5" r="2.8" fill="#fff"/></svg>';
 var XSPK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
 var XFULL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 function xrow(face,title,line,pid){return '<div class="fr"><span class="disc"'+(pid?' data-person="'+pid+'"':'')+'>'+face+'</span><span class="tx"><b>'+title+'</b><small>'+line+'</small></span></div>';}
@@ -1210,7 +1201,7 @@ function xq(d){var q=d.q,a=q.answers;function b(i,inner,cls){return '<button typ
   return '';}
 /* a place: v3's tile, a tap opening Maps (his pick, 29 Nov) */
 function placeHTML(name,address){return '<a class="a-place" href="https://maps.apple.com/?q='+encodeURIComponent(name+', '+address)+'" target="_blank" rel="noopener"><b>'+name+'</b><small>'+address+'</small><em>Maps</em></a>';}
-/* a day as a timeline (v3's): the time, a dot on the day's line, what and where; a new slot lit; each event its time, a dot on the day's thread, what and where; a new slot lit */
+/* a day as a timeline (v3's): each event its time, a dot on the day's line, what and where; a new slot lit */
 function dayTL(evs){return '<div class="a-day">'+evs.map(function(e){return '<div class="a-ev'+(e.isNew?' new':'')+'"><span class="at">'+e.at+'</span><i></i><span><b>'+e.t+'</b><small>'+(e.where||'')+'</small></span></div>';}).join('')+'</div>';}
 var TRY=[
  {id:'today',me:'What’s on today?',blocks:[
