@@ -259,7 +259,7 @@ public actor MacLinkDialer {
     /// One exchange on a new stream to the Mac. A connection that fails it, or one a request gave up on (URLSession's
     /// timeout, or any cancel: iroh's calls never end on one, so the exchange stays suspended), is let go: the next
     /// request dials again instead of waiting on a dead one until QUIC's idle timeout. A connection given up on is not
-    /// closed: other exchanges may still be answered on it, and it ends with the last of them.
+    /// closed: other exchanges may still be answered on it. The stalled exchange keeps it open until QUIC ends it.
     func exchange(
         _ request: URLRequest, with address: MacLinkAddress, response: @Sendable (HTTPURLResponse) -> Void,
         body: @Sendable (Data) -> Void
