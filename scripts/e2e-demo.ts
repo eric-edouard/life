@@ -43,6 +43,8 @@ interface Step {
   name: string;
   open?: string;
   refresh?: boolean;
+  /** Scrolls down once before the check: what it checks is below the fold. */
+  scroll?: boolean;
   tap?: string;
   /** Taps the element with this accessibility id (a label several elements share). */
   tapId?: string;
@@ -141,7 +143,11 @@ const ONBOARDING: Step[] = [
     tapId: "onboarding-Later",
     until: "Tell me what’s going on",
   },
-  { name: "the steps left, as rows", until: "Let Life know where you are" },
+  {
+    name: "the steps left, as rows",
+    scroll: true,
+    until: "Let Life know where you are",
+  },
   {
     name: "his answer to the setup question: the main session's first answer",
     turnsEnded: 1,
@@ -304,6 +310,9 @@ async function run(step: Step) {
   if (step.back) {
     // The system's back button by name: agent-device's `back` pressed the Pendant item on the iPhone Duo.
     await device(["find", "BackButton", "click"]);
+  }
+  if (step.scroll) {
+    await device(["scroll", "down"]);
   }
   await untilAnswers(
     async () => {
