@@ -89,17 +89,17 @@ struct QuestionBlock: View {
 }
 
 /// Several people one name could be (a `which_person` block): their face tiles side by side, each a tap that sends the
-/// tile's words, `<name> (<line>)`, as his words. The one he picked carries a ring, and no second tap goes.
+/// tile's words, `<name> (<line>)`, as his words. The one he picked stays lit (`PersonCards`), and no second tap goes.
 struct WhichPersonBlock: View {
     let people: [Party]
     var say: (String) -> Void = { _ in }
-    /// The ref he picked.
-    @State private var picked: String?
+    /// Whether his pick went: once.
+    @State private var hasSaid = false
 
     var body: some View {
-        PersonCards(people: people, picked: picked) { party in
-            guard picked == nil else { return }
-            picked = party.ref
+        PersonCards(people: people) { party in
+            guard !hasSaid else { return }
+            hasSaid = true
             say(party.ref)
         }
     }

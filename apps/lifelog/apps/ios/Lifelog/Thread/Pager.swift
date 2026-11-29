@@ -1,7 +1,7 @@
 import LifeConnector
 import SwiftUI
 
-// Turn by turn's outer views (docs/design/philosophy.md, "The thread", 29 Nov 2026; drawn in App v4): the turn on the
+// The pager layout's outer views (docs/design/philosophy.md, "The thread", 29 Nov 2026; drawn in App v4): the turn on the
 // screen and earlier turns as a pager. What a turn shows comes from `ThreadView`, the same as in the threaded layout.
 
 /// The turn on the screen. His words are its title, rising from the field a little above the middle; while Life works,
@@ -12,6 +12,8 @@ struct TurnStage<Title: View, Answer: View>: View {
     let hasTitle: Bool
     /// The answer is in: the title becomes a caption.
     let hasLanded: Bool
+    /// An answer of one idea: centred in the height (the prototype's `.thread.mid`).
+    var isOneIdea = false
     /// A pull down at the answer's top: opens earlier turns.
     let pullDown: () -> Void
     @ViewBuilder let title: Title
@@ -33,12 +35,12 @@ struct TurnStage<Title: View, Answer: View>: View {
                     answer.padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.m)
                         .frame(
                             maxWidth: .infinity, minHeight: geo.size.height - answerTop,
-                            alignment: hasTitle ? .top : .bottom
+                            alignment: !hasTitle ? .bottom : isOneIdea ? .center : .top
                         )
                         // A turn Life starts rises from below.
                         .offset(y: hasTitle || hasRisen ? 0 : geo.size.height)
                 }
-                .pullsDown(pullDown)
+                .pulls(.top, pullDown)
                 .padding(.top, answerTop).clipped()
                 if hasTitle {
                     title.padding(.horizontal, Metrics.Spacing.l)
@@ -65,6 +67,8 @@ struct TurnStage<Title: View, Answer: View>: View {
 struct EarlierTurnsPager<Turns: RandomAccessCollection, Page: View>: View
 where Turns.Element: Identifiable, Turns.Element.ID == UUID {
     let turns: Turns
+    /// A pull up past the latest page closes them, as a pull down opened them.
+    let close: () -> Void
     @ViewBuilder let page: (Turns.Element) -> Page
     @State private var tops = ThreadTurnTops()
 
@@ -76,20 +80,17 @@ where Turns.Element: Identifiable, Turns.Element.ID == UUID {
                         page(turn).padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.xl)
                             .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
                             .onGeometryChange(for: CGFloat.self) {
-                                $0.frame(in: .scrollView).minY
+                                $0.frame(in: .named("earlierTurns")).minY
                             } action: {
-                                tops.place(turn.id, inView: Double($0))
+                                tops.place(turn.id, at: Double($0))
                             }
                     }
                 }
+                .coordinateSpace(.named("earlierTurns"))
             }
             .scrollTargetBehavior(EarlierTurnsSnap(tops: tops, reach: geo.size.height / 3))
-            .onScrollGeometryChange(for: CGFloat.self) {
-                $0.contentOffset.y
-            } action: {
-                tops.offset = $1
-            }
             .defaultScrollAnchor(.bottom)
+            .pulls(.bottom, close)
             .scrollIndicators(.hidden)
             // Pages fade out under the top controls and the field (the prototype's mask).
             .mask {
@@ -113,10 +114,12 @@ private struct EarlierTurnsSnap: ScrollTargetBehavior {
 }
 
 extension View {
-    /// A pull down past a scroll's top (the prototype's 50 pt) calls `action`.
-    func pullsDown(_ action: @escaping () -> Void) -> some View {
+    /// A pull past a scroll's `edge` (the prototype's 50 pt) calls `action`.
+    func pulls(_ edge: VerticalEdge, _ action: @escaping () -> Void) -> some View {
         onScrollGeometryChange(for: Bool.self) {
-            $0.contentOffset.y + $0.contentInsets.top < -60
+            edge == .top
+                ? $0.contentOffset.y + $0.contentInsets.top < -60
+                : $0.contentOffset.y + $0.containerSize.height - $0.contentInsets.bottom - $0.contentSize.height > 60
         } action: { _, pulled in
             if pulled { action() }
         }
