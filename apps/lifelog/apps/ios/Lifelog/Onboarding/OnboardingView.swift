@@ -66,7 +66,7 @@ struct OnboardingView: View {
     @ViewBuilder private func turnView(_ turn: Turn) -> some View {
         switch turn {
         case .life(let words):
-            InkText(text: Self.attributed(words))
+            MarkdownView(text: words)
                 .font(.body15).foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .environment(\.inksWords, true)
@@ -76,11 +76,6 @@ struct OnboardingView: View {
                 name: "Your Omi", pairing: pendantPairing, battery: capture.status.batteryPercent?.value)
         case .apps: appsBox
         }
-    }
-
-    /// Life's words render the question in bold, as the design writes it.
-    private static func attributed(_ words: String) -> AttributedString {
-        (try? AttributedString(markdown: words)) ?? AttributedString(words)
     }
 
     private func say(_ words: String) { turns.append(.life(words)) }

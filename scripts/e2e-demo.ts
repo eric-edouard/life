@@ -265,7 +265,13 @@ async function run(step: Step) {
     await device(["press", `label="${step.tap}"`]);
   }
   for (let i = 0; i < (step.alerts ?? 0); i++) {
-    await device(["alert", "accept", "15000"]);
+    // biome-ignore lint/performance/noAwaitInLoops: one prompt after the other
+    await untilAnswers(
+      // A prompt still sliding in can refuse its first accept.
+      () => device(["alert", "accept", "15000"]).then(() => true as const),
+      "the system's prompt",
+      3
+    );
   }
   const row = step.open;
   if (row) {
