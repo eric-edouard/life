@@ -90,10 +90,14 @@ async function unzip(pin: Pin, dest: string) {
 const RESTIC_EXE = /^restic_.*\.exe$/;
 
 export async function renameRestic(dir: string) {
-  const [only, ...rest] = (await readdir(dir)).filter((name) => RESTIC_EXE.test(name));
+  const [only, ...rest] = (await readdir(dir)).filter((name) =>
+    RESTIC_EXE.test(name)
+  );
   if (!only || rest.length > 0) {
     const count = only ? rest.length + 1 : 0;
-    throw new Error(`windows: expected one restic_*.exe in ${dir}, found ${count}`);
+    throw new Error(
+      `windows: expected one restic_*.exe in ${dir}, found ${count}`
+    );
   }
   await rename(join(dir, only), join(dir, "restic.exe"));
 }
