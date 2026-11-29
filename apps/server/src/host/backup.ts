@@ -31,7 +31,7 @@ export const readBackup = () => readJson<Status>(STATUS);
 export const backupOld = (now: Date, s = readBackup()) =>
   !s?.okAt || now.getTime() - Date.parse(s.okAt) > 48 * HOUR;
 /** The backup card's warning short of a failure: its last snapshot over 48 h old, else a project's files left out. */
-export function backupWarningOf(now: Date, s = readBackup()) {
+export function backupWarningOf(now: Date, s: Status | undefined) {
   if (backupOld(now, s)) {
     return "old";
   }
@@ -89,7 +89,7 @@ export function backupLine(now: Date, s = readBackup()) {
   const last = s?.okAt ? `${localTime(s.okAt)}, ${size}` : "none";
   const old = backupOld(now, s);
   const leftOut =
-    s?.projectFilesLeftOut?.length &&
+    s?.projectFilesLeftOut &&
     `project files left out: ${s.projectFilesLeftOut.join(", ")}`;
   return `Last backup: ${[last, s?.error, leftOut, old && "OVER 48 H OLD"].filter(Boolean).join(" · ")}`;
 }

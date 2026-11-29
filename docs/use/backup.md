@@ -4,8 +4,8 @@ How-to: keep a daily encrypted copy of everything Life holds, and bring it back 
 and off until you set one up. They need [restic](https://restic.net) (`brew install restic`) and a folder to keep the
 snapshots in, for example in iCloud Drive.
 
-A snapshot holds your memory, Life's state and the archive of deleted messages and old note versions. It holds no
-secrets: API keys, the voice server token and paired apps are listed by name, and you give them again after a restore.
+A snapshot holds your memory, Life's state and the archive of deleted messages and old note versions. It holds none of
+Life's secrets (nor a project's files starting `.env`; a project's secret kept in another file is in it): API keys, the voice server token and paired apps are listed by name, and you give them again after a restore.
 
 ## Set it up
 

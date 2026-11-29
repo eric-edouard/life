@@ -67,11 +67,10 @@ const KEPT_OUT = [
   RECORDED_DAYS,
   ...Object.values(SECRETS),
 ].map((p) => pathIn(LIFE_STATE_DIR, p));
-/** One-off projects' work folders (`projects/<id>/`) in an export's `state/`. */
+/** One-off projects' work folders (`projects/<id>/`), inside Life's state. */
 const PROJECTS_IN_STATE = pathIn(LIFE_STATE_DIR, PROJECT_WORK_FOLDERS);
 /** Inside a project's work folder, never exported: its `.git` (history is not backed up: life#1607), its secret files (any name starting `.env`) and its installed packages and build caches (its agent reinstalls packages after a restore; the owner, 28 Nov 2026). */
-const PROJECT_KEPT_OUT =
-  /(^|\/)(node_modules|\.git|\.cache|\.turbo|\.next|\.env[^/]*)(\/|$)/;
+const PROJECT_KEPT_OUT = /(^|\/)(node_modules|\.git|\.cache|\.env[^/]*)(\/|$)/;
 /** Life's own leftovers, never exported; a project's files of these names are its own, and kept. */
 const KEPT_OUT_END = [".bak", ".lock", ".tmp"];
 /** A store's files beside it: its copy (`copyDb`) is one whole file, and a rollback journal left beside it would be rolled onto that copy at its first open. */
@@ -102,22 +101,26 @@ const isReadable = (from: string) => {
 };
 
 /**
- * What staging does with the state file `p` (inside Life's state): never a kept-out one (`skip`); in a project's work
- * folder, only folders and plain files it can read, a link skipped (it could carry a secret file out), anything else
- * (a socket, a pipe, an unreadable file, which would stop the whole backup) left out and named (`leftOut`).
+ * What staging does with the state file `p` (inside Life's state), read from disk: never a kept-out one or a store's
+ * side file (`skip`), nor Life's own leftovers; in a project's work folder, only folders and plain files it can read,
+ * a link or a file gone meanwhile skipped (a link could carry a secret file out), anything else (a socket, a pipe, an
+ * unreadable file, which would stop the whole backup) left out and named (`leftOut`).
  */
-function stagingOf(p: string, from: string) {
-  if (KEPT_OUT.some((k) => p === k || p.startsWith(`${k}/`))) {
+function readStaging(p: string, from: string) {
+  if (
+    KEPT_OUT.some((k) => p === k || p.startsWith(`${k}/`)) ||
+    DB_SIDE_FILES.some((e) => p.endsWith(e))
+  ) {
     return "skip";
   }
   if (!isInProject(p)) {
-    return "copy";
+    return KEPT_OUT_END.some((e) => p.endsWith(e)) ? "skip" : "copy";
   }
   if (PROJECT_KEPT_OUT.test(p.slice(PROJECTS_IN_STATE.length))) {
     return "skip";
   }
-  const f = lstatSync(from);
-  if (f.isSymbolicLink()) {
+  const f = lstatSync(from, { throwIfNoEntry: false });
+  if (!f || f.isSymbolicLink()) {
     return "skip";
   }
   return (f.isFile() || f.isDirectory()) && isReadable(from)
@@ -207,7 +210,7 @@ interface StagedFile {
 }
 
 const ENV_KEY = /^([A-Z0-9_]+)=/;
-/** What a new install is given by hand, named only: never their values. */
+/** What the export left out: what a new install is given by hand, named only (never their values), and a project's files that could not be copied. */
 function leftOut(projectFiles: string[]) {
   const env = join(LIFE_CODE_DIR, ".env");
   return {
@@ -254,17 +257,12 @@ export function stateInDataOf(data: string, state: string) {
   return inData;
 }
 
-/** Each staged state file: a store's side files and Life's leftovers removed, each store copied whole by SQLite. */
-function stageStateFiles(dir: string, projectFilesLeftOut: string[]) {
+/** Each staged store of Life's state copied whole by SQLite. */
+function stageStores(dir: string, projectFilesLeftOut: string[]) {
   for (const p of filesUnder(join(dir, "state"))) {
     const staged = join(dir, "state", p);
     const inProject = isInProject(p);
-    if (
-      DB_SIDE_FILES.some((e) => p.endsWith(e)) ||
-      (!inProject && KEPT_OUT_END.some((e) => p.endsWith(e)))
-    ) {
-      rmSync(staged, { force: true });
-    } else if (isDb(staged)) {
+    if (isDb(staged)) {
       // A store (the photo descriptions, a project's) is written meanwhile, in WAL: copied whole by SQLite like the
       // archive's, never as a file without its -wal, which no reader opens.
       rmSync(staged);
@@ -315,10 +313,9 @@ export async function stage(
   rmSync(join(dir, "data", basename(LOCK)), { force: true });
   const projectFilesLeftOut: string[] = [];
   cpSync(LIFE_STATE_DIR, join(dir, "state"), {
-    // Never copied: a kept-out folder (the index, a project's packages) would cost a copy only to be removed.
     filter: (from) => {
       const p = pathIn(LIFE_STATE_DIR, from);
-      const staging = stagingOf(p, from);
+      const staging = readStaging(p, from);
       if (staging === "leftOut") {
         projectFilesLeftOut.push(`state/${p}`);
       }
@@ -326,7 +323,7 @@ export async function stage(
     },
     recursive: true,
   });
-  stageStateFiles(dir, projectFilesLeftOut);
+  stageStores(dir, projectFilesLeftOut);
   stageNotes(dir);
   const watch = join(dir, "state", relative(LIFE_STATE_DIR, WATCH));
   mkdirSync(watch, { recursive: true });
