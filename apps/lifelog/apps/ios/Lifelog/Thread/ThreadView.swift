@@ -91,6 +91,14 @@ struct ThreadView: View {
 
     private static let greeting = "greeting"
 
+    /// The opening screen's rows: what is broken, then the asks.
+    private var openingRefs: [String] { opening.broken + opening.top + (showsMore ? opening.more : []) }
+
+    /// An ask he was sent to (a notification, a link) that the opening screen doesn't show.
+    private var focusedAsk: ThreadAsk? {
+        life.focused.flatMap(life.ask).flatMap { openingRefs.contains($0.ref) ? nil : $0 }
+    }
+
     @ViewBuilder private func rowBlock(_ refs: [String]) -> some View {
         if !refs.isEmpty {
             // 14 pt between rows (v3's rows).
@@ -212,11 +220,7 @@ struct ThreadView: View {
     /// this sitting's latest; nil, the opening screen.
     private var currentTurn: (id: String, turn: Turn)? {
         let latest = latestTurn
-        if let ref = life.focused, life.ask(ref) != nil,
-            latest != nil || !(opening.broken + opening.top + (showsMore ? opening.more : [])).contains(ref)
-        {
-            return (ref, .brought(ref))
-        }
+        if let ask = latest == nil ? focusedAsk : life.focused.flatMap(life.ask) { return (ask.ref, .brought(ask.ref)) }
         return latest
     }
 
@@ -306,9 +310,7 @@ struct ThreadView: View {
     private func earlierPage(_ row: Row) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Text("\(dayName(row.entry.at)) \(row.entry.at.clock)").font(.meta).foregroundStyle(Palette.faint)
-            if row.hasQuestion {
-                Text(row.entry.words).font(.profileName).foregroundStyle(Palette.fg)
-            }
+            if row.hasQuestion { question(of: row.entry, step: .profileName) }
             turnAnswer(row) { _ in }
         }
     }
@@ -358,11 +360,7 @@ struct ThreadView: View {
                     broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)
                     // An ask he was sent to (a notification, a link) that is no row above: Life brings it to the bottom,
                     // unfolded with its answers.
-                    if let ask = life.focused.flatMap(life.ask), row(of: ask.ref) == nil,
-                        !(opening.broken + opening.top + (showsMore ? opening.more : [])).contains(ask.ref)
-                    {
-                        ItemRow(ask: ask).id(ask.ref)
-                    }
+                    if let ask = focusedAsk, row(of: ask.ref) == nil { ItemRow(ask: ask).id(ask.ref) }
                     // Life out of reach: one notice at the end, where he reads (the prototype's `.sys`).
                     Notices(openSettings: actions.openSettings)
                     Color.clear.frame(height: 1).id("end")
