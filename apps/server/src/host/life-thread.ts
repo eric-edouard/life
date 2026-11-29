@@ -27,8 +27,9 @@ import { dayNow } from "../memory/zones";
 import { readOwnerName } from "../models/prompt-parts";
 import { firstNameOf } from "../records/truth";
 import { undoOf } from "./answer-result";
-import { readDesk } from "./desk-read";
-import { estimateOf, type HandedKind } from "./desk-turn-reads";
+import { quietLineOf, quietLineRefOf, readDesk } from "./desk-read";
+import { hasColumn } from "./desk-shape";
+import { estimateOf, HANDED_END, type HandedKind } from "./desk-turn-reads";
 import { openChecksNow, unchangedOf, versionOf } from "./inbox";
 
 // The Life thread (`read_thread`): his asks to Life and its answers (the desk's `thread_entry` rows), the agents' cards
@@ -89,7 +90,7 @@ interface EntryRow {
   words: string | null;
 }
 
-/** The entries asked in [`from`, `to`) with their handed work (its kind, since when, whether it runs and its estimate), and whether any is older. */
+/** The entries asked in [`from`, `to`) with their handed work (its kind, since when, whether it runs, its quiet line and its estimate), and whether any is older. */
 function entriesOf(db: Database, from: string, to: string) {
   const rows = db
     .query<EntryRow, [string, string]>(
@@ -97,11 +98,15 @@ function entriesOf(db: Database, from: string, to: string) {
     )
     .all(from, to);
   const handed = db.query<
-    { handed_at: string; kind: HandedKind; running: number },
+    {
+      assignment_id: string;
+      handed_at: string;
+      kind: HandedKind;
+      running: number;
+    },
     [number]
   >(
-    `select h.kind, h.handed_at, not exists (select 1 from turn t where t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null) as running
-      from handed_work h where h.entry_id = ? order by h.handed_at`
+    `select h.kind, h.handed_at, h.assignment_id, ${HANDED_END} is null as running from handed_work h where h.entry_id = ? order by h.handed_at`
   );
   const isOlder = Boolean(
     db.query("select 1 from thread_entry where asked_at < ? limit 1").get(from)
@@ -109,12 +114,21 @@ function entriesOf(db: Database, from: string, to: string) {
   return {
     entries: rows.map((e) => ({
       ...e,
-      handed: handed.all(e.id).map((h) => ({
-        estimateMs: estimateOf(db, h.kind),
-        kind: h.kind,
-        since: h.handed_at,
-        state: itemStateOf({ isOpen: false, running: Boolean(h.running) }),
-      })),
+      handed: handed.all(e.id).map((h) => {
+        // While it runs, its agent's quiet line written since the hand-over: what it does now, its eta as the time from
+        // the hand-over (else the kind's estimate).
+        const q = h.running ? quietLineOf(db, h.assignment_id) : undefined;
+        const line = q && q.at >= h.handed_at ? q : undefined;
+        return {
+          doing: line?.doing ?? null,
+          estimateMs: line?.eta
+            ? Date.parse(line.eta) - Date.parse(h.handed_at)
+            : estimateOf(db, h.kind),
+          kind: h.kind,
+          since: h.handed_at,
+          state: itemStateOf({ isOpen: false, running: Boolean(h.running) }),
+        };
+      }),
     })),
     isOlder,
   };
@@ -408,13 +422,14 @@ export function conversationAroundOf(db: Database, entry: number) {
 }
 
 /**
- * The thread entries not yet blanked whose words, answer or refs hold what a deletion removes (`holds`): its preview's.
+ * The thread entries not yet blanked whose words, answer or refs hold what a deletion removes (`holds`), and the quiet
+ * lines whose words hold it (an agent's `doing` may quote it): its preview's.
  * Every entry is read: a deletion is rare and the thread small (ponytail: a scan; by day if it ever grows large).
  */
 export const threadEntriesHolding: ThreadEntriesHolding = (holds) => {
   const read = readDesk(
-    (db) =>
-      db
+    (db) => ({
+      entries: db
         .query<
           {
             answer: string | null;
@@ -427,11 +442,31 @@ export const threadEntriesHolding: ThreadEntriesHolding = (holds) => {
           "select id, words, answer, refs from thread_entry where deleted_at is null order by id"
         )
         .all(),
-    []
+      // A store the desk has not opened since quiet lines came has none.
+      quiet: hasColumn(db, "quiet_line", "rev")
+        ? db
+            .query<{ assignment_id: string; doing: string; rev: string }, []>(
+              "select assignment_id, doing, rev from quiet_line order by assignment_id"
+            )
+            .all()
+        : [],
+    }),
+    { entries: [], quiet: [] },
+    // A deletion finds its copies while the desk is off too.
+    true
   );
-  return (read.state === "ok" ? read.value : []).flatMap((e): DeletionCopy[] =>
-    holds([e.words, e.answer], JSON.parse(e.refs) as string[])
-      ? [{ id: threadEntryRefOf(e.id), kind: "thread entry" }]
-      : []
-  );
+  const { entries, quiet } =
+    read.state === "ok" ? read.value : { entries: [], quiet: [] };
+  return [
+    ...entries.flatMap((e): DeletionCopy[] =>
+      holds([e.words, e.answer], JSON.parse(e.refs) as string[])
+        ? [{ id: threadEntryRefOf(e.id), kind: "thread entry" }]
+        : []
+    ),
+    ...quiet.flatMap((q): DeletionCopy[] =>
+      holds([q.doing], [])
+        ? [{ id: quietLineRefOf(q), kind: "quiet line" }]
+        : []
+    ),
+  ];
 };
