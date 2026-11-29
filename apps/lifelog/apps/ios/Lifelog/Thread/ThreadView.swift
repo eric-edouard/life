@@ -15,6 +15,10 @@ struct ThreadView: View {
     /// The field that covers the thread's bottom: the last row rests above it. Kept as a margin on purpose: the
     /// safe-area inset alone left the last row under the field (the flow tests failed without it).
     var fieldHeight: CGFloat = 0
+    /// Whether the thread shows the opening screen, where the first pairing's questions are drawn: no turn of this
+    /// sitting on it and no earlier turns over it. `RootView.send` reads it: his words answer the setup question only
+    /// while that screen shows.
+    @Binding var isOpeningShown: Bool
     @State private var opening = OpeningScreen()
     /// The rest of the opening's asks, shown on the pill's tap.
     @State private var showsMore = false
@@ -209,6 +213,8 @@ struct ThreadView: View {
             guard let read = life.items.value else { return }
             opening.take(read, at: max(life.now(), thread.entries.last?.at ?? .distantPast))
         }
+        // Whether the opening screen shows, in either layout: no turn of this sitting on it and no earlier turns over it.
+        .onChange(of: currentTurn == nil && !isPagerOpen, initial: true) { _, shown in isOpeningShown = shown }
     }
 
     // MARK: Turn by turn

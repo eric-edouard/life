@@ -108,13 +108,16 @@ private func freshDefaults() -> UserDefaults {
             .contains(.setupInterview))
 }
 
-/// The words he sends while the setup interview asks go on its own tab; any other step's, and none's, keep the thread's.
-@Test func theSetupInterviewAsksOnItsOwnTabAndEveryOtherStepKeepsTheThreads() {
+/// The words he sends while the setup interview asks and its question shows go on its own tab; with a turn on the
+/// screen, any other step's, and none's, they keep the thread's.
+@Test func theSetupInterviewAsksOnItsOwnTabOnlyWhileItsQuestionShowsAndEveryOtherStepKeepsTheThreads() {
     let thread = MainSessionScreen(open: "life:card/a", tab: "thread")
-    let interview = Onboarding.screen(thread, asking: .setupInterview)
+    let interview = Onboarding.screen(thread, asking: .setupInterview, isOpeningShown: true)
     #expect(interview == MainSessionScreen(open: "life:card/a", tab: Onboarding.setupInterviewTab))
-    #expect(Onboarding.screen(thread, asking: .notifications) == thread)
-    #expect(Onboarding.screen(thread, asking: nil) == thread)
+    // A turn on the screen: his words answer it, not the question it does not draw.
+    #expect(Onboarding.screen(thread, asking: .setupInterview, isOpeningShown: false) == thread)
+    #expect(Onboarding.screen(thread, asking: .notifications, isOpeningShown: true) == thread)
+    #expect(Onboarding.screen(thread, asking: nil, isOpeningShown: true) == thread)
 }
 
 @Test func knownIsWhatThePhoneAlreadyHasAndMessagingOnlyWhenNothingIsLeftToConnect() throws {

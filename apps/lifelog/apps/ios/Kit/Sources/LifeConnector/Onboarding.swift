@@ -96,9 +96,13 @@ public struct Onboarding: Codable, Equatable, Sendable {
     /// (`apps/server/src/desk/main-session.ts`, the source). Words sent with it answer the setup interview.
     public static let setupInterviewTab = "setup interview"
 
-    /// `screen` as the step asking now takes it: on its own tab while the setup interview asks, else as it was.
-    public static func screen(_ screen: MainSessionScreen, asking next: OnboardingStep?) -> MainSessionScreen {
-        guard next == .setupInterview else { return screen }
+    /// `screen` as the step asking now takes it: on its own tab while the setup interview asks and the opening screen
+    /// shows, else as it was. The question is drawn on the opening screen (`ThreadView.openingRows`), so words answer it
+    /// only while that screen shows.
+    public static func screen(
+        _ screen: MainSessionScreen, asking next: OnboardingStep?, isOpeningShown: Bool
+    ) -> MainSessionScreen {
+        guard next == .setupInterview, isOpeningShown else { return screen }
         return MainSessionScreen(open: screen.open, tab: setupInterviewTab, visible: screen.visible)
     }
 

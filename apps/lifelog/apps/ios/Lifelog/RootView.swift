@@ -26,6 +26,8 @@ struct RootView: View {
     @State private var isPairing = false
     /// A pairing link that came while a sheet was up: asked once that sheet has gone.
     @State private var pendingPair: PairOffer?
+    /// Whether the thread shows the opening screen, where the setup question is drawn: his words answer it only then.
+    @State private var isOpeningShown = true
 
     private enum Sheet: Identifiable {
         case pendant, settings, link(String)
@@ -71,7 +73,8 @@ struct RootView: View {
                 if life.isPaired {
                     ThreadView(
                         thread: thread, screen: screen, actions: actions,
-                        topHeight: hasControlsInSystemBar ? 0 : topHeight, fieldHeight: fieldHeight
+                        topHeight: hasControlsInSystemBar ? 0 : topHeight, fieldHeight: fieldHeight,
+                        isOpeningShown: $isOpeningShown
                     )
                 } else {
                     VStack(spacing: Metrics.Spacing.l) {
@@ -251,9 +254,11 @@ struct RootView: View {
         life.clearFocus()
         // Sent: the keyboard goes. The field is disabled while Life writes and would take the focus back after it.
         isAsking = false
-        // His first words are the setup interview's: they go on its own tab (`SETUP_INTERVIEW`), and the step is done.
-        let isInterview = onboarding.next == .setupInterview
-        if thread.ask(text, screen: Onboarding.screen(screen, asking: onboarding.next)), isInterview {
+        // His words answer the setup question only while it shows (`ThreadView`'s opening screen): they then go on its own
+        // tab (`SETUP_INTERVIEW`), and the step is done. With a turn on the screen they answer that turn.
+        let ask = Onboarding.screen(screen, asking: onboarding.next, isOpeningShown: isOpeningShown)
+        let isInterview = ask.tab == Onboarding.setupInterviewTab
+        if thread.ask(text, screen: ask), isInterview {
             onboarding.answer(.setupInterview, isLeft: false)
         }
         text = ""
