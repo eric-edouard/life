@@ -143,7 +143,8 @@ export function casesOf(file: unknown, only: string[] = []) {
 
 /**
  * One case asked and checked: the main session's reply, then the judge on what it holds (`contain`, true facts) and must
- * not say (`not.contain`, false ones), the reply as the one claim. It passes when every point's mark is ok.
+ * not say (`not.contain`, false ones), the reply as the one claim. It passes when every point's mark is ok; a reply
+ * the judge could not grade is its error, with the reply and its points `ungraded`.
  */
 export async function runCase(
   c: Case,
@@ -161,11 +162,22 @@ export async function runCase(
     ...c.contain.map((fact, i) => ({ fact, id: `c${i}`, true: true })),
     ...c.not.contain.map((fact, i) => ({ fact, id: `n${i}`, true: false })),
   ];
-  const grades = await o.grade(
-    facts,
-    [{ date: o.today, id: "reply", text: reply }],
-    { dir: join(o.dir, "judge"), run: o.run }
-  );
+  const grades = await o
+    .grade(facts, [{ date: o.today, id: "reply", text: reply }], {
+      dir: join(o.dir, "judge"),
+      run: o.run,
+    })
+    .catch((e: Error) => e);
+  if (grades instanceof Error) {
+    // Not graded (no recorded grade in replay, a judge's error): the reply kept, each point `ungraded`.
+    return {
+      error: grades.message,
+      id: c.id,
+      ms: Math.round(performance.now() - started),
+      points: facts.map((f) => ({ ...f, mark: "ungraded" as const })),
+      reply,
+    };
+  }
   const { marks } = tally(facts, grades);
   const points = facts.map((f) => ({ ...f, mark: marks.get(f.id) }));
   return {
@@ -592,7 +604,8 @@ async function runCases(cases: Case[], mode: ReplayMode, from?: string) {
 const MUST_HOLD = /^\S+ c\d+$/;
 
 /**
- * One case as a result file keeps it: only its id, whether it passed and each point's id and mark are read. Its
+ * One case as a result file keeps it: only its id, whether it passed and each point's id and mark are read (an
+ * `ungraded` point, its reply not graded, is asked and not found). Its
  * `tools` (names; every file) and `calls` (what each opened; files since) are never read across runs, so an old file
  * and a new one read the same.
  */

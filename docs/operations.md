@@ -439,7 +439,7 @@ first.
   that case alone again. A reply is checked by the eval judge, his engine's judge tier: each point graded stated or
   not, the case passing when it states all it must and none it must not; a misgrade becomes a judge case. Grades are
   kept in the snapshot's `grades.jsonl` by what was judged (the points, the reply, `judgedBy()`), so a replay pays no
-  judge either: in `replay` a grade not kept fails its case, never asks; the marks are `tally()`'s every run. Without `--run` it only counts the cases. A run writes its results
+  judge either: in `replay` a grade not kept fails its case, never asks (a case not graded keeps its reply, its points `ungraded`: asked, not found); the marks are `tally()`'s every run. Without `--run` it only counts the cases. A run writes its results
   (each reply, its refs and acts, its points, the snapshot, the reads called, how much they returned, and in `calls`
   each call's tool, arguments and size) to his data, `docs/evals/question-cases/<run>.json`, and prints counts only:
   by kind and asker, passed of asked, what the proxies replayed and asked, then calls by tool and read parts opened

@@ -218,7 +218,7 @@ test("the marks across read an old result file (tools as names) and a new one (w
   });
 });
 
-test("in replay, a recorded answer with one changed point is a case error, and neither the model nor the judge is asked", async () => {
+test("in replay, a recorded answer with one changed point is a case error keeping its reply and points, and neither the model nor the judge is asked", async () => {
   let providerCalls = 0;
   const upstream = Bun.serve({
     fetch: () => {
@@ -275,9 +275,21 @@ test("in replay, a recorded answer with one changed point is a case error, and n
   expect((await asked("record")).passed).toBe(true);
   expect([providerCalls, judgeCalls]).toEqual([1, 1]);
   expect((await asked("replay")).passed).toBe(true);
-  await expect(asked("replay", true)).rejects.toThrow("no recorded grade");
+  const ungraded = await asked("replay", true);
   upstream.stop(true);
   expect([providerCalls, judgeCalls]).toEqual([1, 1]);
+  // Its row keeps the reply and the points it was to be graded on, each `ungraded`: asked and not found.
+  expect(ungraded).toMatchObject({
+    error: "no recorded grade",
+    points: [
+      { id: "c0", mark: "ungraded", true: true },
+      { id: "n0", mark: "ungraded", true: false },
+    ],
+    reply: "She lives in Lyon since March.",
+  });
+  expect(marksAcross([[ungraded]]).runs).toEqual([
+    { cases: 1, passed: 0, points: 2, pointsOk: 0, wrong: 0 },
+  ]);
 });
 
 test("a snapshot is one safe name, published whole: making `nov` leaves `nov.staging` be, and a crash before the rename leaves nothing to run", async () => {
