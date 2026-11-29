@@ -43,6 +43,7 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
 - It creates an agent only on his word: a project's (a one-off project's once: `openOneOffProject`, 28 Nov 2026), or
   the Personal agent (one at most, home `<agentsRepo>/personal/`). It wakes a session on its events, his answer or its
   deadline.
+- An agent's quiet line is written only by the door (`set_wait`, `write_notes`), never by the caretaker (28 Nov 2026).
 - The main session and the caretaker stand from the desk's start (`standUp`, 22 Nov 2026), running no turn until his
   words or complaint.
 - With none standing, the desk registers the Personal agent for a confirmed arrival no agent takes, or his words to an
@@ -66,14 +67,17 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   by the send guard (`desk/send-guard.ts`, `pi-extension.ts`, `readCodexGuardTrust`): no send outside a card's draft,
   none of his connector's writes (`CONNECTOR_WRITES`) but at the `desk` door. No agent starts without it.
 - A second Life's agent (`isOwnLife` false) gets its door alone: none of his settings, tools or environment
-  (`Row.onlyDoorPrefix`, `runtime-rows.ts`), never in his Claude or Codex app; a Codex one runs in Life's own Codex home.
+  (`Row.onlyToolPrefixes`, `runtime-rows.ts`), never in his Claude or Codex app; a Codex one runs in Life's own Codex home.
+  A frozen copy's agent (a question case's, `isSecondLifeReading`) also gets the connector's reads of that copy.
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a decision. No plan
   card (25 Nov 2026): an agent asks only what is his, and may `finish` or `set_wait` with none (`desk/first-turns.ts`).
 - A handed-out assignment that neither asked nor waits in two hours closes (`isCardOverdue`). A turn holding the main
   session's question ends only once it read his words (`main_question`).
 - The caretaker (22 Nov 2026) says nothing technical, fixes memory itself with `correct_memory` (`said` from the
   complaint, `complaintWordsIn`), and sends a fault in Life's code only as an anonymized card mailed to
-  `DEVELOPER_CONTACT` on his Send.
+  `DEVELOPER_CONTACT` on his Send. It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
+  export Life cannot read yet, its shape report (no words) offered as a mail to the developer; the import resumes by
+  itself after an update.
 - The main session (`desk/main-session.ts`, one at most, 21 Nov 2026) wakes only on his words, never the clock, an
   event or the hand-out; low-confidence words run no turn. His words are its prompt as he sent them.
   Its door's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`, `record_instruction`) are no other

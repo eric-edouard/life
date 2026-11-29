@@ -8,6 +8,7 @@ import { log } from "../../core/log";
 import { OWNER_ASKER } from "../../core/names";
 import { isOn } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
+import { PUSH_ID } from "../../core/push";
 import { changeSetting, SettingChange } from "../../core/settings";
 import { CARD, DecisionRequest } from "../../memory/card-request";
 import { changeFeed, MAX_PAGE, readObservation } from "../../memory/changes";
@@ -36,7 +37,6 @@ import type { LedgerEntry } from "../../records/ledger-entry";
 import { entryLine } from "../../records/ledger-entry";
 import { ObservationId } from "../../records/observation";
 import { Fix, FORWARD_KINDS, forward } from "../../sources/voice-server";
-import { PUSH_ID } from "../../sources/voice-server-push";
 import { openItemsNow, openOf, sectionsOf } from "../../todo-list/backend";
 import { Change } from "../../todo-list/contract";
 import { AFTER_ANSWER, afterAnswer, answerWithResult } from "../answer-result";
@@ -333,6 +333,24 @@ export function buildServer(readsOnly = false, logsArguments = false) {
       }
     );
     integrationsTool(server, NOT_HIS);
+    // His thread is his app's alone: never on the reads-only server, whose stdio names no agent.
+    tool(
+      server,
+      "read_thread",
+      "His thread with Life, a page of 3 days, oldest first (JSON): `items`, each `kind` `entry` (his ask to Life: `id`, `at`, `words`, Life's `answer` (Markdown with Life's blocks) or `error`, `refs` it cites, `reactions`, `answeredAt`, and `handed`, work handed on: `kind`, `since`, `estimateMs` (from `since`: its agent's eta when it gave one), `doing` (its agent's quiet line, else null), `state`) or `ask` (a card or Life's own check: `ref`, `at`, `state`, `later` (until when his Later holds it, else null) and `card`: an open one as `read_inbox` gives it, its `matter` and `onMatters` each with its `icon` key when it has one; a closed one its `title`, `ask`, `question`, `options`, his `answer`, `sent`, `withdrawn` (`why`, `replacedBy`: the card that took its place) and `undo` (null: none; `line`, what the other side will see when it deletes a sent message, else null)). `state`: `needs_you`, `later`, `under_way`, `waiting_on_someone`, `settled` or `outdated`. A held card is no item yet; an entry citing what he deleted is not shown. `earlier`: pass it as `before` for the page before (null: none). The first page also has `owner` (what he is called, else null) and `openingAsks` (the refs of the open asks that block him, fixes aside, in his inbox's order: his phone's opening screen). `version`: pass it back as `ifNot` to get only `{version, unchanged: true}` while nothing changed.",
+      z.object({
+        before: isoDateTime
+          .optional()
+          .describe("An instant: the page ending there"),
+        ifNot: IfNot,
+      }),
+      ({ before, ifNot }, agent) => {
+        if (agent) {
+          throw new Error(NOT_HIS);
+        }
+        return readThread({ before, ifNot });
+      }
+    );
   }
   tool(
     server,
@@ -395,23 +413,6 @@ export function buildServer(readsOnly = false, logsArguments = false) {
     }
   );
   appointmentTools(server);
-  tool(
-    server,
-    "read_thread",
-    "His thread with Life, a page of 3 days, oldest first (JSON): `items`, each `kind` `entry` (his ask to Life: `id`, `at`, `words`, Life's `answer` (Markdown with Life's blocks) or `error`, `refs` it cites, `reactions`, `answeredAt`, and `handed`, work handed on: `kind`, `since`, `estimateMs`, `state`) or `ask` (a card or Life's own check: `ref`, `at`, `state`, `later` (until when his Later holds it, else null) and `card`: an open one as `read_inbox` gives it, its `matter` and `onMatters` each with its `icon` key when it has one; a closed one its `title`, `ask`, `question`, `options`, his `answer`, `sent`, `withdrawn` (`why`, `replacedBy`: the card that took its place) and `undo` (null: none; `line`, what the other side will see when it deletes a sent message, else null)). `state`: `needs_you`, `later`, `under_way`, `waiting_on_someone`, `settled` or `outdated`. A held card is no item yet; an entry citing what he deleted is not shown. `earlier`: pass it as `before` for the page before (null: none). The first page also has `owner` (what he is called, else null) and `openingAsks` (the refs of the open asks that block him, fixes aside, in his inbox's order: his phone's opening screen). `version`: pass it back as `ifNot` to get only `{version, unchanged: true}` while nothing changed.",
-    z.object({
-      before: isoDateTime
-        .optional()
-        .describe("An instant: the page ending there"),
-      ifNot: IfNot,
-    }),
-    ({ before, ifNot }, agent) => {
-      if (agent) {
-        throw new Error(NOT_HIS);
-      }
-      return readThread({ before, ifNot });
-    }
-  );
   tool(
     server,
     "read_area_page",
@@ -638,7 +639,7 @@ export function buildServer(readsOnly = false, logsArguments = false) {
   tool(
     server,
     "change_setting",
-    "His app's token only, on his word: the monthly amount Life may spend, in billed dollars (`monthlyUsd`; his subscriptions don't count; past it, background work slows; one piece of work stops and asks at 2% of it), or the edge's look as his halo settings save it (`aura`, every value whole), or the apps he pays with (`payWith`, the whole list: each `{currency, app: {name, url}, payer?}`, `url` an https link into the app, `payer` a `project:` or `person:` ref of his directory when he pays as it, absent for himself; a payment card in that currency for that payer shows the app). Returns the settings as they now stand.",
+    "His app's token only, on his word: the monthly amount Life may spend, in billed dollars (`monthlyUsd`; his subscriptions don't count; past it, background work slows; one piece of work stops and asks at 2% of it), or the edge's look as his halo settings save it (`aura`, every value whole), or the apps he pays with (`payWith`, the whole list: each `{currency, app: {name, url}, payer?}`, `url` an https link into the app, `payer` a `project:` or `person:` ref of his directory when he pays as it, absent for himself; a payment card in that currency for that payer shows the app), or the local day the backfill reads his history from (`backfillFrom`, `YYYY-MM-DD`; his pick of a range in setup is its approval, bounded by the monthly amount and his quota; `null` stops the backfill). Returns the settings as they now stand.",
     SettingChange,
     (a, agent) => {
       if (agent) {

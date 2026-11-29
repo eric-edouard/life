@@ -92,19 +92,24 @@ const HANDED_GUESS_MS: Record<HandedKind, number> = {
   research: 300_000,
 };
 
+/**
+ * When handed work `h` ended, null while it runs: a project when its assignment closes; other work when the first turn
+ * of its assignment that began after the hand-over ends (the agent's next card or `finish`).
+ */
+export const HANDED_END = `(case when h.kind = 'project' then (select s.closed_at from assignment s where s.id = h.assignment_id) else (select min(t.ended_at) from turn t where t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null) end)`;
+
 /** How many of a kind's last hand-overs `estimateOf` reads, and how many it needs before it trusts them over its guess. */
 const ESTIMATE_OF_LAST = 20;
 const ESTIMATE_FROM = 5;
 
 /**
- * How long handed work of `kind` takes now, in ms: the median of its last 20 hand-overs, each from the hand-over to the
- * end of the first turn of its assignment that began after it (the agent's next card or `finish`), whole ms (the phone
- * reads an integer); its fixed guess until five have ended.
+ * How long handed work of `kind` takes now, in ms: the median of its last 20 hand-overs, each from the hand-over to its
+ * end (`HANDED_END`), whole ms (the phone reads an integer); its fixed guess until five have ended.
  */
 export function estimateOf(db: Database, kind: HandedKind) {
   const took = db
     .query<{ ms: number }, [string, number]>(
-      `select (julianday((select min(t.ended_at) from turn t where t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null)) - julianday(h.handed_at)) * 86400000 as ms
+      `select (julianday(${HANDED_END}) - julianday(h.handed_at)) * 86400000 as ms
         from handed_work h where h.kind = ? order by h.handed_at desc limit ?`
     )
     .all(kind, ESTIMATE_OF_LAST)

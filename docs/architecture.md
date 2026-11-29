@@ -165,7 +165,7 @@ A question like "what is my arc with this friend?" needs more than recent logist
   directory comes in a call's input as `involved` when the call involves them: its units' people, the names their words use
   (`namedIn`), earlier facts' or episodes' refs (`involvedOf`). So a call stays small as the directory grows by hundreds a
   year, and nothing is forgotten: replies are checked and names resolved against the whole directory.
-- **Historical collection:** `bun life memory historical-units` collects bounded owner-local months without models, voice writes or file descriptions, ending before the nightly window. Historical zones use the offsets of photos that place him and of sent mail; gap rules are in [operations](operations.md#historical-collection). Imports and model backfills require the optional `backfillEngine`; there is no scheduled model backfill until prompts are frozen. The night keeps the ordinary engine.
+- **Historical collection:** `bun life memory historical-units` collects bounded owner-local months without models, voice writes or file descriptions, ending before the nightly window. Historical zones use the offsets of photos that place him and of sent mail; gap rules are in [operations](operations.md#historical-collection). Imports and model backfills run on `backfillEngine`, else `engine`; the backfill from setup's pick is `host/backfill.ts` ([operations](operations.md)).
 
 **Phone calls** are events of their chat, including call-only chats, never a second record: a call reads as a line of its chat-day ("(audio call
 10:02–10:40, 38 min)"), and a voice that the voice server heard over a phone, or nearby but not with him, reads with that prefix
@@ -291,9 +291,12 @@ models read. The reads an app shows (`read_matters`, `read_matter`, `read_inbox`
 in JSON, sent once as text; it acts through the same tools (`answer_check`, `change_registered_agent`,
 `correct_memory`, `change_todo_item`).
 
-- **The Mac link** (`mac-link.ts`): the iPhone app dials the Mac's key over iroh with ALPN `life/1` and sends one HTTP
-  request per bi-stream, with `Connection: close`. The Mac pipes each stream's bytes to the public port and the answer
-  back until the port closes it.
+- **The Mac link** (`mac-link.ts`): only a phone Life paired gets in. A phone proves the pairing code on `life/pair/1`
+  first — one bi-stream with the code, then one endpoint id per app process, answered `ok` or `refused` — and those ids
+  stay bound for good: no sign-in moves them, and nothing removes a phone yet. Every other endpoint id is closed with
+  application code 401 before a byte is piped. On ALPN `life/1` the iPhone app sends one HTTP request per bi-stream,
+  with `Connection: close`; the Mac pipes each stream's bytes to the public port and the answer back until the port
+  closes it.
 - **The voice server** (`voice-forward.ts`: `/voice/*`, with the `lifelog` setting): the phone's one origin. Each
   request goes to the voice server on loopback as it came, without the prefix, its body and answer streamed (up to
   65 MiB; Life's own routes keep 256 KiB) with no time limit for its long polls; the voice server's tokens are its only

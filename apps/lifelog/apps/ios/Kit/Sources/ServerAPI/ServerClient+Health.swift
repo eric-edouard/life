@@ -12,7 +12,7 @@ extension ServerClient {
         _ = try await send(request, body: body)
     }
 
-    /// The app's push token (hex), for the server's silent pushes and alerts (the morning's voices to name).
+    /// The app's push token (hex), for the server's silent pushes and alerts (a push names its kind and ids, never words).
     public func setNotificationPushToken(_ hex: String) async throws {
         struct Body: Encodable { var token: String }
         _ = try await send("notifications/push-token", method: "PUT", Body(token: hex))

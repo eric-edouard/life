@@ -14,6 +14,8 @@ Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/co
 | `LIFE_CODE_DIR` (env too) | Life's own files: prompts, assets | Life.app: the helper's resources; a checkout: the checkout |
 | `MACHINE_DIR` (env `LIFE_MACHINE_DIR`) | Fixed per computer (`apps/server/src/core/platform.ts`): `~/Library/Application Support/Life` on the Mac, `%LOCALAPPDATA%\Life` on Windows, shared by every install: the archive, the backup's staging, Codex's home, the service locks; a second Life (a demo) sets its own, and `LIFE_PORT` for its ports | |
 
+- `LIFE_NOW` (an ISO instant) freezes `clock()` for a second Life, so a question case's copy reads the same "now" on
+  every run; refused with his own data.
 - `OWNER_DATA_DIR` is a git repository of its own with no remote. The nightly commits there and pushes nothing (`commitMemory`
   refuses a repo with a remote, and a folder that is not a repo's root).
 - A checkout can point `~/Life` and `derived/` at the app's folders as links: one live copy, read by the app and by
@@ -102,8 +104,10 @@ agent's work and its card, Mark as done, the matter and its cards gone. Each ste
 PASS or FAIL line to the folder it prints; the services, the agent, the simulator and the transcripts are removed, on
 failure, Ctrl-C or SIGTERM too. A scenario is a list of steps in the script: add one beside it.
 
-What the demo's agent can reach: the desk's door (its five tools, approved), and nothing else of his. A second Life's
-Claude agent runs with none of his settings (no hooks, plugins, skills or permissions), no MCP server but the door (none
+What the demo's agent can reach: the desk's door (its five tools, approved), and nothing else of his (a frozen copy's
+agent, a question case's, also reads that copy: `isSecondLifeReading`; some reads reach the Mac's own stores, his
+contacts, so a demo's never). A second Life's
+Claude agent runs with none of his settings (no hooks, plugins, skills or permissions), no MCP server but its door (none
 of his connectors, which reach his own Life), no built-in tool (no shell, no file read), no CLAUDE.md and no auto
 memory (its row in `runtime-rows.ts`). It still runs as his user, signed in to his Claude account, with `HOME` his (Claude's
 sign-in and transcripts live there); with no tool that reads files, that home is out of its reach. The demo's services
@@ -159,8 +163,14 @@ subscription per run. `LIFE_DEMO_RUNTIME=codex bun run e2e:demo` runs the same s
 - **Offline** (his model provider unreachable, `isOnline`: travelling, a VPN down): a tick runs nothing and logs
   `offline`; a run that fails while offline spends no try and sends no mail.
 - Everything looks back 7 days.
-- **Backfill:** no tick reads past days with a model until prompts are frozen. Imports and future model backfills require `backfillEngine`, with
-  no fallback to `engine`; the night still uses `engine`.
+- **Backfill:** a tick reads past days with a model only once `backfillFrom` is set: a user's pick under setup's "How
+  far back" is the yes that "ask first" and frozen prompts call for; the cost it was shown is an estimate
+  (`backfillEstimateOf`), and what bounds it is the quota's reserve and the month's budget. `host/backfill.ts` runs,
+  once the night is done, one week per tick: hearing voice notes, historical units, episodes and extract newest month
+  first, then matters and conversation summaries oldest first (a night's share of summaries per tick), stopping at the
+  quota reserve or the month's budget. Its range ends where the night's window started on the day of the pick; a new
+  pick keeps the weeks read and places the matters again. `backfillFrom: null` stops it. Its progress is `LIFE_STATE_DIR/memory/backfill.json` and the source's integration line.
+  Imports and backfills run on `backfillEngine`, else `engine`.
 - **Quota:** over 75% of the Codex quota (`reserved`) imports and
   `scripts/eval.ts` and the bench refuse to start (the bench's own grading, `eval.ts --json`, skips the check). The
   night always runs. The quota is read from `codex app-server` (no model call) at the start and end of
@@ -229,7 +239,7 @@ enabled source is available and the passages' collected windows are complete.
 
 ## The watcher
 
-- New cards: `pushNewCardsIfChanged` (`host/card-push.ts`) runs each minute and pushes what is new in his inbox, each kind at the level his `notifications` setting gives it (the badge counts what blocks him, `blockingCountOf`); `checksNow` reads the checks again only when its key changed (a file it reads, truth/ included, never units: the watcher's syncs write them; his day, the open decisions, a desk start, the queued voices: one read of the voice server a minute, whose last list stands while it is down); while a run holds the memory lock only a new decision pushes (`seen-cards.json` in the watcher's folder, written when it changes; the first run pushes nothing).
+- New cards: `pushNewCardsIfChanged` (`host/card-push.ts`) runs each minute and pushes what is new in his inbox, each kind at the level his `notifications` setting gives it; `checksNow` reads the checks again only when its key changed (a file it reads, truth/ included, never units: the watcher's syncs write them; his day, the open decisions, a desk start, the queued voices: one read of the voice server a minute, whose last list stands while it is down); while a run holds the memory lock only a new decision pushes (`seen-cards.json` in the watcher's folder, written when it changes; the first run pushes nothing).
 - Voice units come from the store the watcher keeps (`LIFE_STATE_DIR/watch/`; `bun life status`), one per
   conversation and local day; a live conversation with a stored chapter unit keeps its chapters, which go when the voice server
   retires or drops it. Extraction reads today's conversations once the voice server has settled them (`closed`). Only

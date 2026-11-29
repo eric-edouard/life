@@ -4,7 +4,7 @@ import { z } from "zod";
 import { DAY, HOUR, minutes } from "../core/clock";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
-import { isWithin } from "./contract";
+import { type Holding, isWithin } from "./contract";
 import { WATCH } from "./voice-server";
 import { call } from "./voice-server-call";
 
@@ -209,25 +209,32 @@ export function readAppleHealth(
   }
 }
 
-function readEdge(dir: string, edge: "min" | "max") {
+/** One row of the copied measurements; null until the voice server's copy is there. */
+function queryMeasurements<T>(dir: string, sql: string) {
   if (!existsSync(copyPathOf(dir))) {
     return null;
   }
   const db = openReadOnly(copyPathOf(dir));
   try {
-    return (
-      db
-        .query<{ at: string | null }, []>(
-          `select ${edge}(start_at) as at from measurements`
-        )
-        .get()?.at ?? null
-    );
+    return db.query<T, []>(sql).get();
   } finally {
     db.close();
   }
 }
 
-export const earliestAppleHealth = (dir = WATCH) => readEdge(dir, "min");
+/** What the copied measurements hold: how many and the first; null until the voice server's copy is there. */
+export function readAppleHealthHolding(dir = WATCH): Holding | null {
+  const r = queryMeasurements<{ at: string | null; count: number }>(
+    dir,
+    "select min(start_at) as at, count(*) as count from measurements"
+  );
+  return r && { count: r.count, earliest: r.at, noun: "readings" };
+}
+
 export const newestAppleHealth = (dir = WATCH) => ({
-  at: readEdge(dir, "max"),
+  at:
+    queryMeasurements<{ at: string | null }>(
+      dir,
+      "select max(start_at) as at from measurements"
+    )?.at ?? null,
 });

@@ -46,7 +46,7 @@ steps:
       selector:
         identifier: pendant.switch
 executionPrerequisite: Run right after `xcrun simctl launch
-  --terminate-running-process <UDID> com.ericedouard.lifelog -fixtureLibrary
+  --terminate-running-process <UDID> <APP_ID> -fixtureLibrary
   -fakePendant corruptPage` (argent injection armed by a prior restart-app;
   notifications already answered, so no invite card), Pendant tab scrolled to
   top.

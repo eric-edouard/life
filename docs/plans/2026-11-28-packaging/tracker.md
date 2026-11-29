@@ -6,24 +6,31 @@ Status: ⏳ waiting · 🔄 in progress · 👀 in review · ✅ merged.
 | Bundle | Issue | PR | Needs | Runs beside | Status |
 |---|---|---|---|---|---|
 | D. Distribution and bundling | #1572 | #1594 | – | R, A1 | ✅ |
-| R. Reach and push (re-cut on iroh) | #1573 | – | #1604 | A1 | 🔄 |
+| R. Reach and push (re-cut on iroh) | #1573 | #1641 (other session), #1649, #1646 | #1604 | A1 | ✅ |
 | A1. The integration read | #1574 | #1613 | – | R | ✅ |
-| A2. Core with nothing of the owner's | #1575 | – | A1; R for voice files | G, T, M, I | 🔄 |
-| G. Connect Google | #1576 | – | A1 | A2, T, M, I | 🔄 |
-| H. History imports | #1583 | – | A1, A2; G for Gmail | G, T, M, I | ⏳ |
-| T. Trust | #1577 | – | A1 | A2, G, M, I | ⏳ |
+| A2. Core with nothing of the owner's | #1575 | #1633, #1639 | A1; R for voice files | G, T, M, I | ✅ |
+| G. Connect Google | #1576 | #1640 | A1 | A2, T, M, I | ⏸ verdict passed, held for the owner's Google sign-in |
+| H. History imports | #1583 | #1644 | A1, A2; G for Gmail | G, T, M, I | ✅ |
+| T. Trust | #1577 | #1637 | A1 | A2, G, M, I | ✅ |
 | M. Mac app | #1578 | – | A1, one-Mac-app bundle 4, onboarding design | A2, G, T, I | ⏳ |
 | I. iPhone onboarding, day one | #1579 | – | A1, voice rename B2/B3, onboarding design | A2, G, T, M | ⏳ |
 | D2. D's follow-up: uv on PATH, one tag table, signed and notarized release | #1596 | #1614 | D | R | ✅ |
-| iPhone app id → com.ericedouard.life | #1597 | – | R | A1 | ⏳ |
+| iPhone app id → com.ericedouard.life | #1597 | #1652 | R | A1 | ✅ |
 | Pilots' release + rehearsal (fresh Mac account) | #1582 | – | A2, G, H, M, I, D, #1597 | – | ⏳ |
 | I2. Getting to know you | #1580 | – | I, onboarding design | W | ⏳ |
 | W. Windows host | #1581 | – | A1, A2, G, onboarding design | I2 | ⏳ |
 
-Progress: 🟩🟩🟩⬜⬜⬜⬜⬜⬜⬜ 25% (3 of 12) — 🔄 R on iroh, A2, G · ⏳ T, H, M, I
+Progress: 🟩🟩🟩🟩🟩🟩🟩⬜⬜⬜ 67% (8 of 12) — ⏸ G · ⏳ app swap (next time on AC) · ⏳ M, I (designs), I2, W
 
 ## Log
 
+- 29 Nov: the owner chose to swap without notifications until Life is installed (no APNS_TOPIC change). The lander swaps once the Mac is on AC. #1653 (load-proof run-step test, #1624) merged.
+- 28 Nov: #1652 merged (fd5906799). The Mac's swap to the new app is held for the owner: keep pushes on the old app (APNS_TOPIC) or swap and go without until Life is installed. Later server batches wait with it.
+- 28 Nov: #1652 (app id rename, #1597) passed its verdict and went to the lander. Owner, once after it lands: build Life once from Xcode while signed in (creates the app group, profiles and time-sensitive capability), delete the old Lifelog app, install Life, pair again.
+
+- 28 Nov: R done: the paired-phone gate on main's Mac link (#1649) and ids-only pushes (#1646) merged; #1636 closed. The push relay for the pilots waits on the owner's yes (#1638). Bridge clone cache (#1648) merged. The app id rename (#1597) started; the owner re-pairs once after it.
+- 28 Nov: H merged (#1644). G #1640 passed (full + two confirms) and is held until the owner can publish the consent screen and sign in again. R: another session's Mac link (#1641) merged first, so R became a gate PR (paired phones only, on main's mac-link.ts) and the ids-only push PR #1646; the relay deploy waits on the owner.
+- 28 Nov: A2 (#1633), its backup offer (#1639: off unless picked) and T (#1637: the audit agent answered "safe") merged. G #1640 is in review fixes; Gmail is a full copy in archive/gmail.sqlite (owner's OK). Google project life-oauth-261128 with a Desktop client (1Password); the home and privacy pages are live; domain verification and Publish wait on an unlocked Mac. Leftovers: #1642 (Gmail), #1643 (backup password home).
 - 28 Nov: A1 merged (#1613) and D2 merged (#1614). A2 and G started; A1's verdict fixes go in their own PR.
 - 28 Nov: the Lander session lands every packaging PR. A1 #1613 "debt reduced"; D2 #1614 "no debt added", the notarized dry release passed spctl and stapler, and the Sparkle key is in 1Password (release.ts change noted on #1582). The relay was parked (#1604, #1610): R is re-cut on iroh, the Mac accepts only paired phones, and an ids-only push service `life-push` deploys on the owner's yes.
 - 28 Nov: Apple side set up: Developer ID certificate in its own keychain (password in 1Password), notary profile `life-notary`, Paid Apps agreement accepted (owner's yes), App Store Connect record "Life: Your Memory" on com.ericedouard.life ("Life" is taken). D2 started (#1596). A1 waits on #1561 (access card: conflicting, "debt added"); its session asked.

@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { SECRETS } from "../../core/secret";
 import { ownerTokens } from "./auth";
-import { createIssuer, pair } from "./oauth";
+import { createIssuer, isPairedPhone, pair, provePairing } from "./oauth";
 
 const ORIGIN = "https://life.example.test";
 const RESOURCE = `${ORIGIN}/mcp`;
@@ -222,4 +224,144 @@ test("a code serves once and only with its verifier; an unpaired registration is
   }
   expect(await signIn(ids[0] ?? "", pair())).toHaveProperty("page");
   expect(await signIn(ids[20] ?? "", pair())).toHaveProperty("access_token");
+});
+
+/** Life's sign-in state as it is on disk: what the pairing's prover and the bound `phoneIds` are read from. */
+const stateNow = () =>
+  JSON.parse(readFileSync(SECRETS.oauth, "utf8")) as {
+    clients: Record<string, { name?: string; redirects?: string[] }>;
+    pairing?: { prover?: string; tries: number };
+    phoneIds?: string[];
+  };
+/** The endpoint ids bound so far: every test reads them around its own proof. */
+const bound = () => stateNow().phoneIds ?? [];
+
+/** An endpoint id, as a phone names it: the sign-in keeps it as it came. */
+const phoneId = (name: string) =>
+  createHash("sha256").update(name).digest("hex");
+
+test("a right proof binds the phone and its siblings, and leaves the code for the sign-in", async () => {
+  const app = phoneId("app");
+  const notifications = phoneId("notifications");
+  const before = bound();
+  const code = pair();
+  expect(provePairing(code, [app, notifications])).toBe(true);
+  expect(bound()).toEqual([...before, app, notifications]);
+  expect(isPairedPhone(app)).toBe(true);
+  expect(isPairedPhone(notifications)).toBe(true);
+  expect(stateNow().pairing?.prover).toBe(app);
+  expect(stateNow().pairing?.tries).toBe(0);
+  // The code is still the sign-in's: the very same code approves the app.
+  expect(await signIn(DOC, code)).toHaveProperty("access_token");
+  // Signing in binds nothing and frees nothing: the proof bound them for good.
+  expect(bound()).toEqual([...before, app, notifications]);
+  expect(isPairedPhone(app)).toBe(true);
+});
+
+test("a phone that names its own id among its siblings is bound once", () => {
+  const own = phoneId("own-id");
+  const sibling = phoneId("own-id-sibling");
+  const before = bound();
+  const code = pair();
+  expect(provePairing(code, [own, own, sibling])).toBe(true);
+  expect(bound()).toEqual([...before, own, sibling]);
+});
+
+test("a wrong proof spends one of the pairing's tries and binds nothing", () => {
+  pair();
+  const wrong = phoneId("wrong");
+  expect(provePairing("WRONG1", [wrong])).toBe(false);
+  expect(stateNow().pairing?.tries).toBe(1);
+  expect(stateNow().pairing?.prover).toBeUndefined();
+  expect(isPairedPhone(wrong)).toBe(false);
+});
+
+test("a wrong code spends a try whatever the proof names", () => {
+  pair();
+  const ids = ["a", "b", "c", "d", "e"].map(phoneId);
+  expect(provePairing("WRONG1", ids)).toBe(false);
+  expect(stateNow().pairing?.tries).toBe(1);
+});
+
+test("one proof binds a phone's ids: the proving id again is ok, another phone is refused", () => {
+  const first = phoneId("first");
+  const sibling = phoneId("sibling");
+  const second = phoneId("second");
+  const code = pair();
+  expect(provePairing(code, [first, sibling])).toBe(true);
+  const before = bound();
+  expect(provePairing(code, [first])).toBe(true);
+  expect(provePairing(code, [second])).toBe(false);
+  expect(bound()).toEqual(before);
+  expect(isPairedPhone(second)).toBe(false);
+  expect(stateNow().pairing?.prover).toBe(first);
+});
+
+test("a proof naming more than four distinct ids, or none, is refused", () => {
+  const code = pair();
+  const ids = ["a", "b", "c", "d", "e"].map(phoneId);
+  const before = bound();
+  expect(provePairing(code, ids)).toBe(false);
+  expect(provePairing(code, [])).toBe(false);
+  expect(bound()).toEqual(before);
+  expect(stateNow().pairing?.prover).toBeUndefined();
+  expect(stateNow().pairing?.tries).toBe(0);
+  expect(provePairing(code, ids.slice(0, 4))).toBe(true);
+  expect(bound()).toEqual([...before, ...ids.slice(0, 4)]);
+});
+
+test("a pairing made for an agent binds no phone", () => {
+  const agent = phoneId("agent");
+  const code = pair("claude");
+  const before = bound();
+  expect(provePairing(code, [agent])).toBe(false);
+  expect(stateNow().pairing?.tries).toBe(0);
+  expect(bound()).toEqual(before);
+  expect(isPairedPhone(agent)).toBe(false);
+});
+
+test("a new pairing code keeps the phones bound before it", () => {
+  const first = phoneId("kept");
+  const second = phoneId("new");
+  expect(provePairing(pair(), [first])).toBe(true);
+  expect(provePairing(pair(), [second])).toBe(true);
+  expect(isPairedPhone(first)).toBe(true);
+  expect(isPairedPhone(second)).toBe(true);
+});
+
+test("signing in leaves the phone's ids bound, and gives the client none", async () => {
+  const ids = [phoneId("signing-in"), phoneId("signing-in-notifications")];
+  const reg = await call("/auth/oauth2/register", {
+    body: JSON.stringify({ client_name: "Phone", redirect_uris: [CALLBACK] }),
+    method: "POST",
+  });
+  const { client_id } = (await reg.json()) as { client_id: string };
+  // A stored client and one naming itself by a metadata document alike: neither takes the ids.
+  const signInBoth = async (client: string) => {
+    const code = pair();
+    expect(provePairing(code, ids)).toBe(true);
+    await signIn(client, code);
+    expect(stateNow().pairing).toBeUndefined();
+    expect(isPairedPhone(ids[0] ?? "")).toBe(true);
+    expect(isPairedPhone(ids[1] ?? "")).toBe(true);
+  };
+  await signInBoth(DOC);
+  await signInBoth(client_id);
+  expect(stateNow().clients[DOC]).toBeUndefined();
+  expect(stateNow().clients[client_id]).toEqual({
+    name: "Phone",
+    redirects: [CALLBACK],
+  });
+});
+
+test("an expired pairing's id stays paired, and a late proof is refused", () => {
+  const at = Date.now();
+  const id = phoneId("late");
+  const code = pair(undefined, at);
+  expect(provePairing(code, [id], at + 6 * 60_000)).toBe(false);
+  expect(isPairedPhone(id)).toBe(false);
+  // Within its five minutes it still binds.
+  expect(provePairing(code, [id], at + 60_000)).toBe(true);
+  // And the phone stays bound once the pairing passed.
+  expect(isPairedPhone(id)).toBe(true);
 });

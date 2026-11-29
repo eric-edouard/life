@@ -2,6 +2,7 @@ import AudioPipeline
 import BackgroundTasks
 import Foundation
 import Library
+import MacLink
 import Network
 import Observation
 import ServerAPI
@@ -374,6 +375,8 @@ final class SyncStore {
         case ServerClient.ClientError.server(_, _, let message): message
         case ServerClient.ClientError.notPaired: notPaired
         case let error as URLError where error.isTransient: "No connection to the server. Try again once online."
+        // The Mac refused this phone over the Mac link (`MacLinkDialer`): pair again.
+        case let error as URLError where error.code == .userAuthenticationRequired: notPaired
         default: report(error)
         }
     }
@@ -437,7 +440,7 @@ extension ServerClient {
                     server: server, session: URLSession(configuration: configuration), token: DeviceToken.read)
             }
         #endif
-        return ServerClient(server: server, token: DeviceToken.read)
+        return ServerClient(server: server, token: DeviceToken.read, macLink: { DeviceToken.macLink })
     }()
 }
 

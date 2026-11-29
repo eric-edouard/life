@@ -10,11 +10,11 @@ import { isOldShape, NOT_MIGRATED } from "../host/desk-shape";
 import { HANDED_KINDS, type HandedKind } from "../host/desk-turn-reads";
 import type { EventChannel } from "../host/event-channels";
 import type { Messaging } from "../host/events";
-import { ASK_SPOKEN, COMPLAINT_RECEIVED } from "../host/events";
+import { ASK_SPOKEN, COMPLAINT_RECEIVED, IMPORT_PAUSED } from "../host/events";
 import type { Decision } from "../memory/decision-lines";
 import { askPlaceOf } from "../memory/memory-files";
 import type { LedgerEntry } from "../records/ledger-entry";
-import type { AgentWait } from "../records/registered-agent";
+import type { AgentWait, QuietLine } from "../records/registered-agent";
 import type { Runtime } from "./runtimes/contract";
 
 // The desk's store (`LIFE_STATE_DIR/desk/desk.sqlite`, WAL): the one state of the desk. Every rule reads its rows and
@@ -221,6 +221,13 @@ create table if not exists handed_work (
   primary key (entry_id, assignment_id)
 );
 create index if not exists handed_work_by_kind on handed_work (kind, handed_at);
+create table if not exists quiet_line (
+  assignment_id text primary key,
+  doing text not null,
+  eta text,
+  at text not null,
+  rev text not null
+);
 create table if not exists project_handoff (
   project text primary key,
   ask text not null unique,
@@ -284,16 +291,20 @@ export const saveSpokenAsksCursor = (db: Database, c: SpokenAsksCursor) =>
 
 /**
  * Gives back what assignment `id` received from an intake and never handed to a turn (its agent finished, or its first
- * turn never began, while one came): his complaints and his spoken asks. Their receipts (the event rows) go, and each
+ * turn never began, while one came): his complaints, his spoken asks and paused imports. Their receipts (the event rows) go, and each
  * intake takes them again on its next tick, for an agent that will read them: the complaints' cursor steps back to the
- * first of them, the spoken asks join the asks that wait. In the caller's transaction.
+ * first of them, the spoken asks join the asks that wait, a paused import is received again once its receipt is gone.
+ * In the caller's transaction.
  */
 function giveBack(db: Database, id: string) {
   const back = db
-    .query<{ event_id: string; name: string }, [string, string, string]>(
-      "delete from event where assignment_id = ? and name in (?, ?) and handed = 0 and consumed_at is null and dropped_at is null returning event_id, name"
+    .query<
+      { event_id: string; name: string },
+      [string, string, string, string]
+    >(
+      "delete from event where assignment_id = ? and name in (?, ?, ?) and handed = 0 and consumed_at is null and dropped_at is null returning event_id, name"
     )
-    .all(id, COMPLAINT_RECEIVED, ASK_SPOKEN);
+    .all(id, COMPLAINT_RECEIVED, ASK_SPOKEN, IMPORT_PAUSED);
   const complaints = back.flatMap((e) =>
     e.name === COMPLAINT_RECEIVED ? (askPlaceOf(e.event_id) ?? []) : []
   );
@@ -326,6 +337,14 @@ export const writeWait = (
   db.run(
     "update assignment set wait_events = ?, wait_until = ?, wait_reason = ?, wait_is_default = ? where id = ?",
     [JSON.stringify(w.events), w.until, w.reason, isDefault ? 1 : 0, id]
+  );
+
+/** Writes assignment `id`'s quiet line when its agent gave `doing` (its `eta` with it, none: no eta), under a fresh `rev` (what a deletion names); nothing given keeps the last. */
+export const writeQuietLine = (db: Database, id: string, q: QuietLine) =>
+  q.doing &&
+  db.run(
+    "insert or replace into quiet_line (assignment_id, doing, eta, at, rev) values (?, ?, ?, ?, ?)",
+    [id, q.doing, q.eta ?? null, clock().toISOString(), crypto.randomUUID()]
   );
 
 /**

@@ -11,6 +11,7 @@ import { openReadOnly } from "../core/sqlite";
 import type { Decision } from "../memory/decision-lines";
 import type { AgentHold, StandingAgent } from "../memory/held-matters";
 import type { BeingFixed } from "../memory/life-checks";
+import { deletionsNow } from "../memory/memory-files";
 import {
   type AgentChange,
   type AgentStatus,
@@ -421,16 +422,27 @@ export const agentInRole = (db: Database, role: AgentRole) =>
     )
     .get(role);
 
-/** The caretaker's assignments, of every caretaker it ever had: a complaint received by one is received for good. */
-const CARETAKER_EVENTS = `select e.*, s.closed_at, s.id as assignment from event e join assignment s on s.id = e.assignment_id join agent a on a.id = s.agent_id where a.role = 'caretaker' and e.name = '${COMPLAINT_RECEIVED}'`;
+/** The caretaker's events named `name`, of every caretaker it ever had: one received by one is received for good. */
+const caretakerEventsOf = (name: string) =>
+  `select e.*, s.closed_at, s.id as assignment from event e join assignment s on s.id = e.assignment_id join agent a on a.id = s.agent_id where a.role = 'caretaker' and e.name = '${name}'`;
+
+const CARETAKER_EVENTS = caretakerEventsOf(COMPLAINT_RECEIVED);
+
+/** Where event `eventId` of a caretaker's event named `name` was received (its event row), or null before. */
+export const caretakerReceiptOf = (
+  db: Database,
+  name: string,
+  eventId: string
+) =>
+  db
+    .query<{ assignment: string; received_at: string }, [string]>(
+      `${caretakerEventsOf(name)} and e.event_id = ?`
+    )
+    .get(eventId);
 
 /** Where complaint `ask` was received (its receipt: the event row the desk queued for a caretaker's assignment), or null before. */
 export const complaintReceiptOf = (db: Database, ask: string) =>
-  db
-    .query<{ assignment: string; received_at: string }, [string]>(
-      `${CARETAKER_EVENTS} and e.event_id = ?`
-    )
-    .get(ask);
+  caretakerReceiptOf(db, COMPLAINT_RECEIVED, ask);
 
 /**
  * His complaints the caretaker is at work on, in the order received: each received for an assignment still open, its
@@ -658,4 +670,33 @@ export function eventHeard(
     )
     .get(id, e.received_at);
   return t ? { by: t.agent_id, told: "woken" } : { told: "queued" };
+}
+
+/** A quiet line's ref, as a deletion names it (`threadEntriesHolding`): its assignment and its revision, so a deletion hides that line only; the desk deletes it on its tick. */
+export const quietLineRefOf = (line: { assignment_id: string; rev: string }) =>
+  `quiet:${line.assignment_id}@${line.rev}`;
+
+/** Whether a deletion named this quiet line (hidden until the desk deletes it). */
+export const isQuietLineDeleted = (line: {
+  assignment_id: string;
+  rev: string;
+}) => deletionsNow().refs.has(quietLineRefOf(line));
+
+/** Assignment `id`'s quiet line (docs/glossary.md): what its agent last said it does now and when it expects the work done; none before it gave one, or once a deletion named it. */
+export function quietLineOf(db: Database, id: string) {
+  const line = db
+    .query<
+      {
+        assignment_id: string;
+        at: string;
+        doing: string;
+        eta: string | null;
+        rev: string;
+      },
+      [string]
+    >(
+      "select assignment_id, doing, eta, at, rev from quiet_line where assignment_id = ?"
+    )
+    .get(id);
+  return line && !isQuietLineDeleted(line) ? line : undefined;
 }
