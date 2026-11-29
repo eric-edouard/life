@@ -28,6 +28,8 @@ struct OnboardingView: View {
     @State private var isOpen = false
     /// Whether Life's "it waits with the rest" was said: once a run.
     @State private var hasSaidWaits = false
+    /// The permission iOS is asking now: its answer makes it known, and the next line waits for Life's thanks.
+    @State private var asking: OnboardingStep?
 
     /// The pendant's pairing: since it began, whether it was given up, and whether he asked for it.
     @State private var pairingSince: Date?
@@ -44,12 +46,18 @@ struct OnboardingView: View {
     @State private var signInQueue: [Integration] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            ForEach(Array(turns.enumerated()), id: \.offset) { _, turn in
-                turnView(turn).appears(Motion.arrives)
+        // Inside the thread's scroll: the opening keeps the greeting at the top, so the newest turn is brought into view
+        // here, above the field, rather than by the thread's own end.
+        ScrollViewReader { proxy in
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                ForEach(Array(turns.enumerated()), id: \.offset) { _, turn in
+                    turnView(turn).appears(Motion.arrives)
+                }
+                if let step = onboarding.next, put.contains(step) { controls(step).appears(Motion.arrives) }
+                Color.clear.frame(height: .zero).id(Self.now)
+                ForEach(onboarding.left, id: \.self) { step in leftRow(step) }
             }
-            if let step = onboarding.next, put.contains(step) { controls(step).appears(Motion.arrives) }
-            ForEach(onboarding.left, id: \.self) { step in leftRow(step) }
+            .onChange(of: turns.count) { Motion.animate { proxy.scrollTo(Self.now, anchor: .bottom) } }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task { await open() }
@@ -78,6 +86,12 @@ struct OnboardingView: View {
         }
     }
 
+    /// Where the newest turn ends: scrolled to as each turn lands.
+    private static let now = "onboarding-now"
+
+    /// The pills' ids (`onboarding-Later`), apart from the thread's own Later chips.
+    private static func identify(_ answer: String) -> String? { "onboarding-\(answer)" }
+
     private func say(_ words: String) { turns.append(.life(words)) }
     private func mine(_ words: String) { turns.append(.me(words)) }
 
@@ -98,7 +112,7 @@ struct OnboardingView: View {
     private func symbol(of step: OnboardingStep) -> String {
         switch step {
         case .notifications: "bell"
-        case .location: "location"
+        case .location: "mappin"
         case .bluetooth: "dot.radiowaves.left.and.right"
         case .microphone: "mic"
         case .health: "heart"
@@ -124,7 +138,7 @@ struct OnboardingView: View {
 
     /// Puts the current step's line, once: the last permission answered is summed up before a step of another kind.
     private func putStep() {
-        guard isOpen, let step = onboarding.next, !put.contains(step) else { return }
+        guard isOpen, asking == nil, let step = onboarding.next, !put.contains(step) else { return }
         if !step.isPermission, lastPut?.isPermission ?? true { say(Onboarding.allOnPhone) }
         say(step.why + " **" + step.question + "**")
         put.insert(step)
@@ -144,13 +158,17 @@ struct OnboardingView: View {
     private func permission(_ step: OnboardingStep) -> some View {
         AnswerPills(
             answers: [step.later, step.answer], recommended: step.answer, hasLater: false, isOneRow: true,
+            identify: Self.identify,
             say: { word in
-                guard word == step.answer else { return left(step) }
                 mine(word)
+                guard word == step.answer else { return left(step) }
+                asking = step
                 Task {
                     await onboarding.allow(step)
-                    onboarding.answer(step, isLeft: false)
                     if let thanks = step.thanks { say(thanks) }
+                    onboarding.answer(step, isLeft: false)
+                    asking = nil
+                    putStep()
                 }
             })
     }
@@ -174,15 +192,20 @@ struct OnboardingView: View {
         if !isPairing {
             AnswerPills(
                 answers: [OnboardingStep.pendant.later, OnboardingStep.pendant.answer],
-                recommended: OnboardingStep.pendant.answer, hasLater: false, isOneRow: true,
+                recommended: OnboardingStep.pendant.answer, hasLater: false, isOneRow: true, identify: Self.identify,
                 say: { word in
-                    guard word == OnboardingStep.pendant.answer else { return left(.pendant) }
+                    guard word == OnboardingStep.pendant.answer else {
+                        mine(word)
+                        return left(.pendant)
+                    }
                     Task { await pairPendant() }
                 })
         } else if case .failed = pendantPairing {
             AnswerPills(
                 answers: ["Later", "Try again"], recommended: "Try again", hasLater: false, isOneRow: true,
+                identify: Self.identify,
                 say: { word in
+                    mine(word)
                     guard word == "Try again" else {
                         isPairing = false
                         return left(.pendant)
@@ -251,7 +274,10 @@ struct OnboardingView: View {
     private func pressed() {
         guard !isAppsDone else { return }
         isAppsDone = true
-        guard !ticked.isEmpty else { return left(.messaging) }
+        guard !ticked.isEmpty else {
+            mine("Later")
+            return left(.messaging)
+        }
         frozen = life.integrations.value?.messaging.filter { ticked.contains($0.network ?? "") }
         signInQueue = frozen ?? []
         Task { await connectNext() }

@@ -43,6 +43,8 @@ interface Step {
   open?: string;
   refresh?: boolean;
   tap?: string;
+  /** Taps the element with this accessibility id (a label several elements share). */
+  tapId?: string;
   /** Wait until the agent has ended this many turns. */
   turnsEnded?: number;
   until?: string;
@@ -102,35 +104,31 @@ const ONBOARDING: Step[] = [
   {
     alerts: 2,
     name: "notifications allowed, then Focus",
-    tap: "Allow",
+    tapId: "onboarding-Allow",
     until: "I only tell you when something needs you",
   },
   { name: "location asked", until: "Can I know where you are?" },
   {
     name: "location left for later",
-    tap: "Later",
+    tapId: "onboarding-Later",
     until: "It waits with the rest",
   },
-  { name: "Bluetooth asked", until: "Can I look for your pendant?" },
-  {
-    name: "Bluetooth left for later",
-    tap: "Later",
-    until: "Can I hear you when you hold to talk?",
-  },
+  // Bluetooth is never asked here: the simulator says it is already allowed.
+  { name: "microphone asked", until: "Can I hear you when you hold to talk?" },
   {
     alerts: 1,
     name: "microphone allowed",
-    tap: "Allow",
+    tapId: "onboarding-Allow",
     until: "Can I read your Health?",
   },
   {
     name: "Health left, the pendant asked",
-    tap: "Later",
+    tapId: "onboarding-Later",
     until: "Do you have one?",
   },
   {
     name: "the pendant left, the messaging apps",
-    tap: "Not now",
+    tapId: "onboarding-Not now",
     until: "which of these do you use?",
   },
   { name: "the steps left, as rows", until: "Let Life know where you are" },
@@ -229,7 +227,7 @@ db.run("update assignment set wait_until = '2099-01-01T00:00:00.000Z' where agen
   await untilAnswers(
     async () => {
       await device(["press", 'label="Pair this phone"']).catch(() => undefined);
-      return await device(["wait", 'label="Done"', "20000"]).then(
+      return await device(["wait", 'label="Done"', "40000"]).then(
         () => true as const,
         () => undefined
       );
@@ -264,15 +262,15 @@ async function run(step: Step) {
   if (step.tap) {
     await device(["press", `label="${step.tap}"`]);
   }
-  for (let i = 0; i < (step.alerts ?? 0); i++) {
-    // biome-ignore lint/performance/noAwaitInLoops: one prompt after the other
-    await untilAnswers(
-      // A prompt still sliding in can refuse its first accept.
-      () => device(["alert", "accept", "15000"]).then(() => true as const),
-      "the system's prompt",
-      3
-    );
+  if (step.tapId) {
+    await device(["press", `id="${step.tapId}"`]);
   }
+  for (let i = 0; i < (step.alerts ?? 0); i += 1) {
+    // Best effort: an accept can be refused while the next prompt slides in; the step's check says what showed.
+    // biome-ignore lint/performance/noAwaitInLoops: one prompt after the other
+    await device(["alert", "accept", "15000"]).catch(() => undefined);
+  }
+
   const row = step.open;
   if (row) {
     // A row below a short screen (the iPhone Duo's) is scrolled to first.

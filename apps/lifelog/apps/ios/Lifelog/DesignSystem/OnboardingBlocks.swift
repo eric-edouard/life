@@ -10,10 +10,10 @@ struct HisAnswer: View {
 
     var body: some View {
         Text(words).font(.bodyStrong)
-            // Wrapped before the fill, so the bubble is his words' width and never the thread's.
-            .frame(maxWidth: Self.maxWidth, alignment: .trailing)
             .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.s)
             .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.sheet))
+            // Limited after the fill: the bubble hugs his words, up to the design's width.
+            .frame(maxWidth: Self.maxWidth, alignment: .trailing)
             .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
