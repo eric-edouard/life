@@ -22,7 +22,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 #sum{flex:1;min-width:0;font-size:var(--text-title);font-weight:650;font-variant-numeric:tabular-nums}
 .top button{height:34px;padding:0 14px;border-radius:17px;background:var(--tile);font-size:14px;font-weight:600}
 section{padding:18px 0 6px}
-h2{margin:0 16px 10px;font-size:var(--text-title);font-weight:650}
+h2{margin:0 16px 6px;font-size:var(--text-title);font-weight:650}
 .opts{display:flex;gap:14px;overflow-x:auto;padding:0 16px 8px;scroll-snap-type:x mandatory;scroll-padding:0 16px}
 .opt{flex:none;width:var(--w);scroll-snap-align:start;display:flex;flex-direction:column;gap:8px;border-radius:var(--panel-radius);padding:8px;background:var(--card);transition:background .2s}
 .opt.on{background:var(--tile)}
@@ -32,39 +32,43 @@ iframe{width:390px;height:844px;border:0;transform-origin:0 0;transform:scale(ca
 .opt small{color:var(--muted);font-size:var(--text-line);line-height:1.35;min-height:2.7em}
 .opt button{height:40px;border-radius:20px;background:var(--tint);font-size:var(--text-body);font-weight:650}
 .opt.on button{background:var(--fg);color:var(--on)}
+.look{margin:0 16px 10px;color:var(--flag);font-size:var(--text-line);font-weight:600;line-height:1.4}
 .now{color:var(--faint);font-size:var(--text-meta);font-weight:600}
 </style>
 </head>
 <body>
 <div class="top"><h1>Decide how each thing looks</h1>
-<p>Each row is one thing App v4 draws several ways. Tap Pick under the one you want. Until you pick, the prototype uses the one marked "now".</p>
+<p>1 to 4 are picked and in the prototype. 5 to 7: each row is one thing drawn two ways; look at the outlined part, then tap Pick. Until you pick, the prototype uses the one marked "now".</p>
 <span id="sum"></span><button type="button" id="copy">Copy</button><button type="button" id="reset">Clear</button></div>
 <main id="list"></main>
 <script>
-/* [number, the thing, the option the prototype uses until he picks (turn by turn v3's, else App v4's), [option, what differs]] */
+/* [number, the thing, the option the prototype uses until he picks (turn by turn v3's, else App v4's), [option, what
+   differs], what to look at, his pick when made (then only that option shows)] */
 var DECISIONS=[
-  [1,'The opening screen’s header','A',[['A','A big “Hi” and the day, from turn by turn'],['B','The day small at the top, “Waiting on you” as the header (the judge’s fix)'],['C','“Hi Sam” small, on the left (App v4 before turn by turn)']]],
-  [2,'Things waiting on you, folded and opened','A',[['A','A row with an arrow; tapped, its card opens under the row'],['B','A row with Later; tapped, the row itself becomes the full item']]],
-  [3,'One thing shown on its own','A',[['A','Inside a dark rounded card'],['B','Full width, no card, on a soft glow']]],
-  [4,'A draft that was replaced','A',[['A','The old draft faded, with why, plain'],['B','The old draft faded, with why, on a dark tile']]],
-  [5,'A place','A',[['A','A tile with the name, the address and “Maps”'],['B','A row with a pin and a “Maps ↗” chip']]],
-  [6,'Which person you mean','A',[['A','Two face tiles, larger names'],['B','Two face buttons, smaller names']]],
-  [7,'Work Life is doing for you','A',[['A','A still ring that fills as it goes'],['B','A spinning circle']]]];
+  [1,'The opening screen','A',[['A','A big “Hi” on the left, Life saying “Here’s what’s waiting on you”, the rows, all centred']],'','A'],
+  [2,'Things waiting on you, folded and opened','A',[['A','A row with an arrow; tapped, its card opens under the row']],'','A'],
+  [3,'One thing shown on its own','A',[['A','Inside a dark rounded card']],'','A'],
+  [4,'A draft that was replaced','A',[['A','The old draft faded, with why, above the new one']],'','A'],
+  [5,'A place','A',[['A','A wide tile: the name, the address, and “Maps” on the right'],['B','A row: a pin, the name and address, and a “Maps ↗” chip']],'the Bead House place at the end of the answer (outlined)'],
+  [6,'Which person you mean','A',[['A','Names in 16 pt, the line under them in 11.5 pt'],['B','Names in 14.5 pt, the line under them in 12 pt']],'the size of the names on the two Ben tiles (outlined); the rest is the same'],
+  [7,'Work Life is doing for you','A',[['A','A still ring, filled as far as the work has gone'],['B','A spinning circle']],'the small mark before “About 10 min left” on the physio row (outlined)']];
 var KEY='life-picks',picks={};try{picks=JSON.parse(localStorage.getItem(KEY)||'{}');}catch(e){}
 var W=Math.min(300,Math.round(innerWidth*.76));document.documentElement.style.setProperty('--w',W+'px');
 var list=document.getElementById('list');
 DECISIONS.forEach(function(d){var s=document.createElement('section');s.innerHTML='<h2>'+d[0]+'. '+d[1]+'</h2><div class="opts"></div>';
+  if(d[4])s.querySelector('h2').insertAdjacentHTML('afterend','<p class="look">Look at: '+d[4]+'</p>');
+  if(d[5])picks[d[0]]=d[5];
   d[3].forEach(function(o){var e=document.createElement('div');e.className='opt';e.dataset.n=d[0];e.dataset.o=o[0];
-    e.innerHTML='<div class="box"><iframe loading="lazy" title="Option '+d[0]+' '+o[0]+'" src="2026-11-25-app-v4.html#decide='+d[0]+o[0]+'"></iframe></div><b>'+o[0]+(o[0]===d[2]?' <span class="now">now</span>':'')+'</b><small></small><button type="button">Pick '+o[0]+'</button>';
+    e.innerHTML='<div class="box"><iframe loading="lazy" title="Option '+d[0]+' '+o[0]+'" src="2026-11-25-app-v4.html#decide='+d[0]+o[0]+'"></iframe></div><b>'+o[0]+(o[0]===d[2]?' <span class="now">now</span>':'')+'</b><small></small>'+(d[5]?'<button type="button" disabled>Picked</button>':'<button type="button">Pick '+o[0]+'</button>');
     e.querySelector('small').textContent=o[1];
-    e.querySelector('button').onclick=function(){picks[d[0]]=o[0];save();};s.querySelector('.opts').appendChild(e);});
+    if(!d[5])e.querySelector('button').onclick=function(){picks[d[0]]=o[0];save();};s.querySelector('.opts').appendChild(e);});
   list.appendChild(s);});
 function summary(){return DECISIONS.filter(function(d){return picks[d[0]];}).map(function(d){return d[0]+' '+picks[d[0]];}).join(', ');}
 function save(){localStorage.setItem(KEY,JSON.stringify(picks));paint();}
 function paint(){document.querySelectorAll('.opt').forEach(function(e){e.classList.toggle('on',picks[e.dataset.n]===e.dataset.o);});
   var t=summary();document.getElementById('sum').textContent=t?'Your picks: '+t:'No pick yet';}
 document.getElementById('copy').onclick=function(){var t=summary();if(navigator.clipboard&&isSecureContext)navigator.clipboard.writeText(t);else{var x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();document.execCommand('copy');x.remove();}this.textContent='Copied';var b=this;setTimeout(function(){b.textContent='Copy';},1500);};
-document.getElementById('reset').onclick=function(){picks={};save();};
+document.getElementById('reset').onclick=function(){DECISIONS.forEach(function(d){if(!d[5])delete picks[d[0]];});save();};
 paint();
 </script>
 </body>

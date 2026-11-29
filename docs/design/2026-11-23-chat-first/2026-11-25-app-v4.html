@@ -541,6 +541,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .lkp small{font-size:12.5px;font-weight:650;color:var(--muted)}.lkp b{font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.3}
 .lkp em{font-style:normal;font-size:13.5px;color:#b9b4aa;line-height:1.35}.lkp>svg{width:15px;height:15px;flex:none;color:var(--muted);margin-top:3px}
 .dayv .dh{font-weight:700}
+.decide .dlook{outline:2px solid var(--flag);outline-offset:5px;border-radius:14px}
 .decide main{padding:0!important;display:block!important;min-height:0!important}.decide .side,.decide .hint{display:none!important}.decide body{overflow:hidden}
 .pills2{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 /* turn by turn (turn by turn v3: docs/design/2026-11-28-turn-by-turn-v3/turn.html and shell.css, ported): one turn on
@@ -565,14 +566,10 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 /* the home: "Hi" and the day; with matters waiting, "Hi" up top and the cards above the field */
 /* in flow, so a tall card scrolls instead of hiding "Hi"; where it fits, v3's places: the hint at the top, "Hi" at 44,
    the cards 4 above the field */
-.thread.athome{padding:0 20px 4px}
-.a-hi{left:0;right:0;top:38%;text-align:center}
-.a-hi:not(.up){position:absolute}
-.a-hi h2{margin:0;font-size:64px;font-weight:600;letter-spacing:-.04em;line-height:1}
-.a-hi p{margin:14px 0 0;color:var(--muted);font-size:var(--text-body)}
-.a-hi.up{margin-top:8px}
-.a-home{margin-top:auto;padding-top:18px}
-.a-k{margin:0 0 10px;color:var(--muted);font-size:var(--text-body)}
+.thread.athome{justify-content:safe center;padding:40px 20px 16px}
+.athome .a-hint{position:absolute;top:0;left:0;right:0}
+.a-home{display:flex;flex-direction:column;gap:14px}
+.a-home h2{margin:0 0 4px;font-size:64px;font-weight:600;letter-spacing:-.04em;line-height:1}
 .a-hint{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--muted);font-size:var(--text-meta);font-weight:600}
 .a-hint button{color:inherit}
 /* an answer: one idea large, else a headline, then blocks */
@@ -599,7 +596,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .a-ev:last-child i::after{display:none}
 .a-ev span{padding-bottom:20px}
 .a-also{margin:22px 0 4px;font-size:var(--text-header);font-weight:650;letter-spacing:-.01em;line-height:1.25;text-align:left}
-.a-dec{width:100%;display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:12px;padding:9px 0;text-align:left}
+.ph .a-dec{width:100%;display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:12px;padding:14px 0;text-align:left}
 .a-dec .disc{width:40px;height:40px}
 .a-dec b{display:block;font-size:var(--text-title);font-weight:650;line-height:1.3}
 .a-dec small{display:block;color:var(--muted);font-size:var(--text-line);line-height:1.35}
@@ -622,11 +619,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .thread>.s-card{align-self:stretch}
 .s-card>.pg{margin:0!important;padding:0!important;background:none!important;animation:none}
 /* the home's header: the judge's smaller one (decision 1 B), App v4's "Hi" and his name, small (1 C) */
-.d1B .a-hi.up{position:absolute;top:-41px}.d1B .a-hi.up h2{display:none}.d1B .a-hi.up p{margin:0;color:var(--fg);font-size:15px;font-weight:650}
-.d1B .a-home{margin-top:0}.d1B .a-home .a-k{font-size:var(--text-header);font-weight:650;color:var(--fg)}
-.d1C .a-hi{position:static;text-align:left}.d1C .a-hi h2{font-size:20px;font-weight:650;letter-spacing:-.015em;line-height:1.2}.d1C .a-hi p{display:none}
-.d1C .a-home{margin-top:0}.d1C .a-home .a-k{display:none}
-.a-home .more{display:block;margin:10px auto 0}
+.a-home .more{display:block;margin:0 auto}
 /* earlier turns: a full-screen pager over the phone (under the top controls and the field), one turn a page, magnetic */
 .a-pager{position:absolute;inset:0;z-index:2;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;overscroll-behavior:contain;
   -webkit-mask:linear-gradient(transparent 100px,#000 160px,#000 calc(100% - 130px),transparent calc(100% - 90px));mask:linear-gradient(transparent 100px,#000 160px,#000 calc(100% - 130px),transparent calc(100% - 90px))}
@@ -771,7 +764,7 @@ function bodyHTML(id){var m=M[id];
   if(m.state==='waiting')return '<div class="nx">'+m.next+'</div><div class="sec">Last from '+m.sub+'</div>'+chatHTML({name:m.sub,items:[m.last]});
   var why=m.why?'<div class="why">'+m.why+'</div>':'';
   if(m.body)return why+m.body(id);
-  if(m.kind==='message')return (m.older&&!m.done?(chose(4,'A')?'<div class="a-old" aria-label="Older draft, replaced">'+disc(id)+'<span><b>'+esc(m.older.draft)+'</b><small>'+m.older.why+'</small></span></div>':'<div class="fr outdated">'+disc(id)+'<span class="tx"><b>'+esc(m.older.draft)+'</b><small>'+m.older.why+'</small></span></div>'):'')+chatHTML(m.chat,m.chat.file,m.why)+qesHTML(id);
+  if(m.kind==='message')return (m.older&&!m.done?'<div class="a-old" aria-label="Older draft, replaced">'+disc(id)+'<span><b>'+esc(m.older.draft)+'</b><small>'+m.older.why+'</small></span></div>':'')+chatHTML(m.chat,m.chat.file,m.why)+qesHTML(id);
   if(m.kind==='spend')return why+'<div class="spend">'+m.spend+'</div>';
   if(m.kind==='pick'){var h=why;m.picks.forEach(function(c,i){h+='<div role="button" tabindex="0" class="oc'+(m.picked===i?' on':'')+'" data-pick="'+id+'" data-i="'+i+'"><div class="n"><span class="rd"></span>'+c.n+(c.best?' <em class="best">Life\u2019s pick</em>':'')+'</div><div class="f">'+c.d+'</div>'+(c.map?'<a class="gm" href="'+c.map+'" target="_blank" rel="noopener"><span class="lg">'+GMAPS+'</span>Google Maps<span class="ar">'+OPEN+'</span></a>':'')+'</div>';});var pl=m.picked!=null&&m.picks[m.picked].link;return h+(pl?lkpHTML(pl):'')+'<div class="foot">'+m.after+'</div>';}
   if(m.kind==='payment')return '<div class="box"><div class="amt">'+m.pay.amount+'</div><div class="kv"><span>To</span><b>'+m.pay.to+'</b></div><div class="kv"><span>IBAN</span><b class="mono">'+m.pay.iban+'</b></div><div class="kv"><span>Reference</span><b>'+m.pay.ref+'</b></div><div class="foot">As on their invoice</div></div>';
@@ -805,13 +798,12 @@ function pageHTML(id){applyFix(id);var n=M[id].note,draft=M[id].kind==='message'
    its line of why and its card rise from below. App v4's parts render inside unchanged. */
 /* display decisions (2026-11-29-decide.html): where one thing had several displays, his pick on the decision page
    (localStorage "life-picks"), else the option from turn by turn v3; #decide=<n><option> shows one option alone, for that page */
-var DECIDE=/[#&]decide=(\d+)([A-D])/.exec(location.hash),PICK={1:'A',2:'A',3:'A',4:'A',5:'A',6:'A',7:'A'};
+var DECIDE=/[#&]decide=(\d+)([A-D])/.exec(location.hash),PICK={5:'A',6:'A',7:'A'};
 try{Object.assign(PICK,JSON.parse(localStorage.getItem('life-picks')||'{}'));}catch(e){}
 if(DECIDE)PICK[DECIDE[1]]=DECIDE[2];
-Object.keys(PICK).forEach(function(k){ph.classList.add('d'+k+PICK[k]);});
 function chose(n,x){return PICK[n]===x;}
 var SPRING='cubic-bezier(.2,1.15,.32,1)',SOFT='cubic-bezier(.2,.8,.2,1)',OUT='cubic-bezier(.4,0,1,1)';
-var deck=document.getElementById('deck'),TURN={},PAST=[],HOW=null,pagerEl=null,BOTTOM_PAD=14,DAYLINE='Wednesday 27 Nov';
+var deck=document.getElementById('deck'),TURN={},PAST=[],HOW=null,pagerEl=null,BOTTOM_PAD=14;
 /* animates from one state to another and leaves the element in the second; under Reduce Motion, a cross-fade only */
 function move(e,from,to,ms,ease,delay){var fin=to;
   if(reduceMotion){var g=to.opacity===0;from={opacity:g?1:0};to={opacity:g?0:1};ms=300;ease='linear';}
@@ -861,7 +853,7 @@ function add(cls,html){if(cls!=='line'&&cls!=='mk'&&cls!=='bmk')focus='thread';
   if(cls==='bm')return startTurn(html);
   if(cls==='sep'||cls==='sep held'){TURN.sep=html;return document.createElement('div');}
   if(cls!=='line'&&cls!=='mk')retire();var d=document.createElement('div');d.className=cls;d.innerHTML=html;
-  if(/\bpg expanded ask\b/.test(cls)&&!/\binplace\b/.test(cls)&&chose(3,'A')){var c=document.createElement('article');c.className='s-card';c.appendChild(d);thread.appendChild(c);arrive(c);return d;}
+  if(/\bpg expanded ask\b/.test(cls)&&!/\binplace\b/.test(cls)){var c=document.createElement('article');c.className='s-card';c.appendChild(d);thread.appendChild(c);arrive(c);return d;}
   thread.appendChild(d);arrive(d);return d;}
 function retire(){thread.querySelectorAll('.lt,.answers:not(.inplace .answers):not(.s-card .answers)').forEach(function(b){b.style.transition='opacity .25s ease';b.style.opacity='0';setTimeout(function(){b.remove();},260);});}
 function topPad(){return 16;}
@@ -879,12 +871,10 @@ function paintFups(c){var key=c&&c.list&&state==='rest'?c.k:null;
   var f=document.createElement('div');f.className='fups';f.dataset.k=key;
   f.innerHTML=list.slice(0,3).map(function(x){return '<button type="button" data-fup>'+esc(x)+'</button>';}).join('');thread.appendChild(f);}
 ph.addEventListener('click',function(e){var b=e.target.closest('[data-fup]');if(!b)return;e.stopImmediatePropagation();send(b.textContent);},true);
-/* an item alone: v3's card (decision 3 A) or App v4's page with no frame (3 B); its inside is App v4's page */
-function cardHTML(id){var p='<div class="pg expanded ask" data-m="'+id+'">'+pageHTML(id)+barHTML(id,true)+'</div>';return chose(3,'A')?'<article class="s-card">'+p+'</article>':p;}
-/* items in a list, folded: v3's rows, a tap unfolding the card under the row (decision 2 A), or App v4's rows, the
-   row becoming its page in place (2 B) */
-function itemsHTML(ids){if(chose(2,'B'))return '<div class="fc">'+ids.map(rowHTML).join('')+'</div>';
-  return ids.map(function(id){var m=M[id];return '<button type="button" class="a-dec" data-dec="'+id+'" aria-expanded="false">'+disc(id)+'<span><b>'+m.ask+'</b><small>'+lineHTML(id)+'</small></span><svg class="fold" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>';}).join('');}
+/* an item alone: v3's card (his pick, 29 Nov); its inside is App v4's page */
+function cardHTML(id){return '<article class="s-card"><div class="pg expanded ask" data-m="'+id+'">'+pageHTML(id)+barHTML(id,true)+'</div></article>';}
+/* items in a list, folded: v3's rows, a tap unfolding the card under the row (his pick, 29 Nov) */
+function itemsHTML(ids){return ids.map(function(id){var m=M[id];return '<button type="button" class="a-dec" data-dec="'+id+'" aria-expanded="false">'+disc(id)+'<span><b>'+m.ask+'</b><small>'+lineHTML(id)+'</small></span><svg class="fold" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>';}).join('');}
 /* a day's waiting rows: a tap unfolds its card in place under its row */
 ph.addEventListener('click',function(e){var b=e.target.closest('[data-dec]');if(!b)return;e.stopImmediatePropagation();
   var on=b.getAttribute('aria-expanded')!=='true',box=b.nextElementSibling&&b.nextElementSibling.classList.contains('a-unf')?b.nextElementSibling:null;b.setAttribute('aria-expanded',String(on));
@@ -1596,7 +1586,7 @@ function quickEdit(id,i,btn){var m=M[id],q=m.qe[i],pg=btn.closest('.pg');btn.dis
   m.hist=(m.hist||[]).concat([{d:m.chat.draft,qe:m.qe}]);m.qe=m.qe.filter(function(x,j){return j!==i;});swapDraft(pg,id,q.d,1100);}
 function quickBack(id,btn){var m=M[id],h=m.hist.pop();m.qe=h.qe;swapDraft(btn.closest('.pg'),id,h.d,350);}
 function redraft(id,text){clear();var m=M[id],e=thread.querySelector('.pg.ask:not(.inplace)[data-m="'+id+'"]');
-  if(e){var h=e.offsetHeight,r=document.createElement('div');r.className=chose(4,'A')?'a-old':'fr old';r.innerHTML=disc(id)+'<span'+(chose(4,'A')?'':' class="tx"')+'><b>'+esc(m.chat.draft)+'</b><small>Earlier draft</small></span>';e.replaceWith(r);
+  if(e){var h=e.offsetHeight,r=document.createElement('div');r.className='a-old';r.innerHTML=disc(id)+'<span><b>'+esc(m.chat.draft)+'</b><small>Earlier draft</small></span>';e.replaceWith(r);
     var t=r.offsetHeight;r.style.height=h+'px';r.style.overflow='hidden';r.offsetHeight;r.style.transition='height .35s ease';r.style.height=t+'px';setTimeout(function(){r.style.cssText='';},400);}
   add('bm',esc(text));STEPS.v4=[['d',1400,'Rewriting','your reply to Jade','J']];working();var l=lfLine();
   lfRun(l,'v4',function(){m.hist=[];m.qe=JQE.slice();m.chat.draft=m.redraft(text);var e2=add('pg expanded ask',pageHTML(id)+barHTML(id,true));e2.dataset.m=id;rest();});}
@@ -1812,17 +1802,16 @@ function isBroken(id){return M[id].kind==='fix'&&stateOf(id)==='needs';}
 function awayAndBack(then){var o=document.createElement('div');o.className='appaway';ph.appendChild(o);
   requestAnimationFrame(function(){o.classList.add('on');});
   setTimeout(function(){then();o.classList.remove('on');setTimeout(function(){o.remove();},320);},reduceMotion?50:900);}
-/* the opening screen (v3's home): "Pull down for earlier turns" at the top when there are any; "Hi" and the day;
-   with matters waiting, "Hi" goes up and what waits rises above the field as cards swiped sideways: what is broken
-   first, then at most 3 asks, then "N more" */
+/* the opening screen (v3's home, with his notes of 29 Nov): "Pull down for earlier turns" at the top when there are any;
+   "Hi" large on the left, no date; Life says "Here's what's waiting on you", then the rows: what is broken first, then at
+   most 3 asks, then "N more"; all of it centred in the height */
 function cleanScreen(redraw){clear();closeRx&&closeRx();if(redraw)thread.innerHTML='';else leave(true);
   var fixes=ASKS.filter(isBroken),waits=ASKS.filter(function(id){return !isBroken(id)&&stateOf(id)==='needs';}),ids=fixes.concat(waits.slice(0,OPEN_CAP)),more=waits.slice(OPEN_CAP);
   TURN={home:true};thread.classList.add('athome');
   if(PAST.length)part(thread,'a-hint home','<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg><button type="button" data-hist>Pull down for earlier turns</button>');
-  var hi=part(chose(1,'B')&&ids.length?deck:thread,'a-hi home'+(ids.length?' up':''),'<h2>Hi'+(chose(1,'C')?' '+OWNER_FIRST:'')+'</h2><p>'+DAYLINE+'</p>');
-  move(hi.firstChild,{opacity:0,transform:'translateY(16px)',filter:'blur(8px)'},SHARP,700,SPRING);move(hi.lastChild,{opacity:0},{opacity:1},600,SOFT,250);
-  if(ids.length){var w=part(thread,'a-home home','<p class="a-k">Waiting on you</p><div class="a-items">'+itemsHTML(ids)+'</div>'+(more.length?'<button type="button" class="more" data-more="'+more.join(',')+'">'+more.length+' more</button>':''));
-    move(w,{opacity:0,transform:'translateY(40px)',filter:'blur(6px)'},SHARP,800,SPRING,350);}
+  var w=part(thread,'a-home home','<h2>Hi</h2>'+(ids.length?'<div class="bt">Here’s what’s waiting on you</div><div class="a-items">'+itemsHTML(ids)+'</div>'+(more.length?'<button type="button" class="more" data-more="'+more.join(',')+'">'+more.length+' more</button>':''):''));
+  move(w.firstChild,{opacity:0,transform:'translateY(16px)',filter:'blur(8px)'},SHARP,700,SPRING);
+  [].slice.call(w.children,1).forEach(function(x){move(x,{opacity:0,transform:'translateY(40px)',filter:'blur(6px)'},SHARP,800,SPRING,350);});
   focus='thread';xLive=null;CLEAN=true;setCount();rest_();}
 var rest_=rest;
 function comeBack(long){tick(long?18:3);awayAndBack(function(){if(long)cleanScreen();});}
@@ -2076,7 +2065,11 @@ function frame(now){var dt=Math.min(.05,(now-last)/1000);last=now;var t=now/1000
 requestAnimationFrame(frame);setEdge('rest');
 /* the decision page shows one option alone: the phone only, playing the one scene that shows it, Life's steps skipped */
 if(DECIDE){document.documentElement.classList.add('decide');var SAMPLE={2:function(){var r=thread.querySelector('[data-dec],[data-open]');if(r)r.click();},3:'[data-v4="draft"]',4:'#o1',5:'[data-try="shop"]',6:'[data-try="person"]',7:'[data-v4="async"]'}[DECIDE[1]];
-  setTimeout(function(){if(typeof SAMPLE==='function')SAMPLE();else if(SAMPLE)document.querySelector(SAMPLE).click();if(DECIDE[1]==='5')setTimeout(function(){thread.scrollTop=thread.scrollHeight;},2500);},1200);}
+  /* what differs, scrolled to and outlined once the scene has played */
+  var LOOK={5:'.a-place,.xmaps',6:'.a-jfaces,.xfaces',7:'#thread .pie,#thread .spin'}[DECIDE[1]];
+  setTimeout(function(){if(typeof SAMPLE==='function')SAMPLE();else if(SAMPLE)document.querySelector(SAMPLE).click();
+    if(LOOK)setTimeout(function(){var e=document.querySelector(LOOK);if(!e)return;e=e.closest('.a-place,.fr,.a-jfaces,.xfaces')||e;e.classList.add('dlook');
+      thread.scrollTop+=e.getBoundingClientRect().top-thread.getBoundingClientRect().top-thread.clientHeight/3;},2600);},1200);}
 })();
 
 (function(){var box=document.getElementById('fitbox'),ph=document.getElementById('ph');
