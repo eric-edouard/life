@@ -504,6 +504,7 @@ export async function voiceRun(
       env,
       stderr: "inherit",
       stdout: "inherit",
+      windowsHide: true,
     });
     return await running.exited;
   }

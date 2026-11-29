@@ -121,6 +121,12 @@ export function applyUpdate(packageFile: string, root: string) {
       "--package",
       packageFile,
     ],
-    { detached: true, stderr: "ignore", stdin: "ignore", stdout: "ignore" }
+    {
+      detached: true,
+      stderr: "ignore",
+      stdin: "ignore",
+      stdout: "ignore",
+      windowsHide: true,
+    }
   ).unref();
 }

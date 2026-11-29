@@ -60,6 +60,7 @@ async function runHook(command: string, input: string, seconds: number) {
       stdin: new Blob([input]),
       stdout: "pipe",
       timeout: seconds * 1000,
+      windowsHide: true,
     }
   );
   const code = await p.exited;

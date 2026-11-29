@@ -1,5 +1,7 @@
 // Running other programs: one process to its end, one started and left to run, one line from a server, or one git
 // command.
+// Every child is spawned hidden (`windowsHide`): life.exe is a GUI-subsystem program on Windows, so a console child
+// would open its own visible window on his desktop; a no-op on every other system.
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -44,6 +46,7 @@ export async function exec(
       stdin: o.stdin === undefined ? undefined : new Blob([o.stdin]),
       stdout: "pipe",
       timeout: o.timeout ?? MIN,
+      windowsHide: true,
     });
   } catch (e) {
     return { code: -1, killed: null, stderr: (e as Error).message, stdout: "" };
@@ -101,6 +104,7 @@ export async function firstLine(
       stdin: "pipe",
       stdout: "pipe",
       timeout: o.timeout ?? MIN,
+      windowsHide: true,
     });
   } catch {
     return;
@@ -132,6 +136,7 @@ export const git = (path: string, args: string[], stdin?: string) =>
     stderr: "pipe",
     stdin: stdin === undefined ? undefined : Buffer.from(stdin),
     stdout: "pipe",
+    windowsHide: true,
   });
 
 /**

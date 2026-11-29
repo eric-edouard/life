@@ -341,11 +341,14 @@ const drawQr = (data: string) =>
       "import qrcode,sys;q=qrcode.QRCode(border=1);q.add_data(sys.argv[1]);q.print_ascii(invert=True)",
       data,
     ],
-    { stdout: "inherit" }
+    { stdout: "inherit", windowsHide: true }
   );
 
 const echo = (on: boolean) =>
-  Bun.spawnSync(["stty", on ? "echo" : "-echo"], { stdin: "inherit" });
+  Bun.spawnSync(["stty", on ? "echo" : "-echo"], {
+    stdin: "inherit",
+    windowsHide: true,
+  });
 
 /** Asks him in the terminal; hidden for a password or a cookie, its echo always given back (Ctrl-C included). */
 function ask(name: string, hidden: boolean) {

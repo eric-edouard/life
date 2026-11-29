@@ -156,6 +156,7 @@ async function signInClaude(): Promise<number> {
     stderr: "ignore",
     stdin: "ignore",
     stdout: "ignore",
+    windowsHide: true,
   });
   // The host ends this command when he leaves setup: its login ends with it, never left in his browser.
   const ends = () => {
