@@ -1,4 +1,5 @@
 import {
+  closeSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -8,10 +9,10 @@ import {
 import { join } from "node:path";
 import { HOUR, MIN } from "../../core/clock";
 import { APP_MACHINE_DIR, LOGS, WINDOWS } from "../../core/platform";
-import { rotateProcessLogs } from "../../core/service";
 import { rereadSettings, settings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
 import { integrationsNow } from "../integrations";
+import { NIGHTLY_EVERY_MINUTES, RESTART_AFTER_SECONDS } from "../supervised";
 import { writeRunKey } from "./launch-at-login";
 import {
   helperArgsOf,
@@ -39,26 +40,21 @@ import {
   velopackRoot,
 } from "./update";
 
-// The Windows host: `life.exe` with no command. It keeps the helper commands `life app` names running as its own
+// The Windows supervisor: `life.exe` with no command. It keeps the helper commands `life app` names running as its own
 // children (its Mac twin is Life.app's Supervisor.swift), runs the nightly on its interval, and shows the tray
 // (`tray.ps1`: the Mac's menu bar here). Windows-only: nothing but the CLI entry imports this folder.
 
-/** How often the host re-reads the answer, runs a due nightly and redraws the tray: a minute. */
-const MINUTE = MIN;
-
-/** Where PowerShell reads its script and icons from: Life's own folder, beside the host's other files, never the source tree. */
+/** Where PowerShell reads its script and icons from: Life's own folder, beside the supervisor's other files, never the source tree. */
 const TRAY_DIR = join(APP_MACHINE_DIR, "tray");
-/** The host's own pid: a second start finds it and leaves. */
-const PID_FILE = join(APP_MACHINE_DIR, "life.pid");
 
-/** A child of the host: the process it started, its tree stopped with it. */
+/** A child of the supervisor: the process it started, its tree stopped with it. */
 export interface Child {
   exited: Promise<unknown>;
   pid: number;
 }
 
-/** `life app`'s answer as the host needs it: what to keep running, and how often to run the nightly and restart a child. */
-export interface HostAnswer {
+/** `life app`'s answer as the supervisor needs it: what to keep running, and how often to run the nightly and restart a child. */
+export interface SupervisorAnswer {
   nightlyEveryMinutes: number;
   /** No phone paired yet: setup's page opens by itself, as the Mac's window does. */
   phonePaired: boolean;
@@ -68,10 +64,10 @@ export interface HostAnswer {
   supervised: string[][];
 }
 
-/** What the host does to this computer, and what it starts: a test gives its own, with its own clock. */
-export interface HostMachine {
+/** What the supervisor does to this computer, and what it starts: a test gives its own, with its own clock. */
+export interface SupervisorMachine {
   /** `life app`'s answer, read in process (`appAnswer`). */
-  app: () => Promise<HostAnswer>;
+  app: () => Promise<SupervisorAnswer>;
   /** The tray's menu: the integrations now (`trayMenuOf`). */
   menu: () => Promise<TrayMenu>;
   /** Starts `args` as the child `name`, as a child of this same program. */
@@ -82,14 +78,14 @@ export interface HostMachine {
   wait: (ms: number) => Promise<void>;
 }
 
-/** The host's decisions, apart from the machine: what to keep running when, and what the tray shows. */
-export function supervisorOf(machine: HostMachine) {
+/** The supervisor's decisions, apart from the machine: what to keep running when, and what the tray shows. */
+export function supervisorOf(machine: SupervisorMachine) {
   const children = new Map<string, Child>();
   let wanted = new Map<string, string[]>();
-  let answer: HostAnswer = {
-    nightlyEveryMinutes: 30,
+  let answer: SupervisorAnswer = {
+    nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
     phonePaired: false,
-    restartAfterSeconds: 5,
+    restartAfterSeconds: RESTART_AFTER_SECONDS,
     started: false,
     supervised: [],
   };
@@ -119,7 +115,7 @@ export function supervisorOf(machine: HostMachine) {
   }
 
   /** The set of children as `life app` answers it now: what went is stopped, what came is started. */
-  async function reconcile(): Promise<HostAnswer> {
+  async function reconcile(): Promise<SupervisorAnswer> {
     answer = await machine.app();
     wanted = new Map(
       (answer.started ? answer.supervised : []).map((args) => [
@@ -155,8 +151,8 @@ export function supervisorOf(machine: HostMachine) {
     });
   }
 
-  /** The host's minute: the set again, the nightly on its interval, and the tray's rows. */
-  async function minute(): Promise<HostAnswer> {
+  /** The supervisor's minute: the set again, the nightly on its interval, and the tray's rows. */
+  async function minute(): Promise<SupervisorAnswer> {
     minutes += 1;
     // Setup's `init` runs in its own process: read the settings it changed, not this process's first read.
     rereadSettings();
@@ -172,7 +168,7 @@ export function supervisorOf(machine: HostMachine) {
     return answer.started ? await machine.menu() : { broken: false, rows: [] };
   }
 
-  /** The host quits: every child of its own goes with it. */
+  /** The supervisor quits: every child of its own goes with it. */
   function stop() {
     for (const child of children.values()) {
       machine.stop(child);
@@ -190,6 +186,7 @@ export function supervisorOf(machine: HostMachine) {
   const nightlyRunning = () => nightly !== null;
 
   return {
+    latestAnswer: () => answer,
     menu,
     minute,
     nightly: nightlyNow,
@@ -199,35 +196,40 @@ export function supervisorOf(machine: HostMachine) {
   };
 }
 
-/** Whether `pid` is a live process: a signal 0 asks, and a refusal that is not "no such process" still means one. */
-function isAlive(pid: number) {
+/** Whether another supervisor runs: its page answers (`setup.url`, read without the key). No file, a refused connection
+ * or no answer in a second means none does, and this start takes over (a pid outlives its process and gets reused). */
+export async function anotherSupervisorRunning(
+  file = PAGE_FILE,
+  reachPage: (url: string) => Promise<unknown> = (url) =>
+    fetch(url, { signal: AbortSignal.timeout(1000) })
+): Promise<boolean> {
   try {
-    process.kill(pid, 0);
+    // The page's address without its key fragment: the key is for the browser, never for this check.
+    const url = new URL(readFileSync(file, "utf8").trim());
+    url.hash = "";
+    await reachPage(url.href);
     return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-/** Whether another host is already running: its pid file names a live process. A dead one's is taken over. */
-export function anotherHostRunning(file = PID_FILE, alive = isAlive): boolean {
-  try {
-    const pid = Number.parseInt(readFileSync(file, "utf8"), 10);
-    return pid > 0 && pid !== process.pid && alive(pid);
   } catch {
     return false;
   }
 }
 
-/** How often the host looks for a Velopack update: six hours. */
-const UPDATE_MINUTES = (6 * HOUR) / MINUTE;
+/** How often the supervisor looks for a Velopack update: six hours. */
+const UPDATE_MINUTES = (6 * HOUR) / MIN;
 
 /**
  * The update loop: at start and every six hours, the newest release's Full package, downloaded and checked, then applied
- * at the first minute no nightly runs (`idle`), the host stopping (`quit`) for `Update.exe` to start the new exe. Only
- * where Velopack installed Life and `updateChecks` is on; a look that failed changes nothing and the next one tries again.
+ * at the first minute an update may land (`idle`: no nightly runs, and setup is done), the supervisor stopping (`quit`)
+ * for `Update.exe` to start the new exe. Only where Velopack installed Life and `updateChecks` is on; a look that failed
+ * changes nothing and the next one tries again.
  */
-function updatesOf({ idle, quit }: { idle: () => boolean; quit: () => void }) {
+function startUpdateLoop({
+  idle,
+  quit,
+}: {
+  idle: () => boolean;
+  quit: () => void;
+}) {
   let pending: string | undefined;
   let minutes = 0;
   const look = async () => {
@@ -246,7 +248,7 @@ function updatesOf({ idle, quit }: { idle: () => boolean; quit: () => void }) {
       // No feed, no network, or a package that is not the one the feed names: nothing is installed.
     }
   };
-  /** The host's minute: the six-hourly look, and the pending package applied once no nightly runs. */
+  /** The supervisor's minute: the six-hourly look, and the pending package applied once an update may land. */
   const tick = () => {
     minutes += 1;
     if (minutes % UPDATE_MINUTES === 0) {
@@ -263,8 +265,8 @@ function updatesOf({ idle, quit }: { idle: () => boolean; quit: () => void }) {
   };
   return { look, tick };
 }
-/** Starts a child of this host with `args`, its output appended to its own log. */
-function childOf(name: string, args: string[]): Child {
+/** Starts a child of this supervisor with `args`, its output appended to its own log. */
+function startChild(name: string, args: string[]): Child {
   mkdirSync(LOGS, { recursive: true });
   const log = openSync(
     join(LOGS, `life-${name.replaceAll(" ", "-")}.log`),
@@ -277,6 +279,8 @@ function childOf(name: string, args: string[]): Child {
     stdout: log,
     windowsHide: true,
   });
+  // `Bun.spawn` keeps its own copy of the descriptor: this one would stay open, one per restart.
+  closeSync(log);
   return { exited: child.exited, pid: child.pid };
 }
 
@@ -292,22 +296,21 @@ function stopChild(child: Child) {
  * a real path is written out at every start rather than read from the source tree: written as bytes, since a copy cannot
  * read an embedded file on Windows (`~BUN` has no file to copy).
  */
-function writeTrayFiles(dir = TRAY_DIR) {
-  mkdirSync(dir, { recursive: true });
+function writeTrayFiles() {
+  mkdirSync(TRAY_DIR, { recursive: true });
   for (const [name, source] of [
     ["tray.ps1", trayScript],
     ["tray.ico", trayIcon],
     ["tray-broken.ico", trayBrokenIcon],
   ] as const) {
-    writeFileSync(join(dir, name), readFileSync(source));
+    writeFileSync(join(TRAY_DIR, name), readFileSync(source));
   }
-  return dir;
 }
 
-/** The page this host serves: setup's window, until it is quit (`serveSetup`). */
+/** The page this supervisor serves: setup's window, until it is quit (`serveSetup`). */
 let page: SetupServer | undefined;
 
-/** Where the page answered last: a second start opens the first host's page, on its own port. */
+/** Where the page answered last: a second start opens the running supervisor's page, on its own port. */
 const PAGE_FILE = join(APP_MACHINE_DIR, "setup.url");
 
 /** Shows setup's page at `step` in his browser; which step it lands on is the page's own business when none is asked. */
@@ -328,37 +331,37 @@ async function readClicks(
   });
 }
 
-/** The host itself: `life.exe` with no command, until he quits it from the tray. Windows only. */
+/** The supervisor itself: `life.exe` with no command, until he quits it from the tray. Windows only. */
 export async function superviseCommand(): Promise<number> {
   if (!WINDOWS) {
-    console.error("supervise is the Windows host's: Life.app is the Mac's");
+    console.error(
+      "supervise is the Windows supervisor's: Life.app is the Mac's"
+    );
     return 2;
   }
-  const trayDir = writeTrayFiles();
-  // Its pid file: a second start shows setup and leaves, whatever the first one is doing.
-  if (anotherHostRunning()) {
+  // The page decides: a running supervisor's answers, so this start only shows it and leaves.
+  if (await anotherSupervisorRunning()) {
     try {
       // Awaited: this process leaves now, and the browser would never be told.
       await openInBrowser(readFileSync(PAGE_FILE, "utf8").trim());
     } catch {
-      // The first host hasn't served a page yet: nothing to show.
+      // The page answered, so there is one to open; a browser that would not start shows nothing.
     }
     return 0;
   }
+  // Never before the check above: a second start would overwrite the files the running tray reads.
+  writeTrayFiles();
   mkdirSync(APP_MACHINE_DIR, { recursive: true });
-  // The logs' own folder, before the minute that rotates it: no log yet is no folder (a test's, his first minute).
-  mkdirSync(LOGS, { recursive: true });
-  writeFileSync(PID_FILE, String(process.pid));
   // Life starts at login: its own path, rewritten every start (an update moves it).
   writeRunKey();
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
   page = serveSetup();
   writeFileSync(PAGE_FILE, page.url);
 
-  const host = supervisorOf({
+  const supervisor = supervisorOf({
     app: () => Promise.resolve(appAnswer()),
     menu: async () => trayMenuOf(await integrationsNow()),
-    start: childOf,
+    start: startChild,
     stop: stopChild,
     wait: (ms) => Bun.sleep(ms),
   });
@@ -372,11 +375,11 @@ export async function superviseCommand(): Promise<number> {
       "-WindowStyle",
       "Hidden",
       "-File",
-      join(trayDir, "tray.ps1"),
+      join(TRAY_DIR, "tray.ps1"),
       "-Icon",
-      join(trayDir, "tray.ico"),
+      join(TRAY_DIR, "tray.ico"),
       "-BrokenIcon",
-      join(trayDir, "tray-broken.ico"),
+      join(TRAY_DIR, "tray-broken.ico"),
     ],
     { stderr: "ignore", stdin: "pipe", stdout: "pipe", windowsHide: true }
   );
@@ -385,10 +388,9 @@ export async function superviseCommand(): Promise<number> {
   let timer: Timer | undefined;
   const quit = () => {
     clearInterval(timer);
-    host.stop();
+    supervisor.stop();
     page?.close();
     tray.kill();
-    rmSync(PID_FILE, { force: true });
     rmSync(PAGE_FILE, { force: true });
     process.exit(0);
   };
@@ -397,33 +399,38 @@ export async function superviseCommand(): Promise<number> {
     if (click === "quit") {
       quit();
     } else {
-      openSetup(click === "open-phone" ? "phone" : undefined);
+      // The phone step only once Life is started: before it, the page's own step is the right one.
+      openSetup(supervisor.latestAnswer().started ? "phone" : undefined);
     }
   });
 
   // Setup's page by itself while Life isn't set up or no phone is paired, as the Mac's window opens.
   // Setup's `init` runs in its own process: read the settings it changed, not this process's first read.
   rereadSettings();
-  const first = await host.reconcile();
+  const first = await supervisor.reconcile();
   if (!(first.started && first.phonePaired)) {
     openSetup(first.started ? "phone" : undefined);
   }
-  tell(await host.menu());
-  host.nightly();
-  // Velopack's update: at start and every six hours, applied at the first minute no nightly runs.
-  const updates = updatesOf({ idle: () => !host.nightlyRunning(), quit });
+  tell(await supervisor.menu());
+  supervisor.nightly();
+  // Velopack's update: at start and every six hours, applied at the first minute no nightly runs and setup is done.
+  const updates = startUpdateLoop({
+    idle: () => {
+      const now = supervisor.latestAnswer();
+      return now.started && now.phonePaired && !supervisor.nightlyRunning();
+    },
+    quit,
+  });
   updates.look();
   timer = setInterval(() => {
     // A minute that failed changes nothing: the next one reconciles again, and the tray keeps its last rows.
-    host
+    supervisor
       .minute()
-      .then(() => host.menu())
+      .then(() => supervisor.menu())
       .then(tell)
       .catch(() => undefined);
-    // His process logs, by the own Life alone, the same one rule the Mac's watcher applies.
-    rotateProcessLogs(LOGS);
     updates.tick();
-  }, MINUTE);
+  }, MIN);
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.on(signal, quit);

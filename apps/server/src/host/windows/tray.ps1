@@ -1,8 +1,8 @@
 param([string]$Icon, [string]$BrokenIcon)
 
-# Life's tray: the Windows host's menu (the Mac's menu bar here). It reads the host's menu on its stdin, one JSON line
-# ("rows" of text, dot and line, and whether anything is broken), draws it, and writes its clicks on stdout, one JSON
-# line each: {"click":"open-phone"}, {"click":"setup"} or {"click":"quit"}. Run by the host, never by hand.
+# Life's tray: the Windows supervisor's menu (the Mac's menu bar here). It reads the supervisor's menu on its stdin, one
+# JSON line ("rows" of text, dot and line, and whether anything is broken), draws it, and writes its clicks on stdout, one
+# JSON line each: {"click":"open-phone"} or {"click":"quit"}. Run by the supervisor, never by hand.
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 

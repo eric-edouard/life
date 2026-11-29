@@ -149,9 +149,11 @@ test("a Windows start writes no job and removes none: the host keeps voice's ser
   };
   try {
     setVoiceKey("elevenLabsKey", "el-key");
+    // Speaker recognition is the platform's, decided in `readVoiceInputs` (this Mac's answer here, so it stays on); the
+    // flag only keeps the job from being written.
     expect(await voiceStart(paths, o, true)).toEqual({
       embedder: "off",
-      identity: "off",
+      identity: "running",
       quiet: "off",
       server: "running",
     });

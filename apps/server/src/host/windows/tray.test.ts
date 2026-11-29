@@ -78,14 +78,15 @@ test("the icon carries the flag's dot while anything is broken, even one that is
   ).toBe(false);
 });
 
-test("the menu the tray reads is one JSON line, and its clicks are the three it knows", () => {
+test("the menu the tray reads is one JSON line, and its clicks are the two it knows", () => {
   const menu = trayMenuOf([integration({ name: "Google", state: "working" })]);
   expect(trayMessageOf(menu)).toBe(
     '{"broken":false,"rows":[{"dot":"ok","text":"Google"}]}'
   );
   expect(clickOf('{"click":"open-phone"}')).toBe("open-phone");
   expect(clickOf('{"click":"quit"}')).toBe("quit");
-  expect(clickOf('{"click":"setup"}')).toBe("setup");
+  // A step `tray.ps1` never writes is not one of its clicks.
+  expect(clickOf('{"click":"setup"}')).toBeUndefined();
   // A child's own output is never a click.
   expect(clickOf("Compiling…")).toBeUndefined();
   expect(clickOf('{"click":"rm -rf"}')).toBeUndefined();

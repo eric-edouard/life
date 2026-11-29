@@ -11,6 +11,7 @@ import {
 } from "@life/server/src/core/pinned";
 import { codexPath } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
+import { FEED_FILE, PACKAGE_ID } from "@life/server/src/host/windows/update";
 import { buildHost } from "../apps/lifelog/apps/server/scripts/build-host";
 import { buildResources } from "./helper";
 
@@ -26,8 +27,6 @@ const APP = join(OUT, "app");
 const RELEASES = join(OUT, "releases");
 /** Life's own icon on Windows: the L the tray shows (`host/windows/tray.ico`). */
 const ICON = join(ROOT, "apps", "server", "src", "host", "windows", "tray.ico");
-/** Velopack's package id: never `Life`, whose uninstall deletes `%LOCALAPPDATA%\Life`, which holds his data. */
-const PACK_ID = "LifeApp";
 /** Velopack's tool, from its dotnet tool install (`vpk.exe` on Windows). */
 const VPK = join(
   homedir(),
@@ -55,7 +54,7 @@ export function vpkArgs({
     ...(platform === "win32" ? [] : ["[win]"]),
     "pack",
     "--packId",
-    PACK_ID,
+    PACKAGE_ID,
     "--packVersion",
     version,
     "--packDir",
@@ -113,7 +112,7 @@ async function build(version: string) {
   const isWindows = process.platform === "win32";
   const repo = process.env.LIFE_RELEASES_REPO;
   const feed = repo
-    ? `https://github.com/${repo}/releases/latest/download/releases.win.json`
+    ? `https://github.com/${repo}/releases/latest/download/${FEED_FILE}`
     : undefined;
   await execOk(
     [
@@ -183,7 +182,7 @@ async function build(version: string) {
     { timeout: 900_000 }
   );
   console.log(
-    `windows: ${RELEASES} (Setup.exe, the full package, releases.win.json)`
+    `windows: ${RELEASES} (Setup.exe, the full package, ${FEED_FILE})`
   );
 }
 

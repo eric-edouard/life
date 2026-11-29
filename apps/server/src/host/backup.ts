@@ -156,7 +156,7 @@ export const backupSettingsOf = (folder: string) => ({
 });
 
 /** What restic is told of the password: the file, for a setting Life made; the command an older setting stored, elsewhere. */
-const passwordOf = (target: { password?: string }) =>
+export const passwordOf = (target: { password?: string }) =>
   target.password
     ? { RESTIC_PASSWORD_COMMAND: target.password }
     : { RESTIC_PASSWORD_FILE: SECRETS.backupKey };
@@ -197,14 +197,14 @@ export async function readBackupTarget() {
   if (!target) {
     return;
   }
-  const password = await passwordNow(target.password);
+  const password = await readBackupPassword(target.password);
   return password
     ? { password, repository: expand(target.repository) }
     : undefined;
 }
 
 /** The password itself: the key's file (none where it isn't there), or the stored command's output (none where there is no `sh`). */
-async function passwordNow(command?: string) {
+async function readBackupPassword(command?: string) {
   if (!command) {
     if (!existsSync(SECRETS.backupKey)) {
       return;

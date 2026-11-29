@@ -103,7 +103,8 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.0.0
         with:
           dotnet-version: 9.0.x
-      - run: dotnet tool install -g vpk
+      # Pinned like every action here: the newest stable vpk (1.2.161, nuget.org), which ships net8/net9/net10 tools.
+      - run: dotnet tool install -g vpk --version 1.2.161
       - run: bun install --frozen-lockfile
 
       - name: Build the Windows package

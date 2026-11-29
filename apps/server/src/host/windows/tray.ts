@@ -1,7 +1,7 @@
 import type { IntegrationState } from "../integration-health";
 import type { Integration } from "../integrations";
 
-// The Windows tray's menu, as the host works it out and `tray.ps1` draws it: one row per integration that is on, what
+// The Windows tray's menu, as the supervisor works it out and `tray.ps1` draws it: one row per integration that is on, what
 // needs him first, the same order and dots as the Mac's menu bar (apps/mac/Sources/LifeApp/MenuBar.swift). Pure.
 
 /** A row's dot: a state named, not a colour written, so the tray's own script paints it. */
@@ -61,10 +61,10 @@ export function trayMenuOf(integrations: readonly Integration[]): TrayMenu {
 /** The menu as the tray reads it: one JSON line on its stdin (`tray.ps1`). */
 export const trayMessageOf = (menu: TrayMenu) => JSON.stringify(menu);
 
-/** The steps a tray click can ask the host for. */
-export type TrayClick = "open-phone" | "quit" | "setup";
+/** The steps a tray click can ask the supervisor for: the only two `tray.ps1` writes. */
+export type TrayClick = "open-phone" | "quit";
 
-const CLICK = /^\{"click":"(open-phone|quit|setup)"\}$/;
+const CLICK = /^\{"click":"(open-phone|quit)"\}$/;
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {

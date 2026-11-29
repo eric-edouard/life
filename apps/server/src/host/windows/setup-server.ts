@@ -8,6 +8,8 @@ import tokensCss from "../../../../../assets/brand/tokens.css" with {
   type: "file",
 };
 import { IS_COMPILED_HELPER } from "../../core/paths";
+import { readSettings } from "../../core/settings";
+import { appAnswer } from "../app-answer";
 import { text } from "../http/http";
 import { keyRefusal, localKey } from "../http/local-key";
 import { integrationsNow } from "../integrations";
@@ -15,9 +17,10 @@ import setupHtml from "./setup/index.html" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
 
-// Setup's page on Windows: the Mac's setup window, as a page the host serves on 127.0.0.1 alone (`serveSetup`), behind the
-// local key (`http/local-key.ts`) and with its own origin checked, so no other page and no rebinding name reaches it. The
-// page runs setup's helper commands (`POST /run`, one at a time, allowlisted below) and reads the integrations in process:
+// Setup's page on Windows: the Mac's setup window, as a page the supervisor serves on 127.0.0.1 alone (`serveSetup`),
+// behind the local key (`http/local-key.ts`) and with its own origin checked, so no other page and no rebinding name reaches
+// it. The page runs setup's helper commands (`POST /run`, one at a time, allowlisted below) and reads the integrations, the
+// app's answer and the settings in process:
 // nothing of it is read from the source tree, and nothing of it leaves the PC. The task's own page is `setup/index.html`.
 
 /** The page itself: Bun types an `.html` import as a bundle, and with `type: "file"` it is the file's path, as the
@@ -51,11 +54,11 @@ export type SetupRunner = (
 
 /** The page's server: its address (with the key in its fragment), opening it at a step, and its stop. */
 export interface SetupServer {
-  /** Closes the server: the host quitting. */
+  /** Closes the server: the supervisor quitting. */
   close: () => void;
   /** Setup's page, its key in the fragment, and at `step` when the page should start on one. */
   open: (step?: string) => void;
-  /** The page's own address, with the key: what a second start of the host opens. */
+  /** The page's own address, with the key: what a second start of the supervisor opens. */
   url: string;
 }
 
@@ -68,7 +71,8 @@ export const helperArgsOf = (args: string[]) =>
   IS_COMPILED_HELPER ? [SELF, ...args] : [SELF, ENTRY, ...args];
 
 /**
- * leaves at once (`superviseCommand`) waits until the browser has been told.
+ * Opens `url` in his browser: `explorer.exe` hands it to the default one and leaves, so a start that leaves at once
+ * (`superviseCommand`) waits until the browser has been told.
  */
 export const openInBrowser = (
   url: string,
@@ -77,21 +81,12 @@ export const openInBrowser = (
 ) => spawn(["explorer.exe", url]).exited;
 
 /** The arguments `init` takes, with their values: setup's one command with flags. */
-const INIT_FLAGS = new Set([
-  "--email",
-  "--engine",
-  "--language",
-  "--name",
-  "--phone",
-]);
+const INIT_FLAGS = new Set(["--email", "--engine", "--language", "--name"]);
 /** What `init --engine` offers (`ENGINE_CHOICES`): memory on one engine, or memory on one and the desk on the other. */
 const ENGINES = ["both", "claude", "openrouter"];
 
-/** Voice's language modes (`sources/voice-server.ts`): the three `voice language-mode` answers. */
-const LANGUAGE_MODES = ["local", "scribe", "speech"];
-
 /** Setup's commands that take no argument, and those whose arguments are fixed, as their words. */
-const PLAIN = new Set(["app", "computer", "settings"]);
+const PLAIN = new Set(["computer"]);
 const WHOLE = new Set([
   "ai both",
   "ai claude",
@@ -102,9 +97,9 @@ const WHOLE = new Set([
   "sign-in claude install",
   "sign-in openrouter",
   "voice key elevenLabsKey",
+  "voice language-mode scribe",
   "voice start",
   "voice status",
-  ...LANGUAGE_MODES.map((mode) => `voice language-mode ${mode}`),
 ]);
 
 /** `init`'s flags and their values, as `cli.ts` takes them: a name, an engine of the three, and the rest optional. */
@@ -127,11 +122,10 @@ function isInit(rest: readonly string[]): boolean {
   );
 }
 
-/** The commands that take one argument: the account, the export, the folder, the JSON a settings write carries. */
+/** The commands that take one argument: the account, the folder, the JSON a settings write carries. */
 const ONE_ARG: Record<string, (arg: string) => boolean> = {
   "backup start": (arg) => !!arg,
   "connect-google": (arg) => arg.includes("@"),
-  import: (arg) => !!arg,
   "settings set": (arg) => !!arg,
 };
 
@@ -231,7 +225,7 @@ function fileOf(pathname: string): Response | null {
 }
 
 /** `POST /run`: one setup command, its lines streamed as they come, then its errors' last line and its exit. */
-async function runOf(req: Request, run: SetupRunner, port: number) {
+async function runSetupCommand(req: Request, run: SetupRunner, port: number) {
   if (!isOwnOrigin(req.headers.get("origin"), port)) {
     return text("not our page", 403);
   }
@@ -250,7 +244,7 @@ async function runOf(req: Request, run: SetupRunner, port: number) {
       const send = (line: string) =>
         controller.enqueue(encoder.encode(`${line}\n`));
       const { code, error } = await run(args, input, (line) => {
-        // A line a command prints to open a page: the host opens it, and the page shows that it did.
+        // A line a command prints to open a page: this server opens it, and the page shows that it did.
         const opened = line.startsWith("open: ") ? line.slice(6).trim() : "";
         if (opened.startsWith("https://")) {
           openInBrowser(opened);
@@ -274,8 +268,10 @@ async function runOf(req: Request, run: SetupRunner, port: number) {
 
 /**
  * Serves setup's page on 127.0.0.1, on a port of the system's choosing (`port: 0`): its files, the integrations, a QR of
- * the phone's link, and `POST /run`, which runs one setup command and streams its lines. Every call but the page's own
- * files carries the local key as a bearer, a POST also its own origin, and every request this server's own `Host`.
+ * the phone's link, `GET /app` and `GET /settings` (the same answers `life app` and `life settings` print, read in this
+ * process rather than started as two children), and `POST /run`, which runs one setup command and streams its lines.
+ * Every call but the page's own files carries the local key as a bearer, a POST also its own origin, and every request
+ * this server's own `Host`.
  */
 export function serveSetup(run: SetupRunner = runHelper): SetupServer {
   const key = keyRefusal();
@@ -294,6 +290,13 @@ export function serveSetup(run: SetupRunner = runHelper): SetupServer {
       if (refused) {
         return refused;
       }
+      if (pathname === "/app") {
+        return Response.json(appAnswer());
+      }
+      if (pathname === "/settings") {
+        // Read fresh: setup's `init` and `settings set` run in their own processes and write it.
+        return Response.json(readSettings());
+      }
       if (pathname === "/integrations") {
         return Response.json(await integrationsNow());
       }
@@ -309,7 +312,7 @@ export function serveSetup(run: SetupRunner = runHelper): SetupServer {
         );
       }
       return pathname === "/run" && req.method === "POST"
-        ? await runOf(req, run, port)
+        ? await runSetupCommand(req, run, port)
         : text("not found", 404);
     },
     hostname: "127.0.0.1",

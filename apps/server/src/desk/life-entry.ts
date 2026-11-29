@@ -3,7 +3,7 @@ import { runVelopackHook } from "../host/windows/velopack";
 import { desk } from "./desk-helper";
 
 // Velopack's installer and updater start the app with a `--veloapp-` hook: it runs that hook only and ends at once,
-// before any of Life starts (the Windows host among them).
+// before Life's own start (the Windows host among them): the imports above, paths.ts' re-run included, have run.
 if (runVelopackHook(process.argv.slice(2))) {
   process.exit(0);
 }

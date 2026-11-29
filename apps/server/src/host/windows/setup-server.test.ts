@@ -31,11 +31,43 @@ test("another name on loopback is refused: DNS rebinding reaches nothing", async
 });
 
 test("an API call with no key, or the wrong one, is refused", async () => {
-  expect((await fetch(at("/integrations"))).status).toBe(401);
+  const withoutKey = await Promise.all(
+    ["/integrations", "/app", "/settings"].map(async (path) => [
+      path,
+      (await fetch(at(path))).status,
+    ])
+  );
+  expect(withoutKey).toEqual([
+    ["/integrations", 401],
+    ["/app", 401],
+    ["/settings", 401],
+  ]);
   const wrong = await fetch(at("/integrations"), {
     headers: { authorization: "Bearer nope" },
   });
   expect(wrong.status).toBe(401);
+});
+
+// `life app` and `life settings` read in the page's own process: two fewer children every three seconds.
+test("the app's answer and the settings come back as JSON, with the key", async () => {
+  const read = (path: string) =>
+    fetch(at(path), { headers: { authorization: `Bearer ${key}` } });
+  const app = (await (await read("/app")).json()) as {
+    phonePaired: boolean;
+    started: boolean;
+    supervised: string[][];
+  };
+  expect(Object.keys(app).toSorted()).toEqual([
+    "nightlyEveryMinutes",
+    "phonePaired",
+    "restartAfterSeconds",
+    "started",
+    "status",
+    "supervised",
+  ]);
+  expect(typeof app.started).toBe("boolean");
+  const settings = (await (await read("/settings")).json()) as object;
+  expect(typeof settings).toBe("object");
 });
 
 test("a command outside setup's list is refused", async () => {
@@ -58,7 +90,7 @@ test("a command outside setup's list is refused", async () => {
 
 test("a POST from another page is refused: only setup's own origin runs a command", async () => {
   const refused = await fetch(at("/run"), {
-    body: JSON.stringify({ args: ["app"] }),
+    body: JSON.stringify({ args: ["computer"] }),
     headers: { authorization: `Bearer ${key}`, origin: "https://example.com" },
     method: "POST",
   });
@@ -67,13 +99,16 @@ test("a POST from another page is refused: only setup's own origin runs a comman
 
 test("a command's lines stream in as they come, then its exit", async () => {
   const ran = await fetch(at("/run"), {
-    body: JSON.stringify({ args: ["settings"], input: "a-key" }),
+    body: JSON.stringify({
+      args: ["connect-google", "sam@example.com"],
+      input: "a-key",
+    }),
     headers: { authorization: `Bearer ${key}`, origin: at("/").origin },
     method: "POST",
   });
   expect(ran.status).toBe(200);
   expect((await ran.text()).trimEnd().split("\n")).toEqual([
-    "ran settings",
+    "ran connect-google sam@example.com",
     "input kept off argv",
     "exit: 0",
   ]);
@@ -81,9 +116,7 @@ test("a command's lines stream in as they come, then its exit", async () => {
 
 test("setup runs these commands and no others", () => {
   for (const args of [
-    ["app"],
     ["computer"],
-    ["settings"],
     ["settings", "set", '{"backfillFrom":"2025-01-01"}'],
     ["init", "--name", "Sam", "--engine", "claude", "--language", "English"],
     ["init", "--name", "Sam", "--engine", "both", "--email", "sam@example.com"],
@@ -99,11 +132,13 @@ test("setup runs these commands and no others", () => {
     ["backup", "folders"],
     ["backup", "start", "C:\\Users\\Sam\\OneDrive\\Life"],
     ["pair", "--link"],
-    ["import", "C:\\Users\\Sam\\Downloads\\chat.txt"],
   ]) {
     expect([args, isSetupCommand(args)]).toEqual([args, true]);
   }
   for (const args of [
+    // The page reads these two in process (`GET /app`, `GET /settings`): never a command.
+    ["app"],
+    ["settings"],
     ["init"],
     ["init", "--name"],
     ["init", "--name", "Sam", "--engine", "gpt"],
@@ -111,12 +146,16 @@ test("setup runs these commands and no others", () => {
     ["sign-in", "openai"],
     ["voice", "key", "openaiKey"],
     ["voice", "language-mode", "auto"],
+    ["voice", "language-mode", "local"],
+    ["voice", "language-mode", "speech"],
     ["backup"],
     ["pair"],
     ["settings", "get"],
+    ["import", "C:\\Users\\Sam\\Downloads\\chat.txt"],
     ["import", "a", "b"],
     ["export", "C:\\tmp"],
     ["config", "set"],
+    ["init", "--name", "Sam", "--engine", "claude", "--phone", "+15550000000"],
   ]) {
     expect([args, isSetupCommand(args)]).toEqual([args, false]);
   }

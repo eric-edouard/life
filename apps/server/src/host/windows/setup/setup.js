@@ -1,6 +1,6 @@
 // Setup's page on Windows: the Mac's setup window (apps/mac/Sources/LifeApp/SetupWindow.swift), step by step, as the
 // approved design draws it (docs/design/2026-11-28-onboarding). It reads the state again every 3 seconds and runs setup's
-// helper commands through the host (`POST /run`, allowlisted there): a step whose answer is known is skipped, and every
+// helper commands through the supervisor (`POST /run`, allowlisted there): a step whose answer is known is skipped, and every
 // answer is one command, one settings write or one page in his browser.
 
 const STEPS = [
@@ -75,7 +75,7 @@ const S = {
   voiceKeySet: false,
 };
 
-// MARK: - The host
+// MARK: - The supervisor
 
 /** One helper command's lines as they come, and its exit: `exit: <code>` is the server's last line, an `error:` line
  * carries what the command said of its failure. */
@@ -97,7 +97,7 @@ async function command(args, input, onLine) {
   let buffer = "";
   const keep = (line) => {
     lines.push(line);
-    // A page the command opened in his browser (`open: <url>`): the host opened it there, and the step says so.
+    // A page the command opened in his browser (`open: <url>`): the supervisor opened it there, and the step says so.
     if (line.startsWith("open: ")) {
       S.openedUrl = line.slice(6).trim();
       draw();
@@ -145,29 +145,27 @@ function json(out) {
   }
 }
 
-/** The integrations again, as the host reads them (`/status/integrations`, in process). */
-async function readIntegrations() {
-  const reply = await fetch("/integrations", {
+/** One JSON answer of the page's own server (`/integrations`, `/app`, `/settings`), or null. */
+async function readJson(path) {
+  const reply = await fetch(path, {
     headers: { authorization: `Bearer ${S.key}` },
   });
-  if (!reply.ok) {
-    return null;
-  }
-  return await reply.json();
+  return reply.ok ? await reply.json() : null;
 }
 
-/** The whole state a fresh look gives: what `life app` and `life settings` say, and the integrations. */
+/** The whole state a fresh look gives: what `life app` and `life settings` answer (`/app`, `/settings`: read in the page's
+ * own process), and the integrations. */
 async function readState() {
   const [app, settings, integrations] = await Promise.all([
-    command(["app"]),
-    command(["settings"]),
-    readIntegrations(),
+    readJson("/app"),
+    readJson("/settings"),
+    readJson("/integrations"),
   ]);
-  if (app.code === 0) {
-    S.app = json(app.out);
+  if (app) {
+    S.app = app;
   }
-  if (settings.code === 0) {
-    S.settings = json(settings.out) ?? {};
+  if (settings) {
+    S.settings = settings;
     S.hasBackup = S.settings.backup !== undefined;
   }
   if (integrations) {
@@ -176,7 +174,7 @@ async function readState() {
   watchPhone();
 }
 
-/** The integration `id` as the host reads it now. */
+/** The integration `id` as the supervisor reads it now. */
 const integrationOf = (id) => S.ints.find((x) => x.id === id);
 
 /** The AI's integration: what "How far back" prices, and where DeepSeek's first word shows. */
@@ -435,7 +433,7 @@ const STEPS_UI = {
 /** A step's failure, in the helper's own words. */
 const whyLine = (why) => (why ? `<div class="why">${esc(why)}</div>` : "");
 
-/** The sources setup offers: Google first, and no macOS ones (the host already drops those, `appHere`). */
+/** The sources setup offers: Google first, and no macOS ones (the supervisor already drops those, `appHere`). */
 function sources() {
   const all = S.ints.filter(
     (x) => x.group === "sources" && x.id !== "source:gmail"
@@ -1023,7 +1021,7 @@ function hideCode() {
   draw();
 }
 
-/** The QR itself, drawn by the host (`GET /qr`, behind the key): creams between the squares. */
+/** The QR itself, drawn by the page's own server (`GET /qr`, behind the key): creams between the squares. */
 async function showQR() {
   /** @type {HTMLElement | null} */
   const box = document.getElementById("qr");
@@ -1086,7 +1084,7 @@ async function poll() {
   setTimeout(poll, 3000);
 }
 
-/** The key and the step from the host's own address (`/#<key>&step=phone`), then neither in the address bar. */
+/** The key and the step from the page's own address (`/#<key>&step=phone`), then neither in the address bar. */
 function takeAddress() {
   const parts = location.hash.slice(1).split("&").filter(Boolean);
   const key = parts[0]?.includes("=") ? "" : (parts[0] ?? "");

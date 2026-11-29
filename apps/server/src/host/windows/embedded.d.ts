@@ -9,13 +9,19 @@ declare module "*.ps1" {
   export default path;
 }
 
-// Setup's page and what it shows (`setup-server.ts`): the page's own files, and the brand's tokens, mark and font.
-declare module "*.css" {
+// Setup's page and what it shows (`setup-server.ts`): the page's own files, and the brand's tokens, mark and font. The
+// patterns name those alone: any other `.js` or `.css` import stays a module the code must type for itself.
+declare module "*/setup.css" {
   const path: string;
   export default path;
 }
 
-declare module "*.js" {
+declare module "*/tokens.css" {
+  const path: string;
+  export default path;
+}
+
+declare module "*/setup.js" {
   const path: string;
   export default path;
 }

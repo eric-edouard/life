@@ -71,7 +71,7 @@ export const GOG_WINDOWS: Pin = {
   url: `https://github.com/steipete/gogcli/releases/download/v${GOG_VERSION}/gogcli_${GOG_VERSION}_windows_amd64.zip`,
 };
 
-/** MinGit, Windows' own git, which `scripts/bundled-tools.ts` unpacks: Windows has no git at all until one is installed. */
+/** MinGit, Windows' own git, which `scripts/windows.ts` unpacks: Windows has no git at all until one is installed. */
 export const MIN_GIT_WINDOWS: Pin = {
   sha256: "4a92850b6e917da4fd010669b614b55dccf5b0ec333a534cc4be4700dfefdafd",
   url: `https://github.com/git-for-windows/git/releases/download/v${GIT_VERSION}.windows.1/MinGit-${GIT_VERSION}-64-bit.zip`,

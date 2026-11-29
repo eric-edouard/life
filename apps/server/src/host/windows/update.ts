@@ -5,7 +5,7 @@ import { sha256Of } from "../../core/hash";
 
 // Velopack's updates, without its SDK: the installed app reads the release's feed (`releases.win.json`), downloads the
 // package the newest Full asset names into Velopack's own `packages`, checks its sha256 and size, and hands it to
-// `Update.exe`, which waits for the host to exit and starts the new `life.exe` (the Mac's Sparkle, in Life.app).
+// `Update.exe`, which waits for the supervisor to exit and starts the new `life.exe` (the Mac's Sparkle, in Life.app).
 
 /** Velopack's package id: never `Life`, whose uninstall deletes `%LOCALAPPDATA%\Life`, which holds his data. */
 export const PACKAGE_ID = "LifeApp";
@@ -109,7 +109,7 @@ export const velopackRoot = (exe = process.execPath) => {
 
 /**
  * `Update.exe` applies `file` once this process is gone: detached, waiting on this pid, and it starts the new `life.exe`
- * itself. The host stops its children and exits right after (`supervise.ts`).
+ * itself. The supervisor stops its children and exits right after (`supervise.ts`).
  */
 export function applyUpdate(packageFile: string, root: string) {
   Bun.spawn(

@@ -1,4 +1,4 @@
-// Life at login on Windows: one value under his own Run key, written every time the host starts (an update moves the
+// Life at login on Windows: one value under his own Run key, written every time the supervisor starts (an update moves the
 // exe) and removed by Velopack's uninstall hook (`velopack.ts`). The path is the installed `life.exe`.
 
 const RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -9,7 +9,7 @@ const reg = (...args: string[]) => {
   Bun.spawnSync(["reg", ...args], { windowsHide: true });
 };
 
-/** Life starts at login as `exe` (the host's own path by default). */
+/** Life starts at login as `exe` (the supervisor's own path by default). */
 export const writeRunKey = (exe = process.execPath) =>
   reg("add", RUN_KEY, "/v", VALUE, "/t", "REG_SZ", "/d", `"${exe}"`, "/f");
 

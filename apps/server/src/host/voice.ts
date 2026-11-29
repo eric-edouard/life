@@ -409,9 +409,10 @@ export async function voiceStart(
     await voiceStop(o.stop);
     return Object.fromEntries(VOICE_CHILDREN.map((c) => [c, HOST_RUNS]));
   }
-  // The flag given is the system, speaker recognition included: a Mac test reads Windows' table with it.
+  // The flag given is the system: a Mac test reads Windows' table with it (speaker recognition is the platform's, in
+  // `readVoiceInputs`, which the status and a child's own run read too).
   const read = await readVoiceInputs(at, mintVoiceSecrets());
-  const inputs = { ...read, speakers: !windows && read.speakers, windows };
+  const inputs = { ...read, windows };
   mkdirSync(join(at.support, "audio"), { recursive: true });
   const states: Partial<Record<VoiceChild, string>> = {};
   for (const child of VOICE_CHILDREN) {
