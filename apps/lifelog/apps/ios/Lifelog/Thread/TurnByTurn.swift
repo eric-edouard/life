@@ -71,7 +71,6 @@ where Turns.Element: Identifiable, Turns.Element.ID == UUID {
     let close: () -> Void
     @ViewBuilder let page: (Turns.Element) -> Page
     @State private var tops = ThreadTurnTops()
-    private var content: String { "earlierTurns" }
 
     var body: some View {
         GeometryReader { geo in
@@ -81,13 +80,13 @@ where Turns.Element: Identifiable, Turns.Element.ID == UUID {
                         page(turn).padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.xl)
                             .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
                             .onGeometryChange(for: CGFloat.self) {
-                                $0.frame(in: .named(content)).minY
+                                $0.frame(in: .named("earlierTurns")).minY
                             } action: {
                                 tops.place(turn.id, at: Double($0))
                             }
                     }
                 }
-                .coordinateSpace(.named(content))
+                .coordinateSpace(.named("earlierTurns"))
             }
             .scrollTargetBehavior(EarlierTurnsSnap(tops: tops, reach: geo.size.height / 3))
             .defaultScrollAnchor(.bottom)

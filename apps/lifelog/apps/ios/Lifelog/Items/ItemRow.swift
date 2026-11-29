@@ -10,7 +10,8 @@ struct ItemRow: View {
     var isOnTheirMatter = false
     /// Arrives unfolded: a single ask in an answer.
     var startsOpen = false
-    /// Life brought it to the bottom of the thread on its own: led by why it asks.
+    /// Life brought it to the bottom of the thread on its own: led by why it asks. Folded, it is a row like any other,
+    /// with its chevron.
     var isBrought = false
     @Environment(LifeStore.self) private var life
     @State private var isOpen = false
@@ -204,7 +205,10 @@ struct ItemRow: View {
         }
         // Answered or out of date, it folds back to its row and its line.
         .onChange(of: ask.state) {
-            if [.settled, .outdated].contains(ask.state) { Motion.animate { isOpen = false } }
+            if [.settled, .outdated].contains(ask.state) {
+                Motion.animate { isOpen = false }
+                earlierDraft = nil
+            }
         }
     }
 
