@@ -42,13 +42,15 @@ const instructionsOf = (servers: string[], texts: string[]) => {
   );
   return texts.flatMap((t) => [...t.matchAll(block)].map((m) => m[0]));
 };
+/** The server a tool `mcp__<server>__<tool>` belongs to. */
+const MCP_SERVER = /^mcp__(.+?)__/;
 /** Every string in `v`, at any depth. */
-const stringsIn = (v: unknown): string[] =>
-  typeof v === "string"
-    ? [v]
-    : v && typeof v === "object"
-      ? Object.values(v).flatMap(stringsIn)
-      : [];
+const stringsIn = (v: unknown): string[] => {
+  if (typeof v === "string") {
+    return [v];
+  }
+  return v && typeof v === "object" ? Object.values(v).flatMap(stringsIn) : [];
+};
 /** A block's tool call, when it is a tool's answer: answers to calls made at once come back in the order they ended. */
 const answeredOf = (b: unknown) =>
   (b as { tool_use_id?: string } | null)?.tool_use_id ?? "";
@@ -108,7 +110,7 @@ export function fingerprintOf(method: string, path: string, body: string) {
     [
       ...new Set(
         (r?.tools ?? []).flatMap(
-          (t) => /^mcp__(.+?)__/.exec(t.name ?? "")?.[1] ?? []
+          (t) => MCP_SERVER.exec(t.name ?? "")?.[1] ?? []
         )
       ),
     ],

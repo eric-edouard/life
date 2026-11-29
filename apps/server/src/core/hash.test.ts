@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { newId } from "./hash";
 
+const TWO_IDS = /^agt_[0-9a-f]{12} dec_[0-9a-f]{12}$/;
+
 test("a frozen copy makes the same ids on every run; his Life makes random ones", async () => {
   const run = async () => {
     const p = Bun.spawn(
@@ -18,7 +20,7 @@ test("a frozen copy makes the same ids on every run; his Life makes random ones"
     return (await new Response(p.stdout).text()).trim();
   };
   const first = await run();
-  expect(first).toMatch(/^agt_[0-9a-f]{12} dec_[0-9a-f]{12}$/);
+  expect(first).toMatch(TWO_IDS);
   expect(await run()).toBe(first);
   expect(newId("agt")).not.toBe(newId("agt"));
 });

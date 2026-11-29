@@ -295,11 +295,13 @@ test("in replay, a recorded answer with one changed point is a case error keepin
 test("a snapshot is one safe name, published whole: making `nov` leaves `nov.staging` be, and a crash before the rename leaves nothing to run", async () => {
   const root = mkdtempSync(join(tmpdir(), "question-snapshots-"));
   const made = { day: "2026-11-01", now: "2026-11-01T10:00:00.000Z" };
-  for (const bad of ["../x", ".nov", "a/b", "x".repeat(41), ""]) {
-    await expect(
-      publishSnapshot(root, bad, () => Promise.resolve(made))
-    ).rejects.toThrow("not a snapshot name");
-  }
+  await Promise.all(
+    ["../x", ".nov", "a/b", "x".repeat(41), ""].map((bad) =>
+      expect(
+        publishSnapshot(root, bad, () => Promise.resolve(made))
+      ).rejects.toThrow("not a snapshot name")
+    )
+  );
   await publishSnapshot(root, "nov.staging", (dir) => {
     writeFileSync(join(dir, "kept.txt"), "recordings");
     return Promise.resolve(made);

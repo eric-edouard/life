@@ -123,9 +123,7 @@ test("endWithDriver: killing the driver ends its worker", async () => {
   expect(isAlive(pid)).toBe(true);
   driver.kill("SIGKILL");
   await driver.exited;
-  const until = performance.now() + 5000;
-  while (isAlive(pid) && performance.now() < until) {
-    await Bun.sleep(100);
-  }
+  // Its watch checks every second.
+  await Bun.sleep(2500);
   expect(isAlive(pid)).toBe(false);
 }, 15_000);
