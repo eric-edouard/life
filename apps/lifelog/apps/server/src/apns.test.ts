@@ -50,6 +50,23 @@ const appWith = (apns: Pusher) =>
     })
   );
 
+/** The relay on a port of its own, each request stamped with the caller's address as Fly stamps it. */
+const serveRelay = (relay: ReturnType<typeof pushRelayOf>) =>
+  Bun.serve({
+    fetch: async (request) =>
+      relay(
+        new Request(request.url, {
+          body: await request.text(),
+          headers: {
+            "content-type": "application/json",
+            "fly-client-ip": "203.0.113.7",
+          },
+          method: "POST",
+        })
+      ),
+    port: 0,
+  });
+
 beforeAll(() => {
   env = testDb();
 });
@@ -151,27 +168,13 @@ test("APNs' 429 or a failed answer never drops the phone's token", async () => {
 });
 
 test("an install without the app's own key sends through the push relay, and records its answer", async () => {
-  // The relay runs here, on a port of its own, with a pusher that keeps what it was asked to send; Fly stamps each
-  // request with the caller's address, so this one does.
+  // The relay runs here, on a port of its own, with a pusher that keeps what it was asked to send.
   const forwarded: { push: Push; token: string }[] = [];
   const relay = pushRelayOf({}, (token, push) => {
     forwarded.push({ push, token });
     return Promise.resolve({ apnsId: "apns-relay-1", body: "", status: 200 });
   });
-  const server = Bun.serve({
-    fetch: async (request) =>
-      relay(
-        new Request(request.url, {
-          body: await request.text(),
-          headers: {
-            "content-type": "application/json",
-            "fly-client-ip": "203.0.113.7",
-          },
-          method: "POST",
-        })
-      ),
-    port: 0,
-  });
+  const server = serveRelay(relay);
   const viaRelay = pusherFor(
     testConfig("http://localhost:1", {
       PUSH_RELAY_URL: `http://127.0.0.1:${server.port}/push`,
@@ -196,6 +199,32 @@ test("an install without the app's own key sends through the push relay, and rec
     status: 200,
     token: "abababab",
   });
+  // Apple refusing the token through the relay drops it here too, as the direct path does.
+  const dead = serveRelay(
+    pushRelayOf({}, () =>
+      Promise.resolve({
+        body: JSON.stringify({ reason: "Unregistered" }),
+        status: 410,
+      })
+    )
+  );
+  storePushToken(env.db, PUSH_TOKEN);
+  await phoneNudger(
+    env.db,
+    pusherFor(
+      testConfig("http://localhost:1", {
+        PUSH_RELAY_URL: `http://127.0.0.1:${dead.port}/push`,
+      })
+    )
+  )("summary");
+  dead.stop(true);
+  expect(latestPushToken(env.db)).toBeNull();
+  const after = await appWith(viaRelay).request(
+    `/events?since=${new Date(Date.now() - 60_000).toISOString()}`,
+    { headers: { Authorization: `Bearer ${OWNER_TOKEN}` } }
+  );
+  const names = ((await after.json()) as { name: string }[]).map((e) => e.name);
+  expect(names).toContain("apns.token_dropped");
 });
 
 test("only the device token stores a push token, and only hex", async () => {

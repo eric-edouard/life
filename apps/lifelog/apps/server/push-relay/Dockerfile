@@ -6,14 +6,13 @@
 FROM oven/bun:1 AS build
 WORKDIR /src
 
-# What the entry point reads, and nothing else: its two modules, the two of Life's core they import (the clock, and the
-# push schema, its only dependency being zod), and the app's project.yml, where the topic comes from.
-COPY apps/lifelog/apps/server/src/apns-request.ts apps/lifelog/apps/server/src/push-relay.ts apps/lifelog/apps/server/src/
-COPY apps/server/src/core/clock.ts apps/server/src/core/push.ts apps/server/src/core/
-COPY apps/lifelog/apps/ios/project.yml apps/lifelog/apps/ios/project.yml
+# The build context whole, which the root `.dockerignore` allowlist already narrows to what the entry point reads and
+# nothing else: its two modules, the two of Life's core they import (the clock, and the push schema, whose only
+# dependency is zod), and the app's project.yml, where the topic comes from.
+COPY . /src
 
-# `@life/server/src/core/*` as the code names it, and the one package installed: zod, at the version the root
-# package.json's catalog pins (`"zod": "^4.6.5"`).
+# `@life/server/src/core/*` as the code names it, and the one package installed: zod, at the version `bun.lock` resolved
+# for the catalog's range.
 RUN mkdir -p node_modules/@life \
     && ln -s /src/apps/server node_modules/@life/server \
     && bun add zod@4.6.7

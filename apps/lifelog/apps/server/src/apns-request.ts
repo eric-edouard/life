@@ -130,6 +130,36 @@ export function apnsPusher(
   };
 }
 
+/**
+ * The pusher the install's own key makes, when its env holds all three (its id, its .p8 and the team's id), and nothing
+ * when one is missing: `apns.ts` then goes through the relay, and the relay refuses to start without a key.
+ */
+export function apnsPusherFrom(
+  env: {
+    APNS_KEY_ID?: string | undefined;
+    APNS_PRIVATE_KEY?: string | undefined;
+    APNS_TEAM_ID?: string | undefined;
+  },
+  environment: keyof typeof ORIGINS,
+  topic: string,
+  transport?: Transport
+): Pusher | undefined {
+  const { APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TEAM_ID } = env;
+  if (!(APNS_KEY_ID && APNS_PRIVATE_KEY && APNS_TEAM_ID)) {
+    return undefined;
+  }
+  return apnsPusher(
+    {
+      environment,
+      keyId: APNS_KEY_ID,
+      privateKey: APNS_PRIVATE_KEY,
+      teamId: APNS_TEAM_ID,
+    },
+    topic,
+    transport
+  );
+}
+
 /** The words an alert shows, per kind: the one place they live (a card's own text is written by the phone, from the connector). */
 const ALERTS: Record<
   Exclude<Push["kind"], "cards.removed" | "voice.ready">,

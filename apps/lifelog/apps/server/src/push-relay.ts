@@ -8,9 +8,15 @@
 // What it sees: the phone's push token, the push kind, its ids and its level. It keeps none of them, and logs only the
 // kind and the token's first 8 characters, never the token whole and never an id.
 
-import { clock } from "@life/server/src/core/clock";
+import { realTime } from "@life/server/src/core/clock";
 import { Push } from "@life/server/src/core/push";
-import { APP_TOPIC, apnsPusher, PUSH_TOKEN, type Pusher } from "./apns-request";
+import { z } from "zod";
+import {
+  APP_TOPIC,
+  apnsPusherFrom,
+  PUSH_TOKEN,
+  type Pusher,
+} from "./apns-request";
 
 /** A push is ids only, so this is generous. */
 const MAX_BODY_BYTES = 4096;
@@ -32,26 +38,20 @@ const responseOf = (
   });
 const badRequest = () => responseOf({ reason: "BadRequest" }, 400);
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+/** What a caller may post: the two keys and nothing else, the push as `core/push.ts` has it and a token's shape. */
+const Body = z
+  .object({ push: Push, token: z.string().regex(PUSH_TOKEN) })
+  .strict();
 
 /** The pusher from the relay's env: the app's own key, thrown at start when one is missing. */
 const pusherIn = (env: Env): Pusher => {
-  const { APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TEAM_ID } = env;
-  if (!(APNS_KEY_ID && APNS_PRIVATE_KEY && APNS_TEAM_ID)) {
+  const pusher = apnsPusherFrom(env, "production", APP_TOPIC);
+  if (!pusher) {
     throw new Error(
       "The push relay needs APNS_KEY_ID, APNS_PRIVATE_KEY and APNS_TEAM_ID."
     );
   }
-  return apnsPusher(
-    {
-      environment: "production",
-      keyId: APNS_KEY_ID,
-      privateKey: APNS_PRIVATE_KEY,
-      teamId: APNS_TEAM_ID,
-    },
-    APP_TOPIC
-  );
+  return pusher;
 };
 
 /** The relay's `fetch`: `POST /push` with `{token, push}`, `GET /health` for Fly's check, nothing else. */
@@ -97,15 +97,8 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
     } catch {
       return badRequest();
     }
-    if (!(isRecord(body) && Object.keys(body).length === 2)) {
-      return badRequest();
-    }
-    const { push: raw, token } = body;
-    if (typeof token !== "string" || !PUSH_TOKEN.test(token)) {
-      return badRequest();
-    }
-    const push = Push.safeParse(raw);
-    return push.success ? { push: push.data, token } : badRequest();
+    const taken = Body.safeParse(body);
+    return taken.success ? taken.data : badRequest();
   };
 
   /** Sends it with the app's key, and answers as APNs did, its id and body taken as they came. */
@@ -133,7 +126,7 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
     if (pathname !== "/push" || request.method !== "POST") {
       return new Response("not found", { status: 404 });
     }
-    const now = clock().getTime();
+    const now = realTime();
     forgetHours(now);
     // Fly's proxy, since the socket's address is Fly's own; a request it did not stamp has no caller to hold.
     const caller = request.headers.get("fly-client-ip");
@@ -157,6 +150,7 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
 if (import.meta.main) {
   Bun.serve({
     fetch: pushRelayOf(process.env),
+    maxRequestBodySize: MAX_BODY_BYTES,
     port: Number(process.env.PORT ?? 8080),
   });
 }

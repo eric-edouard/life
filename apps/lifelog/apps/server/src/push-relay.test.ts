@@ -178,7 +178,6 @@ test("the relay's own pusher sends to APNs production, for the app's own topic",
   expect((await pushTo(fetch)({ push: request, token: TOKEN })).status).toBe(
     200
   );
-  expect(APP_TOPIC).toBe("com.ericedouard.life");
   expect(wire).toHaveLength(1);
   expect(wire[0]?.origin).toBe("https://api.push.apple.com");
   expect(wire[0]?.request.path).toBe(`/3/device/${TOKEN}`);

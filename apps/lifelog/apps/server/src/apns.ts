@@ -7,11 +7,12 @@ import type { Push } from "@life/server/src/core/push";
 import type { Db } from "@lifelog/db";
 import { alertPushToken } from "@lifelog/db/schema";
 import { eq } from "drizzle-orm";
-import { apnsPusher, type Pusher, type Transport } from "./apns-request";
+import { apnsPusherFrom, type Pusher, type Transport } from "./apns-request";
 import type { Config } from "./config";
 import { type Fields, record, tokenPrefix } from "./events";
 
-const RELAY_TIMEOUT_MS = 10_000;
+// Above the relay's own 10 s to Apple plus a cold start, so its answer comes back rather than a timeout.
+const RELAY_TIMEOUT_MS = 20_000;
 
 /**
  * Sends one push through the push relay (`life-push.fly.dev`) instead of to Apple: what leaves this Mac for it is the
@@ -38,26 +39,10 @@ export const pushRelayPusher =
 // With the app's own key (the developer's install only, never a user's) it signs and sends its pushes itself; otherwise
 // through the push relay. `transport` is the test's way to see the direct request.
 export function pusherFor(config: Config, transport?: Transport): Pusher {
-  const {
-    APNS_ENVIRONMENT,
-    APNS_KEY_ID,
-    APNS_PRIVATE_KEY,
-    APNS_TEAM_ID,
-    APNS_TOPIC,
-    PUSH_RELAY_URL,
-  } = config;
-  if (!(APNS_KEY_ID && APNS_PRIVATE_KEY && APNS_TEAM_ID)) {
-    return pushRelayPusher(PUSH_RELAY_URL);
-  }
-  return apnsPusher(
-    {
-      environment: APNS_ENVIRONMENT,
-      keyId: APNS_KEY_ID,
-      privateKey: APNS_PRIVATE_KEY,
-      teamId: APNS_TEAM_ID,
-    },
-    APNS_TOPIC,
-    transport
+  const { APNS_ENVIRONMENT, APNS_TOPIC, PUSH_RELAY_URL } = config;
+  return (
+    apnsPusherFrom(config, APNS_ENVIRONMENT, APNS_TOPIC, transport) ??
+    pushRelayPusher(PUSH_RELAY_URL)
   );
 }
 
