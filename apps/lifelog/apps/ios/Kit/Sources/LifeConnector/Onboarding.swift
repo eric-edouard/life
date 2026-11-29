@@ -1,0 +1,144 @@
+import Foundation
+
+/// One thing the first pairing asks: a permission the phone prompts for, the pendant, or his messaging apps.
+public enum OnboardingStep: String, Codable, CaseIterable, Sendable {
+    case notifications, location, bluetooth, microphone, health, pendant, messaging
+
+    /// Whether the system's own prompt follows, and his answer to it is the phone's.
+    public var isPermission: Bool { self != .pendant && self != .messaging }
+
+    /// Why he would want it.
+    public var why: String {
+        switch self {
+        case .notifications: "I find what needs you while you’re busy."
+        case .location:
+            "Then “where was I on Tuesday?” has an answer, and a reminder can wait until you’re home."
+        case .bluetooth: "Your pendant talks to your phone over Bluetooth."
+        case .microphone: "Hold the microphone and just talk to me."
+        case .health: "Sleep and workouts tell me how your days really go."
+        case .pendant: "A pendant hears your day, so you never take notes."
+        case .messaging: "So I can read your chats and draft your replies:"
+        }
+    }
+
+    /// What it asks, above the two pills.
+    public var question: String {
+        switch self {
+        case .notifications: "Can I tell you when something needs you?"
+        case .location: "Can I know where you are?"
+        case .bluetooth: "Can I look for your pendant?"
+        case .microphone: "Can I hear you when you hold to talk?"
+        case .health: "Can I read your Health?"
+        case .pendant: "Do you have one?"
+        case .messaging: "which of these do you use?"
+        }
+    }
+
+    /// The filled pill's word.
+    public var answer: String {
+        if isPermission { return "Allow" }
+        return self == .pendant ? "Omi" : "Connect"
+    }
+
+    /// The quiet pill's word: Not now for the pendant, Later for the rest.
+    public var later: String { self == .pendant ? "Not now" : "Later" }
+
+    /// What Settings says once he left it.
+    public var leftTitle: String {
+        switch self {
+        case .notifications: "Let Life tell you when something needs you"
+        case .location: "Let Life know where you are"
+        case .bluetooth: "Let Life look for your pendant"
+        case .microphone: "Let Life hear you when you hold to talk"
+        case .health: "Let Life read your Health"
+        case .pendant: "Pair your pendant"
+        case .messaging: "Connect your messaging apps"
+        }
+    }
+
+    /// What Life says once he allowed it, where it answers.
+    public var thanks: String? {
+        self == .notifications ? "Thanks. I only tell you when something needs you." : nil
+    }
+}
+
+/// What he answered at the first pairing, kept on the phone as one value (`Onboarding.key`).
+public struct Onboarding: Codable, Equatable, Sendable {
+    /// A first pairing began it.
+    public var isBegun = false
+    /// The steps he answered, in the order he met them, each once.
+    public var answered: [OnboardingStep] = []
+    /// The ones he left: Later, or Not now.
+    public var left: [OnboardingStep] = []
+
+    public init() {}
+
+    /// The defaults key it is kept under.
+    public static let key = "onboarding"
+
+    /// What he answered so far; a value missing or unreadable reads as nothing answered yet.
+    public static func read(_ defaults: UserDefaults) -> Onboarding {
+        guard let data = defaults.data(forKey: key) else { return Onboarding() }
+        return (try? JSONDecoder().decode(Onboarding.self, from: data)) ?? Onboarding()
+    }
+
+    public func save(_ defaults: UserDefaults) {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        defaults.set(data, forKey: Self.key)
+    }
+
+    /// A first pairing began it.
+    public mutating func begin() { isBegun = true }
+
+    /// The step to ask now: the first he has not answered and the phone has no answer for; none before it begins.
+    public func next(known: Set<OnboardingStep>) -> OnboardingStep? {
+        guard isBegun else { return nil }
+        return OnboardingStep.allCases.first { !answered.contains($0) && !known.contains($0) }
+    }
+
+    /// His answer to `step`: Later or Not now is `isLeft`.
+    public mutating func answer(_ step: OnboardingStep, isLeft: Bool) {
+        if !answered.contains(step) { answered.append(step) }
+        if isLeft {
+            if !left.contains(step) { left.append(step) }
+        } else {
+            left.removeAll { $0 == step }
+        }
+    }
+
+    /// Asks `step` again now, as if he had not answered it.
+    public mutating func ask(again step: OnboardingStep) {
+        answered.removeAll { $0 == step }
+        left.removeAll { $0 == step }
+    }
+
+    /// The ones he left that the phone still has no answer for, in the order he met them.
+    public func shownLeft(known: Set<OnboardingStep>) -> [OnboardingStep] {
+        OnboardingStep.allCases.filter { left.contains($0) && !known.contains($0) }
+    }
+
+    /// Whether nothing is left to ask.
+    public func isDone(known: Set<OnboardingStep>) -> Bool { isBegun && next(known: known) == nil }
+
+    /// What he reads first: what Life already reads on his Mac, at most three names in his order.
+    public static func introduction(reading sources: [String]) -> String {
+        let names = sources.prefix(3).map { $0.lowercased() }
+        guard let first = names.first else { return "I’m on your Mac now." }
+        let joined =
+            switch names.count {
+            case 1: first
+            case 2: "\(first) and \(names[1])"
+            default: names.dropLast().joined(separator: ", ") + " and " + (names.last ?? first)
+            }
+        return "I’m on your Mac now, reading your \(joined)."
+    }
+
+    public static let leaveAny = "A few things so I can help. You can leave any of them."
+    public static let allOnPhone = "That’s all I need on your phone."
+    public static let waits = "Sure. It waits with the rest, never a reminder."
+    public static let leftLine = "From setup · Later"
+    public static let pressButton = "Press its button once and keep it close."
+    public static let keeps = "From now on I keep what it hears, and you can pause it any time from its dot, up there."
+    public static let chatsArrive = "Done. Your chats arrive over the next hour."
+    public static let sendNever = "Nothing is sent in your name unless you say Send."
+}

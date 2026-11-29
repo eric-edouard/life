@@ -15,22 +15,8 @@ struct PairPendantSheet: View {
     /// The first sync since this sheet opened: what makes Paired, for a resting Omi as for a ready Pendant.
     private var hasCaughtUp: Bool { capture.lastCaughtUp.map { !($0 < startedAt) } == true }
 
-    private enum Phase: Hashable { case looking, pairing, paired, failed(String) }
-
-    private var phase: Phase {
-        if hasGivenUp && foundCount == 0 {
-            return .failed("It did not answer. Keep it close and hold its button again.")
-        }
-        if case .busyElsewhere = connection {
-            return .failed("It did not answer. Another app may hold it. Close that connection and try again.")
-        }
-        switch connection {
-        case .ready, .resting:
-            return hasCaughtUp ? .paired : .pairing
-        case .connecting, .discovering, .pairingPending, .disconnected:
-            return .pairing
-        default: return .looking
-        }
+    private var phase: PendantPairing {
+        .of(connection: connection, hasCaughtUp: hasCaughtUp, hasGivenUp: hasGivenUp)
     }
 
     var body: some View {
