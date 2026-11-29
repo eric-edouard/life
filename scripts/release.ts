@@ -1,5 +1,5 @@
-import { mkdir, rm, symlink } from "node:fs/promises";
-import { homedir } from "node:os";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOUR } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
@@ -9,12 +9,20 @@ import { execOk } from "@life/server/src/core/proc";
 // holding it, Lifelog Host beside it when its path is given (`LIFELOG_HOST_APP`); all three as a GitHub release of the
 // repository the releases go to (`LIFE_RELEASES_REPO`, owner/name). `LIFE_RELEASE_DRY=1` stops before anything is
 // published: everything is built, signed and notarized, and the command it would run is shown. Usage:
-//   LIFE_RELEASES_REPO=<owner/name> LIFE_SPARKLE_KEY=<public EdDSA key> LIFE_VERSION=0.1.0 bun scripts/release.ts
-// Signing and notarizing use the maintainer's release keychain (`SIGNING_KEYCHAIN`: the Developer ID certificate and the
-// notarytool profile, whose password is in 1Password, never here); `LIFE_SIGN_IDENTITY` and `LIFE_NOTARY_PROFILE` override
-// the identity and the profile. Set up once (docs/releasing.md): the certificate, `xcrun notarytool store-credentials`,
-// Sparkle's `generate_keys` (its private key stays in the Keychain), the repo. `SPARKLE_ED_KEY_FILE` signs the appcast with
-// that file's key instead (a GitHub runner has no Keychain item).
+//   LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=0.1.0 bun scripts/release.ts
+// Notarizing and the appcast's signature take secrets, read once before the build: 1Password's Agents vault on the
+// maintainer's Mac ("App Store Connect API key", "Life Sparkle EdDSA key"), the environment on GitHub's runner. The
+// Developer ID certificate is in the release keychain (`SIGNING_KEYCHAIN`; `LIFE_SIGN_IDENTITY` overrides its identity).
+// Set up once (docs/releasing.md): the certificate, the API key, Sparkle's key pair, the repo.
+
+/**
+ * A release secret: the environment's `name` on GitHub's runner (the workflow's secrets), else the field `ref` of
+ * 1Password's Agents vault on the maintainer's Mac. GitHub sets an unset secret to an empty string, so an empty value
+ * falls through to `op`, which fails on it. Never printed.
+ */
+const secret = async (name: string, ref: string) =>
+  process.env[name] ||
+  (await execOk(["op", "read", "-n", `op://Agents/${ref}`]));
 
 const ROOT = join(import.meta.dir, "..");
 const out = join(ROOT, "dist");
@@ -35,37 +43,60 @@ const identity =
     ])
   ).match(/"(Developer ID Application: [^"]+)"/)?.[1] ??
   "";
-const profile = process.env.LIFE_NOTARY_PROFILE ?? "life-notary";
 const version = process.env.LIFE_VERSION;
 const repo = process.env.LIFE_RELEASES_REPO;
-if (
-  !(
-    identity.startsWith("Developer ID Application") &&
-    version &&
-    repo &&
-    process.env.LIFE_SPARKLE_KEY
-  )
-) {
+if (!(identity.startsWith("Developer ID Application") && version && repo)) {
   throw new Error(
-    "a release needs a Developer ID Application identity, LIFE_RELEASES_REPO, LIFE_SPARKLE_KEY and LIFE_VERSION"
+    "a release needs a Developer ID Application identity, LIFE_RELEASES_REPO and LIFE_VERSION"
   );
 }
+// Every secret up front: a missing one fails before the build, not after it.
+const sparkleKey = await secret(
+  "LIFE_SPARKLE_KEY",
+  "Life Sparkle EdDSA key/public key"
+);
+const ascKey = await secret(
+  "ASC_KEY_P8",
+  "App Store Connect API key/credential"
+);
+const ascKeyId = await secret("ASC_KEY_ID", "App Store Connect API key/key id");
+const ascIssuerId = await secret(
+  "ASC_ISSUER_ID",
+  "App Store Connect API key/issuer id"
+);
+// The appcast's EdDSA signature: a base64 Ed25519 seed, on generate_appcast's stdin.
+const sparklePrivateKey = await secret(
+  "SPARKLE_ED_PRIVATE_KEY",
+  "Life Sparkle EdDSA key/password"
+);
 // What the build of the app is told (Bun's child processes do not see a changed `process.env`): the identity to sign
-// with and the app's feed, the latest release's appcast.
+// with, the app's feed (the latest release's appcast) and its Sparkle public key.
 const env = {
   ...process.env,
   LIFE_APPCAST_URL: `https://github.com/${repo}/releases/latest/download/appcast.xml`,
   LIFE_SIGN_IDENTITY: identity,
+  LIFE_SPARKLE_KEY: sparkleKey,
 };
 
-const run = (cmd: string[]) => execOk(cmd, { cwd: ROOT, env, timeout: HOUR });
+const run = (cmd: string[], stdin?: string) =>
+  execOk(cmd, { cwd: ROOT, env, stdin, timeout: HOUR });
 
-/** Sends a file to Apple's notary service, waits for its answer, and staples the ticket to `staple`. */
+/**
+ * Notarizes `file` with Apple's service and staples the ticket to `staple`. The `.p8` notarytool reads is written for
+ * the call alone and deleted whether it succeeds or not.
+ */
 async function notarize(file: string, staple: string) {
-  await run([
-    ...["xcrun", "notarytool", "submit", file, "--wait"],
-    ...["--keychain-profile", profile, "--keychain", SIGNING_KEYCHAIN],
-  ]);
+  const notary = await mkdtemp(join(tmpdir(), "life-notary-"));
+  const notaryKey = join(notary, "key.p8");
+  await writeFile(notaryKey, ascKey, { mode: 0o600 });
+  try {
+    await run([
+      ...["xcrun", "notarytool", "submit", file, "--wait"],
+      ...["--key", notaryKey, "--key-id", ascKeyId, "--issuer", ascIssuerId],
+    ]);
+  } finally {
+    await rm(notary, { force: true, recursive: true });
+  }
   await run(["xcrun", "stapler", "staple", staple]);
 }
 
@@ -104,21 +135,22 @@ await run([
 await run(["codesign", "--sign", identity, "--timestamp", dmg]);
 await notarize(dmg, dmg);
 
-// The feed: Sparkle's generate_appcast signs the zip with the key in his Keychain and lists it, downloaded from this
-// release.
+// The feed: Sparkle's generate_appcast signs the zip with the key read above and lists it, downloaded from this release.
 const updates = join(out, "updates");
 await rm(updates, { force: true, recursive: true });
 await mkdir(updates, { recursive: true });
 await run(["ditto", zip, join(updates, `Life-${version}.zip`)]);
-await run([
-  join(ROOT, "apps", "mac", "Frameworks", "bin", "generate_appcast"),
-  "--download-url-prefix",
-  `https://github.com/${repo}/releases/download/v${version}/`,
-  updates,
-  ...(process.env.SPARKLE_ED_KEY_FILE
-    ? ["--ed-key-file", process.env.SPARKLE_ED_KEY_FILE]
-    : []),
-]);
+await run(
+  [
+    join(ROOT, "apps", "mac", "Frameworks", "bin", "generate_appcast"),
+    "--download-url-prefix",
+    `https://github.com/${repo}/releases/download/v${version}/`,
+    "--ed-key-file",
+    "-",
+    updates,
+  ],
+  sparklePrivateKey
+);
 const publish = [
   ...["gh", "release", "create", `v${version}`, "--repo", repo],
   ...["--title", `Life ${version}`, "--notes", `Life ${version}`],
