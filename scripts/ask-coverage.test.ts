@@ -41,6 +41,7 @@ const drawnAs: Record<string, RegExp> = {
   "answer block: question": /\bQuestionBlock\(/,
   "answer block: settings": /\bLiveSettingsBlock\(/,
   "answer block: table": /\bTableBlock\(/,
+  "answer block: which_person": /\bWhichPersonBlock\(/,
   "card change: edit:tap": /\btap: true\b/,
   "card change: edit:words": /\blife\.opened\b/,
   "card change: message": /\bDraftBlock\(/,

@@ -27,4 +27,7 @@ enum AID {
     static let voicesUndo = "voices.undo"
     static func voicesPerson(_ ref: String) -> String { "voices.person.\(ref)" }
     static func askRate(_ ref: String, _ mark: String) -> String { "ask.rate.\(ref).\(mark)" }
+
+    // The onboarding's pills and buttons (`OnboardingView`), by their word
+    static func onboarding(_ answer: String) -> String { "onboarding-\(answer)" }
 }

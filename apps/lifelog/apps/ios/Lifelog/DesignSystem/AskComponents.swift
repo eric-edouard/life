@@ -88,6 +88,17 @@ struct QuestionBlock: View {
     }
 }
 
+/// Several people one name could be (a `which_person` block): their face tiles side by side, each a tap that sends the
+/// tile's words, `<name> (<line>)`, as his words. The one he picked stays lit (`PersonCards`), and no second tap goes.
+struct WhichPersonBlock: View {
+    let people: [Party]
+    var say: (String) -> Void = { _ in }
+
+    var body: some View {
+        PersonCards(people: people) { say(LifeBlock.whichPersonWords(of: $0)) }
+    }
+}
+
 /// A draft's quick edits (the card's `edits`): up to three chips under the draft, at its trailing edge, muted. A tapped
 /// edit's chip goes (`ItemRow`); the round back arrow that would undo it needs the server (the lab's #1429).
 struct EditChips: View {

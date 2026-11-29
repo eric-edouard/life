@@ -124,6 +124,13 @@ people:
   - { id: hans, name: Hans, relation: plumber }
 `
 );
+// The test data's organization names test-ana, a test person the demo's people replace.
+writeFileSync(
+  join(data, "truth/organizations.yaml"),
+  `schemaVersion: 1
+organizations: []
+`
+);
 
 /** An observation: type, text, quote, who said it, who else it is about, and its date when it has one. */
 type DemoObservation = [string, string, string, string, string[], string?];

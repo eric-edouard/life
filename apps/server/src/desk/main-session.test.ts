@@ -39,6 +39,7 @@ import {
   endWithinLimit,
   keepMainSession,
   MAIN_BRIEF,
+  SETUP_INTERVIEW,
 } from "./main-session";
 import { ownAssignmentOf } from "./role-agents";
 import { SessionLive } from "./runtimes/contract";
@@ -140,6 +141,42 @@ test("his next words go to the same session without its brief, with his screen's
   t.fake.exit(first.ref);
   expect(await next).toEqual(reply("It waits on Ana."));
   expect(agentInRole(t.desk.db, "main")?.id).toBe(main()?.id);
+});
+
+test("the setup interview's line comes after his screen only while his phone's tab is the setup interview", async () => {
+  const first = await asked("Hello", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Hi." })
+  );
+  const next = askMainSession(
+    t.desk,
+    {
+      screen: { tab: SETUP_INTERVIEW },
+      words: "I am moving to Lisbon in March",
+    },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  const interview = t.fake.said[1]?.message ?? "";
+  expect(interview).toContain(
+    'On his screen (refs; `fetch` opens one): {"tab":"setup interview"}'
+  );
+  expect(interview).toContain(
+    "\nSetup interview: his answer to Life's setup question."
+  );
+  t.fake.hear(first.ref, { kind: "words", text: "Lisbon, then." });
+  t.fake.exit(first.ref);
+  expect(await next).toEqual(reply("Lisbon, then."));
+  // Any other tab: his words and the desk's timings alone.
+  const other = askMainSession(
+    t.desk,
+    { screen: { tab: "thread" }, words: "And this one?" },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  expect(t.fake.said[2]?.message).not.toContain("Setup interview:");
+  t.fake.hear(first.ref, { kind: "words", text: "It waits on Ana." });
+  t.fake.exit(first.ref);
+  expect(await other).toEqual(reply("It waits on Ana."));
 });
 
 test("an ask while one runs waits its turn, Life's eyes on it at once; a retry under its key replays its lines and ends with the same answer, asking once", async () => {
