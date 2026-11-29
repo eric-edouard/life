@@ -49,14 +49,6 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | xargs)
           rm -f "$RUNNER_TEMP/id.p12"
 
-      # scripts/app.ts reads the client from a file.
-      - name: Google OAuth client
-        env:
-          LIFE_GOOGLE_CLIENT: ${{ secrets.LIFE_GOOGLE_CLIENT }}
-        run: |
-          printf '%s' "$LIFE_GOOGLE_CLIENT" > "$RUNNER_TEMP/google-client.json"
-          chmod 600 "$RUNNER_TEMP/google-client.json"
-
       # A tag's name without its leading "v"; a manual run's input, published nothing.
       - name: Version
         env:
@@ -74,12 +66,11 @@ jobs:
       - name: Build, sign, notarize, publish
         env:
           LIFE_RELEASES_REPO: ${{ github.repository }}
-          LIFE_SPARKLE_KEY: ${{ vars.LIFE_SPARKLE_KEY }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
-          LIFE_GOOGLE_CLIENT: ${{ runner.temp }}/google-client.json
+          LIFE_GOOGLE_CLIENT_JSON: ${{ secrets.LIFE_GOOGLE_CLIENT_JSON }}
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/release.ts
 
@@ -91,8 +82,7 @@ jobs:
             dist/Life-*.zip
             dist/Life-*.dmg
 
-      - name: Remove the release keychain and the Google client
+      - name: Remove the release keychain
         if: always()
         run: |
           security delete-keychain "$HOME/Library/Keychains/life-signing.keychain-db" || true
-          rm -f "$RUNNER_TEMP/google-client.json"

@@ -10,10 +10,11 @@ import { execOk } from "@life/server/src/core/proc";
 // repository the releases go to (`LIFE_RELEASES_REPO`, owner/name). `LIFE_RELEASE_DRY=1` stops before anything is
 // published: everything is built, signed and notarized, and the command it would run is shown. Usage:
 //   LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=0.1.0 bun scripts/release.ts
-// Notarizing and the appcast's signature take secrets, read once before the build: 1Password's Agents vault on the
-// maintainer's Mac ("App Store Connect API key", "Life Sparkle EdDSA key"), the environment on GitHub's runner. The
-// Developer ID certificate is in the release keychain (`SIGNING_KEYCHAIN`; `LIFE_SIGN_IDENTITY` overrides its identity).
-// Set up once (docs/releasing.md): the certificate, the API key, Sparkle's key pair, the repo.
+// Notarizing, the app's Google client and the appcast's signature take secrets, read once before the build: 1Password's
+// Agents vault on the maintainer's Mac ("App Store Connect API key", "Life Sparkle EdDSA key", the document "Life Google
+// OAuth client (life-oauth-261128)"), the environment on GitHub's runner. The Developer ID certificate is in the release
+// keychain (`SIGNING_KEYCHAIN`; `LIFE_SIGN_IDENTITY` overrides its identity). Set up once (docs/releasing.md): the
+// certificate, the API key, Sparkle's key pair, the Google client, the repo.
 
 /**
  * A release secret: the environment's `name` on GitHub's runner (the workflow's secrets), else the field `ref` of
@@ -51,11 +52,13 @@ if (!(identity.startsWith("Developer ID Application") && version && repo)) {
   );
 }
 // Every secret up front: a missing one fails before the build, not after it.
-const sparkleKey = await secret(
-  "LIFE_SPARKLE_KEY",
-  "Life Sparkle EdDSA key/public key"
+// The Google OAuth client this build carries: 1Password's document "Life Google OAuth client (life-oauth-261128)", read
+// by its item and file ids, which an `op://` reference needs (the title's parentheses break one).
+const googleClient = await secret(
+  "LIFE_GOOGLE_CLIENT_JSON",
+  "vkw6rkvdnksnwh55kfkht76dmq/57nlzxqv5iya4xbxnbvk3qgnba"
 );
-const ascKey = await secret(
+const ascKeyP8 = await secret(
   "ASC_KEY_P8",
   "App Store Connect API key/credential"
 );
@@ -69,13 +72,20 @@ const sparklePrivateKey = await secret(
   "SPARKLE_ED_PRIVATE_KEY",
   "Life Sparkle EdDSA key/password"
 );
+// The public half of Sparkle's key pair, which every app carries as SUPublicEDKey: a new pair changes it here.
+const sparklePublicKey = "J3CtCGPj/CZ3Uk/nJ19xnb8ApFSYzm8rdOIlzyhNohk=";
+// scripts/app.ts reads the client as a file path, so the build gets one, for its own length and gone after it.
+const googleDir = await mkdtemp(join(tmpdir(), "life-google-"));
+const googleFile = join(googleDir, "google-client.json");
+await writeFile(googleFile, googleClient, { mode: 0o600 });
 // What the build of the app is told (Bun's child processes do not see a changed `process.env`): the identity to sign
-// with, the app's feed (the latest release's appcast) and its Sparkle public key.
+// with, the app's feed (the latest release's appcast), its Sparkle public key, and the Google client's file.
 const env = {
   ...process.env,
   LIFE_APPCAST_URL: `https://github.com/${repo}/releases/latest/download/appcast.xml`,
+  LIFE_GOOGLE_CLIENT: googleFile,
   LIFE_SIGN_IDENTITY: identity,
-  LIFE_SPARKLE_KEY: sparkleKey,
+  LIFE_SPARKLE_KEY: sparklePublicKey,
 };
 
 const run = (cmd: string[], stdin?: string) =>
@@ -88,7 +98,7 @@ const run = (cmd: string[], stdin?: string) =>
 async function notarize(file: string, staple: string) {
   const notary = await mkdtemp(join(tmpdir(), "life-notary-"));
   const notaryKey = join(notary, "key.p8");
-  await writeFile(notaryKey, ascKey, { mode: 0o600 });
+  await writeFile(notaryKey, ascKeyP8, { mode: 0o600 });
   try {
     await run([
       ...["xcrun", "notarytool", "submit", file, "--wait"],
@@ -100,7 +110,11 @@ async function notarize(file: string, staple: string) {
   await run(["xcrun", "stapler", "staple", staple]);
 }
 
-await run(["bun", join(ROOT, "scripts", "app.ts"), out]);
+try {
+  await run(["bun", join(ROOT, "scripts", "app.ts"), out]);
+} finally {
+  await rm(googleDir, { force: true, recursive: true });
+}
 const app = join(out, "Life.app");
 const zip = join(out, `Life-${version}.zip`);
 await rm(zip, { force: true });
