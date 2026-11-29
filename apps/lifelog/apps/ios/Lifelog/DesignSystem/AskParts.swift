@@ -66,21 +66,25 @@ struct PersonChips: View {
     }
 }
 
-/// The people an answer may be, side by side (the prototype's `.xfaces`): a face, the name, their line; a tap answers.
+/// The people an answer may be, as face tiles side by side (v3's `.a-jfaces`): a face, the name, their line; a tap
+/// answers once: the picked one stays lit while the others fade, and no second tap goes.
 struct PersonCards: View {
     let people: [Party]
     var pick: (Party) -> Void = { _ in }
+    @State private var picked: String?
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.s + 2) {
             ForEach(people, id: \.ref) { party in
                 Button {
+                    guard picked == nil else { return }
+                    Motion.animate { picked = party.ref }
                     pick(party)
                 } label: {
                     VStack(spacing: Metrics.Spacing.xs + 2) {
-                        Face(party: party)
+                        Face(party: party, size: Metrics.disc)
                         // Wraps rather than cuts a name (a narrow card, larger text).
-                        Text(party.name).font(.bodyBold).multilineTextAlignment(.center)
+                        Text(party.name).font(.rowTitle).multilineTextAlignment(.center)
                         if let line = party.line {
                             Text(line).font(.meta).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                         }
@@ -88,6 +92,7 @@ struct PersonCards: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Metrics.Spacing.m).padding(.horizontal, Metrics.Spacing.xs + 2)
                     .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+                    .opacity(picked == nil || picked == party.ref ? 1 : Metrics.Opacity.earlier)
                 }
                 .buttonStyle(.plain)
             }

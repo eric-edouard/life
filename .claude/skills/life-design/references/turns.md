@@ -1,6 +1,6 @@
-# Turn by turn
+# Thread turns
 
-The thread on the phone is turn by turn: each of his asks with what Life answered is a thread turn (`docs/glossary.md`,
+The thread on the phone is laid out in turns, whatever his thread layout: each of his asks with what Life answered is a thread turn (`docs/glossary.md`,
 "thread turn").
 
 - The rule: `docs/design/philosophy.md`, "The thread", its lines of 29 Nov 2026. Read it; don't restate it.
@@ -8,7 +8,7 @@ The thread on the phone is turn by turn: each of his asks with what Life answere
   `Kit/Tests/LifeConnectorTests/ThreadTurnsTests.swift`) and `ThreadView` (`apps/lifelog/apps/ios/Lifelog/Thread/ThreadView.swift`),
   drawn with `DesignSystem/ThreadComponents.swift`.
 - What the app is built to: App v4 (`docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html`), its turn engine
-  ported from `docs/design/2026-11-28-turn-by-turn-v3/turn.html`; the app's outer views are `Lifelog/Thread/TurnByTurn.swift`.
-- His thread layout setting (`docs/glossary.md`, "thread layout") switches to the threaded view; one list of turns feeds
-  both, and only the outer view differs.
+  ported from `docs/design/2026-11-28-turn-by-turn-v3/turn.html`; the pager's outer views are `Lifelog/Thread/Pager.swift`.
+- His thread layout setting (`docs/glossary.md`, "thread layout") picks pager, threaded or mix; one list of turns feeds
+  all three, and only the outer view differs.
 - What is still open: philosophy.md, "Open questions".

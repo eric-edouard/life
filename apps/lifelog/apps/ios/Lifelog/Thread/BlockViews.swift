@@ -41,6 +41,8 @@ struct BlockView: View {
             .buttonStyle(.plain)
         case .question(let q):
             QuestionBlock(answers: q.answers, recommended: q.recommended, say: { _ = actions.say($0) })
+        case .whichPerson(let people):
+            WhichPersonBlock(people: people, say: { _ = actions.say($0) })
         case .settings(let keys, let offer):
             LiveSettingsBlock(keys: keys, offer: offer, say: actions.say, openSettings: actions.openSettings)
         }

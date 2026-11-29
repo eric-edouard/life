@@ -17,14 +17,16 @@ Status: ⏳ waiting · 🔄 in progress · 👀 in review · ✅ merged.
 | D2. D's follow-up: uv on PATH, one tag table, signed and notarized release | #1596 | #1614 | D | R | ✅ |
 | iPhone app id → com.ericedouard.life | #1597 | #1652 | R | A1 | ✅ |
 | Pilots' release + rehearsal (fresh Mac account) | #1582 | – | A2, G, H, M, I, D, #1597 | – | ⏳ |
-| I2. Getting to know you | #1580 | – | I, onboarding design | W | ⏳ |
+| I2. Getting to know you | #1580 | #1697 | I, onboarding design | W | ✅ |
 | W. Windows host | #1581 | – | A1, A2, G, onboarding design | I2 | ⏳ |
 
-Progress: 🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 83% (10 of 12) — 🔄 I2 (#1580) · ⏳ W (where to test Windows: owner), pilots' emails, the first release (owner's yes), I on the owner's phone
+Progress: 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 92% (11 of 12) — ⏳ W (#1581; tested on an AWS Windows machine then a real Windows 11 PC, #1695), pilots' emails, the first release (owner's yes)
 
 ## Log
 
 - 29 Nov: the owner approved the onboarding designs; M and I builders started. His yeses: deploy the push relay on Fly (builder started), set the release signing secrets (four set from 1Password; notarizing moves to the ASC API key, builder started). Google: eamilhat, Lynx and madworks accounts connected through Life's client; Make a Dent skipped. Pilots' emails to come.
+- 30 Nov: I2 merged (#1697, f18256550); Mac app swapped, iPhone app installed. The owner's phone gets the setup interview once (#1698 item 1).
+- 29 Nov: the iPhone app is named Life (#1696) and installed on the owner's phone with I. I2 passed (#1697: ran live on a simulator, 12 steps twice) and is landing; a real phone checks the person tiles for an ambiguous name. Windows testing planned (#1695).
 - 29 Nov: M merged (#1682, live on the Mac) and I merged (#1692); I's phone install waits for the owner's iPhone. I2 started.
 - 29 Nov: the re-pair fix merged (#1686) and the owner's phone paired. Setup opens sign-ins and payments in the default browser with an "Open in Safari/Chrome instead" link (owner's pick: passwords and 1Password work there). M ran live (8 steps and the menu bar); a fresh full review asked for rework. I passed (#1692, ran live on a simulator) and is landing; a real phone checks the Bluetooth prompt, Omi pairing and messaging sign-ins.
 - 29 Nov: push relay merged (#1678). M passed its verdict (#1682, net −146); its live check waits for mains power. The owner's real re-pair over the Mac link failed after the paired-phones gate (#1649): a builder is fixing it.

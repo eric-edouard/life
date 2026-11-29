@@ -194,8 +194,6 @@ export interface NowInputs {
   checks: InboxCheck[];
   communicationStyle: CommunicationStyleLine[];
   details: DetailLine[];
-  /** His directory holds only him: the setup interview is due. */
-  directoryIsNew?: true;
   episodes: { month: string; titles: string[] }[];
   knows: KnownPart[];
   /** The running matters with them, ranked (`read_matters`' order). */
@@ -260,7 +258,6 @@ export function personNowOf(i: NowInputs, chars = PART_CHARS) {
     checks: i.checks,
     communicationStyle: i.communicationStyle,
     details,
-    ...(i.directoryIsNew ? { directoryIsNew: true as const } : {}),
     episodes: i.episodes,
     knows: i.knows,
     open: i.matters,

@@ -57,5 +57,20 @@
       "total": 10
     },
     "kind": "table"
+  },
+  "which_person": {
+    "body": {
+      "people": [
+        {
+          "line": "Google contact",
+          "name": "Kit Moreau"
+        },
+        {
+          "line": "your sister",
+          "name": "Kit Laurent"
+        }
+      ]
+    },
+    "kind": "which_person"
   }
 }

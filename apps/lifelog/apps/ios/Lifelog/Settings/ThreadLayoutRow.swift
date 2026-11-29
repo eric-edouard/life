@@ -1,20 +1,21 @@
 import SwiftUI
 
-/// How the thread is laid out (docs/glossary.md, "thread layout"), kept on the phone (never sent): one turn on the
-/// screen, or every turn stacked. Only `ThreadView`'s outer view reads it; what a turn shows is the same in both.
+/// How the thread is laid out (docs/glossary.md, "thread layout"), kept on the phone (never sent): every turn stacked,
+/// one turn a page, or stacked with the last turn a page. Only `ThreadView`'s outer view reads it; what a turn shows is
+/// the same in every mode.
 enum ThreadLayout: String, CaseIterable {
-    case turnByTurn = "Turn by turn", threaded = "Threaded"
+    case threaded = "Threaded", pager = "Pager", mix = "Mix"
 
     static let key = "threadLayout"
 }
 
 /// The thread layout as one row of pills, beside Appearance.
 struct ThreadLayoutRow: View {
-    @AppStorage(ThreadLayout.key) private var layout = ThreadLayout.turnByTurn
+    @AppStorage(ThreadLayout.key) private var layout = ThreadLayout.pager
 
     var body: some View {
         SettingValueRow(
             title: "Thread", choices: ThreadLayout.allCases.map(\.rawValue), selection: layout.rawValue
-        ) { layout = ThreadLayout(rawValue: $0) ?? .turnByTurn }
+        ) { layout = ThreadLayout(rawValue: $0) ?? .pager }
     }
 }

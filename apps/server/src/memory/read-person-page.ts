@@ -47,7 +47,7 @@ import {
   type ReadPart,
   type ReadPartRef,
 } from "./read-part";
-import { directoryPartiesOf, isDirectoryNew, OWNER } from "./read-truth";
+import { directoryPartiesOf, OWNER } from "./read-truth";
 import { readSituationNow } from "./situations";
 import { conversationLabel, nameKey, voiceNames } from "./units";
 import {
@@ -411,9 +411,6 @@ function nowGathered(
         checks: asks,
         communicationStyle: readCommunicationStyle(ref),
         details,
-        ...(ref === OWNER && isDirectoryNew(truth)
-          ? { directoryIsNew: true as const }
-          : {}),
         matters: theirs,
         pictures: people.pictureChoicesOf(row.ref),
         ...(organization

@@ -3,8 +3,9 @@ import SwiftUI
 
 /// The one endless conversation, opening clean (`OpeningScreen`, the app v4 prototype): his greeting, what is broken, at most
 /// three asks that block him and a pill for the rest, then what he asks this sitting. One list of turns (`rows`) laid
-/// out by his thread layout: turn by turn, one turn on the screen and earlier turns as a pager (`TurnByTurn.swift`), or
-/// threaded, every turn stacked, Show earlier bringing the thread back a day at a time. What a turn shows is the same in both.
+/// out by his thread layout: pager, one turn on the screen and earlier turns as a pager (`Pager.swift`); threaded,
+/// every turn stacked, Show earlier bringing the thread back a day at a time; or mix, threaded with the last turn at least
+/// a screen tall. What a turn shows is the same in every mode.
 struct ThreadView: View {
     let thread: LifeThread
     let screen: MainSessionScreen
@@ -15,6 +16,10 @@ struct ThreadView: View {
     /// The field that covers the thread's bottom: the last row rests above it. Kept as a margin on purpose: the
     /// safe-area inset alone left the last row under the field (the flow tests failed without it).
     var fieldHeight: CGFloat = 0
+    /// Whether the thread shows the opening screen, where the first pairing's questions are drawn: no turn of this
+    /// sitting on it and no earlier turns over it. `RootView.send` reads it: his words answer the setup question only
+    /// while that screen shows.
+    @Binding var isOpeningShown: Bool
     @State private var opening = OpeningScreen()
     /// The rest of the opening's asks, shown on the pill's tap.
     @State private var showsMore = false
@@ -28,8 +33,10 @@ struct ThreadView: View {
     @State private var seenRows = 0
     /// When he opened the ask `life.opened`: while it still grows (its words, its answers), it is kept above the field.
     @State private var openedAt: Date?
-    @AppStorage(ThreadLayout.key) private var layout = ThreadLayout.turnByTurn
-    /// Turn by turn: earlier turns are open over the screen, until his next ask.
+    @AppStorage(ThreadLayout.key) private var layout = ThreadLayout.pager
+    /// Mix: the height the last turn fills at least, the thread's visible height less what follows it.
+    @State private var pageHeight: CGFloat = 0
+    /// Pager: earlier turns are open over the screen, until his next ask.
     @State private var isPagerOpen = false
     @Environment(\.calendar) private var calendar
     @Environment(\.scenePhase) private var scenePhase
@@ -93,6 +100,10 @@ struct ThreadView: View {
     }
 
     private static let greeting = "greeting"
+    /// The thread's end mark, what scrolling to the end shows, and the margin under it: the prototype leaves 52 pt
+    /// between the last answer and the field.
+    private static let endMark: CGFloat = 1
+    private static let bottomMargin = Metrics.Spacing.xl + Metrics.Spacing.xs
 
     /// The opening screen's rows: what is broken, then the asks.
     private var openingRefs: [String] { opening.broken + opening.top + (showsMore ? opening.more : []) }
@@ -189,8 +200,8 @@ struct ThreadView: View {
     var body: some View {
         Group {
             switch layout {
-            case .turnByTurn: turnByTurn
-            case .threaded: threaded
+            case .pager: pager
+            case .threaded, .mix: threaded
             }
         }
         // At launch, or back after five minutes away, the screen opens clean; back sooner, nothing changes.
@@ -209,9 +220,11 @@ struct ThreadView: View {
             guard let read = life.items.value else { return }
             opening.take(read, at: max(life.now(), thread.entries.last?.at ?? .distantPast))
         }
+        // Whether the opening screen shows, in either layout: no turn of this sitting on it and no earlier turns over it.
+        .onChange(of: currentTurn == nil && !isPagerOpen, initial: true) { _, shown in isOpeningShown = shown }
     }
 
-    // MARK: Turn by turn
+    // MARK: Pager
 
     /// One of this sitting's turns: his ask (or a late reply), or an ask Life brought on its own.
     private enum Turn {
@@ -235,12 +248,22 @@ struct ThreadView: View {
         return row.map { ($0.id.uuidString, .row($0)) }
     }
 
-    /// Turn by turn: the opening screen or the turn on the screen, earlier turns over them on a pull.
-    private var turnByTurn: some View {
+    /// Life out of reach, then back: said as a turn Life starts, never over the screen.
+    private var isNoticeShown: Bool { life.isOutOfReach || life.caughtUp != nil }
+
+    /// Pager: the opening screen or the turn on the screen, earlier turns over them on a pull.
+    private var pager: some View {
         ZStack {
             if isPagerOpen {
-                EarlierTurnsPager(turns: rows { _ in true }) { row in earlierPage(row) }
+                EarlierTurnsPager(turns: rows { _ in true }, close: { isPagerOpen = false }) { row in earlierPage(row) }
                     .transition(Motion.goesAway)
+            } else if isNoticeShown {
+                TurnStage(hasTitle: false, hasLanded: true, pullDown: openPager) {
+                    EmptyView()
+                } answer: {
+                    Notices(openSettings: actions.openSettings)
+                }
+                .transition(Motion.goesAway)
             } else if let current = currentTurn {
                 stage(current.turn).id(current.id).transition(Motion.goesAway)
             } else {
@@ -249,13 +272,11 @@ struct ThreadView: View {
         }
         .motion(Motion.turn, value: currentTurn?.id)
         .motion(Motion.turn, value: isPagerOpen)
-        // Life out of reach: its one notice above the field, whatever the screen shows.
-        .safeAreaInset(edge: .bottom) {
-            Notices(openSettings: actions.openSettings).padding(.horizontal, Metrics.Spacing.l)
-        }
+        .motion(Motion.turn, value: isNoticeShown)
         .padding(.top, topHeight).padding(.bottom, fieldHeight)
-        // A new turn closes earlier turns.
+        // A new turn closes earlier turns, and so does Life going out of reach (its turn).
         .onChange(of: currentTurn?.id) { isPagerOpen = false }
+        .onChange(of: life.isOutOfReach) { if life.isOutOfReach { isPagerOpen = false } }
     }
 
     private func openPager() {
@@ -270,7 +291,7 @@ struct ThreadView: View {
                     .padding(.horizontal, Metrics.Spacing.l)
                     .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
             }
-            .pullsDown(openPager)
+            .pulls(.top, openPager)
             .overlay(alignment: .top) {
                 if !thread.entries.isEmpty {
                     Button(action: openPager) {
@@ -300,6 +321,9 @@ struct ThreadView: View {
             let entry = row.entry
             TurnStage(
                 hasTitle: row.hasQuestion, hasLanded: entry.phase != .sending && entry.phase != .waiting,
+                isOneIdea: thread.live[entry.id] == nil
+                    && entry.answer.map { AnswerView.isOneIdea(AnswerPart.parts(of: $0, sent: Set(entry.checked))) }
+                        == true,
                 pullDown: openPager
             ) {
                 question(of: entry, step: .question)
@@ -314,7 +338,7 @@ struct ThreadView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Text("\(dayName(row.entry.at)) \(row.entry.at.clock)").font(.meta).foregroundStyle(Palette.faint)
             if row.hasQuestion { question(of: row.entry, step: .profileName) }
-            turnAnswer(row) { _ in }
+            turnAnswer(row) { _ in }.environment(\.answerHeadline, .header)
         }
     }
 
@@ -358,7 +382,11 @@ struct ThreadView: View {
                     ForEach(Array(sitting.enumerated()), id: \.element.id) { i, row in
                         let previous = i == 0 ? opening.at : sitting[i - 1].entry.at
                         broughtRows(after: previous, upTo: row.entry.at)
-                        rowView(row, after: previous, proxy: proxy)
+                        // In mix, the last turn is a page at least the screen tall, his ask at its top.
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                            rowView(row, after: previous, proxy: proxy)
+                        }
+                        .frame(minHeight: layout == .mix && i == sitting.count - 1 ? pageHeight : nil, alignment: .top)
                     }
                     broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)
                     // An ask he was sent to (a notification, a link) that is no row above: Life brings it to the bottom,
@@ -366,13 +394,12 @@ struct ThreadView: View {
                     if let ask = focusedAsk, row(of: ask.ref) == nil { ItemRow(ask: ask).id(ask.ref) }
                     // Life out of reach: one notice at the end, where he reads (the prototype's `.sys`).
                     Notices(openSettings: actions.openSettings)
-                    Color.clear.frame(height: 1).id("end")
+                    Color.clear.frame(height: Self.endMark).id("end")
                 }
                 .motion(seenRows == 0 ? nil : Motion.rise, value: rows.map(\.id))
                 .onChange(of: rows.count, initial: true) { seenRows = rows.count }
                 .padding(.horizontal, Metrics.Spacing.l).padding(.top, Metrics.Spacing.l).padding(
-                    // The prototype leaves 52 pt between the last answer and the field.
-                    .bottom, Metrics.Spacing.xl + Metrics.Spacing.xs
+                    .bottom, Self.bottomMargin
                 )
             }
             // A short thread rests just above the field: a safe-area padding, which the bottom anchor respects
@@ -420,8 +447,11 @@ struct ThreadView: View {
             // A growing answer follows the end, once there is something to scroll.
             .onChange(of: thread.live) { if followsEnd, isScrollable { proxy.scrollTo("end", anchor: .bottom) } }
             .onScrollGeometryChange(for: CGFloat.self) {
-                $0.containerSize.height
-            } action: { _, _ in
+                // The visible height (the field and the keyboard are outside it), less the end mark, its spacing and
+                // the bottom margin under the last turn.
+                $0.containerSize.height - Self.endMark - Metrics.Spacing.m - Self.bottomMargin
+            } action: { _, height in
+                pageHeight = max(height, 0)
                 if followsEnd, isScrollable { proxy.scrollTo("end", anchor: .bottom) }
             }
             // Opened clean: the greeting at the top.
@@ -525,7 +555,7 @@ private struct EntryView: View {
                     let (progress, estimate) = line(of: work)
                     ThreadItemRow(
                         title: entry.words, state: .underWay(progress: progress, estimate: estimate),
-                        icon: icon(of: work), toggle: {}
+                        icon: icon(of: work), canFold: false, toggle: {}
                     ) { EmptyView() }
                 }
             } else if entry.phase == .failed {

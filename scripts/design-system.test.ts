@@ -42,7 +42,6 @@ const CAPS: Record<string, Record<string, number>> = {
     radius: 1,
     width: 1,
   },
-  "Thread/ThreadView.swift": { height: 1 },
 };
 
 // The system's own files draw with names too: a motion is a `Motion` value, a padding a `Spacing` step. Each file's

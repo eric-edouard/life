@@ -11,9 +11,14 @@ struct AnswerView: View {
     /// It just landed: its parts arrive one after another, each from blur.
     var arrives = false
 
-    private var isOneIdea: Bool {
+    @Environment(\.answerHeadline) private var smallerHeadline
+
+    /// An answer of one idea: its words alone.
+    static func isOneIdea(_ parts: [AnswerPart]) -> Bool {
         if parts.count == 1, case .markdown = parts[0] { true } else { false }
     }
+
+    private var isOneIdea: Bool { Self.isOneIdea(parts) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -22,7 +27,7 @@ struct AnswerView: View {
                     switch part {
                     case .markdown(let text):
                         MarkdownView(
-                            text: text, headline: i == 0 ? isOneIdea ? .idea : .profileName : nil,
+                            text: text, headline: i == 0 ? smallerHeadline ?? (isOneIdea ? .idea : .profileName) : nil,
                             paragraph: isOneIdea ? .header : nil)
                     case .block(let block): BlockView(block: block, actions: actions)
                     }
@@ -32,6 +37,11 @@ struct AnswerView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+extension EnvironmentValues {
+    /// Where answers are smaller (earlier turns' pages), their headline's step.
+    @Entry var answerHeadline: TypeStep?
 }
 
 /// Life's stored reading of someone or a matter (its situation), drawn as Ask Life's answers are. Its blocks act on
