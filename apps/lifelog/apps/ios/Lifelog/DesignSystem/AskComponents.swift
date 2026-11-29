@@ -88,47 +88,20 @@ struct QuestionBlock: View {
     }
 }
 
-/// Several people one name could be (a `which_person` block): their face tiles side by side, each a tap that sends that
-/// name as his words. The one he picked carries a ring, and no second tap goes.
+/// Several people one name could be (a `which_person` block): their face tiles side by side, each a tap that sends the
+/// tile's words, `<name> (<line>)`, as his words. The one he picked carries a ring, and no second tap goes.
 struct WhichPersonBlock: View {
-    let people: [LifeBlock.Person]
+    let people: [Party]
     var say: (String) -> Void = { _ in }
-    /// The name he picked.
+    /// The ref he picked.
     @State private var picked: String?
 
     var body: some View {
-        HStack(alignment: .top, spacing: Metrics.Spacing.xl) {
-            ForEach(people, id: \.name) { person in tile(person) }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func tile(_ person: LifeBlock.Person) -> some View {
-        Button {
+        PersonCards(people: people, picked: picked) { party in
             guard picked == nil else { return }
-            picked = person.name
-            say(person.name)
-        } label: {
-            VStack(spacing: Metrics.Spacing.xs) {
-                Text(SaidWords.initials(person.name))
-                    .font(.header).foregroundStyle(Palette.fg)
-                    .frame(width: Metrics.FaceTile.disc, height: Metrics.FaceTile.disc)
-                    .background(Palette.tint, in: .circle)
-                    // Picked: the design's ring in his ink, a gap of the screen's colour off the disc.
-                    .overlay {
-                        Circle()
-                            .strokeBorder(
-                                picked == person.name ? Palette.fg : Color.clear, lineWidth: Metrics.FaceTile.ring
-                            )
-                            .frame(width: Metrics.FaceTile.ringFrame, height: Metrics.FaceTile.ringFrame)
-                    }
-                Text(person.name).font(.lineStrong).foregroundStyle(Palette.fg)
-                Text(person.line).font(.line).foregroundStyle(Palette.muted)
-            }
-            .multilineTextAlignment(.center)
+            picked = party.ref
+            say(party.ref)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(person.name), \(person.line)")
     }
 }
 

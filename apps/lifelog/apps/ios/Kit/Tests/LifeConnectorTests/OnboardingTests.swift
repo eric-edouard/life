@@ -106,8 +106,15 @@ private func freshDefaults() -> UserDefaults {
     #expect(
         !Onboarding.known(asked: Set(OnboardingStep.allCases), hasPendant: true, messaging: [])
             .contains(.setupInterview))
-    // The tab the field's words go with is the server's own (`SETUP_INTERVIEW`).
-    #expect(Onboarding.setupInterviewTab == "setup interview")
+}
+
+/// The words he sends while the setup interview asks go on its own tab; any other step's, and none's, keep the thread's.
+@Test func theSetupInterviewAsksOnItsOwnTabAndEveryOtherStepKeepsTheThreads() {
+    let thread = MainSessionScreen(open: "life:card/a", tab: "thread")
+    let interview = Onboarding.screen(thread, asking: .setupInterview)
+    #expect(interview == MainSessionScreen(open: "life:card/a", tab: Onboarding.setupInterviewTab))
+    #expect(Onboarding.screen(thread, asking: .notifications) == thread)
+    #expect(Onboarding.screen(thread, asking: nil) == thread)
 }
 
 @Test func knownIsWhatThePhoneAlreadyHasAndMessagingOnlyWhenNothingIsLeftToConnect() throws {

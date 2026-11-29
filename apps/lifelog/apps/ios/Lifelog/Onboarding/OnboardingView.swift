@@ -90,7 +90,7 @@ struct OnboardingView: View {
     private static let now = "onboarding-now"
 
     /// The pills' ids (`onboarding-Later`), apart from the thread's own Later chips.
-    private static func identify(_ answer: String) -> String? { "onboarding-\(answer)" }
+    private static func identify(_ answer: String) -> String? { AID.onboarding(answer) }
 
     private func say(_ words: String) { turns.append(.life(words)) }
     private func mine(_ words: String) { turns.append(.me(words)) }

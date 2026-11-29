@@ -41,19 +41,24 @@ import Testing
     #expect(
         AnswerPart.parts(of: text) == [
             .markdown("Which one?"),
-            .block(.whichPerson([.init(line: "Google", name: "Ana Rivera"), .init(line: "Phone", name: "Ana Costa")])),
+            .block(
+                .whichPerson([
+                    .init(
+                        ref: "Ana Rivera (Google)", name: "Ana Rivera", kind: .person, line: "Google", picture: nil),
+                    .init(ref: "Ana Costa (Phone)", name: "Ana Costa", kind: .person, line: "Phone", picture: nil),
+                ])),
         ])
-    // One person alone, a person with no line, and a body that is not people at all: dropped, never drawn.
+    // One person alone, a person with no line, the same person twice, and a body that is not people at all: dropped,
+    // never drawn.
     for body in [
         #"{"people":[{"name":"Ana Rivera","line":"Google"}]}"#,
         #"{"people":[{"name":"Ana Rivera","line":"Google"},{"name":"Ana Costa"}]}"#,
+        #"{"people":[{"name":"Ana Rivera","line":"Google"},{"name":"Ana Rivera","line":"Google"}]}"#,
         #"{"people":[]}"#,
         #"{"people":["Ana Rivera"]}"#,
     ] {
         #expect(AnswerPart.parts(of: "```life:which_person\n\(body)\n```") == [])
     }
-    // The version the phone draws is the server's catalog, which has `which_person` (catalog 2).
-    #expect(LifeBlock.catalog == 2)
 }
 
 @Test func aFailedAskSaysItsReasonInPlainWords() {
@@ -187,6 +192,21 @@ extension JSONDecoder {
     thread.adopt([try wireEntry(4, words: "Hello", answer: "Done.")])
     #expect(thread.entries.count == 1 && thread.entries[0].answer == "Done.")
     #expect(thread.entries[0].ownerReaction == "👍")
+}
+
+/// A retry keeps the tab it was asked on: the setup interview's words stay the interview's, whatever the screen says now.
+@MainActor @Test func aRetriedAskKeepsTheTabItWasAskedOn() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"error","what":"It broke.","entry":4}"# }
+    let thread = LifeThread(api: life)
+    thread.ask("I run a dive shop", screen: MainSessionScreen(tab: Onboarding.setupInterviewTab))
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(thread.entries[0].phase == .failed)
+    life.asked = { _ in replyText }
+    thread.askAgain(thread.entries[0].id, screen: MainSessionScreen(tab: "thread"))
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(thread.entries[0].phase == .answered)
+    #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == Onboarding.setupInterviewTab)
 }
 
 /// A failed entry of Life's record asked again is a new ask with a new key, and the old one is no longer shown.

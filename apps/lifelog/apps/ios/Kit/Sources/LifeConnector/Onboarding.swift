@@ -96,6 +96,12 @@ public struct Onboarding: Codable, Equatable, Sendable {
     /// (`apps/server/src/desk/main-session.ts`, the source). Words sent with it answer the setup interview.
     public static let setupInterviewTab = "setup interview"
 
+    /// `screen` as the step asking now takes it: on its own tab while the setup interview asks, else as it was.
+    public static func screen(_ screen: MainSessionScreen, asking next: OnboardingStep?) -> MainSessionScreen {
+        guard next == .setupInterview else { return screen }
+        return MainSessionScreen(open: screen.open, tab: setupInterviewTab, visible: screen.visible)
+    }
+
     /// What he answered so far; a value missing or unreadable reads as nothing answered yet.
     public static func read(_ defaults: UserDefaults) -> Onboarding {
         guard let data = defaults.data(forKey: key) else { return Onboarding() }

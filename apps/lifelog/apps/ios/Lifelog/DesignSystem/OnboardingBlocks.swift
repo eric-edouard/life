@@ -126,7 +126,7 @@ struct AppsBox: View {
                 // The pills' id scheme, so end-to-end flows tap it by id: the label "Later" also matches his bubbles.
                 Button(buttonTitle, action: onButton)
                     .buttonStyle(.pill(.filled))
-                    .accessibilityIdentifier("onboarding-\(buttonTitle)")
+                    .accessibilityIdentifier(AID.onboarding(buttonTitle))
             }
         }
         .padding(Metrics.Spacing.l)

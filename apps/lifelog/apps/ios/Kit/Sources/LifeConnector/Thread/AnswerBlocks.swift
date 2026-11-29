@@ -20,10 +20,6 @@ public enum LifeBlock: Equatable, Sendable {
     public struct Place: Equatable, Sendable {
         public let address, name: String
     }
-    /// Someone Life means, one of several who fit: their name, and the line under it that tells them apart ("Google").
-    public struct Person: Equatable, Sendable {
-        public let line, name: String
-    }
     public struct Question: Equatable, Sendable {
         public let answers: [String]
         public let recommended: String?
@@ -45,8 +41,8 @@ public enum LifeBlock: Equatable, Sendable {
     case question(Question)
     case settings(keys: [String]?, offer: Offer?)
     case table(Table)
-    /// Several people a name could be, drawn as face tiles; a tap sends that name as his words.
-    case whichPerson([Person])
+    /// Several people a name could be, drawn as face tiles; a tap sends the tile's words, `<name> (<line>)`, as his words.
+    case whichPerson([Party])
 
     /// The version of Life's blocks this phone draws, sent with every ask.
     public static let catalog = 2
@@ -102,17 +98,20 @@ public enum LifeBlock: Equatable, Sendable {
         if case .pictures(let refs) = self, refs.isEmpty { return nil }
     }
 
-    /// A `which_person` body's people: each a name and its line, every one of them, and two at least. Nil when any of
-    /// them is missing, so a block that does not read whole is dropped.
-    private static func people(_ value: Any?) -> [Person]? {
+    /// A `which_person` body's people: each a `Party` whose ref is its words, `<name> (<line>)`, two at least and every
+    /// one named once. A tile may name someone Life does not hold (a contact), so its ref is its words. Nil when any of
+    /// them is missing, or two share a name and line, so a block that does not read whole is dropped.
+    private static func people(_ value: Any?) -> [Party]? {
         guard let tiles = value as? [[String: Any]] else { return nil }
-        let people = tiles.compactMap { tile -> Person? in
+        let people = tiles.compactMap { tile -> Party? in
             guard let name = tile["name"] as? String, !name.isEmpty,
                 let line = tile["line"] as? String, !line.isEmpty
             else { return nil }
-            return Person(line: line, name: name)
+            return Party(ref: "\(name) (\(line))", name: name, kind: .person, line: line, picture: nil)
         }
-        guard people.count == tiles.count, people.count >= 2 else { return nil }
+        guard people.count == tiles.count, people.count >= 2, Set(people.map(\.ref)).count == people.count else {
+            return nil
+        }
         return people
     }
 

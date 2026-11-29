@@ -107,7 +107,10 @@ export const BLOCKS = {
       }),
     since: 1,
   },
-  /** People he may mean, drawn as faces he taps; a tap sends that name as his words. */
+  /**
+   * People he may mean, drawn as faces he taps; a tap sends `<name> (<line>)` as his words, and the same person is
+   * named once.
+   */
   which_person: {
     body: z
       .object({
@@ -121,7 +124,14 @@ export const BLOCKS = {
               .strict()
           )
           .min(2)
-          .max(4),
+          .max(4)
+          .refine(
+            (p) =>
+              new Set(p.map((x) => `${x.name} (${x.line})`)).size === p.length,
+            {
+              message: "each person once",
+            }
+          ),
       })
       .strict(),
     since: 2,

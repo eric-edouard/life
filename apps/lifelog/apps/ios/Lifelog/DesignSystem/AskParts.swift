@@ -69,6 +69,8 @@ struct PersonChips: View {
 /// The people an answer may be, side by side (the prototype's `.xfaces`): a face, the name, their line; a tap answers.
 struct PersonCards: View {
     let people: [Party]
+    /// The ref of the one he picked: its card carries a ring, and none of the others.
+    var picked: String? = nil
     var pick: (Party) -> Void = { _ in }
 
     var body: some View {
@@ -88,6 +90,12 @@ struct PersonCards: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Metrics.Spacing.m).padding(.horizontal, Metrics.Spacing.xs + 2)
                     .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+                    // Picked: the design's ring in his ink round the card.
+                    .overlay {
+                        if party.ref == picked {
+                            RoundedRectangle(cornerRadius: Metrics.Radius.block).stroke(Palette.fg, lineWidth: 2)
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
             }

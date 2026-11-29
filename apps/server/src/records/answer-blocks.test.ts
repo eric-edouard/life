@@ -159,4 +159,14 @@ test("a which_person block of 2 to 4 faces is drawn on a phone of catalog 2, and
       2
     )
   ).toEqual({ error: "shape" });
+  // The same person twice asks nothing: each person once.
+  expect(
+    parseBlock(
+      {
+        json: '{"people":[{"name":"Ana","line":"one"},{"name":"Ana","line":"one"}]}',
+        kind: "which_person",
+      },
+      2
+    )
+  ).toEqual({ error: "shape" });
 });
