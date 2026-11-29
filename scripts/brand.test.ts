@@ -31,22 +31,21 @@ test("the email's colours are tokens.css's", () => {
   }
 });
 
-// The tokens the app copies, by their own names, then each Tone's status token.
-const copied: Record<string, string> = {
-  card: "card",
-  ground: "bg",
-  ink: "fg",
-  muted: "muted",
-  rule: "line",
-};
-const tones: Record<string, string> = {
-  bad: "flag",
-  busy: "ai",
-  idle: "faint",
-  ok: "ok",
-  teal: "ok",
-  warn: "flag",
-};
+// The tokens the app copies, each under the token's own name.
+const copied = [
+  "ai",
+  "bg",
+  "card",
+  "faint",
+  "fg",
+  "flag",
+  "line",
+  "muted",
+  "ok",
+  "on",
+  "paper",
+  "tile",
+];
 
 test("the app's colours are tokens.css's, light and dark", async () => {
   const swift = await asset("apps/mac/Sources/LifeApp/Brand.swift");
@@ -55,24 +54,13 @@ test("the app's colours are tokens.css's, light and dark", async () => {
       /static let (\w+) = Color\(light: (0x\w+), dark: (0x\w+)\)/g
     ),
   ];
-  expect(pairs.map((m) => m[1]).toSorted()).toEqual(
-    Object.keys(copied).toSorted()
-  );
+  expect(pairs.map((m) => m[1]).toSorted()).toEqual(copied);
   for (const [, name = "", l = "", d = ""] of pairs) {
-    const token = copied[name] ?? "";
     expect([name, hex(l), hex(d)]).toEqual([
       name,
-      light[token],
-      dark[token] ?? light[token],
+      light[name],
+      dark[name] ?? light[name],
     ]);
-  }
-  const statuses = [
-    ...swift.matchAll(/case \.(\w+): Color\(light: (0x\w+), dark: (0x\w+)\)/g),
-  ];
-  expect(statuses.map((m) => m[1]).toSorted()).toEqual(Object.keys(tones));
-  for (const [, tone = "", l = "", d = ""] of statuses) {
-    const token = tones[tone] ?? "";
-    expect([tone, hex(l), hex(d)]).toEqual([tone, light[token], dark[token]]);
   }
 });
 

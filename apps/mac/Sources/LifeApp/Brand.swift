@@ -1,66 +1,66 @@
 import AppKit
 import SwiftUI
 
-/// Life's brand (docs/brand.md): monochrome, colour for status only. The values are
-/// copied from `assets/brand/tokens.css`, light and dark (brand.test.ts checks them); the app follows the Mac's
-/// appearance.
+/// Life's look (`docs/brand.md`): its colours and type, copied from `assets/brand/tokens.css` under the token's own
+/// name (`brand.test.ts` checks them). Dark only, as everything Life shows; a surface that still follows the Mac's
+/// appearance gets both values here.
 enum Brand {
-  static let ground = Color(light: 0xf3f4f5, dark: 0x000000)
+  static let bg = Color(light: 0xf3f4f5, dark: 0x000000)
+  static let fg = Color(light: 0x0d0e11, dark: 0xfff8ea)
   static let card = Color(light: 0xe8e9eb, dark: 0x0b0c0e)
-  static let rule = Color(light: 0xd8d9dc, dark: 0x1f2024)
-  static let ink = Color(light: 0x0d0e11, dark: 0xfff8ea)
+  static let tile = Color(light: 0xe8e9eb, dark: 0x111214)
+  static let paper = Color(light: 0xfbfbfa, dark: 0x131416)
   static let muted = Color(light: 0x57544f, dark: 0x8a867e)
+  static let faint = Color(light: 0x6c6964, dark: 0x85817a)
+  static let line = Color(light: 0xd8d9dc, dark: 0x1f2024)
+  /// Something needs him: a deadline, a failure.
+  static let flag = Color(light: 0xb3412b, dark: 0xf0896f)
+  /// An agent, or a guess of Life's.
+  static let ai = Color(light: 0x33468f, dark: 0x9aa8ec)
+  /// It worked.
+  static let ok = Color(light: 0x1a7f3c, dark: 0x30d158)
+  /// Text on a filled button.
+  static let on = Color(light: 0xf3f4f5, dark: 0x000000)
+
+  /// Cream at a strength, over what it sits on: a quiet pill, a row under the pointer.
+  static let tint = fg.opacity(0.1)
+  /// A floating control over what is behind it.
+  static let glass = fg.opacity(0.14)
+  /// An unfolded item.
+  static let wash = fg.opacity(0.05)
+
+  /// A small control.
   static let control: CGFloat = 12
+  /// A block in a screen.
+  static let block: CGFloat = 18
+  /// A window's own surface.
   static let panel: CGFloat = 22
 
-  /// Source Serif 4 and IBM Plex Mono ship in the bundle (`apps/mac/Fonts`, `ATSApplicationFontsPath`).
-  static func serif(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-    .custom("Source Serif 4", size: size).weight(weight)
+  /// Manrope, the brand's one face (`apps/mac/Fonts`, `ATSApplicationFontsPath`): one variable font, its weight set on
+  /// the `wght` axis, so 450, 600 and 650 are real weights rather than the system's nearest match.
+  static func sans(_ size: CGFloat, _ weight: CGFloat = 450) -> Font {
+    let descriptor = NSFontDescriptor(fontAttributes: [
+      .family: "Manrope",
+      // The variation axis by its four-character tag.
+      .variation: [0x7767_6874: weight],
+    ])
+    return Font(NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size, weight: .regular))
   }
 
-  static func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-    .custom("IBM Plex Mono", size: size).weight(weight)
-  }
-}
-
-/// The wordmark, outlined (`life.pdf`, from assets/brand/life.svg by `scripts/app.ts`): a template image, drawn in the
-/// text's colour at the given height.
-struct Wordmark: View {
-  static let image: NSImage = {
-    let image = NSImage(named: "life")!
-    image.isTemplate = true
-    return image
-  }()
-
-  let height: CGFloat
-
-  var body: some View {
-    Image(nsImage: Self.image).resizable().scaledToFit().frame(height: height).accessibilityLabel("Life")
-  }
-}
-
-extension Text {
-  /// A section's or a group's label: small mono capitals.
-  func label() -> some View {
-    font(Brand.mono(10.5, .medium)).textCase(.uppercase).kerning(0.8).foregroundStyle(Brand.muted)
+  /// The Mac's monospaced face (`--font-mono`): code, figures and the pairing code.
+  static func mono(_ size: CGFloat) -> Font {
+    .system(size: size, design: .monospaced)
   }
 
-  /// A note under a setting: small serif, muted.
-  func caption() -> some View {
-    font(Brand.serif(11)).foregroundStyle(Brand.muted)
+  /// A colour AppKit draws itself, which has no SwiftUI environment to resolve one: the flag, warm in a dark bar.
+  static func flag(_ appearance: NSAppearance) -> NSColor {
+    colour(appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 0xf0896f : 0xb3412b)
   }
-}
 
-extension Tone {
-  var color: Color {
-    switch self {
-    case .ok: Color(light: 0x1a7f3c, dark: 0x30d158)
-    case .warn: Color(light: 0xb3412b, dark: 0xf0896f)
-    case .bad: Color(light: 0xb3412b, dark: 0xf0896f)
-    case .busy: Color(light: 0x33468f, dark: 0x9aa8ec)
-    case .teal: Color(light: 0x1a7f3c, dark: 0x30d158)
-    case .idle: Color(light: 0x6c6964, dark: 0x85817a)
-    }
+  static func colour(_ hex: UInt32) -> NSColor {
+    NSColor(
+      srgbRed: CGFloat(hex >> 16 & 0xff) / 255, green: CGFloat(hex >> 8 & 0xff) / 255,
+      blue: CGFloat(hex & 0xff) / 255, alpha: 1)
   }
 }
 
@@ -69,10 +69,7 @@ extension Color {
   init(light: UInt32, dark: UInt32) {
     self.init(
       nsColor: NSColor(name: nil) { look in
-        let hex = look.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-        return NSColor(
-          srgbRed: CGFloat(hex >> 16 & 0xff) / 255, green: CGFloat(hex >> 8 & 0xff) / 255,
-          blue: CGFloat(hex & 0xff) / 255, alpha: 1)
+        Brand.colour(look.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light)
       })
   }
 }

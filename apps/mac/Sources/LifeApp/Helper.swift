@@ -73,24 +73,20 @@ enum Helper {
   }
 }
 
-/// The helper's `app` answer.
+/// The helper's `app` answer: what the app knows about this Mac without reading Life's files.
 struct Info: Decodable {
   let started: Bool
   /// Whether the desk is on (the `desk` setting): its helper runs only then.
   let desk: Bool
+  /// No phone paired means setup never finished: the app opens its window.
+  let phonePaired: Bool
   /// The keys each engine takes, by engine (`PROVIDERS` in llm.ts): the subscription engines take none.
   let engineKeys: [String: [String]]
-  /// The keys of his agents' skills (`skillKeys` in cli.ts: Apify's token): Keychain items like the engines'.
-  let skillKeys: [String]
-  let lastReport: String?
-  let sources: [Source]
-  /// The to-do list backend chosen ("reminders", "google"), nil while the to-do list is off.
-  let todoList: String?
-  let reminders: Reminders
   let status: Status
 }
 
-/// The watcher's status reads on this Mac (`apps/server/src/host/http/status-reads.ts`, the local port) and the key that opens them.
+/// The watcher's status reads on this Mac (`apps/server/src/host/http/status-reads.ts`, the local port) and the key
+/// that opens them.
 struct Status: Decodable {
   let url: String
   let key: String
@@ -112,41 +108,8 @@ struct Status: Decodable {
     }
   }
 
-  func snapshot() async -> StatusSnapshot? { await read("status/snapshot") }
-
-  func detail(_ card: String, before: String? = nil) async -> Detail? {
-    let id = card.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? card
-    let page = before.map { "?before=\($0.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? $0)" } ?? ""
-    return await read("status/card/\(id)\(page)")
-  }
-
-  func run(_ id: String) async -> RunView? {
-    await read("status/run?id=\(id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? id)")
-  }
-}
-
-/// The Reminders plugin: on or not, the remctl installed (its version), whether that is the release Life installs
-/// (`ready`, decided by the helper), and that release.
-struct Reminders: Decodable {
-  let on: Bool
-  let installed: String?
-  let ready: Bool
-  let release: Release
-  struct Release: Decodable {
-    let version: String
-    let url: String
-    let sha256: String
-  }
-}
-
-/// One source: whether he turned it on, what keeps it from being read now, and whether that is Full Disk Access.
-struct Source: Decodable, Identifiable {
-  let name: String
-  let label: String
-  let on: Bool
-  let missing: String?
-  let fullDisk: Bool
-  var id: String { name }
+  /// Every integration, in the order a user meets them: what the setup window and the menu show.
+  func integrations() async -> [Integration]? { await read("status/integrations") }
 }
 
 /// The app's few secrets, as generic passwords under the service "Life".
@@ -188,5 +151,18 @@ enum Keychain {
     var add = q
     add[kSecValueData as String] = Data(value.utf8)
     SecItemAdd(add as CFDictionary, nil)
+  }
+}
+
+extension JSONDecoder {
+  /// Life's instants: ISO 8601, with milliseconds or without.
+  static func life() -> JSONDecoder {
+    let d = JSONDecoder()
+    d.dateDecodingStrategy = .custom { decoder in
+      let s = try decoder.singleValueContainer().decode(String.self)
+      if let at = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(s) { return at }
+      return try Date.ISO8601FormatStyle().parse(s)
+    }
+    return d
   }
 }

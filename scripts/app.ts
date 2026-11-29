@@ -251,8 +251,7 @@ await cp(join(helper, "resources"), join(contents, "Resources", "life"), {
   recursive: true,
 });
 await googleClient(join(contents, "Resources", "life"));
-// Life's type (docs/brand.md), Source Serif 4 and IBM Plex Mono (OFL, their licences beside them), registered by
-// ATSApplicationFontsPath.
+// Life's type (docs/brand.md), Manrope (OFL, its licence beside it), registered by ATSApplicationFontsPath.
 await cp(join(MAC, "Fonts"), join(contents, "Resources", "Fonts"), {
   recursive: true,
 });

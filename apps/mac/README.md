@@ -2,9 +2,17 @@
 
 The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
 
-- `Sources/LifeApp`: the app. `Supervisor.swift` keeps the helper's `archive` and `watch` running and starts the
-  nightly tick every 30 minutes; `Helper.swift` runs the helper with `LIFE_CODE_DIR`, `LIFE_OWNER_DATA_DIR`, `LIFE_STATE_DIR` and the
-  Keychain's secrets; the panel (`Panel.swift`) and the status window (`StatusWindow.swift`) show the status snapshot, in Life's brand (`Brand.swift`, `docs/brand.md`); `Remctl.swift` installs remctl for Reminders.
+- `Sources/LifeApp`: the app, one line each:
+  - `LifeApp.swift`: the app and its one scene (the menu bar item), Sparkle's updater, and setup's first opening.
+  - `Supervisor.swift`: keeps the helper's `archive` and `watch` running, starts the nightly tick every 30 minutes, and
+    reads `life app` and the integrations every minute.
+  - `Helper.swift`: runs the helper with `LIFE_CODE_DIR`, `LIFE_OWNER_DATA_DIR`, `LIFE_STATE_DIR` and the Keychain's
+    secrets, and decodes its `app` answer and the watcher's status reads.
+  - `Integration.swift`: one integration as `/status/integrations` serves it, its helpers and its icon.
+  - `MenuBar.swift`: the menu-bar window (one row per integration that is on, the Voice export and import, setup and
+    Quit) and the L in the menu bar, with the flag's dot while something is broken.
+  - `SetupWindow.swift`: the setup window itself; a stub until the steps land.
+  - `Brand.swift`: Life's colours, type and radii, copied from `assets/brand/tokens.css` (`docs/brand.md`).
 - `Sources/LifeEventKit`: `life-eventkit`, the permissions helper: one-shot commands for an access card (`access status|ask`) and the Past calendar through EventKit.
 - The app never reads Life's files: it asks the helper (`life app`, `life settings`, …).
 
