@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { HOUR, MIN } from "../../core/clock";
 import { APP_MACHINE_DIR, LOGS, WINDOWS } from "../../core/platform";
 import { rotateProcessLogs } from "../../core/service";
-import { settings } from "../../core/settings";
+import { rereadSettings, settings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
 import { integrationsNow } from "../integrations";
 import { writeRunKey } from "./launch-at-login";
@@ -158,6 +158,8 @@ export function supervisorOf(machine: HostMachine) {
   /** The host's minute: the set again, the nightly on its interval, and the tray's rows. */
   async function minute(): Promise<HostAnswer> {
     minutes += 1;
+    // Setup's `init` runs in its own process: read the settings it changed, not this process's first read.
+    rereadSettings();
     const now = await reconcile();
     if (minutes % Math.max(1, now.nightlyEveryMinutes) === 0) {
       nightlyNow();
@@ -400,6 +402,8 @@ export async function superviseCommand(): Promise<number> {
   });
 
   // Setup's page by itself while Life isn't set up or no phone is paired, as the Mac's window opens.
+  // Setup's `init` runs in its own process: read the settings it changed, not this process's first read.
+  rereadSettings();
   const first = await host.reconcile();
   if (!(first.started && first.phonePaired)) {
     openSetup(first.started ? "phone" : undefined);

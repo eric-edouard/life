@@ -743,11 +743,11 @@ final class Setup {
   }
 }
 
-/// A cloud folder the helper offers a copy in (`life backup folders`), named as he knows it, with what its volume has free.
+/// A cloud folder the helper offers a copy in (`life backup folders`), named as he knows it, with what its volume has free when it can be read.
 struct CloudFolder: Decodable, Identifiable {
   let name: String
   let path: String
-  let free: String
+  let free: String?
 
   var id: String { path }
 }

@@ -357,6 +357,11 @@ export const settings = () => {
   return read;
 };
 
+/** For a process that outlives settings changes made by other processes (the Windows host): the next `settings()` reads the file again. */
+export const rereadSettings = () => {
+  read = undefined;
+};
+
 /** Writes some parts, keeping the rest (a part set to null is removed: off): the whole is checked before anything is written. */
 export function setSettings(
   parts: {
