@@ -1,5 +1,5 @@
-// The helper commands a host keeps running, and how often it restarts them and runs the nightly: the Mac app and a
-// coming Windows host read them from `life app`, so each host keeps no list of its own.
+// The helper commands a host keeps running, and how often it restarts them and runs the nightly: the Mac app and the
+// Windows host both read them from `life app`, so each host keeps no list of its own.
 
 /** How often a host runs the nightly's due work. */
 export const NIGHTLY_EVERY_MINUTES = 30;

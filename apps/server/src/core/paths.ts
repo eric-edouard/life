@@ -7,8 +7,10 @@ import { join } from "node:path";
  * has no checkout around it and runs only with the app's environment (its paths and Keychain secrets): run by hand, it
  * stops here; by hand, use the checkout's `bun life`.
  */
+/** Bun's embedded files' own root: `/$bunfs` on the Mac, a `B:\~BUN` drive on Windows. */
+const EMBEDDED = /^(?:\/\$bunfs|[A-Za-z]:[\\/]~BUN)/i;
 /** Whether this process is the app's compiled helper (its code in Bun's embedded files), not a checkout's bun. */
-export const IS_COMPILED_HELPER = import.meta.dir.startsWith("/$bunfs");
+export const IS_COMPILED_HELPER = EMBEDDED.test(import.meta.dir);
 if (!process.env.LIFE_CODE_DIR && IS_COMPILED_HELPER) {
   throw new Error(
     "Life's helper runs from Life.app only; by hand, use `bun life` in a checkout"

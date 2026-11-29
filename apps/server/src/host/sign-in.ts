@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
+import { delimiter, join } from "node:path";
 import { MIN } from "../core/clock";
-import { WINDOWS } from "../core/platform";
+import { HOME, WINDOWS } from "../core/platform";
 import { exec } from "../core/proc";
 import { readSignInKeys, writeSignInKey } from "../core/secret";
 import { engineKeys } from "../models/llm";
@@ -48,9 +49,13 @@ export const codeOf = (url: URL, state: string) =>
 const openRouterKeyName = () =>
   engineKeys().openrouter?.[0] ?? "OPENROUTER_API_KEY";
 
+/** Where Claude Code's installer puts `claude`: `%USERPROFILE%\\.local\\bin` on Windows, `~/.local/bin` on the Mac. */
+const CLAUDE_BIN = join(HOME, ".local", "bin");
+
 /**
  * The environment Claude and its installer run in: his, less every key Life keeps, so a Claude Code on his plan never
- * bills the API instead.
+ * bills the API instead. Its installer's folder goes first on PATH: this process started before the install has an
+ * older PATH, and `claude --version` and `claude auth` must find it at once.
  */
 const toolEnv = () => {
   const secret = new Set([
@@ -58,11 +63,13 @@ const toolEnv = () => {
     ...Object.values(engineKeys()).flat(),
     ...Object.keys(readSignInKeys()),
   ]);
-  return Object.fromEntries(
+  const env = Object.fromEntries(
     Object.entries(process.env).filter(
       ([name, value]) => value !== undefined && !secret.has(name)
     )
   ) as Record<string, string>;
+  env.PATH = [CLAUDE_BIN, env.PATH].filter(Boolean).join(delimiter);
+  return env;
 };
 
 /** The key the code mints, or none when OpenRouter refused the exchange. */

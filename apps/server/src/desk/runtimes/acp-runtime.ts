@@ -10,6 +10,7 @@ import {
 } from "@agentclientprotocol/sdk";
 import { log } from "../../core/log";
 import { errorOf, fromModel } from "../../core/log-line";
+import { WINDOWS } from "../../core/platform";
 import {
   connectorReadsOf,
   isSecondLifeReading,
@@ -47,11 +48,15 @@ const readsOf = (row: Row) => {
     return;
   }
   const r = connectorReadsOf();
+  // A folder of their own needs a `sh`, which Windows has none of there: its reads run from the adapter's own folder.
+  const shell = WINDOWS ? undefined : "/bin/sh";
   return {
     adapterEnv: row.isMcpConfigAnArgument ? r.secrets : {},
     server: {
-      args: ["-c", 'cd "$0" && exec "$@"', r.cwd, r.command, ...r.args],
-      command: "/bin/sh",
+      args: shell
+        ? ["-c", 'cd "$0" && exec "$@"', r.cwd, r.command, ...r.args]
+        : [...r.args],
+      command: shell ?? r.command,
       env: Object.entries({
         ...r.env,
         ...(row.isMcpConfigAnArgument ? {} : r.secrets),

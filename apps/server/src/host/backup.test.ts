@@ -10,7 +10,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOUR } from "../core/clock";
 import { HOME } from "../core/platform";
-import { SECRETS } from "../core/secret";
 import {
   backupLine,
   backupSettingsOf,
@@ -80,9 +79,46 @@ test("the cloud folders setup offers: iCloud Drive, then each Google Drive's, th
   }
 });
 
-test("a new install's backup setting is a repository in the cloud folder, its password Life's own secret", () => {
+test("Windows' cloud folders: each OneDrive its variables name, then Google Drive's My Drive", () => {
+  const home = "C:\\Users\\ada";
+  const exists = (paths: string[]) => (path: string) => paths.includes(path);
+  const env = {
+    OneDrive: "C:\\Users\\ada\\OneDrive",
+    OneDriveCommercial: "C:\\Users\\ada\\OneDrive - Example",
+    // The same folder twice: one entry.
+    OneDriveConsumer: "C:\\Users\\ada\\OneDrive",
+    USERPROFILE: home,
+  };
+  const both = [
+    "C:\\Users\\ada\\OneDrive",
+    "C:\\Users\\ada\\OneDrive - Example",
+    "G:\\My Drive",
+  ];
+  expect(
+    cloudFoldersOf(home, { env, exists: exists(both), windows: true })
+  ).toEqual([
+    { name: "OneDrive", path: "C:\\Users\\ada\\OneDrive" },
+    { name: "OneDrive", path: "C:\\Users\\ada\\OneDrive - Example" },
+    { name: "Google Drive", path: "G:\\My Drive" },
+  ]);
+  // Nothing mounted, no variable: nothing offered.
+  expect(
+    cloudFoldersOf(home, { env: {}, exists: () => false, windows: true })
+  ).toEqual([]);
+  // Google Drive's mirror mode: `My Drive` in his home.
+  expect(
+    cloudFoldersOf(home, {
+      env: {},
+      exists: exists([`${home}\\My Drive`]),
+      windows: true,
+    })
+  ).toEqual([{ name: "Google Drive", path: `${home}\\My Drive` }]);
+});
+
+test("a new install's backup setting is a repository in the cloud folder, its password Life's own key file", () => {
+  // No shell command: restic reads `SECRETS.backupKey` itself (`--password-file`), on Windows too.
   expect(backupSettingsOf("/cloud/iCloud Drive")).toEqual({
-    password: `cat '${SECRETS.backupKey}'`,
+    password: "",
     repository: "/cloud/iCloud Drive/Life backup/restic",
   });
 });

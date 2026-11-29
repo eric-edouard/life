@@ -50,6 +50,10 @@ const winDir = (name: string, ...parts: string[]) =>
 export const APP_DATA = WINDOWS
   ? winDir("APPDATA", "AppData", "Roaming")
   : join(HOME, "Library", "Application Support");
+/** Where Life's process logs go: the Mac's `~/Library/Logs`, Windows' own folder under AppData (its supervisor writes them there). */
+export const LOGS = WINDOWS
+  ? join(APP_DATA, "Logs")
+  : join(HOME, "Library", "Logs");
 
 /** Life.app's own folder on this computer: its data, its state, the archive, Codex's home, the backup's staging and the services' locks. Local AppData on Windows: it is never synced to another PC. */
 const APP_MACHINE_DIR = WINDOWS

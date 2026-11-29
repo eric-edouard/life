@@ -17,7 +17,7 @@ import {
 import { join } from "node:path";
 import { log } from "./log";
 import { errorOf } from "./log-line";
-import { HOME } from "./platform";
+import { HOME, LOGS, WINDOWS } from "./platform";
 import { exec, execOk, untilAnswers } from "./proc";
 
 // A program the Mac keeps running on its own, outside Life.app, as one launchd job (the bridges and their homeserver
@@ -31,8 +31,7 @@ const xml = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 /** Job `job`'s output. */
-export const logOf = (job: string) =>
-  join(HOME, "Library", "Logs", `${labelOf(job)}.log`);
+export const logOf = (job: string) => join(LOGS, `${labelOf(job)}.log`);
 
 /** The plist `keepRunning` writes for job `job`, and where. */
 export function plistOf(job: string, dir: string, args: string[]) {
@@ -56,6 +55,10 @@ export function plistOf(job: string, dir: string, args: string[]) {
 const JOB_STATE = /^\s*state = (\S+)/m;
 /** Job `job`'s state as launchd prints it (`running`, `waiting`…); none when it isn't loaded. */
 export async function readJobState(job: string) {
+  // No launchd on Windows: its host keeps its own children, so there is no job state to report.
+  if (WINDOWS) {
+    return;
+  }
   const r = await exec(["launchctl", "print", `${domain()}/${labelOf(job)}`]);
   return r.code === 0 ? (JOB_STATE.exec(r.stdout)?.[1] ?? "loaded") : undefined;
 }
@@ -81,6 +84,10 @@ export async function isKeptAs(
 
 /** Keeps `args` running in `dir` as job `job`, replacing (so restarting) the job of that name if there is one. */
 export async function keepRunning(job: string, dir: string, args: string[]) {
+  // Windows has no launchd jobs: nothing to keep, no plist to write.
+  if (WINDOWS) {
+    return;
+  }
   const { path, text } = plistOf(job, dir, args);
   mkdirSync(AGENTS, { recursive: true });
   writeFileSync(path, text);
@@ -90,6 +97,10 @@ export async function keepRunning(job: string, dir: string, args: string[]) {
 
 /** Stops job `job` and removes its plist, so it never starts again; nothing when there is none. */
 export async function stopRunning(job: string) {
+  // Windows has no launchd jobs to stop (its host kills its own children instead).
+  if (WINDOWS) {
+    return;
+  }
   await stopJob(labelOf(job));
   rmSync(plistOf(job, "", []).path, { force: true });
 }
@@ -113,14 +124,14 @@ const PROCESS_LOG =
   /^(?:life-|lifelog-|com\.ericedouard\.life\.).*(?<!\.old)\.log$/;
 
 /**
- * The one rotation rule for every process log in ~/Library/Logs: past `LOG_CAP`, copied to `<name>.old.log` (the one
+ * The one rotation rule for every process log (`LOGS`): past `LOG_CAP`, copied to `<name>.old.log` (the one
  * kept) and emptied in place, so its writers (who append: launchd, `O_APPEND` in both apps' supervisors) go on
  * writing into it. Regular files only (never through a link), each on its own: one that fails is logged and the rest
  * still rotate. Run by his own Life's watcher alone (a demo's would fight over his logs). Returns the names rotated.
  * ponytail: a line written between the copy and the truncate is lost (logrotate's copytruncate); a child's output
  * can't be reopened without restarting it.
  */
-export function rotateProcessLogs(dir = join(HOME, "Library", "Logs")) {
+export function rotateProcessLogs(dir = LOGS) {
   let names: string[];
   try {
     names = readdirSync(dir).filter((n) => PROCESS_LOG.test(n));

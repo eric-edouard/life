@@ -1,0 +1,356 @@
+import {
+  copyFileSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { MIN } from "../../core/clock";
+import { IS_COMPILED_HELPER } from "../../core/paths";
+import { APP_DATA, WINDOWS } from "../../core/platform";
+import { rotateProcessLogs } from "../../core/service";
+import { appAnswer } from "../app-answer";
+import { integrationsNow } from "../integrations";
+import { writeRunKey } from "./launch-at-login";
+import {
+  clickOf,
+  type TrayClick,
+  type TrayMenu,
+  trayMenuOf,
+  trayMessageOf,
+} from "./tray";
+import trayIcon from "./tray.ico" with { type: "file" };
+import trayScript from "./tray.ps1" with { type: "file" };
+import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
+
+// The Windows host: `life.exe` with no command. It keeps the helper commands `life app` names running as its own
+// children (its Mac twin is Life.app's Supervisor.swift), runs the nightly on its interval, and shows the tray
+// (`tray.ps1`: the Mac's menu bar here). Windows-only: nothing but the CLI entry imports this folder.
+
+/** How often the host re-reads the answer, runs a due nightly and redraws the tray: a minute. */
+const MINUTE = MIN;
+
+/** Where PowerShell reads its script and icons from: beside the host's own files, never the source tree. */
+const TRAY_DIR = join(APP_DATA, "tray");
+/** Life's process logs, as the Mac's `~/Library/Logs` are: each child's output and the nightly's. */
+const LOGS = join(APP_DATA, "Logs");
+/** The host's own pid: a second start finds it and leaves. */
+const PID_FILE = join(APP_DATA, "life.pid");
+
+/** A child of the host: the process it started, its tree stopped with it. */
+export interface Child {
+  exited: Promise<unknown>;
+  pid: number;
+}
+
+/** `life app`'s answer as the host needs it: what to keep running, and how often to run the nightly and restart a child. */
+export interface HostAnswer {
+  nightlyEveryMinutes: number;
+  restartAfterSeconds: number;
+  /** Setup done: before it, no child runs at all (only the setup page and the tray). */
+  started: boolean;
+  supervised: string[][];
+}
+
+/** What the host does to this computer, and what it starts: a test gives its own, with its own clock. */
+export interface HostMachine {
+  /** `life app`'s answer, read in process (`appAnswer`). */
+  app: () => Promise<HostAnswer>;
+  /** The tray's menu: the integrations now (`trayMenuOf`). */
+  menu: () => Promise<TrayMenu>;
+  /** Starts `args` as the child `name`, as a child of this same program. */
+  start: (name: string, args: string[]) => Child;
+  /** Ends a child with everything it started. */
+  stop: (child: Child) => void;
+  /** Resolves after `ms`: the wall clock, or a test's own. */
+  wait: (ms: number) => Promise<void>;
+}
+
+/** The host's decisions, apart from the machine: what to keep running when, and what the tray shows. */
+export function supervisorOf(machine: HostMachine) {
+  const children = new Map<string, Child>();
+  let wanted = new Map<string, string[]>();
+  let answer: HostAnswer = {
+    nightlyEveryMinutes: 30,
+    restartAfterSeconds: 5,
+    started: false,
+    supervised: [],
+  };
+  let nightly: Child | null = null;
+  let minutes = 0;
+
+  const nameOf = (args: string[]) => args.join(" ");
+
+  /** Starts `args` as `name`, and again `restartAfterSeconds` after it stops, while it is still wanted. */
+  function keep(name: string, args: string[]) {
+    const child = machine.start(name, args);
+    children.set(name, child);
+    child.exited.then(async () => {
+      // Stopped on purpose: it is no child of ours any more.
+      if (children.get(name) !== child) {
+        return;
+      }
+      children.delete(name);
+      if (!wanted.has(name)) {
+        return;
+      }
+      await machine.wait(answer.restartAfterSeconds * 1000);
+      if (wanted.has(name) && !children.has(name)) {
+        keep(name, args);
+      }
+    });
+  }
+
+  /** The set of children as `life app` answers it now: what went is stopped, what came is started. */
+  async function reconcile(): Promise<HostAnswer> {
+    answer = await machine.app();
+    wanted = new Map(
+      (answer.started ? answer.supervised : []).map((args) => [
+        nameOf(args),
+        args,
+      ])
+    );
+    for (const [name, child] of children) {
+      if (!wanted.has(name)) {
+        children.delete(name);
+        machine.stop(child);
+      }
+    }
+    for (const [name, args] of wanted) {
+      if (!children.has(name)) {
+        keep(name, args);
+      }
+    }
+    return answer;
+  }
+
+  /** The nightly's due run: one that still runs is left to finish (its own lock would refuse a second). */
+  function nightlyNow() {
+    if (!answer.started || nightly) {
+      return;
+    }
+    const child = machine.start("memory nightly", ["memory", "nightly"]);
+    nightly = child;
+    child.exited.then(() => {
+      if (nightly === child) {
+        nightly = null;
+      }
+    });
+  }
+
+  /** The host's minute: the set again, the nightly on its interval, and the tray's rows. */
+  async function minute(): Promise<HostAnswer> {
+    minutes += 1;
+    const now = await reconcile();
+    if (minutes % Math.max(1, now.nightlyEveryMinutes) === 0) {
+      nightlyNow();
+    }
+    return now;
+  }
+
+  /** The tray's menu: nothing while Life isn't set up. */
+  async function menu(): Promise<TrayMenu> {
+    return answer.started ? await machine.menu() : { broken: false, rows: [] };
+  }
+
+  /** The host quits: every child of its own goes with it. */
+  function stop() {
+    for (const child of children.values()) {
+      machine.stop(child);
+    }
+    children.clear();
+    wanted = new Map();
+    if (nightly) {
+      machine.stop(nightly);
+      nightly = null;
+    }
+    answer = { ...answer, started: false, supervised: [] };
+  }
+
+  return { menu, minute, nightly: nightlyNow, reconcile, stop };
+}
+
+/** Whether `pid` is a live process: a signal 0 asks, and a refusal that is not "no such process" still means one. */
+function isAlive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Whether another host is already running: its pid file names a live process. A dead one's is taken over. */
+export function anotherHostRunning(file = PID_FILE, alive = isAlive): boolean {
+  try {
+    const pid = Number.parseInt(readFileSync(file, "utf8"), 10);
+    return pid > 0 && pid !== process.pid && alive(pid);
+  } catch {
+    return false;
+  }
+}
+
+/** This program: the compiled `life.exe`, or a checkout's bun and its entry. */
+const SELF = process.execPath;
+const ENTRY = process.argv[1] as string;
+
+/** Arguments for `args` run by this same program, never a second copy of Life's code. */
+const argsHere = (args: string[]) =>
+  IS_COMPILED_HELPER ? [SELF, ...args] : [SELF, ENTRY, ...args];
+
+/** Starts a child of this host with `args`, its output appended to its own log. */
+function childOf(name: string, args: string[]): Child {
+  mkdirSync(LOGS, { recursive: true });
+  const log = openSync(
+    join(LOGS, `life-${name.replaceAll(" ", "-")}.log`),
+    "a"
+  );
+  const child = Bun.spawn(argsHere(args), {
+    env: process.env,
+    stderr: log,
+    stdin: "ignore",
+    stdout: log,
+    windowsHide: true,
+  });
+  return { exited: child.exited, pid: child.pid };
+}
+
+/** Ends a child and everything it started, in one go. */
+function stopChild(child: Child) {
+  Bun.spawnSync(["taskkill", "/PID", String(child.pid), "/T", "/F"], {
+    windowsHide: true,
+  });
+}
+
+/**
+ * The two icons and the script where PowerShell reads them: the compiled exe carries them (`with { type: "file" }`), so
+ * a real path is written out at every start rather than read from the source tree.
+ */
+function writeTrayFiles(dir = TRAY_DIR) {
+  mkdirSync(dir, { recursive: true });
+  for (const [name, source] of [
+    ["tray.ps1", trayScript],
+    ["tray.ico", trayIcon],
+    ["tray-broken.ico", trayBrokenIcon],
+  ] as const) {
+    copyFileSync(source, join(dir, name));
+  }
+  return dir;
+}
+
+/**
+ * Shows setup's page at `step` in his browser: `explorer.exe <url>` opens the default one, where a PowerShell start
+ * would not. It answers at the status page's address; which step it lands on is the setup page's own business, in its
+ * own bundle after this one.
+ */
+export function openSetup(step: string, url = appAnswer().status.url) {
+  // ponytail: the step goes as a query, unread, until the setup page serves steps.
+  Bun.spawn(["explorer.exe", `${url}?step=${encodeURIComponent(step)}`], {
+    windowsHide: true,
+  });
+}
+
+/** The tray's clicks, one JSON line each on its stdout, handed to `onClick`. */
+async function readClicks(
+  stream: ReadableStream<Uint8Array>,
+  onClick: (click: TrayClick) => void
+) {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for await (const chunk of stream) {
+    buffer += decoder.decode(chunk, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      const click = clickOf(line);
+      if (click) {
+        onClick(click);
+      }
+    }
+  }
+}
+
+/** The host itself: `life.exe` with no command, until he quits it from the tray. Windows only. */
+export async function superviseCommand(): Promise<number> {
+  if (!WINDOWS) {
+    console.error("supervise is the Windows host's: Life.app is the Mac's");
+    return 2;
+  }
+  const trayDir = writeTrayFiles();
+  // Its pid file: a second start shows setup and leaves, whatever the first one is doing.
+  if (anotherHostRunning()) {
+    openSetup("phone");
+    return 0;
+  }
+  mkdirSync(APP_DATA, { recursive: true });
+  writeFileSync(PID_FILE, String(process.pid));
+  // Life starts at login: its own path, rewritten every start (an update moves it).
+  writeRunKey();
+
+  const host = supervisorOf({
+    app: () => Promise.resolve(appAnswer()),
+    menu: async () => trayMenuOf(await integrationsNow()),
+    start: childOf,
+    stop: stopChild,
+    wait: (ms) => Bun.sleep(ms),
+  });
+
+  const tray = Bun.spawn(
+    [
+      "powershell.exe",
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-WindowStyle",
+      "Hidden",
+      "-File",
+      join(trayDir, "tray.ps1"),
+      "-Icon",
+      join(trayDir, "tray.ico"),
+      "-BrokenIcon",
+      join(trayDir, "tray-broken.ico"),
+    ],
+    { stderr: "ignore", stdin: "pipe", stdout: "pipe", windowsHide: true }
+  );
+  const tell = (menu: TrayMenu) => tray.stdin.write(`${trayMessageOf(menu)}\n`);
+
+  let timer: Timer | undefined;
+  const quit = () => {
+    clearInterval(timer);
+    host.stop();
+    tray.kill();
+    rmSync(PID_FILE, { force: true });
+    process.exit(0);
+  };
+
+  const clicking = readClicks(tray.stdout, (click) => {
+    if (click === "quit") {
+      quit();
+    } else {
+      openSetup(click === "open-phone" ? "phone" : "setup");
+    }
+  });
+
+  await host.reconcile();
+  tell(await host.menu());
+  host.nightly();
+  timer = setInterval(() => {
+    // A minute that failed changes nothing: the next one reconciles again, and the tray keeps its last rows.
+    host
+      .minute()
+      .then(() => host.menu())
+      .then(tell)
+      .catch(() => undefined);
+    // His process logs, by the own Life alone, the same one rule the Mac's watcher applies.
+    rotateProcessLogs(LOGS);
+  }, MINUTE);
+
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, quit);
+  }
+  await clicking;
+  // Until he quits: the tray's click or a signal ends it (`quit`).
+  return await new Promise<number>(() => undefined);
+}

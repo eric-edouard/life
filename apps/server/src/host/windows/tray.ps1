@@ -1,0 +1,96 @@
+param([string]$Icon, [string]$BrokenIcon)
+
+# Life's tray: the Windows host's menu (the Mac's menu bar here). It reads the host's menu on its stdin, one JSON line
+# ("rows" of text, dot and line, and whether anything is broken), draws it, and writes its clicks on stdout, one JSON
+# line each: {"click":"open-phone"}, {"click":"setup"} or {"click":"quit"}. Run by the host, never by hand.
+
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+
+# The stdin reader runs on its own thread: the menu's clicks must be handled while the host is silent.
+Add-Type -TypeDefinition @"
+using System;
+using System.IO;
+using System.Threading;
+public static class LifeStdin {
+  public static volatile string Line;
+  public static void Start() {
+    var t = new Thread(delegate() {
+      var r = new StreamReader(Console.OpenStandardInput());
+      string s;
+      while ((s = r.ReadLine()) != null) { Line = s; }
+    });
+    t.IsBackground = true;
+    t.Start();
+  }
+}
+"@
+[LifeStdin]::Start()
+
+# The brand's dots (assets/brand/tokens.css, the light theme): quiet, the AI's, and what needs him.
+$dots = @{ ok = "#6c6964"; connecting = "#33468f"; broken = "#b3412b" }
+
+function Click($what) {
+  [Console]::Out.WriteLine('{"click":"' + $what + '"}')
+  [Console]::Out.Flush()
+}
+
+$notify = New-Object System.Windows.Forms.NotifyIcon
+$notify.Icon = New-Object System.Drawing.Icon($Icon)
+$notify.Text = "Life"
+$menu = New-Object System.Windows.Forms.ContextMenuStrip
+$notify.ContextMenuStrip = $menu
+$notify.add_MouseClick({ $notify.ContextMenuStrip.Show([System.Windows.Forms.Cursor]::Position) })
+$notify.Visible = $true
+
+function Show($line) {
+  $menu.Items.Clear()
+  $state = $line | ConvertFrom-Json
+  foreach ($row in $state.rows) {
+    $item = New-Object System.Windows.Forms.ToolStripMenuItem
+    $item.Text = [char]0x25CF + " " + $row.text
+    $item.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots[$row.dot])
+    $item.Enabled = $true
+    [void]$menu.Items.Add($item)
+    if ($row.line) {
+      $under = New-Object System.Windows.Forms.ToolStripMenuItem
+      $under.Text = "      " + $row.line
+      $under.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots[$row.dot])
+      $under.Enabled = $false
+      [void]$menu.Items.Add($under)
+    }
+  }
+  [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+  $phone = New-Object System.Windows.Forms.ToolStripMenuItem("Open Life on your phone")
+  $phone.add_Click({ Click "open-phone" })
+  [void]$menu.Items.Add($phone)
+  $quit = New-Object System.Windows.Forms.ToolStripMenuItem("Quit Life")
+  $quit.add_Click({
+    Click "quit"
+    $notify.Visible = $false
+    [System.Windows.Forms.Application]::Exit()
+  })
+  [void]$menu.Items.Add($quit)
+  # The icon's own dot: the same L, with the flag while anything is broken.
+  $wasBroken = $notify.Text -eq "Life: something needs you"
+  if ($state.broken -and -not $wasBroken) {
+    $notify.Icon = New-Object System.Drawing.Icon($BrokenIcon)
+  } elseif (-not $state.broken -and $wasBroken) {
+    $notify.Icon = New-Object System.Drawing.Icon($Icon)
+  }
+  $notify.Text = if ($state.broken) { "Life: something needs you" } else { "Life" }
+}
+
+$pump = New-Object System.Windows.Forms.Timer
+$pump.Interval = 400
+$pump.add_Tick({
+  if ([LifeStdin]::Line) {
+    $line = [LifeStdin]::Line
+    [LifeStdin]::Line = $null
+    try { Show $line } catch { }
+  }
+})
+$pump.Start()
+
+# No window: the tray alone owns this process.
+$context = New-Object System.Windows.Forms.ApplicationContext
+[System.Windows.Forms.Application]::Run($context)

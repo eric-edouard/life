@@ -1,3 +1,5 @@
+import { WINDOWS } from "../../core/platform";
+
 // His own Claude `PreToolUse` command hooks, run by Life's pi extension (`pi-extension.ts`) before each shell call of an
 // agent of his own Life, after Life's send guard, as Claude Code runs them: the call as Claude's hook JSON on stdin, each
 // hook's timeout; exit 2, or a JSON deny or block on exit 0, refuses the call with the hook's reason. A hook that fails
@@ -50,12 +52,16 @@ const readSoon = (s: ReadableStream<Uint8Array>) =>
   ]);
 
 async function runHook(command: string, input: string, seconds: number) {
-  const p = Bun.spawn(["sh", "-c", command], {
-    stderr: "pipe",
-    stdin: new Blob([input]),
-    stdout: "pipe",
-    timeout: seconds * 1000,
-  });
+  // Windows has no `sh`: its own command interpreter, the way it spells the same flag.
+  const p = Bun.spawn(
+    [WINDOWS ? "cmd" : "sh", WINDOWS ? "/c" : "-c", command],
+    {
+      stderr: "pipe",
+      stdin: new Blob([input]),
+      stdout: "pipe",
+      timeout: seconds * 1000,
+    }
+  );
   const code = await p.exited;
   const [out, err] = await Promise.all([
     readSoon(p.stdout),

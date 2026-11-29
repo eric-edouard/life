@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import {
   existsSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -11,7 +12,7 @@ import { clock, HOUR } from "../core/clock";
 import { readJson } from "../core/files";
 import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
-import { HOME, MACHINE_DIR } from "../core/platform";
+import { HOME, MACHINE_DIR, WINDOWS } from "../core/platform";
 import { exec } from "../core/proc";
 import { SECRETS, writeSecret } from "../core/secret";
 import { expand, readSettings, setSettings, settings } from "../core/settings";
@@ -49,10 +50,30 @@ export const backupSize = (s = readBackup()) =>
 
 /**
  * The cloud folders on this computer, each with the name he knows it by, in the order setup offers them (the first
- * preselected): iCloud Drive, then each Google Drive's My Drive, then each OneDrive. `bun life backup folders` prints
- * them.
+ * preselected). On the Mac: iCloud Drive, then each Google Drive's My Drive, then each OneDrive. On Windows there is no
+ * iCloud Drive: each OneDrive its own variables name, then Google Drive's `My Drive` drive and its mirror under his
+ * home. `bun life backup folders` prints them. Its environment and `exists` come in, so a test needs no real drive.
  */
-export function cloudFoldersOf(home = HOME): { name: string; path: string }[] {
+export function cloudFoldersOf(
+  home = HOME,
+  {
+    env = process.env,
+    exists = existsSync,
+    windows = WINDOWS,
+  }: {
+    env?: Record<string, string | undefined>;
+    exists?: (path: string) => boolean;
+    windows?: boolean;
+  } = {}
+): { name: string; path: string }[] {
+  const folders = windows
+    ? windowsCloudFolders(home, env)
+    : macCloudFolders(home);
+  return folders.filter((f) => exists(f.path));
+}
+
+/** The Mac's: iCloud Drive, each Google Drive's My Drive, each OneDrive, under `~/Library/CloudStorage`. */
+function macCloudFolders(home: string) {
   const storage = join(home, "Library/CloudStorage");
   const folders = existsSync(storage) ? readdirSync(storage).sort() : [];
   return [
@@ -69,14 +90,51 @@ export function cloudFoldersOf(home = HOME): { name: string; path: string }[] {
     ...folders
       .filter((f) => f.startsWith("OneDrive"))
       .map((f) => ({ name: "OneDrive", path: join(storage, f) })),
-  ].filter((f) => existsSync(f.path));
+  ];
 }
 
-/** A new install's `backup` setting: a repository in the folder he picked, its password Life's own secret (`startBackup` mints it). */
+/** A folder's own trailing separator, dropped before one of these paths is joined. */
+const TRAILING_SEP = /[\\/]+$/;
+
+/** The drive letters Google Drive for desktop mounts its `My Drive` on, `G:` by default: D to Z, each a cheap check. */
+const DRIVE_LETTERS = [..."DEFGHIJKLMNOPQRSTUVWXYZ"];
+
+/** Windows': each OneDrive its variables name, then Google Drive's virtual drive and its mirror under his home. */
+function windowsCloudFolders(
+  home: string,
+  env: Record<string, string | undefined>
+) {
+  const oneDrives = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
+    .flatMap((name) => (env[name] ? [env[name] as string] : []))
+    .filter((path, i, all) => all.indexOf(path) === i);
+  // Windows' own separator, whatever system this runs on: these are Windows paths.
+  const mine = home.replace(TRAILING_SEP, "");
+  return [
+    ...oneDrives.map((path) => ({ name: "OneDrive", path })),
+    ...DRIVE_LETTERS.map((letter) => ({
+      name: "Google Drive",
+      path: `${letter}:\\My Drive`,
+    })),
+    // Google Drive's mirror mode: `My Drive` in his own folder.
+    { name: "Google Drive", path: `${mine}\\My Drive` },
+  ];
+}
+
+/**
+ * A new install's `backup` setting: a repository in the folder he picked, its password Life's own secret (`startBackup`
+ * mints it). `password` is a shell command printing it, empty for a setting Life makes since restic reads the file
+ * itself (`passwordOf`): a command needs a `sh`, which Windows has none of.
+ */
 export const backupSettingsOf = (folder: string) => ({
-  password: `cat '${SECRETS.backupKey}'`,
+  password: "",
   repository: join(folder, "Life backup", "restic"),
 });
+
+/** What restic is told of the password: the file, for a setting Life made; the command an older setting stored, elsewhere. */
+const passwordOf = (target: { password: string }) =>
+  target.password
+    ? { RESTIC_PASSWORD_COMMAND: target.password }
+    : { RESTIC_PASSWORD_FILE: SECRETS.backupKey };
 
 /**
  * `bun life backup start <folder>` (setup's Backups step): a new backup in `folder`, its password minted here and printed
@@ -105,19 +163,33 @@ export function startBackup(folder: string): string {
 }
 
 /**
- * Life's `backup` setting as voice needs it, its password read the way restic reads its command (`RESTIC_PASSWORD_COMMAND`):
- * none when no backup is set, or when the command fails.
+ * Life's `backup` setting as voice needs it, its password read the way restic reads it: from Life's key file for a
+ * setting made since (`passwordOf`), else from the command an older one stored (`sh` prints it, so the Mac only). None
+ * when no backup is set, or when the password can't be read.
  */
 export async function readBackupTarget() {
   const target = settings().backup;
   if (!target) {
     return;
   }
-  const r = await exec(["sh", "-c", target.password]);
-  const password = r.stdout.trim();
-  return r.code === 0 && password
+  const password = await passwordNow(target.password);
+  return password
     ? { password, repository: expand(target.repository) }
     : undefined;
+}
+
+/** The password itself: the key's file, or the stored command's output (none where there is no `sh`). */
+async function passwordNow(command: string) {
+  if (!command) {
+    const key = readFileSync(SECRETS.backupKey, { encoding: "utf8" });
+    return key.trim() || undefined;
+  }
+  if (WINDOWS) {
+    return;
+  }
+  const r = await exec(["sh", "-c", command]);
+  const password = r.stdout.trim();
+  return r.code === 0 ? password || undefined : undefined;
 }
 
 /** The nightly report's line, flagged when the last run went wrong or the last snapshot is over 48 h old. */
@@ -145,7 +217,7 @@ export async function backup() {
   }
   const env = {
     ...process.env,
-    RESTIC_PASSWORD_COMMAND: target.password,
+    ...passwordOf(target),
     RESTIC_REPOSITORY: expand(target.repository),
   };
   const missed: string[] = [];

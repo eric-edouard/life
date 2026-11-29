@@ -32,6 +32,7 @@ import {
   serverEnvOf,
   setVoiceKey,
   VOICE_CHILDREN,
+  VOICE_LAUNCHES,
   type VoiceInputs,
   type VoicePaths,
   voiceLineOf,
@@ -59,6 +60,7 @@ const inputs = (o: Partial<VoiceInputs> = {}): VoiceInputs => ({
   publicUrl: "http://127.0.0.1:47613",
   secrets: {},
   speakers: false,
+  windows: false,
   ...o,
 });
 const VOICE_SECRETS = SECRETS.voiceSecrets;
@@ -105,6 +107,60 @@ test("server.env's ElevenLabs webhook is kept behind a tunnel, dropped without o
   );
   expect([on.ELEVENLABS_WEBHOOK_SECRET, on.KEEP]).toEqual(["whsec", "k"]);
   expect([off.ELEVENLABS_WEBHOOK_SECRET, off.KEEP]).toEqual([undefined, "k"]);
+});
+
+test("on Windows voice is the server alone: no Mac helper, no speaker recognition, no embedder", () => {
+  const win = (o: Partial<VoiceInputs> = {}) =>
+    inputs({ secrets: { elevenLabsKey: "el" }, windows: true, ...o });
+  expect(VOICE_LAUNCHES.quiet(win())).toBeUndefined();
+  expect(VOICE_LAUNCHES.identity(win())).toBeUndefined();
+  expect(VOICE_LAUNCHES.embedder(win())).toBeUndefined();
+  const server = VOICE_LAUNCHES.server(win());
+  expect(typeof server).toBe("object");
+  expect(typeof server === "object" && server.binary).toBe(
+    join(at.helpers, "lifelog-server.exe")
+  );
+  // On the Mac the same table keeps the Mac's own programs.
+  const mac = VOICE_LAUNCHES.server(
+    inputs({ secrets: { elevenLabsKey: "el" } })
+  );
+  expect(typeof mac === "object" && mac.binary).toBe(
+    join(at.helpers, "lifelog-server")
+  );
+  expect(VOICE_LAUNCHES.quiet(inputs())).toBeDefined();
+});
+
+test("a Windows start writes no job and removes none: the host keeps voice's server itself", async () => {
+  const support = mkdtempSync(join(tmpdir(), "voice-support-"));
+  const paths = { ...at, serverEnv: join(support, "server.env"), support };
+  const kept: string[] = [];
+  const stopped: string[] = [];
+  const o = {
+    hostRuns: () => Promise.resolve(false),
+    keep: (job: string) => {
+      kept.push(job);
+      return Promise.resolve();
+    },
+    loaded: () => Promise.resolve(true),
+    stop: (job: string) => {
+      stopped.push(job);
+      return Promise.resolve();
+    },
+  };
+  try {
+    setVoiceKey("elevenLabsKey", "el-key");
+    expect(await voiceStart(paths, o, true)).toEqual({
+      embedder: "off",
+      identity: "off",
+      quiet: "off",
+      server: "running",
+    });
+    expect(kept).toEqual([]);
+    expect(stopped).toEqual([]);
+  } finally {
+    rmSync(VOICE_SECRETS, { force: true });
+    rmSync(support, { force: true, recursive: true });
+  }
 });
 
 test("the embedder listens where Life embeds, with inputs no longer than core/embedder.ts sends", () => {
