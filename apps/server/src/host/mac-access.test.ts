@@ -1,5 +1,11 @@
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { DAY } from "../core/clock";
 import { LIFE_STATE_DIR } from "../core/paths";
@@ -16,6 +22,7 @@ import { decisionsNow, requestDecision } from "../memory/decisions";
 import { answerWithResult } from "./answer-result";
 import { lookAtMac, lookForAccessDone } from "./done-seen";
 import { DECISION_ANSWERED, decisionCursorOf, pollDecisions } from "./events";
+import { TCC_DB } from "./mac-access";
 
 // An access card (his decision of 28 Nov 2026): one card of steps Life ticks itself from the Mac's statuses, read by
 // Life.app's helper; his "I'm at my Mac" shows the next missing step there and leaves the card open until all are done.
@@ -203,3 +210,12 @@ test("an access card's rules: its need, doneSeenBy and one I'm at my Mac go toge
     "Life can't check or ask anything on this Mac"
   );
 });
+
+// Regression (29 Nov 2026): the probe was the user's TCC.db, which macOS 27 no longer has, so every Full Disk Access
+// source read "can't read" while the grant was on. The probe must be a file every Mac has.
+test.if(process.platform === "darwin")(
+  "Full Disk Access is probed on a file every Mac has",
+  () => {
+    expect(existsSync(TCC_DB)).toBe(true);
+  }
+);
