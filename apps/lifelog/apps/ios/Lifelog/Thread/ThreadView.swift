@@ -34,6 +34,7 @@ struct ThreadView: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
+    @Environment(OnboardingStore.self) private var onboarding
 
     private var shown: [ThreadEntry] { thread.entries.filter { opening.isShown($0.at) } }
 
@@ -72,6 +73,8 @@ struct ThreadView: View {
             // Inks in again at each opening (its own id); found by the scroll as the greeting.
             .environment(\.inksWords, true).id(opening.at).id(Self.greeting)
             .padding(.top, Metrics.Spacing.xs).accessibilityAddTraits(.isHeader)
+        // The first pairing's questions, in the thread under the greeting.
+        if onboarding.record.isBegun { OnboardingView() }
         // Two blocks of rows, as an answer's `items` block lists them: what is broken, then the asks.
         rowBlock(opening.broken)
         rowBlock(opening.top + (showsMore ? opening.more : []))
