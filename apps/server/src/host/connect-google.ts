@@ -3,15 +3,16 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "../core/clock";
 import {
+  CONTACTS_SCOPE,
   type GogRunner,
   gogClient,
   gogJson,
   gogKeyringPassword,
+  readRefusedScopes,
 } from "../core/gog";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { writeSecret } from "../core/secret";
 import { isMailAddress } from "../sources/gmail";
-import { CONTACTS_SCOPE } from "../sources/google-contacts";
 
 // Connect Google: one of the owner's Google accounts signed in through gog, so Life can read Gmail, his Google
 // calendar and his Google Contacts, and send mail from that address (`bun life connect-google <address>`). It is not
@@ -77,4 +78,11 @@ export async function connectGoogle(
     ],
     AUTH_MS
   );
+  // His consent screen lets him untick boxes: signed in short of a scope is no sign-in Life can read with.
+  const refused = await readRefusedScopes(address, o.run);
+  if (refused.length > 0) {
+    throw new Error(
+      `Google didn't grant everything for ${address} (${refused.join(", ")}): run this again and tick every box.`
+    );
+  }
 }

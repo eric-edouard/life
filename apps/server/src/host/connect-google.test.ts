@@ -22,13 +22,25 @@ afterEach(() => {
 /** What a call did: which `auth` verb, `credentials`' own for a pair. */
 const did = (cmd: string[]) => (cmd[2] === "credentials" ? cmd[3] : cmd[2]);
 
-/** A made-up gog holding the clients named: its `credentials list` answers them, everything else succeeds. */
-function gog(clients: string[] = []) {
+/**
+ * A made-up gog holding the clients named: its `credentials list` answers them, a read of a service in `refused` answers
+ * Google's 403, everything else succeeds. `calls` holds its `auth` calls alone.
+ */
+function gog(clients: string[] = [], refused: string[] = []) {
   const calls: string[][] = [];
   const run = (cmd: string[]) => {
-    calls.push(cmd);
     const ok = (stdout: string) =>
       Promise.resolve({ code: 0, stderr: "", stdout });
+    if (cmd[1] !== "auth") {
+      return refused.includes(cmd[1] ?? "")
+        ? Promise.resolve({
+            code: 1,
+            stderr: "Google API error (403 insufficientPermissions)",
+            stdout: "",
+          })
+        : ok("{}");
+    }
+    calls.push(cmd);
     return did(cmd) === "list"
       ? ok(JSON.stringify({ clients: clients.map((client) => ({ client })) }))
       : ok("{}");
@@ -98,6 +110,13 @@ test("a client gog already holds under Life's name, or his own name, stays as it
   process.env.GOG_CLIENT = "his-own";
   await connectGoogle(ANA, { run: own.run });
   expect(own.calls.map(did)).toEqual(["list", "add"]);
+});
+
+test("a sign-in Google granted less than Life reads is refused, naming what's missing (#1667)", async () => {
+  const g = gog(["life"], ["calendar", "tasks"]);
+  await expect(connectGoogle(ANA, { run: g.run })).rejects.toThrow(
+    `Google didn't grant everything for ${ANA} (https://www.googleapis.com/auth/calendar, https://www.googleapis.com/auth/tasks): run this again and tick every box.`
+  );
 });
 
 test("a build with no Google client says so in one sentence, and nothing is signed in", async () => {

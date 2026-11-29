@@ -21,6 +21,7 @@ import {
 
 /** Made-up reads: Telegram on, nothing read, nobody signed in to Google, nothing failing, no permission given. */
 const reads = (over: Partial<IntegrationReads> = {}): IntegrationReads => ({
+  accountsShortOfGrant: [],
   bridges: new Map(),
   failingStores: new Map(),
   fullDiskAccess: "missing",
