@@ -97,8 +97,8 @@ const FOUND_TO_CLOSED: Step[] = [
 
 /**
  * The phone's onboarding after a first pairing (docs/design/2026-11-28-onboarding/phone.html): each permission asked in
- * context, one allowed and one left for later, the pendant left, the messaging apps' sign-in sheet, the setup question
- * answered with made-up words, the rows left.
+ * context, one allowed and one left for later, the pendant left, the messaging apps' sign-in sheet, the rows left, the
+ * setup question answered with made-up words.
  */
 const ONBOARDING: Step[] = [
   {
@@ -141,13 +141,14 @@ const ONBOARDING: Step[] = [
     tapId: "onboarding-Later",
     until: "Tell me what’s going on",
   },
+  { name: "the steps left, as rows", until: "Let Life know where you are" },
   {
-    name: "his answer to the setup question, typed and sent",
+    name: "his answer to the setup question: the main session's first answer",
     turnsEnded: 1,
     type: "I'm training for a half marathon in April and my brother Tom is helping me move flats next month",
+    until: "Not now",
     waitS: 240,
   },
-  { name: "the steps left, as rows", until: "Let Life know where you are" },
 ];
 
 /** Every scenario, by name; add one here. */
