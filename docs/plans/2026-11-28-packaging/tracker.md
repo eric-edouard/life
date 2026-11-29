@@ -20,11 +20,12 @@ Status: ⏳ waiting · 🔄 in progress · 👀 in review · ✅ merged.
 | I2. Getting to know you | #1580 | – | I, onboarding design | W | ⏳ |
 | W. Windows host | #1581 | – | A1, A2, G, onboarding design | I2 | ⏳ |
 
-Progress: 🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 75% (9 of 12) — 🔄 M, I, push relay (#1638), release workflow (#1582) · ⏳ I2, W, pilots' emails
+Progress: 🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 75% (9 of 12) — 🔄 M, I, push relay landing (#1678) · ⏳ I2, W, pilots' emails, the first release (owner's yes)
 
 ## Log
 
 - 29 Nov: the owner approved the onboarding designs; M and I builders started. His yeses: deploy the push relay on Fly (builder started), set the release signing secrets (four set from 1Password; notarizing moves to the ASC API key, builder started). Google: eamilhat, Lynx and madworks accounts connected through Life's client; Make a Dent skipped. Pilots' emails to come.
+- 29 Nov: the release workflow (#1675: notarized with the App Store Connect API key, every secret set) merged; not run, a release waits on the owner's yes. The push relay is live at life-push.fly.dev (one auto-stop machine, under $2 a month) and #1678 is landing. Dev Mac builds now keep their own Keychain service (#1681), after a dev build made macOS ask the owner for each "Life" item. Load flakes fixed (#1663).
 - 29 Nov: G merged (#1640, c6cf036ac) and swapped. The owner's main account is signed in through Life's client (calendar, contacts, Gmail read and send, tasks); his three other accounts wait on his choice. The swap build carried no Google client (LIFE_GOOGLE_CLIENT unset): the sign-in used the 1Password copy; the release build must set it (#1582). A builder fixes the three load-flaky tests in one PR.
 - 29 Nov: Google's consent screen moved to hostedbyme.app (pages from eric-edouard/hostedbyme on GitHub Pages; ericedouard.com property and record removed, owner's call) and published, In production, unverified. G (#1640): a new full review found two Blocking archive bugs (recipients split on commas, own words cut before storing); fixed, confirm "no debt added", sent to the lander. Follow-up #1661 (one mail across Mail and Gmail).
 - 29 Nov: the owner chose to swap without notifications until Life is installed (no APNS_TOPIC change). The lander swaps once the Mac is on AC. #1653 (load-proof run-step test, #1624) merged.
