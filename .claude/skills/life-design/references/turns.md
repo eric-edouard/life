@@ -8,5 +8,7 @@ The thread on the phone is turn by turn: each of his asks with what Life answere
   `Kit/Tests/LifeConnectorTests/ThreadTurnsTests.swift`) and `ThreadView` (`apps/lifelog/apps/ios/Lifelog/Thread/ThreadView.swift`),
   drawn with `DesignSystem/ThreadComponents.swift`.
 - What the app is built to: App v4 (`docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html`), its turn engine
-  ported from `docs/design/2026-11-28-turn-by-turn-v3/turn.html`. The app still pins the question (28 Nov) until ported.
+  ported from `docs/design/2026-11-28-turn-by-turn-v3/turn.html`; the app's outer views are `Lifelog/Thread/TurnByTurn.swift`.
+- His thread layout setting (`docs/glossary.md`, "thread layout") switches to the threaded view; one list of turns feeds
+  both, and only the outer view differs.
 - What is still open: philosophy.md, "Open questions".

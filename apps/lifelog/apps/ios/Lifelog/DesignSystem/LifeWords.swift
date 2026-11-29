@@ -7,18 +7,27 @@ import SwiftUI
 /// Markdown as `ContextMarkdown` reads it, drawn in the app's type.
 struct MarkdownView: View {
     let text: String
+    /// An answer's headline: its first block, when a paragraph, at this step (docs/design/philosophy.md, "The thread").
+    var headline: TypeStep?
+    /// The step of its other paragraphs: an answer of one idea sets them larger.
+    var paragraph: TypeStep?
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            ForEach(Array(ContextMarkdown.blocks(text).enumerated()), id: \.offset) { _, block in draw(block) }
+            ForEach(Array(ContextMarkdown.blocks(text).enumerated()), id: \.offset) { i, block in
+                draw(block, step: i == 0 ? headline ?? paragraph : paragraph)
+            }
         }
     }
 
-    @ViewBuilder private func draw(_ block: ContextBlock) -> some View {
+    @ViewBuilder private func draw(_ block: ContextBlock, step: TypeStep?) -> some View {
         switch block {
-        case .heading(let level, let runs): InkText(text: runs.attributed).font(level == 2 ? .rowTitle : .header)
-        case .paragraph(let runs): InkText(text: runs.attributed(bold: TypeStep.bodyBold.font(at: size)))
+        case .heading(let level, let runs): Text(runs.attributed).font(level == 2 ? .rowTitle : .header)
+        case .paragraph(let runs) where step != nil:
+            // Its bold words at its own size.
+            Text(runs.attributed(bold: (step ?? .bodyBold).font(at: size))).font(step ?? .body15)
+        case .paragraph(let runs): Text(runs.attributed(bold: TypeStep.bodyBold.font(at: size)))
         case .list(let items): ListView(items: items)
         case .quote(let runs, let source):
             VStack(alignment: .leading, spacing: 2) {
@@ -54,7 +63,7 @@ private struct ListView: View {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                     Text(item.marker).foregroundStyle(Palette.muted)
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                        InkText(text: item.text.attributed)
+                        Text(item.text.attributed)
                         if !item.items.isEmpty { ListView(items: item.items) }
                     }
                 }

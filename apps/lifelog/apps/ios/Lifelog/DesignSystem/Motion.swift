@@ -6,6 +6,13 @@ enum Motion {
     static let standard = Animation.smooth(duration: 0.3)
     /// Something arriving: the selection bar, a card appearing.
     static let rise = Animation.spring(duration: 0.35, bounce: 0.12)
+    /// Turn by turn's spring (the prototype's `--spring`): his words rising, shrinking to a caption, an answer landing.
+    static let turn = Animation.spring(duration: 0.62, bounce: 0.2)
+    /// A turn leaving for earlier turns: up 10 pt and blurred as it fades (the prototype's `goneAway`).
+    static let goesAway = AnyTransition.asymmetric(
+        insertion: .identity,
+        removal: .modifier(active: GoneAway(amount: 1), identity: GoneAway(amount: 0)).animation(
+            .easeIn(duration: 0.26)))
     /// Something going: fades and moves 8 pt the way it came.
     static let leave = Animation.easeIn(duration: leaving)
     private static let leaving: TimeInterval = 0.2
@@ -33,11 +40,6 @@ enum Motion {
     static let arrives = AnyTransition.modifier(
         active: Blurred(amount: 1), identity: Blurred(amount: 0)
     ).animation(rise)
-    /// Life's words inking in: a word's fade, blur and 3 pt rise take `inkWord`, and `inkRate` apart they follow each
-    /// other; `inkOverlap` words are on their way at once.
-    static let inkWord: TimeInterval = 0.38
-    static let inkRate: TimeInterval = 0.045
-    static let inkOverlap = 8.0
     /// A row's wash on a change of state: it lights and fades, so the eye finds what changed.
     static let wash = Animation.easeOut(duration: 1.4)
     static let washLevel = 0.1
@@ -124,7 +126,38 @@ extension View {
     }
 }
 
+extension View {
+    /// The `n`th part of what just landed: it rises from blur 80 ms after the one before (the prototype's `a-in`); nil:
+    /// it was there already. A cross-fade under Reduce Motion.
+    func arrives(after n: Int?) -> some View { modifier(Arriving(order: n)) }
+}
+
+private struct Arriving: ViewModifier {
+    let order: Int?
+    @State private var isIn = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.modifier(Blurred(amount: order == nil || isIn ? 0 : 1))
+            .blur(radius: order == nil || isIn || reduceMotion ? 0 : 6)
+            .onAppear {
+                guard let order, !isIn else { return }
+                withAnimation(reduceMotion ? Motion.standard : Motion.turn.delay(0.12 + Double(order) * 0.08)) {
+                    isIn = true
+                }
+            }
+    }
+}
+
 /// What a thing arriving looks like at its start: faded, blurred and 8 pt below its place (`amount` 1), or as it is (0).
+private struct GoneAway: ViewModifier {
+    let amount: Double
+
+    func body(content: Content) -> some View {
+        content.opacity(1 - amount).offset(y: amount * -10).blur(radius: amount * 8)
+    }
+}
+
 private struct Blurred: ViewModifier {
     let amount: Double
 
@@ -136,72 +169,6 @@ private struct Blurred: ViewModifier {
 extension EnvironmentValues {
     /// The namespace profiles zoom out of (a face on a `pictures` block is their source); set once by the root.
     @Entry var profileZoom: Namespace.ID?
-
-    /// Whether the words under it ink in as they come (Life's live answer): off for words that were already there.
-    @Entry var inksWords = false
-}
-
-/// Life's words: while they come (`inksWords`) each word arrives from blur, one after another, in the order they are read;
-/// words already shown never ink again. Plain text under Reduce Motion or when the words were there already.
-struct InkText: View {
-    let text: AttributedString
-    @Environment(\.inksWords) private var inks
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// How many words are inked in so far (animated), and the count the animation is heading to.
-    @State private var revealed = 0.0
-    @State private var target = 0.0
-
-    private var words: [Int] {
-        var n = -1
-        var wasSpace = true
-        return text.characters.map { c in
-            if c.isWhitespace { wasSpace = true } else if wasSpace { n += 1; wasSpace = false }
-            return max(n, 0)
-        }
-    }
-
-    var body: some View {
-        let words = words
-        let count = Double((words.last ?? 0) + 1)
-        Text(text).textRenderer(
-            InkRenderer(revealed: inks && !reduceMotion ? revealed : .greatestFiniteMagnitude, words: words)
-        )
-        .onChange(of: count, initial: true) {
-            guard inks, !reduceMotion else { return }
-            let goal = count + Motion.inkOverlap
-            withAnimation(.linear(duration: max(goal - target, 1) * Motion.inkRate)) { revealed = goal }
-            target = goal
-        }
-    }
-}
-
-private struct InkRenderer: TextRenderer {
-    var revealed: Double
-    let words: [Int]
-    var animatableData: Double {
-        get { revealed }
-        set { revealed = newValue }
-    }
-
-    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
-        var i = 0
-        for line in layout {
-            for run in line {
-                for slice in run {
-                    let word = Double(words[min(i, max(words.count - 1, 0))])
-                    i += 1
-                    let shown = min(max((revealed - word) / Motion.inkOverlap, 0), 1)
-                    var c = context
-                    c.opacity = shown
-                    if shown < 1 {
-                        c.translateBy(x: 0, y: (1 - shown) * 3)
-                        c.addFilter(.blur(radius: (1 - shown) * 6))
-                    }
-                    c.draw(slice)
-                }
-            }
-        }
-    }
 }
 
 /// The thinking line's words: muted, with a bright sweep across them every `shimmer` seconds (still under Reduce Motion).
