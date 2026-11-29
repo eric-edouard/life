@@ -37,6 +37,10 @@ test("the quiet line: the door's set_wait and write_notes write it when given `d
     doing: "Refused",
     until: ahead(1000),
   });
+  // An eta alone is refused, never dropped: nothing is written.
+  expect(
+    await callDoorOf(t, id, "write_notes", { eta, text: "eta alone" })
+  ).toContain("give `doing` with `eta`");
   await callDoorOf(t, id, "write_notes", { text: "notes, no line" });
   expect(lineOf(t.desk.db, id).doing).toBe("Sorting the 2023 recipes");
   await callDoorOf(t, id, "write_notes", {

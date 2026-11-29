@@ -221,6 +221,14 @@ function doorServer(desk: Desk, id: string) {
       },
       name.startsWith("read_") ? READ_ONLY : WRITES
     );
+  // An eta belongs to its line: one given alone is refused before anything is written, never dropped.
+  const refuseEtaAlone = (line: QuietLine) => {
+    if (line.eta && !line.doing) {
+      throw new Error(
+        "Not done: give `doing` with `eta`, a new line replaces both."
+      );
+    }
+  };
   // The caretaker's work is his complaints: like its notes, it shows no quiet line.
   const writeQuietLineOf = (s: AssignmentRow, line: QuietLine) =>
     agentOf(desk.db, s.agent_id)?.role !== "caretaker" &&
@@ -230,6 +238,7 @@ function doorServer(desk: Desk, id: string) {
     `Set what you wait for before you stop: \`events\` (filters on new messages, any one matching wakes you: \`person\`, \`channels\`, \`chat\`, \`from_me\`, \`text_matches\`, a regular expression on the text, any case, 200 characters at most: keep it to plain words, such as \`zort|invitation\`; a filter with only \`text_matches\` matches a message from anyone but him), \`until\` (5 minutes to 7 days ahead, ISO), \`reason\`. The desk wakes you at \`until\`, on a matching message, on a call that ended in a chat or with a person a filter names, on his answer to your decision, or on its withdrawal when he answered in its draft's chat himself (read the chat again). A wake names the message, never its text: read it yourself. Other channels wake you only when a filter names them: ${EVENT_CHANNELS.map((c) => `\`${c.name}\` (${c.quantities.length ? `quantities ${c.quantities.map((q) => `\`${q}\``).join(", ")}; ` : ""}${c.about})`).join(", ")}. \`quantity\` with \`above\` and/or \`below\` compares. A channel that is off or unknown is refused. A wake hands facts and quantities, never text. ${QUIET_LINE}`,
     AgentWait.extend(QuietLine.shape),
     async ({ doing, eta, ...w }, s) => {
+      refuseEtaAlone({ doing, eta });
       const r = await setWait(desk, s, w);
       if (!("error" in r)) {
         writeQuietLineOf(s, { doing, eta });
@@ -248,6 +257,7 @@ function doorServer(desk: Desk, id: string) {
     `Replace your notes on this turn's matter: what you did, what you wait on, why. They open your next packet and every wake on it. ${QUIET_LINE}`,
     z.object({ text: z.string().min(1) }).extend(QuietLine.shape),
     ({ doing, eta, text: notes }, s) => {
+      refuseEtaAlone({ doing, eta });
       writeNotes(desk, s, notes);
       writeQuietLineOf(s, { doing, eta });
     }
