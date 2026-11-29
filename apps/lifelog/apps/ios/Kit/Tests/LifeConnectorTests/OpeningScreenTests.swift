@@ -40,7 +40,6 @@ private func read(_ refs: [(String, String)], opening: [String], state: (String)
             ("d4", "decision"), ("d5", "decision"), ("d6", "decision"),
         ],
         opening: ["d5", "d1", "d6", "d2", "d3", "d4"], state: { $0 == "d6" ? "later" : "needs_you" })
-    #expect(page.owner == "Kit")
     o.take(page, at: .now)
     #expect(o.broken == ["fix:a", "fix:b"])
     // Life's order, an ask his Later holds left out.

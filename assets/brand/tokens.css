@@ -36,7 +36,11 @@
   --block-radius: 18px;
   --panel-radius: 22px;
   /* One type scale: a profile's name 26, an unfolded header 19, a row's title 16, body 15, a row's line 13.5, a
-     section heading 13, meta 11.5. Weights 450, 600, 650 only. */
+     section heading 13, meta 11.5. Weights 450, 600, 650 only. Turn by turn adds three display sizes: the opening's
+     "Hi" 64, an answer of one idea 44, his words heading a turn 34. */
+  --text-greeting: 64px;
+  --text-idea: 44px;
+  --text-question: 34px;
   --text-profile: 26px;
   --text-header: 19px;
   --text-title: 16px;

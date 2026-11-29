@@ -28,7 +28,8 @@ No other file writes a colour: the test also fails on a hex colour anywhere else
   `#f3f4f5`, `fg` `#0d0e11`). Never a hex in a screen; the values are tokens.css's.
 - **Type** (owner, 26 Nov 2026). Manrope only, seven sizes and three weights (450, 600, 650), nothing else: 26 a
   profile's name, 19 an unfolded header, 16 a row's title, 15 body, 13.5 a row's line, 13 a section heading, 11.5
-  meta (`--text-*` in tokens.css). Bold (650) for what the person reads or answers. A heading in a list is small
+  meta (`--text-*` in tokens.css). Turn by turn adds three display sizes (owner, 29 Nov 2026): 64 the opening's
+  "Hi", 44 an answer of one idea, 34 his words heading a turn. Bold (650) for what the person reads or answers. A heading in a list is small
   (13 px, 600), muted, in sentence case: no capitals anywhere (owner, 19 Nov 2026). Web pages load it from Google Fonts
   through tokens.css; mail loads no web font, so it shows Manrope only where installed. The phone bundles Manrope.
 - **Hierarchy.** Size and weight carry it, not colour: one filled button for the primary action, the others quiet.

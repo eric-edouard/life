@@ -30,8 +30,8 @@ The rules in force, newest decision first. The dated history is `docs/design/phi
 ## Turn by turn
 
 The app's thread is turn by turn, one turn on the screen: the rule is `docs/design/philosophy.md`, "The thread" (its
-lines of 29 Nov), drawn in App v4's prototype; the app's `ThreadTurns` and `ThreadView` still follow 28 Nov's pinned
-question until ported. `references/turns.md`.
+lines of 29 Nov), drawn in App v4's prototype and built in the app (`ThreadView`, `TurnByTurn.swift`), threaded as his
+setting's other choice. `references/turns.md`.
 
 ## Answers
 

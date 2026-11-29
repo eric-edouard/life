@@ -203,6 +203,7 @@ struct SettingsView: View {
         RowGroup(label: "Sending", surface: .sheet) {
             FaceIDRow()
             AppearanceRow()
+            ThreadLayoutRow()
         }
     }
 

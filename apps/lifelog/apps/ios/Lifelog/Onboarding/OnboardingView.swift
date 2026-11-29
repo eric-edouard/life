@@ -77,7 +77,8 @@ struct OnboardingView: View {
             MarkdownView(text: words)
                 .font(.body15).foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
-                .environment(\.inksWords, true)
+                // Life's words land whole, from blur (the word-by-word ink is gone, 29 Nov).
+                .arrives(after: 0)
         case .me(let words): HisAnswer(words: words)
         case .pendant:
             PendantPairingBox(
