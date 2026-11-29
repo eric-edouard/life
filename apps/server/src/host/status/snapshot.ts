@@ -788,10 +788,13 @@ function backupCard(r: Reads): Card {
         { ask: ASK("the backup failing"), tone: "bad", word: "failed" },
       ],
       [old, { tone: "warn", word: "old" }],
+      [!!b?.projectFilesLeftOut, { tone: "warn", word: "files left out" }],
       [true, { tone: "ok", word: "ok" }]
     ),
     at: b?.okAt,
-    content: b?.error ? [`Error: ${b.error}`] : undefined,
+    content: b?.error
+      ? [`Error: ${b.error}`]
+      : b?.projectFilesLeftOut?.map((f) => `Left out: ${f}`),
     facts: [
       { at: b?.okAt, label: "Last snapshot" },
       { label: "Size", value: backupSize(b) },

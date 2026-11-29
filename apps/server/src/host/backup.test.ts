@@ -11,6 +11,14 @@ test("the backup line is flagged when the last run went wrong or the last snapsh
   expect(backupLine(hours(1), { ...s, error: "cp: no cursor" })).toEndWith(
     ", 5.5 GB · cp: no cursor"
   );
+  expect(
+    backupLine(hours(1), {
+      ...s,
+      projectFilesLeftOut: ["state/projects/bakery-page/app.sock"],
+    })
+  ).toEndWith(
+    ", 5.5 GB · project files left out: state/projects/bakery-page/app.sock"
+  );
   expect(backupLine(hours(1), { error: "restic backup: no repository" })).toBe(
     "Last backup: none · restic backup: no repository · OVER 48 H OLD"
   );
