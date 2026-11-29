@@ -96,6 +96,8 @@ struct ThreadView: View {
     }
 
     private static let greeting = "greeting"
+    /// The id of the thread's tail while this sitting has no turn yet.
+    private static let tail = UUID()
 
     /// The opening screen's rows: what is broken, then the asks.
     private var openingRefs: [String] { opening.broken + opening.top + (showsMore ? opening.more : []) }
@@ -378,12 +380,7 @@ struct ThreadView: View {
                     if let last = sitting.last { broughtRows(after: beforeLast, upTo: last.entry.at) }
                     // The last turn and what came after it; in mix, a page at least the screen tall, his ask at its top.
                     VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                        if let last = sitting.last {
-                            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                                rowView(last, after: beforeLast, proxy: proxy)
-                            }
-                            .id(last.id)
-                        }
+                        if let last = sitting.last { rowView(last, after: beforeLast, proxy: proxy) }
                         broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)
                         // An ask he was sent to (a notification, a link) that is no row above: Life brings it to the
                         // bottom, unfolded with its answers.
@@ -392,6 +389,8 @@ struct ThreadView: View {
                         Notices(openSettings: actions.openSettings)
                     }
                     .frame(minHeight: layout == .mix && !sitting.isEmpty ? pageHeight : nil, alignment: .top)
+                    // The page goes by its turn's id: his ask scrolls to the top (`thread.entries.count`, below).
+                    .id(sitting.last?.id ?? Self.tail)
                     Color.clear.frame(height: 1).id("end")
                 }
                 .motion(seenRows == 0 ? nil : Motion.rise, value: rows.map(\.id))
@@ -446,8 +445,9 @@ struct ThreadView: View {
             // A growing answer follows the end, once there is something to scroll.
             .onChange(of: thread.live) { if followsEnd, isScrollable { proxy.scrollTo("end", anchor: .bottom) } }
             .onScrollGeometryChange(for: CGFloat.self) {
-                // The visible height, less the end mark, its spacing and the bottom margin under the last turn.
-                $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom - 1 - Metrics.Spacing.m
+                // The visible height (the field and the keyboard are outside it), less the end mark, its spacing and
+                // the bottom margin under the last turn.
+                $0.containerSize.height - 1 - Metrics.Spacing.m
                     - Metrics.Spacing.xl - Metrics.Spacing.xs
             } action: { _, height in
                 pageHeight = max(height, 0)
