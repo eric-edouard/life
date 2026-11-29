@@ -122,7 +122,12 @@ struct AppsBox: View {
                 Text(Onboarding.sendNever).font(.line)
             }
             .foregroundStyle(Palette.muted)
-            if let buttonTitle { Button(buttonTitle, action: onButton).buttonStyle(.pill(.filled)) }
+            if let buttonTitle {
+                // The pills' id scheme, so end-to-end flows tap it by id: the label "Later" also matches his bubbles.
+                Button(buttonTitle, action: onButton)
+                    .buttonStyle(.pill(.filled))
+                    .accessibilityIdentifier("onboarding-\(buttonTitle)")
+            }
         }
         .padding(Metrics.Spacing.l)
         .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))

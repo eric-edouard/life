@@ -135,10 +135,10 @@ const ONBOARDING: Step[] = [
     tapId: "onboarding-Not now",
     until: "which of these do you use?",
   },
-  // The apps box's one button has no id of its own: its label is "Later" while no app is ticked.
+  // The apps box's button carries the pills' id scheme: tap it by id, the label "Later" also matches his bubbles.
   {
     name: "the messaging apps left, the setup question",
-    tap: "Later",
+    tapId: "onboarding-Later",
     until: "Tell me what’s going on",
   },
   {
