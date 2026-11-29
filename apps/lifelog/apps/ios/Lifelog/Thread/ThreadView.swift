@@ -235,12 +235,22 @@ struct ThreadView: View {
         return row.map { ($0.id.uuidString, .row($0)) }
     }
 
+    /// Life out of reach, then back: said as a turn Life starts, never over the screen.
+    private var isNoticeShown: Bool { life.isOutOfReach || life.caughtUp != nil }
+
     /// Turn by turn: the opening screen or the turn on the screen, earlier turns over them on a pull.
     private var turnByTurn: some View {
         ZStack {
             if isPagerOpen {
-                EarlierTurnsPager(turns: rows { _ in true }) { row in earlierPage(row) }
+                EarlierTurnsPager(turns: rows { _ in true }, close: { isPagerOpen = false }) { row in earlierPage(row) }
                     .transition(Motion.goesAway)
+            } else if isNoticeShown {
+                TurnStage(hasTitle: false, hasLanded: true, pullDown: openPager) {
+                    EmptyView()
+                } answer: {
+                    Notices(openSettings: actions.openSettings)
+                }
+                .transition(Motion.goesAway)
             } else if let current = currentTurn {
                 stage(current.turn).id(current.id).transition(Motion.goesAway)
             } else {
@@ -249,13 +259,11 @@ struct ThreadView: View {
         }
         .motion(Motion.turn, value: currentTurn?.id)
         .motion(Motion.turn, value: isPagerOpen)
-        // Life out of reach: its one notice above the field, whatever the screen shows.
-        .safeAreaInset(edge: .bottom) {
-            Notices(openSettings: actions.openSettings).padding(.horizontal, Metrics.Spacing.l)
-        }
+        .motion(Motion.turn, value: isNoticeShown)
         .padding(.top, topHeight).padding(.bottom, fieldHeight)
-        // A new turn closes earlier turns.
+        // A new turn closes earlier turns, and so does Life going out of reach (its turn).
         .onChange(of: currentTurn?.id) { isPagerOpen = false }
+        .onChange(of: life.isOutOfReach) { if life.isOutOfReach { isPagerOpen = false } }
     }
 
     private func openPager() {
@@ -270,7 +278,7 @@ struct ThreadView: View {
                     .padding(.horizontal, Metrics.Spacing.l)
                     .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
             }
-            .pullsDown(openPager)
+            .pulls(.top, openPager)
             .overlay(alignment: .top) {
                 if !thread.entries.isEmpty {
                     Button(action: openPager) {
@@ -300,6 +308,9 @@ struct ThreadView: View {
             let entry = row.entry
             TurnStage(
                 hasTitle: row.hasQuestion, hasLanded: entry.phase != .sending && entry.phase != .waiting,
+                isOneIdea: thread.live[entry.id] == nil
+                    && entry.answer.map { AnswerView.isOneIdea(AnswerPart.parts(of: $0, sent: Set(entry.checked))) }
+                        == true,
                 pullDown: openPager
             ) {
                 question(of: entry, step: .question)
@@ -314,7 +325,7 @@ struct ThreadView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Text("\(dayName(row.entry.at)) \(row.entry.at.clock)").font(.meta).foregroundStyle(Palette.faint)
             if row.hasQuestion { question(of: row.entry, step: .profileName) }
-            turnAnswer(row) { _ in }
+            turnAnswer(row) { _ in }.environment(\.answerHeadline, .header)
         }
     }
 
@@ -525,7 +536,7 @@ private struct EntryView: View {
                     let (progress, estimate) = line(of: work)
                     ThreadItemRow(
                         title: entry.words, state: .underWay(progress: progress, estimate: estimate),
-                        icon: icon(of: work), toggle: {}
+                        icon: icon(of: work), canFold: false, toggle: {}
                     ) { EmptyView() }
                 }
             } else if entry.phase == .failed {

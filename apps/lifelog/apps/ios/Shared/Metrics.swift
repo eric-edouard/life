@@ -43,7 +43,7 @@ enum Metrics {
     enum Opacity {
         static let faded = 0.4
         static let dim = 0.5
-        static let earlier = 0.6
+        static let earlier = 0.35
         /// A draft's fill before it is sent, and the open-the-app link's.
         static let wash = 0.14
     }

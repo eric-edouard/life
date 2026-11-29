@@ -23,16 +23,16 @@ public enum ThreadTurns {
     }
 }
 
-/// Each earlier turn's top in the pager's content, kept out of SwiftUI's state: written on every scroll frame, read only
-/// when a scroll ends. A turn's place in the view plus the offset at that same frame, so a turn no longer laid out keeps
-/// where it was.
+/// Each earlier turn's top in the pager's content, kept out of SwiftUI's state: written when a turn is laid out, read
+/// only when a scroll ends; a turn no longer laid out keeps where it was. Measured in the content itself, never as its
+/// place in the view plus an offset read in another callback: the two drifted apart by a scroll frame, and the snap
+/// stopped holding after the first pulls.
 public final class ThreadTurnTops {
-    public var offset = 0.0
     private var tops: [UUID: Double] = [:]
 
     public init() {}
 
-    public func place(_ turn: UUID, inView y: Double) { tops[turn] = y + offset }
+    public func place(_ turn: UUID, at top: Double) { tops[turn] = top }
 
     public var contentTops: [Double] { Array(tops.values) }
 }

@@ -10,7 +10,7 @@ struct ItemRow: View {
     var isOnTheirMatter = false
     /// Arrives unfolded: a single ask in an answer.
     var startsOpen = false
-    /// Life brought it to the bottom of the thread on its own: led by why it asks, with no fold button.
+    /// Life brought it to the bottom of the thread on its own: led by why it asks.
     var isBrought = false
     @Environment(LifeStore.self) private var life
     @State private var isOpen = false
@@ -23,6 +23,8 @@ struct ItemRow: View {
     @State private var isRatingClosed = false
     /// The quick edits he tapped: each goes once tapped, and the tapped one spins while Life changes the draft.
     @State private var usedEdits: Set<String> = []
+    /// The draft a quick edit replaced: kept faded above the new one.
+    @State private var earlierDraft: String?
     @State private var editing: String?
 
     private var key: LifeStore.ActionKey { .answer(ref: ask.ref) }
@@ -171,7 +173,7 @@ struct ItemRow: View {
             state: state, icon: icon,
             face: face,
             line: line, isOpen: isOpen, ref: ask.ref,
-            pill: pill, canFold: !isBrought,
+            pill: pill, isAlone: startsOpen,
             toggle: {
                 Motion.animate { isOpen.toggle() }
                 if isOpen { life.opened = ask.ref } else if life.opened == ask.ref { life.opened = nil }
@@ -197,6 +199,9 @@ struct ItemRow: View {
         }
         .id(ask.ref)
         .onChange(of: life.focused) { if life.focused == ask.ref { Motion.animate { isOpen = true } } }
+        .onChange(of: ask.check?.draft?.text) { old, new in
+            if let old, new != nil, old != new { Motion.animate { earlierDraft = old } }
+        }
         // Answered or out of date, it folds back to its row and its line.
         .onChange(of: ask.state) {
             if [.settled, .outdated].contains(ask.state) { Motion.animate { isOpen = false } }
@@ -205,6 +210,7 @@ struct ItemRow: View {
 
     private var detail: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            if let earlierDraft, ask.isAnswerable { EarlierDraftRow(words: earlierDraft, face: face, icon: icon) }
             if let check = ask.check, ask.isAnswerable, !isQueued {
                 card(check)
             } else if let check = ask.check, isQueued {

@@ -136,16 +136,23 @@ struct ThreadTurnQuestion: View {
     }
 }
 
-/// A version he redrafted past: faded, above the one that replaced it.
+/// A version he redrafted past: a faded row above the one that replaced it, its face, its words and why (v3's `.a-old`).
 struct EarlierDraftRow: View {
     let words: String
+    var why = String(localized: "Earlier draft")
+    var face: ItemFace?
+    var icon = Glyph.Mark.bubble
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
-            Text("Earlier draft").font(.meta).foregroundStyle(Palette.faint)
-            Text(words).font(.line).foregroundStyle(Palette.muted)
+        HStack(spacing: Metrics.Spacing.m) {
+            ItemDisc(face: face, icon: icon)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                Text(words).font(.bodyStrong)
+                Text(why).font(.line).foregroundStyle(Palette.muted)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .trailing).opacity(Metrics.Opacity.earlier)
+        .frame(maxWidth: .infinity, alignment: .leading).opacity(Metrics.Opacity.earlier)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -207,9 +214,9 @@ enum ItemFace: Equatable {
     case mark(Glyph.Mark)
 }
 
-/// One item of the thread as a bare row that unfolds: its round face, the title, a line under it that says how it
-/// stands (a settled one starts with a green tick); nothing trails it. Unfolded it is the same row, larger, with a fold
-/// button, on a `wash` that fades out to the screen's edges (`washed`), with no dividers between rows.
+/// One item of the thread as a bare row that unfolds (v3's row): its 40 pt face, the title, a line under it that says how
+/// it stands (a settled one starts with a green tick), and a chevron. A tap unfolds its card under the row, on the wash
+/// with the corners of a card; alone (an ask shown on its own) the row and its card are one dark card, with no chevron.
 struct ThreadItemRow<Detail: View>: View {
     let title: String
     let state: ItemState
@@ -223,40 +230,42 @@ struct ThreadItemRow<Detail: View>: View {
     var ref: String?
     /// The one tap beside the folded row (a task's Later, a send's Undo); nil on a row that has none.
     var pill: RowPill?
-    /// The fold button once open; none on an ask Life brought to the bottom (the prototype's page).
+    /// It has a card to unfold: the chevron. A row whose tap does something else (asks again) has none.
     var canFold = true
+    /// Shown on its own (an ask Life brought, the one ask of an answer): open, it is one dark card.
+    var isAlone = false
     let toggle: () -> Void
     @ViewBuilder var detail: Detail
-    /// The disc grows with the text size, so a mark or an initial stays inside it.
-    @ScaledMetric private var disc = Metrics.disc
-    @ScaledMetric private var askDisc = Metrics.askDisc
     @Environment(\.dynamicTypeSize) private var typeSize
     private var isLargeText: Bool { typeSize > .large }
+    private var isCard: Bool { isAlone && isOpen }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             HStack(spacing: Metrics.Spacing.s) {
                 Button(action: toggle) {
-                    // The face lines up with the title's first line (the prototype's `rows2`).
-                    HStack(alignment: .top, spacing: Metrics.Spacing.m) {
-                        faceView
+                    HStack(spacing: Metrics.Spacing.m) {
+                        ItemDisc(face: face, icon: icon)
                         VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
                             // Two lines at most on the row, ending "…" (the prototype's `rows2`); whole once open.
                             // Past the default text sizes both wrap whole, so no words are cut.
-                            Text(title).font(isOpen ? .header : .rowTitle).multilineTextAlignment(.leading)
+                            Text(title).font(.rowTitle).multilineTextAlignment(.leading)
                                 .lineLimit(isOpen || isLargeText ? nil : 2)
                             // The line under it stays one line, ending "…".
                             lineView.lineLimit(isLargeText ? nil : 1)
                         }
                         .fixedSize(horizontal: false, vertical: true)
-                        // A long title wraps before the fold button, never under it.
-                        .padding(.trailing, isOpen ? Metrics.tapTarget : 0)
                         Spacer(minLength: 0)
+                        if canFold, !isCard, pill == nil || isOpen {
+                            Glyph(.fold, size: 18).foregroundStyle(Palette.muted).rotationEffect(
+                                .degrees(isOpen ? 0 : 180))
+                        }
                     }
                     .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
                 }
                 .buttonStyle(.plain).identified(ref.map(AID.askRow))
                 .accessibilityValue(state == .stopped ? "Stopped" : "")
+                .accessibilityHint(canFold && !isCard ? (isOpen ? "Folds" : "Unfolds") : "")
                 if state == .queued, let ref {
                     Color.clear.frame(width: 1, height: 1).accessibilityLabel("Goes when Life is back")
                         .accessibilityIdentifier(AID.askQueued(ref))
@@ -268,41 +277,22 @@ struct ThreadItemRow<Detail: View>: View {
                         .background(Palette.tint, in: .capsule).buttonStyle(.plain).identified(pill.id)
                 }
             }
-            if isOpen { detail }
-        }
-        .overlay(alignment: .topTrailing) {
-            if isOpen, canFold {
-                Button(action: toggle) {
-                    Glyph(.fold, size: 16).foregroundStyle(Palette.muted)
-                        .frame(width: Metrics.tapTarget * 0.7, height: Metrics.tapTarget * 0.7)
-                        .background(Palette.tint, in: .circle)
+            if isOpen {
+                if isCard {
+                    detail
+                } else {
+                    // The card unfolds under the row, on the wash (the prototype's `.a-unf .s-card`).
+                    detail.padding(Metrics.Spacing.m + 2).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Palette.wash, in: .rect(cornerRadius: Metrics.Radius.sheet))
                 }
-                .buttonStyle(.plain).accessibilityLabel("Fold")
             }
         }
         .opacity(state == .outdated ? Metrics.Opacity.faded : 1)
-        // 10 pt above and below a row, so a two-line title has room (the prototype's `rows2`).
-        .padding(.vertical, isOpen ? Metrics.Spacing.m : 10).washed(isOpen)
+        // 10 pt above and below a row, so a two-line title has room; alone and open, one dark card (v3's `.s-card`).
+        .padding(isCard ? Metrics.Spacing.m + 2 : 0).padding(.vertical, isCard ? 0 : 10)
+        .background(isCard ? Palette.card : .clear, in: .rect(cornerRadius: Metrics.Radius.sheet))
         .motion(Motion.standard, value: state.kind).motion(Motion.standard, value: line)
         .washes(on: state.kind)
-    }
-
-    /// The row's face, 40 pt (48 unfolded): who asks, else a mark.
-    @ViewBuilder private var faceView: some View {
-        let size = isOpen ? askDisc : disc
-        Group {
-            switch face {
-            case .party(let party): Face(party: party, size: size)
-            case .initial(let letter):
-                Text(letter.uppercased()).font(isOpen ? .header : .rowTitle).foregroundStyle(Palette.muted)
-            case .network(let network): NetworkMark(network: network, size: isOpen ? 24 : 22)
-            case .symbol(let name):
-                Image(systemName: name).font(.system(size: isOpen ? 19 : 17)).foregroundStyle(Palette.muted)
-            case .mark(let mark): Glyph(mark, size: isOpen ? 22 : 20).foregroundStyle(Palette.muted)
-            case nil: Glyph(icon, size: isOpen ? 22 : 20).foregroundStyle(Palette.muted)
-            }
-        }
-        .frame(width: size, height: size).background(Palette.tint, in: .circle).accessibilityHidden(true)
     }
 
     @ViewBuilder private var lineView: some View {
@@ -340,6 +330,27 @@ struct ThreadItemRow<Detail: View>: View {
             let piece = ["today", "tonight"].contains(word) ? Text(word).foregroundStyle(Palette.flag) : Text(word)
             return Text("\(all)\(i > 0 ? Text(" · ") : Text(verbatim: ""))\(piece)")
         }
+    }
+}
+
+/// An item's round face, 40 pt (v3's `.disc`): who asks, else a mark. It grows with the text size.
+struct ItemDisc: View {
+    let face: ItemFace?
+    var icon = Glyph.Mark.doc
+    @ScaledMetric private var size = Metrics.disc
+
+    var body: some View {
+        Group {
+            switch face {
+            case .party(let party): Face(party: party, size: size)
+            case .initial(let letter): Text(letter.uppercased()).font(.rowTitle).foregroundStyle(Palette.muted)
+            case .network(let network): NetworkMark(network: network, size: 22)
+            case .symbol(let name): Image(systemName: name).font(.system(size: 17)).foregroundStyle(Palette.muted)
+            case .mark(let mark): Glyph(mark, size: 20).foregroundStyle(Palette.muted)
+            case nil: Glyph(icon, size: 20).foregroundStyle(Palette.muted)
+            }
+        }
+        .frame(width: size, height: size).background(Palette.tint, in: .circle).accessibilityHidden(true)
     }
 }
 
