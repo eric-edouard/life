@@ -221,6 +221,9 @@ test("a project's store mid-write comes whole, without its rollback journal; a f
   store.run("insert into t values (1)");
   store.close();
   writeFileSync(join(project, "shop.sqlite-journal"), "");
+  // A folder named like a side file is a project's own, and comes whole.
+  mkdirSync(join(PROJECT_WORK_FOLDERS, "travel-journal"));
+  writeFileSync(join(PROJECT_WORK_FOLDERS, "travel-journal", "PLAN.md"), "x");
   writeFileSync(join(project, "broken.db"), "SQLite format 3\0 then nothing");
   const server = createServer().listen(join(project, "app.sock"));
   await once(server, "listening");
@@ -229,6 +232,7 @@ test("a project's store mid-write comes whole, without its rollback journal; a f
     const m = await stage(dir, mkdtempSync(join(tmpdir(), "life-archive-")));
     const paths = m.files.map((f) => f.path);
     expect(paths).toContain("state/projects/bakery-page/shop.sqlite");
+    expect(paths).toContain("state/projects/travel-journal/PLAN.md");
     expect(paths).not.toContain(
       "state/projects/bakery-page/shop.sqlite-journal"
     );

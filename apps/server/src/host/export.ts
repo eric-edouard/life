@@ -107,21 +107,27 @@ const isReadable = (from: string) => {
  * unreadable file, which would stop the whole backup) left out and named (`leftOut`).
  */
 function readStaging(p: string, from: string) {
+  const inProject = isInProject(p);
   if (
     KEPT_OUT.some((k) => p === k || p.startsWith(`${k}/`)) ||
-    DB_SIDE_FILES.some((e) => p.endsWith(e))
+    (inProject && PROJECT_KEPT_OUT.test(p.slice(PROJECTS_IN_STATE.length)))
   ) {
     return "skip";
   }
-  if (!isInProject(p)) {
-    return KEPT_OUT_END.some((e) => p.endsWith(e)) ? "skip" : "copy";
-  }
-  if (PROJECT_KEPT_OUT.test(p.slice(PROJECTS_IN_STATE.length))) {
-    return "skip";
-  }
   const f = lstatSync(from, { throwIfNoEntry: false });
-  if (!f || f.isSymbolicLink()) {
+  // Names checked on files only: a folder named `travel-journal` is a project's own.
+  const isFileEnding = (ends: string[]) =>
+    f?.isFile() && ends.some((e) => p.endsWith(e));
+  if (
+    !f ||
+    f.isSymbolicLink() ||
+    isFileEnding(DB_SIDE_FILES) ||
+    (!inProject && isFileEnding(KEPT_OUT_END))
+  ) {
     return "skip";
+  }
+  if (!inProject) {
+    return "copy";
   }
   return (f.isFile() || f.isDirectory()) && isReadable(from)
     ? "copy"
