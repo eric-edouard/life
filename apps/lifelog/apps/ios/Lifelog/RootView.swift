@@ -10,6 +10,7 @@ struct RootView: View {
     @Environment(SyncStore.self) private var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
     @Environment(LifeStore.self) private var life
+    @Environment(OnboardingStore.self) private var onboarding
     @Environment(CaptureStore.self) private var capture
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -73,8 +74,16 @@ struct RootView: View {
                         topHeight: hasControlsInSystemBar ? 0 : topHeight, fieldHeight: fieldHeight
                     )
                 } else {
-                    Button("Pair Life") { sheet = .settings }.buttonStyle(.pill(.filled, size: .compact)).padding(
-                        Metrics.Spacing.xxl)
+                    VStack(spacing: Metrics.Spacing.l) {
+                        VStack(spacing: Metrics.Spacing.s) {
+                            Text("Scan the code on your computer").font(.header)
+                            Text("Open the Camera and point it at the Life window, at its last step.")
+                                .font(.line).foregroundStyle(Palette.muted)
+                        }
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        Button("Pair Life") { sheet = .settings }.buttonStyle(.pill(.filled, size: .compact))
+                    }
+                    .padding(Metrics.Spacing.xxl)
                 }
             }
             // An overlay, not an inset: an inset that fills the height (as this one did) leaves the thread only what is
@@ -256,7 +265,7 @@ struct RootView: View {
     }
 
     private var countText: AttributedString {
-        var text = AttributedString("Waiting on you: \(life.openCount ?? 0)")
+        var text = AttributedString("Waiting on you: \(openCount)")
         guard urgent > 0 else { return text }
         var red = AttributedString(" · \(urgent)")
         red.foregroundColor = Palette.flag
@@ -264,7 +273,9 @@ struct RootView: View {
         return text
     }
     private var urgent: Int { life.waitingCount ?? 0 }
-    private var isCountShown: Bool { (life.openCount ?? 0) > 0 }
+    /// What waits on him, the steps he left in the first pairing's questions included.
+    private var openCount: Int { (life.openCount ?? 0) + onboarding.left.count }
+    private var isCountShown: Bool { openCount > 0 }
 
     /// The two round buttons: what waits on him (its count; tap lists every open ask in the thread, as the Duo's hand does, no call), and the pendant (long press: Settings).
     private var buttons: some View {
@@ -282,7 +293,7 @@ struct RootView: View {
             // Nothing waits: the button is gone, its place kept (the prototype's `visibility:hidden`).
             .opacity(isCountShown ? 1 : 0).disabled(!isCountShown)
             .accessibilityHidden(!isCountShown)
-            .accessibilityLabel("Waiting on you: \(life.openCount ?? 0)")
+            .accessibilityLabel("Waiting on you: \(openCount)")
             Spacer()
             pendantButton
         }
@@ -300,7 +311,7 @@ struct RootView: View {
                     thread.showWaiting(life.openRefs ?? [])
                 } label: {
                     BadgedIcon(
-                        title: "Waiting on you", symbol: "hand.raised", count: life.openCount ?? 0, color: Palette.muted
+                        title: "Waiting on you", symbol: "hand.raised", count: openCount, color: Palette.muted
                     )
                 }
             }

@@ -1,10 +1,14 @@
+import AVFAudio
+import CoreBluetooth
 import CoreLocation
+import Intents
 import Observation
 import SwiftUI
 import UserNotifications
 
-/// Notifications, location and Apple Health, which Settings asks for and shows. Bluetooth's state is read from
-/// `CaptureStore.context`. Read fresh whenever the screen comes forward.
+/// The permissions the phone asks for and shows: notifications, location, Apple Health, the microphone and Bluetooth.
+/// The onboarding asks each in the thread, Settings shows the first three; Bluetooth is asked by `CaptureStore`, which
+/// builds the central. Read fresh whenever the screen comes forward.
 @Observable
 final class PermissionsStore {
     enum Access: Equatable {
@@ -16,11 +20,13 @@ final class PermissionsStore {
         case restricted
     }
 
-    enum Kind: String { case notifications, location, appleHealth }
+    enum Kind: String { case notifications, location, appleHealth, microphone }
 
     private(set) var notifications = Access.allowed
     private(set) var location = Access.allowed
     private(set) var appleHealth = Access.notAsked
+    private(set) var microphone = Access.notAsked
+    private(set) var bluetooth = Access.notAsked
     /// Each Allow's tap: asking iOS, then its answer for 2 s, or why iOS never asked (`RowState.tap`).
     private(set) var asks: [Kind: RowState] = [:]
     /// Kept alive so its authorization prompt stays up.
@@ -54,6 +60,19 @@ final class PermissionsStore {
             case .restricted: .restricted
             default: .notAsked
             }
+        microphone =
+            switch AVAudioApplication.shared.recordPermission {
+            case .granted: .allowed
+            case .denied: .denied
+            default: .notAsked
+            }
+        bluetooth =
+            switch CBManager.authorization {
+            case .allowedAlways: .allowed
+            case .denied: .denied
+            case .restricted: .restricted
+            default: .notAsked
+            }
     }
 
     /// His Allow: iOS asks; the row then shows the answer, or why iOS never asked.
@@ -71,7 +90,13 @@ final class PermissionsStore {
         do {
             switch kind {
             case .notifications:
-                _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+                let isAllowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [
+                    .alert, .sound, .badge,
+                ])
+                // The Focus prompt follows his Allow: what it shares only holds those notifications back.
+                if isAllowed, INFocusStatusCenter.default.authorizationStatus == .notDetermined {
+                    _ = await INFocusStatusCenter.default.requestAuthorization()
+                }
             case .location:
                 locationManager.requestAlwaysAuthorization()
                 // ponytail: polls iOS's answer for a minute; a delegate if the 0.3 s step ever shows.
@@ -79,6 +104,7 @@ final class PermissionsStore {
                     try await Task.sleep(for: .milliseconds(300))
                 }
             case .appleHealth: try await AppleHealthReader.claim()
+            case .microphone: _ = await AVAudioApplication.requestRecordPermission()
             }
         } catch is CancellationError {
             return .known
@@ -87,7 +113,14 @@ final class PermissionsStore {
             return .refused("iOS didn't ask. Try again, or allow it in iOS Settings.")
         }
         await refresh()
-        return switch kind == .notifications ? notifications : kind == .location ? location : appleHealth {
+        let access =
+            switch kind {
+            case .notifications: notifications
+            case .location: location
+            case .appleHealth: appleHealth
+            case .microphone: microphone
+            }
+        return switch access {
         case .allowed, .limited: .done("Allowed")
         case .asked: .done("Asked")
         // His No shows as the row's own Off; no answer yet is not a failure of his.

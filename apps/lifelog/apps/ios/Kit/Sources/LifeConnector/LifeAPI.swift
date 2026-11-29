@@ -56,6 +56,8 @@ public protocol LifeAPI: Sendable {
     func readMatter(_ id: String) async throws -> String
     /// His directory: everyone with a page, as `PeopleList` (`read_people_and_organizations` with no name).
     func readPeople() async throws -> String
+    /// What he can turn on and where each stands (`read_integrations`), for the onboarding.
+    func readIntegrations() async throws -> String
 
     /// His answer, to the Life it was decided for (`origin`, a `PairedLife`'s) and no other.
     func answerCheck(
@@ -116,6 +118,9 @@ public struct MCPLifeAPI: LifeAPI {
     public func readMatter(_ id: String) async throws -> String { try await client.call("read_matter", ["id": id]) }
     public func readPeople() async throws -> String {
         try await client.call("read_people_and_organizations", [String: String]())
+    }
+    public func readIntegrations() async throws -> String {
+        try await client.call("read_integrations", [String: String]())
     }
 
     public func answerCheck(
