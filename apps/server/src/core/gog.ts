@@ -100,6 +100,53 @@ export interface GoogleAccount {
   valid: boolean;
 }
 
+const SCOPE_URL = "https://www.googleapis.com/auth/";
+
+/** The read-only scope Gmail is read under: only a grant carrying it is copied (`sources/gmail-archive.ts`). */
+export const GMAIL_SCOPE = `${SCOPE_URL}gmail.readonly`;
+
+/** The read-only scope Google Contacts is read under: `connectGoogle` asks for it, and only a grant carrying it is read. */
+export const CONTACTS_SCOPE = `${SCOPE_URL}contacts.readonly`;
+
+/**
+ * Each service Life reads, its scope and one cheap read that proves Google granted it: gog lists the scopes it asked
+ * for, but his consent screen lets him untick any (#1667).
+ * ponytail: gmail.send has no read to prove it; a refused send shows on the send itself.
+ */
+const SCOPE_PROBES: { args: string[]; kind: GogKind; scope: string }[] = [
+  { args: ["labels", "list"], kind: "gmail", scope: GMAIL_SCOPE },
+  {
+    args: ["calendars", "--max=1"],
+    kind: "calendar",
+    scope: `${SCOPE_URL}calendar`,
+  },
+  {
+    args: ["lists", "list", "--max=1"],
+    kind: "tasks",
+    scope: `${SCOPE_URL}tasks`,
+  },
+  { args: ["list", "--max=1"], kind: "contacts", scope: CONTACTS_SCOPE },
+];
+
+/** How gog words Google's 403 for a scope not granted: `insufficientPermissions`. */
+const INSUFFICIENT = /insufficient/i;
+
+/** The scopes Life reads that Google refused `address` (a probe answering "insufficient"); any other failure counts as granted. */
+export async function readRefusedScopes(
+  address: string,
+  run?: GogRunner
+): Promise<string[]> {
+  const refused = await Promise.all(
+    SCOPE_PROBES.map((p) =>
+      gogJson(p.kind, address, [...p.args, "--readonly"], run).then(
+        () => [],
+        (e: Error) => (INSUFFICIENT.test(e.message) ? [p.scope] : [])
+      )
+    )
+  );
+  return refused.flat();
+}
+
 /** Whether an account's grant covers `scope`: a token that still works, and a granted scope URL starting with it. */
 export const hasGrant = (account: GoogleAccount, scope: string) =>
   account.valid && account.scopes.some((s) => s.startsWith(scope));

@@ -307,3 +307,30 @@ test("every model call is made in a known file, and every memory call goes throu
     )
   ).toEqual([]);
 });
+
+// The push relay deploys alone (`apps/lifelog/apps/server/push-relay/Dockerfile` copies five files), so its two modules
+// import nothing of the server but Life's clock and push schema, plus node, zod, and the app's project.yml for the topic.
+test("the push relay's modules import only what its container carries", () => {
+  const allowed = [
+    "@life/server/src/core/clock",
+    "@life/server/src/core/push",
+    "../../ios/project.yml",
+    "./apns-request",
+    "node:",
+    "zod",
+  ];
+  const SPEC = /\bfrom\s+"([^"]+)"/g;
+  expect(
+    [
+      "apps/lifelog/apps/server/src/apns-request.ts",
+      "apps/lifelog/apps/server/src/push-relay.ts",
+    ].flatMap((f) =>
+      [...readFileSync(join(LIFE_CODE_DIR, f), "utf8").matchAll(SPEC)].flatMap(
+        ([, spec = ""]) =>
+          allowed.some((prefix) => spec.startsWith(prefix))
+            ? []
+            : [`${f} imports ${spec}`]
+      )
+    )
+  ).toEqual([]);
+});

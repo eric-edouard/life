@@ -73,6 +73,8 @@ final class CaptureStore {
     @ObservationIgnored let notifier = IncidentNotifier()
     @ObservationIgnored private let health = HealthReporter()
     @ObservationIgnored private let snapshots: SnapshotPublisher
+    /// Whether this store may use the radio at all: a preview or a test says no.
+    @ObservationIgnored private let isLive: Bool
     @ObservationIgnored private let root: URL
     @ObservationIgnored private var transport: (any PendantTransport)?
     @ObservationIgnored private var coordinator: DrainCoordinator?
@@ -100,6 +102,7 @@ final class CaptureStore {
     /// Previews pass `live: false`: no Bluetooth, and the wake log isn't read.
     init(live: Bool = true) {
         snapshots = SnapshotPublisher()
+        isLive = live
         let support = URL.applicationSupportDirectory.appending(path: "lifelog", directoryHint: .isDirectory)
         root = support
         wakeLogURL = support.appending(path: "background-wakes.json")
@@ -110,6 +113,7 @@ final class CaptureStore {
         #if DEBUG
             if FakeScenario.selected != nil { return }
         #endif
+        guard CBManager.authorization != .notDetermined else { return }
         // The real radio builds its Bluetooth central in its init, here in `AppDelegate.init`, so a background relaunch
         // finds the central with its restore identifier during launch. The store and the drain start in `start()`.
         transport = CoreBluetoothTransport(restoreIdentifier: "pendant")
@@ -136,8 +140,28 @@ final class CaptureStore {
                 return
             }
         #endif
-        guard let transport else { return }
         health.start()
+        startTransport()
+    }
+
+    /// iOS asks for Bluetooth when the central is built, so it is built at his Allow (the onboarding) or at launch once
+    /// he answered; a background relaunch needs it only after a pendant was paired, which needs his yes first.
+    func askBluetooth() async {
+        guard isLive, transport == nil else { return }
+        #if DEBUG
+            if FakeScenario.selected != nil { return }
+        #endif
+        transport = CoreBluetoothTransport(restoreIdentifier: "pendant")
+        startTransport()
+        // The system asks as the central starts: wait for its answer, as an Allow does for location.
+        for _ in 0..<200 where CBManager.authorization == .notDetermined {
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+    }
+
+    /// The drain over the central the radio gave, from the devices it already knows.
+    private func startTransport() {
+        guard let transport else { return }
         let known = UserDefaults.standard.string(forKey: Self.knownDeviceKey).flatMap(UUID.init)
         boot(transport, directory: root.appending(path: "source", directoryHint: .isDirectory), knownDevice: known)
     }

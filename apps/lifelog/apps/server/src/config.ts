@@ -2,7 +2,7 @@ import { clock } from "@life/server/src/core/clock";
 import { HOUR_PRICES, priceOn } from "@life/server/src/core/prices";
 import { isTimeZone } from "@life/server/src/core/time-zone";
 import { z } from "zod";
-import project from "../../ios/project.yml";
+import { APP_TOPIC } from "./apns-request";
 
 // Seconds at Scribe's base rate that this audio will cost on `day`, add-ons included (prices: Life's `core/prices.ts`).
 export const billableSeconds = (
@@ -168,21 +168,18 @@ const Env = z.object({
   // domain verified there) to ALERT_EMAIL_TO. No alert email without both and RESEND_API_KEY.
   ALERT_EMAIL_FROM: z.string().min(1).optional(),
   ALERT_EMAIL_TO: z.email().optional(),
-  // Pushes to the phone (apns.ts), with a token-based .p8 key: only an install holding the app's own
-  // key (the developer's) sets these, and signs and sends its pushes itself, to APNS_ENVIRONMENT and
-  // with APNS_TOPIC. An install without them sends no push yet. The owner's builds are
-  // development-signed, so their tokens are sandbox tokens.
+  // Pushes to the phone (apns.ts), with a token-based .p8 key: an install holding the app's own key (the
+  // developer's) signs and sends its pushes itself, to APNS_ENVIRONMENT and with APNS_TOPIC; every other
+  // install sends them through the push relay (PUSH_RELAY_URL), which holds that key. The owner's builds
+  // are development-signed, so their tokens are sandbox tokens.
   APNS_ENVIRONMENT: z.enum(["sandbox", "production"]).default("sandbox"),
   APNS_KEY_ID: z.string().min(1).optional(),
   // The .p8 file's contents.
   APNS_PRIVATE_KEY: z.string().min(1).optional(),
   APNS_TEAM_ID: z.string().min(1).optional(),
-  // The app's bundle id (LIFELOG_BUNDLE_ID, read from apps/ios/project.yml); set it for a development build under
+  // The app's bundle id (`APP_TOPIC`, read from apps/ios/project.yml); set it for a development build under
   // another one.
-  APNS_TOPIC: z
-    .string()
-    .min(1)
-    .default(project.settings.base.LIFELOG_BUNDLE_ID),
+  APNS_TOPIC: z.string().min(1).default(APP_TOPIC),
   // Where audio is kept without a bucket (audio-store.ts); the S3_* settings win when set.
   AUDIO_DIR: z.string().min(1).optional(),
   // The build's git commit, which Lifelog Host passes from its Info.plist; names the build in
@@ -221,6 +218,9 @@ const Env = z.object({
   MAP_TOKEN_HASH: TokenHash.optional(),
   PORT: z.coerce.number().int().default(3000),
   PUBLIC_BASE_URL: z.url(),
+  // Where an install without the app's own APNs key posts its pushes (apns.ts pushRelayPusher): the relay holds
+  // that key and always sends to APNs production, so a development build's pushes need the key on this install.
+  PUSH_RELAY_URL: z.url().default("https://life-push.fly.dev/push"),
   READ_TOKEN_HASH: TokenHash.optional(),
   RESEND_API_KEY: z.string().min(1).optional(),
   // The daily restic backup (restic.ts), all three or none: the restic executable, the repository

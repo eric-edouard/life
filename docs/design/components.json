@@ -141,7 +141,7 @@
       ]
     },
     {
-      "name": "Show earlier and more",
+      "name": "Earlier turns and more",
       "variations": [
         {
           "name": "More",
@@ -612,6 +612,30 @@
             "[data-try=\"words\"]"
           ],
           "row": "data-try-words",
+          "status": "designed"
+        },
+        {
+          "name": "A read fails",
+          "scene": [
+            "[data-try=\"unread\"]"
+          ],
+          "row": "data-try-unread",
+          "status": "designed"
+        },
+        {
+          "name": "A day",
+          "scene": [
+            "[data-try=\"today\"]"
+          ],
+          "row": "data-try-today",
+          "status": "designed"
+        },
+        {
+          "name": "An answer that brings its draft",
+          "scene": [
+            "[data-try=\"jadeanswer\"]"
+          ],
+          "row": "data-try-jadeanswer",
           "status": "designed"
         }
       ]

@@ -19,6 +19,8 @@ final class LifeStore {
     private(set) var person: [String: ReadState<PersonNow>] = [:]
     /// His directory (`PeopleList`), for the person picker.
     private(set) var people = ReadState<PeopleList>()
+    /// What Life reads and what it can connect (`read_integrations`): the onboarding asks its steps from it.
+    private(set) var integrations = ReadState<IntegrationList>()
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
 
@@ -230,6 +232,13 @@ final class LifeStore {
     /// His directory, read when the person picker opens.
     func refreshPeople() async {
         await load({ self.people.apply($0) }, key: "people", isKept: false) { try await $0.readPeople() }
+    }
+
+    /// What Life reads on his Mac and what it can connect, read by the onboarding.
+    func refreshIntegrations() async {
+        await load({ self.integrations.apply($0) }, key: "integrations", isKept: false) {
+            try await $0.readIntegrations()
+        }
     }
 
     /// A `life:` link's page (`fetch`): read when opened, kept by the page that shows it.
@@ -569,7 +578,9 @@ final class LifeStore {
         // Another Life may be this one: nothing of the last one stays.
         cache.clear()
         thread.startOver()
-        (items, person, queued, caughtUp, focused) = (ReadState(), [:], QueuedAnswers(), nil, nil)
+        (items, person, queued, caughtUp, focused, integrations) = (
+            ReadState(), [:], QueuedAnswers(), nil, nil, ReadState()
+        )
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()
         // His actions and their keys were the last Life's: none goes on to this one.

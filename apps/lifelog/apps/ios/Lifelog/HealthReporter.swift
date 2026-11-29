@@ -101,10 +101,6 @@ enum ScreenTiming {
 /// through `HealthOutbox`, off the main actor: capture never waits on it, and nothing is lost when the server can't be
 /// reached.
 final class HealthReporter {
-    /// The design catalog (Debug `-catalog`) and the E2E flows (`-e2eScenario`) never raise the Focus prompt over themselves.
-    private static let isCatalog =
-        CommandLine.arguments.contains("-catalog") || CommandLine.arguments.contains("-e2eScenario")
-
     private static let scheduleKey = "heartbeatSchedule"
 
     nonisolated fileprivate static let outbox = HealthOutbox(
@@ -171,10 +167,7 @@ final class HealthReporter {
             case .unplugged: false
             default: nil
             }
-        // The one Focus prompt: asked the first time a heartbeat is built, never again.
-        if INFocusStatusCenter.default.authorizationStatus == .notDetermined, !Self.isCatalog {
-            INFocusStatusCenter.default.requestAuthorization { _ in }
-        }
+        // Focus is asked right after his notifications' Allow (`PermissionsStore`); a heartbeat only reads it.
         let phone = Heartbeat.Phone(
             batteryLevel: device.batteryLevel < 0 ? nil : Double(device.batteryLevel), charging: charging,
             freeBytes: phoneFreeBytes, lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)

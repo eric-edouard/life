@@ -40,6 +40,7 @@ struct PairSheet: View {
     @Binding var isPairing: Bool
     @Environment(SyncStore.self) private var sync
     @Environment(LifeStore.self) private var life
+    @Environment(OnboardingStore.self) private var onboarding
     @Environment(\.dismiss) private var dismiss
 
     private enum Phase { case confirming, pairing, done }
@@ -182,6 +183,8 @@ struct PairSheet: View {
     private func pair() async {
         phase = .pairing
         runs = [:]
+        // A phone that already had a Life is re-pairing: it has met the questions already.
+        let hadLife = life.isPaired
         // The Mac takes only a phone that proved the link's code, before either half asks anything of it (mac-link.ts).
         // A proof that could not be made at all (no Mac, no secret yet) fails each connection with that reason.
         let proof: Result<Bool, any Error>
@@ -204,7 +207,11 @@ struct PairSheet: View {
                 }
                 runs[connection]?.isKept = true
                 runs[connection]?.passed = connection == .life ? 3 : 2
-                if connection == .life { checkInbox() }
+                if connection == .life {
+                    checkInbox()
+                    // The questions begin with a first pairing; a re-pairing never begins them again.
+                    if !hadLife { onboarding.begin() }
+                }
             } catch {
                 let failure = ConnectionCheck.failure(error)
                 runs[connection]?.failedAt = failure.isLink ? 0 : runs[connection]?.passed

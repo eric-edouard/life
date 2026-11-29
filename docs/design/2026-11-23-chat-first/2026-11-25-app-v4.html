@@ -9,6 +9,8 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@200..800&display=swap">
 <link rel="stylesheet" href="../components.css">
+<script src="2026-11-26-design-lab/card-blocks.js" charset="utf-8"></script>
+<script>document.head.insertAdjacentHTML("beforeend","<style>"+CB.css.cards+"</style>");</script>
 <style>
 :root{--bg:#121316;--fg:#fff8ea;--muted:#b9b4aa;--chip:#1d1e23;--on:#000;color-scheme:dark}
 body{background:var(--bg);color:var(--fg);font-family:'Manrope',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
@@ -57,12 +59,9 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .k.snd{background:var(--fg);color:#000}
 .k.snd.off{opacity:.35}
 .k.x{color:var(--muted);width:28px}
-.words{font-size:16.5px;font-weight:500;line-height:1.4;padding:6px 10px 0 0}
 .ink{display:inline-block;white-space:pre;opacity:0;animation:ink .42s cubic-bezier(.2,.7,.2,1) forwards}
 .caret{display:inline-block;width:2px;height:18px;margin-left:1px;vertical-align:-3px;background:var(--fg);animation:blink 1s steps(1) infinite}
-.stream{flex:1;display:flex;align-items:center;justify-content:flex-end;gap:2.5px;height:22px;overflow:hidden;-webkit-mask-image:linear-gradient(to right,transparent,#000 14px);mask-image:linear-gradient(to right,transparent,#000 14px)}
-.stream i{flex:none;width:2.5px;height:20px;border-radius:2px;background:var(--fg);animation:wave 1s ease-in-out infinite}
-.thread{position:absolute;left:16px;right:16px;bottom:104px;top:110px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px;z-index:2;overflow:hidden}
+.thread{position:absolute;left:0;right:0;bottom:110px;top:110px;padding:16px 20px 24px;display:flex;flex-direction:column;justify-content:flex-start;gap:12px;z-index:2;overflow:hidden}
 .bm{align-self:flex-end;max-width:286px;padding:10px 14px;border-radius:20px 20px 6px 20px;background:var(--fg);color:#000;font-size:15px;font-weight:500;animation:rise .35s ease-out}
 .bt{align-self:flex-start;max-width:310px;font-size:15.5px;line-height:1.45;animation:rise .35s ease-out}
 .bt b{font-weight:650}
@@ -117,19 +116,6 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 
 .td{font-style:normal;color:var(--flag)}
 .stl.wait i{background:var(--muted)}
-.chat{display:flex;flex-direction:column;gap:6px;margin-top:4px}
-.chead{display:flex;align-items:center;gap:10px;padding:8px 0 10px;color:var(--fg);text-decoration:none}
-.appm{width:28px;height:28px;border-radius:14px;background:#1f3a2e;color:#7fd6a3;display:flex;align-items:center;justify-content:center;flex:none}
-.appm svg{width:17px;height:17px}
-.chead b{font-size:15px;font-weight:650}
-.chead small{font-size:12.5px;color:var(--muted)}
-.chead .chev{margin-left:auto;color:var(--muted);font-size:20px}
-.cm{max-width:80%;padding:8px 12px 7px;border-radius:16px;font-size:15px;line-height:1.4;position:relative}
-.cm.in{align-self:flex-start;background:#17181c;border-top-left-radius:5px}
-.cm.out{align-self:flex-end;background:#1f3a2e;border-top-right-radius:5px}
-.cm .tm{display:inline-block;margin-left:8px;font-size:11px;color:var(--muted);vertical-align:-1px}
-.cm.draft{background:none;outline:1.5px dashed rgba(255,248,234,.45);outline-offset:-1.5px;margin-top:6px}
-.unrel{align-self:center;font-size:12px;color:var(--muted);padding:2px 0}
 .acts{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:4px}
 .send{width:48px;height:48px;border-radius:24px;background:var(--fg)!important;color:#000!important;display:flex!important;align-items:center;justify-content:center}
 .send svg{width:20px;height:20px}
@@ -149,9 +135,8 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .lt{height:32px;padding:0 13px!important;border-radius:16px;background:var(--tint)!important;color:#b9b4aa!important;font-size:13px!important;font-weight:600;flex:none}
 .disc{width:44px;height:44px;border-radius:22px;background:#24252b;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;flex:none}
 .disc svg{width:20px;height:20px}
-.thread{overflow-y:auto;justify-content:flex-start;scrollbar-width:none;padding-bottom:6px}
+.thread{overflow-y:auto;scrollbar-width:none}
 .thread::-webkit-scrollbar{display:none}
-.thread>.sp{margin-top:auto}
 .more{align-self:center;height:32px;padding:0 14px!important;border-radius:16px;background:var(--tint)!important;font-size:13px!important;font-weight:650}
 .pg{align-self:stretch;display:flex;flex-direction:column;gap:14px;animation:rise .35s ease-out}
 .pg .kick{font-size:12.5px;color:var(--muted)}
@@ -180,25 +165,6 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .row[data-open]{cursor:pointer}
 .ph>.thread{transition:transform .42s cubic-bezier(.2,.9,.25,1),opacity .42s ease;transform-origin:50% 60%}
 
-/* Life at work: one line, each step taking the last one's place */
-.lfw{display:flex;align-items:center;gap:9px;height:22px;font-size:15px;color:var(--muted);animation:rise .35s ease-out!important}
-.lfw .lg{width:16px;height:16px;flex:none;display:flex;align-items:center;justify-content:center;transition:opacity .14s ease,transform .14s ease}
-.lfw .lg.sw{opacity:0;transform:scale(.5)}
-.lfw .lg .spin.sm{margin:0;width:14px;height:14px}
-.lfw .lb{position:relative;flex:1;min-width:0;height:22px}
-.lfw .st{position:absolute;left:0;top:0;white-space:nowrap;line-height:22px}
-.lfw .st .o{color:var(--fg);font-weight:600}
-.lfw .st.out{animation:lfout .28s ease-in forwards}
-@keyframes lfout{to{opacity:0;filter:blur(5px);transform:translateY(-7px)}}
-.lfw .lff,.lfw .lff.ink{display:inline-flex;width:18px;height:18px;border-radius:9px;background:#3a3b42;color:var(--fg);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:-1px;margin-right:5px}
-.lfw .st.shim .v{background:linear-gradient(90deg,var(--muted) 0%,var(--muted) 35%,var(--fg) 50%,var(--muted) 65%,var(--muted) 100%);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shim 2s linear infinite}
-@keyframes shim{from{background-position:100% 0}to{background-position:0 0}}
-.thk{position:relative;width:16px;height:16px;animation:thk 2.6s linear infinite}
-.thk i{position:absolute;width:4.6px;height:4.6px;border-radius:50%;background:var(--fg);animation:thkp 1.2s ease-in-out infinite}
-.thk i:nth-child(1){left:5.7px;top:.6px}.thk i:nth-child(2){left:.6px;top:9.4px;animation-delay:.4s}.thk i:nth-child(3){left:10.8px;top:9.4px;animation-delay:.8s}
-@keyframes thk{to{transform:rotate(360deg)}}
-@keyframes thkp{0%,100%{opacity:.3;transform:scale(.7)}50%{opacity:1;transform:scale(1.1)}}
-@media (prefers-reduced-motion:reduce){.lfw .ink,.lfw .lff{opacity:1!important;filter:none!important;transform:none!important}.thk{animation:none}.lfw .st.out{animation:none;opacity:0}.lfw .st.shim .v{animation:none;color:var(--muted)}}
 
 /* darker behind a profile */
 .pov.on .pblur{background:rgba(0,0,0,.72)!important}
@@ -251,12 +217,9 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .xsay-k{display:flex;gap:8px}.xib{width:40px;height:40px;border-radius:20px;background:var(--tint)!important;display:flex!important;align-items:center;justify-content:center}.xib svg{width:18px;height:18px}
 .xrc{border-radius:16px;background:#f4f1ea;color:#1a1a1a;padding:12px 14px;font-size:12.5px;line-height:1.5;font-family:ui-monospace,'SF Mono',Menlo,monospace;position:relative}
 .xrc b{font-family:'Manrope',sans-serif;font-size:13px}.xsrc{position:absolute;right:10px;top:10px;font-family:'Manrope',sans-serif;font-size:11px;font-weight:650;color:#5a5a5a}
-.xmaps{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px 0 7px;border-radius:15px;background:rgba(255,255,255,.07);font-size:12.5px;font-weight:650;flex:none}.xmaps svg{width:16px;height:16px}
 .xyn{flex-direction:row!important}.xyn button{flex:1;height:44px;border-radius:22px;background:var(--tint)!important;font-size:14.5px!important;font-weight:650}
 .xyn button.rec{background:var(--fg)!important;color:#000!important;font-weight:650}.xyn button.rec .xmv{background:#000}
 .xsgm{flex-direction:row!important;gap:8px!important}.xsgm button{flex:1 1 0;min-width:0;height:44px;border-radius:22px;background:var(--tint)!important;font-size:15px!important;font-weight:650;font-variant-numeric:tabular-nums}
-.xfaces{flex-direction:row!important;gap:10px!important}.xfaces button{flex:1;display:flex!important;flex-direction:column;align-items:center;gap:6px;padding:12px 6px!important;border-radius:18px;background:#111214!important}
-.xfaces b{font-size:14.5px;font-weight:650}.xfaces small{font-size:12px;color:var(--muted);text-align:center;line-height:1.3}
 .xopts button{display:flex!important;gap:12px;align-items:flex-start;text-align:left;padding:12px 14px!important;border-radius:16px;background:#111214!important;width:100%}
 .xrd{width:17px;height:17px;border-radius:9px;box-shadow:inset 0 0 0 1.6px var(--muted);flex:none;margin-top:2px}
 .xopts b{display:block;font-size:15px;font-weight:650}.xopts small{display:block;font-size:13px;color:var(--muted);line-height:1.4;margin-top:2px}
@@ -312,8 +275,6 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .pvc small .okt{display:inline-flex;vertical-align:-2px;margin-right:4px}.pvc small .okt svg{width:13px;height:13px}
 .pvc small button{font:inherit;background:none!important;border:0;color:var(--fg)!important;font-weight:600;padding:0!important;height:auto!important;display:inline!important}
 
-.downp{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);z-index:6;width:38px;height:38px;border-radius:19px;background:rgba(40,41,48,.92)!important;color:var(--fg)!important;display:flex!important;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.5);animation:rise .3s ease-out}
-.downp svg{width:18px;height:18px}
 
 .nbox{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:24px;background:radial-gradient(120% 90% at 30% 0%,#34323f,#15151b 70%);min-height:40px}
 .nnone{color:rgba(255,255,255,.6);font-size:13.5px;padding:8px 6px}
@@ -350,12 +311,7 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .ssend{pointer-events:auto;flex:none;width:24px;height:24px;border-radius:12px;background:none!important;box-shadow:inset 0 0 0 1.3px rgba(255,248,234,.35);color:rgba(255,248,234,.6)!important;display:flex!important;align-items:center;justify-content:center}
 .ssend svg{width:13px;height:13px;stroke-width:2.6}
 
-.rv{animation:none!important}
-.pend{visibility:hidden!important}
 .ink-in{animation:ink .45s cubic-bezier(.2,.7,.2,1) both}
-.w{opacity:0;display:inline-block;white-space:pre}
-.w.on{animation:ink .38s cubic-bezier(.2,.7,.2,1) forwards}
-@media (prefers-reduced-motion:reduce){.w{opacity:1}.ink-in{animation:none}}
 
 .answers{display:flex;flex-direction:column;gap:8px}
 .answers.inl{margin-top:14px}
@@ -363,6 +319,8 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .two{display:flex;gap:8px}
 .two .sec{flex:1;height:44px;border-radius:22px;background:var(--tint)!important;font-size:14.5px!important;font-weight:600;color:var(--fg)!important;display:flex!important;align-items:center;justify-content:center;gap:6px;padding:0 10px!important}
 .two .sec.okd{color:#30d158!important}
+.paidq{align-self:center;color:var(--muted);font-size:13.5px;font-weight:600}
+a.prim{text-decoration:none}
 .pg.ask{animation:rise .35s ease-out}
 .oc{border-radius:18px;background:#111214;padding:13px 14px;margin-top:8px;display:flex;flex-direction:column;gap:6px;cursor:pointer}
 .oc.on{background:#1c1d22;color:var(--fg)}
@@ -380,8 +338,6 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .seg.mode button{font-size:13px}
 
 .why{font-size:14.5px;line-height:1.45;color:#b9b4aa;margin:-4px 0 12px}
-.att{display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.25);font-size:12.5px;color:var(--fg)}
-.att svg{width:16px;height:16px;flex:none}
 .opt.rich{align-items:flex-start}
 .opt.rich .rd{margin-top:2px}
 .opt.rich b{display:block;font-size:15.5px;font-weight:650}
@@ -433,16 +389,6 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .opt.on{background:var(--fg)!important;color:#000!important}
 .opt.on .rd{box-shadow:inset 0 0 0 5px #000}
 .reopen{align-self:flex-start;height:40px;padding:0 16px!important;border-radius:20px;background:var(--tint)!important;font-size:14px!important;font-weight:600}
-.chead{display:flex;align-items:center;gap:10px;padding:4px 0 8px;text-decoration:none;color:var(--fg)}
-.chead .appm{width:26px;height:26px;background:none;display:flex}
-.chead .appm svg{width:26px;height:26px}
-.chead b{font-size:14.5px;font-weight:650;white-space:nowrap}
-.cnt{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-weight:400;font-size:12.5px;color:var(--muted)}
-.openw{margin-left:auto;height:30px;padding:0 10px 0 12px;border-radius:15px;background:rgba(37,211,102,.12);color:#4fdc8a;font-size:12.5px;font-weight:650;display:flex;align-items:center;gap:4px;white-space:nowrap;text-decoration:none}
-.openw svg{width:14px;height:14px}
-.cm.out{background:rgba(37,211,102,.16)!important}
-.cm.draft{background:rgba(37,211,102,.08)!important;outline:1.5px dashed rgba(37,211,102,.55)!important;transition:outline-color .6s ease}
-.cm.draft.gone{outline-color:transparent!important;background:rgba(37,211,102,.16)!important}
 .fc .fr.leaving{transition:opacity .25s ease,height .3s ease,padding .3s ease,margin .3s ease;overflow:hidden}
 body{margin:0}main{padding-block:20px!important;flex-direction:row!important;align-items:center!important;justify-content:center;gap:40px!important;min-height:100vh;box-sizing:border-box}.side{display:flex;flex-direction:column;gap:10px;width:300px;flex:none;max-height:calc(100vh - 40px);overflow-y:auto;scrollbar-width:thin}.side .seg{flex-direction:column;align-items:stretch;border-radius:20px}.side .seg button{text-align:left;border-radius:16px}.side .hint{text-align:left;max-width:none;margin-top:8px}.lbl{font-size:12px;font-weight:650;color:var(--muted);margin-top:6px}.fitbox{flex:none;position:relative}.fitbox .ph{transform-origin:0 0}@media (max-width:820px){main{flex-direction:column!important}.side{width:min(390px,100%)}}@media (max-width:500px){.fitbox{width:auto!important;height:auto!important}.fitbox .ph{transform:none!important}main{padding:0} .ph{width:100vw;height:100dvh;--r:0px} .hint{padding:0 16px}}
 /* ---- app v4 ---- */
@@ -454,14 +400,11 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .ph.rows2 .fr .tx small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
 .ph.rows2 .fr .lt{align-self:center}
 /* the opening screen: the greeting, then broken things, then at most 3 asks */
-.hi{align-self:flex-start;font-size:26px;font-weight:650;letter-spacing:-.015em;line-height:1.2;margin:6px 0 2px}
 .disc.app{background:none!important}.disc.app svg{width:44px;height:44px}.hero .disc.app svg,.inplace .hero .disc.app svg{width:48px;height:48px}
 .cs-in{opacity:0;animation:rise .35s ease-out forwards}
-.cs-drop{animation:csdrop .35s ease-out}
-@keyframes csdrop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
 .appaway{position:absolute;inset:0;z-index:9;background:#000;opacity:0;transition:opacity .3s ease;pointer-events:none}
 .appaway.on{opacity:1}
-@media (prefers-reduced-motion:reduce){.cs-in{opacity:1;animation:none}.cs-drop{animation:none}}
+@media (prefers-reduced-motion:reduce){.cs-in{opacity:1;animation:none}}
 
 /* reactions: a small round mark on a bubble's corner, emoji in monotone so it adds no colour */
 .bm,.bt{position:relative}
@@ -483,14 +426,8 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .qe{height:30px;padding:0 12px!important;border-radius:15px;background:var(--tint)!important;font-size:13px!important;font-weight:600;color:#b9b4aa!important;display:inline-flex!important;align-items:center;gap:6px}
 .qe.ic{width:30px;padding:0!important;justify-content:center}.qe.ic svg{width:15px;height:15px}
 .qe:disabled{opacity:1}
-.cm.draft{transition:filter .3s ease,opacity .3s ease,outline-color .6s ease}
-.cm.draft.rw{filter:blur(5px);opacity:.3}
-.fr.old{opacity:.4;cursor:default}
-/* iMessage drafts take Messages' colours */
-.chat.im .cm.out{background:rgba(10,132,255,.24)!important}
-.chat.im .cm.draft{background:rgba(10,132,255,.1)!important;outline-color:rgba(10,132,255,.6)!important}
-.chat.im .cm.draft.gone{outline-color:transparent!important}
-.chat.im .openw{background:rgba(10,132,255,.14);color:#64b0ff}
+.cb-cd{transition:filter .3s ease,opacity .3s ease,outline-color .6s ease}
+.cb-cd.rw{filter:blur(5px);opacity:.3}
 /* undo after a send: what the other side will see, then the choice */
 .ucf{display:flex;flex-direction:column;gap:10px;padding:4px 0 8px 58px;font-size:14px;line-height:1.45;color:#b9b4aa;animation:rise .3s ease-out}
 .ucf .xyn{display:flex;gap:8px}
@@ -558,7 +495,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .palt b{font-size:11px;font-weight:600;text-align:center;padding:5px 2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ofr{display:flex;gap:8px}.ofr button{flex:1;height:44px;border-radius:22px;background:var(--tint)!important;font-size:14.5px!important;font-weight:650}.ofr button.rec{background:var(--fg)!important;color:#000!important}
 .hd.settledr{opacity:.45}
-@media (prefers-reduced-motion:reduce){.rx,.rxbar{animation:none}.cm.draft.rw{filter:none}}
+@media (prefers-reduced-motion:reduce){.rx,.rxbar{animation:none}.cb-cd.rw{filter:none}}
 /* voice naming asks (proposal): one short moment, its words lit as they play; answers on one line */
 .vclip{display:flex;gap:12px;align-items:flex-start;background:#111214;border-radius:18px;padding:12px 14px;margin-top:4px}
 .vplay{width:36px;height:36px;border-radius:18px;background:var(--tint);color:var(--fg);display:flex;align-items:center;justify-content:center;flex:none;border:0;cursor:pointer}
@@ -593,9 +530,106 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .lkp>span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column}
 .lkp small{font-size:12.5px;font-weight:650;color:var(--muted)}.lkp b{font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.3}
 .lkp em{font-style:normal;font-size:13.5px;color:#b9b4aa;line-height:1.35}.lkp>svg{width:15px;height:15px;flex:none;color:var(--muted);margin-top:3px}
-.dayv .kv{justify-content:flex-start;padding:6px 10px;margin:0 -10px;border-radius:12px;transition:background .4s ease}.dayv .kv span{width:52px;flex:none}.dayv .kv b{text-align:left}
-.dayv .kv.new{background:var(--tint)}.dayv .dh{font-weight:700}
+.dayv .dh{font-weight:700}
 .pills2{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+/* turn by turn (turn by turn v3: docs/design/2026-11-28-turn-by-turn-v3/turn.html and shell.css, ported): one turn on
+   the screen. The deck holds his words (the title card, then the caption) and the line while Life works; the thread
+   under it is the answer, one shot that scrolls inside when it is taller than the screen. */
+.ph{--spring:cubic-bezier(.2,1.15,.32,1)}
+.deck{position:absolute;left:0;right:0;top:110px;bottom:110px;z-index:2;pointer-events:none}
+.deck .a-ttl{pointer-events:auto}
+.thread.mid{justify-content:safe center;padding-top:0}
+.thread.arr{justify-content:safe flex-end;padding-bottom:0}
+.thread.arr>.bt:first-child{max-width:none;margin:0 4px;font-size:var(--text-title);font-weight:600;line-height:1.4}
+.thread>*{flex-shrink:0}
+.thread>.a-in{animation:a-in .62s var(--spring) both;animation-delay:calc(var(--i,0) * 80ms + 120ms + var(--d0,0ms))}
+@keyframes a-in{from{opacity:0;transform:translateY(16px);filter:blur(6px)}}
+.a-ttl{position:absolute;left:20px;right:20px;margin:0;text-align:center;font-size:34px;line-height:1.14;font-weight:650;letter-spacing:-.025em;text-wrap:balance;transform-origin:50% 0;will-change:transform}
+.a-ttl .w{display:inline-block;transition:opacity .35s,filter .35s,transform .45s var(--spring)}
+.a-ttl .w:not(.on){opacity:0;filter:blur(8px);transform:translateY(6px)}
+.a-sub{position:absolute;left:24px;right:24px;height:64px;text-align:center}
+.a-line{position:absolute;left:0;right:0;top:0;font-size:var(--text-title);font-weight:600;line-height:1.35}
+.a-line .v{color:var(--muted);font-weight:450}
+.a-line.note{font-size:var(--text-line);font-weight:450;color:var(--muted)}
+/* the home: "Hi", Life's line and the rows, centred in the height; the hint at the top */
+.thread.athome{justify-content:safe center;padding:40px 20px 16px}
+.athome .a-hint{position:absolute;top:0;left:0;right:0}
+.a-home{display:flex;flex-direction:column;gap:14px}
+.a-home h2{margin:0 0 4px;font-size:64px;font-weight:600;letter-spacing:-.04em;line-height:1}
+.a-hint{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--muted);font-size:var(--text-meta);font-weight:600}
+.a-hint button{color:inherit}
+/* an answer: one idea large, else a headline, then blocks */
+.thread .a-hero{font-size:88px;line-height:.95;font-weight:600;letter-spacing:-.05em;font-variant-numeric:tabular-nums;margin:6px 0 18px}
+.thread .a-hero.mid{font-size:44px;letter-spacing:-.035em;line-height:1.04;text-wrap:balance;margin-bottom:0}
+.a-h{font-size:var(--text-profile)!important;font-weight:650!important;letter-spacing:-.015em;line-height:1.15!important;margin:0!important;text-wrap:balance}
+.a-big{font-size:var(--text-header)!important;font-weight:600;line-height:1.35!important;margin:14px 0 0!important}
+.thread .bt.wide{max-width:none;align-self:stretch}
+.a-place{margin-top:14px;padding:14px 16px;border-radius:var(--block-radius);background:var(--tile);color:var(--fg);text-decoration:none;display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px}
+.a-place b{font-size:var(--text-title)}
+.a-place small{grid-column:1;color:var(--muted);font-size:var(--text-line)}
+.a-place em{grid-column:2;grid-row:1/3;font-style:normal;font-size:var(--text-line);font-weight:650;color:var(--muted)}
+/* a day: its events as a vertical timeline, then what waits on him as rows that unfold their card in place */
+.a-day{margin-top:18px;text-align:left}
+.a-ev .at{font-size:var(--text-title);font-weight:650;font-variant-numeric:tabular-nums}
+.a-ev b{display:block;font-size:var(--text-title);font-weight:650;line-height:1.3}
+.a-ev small{display:block;color:var(--muted);font-size:var(--text-line);line-height:1.35}
+.a-ev.new{background:var(--tint);border-radius:12px;margin:0 -8px;padding-left:8px;padding-right:8px}
+.a-ev{display:grid;grid-template-columns:54px 22px 1fr;align-items:baseline}
+.a-ev i{align-self:stretch;position:relative}
+.a-ev i::before{content:"";position:absolute;left:4px;top:7px;width:10px;height:10px;border-radius:5px;background:var(--faint)}
+.a-ev i::after{content:"";position:absolute;left:8px;top:21px;bottom:-5px;width:2px;border-radius:1px;background:var(--tint)}
+.a-ev:first-child i::before{background:var(--fg)}
+.a-ev:last-child i::after{display:none}
+.a-ev span{padding-bottom:20px}
+.a-also{margin:22px 0 4px;font-size:var(--text-header);font-weight:650;letter-spacing:-.01em;line-height:1.25;text-align:left}
+.ph .a-dec{width:100%;display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:12px;padding:14px 0;text-align:left}
+.a-dec .disc{width:40px;height:40px}
+.a-dec b{display:block;font-size:var(--text-title);font-weight:650;line-height:1.3}
+.a-dec small{display:block;color:var(--muted);font-size:var(--text-line);line-height:1.35}
+.a-dec .fold{color:var(--muted);transition:transform .3s}
+.a-dec[aria-expanded="true"] .fold{transform:rotate(180deg)}
+.a-unf{overflow:hidden}
+.a-unf .s-card{background:var(--wash)}
+/* the judge's fixes: which person, faces first; the replaced draft kept faded with why; what Life can still do */
+.a-jfaces{display:flex;gap:10px;margin-top:14px}
+.a-jfaces button{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border-radius:18px;background:var(--tile);transition:opacity .3s}
+.a-jfaces b{font-size:var(--text-title);font-weight:650}.a-jfaces small{font-size:var(--text-meta);color:var(--muted);text-align:center;line-height:1.3}
+.a-jfaces.picked button:not(.on){opacity:.3}
+.a-old{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:center;margin:14px 0 10px;padding:0 4px;opacity:.35}
+.a-old .disc{width:40px;height:40px}
+.a-old b{display:block;font-size:var(--text-body);font-weight:600;line-height:1.35}.a-old small{display:block;color:var(--muted);font-size:var(--text-line)}
+.a-can{display:flex;flex-direction:column;gap:8px;margin-top:22px}
+.a-can button{height:48px;padding:0 18px;border-radius:24px;background:var(--tile);text-align:left;font-size:var(--text-body);font-weight:600}
+/* an item alone (decision 3 A): v3's card */
+.s-card{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:22px;background:var(--card);text-align:left;font-size:var(--text-body);line-height:1.42}
+.thread>.s-card{align-self:stretch}
+.s-card>.pg{margin:0!important;padding:0!important;background:none!important;animation:none}
+/* the home's header: the judge's smaller one (decision 1 B), App v4's "Hi" and his name, small (1 C) */
+.a-home .more{display:block;margin:0 auto}
+/* earlier turns: a full-screen pager over the phone (under the top controls and the field), one turn a page, magnetic */
+.a-pager{position:absolute;inset:0;z-index:2;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;overscroll-behavior:contain;
+  -webkit-mask:linear-gradient(transparent 100px,#000 160px,#000 calc(100% - 130px),transparent calc(100% - 90px));mask:linear-gradient(transparent 100px,#000 160px,#000 calc(100% - 130px),transparent calc(100% - 90px))}
+.a-pager::-webkit-scrollbar{display:none}
+.a-pg{height:100%;scroll-snap-align:start;scroll-snap-stop:always;display:flex;flex-direction:column;justify-content:safe center;padding:120px 24px 130px;text-align:left;overflow-y:auto;scrollbar-width:none}
+.a-pg::-webkit-scrollbar{display:none}
+.a-pg>div{flex-shrink:0;display:flex;flex-direction:column;gap:12px;will-change:transform,opacity}
+.a-pg small{display:block;color:var(--faint);font-size:var(--text-meta)}
+.a-pg .q{display:block;margin-top:-6px;font-size:var(--text-profile);font-weight:650;letter-spacing:-.015em;line-height:1.2;text-wrap:balance}
+.a-pg .a-h{font-size:var(--text-header)!important}
+.a-pg .a-hero.mid{font-size:var(--text-header)}
+/* the waveform the field becomes while he speaks */
+.cmp .a-wv{flex:1;display:flex;align-items:center;justify-content:space-between;height:36px;padding-right:4px}
+.cmp .a-wv i{width:2.5px;height:28px;border-radius:2px;background:var(--fg);transform:scaleY(.1);transition:transform 80ms linear}
+@media (prefers-reduced-motion:reduce){.thread>.a-in{animation:none}}
+/* no scroll inside a card: a chat shows its messages that matter whole */
+.cb-cl{max-height:none!important;-webkit-mask:none!important;mask:none!important}
+/* one main button, the rest small pills under it (owner, 28 Nov) */
+.two{justify-content:center;flex-wrap:wrap}.two .sec{flex:none;height:36px;padding:0 16px!important;font-size:13.5px!important}
+/* new component: follow-ups, up to three asks he is likely to make next, as quiet pills under the latest answer */
+.fups{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;animation:rise .35s ease-out}
+.fups button{min-height:36px;padding:7px 14px!important;border-radius:18px;background:var(--tint)!important;font-size:13.5px!important;font-weight:600;line-height:1.3;text-align:left}
+/* new component: a day as a timeline: the time, a dot on a thread, the event and where; a new slot on a faint wash */
+.inplace .cb-ch{padding-right:40px}
 </style>
 </head>
 <body>
@@ -603,14 +637,14 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 <div class="fitbox" id="fitbox"><div class="ph" id="ph">
 <div class="sb"><span>9:41</span><span class="sbr">●●● ▮</span></div>
 <div class="pills"><button class="pill gl dot num" type="button" data-act="waiting" aria-label="5 waiting on you">5</button><button class="pill gl pd dot" type="button" data-act="pendant" aria-label="Pendant, recording"><i class="rec"></i></button></div>
-<div class="thread" id="thread"></div>
+<div class="thread" id="thread"></div><div class="deck" id="deck"></div>
 <div class="cmp gl" id="cmp"></div>
 <div class="edge s-rest" aria-hidden="true"><div class="gw"><i class="base"></i><i class="ai"></i><i class="t1"></i><i class="t2"></i><i class="up"></i><i class="down"></i><i class="arc"></i><i class="pool"></i></div><div class="cr"><i class="base"></i><i class="ai"></i><i class="t1"></i><i class="t2"></i><i class="up"></i><i class="down"></i><i class="arc"></i><i class="pool"></i></div></div>
 </div></div>
 <aside class="side"><div class="lbl">A list of matters: rows or tiles (comparison)</div><div class="seg v4b"><button type="button" data-v4="ltlist3">Rows, 3 items</button><button type="button" data-v4="lttiles3">Tiles, 3 items</button><button type="button" data-v4="ltlist8">Rows, 8 items</button><button type="button" data-v4="lttiles8">Tiles, 8 items</button><button type="button" data-v4="ltlist20">Rows, 20 items</button><button type="button" data-v4="lttiles20">Tiles, 20 items</button><button type="button" data-v4="ltcap20">Proposal: rows, 20 items, the first 8 then “12 more”</button></div><p class="v4h">The same asks as approved rows (tap one to unfold it) or as the lab’s tiles (swipe sideways). Only the rows are approved.</p>
 <div class="lbl">Voices to name (proposal)</div><div class="seg v4b"><button type="button" data-v4="vlist">“N more”: voices fold into one row</button><button type="button" data-v4="vguess">A voice: Life suggests someone</button><button type="button" data-v4="vme">A voice: it may be you</button><button type="button" data-v4="vnone">A voice: no guess</button><button type="button" data-v4="vtyped">A wrong guess: he names Clara</button></div><p class="v4h">Play the moment: its words light up as they play. Someone else: type the name in the Ask Life field, then tap the row or Send.</p>
 <div class="lbl">Real-length ask titles (proposal)</div><div class="seg v4b"><button type="button" data-v4="rowstoday" aria-pressed="false">As drawn today: one line assumed</button><button type="button" data-v4="rowstwo" aria-pressed="false">Proposal: two lines allowed, more room</button><button type="button" data-v4="rowsone" aria-pressed="false">Proposal: written to one line</button></div><p class="v4h">Each opening row leads with who it is with (Orrin Builders), else the matter’s icon (the house), else a mark by kind (a card): never a tick.</p>
-<div class="lbl">Opening the app (26 Nov)</div><div class="seg v4b"><button type="button" data-v4="openlong">Come back after 5 minutes: a clean screen</button><button type="button" data-v4="openshort">Come back sooner: as you left it</button><button type="button" data-v4="broken" aria-pressed="false">LINE and Messenger sign Life out</button></div><p class="v4h">On the clean screen: tap a broken row to fix it in place, “2 more” for the rest, Show earlier for the last sitting.</p><div class="lbl">app v4 · long work, handed off</div><div class="seg v4b"><button type="button" data-v4="async">Ask for long work: a physio this week</button><button type="button" data-v4="asyncdone">20 minutes later: the result lands</button><button type="button" data-v4="peek">Ask how it’s going</button><button type="button" data-v4="budget">It reaches what it may spend</button></div>
+<div class="lbl">Opening the app (26 Nov)</div><div class="seg v4b"><button type="button" data-v4="openlong">Come back after 5 minutes: a clean screen</button><button type="button" data-v4="openshort">Come back sooner: as you left it</button><button type="button" data-v4="broken" aria-pressed="false">LINE and Messenger sign Life out</button></div><p class="v4h">On the clean screen: tap a broken row to fix it in place, “2 more” for the rest, “Pull down for earlier turns” for the last sitting.</p><div class="lbl">app v4 · long work, handed off</div><div class="seg v4b"><button type="button" data-v4="async">Ask for long work: a physio this week</button><button type="button" data-v4="asyncdone">20 minutes later: the result lands</button><button type="button" data-v4="peek">Ask how it’s going</button><button type="button" data-v4="budget">It reaches what it may spend</button></div>
 <div class="lbl">Cards from the design lab (his picks, 26 Nov)</div><div class="seg v4b"><button type="button" data-v4="event">An event: change a reminder, then Add to calendar</button><button type="button" data-v4="paidsearch">A paid search: Look them up</button><button type="button" data-v4="newmatter">A new matter</button><button type="button" data-v4="isdone">Is this done?</button><button type="button" data-v4="sameperson">Same person?</button><button type="button" data-v4="contactcard">A Contacts card</button><button type="button" data-v4="atorg">At an organization</button><button type="button" data-v4="paycode">A payment code</button><button type="button" data-v4="link">A link: book the flu jab</button><button type="button" data-v4="plan">Planned steps</button><button type="button" data-v4="clip">A clip on a card</button><button type="button" data-v4="seesdone">Life sees it done</button><button type="button" data-v4="looksdone">I paid it: Life looks for it</button></div><p class="v4h">Each answer shows doing, then its result on the row, with Undo where it can be undone. Waiting is a still ring.</p>
 <div class="lbl">Redrafting a draft</div><div class="seg v4b"><button type="button" data-v4="draft">Life brings a draft to Jade</button><button type="button" data-v4="redraft">Type a change: “Make it warmer, and say I’ll bring wine”</button></div><p class="v4h">Or tap Warmer, Shorter or In French under the draft: it changes in place.</p>
 <div class="lbl">Reactions</div><div class="seg v4b"><button type="button" data-v4="thanks">You say thanks</button><button type="button" data-v4="remind">“Remind me to call Mum on Sunday”</button><button type="button" data-v4="hold">You react to Life’s line</button></div><p class="v4h">Hold (or double-tap) any line of Life’s to react to it.</p>
@@ -619,13 +653,13 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 <div class="lbl">Settings, with no page</div><div class="seg v4b"><button type="button" data-v4="setnews">“Stop notifying me about newsletters”</button><button type="button" data-v4="setall">“What can I change?”</button><button type="button" data-v4="setoffer">Life offers a setting when it helps</button><button type="button" data-v4="setoff">Offline: the phone’s own settings</button></div>
 <div class="lbl">Asks held while you’re busy</div><div class="seg v4b"><button type="button" data-v4="meet" aria-pressed="false">You go into a meeting</button><button type="button" data-v4="meetend">The meeting ends</button><button type="button" data-v4="sleep">Morning, after you slept</button></div>
 <div class="lbl">The aura (how Life looks)</div><div class="seg v4b"><button type="button" data-v4="auraknobs">“Show me my aura’s knobs”</button><button type="button" data-v4="auraset">“Make it teal”</button><button type="button" data-v4="aurared">“Make it more red” (one step at a time)</button><button type="button" data-v4="auraactive">“Make it more active”</button><button type="button" data-v4="auracrazy">“Make idle crazier” (held at its limit)</button><button type="button" data-v4="aurapal">“Which colours can it be?”</button></div><p class="v4h">In the knobs, pick Idle, You speak or Working: the edge shows that state while you drag.</p>
-<div class="lbl">Ask Life (from v3)</div><div class="seg tryb"><button type="button" data-try="house">Where are we regarding the house?</button><button type="button" data-try="order">What was the order for Maya’s beads?</button><button type="button" data-try="shop">What do I say at the bead shop?</button><button type="button" data-try="nora">What keeps coming up between Nora and me?</button><button type="button" data-try="bill">Did I pay the electricity bill? (an offer)</button><button type="button" data-try="hugo">What does Hugo need from me? (an option, starts work)</button><button type="button" data-try="lawyer">Has the lawyer answered? (a yes before an act)</button><button type="button" data-try="which">What did Ben say today? (which one)</button><button type="button" data-try="person">Text Ben I’m running late (which person)</button><button type="button" data-try="value">Jade asked about Saturday (a value)</button><button type="button" data-try="words">Tomas still hasn’t answered (your words)</button></div><div class="lbl">State</div><div class="seg" role="group" aria-label="Force a state"><button type="button" data-s="rest" aria-pressed="true">Idle</button><button type="button" data-s="listen" aria-pressed="false">Listening</button><button type="button" data-s="work" aria-pressed="false">Working</button></div>
+<div class="lbl">Ask Life (from v3)</div><div class="seg tryb"><button type="button" data-try="today">What’s on today?</button><button type="button" data-try="house">Where are we regarding the house?</button><button type="button" data-try="order">What was the order for Maya’s beads?</button><button type="button" data-try="shop">What do I say at the bead shop?</button><button type="button" data-try="nora">What keeps coming up between Nora and me?</button><button type="button" data-try="bill">Did I pay the electricity bill? (an offer)</button><button type="button" data-try="hugo">What does Hugo need from me? (an option, starts work)</button><button type="button" data-try="lawyer">Has the lawyer answered? (a yes before an act)</button><button type="button" data-try="which">What did Ben say today? (which one)</button><button type="button" data-try="person">Text Ben I’m running late (which person)</button><button type="button" data-try="value">Jade asked about Saturday (a value)</button><button type="button" data-try="words">Tomas still hasn’t answered (your words)</button><button type="button" data-try="unread">Did Kit write about the deposit? (a read fails)</button><button type="button" data-try="jadeanswer">Did Jade answer? (her chat and the draft)</button></div><div class="lbl">State</div><div class="seg" role="group" aria-label="Force a state"><button type="button" data-s="rest" aria-pressed="true">Idle</button><button type="button" data-s="listen" aria-pressed="false">Listening</button><button type="button" data-s="work" aria-pressed="false">Working</button></div>
 <div class="lbl">Where you are</div><div class="seg locb"><button type="button" data-loc="home" aria-pressed="true">At home, by your Mac</button><button type="button" data-loc="away" aria-pressed="false">Away</button></div><div class="lbl">Something goes wrong (tap again: it fixes itself)</div><div class="seg sysb"><button type="button" data-k="offline" aria-pressed="false">You go offline</button><button type="button" data-k="mac" aria-pressed="false">Your Mac stops answering</button><button type="button" data-k="login" aria-pressed="false">WhatsApp signs you out</button><button type="button" data-k="pendant" aria-pressed="false">The pendant stops recording</button><button type="button" data-k="budget" aria-pressed="false">The budget reaches 90%</button></div><div class="lbl">Outside Life</div><div class="seg nseg"><button type="button" id="o1">Jade writes again</button><button type="button" id="o2">You reply to Ben in WhatsApp</button></div><div class="lbl">A notification (answer it, or tap it to open)</div><div class="nbox" id="nbox"></div>
 <p class="hint">Tap a face (Ben in the asks, then a row on his profile: it closes and asks it in the thread; Tomas in the house answer, Maya under the beads order, the shop’s pin at the bead shop, Ben in “Text Ben”) to open their profile; back, or drag it away in any direction. Tap the count: two real asks from your Life (Ben’s recap with its file, the clinic to pick), then a reply, a payment and a call. Open each: same page shape, its own body, one wide action. Every action shows doing, then done, for a second. "Later" works on the row and on the page. Ask for "the boiler" to see a matter that waits on someone else.</p>
 </aside></main>
 <script>
 (function(){
-var PHRASE='Show me the dentist matter', MIC='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>', UP='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 6-6 6 6"/><path d="M12 8v10"/></svg>', X='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>', STOP='<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>', BARS='<i style="animation-delay:-0.00s;animation-duration:0.8s"></i><i style="animation-delay:-0.14s;animation-duration:1.0s"></i><i style="animation-delay:-0.27s;animation-duration:1.2s"></i><i style="animation-delay:-0.41s;animation-duration:0.9s"></i><i style="animation-delay:-0.55s;animation-duration:1.1s"></i><i style="animation-delay:-0.69s;animation-duration:0.8s"></i><i style="animation-delay:-0.82s;animation-duration:1.0s"></i><i style="animation-delay:-0.96s;animation-duration:1.2s"></i><i style="animation-delay:-1.10s;animation-duration:0.9s"></i><i style="animation-delay:-0.13s;animation-duration:1.1s"></i><i style="animation-delay:-0.27s;animation-duration:0.8s"></i><i style="animation-delay:-0.41s;animation-duration:1.0s"></i><i style="animation-delay:-0.54s;animation-duration:1.2s"></i><i style="animation-delay:-0.68s;animation-duration:0.9s"></i><i style="animation-delay:-0.82s;animation-duration:1.1s"></i><i style="animation-delay:-0.96s;animation-duration:0.8s"></i><i style="animation-delay:-1.09s;animation-duration:1.0s"></i><i style="animation-delay:-0.13s;animation-duration:1.2s"></i><i style="animation-delay:-0.27s;animation-duration:0.9s"></i><i style="animation-delay:-0.40s;animation-duration:1.1s"></i><i style="animation-delay:-0.54s;animation-duration:0.8s"></i><i style="animation-delay:-0.68s;animation-duration:1.0s"></i><i style="animation-delay:-0.81s;animation-duration:1.2s"></i><i style="animation-delay:-0.95s;animation-duration:0.9s"></i><i style="animation-delay:-1.09s;animation-duration:1.1s"></i><i style="animation-delay:-0.12s;animation-duration:0.8s"></i><i style="animation-delay:-0.26s;animation-duration:1.0s"></i><i style="animation-delay:-0.40s;animation-duration:1.2s"></i><i style="animation-delay:-0.54s;animation-duration:0.9s"></i><i style="animation-delay:-0.67s;animation-duration:1.1s"></i><i style="animation-delay:-0.81s;animation-duration:0.8s"></i><i style="animation-delay:-0.95s;animation-duration:1.0s"></i><i style="animation-delay:-1.08s;animation-duration:1.2s"></i><i style="animation-delay:-0.12s;animation-duration:0.9s"></i><i style="animation-delay:-0.26s;animation-duration:1.1s"></i><i style="animation-delay:-0.39s;animation-duration:0.8s"></i><i style="animation-delay:-0.53s;animation-duration:1.0s"></i><i style="animation-delay:-0.67s;animation-duration:1.2s"></i><i style="animation-delay:-0.81s;animation-duration:0.9s"></i><i style="animation-delay:-0.94s;animation-duration:1.1s"></i><i style="animation-delay:-1.08s;animation-duration:0.8s"></i><i style="animation-delay:-0.12s;animation-duration:1.0s"></i><i style="animation-delay:-0.25s;animation-duration:1.2s"></i><i style="animation-delay:-0.39s;animation-duration:0.9s"></i><i style="animation-delay:-0.53s;animation-duration:1.1s"></i><i style="animation-delay:-0.67s;animation-duration:0.8s"></i><i style="animation-delay:-0.80s;animation-duration:1.0s"></i><i style="animation-delay:-0.94s;animation-duration:1.2s"></i><i style="animation-delay:-1.08s;animation-duration:0.9s"></i><i style="animation-delay:-0.11s;animation-duration:1.1s"></i><i style="animation-delay:-0.25s;animation-duration:0.8s"></i><i style="animation-delay:-0.39s;animation-duration:1.0s"></i><i style="animation-delay:-0.52s;animation-duration:1.2s"></i><i style="animation-delay:-0.66s;animation-duration:0.9s"></i><i style="animation-delay:-0.80s;animation-duration:1.1s"></i><i style="animation-delay:-0.93s;animation-duration:0.8s"></i><i style="animation-delay:-1.07s;animation-duration:1.0s"></i><i style="animation-delay:-0.11s;animation-duration:1.2s"></i><i style="animation-delay:-0.25s;animation-duration:0.9s"></i><i style="animation-delay:-0.38s;animation-duration:1.1s"></i><i style="animation-delay:-0.52s;animation-duration:0.8s"></i><i style="animation-delay:-0.66s;animation-duration:1.0s"></i><i style="animation-delay:-0.79s;animation-duration:1.2s"></i><i style="animation-delay:-0.93s;animation-duration:0.9s"></i><i style="animation-delay:-1.07s;animation-duration:1.1s"></i><i style="animation-delay:-0.11s;animation-duration:0.8s"></i><i style="animation-delay:-0.24s;animation-duration:1.0s"></i><i style="animation-delay:-0.38s;animation-duration:1.2s"></i><i style="animation-delay:-0.52s;animation-duration:0.9s"></i><i style="animation-delay:-0.65s;animation-duration:1.1s"></i><i style="animation-delay:-0.79s;animation-duration:0.8s"></i><i style="animation-delay:-0.93s;animation-duration:1.0s"></i><i style="animation-delay:-1.06s;animation-duration:1.2s"></i><i style="animation-delay:-0.10s;animation-duration:0.9s"></i><i style="animation-delay:-0.24s;animation-duration:1.1s"></i><i style="animation-delay:-0.37s;animation-duration:0.8s"></i><i style="animation-delay:-0.51s;animation-duration:1.0s"></i><i style="animation-delay:-0.65s;animation-duration:1.2s"></i><i style="animation-delay:-0.79s;animation-duration:0.9s"></i><i style="animation-delay:-0.92s;animation-duration:1.1s"></i><i style="animation-delay:-1.06s;animation-duration:0.8s"></i><i style="animation-delay:-0.10s;animation-duration:1.0s"></i><i style="animation-delay:-0.23s;animation-duration:1.2s"></i><i style="animation-delay:-0.37s;animation-duration:0.9s"></i><i style="animation-delay:-0.51s;animation-duration:1.1s"></i><i style="animation-delay:-0.65s;animation-duration:0.8s"></i><i style="animation-delay:-0.78s;animation-duration:1.0s"></i><i style="animation-delay:-0.92s;animation-duration:1.2s"></i><i style="animation-delay:-1.06s;animation-duration:0.9s"></i><i style="animation-delay:-0.09s;animation-duration:1.1s"></i><i style="animation-delay:-0.23s;animation-duration:0.8s"></i><i style="animation-delay:-0.37s;animation-duration:1.0s"></i><i style="animation-delay:-0.50s;animation-duration:1.2s"></i><i style="animation-delay:-0.64s;animation-duration:0.9s"></i><i style="animation-delay:-0.78s;animation-duration:1.1s"></i><i style="animation-delay:-0.91s;animation-duration:0.8s"></i>';
+var PHRASE='Show me the dentist matter', MIC='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>', UP='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 6-6 6 6"/><path d="M12 8v10"/></svg>', X='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>', STOP='<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>';
 var ph=document.getElementById('ph'), edgeEl=ph.querySelector('.edge'), cmp=document.getElementById('cmp'), thread=document.getElementById('thread');
 var state='rest', timers=[], typed='', MODE='inplace', SKIP=true;
 var S='fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
@@ -640,14 +674,13 @@ var TICK='<svg class="d" viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 /* every ask has: who asks (face), one sentence of what they need, when, its kind's body, and one wide action */
 var PIN='<svg viewBox="0 0 24 24" '+S+'><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg>';
 var GMAPS='<svg viewBox="0 0 24 24" aria-hidden="true"><defs><clipPath id="pinc"><path d="M12 22.5s-7.5-7.2-7.5-13a7.5 7.5 0 0 1 15 0c0 5.8-7.5 13-7.5 13Z"/></clipPath></defs><g clip-path="url(#pinc)"><rect x="0" y="0" width="24" height="24" fill="#34A853"/><path d="M12 0h12v12H12Z" fill="#EA4335"/><path d="M0 0h12v10.5L4.5 18 0 14Z" fill="#4285F4"/><path d="M12 9.5 24 12v4L13 22 7 15Z" fill="#FBBC04"/></g><circle cx="12" cy="9.5" r="2.8" fill="#fff"/></svg>';
-var DOC='<svg viewBox="0 0 24 24" '+S+'><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></svg>';
 var M={
  ben:{person:'ben',after:['Did Ben answer?','Remind me tomorrow if he hasn’t','What else is waiting?'],sugg:['Make it shorter','Leave out the internal talk','Write it in French'],ask:'Send Ben the call recap',t:'Send Ben the call recap',who:'B',sub:'Ben',when:'tonight',kind:'message',
   why:'He was promised the transcript on today’s call. It also holds your internal talk, so the recap alone is a fair pick.',
   chat:{name:'Fernway',size:'3',items:[{t:'yes',at:'15:32'},{me:1,t:'Alright',at:'15:32'}],
-   draft:'Hey Ben, thanks for the call man<br>What’s on your side:<br>- access to all the business pages, we clean up the duplicates<br>- approve the website PRs when they land<br>- exclude the 41 search terms in Ads, that’s the 400€ wasted<br>- one contact name + phone per location<br>- your Claude subscription, I send the script to plug it in<br>Transcript attached<br>Tell me if I got anything wrong',
+   draft:'Hey Ben, thanks for the call man\nWhat’s on your side:\n- access to all the business pages, we clean up the duplicates\n- approve the website PRs when they land\n- exclude the 41 search terms in Ads, that’s the 400€ wasted\n- one contact name + phone per location\n- your Claude subscription, I send the script to plug it in\nTranscript attached\nTell me if I got anything wrong',
    file:'2026-11-23-call-transcript.md · 52 KB'},
-  act:'Send both',icon:UP,alt:'Recap only',doing:'Sending…',ok:'Sent',ended:'Sent to Ben.',defer:'Not now'},
+  lead:'Here’s your message to Ben Martin.',act:'Send both',icon:UP,alt:'Recap only',doing:'Sending…',ok:'Sent',ended:'Sent to Ben.',defer:'Not now'},
  clinic:{after:['Why Dr. Ink over Smooth?','What else is waiting?','Tell Nora it’s booked'],sugg:['Which one has the better reviews?','Ask both for their prices','Find one closer to home'],ask:'Pick a clinic for the tattoo',t:'Pick a clinic for the tattoo',who:PIN,sub:'For you and Nora',when:'Tue',kind:'pick',
   why:'For your tattoo and Nora’s scars, near Lowe Old Town. Prices come from listing sites and may be out of date.',
   picks:[{n:'Dr. Ink, Riverside',d:'Tattoos and scars · laser · about ฿1,000 per cm² · 10 min by metro',best:1,map:'https://www.google.com/maps/search/?api=1&query=Dr.+Ink+Riverside+Plaza'},{n:'Clear Skin Clinic, Old Town',d:'The closest, 5 min walk · tattoos and scars · no price shown',map:'https://www.google.com/maps/search/?api=1&query=Clear+Skin+Clinic+metro+Old Town'}],picked:0,
@@ -662,7 +695,7 @@ var M={
   act:'Send to Jade',icon:UP,doing:'Sending…',ok:'Sent',ended:'Sent to Jade.'},
  camille2:{sugg:['Say 8 is better','Ask her to book it','Add that I\u2019ll bring wine'],after:['Add Saturday\u2019s dinner to my calendar','What else is waiting?','What\u2019s on today?'],ask:'Reply to Jade',t:'Reply to Jade',who:'J',sub:'Jade',when:'today',kind:'message',
   chat:{name:'Jade',size:'',items:[{t:'Should I book? 8 or 8:30?',at:'9:40'},{t:'Actually can we do 8:30?',at:'9:52'}],draft:'Sure, 8:30 works. Book it, I\u2019ll be there.'},
-  act:'Send to Jade',icon:UP,doing:'Sending…',ok:'Sent',ended:'Sent to Jade.',lead:'Jade wrote again, so I wrote a new reply:'},
+  act:'Send to Jade',icon:UP,doing:'Sending…',ok:'Sent',ended:'Sent to Jade.',lead:'Jade wrote again, so here’s a new reply.',older:{draft:'Yes, Saturday works. Book for 8, I’ll be there.',why:'Jade wrote since'}},
  wafix:{kind:'fix',ask:'Sign WhatsApp back in',t:'Sign WhatsApp back in',who:WA,sub:'Can’t send on WhatsApp',when:'since 11:02',lead:'WhatsApp signed Life out, so I can’t send there:',
   home:{why:'You’re home, next to your Mac. It takes a minute.',steps:['On your phone, open WhatsApp, then Settings, then Linked devices','Tap Link a device','Scan the code on your Mac’s screen'],act:'Done, it’s linked',doing:'Checking…',ok:'Linked',defer:'Later'},
   away:{why:'Signing in needs your Mac, and you’re away from it. Reading still works.',steps:[],act:'Remind me when I’m home',remind:'when you’re home',defer:'Later'},
@@ -675,10 +708,13 @@ var M={
   ended:'Budget raised to €70',sugg:['What used the most?','Can Life spend less?','Keep €50'],after:['What used the most?','What else is waiting?']},
  plumber:{after:['What else is due this week?','What did I spend on the flat this month?','What else is waiting?'],sugg:['Remind me on Friday morning','Pay from the business account','Ask Paul for the invoice'],ask:'Pay Paul 240 €',t:'Pay Paul 240 €',who:'P',sub:'Paul, for the leak',when:'Fri',kind:'payment',task:1,
   pay:{amount:'240,00 €',to:'Plomberie Garnier',iban:'FR76 3000 6000 0112 3456 7890 189',ref:'Invoice 2611-07'},
-  act:'I paid it',icon:CHECK,doing:'Recording…',ok:'Recorded',ended:'Paid to Paul, 240 €.'},
+  bank:'Crédit Mutuel',act:'Mark as done',doing:'Recording…',ok:'Recorded',ended:'Paid to Paul, 240 €.'},
  bank:{after:['What else is waiting?','Remind me when the new card arrives','What’s on today?'],sugg:['When are they open?','Can I do it by message?','Remind me tomorrow at 10'],ask:'Call the bank',t:'Call the bank',who:BANK,sub:'Confirm your new card',when:'this week',kind:'call',task:1,
   call:{num:'+33 1 23 45 67 89',script:'Confirm the card ending 4821. Your customer number is 0045 1187.'},
   act:'Done',icon:CHECK,doing:'Recording…',ok:'Recorded',ended:'Card confirmed with the bank.'},
+ benlate:{ask:'Tell Ben you’re running late',t:'Tell Ben you’re running late',who:'B',sub:'Ben Martin',when:'today',kind:'message',
+  chat:{name:'Ben Martin',size:'',items:[{t:'Call at 9 as planned?',at:'8:31'}],draft:'Running 10 minutes late, talk at 9:10!'},
+  act:'Send to Ben',icon:UP,doing:'Sending…',ok:'Sent',ended:'Sent to Ben.',after:['What else is waiting?','What’s on today?']},
  boiler:{ask:'Boiler repair',t:'Boiler repair',who:'P',sub:'Paul',state:'waiting',line:'Waiting on Paul’s quote',when:'Thu',
   next:'Nothing to do: Life will bring it to you when it arrives.',last:{t:'I’ll send you the quote by Thursday',at:'Tue'}},
  dentist:{ask:'Dentist cleaning',t:'Dentist cleaning',who:'D',sub:'Bright Dental',state:'waiting',line:'Waiting on Bright Dental’s new time',when:'Fri',
@@ -694,28 +730,30 @@ function undoBtn(id){var m=M[id],b=' · <button type="button" data-undo="'+id+'"
 function lineHTML(id){var m=M[id],st=stateOf(id);
   if(st==='outdated')return esc(m.outdated);
   if(st==='queued')return '<span class="qk">'+CLOCKI+'</span>Goes when you’re back';
-  if(st==='underway')return (m.pie!=null?pieSVG(m.pie):'<span class="spin sm"></span>')+esc(m.busy)+undoBtn(id);
+  if(st==='underway')return underwayMark(m.pie)+esc(m.busy)+undoBtn(id);
   if(st==='settled')return '<span class="okt">'+TICK+'</span>'+esc(m.ended.replace(/\.$/,''))+undoBtn(id);
   if(st==='later')return (m.kind==='fix'?'Reminder · ':'Later · ')+esc(m.later)+' · <button type="button" data-unlater="'+id+'">Undo</button>';
   return (m.state==='waiting'?esc(m.line):m.sub)+(m.when?' · '+(m.when==='today'?'<em class="td">today</em>':m.when):'');}
 function rowHTML(id){var m=M[id];return '<div class="fr'+(isInert(id)?' settled':'')+(stateOf(id)==='outdated'?' outdated':'')+'" data-open="'+id+'">'+disc(id)+'<span class="tx"><b>'+m.ask+'</b><small>'+lineHTML(id)+'</small></span>'+(m.task&&stateOf(id)==='needs'?'<button type="button" class="lt" data-later="'+id+'">Later</button>':'')+'</div>';}
+/* work under way: a still ring filled to how far it is, never a spinner (his pick, 29 Nov) */
+function underwayMark(p){return pieSVG(p||0);}
 function isInert(id){var st=stateOf(id);return st==='queued'||st==='settled'||st==='underway'||st==='outdated';}
 function previewHTML(id){return '<div class="fr pvc'+(isInert(id)?' settled':'')+'" data-open="'+id+'">'+disc(id)+'<span class="tx"><b>'+M[id].t+'</b><small>'+lineHTML(id)+'</small></span></div>';}
 /* the page opens with exactly the row: the same face, name and line, in the same roles, only larger */
 function heroHTML(id){var m=M[id];
   return '<div class="hero">'+disc(id)+'<div><div class="htitle">'+m.ask+'</div><div class="hline">'+(m.done?'<span class="okt">Done</span> · '+m.ended:lineHTML(id))+'</div></div></div>';}
-function chatHTML(c,draft){var im=c.app==='imessage';var h='<div class="chat'+(im?' im':'')+'"><a class="chead" href="'+(im?'https://www.apple.com/messages/':'https://wa.me/')+'" target="_blank" rel="noopener"><span class="appm">'+(im?IMSG:WA)+'</span><b>'+c.name+(c.size?'<span class="cnt"> · '+c.size+'</span>':'')+'</b><span class="openw">Open '+(im?'Messages':'WhatsApp')+' '+OPEN+'</span></a>';
-  c.items.forEach(function(it){ if(it.u)h+='<div class="unrel">'+it.u+' unrelated message'+(it.u>1?'s':'')+'</div>'; else h+='<div class="cm '+(it.me?'out':'in')+'">'+it.t+'<span class="tm">'+it.at+'</span></div>';});
-  if(draft)h+='<div class="cm out draft">'+draft+'</div>';return h+'</div>';}
+/* a chat is the one global chat (CB.chat): its head (initials, name, app, the arrow that opens it), the messages that
+   matter, the rest one quiet count, then the draft in the app's sent colour, dashed, with the file it sends; a draft's why goes under its head */
+function chatHTML(c,file,why){return CB.chat({to:c.name,app:c.app||'wa',why:why,chat:c.items.map(function(it){return it.u?{unrelated:it.u}:{me:it.me,who:c.name,t:it.t,at:it.at};}),draft:c.draft,file:file});}
 function bodyHTML(id){var m=M[id];
   if(m.done)return '';
   if(m.state==='waiting')return '<div class="nx">'+m.next+'</div><div class="sec">Last from '+m.sub+'</div>'+chatHTML({name:m.sub,items:[m.last]});
   var why=m.why?'<div class="why">'+m.why+'</div>':'';
   if(m.body)return why+m.body(id);
-  if(m.kind==='message')return why+chatHTML(m.chat,m.chat.draft+(m.chat.file?'<span class="att">'+DOC+m.chat.file+'</span>':''))+qesHTML(id);
+  if(m.kind==='message')return (m.older&&!m.done?'<div class="a-old" aria-label="Older draft, replaced">'+disc(id)+'<span><b>'+esc(m.older.draft)+'</b><small>'+m.older.why+'</small></span></div>':'')+chatHTML(m.chat,m.chat.file,m.why)+qesHTML(id);
   if(m.kind==='spend')return why+'<div class="spend">'+m.spend+'</div>';
   if(m.kind==='pick'){var h=why;m.picks.forEach(function(c,i){h+='<div role="button" tabindex="0" class="oc'+(m.picked===i?' on':'')+'" data-pick="'+id+'" data-i="'+i+'"><div class="n"><span class="rd"></span>'+c.n+(c.best?' <em class="best">Life\u2019s pick</em>':'')+'</div><div class="f">'+c.d+'</div>'+(c.map?'<a class="gm" href="'+c.map+'" target="_blank" rel="noopener"><span class="lg">'+GMAPS+'</span>Google Maps<span class="ar">'+OPEN+'</span></a>':'')+'</div>';});var pl=m.picked!=null&&m.picks[m.picked].link;return h+(pl?lkpHTML(pl):'')+'<div class="foot">'+m.after+'</div>';}
-  if(m.kind==='payment')return '<div class="box"><div class="amt">'+m.pay.amount+'</div><div class="kv"><span>To</span><b>'+m.pay.to+'</b></div><div class="kv"><span>IBAN</span><b class="mono">'+m.pay.iban+'</b></div><div class="kv"><span>Reference</span><b>'+m.pay.ref+'</b></div></div><a class="ext" href="#" onclick="return false">Open your bank '+OPEN+'</a>';
+  if(m.kind==='payment')return '<div class="box"><div class="amt">'+m.pay.amount+'</div><div class="kv"><span>To</span><b>'+m.pay.to+'</b></div><div class="kv"><span>IBAN</span><b class="mono">'+m.pay.iban+'</b></div><div class="kv"><span>Reference</span><b>'+m.pay.ref+'</b></div><div class="foot">As on their invoice</div></div>';
   if(m.kind==='paycode')return '<div class="box qrbox"><span class="qr" aria-label="Payment code"></span><div class="amt">'+m.pay.amount+'</div><div class="kv"><span>From</span><b>'+m.pay.from+'</b></div></div>';
   if(m.kind==='call')return '<div class="box"><a class="tel" href="tel:'+m.call.num.replace(/ /g,'')+'">'+PHONE+'<span class="mono" style="font-size:15px">'+m.call.num+'</span></a><div class="sec" style="margin:2px 0 0">What to say</div><div class="script">'+m.call.script+'</div></div>';
   if(m.kind==='event')return '<div class="box ev"><b>'+m.event.title+'</b><div class="kv"><span>When</span><b>'+m.event.day+', '+m.event.time+'</b></div><div class="kv"><span>Where</span><b>'+m.event.place+'</b></div><div class="kv"><span>Reminder</span><b>1 hour before</b></div></div>';
@@ -728,51 +766,127 @@ function barHTML(id,inline){var m=M[id];applyFix(id);if(m.done||m.state==='waiti
   var pills='<button type="button" class="sec lt" data-plater="'+id+'">'+(m.defer||'Later')+'</button>';
   if(m.alt)pills+='<button type="button" class="sec" data-alt="'+id+'">'+m.alt+'</button>';
   if(m.drop)pills+='<button type="button" class="sec" data-drop="'+id+'">'+m.drop+'</button>';
+  /* a payment: its main button opens the bank app he pays with; settling it is a pill, "Paid?" when Life can't see his bank */
+  if(m.kind==='payment'&&m.bank)return '<div class="answers'+(inline?' inl':'')+'"><a class="prim" href="#" onclick="return false">Open '+m.bank+' '+OPEN+'</a><div class="two">'+(m.act?(m.result?'':'<span class="paidq">Paid?</span>')+'<button type="button" class="sec" data-act="'+id+'">'+m.act+'</button>':'')+pills+'</div></div>';
   return '<div class="answers'+(inline?' inl':'')+'">'+(m.act?'<button type="button" class="prim" data-act="'+id+'"'+dis+'>'+label+(m.icon?' '+m.icon:'')+'</button>':'')+'<div class="two">'+pills+'</div></div>';}
 /* a fix ask is written for where he is (Life's latest location, his places): at home it spoon-feeds the steps;
    away, its main answer is to be reminded on arriving home */
 var LOC='home';
 function applyFix(id){var m=M[id];if(m.kind!=='fix')return;var v=m[LOC]||m.home;['why','act','doing','ok','defer','alt','remind'].forEach(function(k){m[k]=v[k];});m.steps=v.steps;}
-function pageHTML(id){applyFix(id);var n=M[id].note;return heroHTML(id)+bodyHTML(id)+(n&&!M[id].done?'<div class="foot">'+n+'</div>':'');}
-function scrollDown(){if(holdScroll)return;thread.scrollTop=thread.scrollHeight;}
-function retire(){thread.querySelectorAll('.lt,.answers:not(.inplace .answers)').forEach(function(b){b.style.transition='opacity .25s ease';b.style.opacity='0';setTimeout(function(){b.remove();},260);});}
-function add(cls,html){if(cls!=='line'&&cls!=='mk'&&cls!=='bmk')focus='thread';if(cls==='bm'){holdScroll=false;var dp=document.getElementById('downp');if(dp)dp.remove();}if(cls!=='line'&&cls!=='mk')retire();var d=document.createElement('div');d.className=cls;d.innerHTML=html;thread.appendChild(d);reveal(d);return d;}
-/* whatever Life adds comes in progressively, like dictated words: text word by word, blocks one by one, each from blurred
-   to sharp; the thread follows as it grows, and stops with the new block's top in view */
-function follow(d){if(holdScroll)return;var t=Math.min(thread.scrollHeight-thread.clientHeight,d.offsetTop-70);if(t>thread.scrollTop)thread.scrollTo({top:t,behavior:'smooth'});}
-function wordsIn(el){var walk=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),nodes=[],n;while((n=walk.nextNode()))nodes.push(n);var out=[];
-  nodes.forEach(function(t){if(!t.nodeValue.trim())return;var f=document.createDocumentFragment();t.nodeValue.split(/(\s+)/).forEach(function(w){if(!w)return;if(/^\s+$/.test(w)){f.appendChild(document.createTextNode(w));return;}var sp=document.createElement('span');sp.className='w';sp.textContent=w;f.appendChild(sp);out.push(sp);});t.parentNode.replaceChild(f,t);});return out;}
-/* the thread follows a reveal in batches, never word by word: everything to come is already laid out (hidden), so
-   when the revealed part reaches the bottom edge the thread makes one smooth move that leaves room for the next
-   stretch (about half the view), never so far that the message's top passes under the top's blurred edge */
-var TOP_PAD=28,BOTTOM_PAD=14;
-function batchFollow(d,el){if(holdScroll)return;var tr=thread.getBoundingClientRect();
-  var front=el.getBoundingClientRect().bottom-tr.top+thread.scrollTop,view=thread.scrollTop+thread.clientHeight-BOTTOM_PAD;
-  if(front<=view)return;var dTop=d.getBoundingClientRect().top-tr.top+thread.scrollTop;
-  var target=Math.min(front-thread.clientHeight*0.5,dTop-TOP_PAD,thread.scrollHeight-thread.clientHeight);
-  target=Math.max(target,front-thread.clientHeight+BOTTOM_PAD);
-  if(target>thread.scrollTop+4)thread.scrollTo({top:target,behavior:'smooth'});}
-function reveal(d){d.classList.add('rv');
-  if(d.classList.contains('bm')||d.classList.contains('mk')){scrollDown();return;}
-  if(reduceMotion){follow(d);return;}
-  var plain=!d.querySelector('div,button,a');
-  if(plain){var ws=wordsIn(d);batchFollow(d,ws[0]||d);ws.forEach(function(w,i){setTimeout(function(){w.classList.add('on');batchFollow(d,w);},i*28);});return;}
-  var blocks=[];var host=d.querySelector('.fc')||d;
-  Array.prototype.forEach.call(d.children,function(c){if(c===host)return;if(c.contains(host)){Array.prototype.forEach.call(c.childNodes,function(x){if(x.nodeType===1&&x!==host)blocks.push(x);});return;}blocks.push(c);});
-  if(host!==d)Array.prototype.forEach.call(host.children,function(c){blocks.push(c);});
-  var leadText=d.classList.contains('bt')&&host!==d?Array.prototype.filter.call(d.childNodes,function(x){return x.nodeType===3||x.tagName==='B';}):[];
-  var ws=[];leadText.forEach(function(x){var tmp=document.createElement('span');x.parentNode.insertBefore(tmp,x);tmp.appendChild(x);ws=ws.concat(wordsIn(tmp));});
-  blocks.forEach(function(b){b.classList.add('pend');});
-  ws.forEach(function(w,i){setTimeout(function(){w.classList.add('on');batchFollow(d,w);},i*28);});
-  var start=ws.length*28;
-  blocks.forEach(function(b,i){setTimeout(function(){b.classList.remove('pend');b.classList.add('ink-in');batchFollow(d,b);},start+i*110);});
-  batchFollow(d,ws[0]||blocks[0]||d);}
+/* a draft's header is its chat's head (the face, the name, the app, the arrow: 28 Nov), so it has no other */
+function pageHTML(id){applyFix(id);var n=M[id].note,draft=M[id].kind==='message'&&!M[id].done;return (draft?'':heroHTML(id))+bodyHTML(id)+(n&&!M[id].done?'<div class="foot">'+n+'</div>':'');}
+/* turn by turn (turn by turn v3, docs/design/2026-11-28-turn-by-turn-v3/turn.html): one turn on the screen at a time.
+   His words are the title card (the deck, over the thread): typed, they rise from the field to the centre; spoken, they
+   write themselves in low as heard, then lift. While Life works, one quiet line under them. When the answer lands, his
+   words shrink to a caption at the top and the answer (the thread) arrives whole, its parts one after another, and
+   scrolls under the caption when it is taller than the screen. A new turn sends the last one away, up and blurred, into
+   earlier turns: a full-screen pager, one turn a page, that snaps from turn to turn. A turn Life starts has no title:
+   its line of why and its card rise from below. App v4's parts render inside unchanged. */
+var SPRING='cubic-bezier(.2,1.15,.32,1)',SOFT='cubic-bezier(.2,.8,.2,1)',OUT='cubic-bezier(.4,0,1,1)';
+var deck=document.getElementById('deck'),TURN={},PAST=[],HOW=null,pagerEl=null,BOTTOM_PAD=14;
+/* animates from one state to another and leaves the element in the second; under Reduce Motion, a cross-fade only */
+function move(e,from,to,ms,ease,delay){var fin=to;
+  if(reduceMotion){var g=to.opacity===0;from={opacity:g?1:0};to={opacity:g?0:1};ms=300;ease='linear';}
+  var a=e.animate([from,to],{duration:ms,easing:ease||SOFT,delay:delay||0,fill:'backwards'});
+  for(var k in fin)e.style[k]=fin[k];return a;}
+var BLUR_OUT={opacity:0,transform:'translateY(-10px)',filter:'blur(8px)'},SHARP={opacity:1,transform:'none',filter:'none'};
+function goneAway(e,ms){move(e,SHARP,BLUR_OUT,ms||260,OUT).onfinish=function(){e.remove();};}
+function part(p,cls,html){var e=document.createElement('div');e.className=cls;if(html!=null)e.innerHTML=html;p.appendChild(e);return e;}
+/* the title card: his words, centred a little above the middle */
+function titleCard(text,hidden){var t=document.createElement('div');t.className='a-ttl';
+  text.split(' ').forEach(function(w,i){var s=document.createElement('span');s.className='w'+(hidden?'':' on');s.textContent=w;if(i)t.appendChild(document.createTextNode(' '));t.appendChild(s);});
+  deck.appendChild(t);var top=Math.round(deck.clientHeight*.4-t.offsetHeight/2);t.style.top=top+'px';t.dataset.top=top;return t;}
+function captionTop(t){return 110+Math.round(4+t.offsetHeight*.46+20)+18;}
+/* the turn on screen becomes an earlier turn: it leaves up and blurred, and is kept as a page of the pager (detached,
+   so its items keep the state they had when it left: the app reads live state there) */
+function leave(quiet){closePager();var q=TURN.q,kids=[].slice.call(thread.children).filter(function(n){return !n.classList.contains('home')&&!n.classList.contains('fups');});
+  [].slice.call(deck.children).forEach(function(x){if(x!==TURN.spoken)quiet?x.remove():goneAway(x);});
+  if(!quiet&&thread.children.length){var g=thread.cloneNode(true);g.removeAttribute('id');g.style.top=thread.style.top;ph.insertBefore(g,thread);g.scrollTop=thread.scrollTop;goneAway(g);}
+  if(q||kids.length){var p=document.createElement('div');p.className='a-pg';var inner=part(p,'','<small>'+esc((TURN.sep||'Today')+' '+hm())+'</small>'+(q?'<span class="q">'+esc(q)+'</span>':''));
+    kids.forEach(function(n){inner.appendChild(n);});PAST.push(p);}
+  thread.innerHTML='';thread.className='thread';thread.style.cssText='';TURN={};}
+/* his words start a turn: typed, they rise from the field; spoken, they lift from where he saw them written; else
+   (an ask opened, an answer tapped) they fade in */
+function startTurn(html){var tmp=document.createElement('div');tmp.innerHTML=html;var extra=[].slice.call(tmp.querySelectorAll('.q,.rx'));extra.forEach(function(x){x.remove();});
+  var text=tmp.textContent.trim(),t=TURN.spoken,how=HOW;HOW=null;
+  if(t){t.remove();if(t.textContent!==text){t=null;}}
+  leave(how==='voice');
+  if(t&&how==='voice'){deck.appendChild(t);t.querySelectorAll('.w').forEach(function(w){w.classList.add('on');});move(t,{transform:t.style.transform},{transform:'none'},820,SPRING);TURN.ready=Date.now()+840;}
+  else{t=titleCard(text);
+    if(how){var k=phScale(),s=deck.getBoundingClientRect(),f=cmp.getBoundingClientRect(),tr=t.getBoundingClientRect(),rg=document.createRange();rg.selectNodeContents(t);var w=rg.getBoundingClientRect().width/k,S=16/34;
+      var dx=(f.left-s.left)/k+18+w*S/2-((tr.left+tr.width/2)-s.left)/k,dy=(f.top+f.height/2-s.top)/k-((tr.top+tr.height/2)-s.top)/k;
+      move(t,{transform:'translate('+dx+'px,'+dy+'px) scale('+S+')',opacity:.5},{transform:'none',opacity:1},760,SPRING);TURN.ready=Date.now()+780;}
+    else{move(t,{opacity:0},{opacity:1},400);TURN.ready=Date.now()+800;}}
+  extra.forEach(function(x){t.appendChild(x);});TURN.q=text;TURN.ttl=t;return t;}
+/* a turn Life starts itself (a card it brings, a late result): no title; its parts rise from below */
+function newTurn(){leave();TURN.arr=true;thread.classList.add('arr');}
+/* the whole answer lands at once: the step line goes, his words shrink to a caption, the edge pulses, the answer's
+   parts arrive one after another; a part added later in the turn arrives on its own */
+function arrive(d){
+  if(TURN.arr){if(!TURN.rose){TURN.rose=true;move(thread,{transform:'translateY(110%)',opacity:0},{transform:'none',opacity:1},900,SPRING);}return;}
+  var base=0;
+  if(TURN.ttl&&!TURN.cap){TURN.cap=true;var t=TURN.ttl,wait=Math.max(0,(TURN.ready||0)-Date.now()),sub=!!TURN.sub;base=wait+(sub?100:0)+220;
+    setTimeout(function(){if(TURN.ttl!==t)return;var top=+t.dataset.top;move(t,{transform:'none',opacity:1},{transform:'translateY('+(4-top)+'px) scale(.46)',opacity:.6},640,SPRING,sub?100:0);thread.style.top=captionTop(t)+'px';pulse=1;},wait);}
+  if(TURN.ttl&&!TURN.headed&&d.classList.contains('bt')){TURN.headed=true;var hp=d.classList.contains('wide')?d.querySelector('p'):d;if(hp&&!d.querySelector('.a-h,.a-hero'))hp.classList.add('a-h');}
+  if(TURN.batch==null){TURN.batch=0;TURN.base=base;requestAnimationFrame(function(){TURN.batch=null;});}
+  d.classList.add('a-in');d.style.setProperty('--i',TURN.batch++);d.style.setProperty('--d0',TURN.base+'ms');}
+function add(cls,html){if(cls!=='line'&&cls!=='mk'&&cls!=='bmk')focus='thread';
+  if(cls==='bm')return startTurn(html);
+  if(cls==='sep'||cls==='sep held'){TURN.sep=html;return document.createElement('div');}
+  if(cls!=='line'&&cls!=='mk')retire();var d=document.createElement('div');d.className=cls;d.innerHTML=html;
+  if(/\bpg expanded ask\b/.test(cls)&&!/\binplace\b/.test(cls)){var c=document.createElement('article');c.className='s-card';c.appendChild(d);thread.appendChild(c);arrive(c);return d;}
+  thread.appendChild(d);arrive(d);return d;}
+function retire(){thread.querySelectorAll('.lt,.answers:not(.inplace .answers):not(.s-card .answers)').forEach(function(b){b.style.transition='opacity .25s ease';b.style.opacity='0';setTimeout(function(){b.remove();},260);});}
+function topPad(){return 16;}
+/* the last thing shown: the turn's last part, else his words */
+function lastPart(){var last=thread.lastElementChild;
+  while(last&&['line','mk','bmk','fups'].some(function(c){return last.classList.contains(c);}))last=last.previousElementSibling;
+  return last||TURN.ttl||null;}
+/* the opening screen is untouched while it is still on the screen */
+function untouched(){return !!TURN.home;}
+/* follow-ups: up to three asks he is likely to make next (the field's suggestions), as pills under the latest answer */
+function paintFups(c){var key=c&&c.list&&state==='rest'?c.k:null;
+  thread.querySelectorAll('.fups').forEach(function(f){if(f.dataset.k!==key)f.remove();});
+  if(!key||!thread.children.length||TURN.arr&&!TURN.rose||TURN.home||thread.querySelector(':scope>.fups'))return;
+  var list=c.list.filter(function(x){return x!==TURN.q;});
+  var f=document.createElement('div');f.className='fups';f.dataset.k=key;
+  f.innerHTML=list.slice(0,3).map(function(x){return '<button type="button" data-fup>'+esc(x)+'</button>';}).join('');thread.appendChild(f);}
+ph.addEventListener('click',function(e){var b=e.target.closest('[data-fup]');if(!b)return;e.stopImmediatePropagation();send(b.textContent);},true);
+/* an item alone: v3's card (his pick, 29 Nov); its inside is App v4's page */
+function cardHTML(id){return '<article class="s-card"><div class="pg expanded ask" data-m="'+id+'">'+pageHTML(id)+barHTML(id,true)+'</div></article>';}
+/* items in a list, folded: v3's rows, a tap unfolding the card under the row (his pick, 29 Nov) */
+function itemsHTML(ids){return ids.map(function(id){var m=M[id];return '<button type="button" class="a-dec" data-dec="'+id+'" aria-expanded="false">'+disc(id)+'<span><b>'+m.ask+'</b><small>'+lineHTML(id)+'</small></span><svg class="fold" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>';}).join('');}
+/* a day's waiting rows: a tap unfolds its card in place under its row */
+ph.addEventListener('click',function(e){var b=e.target.closest('[data-dec]');if(!b)return;e.stopImmediatePropagation();
+  var on=b.getAttribute('aria-expanded')!=='true',box=b.nextElementSibling&&b.nextElementSibling.classList.contains('a-unf')?b.nextElementSibling:null;b.setAttribute('aria-expanded',String(on));
+  if(on){box=document.createElement('div');box.className='a-unf';box.innerHTML=cardHTML(b.dataset.dec);b.after(box);
+    var h=box.offsetHeight;move(box,{height:'0px',opacity:0},{height:h+'px',opacity:1},400,SOFT).onfinish=function(){box.style.height='';};
+    var sc=b.closest('.thread,.a-pg');if(sc){var bt=box.offsetTop+h-sc.clientHeight;if(sc.scrollTop<bt)sc.scrollTo({top:Math.min(bt,b.offsetTop-8),behavior:reduceMotion?'auto':'smooth'});}}
+  else if(box)move(box,{height:box.offsetHeight+'px',opacity:1},{height:'0px',opacity:0},300,SOFT).onfinish=function(){box.remove();};},true);
+/* earlier turns: a full-screen vertical pager over the phone, one turn a page, oldest first, opening on the latest; it
+   snaps magnetically from turn to turn (a wheel, a finger, or a mouse drag pages by one). A new turn closes it. */
+function openPager(){if(pagerEl||!PAST.length&&TURN.home)return;if(!TURN.home)leave(true);if(!PAST.length)return;
+  pagerEl=part(ph,'a-pager','');ph.insertBefore(pagerEl,cmp);PAST.forEach(function(p){pagerEl.appendChild(p);});thread.style.opacity=0;
+  pagerEl.scrollTop=pagerEl.scrollHeight;var last=pagerEl.lastChild.firstChild;move(last,{opacity:0,transform:'translateY(40px)',filter:'blur(6px)'},SHARP,700,SPRING);
+  var y0=null;pagerEl.addEventListener('pointerdown',function(e){if(e.pointerType==='mouse'&&!e.target.closest('button,a'))y0=e.clientY;});
+  pagerEl.addEventListener('pointerup',function(e){if(y0===null)return;var dy=(e.clientY-y0)/phScale();y0=null;
+    if(Math.abs(dy)>30)pagerEl.scrollBy({top:(dy<0?1:-1)*pagerEl.firstChild.offsetHeight,behavior:reduceMotion?'auto':'smooth'});});}
+function closePager(){if(!pagerEl)return;var g=pagerEl;pagerEl=null;thread.style.opacity='';goneAway(g,300);}
+/* a tap on "Pull down for earlier turns", a pull down or a wheel up at the top of the screen opens earlier turns */
+ph.addEventListener('click',function(e){if(e.target.closest('[data-hist]')){e.stopImmediatePropagation();openPager();}},true);
+var py0=null;
+function pullFrom(e){return !e.target.closest('button,a')&&thread.contains(e.target)&&thread.scrollTop<=0;}
+thread.addEventListener('touchstart',function(e){py0=pullFrom(e)?e.touches[0].clientY:null;},{passive:true});
+thread.addEventListener('touchend',function(e){if(py0!==null&&e.changedTouches[0].clientY-py0>50)openPager();py0=null;},{passive:true});
+thread.addEventListener('pointerdown',function(e){if(e.pointerType==='mouse'&&pullFrom(e))py0=e.clientY;});
+thread.addEventListener('pointerup',function(e){if(e.pointerType==='mouse'&&py0!==null&&e.clientY-py0>50)openPager();if(e.pointerType==='mouse')py0=null;});
+thread.addEventListener('wheel',function(e){if(e.deltaY<-20&&thread.scrollTop<=0&&!e.target.closest('.a-unf'))openPager();},{passive:true});
 var reduceMotion=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function setCount(){var c=document.querySelector('[data-act="waiting"]');c.textContent=ASKS.length;c.setAttribute('aria-label',ASKS.length+' waiting on you');c.style.visibility=ASKS.length?'visible':'hidden';}
 function refreshLive(id){var st=stateOf(id);
   ph.querySelectorAll('.fr[data-open="'+id+'"]').forEach(function(r){r.querySelector('small').innerHTML=lineHTML(id);r.classList.toggle('settled',isInert(id));r.classList.toggle('outdated',st==='outdated');
     if(st!=='needs'){r.classList.remove('opened');var lt=r.querySelector('.lt');if(lt)lt.remove();}});
-  ph.querySelectorAll('.pg.expanded[data-m="'+id+'"]').forEach(function(e){var ip=e.classList.contains('inplace');if(st==='needs'||st==='waiting')e.innerHTML=(ip?'<button type="button" class="ipx" data-close aria-label="Fold">\u2303</button>':'')+pageHTML(id)+barHTML(id,true);else if(ip)closeInPlace(e);else collapseOne(e);});
+  ph.querySelectorAll('.pg.expanded[data-m="'+id+'"]').forEach(function(e){var ip=e.classList.contains('inplace');if(st==='needs'||st==='waiting'||!ip)e.innerHTML=(ip?'<button type="button" class="ipx" data-close aria-label="Fold">\u2303</button>':'')+pageHTML(id)+barHTML(id,true);else closeInPlace(e);});
 }
 /* the one way every action reads: doing, then done for a second, then what follows */
 function runAct(btn,doing,ok,then){btn.disabled=true;btn.classList.add('busy');btn.innerHTML='<span class="spin"></span>'+(doing?' '+doing:'');
@@ -801,15 +915,9 @@ function tryUndo(id,b){var l=b.closest('small,.line');if(!l)return;l.innerHTML='
 function undoDone(id,b){tryUndo(id,b);}
 function unlater(id,b){tryUndo(id,b);}
 function pick(id,i){M[id].picked=i;refreshLive(id);}
-/* the latest page-sized answer is expanded, and collapses when the owner sends */
 var foldedInPlace={};
-function collapseLatest(){thread.querySelectorAll('.pg.expanded').forEach(function(e){if(!e.classList.contains('inplace'))collapseOne(e);});}
-function collapseOne(e){var id=e.dataset.m,h=e.offsetHeight;
-  var tmp=document.createElement('div');tmp.innerHTML=previewHTML(id);var el=tmp.firstChild;e.replaceWith(el);
-  el.style.height='auto';var t=el.offsetHeight;el.style.height=h+'px';el.style.overflow='hidden';el.offsetHeight;
-  el.style.transition='height .35s ease';el.style.height=t+'px';setTimeout(function(){el.style.height='';el.style.overflow='';el.style.transition='';},420);}
 /* no other screen: a past item, like an ask, opens in the thread (the selector's way) */
-ph.addEventListener('click',function(e){if(e.target.closest('a'))return;var t=e.target.closest('[data-sys],[data-close],[data-goto],[data-alt],[data-drop],[data-later],[data-plater],[data-act],[data-pick],[data-undo],[data-unlater],[data-reask],[data-open],.more');if(!t||t.disabled)return;
+ph.addEventListener('click',function(e){if(e.target.closest('a'))return;var t=e.target.closest('[data-sys],[data-close],[data-goto],[data-alt],[data-drop],[data-later],[data-plater],[data-act],[data-pick],[data-undo],[data-unlater],[data-reask],[data-open]');if(!t||t.disabled)return;
   if(t.matches('[data-sys]')){var sk2=t.dataset.sys;var tb=document.querySelector('.sysb [data-k="'+sk2+'"]');if(tb)tb.setAttribute('aria-pressed','false');sysToggle(sk2,false);return;}
   if(t.matches('[data-close]')){var ce=t.closest('.inplace');if(focus==='ip:'+ce.dataset.m)focus='thread';closeInPlace(ce);return;}
   if(t.matches('[data-goto]')){gotoItem(t.dataset.goto);return;}
@@ -822,9 +930,7 @@ ph.addEventListener('click',function(e){if(e.target.closest('a'))return;var t=e.
   else if(t.matches('[data-undo]'))undoDone(t.dataset.undo,t);
   else if(t.matches('[data-unlater]'))unlater(t.dataset.unlater,t);
   else if(t.matches('[data-reask]')){var rid=t.dataset.reask;t.closest('.line,small').innerHTML=lineHTML(rid);openAsk(rid,null);}
-  else if(t.matches('[data-open]')){var oid=t.dataset.open;if(isInert(oid))return;if(M[oid].later){M[oid].later=null;ASKS.push(oid);setCount();refreshLive(oid);}openAsk(oid,t.closest('.fr'));}
-  else if(t.matches('.more'))showEarlier(t);});
-function showEarlier(btn){var f=document.createElement('div');f.innerHTML='<div class="sep">Monday</div><div class="bm">Is someone coming for the boiler?</div><div class="bt">Paul can come on Tuesday morning. I asked him for a quote.</div>';var a=btn.nextSibling;while(f.firstChild)thread.insertBefore(f.firstChild,a);btn.remove();}
+  else if(t.matches('[data-open]')){var oid=t.dataset.open;if(isInert(oid))return;if(M[oid].later){M[oid].later=null;ASKS.push(oid);setCount();refreshLive(oid);}openAsk(oid,t.closest('.fr'));}});
 function setEdge(s){if(s==='rest'&&(SYSD.offline||SYSD.mac))s='still';edgeS=s;edgeEl.className='edge js s-'+s;goal=GOALS[s];document.querySelectorAll('.seg:not(.mode):not(.skip):not(.nseg):not(.sysb):not(.locb):not(.tryb):not(.v4b) button').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.s===s));});}
 function idleField(){
   cmp.innerHTML='<div class="crow"><span class="fwrap"><input class="fld" id="fld" type="text" placeholder="Ask Life or hold to talk" aria-label="Ask Life" autocomplete="off"><span class="sugg" id="sugg" hidden><span class="stx" id="stx"></span><button type="button" class="ssend" id="ssend" aria-label="Ask this">'+UP+'</button></span></span><span class="keys"><button type="button" class="k mic" id="mic" aria-label="Dictate">'+MIC+'</button><button type="button" class="k snd off" id="snd" aria-label="Send">'+UP+'</button></span></div>';
@@ -843,20 +949,19 @@ var suggIdx=0,lastSuggFor=null;
    from what is shown (here a stand-in by context): an open ask's follow-ups, what usually comes after an item that
    just settled, what to do with a list, or the day's usual first asks. Each shows in the empty field in turn. */
 function currentAsk(){var c=suggNow();return c&&c.ask?c.ask:null;}
-function lastShown(){var last=thread.lastElementChild;while(last&&(last.classList.contains('line')||last.classList.contains('mk')||last.classList.contains('bmk')||last.classList.contains('sp')))last=last.previousElementSibling;return last;}
 /* the suggested asks follow his latest action: an item he unfolded, an item he just answered there, or else what his
    last action brought to the bottom of the thread */
 function suggNow(){
   if(focus==='try'&&xLive)return xLive;
   if(focus.indexOf('ip:')===0){var ii=focus.slice(3);if(thread.querySelector('.inplace[data-m="'+ii+'"]')&&stateOf(ii)==='needs'&&M[ii].sugg)return {k:'ask:'+ii,ask:ii,list:M[ii].sugg};}
-  if(focus.indexOf('after:')===0){var ia=focus.slice(6),sa=stateOf(ia);if((sa==='settled'||sa==='underway'||sa==='later')&&M[ia].after)return {k:'after:'+ia+':'+sa,list:M[ia].after};}var last=lastShown();
+  if(focus.indexOf('after:')===0){var ia=focus.slice(6),sa=stateOf(ia);if((sa==='settled'||sa==='underway'||sa==='later')&&M[ia].after)return {k:'after:'+ia+':'+sa,list:M[ia].after};}var last=lastPart();
   if(last&&last.classList.contains('expanded')){var i2=last.dataset.m;if(M[i2]&&stateOf(i2)==='needs'&&M[i2].sugg)return {k:'ask:'+i2,ask:i2,list:M[i2].sugg};}
   var cards=thread.querySelectorAll('.pvc[data-open]');var lc=cards[cards.length-1];
-  if(last&&lc&&(last===lc||last.contains(lc)||last.classList.contains('bm'))){var i3=lc.dataset.open;var st=stateOf(i3);
+  if(last&&lc&&(last===lc||last.contains(lc)||last.classList.contains('a-ttl'))){var i3=lc.dataset.open;var st=stateOf(i3);
     if((st==='settled'||st==='underway')&&M[i3].after)return {k:'after:'+i3+':'+st,list:M[i3].after};}
   /* the clean screen (first screen, 26 Nov): what is on it picks the first suggestion */
-  if(thread.querySelector('.hi')&&!thread.querySelector('.hi ~ .bm')){var fx=thread.querySelector('.hi ~ .bt .fr:not(.settled):not(.outdated)[data-open]');
-    if(fx&&M[fx.dataset.open].kind==='fix')return {k:'clean:broken',list:['Why did it sign out?','What didn’t go meanwhile?','What’s waiting on me?']};
+  if(untouched()){var fx=[].filter.call(thread.querySelectorAll('.a-home [data-dec],.a-home [data-open]'),function(p){return stateOf(p.dataset.dec||p.dataset.open)==='needs';})[0];
+    if(fx&&M[fx.dataset.dec||fx.dataset.open].kind==='fix')return {k:'clean:broken',list:['Why did it sign out?','What didn’t go meanwhile?','What’s waiting on me?']};
     if(thread.querySelector('[data-more]'))return {k:'clean:waiting',list:['Start with the most urgent','What can wait until next week?','What’s on today?']};
     if(fx)return {k:'clean:all',list:['What can wait until next week?','Start with the most urgent','What’s on today?']};
     return {k:'clean:clear',list:['What’s on today?','What’s waiting on me?','Where are we with the boiler?']};}
@@ -868,15 +973,20 @@ function paintSugg(){var box=document.getElementById('sugg'),f=document.getEleme
   if(c.k!==lastSuggFor){suggIdx=0;lastSuggFor=c.k;}
   box.hidden=false;f.placeholder='';var t=document.getElementById('stx');var next=c.list[suggIdx%c.list.length];
   if(t.textContent!==next){t.innerHTML='';var words=next.split(' '),d=0;words.forEach(function(wd,wi){if(wi){t.appendChild(document.createTextNode(' '));d+=90;}for(var j=0;j<wd.length;j++){var c=document.createElement('span');c.className='ink';c.style.animationDelay=(d+j*28)+'ms';c.textContent=wd[j];t.appendChild(c);}d+=wd.length*28;});var sb=document.getElementById('ssend');sb.classList.remove('ink');void sb.offsetWidth;sb.style.animationDelay=(d+60)+'ms';sb.classList.add('ink');}}
-setInterval(function(){if(state==='rest')paintSugg();},400);
+setInterval(function(){if(state==='rest')paintSugg();paintFups(suggNow());},400);
 setInterval(function(){if(state==='rest'){suggIdx++;paintSugg();}},3000);
+/* held to talk (v3): the field becomes a waveform, his words write themselves in low on the screen as heard (the turn
+   on screen steps away meanwhile, and comes back if he cancels); sent, they lift into the title card */
 function listen(){clear();state='listen';setEdge('listen');typed='';
-  cmp.innerHTML='<div class="words" id="words"></div><div class="crow"><button type="button" class="k x" id="cx" aria-label="Cancel dictation">'+X+'</button><span class="stream">'+BARS+'</span><span class="keys"><button type="button" class="k mic live" id="mic" aria-label="Stop dictating">'+MIC+'</button><button type="button" class="k snd" id="snd" aria-label="Send">'+UP+'</button></span></div>';
-  var wd=document.getElementById('words'), words=PHRASE.split(' '), n=0;
-  (function next(){ if(state!=='listen'||n>=words.length)return; var word=(n?' ':'')+words[n]; n++; typed+=word;
-    for(var j=0;j<word.length;j++){var c=document.createElement('span');c.className='ink';c.style.animationDelay=(j*28)+'ms';c.textContent=word[j]===' '?' ':word[j];wd.appendChild(c);}
-    timers.push(setTimeout(next,240+Math.round(Math.random()*260)));})();
-  document.getElementById('cx').addEventListener('click',rest);
+  cmp.innerHTML='<div class="crow"><button type="button" class="k x" id="cx" aria-label="Cancel dictation">'+X+'</button><span class="a-wv" aria-hidden="true">'+Array(47).join('<i></i>')+'</span><span class="keys"><button type="button" class="k mic live" id="mic" aria-label="Stop dictating">'+MIC+'</button><button type="button" class="k snd" id="snd" aria-label="Send">'+UP+'</button></span></div>';
+  var away=[thread].concat([].slice.call(deck.children));away.forEach(function(x){move(x,SHARP,BLUR_OUT,260,OUT);});
+  var t=titleCard(PHRASE,true),low=deck.clientHeight-28-t.offsetHeight*.9-(+t.dataset.top);t.style.transform='translateY('+low+'px) scale(.8)';TURN.spoken=t;
+  var bs=cmp.querySelectorAll('.a-wv i'),ws=t.querySelectorAll('.w'),words=PHRASE.split(' '),n=0,wp=0,f=0;
+  (function frame(){if(state!=='listen')return;var lv=.45+.55*Math.random();wp+=.55;
+    for(var b=0;b<bs.length;b++){var env=Math.sin(Math.PI*(b+.5)/bs.length),v=.12+.88*env*lv*(.45+.55*Math.abs(Math.sin(b*.7+wp)*Math.cos(b*.31-wp*.6)));bs[b].style.transform='scaleY('+Math.max(.08,v).toFixed(3)+')';}
+    if(n<words.length&&++f%6===0){ws[n].classList.add('on');typed+=(n?' ':'')+words[n];n++;}
+    timers.push(setTimeout(frame,55));})();
+  document.getElementById('cx').addEventListener('click',function(){if(TURN.spoken){goneAway(TURN.spoken);TURN.spoken=null;}away.forEach(function(x){move(x,BLUR_OUT,SHARP,260,SOFT);});rest();});
   document.getElementById('mic').addEventListener('click',function(){send(typed||PHRASE);});
   document.getElementById('snd').addEventListener('click',function(){send(typed||PHRASE);});}
 function working(){state='work';setEdge('work');
@@ -900,7 +1010,7 @@ function nowHM(){return '9:41';}
 function notifyAsk(){var box=document.getElementById('nbox');if(!box)return;
   var id=ASKS.filter(function(x){return M[x].kind==='message';})[0]||ASKS[0];
   if(!id){box.innerHTML='<div class="nnone">No notification: nothing waits on you.</div>';return;}var m=M[id];
-  var body=m.kind==='message'?m.chat.draft.replace(/<br>/g,' ')+(m.chat.file?' + '+m.chat.file:''):esc(m.why||'');
+  var body=m.kind==='message'?m.chat.draft.replace(/\n/g,' ')+(m.chat.file?' + '+m.chat.file:''):esc(m.why||'');
   box.innerHTML='<div class="nban" data-nopen="'+id+'" role="button" tabindex="0" aria-label="Open the notification"><div class="nh"><span class="nai">L</span><span>Life</span>now</div><b>'+esc(m.ask)+'</b><small>'+m.sub+(m.when?' · '+m.when:'')+'</small><p>'+body+'</p></div>'+
     '<div class="nacts"><button type="button" data-nact="'+id+'">'+esc(m.act)+'</button><button type="button" data-nlater="'+id+'">'+esc(m.defer||'Later')+'</button></div>';}
 function closeNotif(){}
@@ -908,12 +1018,11 @@ document.addEventListener('click',function(e){var t=e.target.closest('#nbox [dat
   var nid=t.dataset.nopen||t.dataset.nact||t.dataset.nlater;document.getElementById('nbox').innerHTML='';
   if(t.dataset.nopen)fromNotifOpen(nid);else answeredOnNotif(nid,!!t.dataset.nlater);
   setTimeout(notifyAsk,2500);});
-function fromNotifOpen(id){clear();var sk=SKIP?openAskId():null;collapseLatest();closeSkipped(sk);
+function fromNotifOpen(id){clear();var sk=SKIP?openAskId():null;closeSkipped(sk);
   thread.querySelectorAll('.fc .fr[data-open="'+id+'"]').forEach(function(r){r.classList.add('opened');});
   var e=add('pg expanded ask',pageHTML(id)+barHTML(id,true));e.dataset.m=id;}
-function answeredOnNotif(id,later){var m=M[id];clear();var sk=SKIP?openAskId():null;collapseLatest();closeSkipped(sk);
-  add('nfc',previewHTML(id));
-  add('bm',esc(later?(m.defer||'Later'):m.act));add('bmk','<span class="mk">'+BELL+'</span>'+nowHM());
+function answeredOnNotif(id,later){var m=M[id];clear();var sk=SKIP?openAskId():null;closeSkipped(sk);
+  add('bm',esc(later?(m.defer||'Later'):m.act));add('bmk','<span class="mk">'+BELL+'</span>'+nowHM());add('nfc',previewHTML(id));
   if(later){putOff(id);return;}
   if(m.followUp){m.busy=m.underway||'Life is on it';finish(id);refreshLive(id);followUpOf(m.followUp);return;}
   m.done=true;finish(id);refreshLive(id);}
@@ -921,20 +1030,17 @@ function answeredOnNotif(id,later){var m=M[id];clear();var sk=SKIP?openAskId():n
 /* the next card of an ask he just answered: the edge works while the agent drafts, then it lands as the newest item.
    It never pushes away an open ask, nor lands while he types, speaks or Life answers him: it waits (the count is
    already up) and lands once he is free. Scrolled up, nothing jumps: a down pill shows instead. */
-var pending=[],holdScroll=false;
+var pending=[];
 function isFree(){var f=document.getElementById('fld');return state==='rest'&&!openAskId()&&!(f&&f.value);}
 function followUpOf(id){if(ASKS.indexOf(id)>=0||M[id].done)return;
   if(state==='rest')setEdge('work');
   setTimeout(function(){if(state==='rest')setEdge('rest');var par=Object.keys(M).filter(function(k){return M[k].followUp===id;})[0];if(par&&!M[par].busy)return;ASKS.push(id);if(par){M[par].busy=null;M[par].done=true;M[par].ended=M[par].settledAs||M[par].ended;refreshLive(par);}setCount();pending.push(id);landPending();},2800);}
 function landPending(){if(!pending.length)return;if(!isFree())return;var id=pending.shift();
-  var up=thread.scrollHeight-thread.clientHeight-thread.scrollTop>140;holdScroll=up;
+  newTurn();
   add('bt',M[id].leadHTML||esc(M[id].lead||'Next:'));var e=add('pg expanded ask',pageHTML(id)+barHTML(id,true));e.dataset.m=id;
-  if(up)showDownPill();}
+}
 setInterval(landPending,600);
-function showDownPill(){var b=document.getElementById('downp');if(!b){b=document.createElement('button');b.type='button';b.id='downp';b.className='downp';b.setAttribute('aria-label','New below');
-  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
-  b.addEventListener('click',function(e){e.stopPropagation();holdScroll=false;thread.scrollTo({top:thread.scrollHeight,behavior:'smooth'});b.remove();});ph.appendChild(b);}}
-thread.addEventListener('scroll',function(){var b=document.getElementById('downp');if(b&&thread.scrollHeight-thread.clientHeight-thread.scrollTop<60){b.remove();holdScroll=false;}});
+
 
 /* unfolds where it is: a tap on a row or a card opens it right there, one at a time, its buttons on it (the one open
    item is the one place to act); opening another, typing or speaking folds it back into its row, which keeps its state.
@@ -950,7 +1056,7 @@ function inPlace(id,row){focus='ip:'+id;
   e.style.cssText='position:absolute;visibility:hidden;left:0;width:'+row.offsetWidth+'px';row.parentNode.appendChild(e);
   var H=e.offsetHeight+6,rowH=row.offsetHeight;e.remove();e.style.cssText='';
   var rowTop=row.getBoundingClientRect().top-thread.getBoundingClientRect().top+thread.scrollTop;
-  var want=Math.max(thread.scrollTop,rowTop+H-(thread.clientHeight-BOTTOM_PAD));want=Math.min(want,rowTop-TOP_PAD);
+  var want=Math.max(thread.scrollTop,rowTop+H-(thread.clientHeight-BOTTOM_PAD));want=Math.min(want,rowTop-topPad(row));
   var pad=parseFloat(getComputedStyle(thread).paddingBottom)||0,extra=Math.max(0,H-rowH);
   thread.style.paddingBottom=(pad+extra)+'px';
   var dist=Math.abs(want-thread.scrollTop);if(dist>2)thread.scrollTo({top:want,behavior:reduceMotion?'auto':'smooth'});
@@ -968,8 +1074,8 @@ function closeInPlace(e){if(!e||!e.parentNode||e.classList.contains('folding'))r
   e.style.height=e.offsetHeight+'px';e.style.overflow='hidden';e.classList.add('folding');e.offsetHeight;
   e.style.transition='height 300ms cubic-bezier(.4,0,.2,1)';e.style.height=rh+'px';
   setTimeout(function(){row.style.display='';e.remove();},310);}
-function isAtBottom(el){var top=el;while(top&&top.parentNode!==thread)top=top.parentNode;if(!top)return true;
-  for(var n=top.nextElementSibling;n;n=n.nextElementSibling){if(!n.classList.contains('line')&&!n.classList.contains('mk'))return false;}return true;}
+function isAtBottom(el){if(!thread.contains(el))return false;var top=el;while(top.parentNode!==thread)top=top.parentNode;
+  for(var n=top.nextElementSibling;n;n=n.nextElementSibling){if(!n.classList.contains('line')&&!n.classList.contains('mk')&&!n.classList.contains('fups'))return false;}return true;}
 function decidedAway(id,what){var es=thread.querySelectorAll('.inplace[data-m="'+id+'"]');if(!es.length)return;focus='after:'+id;var away=Array.prototype.every.call(es,function(e){return !isAtBottom(e);});es.forEach(closeInPlace);
   if(away)add('line','You '+what+' <button type="button" class="goto" data-goto="'+id+'">'+esc(M[id].t)+'</button>');}
 function gotoItem(id){var r=Array.prototype.filter.call(thread.querySelectorAll('.fr[data-open="'+id+'"]'),function(x){return x.style.display!=='none';})[0];if(!r)return;
@@ -1021,34 +1127,34 @@ function openAsk(id,row){
   var old=thread.querySelector('.pg.ask[data-m="'+id+'"]');
   if(old){thread.scrollTo({top:old.offsetTop-70,behavior:'smooth'});old.classList.remove('flash');void old.offsetWidth;old.classList.add('flash');return;}
   thread.querySelectorAll('.fc .fr[data-open="'+id+'"]').forEach(function(r){r.classList.add('opened');});
-  var sk=SKIP?openAskId():null;if(MODE==='fold')collapseLatest();
+  var sk=SKIP?openAskId():null;
   closeSkipped(sk);add('bm',esc(M[id].ask));var e=add('pg expanded ask',pageHTML(id)+barHTML(id,true));e.dataset.m=id;}
 /* an answer with a single item: Life's words, then the item already unfolded in place (its row kept hidden above it,
    so folding it gives back the row); several items come as rows */
-var SHOWN={dentist:'Bright Dental moved your cleaning and still owes you a <b>new time</b>. They said by Friday.',
-  boiler:'Paul still owes you his <b>quote</b>. He said by Thursday.',jade:'Jade is waiting on your <b>answer</b> about Saturday.'};
-function expand(id){var w=SHOWN[id]||'Here it is:';add('bt',w);var tmp=document.createElement('div');tmp.innerHTML=previewHTML(id);
-  var r=tmp.firstChild;r.style.display='none';thread.appendChild(r);
-  var e=document.createElement('div');e.className='pg expanded ask inplace pend';e.dataset.m=id;
-  e.innerHTML='<button type="button" class="ipx" data-close aria-label="Fold">\u2303</button>'+pageHTML(id)+barHTML(id,true);thread.appendChild(e);focus='ip:'+id;
-  var n=w.replace(/<[^>]+>/g,'').split(/\s+/).length;
-  setTimeout(function(){e.classList.remove('pend');e.classList.add('ink-in');batchFollow(e,e);},reduceMotion?0:n*28+120);}
-function send(text,queued){if(!queued&&!SYSD.offline&&v4Route(text))return;clear();
-  if(SYSD.offline&&!queued){var sk0=SKIP?openAskId():null;collapseLatest();closeSkipped(sk0);var qb=add('bm',esc(text)+'<span class="q">'+CLOCKI+'when you’re back</span>');QUEUE.push({text:text,el:qb});sysOffline();rest();return;}
+var SHOWN={dentist:'Bright Dental still owes you a <b>new time</b>, by Friday.',
+  boiler:'Paul still owes you his <b>quote</b>, by Thursday.',jade:'Jade is waiting on your <b>answer</b> about Saturday.'};
+function expand(id){add('bt',SHOWN[id]||'Here it is:');
+  var e=add('pg expanded ask inplace','<button type="button" class="ipx" data-close aria-label="Fold">\u2303</button>'+pageHTML(id)+barHTML(id,true));e.dataset.m=id;
+  var tmp=document.createElement('div');tmp.innerHTML=previewHTML(id);var r=tmp.firstChild;r.style.display='none';e.before(r);focus='ip:'+id;}
+function send(text,queued){HOW=state==='listen'?'voice':'typed';if(!queued&&!SYSD.offline&&v4Route(text))return;clear();
+  if(SYSD.offline&&!queued){var sk0=SKIP?openAskId():null;closeSkipped(sk0);var qb=add('bm',esc(text)+'<span class="q">'+CLOCKI+'when you’re back</span>');QUEUE.push({text:text,el:qb});sysOffline();rest();return;}
   var tr=queued?null:TRY.filter(function(x){return x.me.toLowerCase()===text.trim().toLowerCase();})[0];if(tr){tryAsk(tr.id);return;}
   STEPS.ask=[['t',1100],['d',1400,'Looking for','“'+(text.trim().replace(/[?.!]+$/,'').length>26?text.trim().slice(0,24).trim()+'…':text.trim().replace(/[?.!]+$/,''))+'”'],['t',900]];
-  if(queued){working();var l0=lfLine();lfRun(l0,'lune',function(){add('bt','Done. I asked Café Rive for a table for two on Friday at 8 pm.');land();});return;}
-  var sk=SKIP?openAskId():null;collapseLatest();closeSkipped(sk);add('bm',esc(text));working();
+  if(queued){working();var l0=lfLine();lfRun(l0,'lune',function(){add('bt','Done: I asked Café Rive for a table for two, Friday at 8 pm.');land();});return;}
+  var sk=SKIP?openAskId():null;closeSkipped(sk);add('bm',esc(text));working();
   var l=lfLine(),key=/boiler/i.test(text)?'boiler':/dentist/i.test(text)?'dentist':/jade/i.test(text)?'jade':/\?$/.test(text.trim())?'ask':'lune';
   lfRun(l,key,function(){
     if(/boiler/i.test(text))expand('boiler');else if(/dentist/i.test(text))expand('dentist');else if(/jade/i.test(text))expand('jade');
-    else add('bt','Done. I asked Café Rive for a table for two on Friday at 8 pm. You’ll get a card if they answer with another time.');
+    else add('bt wide','<div class="xmd"><p>Done: I asked Café Rive for a table for two, Friday at 8 pm.</p><p>You’ll get a card if they answer with another time.</p></div>');
     land();});}
 function land(){rest();pulse=1;}
 function rest(){clear();state='rest';setEdge('rest');idleField();}
-function waiting(){clear();var sk=SKIP?openAskId():null;collapseLatest();closeSkipped(sk);add('bm','What’s waiting on me?');
+function waiting(text){clear();var sk=SKIP?openAskId():null;closeSkipped(sk);add('bm',esc(text||'What’s waiting on me?'));
   if(!ASKS.length){add('bt','Nothing waits on you.');rest();return;}
-  add('bt wide','<div class="fc">'+ASKS.map(rowHTML).join('')+'</div>');rest();}
+  add('bt wide','<h3 class="a-h">'+waitLead(ASKS.length,ASKS.length&&M[ASKS[0]].ask)+'</h3>'+itemsHTML(ASKS));rest();}
+/* the headline of what waits: how many, and the first, in words */
+function waitLead(n,first){var w=['','One thing waits','Two things wait','Three things wait','Four things wait','Five things wait','Six things wait'][n]||n+' things wait';
+  return w+' on you'+(n>1?'; first, '+first.replace(/^./,function(c){return c.toLowerCase();}):'')+'.';}
 document.querySelector('[data-act="waiting"]').addEventListener('click',function(e){e.stopPropagation();waiting();});
 document.querySelector('[data-act="pendant"]').addEventListener('click',function(e){e.stopPropagation();openProfile('pendant',this);});
 notifyAsk();
@@ -1057,15 +1163,14 @@ document.querySelectorAll('.sysb button').forEach(function(b){b.addEventListener
 document.getElementById('o1').addEventListener('click',function(){outdate('jade','Jade wrote since','camille2');this.disabled=true;});
 document.getElementById('o2').addEventListener('click',function(){outdate('ben','You replied in WhatsApp');this.disabled=true;});
 document.querySelectorAll('.seg:not(.mode):not(.skip):not(.nseg):not(.sysb):not(.locb):not(.tryb):not(.v4b) button').forEach(function(b){b.addEventListener('click',function(){var s=b.dataset.s; if(s==='rest')rest(); else if(s==='listen')listen(); else {clear();working();}});});
-thread.innerHTML='<div class="sp"></div><button type="button" class="more">Show earlier</button><div class="sep">Yesterday</div><div class="bm">Where are we with the boiler?</div><div class="bt">Paul came on Tuesday. One thing is left, and it is his:</div>'+previewHTML('boiler')+'<div class="sep">Today</div>';
-scrollDown();setCount();idleField();
+PAST.push(part(document.createElement('div'),'a-pg','<div><small>Yesterday 18:40</small><span class="q">Where are we with the boiler?</span><div class="bt">Paul came on Tuesday. One thing is left, and it is his:</div>'+previewHTML('boiler')+'</div>'));
+setCount();idleField();
 var GOALS={still:{spd:0.02,bo:.05,tide:.2,blue:0,pool:0,blur:15},rest:{spd:1,bo:.3,tide:.9,blue:0,pool:0,blur:10},listen:{spd:2,bo:.24,tide:1,blue:0,pool:1,blur:15},work:{spd:1,bo:0,tide:0,blue:1,pool:0,blur:19}};
 /* Ask Life, for real: questions he asked his own Life on 23 Nov 2026, answered with the answer components (words,
    pictures, a table, a phrase, a paper as sent, a place, items in their states) and Life's questions shaped by kind,
    whose answers can start real work */
 var XPIN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg>';
 var XDOC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></svg>';
-var XGM='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22.5s-7.5-7.2-7.5-13a7.5 7.5 0 0 1 15 0c0 5.8-7.5 13-7.5 13Z" fill="#34A853"/><circle cx="12" cy="9.5" r="2.8" fill="#fff"/></svg>';
 var XSPK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
 var XFULL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 function xrow(face,title,line,pid){return '<div class="fr"><span class="disc"'+(pid?' data-person="'+pid+'"':'')+'>'+face+'</span><span class="tx"><b>'+title+'</b><small>'+line+'</small></span></div>';}
@@ -1076,72 +1181,89 @@ var XB={
  table:function(v){var h='<table class="xtable">';v.groups.forEach(function(g,gi){h+='<tr><th'+(gi?' class="xg"':'')+'>'+g.label+'</th><th>'+(gi?'':v.unit)+'</th></tr>';g.rows.forEach(function(r){h+='<tr><td>'+r[0]+(r[2]?' <span class="xnote">· '+r[2]+'</span>':'')+'</td><td>'+r[1]+'</td></tr>';});});return h+'<tr class="xtot"><td>Total</td><td>'+v.total+'</td></tr></table>';},
  phrase:function(v){return '<div class="xsay"><div class="xsay-t" lang="'+v.lang+'">'+v.text+'</div><div class="xsay-m">'+v.mine+'</div><div class="xsay-k"><button type="button" class="xib" aria-label="Say it">'+XSPK+'</button><button type="button" class="xib" data-xfull="say" aria-label="Show it">'+XFULL+'</button></div></div>';},
  document:function(v){return '<div class="xrc"><span class="xsrc">'+v.src+'</span><b>'+v.title+'</b><br>'+v.lines.join('<br>')+'<br><b>'+v.total+'</b></div>';},
- place:function(v){return '<div class="fc"><div class="fr"><span class="disc"'+(v.org?' data-person="'+v.org+'"':'')+'>'+XPIN+'</span><span class="tx"><b>'+v.name+'</b><small>'+v.address+'</small></span><span class="xmaps">'+XGM+'Maps ↗</span></div></div>';}
+ day:function(v){return dayTL(v);},
+ card:function(id){return cardHTML(id);},
+ can:function(v){return '<div class="a-can">'+v.map(function(t){return '<button type="button" data-can>'+t+'</button>';}).join('')+'</div>';},
+ asks:function(){return ASKS.length?'<p class="a-also">You also have '+ASKS.length+' waiting on you</p>'+itemsHTML(ASKS):'';},
+ place:function(v){return placeHTML(v.name,v.address);}
 };
 /* the seven kinds, each its own control; an answer with work carries a small lit mark */
 function xq(d){var q=d.q,a=q.answers;function b(i,inner,cls){return '<button type="button" data-xq="'+d.id+'" data-i="'+i+'"'+(cls?' class="'+cls+'"':'')+'>'+inner+'</button>';}
   function mv(x){return x.work?'<span class="xmv" aria-hidden="true"></span>':'';}
   if(q.kind==='which'||q.kind==='offer'||q.kind==='confirm'){var ord=a.map(function(x,i){return i;}).sort(function(i,j){return (a[i].rec?1:0)-(a[j].rec?1:0);});return '<div class="answers xyn">'+ord.map(function(i){var x=a[i];return b(i,mv(x)+x.t,x.rec?'rec':'');}).join('')+'</div>';}
   if(q.kind==='value')return '<div class="answers xsgm">'+a.map(function(x,i){return b(i,x.t);}).join('')+'</div>';
-  if(q.kind==='person')return '<div class="answers xfaces">'+a.map(function(x,i){return b(i,'<span class="disc"'+(x.p?' data-person="'+x.p+'"':'')+'>'+x.f+'</span><b>'+x.t+'</b><small>'+x.s+'</small>');}).join('')+'</div>';
+  if(q.kind==='person')return '<div class="a-jfaces">'+a.map(function(x,i){return b(i,'<span class="disc">'+x.f+'</span><b>'+x.t+'</b><small>'+x.s+'</small>');}).join('')+'</div>';
   if(q.kind==='options')return '<div class="answers xopts">'+a.map(function(x,i){return b(i,'<span class="xrd"></span><span><b>'+mv(x)+x.t+(x.best?'<span class="xbest">Life’s pick</span>':'')+'</b><small>'+x.s+'</small></span>');}).join('')+'</div>';
   return '';}
+/* a place: v3's tile, a tap opening Maps (his pick, 29 Nov) */
+function placeHTML(name,address){return '<a class="a-place" href="https://maps.apple.com/?q='+encodeURIComponent(name+', '+address)+'" target="_blank" rel="noopener"><b>'+name+'</b><small>'+address+'</small><em>Maps</em></a>';}
+/* a day as a timeline (v3's): each event its time, a dot on the day's line, what and where; a new slot lit */
+function dayTL(evs){return '<div class="a-day">'+evs.map(function(e){return '<div class="a-ev'+(e.isNew?' new':'')+'"><span class="at">'+e.at+'</span><i></i><span><b>'+e.t+'</b><small>'+(e.where||'')+'</small></span></div>';}).join('')+'</div>';}
 var TRY=[
+ {id:'today',me:'What’s on today?',blocks:[
+   ['text','<p>Three things today.</p>'],
+   ['day',[{at:'9:00',t:'Call with Ben',where:'Google Meet'},{at:'12:30',t:'Lunch with Nora',where:'Café Rive'},{at:'19:30',t:'Dinner with Jade',where:'At home'}]],
+   ['asks']],
+   sugg:['Start with the most urgent','What’s on tomorrow?','Move lunch to 13:00']},
  {id:'house',me:'Where are we regarding the house?',blocks:[
-   ['text','<p>Tomas has gone <b>silent</b> since his question yesterday at 9:42, even after your two marked-up photos at 10:49 and your dad’s spirit-level photos at 14:20.</p><p>The work goes on: Ana’s photos last night show the ceilings painted and the ceiling air conditioners in.</p>'],
+   ['text','<p>Tomas has gone <b>silent</b>, but the work goes on.</p><p>Nothing from him since his question yesterday at 9:42, even after your marked-up photos and your dad’s spirit-level photos. Ana’s photos last night show the ceilings painted and the air conditioners in.</p>'],
    ['pictures',{shown:['Ana · 18:39','Ana · 18:39',''],more:4}],
    ['text','<p>The rest hasn’t moved:</p>'],
    ['items',[['T','Where the rail ends','Waiting on Tomas · since yesterday','tomas'],[XDOC,'Send the Article 23 letter','Not sent yet'],['C','The lawyer’s answer','Waiting on Oak Law']]]],
    sugg:['Nudge Tomas about the rail','Show me Ana’s photos','Draft the Article 23 letter']},
  {id:'order',me:'What was the order for Maya’s beads?',blocks:[
-   ['text','<p><b>33 bags</b> of glass at Bead House, ordered on 20 Nov for <b>11,161 ฿</b> (about 299 €, inside Maya’s 300 €).</p>'],
+   ['text','<p><b>33 bags</b> of glass beads at Bead House, for <b>11,161 ฿</b>.</p><p>Ordered on 20 Nov: about 299 €, inside Maya’s 300 €.</p>'],
    ['table',{unit:'Bags',groups:[{label:'seed',rows:[['#420',3],['#455',3],['#592',3],['#2021',3],['#2311',3],['#2315',4]]},{label:'Half seed',rows:[['#455',3],['#2021',5],['#2315',3,'all they had'],['#593',3]]}],total:33}],
    ['text','<p>Nothing to do until you pick them up, before Maya takes them at Christmas.</p>'],['items',[['A','Pick up Maya’s beads','Bead House · before Christmas','maya']]]],
    sugg:['What do I say when I get there?','Tell Maya they’re ordered','When is the shop open?']},
  {id:'shop',me:'What do I say to the guy at the bead shop?',blocks:[
-   ['text','<p>Show him this:</p>'],
+   ['text','<p>Show him this, then pay <b>11,161 ฿</b>.</p>'],
    ['phrase',{lang:'th',text:'สวัสดีครับ มารับของที่สั่งทาง Messenger ครับ ชื่อ Sam ลูกปัด glass 33 ถุง 11,161 บาท',mine:'Hello, I’m here to pick up my Messenger order, name Sam, 33 bags of glass, 11,161 baht.'}],
    ['text','<p>and their receipt:</p>'],
    ['document',{src:'Messenger · 15 Nov',title:'Bead House',lines:['ORD-0000-1234','33 × 10 g glass seed beads, half seeds'],total:'Total 11,161 ฿'}],
-   ['text','<p>You haven’t paid yet, so <b>pay 11,161 ฿ there</b>, and count the bags: <b>33</b>, with only 3 of Half seed #2315.</p>'],
+   ['text','<p>You haven’t paid yet. Count the bags: <b>33</b>, with only 3 of Half seed #2315.</p>'],
    ['place',{name:'Bead House',address:'Harbour Road 32/1, the river market',org:'beads'}]],
    sugg:['How do I get there from home?','Is it open on Sunday?','Tell Maya I’m picking them up']},
  {id:'nora',me:'What keeps coming up between Nora and me lately?',blocks:[
-   ['text','<p>Mostly <b>jealousy</b>:</p><ul><li>the dating app match on 30 Oct</li><li>your hour-long call with Victor on 10 Nov</li><li>the talk about exes on 22 Nov, when she also said you’ve been less close lately</li></ul><p>Under it run money and her work (her site, her invoice, wanting 100,000 baht a month from writing), and since 9 Nov the “slow down” you agreed on marriage and children.</p>']],
+   ['text','<p>Mostly <b>jealousy</b>.</p><ul><li>the dating app match on 30 Oct</li><li>your hour-long call with Victor on 10 Nov</li><li>the talk about exes on 22 Nov, when she also said you’ve been less close lately</li></ul><p>Under it run money and her work (her site, her invoice, wanting 100,000 baht a month from writing), and since 9 Nov the “slow down” you agreed on marriage and children.</p>']],
    sugg:['When did it start?','What do I do that sets it off?','How was it before October?']},
  {id:'bill',me:'Did I pay the condo electricity bill?',blocks:[
-   ['text','<p><b>Yes</b>: 3,364.21 ฿ to City Power from City Bank on 9 Nov, a week before it was due.</p>']],
+   ['text','<p><b>Yes</b>, a week before it was due.</p><p>3,364.21 ฿ to City Power from City Bank, on 9 Nov.</p>']],
    q:{kind:'offer',ask:'Want me to watch for next month’s?',answers:[{t:'Yes, watch for it',rec:1},{t:'No need'}],ack:['I’ll bring it when it arrives.','Fine.']}},
  {id:'hugo',me:'What does Hugo still need from me?',blocks:[
-   ['text','<p>Two things block him. Issue #286 waits for your yes on <b>#301 and #303</b> before wave 1 starts, and the hub needs a way for its chats to reach Claude.</p>']],
+   ['text','<p>Two things block him.</p><ul><li>Issue #286 waits for your yes on <b>#301 and #303</b> before wave 1 starts.</li><li>The hub needs a way for its chats to reach Claude.</li></ul>']],
    after:['Approve #301 and #303','What else is Hugo waiting on?','Tell Hugo it’s decided'],q:{kind:'options',ask:'For the hub, which way?',answers:[{t:'A small connector',s:'Hugo and the build session recommend it',best:1,work:{face:'H',title:'The hub reaches Claude',doing:'Telling the hub’s agent: the connector',settled:'The hub’s agent has it · hub#43',next:{lead:'That unblocks the hub. The other thing Hugo waits on:',face:'H',title:'Approve #301 and #303',line:'Hugo · <em class="td">today</em>'}}},{t:'Claude’s own app',s:'Nothing to host, but each chat needs your login'}],ack:[null,'Told Hugo: Claude’s own app.']}},
  {id:'lawyer',me:'Has the lawyer answered about the letter?',blocks:[
-   ['text','<p>Not yet. Oak Law Firm has been silent since <b>Thursday</b>, and the Article 23 letter still isn’t sent.</p>']],
+   ['text','<p>Not yet: Oak Law Firm has been silent since <b>Thursday</b>.</p><p>The Article 23 letter still isn’t sent.</p>']],
    after:['Make it firmer','Write it in Thai','When did we last write them?'],q:{kind:'confirm',ask:'Shall I remind them now?',answers:[{t:'Remind them',rec:1,work:{face:'O',title:'Remind Oak Law Firm',doing:'Drafting the reminder',becomes:{lead:'Here it is, for your yes:',line:'Oak Law Firm · <em class="td">today</em>'}}},{t:'Not yet'}],ack:[null,'I’ll leave it.']}},
  {id:'which',me:'What did Ben say on the call today?',blocks:[
-   ['text','<p>Yesterday’s Meet at 16:32 is the latest: Ben rated the direction <b>9 out of 10</b>, flagged new Business pages made without verification, and owes you page access, the 41 search terms and the PR approvals.</p>']],
+   ['text','<p>Ben rated the direction <b>9 out of 10</b>.</p><p>That’s yesterday’s Meet at 16:32, the latest. He flagged new Business pages made without verification, and owes you page access, the 41 search terms and the PR approvals.</p>']],
    q:{kind:'which',ask:'Is that the call you meant?',answers:[{t:'Yes, that one',rec:1},{t:'There was one today'}],ack:['Good. Nothing newer from Ben since.','I’ll look for it in your calls.']}},
- {id:'person',me:'Text Ben that I’m running late',blocks:[['text','<p>You write to two Bens.</p>']],
-   q:{kind:'person',ask:'Which one?',answers:[{t:'Ben Martin',f:'B',p:'ben',s:'Northwind, WhatsApp'},{t:'Ben from the gym',f:'B',s:'LINE, last week'}],ack:['Drafting it to Ben Martin, for your yes.','Drafting it to Ben from the gym, for your yes.']}},
+ {id:'person',me:'Text Ben that I’m running late',blocks:[],
+   q:{kind:'person',ask:'Which Ben?',answers:[{t:'Ben Martin',f:'BM',s:'Northwind, WhatsApp',card:'benlate',lead:'Here’s your message to Ben Martin.'},{t:'Ben from the gym',f:'BG',s:'LINE, last week'}],ack:['Drafting it to Ben Martin, for your yes.','Drafting it to Ben from the gym, for your yes.']}},
  {id:'value',me:'Jade asked about Saturday',blocks:[['text','<p>She wants dinner on <b>Saturday</b> and offers to book.</p>']],
    q:{kind:'value',ask:'8 or 8:30?',answers:[{t:'8'},{t:'8:30'},{t:'Either'}],ack:['I’ll draft “8 works, book it” for your yes.','I’ll draft “8:30 works, book it” for your yes.','I’ll tell her either works.']}},
  {id:'words',me:'Tomas still hasn’t answered about the rail',blocks:[['text','<p>Right: nothing since his question yesterday at <b>9:42</b>, even after your marked-up photos.</p>']],
-   q:{kind:'words',ask:'What should I tell him?'},sugg:['The red point is the end of the rail','Call me tomorrow about it','Say it your way']}
+   q:{kind:'words',ask:'What should I tell him?'},sugg:['The red point is the end of the rail','Call me tomorrow about it','Say it your way']},
+ {id:'unread',me:'Did Kit write about the deposit?',blocks:[['text','<p>Nothing from Kit in your chats since Monday.</p><p class="a-big">I couldn’t read your mail just now, so he may have written there.</p>'],
+   ['can',['Ask Kit about the deposit','Look in my mail again']]]},
+ {id:'jadeanswer',me:'Did Jade answer?',blocks:[['text','<p>Yes, Jade answered at 9:40. Here’s what she said.</p>'],['card','jade']],
+   sugg:['Say 8:30 instead','Ask her to book it','What else is waiting?']}
 ];
 TRY.push(
  {id:'p-ben-owe',me:'What do I owe Ben for Fernway?',blocks:[
-   ['text','<p>Nothing is settled yet. On 19 Nov you told Ben that <b>Blue Pine LLC</b> has to be closed and asked him what you owe him. He hasn’t answered, and the company is still open.</p>'],
+   ['text','<p>Nothing is settled yet.</p><p>On 19 Nov you told Ben that <b>Blue Pine LLC</b> has to be closed and asked him what you owe him. He hasn’t answered, and the company is still open.</p>'],
    ['items',[['L','What you owe him for Fernway','Waiting on Ben · asked 19 Nov','ben']]]],
    q:{kind:'confirm',ask:'Shall I ask him again?',answers:[{t:'Ask him',rec:1,work:{face:'B',title:'Ask Ben what you owe him',doing:'Drafting it',becomes:{lead:'Here it is, for your yes:',line:'Ben · <em class="td">today</em>'}}},{t:'Not yet'}],ack:[null,'I’ll leave it with him.']},
    after:['Make it shorter','Ask on our call instead','What else is open with Ben?']},
  {id:'p-tomas-toilet',me:'Confirm the toilet move with my dad',blocks:[
-   ['text','<p>On 10 Nov Tomas asked you to confirm with your dad that the toilets move away from the bathtub. You had sent him the timeline: the tub sizes went for checking on <b>29 May</b> and the architect never answered.</p>']],
+   ['text','<p>Tomas wants your dad’s yes to move the toilets away from the bathtub.</p><p>He asked on 10 Nov. You had sent him the timeline: the tub sizes went for checking on <b>29 May</b> and the architect never answered.</p>']],
    q:{kind:'confirm',ask:'Shall I ask your dad?',answers:[{t:'Ask him',rec:1,work:{face:'E',title:'Ask your dad about the toilets',doing:'Drafting it',becomes:{lead:'Here it is, for your yes:',line:'Your dad · <em class="td">today</em>'}}},{t:'I’ll call him'}],ack:[null,'I’ll keep it open until you’ve talked.']}},
  {id:'p-tomas-rail',me:'Has Tomas answered about the rail?',blocks:[
-   ['text','<p>No. He asked where the rail ends yesterday at 9:42; you answered with two marked-up photos at 10:49 (it ends at the red point, at the wall footing) and your dad added spirit-level photos at 14:20. Nothing from him since.</p>']],
+   ['text','<p>No, nothing from Tomas since yesterday.</p><p>He asked where the rail ends at 9:42; you answered with two marked-up photos at 10:49 (it ends at the red point, at the wall footing) and your dad added spirit-level photos at 14:20. Nothing from him since.</p>']],
    q:{kind:'offer',ask:'Want me to nudge him tomorrow morning if he’s still quiet?',answers:[{t:'Yes, nudge him',rec:1},{t:'No need'}],ack:['I’ll bring you a draft tomorrow at 9 if he hasn’t written.','Fine.']}},
  {id:'p-tomas-plans',me:'Where are the wastewater and rainwater plans?',blocks:[
-   ['text','<p>Still with Tomas. You asked for them in <b>August</b>, and on 15 Oct you were still waiting, along with the scanned permit plans.</p>']],
+   ['text','<p>Still with Tomas.</p><p>You asked for them in <b>August</b>, and on 15 Oct you were still waiting, along with the scanned permit plans.</p>']],
    q:{kind:'confirm',ask:'Shall I ask him again, firmly this time?',answers:[{t:'Ask firmly',rec:1,work:{face:'T',title:'Ask Tomas for the plans',doing:'Drafting it',becomes:{lead:'Here it is, for your yes:',line:'Tomas · <em class="td">today</em>'}}},{t:'Not yet'}],ack:[null,'I’ll leave it.']}},
  {id:'p-maya-beads',me:'Pick up Maya’s beads',blocks:[
    ['text','<p>They’re ready at Bead House: <b>33 bags</b>, and you pay <b>11,161 ฿</b> there.</p>'],
@@ -1154,6 +1276,7 @@ TRY.push(
    step turns the spinner; thinking turns the thinking mark, its word shimmering. Steps: ['t',ms] thinking,
    ['d',ms,verb,object,face] a read or an act, ['s',ms] a retry */
 var STEPS={
+ today:[['d',1100,'Reading','your day'],['d',1200,'Checking','what waits on you'],['t',700]],
  house:[['t',1300],['d',1500,'Opening','the house'],['d',1700,'Reading your chat with','Tomas','T'],['d',1300,'Looking at','Ana’s photos','W'],['d',1200,'Checking','the lawyer’s mail'],['t',1500]],
  order:[['d',1200,'Looking for','“Maya beads order”'],['d',1300,'Opening','Maya’s beads'],['d',1600,'Reading your chat with','Bead House','B'],['t',1100]],
  shop:[['d',1100,'Opening','Maya’s beads'],['d',1300,'Reading','the receipt'],['d',1200,'Checking','your payments'],['t',1700]],
@@ -1165,6 +1288,7 @@ var STEPS={
  person:[['d',1100,'Looking up','Ben','L'],['t',800]],
  value:[['d',1200,'Reading','Jade’s message','C'],['d',1100,'Checking','Saturday'],['t',800]],
  words:[['d',1300,'Reading your chat with','Tomas','T'],['t',800]],
+ unread:[['d',1100,'Reading','your chats with Kit','K'],['d',1400,'Opening','your mail'],['t',700]],
  'p-ben-owe':[['d',1100,'Reading','Ben','L'],['d',1300,'Opening','Fernway'],['t',900]],
  'p-tomas-toilet':[['d',1300,'Reading your chat with','Tomas','T'],['d',1100,'Looking for','“bathtub”'],['t',900]],
  'p-tomas-rail':[['d',1300,'Reading your chat with','Tomas','T'],['t',800]],
@@ -1173,41 +1297,40 @@ var STEPS={
  boiler:[['d',1100,'Opening','the boiler repair'],['d',1200,'Reading your chat with','Paul','M'],['t',900]],
  dentist:[['d',1100,'Checking','your calendar'],['t',900]],
  jade:[['d',1200,'Reading','Jade’s message','C'],['t',900]],
+ jadeanswer:[['d',1200,'Looking up','Jade'],['d',1600,'Reading','Jade’s chat'],['d',1200,'Reading','what waits on you']],
  'p-maya-beads':[['d',1100,'Opening','Maya’s beads'],['d',1100,'Finding','Bead House','B'],['t',800]]
 };
-function lfGlyph(k){return k==='t'?'<span class="thk"><i></i><i></i><i></i></span>':'<span class="spin sm"></span>';}
-function lfLine(){var l=add('lf lfw','<span class="lg"></span><span class="lb"></span>');l.id='lf';return l;}
-function lfStep(l,s){var k=s[0]==='t'?'t':'d',g=l.querySelector('.lg');
-  if(g.dataset.k!==k){if(g.dataset.k){g.classList.add('sw');timers.push(setTimeout(function(){g.innerHTML=lfGlyph(k);g.classList.remove('sw');},140));}else g.innerHTML=lfGlyph(k);g.dataset.k=k;}
-  var box=l.querySelector('.lb');box.querySelectorAll('.st:not(.out)').forEach(function(o){o.classList.add('out');setTimeout(function(){o.remove();},300);});
-  var st=document.createElement('span');st.className='st';
-  var parts=k==='t'?[['Thinking…','v']]:s[0]==='s'?[['Taking a little longer…','v']]:[[s[2],'v']].concat(s[3]?[[s[3],'o',s[4]]]:[]);
-  var d=reduceMotion?0:80;parts.forEach(function(p,pi){if(pi){st.appendChild(document.createTextNode(' '));d+=50;}
-    if(p[2]){var f=document.createElement('span');f.className='lff ink';f.style.animationDelay=d+'ms';f.textContent=p[2];st.appendChild(f);d+=70;}
-    var sp=document.createElement('span');sp.className=p[1];
-    p[0].split('').forEach(function(ch,j){var c=document.createElement('span');c.className='ink';c.style.animationDelay=(reduceMotion?0:d+j*22)+'ms';c.textContent=ch;sp.appendChild(c);});
-    d+=p[0].length*22;st.appendChild(sp);});
-  box.appendChild(st);
-  if(k==='t')timers.push(setTimeout(function(){var v=st.querySelector('.v');if(v){v.textContent=parts[0][0];st.classList.add('shim');}},d+420));}
-function lfEnd(l,then){var st=l.querySelector('.st:not(.out)'),g=l.querySelector('.lg');if(st)st.classList.add('out');if(g)g.classList.add('sw');
-  timers.push(setTimeout(function(){l.remove();then();},reduceMotion?0:260));}
-window.__lf={STEPS:STEPS,step:function(s){lfStep(document.getElementById('lf'),s);}};
-function lfRun(l,id,then){var list=STEPS[id]||[['t',1200]],i=0;
-  (function next(){if(i>=list.length){lfEnd(l,then);return;}var s=list[i++];lfStep(l,s);timers.push(setTimeout(next,s[1]));})();}
+/* Life works (v3's subtitle): one quiet line under his words, "Thinking…" first; each new line inks in where the
+   last blurred away, its verb quiet; a long turn adds a second, quieter line. It never says what a read found. */
+function lfLine(){var s=part(deck,'a-sub',''),t=TURN.ttl;s.id='lf';s.style.top=t?(+t.dataset.top+t.offsetHeight+22)+'px':'40%';s.setAttribute('aria-live','polite');TURN.sub=s;return s;}
+function inkLine(l,cls,html,delay){var x=part(l,'a-line'+cls,html);move(x,{opacity:0,transform:'translateY(8px)',filter:'blur(6px)'},SHARP,480,SOFT,delay);return x;}
+function lfStep(l,s){
+  if(s[0]==='s'){if(!l.querySelector('.note'))inkLine(l,' note','Taking a little longer',0).style.top='34px';return;}
+  var cur=l.querySelector('.a-line:not(.note):not(.out)');if(cur){cur.classList.add('out');goneAway(cur);}
+  inkLine(l,'',s[0]==='t'?'<span class="v">Thinking…</span>':'<span class="v">'+esc(s[2])+'</span> '+esc(s[3]||''),cur?140:0);}
+function lfEnd(l,then){goneAway(l,300);then();}
+function lfRun(l,id,then){var list=STEPS[id]||[['t',1200]],i=0;if(list[0][0]!=='t')list=[['t',1500]].concat(list);
+  function next(){if(i>=list.length){lfEnd(l,then);return;}var s=list[i++];lfStep(l,s);timers.push(setTimeout(next,s[1]));}
+  timers.push(setTimeout(next,Math.max(0,(TURN.ready||0)-Date.now())));}
 var xLive=null;
-function tryAsk(id){var d=TRY.filter(function(x){return x.id===id;})[0];if(!d)return;clear();var sk=SKIP?openAskId():null;collapseLatest();closeSkipped(sk);
+function tryAsk(id){var d=TRY.filter(function(x){return x.id===id;})[0];if(!d)return;clear();var sk=SKIP?openAskId():null;closeSkipped(sk);
   add('bm',esc(d.me));working();var l=lfLine();
   lfRun(l,d.id,function(){
-    var html=d.blocks.map(function(b){return XB[b[0]](b[1]);}).join('');
-    if(d.q)html+='<div class="xmd"><p class="xask">'+d.q.ask+'</p></div>'+xq(d);
-    var e=add('bt wide xans',html);e.dataset.x=d.id;
+    /* one idea answers with its key part large and the rest under it; anything more opens with a headline (v3) */
+    var one=d.blocks.length===1&&d.blocks[0][0]==='text'&&!d.q,html=d.blocks.map(function(b){return XB[b[0]](b[1]);}).join('');
+    html=html.replace('<p>',one?'<p class="a-hero mid">':'<p class="a-h">');if(one)html=html.replace(/<p>/g,'<p class="a-big">');
+    if(d.q)html+=d.blocks.length?'<div class="xmd"><p class="xask">'+d.q.ask+'</p></div>'+xq(d):'<h3 class="a-h">'+d.q.ask+'</h3>'+xq(d);
+    thread.classList.toggle('mid',one);var e=add('bt wide xans',html);e.dataset.x=d.id;
     var sl=d.sugg||d.after;xLive=sl?{k:'try:'+d.id,list:sl}:null;focus='try';
     rest();if(d.q&&d.q.kind==='words'){var m=document.getElementById('mic');if(m)m.classList.add('xcall');}pulse=1;});}
 function xAnswer(btn){var d=TRY.filter(function(x){return x.id===btn.dataset.xq;})[0],i=+btn.dataset.i,a=d.q.answers[i];
+  /* "Which Ben?": the face he picks stays lit, the headline names him, his draft's card comes under (v3's judge's fix) */
+  if(a.card){var f=btn.closest('.a-jfaces');if(f.classList.contains('picked'))return;f.classList.add('picked');btn.classList.add('on');
+    var x=btn.closest('.xans'),h=x.querySelector('.a-h');if(h)h.textContent=a.lead;fresh(a.card);var c=document.createElement('div');c.innerHTML=cardHTML(a.card);c=c.firstChild;x.appendChild(c);move(c,{opacity:0,transform:'translateY(16px)',filter:'blur(6px)'},SHARP,620,SPRING);return;}
   var box=btn.closest('.answers');if(box){box.style.transition='opacity .2s ease';box.style.opacity='0';setTimeout(function(){box.remove();},200);}
   clear();add('bm',esc(a.t));xLive={k:'after:'+d.id+':'+i,list:d.after||['What’s waiting on me?','What’s on today?','Where are we with the house?']};focus='try';
   if(!a.work){var ack=d.q.ack&&d.q.ack[i];if(ack)timers.push(setTimeout(function(){add('bt',esc(ack));focus='try';},500));return;}
-  var w=a.work;var e=add('bt wide','<div class="fc">'+xrow(w.face,w.title,'<span class="spin sm"></span>'+w.doing+' · <button type="button" data-xundo>Undo</button>')+'</div>');
+  var w=a.work;var e=add('bt wide','<div class="fc">'+xrow(w.face,w.title,underwayMark(0)+w.doing+' · <button type="button" data-xundo>Undo</button>')+'</div>');
   focus='try';state='work';setEdge('work');
   var t=setTimeout(function(){rest();
     if(w.becomes){e.innerHTML='<div class="xmd"><p>'+w.becomes.lead+'</p></div><div class="fc">'+xrow(w.face,w.title,w.becomes.line)+'</div>';return;}
@@ -1219,7 +1342,8 @@ function xFull(kind,btn){var o=document.createElement('div');o.className='xfs';
   if(kind==='say'){var t=btn.closest('.xsay').querySelector('.xsay-t').textContent;o.innerHTML='<div class="xfs-t">'+esc(t)+'</div>';}
   else o.innerHTML='<div class="xfs-pic '+(btn.className.match(/xp\d/)||['xp1'])[0]+'"></div>';
   o.addEventListener('click',function(){o.remove();});ph.appendChild(o);}
-thread.addEventListener('click',function(e){var q=e.target.closest('[data-xq]');if(q){e.stopPropagation();xAnswer(q);return;}
+thread.addEventListener('click',function(e){var cn=e.target.closest('[data-can]');if(cn){e.stopPropagation();var f=document.getElementById('fld');if(f){f.value=cn.textContent;f.dispatchEvent(new Event('input'));f.focus();}return;}
+  var q=e.target.closest('[data-xq]');if(q){e.stopPropagation();xAnswer(q);return;}
   var f=e.target.closest('[data-xfull]');if(f){e.stopPropagation();xFull(f.dataset.xfull,f);}},true);
 document.querySelectorAll('.tryb button').forEach(function(b){b.addEventListener('click',function(){
   var r=ph.getBoundingClientRect();if(r.top<-40||r.bottom>innerHeight+40)ph.scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:'end'});
@@ -1275,7 +1399,7 @@ function profileHTML(pid){var p=PEOPLE[pid],h='';if(p.page)return p.page();
   if(p.now)h+=sec('Where things stand','<div class="pnow">'+p.now.map(function(t){return '<p>'+t+'</p>';}).join('')+'</div>');
   if(p.waiting)h+=sec('Waiting on '+p.name.split(' ')[0],rows(p.waiting));
   if(p.coming)h+=sec('Coming up','<div class="pnow">'+p.coming.map(function(t){return '<p>'+t+'</p>';}).join('')+'</div>');
-  if(p.place)h+=sec('Where','<div class="fc"><div class="fr"><span class="disc">'+XPIN+'</span><span class="tx"><b>'+p.place[0]+'</b><small>'+p.place[1]+'</small></span><span class="xmaps">'+XGM+'Maps ↗</span></div></div>');
+  if(p.place)h+=sec('Where',placeHTML(p.place[0],p.place[1]));
   if(p.last)h+=sec('Last time','<div class="plast">'+p.last+'</div>');
   if(p.like)h+=sec('What '+(p.org?'they are':(p.name.split(' ')[0]+' is'))+' like','<div class="plike">'+p.like+'</div>');
   return h;}
@@ -1321,7 +1445,6 @@ document.addEventListener('click',function(e){var it=e.target.closest('.pov [dat
    Long work handed off, redrafts, reactions both ways, "How am I doing?", Undo after a send, settings with no page,
    asks held while he's busy, the spending stop. Every new piece is an item with a state, a fenced block in Life's
    Markdown (settings), or a mark on a message (reactions). */
-var IMSG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="6" fill="#34C759"/><path fill="#fff" d="M12 5.5c-4.1 0-7.5 2.7-7.5 6.1 0 1.9 1 3.6 2.7 4.7-.1 1-.6 1.9-1.3 2.6 1.5 0 2.8-.6 3.7-1.3.8.2 1.6.3 2.4.3 4.1 0 7.5-2.7 7.5-6.2S16.1 5.5 12 5.5Z"/></svg>';
 var UNDOI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
 var CHEV='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>';
 function pieSVG(p){var c=37.7;return '<svg class="pie" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-opacity=".28" stroke-width="2.2"/><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="'+(c*p).toFixed(1)+' '+c+'" transform="rotate(-90 8 8)" stroke-linecap="round"/></svg>';}
@@ -1354,7 +1477,7 @@ Object.assign(M,{
   act:'Add it',icon:CHECK,doing:'Adding…',ok:'Added',ended:'In your calendar, Thu 18:00'},
  parking:{ask:'Pay the parking fine',t:'Pay the parking fine',who:'€',sub:'35 € · due 15:30',when:'today',kind:'payment',task:1,
   pay:{amount:'35,00 €',to:'City Parking Office',iban:'FR76 1000 7000 0000 1234 5678 901',ref:'Notice 4471-26'},
-  act:'I paid it',icon:CHECK,doing:'Recording…',ok:'Recorded',ended:'Paid, 35 €',
+  bank:'Crédit Mutuel',act:'Mark as done',doing:'Recording…',ok:'Recorded',ended:'Paid, 35 €',
   lead:'This one couldn’t wait for your meeting to end:'}
 });
 var JADE0={draft:M.jade.chat.draft};
@@ -1365,9 +1488,9 @@ M.jade.qe=JQE.slice();M.budgetfix.altEnded='Kept at €50';
 
 function fresh(id){var m=M[id];m.done=false;m.busy=null;m.later=null;m.outdated=null;m.queued=false;m.unsent=false;m.pie=null;if(ASKS.indexOf(id)<0)ASKS.push(id);setCount();}
 /* Life brings an ask to the bottom, with its lead */
-function bring(id,lead){fresh(id);clear();var sk=SKIP?openAskId():null;collapseLatest();closeSkipped(sk);if(lead)add('bt',lead);
+function bring(id,lead){fresh(id);clear();var sk=SKIP?openAskId():null;closeSkipped(sk);newTurn();if(lead)add('bt',lead);
   var e=add('pg expanded ask',pageHTML(id)+barHTML(id,true));e.dataset.m=id;rest();return e;}
-function lifeSays(me,steps,then){clear();var sk=SKIP?openAskId():null;collapseLatest();closeSkipped(sk);var b=add('bm',esc(me));
+function lifeSays(me,steps,then){clear();var sk=SKIP?openAskId():null;closeSkipped(sk);var b=add('bm',esc(me));
   if(!steps){then(b);return b;}STEPS.v4=steps;working();var l=lfLine();lfRun(l,'v4',function(){then(b);rest();});return b;}
 
 /* ---- reactions. Life's mark on his bubble: 👀 taken on or queued, 👍 done. His mark on Life's line. A reaction is
@@ -1402,7 +1525,7 @@ function v4Async(){stopAsyncTimers();var m=M.physio;
   ASKS=ASKS.filter(function(x){return x!=='physio'&&x!=='physiopick';});setCount();
   lifeSays('Find me a physio for my shoulder who can see me this week',[['t',1100],['d',1200,'Checking','your calendar'],['d',1000,'Reading','your insurance card'],['t',700]],function(b){
     ASYNC.bubble=b;react(b,'👀');m.busy='About 20 min';m.pie=.06;
-    add('bt wide','<div class="xmd"><p>I’m on it. It takes a few calls, so I’ll come back to you with the best times.</p></div><div class="fc">'+rowHTML('physio')+'</div>');
+    add('bt wide','<div class="xmd"><p>I’m on it, and it takes a few calls.</p><p>I’ll come back to you with the best times.</p></div><div class="fc">'+rowHTML('physio')+'</div>');
     focus='after:physio';
     ASYNC.t1=setTimeout(function(){if(m.busy&&m.kind==='task'){m.busy='About 10 min left';m.pie=.55;refreshLive('physio');}},9000);});}
 function v4AsyncDone(){var m=M.physio;if(!m.busy&&m.kind!=='spend'){v4Async();ASYNC.t2=setTimeout(v4AsyncDone,7000);return;}
@@ -1411,7 +1534,7 @@ function v4AsyncDone(){var m=M.physio;if(!m.busy&&m.kind!=='spend'){v4Async();AS
   var p=M.physiopick;p.picked=0;fresh('physiopick');pending.push('physiopick');landPending();}
 function v4Peek(){var m=M.physio;
   lifeSays('How’s the physio search going?',[['d',1000,'Checking','the physio search'],['t',600]],function(){
-    if(m.busy&&m.kind==='task')add('bt wide','<div class="xmd"><p>Three called back so far. <b>Harbour Physio</b> can see you Thursday at 17:30; I’m still waiting on two others before I bring you the best.</p></div><div class="fc">'+rowHTML('physio')+'</div>');
+    if(m.busy&&m.kind==='task')add('bt wide','<div class="xmd"><p><b>Harbour Physio</b> can see you Thursday at 17:30.</p><p>Three called back so far; I’m still waiting on two others before I bring you the best.</p></div><div class="fc">'+rowHTML('physio')+'</div>');
     else if(m.done)add('bt','It’s done: two can see you Thursday. They’re in the booking just above.');
     else add('bt','Nothing is under way for a physio. Want me to look?');});}
 /* the spending stop: the ask is about the work; the money is one small line */
@@ -1432,13 +1555,13 @@ function stopAsync(btn){var l=btn.closest('small');l.innerHTML='<span class="spi
 function qesHTML(id){var m=M[id];if(!m.qe||m.done)return '';
   var h=(m.hist&&m.hist.length?'<button type="button" class="qe ic" data-qback="'+id+'" aria-label="Back to the last version">'+UNDOI+'</button>':'')+m.qe.map(function(q,i){return '<button type="button" class="qe" data-qe="'+id+'" data-i="'+i+'">'+q.t+'</button>';}).join('');
   return h?'<div class="qes">'+h+'</div>':'';}
-function swapDraft(pg,id,text,ms){var dr=pg.querySelector('.cm.draft');if(!dr)return;dr.classList.add('rw');
-  setTimeout(function(){M[id].chat.draft=text;dr.innerHTML=text;dr.classList.remove('rw','ink-in');void dr.offsetWidth;dr.classList.add('ink-in');var q=pg.querySelector('.qes');var nh=qesHTML(id);if(q)q.outerHTML=nh;else if(nh)dr.closest('.chat').insertAdjacentHTML('afterend',nh);},ms);}
+function swapDraft(pg,id,text,ms){var dr=pg.querySelector('.cb-cd');if(!dr)return;dr.classList.add('rw');
+  setTimeout(function(){M[id].chat.draft=text;dr.firstChild.nodeValue=text;dr.classList.remove('rw','ink-in');void dr.offsetWidth;dr.classList.add('ink-in');var q=pg.querySelector('.qes');var nh=qesHTML(id);if(q)q.outerHTML=nh;else if(nh)dr.closest('.cb-cc').insertAdjacentHTML('afterend',nh);},ms);}
 function quickEdit(id,i,btn){var m=M[id],q=m.qe[i],pg=btn.closest('.pg');btn.disabled=true;btn.innerHTML='<span class="spin sm"></span>'+esc(q.t);
   m.hist=(m.hist||[]).concat([{d:m.chat.draft,qe:m.qe}]);m.qe=m.qe.filter(function(x,j){return j!==i;});swapDraft(pg,id,q.d,1100);}
 function quickBack(id,btn){var m=M[id],h=m.hist.pop();m.qe=h.qe;swapDraft(btn.closest('.pg'),id,h.d,350);}
 function redraft(id,text){clear();var m=M[id],e=thread.querySelector('.pg.ask:not(.inplace)[data-m="'+id+'"]');
-  if(e){var h=e.offsetHeight,r=document.createElement('div');r.className='fr old';r.innerHTML=disc(id)+'<span class="tx"><b>'+m.ask+'</b><small>Earlier draft</small></span>';e.replaceWith(r);
+  if(e){var h=e.offsetHeight,r=document.createElement('div');r.className='a-old';r.innerHTML=disc(id)+'<span><b>'+esc(m.chat.draft)+'</b><small>Earlier draft</small></span>';e.replaceWith(r);
     var t=r.offsetHeight;r.style.height=h+'px';r.style.overflow='hidden';r.offsetHeight;r.style.transition='height .35s ease';r.style.height=t+'px';setTimeout(function(){r.style.cssText='';},400);}
   add('bm',esc(text));STEPS.v4=[['d',1400,'Rewriting','your reply to Jade','J']];working();var l=lfLine();
   lfRun(l,'v4',function(){m.hist=[];m.qe=JQE.slice();m.chat.draft=m.redraft(text);var e2=add('pg expanded ask',pageHTML(id)+barHTML(id,true));e2.dataset.m=id;rest();});}
@@ -1489,16 +1612,16 @@ function repair(btn){var sm=btn.closest('.setr').querySelector('small');
   if(SYSD.offline){sm.innerHTML='<span class="qk">'+CLOCKI+'</span>Goes when you’re back';return;}
   sm.innerHTML='<span class="spin sm"></span>Showing a code on your Mac…';setTimeout(function(){sm.innerHTML='<span class="okt">'+TICK+'</span>Paired';},1600);}
 function v4SetNews(){SET.news.v=false;lifeSays('Stop notifying me about newsletters',[['d',1100,'Looking at','your notifications'],['t',600]],function(b){
-  add('bt wide','<div class="xmd"><p>Done. Newsletters still come in; they wait quietly, with no notification.</p></div>'+setBlock(['news']));});}
+  add('bt wide','<div class="xmd"><p>Done: no more notifications for newsletters.</p><p>They still come in, and wait quietly.</p></div>'+setBlock(['news']));});}
 function v4SetAll(){lifeSays('What can I change?',[['t',900]],function(){
-  add('bt wide','<div class="xmd"><p>All of it is here. For anything else, just tell me, like “don’t notify me about newsletters”.</p></div>'+setBlock(['#Sending','faceid','#Spending','spend','#Aura','auracol','#This phone','appear']));});}
-function v4SetOffer(){clear();var sk=SKIP?openAskId():null;collapseLatest();closeSkipped(sk);
+  add('bt wide','<div class="xmd"><p>All of it is here.</p><p>For anything else, just tell me, like “don’t notify me about newsletters”.</p></div>'+setBlock(['#Sending','faceid','#Spending','spend','#Aura','auracol','#This phone','appear']));});}
+function v4SetOffer(){clear();var sk=SKIP?openAskId():null;closeSkipped(sk);newTurn();
   add('bt wide','<div class="xmd"><p>You’ve moved your last four reminders to the evening yourself.</p><p class="xask">Should Later mean this evening from now on?</p></div><div class="xyn ofr"><button type="button" data-offer="0">Keep 9:00</button><button type="button" class="rec" data-offer="1">This evening</button></div>');rest();}
 function v4SetOff(){var b=document.querySelector('.sysb [data-k="offline"]');if(b.getAttribute('aria-pressed')!=='true')b.click();}
 
 /* ---- how am I doing: at most once a day, after something settled; three marks and a cross ---- */
 var RATE=[['👎','Not good'],['👍','Good'],['🤩','Great']];
-function v4Rate(){clear();var sk=SKIP?openAskId():null;collapseLatest();closeSkipped(sk);var h=M.hedge;fresh('hedge');h.done=true;finish('hedge');
+function v4Rate(){clear();var sk=SKIP?openAskId():null;closeSkipped(sk);newTurn();var h=M.hedge;fresh('hedge');h.done=true;finish('hedge');
   add('bt',esc('Sam asked about the hedge:'));add('bt wide','<div class="fc">'+rowHTML('hedge')+'</div>');
   add('hd','<span class="q">How am I doing?</span>'+RATE.map(function(r,i){return '<button type="button" class="m" data-rate="'+i+'" aria-label="'+r[1]+'">'+emo(r[0])+'</button>';}).join('')+'<button type="button" class="x" data-rate="x" aria-label="Not now">'+X+'</button>');rest();}
 function rate(btn){var hd=btn.closest('.hd'),v=btn.dataset.rate;
@@ -1512,7 +1635,7 @@ function v4Meet(btn){HELD=!HELD;btn.setAttribute('aria-pressed',String(HELD));bt
   if(!HELD)return;
   setTimeout(function(){if(!HELD)return;fresh('parking');pending.push('parking');landPending();},3200);}
 function v4Held(label,btn){if(btn){HELD=false;var mb=document.querySelector('[data-v4="meet"]');mb.setAttribute('aria-pressed','false');mb.textContent='You go into a meeting';}
-  clear();var sk=SKIP?openAskId():null;collapseLatest();closeSkipped(sk);['hedge','school'].forEach(fresh);
+  clear();var sk=SKIP?openAskId():null;closeSkipped(sk);['hedge','school'].forEach(fresh);
   add('sep held',label);add('bt wide','<div class="fc">'+rowHTML('hedge')+rowHTML('school')+'</div>');rest();}
 
 /* what he types: a change to an open draft redrafts it; the rest goes to Life as usual */
@@ -1522,6 +1645,7 @@ function v4Route(text){var t=text.trim(),oid=openAskId();
   if(/newsletter/i.test(t)){v4SetNews();return true;}
   if(/what can i change/i.test(t)){v4SetAll();return true;}
   if(/physio/i.test(t)&&/going|how|done|where/i.test(t)){v4Peek();return true;}
+  if(/what(’|')?s waiting|what else is waiting/i.test(t)){waiting(t);return true;}
   if(/^remind me/i.test(t)){lifeSays(t,null,function(b){setTimeout(function(){react(b,'👍');add('bt','Sunday at 10:00.');},900);});return true;}
   if(/^(thanks|thank you|merci)/i.test(t)){lifeSays(t,null,function(b){setTimeout(function(){react(b,'👍');},600);});return true;}
   return false;}
@@ -1547,7 +1671,7 @@ ph.addEventListener('click',function(e){var t=e.target.closest('[data-offer],[da
 var V4={async:v4Async,asyncdone:v4AsyncDone,peek:function(){send('How’s the physio search going?');},budget:v4Budget,
   draft:v4Draft,redraft:function(){if(openAskId()!=='jade'){v4Draft();setTimeout(function(){send('Make it warmer, and say I’ll bring wine');},1600);}else send('Make it warmer, and say I’ll bring wine');},
   thanks:function(){send('Thanks!');},remind:function(){send('Remind me to call Mum on Sunday');},
-  hold:function(){clear();var sk=SKIP?openAskId():null;collapseLatest();closeSkipped(sk);var e=add('bt','Your passport renewal went through. The new one arrives by post on Monday.');rest();setTimeout(function(){openRx(e);},1400);},
+  hold:function(){clear();var sk=SKIP?openAskId():null;closeSkipped(sk);newTurn();var e=add('bt','Your passport renewal went through. The new one arrives by post on Monday.');rest();setTimeout(function(){openRx(e);},1400);},
   rate:v4Rate,wa:function(){bring('lena','Lena asked for Sunday’s photos:');},im:function(){bring('nora2','Nora asked about dinner:');},
   setnews:v4SetNews,setall:v4SetAll,setoffer:v4SetOffer,setoff:v4SetOff,
   meet:null,auraknobs:function(){send('Show me my aura’s knobs');},auraset:function(){send('Make it teal');},aurared:function(){send('Make it more red');},auraactive:function(){send('Make it more active');},auracrazy:function(){send('Make idle crazier');},aurapal:function(){send('Which colours can it be?');},meetend:function(b){v4Held('While you were in your meeting · 14:00 to 15:00',b);},sleep:function(){v4Held('While Sleep was on');}};
@@ -1631,7 +1755,7 @@ ph.addEventListener('change',function(e){if(e.target.closest('[data-auk]'))auraR
 applyAura();
 /* ---- the opening screen (owner, 26 Nov 2026). Back after 5 minutes or more in the background, the app opens clean:
    the greeting, then what is broken (never capped, each a fix row that opens in place), then at most 3 asks that block
-   him and a pill for the rest. The count stays the full total. The past is one "Show earlier" away, a sitting at a
+   him and a pill for the rest. The count stays the full total. The past is one pull down away, a sitting at a
    time; an older greeting is kept only as its time. Back sooner, nothing changes. ---- */
 var LINEM='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#06C755"/><path fill="#fff" d="M12 6c-4 0-7.2 2.6-7.2 5.8 0 2.9 2.5 5.3 6 5.7.2 0 .5.2.6.4v.9c0 .3-.2.9.8.5s4.5-2.6 6.1-4.5c1.1-1.2 1.6-2.3 1.6-3C19.2 8.6 16 6 12 6Z"/></svg>';
 var MSGRM='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#0b0c0e"/><g transform="translate(2.4 2.4) scale(.8)">'+MSGR.replace(/^<svg[^>]*>|<\/svg>$/g,'')+'</g></svg>';
@@ -1645,47 +1769,38 @@ Object.assign(M,{
   away:{why:'Signing in needs your Mac, and you’re away from it.',steps:[],act:'Remind me when I’m home',remind:'when you’re home',defer:'Later'},
   ended:'Signed back in',sugg:['Why did it sign out?','What did I miss on Messenger?'],after:['What did I miss on Messenger?','What else is waiting?']}
 });
-var OPEN_CAP=3,OWNER_FIRST='Sam',HIST=[],CLOCK=[14,2],CLEAN=null;
+var OPEN_CAP=3,OWNER_FIRST='Sam',CLOCK=[14,2],CLEAN=null;
 function hm(){return CLOCK[0]+':'+(CLOCK[1]<10?'0':'')+CLOCK[1];}
 function tick(min){CLOCK[1]+=min;while(CLOCK[1]>=60){CLOCK[1]-=60;CLOCK[0]++;}}
 function isBroken(id){return M[id].kind==='fix'&&stateOf(id)==='needs';}
-function riseRows(ids,start){return ids.map(function(id,i){return rowHTML(id).replace('<div class="fr','<div style="animation-delay:'+(start+60*i)+'ms" class="cs-in fr');}).join('');}
 /* the app goes to the background and comes back: the screen goes dark a moment, as an app switch does */
 function awayAndBack(then){var o=document.createElement('div');o.className='appaway';ph.appendChild(o);
   requestAnimationFrame(function(){o.classList.add('on');});
   setTimeout(function(){then();o.classList.remove('on');setTimeout(function(){o.remove();},320);},reduceMotion?50:900);}
-function cleanScreen(redraw){clear();closeRx&&closeRx();
-  /* the sitting he leaves becomes history; a greeting in it stays only as its time */
-  var kept=document.createDocumentFragment();if(!redraw)[].slice.call(thread.childNodes).forEach(function(n){if(n.classList&&(n.classList.contains('sp')||n.classList.contains('histb')))return;
-    if(n.classList&&n.classList.contains('hi')){var s=document.createElement('div');s.className='sep';s.textContent='Today · '+n.dataset.at;kept.appendChild(s);return;}kept.appendChild(n);});
-  if(kept.childNodes.length&&!redraw)HIST.unshift(kept);
-  var fixes=ASKS.filter(isBroken),waits=ASKS.filter(function(id){return !isBroken(id)&&stateOf(id)==='needs';}),top=waits.slice(0,OPEN_CAP),rest=waits.slice(OPEN_CAP);
-  var oldHi=thread.querySelector('.hi'),at=redraw&&oldHi?oldHi.dataset.at:hm();var hi='<div class="hi" data-at="'+at+'">'+('Hi '+OWNER_FIRST).split(' ').map(function(w,i){return '<span class="w on" style="animation-delay:'+(150+i*180)+'ms">'+w+'</span>';}).join(' ')+'</div>';
-  var h='<div class="sp"></div>'+(HIST.length?'<button type="button" class="more histb cs-in" style="animation-delay:1000ms">Show earlier</button>':'')+hi;
-  if(fixes.length)h+='<div class="bt wide"><div class="fc">'+riseRows(fixes,700)+'</div></div>';
-  if(top.length)h+='<div class="bt wide"><div class="fc">'+riseRows(top,700+60*fixes.length)+'</div></div>';
-  if(rest.length)h+='<button type="button" class="more cs-in" data-more="'+rest.join(',')+'" style="animation-delay:1000ms">'+rest.length+' more</button>';
-  thread.innerHTML=h;thread.scrollTop=0;focus='thread';xLive=null;CLEAN=true;setCount();rest_();}
+/* the opening screen (v3's home, with his notes of 29 Nov): "Pull down for earlier turns" at the top when there are any;
+   "Hi" large on the left, no date; Life says "Here's what's waiting on you", then the rows: what is broken first, then at
+   most 3 asks, then "N more"; all of it centred in the height */
+function cleanScreen(redraw){clear();closeRx&&closeRx();if(redraw)thread.innerHTML='';else leave(true);
+  var fixes=ASKS.filter(isBroken),waits=ASKS.filter(function(id){return !isBroken(id)&&stateOf(id)==='needs';}),ids=fixes.concat(waits.slice(0,OPEN_CAP)),more=waits.slice(OPEN_CAP);
+  TURN={home:true};thread.classList.add('athome');
+  if(PAST.length)part(thread,'a-hint home','<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg><button type="button" data-hist>Pull down for earlier turns</button>');
+  var w=part(thread,'a-home home','<h2>Hi</h2>'+(ids.length?'<div class="bt">Here’s what’s waiting on you</div><div class="a-items">'+itemsHTML(ids)+'</div>'+(more.length?'<button type="button" class="more" data-more="'+more.join(',')+'">'+more.length+' more</button>':''):''));
+  move(w.firstChild,{opacity:0,transform:'translateY(16px)',filter:'blur(8px)'},SHARP,700,SPRING);
+  [].slice.call(w.children,1).forEach(function(x){move(x,{opacity:0,transform:'translateY(40px)',filter:'blur(6px)'},SHARP,800,SPRING,350);});
+  focus='thread';xLive=null;CLEAN=true;setCount();rest_();}
 var rest_=rest;
 function comeBack(long){tick(long?18:3);awayAndBack(function(){if(long)cleanScreen();});}
-function showMoreRows(btn){var ids=btn.dataset.more.split(','),fc=btn.previousElementSibling&&btn.previousElementSibling.querySelector('.fc');if(!fc)return;
-  fc.insertAdjacentHTML('beforeend',riseRows(ids,0));btn.remove();}
-function showHistory(btn){var chunk=HIST.shift();if(!chunk)return;var hi=thread.querySelector('.hi');
-  var at=document.createElement('div');at.className='sep';at.textContent='Today · '+(hi?hi.dataset.at:hm());
-  var nodes=[].slice.call(chunk.childNodes);nodes.forEach(function(n){if(n.classList)n.classList.add('cs-drop');btn.parentNode.insertBefore(n,btn);});
-  btn.parentNode.insertBefore(at,btn);
-  if(HIST.length){var nb=document.createElement('button');nb.type='button';nb.className='more histb';nb.textContent='Show earlier';thread.insertBefore(nb,nodes[0]||at);}
-  btn.remove();var y=(hi||at).offsetTop-thread.clientHeight+200;thread.scrollTo({top:Math.max(0,y),behavior:reduceMotion?'auto':'smooth'});}
+function showMoreRows(btn){var box=btn.parentNode.querySelector('.a-items');if(!box)return;var x=document.createElement('div');x.innerHTML=itemsHTML(btn.dataset.more.split(','));
+  box.append.apply(box,[].slice.call(x.children));btn.remove();}
 /* LINE and Messenger sign Life out: the fixes rank first and count; they show on the next opening (and at once if the
    clean screen is what he is looking at). Fixed on their own, they settle where they are. */
 function setBroken(btn){var on=btn.getAttribute('aria-pressed')!=='true';btn.setAttribute('aria-pressed',String(on));
   ['msgrfix','linefix'].forEach(function(id){var m=M[id];
     if(on){m.done=false;m.outdated=null;m.later=null;m.busy=null;m.queued=false;if(ASKS.indexOf(id)<0)ASKS.unshift(id);}
     else if(stateOf(id)==='needs'){m.outdated='Fixed on its own';finish(id);refreshLive(id);}});
-  setCount();if(on&&CLEAN&&thread.querySelector('.hi')&&!thread.querySelector('.hi ~ .bm'))cleanScreen(true);}
-ph.addEventListener('click',function(e){var t=e.target.closest('[data-more],.histb');if(!t)return;e.stopImmediatePropagation();
-  if(t.dataset.more)showMoreRows(t);else showHistory(t);},true);
-/* the artifact opens the way the app does after a while away: on the clean screen, the last sitting behind Show earlier */
+  setCount();if(on&&CLEAN&&untouched())cleanScreen(true);}
+ph.addEventListener('click',function(e){var t=e.target.closest('[data-more]');if(!t)return;e.stopImmediatePropagation();showMoreRows(t);},true);
+/* the artifact opens the way the app does after a while away: on the clean screen, the last sitting behind “Pull down for earlier turns” */
 tick(18);cleanScreen();
 Object.assign(V4,{openlong:function(){comeBack(true);},openshort:function(){comeBack(false);},broken:function(b){setBroken(b);}});
 /* ---- real-length ask rows (proposal, 26 Nov 2026). His own steps come with long titles (the matter's sentence, two
@@ -1699,7 +1814,7 @@ Object.assign(M,{
  notice:{ask:'',long:'Get a second lawyer’s opinion on the 30-day notice to the builder',short:'Second opinion on the notice',who:HOUSEI,sub:'The house',when:'today',kind:'call',task:1,
   call:{num:'+33 1 40 00 00 00',script:'Ask whether the 30-day notice holds before the next site visit.'},act:'Done',icon:CHECK,doing:'Recording…',ok:'Recorded',ended:'Second opinion taken'},
  finalpay:{ask:'',long:'Settle the final payment and the deduction with the builder',short:'Pay the builder’s last bill',who:'O',sub:'Orrin Builders',when:'today',kind:'payment',task:1,
-  pay:{amount:'8 400,00 €',to:'Orrin Builders',iban:'FR76 3000 4000 0500 0012 3456 789',ref:'Final invoice, less the deduction'},act:'I paid it',icon:CHECK,doing:'Recording…',ok:'Recorded',ended:'Paid to Orrin Builders'},
+  pay:{amount:'8 400,00 €',to:'Orrin Builders',iban:'FR76 3000 4000 0500 0012 3456 789',ref:'Final invoice, less the deduction'},bank:'Crédit Mutuel',act:'Mark as done',doing:'Recording…',ok:'Recorded',ended:'Paid to Orrin Builders'},
  hostcard:{ask:'',long:'Update the card for the failed payment to your hosting service',short:'Update the hosting card',who:CARDI,sub:'Hosting · payment failed',when:'today',kind:'call',task:1,
   call:{num:'Billing page',script:'Replace the expired card ending 4821.'},act:'Done',icon:CHECK,doing:'Recording…',ok:'Recorded',ended:'Card updated'}
 });
@@ -1707,7 +1822,7 @@ function rowsDemo(mode,btn){document.querySelectorAll('[data-v4^="rows"]').forEa
   ['notice','finalpay','hostcard'].forEach(function(id){var m=M[id];m.ask=m.t=mode==='one'?m.short:m.long;m.done=false;m.later=null;m.outdated=null;ASKS=ASKS.filter(function(x){return x!==id;});});
   var nf=ASKS.filter(isBroken).length;ASKS.splice(nf,0,'notice','finalpay','hostcard');
   ph.classList.toggle('rows2',mode!=='today');
-  if(CLEAN&&thread.querySelector('.hi')&&!thread.querySelector('.hi ~ .bm'))cleanScreen(true);else cleanScreen();}
+  if(CLEAN&&untouched())cleanScreen(true);else cleanScreen();}
 Object.assign(V4,{rowstoday:function(b){rowsDemo('today',b);},rowstwo:function(b){rowsDemo('two',b);},rowsone:function(b){rowsDemo('one',b);}});
 /* ---- voice naming asks (proposal, 26 Nov 2026). Voices to name never stack as one row each: they fold into one
    row ("Name 4 voices"), ranked after the asks that block him, led by a voice mark, never a guessed face. Opened,
@@ -1765,7 +1880,7 @@ function vPlay(btn){var tx=btn.parentNode.querySelector('.vtx'),ws=tx.querySelec
   VS.playing=setInterval(function(){if(k<ws.length){ws[k].classList.add('lit');k++;return;}vStop();btn.innerHTML=PLAYI;tx.classList.remove('playing');},260);}
 function vNamed(line,btn){vStop();var done=function(){VS.done.push({line:line});VS.i++;VS.clip=0;VS.mode='';VS.typed='';vField('');
     if(VS.i>=VQ.length){M.voices.done=true;M.voices.ended=VQ.length+' voices named';finish('voices');decidedAway('voices','answered');refreshLive('voices');return;}
-    vTitle();thread.querySelectorAll('.fr[data-open="voices"] b').forEach(function(b){b.textContent=M.voices.ask;});vRedraw();};
+    vTitle();thread.querySelectorAll('[data-dec="voices"] b').forEach(function(b){b.textContent=M.voices.ask;});vRedraw();};
   if(btn)runAct(btn,'',line.split(':')[0]==='Not a person'?'Kept out':'Named',done);else done();}
 function vField(ph){var f=document.getElementById('fld');if(!f)return;f.value='';f.placeholder=ph||'Ask Life or hold to talk';var b=document.getElementById('snd');if(b)b.classList.add('off');}
 function vElse(){VS.mode='else';VS.typed='';vRedraw();var f=document.getElementById('fld');if(f){vField('Their name');f.focus();var sg=document.getElementById('sugg');if(sg)sg.hidden=true;}}
@@ -1787,9 +1902,9 @@ var _v4Route=v4Route;v4Route=function(text){if(VS.mode==='else'&&thread.querySel
   vNamed(ex?ex.n+': named':q+', a new person: named',null);return true;}return _v4Route(text);};
 function voiceDemo(start,opts){vStop();VS.i=start;VS.clip=0;VS.mode='';VS.typed='';VS.done=[];M.voices.done=false;M.voices.later=null;vTitle();
   ASKS=ASKS.filter(function(x){return x!=='voices';});ASKS.push('voices');
-  if(opts&&opts.list){cleanScreen(CLEAN&&!!thread.querySelector('.hi')&&!thread.querySelector('.hi ~ .bm'));var mb=thread.querySelector('[data-more]');if(mb)showMoreRows(mb);setTimeout(function(){thread.scrollTo({top:thread.scrollHeight,behavior:'smooth'});},200);return;}
+  if(opts&&opts.list){cleanScreen(CLEAN&&untouched());var mb=thread.querySelector('[data-more]');if(mb)showMoreRows(mb);setTimeout(function(){thread.scrollTo({top:thread.scrollHeight,behavior:'smooth'});},200);return;}
   cleanScreen(true);var mb2=thread.querySelector('[data-more]');if(mb2)showMoreRows(mb2);
-  setTimeout(function(){var r=thread.querySelector('.fr[data-open="voices"]');if(r)openAsk('voices',r);if(opts&&opts.typed)setTimeout(function(){vElse();var f=document.getElementById('fld');f.value=opts.typed;f.dispatchEvent(new Event('input',{bubbles:true}));},UNFOLD_MS+500);},300);}
+  setTimeout(function(){var r=thread.querySelector('[data-dec="voices"]');if(r)r.click();if(opts&&opts.typed)setTimeout(function(){vElse();var f=document.getElementById('fld');f.value=opts.typed;f.dispatchEvent(new Event('input',{bubbles:true}));},UNFOLD_MS+500);},300);}
 Object.assign(V4,{vlist:function(){voiceDemo(0,{list:1});},vguess:function(){voiceDemo(0);},vme:function(){voiceDemo(1);},vnone:function(){voiceDemo(2);},vtyped:function(){voiceDemo(3,{typed:'Clara'});}});
 ASKS.push('voices');cleanScreen(true);
 /* ---- a list of matters: rows or tiles (comparison, 27 Nov 2026). The same 3, 8 or 20 made-up asks, as the approved
@@ -1821,9 +1936,8 @@ function tileHTML(id){var m=M[id];return '<div class="ltc"><div class="ltt">'+di
   '<div class="answers"><button type="button" class="prim">'+m.act+'</button><div class="two"><button type="button" class="sec lt">Later</button></div></div></div>';}
 function listVsTiles(mode,n,btn){document.querySelectorAll('[data-v4^="lt"]').forEach(function(b){b.setAttribute('aria-pressed',String(b===btn));});
   clear();thread.innerHTML='';var ids=LTD.slice(0,n).map(function(_,i){return 'lt'+i;});
-  add('bm','What’s waiting on me?');var lead=n+' things wait on you:';
-  if(mode==='list'||mode==='capped'){var top=mode==='capped'?ids.slice(0,LIST_CAP):ids,rest=ids.slice(top.length);add('bt wide',lead+'<div class="fc">'+top.map(rowHTML).join('')+'</div>');
-    if(rest.length){var mb=document.createElement('button');mb.type='button';mb.className='more cs-in';mb.dataset.more=rest.join(',');mb.textContent=rest.length+' more';thread.appendChild(mb);}}
+  add('bm','What’s waiting on me?');var lead='<div class="xmd"><p>'+waitLead(n,LTD[0][1])+'</p></div>';
+  if(mode==='list'||mode==='capped'){var top=mode==='capped'?ids.slice(0,LIST_CAP):ids,rest=ids.slice(top.length);add('bt wide',lead+'<div class="a-items">'+itemsHTML(top)+'</div>'+(rest.length?'<button type="button" class="more" data-more="'+rest.join(',')+'">'+rest.length+' more</button>':''));}
   else{var d=add('bt wide',lead+'<div class="ltw">'+ids.map(tileHTML).join('')+'</div><div class="ltn">'+ids.map(function(_,i){return '<i'+(i?'':' class="on"')+'></i>';}).join('')+'<span>1 of '+n+'</span></div>');
     var w=d.querySelector('.ltw');w.addEventListener('scroll',function(){var cs=w.children,i=Math.round(w.scrollLeft/(cs[1]?cs[1].offsetLeft-cs[0].offsetLeft:1));
       d.querySelectorAll('.ltn i').forEach(function(x,j){x.classList.toggle('on',j===i);});d.querySelector('.ltn span').textContent=(i+1)+' of '+n;});}}
@@ -1845,7 +1959,7 @@ function evPills(id){return '<span class="pills2">'+remOf(M[id]).map(function(r,
 ph.addEventListener('click',function(e){var t=e.target.closest('[data-evp]');if(!t)return;var m=M[t.dataset.evp],i=+t.dataset.i;m.rem[i]=(m.rem[i]+1)%REM[i].length;
   t.innerHTML='';REM[i][m.rem[i]].split('').forEach(function(ch,j){var c=document.createElement('span');c.className='ink';c.style.animationDelay=(j*20)+'ms';c.textContent=ch;t.appendChild(c);});});
 /* his Thursday, with the new slot */
-function dayHTML(id){return '<div class="box dayv"><div class="dh">Thursday</div><div class="kv"><span>17:00</span><b>Free</b></div><div class="kv new"><span>18:00</span><b>Parents’ meeting</b></div><div class="kv"><span>19:30</span><b>Dinner with Jade</b></div><div class="foot">Reminders · '+remOf(M[id]).join(' · ')+'</div></div>';}
+function dayHTML(id){return '<div class="box dayv"><div class="dh">Thursday</div>'+dayTL([{at:'17:00',t:'Free'},{at:'18:00',t:'Parents’ meeting',where:'Linden School, room 4',isNew:1},{at:'19:30',t:'Dinner with Jade'}])+'<div class="foot">Reminders · '+remOf(M[id]).join(' · ')+'</div></div>';}
 function none(){return '';}
 function paul(o){return Object.assign({},M.plumber,{after:null,sugg:null},o);}
 /* a scene's ask declares its answer's result: a title for the settled row, a busy line on a still ring, what it adds
@@ -1889,7 +2003,7 @@ var LAB={
   body:function(){return '<div class="vclip"><button type="button" class="vplay" data-vplay aria-label="Play this moment">'+PLAYI+'</button><div class="vtx">'+'Then let’s say Saturday at nine, I bring the big ladder'.split(' ').map(function(w){return '<span>'+esc(w)+'</span>';}).join(' ')+'</div></div>';},
   act:'Yes, nine',alt:'No, ten',altEnded:'Ten · Saturday 10:00',doing:'Saving…',ok:'Saved',ended:'Nine · Saturday 9:00',result:{title:'Saturday with Sam'}};},
  paulseen:function(){return paul({task:0,act:null,note:'Pay it your way. I see it in your bank and close this.'});},
- paullook:function(){return paul({task:0,result:{busy:'Looking in your bank…',pie:.2,then:{ms:2500,busy:'Not in your bank yet · I look until Fri'}}});}
+ paullook:function(){return paul({task:0,act:'I paid it',note:'I paid it: I look for it in your bank and close this.',result:{busy:'Looking in your bank…',pie:.2,then:{ms:2500,busy:'Not in your bank yet · I look until Fri'}}});}
 };
 function labScene(id,lead){M[id]=LAB[id]();return bring(id,lead);}
 Object.assign(V4,{

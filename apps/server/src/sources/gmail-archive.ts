@@ -2,6 +2,7 @@ import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { clock, DAY, iso, MIN } from "../core/clock";
 import {
+  GMAIL_SCOPE,
   type GogRunner,
   gogJson,
   hasGrant,
@@ -50,7 +51,6 @@ const GONE = /not found|404/i;
 const LIVE_MAX = 100;
 const BACKFILL_MAX = 50;
 /** Gmail's read scope, which `connectGoogle`'s read-send asks for: a grant carrying it is a mailbox Gmail copies (send alone is not). */
-const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 
 const SCHEMA = `${matrixArchive("account text not null, bulk integer not null default 0, recipients text,")};
   create table if not exists cursors (account text primary key, page text, done integer not null);

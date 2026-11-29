@@ -197,6 +197,11 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     #expect(try quoted("memory/refs.ts", /(?s)export type Ref = (.*?)\n\);/) == client(Check.LifeLink.Kind.self))
     // The heading a `life:` link's page leaves out (`LifeLinkRead`).
     #expect(try source("memory/words.ts").contains(#"const HEADER = "\#(LifeLinkRead.heading)";"#))
+    // An integration as the onboarding reads it: where it stands, and what it is for.
+    #expect(
+        try quoted("host/integration-health.ts", /export type IntegrationState =([^;]*);/)
+            == client(Integration.State.self))
+    #expect(try quoted("host/integrations.ts", /group: ([^;]*);/) == client(Integration.Group.self))
 }
 
 @Test func unknownServerValuesNeverFailTheFeedsState() throws {

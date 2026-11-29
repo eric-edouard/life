@@ -54,7 +54,7 @@ sources, `describePhotos` (the local photo describer), the agents' report sender
   service starts again (the app restarts them).
 - `bun life settings` prints it; `bun life settings set '<json>'` replaces parts of it, checked whole before anything is
   written. The app reads and writes settings only through this.
-- Secrets stay out of it: the Keychain (service "Life") for Life.app, `.env` for a checkout.
+- Secrets stay out of it: the Keychain (service "Life" for a team-signed Life.app, its own for a dev build), `.env` for a checkout.
 - Owner values are never defaults in code. Tests read `apps/server/src/test-data/state/settings.json`, made up.
 
 ## The services

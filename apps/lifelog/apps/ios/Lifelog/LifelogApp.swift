@@ -74,6 +74,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }()
     /// Plays recorded audio and marks it quiet for the Pendant.
     lazy var playback = PlaybackStore(library: library, sync: sync)
+    /// The first pairing's questions, in the thread.
+    lazy var onboarding = OnboardingStore(capture: capture, life: life)
 
     override init() {
         #if DEBUG
@@ -231,6 +233,7 @@ extension View {
     /// The stores every screen reads, built once at launch: the one list, for the app and its debug poses alike.
     fileprivate func stores(of app: AppDelegate) -> some View {
         environment(app.capture).environment(\.library, app.library).environment(app.sync).environment(app.life)
-            .environment(app.playback).environment(app.appleHealth).environment(app.life.parties.pictures)
+            .environment(app.playback).environment(app.appleHealth).environment(app.onboarding)
+            .environment(app.life.parties.pictures)
     }
 }

@@ -15,22 +15,8 @@ struct PairPendantSheet: View {
     /// The first sync since this sheet opened: what makes Paired, for a resting Omi as for a ready Pendant.
     private var hasCaughtUp: Bool { capture.lastCaughtUp.map { !($0 < startedAt) } == true }
 
-    private enum Phase: Hashable { case looking, pairing, paired, failed(String) }
-
-    private var phase: Phase {
-        if hasGivenUp && foundCount == 0 {
-            return .failed("It did not answer. Keep it close and hold its button again.")
-        }
-        if case .busyElsewhere = connection {
-            return .failed("It did not answer. Another app may hold it. Close that connection and try again.")
-        }
-        switch connection {
-        case .ready, .resting:
-            return hasCaughtUp ? .paired : .pairing
-        case .connecting, .discovering, .pairingPending, .disconnected:
-            return .pairing
-        default: return .looking
-        }
+    private var phase: PendantPairing {
+        .of(connection: connection, hasCaughtUp: hasCaughtUp, hasGivenUp: hasGivenUp)
     }
 
     var body: some View {
@@ -46,10 +32,7 @@ struct PairPendantSheet: View {
             .presentationBackground(Palette.sheet)
             .accessibilityIdentifier("pendant.pairSheet")
             .task { await start() }
-            .task(id: startedAt) {
-                try? await Task.sleep(for: .seconds(CaptureCondition.noPendantAfter))
-                if case .looking = phase { hasGivenUp = true }
-            }
+            .givesUpPairing(since: startedAt, phase: { phase }, hasGivenUp: $hasGivenUp)
     }
 
     private func start() async {
@@ -92,15 +75,6 @@ struct PairPendantSheet: View {
         }
     }
 
-    /// How many checks have passed: found, paired with this phone, first sync.
-    private var foundCount: Int {
-        switch connection {
-        case .ready, .resting: hasCaughtUp ? 3 : 2
-        case .connecting, .discovering, .pairingPending, .disconnected, .busyElsewhere: 1
-        default: 0
-        }
-    }
-
     private func checks(failedAt: Int?) -> some View {
         let sync = capture.lastCaughtUp.flatMap { !($0 < startedAt) ? $0 : nil }
         let words = [
@@ -110,7 +84,10 @@ struct PairPendantSheet: View {
         // A failure is always the second check: the pendant was found, it did not pair.
         return CheckLines(
             lines: CheckLine.lines(
-                "pair", words, passed: failedAt == nil ? foundCount : 1, failedAt: failedAt, isRunning: failedAt == nil)
+                "pair", words,
+                passed: failedAt == nil
+                    ? PendantPairing.foundCount(connection: connection, hasCaughtUp: hasCaughtUp) : 1,
+                failedAt: failedAt, isRunning: failedAt == nil)
         )
         .padding(Metrics.Spacing.l).frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -127,6 +104,20 @@ struct PairPendantSheet: View {
         case .failed:
             Button("Try again") { Task { await start() } }.buttonStyle(.pill(.filled))
             Button("Cancel") { dismiss() }.buttonStyle(.pill(.quiet))
+        }
+    }
+}
+
+extension View {
+    /// Past the wait with nothing found since `since`, the pairing is given up: the sheet and the onboarding alike.
+    func givesUpPairing(
+        since: Date?, phase: @escaping () -> PendantPairing, hasGivenUp: Binding<Bool>
+    ) -> some View {
+        task(id: since) {
+            guard since != nil else { return }
+            try? await Task.sleep(for: .seconds(CaptureCondition.noPendantAfter))
+            guard !Task.isCancelled else { return }
+            if case .looking = phase() { hasGivenUp.wrappedValue = true }
         }
     }
 }

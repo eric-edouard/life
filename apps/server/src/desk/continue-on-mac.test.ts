@@ -137,13 +137,15 @@ test("a runtime that can't open on his Mac is refused by name", async () => {
   expect((await tapped(desk, id))?.error).toBe("not for fake yet");
 });
 
-/** A process of this test's recorded as Life's launcher on `session`, its last write `quietFor` ago: named as the launcher, or (`isOther`) any other process that took a dead launcher's pid. */
+/**
+ * A process of this test's recorded as Life's launcher on `session`, its last write `quietFor` ago: named as the launcher, or
+ * (`isOther`) any other process that took a dead launcher's pid. Named from its spawn, never by a shell's `exec`: `ps`
+ * catching that exec prints `(bash)`, the desk drops the record, and the holder sleeps out the test's time.
+ */
 function holder(session: string, quietFor: number, isOther = false) {
-  const p = Bun.spawn(
-    isOther
-      ? ["sleep", "60"]
-      : ["bash", "-c", "exec -a pi-terminal-test sleep 60"]
-  );
+  const p = Bun.spawn(["sleep", "60"], {
+    argv0: isOther ? "sleep" : "pi-terminal-test",
+  });
   mkdirSync(TERMINAL_SESSIONS, { recursive: true });
   writeFileSync(
     join(TERMINAL_SESSIONS, `${p.pid}.json`),

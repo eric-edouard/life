@@ -28,7 +28,8 @@ agents that act for him. This page says what it protects and what it does not.
 - Search by meaning embeds on the Mac: Life sends the texts it searches only to Lifelog Host's embedder on loopback
   (`EMBEDDER_URL`, a constant in `core/embedder.ts`, the voice server's too); their vectors are derived
   (`derived/memory/vectors.sqlite`), kept out of exports.
-- Secrets are in the macOS Keychain (Life.app) or `.env` (a checkout, gitignored); the secret files Life writes are
+- Secrets are in the macOS Keychain (Life.app, service "Life"; a dev build without a team signature uses its own
+  service and never reads the release's) or `.env` (a checkout, gitignored); the secret files Life writes are
   named in `SECRETS` (`apps/server/src/core/secret.ts`), mode 600, and kept out of every export and backup. One is gog's keyring
   password, a file and not a Keychain item: the app blocks on the prompt a new item raises. Life makes it at the first
   Connect Google (`bun life connect-google`), or keeps one from a shell with `bun life gog-keyring`.
@@ -215,20 +216,27 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   `people.googleapis.com`); the sign-in is between this computer and Google, and gog's tokens stay in its file keyring
   on this computer. With the `gmail` source on, requests for each signed-in mailbox's messages (copied into
   `archive/gmail.sqlite`, `sources/gmail-archive.ts`) and for his Google Contacts' names and handles
-  (`sources/google-contacts.ts`). Nothing goes to Life's developer.
+  (`sources/google-contacts.ts`). While any of these is set, and at each `connectGoogle`, one cheap read per service
+  (Gmail labels, calendars, task lists, one contact) per signed-in account every 5 minutes, proving Google granted what
+  was asked; the answers are dropped (his issue life#1667). Nothing goes to Life's developer.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
   phone, ids only (his yes of 28 Nov 2026; `core/push.ts`): a push kind from a fixed list (a new card, an appointment
   added to his calendar, a voice ask heard, answered or failed, cards gone from his inbox, the Pendant's audio waiting
   or processed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
   phone counts its inbox itself. An alert's words are fixed per kind ("New card", "Added to your calendar", "Life heard
-  you"…), the same for everyone, written where it is sent (`apns.ts`); his phone then reads the card or the
+  you"…), the same for everyone, written where it is sent (`apns-request.ts`); his phone then reads the card or the
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
   leave his inbox (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
-  install holding the app's own APNs key: the same pushes as above, ids only. Another install sends none yet: a push
-  relay that would hold that key and forward them is planned (life#1638), not built.
+  install holding the app's own APNs key: the same pushes as above, ids only.
+- To Life's push relay (`life-push.fly.dev`, `apps/lifelog/apps/server/push-relay`), from any install without the app's
+  own APNs key: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
+  kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service, keeping
+  none of them; a log line has the kind and the token's first 8 characters. Fly, and the relay's hourly limit per
+  caller (in memory), see the Mac's IP address. It stops when no phone app is paired, or when the app is removed from
+  the phone: Apple then refuses its token, which is dropped.
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
   ciphertext.

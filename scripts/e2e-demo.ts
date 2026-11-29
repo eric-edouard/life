@@ -35,12 +35,16 @@ import {
  * then what must show (`until`) or be gone (`gone`). `refresh` reopens the app between looks, as a push would.
  */
 interface Step {
+  /** After the tap, accept this many of the system's own prompts (a permission, then the one it brings). */
+  alerts?: number;
   back?: boolean;
   gone?: string;
   name: string;
   open?: string;
   refresh?: boolean;
   tap?: string;
+  /** Taps the element with this accessibility id (a label several elements share). */
+  tapId?: string;
   /** Wait until the agent has ended this many turns. */
   turnsEnded?: number;
   until?: string;
@@ -88,9 +92,52 @@ const FOUND_TO_CLOSED: Step[] = [
   },
 ];
 
+/**
+ * The phone's onboarding after a first pairing (docs/design/2026-11-28-onboarding/phone.html): each permission asked in
+ * context, one allowed and one left for later, the pendant left, the messaging apps' sign-in sheet, the rows left.
+ */
+const ONBOARDING: Step[] = [
+  {
+    name: "greeting, then notifications asked",
+    until: "Can I tell you when something needs you?",
+  },
+  {
+    alerts: 2,
+    name: "notifications allowed, then Focus",
+    tapId: "onboarding-Allow",
+    until: "I only tell you when something needs you",
+  },
+  { name: "location asked", until: "Can I know where you are?" },
+  {
+    name: "location left for later",
+    tapId: "onboarding-Later",
+    until: "It waits with the rest",
+  },
+  // Bluetooth is never asked here: the simulator says it is already allowed.
+  { name: "microphone asked", until: "Can I hear you when you hold to talk?" },
+  {
+    alerts: 1,
+    name: "microphone allowed",
+    tapId: "onboarding-Allow",
+    until: "Can I read your Health?",
+  },
+  {
+    name: "Health left, the pendant asked",
+    tapId: "onboarding-Later",
+    until: "Do you have one?",
+  },
+  {
+    name: "the pendant left, the messaging apps",
+    tapId: "onboarding-Not now",
+    until: "which of these do you use?",
+  },
+  { name: "the steps left, as rows", until: "Let Life know where you are" },
+];
+
 /** Every scenario, by name; add one here. */
 const SCENARIOS: Record<string, Step[]> = {
   "found-to-closed": FOUND_TO_CLOSED,
+  onboarding: ONBOARDING,
 };
 
 const name = process.argv[2] ?? "found-to-closed";
@@ -176,8 +223,18 @@ db.run("update assignment set wait_until = '2099-01-01T00:00:00.000Z' where agen
   await device(["wait", 'label="Open"', "30000"]);
   await device(["press", 'label="Open"']);
   await device(["wait", 'label="Pair this phone"', "30000"]);
-  await device(["press", 'label="Pair this phone"']);
-  await device(["wait", 'label="Done"', "60000"]);
+  // A press while the sheet still slides up can miss: pressed again until the pairing answers.
+  await untilAnswers(
+    async () => {
+      await device(["press", 'label="Pair this phone"']).catch(() => undefined);
+      return await device(["wait", 'label="Done"', "40000"]).then(
+        () => true as const,
+        () => undefined
+      );
+    },
+    "the pairing",
+    3
+  );
   await device(["press", 'label="Done"']);
 }
 
@@ -205,6 +262,15 @@ async function run(step: Step) {
   if (step.tap) {
     await device(["press", `label="${step.tap}"`]);
   }
+  if (step.tapId) {
+    await device(["press", `id="${step.tapId}"`]);
+  }
+  for (let i = 0; i < (step.alerts ?? 0); i += 1) {
+    // Best effort: an accept can be refused while the next prompt slides in; the step's check says what showed.
+    // biome-ignore lint/performance/noAwaitInLoops: one prompt after the other
+    await device(["alert", "accept", "15000"]).catch(() => undefined);
+  }
+
   const row = step.open;
   if (row) {
     // A row below a short screen (the iPhone Duo's) is scrolled to first.
@@ -321,6 +387,12 @@ try {
 } catch (e) {
   failed = true;
   say(`FAIL set up: ${(e as Error).message}`);
+  // What the phone showed when it stopped, when there is a phone.
+  if (sim) {
+    await screenshot(sim, "primary", join(shots, "00-set-up.png")).catch(
+      () => undefined
+    );
+  }
 } finally {
   await tearDown();
 }
