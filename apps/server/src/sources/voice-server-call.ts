@@ -1,23 +1,26 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { isOwnLife } from "../core/platform";
+import { isOwnLife, WINDOWS } from "../core/platform";
 import { SECRETS } from "../core/secret";
 import { settings } from "../core/settings";
 
 /** Voice's server, on loopback only (`host/voice.ts` runs it there); Life's origin forwards `/voice` to it. */
 export const VOICE_URL = "http://127.0.0.1:47613";
 
-/** `file`'s text, none when there is none; a file group or others can access is refused. */
-export function readOwnerOnly(file: string) {
+/** `file`'s text, none when there is none; a file group or others can access is refused (on the Mac: Windows has no mode bits). */
+export function readOwnerOnly(file: string, windows = WINDOWS) {
   if (!existsSync(file)) {
     return;
   }
-  // biome-ignore lint/suspicious/noBitwiseOperators: a mode's bits.
-  const mode = statSync(file).mode & 0o777;
-  // biome-ignore lint/suspicious/noBitwiseOperators: a mode's bits.
-  if (mode & 0o077) {
-    throw new Error(
-      `${file} is readable by others (mode ${mode.toString(8)}); run chmod 600 on it, then restart`
-    );
+  // Windows reports 0o666 for every writable file: there is no POSIX mode, the folder's ACL is the access.
+  if (!windows) {
+    // biome-ignore lint/suspicious/noBitwiseOperators: a mode's bits.
+    const mode = statSync(file).mode & 0o777;
+    // biome-ignore lint/suspicious/noBitwiseOperators: a mode's bits.
+    if (mode & 0o077) {
+      throw new Error(
+        `${file} is readable by others (mode ${mode.toString(8)}); run chmod 600 on it, then restart`
+      );
+    }
   }
   return readFileSync(file, "utf8");
 }
