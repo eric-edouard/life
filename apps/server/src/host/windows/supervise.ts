@@ -336,13 +336,16 @@ export async function superviseCommand(): Promise<number> {
   // Its pid file: a second start shows setup and leaves, whatever the first one is doing.
   if (anotherHostRunning()) {
     try {
-      openInBrowser(readFileSync(PAGE_FILE, "utf8").trim());
+      // Awaited: this process leaves now, and the browser would never be told.
+      await openInBrowser(readFileSync(PAGE_FILE, "utf8").trim());
     } catch {
       // The first host hasn't served a page yet: nothing to show.
     }
     return 0;
   }
   mkdirSync(APP_MACHINE_DIR, { recursive: true });
+  // The logs' own folder, before the minute that rotates it: no log yet is no folder (a test's, his first minute).
+  mkdirSync(LOGS, { recursive: true });
   writeFileSync(PID_FILE, String(process.pid));
   // Life starts at login: its own path, rewritten every start (an update moves it).
   writeRunKey();

@@ -67,10 +67,14 @@ const ENTRY = process.argv[1] as string;
 export const helperArgsOf = (args: string[]) =>
   IS_COMPILED_HELPER ? [SELF, ...args] : [SELF, ENTRY, ...args];
 
-/** Opens `url` in his default browser: `explorer.exe`, where PowerShell would not. */
-export const openInBrowser = (url: string) => {
-  Bun.spawn(["explorer.exe", url], { windowsHide: true });
-};
+/**
+ * leaves at once (`superviseCommand`) waits until the browser has been told.
+ */
+export const openInBrowser = (
+  url: string,
+  spawn: (args: string[]) => { exited: Promise<unknown> } = (args) =>
+    Bun.spawn(args, { windowsHide: true })
+) => spawn(["explorer.exe", url]).exited;
 
 /** The arguments `init` takes, with their values: setup's one command with flags. */
 const INIT_FLAGS = new Set([
@@ -309,6 +313,8 @@ export function serveSetup(run: SetupRunner = runHelper): SetupServer {
         : text("not found", 404);
     },
     hostname: "127.0.0.1",
+    // A command can be silent for minutes (a sign-in waiting for his browser, `voice start`, a backup): never cut it.
+    idleTimeout: 0,
     port: 0,
   });
   const url = `http://127.0.0.1:${server.port ?? 0}/#${localKey()}`;

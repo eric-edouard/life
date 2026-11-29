@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { clock } from "../core/clock";
@@ -7,8 +7,10 @@ import { OWNER_DATA_DIR } from "../core/paths";
 import { systemZone } from "../core/platform";
 import { git } from "../core/proc";
 import type { Settings } from "../core/settings";
+import { LOCK_NAME } from "../memory/memory-lock";
 import { integrity, loadTruth } from "../memory/read-truth";
 import { noteZones, readZoneHere } from "../memory/zones";
+import { newMemoryMigrations } from "./migrate";
 
 // A new install's data: the smallest truth that validates (only the owner), his zone from now on, and the data repo
 // the nightly commits to. Everything else is learned from his sources; goals, people and projects come when he says.
@@ -56,8 +58,14 @@ export async function init(owner: Owner, data = OWNER_DATA_DIR, now = clock()) {
   if (!isEmpty(data)) {
     throw new Error(`${data} is not empty: nothing was changed`);
   }
+  // A new memory has nothing to migrate, and no other `life` process may see `memory/` without that written: a poll
+  // would take memory's lock beside this start (`.nightly.lock`, which the commit below must not sweep up either).
+  mkdirSync(join(data, "memory"), { recursive: true });
+  writeFileSync(
+    join(data, "memory", "migrations.jsonl"),
+    newMemoryMigrations()
+  );
   await mkdir(join(truth, "projects"), { recursive: true });
-  await mkdir(join(data, "memory"), { recursive: true });
   const me = {
     handles: { email: owner.email, phone: owner.phone },
     id: "me",
@@ -68,6 +76,8 @@ export async function init(owner: Owner, data = OWNER_DATA_DIR, now = clock()) {
     writeFile(join(truth, "chats.yaml"), yaml("chats", [])),
     writeFile(join(truth, "areas.yaml"), yaml("areas", [])),
     writeFile(join(truth, "projects", ".gitkeep"), ""),
+    // What only runs is not his life: memory's lock, which another process may take while this start commits.
+    writeFile(join(data, ".gitignore"), `${LOCK_NAME}\n`),
     writeFile(join(truth, "me.md"), `# Me\n\n${owner.name}.\n`),
     // Where he is (the phone's zone, else the Mac's). Unlike a tick, a first line must name one, even with the voice server
     // unreadable: there is no earlier zone to stand.

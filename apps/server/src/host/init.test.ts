@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "../core/proc";
+import { LOCK_NAME } from "../memory/memory-lock";
 import { integrity, loadTruth } from "../memory/read-truth";
 import { ownerIn } from "../records/truth";
 import { voiceServer } from "../sources/store-fixtures";
@@ -18,6 +19,15 @@ test("init makes a new owner's data that validates, commits it, and never runs t
   expect(git(data, ["log", "--format=%s"]).stdout.toString().trim()).toBe(
     "Life: start"
   );
+  // A new memory has nothing to migrate: its one-time steps are ticked as memory/ is made, so no other start races one.
+  expect(
+    readFileSync(join(data, "memory", "migrations.jsonl"), "utf8")
+  ).toContain('"name":"voice-source-2026-12"');
+  // What only runs stays out of the commit, even when another process takes memory's lock beside it.
+  writeFileSync(join(data, LOCK_NAME), String(process.pid));
+  git(data, ["add", "-A"]);
+  expect(git(data, ["ls-files"]).stdout.toString()).not.toContain(LOCK_NAME);
+  expect(readFileSync(join(data, ".gitignore"), "utf8")).toContain(LOCK_NAME);
   expect(
     init({ email: [], name: "Someone Else", phone: [] }, data)
   ).rejects.toThrow("is not empty");

@@ -1,6 +1,11 @@
 import { afterAll, expect, test } from "bun:test";
 import { localKey } from "../http/local-key";
-import { isSetupCommand, type SetupRunner, serveSetup } from "./setup-server";
+import {
+  isSetupCommand,
+  openInBrowser,
+  type SetupRunner,
+  serveSetup,
+} from "./setup-server";
 
 // Setup's page on Windows: its own address (`Host`), the local key and the page's origin, and the one list of commands it
 // may run. The page's files, the integrations and the QR are untested here: they hold no decision of their own.
@@ -115,4 +120,16 @@ test("setup runs these commands and no others", () => {
   ]) {
     expect([args, isSetupCommand(args)]).toEqual([args, false]);
   }
+});
+
+test("opening the page hands back the browser's exit, so a start that leaves at once still opens it", () => {
+  const url = "http://127.0.0.1:1/#key";
+  const browser = Promise.resolve();
+  const opened: string[][] = [];
+  const exited = openInBrowser(url, (args) => {
+    opened.push(args);
+    return { exited: browser };
+  });
+  expect(opened).toEqual([["explorer.exe", url]]);
+  expect(exited).toBe(browser);
 });

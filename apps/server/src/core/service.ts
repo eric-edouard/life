@@ -136,6 +136,10 @@ export function rotateProcessLogs(dir = LOGS) {
   try {
     names = readdirSync(dir).filter((n) => PROCESS_LOG.test(n));
   } catch (e) {
+    // No folder yet means no log yet: nothing to rotate, and not an error.
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+      return [];
+    }
     log("run.error", { ...errorOf(e), step: "watch.logs" });
     return [];
   }

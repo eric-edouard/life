@@ -60,6 +60,9 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 - Renaming anything stored (field, enum value, id, file, a unit id's recipe) or adding a field ships one migration in
   `host/migrate.ts` (each step removed once run on his data), with his OK on the list. The app runs it at its next
   start, under the lock, before anything appends (the lock-free appenders never wait on it); never by hand or from a worktree (a checkout only on a copy).
+- A new memory has nothing to migrate: `init` writes `newMemoryMigrations()` into `memory/migrations.jsonl` in the same
+  synchronous moment it makes `memory/`, so no other `life` process starts a step beside it; and its `.gitignore` names
+  `.nightly.lock`, so a lock taken meanwhile is never committed.
 - It keeps each file's line count and order, writes it whole (`writeWhole`, never in place), commits in the data repo; then the code
   reads only the new name, no alias. `truth/` and the archive are never migrated.
 - A renamed value the models return keeps its prompt's version; cached outputs are backfilled.
