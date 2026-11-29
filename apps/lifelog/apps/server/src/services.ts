@@ -52,7 +52,7 @@ export function services(
     notice = phoneNotice(db, apns),
     // The voices read, window by window as conversations go on, on the Mac.
     rolling = rollingVoices(db, { mac: intelligence, nudge }),
-    // At Lifelog Host's embedder, which index.ts passes; none for tests, so none calls it.
+    // At voice's embedder, which index.ts passes; none for tests, so none calls it.
     search = null,
     voices = voiceUpkeep(db),
     // Cuts a job's clean turns from its bucket audio and embeds them (rebuild P3). Summaries

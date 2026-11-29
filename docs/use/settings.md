@@ -87,7 +87,7 @@ bun life settings set '{"voiceNaming":true}'
 ```
 
 Off until you set it. Each night Life guesses who the voices nobody named are, for the parts of long conversations
-recorded in person, at most 40 calls. A guess is only stored; it needs a Lifelog Host that serves `/speakers/voices`.
+recorded in person, at most 40 calls. A guess is only stored; it needs a voice server that serves `/speakers/voices`.
 
 ## Your claude.ai and ChatGPT history
 

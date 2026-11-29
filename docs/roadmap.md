@@ -32,7 +32,6 @@ Everything happens in the Mac app at first run, the setup interview excepted: th
 The gaps, biggest first:
 
 - A signed, notarized, downloadable Life.app.
-- Lifelog Host inside Life.app, so the pendant needs one app on the Mac.
 - The phone app on TestFlight.
 - A model engine signed in without Terminal (OpenRouter first).
 - Bridges linked from the app (a QR code, a code, a browser sign-in), with prebuilt binaries.

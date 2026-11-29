@@ -15,7 +15,7 @@ runs.
   (a remux, `joinOggOpus`, with the exact `starts` of each stretch in its map) and admitted as one job. The cutter is
   the only way a job is made.
 - A job's audio is stored at `blocks/<sourceId>/<firstPage>-<sha>.ogg`, an older part's at `jobs/<sha>.ogg`. The **audio
-  store** is a folder (`AUDIO_DIR`, what Lifelog Host uses) or an S3 bucket (all five `S3_*` variables, which win when
+  store** is a folder (`AUDIO_DIR`, what Life.app's voice uses) or an S3 bucket (all five `S3_*` variables, which win when
   set); the keys are the same relative paths in both. The server does not boot with neither; only tests keep the audio
   in memory. If the store fails, nothing is kept and the answer is 503 `audio_store_unavailable`.
 - Every send to ElevenLabs reads the audio from the audio store, so a retry never needs the phone. Jobs older than the
@@ -139,10 +139,10 @@ its words (`completed_at`). Beside it, the seconds from a chapter's end to its f
 
 ## The pipeline
 
-The Mac host polls `GET /status/live` every 30 s (the device token only, not a reader's): `pipeline`, `backup`,
-`mac`, `pendant`, `phoneHeartbeat`, `transcription.quota` and `switches`, a few small queries. Its full status window
-calls `GET /status` on demand: the same, plus the scans of the last day (the archive's invariants, latency, chain
-steps, problems). `fixtures/wire/status-live.json` is its shape. `pipeline` holds:
+`GET /status/live` is the cheap part, for polling every 30 s (the device token only, not a reader's): `pipeline`,
+`backup`, `mac`, `pendant`, `phoneHeartbeat`, `transcription.quota` and `switches`, a few small queries. `GET /status`
+is the same, on demand, plus the scans of the last day (the archive's invariants, latency, chain steps, problems).
+`pipeline` holds:
 
 - `transcription.waiting`: queued jobs (`blocks`) and the audio seconds they hold; `atProvider`: submitted jobs and
   the oldest send; `fragments.seconds`: speech uploaded whose block is still open; `failedLast24h`; `lastTranscriptAt`,
@@ -162,19 +162,20 @@ The phone reads no route of it since PR 595; Life's model spending reads `GET /s
 
 ## Running the server
 
-The server runs on the owner's Mac, inside Lifelog Host (`apps/mac-quiet/README.md`, "Lifelog Host"): one binary, the
-SQLite file and the audio folder under `~/Library/Application Support/lifelog`, listening on 127.0.0.1 only. Phones
-reach it through Life's origin over the Mac link (iroh, by the Mac's key in the pairing link), the owner's tailnet
-(Tailscale Serve) or a Cloudflare tunnel to their own domain.
+The server runs on the owner's Mac, inside Life.app (`apps/server/src/host/voice.ts` runs it as a launchd job): one
+binary, the SQLite file and the audio folder under `~/Library/Application Support/lifelog`, listening on 127.0.0.1
+only. Phones
+reach it through Life's origin over the Mac link (iroh, by the Mac's key in the pairing link), or wherever Life's
+connector is served (`bun life connect` puts it on the owner's tailnet, `--public` too for ChatGPT and Claude.ai).
 
-- `bun run --cwd apps/lifelog/apps/server build:host [out]` writes `lifelog-server`, one file with its migrations inside; it needs
-  no Bun or checkout, and migrates its file at boot. `bun run host:app` puts it in the app.
+- `bun run --cwd apps/lifelog/apps/server build:server [out]` writes `lifelog-server`, one file with its migrations inside; it needs
+  no Bun or checkout, and migrates its file at boot. `bun scripts/app.ts` puts it in the app.
 - One process writes the file: the server holds `<file>.lock` and a second one exits before it migrates.
-- Variables are `Env` in `apps/server/src/config.ts`; `apps/server/.env.example` lists them. Host sets the archive's
-  paths, the token hashes, the keys, restic and the identity service; anything else (APNs, Resend,
+- Variables are `Env` in `apps/server/src/config.ts`; `apps/server/.env.example` lists them. Life.app's voice sets the
+  archive's paths, the token hashes, the keys, restic and the identity service; anything else (APNs, Resend,
   the webhook) goes in `server.env` beside the archive, mode 0600.
 - Mint the device token with `bun run --cwd apps/lifelog/apps/server mint-token`; with `PUBLIC_BASE_URL` set it also prints the
-  phone's pairing link. Host mints its own tokens and shows the link as a QR code.
+  phone's pairing link. Life.app mints its own tokens and shows the link as a QR code.
 - For development, `bun run --cwd apps/lifelog/apps/server dev` runs it from a checkout with `apps/lifelog/apps/server/.env`.
 
 ### The ElevenLabs webhook
@@ -188,8 +189,8 @@ the send maybe billed and its block never transcribed, so restart between sends.
 ### Speaker recognition
 
 `apps/identity` (`docs/providers.md`) is optional: without `IDENTITY_URL` and `IDENTITY_SECRET` the server recognizes
-no speakers and everything else works. Lifelog Host installs and runs it itself, on loopback, and sets both (on by
-default; `apps/mac-quiet/README.md`). Elsewhere run it where the server can reach it (its Dockerfile, or `uv run
+no speakers and everything else works. Life.app's voice installs and runs it itself, on loopback, and sets both (on by
+default). Elsewhere run it where the server can reach it (its Dockerfile, or `uv run
 python app.py`), with the same `IDENTITY_SECRET` on both. `GET /status/live` says under `identity` whether it is set
 up and how it last answered (`lastOkAt`, `lastError`); the server never probes it per poll.
 
@@ -204,7 +205,7 @@ up and how it last answered (`lastOkAt`, `lastError`); the server never probes i
   it, rebuilds its keyword index, then moves both in, the archive last. On any error nothing was changed. If it
   crashed between the two moves, run it again: it takes the audio already there when every file matches the manifest.
 - Both print one JSON line, `{ ok, files, bytes }`, or `{ ok: false, error }` with exit code 1.
-- With `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` and `RESTIC_BINARY` (restic ≥ 0.17; Host bundles 0.19.1) set, the
+- With `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` and `RESTIC_BINARY` (restic ≥ 0.17; Life.app bundles 0.19.1) set, the
   daily copy is a restic snapshot of an export (`restic.ts`), staged in `restic-staging/` beside the archive and
   removed after, tagged `daily` from host `lifelog`. The repository is made the first time (exit 10, or restic's
   words for no repository). On Sundays by the Mac's clock: `forget --keep-daily 14 --keep-weekly 8 --keep-monthly 24

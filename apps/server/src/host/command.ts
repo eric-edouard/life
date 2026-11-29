@@ -461,7 +461,7 @@ const HANDLERS: Record<string, Handler> = {
   /**
    * `voice-naming [--from day] [--force] [--again]`: how many parts of the conversations the summaries examine have voices to name
    * and how many calls are due, with no model; `--force` makes them as the night does once his `voiceNaming` setting is
-   * on: the night's share, or with `--from` all of them; `--again` asks parts again even when a reply is stored. Needs a Lifelog Host with `GET /speakers/voices`.
+   * on: the night's share, or with `--from` all of them; `--again` asks parts again even when a reply is stored. Needs a voice server with `GET /speakers/voices`.
    */
   "voice-naming": step(async (v) => {
     const work = await readVoiceNamingWork(

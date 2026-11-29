@@ -16,7 +16,7 @@ import {
   FEED_FILE,
   PACKAGE_ID,
 } from "@life/server/src/host/windows/update";
-import { buildHost } from "../apps/lifelog/apps/server/scripts/build-host";
+import { buildServer } from "../apps/lifelog/apps/server/scripts/build-server";
 import { buildResources } from "./helper";
 
 // The Windows package, built from the Mac or Linux (packaging bundle W): `life.exe` (the supervisor, the helper commands
@@ -165,7 +165,7 @@ async function build(version: string) {
   await renameRestic(bin);
   await unzip(GOG_WINDOWS, bin);
   await unzip(MIN_GIT_WINDOWS, join(tools, "git"));
-  await buildHost(APP, "bun-windows-x64");
+  await buildServer(APP, "bun-windows-x64");
 
   if (!existsSync(VPK)) {
     throw new Error(

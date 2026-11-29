@@ -6,7 +6,7 @@ records and turns it into searchable, listenable conversations, with a server th
 - `apps/ios`: the app, the Watch app, widgets, and `Kit/`, the Swift package with the logic.
 - `apps/android`: the thin Android app: pairs, drains an Omi, sends raw pages.
 - `apps/server`: Bun, Hono, Drizzle and one SQLite file, plus an audio folder.
-- `apps/mac-quiet`: the Mac helper (dictation ranges, model calls) and Lifelog Host, the menu-bar app that runs it all.
+- `apps/mac-quiet`: the Mac helper (dictation ranges, model calls), run by Life.app's voice jobs (`apps/server/src/host/voice.ts`).
 - `apps/identity`: the optional Python speaker-embedding service.
 - `apps/stt-bench`: the transcription bench, Scribe against open models on the Mac (`docs/research/transcription-bench.md`).
 - `packages/db`: the server's database (schema, migrations, `connect`).
@@ -31,10 +31,9 @@ bun run check                                      # the gate: lint, types, ever
 bun run fix                                        # format (Biome and swift format)
 bun run --cwd apps/lifelog/apps/server test src/feed.test.ts   # one server test file
 swift test --package-path apps/lifelog/apps/ios/Kit --scratch-path .build/kit --filter WireTests   # one Kit suite
-swift test --package-path apps/lifelog/apps/mac-quiet --scratch-path .build/mac-quiet  # the Mac helper and Host
+swift test --package-path apps/lifelog/apps/mac-quiet --scratch-path .build/mac-quiet  # the Mac helper
 (cd apps/lifelog/apps/android && ./gradlew testDebugUnitTest assembleDebug)   # the Android app (parked)
 bun run ios:project                                # regenerate the Xcode project after editing project.yml
-bun run host:app [out]                             # build Lifelog Host.app (needs librsvg)
 bun run events --since 30m [prefix]                # the server's, the phone's and the Mac's events in time order
 ```
 
@@ -51,7 +50,7 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
 - **Never wipe the archive, the Pendant or its pairing, and never factory-reset as a fix.** They hold the only copy.
 - **Model calls run on the owner's ChatGPT or Claude subscription, through the Mac helper, or they wait.** No paid
   API credits, no paid fallback, no button for one.
-- **Search by meaning runs on the Mac.** Lifelog Host runs the embedder (`embedder` child, llama.cpp on 127.0.0.1);
+- **Search by meaning runs on the Mac.** Life.app's voice runs the embedder (`embedder` job, llama.cpp on 127.0.0.1);
   lifelog's search and Life's memory both use it through `core/embedder.ts`. No text goes out for embeddings.
 - **Paid work happens once.** A Pendant page is in at most one speech fragment and one job that isn't failed
   (`cutter.ts` `holderOf`); a send that may have been billed is never sent again. A new prompt or policy version
@@ -94,9 +93,8 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
 
 - A server route or schema change needs `bun run --cwd apps/lifelog/apps/server openapi`; the gate fails on a stale `openapi.json`,
   and the phone's tests decode the server's real answers in `fixtures/wire/` (`WRITE_WIRE=1` rewrites them).
-- A merge deploys nothing. The server ships inside Lifelog Host (`bun run host:app`), the phone through
-  `install:phone` (`apps/ios/AGENTS.md`), a standalone Mac helper by its README. Update the server before a helper or phone built from the
-  same commit.
+- A merge deploys nothing. The server ships inside Life.app (`bun scripts/app.ts`), the phone through
+  `install:phone` (`apps/ios/AGENTS.md`). Update the server before a helper or phone built from the same commit.
 - Several agent sessions work in this repo at once and share the live phone, Mac and archive.
 - Never run the app on a copy of the phone's data with a production token: it would send that copy's edits.
 - A server failure nobody awaits goes through `reportError` (`diagnostics.ts`), a server error the daily triage reads;

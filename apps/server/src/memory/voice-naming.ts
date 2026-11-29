@@ -758,7 +758,8 @@ function namingsOf(
 /**
  * The calls due for the parts of the conversations the summaries examine (`readConversationSummaryWork`) that are worth a
  * naming read (`isWorthNaming`): one read of
- * the voice server's voices per conversation, so a Lifelog Host without the route (404) stops it with a clear message. `counts` is what is
+ * the voice server's voices per conversation, so an older voice server without the route (404) stops it with a clear
+ * message. `counts` is what is
  * pending before the night's cap. With `again` a part is due even when a reply is stored (the newest line is the current one). With `hiding` (the score's hidden run) the voices he answered, a person, not relevant or "A stranger",
  * as a whole voice and not mixed, are shown as unnamed (`namingOf`'s `hidden`), and only the parts holding one are asked.
  */

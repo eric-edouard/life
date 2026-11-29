@@ -10,7 +10,7 @@ import {
   uvRelease,
 } from "@life/server/src/core/pinned";
 import { execOk } from "@life/server/src/core/proc";
-import { buildHost } from "../apps/lifelog/apps/server/scripts/build-host";
+import { buildServer } from "../apps/lifelog/apps/server/scripts/build-server";
 import {
   bundleBridges,
   bundledNotice,
@@ -165,7 +165,7 @@ await bundleLlama(
 
 // Voice: its server (one Bun binary, its licenses to Resources: Helpers holds only code), the Mac helper (Swift),
 // restic and uv from their releases, speaker recognition's files (installed by `voice run identity`) and the
-// embedder's model. Downloads are kept in lifelog's own cache, beside Lifelog Host's build's.
+// embedder's model. Downloads are kept in lifelog's own cache.
 const LIFELOG = join(ROOT, "apps", "lifelog");
 const helpers = join(contents, "Helpers");
 const resources = join(contents, "Resources");
@@ -198,7 +198,7 @@ const quietBin = (
   ])
 ).trim();
 await cp(join(quietBin, "lifelog-quiet"), join(helpers, "lifelog-quiet"));
-await buildHost(helpers);
+await buildServer(helpers);
 await rename(join(helpers, "NOTICE"), join(resources, "voice-NOTICE"));
 await run([
   "sh",

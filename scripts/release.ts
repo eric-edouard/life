@@ -6,7 +6,7 @@ import { execOk } from "@life/server/src/core/proc";
 
 // A release a friend can open, published: Life.app signed with the owner's Developer ID under the hardened runtime,
 // notarized and stapled; a zip of it (what Sparkle downloads, listed in appcast.xml with its EdDSA signature) and a DMG
-// holding it, Lifelog Host beside it when its path is given (`LIFELOG_HOST_APP`); all three as a GitHub release of the
+// holding it; both as a GitHub release of the
 // repository the releases go to (`LIFE_RELEASES_REPO`, owner/name). `LIFE_RELEASE_DRY=1` stops before anything is
 // published: everything is built, signed and notarized, and the command it would run is shown. Usage:
 //   LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=0.1.0 bun scripts/release.ts
@@ -128,10 +128,6 @@ const stage = join(out, "dmg");
 await rm(stage, { force: true, recursive: true });
 await mkdir(stage, { recursive: true });
 await run(["ditto", app, join(stage, "Life.app")]);
-const host = process.env.LIFELOG_HOST_APP;
-if (host) {
-  await run(["ditto", host, join(stage, "Lifelog Host.app")]);
-}
 await symlink("/Applications", join(stage, "Applications"));
 const dmg = join(out, `Life-${version}.dmg`);
 await rm(dmg, { force: true });

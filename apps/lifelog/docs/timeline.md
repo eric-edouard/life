@@ -138,7 +138,7 @@ That is the whole rule (15 Nov 2026): 45 seconds of quiet, a move of 500 metres 
 that were not real ones, and are gone, so three hours of talk with short pauses stay one conversation. Nothing writes
 an AI split any more; stored ones stay boundaries.
 
-**Pieces made under the old rules.** Conversations begun before `PIECES_BEFORE` (23 Nov 2026, a week after the Host
+**Pieces made under the old rules.** Conversations begun before `PIECES_BEFORE` (23 Nov 2026, a week after voice's first
 install) keep the boundary before them: `regroup` prepends an AI split in the middle of the gap to the previous
 live conversation (not at the start, which words arriving later move a little earlier), so a regroup of a wide span (a
 late PUT of audio) never merges them and retires ids Life cites. His merge still joins them, since it is applied

@@ -6,22 +6,22 @@ import { sha256Hex } from "../src/config";
 import {
   mapEnvironment,
   openVoices,
-  parseHostServer,
+  parseVoiceServer,
   readMapToken,
 } from "./voices";
 
-const table = `100 1 /Applications/Lifelog Host.app/Contents/MacOS/LifelogHost
-101 100 /Applications/Lifelog Host.app/Contents/Helpers/lifelog-server`;
+const table = "200 1 /Applications/Life.app/Contents/Helpers/lifelog-server";
 
-test("launcher identifies only a Host-managed child or Life's launchd job, never a separate archive writer", () => {
-  expect(parseHostServer(table).pid).toBe(101);
-  const life = "/Applications/Life.app/Contents/Helpers/lifelog-server";
-  expect(parseHostServer(`200 1 ${life}`).pid).toBe(200);
-  expect(() => parseHostServer(`200 50 ${life}`)).toThrow();
-  expect(() => parseHostServer(table.replace("101 100", "101 999"))).toThrow();
+test("launcher identifies only Life's launchd job, never a separate archive writer", () => {
+  expect(parseVoiceServer(table).pid).toBe(200);
   expect(() =>
-    parseHostServer(
-      `${table}\n102 100 /Applications/Lifelog Host.app/Contents/Helpers/lifelog-server`
+    parseVoiceServer(
+      "200 50 /Applications/Life.app/Contents/Helpers/lifelog-server"
+    )
+  ).toThrow();
+  expect(() =>
+    parseVoiceServer(
+      `${table}\n201 1 /Applications/Life.app/Contents/Helpers/lifelog-server`
     )
   ).toThrow();
 });
@@ -73,14 +73,14 @@ test("launcher activates only a map token, waits for it, opens fragment through 
         }
         if (cmd[0] === "lsof") {
           expect(cmd).toContain("-nP");
-          return Promise.resolve("p101\nn127.0.0.1:45678\n");
+          return Promise.resolve("p200\nn127.0.0.1:45678\n");
         }
         expect(cmd).toEqual(["osascript", "-"]);
         opened = options?.stdin ?? "";
         return Promise.resolve("");
       },
       stop: (pid: number) => {
-        expect(pid).toBe(101);
+        expect(pid).toBe(200);
         stopped = true;
       },
     };
@@ -136,7 +136,7 @@ test("unsafe listener or old build leaves the token and process unchanged; readi
   expect(changed || stopped || opened).toBe(false);
   const run = (cmd: string[]) =>
     cmd[0] === "lsof" ? Promise.resolve("n127.0.0.1:45678") : options.run(cmd);
-  await expect(openVoices({ ...options, run })).rejects.toThrow("no voice map");
+  await expect(openVoices({ ...options, run })).rejects.toThrow("no map");
   expect(changed || stopped || opened).toBe(false);
   expect(changed || stopped || opened).toBe(false);
 });

@@ -17,7 +17,7 @@ const SAMPLES_PER_MS = 16;
 const SAMPLES_PER_PACKET = 320;
 const CONTEXT = 64;
 
-// The runtime's WASM and glue: embedded in the compiled server (scripts/build-host.ts), else the
+// The runtime's WASM and glue: embedded in the compiled server (scripts/build-server.ts), else the
 // package's own files.
 const embedded = (name: string) =>
   Bun.embeddedFiles.find((f) => (f as File).name === name);

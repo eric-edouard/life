@@ -15,7 +15,7 @@ export interface Pin {
   url: string;
 }
 
-/** llama.cpp's server, from its release, which Lifelog Host (the embedder) and Life.app (the describer) bundle. */
+/** llama.cpp's server, from its release, which Life.app bundles (the embedder and the describer). */
 export const llamaRelease = (arch: "amd64" | "arm64"): Pin => ({
   sha256:
     arch === "arm64"

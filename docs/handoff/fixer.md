@@ -19,9 +19,8 @@ server, desk and Voice queue through helper agents. Start with the [master hando
 
 The Builder's phone halves (#931, #930, #924) are in [builder.md](builder.md).
 
-Both apps run current main. Life.app was swapped at 57576fca, after #915. Lifelog Host was swapped at 5f774947, after #913;
-that swap ran Voice's spending migration (18 to 19 migrations). The only merge since, #929, is phone code. The previous
-Host is kept as `/Applications/Lifelog Host-previous.app`.
+Life.app runs current main, swapped at 57576fca, after #915; it carries Voice's server. The only change since, #929, is
+phone code.
 
 ## Branches with unmerged work
 
@@ -64,7 +63,7 @@ To bring back a branch saved as a bundle: `git fetch ~/Work/life-wip/<branch>.bu
 4. **#912:** if an agent's turn ends without a wait while the owner holds its session open in the Claude app, its one
    reminder is lost.
 5. **#884:** a call turn that crosses the call's edge loses its in-call words past its first 20 s. Fixing it needs
-   Lifelog Host to give full word timings.
+   full word timings from the Mac helper.
 
 ## His decisions pending
 
@@ -85,9 +84,9 @@ To bring back a branch saved as a bundle: `git fetch ~/Work/life-wip/<branch>.bu
 
 ## Scripts
 
-`heavy.sh`, `land.sh` and `land-train.sh` are in [builder.md](builder.md). `build-and-swap.sh` and
-`host-build-and-swap.sh` are in the [master handoff](README.md). The Fixer's own Codex wrappers are below. Each one passes
-the two flags that keep Codex from reading the login shell's secrets; never drop them.
+`heavy.sh`, `land.sh` and `land-train.sh` are in [builder.md](builder.md). `build-and-swap.sh`, which rebuilds
+Life.app and with it Voice's server, is in the [master handoff](README.md). The Fixer's own Codex wrappers are below. Each
+one passes the two flags that keep Codex from reading the login shell's secrets; never drop them.
 
 ```bash
 # codex-verdict.sh <worktree> <base ref> <out.md> <mode confirm|full> <tier> <extra context>
@@ -118,6 +117,6 @@ A confirming round uses `codex-verdict.sh` with `confirm` and puts the must-fix 
 - Push once per PR.
 - One verdict plus one confirming round, then stop.
 - Land in trains when 2 or more PRs are ready.
-- After each batch touching the server, desk or Voice, swap Life.app. Swap Lifelog Host when Voice's server changed.
+- After each batch touching the server, desk or Voice, swap Life.app: it runs all three.
 - Never `env`, `printenv` or `set` in a shell an agent can read.
 - Wrap `gh` and `git push` in `zsh -c 'source ~/.zshrc >/dev/null 2>&1; …'`.

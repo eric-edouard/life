@@ -38,3 +38,17 @@ private func mode(_ url: URL) throws -> Int {
     #expect(try Secrets.load(from: file) == Secrets(macToken: "mac", claudeToken: "claude"))
     #expect(try mode(file) == 0o600)
 }
+
+@Test func savingKeepsTheKeysItDoesNotName() throws {
+    let file = try folder().appending(path: "secrets.json")
+    try Secrets(macToken: "mac").save(to: file)
+    var stored = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: String])
+    stored["resticPassword"] = "old-backup"
+    try JSONSerialization.data(withJSONObject: stored).write(to: file)
+    var secrets = try Secrets.load(from: file)
+    secrets.claudeToken = "claude"
+    secrets.macToken = nil
+    try secrets.save(to: file)
+    let saved = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: String])
+    #expect(saved == ["claudeToken": "claude", "resticPassword": "old-backup"])
+}

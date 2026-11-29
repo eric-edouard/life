@@ -34,9 +34,9 @@ export const parsePs = (out: string): Proc[] =>
   });
 
 // A process is known by the program it runs, at the start of its command line: an absolute path of whole folders,
-// where only the folders Life's programs live in hold a space ("Application Support", "Lifelog Host…"), so a
-// program that only names one of Life's in its arguments (`grep build/Life.app/…`) is never taken for it.
-const AT = "^(?:/(?:Application Support|Lifelog Host[^/ ]*|[^/ ]+))*";
+// where only the folders Life's programs live in hold a space ("Application Support"), so a program that only names
+// one of Life's in its arguments (`grep build/Life.app/…`) is never taken for it.
+const AT = "^(?:/(?:Application Support|[^/ ]+))*";
 /** The helper commands Life.app keeps running (`Supervisor.swift`), and the CLI's from a checkout; any other is `life.other`. */
 const COMMANDS = new Set(["archive", "desk", "memory", "watch"]);
 const commandOf = (m: RegExpMatchArray) =>
@@ -59,14 +59,7 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
   ],
   [new RegExp(`${AT}/Life\\.app/Contents/`), () => "life.app"],
   [/^\S*bun \S*\/life-entry\.ts (\S+)/, commandOf],
-  [
-    new RegExp(
-      `${AT}/Lifelog Host\\.app/Contents/Helpers/(lifelog-server|lifelog-quiet|cloudflared)\\b`
-    ),
-    (m) => `voice.${m[1]}`,
-  ],
   [new RegExp(`${AT}/identity/venv/bin/python3? `), () => "voice.identity"],
-  [new RegExp(`${AT}/Lifelog Host\\.app/Contents/`), () => "voice.host"],
   [/^\.venv\/bin\/python -m synapse\.app\.homeserver /, () => "homeserver"],
 ];
 /** A bridge, run as `./bridge` in its folder, named at launch (`LIFE_BRIDGE`, `RUN_BRIDGES`). */

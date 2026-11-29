@@ -39,7 +39,6 @@ import type { MacLinkAddress } from "./http/mac-link";
 // holds the only copy of the pendant's audio. Each job runs `life voice run <child>`, which becomes the child (`execve`)
 // with its environment worked out here: the one table of what each runs. On Windows voice is the server alone
 // (ElevenLabs Scribe; no Mac helper, speaker recognition or embedder), kept by the host rather than launchd.
-// Formerly Lifelog Host's children.
 
 /** Speaker recognition's port, on loopback beside it. */
 const IDENTITY_PORT = 47_614;
@@ -50,8 +49,8 @@ export const VOICE_CHILDREN = [
   "embedder",
 ] as const;
 export type VoiceChild = (typeof VOICE_CHILDREN)[number];
-/** The secrets voice mints when missing: the phone's token, the helper's, a reader's with corrections (Lifelog Host's "Copy Life's lifelog settings" until it goes), and speaker recognition's. */
-const MINTED = ["deviceToken", "macToken", "readerToken", "identitySecret"];
+/** The secrets voice mints when missing: the phone's token, the helper's, and speaker recognition's. */
+const MINTED = ["deviceToken", "macToken", "identitySecret"];
 /** What a child is given of the environment it is started in; the rest is its own (`CLI.environment`). */
 const PASSED = ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "LC_ALL"];
 
@@ -138,7 +137,6 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
   };
   const own = defined({
     BUILD_SHA: v.build,
-    CORRECTIONS_TOKEN_HASH: hash("readerToken"),
     DEVICE_TOKEN_HASH: hash("deviceToken"),
     ELEVENLABS_API_KEY: s("elevenLabsKey"),
     IDENTITY_SECRET: v.speakers ? s("identitySecret") : undefined,
@@ -378,16 +376,6 @@ export const jobArgsOf = (
   `--launch=${digest("sha256", JSON.stringify(launch), 16)}`,
 ];
 
-/** Why voice doesn't start: Lifelog Host runs it (same ports, recordings and outbox; two Mac helpers stall processing). */
-export const HOST_RUNS = "Lifelog Host runs voice";
-/**
- * Whether Lifelog Host runs: its app's own process, by its name alone (a command line naming its path, a shell or a
- * script, is not Host: on 28 Nov one made Life's voice jobs remove themselves). ponytail: goes with Host in bundle 4,
- * with `HOST_RUNS` and every use.
- */
-export const isHostRunning = async () =>
-  !WINDOWS && (await exec(["pgrep", "-x", "LifelogHost"])).code === 0;
-
 /**
  * Each child's launchd job written as it should run now: (re)started only when its plist changed, stopped when it is
  * not wanted or can't run. Returns what each is: `running`, `restarted`, `off` or why it can't run. On Windows nothing
@@ -395,18 +383,8 @@ export const isHostRunning = async () =>
  */
 export async function voiceStart(
   at = voicePathsHere(),
-  o = {
-    hostRuns: isHostRunning,
-    keep: keepRunning,
-    loaded: isLoaded,
-    stop: stopRunning,
-  }
+  o = { keep: keepRunning, loaded: isLoaded, stop: stopRunning }
 ): Promise<Partial<Record<VoiceChild, string>>> {
-  // Life's jobs go while Host runs: written at a login before Host's processes showed, launchd would run them at every login.
-  if (await o.hostRuns()) {
-    await voiceStop(o.stop);
-    return Object.fromEntries(VOICE_CHILDREN.map((c) => [c, HOST_RUNS]));
-  }
   return startVoiceChildren(await readVoiceInputs(at, mintVoiceSecrets()), o);
 }
 
@@ -472,20 +450,7 @@ const passedWith = (own: Record<string, string>) => ({
  * steps no-ops once done, offline too), then this process replaced by it, never its parent. Returns only when it
  * can't run.
  */
-export async function voiceRun(
-  child: VoiceChild,
-  at = voicePathsHere(),
-  o = { hostRuns: isHostRunning, stop: stopRunning }
-) {
-  if (await o.hostRuns()) {
-    // Once: Life's jobs removed (its own last, which ends this process), so launchd never starts them beside Host.
-    console.error(`voice ${child}: ${HOST_RUNS}; Life's voice jobs removed`);
-    for (const job of [...VOICE_CHILDREN.filter((c) => c !== child), child]) {
-      // biome-ignore lint/performance/noAwaitInLoops: one job at a time, this one last
-      await o.stop(jobOf(job));
-    }
-    return 1;
-  }
+export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
   const inputs = await readVoiceInputs(at);
   const launch = VOICE_LAUNCHES[child](inputs);
   if (typeof launch !== "object") {
@@ -534,8 +499,8 @@ export interface VoiceChildStatus {
 }
 
 /**
- * The status row's one line: what keeps voice from running (Lifelog Host, a missing key), else running with the
- * wanted children that aren't, else not answering.
+ * The status row's one line: what keeps voice from running (a missing key), else running with the wanted children
+ * that aren't, else not answering.
  */
 export function voiceLineOf(
   children: Record<VoiceChild, VoiceChildStatus>,
@@ -561,10 +526,7 @@ export function voiceLineOf(
  * each job's log. Never a secret, never the build (a binary's hash on a 5-second poll). What stops it being read (a
  * secrets file or server.env others can read) is its line alone.
  */
-export async function voiceStatus(
-  at = voicePathsHere(),
-  hostRuns = isHostRunning
-) {
+export async function voiceStatus(at = voicePathsHere()) {
   let inputs: VoiceInputs;
   try {
     inputs = await readVoiceInputs(
@@ -576,13 +538,11 @@ export async function voiceStatus(
   } catch (e) {
     return { line: (e as Error).message };
   }
-  const host = await hostRuns();
   const children = Object.fromEntries(
     await Promise.all(
       VOICE_CHILDREN.map(async (c) => {
         const launch = VOICE_LAUNCHES[c](inputs);
-        const reason = typeof launch === "object" ? null : (launch ?? "off");
-        const why = host ? HOST_RUNS : reason;
+        const why = typeof launch === "object" ? null : (launch ?? "off");
         return [c, { state: (await readJobState(jobOf(c))) ?? null, why }];
       })
     )

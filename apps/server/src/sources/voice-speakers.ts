@@ -100,7 +100,7 @@ export function ownAnswerOf(row?: VoiceRow) {
 
 /**
  * Every voice of the recordings with a turn starting in [from, to), in windows of the 24 hours the voice server answers at most.
- * An older Lifelog Host has no such route (404): that throws.
+ * An older voice server has no such route (404): that throws.
  */
 export async function readVoices(from: Date, to: Date) {
   const starts = Array.from(
@@ -116,7 +116,7 @@ export async function readVoices(from: Date, to: Date) {
         .then((rows) => Voices.parse(rows))
         .catch((e: { status?: number }) => {
           throw e.status === 404
-            ? new Error("voice naming needs the new Lifelog Host", { cause: e })
+            ? new Error("voice naming needs a newer voice server", { cause: e })
             : e;
         });
     })

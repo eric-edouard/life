@@ -48,7 +48,7 @@ ALL=("${SERVER[@]}" "${PHONE[@]}")
 if [ ${#ALL[@]} -gt 0 ]; then
   say "train: ${ALL[*]}"; out=$("$SP/land-train.sh" "${ALL[@]}" 2>&1 | tail -4); say "$out"
   if [ ${#SERVER[@]} -gt 0 ] && echo "$out" | grep -q "MERGED"; then
-    # Life.app carries voice (its launchd jobs restart on a new build); Lifelog Host is no longer swapped.
+    # Life.app carries voice (its launchd jobs restart on a new build).
     ( say "swap Life.app: $("$SP/build-and-swap.sh" 2>&1 | grep -E "SWAP|BAD|FAILED" | tail -1)" ) </dev/null >/dev/null 2>&1 &
   fi
 fi

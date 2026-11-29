@@ -112,6 +112,7 @@ reverse it, change its entry here in the same commit.
   app on the owner's Mac; audio stays on its disk; phones reach it on a tailnet or through a tunnel; backups are
   restic into iCloud Drive. The tunnel's token goes in cloudflared's environment, never its arguments, which `ps`
   shows. The backup password is minted once and never replaced: a new one would lock out every snapshot.
+  Superseded 30 Nov 2026: Life.app runs voice (docs/plans/2026-11-28-one-mac-app.md).
 - **Secrets in a 0600 file, not the Keychain.** The Keychain trusts one binary, so every rebuild asked for a password
   and nothing ran until someone answered. The helper and Host share `secrets.json`.
 - **Paid work happens once.** A page is in one fragment and one job that isn't failed; a send that may have been
@@ -172,6 +173,7 @@ reverse it, change its entry here in the same commit.
   fallback.
 - **Search by meaning runs on the Mac (5 Nov 2026).** EmbeddingGemma-300M under llama.cpp, a Lifelog Host child,
   replaces OpenAI's embeddings: better on the owner's languages, free and local. Life's memory uses the same embedder.
+  Superseded 30 Nov 2026: Life.app runs voice (docs/plans/2026-11-28-one-mac-app.md).
 - **The Mac helper is a sensor and a runner (October 22).** It reports raw facts (the processes with the microphone on,
   sleep) and runs the CLI it is told to, reporting the raw output; which apps count as dictation, the padding,
   merging and limits, and what a CLI's output means, are the server's (`dictation.ts`, `mac-llm.ts`). So a helper for
@@ -231,6 +233,7 @@ reverse it, change its entry here in the same commit.
   (his yes of 11 Nov; the audio in memory only), except those on audio from before blocks, which were dropped. Only the owner creates people and adds evidence; a match needs a score and a lead over the
   runner-up, else unknown. On the Mac, Lifelog Host installs it with a pinned `uv` from the bundled lock and
   supervises it like its other processes: production lost naming for a day when it was a separate thing to start.
+  Superseded 30 Nov 2026: Life.app runs voice (docs/plans/2026-11-28-one-mac-app.md).
 - One list of voices to name covers the whole history (owner's decision, 9 Nov 2026). Exact average linkage uses
   group vector sums and counts instead of an all-pairs matrix before the sample set grows. Cards with playback come
   first, then by the words a name unlocks; overheard groups with at least 300 words are eligible. Brief strangers and

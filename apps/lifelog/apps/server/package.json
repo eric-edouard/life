@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:host": "bun scripts/build-host.ts",
+    "build:server": "bun scripts/build-server.ts",
     "check:archive": "bun scripts/check-archive.ts",
     "dev": "bun --watch src/index.ts",
     "diagnostics:recent": "bun scripts/diagnostics-recent.ts",

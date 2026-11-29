@@ -25,7 +25,7 @@ agents that act for him. This page says what it protects and what it does not.
   quoting the deleted words go the same way as the rest of memory: one `deleted` marker naming them, applied at read;
   the file keeps their line, like his data repo's history and backups. What still holds the words: the voice server, the archive,
   the apps' own stores, the backups and the git history (life#1384's other steps).
-- Search by meaning embeds on the Mac: Life sends the texts it searches only to Lifelog Host's embedder on loopback
+- Search by meaning embeds on the Mac: Life sends the texts it searches only to voice's embedder on loopback
   (`EMBEDDER_URL`, a constant in `core/embedder.ts`, the voice server's too); their vectors are derived
   (`derived/memory/vectors.sqlite`), kept out of exports.
 - Secrets are files, each named in `SECRETS` (`apps/server/src/core/secret.ts`), mode 600, under Life's state or voice's

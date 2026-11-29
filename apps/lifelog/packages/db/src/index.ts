@@ -78,7 +78,7 @@ export function holdArchive(file: string) {
 }
 
 // Beside this file, or inside a compiled server's binary: `bun build --compile --asset` embeds the folder under its
-// own name beside every module (apps/server/scripts/build-host.ts).
+// own name beside every module (apps/server/scripts/build-server.ts).
 export const MIGRATIONS = join(import.meta.dir, "migrations");
 
 export const migrateDb = (db: ReturnType<typeof connect>) =>

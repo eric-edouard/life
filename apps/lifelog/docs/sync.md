@@ -237,7 +237,7 @@ The cutover from protocol 1 (ranges sent by the helper) keeps its hold: the migr
 the last time the Mac was heard into a block, which the new helper's first event clears, and the new helper sends an
 old `outbox.json` of ranges as the events that make the same ranges. In order: let a dictation finish and the old
 helper's outbox drain (its log says it was acked), stop the old helper, deploy the server, then install the new
-helper. Lifelog Host ships both in one build, so a Host update does all of it.
+helper. Life.app ships both in one build, so a Life update does all of it.
 
 The same socket carries model calls the other way. The server sends:
 

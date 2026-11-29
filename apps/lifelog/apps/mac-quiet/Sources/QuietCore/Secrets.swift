@@ -1,35 +1,32 @@
 import Foundation
 
-/// The Mac's lifelog secrets, in one owner-only file, read once at launch: the helper's two, and Lifelog Host's. They
-/// used to sit in the login Keychain, whose trust in one binary broke on every rebuild or OS update: macOS then asked
-/// for the password, nothing could be sent, and the phone held all uploads.
+/// The Mac's lifelog secrets, in one owner-only file, read once at launch: the helper's two, and the ones Life.app's
+/// voice writes (`apps/server/src/host/voice.ts`). They used to sit in the login Keychain, whose trust in one binary
+/// broke on every rebuild or OS update: macOS then asked for the password, nothing could be sent, and the phone held
+/// all uploads.
 public struct Secrets: Codable, Equatable, Sendable {
     /// The server's token for the socket (README).
     public var macToken: String?
     /// The token `claude setup-token` prints (`--setup-claude-token`).
     public var claudeToken: String?
-    /// Lifelog Host's: the phone's token, a reader's (for Life), the owner's keys, the Cloudflare tunnel's token
-    /// ("My own domain"), the backup's restic password (minted once, the owner copies it somewhere safe) and the
-    /// secret the server and speaker recognition share.
+    /// Life.app's voice: the phone's token, the owner's keys, and the secret the server and speaker recognition
+    /// share.
     public var deviceToken: String?
-    public var readerToken: String?
     public var elevenLabsKey: String?
-    public var cloudflareToken: String?
-    public var resticPassword: String?
     public var identitySecret: String?
 
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case macToken, claudeToken, deviceToken, elevenLabsKey, identitySecret
+    }
+
     public init(
-        macToken: String? = nil, claudeToken: String? = nil, deviceToken: String? = nil, readerToken: String? = nil,
-        elevenLabsKey: String? = nil, cloudflareToken: String? = nil,
-        resticPassword: String? = nil, identitySecret: String? = nil
+        macToken: String? = nil, claudeToken: String? = nil, deviceToken: String? = nil,
+        elevenLabsKey: String? = nil, identitySecret: String? = nil
     ) {
         self.macToken = macToken
         self.claudeToken = claudeToken
         self.deviceToken = deviceToken
-        self.readerToken = readerToken
         self.elevenLabsKey = elevenLabsKey
-        self.cloudflareToken = cloudflareToken
-        self.resticPassword = resticPassword
         self.identitySecret = identitySecret
     }
 
@@ -59,8 +56,14 @@ public struct Secrets: Codable, Equatable, Sendable {
         return try Data(contentsOf: file)
     }
 
-    /// Writes the file with mode 0600 from the first byte, in a folder made 0700 if it didn't exist.
+    /// Writes the file with mode 0600 from the first byte, in a folder made 0700 if it didn't exist. The keys this
+    /// struct doesn't name are kept as stored: Life's voice writes the same file (an old backup password among them).
     public func save(to file: URL) throws {
+        var stored =
+            (try Self.ownerOnly(file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        for key in CodingKeys.allCases { stored.removeValue(forKey: key.rawValue) }
+        let own = try JSONSerialization.jsonObject(with: JSONEncoder().encode(self)) as? [String: Any] ?? [:]
+        stored.merge(own) { $1 }
         let manager = FileManager.default
         try manager.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
@@ -69,7 +72,8 @@ public struct Secrets: Codable, Equatable, Sendable {
         try? manager.removeItem(at: temporary)
         guard
             manager.createFile(
-                atPath: temporary.path, contents: try JSONEncoder().encode(self),
+                atPath: temporary.path,
+                contents: try JSONSerialization.data(withJSONObject: stored, options: .sortedKeys),
                 attributes: [.posixPermissions: 0o600])
         else { throw CocoaError(.fileWriteUnknown) }
         _ = try manager.replaceItemAt(file, withItemAt: temporary)
@@ -77,8 +81,7 @@ public struct Secrets: Codable, Equatable, Sendable {
 
     private var trimmed: Secrets {
         let fields: [WritableKeyPath<Secrets, String?>] = [
-            \.macToken, \.claudeToken, \.deviceToken, \.readerToken, \.elevenLabsKey,
-            \.cloudflareToken, \.resticPassword, \.identitySecret,
+            \.macToken, \.claudeToken, \.deviceToken, \.elevenLabsKey, \.identitySecret,
         ]
         var copy = self
         for field in fields {

@@ -22,7 +22,7 @@ import IOKit.pwr_mgt
 import Network
 import QuietCore
 
-/// The server: Lifelog Host passes it; a helper run on its own has it in its LaunchAgent (README, Install).
+/// The server: Life.app's voice job passes it (`apps/server/src/host/voice.ts`); a helper run on its own needs it.
 let server = ProcessInfo.processInfo.environment["LIFELOG_URL"] ?? ""
 let outboxFile = FileManager.default.homeDirectoryForCurrentUser
     .appending(path: "Library/Application Support/lifelog-quiet/outbox.json")
@@ -469,7 +469,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         }
         if request.engine == .codex, !Summaries.codexSignedIn {
             return done(
-                .unrun(id: request.id, signedOut: true, why: "sign in: Lifelog Host → Settings → Summaries"))
+                .unrun(id: request.id, signedOut: true, why: "sign in: Life → Settings → Voice"))
         }
         let files = FileManager.default
         let folder = files.temporaryDirectory.appending(path: "lifelog-llm-\(UUID().uuidString)")
