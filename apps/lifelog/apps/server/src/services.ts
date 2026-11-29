@@ -6,11 +6,11 @@ import type { Db } from "@lifelog/db";
 import {
   type Notice,
   type Nudge,
-  type Pusher,
   phoneNotice,
   phoneNudger,
   pusherFor,
 } from "./apns";
+import type { Pusher } from "./apns-request";
 import { type HealthWatch, healthWatch } from "./archive-health";
 import { type AudioStore, memoryAudioStore } from "./audio-store";
 import type { Config } from "./config";

@@ -3,12 +3,11 @@ import { generateKeyPairSync, randomUUID } from "node:crypto";
 import type { Push } from "@life/server/src/core/push";
 import {
   latestPushToken,
-  type Pusher,
   phoneNudger,
   pusherFor,
   storePushToken,
 } from "./apns";
-import { apnsRequestOf, type PushRequest } from "./apns-request";
+import { apnsRequestOf, type Pusher, type PushRequest } from "./apns-request";
 import { createApp } from "./app";
 import { sha256Hex } from "./config";
 import { pushRelayOf } from "./push-relay";

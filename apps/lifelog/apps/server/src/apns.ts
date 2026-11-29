@@ -168,5 +168,3 @@ export function phoneNudger(db: Db, pusher: Pusher) {
 }
 
 export type Nudge = ReturnType<typeof phoneNudger>;
-
-export type { Pusher, PushResponse } from "./apns-request";
