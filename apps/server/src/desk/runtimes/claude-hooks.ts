@@ -1,4 +1,5 @@
-import { WINDOWS } from "../../core/platform";
+// `core/platform` does not load in pi, where this file runs: the platform check stays inline.
+const WINDOWS = process.platform === "win32";
 
 // His own Claude `PreToolUse` command hooks, run by Life's pi extension (`pi-extension.ts`) before each shell call of an
 // agent of his own Life, after Life's send guard, as Claude Code runs them: the call as Claude's hook JSON on stdin, each

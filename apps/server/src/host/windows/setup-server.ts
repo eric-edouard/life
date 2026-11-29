@@ -38,7 +38,7 @@ const TOKENS = readFileSync(tokensCss, "utf8").replace(/^@import .*$/m, "");
 
 /** Life's L, in the page's own colour: the page inlines it (`currentColor`), so the mark is cream on black. */
 const MARK = readFileSync(mark, "utf8").replace(
-  'fill="#181818"',
+  /fill="[^"]*"/,
   'fill="currentColor"'
 );
 

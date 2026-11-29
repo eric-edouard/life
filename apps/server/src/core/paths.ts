@@ -58,7 +58,9 @@ if (IS_COMPILED_HELPER && process.platform === "win32") {
     .filter(Boolean)
     .join(";");
   if (!isToolsFirstOnPath(startingPath, tools)) {
-    const child = Bun.spawnSync([process.execPath, ...process.argv.slice(2)], {
+    // The exe re-running itself, not a model call.
+    const self = process.execPath;
+    const child = Bun.spawnSync([self, ...process.argv.slice(2)], {
       env: process.env,
       stdio: ["inherit", "inherit", "inherit"],
       windowsHide: true,
