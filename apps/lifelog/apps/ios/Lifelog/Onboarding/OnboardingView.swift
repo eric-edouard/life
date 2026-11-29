@@ -28,13 +28,13 @@ struct OnboardingView: View {
     @State private var isOpen = false
     /// Whether Life's "it waits with the rest" was said: once a run.
     @State private var hasSaidWaits = false
-    /// The permission iOS is asking now: its answer makes it known, and the next line waits for Life's thanks.
+    /// The step answering now: a permission iOS is asking, or the pendant pairing. It becomes known before it is done,
+    /// so its controls stay and the next line waits for Life's thanks.
     @State private var asking: OnboardingStep?
 
-    /// The pendant's pairing: since it began, whether it was given up, and whether he asked for it.
+    /// The pendant's pairing: since it began, and whether it was given up.
     @State private var pairingSince: Date?
     @State private var hasGivenUp = false
-    @State private var isPairing = false
 
     /// The apps he ticked, the list frozen at Connect, and where each row stands while it signs in.
     @State private var ticked: Set<String> = []
@@ -53,7 +53,7 @@ struct OnboardingView: View {
                 ForEach(Array(turns.enumerated()), id: \.offset) { _, turn in
                     turnView(turn).appears(Motion.arrives)
                 }
-                if let step = onboarding.next, put.contains(step) { controls(step).appears(Motion.arrives) }
+                if let step = asking ?? onboarding.next, put.contains(step) { controls(step).appears(Motion.arrives) }
                 Color.clear.frame(height: .zero).id(Self.now)
                 ForEach(onboarding.left, id: \.self) { step in leftRow(step) }
             }
@@ -63,7 +63,7 @@ struct OnboardingView: View {
         .task { await open() }
         .onChange(of: onboarding.next, initial: true) { putStep() }
         .onChange(of: pendantPairing) { paired() }
-        .task(id: pairingSince) { await giveUp() }
+        .givesUpPairing(since: pairingSince, phase: { pendantPairing }, hasGivenUp: $hasGivenUp)
         .sheet(item: $signIn, onDismiss: { Task { await signedIn() } }) { ask in
             NetworkSignInSheet(ask: ask)
         }
@@ -189,7 +189,7 @@ struct OnboardingView: View {
     }
 
     @ViewBuilder private var pendantControls: some View {
-        if !isPairing {
+        if asking != .pendant {
             AnswerPills(
                 answers: [OnboardingStep.pendant.later, OnboardingStep.pendant.answer],
                 recommended: OnboardingStep.pendant.answer, hasLater: false, isOneRow: true, identify: Self.identify,
@@ -207,8 +207,9 @@ struct OnboardingView: View {
                 say: { word in
                     mine(word)
                     guard word == "Try again" else {
-                        isPairing = false
-                        return left(.pendant)
+                        asking = nil
+                        left(.pendant)
+                        return putStep()
                     }
                     Task { await startPairing() }
                 })
@@ -219,7 +220,7 @@ struct OnboardingView: View {
         mine(OnboardingStep.pendant.answer)
         say(Onboarding.pressButton)
         turns.append(.pendant)
-        isPairing = true
+        asking = .pendant
         // iOS asks for Bluetooth when the central is built: his Allow here is what makes the phone ask.
         if onboarding.permissions.bluetooth == .notAsked { await onboarding.allow(.bluetooth) }
         await startPairing()
@@ -228,26 +229,18 @@ struct OnboardingView: View {
     private func startPairing() async {
         pairingSince = .now
         hasGivenUp = false
-        isPairing = true
         await capture.reconnect()
-    }
-
-    /// Past the wait with nothing found, it says so, as the pairing sheet does.
-    private func giveUp() async {
-        guard pairingSince != nil else { return }
-        try? await Task.sleep(for: .seconds(CaptureCondition.noPendantAfter))
-        guard !Task.isCancelled else { return }
-        if case .looking = pendantPairing { hasGivenUp = true }
     }
 
     /// Its first sync since the wait began: paired, and the step is answered.
     private func paired() {
-        guard onboarding.next == .pendant, pendantPairing == .paired else { return }
+        guard asking == .pendant, pendantPairing == .paired else { return }
         onboarding.answer(.pendant, isLeft: false)
         say(Onboarding.keeps)
         pairingSince = nil
         hasGivenUp = false
-        isPairing = false
+        asking = nil
+        putStep()
     }
 
     // MARK: The messaging apps

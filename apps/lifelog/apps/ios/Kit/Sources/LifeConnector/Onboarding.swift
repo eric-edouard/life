@@ -117,8 +117,17 @@ public struct Onboarding: Codable, Equatable, Sendable {
         OnboardingStep.allCases.filter { left.contains($0) && !known.contains($0) }
     }
 
-    /// Whether nothing is left to ask.
-    public func isDone(known: Set<OnboardingStep>) -> Bool { isBegun && next(known: known) == nil }
+    /// The steps the phone already has an answer for, never asked: the permissions iOS was asked (`asked`), a pendant
+    /// it knows, and messaging once nothing is left to connect from the phone, or when Life's list could not be read
+    /// (nil), so an empty box is never asked; a later launch reads it again.
+    public static func known(
+        asked: Set<OnboardingStep>, hasPendant: Bool, messaging: [Integration]?
+    ) -> Set<OnboardingStep> {
+        var known = asked.filter(\.isPermission)
+        if hasPendant { known.insert(.pendant) }
+        if !(messaging?.contains(where: { $0.isSignedInFromPhone && !$0.isOn }) ?? false) { known.insert(.messaging) }
+        return known
+    }
 
     /// What he reads first: what Life already reads on his Mac, at most three names in his order.
     public static func introduction(reading sources: [String]) -> String {

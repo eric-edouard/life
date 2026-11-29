@@ -20,7 +20,6 @@ private func freshDefaults() -> UserDefaults {
     #expect(onboarding.next(known: []) == .location)
     // Bluetooth already answered on the phone: skipped, and what he left is asked again.
     #expect(onboarding.next(known: [.location, .bluetooth]) == .microphone)
-    #expect(!onboarding.isDone(known: []))
 }
 
 @Test func anAnswerIsKeptOnceAndALaterOneShowsAsLeft() {
@@ -81,4 +80,19 @@ private func freshDefaults() -> UserDefaults {
     #expect(OnboardingStep.pendant.later == "Not now" && OnboardingStep.location.later == "Later")
     #expect(OnboardingStep.notifications.thanks != nil && OnboardingStep.health.thanks == nil)
     #expect(OnboardingStep.messaging.leftTitle == "Connect your messaging apps")
+}
+
+@Test func knownIsWhatThePhoneAlreadyHasAndMessagingOnlyWhenNothingIsLeftToConnect() throws {
+    let line = try IntegrationList.parsed(
+        #"""
+        [{"id":"network:line","group":"messaging","name":"LINE","icon":"line","privacy":"","state":"off",
+          "requirements":[{"kind":"sign_in","with":"network"}]}]
+        """#
+    ).messaging
+    // Only permissions count as asked; a network to sign in to keeps messaging to ask.
+    #expect(Onboarding.known(asked: [.location, .pendant], hasPendant: false, messaging: line) == [.location])
+    #expect(Onboarding.known(asked: [], hasPendant: true, messaging: line) == [.pendant])
+    // Nothing to connect, or Life's list not read: messaging is never asked with an empty box.
+    #expect(Onboarding.known(asked: [], hasPendant: false, messaging: []) == [.messaging])
+    #expect(Onboarding.known(asked: [], hasPendant: false, messaging: nil) == [.messaging])
 }

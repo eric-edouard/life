@@ -27,3 +27,10 @@ private let pendant = UUID()
         PendantPairing.of(connection: .busyElsewhere(pendant), hasCaughtUp: false, hasGivenUp: false)
             == .failed("It did not answer. Another app may hold it. Close that connection and try again."))
 }
+
+@Test func theChecksPassedCountFoundThenPairedThenTheFirstSync() {
+    #expect(PendantPairing.foundCount(connection: .scanning, hasCaughtUp: false) == 0)
+    #expect(PendantPairing.foundCount(connection: .connecting(pendant), hasCaughtUp: false) == 1)
+    #expect(PendantPairing.foundCount(connection: .ready(pendant), hasCaughtUp: false) == 2)
+    #expect(PendantPairing.foundCount(connection: .resting(pendant), hasCaughtUp: true) == 3)
+}

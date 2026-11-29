@@ -16,21 +16,16 @@ final class OnboardingStore {
         self.life = life
     }
 
-    /// The steps the phone already has an answer for, which are never asked.
+    /// The steps the phone already has an answer for, which are never asked (`Onboarding.known`).
     var known: Set<OnboardingStep> {
-        var known: Set<OnboardingStep> = []
-        if permissions.notifications != .notAsked { known.insert(.notifications) }
-        if permissions.location != .notAsked { known.insert(.location) }
-        if permissions.appleHealth != .notAsked { known.insert(.health) }
-        if permissions.microphone != .notAsked { known.insert(.microphone) }
-        if permissions.bluetooth != .notAsked { known.insert(.bluetooth) }
-        if capture.hasKnownPendant { known.insert(.pendant) }
-        if let messaging = life.integrations.value?.messaging,
-            !messaging.contains(where: { $0.isSignedInFromPhone && !$0.isOn })
-        {
-            known.insert(.messaging)
-        }
-        return known
+        let asked: [(OnboardingStep, PermissionsStore.Access)] = [
+            (.notifications, permissions.notifications), (.location, permissions.location),
+            (.health, permissions.appleHealth), (.microphone, permissions.microphone),
+            (.bluetooth, permissions.bluetooth),
+        ]
+        return Onboarding.known(
+            asked: Set(asked.filter { $0.1 != .notAsked }.map(\.0)), hasPendant: capture.hasKnownPendant,
+            messaging: life.integrations.value?.messaging)
     }
 
     /// The step to ask now: none until Life's integrations came back, so no step is skipped by a read still coming.

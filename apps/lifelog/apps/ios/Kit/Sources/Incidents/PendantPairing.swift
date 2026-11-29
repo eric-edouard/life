@@ -7,7 +7,7 @@ public enum PendantPairing: Hashable, Sendable {
 
     /// Its phase now: given up with nothing found, or another app holding it, is a failure; a first sync is paired.
     public static func of(connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool) -> PendantPairing {
-        if hasGivenUp && !hasFound(connection) {
+        if hasGivenUp && foundCount(connection: connection, hasCaughtUp: hasCaughtUp) == 0 {
             return .failed("It did not answer. Keep it close and hold its button again.")
         }
         switch connection {
@@ -21,11 +21,12 @@ public enum PendantPairing: Hashable, Sendable {
         }
     }
 
-    /// Whether the pendant answered at all (the sheet's first check passed).
-    private static func hasFound(_ connection: ConnectionState) -> Bool {
+    /// How many of the checks passed: found, paired with this phone, first sync.
+    public static func foundCount(connection: ConnectionState, hasCaughtUp: Bool) -> Int {
         switch connection {
-        case .ready, .resting, .connecting, .discovering, .pairingPending, .disconnected, .busyElsewhere: true
-        default: false
+        case .ready, .resting: hasCaughtUp ? 3 : 2
+        case .connecting, .discovering, .pairingPending, .disconnected, .busyElsewhere: 1
+        default: 0
         }
     }
 }
