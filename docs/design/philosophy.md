@@ -475,7 +475,8 @@ Newest first. The notes merged into this page, at their last commit: [current sp
   headline on every answer, faces first when two people share a name, a replaced draft kept faded with its reason
   above the new card, a smaller home header, a failed read that leads with what Life knows, then what it can still do,
   and "Pull down for earlier turns" at the top. A payment card shows the amount, the payee's IBAN as on the invoice,
-  a main button opening the bank app he pays with, and "Paid?" with Mark as done when Life can't see the payment.
+  a main button opening the bank app he pays with, and "Paid?" with Mark as done when Life can't see the payment. On a regular iPhone, tapping the count lists every open ask, as
+  the Duo's hand does.
 
 - The turn by turn prototypes play the real flow ([real flow][realflow]): one quiet step line while Life works
   ([product][product-rules]); a question about a message an agent already drafted a reply to brings that card, Send one
