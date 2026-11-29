@@ -11,9 +11,8 @@ type ErrorLine = Pick<LogEvent, "at" | "kind" | "step"> & {
   error?: unknown;
 };
 
-/** A helper's crash: its log line, for the card and its history (`snapshot-detail.ts`). */
-export const isCrash = (e: ErrorLine) =>
-  e.kind === "run.error" && e.step === "crash";
+/** A helper's crash: its log line. */
+const isCrash = (e: ErrorLine) => e.kind === "run.error" && e.step === "crash";
 /** This many crashes within half an hour (the nightly tick's beat) are a crash loop. */
 const CRASH_LOOP_AT = 5;
 const CRASH_LOOP_MS = 30 * MIN;

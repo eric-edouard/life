@@ -54,13 +54,13 @@ export interface Tick {
   tone: Tone;
 }
 
-/** A run's outcome as a colour: the status snapshot and its details use this one. */
+/** A run's outcome as a colour: the status snapshot uses this one. */
 const RUN_TONES: Record<string, Tone> = {
   ok: "ok",
   running: "busy",
   unfinished: "warn",
 };
-export const toneOfRun = (outcome: string): Tone => RUN_TONES[outcome] ?? "bad";
+const toneOfRun = (outcome: string): Tone => RUN_TONES[outcome] ?? "bad";
 
 // --- reads: each redone at most every `ms` (the stream asks every few seconds, the push every minute) ---------------
 
@@ -124,7 +124,7 @@ async function truthState() {
   };
 }
 
-export type LogLine = LogEvent & Record<string, unknown>;
+type LogLine = LogEvent & Record<string, unknown>;
 const since = (list: LogLine[], ms: number, now: number) =>
   list.filter((e) => now - Date.parse(e.at) < ms);
 
@@ -140,7 +140,7 @@ export const GROUPS = [
 ] as const;
 
 /** A run that recorded any use: runs from before 21 Oct have no tokens and no readings. */
-export const spent = (u: Use | null | undefined) =>
+const spent = (u: Use | null | undefined) =>
   !!u && (u.tokens.input > 0 || !!u.quota?.before || !!u.quota?.after);
 
 /** Every read the status snapshot is made of, each cached for as long as it may lag; the integrations' reads are shared. */
@@ -785,7 +785,7 @@ function memoryCards(r: Reads): Card[] {
 }
 
 /** Who made a connector call, as the cards name it: its agent (its grant's claim), or a plain app. */
-export const callerOf = (agent: unknown) =>
+const callerOf = (agent: unknown) =>
   typeof agent === "string" ? agent : "an app";
 
 function outputCards(r: Reads): Card[] {

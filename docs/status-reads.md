@@ -212,11 +212,10 @@ Life.app's status window and menu-bar panel (`apps/mac/Sources/LifeApp/`): Life'
 native SwiftUI. **Read-only**: it changes nothing, sends nothing, and adds no connector tool.
 
 - **Code.** `apps/server/src/host/status/snapshot.ts` reads every part (sources, capture, pipeline, memory, outputs, the Mac) into cards
-  (`snapshot`); a source's card is its descriptor's (`SOURCES`: `label`, `silentAfter`, `newest`, each read by the
-  source's own module), the Mac's probes are `apps/server/src/host/status/mac.ts`. `apps/server/src/host/status/snapshot-detail.ts` gives a card's history and log lines
-  (`detail`) and a run's steps and what it wrote (`runDetail`, from `read_processing_runs` and `read_memory_changes`). `apps/server/src/host/http/status-reads.ts` serves
-  them as JSON on the local port only (`/status/snapshot`, `/status/integrations`, `/status/card/<id>`, `/status/run?id=`), behind the
-  key; the app decodes them (`StatusSnapshot.swift`) and reads the status snapshot every 3 s while the window is open.
+  (`snapshot`, what the nightly reads for its report and alerts); a source's card is its descriptor's (`SOURCES`: `label`, `silentAfter`, `newest`,
+  each read by the source's own module), the Mac's probes are `apps/server/src/host/status/mac.ts`.
+  `apps/server/src/host/http/status-reads.ts` serves the integrations as JSON on the local port only (`/status/integrations`), behind the
+  key setup and the menu read.
 - **Health.** Broken vs quiet (`toneOf`, `host/integration-health.ts`): red only when Life can't read or run a part; silence is grey, amber past its
   source's `silentAfter` (Pendant 6 h between 08:00 and 01:00, WhatsApp and iMessage 24 h, Mail 12 h, LINE, Instagram, Messenger,
   LinkedIn, Telegram and Git 3 d, Notes 7 d). A source's state is `integrationHealthOf`'s (`host/integration-health.ts`): a

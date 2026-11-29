@@ -175,6 +175,11 @@ export function isPairedPhone(id: string) {
   return read().phoneIds?.includes(id) === true;
 }
 
+/** Whether a phone is paired: setup's last step closes on it. */
+export function hasPairedPhone() {
+  return (read().phoneIds?.length ?? 0) > 0;
+}
+
 /** The signing key, made once and kept with the rest of Life's sign-in state; loaded once per process. */
 async function loadKey() {
   const kept = read().key;

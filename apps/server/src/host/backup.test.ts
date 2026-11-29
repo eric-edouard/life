@@ -80,26 +80,16 @@ test("Life's backup target is the setting resolved: the repository expanded, the
   });
 });
 
-test("init sets a backup only in the folder it is given, never in one that already holds a Life backup; backup folders lists what setup offers", () => {
+test("backup start sets one only in the folder it is given, never in one that already holds a Life backup; backup folders lists what setup offers", () => {
   const folder = mkdtempSync(join(tmpdir(), "life-init-"));
   const cloud = join(folder, "cloud");
   const entry = join(import.meta.dir, "../desk/life-entry.ts");
-  // A new install each time (`init` runs once): its backup setting, or its exit code when refused.
-  const init = (...more: string[]) => {
+  // A new install each time (`init` runs once), then one command in it: its backup setting and key, or the exit code.
+  const attempt = (command?: string[]) => {
     const install = mkdtempSync(join(folder, "install-"));
     const state = join(install, "state");
-    const { exitCode } = Bun.spawnSync(
-      [
-        "bun",
-        entry,
-        "init",
-        "--name",
-        "Ada Example",
-        "--engine",
-        "openrouter",
-        ...more,
-      ],
-      {
+    const run = (args: string[]) =>
+      Bun.spawnSync(["bun", entry, ...args], {
         env: {
           ...process.env,
           HOME: install,
@@ -108,8 +98,9 @@ test("init sets a backup only in the folder it is given, never in one that alrea
           LIFE_STATE_DIR: state,
           NODE_ENV: "",
         },
-      }
-    );
+      });
+    run(["init", "--name", "Ada Example", "--engine", "openrouter"]);
+    const { exitCode } = command ? run(command) : { exitCode: 0 };
     return exitCode === 0
       ? {
           backup: JSON.parse(readFileSync(join(state, "settings.json"), "utf8"))
@@ -118,16 +109,17 @@ test("init sets a backup only in the folder it is given, never in one that alrea
         }
       : exitCode;
   };
+  const start = (into = cloud) => attempt(["backup", "start", into]);
   try {
-    expect(init("--backup", cloud)).toBe(2);
-    expect(init()).toEqual({ backup: undefined, hasKey: false });
+    expect(start()).toBe(2);
+    expect(attempt()).toEqual({ backup: undefined, hasKey: false });
     mkdirSync(cloud);
-    expect(init("--backup", cloud)).toMatchObject({
+    expect(start()).toMatchObject({
       backup: { repository: join(cloud, "Life backup", "restic") },
       hasKey: true,
     });
     mkdirSync(join(cloud, "Life backup", "restic"), { recursive: true });
-    expect(init("--backup", cloud)).toBe(2);
+    expect(start()).toBe(2);
     // What setup offers: the cloud folders of this home, none here.
     const offered = Bun.spawnSync(["bun", entry, "backup", "folders"], {
       env: { ...process.env, HOME: folder },
