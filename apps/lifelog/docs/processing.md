@@ -404,9 +404,10 @@ in the foreground or woken in the background. iOS may hold or drop such pushes, 
 force-quit, so the next Bluetooth sync or launch catches up. Each push is an `apns.sent` event. The same token gets one
 alert of the server's own, "Open lifelog" when the Pendant's audio has waited on the phone past the owner's delay (see
 Latency), and the ones Life asks for. Every push is a `Push` (`@life/server/src/core/push`): a kind, a level and opaque
-ids, never words, a count or a badge; an alert's fixed words per kind live in `apns.ts`. Only an install
-holding the app's own APNs key sends a push; one without it sends none yet, and records the push as an `apns.skipped`
-event.
+ids, never words, a count or a badge; an alert's fixed words per kind live in `apns-request.ts`. An install holding
+the app's own APNs key signs and sends its pushes itself; any other sends them through Life's push relay
+(`life-push.fly.dev`, `push-relay.ts`), which holds that key. Without a push token yet, the push is recorded as an
+`apns.skipped` event.
 
 ### Location
 

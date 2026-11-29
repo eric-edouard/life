@@ -52,7 +52,7 @@ public struct CardNotification: Sendable, Equatable {
 
     // MARK: Answering from the notification
 
-    /// The category every card's push names (`ALERTS`, lifelog's `apns.ts`).
+    /// The category every card's push names (`ALERTS`, lifelog's `apns-request.ts`).
     public static let category = "life.card"
     /// A card it can send from: its category's actions, which the Watch shows, are Send and Reply….
     public static let sendCategory = "life.card.send"

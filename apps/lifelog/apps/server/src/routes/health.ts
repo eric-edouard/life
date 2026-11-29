@@ -4,6 +4,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { Push } from "@life/server/src/core/push";
 import { diagnosticKinds } from "@lifelog/db/schema";
 import { storePushToken } from "../apns";
+import { PUSH_TOKEN } from "../apns-request";
 import {
   Diagnostic,
   DiagnosticUpload,
@@ -35,7 +36,6 @@ import {
 import { ApiError, json, router, Stored, sizeLimit } from "./common";
 
 const MAX_EVENT_BYTES = 8 * 1024;
-const PUSH_TOKEN = /^[0-9a-f]{16,512}$/;
 const LiveStatus = z
   .object({
     backup: BackupStatus,
@@ -140,7 +140,7 @@ export function healthRoutes(
           "a name or a count: a `kind` from `core/push.ts` (Life's contract) and its `pushId`, 16 hex, " +
           "which the phone routes on and rewrites the notification from; `level` is Apple's interruption " +
           "level (`passive` makes no sound). Words and a badge are refused. Sent once, recorded as an " +
-          "`apns.*` event of kind `notice`; `stored` is true even when no push is sent: no push token yet, or no APNs key on this install.",
+          "`apns.*` event of kind `notice`; `stored` is true even when no push is sent: no push token yet.",
         method: "post",
         path: "/notifications",
         request: {
