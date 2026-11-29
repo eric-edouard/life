@@ -62,3 +62,31 @@ test("each engine choice is its own settings: memory on Claude, on OpenRouter, o
     engine: "openrouter",
   });
 });
+
+test("life engine: setup's picks set the desk's runtime by the one mapping; any other engine leaves the desk alone", () => {
+  const install = mkdtempSync(join(tmpdir(), "life-engine-"));
+  const state = join(install, "state");
+  const run = (args: string[]) =>
+    Bun.spawnSync(["bun", join(import.meta.dir, "../desk/life-entry.ts"), ...args], {
+      env: {
+        ...process.env,
+        HOME: install,
+        LIFE_MACHINE_DIR: join(install, "machine"),
+        LIFE_OWNER_DATA_DIR: join(install, "data"),
+        LIFE_STATE_DIR: state,
+        NODE_ENV: "",
+      },
+    }).exitCode;
+  const saved = () => {
+    const { desk, engine } = JSON.parse(
+      readFileSync(join(state, "settings.json"), "utf8")
+    );
+    return { engine, runtime: desk?.defaultRuntime };
+  };
+  expect(run(["init", "--name", "Ada Example", "--engine", "claude"])).toBe(0);
+  expect(run(["engine", "both"])).toBe(0);
+  expect(saved()).toEqual({ engine: "openrouter", runtime: "claude" });
+  expect(run(["engine", "codex"])).toBe(0);
+  expect(saved()).toEqual({ engine: "codex", runtime: "claude" });
+  expect(run(["engine", "nothing"])).toBe(2);
+}, 60_000);

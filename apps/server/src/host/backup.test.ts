@@ -56,9 +56,21 @@ test("the cloud folders setup offers: iCloud Drive, then each Google Drive's, th
     mkdir("Library/CloudStorage/GoogleDrive-ada@example.test/My Drive");
     mkdir("Library/Mobile Documents/com~apple~CloudDocs");
     expect(cloudFoldersOf(home)).toEqual([
-      join(home, "Library/Mobile Documents/com~apple~CloudDocs"),
-      join(home, "Library/CloudStorage/GoogleDrive-ada@example.test/My Drive"),
-      join(home, "Library/CloudStorage/OneDrive-Personal"),
+      {
+        name: "iCloud Drive",
+        path: join(home, "Library/Mobile Documents/com~apple~CloudDocs"),
+      },
+      {
+        name: "Google Drive",
+        path: join(
+          home,
+          "Library/CloudStorage/GoogleDrive-ada@example.test/My Drive"
+        ),
+      },
+      {
+        name: "OneDrive",
+        path: join(home, "Library/CloudStorage/OneDrive-Personal"),
+      },
     ]);
   } finally {
     rmSync(home, { force: true, recursive: true });
@@ -80,12 +92,12 @@ test("Life's backup target is the setting resolved: the repository expanded, the
   });
 });
 
-test("backup start sets one only in the folder it is given, never in one that already holds a Life backup; backup folders lists what setup offers", () => {
+test("backup start sets one only in the folder it is given, once, never in one that already holds a Life backup, and prints its key; backup folders lists what setup offers", () => {
   const folder = mkdtempSync(join(tmpdir(), "life-init-"));
   const cloud = join(folder, "cloud");
   const entry = join(import.meta.dir, "../desk/life-entry.ts");
-  // A new install each time (`init` runs once), then one command in it: its backup setting and key, or the exit code.
-  const attempt = (command?: string[]) => {
+  // A new install each time (`init` runs once), then its commands: its backup setting and key, or the exit code.
+  const attempt = (...commands: string[][]) => {
     const install = mkdtempSync(join(folder, "install-"));
     const state = join(install, "state");
     const run = (args: string[]) =>
@@ -100,26 +112,42 @@ test("backup start sets one only in the folder it is given, never in one that al
         },
       });
     run(["init", "--name", "Ada Example", "--engine", "openrouter"]);
-    const { exitCode } = command ? run(command) : { exitCode: 0 };
-    return exitCode === 0
-      ? {
-          backup: JSON.parse(readFileSync(join(state, "settings.json"), "utf8"))
-            .backup,
-          hasKey: existsSync(join(state, "backup.key")),
-        }
-      : exitCode;
+    let last = { exitCode: 0, stdout: Buffer.from("") };
+    for (const command of commands) {
+      last = run(command);
+    }
+    if (last.exitCode !== 0) {
+      return last.exitCode;
+    }
+    const saved = JSON.parse(readFileSync(join(state, "settings.json"), "utf8"));
+    const keyFile = join(state, "backup.key");
+    return {
+      backup: saved.backup,
+      key: existsSync(keyFile) ? readFileSync(keyFile, "utf8").trim() : undefined,
+      printed: new TextDecoder().decode(last.stdout).trim(),
+      voiceBackups: saved.voice?.backups,
+    };
   };
-  const start = (into = cloud) => attempt(["backup", "start", into]);
+  const start = ["backup", "start", cloud];
   try {
-    expect(start()).toBe(2);
-    expect(attempt()).toEqual({ backup: undefined, hasKey: false });
+    expect(attempt(start)).toBe(2);
+    expect(attempt()).toMatchObject({ backup: undefined, key: undefined });
     mkdirSync(cloud);
-    expect(start()).toMatchObject({
+    const made = attempt(start);
+    expect(made).toMatchObject({
       backup: { repository: join(cloud, "Life backup", "restic") },
-      hasKey: true,
+      voiceBackups: true,
     });
+    // The key it prints once is the one it keeps.
+    if (typeof made !== "object") {
+      throw new Error(`backup start failed: ${made}`);
+    }
+    expect(made.printed).toMatch(/^\S{40,}$/);
+    expect(made.printed).toBe(made.key ?? "");
+    // A second start in the same install refuses: one backup per install.
+    expect(attempt(start, ["backup", "start", folder])).toBe(2);
     mkdirSync(join(cloud, "Life backup", "restic"), { recursive: true });
-    expect(start()).toBe(2);
+    expect(attempt(start)).toBe(2);
     // What setup offers: the cloud folders of this home, none here.
     const offered = Bun.spawnSync(["bun", entry, "backup", "folders"], {
       env: { ...process.env, HOME: folder },

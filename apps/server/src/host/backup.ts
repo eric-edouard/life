@@ -48,21 +48,25 @@ export const backupSize = (s = readBackup()) =>
   `${((s?.bytes ?? 0) / 1e9).toFixed(1)} GB`;
 
 /**
- * The cloud folders on this computer, in the order setup offers them (the first preselected): iCloud Drive, then each
- * Google Drive's My Drive, then each OneDrive. `bun life backup folders` prints them.
+ * The cloud folders on this computer, each with the name he knows it by, in the order setup offers them (the first
+ * preselected): iCloud Drive, then each Google Drive's My Drive, then each OneDrive. `bun life backup folders` prints
+ * them.
  */
-export function cloudFoldersOf(home = HOME): string[] {
+export function cloudFoldersOf(home = HOME): { name: string; path: string }[] {
   const storage = join(home, "Library/CloudStorage");
   const folders = existsSync(storage) ? readdirSync(storage).sort() : [];
   return [
-    join(home, "Library/Mobile Documents/com~apple~CloudDocs"),
+    {
+      name: "iCloud Drive",
+      path: join(home, "Library/Mobile Documents/com~apple~CloudDocs"),
+    },
     ...folders
       .filter((f) => f.startsWith("GoogleDrive-"))
-      .map((f) => join(storage, f, "My Drive")),
+      .map((f) => ({ name: "Google Drive", path: join(storage, f, "My Drive") })),
     ...folders
       .filter((f) => f.startsWith("OneDrive"))
-      .map((f) => join(storage, f)),
-  ].filter((f) => existsSync(f));
+      .map((f) => ({ name: "OneDrive", path: join(storage, f) })),
+  ].filter((f) => existsSync(f.path));
 }
 
 /** A new install's `backup` setting: a repository in the folder he picked, its password Life's own secret (`startBackup` mints it). */
