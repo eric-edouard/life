@@ -2,9 +2,9 @@ import Foundation
 import os
 
 /// Life's helper: the compiled binary in the bundle (`Contents/Helpers/life`), run with its files (`LIFE_CODE_DIR`), the
-/// owner's data and Life's state under Application Support, and every secret the Keychain holds for it. The app never
-/// reads Life's files itself: it asks the helper (`app`, `settings`, `init`, `engine`, `backup`, `pair`, `voice`,
-/// `connect-google`), so their shape lives in one place.
+/// owner's data and Life's state under Application Support (Life keeps its secrets there, `SECRETS`), and any secret an
+/// older Life left in the Keychain. The app never reads Life's files itself: it asks the helper (`app`, `computer`,
+/// `settings`, `init`, `engine`, `backup`, `pair`, `sign-in`, `voice`, `connect-google`), so their shape lives in one place.
 enum Helper {
   static let support = FileManager.default.homeDirectoryForCurrentUser
     .appending(path: "Library/Application Support/Life")
@@ -25,7 +25,8 @@ enum Helper {
     return (extra + [ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"]).joined(separator: ":")
   }
 
-  /// The helper's environment: `path`, Life's folders, and every secret the Keychain holds for it.
+  /// The helper's environment: `path`, Life's folders, and the secrets an older Life left in the Keychain (Life writes
+  /// its own as files now, `SECRETS` in `core/secret.ts`).
   static var environment: [String: String] {
     var env = ProcessInfo.processInfo.environment
     env["PATH"] = path
@@ -57,7 +58,8 @@ enum Helper {
   }
 
   /// One command to its end: its exit code, what it printed (JSON for the app's reads) and its errors apart. `input` goes
-  /// to its stdin (a key, never an argument other processes could list). Every command the app runs goes through here.
+  /// to its stdin (a key, never an argument other processes could list). A command the app reads line by line as it runs
+  /// is `stream`'s; the rest go through here.
   static func run(
     executable: URL, _ args: [String], environment: [String: String], input: String? = nil
   ) async -> (code: Int32, out: String, err: String) {
@@ -91,19 +93,28 @@ enum Helper {
     await run(executable: binary, args, environment: environment, input: input)
   }
 
-  /// A command left running (a sign-in that ends when he has signed in): its words dropped, no secret in its environment.
-  static func spawn(_ args: [String]) -> Process? {
-    let p = Process()
-    p.executableURL = URL(filePath: "/usr/bin/env")
-    p.arguments = args
-    p.environment = toolEnvironment
-    p.standardOutput = FileHandle.nullDevice
+  /// One helper command, its stdout lines passed to `line` as it prints, to its exit code. A cancelled task ends the
+  /// process: a sign-in he leaves leaves no work behind.
+  static func stream(
+    _ args: [String], _ line: @escaping @MainActor (String) -> Void
+  ) async -> Int32 {
+    let p = process(args)
+    let out = Pipe()
+    p.standardOutput = out
     p.standardError = FileHandle.nullDevice
-    do {
-      try p.run()
-      return p
-    } catch {
-      return nil
+    return await withTaskCancellationHandler {
+      do { try p.run() } catch { return -1 }
+      // A task already cancelled when it starts: the handler ran before the process did.
+      if Task.isCancelled { p.terminate() }
+      do {
+        for try await text in out.fileHandleForReading.bytes.lines {
+          await line(text)
+        }
+      } catch {}
+      p.waitUntilExit()
+      return p.terminationStatus
+    } onCancel: {
+      if p.isRunning { p.terminate() }
     }
   }
 
@@ -111,18 +122,30 @@ enum Helper {
   static func info() async -> Info? {
     try? JSONDecoder().decode(Info.self, from: Data(await run(["app"]).out.utf8))
   }
+
+  /// What this computer is (`life computer`): nil while the helper can't answer.
+  static func computer() async -> Computer? {
+    try? JSONDecoder().decode(Computer.self, from: Data(await run(["computer"]).out.utf8))
+  }
 }
 
 /// The helper's `app` answer: what the app knows about this Mac without reading Life's files.
 struct Info: Decodable {
   let started: Bool
-  /// Whether the desk is on (the `desk` setting): its helper runs only then.
-  let desk: Bool
   /// No phone paired means setup never finished: the app opens its window.
   let phonePaired: Bool
-  /// The keys each engine takes, by engine (`PROVIDERS` in llm.ts): the subscription engines take none.
-  let engineKeys: [String: [String]]
+  /// How often the nightly's due work runs, and how long a stopped helper command waits before it starts again.
+  let nightlyEveryMinutes: Int
+  let restartAfterSeconds: Int
+  /// The helper commands the host keeps running, each as its arguments (`supervisedOf`, host/supervised.ts).
+  let supervised: [[String]]
   let status: Status
+}
+
+/// What this computer is (`life computer`): its line for setup's first step, and whether it can hear his voice itself.
+struct Computer: Decodable {
+  let line: String
+  let capable: Bool
 }
 
 /// The watcher's status reads on this Mac (`apps/server/src/host/http/status-reads.ts`, the local port) and the key
@@ -196,17 +219,6 @@ enum Keychain {
     return out
   }
 
-  static func write(_ name: String, _ value: String) {
-    let q: [String: Any] = [
-      kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-      kSecAttrAccount as String: name,
-    ]
-    SecItemDelete(q as CFDictionary)
-    guard !value.isEmpty else { return }
-    var add = q
-    add[kSecValueData as String] = Data(value.utf8)
-    SecItemAdd(add as CFDictionary, nil)
-  }
 }
 
 extension JSONDecoder {

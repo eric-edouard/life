@@ -446,17 +446,19 @@ test("a model call has no tools, no MCP, no settings, no secrets, and runs in an
 
 const SECRETISH = /KEY|TOKEN|SECRET/i;
 
-/** How code could start a model CLI: an argv or a shell command that begins with one, or Codex's pinned binary. */
+/** How code could start a model CLI: an argv or a shell command that begins with one, one found by `readProgram`, or Codex's pinned binary. */
 const STARTS_MODEL = [
   /\[\s*["'`][^"'`]*\b(?:claude|codex)["'`]/,
   /\$`\s*\S*\b(?:claude|codex)\b/,
   /\bCODEX(?:_BIN)?\b/,
+  /readProgram\(\s*["'`](?:claude|codex)["'`]\s*\)/,
   /\[\s*process\.execPath/,
 ];
 const RUNS_PROGRAMS = /Bun\.spawn|Bun\.\$|\bexec\(|spawnSync|child_process/;
 
 // Life's own model calls are llm.ts's; the desk's runtime rows and pi runtime start his registered agents' sessions (.claude/rules/desk.md);
-// voice.ts starts voice's Mac helper (its summaries on the pinned Codex) and that Codex's own sign-in.
+// voice.ts starts voice's Mac helper (its summaries on the pinned Codex) and that Codex's own sign-in;
+// host/sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
 test("only llm.ts, the desk's runtime rows and voice start the model CLIs", async () => {
   const code = repoFiles(
     LIFE_CODE_DIR,
@@ -475,6 +477,7 @@ test("only llm.ts, the desk's runtime rows and voice start the model CLIs", asyn
   ).toEqual([
     "apps/server/src/desk/runtimes/pi-runtime.ts",
     "apps/server/src/desk/runtimes/runtime-rows.ts",
+    "apps/server/src/host/sign-in.ts",
     "apps/server/src/host/voice.ts",
     "apps/server/src/models/llm.ts",
   ]);

@@ -28,11 +28,11 @@ agents that act for him. This page says what it protects and what it does not.
 - Search by meaning embeds on the Mac: Life sends the texts it searches only to Lifelog Host's embedder on loopback
   (`EMBEDDER_URL`, a constant in `core/embedder.ts`, the voice server's too); their vectors are derived
   (`derived/memory/vectors.sqlite`), kept out of exports.
-- Secrets are in the macOS Keychain (Life.app, service "Life"; a dev build without a team signature uses its own
-  service and never reads the release's) or `.env` (a checkout, gitignored); the secret files Life writes are
-  named in `SECRETS` (`apps/server/src/core/secret.ts`), mode 600, and kept out of every export and backup. One is gog's keyring
-  password, a file and not a Keychain item: the app blocks on the prompt a new item raises. Life makes it at the first
-  Connect Google (`bun life connect-google`), or keeps one from a shell with `bun life gog-keyring`.
+- Secrets are files, each named in `SECRETS` (`apps/server/src/core/secret.ts`), mode 600, under Life's state or voice's
+  folder (`.env`, gitignored, for a checkout), and kept out of every export and backup. The sign-in keys are
+  `LIFE_STATE_DIR/sign-in-keys.json`, written by `life sign-in` alone. gog's keyring password is one of them: Life makes it at
+  the first Connect Google (`bun life connect-google`), or keeps one from a shell with `bun life gog-keyring`. The app
+  writes no Keychain item; one an older Life left there is still handed to the helper in its environment.
 
 ## Models
 
@@ -148,11 +148,11 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
 - A new user's default model route, picked in Life.app's setup: OpenRouter, model
   `~deepseek/deepseek-flash-latest`, every request with `provider: {"zdr": true}`, so only providers that keep nothing
   serve it (any such provider, wider than the two hosts of 22 Nov, on his words below); the key is made by OpenRouter's OAuth (PKCE) with a spending `limit` ($20 by default), about $5–20 a month: he signs in
-  on OpenRouter's own page in his browser, which returns a code to a loopback port Life.app listens on for that one
+  on OpenRouter's own page in his browser, which returns a code to a loopback port Life listens on for that one
   answer, and the code goes back to `openrouter.ai` once, for the key.
   His words of 28 Nov 2026: DeepSeek Flash latest, a zero data retention policy, flagged for audits as the default
   route. Turn it off by choosing Claude in setup, or by asking Life.
-- Claude in setup, with no Claude Code on the Mac: Life.app runs Anthropic's installer (`claude.ai/install.sh`, the
+- Claude in setup, with no Claude Code on the Mac: Life runs Anthropic's installer (`claude.ai/install.sh`, the
   download only, nothing of his); Claude Code's sign-in is its own, in his browser. Not choosing Claude sends nothing.
 - Anonymous diagnostics to Life's developer: proposed, not built (issue #1599, his ask of 28 Nov 2026); nothing leaves
   until it ships with its fields listed here and a way to turn it off.

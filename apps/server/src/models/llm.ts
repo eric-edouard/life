@@ -613,7 +613,7 @@ async function creditsNow() {
 }
 
 /** Whether the Claude Code program `program` is signed in, by its own `auth status`; any failure is not. */
-async function claudeSignedInNow(program: string) {
+export async function claudeSignedInNow(program: string) {
   try {
     const { stdout } = await exec([program, "auth", "status", "--json"], {
       env: cliEnv(),
@@ -657,7 +657,7 @@ export async function readEngineCheck(engine = readEngine()) {
   };
 }
 
-/** The keys each engine takes, by engine: the app asks for each by this name. */
+/** The keys each engine takes, by engine: the engine check lists them, and `life sign-in` names OpenRouter's. */
 export const engineKeys = () =>
   Object.fromEntries(
     Object.entries(PROVIDERS).map(([e, p]) => [e, p.keys.map((k) => k.name)])

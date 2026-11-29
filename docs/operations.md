@@ -54,13 +54,15 @@ sources, `describePhotos` (the local photo describer), the agents' report sender
   service starts again (the app restarts them).
 - `bun life settings` prints it; `bun life settings set '<json>'` replaces parts of it, checked whole before anything is
   written. The app reads and writes settings only through this.
-- Secrets stay out of it: the Keychain (service "Life" for a team-signed Life.app, its own for a dev build), `.env` for a checkout.
+- Secrets stay out of it: each is a file named in `SECRETS` (`core/secret.ts`), mode 600, the sign-in keys in
+  `LIFE_STATE_DIR/sign-in-keys.json`, and `.env` for a checkout.
 - Owner values are never defaults in code. Tests read `apps/server/src/test-data/state/settings.json`, made up.
 
 ## The services
 
-Life.app runs the compiled helper (`scripts/helper.ts`) with `LIFE_CODE_DIR`, `LIFE_OWNER_DATA_DIR` and `LIFE_STATE_DIR` set, and
-every Keychain secret in its environment:
+Life.app runs the compiled helper (`scripts/helper.ts`) with `LIFE_CODE_DIR`, `LIFE_OWNER_DATA_DIR` and `LIFE_STATE_DIR` set; the
+helper loads the sign-in keys (`LIFE_STATE_DIR/sign-in-keys.json`) at its start, and any secret an older Life left in
+the Keychain comes in its environment:
 
 | Service | What it does |
 |---|---|
@@ -280,7 +282,7 @@ late with harm), or spoken asks above about one a day for a month.
   `bun life engine <engine>` or by asking Life. A new install's engine is his pick in the Mac's setup (`init --engine`: Claude,
   OpenRouter, or both, memory on OpenRouter and agents on Claude; changed later with `bun life ai <pick>`, which also moves
   the desk's runtime, while `bun life engine` never touches the desk); OpenRouter's key comes from its sign-in in the setup window
-  (Keychain). An absent `engine` stays `claude` for an
+  (`LIFE_STATE_DIR/sign-in-keys.json`). An absent `engine` stays `claude` for an
   existing install. Each provider is one entry in `PROVIDERS` there: its models by tier, effort,
   call, keys, its quota, and how many of its calls a step runs at once (`callsAtOnce`: 32 for
   an API engine, 4 for one that starts a program on the Mac).

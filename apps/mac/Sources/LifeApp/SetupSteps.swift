@@ -342,7 +342,7 @@ struct BackupStep: View {
       ForEach(setup.folders) { folder in
         OptionCard(
           title: folder.name,
-          small: "Found on this Mac, \(MacFacts.freeSpace(of: URL(filePath: folder.path))) free",
+          small: "Found on this Mac, \(folder.free) free",
           chosen: setup.folder?.path == folder.path
         ) { setup.select(folder: folder) }
       }

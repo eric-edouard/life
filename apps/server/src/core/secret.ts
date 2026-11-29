@@ -40,6 +40,11 @@ export const SECRETS = {
   /** The key a card's push id is made with (`pushIdOf`, `sources/voice-server-push.ts`); it never leaves the Mac. */
   pushIdKey: join(LIFE_STATE_DIR, "push-id.key"),
   /**
+   * The keys the sign-in command made, OpenRouter's: written by `life sign-in` alone, and loaded into the helper's
+   * environment at its start, winning over the environment, so a newer sign-in is never shadowed by an older copy.
+   */
+  signInKeys: join(LIFE_STATE_DIR, "sign-in-keys.json"),
+  /**
    * Voice's secrets (its tokens, the ElevenLabs key, the Mac helper's Claude sign-in): Life
    * writes it in `host/voice.ts` alone (`mintVoiceSecrets`, `setVoiceKey`); voice's Mac helper
    * (`--setup-claude-token`) and Lifelog Host write it too, until Host goes.
@@ -61,6 +66,36 @@ export function writeSecret(name: Secret, text: string) {
   writeFileSync(tmp, text, { mode: 0o600 });
   chmodSync(tmp, 0o600);
   renameSync(tmp, path);
+}
+
+/** The keys the sign-in command made, by name: `{}` without the file or when it doesn't parse. */
+export function readSignInKeys(): Record<string, string> {
+  try {
+    const keys = JSON.parse(readFileSync(SECRETS.signInKeys, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    return Object.fromEntries(
+      Object.entries(keys).filter(([, v]) => typeof v === "string" && v)
+    ) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+/** Adds a key the sign-in command made to its file, every other key kept. */
+export function writeSignInKey(name: string, value: string) {
+  writeSecret(
+    "signInKeys",
+    JSON.stringify({ ...readSignInKeys(), [name]: value })
+  );
+}
+
+/** The sign-in keys into this process's environment, over whatever copy it started with. */
+export function loadSignInKeys() {
+  for (const [name, value] of Object.entries(readSignInKeys())) {
+    process.env[name] = value;
+  }
 }
 
 /**

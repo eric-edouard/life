@@ -1,6 +1,6 @@
-// Apify (apify.com), the one place Life calls it, with his token (`APIFY_TOKEN`, the Keychain item his Mac app writes):
-// the store's actors with their prices at his plan's tier (free), a capped run started on his yes to a card's `apify`
-// need, and a run read back. Prices are Apify's own, per actor: a run's cost is what Apify bills (`usageTotalUsd`),
+// Apify (apify.com), the one place Life calls it, with his token (`APIFY_TOKEN`, from Life's environment, `.env` in a
+// checkout): the store's actors with their prices at his plan's tier (free), a capped run started on his yes to a card's
+// `apify` need, and a run read back. Prices are Apify's own, per actor: a run's cost is what Apify bills (`usageTotalUsd`),
 // never a price of Life's.
 
 const API = "https://api.apify.com/v2";

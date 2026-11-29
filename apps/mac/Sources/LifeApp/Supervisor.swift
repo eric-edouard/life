@@ -1,9 +1,9 @@
 import AppKit
 import Observation
 
-/// What launchd did for the owner's checkout, for the app: the archive and the watcher always running (started again
-/// a few seconds after either stops), the desk too while it is on, and the nightly tick every 30 minutes (its own
-/// schedule decides what is due).
+/// What launchd did for the owner's checkout, for the app: the helper commands the helper says a host keeps running
+/// (started again after the delay it gives), and the nightly tick at the interval it gives (its own schedule decides what
+/// is due).
 @MainActor @Observable
 final class Supervisor {
   /// The helper's last `app` answer: whether Life is set up, whether the desk runs, and its status reads.
@@ -22,10 +22,6 @@ final class Supervisor {
     ) { [weak self] _ in MainActor.assumeIsolated { self?.stop() } }
   }
 
-  /// The helpers kept running: the archive, the watcher, and the desk only while `desk` is set.
-  private var kept: [[String]] { [["archive"], ["watch"]] + (info?.desk == true ? [["desk"]] : []) }
-  static let tickEvery: TimeInterval = 30 * 60
-
   func refresh() async {
     info = await Helper.info() ?? info
     await refreshIntegrations()
@@ -38,9 +34,9 @@ final class Supervisor {
 
   func start() async {
     await refresh()
-    guard info?.started == true else { return }
+    guard let info, info.started else { return }
     if services.isEmpty {
-      for args in kept { keep(args) }
+      for args in info.supervised { keep(args, restartAfter: info.restartAfterSeconds) }
       // Voice's launchd jobs, when written, as the settings now say (`life voice start --refresh`): at launch and after
       // every change; the first start is setup's (or the cut-over's). They outlive the app; a job whose launch is
       // unchanged is left running. Not awaited: nothing above may wait (two starts at once would keep two watchers).
@@ -48,7 +44,7 @@ final class Supervisor {
     }
     if timer == nil {
       tick()
-      timer = Timer.scheduledTimer(withTimeInterval: Self.tickEvery, repeats: true) { _ in
+      timer = Timer.scheduledTimer(withTimeInterval: Double(info.nightlyEveryMinutes) * 60, repeats: true) { _ in
         Task { @MainActor in self.tick() }
       }
       // The menu's rows are as of the last minute (and read again when it opens).
@@ -81,7 +77,7 @@ final class Supervisor {
     services = [:]
   }
 
-  private func keep(_ args: [String]) {
+  private func keep(_ args: [String], restartAfter: Int) {
     let name = args.joined(separator: " ")
     let p = Helper.process(args)
     p.standardOutput = log(name)
@@ -89,8 +85,8 @@ final class Supervisor {
     p.terminationHandler = { [weak self] _ in
       Task { @MainActor in
         guard let self, self.services[name] === p else { return }
-        try? await Task.sleep(for: .seconds(5))
-        if self.services[name] === p { self.keep(args) }
+        try? await Task.sleep(for: .seconds(restartAfter))
+        if self.services[name] === p { self.keep(args, restartAfter: restartAfter) }
       }
     }
     do {
