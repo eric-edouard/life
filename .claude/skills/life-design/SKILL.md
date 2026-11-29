@@ -29,8 +29,9 @@ The rules in force, newest decision first. The dated history is `docs/design/phi
 
 ## Turn by turn
 
-The app's thread is turn by turn: the rule is `docs/design/philosophy.md`, "The thread" (its turn by turn line, 28 Nov),
-built as `ThreadTurns` and `ThreadView`. `references/turns.md`.
+The app's thread is turn by turn, one turn on the screen: the rule is `docs/design/philosophy.md`, "The thread" (its
+lines of 29 Nov), drawn in App v4's prototype; the app's `ThreadTurns` and `ThreadView` still follow 28 Nov's pinned
+question until ported. `references/turns.md`.
 
 ## Answers
 
