@@ -477,6 +477,8 @@ export const testConfig = (
     ELEVENLABS_BASE_URL: baseUrl,
     ELEVENLABS_WEBHOOK_SECRET: WEBHOOK_SECRET,
     PUBLIC_BASE_URL: "http://localhost",
+    // Nothing listens on it: a test that pushes without the app's own key sends through this and fails loudly.
+    PUSH_RELAY_URL: "http://localhost:1",
     ...overrides,
   });
 

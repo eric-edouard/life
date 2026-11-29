@@ -6,11 +6,11 @@ import type { Db } from "@lifelog/db";
 import {
   type Notice,
   type Nudge,
-  type Pusher,
   phoneNotice,
   phoneNudger,
   pusherFor,
 } from "./apns";
+import type { Pusher } from "./apns-request";
 import { type HealthWatch, healthWatch } from "./archive-health";
 import { type AudioStore, memoryAudioStore } from "./audio-store";
 import type { Config } from "./config";
@@ -34,7 +34,7 @@ export function services(
   config: Config,
   db: Db,
   {
-    // The app's own key when this install holds it; otherwise none, and no push is sent.
+    // The app's own key when this install holds it, else the push relay; a test passes its own.
     apns = pusherFor(config),
     // Every job's audio: the bucket, which index.ts passes; in memory for tests.
     audio = memoryAudioStore(),
@@ -67,7 +67,7 @@ export function services(
       vouched: () => mac.vouchedThrough().getTime(),
     }),
   }: {
-    apns?: Pusher | null;
+    apns?: Pusher;
     audio?: AudioStore;
     excerpts?: ExcerptSampler;
     health?: HealthWatch;
