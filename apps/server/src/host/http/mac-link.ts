@@ -4,14 +4,25 @@ import { connect, type Socket } from "node:net";
 import type { Incoming, RecvStream, SendStream } from "@number0/iroh";
 import { SECRETS, secretIn } from "../../core/secret";
 import { PUBLIC_PORT } from "./http";
+import { isPairedPhone, provePairing } from "./oauth";
 
-// The Mac link: the iPhone app reaches this Mac by its key from anywhere, with nothing to set up. Each stream it opens
-// is piped as bytes to the connector's port on loopback, where Life's tokens gate every route as for any other caller:
-// the link carries requests, it grants nothing. iroh is loaded only here, at its start: a missing addon turns the link
-// off, never the server.
+// The Mac link: the iPhone app reaches this Mac by its key from anywhere, with nothing to set up. Only a phone Life
+// paired gets through: its first connection proves the pairing code from the Mac's QR (`life/pair/1`) and binds its
+// endpoint ids, and any other id is closed before a byte reaches the connector's port on loopback. A stream is piped
+// only for an id Life paired, and the port's tokens gate every route as for any other caller: the link carries
+// requests, it grants nothing. iroh is loaded only here, at its start: a missing addon turns the link off, never the
+// server.
 
-/** The protocol the iPhone app opens its streams with; any other is refused at the handshake. */
+/** The protocol the iPhone app opens its streams with; paired phones only, checked before the first stream. */
 const ALPN = [...Buffer.from("life/1")];
+/** The protocol a phone proves the pairing code on, before it is piped anything: one stream, the proof read whole. */
+export const PAIR_ALPN = [...Buffer.from("life/pair/1")];
+/** How large the proof may be: the code's line, then one endpoint id per process of the phone (64 characters each). */
+const PROOF_BYTES = 512;
+/** How long the Mac keeps a proven connection open for the phone to hang up: past it, the Mac closes it. */
+const PAIR_WAIT_MS = 10_000;
+/** The endpoint id's line in a proof, as iroh writes it: its key's public half, 64 lowercase hex characters. */
+const PHONE_ID = /^[0-9a-f]{64}$/;
 
 /**
  * The one relay the link keeps its home on (`RelayMode.customFromUrls`), so the pairing link can name it: n0's public
@@ -70,7 +81,7 @@ async function startMacLink() {
   presetMinimal(builder);
   builder.relayMode(RelayMode.customFromUrls([RELAY]));
   builder.secretKey(keyBytes());
-  builder.alpns([ALPN]);
+  builder.alpns([ALPN, PAIR_ALPN]);
   const endpoint = await builder.bind();
   for (;;) {
     // biome-ignore lint/performance/noAwaitInLoops: one accept at a time; each connection runs on its own
@@ -85,11 +96,78 @@ async function startMacLink() {
 }
 
 async function carryConnection(incoming: Incoming) {
-  const connection = await (await incoming.accept()).connect();
+  await handleConnection(await (await incoming.accept()).connect());
+}
+
+/**
+ * What the gate needs of a connection, as the binding's `Connection` is typed: enough to test it without iroh.
+ */
+export interface MacLinkConnection {
+  acceptBi: () => Promise<{ recv: RecvStream; send: SendStream }>;
+  alpn: () => number[];
+  close: (errorCode: bigint, reason: number[]) => void;
+  closed: () => Promise<string>;
+  remoteId: () => { toString: () => string };
+}
+
+/**
+ * One connection, from its handshake: a proof on `life/pair/1` (`pairConnection`), or a phone Life paired, whose every
+ * stream is piped. Any other endpoint id is closed with application code 401 and nothing is piped. A gate that cannot
+ * read Life's sign-in state throws, and nothing is piped at all.
+ */
+export async function handleConnection(
+  connection: MacLinkConnection,
+  pipeTo: typeof pipe = pipe
+) {
+  const id = connection.remoteId().toString();
+  if (Buffer.from(connection.alpn()).equals(Buffer.from(PAIR_ALPN))) {
+    try {
+      await pairConnection(connection, id);
+    } finally {
+      connection.close(0n, []);
+    }
+    return;
+  }
+  if (!isPairedPhone(id)) {
+    connection.close(401n, [...Buffer.from("not paired")]);
+    return;
+  }
   for (;;) {
     // biome-ignore lint/performance/noAwaitInLoops: streams arrive one by one; each is piped on its own
-    pipe(await connection.acceptBi());
+    pipeTo(await connection.acceptBi());
   }
+}
+
+/**
+ * A phone's proof of the pairing code, on the one stream it opens: `ok` when it bound the ids it named, `refused`
+ * otherwise. The Mac then waits for the phone to hang up (10 s at most); the caller closes.
+ */
+async function pairConnection(connection: MacLinkConnection, id: string) {
+  const proof = await connection.acceptBi();
+  const lines = Buffer.from(await proof.recv.readToEnd(PROOF_BYTES))
+    .toString("utf8")
+    .trim()
+    .split("\n");
+  const [code, ...siblings] = lines;
+  const proved =
+    !!code &&
+    siblings.every((each) => PHONE_ID.test(each)) &&
+    provePairing(code, [id, ...siblings]);
+  await proof.send.writeAll([...Buffer.from(proved ? "ok" : "refused")]);
+  await proof.send.finish();
+  await waitForPhoneGone(connection);
+}
+
+/** The phone's hang-up, or `PAIR_WAIT_MS`: never waits on it forever. */
+async function waitForPhoneGone(connection: MacLinkConnection) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    connection.closed().catch(() => undefined),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, PAIR_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
 }
 
 /**

@@ -2,6 +2,7 @@ import Foundation
 import Incidents
 import Library
 import LifeConnector
+import MacLink
 import Observation
 import SwiftUI
 import UserNotifications
@@ -172,7 +173,8 @@ final class LifeStore {
 
     func retryFirstReads() async { if items.needsRetry { await refreshItems() } }
 
-    func refreshItems() async {
+    /// `sparingResults`: a read on Life's push naming the cards that left keeps his answers' results, as that push does.
+    func refreshItems(sparingResults: Bool = false) async {
         hasReadSinceLaunch = true
         let before = items.loadedAt
         await load({ self.items.apply($0) }, key: Self.itemsKey, held: { self.items.value }) {
@@ -183,7 +185,9 @@ final class LifeStore {
         if items.loadedAt != before, let asked = items.loadedAt, let read = items.value {
             thread.adopt(read.entries, asked: asked)
             let open = Set(read.asks.compactMap { $0.isAnswerable ? $0.check?.pushId : nil })
-            await Self.removeNotifications(deliveredBefore: asked) { !open.contains($0) }
+            await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
+                !open.contains($0)
+            }
         }
     }
 

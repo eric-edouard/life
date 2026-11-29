@@ -2,6 +2,7 @@ import AppIntents
 import BackgroundTasks
 import Incidents
 import Library
+import MacLink
 import OwnerSettings
 import ServerAPI
 import SwiftUI
@@ -79,6 +80,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             E2E.install()
         #endif
         _ = ScreenTiming.launched
+        // This process's role and where its Mac link key comes from, before any store sends: the Mac pipes only the
+        // phones it paired.
+        MacLinkDialer.configure(role: .app, secret: MacLinkSecret.read)
         // Before any store opens: a restored library the owner chose replaces the live one.
         BackupStore.applyScheduledSwitch()
         library = Self.libraryAtLaunch()
@@ -188,13 +192,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     /// The server's silent push (`"lifelog": "processing"`): words or a summary landed, or blocks are wanted; or Life's
-    /// cards that left its inbox, whose notifications go. The alert (voices to name) goes through the notification center
-    /// instead.
+    /// cards that left its inbox, whose notifications go. A push carries its kind and ids, never words: an alert's fixed
+    /// words per kind go through the notification center instead.
     func application(
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
         if case .removed(let gone)? = NotificationRoute(userInfo: userInfo) {
             await LifeStore.removeNotifications(sparingResults: true) { gone.contains($0) }
+            // The badge follows the same read: what left the inbox no longer counts.
+            await life.refreshItems(sparingResults: true)
             return .newData
         }
         guard userInfo["lifelog"] as? String == "processing" else { return .noData }

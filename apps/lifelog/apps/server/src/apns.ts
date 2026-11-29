@@ -1,10 +1,12 @@
-// Pushes to the phone through APNs: silent pushes when processing has news, and alerts (the people
-// digest). Token auth: an ES256 JWT signed with the .p8 key, over HTTP/2.
+// Pushes to the phone: background pushes when processing has news, and alerts (a card, an appointment, a voice ask
+// heard). Each one is composed from what a push may say (`@life/server/src/core/push`) and signed with the app's .p8 key
+// over HTTP/2, with an ES256 provider token. An install holding that key (the developer's) signs and sends them itself;
+// one without it sends no push yet.
 
 import { createPrivateKey, type KeyObject, sign } from "node:crypto";
 import { connect } from "node:http2";
-import { z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
+import type { Push } from "@life/server/src/core/push";
 import type { Db } from "@lifelog/db";
 import { alertPushToken } from "@lifelog/db/schema";
 import { eq } from "drizzle-orm";
@@ -22,9 +24,7 @@ export interface PushResponse {
   body: string;
   status: number;
 }
-// Sends one request to APNs, signed and addressed.
-export type Pusher = (request: PushRequest) => Promise<PushResponse>;
-type Transport = (
+export type Transport = (
   origin: string,
   request: PushRequest
 ) => Promise<PushResponse>;
@@ -87,35 +87,44 @@ const http2Post: Transport = (origin, request) =>
     stream.end(request.body);
   });
 
-// Null without a key.
-export function apnsFor(
-  config: Config,
+/**
+ * Sends one request to `path` on the device's APNs host, signed with the app's own key: the provider token, renewed
+ * every `TOKEN_RENEW_S`. What the push says and its headers are the composer's.
+ */
+export function apnsSigner(
+  {
+    environment,
+    keyId,
+    privateKey,
+    teamId,
+  }: {
+    environment: keyof typeof ORIGINS;
+    keyId: string;
+    privateKey: string;
+    teamId: string;
+  },
   transport: Transport = http2Post
-): Pusher | null {
-  const { APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TEAM_ID } = config;
-  if (!(APNS_KEY_ID && APNS_PRIVATE_KEY && APNS_TEAM_ID)) {
-    return null;
-  }
-  const key = createPrivateKey(APNS_PRIVATE_KEY);
-  const origin = ORIGINS[config.APNS_ENVIRONMENT];
+) {
+  const key = createPrivateKey(privateKey);
+  const origin = ORIGINS[environment];
   let issuedAt = 0;
   let token = "";
-  return (request) => {
+  return (path: string, request: Omit<PushRequest, "path">) => {
     const now = Math.floor(clock().getTime() / 1000);
     if (now - issuedAt >= TOKEN_RENEW_S) {
       issuedAt = now;
-      token = providerToken(key, APNS_KEY_ID, APNS_TEAM_ID, now);
+      token = providerToken(key, keyId, teamId, now);
     }
     return transport(origin, {
       ...request,
-      headers: {
-        "apns-topic": config.APNS_TOPIC,
-        ...request.headers,
-        authorization: `bearer ${token}`,
-      },
+      headers: { ...request.headers, authorization: `bearer ${token}` },
+      path,
     });
   };
 }
+
+/** Sends one push to the phone's token, as APNs answers. */
+export type Pusher = (token: string, push: Push) => Promise<PushResponse>;
 
 // The phone's push token, one row (`alert_push_token`), for alerts and silent pushes alike.
 export function storePushToken(db: Db, pushToken: string) {
@@ -134,50 +143,165 @@ export function latestPushToken(db: Db) {
   return row?.pushToken ?? null;
 }
 
+/** The words an alert shows, per kind: the one place they live (a card's own text is written by the phone, from the connector). */
+const ALERTS: Record<
+  Exclude<Push["kind"], "cards.removed" | "voice.ready">,
+  { body: string; category?: string; thread?: string; title: string }
+> = {
+  "calendar.added": {
+    body: "Added to your calendar",
+    category: "life.calendar",
+    title: "Life",
+  },
+  "card.new": {
+    body: "New card",
+    category: "life.card",
+    thread: "life-cards",
+    title: "Life",
+  },
+  "thread.answered": { body: "Open Life to read it.", title: "Life answered" },
+  "thread.failed": {
+    body: "Open Life to read it.",
+    title: "Life couldn't do it",
+  },
+  "thread.heard": { body: "On it.", title: "Life heard you" },
+  "voice.waiting": {
+    body: "Your Pendant has audio waiting to sync.",
+    title: "Open lifelog",
+  },
+};
+
+const backgroundOf = (
+  topic: string,
+  fields: Record<string, unknown>
+): Omit<PushRequest, "path"> => ({
+  body: JSON.stringify({ aps: { "content-available": 1 }, ...fields }),
+  headers: {
+    "apns-priority": "5",
+    "apns-push-type": "background",
+    "apns-topic": topic,
+  },
+});
+
+/**
+ * One push, composed: what it says and how it interrupts. An alert carries the kind's fixed words, `level` as Apple's
+ * `interruption-level` (a passive one makes no sound), and the app's own `kind` beside `aps` when it has a `pushId`:
+ * the phone routes on it and names it among his notifications (`apns-collapse-id`), and a card's or an appointment's
+ * category lets it rewrite the words from the connector. A background push has no alert, sound or badge (Apple refuses
+ * them on one) and goes at priority 5, where iOS may hold it: what it says is also read in the foreground.
+ */
+export const apnsRequestOf = (
+  push: Push,
+  topic: string
+): Omit<PushRequest, "path"> => {
+  if (push.kind === "cards.removed") {
+    return backgroundOf(topic, { removed: push.removed });
+  }
+  if (push.kind === "voice.ready") {
+    return backgroundOf(topic, { lifelog: "processing" });
+  }
+  const { body, category, thread, title } = ALERTS[push.kind];
+  const pushId = "pushId" in push ? push.pushId : undefined;
+  const level = "level" in push ? push.level : undefined;
+  return {
+    body: JSON.stringify({
+      aps: {
+        alert: { body, title },
+        ...(category ? { category, "mutable-content": 1 } : {}),
+        ...(thread ? { "thread-id": thread } : {}),
+        ...(level ? { "interruption-level": level } : {}),
+        ...(level === "passive" ? {} : { sound: "default" }),
+      },
+      ...(pushId ? { kind: push.kind, pushId } : {}),
+    }),
+    headers: {
+      ...(pushId ? { "apns-collapse-id": pushId } : {}),
+      "apns-priority": "10",
+      "apns-push-type": "alert",
+      "apns-topic": topic,
+    },
+  };
+};
+
+// With the app's own key (the developer's install only, never a user's) it signs and sends its pushes itself; an
+// install without that key sends no push yet. `transport` is the test's way to see the request.
+export function pusherFor(
+  config: Config,
+  transport?: Transport
+): Pusher | null {
+  const {
+    APNS_ENVIRONMENT,
+    APNS_KEY_ID,
+    APNS_PRIVATE_KEY,
+    APNS_TEAM_ID,
+    APNS_TOPIC,
+  } = config;
+  if (!(APNS_KEY_ID && APNS_PRIVATE_KEY && APNS_TEAM_ID)) {
+    return null;
+  }
+  const signer = apnsSigner(
+    {
+      environment: APNS_ENVIRONMENT,
+      keyId: APNS_KEY_ID,
+      privateKey: APNS_PRIVATE_KEY,
+      teamId: APNS_TEAM_ID,
+    },
+    transport
+  );
+  return (token, push) =>
+    signer(`/3/device/${token}`, apnsRequestOf(push, APNS_TOPIC));
+}
+
 // Sends one push to the phone's latest token and records it: `apns.sent` with what it was for,
-// APNs' status, id and reason, and the token's first characters; `apns.failed` when no answer
-// came; `apns.skipped` without a key or a token. A token APNs calls dead (410: the app was
-// removed; or BadDeviceToken) is dropped, unless a fresh one already replaced it: pushes wait for
-// the phone's next token instead of failing on the old one. Never throws.
+// the push's own kind, APNs' status, id and reason, and the token's first characters;
+// `apns.failed` when no answer came; `apns.skipped` without a token or without the app's key on
+// this install, so it sends nothing. A token APNs calls dead (410: the app was removed; or
+// BadDeviceToken) is dropped, unless a fresh one already replaced it: pushes wait for the phone's
+// next token instead of failing on the old one. Never throws.
 export async function sendPush(
   db: Db,
-  push: Pusher | null,
-  kind: string,
-  request: Omit<PushRequest, "path">,
+  pusher: Pusher | null,
+  about: string,
+  push: Push,
   fields: Fields = {}
 ) {
-  let about: Fields = { kind, ...fields };
+  let logged: Fields = { about, ...fields };
   const started = performance.now();
   try {
-    const pushToken = push && latestPushToken(db);
-    if (!(push && pushToken)) {
+    const pushToken = latestPushToken(db);
+    if (!pushToken) {
       record(db, "apns.skipped", {
-        ...about,
-        reason: push ? "no_token" : "no_key",
+        ...logged,
+        reason: "no_token",
       });
       return;
     }
-    about = { ...about, token: tokenPrefix(pushToken) };
-    const response = await push({
-      ...request,
-      path: `/3/device/${pushToken}`,
-    });
+    logged = { ...logged, token: tokenPrefix(pushToken) };
+    if (!pusher) {
+      record(db, "apns.skipped", {
+        ...logged,
+        reason: "no_key",
+      });
+      return;
+    }
+    const response = await pusher(pushToken, push);
     const reason = response.status === 200 ? null : reasonOf(response.body);
     if (response.status === 410 || reason === "BadDeviceToken") {
       db.delete(alertPushToken)
         .where(eq(alertPushToken.pushToken, pushToken))
         .run();
-      record(db, "apns.token_dropped", about);
+      record(db, "apns.token_dropped", logged);
     }
     record(db, "apns.sent", {
-      ...about,
+      ...logged,
       apnsId: response.apnsId ?? null,
+      kind: push.kind,
       ms: Math.round(performance.now() - started),
       reason,
       status: response.status,
     });
   } catch (error) {
-    record(db, "apns.failed", { ...about, error: String(error) });
+    record(db, "apns.failed", { ...logged, error: String(error) });
   }
 }
 
@@ -190,144 +314,36 @@ function reasonOf(body: string) {
   }
 }
 
-const PUSH_ID = /^[0-9a-f]{16}$/;
-
-/** What another app of the owner's asks to push: words (`title` and `body` together), a badge, how it interrupts (`level`), a card's opaque `pushId` (an appointment's, with `kind` `calendar.added`); or, alone, the `pushId`s of cards that left his inbox (`removed`). */
-export const NoticeRequest = z
-  .object({
-    badge: z.number().int().min(0).optional(),
-    body: z.string().min(1).max(500).optional(),
-    kind: z.enum(["calendar.added", "thread.reply"]).optional(),
-    level: z.enum(["passive", "active", "time-sensitive"]).optional(),
-    pushId: z.string().regex(PUSH_ID).optional(),
-    removed: z.array(z.string().regex(PUSH_ID)).min(1).max(100).optional(),
-    title: z.string().min(1).max(100).optional(),
-  })
-  .refine((n) => (n.title === undefined) === (n.body === undefined), {
-    message: "title and body come together",
-  })
-  .refine(
-    (n) =>
-      n.kind === undefined ||
-      (n.title !== undefined &&
-        n.pushId !== undefined &&
-        n.badge === undefined),
-    { message: "a `kind` is an alert with its `pushId`, never a badge" }
-  )
-  .refine(
-    (n) =>
-      n.removed === undefined
-        ? n.title !== undefined || n.badge !== undefined
-        : Object.keys(n).length === 1,
-    { message: "an alert (title and body) or a badge; or `removed` alone" }
-  );
-export type NoticeRequest = z.infer<typeof NoticeRequest>;
-
-// A visible push, the one composer: what the owner reads (none for a badge alone), and any of the app's own fields
-// beside `aps`. A badge marks Life's card pushes: they join the thread `life-cards`. One card's `pushId` (which the
-// phone routes on) lets the phone rewrite it (`mutable-content`, its category `life.card`, or `life.calendar` for an
-// appointment Life added, `kind` `calendar.added`, beside `aps`) and names it among his notifications (`apns-collapse-id`); `kind` `thread.reply` (a spoken ask heard, then answered) only collapses, with no category. `level` is Apple's `interruption-level`; a passive one makes no sound.
-// Badge-only ones go at priority 5, as Apple asks of what need not wake him; the rest at 10, never held.
-export const alertOf = (
-  bundleId: string,
-  title: string | undefined,
-  body: string | undefined,
-  {
-    badge,
-    kind,
-    level,
-    pushId,
-  }: Pick<NoticeRequest, "badge" | "kind" | "level" | "pushId"> = {}
-): Omit<PushRequest, "path"> => ({
-  body: JSON.stringify({
-    aps: {
-      ...(title && body ? { alert: { body, title } } : {}),
-      ...(badge === undefined
-        ? {}
-        : {
-            badge,
-            "thread-id": "life-cards",
-          }),
-      // A thread reply's push names no card: no category, nothing for the service extension to read.
-      ...(pushId && kind !== "thread.reply"
-        ? {
-            category: kind ? "life.calendar" : "life.card",
-            "mutable-content": 1,
-          }
-        : {}),
-      ...(level ? { "interruption-level": level } : {}),
-      ...(title && level !== "passive" ? { sound: "default" } : {}),
-    },
-    ...(pushId ? { pushId } : {}),
-    ...(kind ? { kind } : {}),
-  }),
-  headers: {
-    ...(pushId ? { "apns-collapse-id": pushId } : {}),
-    "apns-priority": title ? "10" : "5",
-    "apns-push-type": "alert",
-    "apns-topic": bundleId,
-  },
-});
-
-// A background push, the one composer: no alert, sound or badge (Apple refuses them on one), the app's own fields beside
-// `aps`. At priority 5: iOS may hold or drop it, so what it says is also read in the foreground.
-export const backgroundOf = (
-  bundleId: string,
-  fields: Record<string, unknown>
-): Omit<PushRequest, "path"> => ({
-  body: JSON.stringify({ aps: { "content-available": 1 }, ...fields }),
-  headers: {
-    "apns-priority": "5",
-    "apns-push-type": "background",
-    "apns-topic": bundleId,
-  },
-});
-
-// A notice another app of the owner's asks for (Life: each voice ask it heard, its new cards, the cards that left its
-// inbox, whose notifications the phone removes), recorded as kind `notice`. Never throws.
-export const phoneNotice =
-  (db: Db, push: Pusher | null, bundleId: string) =>
-  ({ body, removed, title, ...card }: NoticeRequest) =>
-    sendPush(
-      db,
-      push,
-      "notice",
-      removed
-        ? backgroundOf(bundleId, { removed })
-        : alertOf(bundleId, title, body, card)
-    );
+// A notice another app of the owner's asks for (Life: each card, an appointment it added, each voice ask it heard, the
+// cards that left its inbox), recorded with `about: "notice"`. Never throws.
+export const phoneNotice = (db: Db, pusher: Pusher | null) => (notice: Push) =>
+  sendPush(db, pusher, "notice", notice);
 
 export type Notice = ReturnType<typeof phoneNotice>;
+
+/** What a nudge is for: a transcript or a summary is ready, audio waits to be sent, the Mac checked in, or (`open`) the phone should wake him. */
+type NudgeReason =
+  | "check_in"
+  | "open"
+  | "resumed"
+  | "summary"
+  | "transcript"
+  | "upload";
 
 // A silent push telling the phone a transcript or a summary is ready, so it collects it now
 // instead of at its next poll, or that it holds audio to send (`upload`, latency.ts askForUploads),
 // or the Mac's check-in every 15 minutes (`check_in`): the phone answers with a heartbeat (what the
 // owner is doing now, for Life) and moves its "Life hasn't checked in" notice further.
 // Background pushes go at priority 5: iOS may hold or drop them, and the phone still polls while it
-// waits on the server. `open` is the visible one: it asks the owner to open the app, and says how
-// long the Pendant's audio has waited (`behindSeconds`). Never throws.
-export function phoneNudger(db: Db, push: Pusher | null, bundleId: string) {
-  return (
-    ready:
-      | "check_in"
-      | "open"
-      | "resumed"
-      | "summary"
-      | "transcript"
-      | "upload",
-    fields: Fields = {}
-  ) =>
+// waits on the server. `open` is the visible one: it asks the owner to open the app, as the Pendant
+// holds audio to sync. Never throws.
+export function phoneNudger(db: Db, pusher: Pusher | null) {
+  return (ready: NudgeReason, fields: Fields = {}) =>
     sendPush(
       db,
-      push,
+      pusher,
       "processing",
-      ready === "open"
-        ? alertOf(
-            bundleId,
-            "Open lifelog",
-            `Your Pendant has ${Math.round(Number(fields.behindSeconds) / 60)} minutes waiting to sync.`
-          )
-        : backgroundOf(bundleId, { lifelog: "processing" }),
+      ready === "open" ? { kind: "voice.waiting" } : { kind: "voice.ready" },
       { ready, ...fields }
     );
 }

@@ -43,7 +43,9 @@ to his agents through the desk, which starts and wakes them.
   his last complaint, leaves it waiting (his next complaint tries once more), and the answer says so. The
   caretaker reads it through its door (`read_complaint`, only on the assignment that received it; an agent reads his words the main session told it the same way, `read_spoken_ask`); while it holds it, the
   card with that cause shows `beingFixed` and stops blocking. An assignment that closes gives back the complaints it
-  never handed to a turn: the desk receives them again.
+  never handed to a turn: the desk receives them again. Right after, each export copy Life cannot read yet is received
+  the same way (`receivePausedImports`: its `import.paused` event, its payload the source and the shape report, never a
+  word; the caretaker offers it as a mail to `DEVELOPER_CONTACT`, and the import resumes by itself after an update).
 - Old ledger lines of an agent's updates and replies (`TASK_LINES`) are history, parsed and never written; `read_memory_changes`
   with `about` `task:<id>` is an ask's whole history, and for one before 2 Nov 2026 its agent's lines.
 
@@ -282,13 +284,13 @@ reads the rest of its settings. How the report and the alerts go out:
 - A crash of any `bun life` command (thrown, or a promise nobody awaited) is a `run.error` line of step `crash`; the
   daily triage reads them.
 - Every send goes out once per key (`sendReport` skips one whose keys are all in the last 8 days of `email.sent`).
-- Each new voice ask: a push to his phone, "Life heard you", which its outcome replaces (the same `pushId`; `notifyPhone`, through the voice server), so a missing one
-  tells him at once it was not heard. Never his words. Voice asks come only from the voice server, so without it there is none to push.
-- Each new card in his inbox, of every kind: its own push, "1 new card" with the badge (every open card that blocks
-  him) and its `pushId` (`pushNewCards`, `host/card-push.ts`); past the first 5 of Life's own checks in one look, one
-  push "N more new cards" for the rest. Each kind's level is his `notifications` setting (off sends nothing). The
-  first run pushes nothing. Never a title, name, question or ref: his phone reads the card and writes the
-  notification's text.
+- Each new voice ask: a push to his phone, `thread.heard`, which its outcome replaces under the same `pushId`
+  (`thread.answered` or `thread.failed`; `notifyPhone`, through the voice server), so a missing one tells him at once
+  it was not heard. Never his words. Voice asks come only from the voice server, so without it there is none to push.
+- Each agent's card the gate delivers: its own push, `card.new` with its `pushId` (`pushNewCards`, `host/card-push.ts`);
+  Life's own checks wait in the inbox and push nothing. Each kind's level is his `notifications` setting (off sends
+  nothing), and no push carries a badge: the app counts its own inbox. The first run pushes nothing. Never a title,
+  name, question or ref: his phone reads the card and writes the notification's text.
 - Into a chat: only a card's draft (text, or a file, a reply, a reaction, mentions, as the chat allows), exactly as shown, into the one chat Life resolved when the card was asked, once, when
   he picks its one `outgoing` option alone through `answer_check` (in the app, or with Send on the card's notification, on his phone or Watch) (`answerDecision`, `memory/draft-send.ts`), through
   Life's own bridge for that network (a new 1:1 WhatsApp chat is opened by its number first), or, for iMessage, through

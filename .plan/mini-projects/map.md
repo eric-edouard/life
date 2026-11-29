@@ -60,7 +60,7 @@ and seen working live, first on the owner's own Photos library, then on a second
 - [Technical: shipping the playbook skill](./tickets/29-tech-the-playbook-skill.md) — a `skills/` folder copied into Life.app and on pi's skills list.
 - [Technical: the access card](./tickets/30-tech-the-access-card.md) — an `access` need kind, a watcher beside the payments one, the Mac helper's silent status reads and prompts, Photos usage string and entitlement.
 - [Technical: the quiet line and done](./tickets/31-tech-the-quiet-line-and-done.md) — `doing` and `eta` on the wait; the done push through the card push.
-- [Technical: the cost cap](./tickets/32-tech-the-cost-cap.md) — a `budget` instruction scoped to the project, read by the spending stop, caps summed against the month.
+- [Technical: the cost cap](./tickets/32-tech-the-cost-cap.md) — a `budget` instruction scoped to the project, read by the spending stop.
 - [Technical: live results and batch send](./tickets/33-tech-live-results-and-batch-send.md) — an `artifact_activity` event channel; `drafts[]` on a card, sent and contested per chat.
 - [Technical: the code-for-a-project stack](./tickets/34-tech-code-for-a-project-stack.md) — script, page (Vite + React + Tailwind), live app (`Bun.serve` + `bun:sqlite`); full apps out of lane; agent-browser checks; reached at the install's `hostedbyme.app` address.
 
