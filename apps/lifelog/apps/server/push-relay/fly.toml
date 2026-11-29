@@ -9,7 +9,8 @@ app = "life-push"
 primary_region = "sin"
 
 [build]
-  dockerfile = "apps/lifelog/apps/server/push-relay/Dockerfile"
+  # Relative to this file; the build context is the repo root, as the deploy command passes.
+  dockerfile = "Dockerfile"
 
 [env]
   PORT = "8080"
