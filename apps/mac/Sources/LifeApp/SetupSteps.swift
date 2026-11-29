@@ -14,9 +14,9 @@ struct ComputerStep: View {
       }
       Part(at: 3) {
         Tile {
-          KV(value: setup.mac?.line ?? "Reading this Mac…") { Text("This Mac") }
+          LabeledValue(value: setup.mac?.line ?? "Reading this Mac…") { Text("This Mac") }
           if let mac = setup.mac {
-            Say(
+            Sentence(
               mac.capable
                 ? "It can hear your voice itself."
                 : "Your voice will be heard by ElevenLabs: this Mac can’t do it itself yet.")
@@ -39,7 +39,10 @@ struct YouStep: View {
       Part(at: 1) { Lead("Read from this Mac. Life calls you by your first name.") }
       Part(at: 2) { Field(label: "Name", text: $setup.name) }
       Part(at: 3) { Field(label: "Email", text: $setup.email) }
-      Part(at: 4) { Priv("Your name stays on this Mac. The email is where your phone’s invite goes.") }
+      Part(at: 4) {
+        PrivacyLine(
+          "Life uses your name to know which messages are yours. The email is where your phone’s invite goes.")
+      }
     }
   }
 }
@@ -63,7 +66,7 @@ struct AIStep: View {
       }
       if let ai = setup.ai, ai != .claude {
         Part(at: 4) {
-          Priv(
+          PrivacyLine(
             "OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time."
           )
         }
@@ -71,8 +74,10 @@ struct AIStep: View {
     }
   }
 
+  /// The three answers, dimmed and taking no tap while the flow starts the one already picked.
   private var cards: some View {
-    VStack(spacing: 8) {
+    let running = setup.flows["ai"]?.running == true
+    return VStack(spacing: 8) {
       ForEach(AIPick.allCases) { pick in
         OptionCard(
           title: pick.name, small: pick.line, fig: pick.fig.isEmpty ? nil : pick.fig,
@@ -82,6 +87,8 @@ struct AIStep: View {
         }
       }
     }
+    .disabled(running)
+    .opacity(running ? 0.5 : 1)
   }
 }
 
@@ -98,7 +105,7 @@ struct LangsStep: View {
       Part(at: 2) {
         HStack(spacing: 8) {
           ForEach(Setup.languages, id: \.self) { language in
-            Pill(language: language, on: setup.langs.contains(language)) { setup.toggle(language) }
+            LanguagePill(language: language, on: setup.langs.contains(language)) { setup.toggle(language) }
           }
         }
       }
@@ -110,8 +117,8 @@ struct LangsStep: View {
   @ViewBuilder private var eleven: some View {
     if !setup.needsElevenLabs {
       Tile {
-        Say("All heard on this Mac.")
-        Priv("Your voice never leaves this Mac.")
+        Sentence("All heard on this Mac.")
+        PrivacyLine("Your voice never leaves this Mac.")
       }
     } else {
       Tile { elevenBody }
@@ -121,13 +128,13 @@ struct LangsStep: View {
   @ViewBuilder private var elevenBody: some View {
     let elsewhere = setup.hearsElsewhere.joined(separator: ", ")
     if setup.mac?.capable == true {
-      Say(
+      Sentence(
         Text(elsewhere).font(Brand.sans(15, 650))
           + Text(" is heard by ElevenLabs; the rest on this Mac."))
     } else {
-      Say("ElevenLabs hears your voice for this Mac.")
+      Sentence("ElevenLabs hears your voice for this Mac.")
     }
-    KV(value: "$0.20 an hour heard") { Text("Paid to ElevenLabs") }
+    LabeledValue(value: "$0.20 an hour heard") { Text("Paid to ElevenLabs") }
     if setup.voiceKeySet {
       FlowLinesView(flow: setup.elevenDone) {}
     } else if let flow = setup.flows["voice"] {
@@ -136,7 +143,7 @@ struct LangsStep: View {
     } else {
       Chip(words: "Set up ElevenLabs") { Task { await setup.setUpElevenLabs() } }
     }
-    Priv(
+    PrivacyLine(
       setup.mac?.capable == true
         ? "Only the parts in \(elsewhere) go to ElevenLabs, on your account. A few hours a month are free."
         : "Only your recordings go to ElevenLabs, on your account. A few hours a month are free.")
@@ -178,12 +185,12 @@ struct SourcesStep: View {
       if !setup.say.isEmpty {
         Part(at: 6) {
           VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(setup.say.enumerated()), id: \.offset) { _, words in Say(words) }
+            ForEach(Array(setup.say.enumerated()), id: \.offset) { _, words in Sentence(words) }
           }
         }
       }
       if let line = messagingLine {
-        Part(at: 7) { Priv(line) }
+        Part(at: 7) { PrivacyLine(line) }
       }
     }
   }
@@ -192,7 +199,7 @@ struct SourcesStep: View {
   private func rows(_ list: [Integration]) -> some View {
     VStack(spacing: 18) {
       ForEach(list) { integration in
-        IntegrationRowView(
+        SourceRow(
           integration: integration,
           ticked: setup.ticked.contains(integration.id) || integration.isOn,
           why: setup.rowWhy[integration.id],
@@ -224,7 +231,7 @@ struct FarStep: View {
           if !setup.holdingSources.isEmpty {
             Tile {
               ForEach(setup.holdingSources) { integration in
-                KV(value: integration.holds ?? "") {
+                LabeledValue(value: integration.holds ?? "") {
                   HStack(spacing: 8) {
                     Integration.icon(integration.icon, size: 20)
                     Text(integration.name)
@@ -236,9 +243,12 @@ struct FarStep: View {
         }
         Part(at: 3) { ranges(far) }
         Part(at: 4) {
-          Priv(
+          PrivacyLine(
             "Read by \(setup.aiIntegration?.name ?? "the AI you chose"), on your account. Your pick is your OK: Life never asks again for this."
           )
+        }
+        if let why = setup.saveWhy {
+          Part(at: 5) { Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag) }
         }
       } else {
         Part(at: 2) {
@@ -302,19 +312,19 @@ struct BackupStep: View {
       Part(at: 0) { Question("Where should Life keep a copy?") }
       Part(at: 1) { Lead("Every night, encrypted, so a lost Mac loses nothing.") }
       if setup.folders.isEmpty {
-        Part(at: 2) { Say("No iCloud Drive, Google Drive or OneDrive on this Mac yet.") }
+        Part(at: 2) { Sentence("No iCloud Drive, Google Drive or OneDrive on this Mac yet.") }
       } else {
         Part(at: 2) { folders }
         Part(at: 3) {
           Tile {
             if setup.fullDiskAccess {
-              Say("Nothing to allow: Full Disk Access covers it.")
+              Sentence("Nothing to allow: Full Disk Access covers it.")
             } else {
-              Say("macOS may ask once to let Life use \(name). Choose Allow.")
+              Sentence("macOS may ask once to let Life use \(name). Choose Allow.")
             }
           }
         }
-        Part(at: 4) { Priv("Only a locked copy goes there. Its key stays with you.") }
+        Part(at: 4) { PrivacyLine("Only a locked copy goes there. Its key stays with you.") }
       }
       if let why = setup.backupWhy {
         Part(at: 5) { Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag) }
@@ -325,12 +335,12 @@ struct BackupStep: View {
 
   private var folders: some View {
     VStack(spacing: 8) {
-      ForEach(setup.folders, id: \.self) { path in
+      ForEach(setup.folders) { folder in
         OptionCard(
-          title: Setup.folderName(path),
-          small: "Found on this Mac, \(Setup.freeSpace(of: path)) free",
-          chosen: setup.folder == path
-        ) { setup.select(folder: path) }
+          title: folder.name,
+          small: "Found on this Mac, \(MacFacts.freeSpace(of: URL(filePath: folder.path))) free",
+          chosen: setup.folder?.path == folder.path
+        ) { setup.select(folder: folder) }
       }
     }
   }
@@ -352,14 +362,14 @@ struct BackupStep: View {
         }
       }
       Part(at: 4) {
-        Priv("Without this key nobody can read the copy: not \(setup.provider), not Life’s developer.")
+        PrivacyLine("Without this key nobody can read the copy: not \(setup.provider), not Life’s developer.")
       }
     }
   }
 
   /// The cloud's own name, for the two sentences that name it.
   private var name: String {
-    setup.folder.map(Setup.folderName) ?? "this folder"
+    setup.folder?.name ?? "this folder"
   }
 
   private func start() {
@@ -397,7 +407,7 @@ struct PhoneStep: View {
   /// The mail he was sent, and where it is: one column, as it arrives.
   private var invite: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Num(n: 1, words: "Open the invite we emailed to \(setup.email)")
+      NumberedStep(n: 1, words: "Open the TestFlight invite sent to \(setup.email)")
       MailMock()
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -406,7 +416,7 @@ struct PhoneStep: View {
   /// The QR the phone scans, the code an assistant asks for, and the wait; a tick once the phone is in.
   private var scan: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Num(n: 2, words: "Then open Life and scan this")
+      NumberedStep(n: 2, words: "Then open Life and scan this")
       if setup.paired {
         Text("✓ Paired").font(Brand.sans(15)).foregroundStyle(Brand.ok)
           .frame(maxWidth: .infinity)

@@ -107,7 +107,7 @@ struct CreamButton: ButtonStyle {
 /// Life's mark (the design's `.mark`): its L, cream, on the brand's own 36 pt square.
 struct Mark: View {
   var body: some View {
-    Image(nsImage: Mark.lifeImage)
+    Image(nsImage: Brand.lifeL)
       .renderingMode(.template)
       .resizable()
       .scaledToFit()
@@ -116,13 +116,6 @@ struct Mark: View {
       .frame(width: 36, height: 36)
       .background(Brand.Light.fg, in: RoundedRectangle(cornerRadius: 9))
   }
-
-  /// The L `scripts/app.ts` makes from the brand's svg, as a template so it takes Life's cream.
-  static let lifeImage: NSImage = {
-    let image = NSImage(named: "life-l") ?? NSImage(size: NSSize(width: 22, height: 22))
-    image.isTemplate = true
-    return image
-  }()
 }
 
 /// A step's question (the design's `h2.q`): 26, 650, its tracking pulled in.
@@ -155,12 +148,12 @@ struct Tile<Content: View>: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.vertical, 14)
       .padding(.horizontal, 16)
-      .background(Brand.tile, in: RoundedRectangle(cornerRadius: 18))
+      .background(Brand.tile, in: RoundedRectangle(cornerRadius: Brand.block))
   }
 }
 
 /// One line of a block (the design's `.kv`): what it is, muted, and its value, 600, at the right.
-struct KV<Label: View>: View {
+struct LabeledValue<Label: View>: View {
   let value: String
   @ViewBuilder let label: Label
 
@@ -174,7 +167,7 @@ struct KV<Label: View>: View {
 }
 
 /// A sentence in a screen (the design's `.say`): what this Mac does, in Life's own voice.
-struct Say: View {
+struct Sentence: View {
   let text: Text
   init(_ words: String) { text = Text(words) }
   init(_ text: Text) { self.text = text }
@@ -204,13 +197,13 @@ struct Field: View {
       .font(Brand.sans(16))
       .padding(.horizontal, 14)
       .frame(height: 46)
-      .background(Brand.tile, in: RoundedRectangle(cornerRadius: 12))
+      .background(Brand.tile, in: RoundedRectangle(cornerRadius: Brand.control))
     }
   }
 }
 
 /// A privacy line (the design's `.priv`): the lock, then the one sentence about what leaves this Mac, or never does.
-struct Priv: View {
+struct PrivacyLine: View {
   let words: String
   init(_ words: String) { self.words = words }
 
@@ -300,8 +293,8 @@ struct OptionCard: View {
       .padding(.horizontal, 16)
       .background {
         ZStack {
-          RoundedRectangle(cornerRadius: 18).fill(Brand.tile)
-          if chosen { RoundedRectangle(cornerRadius: 18).fill(Brand.fg.opacity(0.09)) }
+          RoundedRectangle(cornerRadius: Brand.block).fill(Brand.tile)
+          if chosen { RoundedRectangle(cornerRadius: Brand.block).fill(Brand.fg.opacity(0.09)) }
         }
       }
       .contentShape(Rectangle())
@@ -312,7 +305,7 @@ struct OptionCard: View {
 }
 
 /// A language as a pill (the design's `.val`): pressed when it is one of his.
-struct Pill: View {
+struct LanguagePill: View {
   let language: String
   let on: Bool
   let act: () -> Void
@@ -402,7 +395,7 @@ struct FlowLinesView: View {
 
 /// A source's row (the design's `.irow`): its tick, its app's icon, its name, the ask it answers, its privacy line or its
 /// why, and where it stands.
-struct IntegrationRowView: View {
+struct SourceRow: View {
   let integration: Integration
   /// Whether he ticked it: a row that is on shows ticked, and one that is off takes his tap.
   let ticked: Bool
@@ -425,7 +418,7 @@ struct IntegrationRowView: View {
         Text(integration.name).font(Brand.sans(16, 650))
         Text("“\(integration.value.ask)” ").font(Brand.sans(13.5))
           + Text(integration.value.answer).font(Brand.sans(13.5)).foregroundColor(Brand.muted)
-        if integration.state == "broken", let told = why ?? integration.why {
+        if integration.state == .broken, let told = why ?? integration.why {
           HStack(alignment: .top, spacing: 10) {
             Text(told).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
             if integration.needsFullDiskAccess {
@@ -433,7 +426,7 @@ struct IntegrationRowView: View {
             }
           }
         } else {
-          Priv(integration.privacy)
+          PrivacyLine(integration.privacy)
         }
       }
       Spacer(minLength: 0)
@@ -448,10 +441,10 @@ struct IntegrationRowView: View {
   @ViewBuilder private var state: some View {
     Group {
       switch integration.state {
-      case "working": Text("✓").foregroundStyle(Brand.ok)
-      case "broken": Text("!").foregroundStyle(Brand.flag)
-      case "connecting": Spinner()
-      case "waiting_on_user": Text("In System Settings").foregroundStyle(Brand.ai)
+      case .working: Text("✓").foregroundStyle(Brand.ok)
+      case .broken: Text("!").foregroundStyle(Brand.flag)
+      case .connecting: Spinner()
+      case .waitingOnUser: Text("In System Settings").foregroundStyle(Brand.ai)
       default: Text("")
       }
     }
@@ -461,7 +454,7 @@ struct IntegrationRowView: View {
 }
 
 /// A numbered line of the phone step (the design's `.num`): its number in a small circle, and what to do.
-struct Num: View {
+struct NumberedStep: View {
   let n: Int
   let words: String
 
@@ -489,7 +482,7 @@ struct QRCode: View {
       .scaledToFit()
       .frame(width: 148, height: 148)
       .padding(10)
-      .background(Brand.fg, in: RoundedRectangle(cornerRadius: 18))
+      .background(Brand.fg, in: RoundedRectangle(cornerRadius: Brand.block))
   }
 }
 
@@ -500,14 +493,14 @@ struct MailMock: View {
       Text("From TestFlight · now").font(Brand.sans(11.5)).foregroundStyle(Brand.Light.muted)
       Text("You're invited to test Life").font(Brand.sans(13, 650)).foregroundStyle(Brand.Light.fg)
       HStack(spacing: 10) {
-        Image(nsImage: Mark.lifeImage)
+        Image(nsImage: Brand.lifeL)
           .renderingMode(.template)
           .resizable()
           .scaledToFit()
           .frame(width: 18, height: 18)
           .foregroundStyle(.white)
           .frame(width: 34, height: 34)
-          .background(Brand.Light.sky, in: RoundedRectangle(cornerRadius: 8))
+          .background(Brand.Light.auraSky, in: RoundedRectangle(cornerRadius: 8))
         VStack(alignment: .leading, spacing: 1) {
           Text("Life").font(Brand.sans(13, 650))
           Text("for iPhone").font(Brand.sans(11.5))
@@ -519,11 +512,11 @@ struct MailMock: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 14)
         .frame(height: 28)
-        .background(Brand.Light.sky, in: Capsule())
+        .background(Brand.Light.auraSky, in: Capsule())
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(14)
-    .background(Brand.Light.bg, in: RoundedRectangle(cornerRadius: 18))
+    .background(Brand.Light.bg, in: RoundedRectangle(cornerRadius: Brand.block))
   }
 }
 
@@ -537,6 +530,6 @@ struct KeyBlock: View {
       .tracking(19 * 0.06)
       .frame(maxWidth: .infinity)
       .padding(18)
-      .background(Brand.paper, in: RoundedRectangle(cornerRadius: 18))
+      .background(Brand.paper, in: RoundedRectangle(cornerRadius: Brand.block))
   }
 }

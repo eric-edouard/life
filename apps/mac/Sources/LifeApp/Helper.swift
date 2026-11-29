@@ -3,8 +3,8 @@ import os
 
 /// Life's helper: the compiled binary in the bundle (`Contents/Helpers/life`), run with its files (`LIFE_CODE_DIR`), the
 /// owner's data and Life's state under Application Support, and every secret the Keychain holds for it. The app never
-/// reads Life's files itself: it asks the helper (`app`, `settings`, `init`, `pair`, `connect`, `voice`), so their
-/// shape lives in one place.
+/// reads Life's files itself: it asks the helper (`app`, `settings`, `init`, `engine`, `backup`, `pair`, `voice`,
+/// `connect-google`), so their shape lives in one place.
 enum Helper {
   static let support = FileManager.default.homeDirectoryForCurrentUser
     .appending(path: "Library/Application Support/Life")
@@ -41,6 +41,12 @@ enum Helper {
     return env
   }
 
+  /// The environment a tool on this Mac runs in (`claude`, its installer): the usual folders on `PATH`, so it finds what
+  /// the helper finds, and none of Life's secrets.
+  static var toolEnvironment: [String: String] {
+    ProcessInfo.processInfo.environment.merging(["PATH": path]) { _, p in p }
+  }
+
   static func process(_ args: [String]) -> Process {
     let p = Process()
     p.executableURL = binary
@@ -50,11 +56,18 @@ enum Helper {
     return p
   }
 
-  /// One command to its end: its exit code, what it printed (JSON for the app's reads) and its errors apart. `input`
-  /// goes to its stdin (a key, never an argument other processes could list).
-  static func run(_ args: [String], input: String? = nil) async -> (code: Int32, out: String, err: String) {
+  /// One command to its end: its exit code, what it printed (JSON for the app's reads) and its errors apart. `input` goes
+  /// to its stdin (a key, never an argument other processes could list). Every command the app runs goes through here.
+  static func run(
+    executable: URL, _ args: [String], environment: [String: String], input: String? = nil
+  ) async -> (code: Int32, out: String, err: String) {
+    // Life's folder is the working directory, and a tool the setup runs needs it to exist.
     try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-    let p = process(args)
+    let p = Process()
+    p.executableURL = executable
+    p.arguments = args
+    p.environment = environment
+    p.currentDirectoryURL = support
     let out = Pipe()
     let err = Pipe()
     p.standardOutput = out
@@ -71,6 +84,27 @@ enum Helper {
     let (od, ed) = await (o, e)
     p.waitUntilExit()
     return (p.terminationStatus, String(decoding: od, as: UTF8.self), String(decoding: ed, as: UTF8.self))
+  }
+
+  /// One helper command, with the helper's own binary, environment and stdin.
+  static func run(_ args: [String], input: String? = nil) async -> (code: Int32, out: String, err: String) {
+    await run(executable: binary, args, environment: environment, input: input)
+  }
+
+  /// A command left running (a sign-in that ends when he has signed in): its words dropped, no secret in its environment.
+  static func spawn(_ args: [String]) -> Process? {
+    let p = Process()
+    p.executableURL = URL(filePath: "/usr/bin/env")
+    p.arguments = args
+    p.environment = toolEnvironment
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    do {
+      try p.run()
+      return p
+    } catch {
+      return nil
+    }
   }
 
   /// What the app shows (`life app`): nil while the helper can't answer.

@@ -20,15 +20,15 @@ struct Integration: Decodable, Identifiable {
   let privacy: String
   /// What it takes of his, in the order he meets it.
   let requirements: [Requirement]
-  /// "off", "waiting_on_user", "connecting", "working" or "broken".
-  let state: String
+  /// Where it stands.
+  let state: State
   /// What it is good for: his question, and the answer Life gives.
   let value: Value
   /// What keeps it from working, when it waits on him or is broken.
   let why: String?
 
   /// Whether he turned it on: anything but off has a row in the menu.
-  var isOn: Bool { state != "off" }
+  var isOn: Bool { state != .off }
 
   /// Whether it can't be read without Full Disk Access, which macOS grants by hand in System Settings.
   var needsFullDiskAccess: Bool {
@@ -64,6 +64,15 @@ struct Integration: Decodable, Identifiable {
     "whatsapp": "/Applications/WhatsApp.app",
     "claude": "/Applications/Claude.app",
   ]
+
+  /// Where an integration stands, as the watcher names it: off, waiting on him, connecting, working or broken.
+  enum State: String, Decodable {
+    case off
+    case waitingOnUser = "waiting_on_user"
+    case connecting
+    case working
+    case broken
+  }
 
   /// "How far back" it reads his history from: the ranges, and the one he picked.
   struct HowFarBack: Decodable {

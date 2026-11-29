@@ -28,7 +28,7 @@ struct MenuBar: View {
   }
 
   private func needsHim(_ i: Integration) -> Bool {
-    i.state == "broken" || i.state == "waiting_on_user"
+    i.state == .broken || i.state == .waitingOnUser
   }
 
   private var actions: some View {
@@ -92,7 +92,7 @@ private struct IntegrationRow: View {
         if let line {
           Text(line)
             .font(Brand.sans(12))
-            .foregroundStyle(integration.state == "broken" ? Brand.flag : Brand.muted)
+            .foregroundStyle(integration.state == .broken ? Brand.flag : Brand.muted)
         }
       }
       Spacer(minLength: 0)
@@ -102,8 +102,8 @@ private struct IntegrationRow: View {
 
   private var dot: Color {
     switch integration.state {
-    case "connecting": Brand.ai
-    case "broken", "waiting_on_user": Brand.flag
+    case .connecting: Brand.ai
+    case .broken, .waitingOnUser: Brand.flag
     default: Brand.faint
     }
   }
@@ -111,7 +111,7 @@ private struct IntegrationRow: View {
   /// Under the name: what keeps it from working, else what it is reading; nothing while it simply works.
   private var line: String? {
     if let why = integration.why { return why }
-    return integration.state == "connecting" ? integration.backfill : nil
+    return integration.state == .connecting ? integration.backfill : nil
   }
 }
 
@@ -139,29 +139,21 @@ struct MenuBarIcon: View {
   let broken: Bool
 
   var body: some View {
-    Image(nsImage: broken ? Self.marked : Self.mark)
+    Image(nsImage: broken ? Self.marked : Brand.lifeL)
       .accessibilityLabel(broken ? "Life: something needs you" : "Life")
   }
-
-  /// The L as `scripts/app.ts` makes it (`life-l.pdf`, from `assets/brand/life-l.svg`): a template image, so macOS
-  /// paints it in the bar's own text colour.
-  private static let mark: NSImage = {
-    let image = NSImage(named: "life-l")!
-    image.isTemplate = true
-    return image
-  }()
 
   /// The same L with the dot: a drawn image can't be a template (the dot would take the bar's colour too), so the L is
   /// painted in the bar's text colour here, black or white by its appearance.
   private static let marked: NSImage = {
     let height: CGFloat = 18
-    let size = NSSize(width: height * mark.size.width / max(mark.size.height, 1), height: height)
+    let size = NSSize(width: height * Brand.lifeL.size.width / max(Brand.lifeL.size.height, 1), height: height)
     return NSImage(size: size, flipped: false) { _ in
       let appearance = NSAppearance.currentDrawing()
-      mark.draw(in: NSRect(origin: .zero, size: size))
+      Brand.lifeL.draw(in: NSRect(origin: .zero, size: size))
       (appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor.white : .black).setFill()
       NSRect(origin: .zero, size: size).fill(using: .sourceAtop)
-      Brand.flag(appearance).setFill()
+      NSColor(Brand.flag).setFill()
       NSBezierPath(ovalIn: NSRect(x: size.width - 7, y: size.height - 7, width: 7, height: 7)).fill()
       return true
     }

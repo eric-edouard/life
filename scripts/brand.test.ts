@@ -35,11 +35,9 @@ test("the email's colours are tokens.css's", () => {
 const copied = [
   "ai",
   "bg",
-  "card",
   "faint",
   "fg",
   "flag",
-  "line",
   "muted",
   "ok",
   "on",
@@ -61,6 +59,28 @@ test("the app's colours are tokens.css's, light and dark", async () => {
       light[name],
       dark[name] ?? light[name],
     ]);
+  }
+});
+
+// The light page inside Life's window copies the light theme's tokens under the camelCase of their name (`auraSky` is
+// `--aura-sky`).
+const kebab = (name: string) =>
+  name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+
+test("the app's light tokens are tokens.css's", async () => {
+  const swift = await asset("apps/mac/Sources/LifeApp/Brand.swift");
+  const page = [
+    ...swift.matchAll(
+      /static let (\w+) = Color\(nsColor: colour\((0x[0-9a-f]{6})\)\)/g
+    ),
+  ];
+  expect(page.length).toBeGreaterThan(0);
+  for (const [, name = "", value = ""] of page) {
+    const token = kebab(name);
+    const tokenLight = tokens.match(
+      new RegExp(`--${token}:\\s*(?:light-dark\\()?(#[0-9a-f]{6})`)
+    )?.[1];
+    expect([token, tokenLight]).toEqual([token, hex(value)]);
   }
 });
 
@@ -158,9 +178,15 @@ test("the email's and the app's radii and the email's font stack are tokens.css'
     Number(
       swift.match(new RegExp(`static let ${name}: CGFloat = (\\d+)`))?.[1]
     );
-  expect({ control: radius("control"), panel: radius("panel") }).toEqual(
-    RADIUS
-  );
+  for (const [swiftName, cssName] of [
+    ["control", "control"],
+    ["block", "block"],
+  ] as const) {
+    expect([swiftName, radius(swiftName)]).toEqual([
+      swiftName,
+      px(`${cssName}-radius`),
+    ]);
+  }
 });
 
 test("no colour is written anywhere else: every hex colour is in tokens.css or a checked copy", async () => {

@@ -37,7 +37,7 @@ struct LifeApp: App {
     MenuBarExtra {
       MenuBar(supervisor: supervisor)
     } label: {
-      MenuBarIcon(broken: supervisor.integrations.contains { $0.state == "broken" })
+      MenuBarIcon(broken: supervisor.integrations.contains { $0.state == .broken })
     }
     .menuBarExtraStyle(.window)
   }

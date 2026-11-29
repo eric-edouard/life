@@ -1,6 +1,5 @@
 import AppKit
 import CoreImage.CIFilterBuiltins
-import CryptoKit
 import Observation
 import ServiceManagement
 import SwiftUI
@@ -120,8 +119,10 @@ final class Setup {
   ]
   /// The three answers of "How far back", by the range's place: the helper offers exactly these three ranges.
   static let farAnswers = ["Read 3 months", "Read the last year", "Read everything"]
-  /// OpenRouter's loopback address: the page inside Life's window returns its code there, so nothing listens on a port.
-  private static let openRouterCallback = "http://localhost:3000/life"
+  /// The Mac's own language, named in English: Life writes his memory in it.
+  private static let memoryLanguage =
+    Locale(identifier: "en").localizedString(
+      forLanguageCode: Locale.current.language.languageCode?.identifier ?? "en") ?? "English"
 
   let supervisor: Supervisor
   /// The page opened inside the window, when a sign-in or a payment needs one.
@@ -134,6 +135,9 @@ final class Setup {
   var email = ""
   // Step 3: how Life thinks.
   private(set) var ai: AIPick?
+  /// Whether the AI's pick still has to be started: the command `pick` chose, run before its flow's first line and again
+  /// by that line's fix, cleared once the command worked.
+  private var needsAICommand = false
   // Step 4: his languages, and ElevenLabs' key when it is needed.
   var langs: Set<String> = []
   private(set) var voiceKeySet = false
@@ -146,9 +150,11 @@ final class Setup {
   private var askedFullDiskAccess = false
   // Step 6: how far back.
   private(set) var far: String?
+  /// What the helper said when it refused a settings write: the step that asked shows it.
+  private(set) var saveWhy: String?
   // Step 7: the copy.
-  private(set) var folders: [String] = []
-  private(set) var folder: String?
+  private(set) var folders: [CloudFolder] = []
+  private(set) var folder: CloudFolder?
   private(set) var backupKey: String?
   private(set) var backupWhy: String?
   private(set) var hasBackup = false
@@ -158,8 +164,6 @@ final class Setup {
   private(set) var paired = false
   private var pairedAtEntry = false
   private var phoneEntered = false
-  /// The command the AI's pick runs (`init`, else `engine`), until it works: the first line stands for it.
-  private var aiCommand: [String]?
   // Every flow's lines, by the flow's name ("ai", "voice"): the steps that tick themselves.
   var flows: [String: Flow] = [:]
   // The helper's settings: what step 7 skips on, and the sources step 5 adds to.
@@ -222,7 +226,8 @@ final class Setup {
     sources = (json["sources"] as? [String]) ?? []
   }
 
-  /// One settings write, checked whole by the helper before anything is written (`life settings set`).
+  /// One settings write, checked whole by the helper before anything is written (`life settings set`); what it said when it
+  /// refused is kept for the step that asked.
   @discardableResult
   private func writeSettings(_ change: [String: Any]) async -> Bool {
     guard let data = try? JSONSerialization.data(withJSONObject: change),
@@ -230,7 +235,13 @@ final class Setup {
     else { return false }
     let wrote = await Helper.run(["settings", "set", json])
     await readSettings()
-    return wrote.code == 0
+    guard wrote.code == 0 else {
+      let said = wrote.err.trimmed
+      saveWhy = said.isEmpty ? "Life couldn't save that." : "Life couldn't save that: \(said)"
+      return false
+    }
+    saveWhy = nil
+    return true
   }
 
   /// What voice says of itself (`life voice status`): its ElevenLabs key is set when it says so.
@@ -243,7 +254,10 @@ final class Setup {
   /// The iCloud account's first address (`defaults read MobileMeAccounts Accounts`): what step 2 starts the email with,
   /// nothing on a Mac signed out of iCloud.
   private static func icloudAddress() async -> String {
-    let out = await Shell.run(["defaults", "read", "MobileMeAccounts", "Accounts"]).out
+    let out = await Helper.run(
+      executable: URL(filePath: "/usr/bin/env"), ["defaults", "read", "MobileMeAccounts", "Accounts"],
+      environment: Helper.toolEnvironment
+    ).out
     let address = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
     return out.firstMatch(of: address).map { String($0.0) } ?? ""
   }
@@ -286,11 +300,11 @@ final class Setup {
     UserDefaults.standard.set(step.rawValue, forKey: Self.keptStep)
   }
 
-  /// Which answers make a step unnecessary.
+  /// Which answers make a step unnecessary: the AI's only once it works, so a broken one keeps its step.
   private func isKnown(_ step: SetupStep) -> Bool {
     switch step {
     case .you: return supervisor.info?.started == true
-    case .ai: return supervisor.info?.started == true && ai == nil
+    case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
     case .far: return aiIntegration?.howFarBack?.picked != nil
     case .backup: return hasBackup && backupKey == nil
     case .computer, .langs, .sources, .phone: return false
@@ -310,16 +324,23 @@ final class Setup {
 
   // MARK: - Step 3: how Life thinks
 
-  /// He picked how Life thinks: `init` on a new Life (it needs the engine), else the engine switch, then the flow's
-  /// lines. The command's error is the first line's why, and its fix runs both again.
+  /// He picked how Life thinks: the flow's lines, then the command it starts with. A tap while the flow runs changes
+  /// nothing, since two commands would race for the same settings.
   func pick(_ pick: AIPick) async {
+    guard flows["ai"]?.running != true else { return }
     ai = pick
+    needsAICommand = true
     flows["ai"] = Flow(lines: aiLines(pick))
-    aiCommand =
-      supervisor.info?.started == true
-      ? ["engine", pick.rawValue]
-      : ["init", "--name", name, "--engine", pick.rawValue] + (email.isEmpty ? [] : ["--email", email])
     await runFlow("ai")
+  }
+
+  /// The command a pick runs, from what the helper says now: the engine switch once Life runs, else `init` with his name,
+  /// his email and the Mac's language.
+  private var aiCommand: [String]? {
+    guard let ai else { return nil }
+    if supervisor.info?.started == true { return ["engine", ai.rawValue] }
+    return ["init", "--name", name, "--engine", ai.rawValue, "--language", Self.memoryLanguage]
+      + (email.isEmpty ? [] : ["--email", email])
   }
 
   /// Step 3's lines, in the design's order: Claude found or installed and signed in, then OpenRouter's key, its credits
@@ -340,27 +361,41 @@ final class Setup {
         fix: "Try again"
       ) { [weak self] in
         // Found by its own version, on the helper's PATH: it installs where only that PATH looks.
-        if await Shell.run(["claude", "--version"]).code == 0 { return nil }
+        let found = await Helper.run(
+          executable: URL(filePath: "/usr/bin/env"), ["claude", "--version"], environment: Helper.toolEnvironment)
+        if found.code == 0 { return .done }
         self?.reword("ai", at: 0, text: "Install Claude Code", wait: "Installing…")
-        let installed = await Shell.run(["/bin/bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash"])
-        return installed.code == 0 ? nil : ""
+        let installed = await Helper.run(
+          executable: URL(filePath: "/bin/bash"),
+          ["-c", "curl -fsSL https://claude.ai/install.sh | bash"], environment: Helper.toolEnvironment)
+        return installed.code == 0 ? .done : .failed(nil)
       },
       FlowLine(
         text: "Sign in to Claude", wait: "Waiting for you to sign in…",
         why: "You didn't finish signing in to Claude.", fix: "Try again"
       ) {
-        if await Shell.claudeSignedIn() { return nil }
+        if await Self.claudeSignedIn() { return .done }
         // Its own sign-in opens the browser and ends with it; the status decides, so a stray window changes nothing.
-        let login = Shell.spawn(["claude", "auth", "login"])
+        let login = Helper.spawn(["claude", "auth", "login"])
         defer { login?.terminate() }
         for _ in 0..<300 {
           try? await Task.sleep(for: .seconds(2))
-          if Task.isCancelled { return "" }
-          if await Shell.claudeSignedIn() { return nil }
+          if Task.isCancelled { return .failed(nil) }
+          if await Self.claudeSignedIn() { return .done }
         }
-        return ""
+        return .failed(nil)
       },
     ]
+  }
+
+  /// Whether Claude Code is signed in (`claude auth status --json`): its own `loggedIn`.
+  private static func claudeSignedIn() async -> Bool {
+    let out = await Helper.run(
+      executable: URL(filePath: "/usr/bin/env"), ["claude", "auth", "status", "--json"],
+      environment: Helper.toolEnvironment
+    ).out
+    struct Status: Decodable { let loggedIn: Bool? }
+    return (try? JSONDecoder().decode(Status.self, from: Data(out.utf8)))?.loggedIn == true
   }
 
   /// OpenRouter's key and its $10 of credits, then the first word DeepSeek answers: the flow that makes a memory possible.
@@ -370,29 +405,32 @@ final class Setup {
         text: "Sign in to OpenRouter, or make an account", wait: "Waiting for you to allow Life…",
         why: "The page closed before you allowed Life.", fix: "Try again"
       ) { [weak self] in
-        guard let self else { return "" }
-        return await self.openRouterKey() == nil ? "" : nil
+        guard let self else { return .failed(nil) }
+        guard let key = await OpenRouter.key(in: self.sheet) else { return .failed(nil) }
+        Keychain.write(self.supervisor.info?.engineKeys["openrouter"]?.first ?? "OPENROUTER_API_KEY", key)
+        await self.supervisor.restart()
+        return .done
       },
       FlowLine(
         text: "Add $10 of credits to start", wait: "Waiting for your credits…",
         why: "No credits yet: the payment didn't go through.", fix: "Open the payment again"
       ) { [weak self] in
-        guard let self else { return "" }
+        guard let self else { return .failed(nil) }
         await self.sheet.open(URL(string: "https://openrouter.ai/settings/credits")!)
         await self.supervisor.refresh()
-        return self.creditsDone ? nil : ""
+        return self.creditsDone ? .done : .failed(nil)
       },
       FlowLine(
         text: "A first word with DeepSeek", wait: "Asking…", why: "DeepSeek didn't answer yet.",
         fix: "Try again"
       ) { [weak self] in
-        guard let self else { return "" }
+        guard let self else { return .failed(nil) }
         for _ in 0..<40 {
           await self.supervisor.refreshIntegrations()
-          if self.aiIntegration?.state == "working" { return nil }
+          if self.aiIntegration?.state == .working { return .done }
           try? await Task.sleep(for: .seconds(3))
         }
-        return ""
+        return .failed(nil)
       },
     ]
   }
@@ -400,52 +438,6 @@ final class Setup {
   /// Whether OpenRouter's credits reached Life: the AI integration's own `credits` requirement is done.
   private var creditsDone: Bool {
     aiIntegration?.requirements.contains { $0.kind == "credits" && $0.done } == true
-  }
-
-  /// OpenRouter's key, made by its own sign-in inside Life's window: a code of his own (PKCE), caught on a loopback
-  /// address no server listens on, then the key its exchange mints. Kept in the Keychain, where the helper reads it.
-  private func openRouterKey() async -> String? {
-    // PKCE: only this Mac knows the verifier the challenge was made from, and the state proves the answer is ours.
-    let verifier = Self.random(32)
-    let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URL
-    let state = Self.random(16)
-    guard var url = URLComponents(string: "https://openrouter.ai/auth") else { return nil }
-    url.queryItems = [
-      URLQueryItem(name: "callback_url", value: Self.openRouterCallback),
-      URLQueryItem(name: "code_challenge", value: challenge),
-      URLQueryItem(name: "code_challenge_method", value: "S256"),
-      URLQueryItem(name: "state", value: state),
-      URLQueryItem(name: "limit", value: "20"),
-      URLQueryItem(name: "key_label", value: "Life"),
-    ]
-    guard let page = url.url,
-      case .caught(let back) = await sheet.open(page, until: Self.isOpenRouterCallback),
-      let items = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems,
-      items.first(where: { $0.name == "state" })?.value == state,
-      let code = items.first(where: { $0.name == "code" })?.value
-    else { return nil }
-    var request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/auth/keys")!)
-    request.httpMethod = "POST"
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = try? JSONSerialization.data(
-      withJSONObject: ["code": code, "code_verifier": verifier, "code_challenge_method": "S256"])
-    guard let (data, _) = try? await URLSession.shared.data(for: request),
-      let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-      let key = answer["key"] as? String
-    else { return nil }
-    Keychain.write(supervisor.info?.engineKeys["openrouter"]?.first ?? "OPENROUTER_API_KEY", key)
-    await supervisor.restart()
-    return key
-  }
-
-  /// Whether a page is on OpenRouter's loopback address: the one the sign-in returns its code to.
-  private static func isOpenRouterCallback(_ url: URL) -> Bool {
-    url.host() == "localhost" && url.port == 3000 && url.path() == "/life"
-  }
-
-  /// Random bytes as OAuth exchanges them: base64url, no padding.
-  private static func random(_ count: Int) -> String {
-    Data((0..<count).map { _ in UInt8.random(in: .min ... .max) }).base64URL
   }
 
   // MARK: - Step 4: his languages
@@ -470,9 +462,9 @@ final class Setup {
   func setUpElevenLabs() async {
     flows["voice"] = Flow(lines: [
       FlowLine(text: "Sign in to ElevenLabs, or make an account", wait: "Waiting for you…") { [weak self] in
-        guard let self else { return "" }
+        guard let self else { return .failed(nil) }
         await self.sheet.open(URL(string: "https://elevenlabs.io/app/settings/api-keys")!)
-        return nil
+        return .done
       }
     ])
     await runFlow("voice")
@@ -530,7 +522,7 @@ final class Setup {
 
   /// A source's tick: only while it is off; a row that is on shows ticked and stays.
   func toggle(_ integration: Integration) {
-    guard integration.state == "off" else { return }
+    guard integration.state == .off else { return }
     if ticked.contains(integration.id) { ticked.remove(integration.id) } else { ticked.insert(integration.id) }
   }
 
@@ -539,7 +531,7 @@ final class Setup {
 
   /// Whether Full Disk Access is granted: a source that needs it works.
   var fullDiskAccess: Bool {
-    supervisor.integrations.contains { $0.needsFullDiskAccess && $0.state == "working" }
+    supervisor.integrations.contains { $0.needsFullDiskAccess && $0.state == .working }
   }
 
   /// The answer: what connecting would do, none while a ticked row connects or waits in System Settings, and what is
@@ -547,10 +539,10 @@ final class Setup {
   var sourcesAnswer: String? {
     let on = tickedSources
     if on.isEmpty { return "Skip for now" }
-    if on.contains(where: { $0.state == "connecting" || $0.state == "waiting_on_user" }) { return nil }
-    let fresh = on.filter { $0.state == "off" }.count
+    if on.contains(where: { $0.state == .connecting || $0.state == .waitingOnUser }) { return nil }
+    let fresh = on.filter { $0.state == .off }.count
     if fresh > 0 { return "Connect \(fresh)" }
-    let broken = on.filter { $0.state == "broken" }.count
+    let broken = on.filter { $0.state == .broken }.count
     return broken > 0 ? "Continue, fix \(broken) later" : "Continue"
   }
 
@@ -558,7 +550,7 @@ final class Setup {
   /// the helper reads, and Life starts again on the settings that say so.
   func connect() async {
     var added: [String] = []
-    for integration in tickedSources where integration.state == "off" {
+    for integration in tickedSources where integration.state == .off {
       if integration.id == "google" {
         guard !email.isEmpty else {
           rowWhy["google"] = "Life needs your email address to sign in to Google."
@@ -586,7 +578,7 @@ final class Setup {
   /// what to switch, then what macOS asks once it is on.
   private func askForFullDiskAccess() {
     let waiting = tickedSources.contains {
-      $0.needsFullDiskAccess && ($0.state == "waiting_on_user" || $0.state == "broken")
+      $0.needsFullDiskAccess && ($0.state == .waitingOnUser || $0.state == .broken)
     }
     guard waiting, !askedFullDiskAccess else { return }
     askedFullDiskAccess = true
@@ -622,10 +614,11 @@ final class Setup {
   /// A range tapped: it shows chosen at once, and the answer names it.
   func select(far day: String) { far = day }
 
-  /// "How far back" answered: the day he picked goes into the settings, which the night reads from there on.
+  /// "How far back" answered: the day he picked goes into the settings, which the night reads from there on. A write the
+  /// helper refused keeps the step, with its words.
   func read(from day: String) async {
     far = day
-    await writeSettings(["backfillFrom": day])
+    guard await writeSettings(["backfillFrom": day]) else { return }
     await supervisor.refresh()
     advance()
   }
@@ -635,14 +628,14 @@ final class Setup {
   /// The cloud folders this Mac already has (`life backup folders`), the first one picked.
   func readFolders() async {
     let out = await Helper.run(["backup", "folders"]).out
-    folders = (try? JSONSerialization.jsonObject(with: Data(out.utf8))) as? [String] ?? []
+    folders = (try? JSONDecoder().decode([CloudFolder].self, from: Data(out.utf8))) ?? []
     if folder == nil { folder = folders.first }
   }
 
   /// "Back up here": the helper mints the key and prints it once; that key is the page's whole body until he saved it.
   func startBackup() async {
     guard let folder else { return }
-    let made = await Helper.run(["backup", "start", folder])
+    let made = await Helper.run(["backup", "start", folder.path])
     guard made.code == 0 else {
       backupWhy = made.err.trimmed.isEmpty ? "Life couldn't make its copy there." : made.err.trimmed
       return
@@ -659,30 +652,12 @@ final class Setup {
   }
 
   /// A folder tapped: where the copy would go.
-  func select(folder path: String) { folder = path }
+  func select(folder picked: CloudFolder) { folder = picked }
 
-  /// The cloud a copy would go to, by its first word: what may never read his key.
+  /// The cloud a copy would go to, by the folder's first name: what may never read his key.
   var provider: String {
     guard let folder else { return "Life" }
-    return Self.folderName(folder).components(separatedBy: " ").first ?? "Life"
-  }
-
-  /// A folder's name as he knows it, from the path the helper offers it by.
-  static func folderName(_ path: String) -> String {
-    if path.contains("Mobile Documents") { return "iCloud Drive" }
-    if path.contains("GoogleDrive-") { return "Google Drive" }
-    if path.contains("OneDrive") { return "OneDrive" }
-    return (path as NSString).lastPathComponent
-  }
-
-  /// What a folder has free, for its card's line: the volume's own answer, as the Finder would write it.
-  static func freeSpace(of path: String) -> String {
-    let url = URL(filePath: path)
-    let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-    let formatter = ByteCountFormatter()
-    formatter.countStyle = .file
-    formatter.allowedUnits = [.useGB, .useTB]
-    return formatter.string(fromByteCount: values?.volumeAvailableCapacityForImportantUsage ?? 0)
+    return folder.name.components(separatedBy: " ").first ?? "Life"
   }
 
   // MARK: - Step 8: his phone
@@ -728,22 +703,23 @@ final class Setup {
     guard let flow = flows[key], !flow.running else { return }
     flow.running = true
     flow.why = nil
-    // The AI's pick is a command of its own, run before the first line and again by that line's fix.
-    if key == "ai", let args = aiCommand {
-      let started = await Helper.run(args)
+    // The AI's pick is a command of its own, run before the first line and again by that line's fix: what the helper says
+    // now decides it, not what it said when he tapped.
+    if key == "ai", needsAICommand, let command = aiCommand {
+      let started = await Helper.run(command)
       guard started.code == 0 else {
         flow.why = started.err.trimmed.isEmpty ? "Life couldn't start on this Mac." : started.err.trimmed
         flow.running = false
         return
       }
-      aiCommand = nil
+      needsAICommand = false
       await supervisor.restart()
       await refresh()
     }
     while flow.at < flow.lines.count {
       let line = flow.lines[flow.at]
-      if let why = await line.run() {
-        flow.why = why.isEmpty ? line.why : why
+      if case .failed(let why) = await line.run() {
+        flow.why = why ?? line.why
         flow.running = false
         return
       }
@@ -760,6 +736,14 @@ final class Setup {
   }
 }
 
+/// A cloud folder the helper offers a copy in (`life backup folders`), named as he knows it.
+struct CloudFolder: Decodable, Identifiable {
+  let name: String
+  let path: String
+
+  var id: String { path }
+}
+
 /// One line of a flow: what it does, how long he may wait for it, and the one fix offered when it fails.
 struct FlowLine {
   var text: String
@@ -767,8 +751,14 @@ struct FlowLine {
   /// What to say when it fails without words of its own, and the one chip that runs it again.
   var why = ""
   var fix = ""
-  /// Runs it: nil when it worked, else what kept it, in his words (empty for the line's own).
-  var run: @MainActor () async -> String? = { nil }
+  /// Runs it, and how it ended.
+  var run: @MainActor () async -> Outcome = { .done }
+
+  /// How a line ended: done, or failed with the words to show (`nil` when the line's own `why` says it).
+  enum Outcome {
+    case done
+    case failed(String?)
+  }
 }
 
 /// A flow's progress: its lines in order, the one running, and, when one failed, his why until its fix runs it again.
@@ -789,113 +779,6 @@ final class Flow {
 
   /// Whether the line now showing failed: the flow stopped on it.
   var failed: Bool { why != nil }
-}
-
-/// What this Mac is, read once for the first step: the machine's own words, and whether it can hear his voice itself (an
-/// Apple chip, macOS 14, 16 GB of memory).
-struct MacFacts {
-  /// "MacBook Air · M2 · 16 GB · 212 GB free"
-  let line: String
-  let capable: Bool
-
-  /// The machine (`system_profiler`), the macOS version and the home's free space: once, for the whole window.
-  static func read() async -> MacFacts {
-    struct Hardware: Decodable {
-      struct Machine: Decodable {
-        let chip_type: String?
-        let machine_name: String?
-        let physical_memory: String?
-      }
-      let SPHardwareDataType: [Machine]
-    }
-    let answered = await Shell.run(["/usr/sbin/system_profiler", "SPHardwareDataType", "-json"])
-    let machine = (try? JSONDecoder().decode(Hardware.self, from: Data(answered.out.utf8)))?.SPHardwareDataType.first
-    let chip = machine?.chip_type ?? ""
-    // "Apple M2" is the chip he calls M2.
-    let named = chip.replacingOccurrences(of: "Apple ", with: "")
-    let memory = machine?.physical_memory ?? ""
-    let free = gb(freeSpace())
-    let line = [machine?.machine_name, named, memory, free].compactMap { $0 }.filter { !$0.isEmpty }
-      .joined(separator: " · ")
-    let gigabytes = Double(memory.prefix { $0.isNumber }) ?? 0
-    return MacFacts(
-      line: line + " free",
-      capable: chip.hasPrefix("Apple") && ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 14
-        && gigabytes >= 16)
-  }
-
-  private static func freeSpace() -> Int64 {
-    let home = FileManager.default.homeDirectoryForCurrentUser
-    let values = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-    return values?.volumeAvailableCapacityForImportantUsage ?? 0
-  }
-
-  private static func gb(_ bytes: Int64) -> String {
-    let formatter = ByteCountFormatter()
-    formatter.countStyle = .file
-    formatter.allowedUnits = [.useGB]
-    return formatter.string(fromByteCount: bytes)
-  }
-}
-
-/// A tool run on his Mac outside the helper (`claude`, its installer): the helper's PATH, none of Life's secrets, and its
-/// own words back.
-enum Shell {
-  /// One command to its end, on the helper's PATH, so it finds what the helper finds.
-  static func run(_ args: [String], input: String? = nil) async -> (code: Int32, out: String, err: String) {
-    guard let process = start(args) else { return (-1, "", "That command couldn't run.") }
-    let out = Pipe()
-    let err = Pipe()
-    process.standardOutput = out
-    process.standardError = err
-    let stdin = Pipe()
-    if input != nil { process.standardInput = stdin }
-    do { try process.run() } catch { return (-1, "", error.localizedDescription) }
-    if let input {
-      stdin.fileHandleForWriting.write(Data(input.utf8))
-      try? stdin.fileHandleForWriting.close()
-    }
-    async let o = Task.detached { out.fileHandleForReading.readDataToEndOfFile() }.value
-    async let e = Task.detached { err.fileHandleForReading.readDataToEndOfFile() }.value
-    let (od, ed) = await (o, e)
-    process.waitUntilExit()
-    return (process.terminationStatus, String(decoding: od, as: UTF8.self), String(decoding: ed, as: UTF8.self))
-  }
-
-  /// A command left running (a sign-in that ends when he has signed in).
-  static func spawn(_ args: [String]) -> Process? {
-    guard let process = start(args) else { return nil }
-    process.standardOutput = FileHandle.nullDevice
-    process.standardError = FileHandle.nullDevice
-    do {
-      try process.run()
-      return process
-    } catch {
-      return nil
-    }
-  }
-
-  /// Whether Claude Code is signed in (`claude auth status --json`): its own `loggedIn`.
-  static func claudeSignedIn() async -> Bool {
-    let out = await run(["claude", "auth", "status", "--json"]).out
-    struct Status: Decodable { let loggedIn: Bool? }
-    return (try? JSONDecoder().decode(Status.self, from: Data(out.utf8)))?.loggedIn == true
-  }
-
-  /// A process for `args`: an absolute path runs itself, anything else through `/usr/bin/env`, so the PATH finds it.
-  private static func start(_ args: [String]) -> Process? {
-    guard let first = args.first else { return nil }
-    let process = Process()
-    if first.hasPrefix("/") {
-      process.executableURL = URL(filePath: first)
-      process.arguments = Array(args.dropFirst())
-    } else {
-      process.executableURL = URL(filePath: "/usr/bin/env")
-      process.arguments = args
-    }
-    process.environment = ProcessInfo.processInfo.environment.merging(["PATH": Helper.path]) { _, path in path }
-    return process
-  }
 }
 
 /// The pairing link as a QR code: the system's generator, its squares dark, so the page's cream shows between them (and
