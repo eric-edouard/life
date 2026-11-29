@@ -1,6 +1,5 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { clock, DAY } from "../core/clock";
 import { log } from "../core/log";
 import { exec, git } from "../core/proc";
 import { expand, settings } from "../core/settings";
@@ -80,8 +79,8 @@ export function readCommitHolding(root = work()): Holding {
   };
 }
 
-/** The newest commit in any repo, and how many repos had one in the last day (the status snapshot). */
-export async function newestCommit(now = clock().getTime()): Promise<Newest> {
+/** When the newest commit in any repo was. */
+export async function newestCommit(): Promise<Newest> {
   const all = await Promise.all(
     listRepos().map(async (r) => ({
       at: (
@@ -96,14 +95,7 @@ export async function newestCommit(now = clock().getTime()): Promise<Newest> {
   const dated = all
     .filter((r) => r.at)
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  const day = dated.filter((r) => now - Date.parse(r.at) < DAY).length;
-  return {
-    at: dated[0] ? new Date(dated[0].at).toISOString() : null,
-    facts: [
-      { label: "Repo", value: dated[0]?.repo ?? "?" },
-      { label: "Repos with commits in a day", value: String(day) },
-    ],
-  };
+  return { at: dated[0] ? new Date(dated[0].at).toISOString() : null };
 }
 
 /** The repo map: truth first, in his order (a project's first repo is its main one), then what Life inferred for the rest. */

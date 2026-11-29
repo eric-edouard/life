@@ -277,9 +277,10 @@ late with harm), or spoken asks above about one a day for a month.
 
 - Calls go through `apps/server/src/models/llm.ts` (an API engine's through `routers.ts`): `claude -p` or the pinned `codex` on the owner's subscription, or
   an API engine with his keys (allmodels since 28 Oct 2026, openrouter since 8 Nov), chosen with
-  `bun life engine <engine>` or the app. A new install starts on openrouter (`init` writes it, only when the settings name no
-  engine; his decision of 22 Nov 2026), so it works without Claude installed, pi agents included: the Mac app's first setup
-  asks once for the OpenRouter key (Keychain), and no phone setup flow exists yet. An absent `engine` stays `claude` for an
+  `bun life engine <engine>` or by asking Life. A new install's engine is his pick in the Mac's setup (`init --engine`: Claude,
+  OpenRouter, or both, memory on OpenRouter and agents on Claude; changed later with `bun life ai <pick>`, which also moves
+  the desk's runtime, while `bun life engine` never touches the desk); OpenRouter's key comes from its sign-in in the setup window
+  (Keychain). An absent `engine` stays `claude` for an
   existing install. Each provider is one entry in `PROVIDERS` there: its models by tier, effort,
   call, keys, its quota, and how many of its calls a step runs at once (`callsAtOnce`: 32 for
   an API engine, 4 for one that starts a program on the Mac).
@@ -330,8 +331,9 @@ chat.db must stay readable (Full Disk Access, as for reading). A file is written
 `apps/server/src/host/backup.ts` snapshots with restic once a day (3 tries) when the `backup` setting is set; without it the report
 says the backup is off. On Sundays it also forgets (keeping 14 daily, 8 weekly and 24 monthly snapshots), prunes and
 checks 5% of the data. By hand: `bun life backup`. `bun life backup folders` lists the cloud folders on the
-Mac for setup to offer (iCloud Drive, Google Drive, OneDrive, the first preselected); `init --backup <folder>` points
-`backup` at the one picked and mints its password (`SECRETS.backupKey`). Without it there is no backup.
+Mac for setup to offer (iCloud Drive, Google Drive, OneDrive, the first preselected); `backup start <folder>` (setup's
+Backups step) points `backup` at the one picked and mints its password (`SECRETS.backupKey`), showing the key once
+(the voice server's own snapshot uses it too). Without it there is no backup.
 
 Voice's daily snapshot (`voice.backups`, off unless true) goes into that same repository, with that same password.
 

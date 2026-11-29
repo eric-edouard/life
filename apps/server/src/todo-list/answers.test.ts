@@ -10,8 +10,7 @@ import { itemOf, type Raw, reminders, unshared } from "../todo-list/remctl";
 import gog from "./gog.json";
 import answers from "./remctl.json";
 
-// Each backend's answers as Life reads them: remctl's (remctl.json, `REMCTL_RELEASE`'s: what moving the pin checks),
-// and gog's (gog.json).
+// Each backend's answers as Life reads them: remctl's (remctl.json), and gog's (gog.json).
 
 test("a reminder's due is local wall time, as `read_open_todo_items` shows it, and its id a string", () => {
   const r = itemOf((answers.show as Raw[])[0] as Raw);

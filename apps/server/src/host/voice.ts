@@ -24,6 +24,7 @@ import {
 } from "../core/service";
 import { settings } from "../core/settings";
 import {
+  call,
   readOwnerOnly,
   readVoiceSecrets,
   secretOf,
@@ -234,7 +235,7 @@ export const VOICE_LAUNCHES: Record<
           binary: join(v.at.helpers, "lifelog-server"),
           env: serverEnvOf(v),
         }
-      : "Add your ElevenLabs key in Settings to start transcribing.",
+      : "Add your ElevenLabs key in Life's setup to start transcribing.",
 };
 
 /** What every launch is worked out from, read now: the secrets as stored, `server.env` (owner-only), his settings. */
@@ -287,7 +288,7 @@ export function mintVoiceSecrets() {
   return secrets;
 }
 
-/** The keys the owner gives voice in Life.app's Settings: ElevenLabs' (transcription) and the Claude token (summaries). */
+/** The keys the owner gives voice: ElevenLabs' (transcription, in Life.app's setup) and the Claude token (summaries). */
 const OWNER_KEYS = ["elevenLabsKey", "claudeToken"];
 
 /** One owner key set (blank removes it), every other secret kept as stored. */
@@ -589,11 +590,45 @@ export function recordingsLineOf(verb: string, code: number, stdout: string) {
     : { line: `The ${verb} failed: ${result.error ?? stopped}`, ok: false };
 }
 
-const USAGE = `usage: life voice start [--refresh] | stop | status | key <${OWNER_KEYS.join("|")}> (value on stdin) | backup-password | sign-in-chatgpt | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;
+/** Voice's language modes, its `transcriber` switch (`apps/lifelog/apps/server/openapi.json`, `Switches`). */
+const LANGUAGE_MODES = ["scribe", "speech", "local"];
 
-/** `voice …`: what Life.app's Settings and launchd run. */
+const USAGE = `usage: life voice start [--refresh] | stop | status | key <${OWNER_KEYS.join("|")}> (value on stdin) | language-mode <${LANGUAGE_MODES.join("|")}> | backup-password | sign-in-chatgpt | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;
+
+/**
+ * Setup's languages, into voice's own switch through its REST contract; voice has just started, so it is asked until
+ * it answers, for a minute.
+ */
+async function setLanguageMode(mode: string) {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      // biome-ignore lint/performance/noAwaitInLoops: one try after another
+      await call("/switches", 10, { transcriber: mode }, "PUT");
+      console.log(`voice: language mode ${mode}`);
+      return 0;
+    } catch (e) {
+      if (tries === 30) {
+        console.error(`voice: ${(e as Error).message}`);
+        return 1;
+      }
+      await Bun.sleep(2000);
+    }
+  }
+}
+
+/** `voice start`; `--refresh` (Life.app's launch): only jobs already written, the first start is setup's or the cut-over's. */
+async function startCommand(refresh: boolean) {
+  if (refresh && !hasVoiceJobs()) {
+    console.log("voice: no jobs to refresh");
+    return 0;
+  }
+  console.log(JSON.stringify(await voiceStart(), null, 2));
+  return 0;
+}
+
+/** `voice …`: what Life.app and launchd run. */
 export async function voiceCommand(args: string[]) {
-  const [verb, arg] = args;
+  const [verb, arg = ""] = args;
   if (!IS_COMPILED_HELPER) {
     console.error(
       "voice runs from Life.app's helper only: its programs are in the app"
@@ -601,13 +636,7 @@ export async function voiceCommand(args: string[]) {
     return 2;
   }
   if (verb === "start") {
-    // `--refresh` (Life.app's launch and Save): only jobs already written; the first start is Settings' or the cut-over's.
-    if (args.includes("--refresh") && !hasVoiceJobs()) {
-      console.log("voice: no jobs to refresh");
-      return 0;
-    }
-    console.log(JSON.stringify(await voiceStart(), null, 2));
-    return 0;
+    return await startCommand(args.includes("--refresh"));
   }
   if (verb === "stop") {
     await voiceStop();
@@ -617,10 +646,13 @@ export async function voiceCommand(args: string[]) {
     console.log(JSON.stringify(await voiceStatus()));
     return 0;
   }
-  if (verb === "key" && arg && OWNER_KEYS.includes(arg)) {
+  if (verb === "key" && OWNER_KEYS.includes(arg)) {
     setVoiceKey(arg, await Bun.stdin.text());
     await voiceStart();
     return 0;
+  }
+  if (verb === "language-mode" && LANGUAGE_MODES.includes(arg)) {
+    return await setLanguageMode(arg);
   }
   if (verb === "backup-password") {
     const target = await readBackupTarget();

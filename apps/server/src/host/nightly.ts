@@ -300,7 +300,7 @@ export async function nightly(days: number, force = false) {
   // Every card in red on the status snapshot, the one judge of Life's health: an email when a card's problem is new
   // that day. After the turn, so no run waits on it; a failure only logs.
   try {
-    const red = redCards((await snapshot()).cards);
+    const red = redCards(await snapshot());
     if (red.length > 0) {
       await sendReport(
         red.map((c) => alertKeyOf(c, clock())),

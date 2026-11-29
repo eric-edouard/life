@@ -6,10 +6,10 @@ import Observation
 /// schedule decides what is due).
 @MainActor @Observable
 final class Supervisor {
-  /// The helper's last `app` answer: whether Life is set up, its sources, its newest report, its status reads.
+  /// The helper's last `app` answer: whether Life is set up, whether the desk runs, and its status reads.
   private(set) var info: Info?
-  /// The status snapshot, as the watcher last served it.
-  private(set) var snapshot: StatusSnapshot?
+  /// The integrations as the watcher last read them: the menu's rows and, next, the setup window's steps.
+  private(set) var integrations: [Integration] = []
   private var services: [String: Process] = [:]
   private var nightly: Process?
   private var timer: Timer?
@@ -28,12 +28,12 @@ final class Supervisor {
 
   func refresh() async {
     info = await Helper.info() ?? info
-    await refreshSnapshot()
+    await refreshIntegrations()
   }
 
-  /// The status snapshot again, from the watcher: the panel when it opens, the status window every 3 s while open.
-  func refreshSnapshot() async {
-    snapshot = await info?.status.snapshot()
+  /// The integrations again, from the watcher: the menu when it opens, and every minute while the app runs.
+  func refreshIntegrations() async {
+    integrations = await info?.status.integrations() ?? integrations
   }
 
   func start() async {
@@ -42,7 +42,7 @@ final class Supervisor {
     if services.isEmpty {
       for args in kept { keep(args) }
       // Voice's launchd jobs, when written, as the settings now say (`life voice start --refresh`): at launch and after
-      // every change; the first start is Settings' (or the cut-over's). They outlive the app; a job whose launch is
+      // every change; the first start is setup's (or the cut-over's). They outlive the app; a job whose launch is
       // unchanged is left running. Not awaited: nothing above may wait (two starts at once would keep two watchers).
       Task { _ = await Helper.run(["voice", "start", "--refresh"]) }
     }
@@ -51,9 +51,9 @@ final class Supervisor {
       timer = Timer.scheduledTimer(withTimeInterval: Self.tickEvery, repeats: true) { _ in
         Task { @MainActor in self.tick() }
       }
-      // The panel shows the status snapshot as of the last minute (and reads it again when opened).
+      // The menu's rows are as of the last minute (and read again when it opens).
       looks = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
-        Task { @MainActor in await self.refreshSnapshot() }
+        Task { @MainActor in await self.refreshIntegrations() }
       }
     }
   }

@@ -1,7 +1,7 @@
 # Life's brand
 
 A private memory. Calm by nature, personal by design. Everything Life shows follows this page: the nightly email,
-the pairing page, the Mac app (menu-bar panel, status window, settings, first run), the iPhone app and the icons.
+the pairing page, the Mac app (its menu bar and setup window), the iPhone app and the icons.
 
 ## The values
 

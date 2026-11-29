@@ -3,8 +3,8 @@ import os
 
 /// Life's helper: the compiled binary in the bundle (`Contents/Helpers/life`), run with its files (`LIFE_CODE_DIR`), the
 /// owner's data and Life's state under Application Support, and every secret the Keychain holds for it. The app never
-/// reads Life's files itself: it asks the helper (`app`, `settings`, `init`, `pair`, `connect`, `voice`), so their
-/// shape lives in one place.
+/// reads Life's files itself: it asks the helper (`app`, `settings`, `init`, `engine`, `backup`, `pair`, `voice`,
+/// `connect-google`), so their shape lives in one place.
 enum Helper {
   static let support = FileManager.default.homeDirectoryForCurrentUser
     .appending(path: "Library/Application Support/Life")
@@ -13,16 +13,22 @@ enum Helper {
   static let binary = Bundle.main.bundleURL.appending(path: "Contents/Helpers/life")
   static let resources = Bundle.main.bundleURL.appending(path: "Contents/Resources/life")
 
-  /// The helper's environment: a GUI app's PATH is bare, so the usual tool folders are added (claude, codex), after the bundled tools (git, gog, and uv in `Helpers`, which the homeserver setup runs), which come first.
-  static var environment: [String: String] {
-    var env = ProcessInfo.processInfo.environment
+  /// A GUI app's PATH is bare, so the usual tool folders are added (claude, codex), after the bundled tools (git, gog,
+  /// and uv in `Helpers`, which the homeserver setup runs), which come first.
+  static var path: String {
     let home = FileManager.default.homeDirectoryForCurrentUser.path
     let helpers = Bundle.main.bundleURL.appending(path: "Contents/Helpers")
     let extra = [
       helpers.appending(path: "tools/bin").path, helpers.path, "\(home)/.local/bin", "\(home)/.bun/bin",
       "/opt/homebrew/bin", "/usr/local/bin",
     ]
-    env["PATH"] = (extra + [env["PATH"] ?? "/usr/bin:/bin"]).joined(separator: ":")
+    return (extra + [ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"]).joined(separator: ":")
+  }
+
+  /// The helper's environment: `path`, Life's folders, and every secret the Keychain holds for it.
+  static var environment: [String: String] {
+    var env = ProcessInfo.processInfo.environment
+    env["PATH"] = path
     env["LIFE_CODE_DIR"] = resources.path
     env["LIFE_OWNER_DATA_DIR"] = data.path
     env["LIFE_STATE_DIR"] = state.path
@@ -35,6 +41,12 @@ enum Helper {
     return env
   }
 
+  /// The environment a tool on this Mac runs in (`claude`, its installer): the usual folders on `PATH`, so it finds what
+  /// the helper finds, and none of Life's secrets.
+  static var toolEnvironment: [String: String] {
+    ProcessInfo.processInfo.environment.merging(["PATH": path]) { _, p in p }
+  }
+
   static func process(_ args: [String]) -> Process {
     let p = Process()
     p.executableURL = binary
@@ -44,11 +56,18 @@ enum Helper {
     return p
   }
 
-  /// One command to its end: its exit code, what it printed (JSON for the app's reads) and its errors apart. `input`
-  /// goes to its stdin (a key, never an argument other processes could list).
-  static func run(_ args: [String], input: String? = nil) async -> (code: Int32, out: String, err: String) {
+  /// One command to its end: its exit code, what it printed (JSON for the app's reads) and its errors apart. `input` goes
+  /// to its stdin (a key, never an argument other processes could list). Every command the app runs goes through here.
+  static func run(
+    executable: URL, _ args: [String], environment: [String: String], input: String? = nil
+  ) async -> (code: Int32, out: String, err: String) {
+    // Life's folder is the working directory, and a tool the setup runs needs it to exist.
     try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-    let p = process(args)
+    let p = Process()
+    p.executableURL = executable
+    p.arguments = args
+    p.environment = environment
+    p.currentDirectoryURL = support
     let out = Pipe()
     let err = Pipe()
     p.standardOutput = out
@@ -67,30 +86,47 @@ enum Helper {
     return (p.terminationStatus, String(decoding: od, as: UTF8.self), String(decoding: ed, as: UTF8.self))
   }
 
+  /// One helper command, with the helper's own binary, environment and stdin.
+  static func run(_ args: [String], input: String? = nil) async -> (code: Int32, out: String, err: String) {
+    await run(executable: binary, args, environment: environment, input: input)
+  }
+
+  /// A command left running (a sign-in that ends when he has signed in): its words dropped, no secret in its environment.
+  static func spawn(_ args: [String]) -> Process? {
+    let p = Process()
+    p.executableURL = URL(filePath: "/usr/bin/env")
+    p.arguments = args
+    p.environment = toolEnvironment
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    do {
+      try p.run()
+      return p
+    } catch {
+      return nil
+    }
+  }
+
   /// What the app shows (`life app`): nil while the helper can't answer.
   static func info() async -> Info? {
     try? JSONDecoder().decode(Info.self, from: Data(await run(["app"]).out.utf8))
   }
 }
 
-/// The helper's `app` answer.
+/// The helper's `app` answer: what the app knows about this Mac without reading Life's files.
 struct Info: Decodable {
   let started: Bool
   /// Whether the desk is on (the `desk` setting): its helper runs only then.
   let desk: Bool
+  /// No phone paired means setup never finished: the app opens its window.
+  let phonePaired: Bool
   /// The keys each engine takes, by engine (`PROVIDERS` in llm.ts): the subscription engines take none.
   let engineKeys: [String: [String]]
-  /// The keys of his agents' skills (`skillKeys` in cli.ts: Apify's token): Keychain items like the engines'.
-  let skillKeys: [String]
-  let lastReport: String?
-  let sources: [Source]
-  /// The to-do list backend chosen ("reminders", "google"), nil while the to-do list is off.
-  let todoList: String?
-  let reminders: Reminders
   let status: Status
 }
 
-/// The watcher's status reads on this Mac (`apps/server/src/host/http/status-reads.ts`, the local port) and the key that opens them.
+/// The watcher's status reads on this Mac (`apps/server/src/host/http/status-reads.ts`, the local port) and the key
+/// that opens them.
 struct Status: Decodable {
   let url: String
   let key: String
@@ -112,41 +148,8 @@ struct Status: Decodable {
     }
   }
 
-  func snapshot() async -> StatusSnapshot? { await read("status/snapshot") }
-
-  func detail(_ card: String, before: String? = nil) async -> Detail? {
-    let id = card.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? card
-    let page = before.map { "?before=\($0.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? $0)" } ?? ""
-    return await read("status/card/\(id)\(page)")
-  }
-
-  func run(_ id: String) async -> RunView? {
-    await read("status/run?id=\(id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? id)")
-  }
-}
-
-/// The Reminders plugin: on or not, the remctl installed (its version), whether that is the release Life installs
-/// (`ready`, decided by the helper), and that release.
-struct Reminders: Decodable {
-  let on: Bool
-  let installed: String?
-  let ready: Bool
-  let release: Release
-  struct Release: Decodable {
-    let version: String
-    let url: String
-    let sha256: String
-  }
-}
-
-/// One source: whether he turned it on, what keeps it from being read now, and whether that is Full Disk Access.
-struct Source: Decodable, Identifiable {
-  let name: String
-  let label: String
-  let on: Bool
-  let missing: String?
-  let fullDisk: Bool
-  var id: String { name }
+  /// Every integration, in the order a user meets them: what the setup window and the menu show.
+  func integrations() async -> [Integration]? { await read("status/integrations") }
 }
 
 /// The app's few secrets, as generic passwords under `service`.
@@ -203,5 +206,18 @@ enum Keychain {
     var add = q
     add[kSecValueData as String] = Data(value.utf8)
     SecItemAdd(add as CFDictionary, nil)
+  }
+}
+
+extension JSONDecoder {
+  /// Life's instants: ISO 8601, with milliseconds or without.
+  static func life() -> JSONDecoder {
+    let d = JSONDecoder()
+    d.dateDecodingStrategy = .custom { decoder in
+      let s = try decoder.singleValueContainer().decode(String.self)
+      if let at = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(s) { return at }
+      return try Date.ISO8601FormatStyle().parse(s)
+    }
+    return d
   }
 }

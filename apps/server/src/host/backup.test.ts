@@ -19,6 +19,9 @@ import {
   readBackupTarget,
 } from "./backup";
 
+/** The backup key as `backup start` prints it: one word, long enough to be minted. */
+const PRINTED_KEY = /^\S{40,}$/;
+
 test("the backup line is flagged when the last run went wrong or the last snapshot is over 48 h old", () => {
   const okAt = "2026-10-15T03:00:00.000Z";
   const s = { bytes: 5_500_000_000, okAt, snapshot: "abcd1234" };
@@ -56,9 +59,21 @@ test("the cloud folders setup offers: iCloud Drive, then each Google Drive's, th
     mkdir("Library/CloudStorage/GoogleDrive-ada@example.test/My Drive");
     mkdir("Library/Mobile Documents/com~apple~CloudDocs");
     expect(cloudFoldersOf(home)).toEqual([
-      join(home, "Library/Mobile Documents/com~apple~CloudDocs"),
-      join(home, "Library/CloudStorage/GoogleDrive-ada@example.test/My Drive"),
-      join(home, "Library/CloudStorage/OneDrive-Personal"),
+      {
+        name: "iCloud Drive",
+        path: join(home, "Library/Mobile Documents/com~apple~CloudDocs"),
+      },
+      {
+        name: "Google Drive",
+        path: join(
+          home,
+          "Library/CloudStorage/GoogleDrive-ada@example.test/My Drive"
+        ),
+      },
+      {
+        name: "OneDrive",
+        path: join(home, "Library/CloudStorage/OneDrive-Personal"),
+      },
     ]);
   } finally {
     rmSync(home, { force: true, recursive: true });
@@ -80,26 +95,16 @@ test("Life's backup target is the setting resolved: the repository expanded, the
   });
 });
 
-test("init sets a backup only in the folder it is given, never in one that already holds a Life backup; backup folders lists what setup offers", () => {
+test("backup start sets one only in the folder it is given, once, never in one that already holds a Life backup, and prints its key; backup folders lists what setup offers", () => {
   const folder = mkdtempSync(join(tmpdir(), "life-init-"));
   const cloud = join(folder, "cloud");
   const entry = join(import.meta.dir, "../desk/life-entry.ts");
-  // A new install each time (`init` runs once): its backup setting, or its exit code when refused.
-  const init = (...more: string[]) => {
+  // A new install each time (`init` runs once), then its commands: its backup setting and key, or the exit code.
+  const attempt = (...commands: string[][]) => {
     const install = mkdtempSync(join(folder, "install-"));
     const state = join(install, "state");
-    const { exitCode } = Bun.spawnSync(
-      [
-        "bun",
-        entry,
-        "init",
-        "--name",
-        "Ada Example",
-        "--engine",
-        "openrouter",
-        ...more,
-      ],
-      {
+    const run = (args: string[]) =>
+      Bun.spawnSync(["bun", entry, ...args], {
         env: {
           ...process.env,
           HOME: install,
@@ -108,26 +113,51 @@ test("init sets a backup only in the folder it is given, never in one that alrea
           LIFE_STATE_DIR: state,
           NODE_ENV: "",
         },
-      }
+      });
+    run(["init", "--name", "Ada Example", "--engine", "openrouter"]);
+    let last: { exitCode: number; stdout: Uint8Array } = {
+      exitCode: 0,
+      stdout: new Uint8Array(),
+    };
+    for (const command of commands) {
+      last = run(command);
+    }
+    if (last.exitCode !== 0) {
+      return last.exitCode;
+    }
+    const saved = JSON.parse(
+      readFileSync(join(state, "settings.json"), "utf8")
     );
-    return exitCode === 0
-      ? {
-          backup: JSON.parse(readFileSync(join(state, "settings.json"), "utf8"))
-            .backup,
-          hasKey: existsSync(join(state, "backup.key")),
-        }
-      : exitCode;
+    const keyFile = join(state, "backup.key");
+    return {
+      backup: saved.backup,
+      key: existsSync(keyFile)
+        ? readFileSync(keyFile, "utf8").trim()
+        : undefined,
+      printed: new TextDecoder().decode(last.stdout).trim(),
+      voiceBackups: saved.voice?.backups,
+    };
   };
+  const start = ["backup", "start", cloud];
   try {
-    expect(init("--backup", cloud)).toBe(2);
-    expect(init()).toEqual({ backup: undefined, hasKey: false });
+    expect(attempt(start)).toBe(2);
+    expect(attempt()).toMatchObject({ backup: undefined, key: undefined });
     mkdirSync(cloud);
-    expect(init("--backup", cloud)).toMatchObject({
+    const made = attempt(start);
+    expect(made).toMatchObject({
       backup: { repository: join(cloud, "Life backup", "restic") },
-      hasKey: true,
+      voiceBackups: true,
     });
+    // The key it prints once is the one it keeps.
+    if (typeof made !== "object") {
+      throw new Error(`backup start failed: ${made}`);
+    }
+    expect(made.printed).toMatch(PRINTED_KEY);
+    expect(made.printed).toBe(made.key ?? "");
+    // A second start in the same install refuses: one backup per install.
+    expect(attempt(start, ["backup", "start", folder])).toBe(2);
     mkdirSync(join(cloud, "Life backup", "restic"), { recursive: true });
-    expect(init("--backup", cloud)).toBe(2);
+    expect(attempt(start)).toBe(2);
     // What setup offers: the cloud folders of this home, none here.
     const offered = Bun.spawnSync(["bun", entry, "backup", "folders"], {
       env: { ...process.env, HOME: folder },

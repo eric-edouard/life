@@ -82,10 +82,9 @@ to his agents through the desk, which starts and wakes them.
   rest of Life runs the same. The read-back and the auto-add permission exist only while
   it is on. Settings are read once per process: turning it on or off takes a restart of the watcher. The connector's
   tools keep their names and arguments whatever the backend.
-- Reminders goes through `remctl` (github.com/viticci/remctl, MIT), pinned in `REMCTL_RELEASE` and installed by
-  remctl's own installer from the app; while Reminders is the backend and remctl is behind the pin, the app offers the
-  update again (Apple silicon only). Google Tasks goes through `gog tasks … --json` as the setting's account. Their
-  answers as Life reads them are `apps/server/src/todo-list/remctl.json` (recorded; re-check them when moving the pin) and
+- Reminders goes through `remctl` (github.com/viticci/remctl, MIT), at `~/bin/remctl` where its own installer puts it
+  (Life.app no longer installs it). Google Tasks goes through `gog tasks … --json` as the setting's account. Their
+  answers as Life reads them are `apps/server/src/todo-list/remctl.json` (recorded; re-check them when remctl changes) and
   `apps/server/src/todo-list/gog.json` (written from the Tasks API's resources, never run against an account). Without a backend
   Life still works from the ledger.
 - Nothing Life hears or reads makes it act by itself.
@@ -255,7 +254,7 @@ permission.
   tool, for a client that can't send `events/poll` (a Claude app's mod, ChatGPT).
 - **Auth:** every request needs a JWT for this resource with `life:read`, from Life's own issuer, the only one
   (`apps/server/src/host/http/oauth.ts`, at `<origin>/auth`: an app is approved with a pairing code
-  from Life's panel, "Pair an app"; PKCE, one-use codes, refresh tokens replaced on use and kept 90 days (a used one serves one more time within a minute, for an answer that never arrived), its key in
+  from Life's menu, "Open Life on your phone"; PKCE, one-use codes, refresh tokens replaced on use and kept 90 days (a used one serves one more time within a minute, for an answer that never arrived), its key in
   `LIFE_STATE_DIR/oauth`), checked by `ownerTokens` (`apps/server/src/host/http/auth.ts`).
 - **Logging:** a refused token (not a missing one, never its body), the SDK's own rejections (`onerror`) and invalid
   arguments (`tool()` validates them itself) are logged as `mcp.call` with `error`. Nothing reads a response back.

@@ -1,7 +1,7 @@
 # Status reads
 
-Developer reference for the connector's JSON status reads. Most people never need it: the status window in Life.app
-shows the same.
+Developer reference for the connector's JSON status reads. Most people never need it: Life.app's menu bar shows each
+integration's state.
 
 Four read-only tools on Life's connector (`/mcp`) let a private page show whether Life works, what it ran, every
 change to the memory and the evidence behind an observation. The CLI has the same reads, from the same code: `bun life memory
@@ -115,7 +115,7 @@ on the local port: what he can turn on and where each stands, for setup and onbo
 `host/integrations.ts`). One row each for the AI, voice, the pendant, every source on this system and every messaging
 network: its `requirements` in the order he meets them, each with `done` read now, and its `state` (`off`,
 `waiting_on_user`, `connecting`, `working`, `broken`) with `why` in plain words, both `integrationHealthOf`'s, the same
-judgement the status window's source cards show. A source also carries `holds` (what it holds, one line: "48,000
+judgement the menu bar's dots show. A source also carries `holds` (what it holds, one line: "48,000
 messages since 2014") and `backfill` (the year it reads and its hours left, or "Import paused: ..."); the AI carries
 `howFarBack` (`choices`: three ranges, each its `from` day, `label`, `tokens`, `hours` and `usd` when billed, and `picked`,
 the day he chose, written with `change_setting {backfillFrom}`). Nothing stored; each read is cached (newest 3 s, bridges
@@ -206,25 +206,25 @@ What holds either way: only the owner's token passes, so other workspace members
 and nothing is copied into a shared cache by Life. Live reads need the Mac online; a Site that keeps a last-known
 snapshot must date it and mark it stale, and where it is stored is a separate decision.
 
-# The status window
+# The menu bar and the setup window
 
-Life.app's status window and menu-bar panel (`apps/mac/Sources/LifeApp/`): Life's architecture as live cards,
-native SwiftUI. **Read-only**: it changes nothing, sends nothing, and adds no connector tool.
+Life.app's menu bar and setup window (`apps/mac/Sources/LifeApp/`), native SwiftUI, read the integrations
+(`/status/integrations`) and act only through the helper's commands (`init`, `ai`, `settings set`, `backup start`,
+`pair`, `voice key`, `connect-google`).
 
-- **Code.** `apps/server/src/host/status/snapshot.ts` reads every part (sources, capture, pipeline, memory, outputs, the Mac) into cards
-  (`snapshot`); a source's card is its descriptor's (`SOURCES`: `label`, `silentAfter`, `newest`, each read by the
-  source's own module), the Mac's probes are `apps/server/src/host/status/mac.ts`. `apps/server/src/host/status/snapshot-detail.ts` gives a card's history and log lines
-  (`detail`) and a run's steps and what it wrote (`runDetail`, from `read_processing_runs` and `read_memory_changes`). `apps/server/src/host/http/status-reads.ts` serves
-  them as JSON on the local port only (`/status/snapshot`, `/status/integrations`, `/status/card/<id>`, `/status/run?id=`), behind the
-  key; the app decodes them (`StatusSnapshot.swift`) and reads the status snapshot every 3 s while the window is open.
+- **Code.** `apps/server/src/host/status/snapshot.ts` reads each part that can break (sources, capture, truth, outputs, the
+  desk) into cards (`snapshot`, what the nightly reads for its alerts); a source's card is its descriptor's (`SOURCES`:
+  `label`, `silentAfter`, `newest`, each read by the source's own module), the archive's and the watcher's probes are
+  `apps/server/src/host/status/mac.ts`. `apps/server/src/host/http/status-reads.ts` serves the integrations as JSON on
+  the local port only (`/status/integrations`), behind the local key.
 - **Health.** Broken vs quiet (`toneOf`, `host/integration-health.ts`): red only when Life can't read or run a part; silence is grey, amber past its
   source's `silentAfter` (Pendant 6 h between 08:00 and 01:00, WhatsApp and iMessage 24 h, Mail 12 h, LINE, Instagram, Messenger,
   LinkedIn, Telegram and Git 3 d, Notes 7 d). A source's state is `integrationHealthOf`'s (`host/integration-health.ts`): a
   requirement not met (a permission, its keys, signing in), then `missing()` (set up?), then its real read, `newest()` (its own
-  store read now), and its bridge's check; a failed read is red with its error. A card in trouble offers a sentence to paste into a Claude session.
-- **Content.** In full (a message's first words, ask quotes, raw log lines) behind a Show content switch.
-- **Look.** Life's brand (`docs/brand.md`, its fonts bundled from `apps/mac/Fonts`), light or dark as the Mac is set: no prose, the parts flowing
-  left to right as data does, a card opening in place over the status snapshot.
-- **Details.** A card opens to its history (the nightly's runs, the memory's changes, the Mac's sleeps, else
-  its log lines) and its raw log lines, each paging back through the whole log (`before`, `next`); a run opens to its
-  steps, their counts and what it wrote.
+  store read now), and its bridge's check; a failed read is red with its error.
+- **The menu.** One row per integration that is on, a dot each, broken first; Life's L carries a red dot while any is
+  broken. A Voice submenu (export and import recordings), Open Life on your phone (setup's last step: the pairing QR
+  and the code an assistant asks for), Quit Life.
+- **Setup.** Opens while Life is not started or no phone is paired; each step is skipped when its answer is known, and
+  the window closes when the phone pairs (`docs/design/2026-11-28-onboarding/`).
+- **Look.** Life's brand (`docs/brand.md`, Manrope bundled from `apps/mac/Fonts`), dark only.

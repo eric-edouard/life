@@ -31,22 +31,19 @@ test("the email's colours are tokens.css's", () => {
   }
 });
 
-// The tokens the app copies, by their own names, then each Tone's status token.
-const copied: Record<string, string> = {
-  card: "card",
-  ground: "bg",
-  ink: "fg",
-  muted: "muted",
-  rule: "line",
-};
-const tones: Record<string, string> = {
-  bad: "flag",
-  busy: "ai",
-  idle: "faint",
-  ok: "ok",
-  teal: "ok",
-  warn: "flag",
-};
+// The tokens the app copies, each under the token's own name.
+const copied = [
+  "ai",
+  "bg",
+  "faint",
+  "fg",
+  "flag",
+  "muted",
+  "ok",
+  "on",
+  "paper",
+  "tile",
+];
 
 test("the app's colours are tokens.css's, light and dark", async () => {
   const swift = await asset("apps/mac/Sources/LifeApp/Brand.swift");
@@ -55,24 +52,35 @@ test("the app's colours are tokens.css's, light and dark", async () => {
       /static let (\w+) = Color\(light: (0x\w+), dark: (0x\w+)\)/g
     ),
   ];
-  expect(pairs.map((m) => m[1]).toSorted()).toEqual(
-    Object.keys(copied).toSorted()
-  );
+  expect(pairs.map((m) => m[1]).toSorted()).toEqual(copied);
   for (const [, name = "", l = "", d = ""] of pairs) {
-    const token = copied[name] ?? "";
     expect([name, hex(l), hex(d)]).toEqual([
       name,
-      light[token],
-      dark[token] ?? light[token],
+      light[name],
+      dark[name] ?? light[name],
     ]);
   }
-  const statuses = [
-    ...swift.matchAll(/case \.(\w+): Color\(light: (0x\w+), dark: (0x\w+)\)/g),
+});
+
+// The light page inside Life's window (the invite's mail) copies the light theme's tokens under the camelCase of their name (`auraSky` is
+// `--aura-sky`).
+const kebab = (name: string) =>
+  name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+
+test("the app's light tokens are tokens.css's", async () => {
+  const swift = await asset("apps/mac/Sources/LifeApp/Brand.swift");
+  const page = [
+    ...swift.matchAll(
+      /static let (\w+) = Color\(nsColor: colour\((0x[0-9a-f]{6})\)\)/g
+    ),
   ];
-  expect(statuses.map((m) => m[1]).toSorted()).toEqual(Object.keys(tones));
-  for (const [, tone = "", l = "", d = ""] of statuses) {
-    const token = tones[tone] ?? "";
-    expect([tone, hex(l), hex(d)]).toEqual([tone, light[token], dark[token]]);
+  expect(page.length).toBeGreaterThan(0);
+  for (const [, name = "", value = ""] of page) {
+    const token = kebab(name);
+    const tokenLight = tokens.match(
+      new RegExp(`--${token}:\\s*(?:light-dark\\()?(#[0-9a-f]{6})`)
+    )?.[1];
+    expect([token, tokenLight]).toEqual([token, hex(value)]);
   }
 });
 
@@ -170,9 +178,15 @@ test("the email's and the app's radii and the email's font stack are tokens.css'
     Number(
       swift.match(new RegExp(`static let ${name}: CGFloat = (\\d+)`))?.[1]
     );
-  expect({ control: radius("control"), panel: radius("panel") }).toEqual(
-    RADIUS
-  );
+  for (const [swiftName, cssName] of [
+    ["control", "control"],
+    ["block", "block"],
+  ] as const) {
+    expect([swiftName, radius(swiftName)]).toEqual([
+      swiftName,
+      px(`${cssName}-radius`),
+    ]);
+  }
 });
 
 test("no colour is written anywhere else: every hex colour is in tokens.css or a checked copy", async () => {

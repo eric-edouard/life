@@ -203,28 +203,16 @@ export function incomingImessage(
   }
 }
 
-/** The newest message in Messages (the status snapshot). */
+/** When the newest message in Messages came. */
 export function newestImessage(): Newest {
   const db = openReadOnly(DB);
   try {
     const r = db
-      .query<
-        {
-          attributedBody: Uint8Array | null;
-          date: number | bigint;
-          text: string | null;
-        },
-        []
-      >(
-        "select date, text, attributedBody from message order by date desc limit 1"
+      .query<{ date: number | bigint }, []>(
+        "select date from message order by date desc limit 1"
       )
       .get();
-    return r
-      ? {
-          at: fromAppleNs(r.date).toISOString(),
-          words: [r.text || textFromAttributedBody(r.attributedBody)],
-        }
-      : { at: null };
+    return { at: r ? fromAppleNs(r.date).toISOString() : null };
   } finally {
     db.close();
   }

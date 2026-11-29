@@ -62,8 +62,6 @@ bun life settings set '{"personal":{"personas":{},"relationships":{},"aboutMe":{
 
 Parts of Life about you and the people close to you, each off until its key is in `personal` (a part you set replaces
 the whole of `personal`, so name every add-on you want on). Each takes `{}`, except `histories`.
-Life.app has one switch for each but `relationshipReads` (hidden until Life shows its reads), under "About you and the
-people close to you" (`histories` starts five years back).
 
 - `aboutMe`: the Views and Health sections of pages.
 - `relationships`: the Between us section of the pages of people close to you.
@@ -80,8 +78,7 @@ people close to you" (`histories` starts five years back).
 bun life settings set '{"memoryLanguage":"French"}'
 ```
 
-The language Life writes your memory in (titles, facts, pages, summaries); Life.app asks it on its first run, beside
-your name. Absent: English. Quotes stay in the language they were said in. Already written memory is not rewritten.
+The language Life writes your memory in (titles, facts, pages, summaries). Absent: English. Quotes stay in the language they were said in. Already written memory is not rewritten.
 
 ## Voice naming
 

@@ -1,6 +1,6 @@
 import { MIN } from "../../core/clock";
 import type { LogEvent } from "../../core/log";
-import { ASK, type Card, firstOf } from "./card";
+import { type Card, firstOf } from "./card";
 
 // The status card "Crashes": Life's helpers crashing (`main`'s catch, host/cli.ts, logs each as a `run.error` of step
 // `crash`). Red on a crash loop now ("looping"), amber after one earlier in the day ("looped") or any crash. The tick's
@@ -8,12 +8,10 @@ import { ASK, type Card, firstOf } from "./card";
 
 type ErrorLine = Pick<LogEvent, "at" | "kind" | "step"> & {
   command?: unknown;
-  error?: unknown;
 };
 
-/** A helper's crash: its log line, for the card and its history (`snapshot-detail.ts`). */
-export const isCrash = (e: ErrorLine) =>
-  e.kind === "run.error" && e.step === "crash";
+/** A helper's crash: its log line. */
+const isCrash = (e: ErrorLine) => e.kind === "run.error" && e.step === "crash";
 /** This many crashes within half an hour (the nightly tick's beat) are a crash loop. */
 const CRASH_LOOP_AT = 5;
 const CRASH_LOOP_MS = 30 * MIN;
@@ -51,14 +49,7 @@ export function crashCard(errors: ErrorLine[], now: number): Card {
   const last = crashes.at(-1);
   return {
     ...firstOf(
-      [
-        loop === recent,
-        {
-          ask: ASK(`${commands} crashing over and over`),
-          tone: "bad",
-          word: LOOPING,
-        },
-      ],
+      [loop === recent, { tone: "bad", word: LOOPING }],
       [loop.length > 0, { tone: "warn", word: LOOPED }],
       [
         last !== undefined,
@@ -67,12 +58,6 @@ export function crashCard(errors: ErrorLine[], now: number): Card {
       [true, { tone: "ok", word: "none" }]
     ),
     at: loop.at(-1)?.at ?? last?.at ?? null,
-    content: last ? [`Error: ${String(last.error)}`] : undefined,
-    facts: [
-      { label: "Last 30 min", value: String(recent.length) },
-      { label: "Last day", value: String(crashes.length) },
-      { at: last?.at ?? null, label: "Last crash" },
-    ],
     group: "capture",
     headline:
       loop.length > 0
