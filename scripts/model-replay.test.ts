@@ -11,7 +11,7 @@ const ask = (url: string, messages: unknown, extra = {}) =>
     method: "POST",
   });
 
-test("a reply is recorded once, replayed without the provider, and a changed ask is refused in replay", async () => {
+test("a reply is recorded once, replayed without the provider, a changed ask is refused in replay, and a caller without the secret path is refused", async () => {
   let upstreamCalls = 0;
   const upstream = Bun.serve({
     fetch: () => {
@@ -67,6 +67,9 @@ test("a reply is recorded once, replayed without the provider, and a changed ask
     { content: "Who is Ana?", role: "user" },
   ]);
   expect(changed.status).toBe(400);
+  // Without its secret path, not even a recorded ask is answered.
+  const stranger = await ask(new URL(replay.url).origin, words);
+  expect(stranger.status).toBe(403);
   replay.stop();
   upstream.stop(true);
   expect(upstreamCalls).toBe(1);
@@ -219,4 +222,58 @@ test("a REST read is replayed by its method, path and query, its content type ke
   expect(await hit.json()).toEqual({ path: "?q=ana" });
   expect((await fetch(`${replay.url}/search?q=bo`)).status).toBe(400);
   replay.stop();
+});
+
+const LIFE_TOOLS = [
+  { name: "mcp__desk__set_wait" },
+  { name: "mcp__life_connector__search" },
+];
+test("Life's servers' instructions count in a fingerprint, in the system text or a reminder; the rest of Claude Code's text does not", () => {
+  const section = (reads: string, other = "Other server's words.") =>
+    `# MCP Server Instructions\n\nThe following MCP servers have provided instructions:\n\n## desk\nThe door.\n\n## life_connector\n${reads}\nCite ids\n\n## zz_other\n${other}\n\nClaude Code's closing words.`;
+  const inSystem = (
+    reads: string,
+    own = "You are Claude Code.",
+    other?: string
+  ) =>
+    fingerprintOf(
+      "POST",
+      "/v1/messages",
+      JSON.stringify({
+        messages: [{ content: "Where does Ana live?", role: "user" }],
+        system: [{ text: `${own}\n\n${section(reads, other)}`, type: "text" }],
+        tools: LIFE_TOOLS,
+      })
+    );
+  const base = inSystem("Life is a memory.");
+  expect(inSystem("Life is a memory, changed.")).not.toBe(base);
+  expect(inSystem("Life is a memory.", "You are Claude Code, updated.")).toBe(
+    base
+  );
+  expect(
+    inSystem("Life is a memory.", undefined, "Other words, changed.")
+  ).toBe(base);
+  const inReminder = (reads: string) =>
+    fingerprintOf(
+      "POST",
+      "/v1/messages",
+      JSON.stringify({
+        messages: [
+          {
+            content: [
+              {
+                text: `<system-reminder>\n${section(reads)}\n</system-reminder>`,
+                type: "text",
+              },
+              { text: "Where does Ana live?", type: "text" },
+            ],
+            role: "user",
+          },
+        ],
+        tools: LIFE_TOOLS,
+      })
+    );
+  expect(inReminder("Life is a memory.")).not.toBe(
+    inReminder("Life is a memory, changed.")
+  );
 });

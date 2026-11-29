@@ -37,14 +37,18 @@ async function* linesOf(body: ReadableStream<Uint8Array>) {
 
 /**
  * Hands `ask` to the desk at `url`: with words, each line it streams goes to `report` and its answer is returned; with
- * none, his Stop, his reaction or his presence (`{done, why}`). A desk that can't be reached, or ends with no answer,
- * answers an error.
+ * none, his Stop, his reaction or his presence (`{done, why}`). A desk that is off, can't be reached, or ends with no
+ * answer, answers an error.
  */
 export async function askDesk(
   ask: MainSessionAsk,
   report: (line: MainSessionLine) => void,
   url = MAIN_SESSION_URL
 ) {
+  const why = off("desk");
+  if (why) {
+    return error(why);
+  }
   let res: Response;
   try {
     res = await fetch(url, {
@@ -82,10 +86,6 @@ export function mainSessionTool(server: McpServer, notHis: string) {
     async (ask, agent, call) => {
       if (agent) {
         throw new Error(notHis);
-      }
-      const why = off("desk");
-      if (why) {
-        return error(why);
       }
       // Each line is a step of the call's log, named by its kind, never its words.
       return await askDesk({ ...ask, key: call.answerKey }, (line) =>

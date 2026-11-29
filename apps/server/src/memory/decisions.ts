@@ -1,8 +1,8 @@
-import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { clock, MIN } from "../core/clock";
 import { appendJsonl } from "../core/files";
+import { newId } from "../core/hash";
 import { log } from "../core/log";
 import { CardPreview, cardDigestOf, cardPreviewOf } from "./card-preview";
 import {
@@ -509,7 +509,7 @@ async function askCard(
     throw new CardPreview(cardPreviewOf(ask, drafts, digest), digest);
   }
   const { contests, merged, replacing } = contestOfAsk(ask, asker, drafts, now);
-  const id = `dec_${randomBytes(6).toString("hex")}`;
+  const id = newId("dec");
   const { draft: _one, drafts: _batch, ...given } = ask; // Stored as Life resolved them.
   const write = (stamps: Pick<Asked, "assignment">) =>
     appendJsonl(DECISIONS, Line, [

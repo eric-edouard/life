@@ -1,9 +1,9 @@
-import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../core/clock";
 import { appendJsonl, readAppended } from "../core/files";
+import { newId } from "../core/hash";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { readOwnerName } from "../models/prompt-parts";
 import { isoDateTime } from "../records/fields";
@@ -66,7 +66,7 @@ export function recordInstruction(r: z.input<typeof InstructionRequest>) {
   const line: Instruction = {
     ...InstructionRequest.parse(r),
     at: clock().toISOString(),
-    id: `ins_${randomBytes(6).toString("hex")}`,
+    id: newId("ins"),
     schemaVersion: 1,
   };
   appendJsonl(INSTRUCTIONS, Instruction, [line]);

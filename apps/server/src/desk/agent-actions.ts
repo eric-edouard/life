@@ -1,9 +1,9 @@
-import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { z } from "zod";
 import { apifyToken } from "../apify/backend";
 import { clock } from "../core/clock";
+import { newId } from "../core/hash";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { AgentRole } from "../core/names";
@@ -146,7 +146,7 @@ export function openAssignment(
   agent: string,
   a: { matter?: string; openedBy: OpenedBy; said?: string; steps?: string[] }
 ) {
-  const id = `asg_${randomBytes(6).toString("hex")}`;
+  const id = newId("asg");
   const now = clock().toISOString();
   const { matter = null, openedBy, said = null } = a;
   // One write: an assignment is never open without its anchors.
@@ -186,7 +186,7 @@ export function insertAgent(
     runtime: string;
   }
 ) {
-  const id = `agt_${randomBytes(6).toString("hex")}`;
+  const id = newId("agt");
   const folder = a.folder ?? join(DESK_AGENT_FOLDERS, id);
   db.run(
     "insert into agent (id, brief, runtime, folder, model, effort, project, name, role, status, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)",
