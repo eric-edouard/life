@@ -12,19 +12,20 @@ Status: ⏳ waiting · 🔄 in progress · 👀 in review · ✅ merged.
 | G. Connect Google | #1576 | #1640 | A1 | A2, T, M, I | ✅ |
 | H. History imports | #1583 | #1644 | A1, A2; G for Gmail | G, T, M, I | ✅ |
 | T. Trust | #1577 | #1637 | A1 | A2, G, M, I | ✅ |
-| M. Mac app | #1578 | – | A1, one-Mac-app bundle 4, onboarding design | A2, G, T, I | 🔄 |
-| I. iPhone onboarding, day one | #1579 | – | A1, voice rename B2/B3, onboarding design | A2, G, T, M | 🔄 |
+| M. Mac app | #1578 | #1682 | A1, one-Mac-app bundle 4, onboarding design | A2, G, T, I | ✅ |
+| I. iPhone onboarding, day one | #1579 | #1692 | A1, voice rename B2/B3, onboarding design | A2, G, T, M | ✅ |
 | D2. D's follow-up: uv on PATH, one tag table, signed and notarized release | #1596 | #1614 | D | R | ✅ |
 | iPhone app id → com.ericedouard.life | #1597 | #1652 | R | A1 | ✅ |
 | Pilots' release + rehearsal (fresh Mac account) | #1582 | – | A2, G, H, M, I, D, #1597 | – | ⏳ |
 | I2. Getting to know you | #1580 | – | I, onboarding design | W | ⏳ |
 | W. Windows host | #1581 | – | A1, A2, G, onboarding design | I2 | ⏳ |
 
-Progress: 🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 80% (9 of 12, I landing) — 🔄 I landing (#1692), M rework after a fresh full review (#1682) · ⏳ I2, W, pilots' emails, the first release (owner's yes)
+Progress: 🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 83% (10 of 12) — 🔄 I2 (#1580) · ⏳ W (where to test Windows: owner), pilots' emails, the first release (owner's yes), I on the owner's phone
 
 ## Log
 
 - 29 Nov: the owner approved the onboarding designs; M and I builders started. His yeses: deploy the push relay on Fly (builder started), set the release signing secrets (four set from 1Password; notarizing moves to the ASC API key, builder started). Google: eamilhat, Lynx and madworks accounts connected through Life's client; Make a Dent skipped. Pilots' emails to come.
+- 29 Nov: M merged (#1682, live on the Mac) and I merged (#1692); I's phone install waits for the owner's iPhone. I2 started.
 - 29 Nov: the re-pair fix merged (#1686) and the owner's phone paired. Setup opens sign-ins and payments in the default browser with an "Open in Safari/Chrome instead" link (owner's pick: passwords and 1Password work there). M ran live (8 steps and the menu bar); a fresh full review asked for rework. I passed (#1692, ran live on a simulator) and is landing; a real phone checks the Bluetooth prompt, Omi pairing and messaging sign-ins.
 - 29 Nov: push relay merged (#1678). M passed its verdict (#1682, net −146); its live check waits for mains power. The owner's real re-pair over the Mac link failed after the paired-phones gate (#1649): a builder is fixing it.
 - 29 Nov: the release workflow (#1675: notarized with the App Store Connect API key, every secret set) merged; not run, a release waits on the owner's yes. The push relay is live at life-push.fly.dev (one auto-stop machine, under $2 a month) and #1678 is landing. Dev Mac builds now keep their own Keychain service (#1681), after a dev build made macOS ask the owner for each "Life" item. Load flakes fixed (#1663).
