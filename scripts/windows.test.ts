@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { vpkArgs } from "./windows";
+import { mkdtemp, readdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { renameRestic, vpkArgs } from "./windows";
 
 const args = {
   icon: "/b/life.ico",
@@ -46,4 +49,20 @@ test("vpk packs for Windows when the build runs on another system", () => {
     "[win]",
     ...packed,
   ]);
+});
+
+// restic's zip unpacks restic_<version>_windows_amd64.exe; the code runs `restic` off tools\bin.
+test("restic's unpacked exe becomes restic.exe, whatever its version", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "life-windows-"));
+  await writeFile(join(dir, "restic_0.19.1_windows_amd64.exe"), "");
+  await renameRestic(dir);
+  expect(await readdir(dir)).toEqual(["restic.exe"]);
+});
+
+test("restic's rename fails loudly when the zip gave none or several exes", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "life-windows-"));
+  await expect(renameRestic(dir)).rejects.toThrow("expected one restic_*.exe");
+  await writeFile(join(dir, "restic_1_windows_amd64.exe"), "");
+  await writeFile(join(dir, "restic_2_windows_amd64.exe"), "");
+  await expect(renameRestic(dir)).rejects.toThrow("expected one restic_*.exe");
 });
