@@ -259,6 +259,7 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
 - The connector's `sign_in_to_network` signs a messaging network's bridge in, owner's token only, and only while it is
   signed out or never linked. A client holding his token (a paired assistant) could be steered into signing a
   signed-out network in to another account.
+- A one-off project's backup carries its working files, not its git history (life#1607), and leaves out any file starting `.env`. A secret kept in another file is in the backup; no scan runs. A vault for project secrets is life#1601.
 - The Mac link's relay forwards the iPhone app's traffic when a direct path fails. It is encrypted end to end between
   the Mac's and the phone's keys, so the relay can't read it. It sees metadata: the devices' IP addresses, when they
   connect and how much data moves. n0's public relay during development, Life's own before launch. Only a phone that

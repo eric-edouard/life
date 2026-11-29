@@ -21,6 +21,8 @@ interface Status {
   bytes?: number;
   error?: string;
   okAt?: string;
+  /** A project's files the last staging left out (`leftOut.projectFiles`): a warning, never a failure. */
+  projectFilesLeftOut?: string[];
   snapshot?: string;
 }
 
@@ -28,6 +30,13 @@ export const readBackup = () => readJson<Status>(STATUS);
 /** No good snapshot in the last 48 h. */
 export const backupOld = (now: Date, s = readBackup()) =>
   !s?.okAt || now.getTime() - Date.parse(s.okAt) > 48 * HOUR;
+/** The backup card's warning short of a failure: its last snapshot over 48 h old, else a project's files left out. */
+export function backupWarningOf(now: Date, s: Status | undefined) {
+  if (backupOld(now, s)) {
+    return "old";
+  }
+  return s?.projectFilesLeftOut ? "files left out" : null;
+}
 export const backupSize = (s = readBackup()) =>
   `${((s?.bytes ?? 0) / 1e9).toFixed(1)} GB`;
 
@@ -79,7 +88,10 @@ export function backupLine(now: Date, s = readBackup()) {
   const size = backupSize(s);
   const last = s?.okAt ? `${localTime(s.okAt)}, ${size}` : "none";
   const old = backupOld(now, s);
-  return `Last backup: ${[last, s?.error, old && "OVER 48 H OLD"].filter(Boolean).join(" · ")}`;
+  const leftOut =
+    s?.projectFilesLeftOut &&
+    `project files left out: ${s.projectFilesLeftOut.join(", ")}`;
+  return `Last backup: ${[last, s?.error, leftOut, old && "OVER 48 H OLD"].filter(Boolean).join(" · ")}`;
 }
 
 /**
@@ -108,8 +120,9 @@ export async function backup() {
   // Last night's hashes, read before its staging goes: a file of the same size and mtime is not hashed again.
   const last = readJson<Manifest>(join(STAGING, "manifest.json"))?.files;
   rmSync(STAGING, { force: true, recursive: true });
+  let leftOut: string[];
   try {
-    await stage(STAGING, undefined, last);
+    leftOut = (await stage(STAGING, undefined, last)).leftOut.projectFiles;
   } catch (e) {
     // No snapshot of half a staging: the day's tries go on (the lock is free again soon), the report says why.
     writeFileSync(
@@ -147,6 +160,7 @@ export async function backup() {
       snapshot: sum.snapshot_id.slice(0, 8),
     }),
     error: missed.join("; ") || undefined,
+    projectFilesLeftOut: leftOut.length > 0 ? leftOut : undefined,
   };
   writeFileSync(STATUS, `${JSON.stringify(status)}\n`);
   // The nightly's launchd log keeps every run's errors; the status only the last.

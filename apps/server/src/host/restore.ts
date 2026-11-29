@@ -159,16 +159,20 @@ async function refusal(m: Manifest, to: Install) {
     throw new Error(`${to.data} is not empty: nothing was changed`);
   }
   const listed = new Map(m.files.map((f) => [f.path, f.sha256]));
-  const marks = [SETTINGS, ...Object.values(storeFiles())].map((p) =>
-    pathIn(LIFE_STATE_DIR, p)
+  // A state file is never written over: one there that is not the export's own refuses the import, and so does any
+  // of an install's marks (its settings, the watcher's store and cursor) even when the export has none.
+  const marks = [SETTINGS, ...Object.values(storeFiles())].map(
+    (p) => `state/${pathIn(LIFE_STATE_DIR, p)}`
   );
-  for (const p of marks) {
-    const at = join(to.state, p);
-    // biome-ignore lint/performance/noAwaitInLoops: three files at most
-    if (existsSync(at) && (await sha256Of(at)) !== listed.get(`state/${p}`)) {
-      throw new Error(
-        `${to.state} holds an install already: nothing was changed`
-      );
+  const states = new Set([
+    ...marks,
+    ...m.files.map((f) => f.path).filter((p) => p.startsWith("state/")),
+  ]);
+  for (const p of states) {
+    const at = join(to.state, p.slice("state/".length));
+    // biome-ignore lint/performance/noAwaitInLoops: one file at a time, streamed
+    if (existsSync(at) && (await sha256Of(at)) !== listed.get(p)) {
+      throw new Error(`${at} holds another file: nothing was changed`);
     }
   }
   const there = ARCHIVED.some((s) => existsSync(archiveDb(s.name, to.archive)));
@@ -218,8 +222,8 @@ async function recount(m: Manifest, at: Install, kept: boolean) {
 }
 
 /**
- * Puts the export in `dir` into this install, all or nothing (see above). Returns what the manifest left out
- * (secrets), for the owner to give by hand.
+ * Puts the export in `dir` into this install, all or nothing (see above). Returns what the manifest left out: the
+ * secrets, for the owner to give by hand, and a project's files that could not be copied.
  */
 export async function restore(dir: string, to: Install = HERE) {
   const m = JSON.parse(
