@@ -17,8 +17,8 @@ import { buildResources } from "./helper";
 // The Windows package, built from the Mac or Linux (packaging bundle W): `life.exe` (the supervisor, the helper commands
 // and the desk in one Bun binary), the resources it reads beside it, its tools (`tools\bin`, MinGit's `tools\git\cmd`) and
 // voice's server, packed by Velopack's `vpk` into `dist/windows/releases`: Setup.exe, the full package and the feed
-// `life.exe` updates from. Usage: `bun scripts/windows.ts [version]` (default `LIFE_VERSION`, else 0.1.0).
-// The orchestrator runs it; `vpk` comes from `dotnet tool install -g vpk`.
+// `life.exe` updates from. It builds on the Mac, Linux or a Windows runner. Usage: `bun scripts/windows.ts [version]`
+// (default `LIFE_VERSION`, else 0.1.0). The orchestrator runs it; `vpk` comes from `dotnet tool install -g vpk`.
 
 const ROOT = join(import.meta.dir, "..");
 const OUT = join(ROOT, "dist", "windows");
@@ -28,22 +28,31 @@ const RELEASES = join(OUT, "releases");
 const ICON = join(ROOT, "apps", "server", "src", "host", "windows", "tray.ico");
 /** Velopack's package id: never `Life`, whose uninstall deletes `%LOCALAPPDATA%\Life`, which holds his data. */
 const PACK_ID = "LifeApp";
-/** Velopack's tool, from its dotnet tool install. */
-const VPK = join(homedir(), ".dotnet", "tools", "vpk");
+/** Velopack's tool, from its dotnet tool install (`vpk.exe` on Windows). */
+const VPK = join(
+  homedir(),
+  ".dotnet",
+  "tools",
+  process.platform === "win32" ? "vpk.exe" : "vpk"
+);
 
-/** `vpk pack`'s arguments: `packDir` as the app `outDir` holds the installer and the feed of (channel `win`). */
+/** `vpk pack`'s arguments: `packDir` as the app `outDir` holds the installer and the feed of (channel `win`). `vpk` packs
+ * for its own host unless the `[win]` directive says otherwise, so a build on another system asks for Windows. */
 export function vpkArgs({
   icon,
   outDir,
   packDir,
+  platform,
   version,
 }: {
   icon: string;
   outDir: string;
   packDir: string;
+  platform: string;
   version: string;
 }) {
   return [
+    ...(platform === "win32" ? [] : ["[win]"]),
     "pack",
     "--packId",
     PACK_ID,
@@ -70,11 +79,11 @@ export function vpkArgs({
 /** The zips' downloads, kept between builds. */
 const CACHE = join(OUT, "downloads");
 
-/** `pin`'s zip, checked against its sha256, unpacked into `dest` (`unzip`, which both the Mac and the Linux runner have). */
+/** `pin`'s zip, checked against its sha256, unpacked into `dest` (`tar`, which reads zip on the Mac, Linux and Windows). */
 async function unzip(pin: Pin, dest: string) {
   await mkdir(dest, { recursive: true });
   const zip = await download(pin, join(CACHE, basename(pin.url)));
-  await execOk(["unzip", "-o", "-q", zip, "-d", dest], { timeout: 300_000 });
+  await execOk(["tar", "-xf", zip, "-C", dest], { timeout: 300_000 });
 }
 
 async function build(version: string) {
@@ -83,6 +92,9 @@ async function build(version: string) {
 
   // life.exe: the Mac's helper, for Windows, with its own console, icon and version. The feed it updates from is baked
   // in (nothing sets a variable on his PC): the release's own, of the repo this build ships from.
+  // Bun writes the exe's icon and version metadata only when it compiles ON Windows: off Windows the exe has none, and
+  // Setup.exe's icon comes from vpk. `--windows-hide-console` is not Windows-host-only, so it always applies.
+  const isWindows = process.platform === "win32";
   const repo = process.env.LIFE_RELEASES_REPO;
   const feed = repo
     ? `https://github.com/${repo}/releases/latest/download/releases.win.json`
@@ -98,9 +110,13 @@ async function build(version: string) {
       join(APP, "life.exe"),
       "--target=bun-windows-x64",
       "--windows-hide-console",
-      `--windows-icon=${ICON}`,
-      "--windows-title=Life",
-      `--windows-version=${version}.0`,
+      ...(isWindows
+        ? [
+            `--windows-icon=${ICON}`,
+            "--windows-title=Life",
+            `--windows-version=${version}.0`,
+          ]
+        : []),
       "--define",
       `process.env.LIFE_VERSION="${version}"`,
       ...(feed
@@ -109,6 +125,11 @@ async function build(version: string) {
     ],
     { timeout: 300_000 }
   );
+  if (!isWindows) {
+    console.log(
+      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk)"
+    );
+  }
   if (!feed) {
     console.log(
       "windows: no LIFE_RELEASES_REPO, so this life.exe checks no updates"
@@ -131,7 +152,16 @@ async function build(version: string) {
     );
   }
   await execOk(
-    [VPK, ...vpkArgs({ icon: ICON, outDir: RELEASES, packDir: APP, version })],
+    [
+      VPK,
+      ...vpkArgs({
+        icon: ICON,
+        outDir: RELEASES,
+        packDir: APP,
+        platform: process.platform,
+        version,
+      }),
+    ],
     { timeout: 900_000 }
   );
   console.log(
