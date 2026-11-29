@@ -41,12 +41,11 @@ import {
   moveOn,
   notesTurnsOf,
 } from "../host/move-read";
-import { monthBudgetOf, spendingStopOf } from "../host/spending";
+import { budgetOf, monthBudgetOf, spendingStopOf } from "../host/spending";
 import { MAX_PAGE } from "../memory/changes";
 import { decisionsNow } from "../memory/decisions";
 import { onlyDraftOf } from "../memory/draft";
 import { CONTEST_WAIT, cardsHearingOf } from "../memory/draft-contest";
-import { instructionsFor } from "../memory/instructions";
 import { readMatterBook } from "../memory/matters";
 import { type People, readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
@@ -464,7 +463,9 @@ async function wake(
     }
     // His answer since the tick's read goes first: the stop is asked on a wake of its own only.
     const due =
-      stop && found.rank > 0 ? { ...found, cause: SPENDING_STOP } : found;
+      stop && found.rank > 0 && isStoppable(found.cause)
+        ? { ...found, cause: SPENDING_STOP }
+        : found;
     const id = db.run(
       "insert into turn (agent_id, assignment_id, session, cause, started_at, model, move) values (?, ?, ?, ?, ?, ?, ?)",
       [
@@ -648,9 +649,10 @@ interface SpendingStop {
 
 /**
  * What assignment `id`'s turns were billed, how many asked at its stop (a wake at it, or a turn it ended inside,
- * `stopped_spending`), and the last of those and of his answers (one the stop ended inside answers nothing).
+ * `stopped_spending`) since its budget was recorded (`since`, its `at`: a new budget is its own number, not one more
+ * step), and the last of those and of his answers (one the stop ended inside answers nothing).
  */
-const spentOf = (db: Desk["db"], id: string) =>
+const spentOf = (db: Desk["db"], id: string, since = "") =>
   db
     .query<
       {
@@ -659,11 +661,14 @@ const spentOf = (db: Desk["db"], id: string) =>
         stops: number;
         usd: number;
       },
-      [string, string]
+      [string, string, string]
     >(
-      "select coalesce(sum(cost_usd), 0) + coalesce(sum(search_usd), 0) as usd, coalesce(sum(cause = ?1 or stopped_spending is not null), 0) as stops, max(case when cause = ?1 or stopped_spending is not null then id end) as asked, max(case when cause = 'answer' and stopped_spending is null then id end) as answered from turn where assignment_id = ?2"
+      "select coalesce(sum(cost_usd), 0) + coalesce(sum(search_usd), 0) as usd, coalesce(sum((cause = ?1 or stopped_spending is not null) and coalesce(ended_at, ?3) >= ?3), 0) as stops, max(case when cause = ?1 or stopped_spending is not null then id end) as asked, max(case when cause = 'answer' and stopped_spending is null then id end) as answered from turn where assignment_id = ?2"
     )
-    .get(SPENDING_STOP, id);
+    .get(SPENDING_STOP, id, since);
+
+/** Whether a turn of cause `cause` may be held or ended at the spending stop: never a move's notes (it can ask no card, and the handover would wait on it). */
+const isStoppable = (cause: string) => cause !== MOVE_NOTES;
 
 /**
  * Where assignment `s` stands against its spending stop (`spendingStopOf`), for a wake that is not his answer: `waits`
@@ -677,7 +682,11 @@ async function spendingStopNow(
   monthly: number | undefined,
   turnUsd = 0
 ): Promise<SpendingStop | "waits" | null> {
-  const spent = spentOf(db, s.id);
+  const instruction = budgetOf(
+    s.matter_id ?? undefined,
+    s.matter_id ? undefined : (agentOf(db, s.agent_id)?.project ?? undefined)
+  );
+  const spent = spentOf(db, s.id, instruction?.at);
   if (!spent) {
     return null;
   }
@@ -685,11 +694,7 @@ async function spendingStopNow(
   if (r.asked !== null && r.asked > (r.answered ?? 0)) {
     return "waits";
   }
-  const budget = s.matter_id
-    ? instructionsFor({ matter: s.matter_id }).find(
-        (i) => i.effect === "budget"
-      )?.text
-    : undefined;
+  const budget = instruction?.text;
   const base = spendingStopOf(monthly, false, budget);
   if (base === undefined || r.usd < base * (r.stops + 1)) {
     return null;
@@ -701,12 +706,12 @@ async function spendingStopNow(
     (await readMatterBook(await readPeople(), dayNow())).some(
       (v) => v.id === s.matter_id && v.important
     );
-  const stop =
-    (spendingStopOf(monthly, isImportant, budget) ?? base) * (r.stops + 1);
+  const step = spendingStopOf(monthly, isImportant, budget) ?? base;
+  const stop = step * (r.stops + 1);
   return r.usd < stop
     ? null
     : {
-        line: `This work has been billed ${r.usd.toFixed(2)} dollars, past its spending stop of ${stop.toFixed(2)}. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with what was spent as its context's last line. Until it is answered, nothing wakes you but the answer.`,
+        line: `This work has been billed ${r.usd.toFixed(2)} dollars, past its spending stop of ${stop.toFixed(2)}. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options: keep going, up to ${(stop + step).toFixed(2)} dollars, and stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If he picks stop here, \`finish\` with what you have.`,
       };
 }
 
@@ -723,7 +728,10 @@ export async function spendingStopInTurn(
 ) {
   const t = openTurn(db, agent);
   const s = t && assignmentOf(db, t.assignment_id);
-  if (!(t && s) || agentOf(db, agent)?.role === "main") {
+  if (
+    !(t && s && isStoppable(t.cause)) ||
+    agentOf(db, agent)?.role === "main"
+  ) {
     return null;
   }
   const stop = await spendingStopNow(db, s, monthBudgetOf()?.monthly, usd);
@@ -767,7 +775,9 @@ export async function wakeDue(desk: Desk) {
     const a = await runnableAgentOf(desk, d.a, blockOnce);
     // A runtime paused on its failing provider waits too (`Runtime.paused`): only here, never for his own asks.
     const stop =
-      d.rank > 0 ? await spendingStopNow(desk.db, d.s, month?.monthly) : null;
+      d.rank > 0 && isStoppable(d.cause)
+        ? await spendingStopNow(desk.db, d.s, month?.monthly)
+        : null;
     if (
       stop !== "waits" &&
       !((await blockOnce(a.runtime)) || desk.runtimes[a.runtime]?.paused?.())

@@ -16,4 +16,5 @@ a time estimate, and a cost estimate with a cap within Life's monthly spending a
 the plan, is asked again.
 
 Several projects at once (owner, 28 Nov 2026): each is one agent on the desk; their caps add up within the monthly
-amount; a project with no room left waits and says so.
+amount; a project with no room left waits and says so. Simplified (owner, 29 Nov 2026): no room for now; a project's
+cap is its own spending stop (ticket 32).
