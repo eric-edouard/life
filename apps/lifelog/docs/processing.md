@@ -178,6 +178,8 @@ and the feed show it with the switches):
   quarter second around each) and sent to Scribe once, without a webhook; their words come back into the turns'
   seconds with the service's speakers. The transcript has Scribe's shape, so turns, conversations, speakers, the
   feed and Life read it the same. Why these models: `docs/research/transcription-bench.md`; the router's numbers: `bench context` (`apps/stt-bench`).
+- `local`: each block goes to the speech service too, and nothing is routed to Scribe: every language it hears is within
+  the service's set. Its jobs are `speech` jobs.
 
 A job keeps the transcriber it was sent with (`transcription_jobs.transcriber`). The service busy, the block is
 queued again (not an attempt); down, failing or past its 120 s wait (504), it is an attempt, and the third goes to Scribe whole, its attempts going on (three sends in all), so nothing
@@ -399,9 +401,12 @@ When ElevenLabs' webhook completes a job, a summary run ends, transcription is s
 audio it could send while the Pendant records (see Latency), the server sends the app a silent push
 (`content-available`, priority 5, `"lifelog": "processing"`) to its alert push token. The app runs the driver at once,
 in the foreground or woken in the background. iOS may hold or drop such pushes, and never delivers them after a
-force-quit, so the next Bluetooth sync or launch catches up. Each push is an `apns.sent` event. The same token gets two
-alert pushes: once a morning, the number of voices waiting to be named, and "Open lifelog" when the Pendant's audio has
-waited on the phone past the owner's delay (see Latency).
+force-quit, so the next Bluetooth sync or launch catches up. Each push is an `apns.sent` event. The same token gets one
+alert of the server's own, "Open lifelog" when the Pendant's audio has waited on the phone past the owner's delay (see
+Latency), and the ones Life asks for. Every push is a `Push` (`@life/server/src/core/push`): a kind, a level and opaque
+ids, never words, a count or a badge; an alert's fixed words per kind live in `apns.ts`. Only an install
+holding the app's own APNs key sends a push; one without it sends none yet, and records the push as an `apns.skipped`
+event.
 
 ### Location
 

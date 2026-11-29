@@ -10,6 +10,7 @@ import {
   lastDays,
   noteZone,
   readZoneHere,
+  wallClockAt,
   zoneAt,
 } from "./zones";
 
@@ -31,6 +32,13 @@ test("his zone at an instant is the latest record before it, the first one befor
   // The day he flew to Germany lasts until Berlin midnight: no hour of it is lost.
   expect(dayStart("2026-10-06").toISOString()).toBe("2026-10-05T17:00:00.000Z");
   expect(dayStart("2026-10-07").toISOString()).toBe("2026-10-06T22:00:00.000Z");
+});
+
+test("an export's wall clock is the zone of when it was copied, whatever the day it names", () => {
+  // Copied in Berlin: a time of a day he spent in Jakarta is still Berlin's (summer, then winter).
+  const atWall = wallClockAt("2026-10-08T12:00:00Z");
+  expect(atWall("2026-08-02", "09:00")).toBe("2026-08-02T07:00:00.000Z");
+  expect(atWall("2026-12-01", "09:00")).toBe("2026-12-01T08:00:00.000Z");
 });
 
 test("where he is now: the phone's latest zone, whatever its age; the Mac's only when no phone said one; lifelog unreadable, no change", async () => {

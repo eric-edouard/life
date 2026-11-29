@@ -7,6 +7,7 @@ import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { readMonthlyUsd, settings } from "../core/settings";
 import { decisionsNow } from "../memory/decisions";
+import { instructionsFor } from "../memory/instructions";
 import { assembleRuns } from "../memory/run-log";
 import {
   type Basis,
@@ -293,4 +294,23 @@ export function spendingStopOf(
   return monthly === undefined
     ? undefined
     : monthly * STOP_SHARE * (isImportant ? IMPORTANT_TIMES : 1);
+}
+
+/**
+ * The `budget` on a piece of work, read by its spending stop: the latest on its `matter`, or with none on its `project`
+ * (the project's cap), else the latest on everything; none with neither: the default stop.
+ * ponytail: the desk passes the agent's project now, so a re-point puts past spend under the new project's cap.
+ */
+export function budgetOf(matter?: string, project?: string) {
+  if (!(matter || project)) {
+    return;
+  }
+  const own = matter ? `matter:${matter}` : `project:${project}`;
+  const budgets = instructionsFor(
+    matter ? { matter } : { projects: [project ?? ""] }
+  ).filter((i) => i.effect === "budget");
+  return (
+    budgets.findLast((i) => i.scope === own) ??
+    budgets.findLast((i) => i.scope === "all")
+  );
 }

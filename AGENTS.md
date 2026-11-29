@@ -4,11 +4,11 @@ A self-running memory of one person's life (the owner), built on his Mac from hi
 Notes, git and imported assistant chats: sources → units → episodes → observations → people and area pages, plus an
 always-on archive of deleted messages and old note versions. Shipped as Life.app; a checkout is for development.
 
-The pendant pipeline (lifelog: the iPhone app, the voice server, the Mac helper, Lifelog Host) lives in `apps/lifelog`,
-with its own `AGENTS.md`. It runs as its own service. Life reads it only through its REST contract
-(`apps/lifelog/apps/server/openapi.json`), never its code or its database; lifelog may use Life's `core/`. Only instants
-cross that contract: a local day is Life's to bound (`zoneAt`). The iPhone app is a client of Life's connector, paired
-like any app; it holds no second API. One gate, `bun run check` at the root, covers both.
+Voice, Life's voice layer (the pendant pipeline: the phone app, the voice server, the Mac helper, Lifelog Host), lives
+in `apps/lifelog`, with its own `AGENTS.md`. The voice server runs as its own process; Life reads it only through its
+REST contract (`apps/lifelog/apps/server/openapi.json`), never its code or its database; the voice server may use
+Life's `core/`. Only instants cross that contract: a local day is Life's to bound (`zoneAt`). The phone app is a client
+of Life's connector, paired like any app; it holds no second API. One gate, `bun run check` at the root, covers both.
 
 ## Where to look
 
@@ -69,9 +69,10 @@ step with its regression case, never a `correct` line, even when he confirms it.
 
 ## Anything a person sees
 
-Anything a person sees (the iPhone app, the Mac app, notifications, mail, Ask Life's answers, cards) starts from
-`docs/design/sources-of-truth.md` and follows its order: product rules, philosophy and guidelines, App v4 and its
-rulebook, the brand, the glossary; then what the system really does; then what is built. Decisions in
+Anything a person sees (the iPhone app, the Mac app, notifications, mail, Ask Life's answers, cards) starts from the
+life-design skill (`.claude/skills/life-design/SKILL.md`, the rules in force; every design brief names it), then
+`docs/design/sources-of-truth.md` when it needs more, in its order: product rules, philosophy and guidelines, App v4
+and its rulebook, the brand, the glossary; then what the system really does; then what is built. Decisions in
 `docs/design/philosophy.md` are never asked again or designed away. Designs and "done means ran live":
 `.claude/rules/surfaces.md`.
 
@@ -93,7 +94,7 @@ doc named.
   labels); each file has named writers, and code rewrites only the derived folders listed in `memory.md`. One lock
   (`memory-lock.ts`) guards every writer but the single-line appends listed there.
 - **What he deletes is one `deleted` correction, applied at read**, through `deleteFromMemory` alone (preview, then the
-  write on its digest). lifelog's chapter units stay as stored. Both in `memory.md`.
+  write on its digest). The voice server's chapter units stay as stored. Both in `memory.md`.
 - **A rename or a new field backfills**: one migration in code, with his OK on the list, run by the app under the lock;
   never by hand or from a worktree. The desk store changes shape only by a store step. `memory.md`.
 - **The export copies in `imports/<source>/` are never rewritten, merged or deleted without his yes.**
@@ -111,7 +112,7 @@ doc named.
 - **Nothing leaves the Mac but what `SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.
 - **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks
   to is named in `SECURITY.md` "What leaves the Mac" and at its code (a privacy line: what leaves, to whom, how to turn
-  it off), updated in the same PR that adds it. Nothing leaves that the user can't own or turn off; anything hosted for
+  it off), updated in the same PR that adds it (`scripts/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
   users (the relay, push) can't read their data: end-to-end encrypted, ids only.
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
   Life serves no page and signs its own tokens.
@@ -155,6 +156,7 @@ invariant into the rule file or doc it belongs to, and a one-line pointer here o
 
 **Ask first:** a new table in the archive; a migration of stored data; re-running the whole archive through a model;
 bumping a prompt version; removing a regression case; anything that spends his model quota heavily (a backfill).
+A user's pick under setup's "How far back" (`backfillFrom`) is that yes for his backfill, bounded by his month's amount and the quota's reserve.
 
 **Never:** commit anything of his; hand-edit or wipe `memory/`; touch the archive's files; push or add a remote to the
 data repo; add a send beside a card's draft, a connector tool or an action; let Life's own code act or send on recorded

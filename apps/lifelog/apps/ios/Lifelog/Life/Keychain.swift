@@ -37,13 +37,23 @@ nonisolated enum Keychain {
     /// Replaces the item in one write (never a delete then an add, which a crash between would leave empty), or adds it.
     @discardableResult
     static func save(_ value: String, account: String) -> Bool {
-        let fields: [String: Any] = [
+        let updated = SecItemUpdate(query(account) as CFDictionary, fields(value) as CFDictionary)
+        guard updated == errSecItemNotFound else { return updated == errSecSuccess }
+        return add(value, account: account)
+    }
+
+    /// Adds the item only where none is stored (a first-launch race adds one secret: the loser reads the winner's).
+    @discardableResult
+    static func add(_ value: String, account: String) -> Bool {
+        SecItemAdd(query(account).merging(fields(value)) { $1 } as CFDictionary, nil) == errSecSuccess
+    }
+
+    /// What an item holds, and under which protection it may be read (background work reads after the first unlock).
+    private static func fields(_ value: String) -> [String: Any] {
+        [
             kSecValueData as String: Data(value.utf8),
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
         ]
-        let updated = SecItemUpdate(query(account) as CFDictionary, fields as CFDictionary)
-        guard updated == errSecItemNotFound else { return updated == errSecSuccess }
-        return SecItemAdd(query(account).merging(fields) { $1 } as CFDictionary, nil) == errSecSuccess
     }
 
     static func delete(_ account: String) { SecItemDelete(query(account) as CFDictionary) }

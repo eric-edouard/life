@@ -1,11 +1,23 @@
 import { existsSync } from "node:fs";
 import type { SourceName } from "../core/names";
+import type { IntegrationTerms } from "../records/integration";
 import type { InferredRepo } from "../records/observation";
 import type { SourceEvent, SourceFile } from "../records/source";
 import type { Person } from "../records/truth";
 
 // The source contract: what Life knows about each source, in one descriptor. Each reader gives its parts; the registry
 // (`memory/sources.ts`) lists them. Code asks a source's kind or what it can do, never its name.
+
+/**
+ * What a source holds: how many of `noun` it has (`messages`, `photos`, `commits`...), and the earliest instant among
+ * them, from the same read (`descriptor.holding`).
+ */
+export interface Holding {
+  count: number;
+  earliest: string | null;
+  /** The plural word for what `count` counts, for a sentence about it. */
+  noun: string;
+}
 
 /** A source's newest item, for the status snapshot: when it came, his words in it, by part. */
 export interface Newest {
@@ -138,6 +150,8 @@ export type Descriptor = {
   isWorkTracker?: true;
   /** Imported from exports: its conversations' units are read only once the import step kept them (the `not-kept` rule). */
   imported?: boolean;
+  /** Its terms as an integration (`records/integration.ts`); none for a source that needs nothing of him (Told Life, Agents) or one a network's entry holds (`NETWORKS`). */
+  integration?: IntegrationTerms;
   /**
    * Its app exists only on the Mac (`platform.ts`): elsewhere it is never read, or, with a `store`, read from the
    * archive's copy and never copied.
@@ -160,9 +174,9 @@ export type Descriptor = {
   name: SourceName;
   /** Its newest item (the status snapshot's card); a voice source's is the voice server's to tell. */
   newest?: () => Newest | Promise<Newest>;
-  /** Earliest stored instant, read from source metadata without reading message text. */
-  earliest?: () => string | null;
-  /** How long it may stay silent before its card turns amber (`toneOf`, snapshot.ts). */
+  /** What it holds, in one read of its metadata, no message text; null when its store is not there. */
+  holding?: () => Holding | null;
+  /** How long it may stay silent before its card turns amber (`toneOf`, integration-health.ts). */
   silentAfter: number;
 } & (
   | {

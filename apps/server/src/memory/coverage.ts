@@ -6,7 +6,7 @@ import type { SourceName } from "../core/names";
 import { Published } from "../records/publication";
 import { PUBLICATIONS, UNITS } from "./memory-files";
 import { type RecordedDays, readRecordedDays } from "./recorded-days";
-import { enabledSources } from "./sources";
+import { earliestOf, enabledSources } from "./sources";
 import { dayNow, localDate } from "./zones";
 
 // Coverage (docs/glossary.md): whether a source that captures on its own (`capturesOnItsOwn`) was captured on a local
@@ -50,7 +50,7 @@ export function recordingOf(kept: RecordedDays | null, day: string): Verdict {
   if (!kept) {
     return {
       state: "unknown",
-      why: "nothing held; lifelog was never asked whether it was recording",
+      why: "nothing held; the voice server was never asked whether it was recording",
     };
   }
   if (kept.days.includes(day)) {
@@ -60,7 +60,7 @@ export function recordingOf(kept: RecordedDays | null, day: string): Verdict {
   if (!since || day < since) {
     return {
       state: "unknown",
-      why: `nothing held; lifelog cannot tell whether it was recording before ${since || "now"}`,
+      why: `nothing held; the voice server cannot tell whether it was recording before ${since || "now"}`,
     };
   }
   const asked = localDate(kept.built);
@@ -68,7 +68,7 @@ export function recordingOf(kept: RecordedDays | null, day: string): Verdict {
     ? { state: "not_seen", why: "the pendant recorded nothing this day" }
     : {
         state: "unknown",
-        why: `nothing held; lifelog was last asked on ${asked}`,
+        why: `nothing held; the voice server was last asked on ${asked}`,
       };
 }
 
@@ -185,7 +185,7 @@ export function readCoverage(
     .map((s) => {
       // A source that can't be read can't say its first day: the index's first unit of it stands.
       const missing = s.missing?.();
-      const earliest = missing ? undefined : s.earliest?.();
+      const earliest = earliestOf(s);
       return {
         firstDay:
           (earliest ? localDate(earliest) : undefined) ??

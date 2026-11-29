@@ -2,6 +2,7 @@ import Foundation
 import Incidents
 import Library
 import LifeConnector
+import MacLink
 import Observation
 import SwiftUI
 import UserNotifications
@@ -172,7 +173,8 @@ final class LifeStore {
 
     func retryFirstReads() async { if items.needsRetry { await refreshItems() } }
 
-    func refreshItems() async {
+    /// `sparingResults`: a read on Life's push naming the cards that left keeps his answers' results, as that push does.
+    func refreshItems(sparingResults: Bool = false) async {
         hasReadSinceLaunch = true
         let before = items.loadedAt
         await load({ self.items.apply($0) }, key: Self.itemsKey, held: { self.items.value }) {
@@ -183,7 +185,9 @@ final class LifeStore {
         if items.loadedAt != before, let asked = items.loadedAt, let read = items.value {
             thread.adopt(read.entries, asked: asked)
             let open = Set(read.asks.compactMap { $0.isAnswerable ? $0.check?.pushId : nil })
-            await Self.removeNotifications(deliveredBefore: asked) { !open.contains($0) }
+            await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
+                !open.contains($0)
+            }
         }
     }
 
@@ -334,15 +338,18 @@ final class LifeStore {
     /// Whether his answer to `ref` waits for Life to be back.
     func isQueued(_ ref: String) -> Bool { queued.holds(ref) }
 
-    /// How many asks block him, less those he answered meanwhile: the round button's count and the app's badge.
+    /// How many asks block him, less those he answered meanwhile: the app's badge and the Duo's Important count.
     var waitingCount: Int? { waitingRefs.map(\.count) }
 
     /// The owner's temporary variant of 27 Nov 2026: every open ask waiting on him (the thread read's answerable asks), less those he answered meanwhile.
-    var openCount: Int? {
-        items.value.map { read in read.asks.filter { $0.isAnswerable && !queued.holds($0.ref) }.count }
-    }
+    var openCount: Int? { openRefs.map(\.count) }
 
     /// Those asks' refs, in Life's order.
+    var openRefs: [String]? {
+        items.value.map { read in read.asks.filter { $0.isAnswerable && !queued.holds($0.ref) }.map(\.ref) }
+    }
+
+    /// The blocking asks' refs, in Life's order.
     var waitingRefs: [String]? {
         items.value.map { read in read.blocking.filter { !queued.holds($0.ref) }.map(\.ref) }
     }

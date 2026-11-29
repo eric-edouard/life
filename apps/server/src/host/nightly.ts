@@ -68,8 +68,10 @@ import {
 } from "../memory/run";
 import { type Run, runs, spendLines } from "../memory/run-log";
 import {
+  AFTER_NIGHT_HOUR,
   afterNightDue,
   decide,
+  FIRST_HOUR,
   isOutOfTries,
   quotaLine,
   readState,
@@ -80,6 +82,7 @@ import { situations } from "../memory/situations";
 import { readSourceUse, sourceUseLine } from "../memory/source-use";
 import { enabledSources, keptStores } from "../memory/sources";
 import { forReaders } from "../memory/status-inputs";
+import { stepReadings } from "../memory/step-readings";
 import { publishUnits } from "../memory/unit-writer";
 import type { Built } from "../memory/units";
 import { readVoiceNamingWork, voiceNaming } from "../memory/voice-naming";
@@ -104,6 +107,7 @@ import { TOP_AT } from "../records/unit";
 import { readScreen } from "../sources/screen";
 import { checks } from "../todo-list/backend";
 import { ARCHIVE_LOOKBACK, openIncidents } from "./archive";
+import { backfill } from "./backfill";
 import { backup, backupLine } from "./backup";
 import { healBridges } from "./bridges";
 import { lastNeedsYouOf } from "./desk-health";
@@ -307,17 +311,31 @@ export async function nightly(days: number, force = false) {
     log("run.error", { ...errorOf(e), step: "alert" });
   }
   const { backup: was, night: state } = states();
-  if (force || !afterNightDue(now.getHours(), day, state, was)) {
-    return code;
+  if (!force && afterNightDue(now.getHours(), day, state, was)) {
+    // Recorded even when it throws, so a day never tries more than 3 times.
+    let backedUp = 1;
+    try {
+      backedUp = await backup();
+    } finally {
+      recordState(day, backedUp === 0, "backup");
+    }
+    code = Math.max(code, backedUp);
   }
-  // Recorded even when it throws, so a day never tries more than 3 times.
-  let backedUp = 1;
-  try {
-    backedUp = await backup();
-  } finally {
-    recordState(day, backedUp === 0, "backup");
+  // The backfill drains over nights, one twenty-minute turn per tick: only once the day's night is done (`decide` skips
+  // it, from the night's first hour) and before the daily jobs stop waiting for it (`AFTER_NIGHT_HOUR`), so it never holds
+  // memory's lock when the night's first try comes. A failure only logs; the next turn retries it.
+  const hour = now.getHours();
+  if (
+    !force &&
+    hour >= FIRST_HOUR &&
+    hour < AFTER_NIGHT_HOUR &&
+    decide(hour, day, state) === "skip"
+  ) {
+    await backfill(now).catch((e: Error) =>
+      log("run.error", { ...errorOf(e), step: "backfill" })
+    );
   }
-  return Math.max(code, backedUp);
+  return code;
 }
 
 /**
@@ -579,11 +597,21 @@ export async function runNight(
     );
     // Each matter's icon, picked once per name and goal (the goals just drafted). A failure is logged and never stops the night.
     steps.at = "matter icons";
-    await readMatterBook(people, dayNow())
-      .then((book) => pickMatterIcons(book.filter((v) => v.open)))
-      .catch((e: Error) =>
-        log("run.error", { ...errorOf(e), step: "memory.matter-icons" })
-      );
+    const open = await readMatterBook(people, dayNow())
+      .then((book) => book.filter((v) => v.open))
+      .catch((e: Error) => {
+        log("run.error", { ...errorOf(e), step: "memory.matter-icons" });
+        return [];
+      });
+    await pickMatterIcons(open).catch((e: Error) =>
+      log("run.error", { ...errorOf(e), step: "memory.matter-icons" })
+    );
+    // Whether each open step he owes is his to do here, how soon, and its money: read again only when the step or his
+    // words on it changed (`step-readings.ts`). A failure is logged and never stops the night.
+    steps.at = "step readings";
+    await stepReadings(people, open).catch((e: Error) =>
+      log("run.error", { ...errorOf(e), step: "memory.step-readings" })
+    );
     // Where each matter stands, the page he opens: redone only for a matter whose steps or records changed.
     steps.at = "matter situations";
     await matterSituations(people, { records }).catch((e: Error) =>

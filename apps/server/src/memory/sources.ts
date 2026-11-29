@@ -7,26 +7,26 @@ import { WINDOWS } from "../core/platform";
 import { settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import {
-  earliestAppleHealth,
   newestAppleHealth,
   readAppleHealth,
+  readAppleHealthHolding,
 } from "../sources/apple-health";
 import {
   archiveDb,
   incomingArchived,
+  readArchivedHolding,
   readArchivedMessageAt,
-  readEarliestArchived,
 } from "../sources/archived";
 import {
   FORMATS,
   hasExportCopy,
   newestAssistant,
   readAssistant,
-  readEarliestAssistant,
+  readAssistantHolding,
 } from "../sources/assistants";
 import { bridgedSource } from "../sources/bridged";
 import type { AppStore, Descriptor } from "../sources/contract";
-import { newestCommit, readEarliestCommit, readGit } from "../sources/git";
+import { newestCommit, readCommitHolding, readGit } from "../sources/git";
 import {
   copyGithub,
   githubSend,
@@ -41,18 +41,18 @@ import {
   incomingImessage,
   isImessageGroup,
   newestImessage,
-  readEarliestImessage,
   readImessage,
   readImessageAt,
+  readImessageHolding,
   readSharedPictures,
 } from "../sources/imessage";
 import {
   incomingMail,
   mailRoot,
   newestMail,
-  readEarliestMail,
   readMail,
   readMailAt,
+  readMailHolding,
 } from "../sources/mail";
 import { matrixSend } from "../sources/matrix";
 import { messagesAppSend } from "../sources/messages-app";
@@ -65,9 +65,9 @@ import {
   readPhone,
 } from "../sources/phone";
 import {
-  earliestPhoto,
   newestPhoto,
   PHOTOS_DB,
+  readPhotoHolding,
   readPhotos,
 } from "../sources/photos";
 import { copyScreen, newestScreen, readScreen } from "../sources/screen";
@@ -86,15 +86,11 @@ import {
   whatsappLinkOf,
   whatsappRoomOf,
 } from "../sources/whatsapp";
-import { newestAgent, readAgent, readEarliestAgent } from "./agent-source";
+import { newestAgent, readAgent, readAgentHolding } from "./agent-source";
 import { deletedEventsOf } from "./deletions";
 import { deletionsNow } from "./memory-files";
 import { readFiles, showFiles } from "./message-files";
-import {
-  newestToldLife,
-  readEarliestToldLife,
-  readToldLife,
-} from "./told-life";
+import { newestToldLife, readToldLife, readToldLifeHolding } from "./told-life";
 
 // The registry: every source's descriptor (`Descriptor`, `contract.ts`). The tables of sources are derived from it
 // (`tablesOf`, below).
@@ -104,9 +100,21 @@ import {
  * source's in this order): of two with the same content, the first stays and the second is dropped as a duplicate.
  */
 const LISTED: Descriptor[] = [
-  // The Pendant: expected to hear him between 08:00 and 01:00 only (`waking`, snapshot.ts).
+  // The Pendant: expected to hear him between 08:00 and 01:00 only (`waking`, integration-health.ts).
   {
     capturesOnItsOwn: true,
+    integration: {
+      privacy:
+        "What the pendant hears goes to this computer through your phone; speech is turned into text here (a language outside the local set goes to ElevenLabs), then the text to the AI you chose.",
+      requirements: [
+        { kind: "device", what: "phone" },
+        { kind: "device", what: "pendant" },
+      ],
+      value: {
+        answer: "Sam said he'd send the quote by Friday.",
+        ask: "What did Sam and I agree on yesterday?",
+      },
+    },
     kind: "voice",
     label: "Pendant",
     missing: voiceServerMissing,
@@ -117,11 +125,20 @@ const LISTED: Descriptor[] = [
     capturesOnItsOwn: true,
     chatDays: 7,
     chatLinkOf: imessageLinkOf,
-    earliest: readEarliestImessage,
     group: isImessageGroup,
     handleOf,
     hasPhoneHandles: true,
+    holding: readImessageHolding,
     incoming: incomingImessage,
+    integration: {
+      privacy:
+        "Read on this computer from the Messages app's store; what Life reads goes to the AI you chose, and turning the source off stops it.",
+      requirements: [{ check: "full_disk_access", kind: "permission" }],
+      value: {
+        answer: "Sam's message from Tuesday: dinner at 8, his place.",
+        ask: "What did Sam say about Saturday?",
+      },
+    },
     kind: "chat",
     label: "iMessage",
     macOnly: true,
@@ -174,6 +191,15 @@ const LISTED: Descriptor[] = [
     chatDays: 7,
     group: isPhoneGroup,
     hasPhoneHandles: true,
+    integration: {
+      privacy:
+        "Read on this computer from the Phone app's store; what Life reads goes to the AI you chose, and turning the source off stops it.",
+      requirements: [{ check: "full_disk_access", kind: "permission" }],
+      value: {
+        answer: "Ana called you on Sunday at 9pm, for 12 minutes.",
+        ask: "When did I last talk to Ana?",
+      },
+    },
     kind: "chat",
     label: "Phone & FaceTime",
     macOnly: true,
@@ -190,6 +216,15 @@ const LISTED: Descriptor[] = [
     // Every issue is a thread of many: never a 1:1 chat.
     group: () => true,
     incoming: (from?: number) => incomingArchived("github", "eventId", from),
+    integration: {
+      privacy:
+        "Read through your own gh sign-in from the repos you list; what Life reads goes to the AI you chose, and turning the source off stops it.",
+      requirements: [],
+      value: {
+        answer: "Three pull requests on two repos, the last one on Friday.",
+        ask: "What did I merge this week?",
+      },
+    },
     isWorkTracker: true,
     kind: "chat",
     label: "GitHub",
@@ -207,8 +242,18 @@ const LISTED: Descriptor[] = [
     capturesOnItsOwn: true,
     chatLinkOf: (handle) =>
       handle.includes("@") ? `mailto:${handle}` : undefined,
-    earliest: readEarliestMail,
+    holding: readMailHolding,
     incoming: incomingMail,
+    integration: {
+      privacy:
+        "Read on this computer from Mail's own store; what Life reads goes to the AI you chose, and turning the source off stops it.",
+      requirements: [{ check: "full_disk_access", kind: "permission" }],
+      value: {
+        answer:
+          "Ana asked on Monday whether it went out; you said it would that week.",
+        ask: "What did Ana ask me about the invoice?",
+      },
+    },
     kind: "mail",
     label: "Mail",
     macOnly: true,
@@ -227,6 +272,16 @@ const LISTED: Descriptor[] = [
     silentAfter: 12 * HOUR,
   },
   {
+    integration: {
+      privacy:
+        "Read on this computer from the Notes app's store; what Life reads goes to the AI you chose, and turning the source off stops it.",
+      requirements: [{ check: "full_disk_access", kind: "permission" }],
+      value: {
+        answer:
+          "Your note from 4 October: the order for Sam's birthday, to collect at 10.",
+        ask: "What did I write down about the bakery?",
+      },
+    },
     kind: "own_writing",
     label: "Notes",
     macOnly: true,
@@ -243,22 +298,32 @@ const LISTED: Descriptor[] = [
   },
   // His claude.ai and ChatGPT history, imported from their exports (memory/imports.ts): it gets new items only when he
   // imports a newer export, so its card is never amber; its newest is his newest imported message.
-  ...(["claude", "chatgpt"] as const).map(
-    (name): Descriptor => ({
-      earliest: () => readEarliestAssistant(name),
+  ...(["claude", "chatgpt"] as const).map((name): Descriptor => {
+    const { label } = FORMATS[name];
+    return {
+      holding: () => readAssistantHolding(name),
       imported: true,
+      integration: {
+        privacy: `Read from the ${label} export file you drop in; nothing new is fetched. What Life reads goes to the AI you chose.`,
+        requirements: [],
+        value: {
+          answer:
+            "You asked whether to raise the base price; it suggested testing it on new customers.",
+          ask: `What did I ask ${label} about pricing?`,
+        },
+      },
       kind: "own_writing",
-      label: FORMATS[name].label,
+      label,
       missing: () => (hasExportCopy(name) ? undefined : "not imported"),
       name,
       newest: () => newestAssistant(name),
       read: (since, before) => readAssistant(name)(since, undefined, before),
       silentAfter: Number.POSITIVE_INFINITY,
-    })
-  ),
+    };
+  }),
   // What he told Life in a chat with ChatGPT or Claude (`tell_life`): his words marked, a question as the assistant's.
   {
-    earliest: readEarliestToldLife,
+    holding: readToldLifeHolding,
     kind: "chat",
     label: "Told Life",
     name: "told-life",
@@ -268,7 +333,7 @@ const LISTED: Descriptor[] = [
   },
   // The agent's done tasks (decision 14, 21 Oct): Life's own ledger, never silent by its own fault.
   {
-    earliest: readEarliestAgent,
+    holding: readAgentHolding,
     kind: "agent",
     label: "Agents",
     name: AGENT_WORD,
@@ -277,7 +342,17 @@ const LISTED: Descriptor[] = [
     silentAfter: Number.POSITIVE_INFINITY,
   },
   {
-    earliest: readEarliestCommit,
+    holding: readCommitHolding,
+    integration: {
+      privacy:
+        "Read on this computer from the repos in your folder; what Life reads of their commits goes to the AI you chose, and turning the source off stops it.",
+      requirements: [],
+      value: {
+        answer:
+          "Fourteen commits across three repos, most of them on Wednesday.",
+        ask: "How much did I commit this week?",
+      },
+    },
     kind: "repo",
     label: "Git",
     missing: () => (settings().reposFolder ? undefined : "no repos folder set"),
@@ -290,6 +365,16 @@ const LISTED: Descriptor[] = [
   // His time in each app and website (Biome), on the Mac and the iOS devices that sync to it. The system writes it, so
   // no app is kept open; Biome prunes it after about a week, so the archive's copy is what is read.
   {
+    integration: {
+      privacy:
+        "Read on this computer from Screen Time's store; what Life reads goes to the AI you chose, and turning the source off stops it.",
+      requirements: [{ check: "full_disk_access", kind: "permission" }],
+      value: {
+        answer:
+          "Four hours in your editor and one in the browser, most of it in the morning.",
+        ask: "What did I spend most time on yesterday?",
+      },
+    },
     kind: "screen",
     label: "Screen Time",
     macOnly: true,
@@ -300,7 +385,17 @@ const LISTED: Descriptor[] = [
     store: { copies: "events", copy: () => copyScreen() },
   },
   {
-    earliest: earliestAppleHealth,
+    holding: readAppleHealthHolding,
+    integration: {
+      privacy:
+        "Sent by your phone's app to this computer; what Life reads goes to the AI you chose, and turning the source off stops it.",
+      requirements: [],
+      value: {
+        answer:
+          "Six hours a night on average, with the best night on Thursday.",
+        ask: "How did I sleep this week?",
+      },
+    },
     kind: "physical",
     label: "Apple Health",
     missing: voiceServerMissing,
@@ -311,8 +406,18 @@ const LISTED: Descriptor[] = [
   },
   // His photo library, read in place from Photos' own store: Photos keeps its history, so nothing is copied.
   {
-    earliest: earliestPhoto,
     hasPhoneHandles: true,
+    holding: readPhotoHolding,
+    integration: {
+      privacy:
+        "The photos themselves never leave this computer: a local model describes them on the Mac, and only those descriptions go to the AI you chose.",
+      requirements: [{ check: "full_disk_access", kind: "permission" }],
+      value: {
+        answer:
+          "Nine photos from the coast: the beach, two dinners and the market.",
+        ask: "What did I photograph last weekend?",
+      },
+    },
     kind: "photos",
     label: "Photos",
     macOnly: true,
@@ -325,7 +430,7 @@ const LISTED: Descriptor[] = [
 ];
 
 /** Whether its app is on this system: a Mac-only one only on the Mac. */
-const appHere = (s: Descriptor) => !(s.macOnly && WINDOWS);
+export const appHere = (s: Descriptor) => !(s.macOnly && WINDOWS);
 
 export const SOURCES = LISTED.map((s): Descriptor => {
   if (!(s.store || appHere(s))) {
@@ -336,7 +441,7 @@ export const SOURCES = LISTED.map((s): Descriptor => {
   return store
     ? {
         ...s,
-        earliest: () => readEarliestArchived(s.name, store.copies),
+        holding: () => readArchivedHolding(s.name, store.copies),
         missing: () =>
           unreadable(archiveDb(s.name), `${s.label} not archived yet`),
       }
@@ -369,6 +474,18 @@ export const keptStores = (on = settings().sources) =>
  */
 export const readySources = (all = enabledSources()) =>
   all.filter((s) => !s.missing?.());
+
+/** A source's earliest stored instant: null when it is missing, has nothing, or its read fails. */
+export function earliestOf(source: Descriptor): string | null {
+  if (source.missing?.()) {
+    return null;
+  }
+  try {
+    return source.holding?.()?.earliest ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /** Whether a voice source is on and set up: what the watcher listens to, and what voice search and `read_day` read. */
 export const listening = () => readySources().some((s) => s.kind === "voice");

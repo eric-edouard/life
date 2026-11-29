@@ -31,7 +31,7 @@ paths:
     for none once he wrote in its chat after another person's lines.
 - His spoken ask (`wakeOf` high, `host/hear.ts`) wakes no agent: it is an ask of the main session, like Ask Life
   (`desk/spoken-ask-intake.ts`; 27 Nov 2026), which hands work on with `tell_agent` (`ask.spoken`: facts only).
-- An ended call (`call.ended`, 19 Nov 2026) is queued once lifelog says its words are in, with refs, never a word.
+- An ended call (`call.ended`, 19 Nov 2026) is queued once the voice server says its words are in, with refs, never a word.
 - A mark only keeps a unit read. Apple Notes and imported assistant chats are never his words for actions.
 - One fact of a message acts: his writing in an open draft card's chat withdraws the card
   (`withdrawDraftsAnsweredInChat`, life#731).
@@ -73,7 +73,9 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   session's question ends only once it read his words (`main_question`).
 - The caretaker (22 Nov 2026) says nothing technical, fixes memory itself with `correct_memory` (`said` from the
   complaint, `complaintWordsIn`), and sends a fault in Life's code only as an anonymized card mailed to
-  `DEVELOPER_CONTACT` on his Send.
+  `DEVELOPER_CONTACT` on his Send. It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
+  export Life cannot read yet, its shape report (no words) offered as a mail to the developer; the import resumes by
+  itself after an update.
 - The main session (`desk/main-session.ts`, one at most, 21 Nov 2026) wakes only on his words, never the clock, an
   event or the hand-out; low-confidence words run no turn. His words are its prompt as he sent them.
   Its door's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`, `record_instruction`) are no other
@@ -102,5 +104,5 @@ not. One over an hour old (`SPOKEN_ASK_FRESH`) or already received never runs (`
 
 ## Hearing a conversation
 
-The watcher and the desk take a conversation's or call's words only once lifelog's own signals say they are complete
+The watcher and the desk take a conversation's or call's words only once the voice server's own signals say they are complete
 (`endedOnSilence`, `closed`; `recordingsOf`), never by a timing rule of Life's (`docs/operations.md`).

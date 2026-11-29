@@ -1,5 +1,7 @@
 import { join } from "node:path";
+import { buildNumber } from "@life/server/src/core/clock";
 import { $ } from "bun";
+import project from "../apps/lifelog/apps/ios/project.yml";
 
 // The iPhone app on TestFlight: archived, uploaded and added to the app's internal group with `asc`, one command:
 //   bun scripts/testflight.ts [--notes "what to test"]
@@ -9,9 +11,7 @@ import { $ } from "bun";
 
 const ROOT = join(import.meta.dir, "..");
 const IOS = join(ROOT, "apps", "lifelog", "apps", "ios");
-const bundleId = (await Bun.file(join(IOS, "project.yml")).text()).match(
-  /LIFELOG_BUNDLE_ID: (\S+)/
-)?.[1];
+const bundleId: string = project.settings.base.LIFELOG_BUNDLE_ID;
 const notesAt = process.argv.indexOf("--notes");
 const notes = notesAt > 0 ? process.argv[notesAt + 1] : undefined;
 
@@ -19,7 +19,7 @@ const asc = async (...args: string[]) =>
   (await $`asc ${args} --output json`.quiet().json()) as {
     data: { id: string; attributes: { name: string } }[];
   };
-const [app] = (await asc("apps", "list", "--bundle-id", `${bundleId}`)).data;
+const [app] = (await asc("apps", "list", "--bundle-id", bundleId)).data;
 if (!app) {
   throw new Error(
     `no app ${bundleId} in App Store Connect: the owner creates its record once`
@@ -32,8 +32,8 @@ if (!group) {
   throw new Error(`${app.attributes.name} has no internal TestFlight group`);
 }
 
-// The build number is the UTC build time, as install-phone.ts makes it: it only grows.
-const build = (await $`date -u +%Y%m%d.%H%M`.text()).trim();
+// The build number is the UTC build time (`buildNumber`, as install-phone.ts makes it): it only grows.
+const build = buildNumber();
 await $`bun run ios:project`.cwd(ROOT);
 await $`asc publish testflight ${[
   ...["--app", app.id, "--group", group.id, "--wait"],

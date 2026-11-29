@@ -85,6 +85,37 @@ export const Aura = z
   })
   .strict();
 
+/** A currency's ISO code: THB, EUR. */
+export const Currency = z.string().regex(/^[A-Z]{3}$/, "an ISO code: THB, EUR");
+
+/** Who pays when not him: a project or an organization (or person) of his directory, by its ref. */
+export const PayerRef = z.string().regex(/^(?:person|project):[\w.-]+$/);
+
+/**
+ * The apps he pays with (his yes of 28 Nov 2026): a payment card whose `amount` need is in an entry's currency, for its
+ * payer (absent: him), shows that app (`needsShownOf`); an entry with no payer serves any payer with none of its own.
+ * Never defaulted.
+ */
+export const PayWith = z
+  .array(
+    z
+      .object({
+        // The `app` need's own two fields (`memory/needs.ts`), which core cannot import.
+        app: z
+          .object({
+            name: z.string().min(1).max(60),
+            /** An https link into the app (a universal link), as the `app` need takes it. */
+            url: z.url({ protocol: /^https$/ }),
+          })
+          .strict(),
+        currency: Currency,
+        payer: PayerRef.optional(),
+      })
+      .strict()
+  )
+  .max(20);
+export type PayWith = z.infer<typeof PayWith>;
+
 export const Settings = z
   .object({
     /** Who mails him his agents' reports: the night judges them; the arrival reader skips them, message by message. */
@@ -96,8 +127,13 @@ export const Settings = z
       .optional(),
     /** The edge's look he saved from the halo settings (`change_setting`); absent, the phone's default. */
     aura: Aura.optional(),
-    /** The model runner for imports and historical model backfills; absent means off. */
+    /** The model runner for imports and historical model backfills; absent, his `engine` (`readBackfillEngine`). */
     backfillEngine: Engine.optional(),
+    /**
+     * The local day (`YYYY-MM-DD`) the backfill reads his history from: absent means no backfill. His pick of a range in
+     * setup is the approval; the month's amount and the quota's reserve bound it (`host/backfill.ts`).
+     */
+    backfillFrom: z.iso.date().optional(),
     /** The daily restic snapshot (`backup.ts`): its repository, and the command that prints its password. Without it, no backup. */
     backup: z
       .object({ password: z.string(), repository: z.string() })
@@ -110,13 +146,20 @@ export const Settings = z
      * Absent means no amount: no stop.
      */
     budget: z.object({ monthlyUsd: z.number().positive() }).strict().optional(),
-    /** The connector (/mcp) and its sign-in (Life's own issuer, `oauth.ts`); without it Life serves no HTTP at all. */
+    /**
+     * The connector (/mcp), its sign-in (Life's own issuer, `oauth.ts`) and the Mac link: on unless `false`. Absent, its
+     * origin is this Mac's loopback (`connector`, `host/http/http.ts`).
+     */
     connector: z
-      .object({
-        /** Its public address, where clients reach /mcp. */
-        origin: z.url(),
-      })
-      .strict()
+      .union([
+        z.literal(false),
+        z
+          .object({
+            /** Its public address (a tunnel's), where clients off this Mac reach /mcp. */
+            origin: z.url(),
+          })
+          .strict(),
+      ])
       .optional(),
     /**
      * The Mac writes a description of each photo taken from this local day on (`host/describe-photos.ts`); a local
@@ -180,8 +223,8 @@ export const Settings = z
       .optional(),
     /** What he calls each device Screen Time reads, by its Biome id (`sources/screen.ts`); one left out shows its platform. */
     deviceNames: z.record(z.string().min(1), z.string().min(1)).optional(),
-    /** The model runner the memory steps use. */
-    engine: Engine.default("claude"),
+    /** The model runner the memory steps use: chosen at `init` (`bun life init --engine`); absent, claude (`readEngine`). */
+    engine: Engine.optional(),
     /** The GitHub repos (`owner/name`) whose issues and comments the `github` source reads and a card's draft may write to: no other repo is ever asked for. */
     githubRepos: z
       .array(z.string().regex(/^[\w.-]+\/[\w.-]+$/))
@@ -205,11 +248,15 @@ export const Settings = z
       .strict()
       .optional(),
     /**
-     * Where his payments come from (`apps/server/src/payments/`): his `money` CLI. On, `read_day` and `read_payments`
-     * place each payment in his day; off (the default), Life shows none.
+     * His payments. `backend`, where they come from (`apps/server/src/payments/`): his `money` CLI; on, `read_day` and
+     * `read_payments` place each payment in his day; absent (the default), Life shows none. `payWith`, the apps he pays
+     * with (`PayWith`, set by his word through `change_setting`).
      */
     payments: z
-      .object({ backend: z.literal("money") })
+      .object({
+        backend: z.literal("money").optional(),
+        payWith: PayWith.optional(),
+      })
       .strict()
       .optional(),
     /**
@@ -259,7 +306,7 @@ export const Settings = z
       .optional(),
     /**
      * Voice's processes on this Mac (`host/voice.ts`): `speakers`, speaker recognition, on unless false; `backups`, the
-     * server's daily restic snapshot into iCloud Drive, off unless true.
+     * server's daily restic snapshot into Life's backup repository (the `backup` setting), off unless true.
      */
     voice: z
       .object({
@@ -288,10 +335,6 @@ export function readSettings(path = SETTINGS): Settings {
   const raw = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
   return Settings.parse(raw);
 }
-
-/** Whether the file at `path` names an engine itself (a default is not a choice: a set value is never overwritten). */
-export const hasEngineSet = (path = SETTINGS) =>
-  existsSync(path) && "engine" in JSON.parse(readFileSync(path, "utf8"));
 
 /** Whole or not at all: a reader never parses half a file (a bad one stops the watcher and the nightly). */
 export function writeSettings(path: string, value: unknown) {
@@ -325,40 +368,54 @@ export function setSettings(
 /** His monthly amount as the file holds it now, read afresh: his `change_setting` reaches the desk without a restart. */
 export const readMonthlyUsd = () => readSettings().budget?.monthlyUsd;
 
-/** What his word may change through `change_setting`: the monthly amount (question 22), in billed dollars, and the edge's look (`Aura`). */
+/**
+ * The model runner the backfill's steps use, read afresh: `backfillEngine`, else his `engine`. Two names for one runner:
+ * the backfill may run on another engine than the night, never on none.
+ */
+export const readBackfillEngine = (
+  { backfillEngine, engine }: Settings = readSettings()
+): Engine | undefined => backfillEngine ?? engine;
+
+/** What his word may change through `change_setting`: the monthly amount (question 22), in billed dollars, the edge's look (`Aura`), the apps he pays with (`PayWith`, the whole list), and the day the backfill reads from (his pick, its approval; `null` stops it). */
 export const SettingChange = z
   .object({
     aura: Aura.optional(),
+    backfillFrom: z.iso.date().nullable().optional(),
     monthlyUsd: z.number().positive().max(100_000).optional(),
+    payWith: PayWith.optional(),
   })
   .strict();
 
 /** His `change_setting`: writes what it names; the settings it changes as they now stand. */
 export function changeSetting({
   aura,
+  backfillFrom,
   monthlyUsd,
+  payWith,
 }: z.infer<typeof SettingChange>) {
-  if (aura === undefined && monthlyUsd === undefined) {
-    throw new Error("Not done: name `monthlyUsd` or `aura`.");
+  if (
+    aura === undefined &&
+    backfillFrom === undefined &&
+    monthlyUsd === undefined &&
+    payWith === undefined
+  ) {
+    throw new Error(
+      "Not done: name `monthlyUsd`, `aura`, `payWith` or `backfillFrom`."
+    );
   }
   setSettings({
     ...(aura !== undefined && { aura }),
+    ...(backfillFrom !== undefined && { backfillFrom }),
     ...(monthlyUsd !== undefined && { budget: { monthlyUsd } }),
+    ...(payWith !== undefined && {
+      payments: { ...readSettings().payments, payWith },
+    }),
   });
-  return { aura: settings().aura, budget: settings().budget };
-}
-
-/** The connector's settings; only code that runs behind it (server.ts checks it is there) asks. */
-export function connector() {
-  const c = settings().connector;
-  if (!c) {
-    throw new Error("the connector is not set up (settings: connector)");
-  }
   return {
-    ...c,
-    /** The resource's OAuth metadata. */
-    metadata: `${c.origin}/.well-known/oauth-protected-resource/mcp`,
-    resource: `${c.origin}/mcp`,
+    aura: settings().aura,
+    backfillFrom: settings().backfillFrom ?? null,
+    budget: settings().budget,
+    payWith: settings().payments?.payWith,
   };
 }
 

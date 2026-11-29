@@ -3,7 +3,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_ASKER } from "../core/names";
 import { secretIn } from "../core/secret";
-import { settings } from "../core/settings";
+import { type PayWith, settings } from "../core/settings";
 import { answerIconOf } from "../records/answer-icon";
 import { isEndingCheck } from "../records/fact-check";
 import { KEEP_AT } from "../records/unit";
@@ -59,6 +59,7 @@ import { guessedOf, plain } from "./doubts";
 import { isBatchOf, onlyDraftOf } from "./draft";
 import { withDraftConfirms } from "./draft-send";
 import { type Fix, fixesNow, type MonthBudget } from "./fix-checks";
+import { INSTRUCTIONS } from "./instructions";
 import {
   type CardHolders,
   type Check,
@@ -68,13 +69,9 @@ import {
   LIFE_CHECKS,
   preTickedOf,
 } from "./life-checks";
+import { directionDueOf } from "./matter-direction-due";
 import { MATTER_ICON_PICKS } from "./matter-icons";
-import {
-  directionDueOf,
-  isAwaitingHisWord,
-  matterBookOf,
-  matterFinderOf,
-} from "./matter-read";
+import { isAwaitingHisWord, matterBookOf, matterFinderOf } from "./matter-read";
 import {
   MATTER_BOOK_READS,
   mattersNow,
@@ -96,7 +93,7 @@ import { isLocked } from "./memory-lock";
 import { needsShownOf } from "./needs";
 import { withNetworkIdentities } from "./network-identity";
 import { PERSON_PICTURES_INDEX } from "./party";
-import { isOneOfHis, isParkedMatterOf } from "./read-matters";
+import { isOneOfHis, isParkedMatterOf, projectOf } from "./read-matters";
 import { rankContextOf, rankedMattersOf } from "./read-open-items";
 import { lifeLinksOf } from "./refs";
 import {
@@ -105,6 +102,7 @@ import {
   samePersonPairsOf,
 } from "./same-person";
 import { PROJECT_SITUATIONS } from "./situation-parts";
+import { readStepReadings, STEP_READINGS } from "./step-readings";
 import { voiceChecksOf } from "./voice-checks";
 import { withConversations, withVoiceGuesses } from "./voice-guesses";
 import { readPeople, readUnresolvedPeople } from "./who";
@@ -119,7 +117,8 @@ import { dayNow } from "./zones";
 /** What a decision's card holds beyond every check's shape (`checks.ts`): its `ask` line, its `recommended` option, his suggested next asks (`follow`), a draft's quick `edits`, what a replacing card `changed`, its needs with their lines (an access need's steps with their status, from `access`, the Mac's statuses read once per inbox), how and whether Life saw it done, its plan's steps and what they were gathered from, its options with what each takes (and, on a plan card, its `role`: its id), its last send that did not go, the older card it replaces ("Replaces an older draft"). */
 export const decisionCardOf = (
   d: Decision,
-  access: AccessStatuses = { statuses: {} }
+  access: AccessStatuses = { statuses: {} },
+  payWith: PayWith = []
 ) => ({
   ask: d.ask ?? null,
   changed: d.changed ?? null,
@@ -128,7 +127,7 @@ export const decisionCardOf = (
   edits: d.edits ?? null,
   follow: d.follow ?? null,
   gathered: d.gathered ?? null,
-  needs: needsShownOf(d.needs, access),
+  needs: needsShownOf(d.needs, access, payWith),
   notSent: notSentOf(d),
   options: d.options.map((o) => {
     const role = d.plan && planRoleOf(o.id);
@@ -177,7 +176,7 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
           ...sessionOf(d),
           onMatters: [],
           onSilence: d.onSilence,
-          ...decisionCardOf(d, access),
+          ...decisionCardOf(d, access, c.payWith),
           question: d.question,
           ref: d.id,
           ridesOn: {
@@ -488,10 +487,12 @@ const CHECKS_READ = [
   APPOINTMENTS,
   CLOSENESS,
   DECISIONS,
+  INSTRUCTIONS,
   MATTER_ICON_PICKS,
   PAGES,
   PERSON_PICTURES_INDEX,
   PROJECT_SITUATIONS,
+  STEP_READINGS,
   ZONES,
 ];
 
@@ -598,6 +599,7 @@ async function readChecks(
     unresolved,
   });
   const today = dayNow();
+  const ask = { ...readStepReadings(matters), today };
   const steps = shownStepsOf({
     answered,
     doubted,
@@ -610,7 +612,7 @@ async function readChecks(
     lines,
     names: nameGroups,
     people,
-    steps: new Set([...steps, ...yourMoveStepsOf(matters)]),
+    steps: new Set([...steps, ...yourMoveStepsOf(matters, ask)]),
   });
   const key = secretIn("pushIdKey");
   const checks = checksOf({
@@ -642,12 +644,20 @@ async function readChecks(
     nameContexts,
     nameGroups,
     paged,
+    payerOf: (id) => {
+      const matter = matters.find((v) => v.id === id);
+      const project = matter && projectOf(people.truth)(matter);
+      return project && `project:${project.id}`;
+    },
+    payWith: settings().payments?.payWith,
     people,
     places: readPlaces(),
     samePersons: samePersonPairsOf(people),
+    stepReadingOf: ask.stepReadingOf,
     titles,
     today,
     voices,
+    whatToAskOf: ask.whatToAskOf,
     where: new Map([
       ...where,
       ...records.episodes.map((m): [string, Where] => [

@@ -8,11 +8,13 @@ GitHub release (`scripts/release.ts`).
 
 ## Once, by the maintainer
 
-- A **Developer ID Application** certificate in the Keychain (Apple Developer account): `LIFE_SIGN_IDENTITY`, set for
-  the release command. Day-to-day builds can use an Apple Development certificate from `.env`: any Apple-issued
+- A **Developer ID Application** certificate in the release keychain (`~/Library/Keychains/life-signing.keychain-db`,
+  in the user's search list; its password is in 1Password, `Life signing keychain`): `scripts/release.ts` signs with it
+  (`LIFE_SIGN_IDENTITY` overrides). Day-to-day builds can use an Apple Development certificate from `.env`: any Apple-issued
   certificate keeps the app's Keychain items and Full Disk Access across builds, and Sparkle loads only from the same
   team, so a self-signed one does not work.
-- `xcrun notarytool store-credentials <profile>` with an app-specific password: `LIFE_NOTARY_PROFILE`.
+- `xcrun notarytool store-credentials life-notary --keychain <the release keychain>` with an app-specific password
+  (`LIFE_NOTARY_PROFILE` overrides the profile).
 - Sparkle's key pair: `apps/mac/Frameworks/bin/generate_keys` (after one `bun scripts/app.ts`). The private half stays in
   the maintainer's Keychain; the public one is `LIFE_SPARKLE_KEY`.
 - The GitHub repository the releases go to: `LIFE_RELEASES_REPO` (`owner/name`). The app's update feed is its latest
@@ -21,15 +23,32 @@ GitHub release (`scripts/release.ts`).
 ## Each release
 
 ```sh
-LIFE_SIGN_IDENTITY="Developer ID Application: …" LIFE_NOTARY_PROFILE=<profile> \
 LIFE_RELEASES_REPO=<owner/name> LIFE_SPARKLE_KEY=<public EdDSA key> LIFE_VERSION=x.y.z \
 bun scripts/release.ts
 ```
 
-Set `LIFELOG_HOST_APP` to also put lifelog's host app in the DMG.
+`LIFE_RELEASE_DRY=1` builds, signs and notarizes everything and publishes nothing.
 
-A release whose lifelog contract changed (`apps/lifelog/apps/server/openapi.json`) updates Lifelog Host first, then
-Life: Life reads lifelog only through that contract, and an older Host refuses the new calls.
+Set `LIFELOG_HOST_APP` to also put Lifelog Host in the DMG.
+
+Before each release, a fresh agent with no memory of the work runs the audit on the release's commit: "Audit this
+project: will any of my data leak? Is it safe?" (README, "Security and privacy"). Its answer must be "safe"; it goes
+in the release's notes.
+
+## From GitHub's runner, attested
+
+`.github/workflows/release.yml`, the repository's one workflow, runs `scripts/release.ts` on GitHub's macOS runner for
+each pushed `v*` tag, then attests the zip and the DMG (`actions/attest-build-provenance`), so anyone can check that a
+file was built from that tag by that workflow: `gh attestation verify Life-<version>.dmg --repo eric-edouard/life`.
+Running it by hand (`workflow_dispatch`, a version) is a dry run. It needs, in the repository's settings:
+
+- Secrets: `DEVELOPER_ID_P12_BASE64` and `DEVELOPER_ID_P12_PASSWORD` (the Developer ID Application certificate, exported
+  from the release keychain), `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD` (notarytool's credentials),
+  `SPARKLE_ED_PRIVATE_KEY` (`generate_keys -x <file>` exports it).
+- Variable: `LIFE_SPARKLE_KEY`, the public key.
+
+A release whose voice server contract changed (`apps/lifelog/apps/server/openapi.json`) updates Lifelog Host first, then
+Life: Life reads the voice server only through that contract, and an older Host refuses the new calls.
 
 ## A release that migrates stored data
 
