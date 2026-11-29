@@ -51,7 +51,7 @@ and it never pays twice for the same audio.
 ```mermaid
 flowchart LR
   P(["Pendant or Omi"]) -- "Bluetooth" --> I["iPhone<br/>stores every page, uploads speech"]
-  subgraph Mac["Your Mac · Lifelog Host"]
+  subgraph Mac["Your Mac · Life.app"]
     S["lifelog server<br/>SQLite · audio folder"]
     H["Mac helper<br/>your ChatGPT or Claude subscription"]
   end
@@ -93,18 +93,19 @@ cd life
 bun install
 ```
 
-**The Mac: Lifelog Host.**
+**The Mac: Life.app.**
 
-Build it with `bun run host:app`:
+Build it with `bun scripts/app.ts`:
 
 ```sh
-bun run host:app            # builds apps/lifelog/.build/host/Lifelog Host.app (ad hoc signed without LIFELOG_SIGN_IDENTITY)
+bun scripts/app.ts          # builds Life.app (ad hoc signed without LIFE_SIGN_IDENTITY)
 ```
 
-Move it to Applications and open it. Settings opens until lifelog is set up: paste your ElevenLabs key, choose how your phone reaches the Mac, then **Start fresh** or **Import an export…**.
-Under **Summaries**, sign the Mac helper in to your subscription: ChatGPT in the browser (the app carries its own
-Codex), or Claude by pasting the token `claude setup-token` prints. Turn on the daily backup to iCloud Drive and
-keep its password somewhere safe.
+Move it to Applications and open it. Its setup turns voice on: paste your ElevenLabs key, choose how your phone
+reaches the Mac, then **Start fresh** or **Import an export…**. Life.app then keeps the voice server and the Mac
+helper running as launchd jobs (`apps/server/src/host/voice.ts`), even while Life is closed. Under **Settings ›
+Voice**, sign the Mac helper in to your subscription: ChatGPT in the browser (Life carries its own Codex), or Claude
+by pasting the token `claude setup-token` prints. Turn on the daily backup and keep its password somewhere safe.
 
 **The iPhone.**
 
@@ -114,19 +115,20 @@ bun run ios:project         # generates apps/lifelog/apps/ios/Lifelog.xcodeproj
 
 Set `DEVELOPMENT_TEAM` and `LIFELOG_BUNDLE_ID` in `apps/ios/project.yml` to your own (every id derives from the bundle
 id), open the project in Xcode, pick your iPhone and run the `Lifelog` scheme. Then point the iPhone's Camera at the QR
-code in Lifelog Host's Settings to pair it, and pair your recorder from the Pendant screen.
+code Life's setup shows (later, **Open Life on your phone** in Life's menu) to pair it, and pair your recorder from
+the Pendant screen.
 
 ## Usage
 
-- **Status at a glance:** the ring in the Mac's menu bar says "all good" or what to look at; **Open status…** shows
-  the whole pipeline, the archive's checks and each process's log.
+- **Status at a glance:** Life's menu shows **Voice** and **Pendant**, each with a dot, red when something is wrong
+  ([set up voice](../../docs/use/voice.md)).
 - **Pause processing:** Settings → Processing on the phone (transcription and AI, each on or off).
-- **Switch the summary engine:** Settings → Processing → AI model on the phone, or Summaries in Lifelog Host.
+- **Switch the summary engine:** Settings → Processing → AI model on the phone, or Settings › Voice in Life.
 - **Connect a reader:** `bun run --cwd apps/lifelog/apps/server mint-token read` prints a token for a program that follows your
   conversations ([docs/voice-source.md](docs/voice-source.md)) and its hash: put `READ_TOKEN_HASH=<hash>` in
-  `~/Library/Application Support/lifelog/server.env`, then Save in Lifelog Host. For Life, Lifelog Host's "Copy Life's
-  lifelog settings" does it all.
-- **Export everything:** Lifelog Host → Export everything…, or the phone's export
+  `~/Library/Application Support/lifelog/server.env`, then restart the voice server
+  (`bun life voice stop`, then `bun life voice start`).
+- **Export everything:** **Voice › Export recordings…** in Life's menu, or the phone's export
   ([docs/formats.md](docs/formats.md)).
 
 ## Development
@@ -160,7 +162,7 @@ Contributor and agent rules, with the invariants no change may break: [AGENTS.md
 | [Providers](docs/providers.md) | What each outside service sees and keeps |
 | [Voice-source contract](docs/voice-source.md) | The read API for other programs |
 | [Design](docs/design.md) | The look and each screen |
-| [Lifelog Host and the Mac helper](apps/mac-quiet/README.md) | Setup, backups and restore, how it runs |
+| [The Mac helper](apps/mac-quiet/README.md) | How it runs, its sign-in, its log |
 
 ## Security
 

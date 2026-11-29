@@ -46,8 +46,8 @@ export const SECRETS = {
   signInKeys: join(LIFE_STATE_DIR, "sign-in-keys.json"),
   /**
    * Voice's secrets (its tokens, the ElevenLabs key, the Mac helper's Claude sign-in): Life
-   * writes it in `host/voice.ts` alone (`mintVoiceSecrets`, `setVoiceKey`); voice's Mac helper
-   * (`--setup-claude-token`) and Lifelog Host write it too, until Host goes.
+   * writes it in `host/voice.ts` alone (`mintVoiceSecrets`, `setVoiceKey`), but for voice's Mac helper
+   * (`--setup-claude-token`).
    */
   voiceSecrets: join(APP_DATA, "lifelog-quiet", "secrets.json"),
 };

@@ -1,5 +1,4 @@
-// Opens the running voice server's map (Life's launchd job or Lifelog Host's), reusing its scoped token from the
-// macOS Keychain.
+// Opens the running voice server's map (Life.app's launchd job), reusing its scoped token from the macOS Keychain.
 import { randomUUID } from "node:crypto";
 import { lstat, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -12,7 +11,7 @@ import { mintToken } from "./mint-token";
 const PROCESS = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/gm;
 const LOOPBACK = /^n127\.0\.0\.1:\d+$/;
 
-export function parseHostServer(table: string) {
+export function parseVoiceServer(table: string) {
   const processes = [...table.matchAll(PROCESS)].map(
     ([, pid, parent, path]) => ({
       parent: Number(parent),
@@ -21,27 +20,22 @@ export function parseHostServer(table: string) {
     })
   );
   const suffix = "/Contents/Helpers/lifelog-server";
-  // Lifelog Host's child, or voice's launchd job (Life.app's, parent launchd).
+  // Voice's launchd job: Life.app's server, its parent launchd.
   const servers = processes.filter(
     (p) =>
       p.path.endsWith(suffix) &&
-      ((p.parent === 1 && p.path.endsWith(`/Life.app${suffix}`)) ||
-        processes.some(
-          (parent) =>
-            parent.pid === p.parent &&
-            parent.path ===
-              `${p.path.slice(0, -suffix.length)}/Contents/MacOS/LifelogHost`
-        ))
+      p.parent === 1 &&
+      p.path.endsWith(`/Life.app${suffix}`)
   );
   if (servers.length !== 1 || !servers[0]) {
     throw new Error(
-      "Expected one running voice server, Life's or Lifelog Host's; no token or process changed."
+      "Expected one running voice server; no token or process changed."
     );
   }
   return servers[0];
 }
 
-// Match whole assignments, including multiline quotes, as Host.environmentFile does. A string
+// Match whole assignments, including multiline quotes, as `parseEnv` does. A string
 // inside another key's quoted value must never be mistaken for the map key.
 export function mapEnvironment(source: string, hash: string) {
   const assignments =
@@ -114,7 +108,9 @@ export async function openVoices({
   request = (url: string, options?: RequestInit) => fetch(url, options),
   readToken = readMapToken,
 } = {}) {
-  const server = parseHostServer(await run(["ps", "-axo", "pid=,ppid=,comm="]));
+  const server = parseVoiceServer(
+    await run(["ps", "-axo", "pid=,ppid=,comm="])
+  );
   const sockets = await run([
     "lsof",
     "-nP",
@@ -129,7 +125,7 @@ export async function openVoices({
   const [address] = addresses;
   if (addresses.length !== 1 || !address || !LOOPBACK.test(address)) {
     throw new Error(
-      "The Host server must listen on one loopback address; nothing changed."
+      "The voice server must listen on one loopback address; nothing changed."
     );
   }
   const base = `http://${address.slice(1)}`;
@@ -139,7 +135,7 @@ export async function openVoices({
   });
   if (!(page.ok && page.headers.get("Content-Type")?.startsWith("text/html"))) {
     throw new Error(
-      "The installed Host has no voice map yet. Build and install this version first."
+      "The installed voice server has no map yet. Build and install this version first."
     );
   }
   const token = await readToken();
@@ -156,7 +152,7 @@ export async function openVoices({
       await response.body?.cancel();
       // Auth runs before routing: nil UUID has no audio, so 404 proves this token passed auth.
       return response.status === 404 ? true : undefined;
-    }, "Host accepting the map token after restarting");
+    }, "voice server accepting the map token after restarting");
   }
   const link = new URL("/voices", base);
   link.hash = new URLSearchParams({ token }).toString();
@@ -167,7 +163,7 @@ export async function openVoices({
 
 if (import.meta.main) {
   if (process.platform !== "darwin") {
-    throw new Error("bun run voices opens Lifelog Host on the Mac.");
+    throw new Error("bun run voices opens the voice map on the Mac.");
   }
   await openVoices();
   console.log(

@@ -1,5 +1,5 @@
 // Search by meaning. Each conversation's turns are cut into passages of about 30 to 60 s and embedded on the Mac
-// (Life's core/embedder.ts, which Lifelog Host runs), then a query ranks them twice, by meaning and by the passages
+// (Life's core/embedder.ts, voice's `embedder` job), then a query ranks them twice, by meaning and by the passages
 // holding every word typed, and the two rankings are fused (Life's core/fusion.ts).
 //
 // - Indexing is a sweep: any conversation a change touched since the last sweep (its words, range,
@@ -339,7 +339,7 @@ export interface Search {
   query: (q: Query) => Promise<Hit[]>;
 }
 
-// At the embedder Lifelog Host runs (`EMBEDDER_URL`, Life's core/embedder.ts).
+// At the embedder voice runs (`EMBEDDER_URL`, Life's core/embedder.ts).
 export function searchFor(
   db: Db,
   embedder: Embedder = embedderAt(EMBEDDER_URL)

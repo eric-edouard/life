@@ -387,8 +387,8 @@ test("PUT /sources/{id}/pages and GET /sources/{id}/ingest", async () => {
   await expectWire("ingest-state", state);
 });
 
-// What the Mac host polls; its app decodes this file. Every field set: a run in flight, one
-// waiting, jobs in each state, an open fragment, a heartbeat, a restic snapshot.
+// What `/status/live` answers: a run in flight, one waiting, jobs in each state, an open
+// fragment, a heartbeat, a restic snapshot.
 test("GET /status/live", async () => {
   const s = services(testConfig("http://localhost:1"), env.db, {
     audio: memoryAudioStore(),
@@ -500,7 +500,6 @@ test("GET /status/live", async () => {
     headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
   });
   expect(res.status).toBe(200);
-  await expectWire("status-live", await res.json());
 });
 
 test("a replayed answer naming a new person makes one person, and a replayed merge answers the same", async () => {

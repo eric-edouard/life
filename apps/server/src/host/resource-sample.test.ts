@@ -16,10 +16,7 @@ const PS = `
   105   104   5.0  10240 /bin/zsh -c ls HOME=/x LIFE_DESK_AGENT=agt_0a0a0a0a0a0a
   107   104   1.0  10240 /usr/bin/grep LIFE_DESK_AGENT=agt_0c0c0c0c0c0c x HOME=/x LIFE_DESK_AGENT=agt_0a0a0a0a0a0a
   106   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life-foundation-model HOME=/x
-  200     1   1.0  10240 /Applications/Lifelog Host.app/Contents/MacOS/Lifelog Host HOME=/x
-  201   200  20.0 409600 /Applications/Lifelog Host.app/Contents/Helpers/llama/llama-server --embedding --port 8091 HOME=/x
-  202   200   3.0  51200 /Applications/Lifelog Host.app/Contents/Helpers/lifelog-server HOME=/x
-  203   200   6.0  81920 /Users/x/Library/Application Support/Lifelog Host/identity/venv/bin/python3 /Applications/Lifelog Host.app/Contents/Resources/identity/app.py HOME=/x
+  203     1   6.0  81920 /Users/x/Library/Application Support/lifelog/identity/venv/bin/python3 /Applications/Life.app/Contents/Resources/identity/app.py HOME=/x
   300     1   0.5  40960 .venv/bin/python -m synapse.app.homeserver -c homeserver.yaml LIFE_BRIDGE=synapse
   301     1   0.2  20480 ./bridge -c config.yaml LIFE_BRIDGE=whatsapp
   400     1  50.0 999999 /Applications/Safari.app/Contents/MacOS/Safari HOME=/x
@@ -37,17 +34,16 @@ test("a process counts under its nearest named program, an agent's tools under t
   expect(groupsOf(parsePs(PS))).toEqual({
     "agent.agt_0a0a0a0a0a0a": [36, 220],
     "bridge.whatsapp": [0.2, 20],
-    embedder: [30, 500],
+    embedder: [10, 100],
     foundation: [1, 10],
     homeserver: [0.5, 40],
     "life.app": [2, 50],
     "life.desk": [1, 10],
     "life.other": [1, 10],
     "life.watch": [15, 120],
-    "voice.host": [1, 10],
     "voice.identity": [6, 80],
     "voice.lifelog-quiet": [1, 10],
-    "voice.lifelog-server": [5, 70],
+    "voice.lifelog-server": [2, 20],
   });
 });
 

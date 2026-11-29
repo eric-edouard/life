@@ -468,9 +468,9 @@ test("a group's guess is stored under each of its recording voices, citing that 
   ]);
 });
 
-test("an older Lifelog Host with no voices route stops the step with a plain message", async () => {
+test("an older voice server with no voices route stops the step with a plain message", async () => {
   const s = sceneOf({});
-  await expect(workOf(s)).rejects.toThrow("needs the new Lifelog Host");
+  await expect(workOf(s)).rejects.toThrow("needs a newer voice server");
 });
 
 const input: NamingInput = {

@@ -242,7 +242,7 @@ export interface Desk {
   /** The event channels the desk reads; none given: `EVENT_CHANNELS`. */
   channels?: EventChannel[];
   db: Database;
-  /** The wide net's embedder (`matter-net.ts`); none given: Lifelog Host's (`embedderNow`), null: none. */
+  /** The wide net's embedder (`matter-net.ts`); none given: voice's (`embedderNow`), null: none. */
   embedder?: Embedder | null;
   runtimes: Record<string, Runtime>;
   sources?: Messaging[];

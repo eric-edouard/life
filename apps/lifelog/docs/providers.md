@@ -42,7 +42,7 @@ VoxLingua107, Parakeet Ultra). No outside provider sees audio or embeddings for 
 
 **Running it**
 
-- Lifelog Host installs it and runs it on `127.0.0.1` with its own secret, unless Settings turns it off.
+- Life.app's voice installs it and runs it on `127.0.0.1` with its own secret, unless Settings turns it off.
 - Elsewhere build `apps/identity/Dockerfile`, or run it with `uv` (`apps/identity/AGENTS.md`), on a host the server
   reaches. On it set `IDENTITY_SECRET` (a long random string), `PORT` (8000 by default) and, to listen on one address
   only, `HOST` (every address by default).
@@ -108,8 +108,8 @@ long one with its place lines (`places.ts`). It never uses upload time as a plac
 Search on the phone matches words in its own index, offline. When the server is reachable it also
 returns passages that mean the query without using its words, marked "by meaning".
 
-**The model.** EmbeddingGemma-300M (Q8, 768 dimensions), run by llama.cpp's server as a Lifelog Host child
-(`embedder`, on 127.0.0.1:47615). Both are pinned by sha256 and bundled at build time (`scripts/host-app.ts`); nothing
+**The model.** EmbeddingGemma-300M (Q8, 768 dimensions), run by llama.cpp's server as voice's `embedder` job
+(on 127.0.0.1:47615). Both are pinned by sha256 and bundled at build time (`scripts/app.ts`); nothing
 is downloaded at run time and nothing it embeds leaves the Mac. Chosen on 5 Nov 2026 against OpenAI's
 `text-embedding-3-large` and seven open models: better on the owner's French, English and Thai, and about 10 ms a query.
 
@@ -121,7 +121,7 @@ is downloaded at run time and nothing it embeds leaves the Mac. Chosen on 5 Nov 
 
 **Ranking.** The 200 nearest passages above a similarity floor (0.25) and the passages holding every word of the
 query (an FTS5 trigram table) are merged by reciprocal rank fusion (`core/fusion.ts`). The embedder is
-Lifelog Host's, at `EMBEDDER_URL` (`core/embedder.ts`), the one address lifelog and Life embed at; while it is down
+voice's, at `EMBEDDER_URL` (`core/embedder.ts`), the one address lifelog and Life embed at; while it is down
 the passages holding every word rank alone.
 
 ## Vocabulary: hints to ElevenLabs

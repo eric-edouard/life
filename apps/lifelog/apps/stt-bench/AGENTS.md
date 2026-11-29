@@ -14,7 +14,7 @@ its weights. Hearing ~350 blocks takes hours and slows the Mac: hear again only 
 stopped and run again.
 
 - `jobs` and `clips` read the archive read-only through `@lifelog/db` (`src/export.ts`):
-  `DATABASE_PATH` and `AUDIO_DIR` as Lifelog Host's `server.env` sets them.
+  `DATABASE_PATH` and `AUDIO_DIR` as voice's `server.env` sets them.
 - `run` needs `uv` (`local/`, Python, mlx-audio) and, for `pyannote`, `HF_TOKEN` with the model's
   terms accepted once on Hugging Face; for `nemotron-diar`, NVIDIA's `nemo-speech` binary on PATH or
   in `NEMO_SPEECH` (NeMo-Speech.cpp's release for this machine). Models download on first use, and

@@ -1,8 +1,7 @@
 import Foundation
 
 /// The subscription the summaries run on, and the helper's sign-in to it: ChatGPT through Codex, or Claude through
-/// Claude Code. Shared by the helper (its calls and its `--setup-*` flags) and Lifelog Host's Summaries section,
-/// which do the I/O.
+/// Claude Code. Shared by the helper (its calls and its `--setup-*` flags).
 public enum Summaries {
     static let folder = FileManager.default.homeDirectoryForCurrentUser
         .appending(path: "Library/Application Support/lifelog-quiet")
@@ -39,7 +38,7 @@ public enum Summaries {
         ].first(where: FileManager.default.isExecutableFile(atPath:))
     }
 
-    /// `LIFELOG_CODEX` (Lifelog Host's own copy), else the native binary in the helper's own runtime (README), found
+    /// `LIFELOG_CODEX` (Life.app's `codex`, `host/voice.ts`), else the native binary in the helper's own runtime (README), found
     /// by name so a new package layout still works, else the usual install places. The LaunchAgent has no Node, so
     /// npm's `codex` script won't do.
     public static func codexBinary() -> String? {

@@ -94,7 +94,7 @@ const steps: Record<string, string[]> = {
   ],
 };
 
-// The phone, the Mac helper (Lifelog Host) and Life.app build on a Mac only, and only when a branch touches them or what they
+// The phone, the Mac helper and Life.app build on a Mac only, and only when a branch touches them or what they
 // read; otherwise the gate says it skipped them. The Android app is parked: its own gradle build, outside the gate.
 const macSteps: Record<string, string[]> = {
   "debug previews": [

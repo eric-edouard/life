@@ -21,7 +21,6 @@ import { setSettings, settings } from "../core/settings";
 import { call, readVoiceSecrets } from "../sources/voice-server-call";
 import {
   embedderArgsOf,
-  HOST_RUNS,
   identityEnvOf,
   jobArgsOf,
   mintVoiceSecrets,
@@ -31,11 +30,9 @@ import {
   recordingsLineOf,
   serverEnvOf,
   setVoiceKey,
-  VOICE_CHILDREN,
   type VoiceInputs,
   type VoicePaths,
   voiceLineOf,
-  voiceRun,
   voiceStart,
   voiceStatus,
 } from "./voice";
@@ -80,7 +77,6 @@ test("the server gets hashes, never tokens, and listens on loopback", () => {
         deviceToken: "phone-token",
         elevenLabsKey: "el",
         macToken: "mac-token",
-        readerToken: "reader-token",
       },
     })
   );
@@ -89,7 +85,7 @@ test("the server gets hashes, never tokens, and listens on loopback", () => {
   expect(env.LISTEN_HOST).toBe("127.0.0.1");
   expect(env.PUBLIC_BASE_URL).toBe("https://life.example/voice");
   expect(env.DEVICE_TOKEN_HASH).toBe(sha("phone-token"));
-  expect(env.CORRECTIONS_TOKEN_HASH).toBe(sha("reader-token"));
+  expect(env.CORRECTIONS_TOKEN_HASH).toBeUndefined();
   expect(env.MAC_TOKEN_HASH).toBe(sha("mac-token"));
   expect(env.ELEVENLABS_API_KEY).toBe("el");
   expect(Object.values(env).some((v) => v.includes("token"))).toBe(false);
@@ -128,12 +124,11 @@ test("minting fills only the missing secrets, keeps every key voice doesn't own,
     expect(secrets.macToken).toBe("kept");
     expect(secrets.claudeToken).toBe("claude");
     expect(secrets.future).toBe(1);
-    for (const k of ["deviceToken", "readerToken", "identitySecret"]) {
+    for (const k of ["deviceToken", "identitySecret"]) {
       expect(String(secrets[k])).toMatch(TOKEN);
     }
     // Life's own secret (`SECRETS.backupKey`), never voice's.
     expect(secrets.resticPassword).toBeUndefined();
-    expect(secrets.deviceToken).not.toBe(secrets.readerToken);
     expect(readVoiceSecrets()).toEqual(secrets);
     expect(statSync(VOICE_SECRETS).mode.toString(8)).toEndWith("600");
     expect(mintVoiceSecrets()).toEqual(secrets);
@@ -226,7 +221,6 @@ test("start restarts a job only when its plist changed, stops one that can't run
   const kept: string[] = [];
   const stopped: string[] = [];
   const o = {
-    hostRuns: () => Promise.resolve(false),
     keep: (job: string, dir: string, args: string[]) => {
       const { path, text } = plistOf(job, dir, args);
       mkdirSync(dirname(path), { recursive: true });
@@ -273,17 +267,8 @@ test("start restarts a job only when its plist changed, stops one that can't run
     expect(
       readFileSync(plistOf("voice-quiet", "", []).path, "utf8")
     ).not.toContain("claude-token");
-    kept.length = 0;
-    // voiceStart while Host runs stops Life's jobs and starts none.
-    stopped.length = 0;
-    const host = await voiceStart(paths, {
-      ...o,
-      hostRuns: () => Promise.resolve(true),
-    });
-    expect(Object.values(host)).toEqual(VOICE_CHILDREN.map(() => HOST_RUNS));
-    expect(kept).toEqual([]);
-    expect(stopped).toEqual(VOICE_CHILDREN.map((c) => `voice-${c}`));
     // A job whose bootstrap failed is not running, whatever its plist.
+    kept.length = 0;
     await voiceStart(paths, { ...o, loaded: () => Promise.resolve(false) });
     expect(kept).toEqual([
       "voice-server",
@@ -417,8 +402,8 @@ test("the status line: what keeps voice from running first, then the wanted chil
   });
   expect(voiceLineOf(all({}), true)).toBe("Running");
   expect(
-    voiceLineOf(all({ server: { state: null, why: HOST_RUNS } }), false)
-  ).toBe(HOST_RUNS);
+    voiceLineOf(all({ server: { state: null, why: "Add your key" } }), false)
+  ).toBe("Add your key");
   expect(
     voiceLineOf(all({ identity: { state: null, why: "off" } }), true)
   ).toBe("Running");
@@ -428,35 +413,13 @@ test("the status line: what keeps voice from running first, then the wanted chil
   expect(voiceLineOf(all({}), false)).toBe("Not answering");
 });
 
-test("a job launchd runs while Host runs voice exits and removes Life's jobs, its own last", async () => {
-  const stopped: string[] = [];
-  const stop = (job: string) => {
-    stopped.push(job);
-    return Promise.resolve();
-  };
-  expect(
-    await voiceRun("server", at, {
-      hostRuns: () => Promise.resolve(true),
-      stop,
-    })
-  ).toBe(1);
-  expect(stopped).toEqual([
-    "voice-quiet",
-    "voice-identity",
-    "voice-embedder",
-    "voice-server",
-  ]);
-});
-
 test("a server.env others can read is the status line, never a status stuck on Checking", async () => {
   const support = mkdtempSync(join(tmpdir(), "voice-status-"));
   const serverEnv = join(support, "server.env");
   writeFileSync(serverEnv, "A=1\n", { mode: 0o644 });
   chmodSync(serverEnv, 0o644);
   try {
-    const status = await voiceStatus({ ...at, serverEnv, support }, () =>
-      Promise.resolve(false)
-    );
+    const status = await voiceStatus({ ...at, serverEnv, support });
     expect(status).toEqual({
       line: expect.stringContaining("readable by others"),
     });

@@ -143,12 +143,12 @@ How it is built, and why: [architecture](docs/architecture.md). Every word Life 
 
 Wear a Limitless Pendant or an Omi and Life also hears your conversations: what was said, who said it and where you
 were. Life's voice layer records them through your phone, and the voice server on your Mac has them transcribed. It adds a
-summary of each long conversation, the places you stayed, Apple Health from your iPhone, search by meaning (Lifelog
-Host runs the model Life searches with; without it, search is by words), and "hey" plus your agent's name to
+summary of each long conversation, the places you stayed, Apple Health from your iPhone, search by meaning (Life's
+voice layer runs the model Life searches with; without it, search is by words), and "hey" plus your agent's name to
 hand it a request out loud.
 
 It is the heaviest part to set up today. You need an iPhone on iOS 27, with the phone app built in Xcode under your
-own Apple developer team (or an Android phone and the capture app's debug build), Lifelog Host built on a Mac on
+own Apple developer team (or an Android phone and the capture app's debug build), Life.app built on a Mac on
 macOS 15, and an [ElevenLabs](https://elevenlabs.io) key for transcription, billed by the hour of speech.
 [The voice server's README](apps/lifelog/README.md) has the steps; then [set up voice](docs/use/voice.md).
 

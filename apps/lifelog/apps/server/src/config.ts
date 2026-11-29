@@ -182,7 +182,7 @@ const Env = z.object({
   APNS_TOPIC: z.string().min(1).default(APP_TOPIC),
   // Where audio is kept without a bucket (audio-store.ts); the S3_* settings win when set.
   AUDIO_DIR: z.string().min(1).optional(),
-  // The build's git commit, which Lifelog Host passes from its Info.plist; names the build in
+  // The build's git commit, which Life.app's voice job passes; names the build in
   // server error reports.
   BUILD_SHA: z.string().optional(),
   // A reader's tokens (docs/voice-source.md), minted by `bun run mint-token read|corrections`:

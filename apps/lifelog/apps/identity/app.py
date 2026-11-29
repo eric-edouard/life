@@ -521,7 +521,7 @@ def main():
     print(f"self-check passed ({RUNTIME})", flush=True)
     threading.Thread(target=worker, args=(models,), daemon=True).start()
     host = os.environ.get("HOST", "::")
-    # "::" is dual stack: IPv4 and IPv6 hosts both reach it. Lifelog Host sets 127.0.0.1.
+    # "::" is dual stack: IPv4 and IPv6 hosts both reach it. Life.app's voice job sets 127.0.0.1.
     Server.address_family = socket.AF_INET6 if ":" in host else socket.AF_INET
     Server((host, int(os.environ.get("PORT", "8000"))), Handler).serve_forever()
 

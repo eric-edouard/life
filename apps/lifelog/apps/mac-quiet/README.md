@@ -25,8 +25,8 @@ again, stop the helper, delete that event from `outbox.json`, and start it: the 
 applies.
 
 Moving from the helper that sent ranges (protocol 1): let a dictation finish and wait for the log to show its range
-acked, stop the old helper, update the server, then install this one. Lifelog Host ships both, so updating Host does
-it in that order. Any ranges still in the old `outbox.json` go as the events that make them, and the server holds
+acked, stop the old helper, update the server, then install this one. Life.app ships both, so updating it does that
+in order. Any ranges still in the old `outbox.json` go as the events that make them, and the server holds
 the phone back from where the old helper left it until this one speaks.
 
 It keeps one WebSocket open to the server, with the Mac's token, for events and model calls, at protocol 2; a server
@@ -62,202 +62,37 @@ On power, the helper holds off idle sleep (an `IOPMAssertion`), so summaries run
 screen still sleeps, and closing the lid still sleeps the Mac. On battery, macOS decides. `pmset -g assertions` lists
 it as "lifelog: summaries run while the Mac is on power".
 
-## Lifelog Host (lifelog on your own Mac)
+## Install
 
-`Lifelog Host.app` runs all of lifelog on a Mac: a menu-bar app with the server, this helper,
-`cloudflared`, `restic`, `codex`, `uv` and llama.cpp's server (search by meaning) inside it (`Contents/Helpers`), and speaker recognition (`apps/identity`),
-which it installs itself.
-
-### Setting it up (for a friend)
-
-1. Get an ElevenLabs API key (elevenlabs.io, Developers, API keys). Search by meaning runs on the Mac, with no key.
-2. For the phone to reach the Mac, either install Tailscale on the Mac and the iPhone and sign in to the same account
-   on both (free), or, with a domain on Cloudflare, create a tunnel in Zero Trust (Networks, Tunnels), copy its
-   token and route your address to `http://127.0.0.1:47613`.
-3. Build it with `bun run host:app` (prebuilt, notarized releases are not published yet; "Building it" below), move
-   `Lifelog Host.app` to Applications and open it. Settings opens by itself until lifelog is set up.
-4. Paste the keys, choose how your phone reaches this Mac, then **Start fresh**, or **Import an export…** to bring
-   an archive from another Mac. lifelog starts and opens at login from then on.
-5. Under **Summaries**, sign the helper in to your subscription: **Sign in to ChatGPT…** (in the browser, with the
-   Codex inside the app), or for Claude, with Claude Code installed, run `claude setup-token` in Terminal and paste
-   the token it prints. Once lifelog runs, **Run on** picks the one summaries use; saving a Claude token restarts the helper.
-6. Settings now shows a QR code: open the Camera on the iPhone (with lifelog installed) and point it at it. There is
-   no built-in server: a phone pairs only this way.
-7. Optional: turn on **Back up to iCloud Drive every day**, then **Copy the backup password** into your password
-   manager. Without it nobody can read the backup.
-
-The ring-and-dot in the menu bar says "lifelog: all good" or how many things to look at, then one line each: what
-waits to be transcribed, what is at ElevenLabs, the AI pass (running, waiting, blocked), the Pendant, the phone, the
-Mac helper, speaker recognition (off, failing, or when it last answered), local transcription (on or off, and the blocks waiting for ElevenLabs credits), ElevenLabs credits and the backup. **Open
-status…** shows all of it in full, with the last day's problems, the archive's checks, and Host's processes with their
-logs.
-
-### Restoring a backup
-
-The backup's password is `resticPassword` in `~/Library/Application Support/lifelog-quiet/secrets.json`; **Copy the
-backup password** copies it, so keep it somewhere safe. If `secrets.json` is lost (a new Mac), put the saved password
-back there as `resticPassword` before turning backups on, or the new backups go nowhere the old ones can be read.
-To restore, take the export out of the latest snapshot into a new folder (restic asks for the password), then
-**Import an export…** that folder (`~/lifelog-restore`) into a new install. The server backs up its staging folder
-by its full path, `<home>/Library/Application Support/lifelog/restic-staging`, so name that path after `latest:`
-(checked with restic 0.19.1); from another account than the one backed up, use that account's home, which
-`restic snapshots` shows:
+The helper ships in Life.app (`Contents/Helpers/lifelog-quiet`) and runs as Life's own launchd job
+(`apps/server/src/host/voice.ts`), which passes it `LIFELOG_URL`. To try one from a checkout:
 
 ```sh
-"/Applications/Lifelog Host.app/Contents/Helpers/restic" \
-  -r "$HOME/Library/Mobile Documents/com~apple~CloudDocs/lifelog backup/restic" \
-  restore "latest:$HOME/Library/Application Support/lifelog/restic-staging" --target ~/lifelog-restore
+swift build -c release
+.build/release/lifelog-quiet --list
 ```
 
-### How it works
+It needs the Mac's token (`macToken`) and its sign-in (`claudeToken`) in
+`~/Library/Application Support/lifelog-quiet/secrets.json`, mode 0600, which Life writes: no Keychain, so nothing
+asks for a password.
 
-- The archive and audio live in `~/Library/Application Support/lifelog`; logs in `~/Library/Logs/lifelog-*.log`
-  (server, quiet, tunnel, identity). `Supervisor` starts each process again 5 s after it stops, with its environment
-  read anew; a Save or an import starts them all again on the new settings. While lifelog runs the Mac doesn't idle-sleep
-  (like `caffeinate -i`); the screen still sleeps.
-- The keys, the tunnel token, the backup password and speaker recognition's secret are in the helper's
-  `secrets.json` (mode 0600, never the Keychain). Host mints the phone's, the helper's and a reader's token, the
-  backup password and `identitySecret` there once, keeping
-  any already in it; the server gets only the tokens' hashes. Other choices (how phones reach the Mac, the domain,
-  backups and speaker recognition on or off) are in the app's defaults.
-- Keys Host doesn't manage (APNs, Resend and `ALERT_EMAIL_FROM`/`_TO`, webhook id and
-  secret…) go in
-  `~/Library/Application Support/lifelog/server.env`, `KEY='value'` lines, mode 0600 (the server won't start if
-  others can read it). The server gets them under Host's own, which win; a key Host manages (restic's, speaker
-  recognition's) is ignored there even while Host leaves it unset.
-- The server listens on 127.0.0.1 only, and refuses to start while another server holds its archive.
-- **On my tailnet**: Host runs `tailscale serve` (never Funnel), so the server answers at the Mac's tailnet name over
-  HTTPS; switching to a domain turns Serve off. **My own domain**: Host runs `cloudflared tunnel --no-autoupdate
-  --protocol http2 --edge-ip-version 4 run --url http://127.0.0.1:47613`, the token in its environment
-  (`TUNNEL_TOKEN`) so `ps` never shows it.
-- Speaker recognition (Settings, **Recognize speakers by their voice**, on by default): the app carries
-  `apps/identity`'s `app.py`, `pyproject.toml` and `uv.lock` in `Contents/Resources/identity`. Once per launch Host
-  runs `uv sync --frozen` and `app.py download` into `~/Library/Application Support/lifelog/identity` (the venv, uv's
-  own Python 3.12, the models with Parakeet on MLX; about 3 GB the first time, seconds after; the service holds
-  about 3 GB of memory), then runs the service on
-  `127.0.0.1:47614`. Until it is installed, or if it fails, the reason shows under the menu and Settings, and Save
-  tries again. The server gets `IDENTITY_URL` and `IDENTITY_SECRET` (minted once into `secrets.json`); off, it gets
-  neither and names no voices, and the menu says "Speaker recognition: off".
-- Backups: the server runs restic into `iCloud Drive/lifelog backup/restic` when Host gives it `RESTIC_REPOSITORY`,
-  `RESTIC_PASSWORD` and `RESTIC_BINARY`; its last snapshot or error is in its status.
-- The menu reads `/status/live` every 30 s with the phone's token; the status window reads the full `/status` with
-  the reader's token when it opens and on "Check now".
-- Export everything… runs `lifelog-server export <folder>` while the server runs; Import stops the server and runs
-  `lifelog-server import <folder>`, all or nothing (the server refuses an install that isn't empty). Both get only
-  `DATABASE_PATH` and `AUDIO_DIR`, and show the result in words.
-- "Copy Life's lifelog settings" copies the address and the reader's token.
-- Unload the LaunchAgent below before using it: the host runs its own helper.
+```sh
+claude setup-token                                   # once a year
+~/.local/bin/lifelog-quiet --setup-claude-token      # before Life writes the file; else edit claudeToken
+```
 
-### Building it
-
-`bun run host:app [out]` builds into `apps/lifelog/.build/host`. It needs Xcode and Homebrew's `librsvg` (`brew install librsvg`,
-for `rsvg-convert`, which draws the menu-bar icon). Set `LIFELOG_SIGN_IDENTITY` to sign with a Developer ID and
-`LIFELOG_VERSION` for its version. cloudflared, restic, Codex and uv come from their GitHub releases, pinned by sha256; a
-download that doesn't match is refused.
-
-## Install (without Lifelog Host)
-
-Lifelog Host runs its own helper with its own token; these steps are for a helper beside a server you run some other
-way.
-
-1. Mint the Mac's token and give the server its hash. The token opens only the helper's socket, never the phone's
-   routes.
-
-   ```sh
-   bun run --cwd apps/lifelog/apps/server mint-token mac   # prints the token and MAC_TOKEN_HASH=<its hash>
-   ```
-
-   Put `MAC_TOKEN_HASH` in the server's environment.
-
-   Restart the server with it. Keep the token for step 3 and nowhere else.
-
-2. Build and install the helper:
-
-   ```sh
-   cd apps/lifelog/apps/mac-quiet   # from Life's root
-   swift build -c release
-   mkdir -p ~/.local/bin ~/Library/LaunchAgents
-   cp .build/release/lifelog-quiet ~/.local/bin/
-   sed -e "s|__HOME__|$HOME|g" -e "s|__SERVER__|https://your-server.example|g" com.lifelog.quiet.plist \
-     > ~/Library/LaunchAgents/com.lifelog.quiet.plist   # your server's address: the helper needs LIFELOG_URL
-   ```
-
-3. Put the token in the helper's secrets file, owner-only (the helper refuses to start if others can read it, and
-   keeps it in memory, so restart it after changing it):
-
-   ```sh
-   mkdir -p -m 700 ~/Library/Application\ Support/lifelog-quiet
-   (umask 077; printf '{"macToken":"%s"}\n' '<the token>' > ~/Library/Application\ Support/lifelog-quiet/secrets.json)
-   ```
-
-4. Sign the helper in to Claude, once a year. `claude setup-token` opens the browser and prints a token that
-   lasts a year. Paste it into the installed helper, which keeps it in `secrets.json` as `claudeToken`:
-
-   ```sh
-   claude setup-token
-   ~/.local/bin/lifelog-quiet --setup-claude-token
-   ```
-
-   Run it again when the log says `auth`. Until then, the server's model calls wait. There is no API fallback.
-
-   For ChatGPT, install Codex CLI 0.162.1 or newer. The helper prefers a separate runtime over a global CLI:
-
-   ```sh
-   mkdir -p "$HOME/Library/Application Support/lifelog-quiet/codex-runtime"
-   cd "$HOME/Library/Application Support/lifelog-quiet/codex-runtime"
-   bun add --exact @openai/codex@0.162.1
-   ```
-
-   Then sign in the helper once, in the browser:
-
-   ```sh
-   ~/.local/bin/lifelog-quiet --setup-codex
-   bun run switches engine codex   # from the checkout
-   ```
-
-   This uses your ChatGPT subscription through a dedicated login, with no API key. To choose Claude again, use
-   Settings → Processing → AI model or `bun run switches engine claude`. Each engine keeps its own auth or limit hold, so
-   switching away from one at its limit lets waiting work resume on the other. Valid summaries stay as they are.
-
-5. Start it (it also starts at every login):
-
-   ```sh
-   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.lifelog.quiet.plist
-   ```
+Run it again when the log says `auth`. Until then, the server's model calls wait. There is no API fallback. For
+ChatGPT, install Codex CLI 0.162.1 or newer; Life uses its own copy, with a dedicated login and no API key
+(sign-in from Life's Settings).
 
 ## Check
 
-- `~/.local/bin/lifelog-quiet --list` shows every app using audio and whether it is capturing. Dictate while it runs
-  and your app should read `capturing`.
-- `tail -f ~/Library/Logs/lifelog-quiet.log` shows one line each time the processes capturing change, and one line
-  per model call: its id, time and exit status. What each meant is on the server: `bun run events mac` (`mac.event`,
-  `quiet_range.stored`, `mac.llm`, `mac.llm_error`). Plugging in or
-  unplugging writes "on power: idle sleep held off" or "on battery: idle sleep allowed".
-
-## Update or remove
-
-Update the server and the helper together: a server of another socket protocol refuses the helper (`426` in its
-log). After a rebuild, copy the binary again and restart it. Nothing asks for a password: the secrets are in a file,
-not the Keychain. A LaunchAgent installed before the helper needed `LIFELOG_URL` must be rendered again first (Install,
-step 2, with `__SERVER__`), or the new helper won't start.
-
-```sh
-rm ~/.local/bin/lifelog-quiet && cp .build/release/lifelog-quiet ~/.local/bin/
-launchctl kickstart -k gui/$(id -u)/com.lifelog.quiet
-```
-
-Remove the old binary first: copying over it in place keeps its file, whose signature macOS has cached, and launchd
-then refuses to start it (`OS_REASON_CODESIGNING`).
-
-To remove it:
-
-```sh
-launchctl bootout gui/$(id -u)/com.lifelog.quiet
-rm ~/Library/LaunchAgents/com.lifelog.quiet.plist ~/.local/bin/lifelog-quiet
-rm ~/Library/Application\ Support/lifelog-quiet/secrets.json
-security delete-generic-password -s lifelog-quiet -a mac-token    # old Keychain items, if still there
-security delete-generic-password -s lifelog-quiet -a claude-token
-```
+- `.build/release/lifelog-quiet --list` shows every app using audio and whether it is capturing. Dictate while it
+  runs and your app should read `capturing`.
+- `tail -f ~/Library/Logs/com.ericedouard.life.voice-quiet.log` shows one line each time the processes capturing
+  change, and one line per model call: its id, time and exit status. What each meant is on the server: `bun run
+  events mac` (`mac.event`, `quiet_range.stored`, `mac.llm`, `mac.llm_error`). Plugging in or unplugging writes
+  "on power: idle sleep held off" or "on battery: idle sleep allowed".
 
 To add another dictation app, add its bundle id (as `--list` prints it, or as the log names it) to
 `DICTATION_APPS` in `apps/server/src/dictation.ts`; a command-line tool goes by its process name. Only the server changes.

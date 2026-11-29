@@ -30,8 +30,6 @@ LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release.ts
 
 `LIFE_RELEASE_DRY=1` builds, signs and notarizes everything and publishes nothing.
 
-Set `LIFELOG_HOST_APP` to also put Lifelog Host in the DMG.
-
 `scripts/release.ts` carries the app's Google OAuth client from 1Password's document "Life Google OAuth client
 (life-oauth-261128)" in the Agents vault (the secret `LIFE_GOOGLE_CLIENT_JSON` on the runner); a day-to-day
 `bun scripts/app.ts` takes `LIFE_GOOGLE_CLIENT` as a file path and says "no Google client in this build" without it.
@@ -51,8 +49,8 @@ Running it by hand (`workflow_dispatch`, a version) is a dry run. It needs, in t
   from the release keychain), `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID` (the App Store Connect API key),
   `SPARKLE_ED_PRIVATE_KEY` (`generate_keys -x <file>` exports it), `LIFE_GOOGLE_CLIENT_JSON` (the OAuth client's JSON).
 
-A release whose voice server contract changed (`apps/lifelog/apps/server/openapi.json`) updates Lifelog Host first, then
-Life: Life reads the voice server only through that contract, and an older Host refuses the new calls.
+A release whose voice server contract changed (`apps/lifelog/apps/server/openapi.json`) must say so: Life reads the
+voice server only through that contract, and an older installed server refuses the new calls.
 
 ## A release that migrates stored data
 

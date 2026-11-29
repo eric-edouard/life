@@ -108,13 +108,12 @@ async function stopJob(label: string) {
 const LOG_END = /\.log$/;
 /** The process logs past this size are rotated (`rotateProcessLogs`). */
 const LOG_CAP = 10_000_000;
-/** Life's process logs: Life.app's helpers, Lifelog Host's children (until it goes) and the launchd jobs (voice's among them); never a `.old.log`. */
-const PROCESS_LOG =
-  /^(?:life-|lifelog-|com\.ericedouard\.life\.).*(?<!\.old)\.log$/;
+/** Life's process logs: Life.app's helpers and the launchd jobs (voice's among them); never a `.old.log`. */
+const PROCESS_LOG = /^(?:life-|com\.ericedouard\.life\.).*(?<!\.old)\.log$/;
 
 /**
  * The one rotation rule for every process log in ~/Library/Logs: past `LOG_CAP`, copied to `<name>.old.log` (the one
- * kept) and emptied in place, so its writers (who append: launchd, `O_APPEND` in both apps' supervisors) go on
+ * kept) and emptied in place, so its writers (who append: launchd, `O_APPEND` in Life.app's supervisor) go on
  * writing into it. Regular files only (never through a link), each on its own: one that fails is logged and the rest
  * still rotate. Run by his own Life's watcher alone (a demo's would fight over his logs). Returns the names rotated.
  * ponytail: a line written between the copy and the truncate is lost (logrotate's copytruncate); a child's output

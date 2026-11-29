@@ -31,7 +31,7 @@ flowchart TB
     Glances["Widgets · Watch"]
   end
 
-  subgraph host["The owner's Mac (Lifelog Host)"]
+  subgraph host["The owner's Mac (Life.app)"]
     Server["apps/server<br/>Bun · Hono · SQLite · audio folder"]
     Mac["apps/mac-quiet<br/>Mac helper"]
   end

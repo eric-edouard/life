@@ -727,9 +727,10 @@ test("failures map to auth, limit, timeout or failed", () => {
     reason: "timeout",
   });
   // The Mac couldn't start it: signed out is auth, anything else failed.
-  expect(
-    macAnswer("codex", { signedOut: true, unrun: "sign in: Lifelog Host" })
-  ).toMatchObject({ reason: "auth" });
+  const signIn = "sign in: Life → Settings → Voice";
+  expect(macAnswer("codex", { signedOut: true, unrun: signIn })).toMatchObject({
+    reason: "auth",
+  });
   expect(
     macAnswer("claude", { signedOut: false, unrun: "claude CLI not found" })
   ).toEqual({ detail: "claude CLI not found", ok: false, reason: "failed" });

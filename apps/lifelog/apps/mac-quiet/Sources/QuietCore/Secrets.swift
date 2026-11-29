@@ -1,32 +1,31 @@
 import Foundation
 
-/// The Mac's lifelog secrets, in one owner-only file, read once at launch: the helper's two, and Lifelog Host's. They
-/// used to sit in the login Keychain, whose trust in one binary broke on every rebuild or OS update: macOS then asked
-/// for the password, nothing could be sent, and the phone held all uploads.
+/// The Mac's lifelog secrets, in one owner-only file, read once at launch: the helper's two, and the ones Life.app's
+/// voice writes (`apps/server/src/host/voice.ts`). They used to sit in the login Keychain, whose trust in one binary
+/// broke on every rebuild or OS update: macOS then asked for the password, nothing could be sent, and the phone held
+/// all uploads.
 public struct Secrets: Codable, Equatable, Sendable {
     /// The server's token for the socket (README).
     public var macToken: String?
     /// The token `claude setup-token` prints (`--setup-claude-token`).
     public var claudeToken: String?
-    /// Lifelog Host's: the phone's token, a reader's (for Life), the owner's keys, the Cloudflare tunnel's token
-    /// ("My own domain"), the backup's restic password (minted once, the owner copies it somewhere safe) and the
-    /// secret the server and speaker recognition share.
+    /// Life.app's voice: the phone's token, the owner's keys, the Cloudflare tunnel's token ("My own domain"), the
+    /// backup's restic password (minted once, the owner copies it somewhere safe) and the secret the server and
+    /// speaker recognition share.
     public var deviceToken: String?
-    public var readerToken: String?
     public var elevenLabsKey: String?
     public var cloudflareToken: String?
     public var resticPassword: String?
     public var identitySecret: String?
 
     public init(
-        macToken: String? = nil, claudeToken: String? = nil, deviceToken: String? = nil, readerToken: String? = nil,
+        macToken: String? = nil, claudeToken: String? = nil, deviceToken: String? = nil,
         elevenLabsKey: String? = nil, cloudflareToken: String? = nil,
         resticPassword: String? = nil, identitySecret: String? = nil
     ) {
         self.macToken = macToken
         self.claudeToken = claudeToken
         self.deviceToken = deviceToken
-        self.readerToken = readerToken
         self.elevenLabsKey = elevenLabsKey
         self.cloudflareToken = cloudflareToken
         self.resticPassword = resticPassword
@@ -77,7 +76,7 @@ public struct Secrets: Codable, Equatable, Sendable {
 
     private var trimmed: Secrets {
         let fields: [WritableKeyPath<Secrets, String?>] = [
-            \.macToken, \.claudeToken, \.deviceToken, \.readerToken, \.elevenLabsKey,
+            \.macToken, \.claudeToken, \.deviceToken, \.elevenLabsKey,
             \.cloudflareToken, \.resticPassword, \.identitySecret,
         ]
         var copy = self

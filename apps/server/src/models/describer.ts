@@ -7,7 +7,7 @@ import { cliEnv, llamaServer, MACHINE_DIR } from "../core/platform";
 
 // The one model Life runs on the Mac instead of a provider (his decision of 11 Nov 2026): Qwen3.5-9B under llama.cpp
 // describes his photos, so no image leaves the Mac. Two jobs: run llama-server while photos wait, and describe one
-// image. The embedder (`core/embedder.ts`) is a different server, which Lifelog Host keeps running.
+// image. The embedder (`core/embedder.ts`) is a different server: voice's `embedder` job.
 
 /** What a row of the store says wrote it (`sources/photo-descriptions.ts`). */
 export const DESCRIBER_MODEL = "qwen3.5-9b-q4_k_m@llama.cpp";

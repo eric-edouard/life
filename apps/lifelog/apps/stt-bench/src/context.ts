@@ -29,7 +29,7 @@ const PER_KIND = 175;
 function env(name: string) {
   const value = process.env[name];
   if (!value) {
-    throw new Error(`set ${name} as Lifelog Host's server.env does`);
+    throw new Error(`set ${name} as voice's server.env does`);
   }
   return value;
 }
