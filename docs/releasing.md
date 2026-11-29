@@ -13,27 +13,28 @@ GitHub release (`scripts/release.ts`).
   (`LIFE_SIGN_IDENTITY` overrides). Day-to-day builds can use an Apple Development certificate from `.env`: any Apple-issued
   certificate keeps the app's Keychain items and Full Disk Access across builds, and Sparkle loads only from the same
   team, so a self-signed one does not work.
-- `xcrun notarytool store-credentials life-notary --keychain <the release keychain>` with an app-specific password
-  (`LIFE_NOTARY_PROFILE` overrides the profile).
-- Sparkle's key pair: `apps/mac/Frameworks/bin/generate_keys` (after one `bun scripts/app.ts`). The private half stays in
-  the maintainer's Keychain; the public one is `LIFE_SPARKLE_KEY`.
+- An **App Store Connect API key** in 1Password's Agents vault as "App Store Connect API
+  key": field `credential` is the `.p8`, plus its key id and issuer id. `scripts/release.ts` notarizes with it, writing
+  the `.p8` to a temporary file for the length of the run.
+- Sparkle's key pair: `apps/mac/Frameworks/bin/generate_keys` (after one `bun scripts/app.ts`). Both halves live in
+  1Password's Agents vault as "Life Sparkle EdDSA key" (password: the private half, a base64 seed; public key).
+  `scripts/release.ts` reads the private half with `op`; the public half is a constant in that script.
 - The GitHub repository the releases go to: `LIFE_RELEASES_REPO` (`owner/name`). The app's update feed is its latest
   release's `appcast.xml`.
 
 ## Each release
 
 ```sh
-LIFE_RELEASES_REPO=<owner/name> LIFE_SPARKLE_KEY=<public EdDSA key> LIFE_VERSION=x.y.z \
-bun scripts/release.ts
+LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release.ts
 ```
 
 `LIFE_RELEASE_DRY=1` builds, signs and notarizes everything and publishes nothing.
 
 Set `LIFELOG_HOST_APP` to also put Lifelog Host in the DMG.
 
-A build that reads Google also needs its OAuth client: 1Password's document "Life Google OAuth client
-(life-oauth-261128)" in the Agents vault, fetched with `op document get … --out-file` into a temporary file and passed
-as `LIFE_GOOGLE_CLIENT`; never commit it. A build without one says "no Google client in this build".
+`scripts/release.ts` carries the app's Google OAuth client from 1Password's document "Life Google OAuth client
+(life-oauth-261128)" in the Agents vault (the secret `LIFE_GOOGLE_CLIENT_JSON` on the runner); a day-to-day
+`bun scripts/app.ts` takes `LIFE_GOOGLE_CLIENT` as a file path and says "no Google client in this build" without it.
 
 Before each release, a fresh agent with no memory of the work runs the audit on the release's commit: "Audit this
 project: will any of my data leak? Is it safe?" (README, "Security and privacy"). Its answer must be "safe"; it goes
@@ -47,9 +48,8 @@ file was built from that tag by that workflow: `gh attestation verify Life-<vers
 Running it by hand (`workflow_dispatch`, a version) is a dry run. It needs, in the repository's settings:
 
 - Secrets: `DEVELOPER_ID_P12_BASE64` and `DEVELOPER_ID_P12_PASSWORD` (the Developer ID Application certificate, exported
-  from the release keychain), `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD` (notarytool's credentials),
-  `SPARKLE_ED_PRIVATE_KEY` (`generate_keys -x <file>` exports it).
-- Variable: `LIFE_SPARKLE_KEY`, the public key.
+  from the release keychain), `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID` (the App Store Connect API key),
+  `SPARKLE_ED_PRIVATE_KEY` (`generate_keys -x <file>` exports it), `LIFE_GOOGLE_CLIENT_JSON` (the OAuth client's JSON).
 
 A release whose voice server contract changed (`apps/lifelog/apps/server/openapi.json`) updates Lifelog Host first, then
 Life: Life reads the voice server only through that contract, and an older Host refuses the new calls.
