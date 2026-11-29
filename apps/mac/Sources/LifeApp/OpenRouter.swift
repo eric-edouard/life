@@ -17,6 +17,8 @@ enum OpenRouter {
     // OpenRouter takes a localhost callback on any port: the one the system gives the listener.
     guard let listener = try? NWListener(using: loopback) else { return nil }
     defer { listener.cancel() }
+    // The listener fails to start without its connection handler: the answers' stream sets it first.
+    let answers = callbacks(to: listener)
     guard let port = await ready(listener),
       var url = URLComponents(string: "https://openrouter.ai/auth")
     else { return nil }
@@ -29,7 +31,8 @@ enum OpenRouter {
     ]
     guard let page = url.url else { return nil }
     open(page)
-    guard let back = await callback(on: listener),
+    var next = answers.makeAsyncIterator()
+    guard let back = await next.next(),
       let items = URLComponents(string: back)?.queryItems,
       items.first(where: { $0.name == "state" })?.value == state,
       let code = items.first(where: { $0.name == "code" })?.value
@@ -61,9 +64,9 @@ enum OpenRouter {
     return nil
   }
 
-  /// The first request's path and query, answered with a page that sends him back to Life; `nil` after ten minutes.
-  private static func callback(on listener: NWListener) async -> String? {
-    let targets = AsyncStream<String> { continuation in
+  /// The first request's path and query, answered with a page that sends him back to Life; nothing after ten minutes.
+  private static func callbacks(to listener: NWListener) -> AsyncStream<String> {
+    AsyncStream<String> { continuation in
       DispatchQueue.main.asyncAfter(deadline: .now() + 600) { continuation.finish() }
       listener.newConnectionHandler = { connection in
         connection.start(queue: .main)
@@ -79,8 +82,6 @@ enum OpenRouter {
         }
       }
     }
-    for await target in targets { return target }
-    return nil
   }
 
   /// What his browser shows once OpenRouter sent him back.
