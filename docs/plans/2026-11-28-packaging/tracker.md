@@ -20,11 +20,12 @@ Status: ⏳ waiting · 🔄 in progress · 👀 in review · ✅ merged.
 | I2. Getting to know you | #1580 | – | I, onboarding design | W | ⏳ |
 | W. Windows host | #1581 | – | A1, A2, G, onboarding design | I2 | ⏳ |
 
-Progress: 🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 75% (9 of 12) — 🔄 M (#1682 passed, live check on mains power), I, Mac link re-pair fix · ⏳ I2, W, pilots' emails, the first release (owner's yes)
+Progress: 🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 80% (9 of 12, I landing) — 🔄 I landing (#1692), M rework after a fresh full review (#1682) · ⏳ I2, W, pilots' emails, the first release (owner's yes)
 
 ## Log
 
 - 29 Nov: the owner approved the onboarding designs; M and I builders started. His yeses: deploy the push relay on Fly (builder started), set the release signing secrets (four set from 1Password; notarizing moves to the ASC API key, builder started). Google: eamilhat, Lynx and madworks accounts connected through Life's client; Make a Dent skipped. Pilots' emails to come.
+- 29 Nov: the re-pair fix merged (#1686) and the owner's phone paired. Setup opens sign-ins and payments in the default browser with an "Open in Safari/Chrome instead" link (owner's pick: passwords and 1Password work there). M ran live (8 steps and the menu bar); a fresh full review asked for rework. I passed (#1692, ran live on a simulator) and is landing; a real phone checks the Bluetooth prompt, Omi pairing and messaging sign-ins.
 - 29 Nov: push relay merged (#1678). M passed its verdict (#1682, net −146); its live check waits for mains power. The owner's real re-pair over the Mac link failed after the paired-phones gate (#1649): a builder is fixing it.
 - 29 Nov: the release workflow (#1675: notarized with the App Store Connect API key, every secret set) merged; not run, a release waits on the owner's yes. The push relay is live at life-push.fly.dev (one auto-stop machine, under $2 a month) and #1678 is landing. Dev Mac builds now keep their own Keychain service (#1681), after a dev build made macOS ask the owner for each "Life" item. Load flakes fixed (#1663).
 - 29 Nov: G merged (#1640, c6cf036ac) and swapped. The owner's main account is signed in through Life's client (calendar, contacts, Gmail read and send, tasks); his three other accounts wait on his choice. The swap build carried no Google client (LIFE_GOOGLE_CLIENT unset): the sign-in used the 1Password copy; the release build must set it (#1582). A builder fixes the three load-flaky tests in one PR.

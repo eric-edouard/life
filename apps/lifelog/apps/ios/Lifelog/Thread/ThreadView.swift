@@ -34,6 +34,7 @@ struct ThreadView: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
+    @Environment(OnboardingStore.self) private var onboarding
 
     /// An entry of the thread, or an agent's late reply (with the entry it answers) landing where it arrived: at the
     /// bottom once it comes, led by a line that links back.
@@ -73,6 +74,8 @@ struct ThreadView: View {
         // "Hi" large on the left, no date, then Life's line over the rows (his picks of 29 Nov 2026).
         Text("Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)
             .padding(.top, Metrics.Spacing.xs).accessibilityAddTraits(.isHeader)
+        // The first pairing's questions, in the thread under the greeting.
+        if onboarding.record.isBegun { OnboardingView() }
         if !(opening.broken + opening.top).isEmpty {
             Text("Here's what's waiting on you").font(.body15).foregroundStyle(Palette.fg)
         }
