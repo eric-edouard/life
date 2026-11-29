@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- App v4's display decisions (29 Nov 2026): where one thing is drawn several ways in App v4, its options side by side,
+     each the real prototype (2026-11-25-app-v4.html#decide=<n><option>) at phone size, playing the scene that shows it.
+     A tap picks; the picks stay in this browser (localStorage "life-decisions"), App v4 draws with them, and the line at
+     the top is the summary to send back. Options come only from what turn by turn v3 or App v4 already draw. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>App v4: decide how each thing looks</title>
+<link rel="stylesheet" href="../../../assets/brand/tokens.css">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+body{padding:0 0 60px}
+button{font:inherit;color:inherit;border:0;cursor:pointer;background:none;padding:0}
+button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.top{position:sticky;top:0;z-index:2;padding:14px 16px 12px;background:var(--bg);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.top h1{flex-basis:100%;margin:0;font-size:var(--text-header);font-weight:650}
+.top p{flex-basis:100%;margin:0;color:var(--muted);font-size:var(--text-line);line-height:1.4}
+#sum{flex:1;min-width:0;font-size:var(--text-title);font-weight:650;font-variant-numeric:tabular-nums}
+.top button{height:34px;padding:0 14px;border-radius:17px;background:var(--tile);font-size:14px;font-weight:600}
+section{padding:18px 0 6px}
+h2{margin:0 16px 10px;font-size:var(--text-title);font-weight:650}
+.opts{display:flex;gap:14px;overflow-x:auto;padding:0 16px 8px;scroll-snap-type:x mandatory;scroll-padding:0 16px}
+.opt{flex:none;width:var(--w);scroll-snap-align:start;display:flex;flex-direction:column;gap:8px;border-radius:var(--panel-radius);padding:8px;background:var(--card);transition:background .2s}
+.opt.on{background:var(--tile)}
+.box{width:calc(var(--w) - 16px);height:calc((var(--w) - 16px) * 844 / 390);overflow:hidden;border-radius:18px}
+iframe{width:390px;height:844px;border:0;transform-origin:0 0;transform:scale(calc((var(--w) - 16px) / 390px))}
+.opt b{font-size:var(--text-body);font-weight:650}
+.opt small{color:var(--muted);font-size:var(--text-line);line-height:1.35;min-height:2.7em}
+.opt button{height:40px;border-radius:20px;background:var(--tint);font-size:var(--text-body);font-weight:650}
+.opt.on button{background:var(--fg);color:var(--on)}
+.now{color:var(--faint);font-size:var(--text-meta);font-weight:600}
+</style>
+</head>
+<body>
+<div class="top"><h1>Decide how each thing looks</h1>
+<p>Each row is one thing App v4 draws several ways. Tap Pick under the one you want. Until you pick, the prototype uses the one marked "now".</p>
+<span id="sum"></span><button type="button" id="copy">Copy</button><button type="button" id="reset">Clear</button></div>
+<main id="list"></main>
+<script>
+/* [number, the thing, the option the prototype uses until he picks (turn by turn v3's, else App v4's), [option, what differs]] */
+var DECISIONS=[
+  [1,'The opening screen’s header','A',[['A','A big “Hi” and the day, from turn by turn'],['B','The day small at the top, “Waiting on you” as the header (the judge’s fix)'],['C','“Hi Sam” small, on the left (App v4 before turn by turn)']]],
+  [2,'Things waiting on you, folded and opened','A',[['A','A row with an arrow; tapped, its card opens under the row'],['B','A row with Later; tapped, the row itself becomes the full item']]],
+  [3,'One thing shown on its own','A',[['A','Inside a dark rounded card'],['B','Full width, no card, on a soft glow']]],
+  [4,'The buttons under a thing','A',[['A','Later and the main button side by side'],['B','One wide main button, smaller pills under it']]],
+  [5,'A draft that was replaced','A',[['A','The old draft faded, with why, plain'],['B','The old draft faded, with why, on a dark tile']]],
+  [6,'A place','A',[['A','A tile with the name, the address and “Maps”'],['B','A row with a pin and a “Maps ↗” chip']]],
+  [7,'A day’s events','B',[['A','Rows: the time, then what and where'],['B','A timeline: dots on a line'],['C','Large times above each event'],['D','App v4’s thinner timeline']]],
+  [8,'Which person you mean','A',[['A','Two face tiles, larger names'],['B','Two face buttons, smaller names']]],
+  [9,'Work Life is doing for you','A',[['A','A still ring that fills as it goes'],['B','A spinning circle']]]];
+var KEY='life-decisions',picks={};try{picks=JSON.parse(localStorage.getItem(KEY)||'{}');}catch(e){}
+var W=Math.min(300,Math.round(innerWidth*.76));document.documentElement.style.setProperty('--w',W+'px');
+var list=document.getElementById('list');
+DECISIONS.forEach(function(d){var s=document.createElement('section');s.innerHTML='<h2>'+d[0]+'. '+d[1]+'</h2><div class="opts"></div>';
+  d[3].forEach(function(o){var e=document.createElement('div');e.className='opt';e.dataset.n=d[0];e.dataset.o=o[0];
+    e.innerHTML='<div class="box"><iframe loading="lazy" title="Option '+d[0]+' '+o[0]+'" src="2026-11-25-app-v4.html#decide='+d[0]+o[0]+'"></iframe></div><b>'+o[0]+(o[0]===d[2]?' <span class="now">now</span>':'')+'</b><small></small><button type="button">Pick '+o[0]+'</button>';
+    e.querySelector('small').textContent=o[1];
+    e.querySelector('button').onclick=function(){picks[d[0]]=o[0];save();};s.querySelector('.opts').appendChild(e);});
+  list.appendChild(s);});
+function summary(){return DECISIONS.filter(function(d){return picks[d[0]];}).map(function(d){return d[0]+' '+picks[d[0]];}).join(', ');}
+function save(){localStorage.setItem(KEY,JSON.stringify(picks));paint();}
+function paint(){document.querySelectorAll('.opt').forEach(function(e){e.classList.toggle('on',picks[e.dataset.n]===e.dataset.o);});
+  var t=summary();document.getElementById('sum').textContent=t?'Your picks: '+t:'No pick yet';}
+document.getElementById('copy').onclick=function(){var t=summary();if(navigator.clipboard&&isSecureContext)navigator.clipboard.writeText(t);else{var x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();document.execCommand('copy');x.remove();}this.textContent='Copied';var b=this;setTimeout(function(){b.textContent='Copy';},1500);};
+document.getElementById('reset').onclick=function(){picks={};save();};
+paint();
+</script>
+</body>
+</html>

@@ -541,6 +541,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .lkp small{font-size:12.5px;font-weight:650;color:var(--muted)}.lkp b{font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.3}
 .lkp em{font-style:normal;font-size:13.5px;color:#b9b4aa;line-height:1.35}.lkp>svg{width:15px;height:15px;flex:none;color:var(--muted);margin-top:3px}
 .dayv .dh{font-weight:700}
+.decide main{padding:0!important;display:block!important;min-height:0!important}.decide .side,.decide .hint{display:none!important}.decide body{overflow:hidden}
 .pills2{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 /* turn by turn (turn by turn v3: docs/design/2026-11-28-turn-by-turn-v3/turn.html and shell.css, ported): one turn on
    the screen. The deck holds his words (the title card, then the caption) and the line while Life works; the thread
@@ -586,16 +587,20 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .a-place em{grid-column:2;grid-row:1/3;font-style:normal;font-size:var(--text-line);font-weight:650;color:var(--muted)}
 /* a day: its events as a vertical timeline, then what waits on him as rows that unfold their card in place */
 .a-day{margin-top:18px;text-align:left}
-.a-ev{display:grid;grid-template-columns:54px 22px 1fr;align-items:baseline}
+.a-ev{display:grid;grid-template-columns:58px 1fr;align-items:baseline;padding:9px 0}
 .a-ev .at{font-size:var(--text-title);font-weight:650;font-variant-numeric:tabular-nums}
 .a-ev b{display:block;font-size:var(--text-title);font-weight:650;line-height:1.3}
 .a-ev small{display:block;color:var(--muted);font-size:var(--text-line);line-height:1.35}
-.a-ev i{align-self:stretch;position:relative}
-.a-ev i::before{content:"";position:absolute;left:4px;top:7px;width:10px;height:10px;border-radius:5px;background:var(--faint)}
-.a-ev i::after{content:"";position:absolute;left:8px;top:21px;bottom:-5px;width:2px;border-radius:1px;background:var(--tint)}
-.a-ev:first-child i::before{background:var(--fg)}
-.a-ev:last-child i::after{display:none}
-.a-ev span{padding-bottom:20px}
+.a-ev.new{background:var(--tint);border-radius:12px;margin:0 -8px;padding-left:8px;padding-right:8px}
+.v-line .a-ev{grid-template-columns:54px 22px 1fr;padding:0}
+.v-line .a-ev i{align-self:stretch;position:relative}
+.v-line .a-ev i::before{content:"";position:absolute;left:4px;top:7px;width:10px;height:10px;border-radius:5px;background:var(--faint)}
+.v-line .a-ev i::after{content:"";position:absolute;left:8px;top:21px;bottom:-5px;width:2px;border-radius:1px;background:var(--tint)}
+.v-line .a-ev:first-child i::before{background:var(--fg)}
+.v-line .a-ev:last-child i::after{display:none}
+.v-line .a-ev span{padding-bottom:20px}
+.v-big .a-ev{grid-template-columns:1fr;padding:0 0 18px}
+.v-big .a-ev .at{font-size:var(--text-profile);letter-spacing:-.02em;line-height:1.1}
 .a-also{margin:22px 0 4px;font-size:var(--text-header);font-weight:650;letter-spacing:-.01em;line-height:1.25;text-align:left}
 .a-dec{width:100%;display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:12px;padding:9px 0;text-align:left}
 .a-dec .disc{width:40px;height:40px}
@@ -615,17 +620,19 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .a-old b{display:block;font-size:var(--text-body);font-weight:600;line-height:1.35}.a-old small{display:block;color:var(--muted);font-size:var(--text-line)}
 .a-can{display:flex;flex-direction:column;gap:8px;margin-top:22px}
 .a-can button{height:48px;padding:0 18px;border-radius:24px;background:var(--tile);text-align:left;font-size:var(--text-body);font-weight:600}
-/* cards: one per item, side by side, swiped sideways; the next one peeks */
-.s-cards{--pad:20px;margin:0 calc(-1 * var(--pad))}
-.thread .s-cards{align-self:stretch}
-.s-row{display:flex;align-items:stretch;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 var(--pad);padding:0 var(--pad);scrollbar-width:none;overscroll-behavior-x:contain}
-.s-row::-webkit-scrollbar{display:none}
-.s-card{flex:0 0 100%;min-width:0;scroll-snap-align:start;display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:22px;background:var(--card);text-align:left;font-size:var(--text-body);line-height:1.42}
-.many .s-card{flex-basis:calc(100% - 24px)}
+/* an item alone (decision 3 A): v3's card; its buttons (decision 4 A): Later and the main one side by side */
+.s-card{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:22px;background:var(--card);text-align:left;font-size:var(--text-body);line-height:1.42}
+.thread>.s-card{align-self:stretch}
 .s-card>.pg{margin:0!important;padding:0!important;background:none!important;animation:none}
-.s-dots{display:flex;justify-content:center;gap:6px;margin-top:10px}
-.s-dots i{width:6px;height:6px;border-radius:3px;background:var(--tint);transition:background .25s}
-.s-dots i.on{background:var(--fg)}
+.s-act{flex-direction:row!important;margin-top:auto;gap:8px!important}
+.ph .s-later{flex:none;height:44px;padding:0 18px;border-radius:22px;background:var(--tint)!important;font-size:15px;font-weight:600}
+.ph .s-go{flex:1;height:44px;border-radius:22px;background:var(--fg)!important;color:#000!important;font-size:15px;font-weight:650;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.s-go:disabled{background:var(--tint)!important;color:var(--muted)!important}
+/* the home's header: the judge's smaller one (decision 1 B), App v4's "Hi" and his name, small (1 C) */
+.d1B .a-hi.up{position:absolute;top:-41px}.d1B .a-hi.up h2{display:none}.d1B .a-hi.up p{margin:0;color:var(--fg);font-size:15px;font-weight:650}
+.d1B .a-home{margin-top:0}.d1B .a-home .a-k{font-size:var(--text-header);font-weight:650;color:var(--fg)}
+.d1C .a-hi{position:static;text-align:left}.d1C .a-hi h2{font-size:20px;font-weight:650;letter-spacing:-.015em;line-height:1.2}.d1C .a-hi p{display:none}
+.d1C .a-home{margin-top:0}.d1C .a-home .a-k{display:none}
 .a-home .more{display:block;margin:10px auto 0}
 /* earlier turns: a full-screen pager over the phone (under the top controls and the field), one turn a page, magnetic */
 .a-pager{position:absolute;inset:0;z-index:2;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;overscroll-behavior:contain;
@@ -685,7 +692,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 <div class="lbl">Settings, with no page</div><div class="seg v4b"><button type="button" data-v4="setnews">“Stop notifying me about newsletters”</button><button type="button" data-v4="setall">“What can I change?”</button><button type="button" data-v4="setoffer">Life offers a setting when it helps</button><button type="button" data-v4="setoff">Offline: the phone’s own settings</button></div>
 <div class="lbl">Asks held while you’re busy</div><div class="seg v4b"><button type="button" data-v4="meet" aria-pressed="false">You go into a meeting</button><button type="button" data-v4="meetend">The meeting ends</button><button type="button" data-v4="sleep">Morning, after you slept</button></div>
 <div class="lbl">The aura (how Life looks)</div><div class="seg v4b"><button type="button" data-v4="auraknobs">“Show me my aura’s knobs”</button><button type="button" data-v4="auraset">“Make it teal”</button><button type="button" data-v4="aurared">“Make it more red” (one step at a time)</button><button type="button" data-v4="auraactive">“Make it more active”</button><button type="button" data-v4="auracrazy">“Make idle crazier” (held at its limit)</button><button type="button" data-v4="aurapal">“Which colours can it be?”</button></div><p class="v4h">In the knobs, pick Idle, You speak or Working: the edge shows that state while you drag.</p>
-<div class="lbl">Ask Life (from v3)</div><div class="seg tryb"><button type="button" data-try="house">Where are we regarding the house?</button><button type="button" data-try="order">What was the order for Maya’s beads?</button><button type="button" data-try="shop">What do I say at the bead shop?</button><button type="button" data-try="nora">What keeps coming up between Nora and me?</button><button type="button" data-try="bill">Did I pay the electricity bill? (an offer)</button><button type="button" data-try="hugo">What does Hugo need from me? (an option, starts work)</button><button type="button" data-try="lawyer">Has the lawyer answered? (a yes before an act)</button><button type="button" data-try="which">What did Ben say today? (which one)</button><button type="button" data-try="person">Text Ben I’m running late (which person)</button><button type="button" data-try="value">Jade asked about Saturday (a value)</button><button type="button" data-try="words">Tomas still hasn’t answered (your words)</button><button type="button" data-try="unread">Did Kit write about the deposit? (a read fails)</button><button type="button" data-try="jadeanswer">Did Jade answer? (her chat and the draft)</button></div><div class="lbl">State</div><div class="seg" role="group" aria-label="Force a state"><button type="button" data-s="rest" aria-pressed="true">Idle</button><button type="button" data-s="listen" aria-pressed="false">Listening</button><button type="button" data-s="work" aria-pressed="false">Working</button></div>
+<div class="lbl">Ask Life (from v3)</div><div class="seg tryb"><button type="button" data-try="today">What’s on today?</button><button type="button" data-try="house">Where are we regarding the house?</button><button type="button" data-try="order">What was the order for Maya’s beads?</button><button type="button" data-try="shop">What do I say at the bead shop?</button><button type="button" data-try="nora">What keeps coming up between Nora and me?</button><button type="button" data-try="bill">Did I pay the electricity bill? (an offer)</button><button type="button" data-try="hugo">What does Hugo need from me? (an option, starts work)</button><button type="button" data-try="lawyer">Has the lawyer answered? (a yes before an act)</button><button type="button" data-try="which">What did Ben say today? (which one)</button><button type="button" data-try="person">Text Ben I’m running late (which person)</button><button type="button" data-try="value">Jade asked about Saturday (a value)</button><button type="button" data-try="words">Tomas still hasn’t answered (your words)</button><button type="button" data-try="unread">Did Kit write about the deposit? (a read fails)</button><button type="button" data-try="jadeanswer">Did Jade answer? (her chat and the draft)</button></div><div class="lbl">State</div><div class="seg" role="group" aria-label="Force a state"><button type="button" data-s="rest" aria-pressed="true">Idle</button><button type="button" data-s="listen" aria-pressed="false">Listening</button><button type="button" data-s="work" aria-pressed="false">Working</button></div>
 <div class="lbl">Where you are</div><div class="seg locb"><button type="button" data-loc="home" aria-pressed="true">At home, by your Mac</button><button type="button" data-loc="away" aria-pressed="false">Away</button></div><div class="lbl">Something goes wrong (tap again: it fixes itself)</div><div class="seg sysb"><button type="button" data-k="offline" aria-pressed="false">You go offline</button><button type="button" data-k="mac" aria-pressed="false">Your Mac stops answering</button><button type="button" data-k="login" aria-pressed="false">WhatsApp signs you out</button><button type="button" data-k="pendant" aria-pressed="false">The pendant stops recording</button><button type="button" data-k="budget" aria-pressed="false">The budget reaches 90%</button></div><div class="lbl">Outside Life</div><div class="seg nseg"><button type="button" id="o1">Jade writes again</button><button type="button" id="o2">You reply to Ben in WhatsApp</button></div><div class="lbl">A notification (answer it, or tap it to open)</div><div class="nbox" id="nbox"></div>
 <p class="hint">Tap a face (Ben in the asks, then a row on his profile: it closes and asks it in the thread; Tomas in the house answer, Maya under the beads order, the shop’s pin at the bead shop, Ben in “Text Ben”) to open their profile; back, or drag it away in any direction. Tap the count: two real asks from your Life (Ben’s recap with its file, the clinic to pick), then a reply, a payment and a call. Open each: same page shape, its own body, one wide action. Every action shows doing, then done, for a second. "Later" works on the row and on the page. Ask for "the boiler" to see a matter that waits on someone else.</p>
 </aside></main>
@@ -762,11 +769,13 @@ function undoBtn(id){var m=M[id],b=' · <button type="button" data-undo="'+id+'"
 function lineHTML(id){var m=M[id],st=stateOf(id);
   if(st==='outdated')return esc(m.outdated);
   if(st==='queued')return '<span class="qk">'+CLOCKI+'</span>Goes when you’re back';
-  if(st==='underway')return (m.pie!=null?pieSVG(m.pie):'<span class="spin sm"></span>')+esc(m.busy)+undoBtn(id);
+  if(st==='underway')return underwayMark(m.pie)+esc(m.busy)+undoBtn(id);
   if(st==='settled')return '<span class="okt">'+TICK+'</span>'+esc(m.ended.replace(/\.$/,''))+undoBtn(id);
   if(st==='later')return (m.kind==='fix'?'Reminder · ':'Later · ')+esc(m.later)+' · <button type="button" data-unlater="'+id+'">Undo</button>';
   return (m.state==='waiting'?esc(m.line):m.sub)+(m.when?' · '+(m.when==='today'?'<em class="td">today</em>':m.when):'');}
 function rowHTML(id){var m=M[id];return '<div class="fr'+(isInert(id)?' settled':'')+(stateOf(id)==='outdated'?' outdated':'')+'" data-open="'+id+'">'+disc(id)+'<span class="tx"><b>'+m.ask+'</b><small>'+lineHTML(id)+'</small></span>'+(m.task&&stateOf(id)==='needs'?'<button type="button" class="lt" data-later="'+id+'">Later</button>':'')+'</div>';}
+/* work under way: a still ring filled to how far it is (decision 9 A), or a spinner (9 B) */
+function underwayMark(p){return chose(9,'A')?pieSVG(p||0):'<span class="spin sm"></span>';}
 function isInert(id){var st=stateOf(id);return st==='queued'||st==='settled'||st==='underway'||st==='outdated';}
 function previewHTML(id){return '<div class="fr pvc'+(isInert(id)?' settled':'')+'" data-open="'+id+'">'+disc(id)+'<span class="tx"><b>'+M[id].t+'</b><small>'+lineHTML(id)+'</small></span></div>';}
 /* the page opens with exactly the row: the same face, name and line, in the same roles, only larger */
@@ -780,7 +789,7 @@ function bodyHTML(id){var m=M[id];
   if(m.state==='waiting')return '<div class="nx">'+m.next+'</div><div class="sec">Last from '+m.sub+'</div>'+chatHTML({name:m.sub,items:[m.last]});
   var why=m.why?'<div class="why">'+m.why+'</div>':'';
   if(m.body)return why+m.body(id);
-  if(m.kind==='message')return (m.older&&!m.done?'<div class="a-old" aria-label="Older draft, replaced">'+disc(id)+'<span><b>'+esc(m.older.draft)+'</b><small>'+m.older.why+'</small></span></div>':'')+chatHTML(m.chat,m.chat.file,m.why)+qesHTML(id);
+  if(m.kind==='message')return (m.older&&!m.done?(chose(5,'A')?'<div class="a-old" aria-label="Older draft, replaced">'+disc(id)+'<span><b>'+esc(m.older.draft)+'</b><small>'+m.older.why+'</small></span></div>':'<div class="fr outdated">'+disc(id)+'<span class="tx"><b>'+esc(m.older.draft)+'</b><small>'+m.older.why+'</small></span></div>'):'')+chatHTML(m.chat,m.chat.file,m.why)+qesHTML(id);
   if(m.kind==='spend')return why+'<div class="spend">'+m.spend+'</div>';
   if(m.kind==='pick'){var h=why;m.picks.forEach(function(c,i){h+='<div role="button" tabindex="0" class="oc'+(m.picked===i?' on':'')+'" data-pick="'+id+'" data-i="'+i+'"><div class="n"><span class="rd"></span>'+c.n+(c.best?' <em class="best">Life\u2019s pick</em>':'')+'</div><div class="f">'+c.d+'</div>'+(c.map?'<a class="gm" href="'+c.map+'" target="_blank" rel="noopener"><span class="lg">'+GMAPS+'</span>Google Maps<span class="ar">'+OPEN+'</span></a>':'')+'</div>';});var pl=m.picked!=null&&m.picks[m.picked].link;return h+(pl?lkpHTML(pl):'')+'<div class="foot">'+m.after+'</div>';}
   if(m.kind==='payment')return '<div class="box"><div class="amt">'+m.pay.amount+'</div><div class="kv"><span>To</span><b>'+m.pay.to+'</b></div><div class="kv"><span>IBAN</span><b class="mono">'+m.pay.iban+'</b></div><div class="kv"><span>Reference</span><b>'+m.pay.ref+'</b></div><div class="foot">As on their invoice</div></div>';
@@ -791,6 +800,8 @@ function bodyHTML(id){var m=M[id];
   if(m.kind==='choice'){var h='';m.choice.forEach(function(c,i){h+='<button type="button" class="opt'+(m.picked===i?' on':'')+'" data-pick="'+id+'" data-i="'+i+'"><span class="rd"></span>'+c+'</button>';});return h;}
   return '';}
 function barHTML(id,inline){var m=M[id];applyFix(id);if(m.done||m.state==='waiting')return '';
+  if(chose(4,'A')){var main=m.kind==='payment'&&m.bank?'<a class="s-go" href="#" onclick="return false">Open '+m.bank+'</a>':m.act?'<button type="button" class="s-go" data-act="'+id+'">'+m.act+'</button>':'';
+    return '<div class="answers s-act"><button type="button" class="s-later" data-plater="'+id+'">'+(m.defer||'Later')+'</button>'+main+'</div>';}
   var dis=((m.kind==='choice'||m.kind==='pick')&&m.picked===null)?' disabled':'';
   var label=m.act;if(m.kind==='choice'&&m.picked!==null)label='Confirm '+m.choice[m.picked].split(',')[0];if(m.kind==='pick'&&m.picked!==null)label=(m.verb||'Contact')+' '+m.picks[m.picked].n.split(',')[0];
   var pills='<button type="button" class="sec lt" data-plater="'+id+'">'+(m.defer||'Later')+'</button>';
@@ -812,6 +823,13 @@ function pageHTML(id){applyFix(id);var n=M[id].note,draft=M[id].kind==='message'
    scrolls under the caption when it is taller than the screen. A new turn sends the last one away, up and blurred, into
    earlier turns: a full-screen pager, one turn a page, that snaps from turn to turn. A turn Life starts has no title:
    its line of why and its card rise from below. App v4's parts render inside unchanged. */
+/* display decisions (2026-11-29-decide.html): where one thing had several displays, his pick on the decision page
+   (localStorage), else the option from turn by turn v3; #decide=<n><option> shows one option alone, for that page */
+var DECIDE=/[#&]decide=(\d+)([A-D])/.exec(location.hash),PICK={1:'A',2:'A',3:'A',4:'A',5:'A',6:'A',7:'B',8:'A',9:'A'};
+try{Object.assign(PICK,JSON.parse(localStorage.getItem('life-decisions')||'{}'));}catch(e){}
+if(DECIDE)PICK[DECIDE[1]]=DECIDE[2];
+Object.keys(PICK).forEach(function(k){ph.classList.add('d'+k+PICK[k]);});
+function chose(n,x){return PICK[n]===x;}
 var SPRING='cubic-bezier(.2,1.15,.32,1)',SOFT='cubic-bezier(.2,.8,.2,1)',OUT='cubic-bezier(.4,0,1,1)';
 var deck=document.getElementById('deck'),TURN={},PAST=[],HOW=null,pagerEl=null,BOTTOM_PAD=14,DAYLINE='Wednesday 27 Nov';
 /* animates from one state to another and leaves the element in the second; under Reduce Motion, a cross-fade only */
@@ -856,13 +874,14 @@ function arrive(d){
   var base=0;
   if(TURN.ttl&&!TURN.cap){TURN.cap=true;var t=TURN.ttl,wait=Math.max(0,(TURN.ready||0)-Date.now()),sub=!!TURN.sub;base=wait+(sub?100:0)+220;
     setTimeout(function(){if(TURN.ttl!==t)return;var top=+t.dataset.top;move(t,{transform:'none',opacity:1},{transform:'translateY('+(4-top)+'px) scale(.46)',opacity:.6},640,SPRING,sub?100:0);thread.style.top=captionTop(t)+'px';pulse=1;},wait);}
+  if(TURN.ttl&&!TURN.headed&&d.classList.contains('bt')){TURN.headed=true;var hp=d.classList.contains('wide')?d.querySelector('p'):d;if(hp&&!d.querySelector('.a-h,.a-hero'))hp.classList.add('a-h');}
   if(TURN.batch==null){TURN.batch=0;TURN.base=base;requestAnimationFrame(function(){TURN.batch=null;});}
   d.classList.add('a-in');d.style.setProperty('--i',TURN.batch++);d.style.setProperty('--d0',TURN.base+'ms');}
 function add(cls,html){if(cls!=='line'&&cls!=='mk'&&cls!=='bmk')focus='thread';
   if(cls==='bm')return startTurn(html);
   if(cls==='sep'||cls==='sep held'){TURN.sep=html;return document.createElement('div');}
   if(cls!=='line'&&cls!=='mk')retire();var d=document.createElement('div');d.className=cls;d.innerHTML=html;
-  if(/\bpg expanded ask\b/.test(cls)&&!/\binplace\b/.test(cls)){var c=document.createElement('div');c.innerHTML=cardsHTML([]);c=c.firstChild;var a=document.createElement('article');a.className='s-card';a.appendChild(d);c.firstChild.appendChild(a);thread.appendChild(c);arrive(c);return d;}
+  if(/\bpg expanded ask\b/.test(cls)&&!/\binplace\b/.test(cls)&&chose(3,'A')){var c=document.createElement('article');c.className='s-card';c.appendChild(d);thread.appendChild(c);arrive(c);return d;}
   thread.appendChild(d);arrive(d);return d;}
 function retire(){thread.querySelectorAll('.lt,.answers:not(.inplace .answers):not(.s-card .answers)').forEach(function(b){b.style.transition='opacity .25s ease';b.style.opacity='0';setTimeout(function(){b.remove();},260);});}
 function topPad(){return 16;}
@@ -875,26 +894,21 @@ function untouched(){return !!TURN.home;}
 /* follow-ups: up to three asks he is likely to make next (the field's suggestions), as pills under the latest answer */
 function paintFups(c){var key=c&&c.list&&state==='rest'?c.k:null;
   thread.querySelectorAll('.fups').forEach(function(f){if(f.dataset.k!==key)f.remove();});
-  if(!key||!thread.children.length||TURN.arr&&!TURN.rose||thread.querySelector(':scope>.fups,.a-hi'))return;
+  if(!key||!thread.children.length||TURN.arr&&!TURN.rose||TURN.home||thread.querySelector(':scope>.fups'))return;
   var list=c.list.filter(function(x){return x!==TURN.q;});
   var f=document.createElement('div');f.className='fups';f.dataset.k=key;
   f.innerHTML=list.slice(0,3).map(function(x){return '<button type="button" data-fup>'+esc(x)+'</button>';}).join('');thread.appendChild(f);}
 ph.addEventListener('click',function(e){var b=e.target.closest('[data-fup]');if(!b)return;e.stopImmediatePropagation();send(b.textContent);},true);
-/* cards (v3's shell): one per item, side by side, swiped sideways, the next one peeking; App v4's page inside each */
-function cardHTML(id){return '<article class="s-card"><div class="pg expanded ask" data-m="'+id+'">'+pageHTML(id)+barHTML(id,true)+'</div></article>';}
-function dotsHTML(n){return n>1?'<div class="s-dots" aria-hidden="true">'+Array.apply(null,Array(n)).map(function(_,i){return '<i'+(i?'':' class="on"')+'></i>';}).join('')+'</div>':'';}
-function cardsHTML(ids){return '<div class="s-cards'+(ids.length>1?' many':'')+'"><div class="s-row">'+ids.map(cardHTML).join('')+'</div>'+dotsHTML(ids.length)+'</div>';}
-ph.addEventListener('scroll',function(e){var l=e.target;if(!l.classList||!l.classList.contains('s-row'))return;var d=l.parentNode.querySelector('.s-dots');if(!d)return;
-  var i=Math.round(l.scrollLeft/(l.firstElementChild.offsetWidth+10));[].forEach.call(d.children,function(x,j){x.classList.toggle('on',j===i);});},true);
-/* a mouse drag pages by one card (a mouse has no sideways scroll; touch and trackpads scroll natively) */
-var cx0=null;
-ph.addEventListener('pointerdown',function(e){var l=e.target.closest('.s-row');cx0=l&&e.pointerType==='mouse'?{l:l,x:e.clientX}:null;});
-ph.addEventListener('pointerup',function(e){if(!cx0)return;var dx=e.clientX-cx0.x,l=cx0.l;cx0=null;
-  if(Math.abs(dx)>30)l.scrollBy({left:(dx<0?1:-1)*(l.firstElementChild.offsetWidth+10),behavior:reduceMotion?'auto':'smooth'});});
+/* an item alone: v3's card (decision 3 A) or App v4's page with no frame (3 B); its inside is App v4's page */
+function cardHTML(id){var p='<div class="pg expanded ask" data-m="'+id+'">'+pageHTML(id)+barHTML(id,true)+'</div>';return chose(3,'A')?'<article class="s-card">'+p+'</article>':p;}
+/* items in a list, folded: v3's rows, a tap unfolding the card under the row (decision 2 A), or App v4's rows, the
+   row becoming its page in place (2 B) */
+function itemsHTML(ids){if(chose(2,'B'))return '<div class="fc">'+ids.map(rowHTML).join('')+'</div>';
+  return ids.map(function(id){var m=M[id];return '<button type="button" class="a-dec" data-dec="'+id+'" aria-expanded="false">'+disc(id)+'<span><b>'+m.ask+'</b><small>'+lineHTML(id)+'</small></span><svg class="fold" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>';}).join('');}
 /* a day's waiting rows: a tap unfolds its card in place under its row */
 ph.addEventListener('click',function(e){var b=e.target.closest('[data-dec]');if(!b)return;e.stopImmediatePropagation();
   var on=b.getAttribute('aria-expanded')!=='true',box=b.nextElementSibling&&b.nextElementSibling.classList.contains('a-unf')?b.nextElementSibling:null;b.setAttribute('aria-expanded',String(on));
-  if(on){box=document.createElement('div');box.className='a-unf';box.innerHTML=cardsHTML([b.dataset.dec]);b.after(box);
+  if(on){box=document.createElement('div');box.className='a-unf';box.innerHTML=cardHTML(b.dataset.dec);b.after(box);
     var h=box.offsetHeight;move(box,{height:'0px',opacity:0},{height:h+'px',opacity:1},400,SOFT).onfinish=function(){box.style.height='';};
     var sc=b.closest('.thread,.a-pg');if(sc){var bt=box.offsetTop+h-sc.clientHeight;if(sc.scrollTop<bt)sc.scrollTo({top:Math.min(bt,b.offsetTop-8),behavior:reduceMotion?'auto':'smooth'});}}
   else if(box)move(box,{height:box.offsetHeight+'px',opacity:1},{height:'0px',opacity:0},300,SOFT).onfinish=function(){box.remove();};},true);
@@ -903,19 +917,19 @@ ph.addEventListener('click',function(e){var b=e.target.closest('[data-dec]');if(
 function openPager(){if(pagerEl||!PAST.length&&TURN.home)return;if(!TURN.home)leave(true);if(!PAST.length)return;
   pagerEl=part(ph,'a-pager','');ph.insertBefore(pagerEl,cmp);PAST.forEach(function(p){pagerEl.appendChild(p);});thread.style.opacity=0;
   pagerEl.scrollTop=pagerEl.scrollHeight;var last=pagerEl.lastChild.firstChild;move(last,{opacity:0,transform:'translateY(40px)',filter:'blur(6px)'},SHARP,700,SPRING);
-  var y0=null;pagerEl.addEventListener('pointerdown',function(e){if(e.pointerType==='mouse'&&!e.target.closest('button,a,.s-row'))y0=e.clientY;});
+  var y0=null;pagerEl.addEventListener('pointerdown',function(e){if(e.pointerType==='mouse'&&!e.target.closest('button,a'))y0=e.clientY;});
   pagerEl.addEventListener('pointerup',function(e){if(y0===null)return;var dy=(e.clientY-y0)/phScale();y0=null;
     if(Math.abs(dy)>30)pagerEl.scrollBy({top:(dy<0?1:-1)*pagerEl.firstChild.offsetHeight,behavior:reduceMotion?'auto':'smooth'});});}
 function closePager(){if(!pagerEl)return;var g=pagerEl;pagerEl=null;thread.style.opacity='';goneAway(g,300);}
 /* a tap on "Pull down for earlier turns", a pull down or a wheel up at the top of the screen opens earlier turns */
 ph.addEventListener('click',function(e){if(e.target.closest('[data-hist]')){e.stopImmediatePropagation();openPager();}},true);
 var py0=null;
-function pullFrom(e){return !e.target.closest('button,a,.s-row')&&thread.contains(e.target)&&thread.scrollTop<=0;}
+function pullFrom(e){return !e.target.closest('button,a')&&thread.contains(e.target)&&thread.scrollTop<=0;}
 thread.addEventListener('touchstart',function(e){py0=pullFrom(e)?e.touches[0].clientY:null;},{passive:true});
 thread.addEventListener('touchend',function(e){if(py0!==null&&e.changedTouches[0].clientY-py0>50)openPager();py0=null;},{passive:true});
 thread.addEventListener('pointerdown',function(e){if(e.pointerType==='mouse'&&pullFrom(e))py0=e.clientY;});
 thread.addEventListener('pointerup',function(e){if(e.pointerType==='mouse'&&py0!==null&&e.clientY-py0>50)openPager();if(e.pointerType==='mouse')py0=null;});
-thread.addEventListener('wheel',function(e){if(e.deltaY<-20&&thread.scrollTop<=0&&!e.target.closest('.s-row'))openPager();},{passive:true});
+thread.addEventListener('wheel',function(e){if(e.deltaY<-20&&thread.scrollTop<=0&&!e.target.closest('.a-unf'))openPager();},{passive:true});
 var reduceMotion=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function setCount(){var c=document.querySelector('[data-act="waiting"]');c.textContent=ASKS.length;c.setAttribute('aria-label',ASKS.length+' waiting on you');c.style.visibility=ASKS.length?'visible':'hidden';}
 function refreshLive(id){var st=stateOf(id);
@@ -996,8 +1010,8 @@ function suggNow(){
   if(last&&lc&&(last===lc||last.contains(lc)||last.classList.contains('a-ttl'))){var i3=lc.dataset.open;var st=stateOf(i3);
     if((st==='settled'||st==='underway')&&M[i3].after)return {k:'after:'+i3+':'+st,list:M[i3].after};}
   /* the clean screen (first screen, 26 Nov): what is on it picks the first suggestion */
-  if(untouched()){var fx=[].filter.call(thread.querySelectorAll('.a-home .pg[data-m]'),function(p){return stateOf(p.dataset.m)==='needs';})[0];
-    if(fx&&M[fx.dataset.m].kind==='fix')return {k:'clean:broken',list:['Why did it sign out?','What didn’t go meanwhile?','What’s waiting on me?']};
+  if(untouched()){var fx=[].filter.call(thread.querySelectorAll('.a-home [data-dec],.a-home [data-open]'),function(p){return stateOf(p.dataset.dec||p.dataset.open)==='needs';})[0];
+    if(fx&&M[fx.dataset.dec||fx.dataset.open].kind==='fix')return {k:'clean:broken',list:['Why did it sign out?','What didn’t go meanwhile?','What’s waiting on me?']};
     if(thread.querySelector('[data-more]'))return {k:'clean:waiting',list:['Start with the most urgent','What can wait until next week?','What’s on today?']};
     if(fx)return {k:'clean:all',list:['What can wait until next week?','Start with the most urgent','What’s on today?']};
     return {k:'clean:clear',list:['What’s on today?','What’s waiting on me?','Where are we with the boiler?']};}
@@ -1190,7 +1204,7 @@ function land(){rest();pulse=1;}
 function rest(){clear();state='rest';setEdge('rest');idleField();}
 function waiting(text){clear();var sk=SKIP?openAskId():null;closeSkipped(sk);add('bm',esc(text||'What’s waiting on me?'));
   if(!ASKS.length){add('bt','Nothing waits on you.');rest();return;}
-  add('bt wide','<h3 class="a-h">'+waitLead(ASKS.length,ASKS.length&&M[ASKS[0]].ask)+'</h3>'+cardsHTML(ASKS));rest();}
+  add('bt wide','<h3 class="a-h">'+waitLead(ASKS.length,ASKS.length&&M[ASKS[0]].ask)+'</h3>'+itemsHTML(ASKS));rest();}
 /* the headline of what waits: how many, and the first, in words */
 function waitLead(n,first){var w=['','One thing waits','Two things wait','Three things wait','Four things wait','Five things wait','Six things wait'][n]||n+' things wait';
   return w+' on you'+(n>1?'; first, '+first.replace(/^./,function(c){return c.toLowerCase();}):'')+'.';}
@@ -1221,23 +1235,26 @@ var XB={
  table:function(v){var h='<table class="xtable">';v.groups.forEach(function(g,gi){h+='<tr><th'+(gi?' class="xg"':'')+'>'+g.label+'</th><th>'+(gi?'':v.unit)+'</th></tr>';g.rows.forEach(function(r){h+='<tr><td>'+r[0]+(r[2]?' <span class="xnote">· '+r[2]+'</span>':'')+'</td><td>'+r[1]+'</td></tr>';});});return h+'<tr class="xtot"><td>Total</td><td>'+v.total+'</td></tr></table>';},
  phrase:function(v){return '<div class="xsay"><div class="xsay-t" lang="'+v.lang+'">'+v.text+'</div><div class="xsay-m">'+v.mine+'</div><div class="xsay-k"><button type="button" class="xib" aria-label="Say it">'+XSPK+'</button><button type="button" class="xib" data-xfull="say" aria-label="Show it">'+XFULL+'</button></div></div>';},
  document:function(v){return '<div class="xrc"><span class="xsrc">'+v.src+'</span><b>'+v.title+'</b><br>'+v.lines.join('<br>')+'<br><b>'+v.total+'</b></div>';},
- day:function(v){return '<div class="a-day v-line">'+v.map(function(e){return '<div class="a-ev"><span class="at">'+e.at+'</span><i></i><span><b>'+e.t+'</b><small>'+(e.where||'')+'</small></span></div>';}).join('')+'</div>';},
- card:function(id){return cardsHTML([id]);},
+ day:function(v){return dayTL(v);},
+ card:function(id){return cardHTML(id);},
  can:function(v){return '<div class="a-can">'+v.map(function(t){return '<button type="button" data-can>'+t+'</button>';}).join('')+'</div>';},
- asks:function(){return ASKS.length?'<p class="a-also">You also have '+ASKS.length+' waiting on you</p>'+ASKS.map(function(id){var m=M[id];
-   return '<button type="button" class="a-dec" data-dec="'+id+'" aria-expanded="false">'+disc(id)+'<span><b>'+m.ask+'</b><small>'+lineHTML(id)+'</small></span><svg class="fold" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>';}).join(''):'';},
- place:function(v){return '<a class="a-place" href="https://maps.apple.com/?q='+encodeURIComponent(v.name+', '+v.address)+'" target="_blank" rel="noopener"><b>'+v.name+'</b><small>'+v.address+'</small><em>Maps</em></a>';}
+ asks:function(){return ASKS.length?'<p class="a-also">You also have '+ASKS.length+' waiting on you</p>'+itemsHTML(ASKS):'';},
+ place:function(v){return placeHTML(v.name,v.address);}
 };
 /* the seven kinds, each its own control; an answer with work carries a small lit mark */
 function xq(d){var q=d.q,a=q.answers;function b(i,inner,cls){return '<button type="button" data-xq="'+d.id+'" data-i="'+i+'"'+(cls?' class="'+cls+'"':'')+'>'+inner+'</button>';}
   function mv(x){return x.work?'<span class="xmv" aria-hidden="true"></span>':'';}
   if(q.kind==='which'||q.kind==='offer'||q.kind==='confirm'){var ord=a.map(function(x,i){return i;}).sort(function(i,j){return (a[i].rec?1:0)-(a[j].rec?1:0);});return '<div class="answers xyn">'+ord.map(function(i){var x=a[i];return b(i,mv(x)+x.t,x.rec?'rec':'');}).join('')+'</div>';}
   if(q.kind==='value')return '<div class="answers xsgm">'+a.map(function(x,i){return b(i,x.t);}).join('')+'</div>';
-  if(q.kind==='person')return '<div class="a-jfaces">'+a.map(function(x,i){return b(i,'<span class="disc">'+x.f+'</span><b>'+x.t+'</b><small>'+x.s+'</small>');}).join('')+'</div>';
+  if(q.kind==='person')return '<div class="'+(chose(8,'A')?'a-jfaces':'answers xfaces')+'">'+a.map(function(x,i){return b(i,'<span class="disc">'+x.f+'</span><b>'+x.t+'</b><small>'+x.s+'</small>');}).join('')+'</div>';
   if(q.kind==='options')return '<div class="answers xopts">'+a.map(function(x,i){return b(i,'<span class="xrd"></span><span><b>'+mv(x)+x.t+(x.best?'<span class="xbest">Life’s pick</span>':'')+'</b><small>'+x.s+'</small></span>');}).join('')+'</div>';
   return '';}
+/* a place: v3's tile, a tap opening Maps (decision 6 A), or App v4's row with its Maps chip (6 B) */
+function placeHTML(name,address){if(chose(6,'B'))return '<div class="fc"><div class="fr"><span class="disc">'+XPIN+'</span><span class="tx"><b>'+name+'</b><small>'+address+'</small></span><span class="xmaps">'+XGM+'Maps ↗</span></div></div>';
+  return '<a class="a-place" href="https://maps.apple.com/?q='+encodeURIComponent(name+', '+address)+'" target="_blank" rel="noopener"><b>'+name+'</b><small>'+address+'</small><em>Maps</em></a>';}
 /* new component: a day as a timeline, each event its time, a dot on the day's thread, what and where; a new slot lit */
-function dayTL(evs){return '<div class="tl">'+evs.map(function(e){return '<div class="tle'+(e.isNew?' new':'')+'"><span class="at">'+e.at+'</span><i></i><span><b>'+e.t+'</b>'+(e.where?'<small>'+e.where+'</small>':'')+'</span></div>';}).join('')+'</div>';}
+function dayTL(evs){if(chose(7,'D'))return '<div class="tl">'+evs.map(function(e){return '<div class="tle'+(e.isNew?' new':'')+'"><span class="at">'+e.at+'</span><i></i><span><b>'+e.t+'</b>'+(e.where?'<small>'+e.where+'</small>':'')+'</span></div>';}).join('')+'</div>';
+  var v={A:'rows',B:'line',C:'big'}[PICK[7]];return '<div class="a-day v-'+v+'">'+evs.map(function(e){return '<div class="a-ev'+(e.isNew?' new':'')+'"><span class="at">'+e.at+'</span>'+(v==='line'?'<i></i>':'')+'<span><b>'+e.t+'</b><small>'+(e.where||'')+'</small></span></div>';}).join('')+'</div>';}
 var TRY=[
  {id:'today',me:'What’s on today?',blocks:[
    ['text','<p>Three things today.</p>'],
@@ -1348,7 +1365,7 @@ function lfStep(l,s){
   var cur=l.querySelector('.a-line:not(.note):not(.out)');if(cur){cur.classList.add('out');goneAway(cur);}
   inkLine(l,'',s[0]==='t'?'<span class="v">Thinking…</span>':'<span class="v">'+esc(s[2])+'</span> '+esc(s[3]||''),cur?140:0);}
 function lfEnd(l,then){goneAway(l,300);then();}
-function lfRun(l,id,then){var list=STEPS[id]||[['t',1200]],i=0;if(list[0][0]!=='t')list=[['t',1500]].concat(list);
+function lfRun(l,id,then){if(DECIDE){lfEnd(l,then);return;}var list=STEPS[id]||[['t',1200]],i=0;if(list[0][0]!=='t')list=[['t',1500]].concat(list);
   function next(){if(i>=list.length){lfEnd(l,then);return;}var s=list[i++];lfStep(l,s);timers.push(setTimeout(next,s[1]));}
   timers.push(setTimeout(next,Math.max(0,(TURN.ready||0)-Date.now())));}
 var xLive=null;
@@ -1364,12 +1381,12 @@ function tryAsk(id){var d=TRY.filter(function(x){return x.id===id;})[0];if(!d)re
     rest();if(d.q&&d.q.kind==='words'){var m=document.getElementById('mic');if(m)m.classList.add('xcall');}pulse=1;});}
 function xAnswer(btn){var d=TRY.filter(function(x){return x.id===btn.dataset.xq;})[0],i=+btn.dataset.i,a=d.q.answers[i];
   /* "Which Ben?": the face he picks stays lit, the headline names him, his draft's card comes under (v3's judge's fix) */
-  if(a.card){var f=btn.closest('.a-jfaces');if(f.classList.contains('picked'))return;f.classList.add('picked');btn.classList.add('on');
-    var x=btn.closest('.xans'),h=x.querySelector('.a-h');if(h)h.textContent=a.lead;fresh(a.card);var c=document.createElement('div');c.innerHTML=cardsHTML([a.card]);c=c.firstChild;x.appendChild(c);move(c,{opacity:0,transform:'translateY(16px)',filter:'blur(6px)'},SHARP,620,SPRING);return;}
+  if(a.card){var f=btn.closest('.a-jfaces,.xfaces');if(f.classList.contains('picked'))return;f.classList.add('picked');btn.classList.add('on');
+    var x=btn.closest('.xans'),h=x.querySelector('.a-h');if(h)h.textContent=a.lead;fresh(a.card);var c=document.createElement('div');c.innerHTML=cardHTML(a.card);c=c.firstChild;x.appendChild(c);move(c,{opacity:0,transform:'translateY(16px)',filter:'blur(6px)'},SHARP,620,SPRING);return;}
   var box=btn.closest('.answers');if(box){box.style.transition='opacity .2s ease';box.style.opacity='0';setTimeout(function(){box.remove();},200);}
   clear();add('bm',esc(a.t));xLive={k:'after:'+d.id+':'+i,list:d.after||['What’s waiting on me?','What’s on today?','Where are we with the house?']};focus='try';
   if(!a.work){var ack=d.q.ack&&d.q.ack[i];if(ack)timers.push(setTimeout(function(){add('bt',esc(ack));focus='try';},500));return;}
-  var w=a.work;var e=add('bt wide','<div class="fc">'+xrow(w.face,w.title,'<span class="spin sm"></span>'+w.doing+' · <button type="button" data-xundo>Undo</button>')+'</div>');
+  var w=a.work;var e=add('bt wide','<div class="fc">'+xrow(w.face,w.title,underwayMark(0)+w.doing+' · <button type="button" data-xundo>Undo</button>')+'</div>');
   focus='try';state='work';setEdge('work');
   var t=setTimeout(function(){rest();
     if(w.becomes){e.innerHTML='<div class="xmd"><p>'+w.becomes.lead+'</p></div><div class="fc">'+xrow(w.face,w.title,w.becomes.line)+'</div>';return;}
@@ -1438,7 +1455,7 @@ function profileHTML(pid){var p=PEOPLE[pid],h='';if(p.page)return p.page();
   if(p.now)h+=sec('Where things stand','<div class="pnow">'+p.now.map(function(t){return '<p>'+t+'</p>';}).join('')+'</div>');
   if(p.waiting)h+=sec('Waiting on '+p.name.split(' ')[0],rows(p.waiting));
   if(p.coming)h+=sec('Coming up','<div class="pnow">'+p.coming.map(function(t){return '<p>'+t+'</p>';}).join('')+'</div>');
-  if(p.place)h+=sec('Where','<div class="fc"><div class="fr"><span class="disc">'+XPIN+'</span><span class="tx"><b>'+p.place[0]+'</b><small>'+p.place[1]+'</small></span><span class="xmaps">'+XGM+'Maps ↗</span></div></div>');
+  if(p.place)h+=sec('Where',placeHTML(p.place[0],p.place[1]));
   if(p.last)h+=sec('Last time','<div class="plast">'+p.last+'</div>');
   if(p.like)h+=sec('What '+(p.org?'they are':(p.name.split(' ')[0]+' is'))+' like','<div class="plike">'+p.like+'</div>');
   return h;}
@@ -1600,7 +1617,7 @@ function quickEdit(id,i,btn){var m=M[id],q=m.qe[i],pg=btn.closest('.pg');btn.dis
   m.hist=(m.hist||[]).concat([{d:m.chat.draft,qe:m.qe}]);m.qe=m.qe.filter(function(x,j){return j!==i;});swapDraft(pg,id,q.d,1100);}
 function quickBack(id,btn){var m=M[id],h=m.hist.pop();m.qe=h.qe;swapDraft(btn.closest('.pg'),id,h.d,350);}
 function redraft(id,text){clear();var m=M[id],e=thread.querySelector('.pg.ask:not(.inplace)[data-m="'+id+'"]');
-  if(e){var h=e.offsetHeight,r=document.createElement('div');r.className='fr old';r.innerHTML=disc(id)+'<span class="tx"><b>'+m.ask+'</b><small>Earlier draft</small></span>';e.replaceWith(r);
+  if(e){var h=e.offsetHeight,r=document.createElement('div');r.className=chose(5,'A')?'a-old':'fr old';r.innerHTML=disc(id)+'<span'+(chose(5,'A')?'':' class="tx"')+'><b>'+esc(m.chat.draft)+'</b><small>Earlier draft</small></span>';e.replaceWith(r);
     var t=r.offsetHeight;r.style.height=h+'px';r.style.overflow='hidden';r.offsetHeight;r.style.transition='height .35s ease';r.style.height=t+'px';setTimeout(function(){r.style.cssText='';},400);}
   add('bm',esc(text));STEPS.v4=[['d',1400,'Rewriting','your reply to Jade','J']];working();var l=lfLine();
   lfRun(l,'v4',function(){m.hist=[];m.qe=JQE.slice();m.chat.draft=m.redraft(text);var e2=add('pg expanded ask',pageHTML(id)+barHTML(id,true));e2.dataset.m=id;rest();});}
@@ -1823,15 +1840,15 @@ function cleanScreen(redraw){clear();closeRx&&closeRx();if(redraw)thread.innerHT
   var fixes=ASKS.filter(isBroken),waits=ASKS.filter(function(id){return !isBroken(id)&&stateOf(id)==='needs';}),ids=fixes.concat(waits.slice(0,OPEN_CAP)),more=waits.slice(OPEN_CAP);
   TURN={home:true};thread.classList.add('athome');
   if(PAST.length)part(thread,'a-hint home','<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg><button type="button" data-hist>Pull down for earlier turns</button>');
-  var hi=part(thread,'a-hi home'+(ids.length?' up':''),'<h2>Hi</h2><p>'+DAYLINE+'</p>');
+  var hi=part(chose(1,'B')&&ids.length?deck:thread,'a-hi home'+(ids.length?' up':''),'<h2>Hi'+(chose(1,'C')?' '+OWNER_FIRST:'')+'</h2><p>'+DAYLINE+'</p>');
   move(hi.firstChild,{opacity:0,transform:'translateY(16px)',filter:'blur(8px)'},SHARP,700,SPRING);move(hi.lastChild,{opacity:0},{opacity:1},600,SOFT,250);
-  if(ids.length){var w=part(thread,'a-home home','<p class="a-k">Waiting on you</p>'+cardsHTML(ids)+(more.length?'<button type="button" class="more" data-more="'+more.join(',')+'">'+more.length+' more</button>':''));
+  if(ids.length){var w=part(thread,'a-home home','<p class="a-k">Waiting on you</p><div class="a-items">'+itemsHTML(ids)+'</div>'+(more.length?'<button type="button" class="more" data-more="'+more.join(',')+'">'+more.length+' more</button>':''));
     move(w,{opacity:0,transform:'translateY(40px)',filter:'blur(6px)'},SHARP,800,SPRING,350);}
   focus='thread';xLive=null;CLEAN=true;setCount();rest_();}
 var rest_=rest;
 function comeBack(long){tick(long?18:3);awayAndBack(function(){if(long)cleanScreen();});}
-function showMoreRows(btn){var ids=btn.dataset.more.split(','),c=btn.parentNode.querySelector('.s-cards');if(!c)return;
-  c.querySelector('.s-row').insertAdjacentHTML('beforeend',ids.map(cardHTML).join(''));var n=c.querySelectorAll('.s-card').length,d=c.querySelector('.s-dots');if(d)d.remove();c.classList.add('many');c.insertAdjacentHTML('beforeend',dotsHTML(n));btn.remove();}
+function showMoreRows(btn){var box=btn.parentNode.querySelector('.a-items');if(!box)return;var x=document.createElement('div');x.innerHTML=itemsHTML(btn.dataset.more.split(','));
+  var fc=box.querySelector('.fc');if(fc)fc.append.apply(fc,[].slice.call(x.firstChild.children));else box.append.apply(box,[].slice.call(x.children));btn.remove();}
 /* LINE and Messenger sign Life out: the fixes rank first and count; they show on the next opening (and at once if the
    clean screen is what he is looking at). Fixed on their own, they settle where they are. */
 function setBroken(btn){var on=btn.getAttribute('aria-pressed')!=='true';btn.setAttribute('aria-pressed',String(on));
@@ -2078,6 +2095,9 @@ function frame(now){var dt=Math.min(.05,(now-last)/1000);last=now;var t=now/1000
   st.setProperty('--o-base',Math.min(1,cur.bo*breath+pulse*.8));st.setProperty('--o-ai',cur.blue*aib);st.setProperty('--o-tide',cur.tide);st.setProperty('--o-blue',cur.blue);st.setProperty('--o-pool',cur.pool*flick);st.setProperty('--blur',cur.blur+'px');auraPaint(st,cur.col);
   requestAnimationFrame(frame);}
 requestAnimationFrame(frame);setEdge('rest');
+/* the decision page shows one option alone: the phone only, playing the one scene that shows it, Life's steps skipped */
+if(DECIDE){document.documentElement.classList.add('decide');var SAMPLE={2:function(){var r=thread.querySelector('[data-dec],[data-open]');if(r)r.click();},3:'[data-v4="draft"]',4:'[data-v4="draft"]',5:'#o1',6:'[data-try="shop"]',7:'[data-try="today"]',8:'[data-try="person"]',9:'[data-v4="async"]'}[DECIDE[1]];
+  setTimeout(function(){if(typeof SAMPLE==='function')SAMPLE();else if(SAMPLE)document.querySelector(SAMPLE).click();if(DECIDE[1]==='6')setTimeout(function(){thread.scrollTop=thread.scrollHeight;},2500);},1200);}
 })();
 
 (function(){var box=document.getElementById('fitbox'),ph=document.getElementById('ph');
