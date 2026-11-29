@@ -2,16 +2,16 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import type { Push } from "@life/server/src/core/push";
 import {
-  apnsRequestOf,
   latestPushToken,
   type Pusher,
-  type PushRequest,
   phoneNudger,
   pusherFor,
   storePushToken,
 } from "./apns";
+import { apnsRequestOf, type PushRequest } from "./apns-request";
 import { createApp } from "./app";
 import { sha256Hex } from "./config";
+import { pushRelayOf } from "./push-relay";
 import { services } from "./services";
 import { OWNER_TOKEN, testConfig, testDb } from "./testing";
 
@@ -42,7 +42,7 @@ const pusher = (status = 200, body = "") =>
     sent.push({ origin, request });
     return Promise.resolve({ apnsId: "apns-1", body, status });
   });
-const appWith = (apns: Pusher | null) =>
+const appWith = (apns: Pusher) =>
   createApp(
     services(config, env.db, {
       apns,
@@ -151,23 +151,52 @@ test("APNs' 429 or a failed answer never drops the phone's token", async () => {
   expect(latestPushToken(env.db)).toBe(PUSH_TOKEN);
 });
 
-test("an install without the app's own key records a skip and sends nothing", async () => {
-  const none = pusherFor(testConfig("http://localhost:1"));
-  expect(none).toBeNull();
+test("an install without the app's own key sends through the push relay, and records its answer", async () => {
+  // The relay runs here, on a port of its own, with a pusher that keeps what it was asked to send; Fly stamps each
+  // request with the caller's address, so this one does.
+  const forwarded: { push: Push; token: string }[] = [];
+  const relay = pushRelayOf({}, (token, push) => {
+    forwarded.push({ push, token });
+    return Promise.resolve({ apnsId: "apns-relay-1", body: "", status: 200 });
+  });
+  const server = Bun.serve({
+    fetch: async (request) =>
+      relay(
+        new Request(request.url, {
+          body: await request.text(),
+          headers: {
+            "content-type": "application/json",
+            "fly-client-ip": "203.0.113.7",
+          },
+          method: "POST",
+        })
+      ),
+    port: 0,
+  });
+  const viaRelay = pusherFor(
+    testConfig("http://localhost:1", {
+      PUSH_RELAY_URL: `http://127.0.0.1:${server.port}/push`,
+    })
+  );
   storePushToken(env.db, PUSH_TOKEN);
-  await phoneNudger(env.db, none)("summary", { job: "j1" });
-  const res = await appWith(none).request(
+  await phoneNudger(env.db, viaRelay)("summary", { job: "j1" });
+  server.stop(true);
+  expect(forwarded).toEqual([
+    { push: { kind: "voice.ready" }, token: PUSH_TOKEN },
+  ]);
+  const res = await appWith(viaRelay).request(
     `/events?since=${new Date(Date.now() - 60_000).toISOString()}`,
     { headers: { Authorization: `Bearer ${OWNER_TOKEN}` } }
   );
   const seen = (await res.json()) as { fields: object; name: string }[];
-  expect(seen.find((e) => e.name === "apns.skipped")?.fields).toMatchObject({
+  expect(seen.find((e) => e.name === "apns.sent")?.fields).toMatchObject({
     about: "processing",
+    apnsId: "apns-relay-1",
+    kind: "voice.ready",
     ready: "summary",
-    reason: "no_key",
+    status: 200,
     token: "abababab",
   });
-  expect(seen.map((e) => e.name)).not.toContain("apns.sent");
 });
 
 test("only the device token stores a push token, and only hex", async () => {
