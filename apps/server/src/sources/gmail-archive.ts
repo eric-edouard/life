@@ -1,4 +1,5 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
+import { existsSync } from "node:fs";
 import { clock, DAY, iso, MIN } from "../core/clock";
 import {
   type GogRunner,
@@ -20,8 +21,12 @@ import {
   type Row,
   readArchived,
 } from "./archived";
-import { readOwnMailAddresses } from "./gmail";
-import { isToSelf, ownWordsOf, readMailAddressesOrNone } from "./mail";
+import {
+  isToSelf,
+  ownWordsOf,
+  readMailAddressesOrNone,
+  readOwnMailAddresses,
+} from "./mail";
 
 // The Gmail source: every account he signed in with Google (`readGoogleAccounts`) copied into `archive/gmail.sqlite` and
 // read from there, never from Google. One row a message (Gmail's never change): its Message-ID is its id, so a reply
@@ -44,8 +49,8 @@ const GONE = /not found|404/i;
 /** Ids a pass: a full page of the live step, a smaller one of the backfill so a backlog drains without flooding. */
 const LIVE_MAX = 100;
 const BACKFILL_MAX = 50;
-/** The Gmail scope `connectGoogle` asks for (read and send): a grant carrying it is a mailbox Gmail copies. */
-const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail";
+/** Gmail's read scope, which `connectGoogle`'s read-send asks for: a grant carrying it is a mailbox Gmail copies (send alone is not). */
+const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 
 const SCHEMA = `${matrixArchive("account text not null, bulk integer not null default 0, recipients text,")};
   create table if not exists cursors (account text primary key, page text, done integer not null);
@@ -115,18 +120,20 @@ const headersOf = (m: Message) =>
 
 /** The address between a display name's angle brackets (`Ana <ana@example.com>`). */
 const IN_BRACKETS = /<([^>]+)>/;
+/** Each address a header holds, whatever its display names hold (`"Duarte, Ana" <ana@example.com>` holds one). */
+const ADDRESSES = /[^\s<>,;"]+@[^\s<>,;"]+/g;
 
-/** The addresses To, Cc and Bcc hold, lower-cased, one a line (as Mail keeps its `recipients`). */
+/** The addresses headers hold, lower-cased. */
+const addressesOf = (...headers: (string | undefined)[]) =>
+  headers.join(",").toLowerCase().match(ADDRESSES) ?? [];
+
+/** The addresses To, Cc and Bcc hold, one a line (as Mail keeps its `recipients`). */
 const recipientsOf = (...headers: (string | undefined)[]) =>
-  headers
-    .flatMap((value) => (value ?? "").split(","))
-    .map((a) => (IN_BRACKETS.exec(a)?.[1] ?? a).trim().toLowerCase())
-    .filter(Boolean)
-    .join("\n");
+  addressesOf(...headers).join("\n");
 
-/** The one address a From header holds, lower-cased. */
+/** The one address a From header holds: its last, the one after a display name. */
 const addressOf = (value: string) =>
-  (IN_BRACKETS.exec(value)?.[1] ?? value).trim().toLowerCase();
+  addressesOf(value).at(-1) ?? value.trim().toLowerCase();
 
 /** The display name a From header gives (`Ana <ana@example.com>` is Ana), unquoted; none for a bare address. */
 const displayNameOf = (value: string) => {
@@ -203,7 +210,8 @@ function archivedRowOf(
       displayNameOf(from),
       0,
       at,
-      `${subject}\n${ownWordsOf(got.body ?? "")}`.trim(),
+      // Whole, its quoted history too: the only copy once Gmail's is gone; its own words are the read's (`readGmail`).
+      `${subject}\n${got.body ?? ""}`.trim(),
       seenAt,
       account,
       h.has("list-id") || h.has("list-unsubscribe") ? 1 : 0,
@@ -403,11 +411,15 @@ export function gmailCopier({
     }
     next = now + POLL_MS;
     const list = await accounts();
-    if (!list.length) {
-      return 0;
+    // An account no longer listed (signed out, its token revoked) keeps no pause nor error: its incident ends.
+    for (const account of states.keys()) {
+      if (!list.includes(account)) {
+        states.delete(account);
+      }
     }
-    const failures: Error[] = [];
+    // Made before any account is: the reads find a store, empty until someone signs in.
     const db = openGmail(archive);
+    const failures: Error[] = [];
     let added = 0;
     try {
       for (const account of list) {
@@ -452,8 +464,11 @@ const rowsSql = (mine: string[]) => `select m.id, m.chat, m.chatName, m.sender,
   where m.at >= ?
     and m.rowid = (select min(x.rowid) from messages x where x.id = m.id)`;
 
-/** The accounts the archive holds a message of. */
+/** The accounts the archive holds a message of; none before its first copy. */
 function accountsIn(archive: string) {
+  if (!existsSync(archiveDb("gmail", archive))) {
+    return [];
+  }
   const db = openReadOnly(archiveDb("gmail", archive));
   try {
     return db
@@ -467,7 +482,8 @@ function accountsIn(archive: string) {
 
 /**
  * Its mail since `since`, from the archive's copy, for the accounts Gmail reads (`readGmailAccounts`): `bulk` from a
- * list header, his own mail to himself marked as his words to Life. Whether he wrote a message is his own addresses'
+ * list header, its text its own words (the quoted history stays stored), his own mail to himself marked as his words
+ * to Life. Whether he wrote a message is his own addresses'
  * (Mail's, gog's, and the accounts the copy holds), not the account it was copied under.
  */
 export function readGmail(
@@ -480,9 +496,7 @@ export function readGmail(
   if (!kept.length) {
     return [];
   }
-  const mine = new Set(
-    [...readOwnMailAddresses(), ...accounts].map((a) => a.toLowerCase())
-  );
+  const mine = new Set([...readOwnMailAddresses(), ...accounts]);
   const only = sqlTextOf(kept);
   return readArchived<GmailRow>(
     "gmail",
@@ -492,6 +506,7 @@ export function readGmail(
     (raw) => raw,
     (r) => ({
       files: JSON.parse(r.files ?? "[]") as SourceFile[],
+      text: ownWordsOf(r.text),
       ...(r.bulk ? { bulk: true } : {}),
       ...(isToSelf(r.sender ?? "", r.recipients, mine)
         ? { marked: true as const }

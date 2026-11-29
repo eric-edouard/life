@@ -1,5 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import {
+  type GoogleAccount,
+  latestGoogleAccounts,
+  readGoogleAccounts,
+} from "../core/gog";
 import { htmlTextOf } from "../core/html-text";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -111,18 +116,43 @@ export const readMailAddresses = (
   accountsDb = ACCOUNTS_DB
 ) => mailAccounts(root, accountsDb).flatMap((a) => a.addresses);
 
-/**
- * Apple Mail's addresses, or none when Mail can't be read: the one place a reader of his own addresses goes, logged
- * here alone, so a Mac without Mail never throws one.
- */
+/** Whether Mail's unreadable store was logged: once a process, so a Mac without Mail doesn't log it on every read. */
+let mailUnreadableLogged = false;
+
+/** Apple Mail's addresses, or none when Mail can't be read (logged once a process), so a Mac without Mail never throws. */
 export function readMailAddressesOrNone(): string[] {
   try {
     return readMailAddresses();
   } catch (e) {
-    log("source.read", { ...errorOf(e), ok: false, source: "mail" });
+    if (!mailUnreadableLogged) {
+      mailUnreadableLogged = true;
+      log("source.read", { ...errorOf(e), ok: false, source: "mail" });
+    }
     return [];
   }
 }
+
+/**
+ * His own mail addresses, lower-cased, the one reader of them (Mail's and Gmail's reads, the send, the send guard):
+ * Apple Mail's (`mail`) and the Google accounts gog holds whose token still works (`google`: as `readGoogleAccounts`
+ * last read them, for a caller that can't wait; `readOwnMailAddressesNow` reads them first).
+ */
+export function readOwnMailAddresses(
+  google: readonly GoogleAccount[] = latestGoogleAccounts(),
+  mail: readonly string[] = readMailAddressesOrNone()
+): string[] {
+  return [
+    ...new Set(
+      [...mail, ...google.filter((a) => a.valid).map((a) => a.address)].map(
+        (a) => a.toLowerCase()
+      )
+    ),
+  ];
+}
+
+/** His own mail addresses, his Google accounts read first: for a caller that can wait (the send's refusal). */
+export const readOwnMailAddressesNow = async (google = readGoogleAccounts) =>
+  readOwnMailAddresses(await google());
 
 /** Accounts with mail in the store: display name and the owner's addresses (account login + Sent senders). */
 export function mailAccounts(
@@ -629,7 +659,9 @@ export function readMail(
   accountsDb = ACCOUNTS_DB,
   before?: Date
 ): SourceEvent[] {
-  const mine = new Set(readMailAddresses(root, accountsDb));
+  const mine = new Set(
+    readOwnMailAddresses(undefined, readMailAddresses(root, accountsDb))
+  );
   const rows = messagesSince(since, root, before);
   // A message in a skipped mailbox is skipped everywhere: Gmail keeps a draft's copy in All Mail too.
   const seen = new Set(
@@ -673,7 +705,9 @@ export function readSentMailDates(
   root = mailRoot(),
   accountsDb = ACCOUNTS_DB
 ) {
-  const mine = new Set(readMailAddresses(root, accountsDb));
+  const mine = new Set(
+    readOwnMailAddresses(undefined, readMailAddresses(root, accountsDb))
+  );
   const rows = messagesSince(since, root, before);
   const skipped = new Set(
     rows.filter((r) => SKIP.test(mailboxName(r.mailbox))).map(idOf)

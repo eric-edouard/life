@@ -145,7 +145,6 @@ test("Google's sign-in is done only once one of his accounts still works", () =>
           {
             address: "ana@example.test",
             scopes: [],
-            services: ["gmail"],
             valid: false,
           },
         ],
@@ -161,7 +160,6 @@ test("Google's sign-in is done only once one of his accounts still works", () =>
           {
             address: "ana@example.test",
             scopes: [],
-            services: ["gmail"],
             valid: true,
           },
         ],

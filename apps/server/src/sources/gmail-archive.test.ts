@@ -487,3 +487,65 @@ test("a page of newer mail that is all gone never hides the older mail behind it
     "gmail:th-older/older.mid@mail.example.com",
   ]);
 });
+
+test('a display name holding a comma stores only the address: "Duarte, Ana" <ana@…>', async () => {
+  const g = fakeGog();
+  g.live.set(ME, ["g1"]);
+  g.messages.set(
+    "g1",
+    got("g1", {
+      headers: {
+        from: '"Duarte, Ana" <Ana@Example.com>',
+        to: `"Duarte, Ana" <ana@example.com>, ${ME}`,
+      },
+    })
+  );
+  const archive = dir();
+  at(0);
+  await gmailCopier({ accounts: () => [ME], archive, run: g.run })();
+  expect(storedRows(archive)[0]?.recipients).toBe(`ana@example.com\n${ME}`);
+  expect(readGmail(EPOCH, archive)[0]?.sender).toBe("ana@example.com");
+});
+
+test("an inline reply is stored whole, quoted history too; the read gives its own words", async () => {
+  const g = fakeGog();
+  g.live.set(ME, ["g1"]);
+  const body = "Yes, Friday.\n\nOn Monday, Ana wrote:\n> Friday?";
+  g.messages.set("g1", got("g1", { body }));
+  const archive = dir();
+  at(0);
+  await gmailCopier({ accounts: () => [ME], archive, run: g.run })();
+  const db = openReadOnly(archiveDb("gmail", archive));
+  try {
+    expect(
+      db.query<{ text: string }, []>("select text from messages").get()?.text
+    ).toBe(`The invoice\n${body}`);
+  } finally {
+    db.close();
+  }
+  expect(readGmail(EPOCH, archive)[0]?.text).toBe("The invoice\nYes, Friday.");
+});
+
+test("an account that fails, then leaves the list, stops failing the copy", async () => {
+  const g = fakeGog();
+  const other = "other@example.com";
+  g.failing.add(other);
+  let list = [ME, other];
+  const copy = gmailCopier({
+    accounts: () => list,
+    archive: dir(),
+    run: g.run,
+  });
+  at(0);
+  await expect(copy()).rejects.toThrow("invalid_grant");
+  list = [ME];
+  at(60);
+  expect(await copy()).toBe(0);
+  // Between two passes, nothing of it is thrown again.
+  at(70);
+  expect(await copy()).toBe(0);
+});
+
+test("before any copy, the Gmail read finds nothing rather than throwing", () => {
+  expect(readGmail(EPOCH, dir())).toEqual([]);
+});

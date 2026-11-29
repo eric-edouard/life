@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gmailSend } from "./gmail";
+import { readOwnMailAddressesNow } from "./mail";
 
 const ME = "me@example.com";
 const FOUND = JSON.stringify({ messages: [{ id: "g1", threadId: "t1" }] });
@@ -39,7 +40,7 @@ function gog(
     return Promise.resolve({ ...ok, ...send });
   };
   const path = gmailSend({
-    addresses: () => [ME],
+    addresses: () => Promise.resolve([ME]),
     run,
     staging: mkdtempSync(join(tmpdir(), "gmail-test-")),
   });
@@ -189,4 +190,20 @@ test("an answer that isn't JSON still counts as sent; a comma in a file name and
   expect(await g.path.refusal({ ...mail, file: big })).toContain(
     "at most 25 MB"
   );
+});
+
+test("an address only his Google account holds is his on a cold process: its accounts are read first", async () => {
+  const account = {
+    address: "Only@Example.com",
+    scopes: [],
+    valid: true,
+  };
+  const path = gmailSend({
+    addresses: () => readOwnMailAddressesNow(() => Promise.resolve([account])),
+    run: () =>
+      Promise.resolve({ code: 0, killed: null, stderr: "", stdout: FOUND }),
+  });
+  expect(
+    await path.refusal({ ...mail, from: "only@example.com" })
+  ).toBeUndefined();
 });

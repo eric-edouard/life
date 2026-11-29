@@ -7,7 +7,7 @@ import { exec } from "./proc";
 import { SECRETS } from "./secret";
 
 /** What Life runs gog for: his accounts (the sign-in), the calendar, Gmail send, Google Tasks, Google Contacts. */
-export type GogKind = "auth" | "calendar" | "contacts" | "gmail" | "tasks";
+type GogKind = "auth" | "calendar" | "contacts" | "gmail" | "tasks";
 
 /** What running one `gog` command line gave, as `exec` answers it; a test passes its own. */
 export type GogRunner = (
@@ -96,8 +96,6 @@ export interface GoogleAccount {
   address: string;
   /** Its granted scopes, as their full URLs: a read that needs one checks it here. */
   scopes: string[];
-  /** The services it was authorized for (`gmail`, `calendar`, `tasks`, …). */
-  services: string[];
   /** Whether gog could still exchange its refresh token for an access token (the `--check`). */
   valid: boolean;
 }
@@ -111,7 +109,6 @@ interface AccountsAnswer {
   accounts?: {
     email?: string;
     scopes?: string[];
-    services?: string[];
     valid?: boolean;
   }[];
 }
@@ -124,7 +121,6 @@ export function googleAccountsOf(answer: AccountsAnswer): GoogleAccount[] {
           {
             address: a.email,
             scopes: a.scopes ?? [],
-            services: a.services ?? [],
             valid: a.valid !== false,
           },
         ]

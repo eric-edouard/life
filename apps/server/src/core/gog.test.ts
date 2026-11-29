@@ -80,31 +80,28 @@ test("a call that names no account leaves it out; the sign-in keeps its prompts"
   ).not.toContain("--no-input");
 });
 
-test("an account is what gog reports: its address, its check, its services and scopes", () => {
+test("an account is what gog reports: its address, its check and its scopes", () => {
   expect(
     googleAccountsOf({
       accounts: [
         {
           email: "ana@example.test",
           scopes: ["https://www.googleapis.com/auth/gmail.readonly"],
-          services: ["gmail", "calendar"],
           valid: true,
         },
         { email: "bo@example.test", valid: false },
-        { services: ["gmail"] },
+        { valid: true },
       ],
     })
   ).toEqual([
     {
       address: "ana@example.test",
       scopes: ["https://www.googleapis.com/auth/gmail.readonly"],
-      services: ["gmail", "calendar"],
       valid: true,
     },
     {
       address: "bo@example.test",
       scopes: [],
-      services: [],
       valid: false,
     },
   ]);

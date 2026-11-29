@@ -6,7 +6,6 @@ const ANA = "ana@example.test";
 const account = (over: Partial<GoogleAccount> = {}): GoogleAccount => ({
   address: ANA,
   scopes: [CONTACTS_SCOPE],
-  services: ["contacts"],
   valid: true,
   ...over,
 });

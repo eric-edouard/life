@@ -197,8 +197,8 @@ then A2; `scripts/app.ts`: D; `apps/mac`: the one-Mac-app bundles 3–4, then M.
 ### G. Connect Google (strict, hard: OAuth; ~+1,000; needs A1)
 - Life's own OAuth client (desktop, PKCE, loopback) shipped in the app; `gog` runs with it (`gog auth credentials`,
   `--client`); `gogCall` (`core/gog.ts`) stays the one caller. Consent screen "In production", unverified.
-- New: a Gmail reader source (`sources/gmail.ts` is send-only today), Google Contacts into
-  `memory/contact-people.ts`'s input, Google Calendar read (#1377).
+- New: a Gmail reader source (`sources/gmail-archive.ts`, copied into `archive/gmail.sqlite`), Google Contacts into
+  `memory/contact-people.ts`'s input. Google Calendar needs nothing new: gog already reads any Google calendar (#1377).
 
 ### H. History imports (~+900; needs A1, A2; Gmail's history with G)
 Code does it all; no agent. An agent would only drive a wizard, and the one thing worth an agent, mending a parser on

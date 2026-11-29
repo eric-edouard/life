@@ -2,11 +2,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { MIN } from "../core/clock";
-import { gogCall, latestGoogleAccounts } from "../core/gog";
+import { gogCall } from "../core/gog";
 import { exec } from "../core/proc";
 import { takesProblemOf } from "./chat-takes";
 import type { ChatTakes, Outgoing, SendPath } from "./contract";
-import { messageIdOfMail, readMailAddressesOrNone } from "./mail";
+import { messageIdOfMail, readOwnMailAddressesNow } from "./mail";
 
 // The one mail send: gog's Gmail does it, from an account gog holds (the only place Life names `gogCall("gmail"`,
 // `scripts/imports.test.ts`; the archive's copy reads, `--readonly`, in `gmail-archive.ts`). A new mail, or a reply in
@@ -19,8 +19,8 @@ interface Run {
   stdout: string;
 }
 interface Options {
-  /** The addresses of his mail accounts. */
-  addresses?: () => string[];
+  /** His own mail addresses (`readOwnMailAddressesNow`). */
+  addresses?: () => Promise<string[]>;
   /** Runs gog (`gogCall`'s command line and environment). */
   run?: (
     cmd: string[],
@@ -53,19 +53,6 @@ const AUTH =
 const addressesIn = (list: string) => list.split(",").map((a) => a.trim());
 const isAddresses = (list: string) =>
   addressesIn(list).every((a) => ADDRESS.test(a));
-
-/**
- * His own mail addresses: Apple Mail's, and the Google accounts gog holds whose token still works, as
- * `readGoogleAccounts` last read them (this is called where gog can't be awaited: the send guard's facts at each
- * spawn). Mail unreadable leaves his Google accounts' alone.
- */
-export function readOwnMailAddresses(): string[] {
-  const mail = readMailAddressesOrNone();
-  const google = latestGoogleAccounts()
-    .filter((a) => a.valid)
-    .map((a) => a.address);
-  return [...new Set([...mail, ...google])];
-}
 
 /** What he does when gog can't act as `account` for Gmail: sign in again, the one way Life signs in (`connectGoogle`). */
 const reauthorize = (account: string) =>
@@ -102,7 +89,7 @@ function answerOf(r: Run, from: string) {
  * gives it, not Life's `mail:<Message-ID>` (gog's answer holds no RFC id; Mail's copy has its own id later).
  */
 export function gmailSend({
-  addresses = readOwnMailAddresses,
+  addresses = readOwnMailAddressesNow,
   run = (cmd, o) => exec(cmd, o),
   staging = tmpdir(),
 }: Options = {}): SendPath {
@@ -163,7 +150,7 @@ export function gmailSend({
       if (d.file && d.file.bytes.length > FILE_MAX) {
         return `a mail's file is at most ${FILE_MAX / 1e6} MB`;
       }
-      if (!addresses().some((a) => a.toLowerCase() === d.from?.toLowerCase())) {
+      if (!(await addresses()).includes(d.from.toLowerCase())) {
         return `${d.from} isn't one of his mail addresses`;
       }
       if (!(isAddresses(d.to) && (!d.cc || isAddresses(d.cc)))) {

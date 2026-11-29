@@ -12,7 +12,7 @@ import { settings } from "../../core/settings";
 import { readOpenSessionRecords } from "../../host/open-session-records";
 import { mailedTo } from "../../host/report";
 import { CODEX_AGENT_OFF, CODEX_HOME, CODEX_OFF } from "../../models/llm";
-import { readOwnMailAddresses } from "../../sources/gmail";
+import { readOwnMailAddresses } from "../../sources/mail";
 import { SEND_FACTS_ENV, SEND_GUARD_HOOK, type SendFacts } from "../send-guard";
 import { isSecondLifeReading } from "./connector-reads-server";
 import { type Agent, DOOR_KEY_ENV, READS_SERVER } from "./contract";
