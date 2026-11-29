@@ -18,6 +18,7 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   renameSync,
   rmSync,
@@ -199,20 +200,49 @@ export function countsOf(
 const inStaged = (life: string, p: string) =>
   join(life, "state", relative(LIFE_STATE_DIR, p));
 
+/** A snapshot's name: one path component (letters, digits, `-`, `_`, `.`), never a dot first, at most 40 characters. */
+const SNAPSHOT_NAME = /^[\w-][\w.-]{0,39}$/;
+
 /**
- * Makes the frozen copy `name` (see the header) in a staging folder, renamed to `name` once whole: his Life staged, the
- * stores `stage()` leaves out to be rebuilt copied with his data under memory's lock (the index, passages and vectors
- * required), no desk, the outward writers dropped, and `snapshot.json` last: its instant and his day then.
+ * Publishes the snapshot `name` under `root`: `fill` builds it in a staging folder of its own (under `root/.staging`,
+ * which no read lists), `snapshot.json` is written last, and the folder renamed to `name` once whole. A failure removes
+ * only that staging folder; a crash leaves it where no read looks.
  */
-async function makeSnapshot(name: string) {
-  const dir = join(SNAPSHOTS, name);
+export async function publishSnapshot(
+  root: string,
+  name: string,
+  fill: (staging: string) => Promise<{ day: string; now: string }>
+) {
+  if (!SNAPSHOT_NAME.test(name)) {
+    throw new Error(`not a snapshot name: ${name}`);
+  }
+  const dir = join(root, name);
   if (existsSync(dir)) {
     throw new Error(`${dir} exists`);
   }
-  const staging = join(SNAPSHOTS, `${name}.staging`);
-  const life = join(staging, "life");
-  rmSync(staging, { force: true, recursive: true });
+  mkdirSync(join(root, ".staging"), { mode: 0o700, recursive: true });
+  const staging = mkdtempSync(join(root, ".staging", `${name}-`));
   try {
+    writeJson(join(staging, "snapshot.json"), await fill(staging));
+    if (existsSync(dir)) {
+      throw new Error(`${dir} exists`);
+    }
+    renameSync(staging, dir);
+    return dir;
+  } catch (e) {
+    rmSync(staging, { force: true, recursive: true });
+    throw e;
+  }
+}
+
+/**
+ * Makes the frozen copy `name` (see the header): his Life staged, the stores `stage()` leaves out to be rebuilt copied
+ * with his data under memory's lock (the index, passages and vectors required), no desk, the outward writers dropped;
+ * its instant and his day then.
+ */
+const makeSnapshot = (name: string) =>
+  publishSnapshot(SNAPSHOTS, name, async (staging) => {
+    const life = join(staging, "life");
     let made = { day: "", now: "" };
     await stage(life, undefined, [], () => {
       for (const p of [INDEX, PASSAGES, VECTORS]) {
@@ -260,13 +290,8 @@ async function makeSnapshot(name: string) {
       };
     }
     writeJson(file, kept);
-    writeJson(join(staging, "snapshot.json"), made);
-    renameSync(staging, dir);
-    return dir;
-  } finally {
-    rmSync(staging, { force: true, recursive: true });
-  }
-}
+    return made;
+  });
 
 /** A snapshot: its folder and name, its instant and his local day then. */
 interface Snapshot {
@@ -275,15 +300,17 @@ interface Snapshot {
   name: string;
   now: string;
 }
-/** The finished snapshot `name`, else the newest finished one by its instant. */
-const readSnapshot = (name?: string): Snapshot => {
-  const finished = (existsSync(SNAPSHOTS) ? readdirSync(SNAPSHOTS) : [])
-    .filter((n) => !name || n === name)
+/** The published snapshot `name` under `root`, else the newest by its instant: never a dot-folder (staging) nor one with no whole `snapshot.json`. */
+export const readSnapshot = (name?: string, root = SNAPSHOTS): Snapshot => {
+  const finished = (existsSync(root) ? readdirSync(root) : [])
+    .filter((n) => !n.startsWith(".") && (!name || n === name))
     .flatMap((n) => {
-      const made = readJson<{ day: string; now: string }>(
-        join(SNAPSHOTS, n, "snapshot.json")
+      const made = readJson<{ day?: unknown; now?: unknown }>(
+        join(root, n, "snapshot.json")
       );
-      return made ? [{ ...made, dir: join(SNAPSHOTS, n), name: n }] : [];
+      return typeof made?.day === "string" && typeof made.now === "string"
+        ? [{ day: made.day, dir: join(root, n), name: n, now: made.now }]
+        : [];
     });
   const snap = finished.toSorted((a, b) => a.now.localeCompare(b.now)).at(-1);
   if (!snap) {

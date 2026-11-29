@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { replayProxy } from "./model-replay";
@@ -10,7 +16,9 @@ import {
   keptJudge,
   marksAcross,
   openedOf,
+  publishSnapshot,
   readRun,
+  readSnapshot,
   runCase,
 } from "./question-cases";
 
@@ -269,4 +277,38 @@ test("in replay, a recorded answer with one changed point is a case error, and n
   await expect(asked("replay", true)).rejects.toThrow("no recorded grade");
   upstream.stop(true);
   expect([providerCalls, judgeCalls]).toEqual([1, 1]);
+});
+
+test("a snapshot is one safe name, published whole: making `nov` leaves `nov.staging` be, and a crash before the rename leaves nothing to run", async () => {
+  const root = mkdtempSync(join(tmpdir(), "question-snapshots-"));
+  const made = { day: "2026-11-01", now: "2026-11-01T10:00:00.000Z" };
+  for (const bad of ["../x", ".nov", "a/b", "x".repeat(41), ""]) {
+    await expect(
+      publishSnapshot(root, bad, () => Promise.resolve(made))
+    ).rejects.toThrow("not a snapshot name");
+  }
+  await publishSnapshot(root, "nov.staging", (dir) => {
+    writeFileSync(join(dir, "kept.txt"), "recordings");
+    return Promise.resolve(made);
+  });
+  await publishSnapshot(root, "nov", () =>
+    Promise.resolve({ ...made, now: "2026-11-01T09:00:00.000Z" })
+  );
+  expect(existsSync(join(root, "nov.staging", "kept.txt"))).toBe(true);
+  expect(readSnapshot(undefined, root).name).toBe("nov.staging");
+  // A fill that fails removes only its own staging folder.
+  await expect(
+    publishSnapshot(root, "dec", () => Promise.reject(new Error("cut")))
+  ).rejects.toThrow("cut");
+  expect(readdirSync(join(root, ".staging"))).toEqual([]);
+  // A crash after snapshot.json and before the rename: its folder stays in .staging, which no read lists.
+  const fresh = mkdtempSync(join(tmpdir(), "question-snapshots-"));
+  mkdirSync(join(fresh, ".staging", "jan-x"), { recursive: true });
+  writeFileSync(
+    join(fresh, ".staging", "jan-x", "snapshot.json"),
+    JSON.stringify(made)
+  );
+  mkdirSync(join(fresh, "feb"));
+  writeFileSync(join(fresh, "feb", "snapshot.json"), '{"day":');
+  expect(() => readSnapshot(undefined, fresh)).toThrow("no snapshot");
 });
