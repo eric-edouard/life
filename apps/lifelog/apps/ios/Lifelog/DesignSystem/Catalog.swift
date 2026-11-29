@@ -151,8 +151,8 @@ import SwiftUI
                         ThreadTurnQuestion(words: "Lunch on Sunday at 10:00", reaction: .up)
                         ThreadTurnQuestion(
                             words:
-                                "Can you look at what Jade and Ben said about the flat this week and tell me who still waits on me?",
-                            isPinned: true)
+                                "Can you look at what Jade and Ben said about the flat this week and tell me who still waits on me?"
+                        )
                         ThreadTurnQuestion(words: "Tell Lena I'm late", state: .waiting)
                         ThreadTurnQuestion(words: "Tell Lena I'm late", state: .failed)
                     }

@@ -162,7 +162,7 @@ private struct RecordingButton: View {
 
     private func caption(_ request: RecordingGlance.Request?) -> String {
         if waiting != nil { return "Waiting for the Pendant" }
-        guard let glance else { return "Open lifelog on your iPhone" }
+        guard let glance else { return "Open Life on your iPhone" }
         return switch request {
         case .pause: "Tap to pause"
         case .resume: "Tap to record"

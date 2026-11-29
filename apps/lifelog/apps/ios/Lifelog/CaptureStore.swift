@@ -126,7 +126,7 @@ final class CaptureStore {
         // Pause or Resume on the Watch, through the same request as Shortcuts: pending until the Pendant confirms.
         snapshots.watch.setRecording = { [weak self] recording in
             let intent: RecordingIntent = recording ? .resume : .pause
-            guard let self else { return "lifelog isn't ready yet." }
+            guard let self else { return "Life isn't ready yet." }
             let outcome = await request(intent)
             switch outcome {
             case .confirmed, .pending: return nil

@@ -512,15 +512,13 @@ export const readAssistantHolding = (source: Assistant): Holding => {
   };
 };
 
-/** The status snapshot's card: when his newest imported message was, and how many conversations were imported. */
+/** When his newest imported message was. */
 export function newestAssistant(source: Assistant): Newest {
-  const conversations = conversationsOf(source);
   return {
     at:
-      conversations
+      conversationsOf(source)
         .flatMap((c) => c.messages.map((m) => m.at))
         .sort()
         .at(-1) ?? null,
-    facts: [{ label: "Conversations", value: String(conversations.length) }],
   };
 }

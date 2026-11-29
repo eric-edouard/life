@@ -6,7 +6,7 @@ import { quietestAt, toneOf } from "../integration-health";
 import * as macAccess from "../mac-access";
 import { alertKeyOf, redCards } from "../report";
 import { crashCard } from "./crash-card";
-import { processingStepsOf, snapshot } from "./snapshot";
+import { snapshot } from "./snapshot";
 
 // The regression case names this file: the rule now lives in `integration-health.ts`, the card that shows it here.
 test("audit-6-line-account-id: a source with parts goes amber when one part is silent, even while another is receiving", () => {
@@ -22,80 +22,11 @@ test("audit-6-line-account-id: a source with parts goes amber when one part is s
   expect(quietestAt({ at: ago(HOUR) })).toBe(ago(HOUR));
 });
 
-test("a processing run's steps are the steps it recorded: done, now, the one it failed at still to do, then the night's report", () => {
-  const run = (processingSteps: string[], outcome: string, failedAt?: string) =>
-    ({
-      outcome,
-      processingSteps,
-      result: failedAt ? { failedAt } : {},
-    }) as never;
-  const all = [
-    "repos",
-    "gather",
-    "episodes",
-    "extract",
-    "pages",
-    "index",
-    "actions",
-    "commit",
-  ];
-  const ok = run(all, "ok");
-  const state = (list: { name: string; state: string }[]) =>
-    list.map((x) => `${x.name}:${x.state}`);
-  expect(
-    state(processingStepsOf({ lastOk: ok, latest: ok }, false, true)).slice(-3)
-  ).toEqual(["actions:done", "commit:done", "email:done"]);
-  const failed = run(
-    [
-      "repos",
-      "gather",
-      "episodes",
-      "extract",
-      "pages",
-      "index",
-      "actions",
-      "commit",
-    ],
-    "failed",
-    "commit"
-  );
-  expect(
-    state(
-      processingStepsOf({ lastOk: ok, latest: failed }, false, false)
-    ).slice(-2)
-  ).toEqual(["commit:todo", "email:todo"]);
-  const running = run(["repos", "gather", "episodes"], "running");
-  expect(
-    state(processingStepsOf({ lastOk: ok, latest: running }, true, null)).slice(
-      1,
-      4
-    )
-  ).toEqual(["gather:done", "episodes:now", "extract:todo"]);
-});
-
 test(
   "every card on the status snapshot has its own id",
   async () => {
-    const ids = (await snapshot()).cards.map((c) => c.id);
+    const ids = (await snapshot()).map((c) => c.id);
     expect(ids.length).toBe(new Set(ids).size);
-  },
-  MIN
-);
-
-test(
-  "the engine card names the model and what each tier runs (the made-up settings: claude, no quota)",
-  async () => {
-    const card = (await snapshot()).cards.find((c) => c.id === "engine");
-    expect(card?.name).toBe("Engine · claude");
-    expect(card?.headline).toBe("opus");
-    expect(card?.facts).toContainEqual({
-      label: "Model (deep)",
-      value: "claude/opus",
-    });
-    expect(card?.facts).toContainEqual({
-      label: "Model (fast)",
-      value: "claude/haiku",
-    });
   },
   MIN
 );
@@ -109,9 +40,7 @@ test(
     const later = performance.now() + MIN;
     const timer = spyOn(performance, "now").mockReturnValue(later);
     try {
-      const red = new Map(
-        redCards((await snapshot()).cards).map((c) => [c.id, c])
-      );
+      const red = new Map(redCards(await snapshot()).map((c) => [c.id, c]));
       // The made-up data has no WhatsApp archive and no repos folder; claude.ai is imported or not, by the tests before.
       expect(red.get("whatsapp")?.headline).toBe("WhatsApp not archived yet");
       expect(red.get("git")?.headline).not.toBe("unreadable");
@@ -125,57 +54,11 @@ test(
 );
 
 test(
-  "an output's card says off when its switch is off, on when it is on",
-  async () => {
-    const cards = new Map((await snapshot()).cards.map((c) => [c.id, c]));
-    // The made-up settings set a connector and no Past calendar.
-    expect(cards.get("past")?.word).toBe("off");
-    expect(cards.get("connector")?.word).toBe("serving");
-  },
-  MIN
-);
-
-test(
-  "a calendar whose sync failed within the hour says failing, whatever it wrote before",
-  async () => {
-    const { setSettings, settings } = await import("../../core/settings");
-    const { log } = await import("../../core/log");
-    const { pastCalendar: past } = settings();
-    // Past the snapshot's cache of the log, which earlier tests filled.
-    const later = performance.now() + HOUR;
-    const timer = spyOn(performance, "now").mockReturnValue(later);
-    try {
-      setSettings({
-        pastCalendar: {
-          account: "owner@example.com",
-          calendar: "past@example.com",
-        },
-      });
-      log("run.error", {
-        error: "Error: gog calendar: no token",
-        step: "past",
-      });
-      const card = (await snapshot()).cards.find((c) => c.id === "past");
-      expect(card).toMatchObject({
-        content: ["Error: gog calendar: no token"],
-        tone: "warn",
-        word: "failing",
-      });
-    } finally {
-      timer.mockRestore();
-      setSettings({ pastCalendar: past });
-    }
-  },
-  MIN
-);
-
-test(
   "143-email-card: the Email card follows the mail setting: sending with an address, kept on the Mac without",
   async () => {
     const { setSettings, settings } = await import("../../core/settings");
     const { mail } = settings();
-    const email = async () =>
-      (await snapshot()).cards.find((c) => c.id === "email");
+    const email = async () => (await snapshot()).find((c) => c.id === "email");
     try {
       setSettings({
         mail: { from: "life@example.com", to: "owner@example.com" },
@@ -204,7 +87,7 @@ test(
     const later = performance.now() + DAY;
     const timer = spyOn(performance, "now").mockReturnValue(later);
     try {
-      const red = redCards((await snapshot()).cards);
+      const red = redCards(await snapshot());
       expect(red.find((c) => c.id === "pendant")?.word).toBe(
         "phone not reporting"
       );
@@ -230,8 +113,7 @@ test(
         error: "TypeError: x is not a function",
         step: "crash",
       });
-    const card = async () =>
-      (await snapshot()).cards.find((c) => c.id === "crashes");
+    const card = async () => (await snapshot()).find((c) => c.id === "crashes");
     try {
       crash();
       expect(await card()).toMatchObject({ tone: "warn" });
@@ -239,9 +121,7 @@ test(
         crash();
       }
       later += HOUR;
-      const red = redCards((await snapshot()).cards).find(
-        (c) => c.id === "crashes"
-      );
+      const red = redCards(await snapshot()).find((c) => c.id === "crashes");
       expect(red).toMatchObject({
         headline: "desk crashed 5 times in 30 min",
         word: "looping",

@@ -47,7 +47,7 @@ public enum Backup {
     {
         let createdAt = Date.now
         let folder = work.appending(
-            path: "lifelog backup \(ExportPackage.stamp(createdAt, timeZone: .current))", directoryHint: .isDirectory)
+            path: "Life backup \(ExportPackage.stamp(createdAt, timeZone: .current))", directoryHint: .isDirectory)
         try await write(from: live, to: folder, appVersion: appVersion, createdAt: createdAt)
         let zip = work.appending(path: "\(folder.lastPathComponent).zip")
         try ExportPackage.zip(folder, to: zip)

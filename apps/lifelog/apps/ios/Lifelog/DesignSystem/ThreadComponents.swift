@@ -89,30 +89,29 @@ extension View {
     }
 }
 
-/// His question, heading its turn (the owner's decision of 28 Nov 2026): centred, its size stepped down by its length.
-/// Pinned at the thread's top while its answer scrolls under it, it shows at most two lines over a soft edge; at its
-/// turn's top, in full. Its full words always hold its place, so pinning never moves the answer. `waiting` goes when he
-/// is back, `failed` is tapped to ask again; Life's mark sits under it.
+/// His question, heading its turn: centred, at `step` when given (turn by turn's title), else stepped down by its
+/// length. `waiting` goes when he is back, `failed` is tapped to ask again; Life's mark sits under it.
 struct ThreadTurnQuestion: View {
     enum State { case sent, waiting, failed }
     let words: String
     var state = State.sent
     var reaction: Reaction?
-    var isPinned = false
+    var step: TypeStep?
     /// A failed question is tapped to ask again.
     var retry: () -> Void = {}
     @ScaledMetric private var mark = Metrics.reactionMark
 
-    private var step: TypeStep {
-        switch ThreadTurns.size(of: words) {
+    private var size: TypeStep {
+        if let step { return step }
+        return switch ThreadTurns.size(of: words) {
         case .short: .profileName
         case .medium: .header
         case .long: .rowTitle
         }
     }
 
-    private func question(lines: Int?) -> some View {
-        Text(words).font(step).foregroundStyle(Palette.fg).multilineTextAlignment(.center).lineLimit(lines)
+    private var question: some View {
+        Text(words).font(size).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             // Only a failed question is a button: a disabled one would dim his words.
             .onTapGesture { if state == .failed { retry() } }
@@ -122,7 +121,7 @@ struct ThreadTurnQuestion: View {
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.xs) {
-            question(lines: nil)
+            question
             if let reaction { ReactionMark(reaction: reaction).frame(width: mark, height: mark) }
             if state == .waiting {
                 // As the prototype's `.q`: a clock and when it goes.
@@ -134,23 +133,6 @@ struct ThreadTurnQuestion: View {
             }
         }
         .padding(.vertical, Metrics.Spacing.s)
-        .opacity(isPinned ? 0 : 1).accessibilityHidden(isPinned)
-        .overlay(alignment: .top) {
-            if isPinned {
-                question(lines: 2).padding(.vertical, Metrics.Spacing.s)
-                    // The answer passes under it: the thread's own fill, then a soft edge, the screen's width.
-                    .background {
-                        Palette.bg.padding(.horizontal, -Metrics.gutter)
-                            .overlay(alignment: .bottom) {
-                                LinearGradient(
-                                    colors: [Palette.bg, Palette.bg.opacity(0)], startPoint: .top, endPoint: .bottom
-                                )
-                                .frame(height: Metrics.Spacing.xl).offset(y: Metrics.Spacing.xl)
-                                .padding(.horizontal, -Metrics.gutter)
-                            }
-                    }
-            }
-        }
     }
 }
 

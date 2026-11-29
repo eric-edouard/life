@@ -17,12 +17,12 @@ const RESERVED = [".test", ".example", ".invalid", ".localhost"];
 // Hosts the code names but sends nothing to, each with its reason.
 const NOT_CALLED: Record<string, string> = {
   "brave.com": "a price's source, cited",
-  "claude.ai": "a to-do item's link he opens in his browser",
   "code.claude.com": "a help link",
   "designs.ericedouard.com": "the designs app, a developer's tool",
   "docs.perplexity.ai": "a price's source, cited",
   "docs.tavily.com": "a price's source, cited",
-  "elevenlabs.io": "where he makes his ElevenLabs key, and a price's source",
+  "elevenlabs.io":
+    "where he makes his ElevenLabs key (setup opens its page in his browser), and a price's source",
   "maps.apple.com": "a link to a place, opened by him",
   "matrix.to": "a link inside a message, parsed",
   "my.telegram.org": "where he makes his Telegram app keys, shown to him",

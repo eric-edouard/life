@@ -133,7 +133,10 @@ struct ItemRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            if isBrought || ask.state == .outdated, let lead { Text(lead).font(.body15).foregroundStyle(Palette.fg) }
+            if isBrought || ask.state == .outdated, let lead {
+                // Brought, it is a turn Life starts: its why at a title's size (29 Nov).
+                Text(lead).font(isBrought ? .rowTitle : .body15).foregroundStyle(Palette.fg)
+            }
             row
             if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) { undo.appears(Motion.fade) }
             if hasRating { rating.appears() }

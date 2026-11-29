@@ -3,23 +3,33 @@ import LifeConnector
 import SwiftUI
 
 /// What Life says: its Markdown (headings, lists, quotes, code, tables) and, between, its own blocks. What it can't
-/// show (an image, HTML) shows as its words.
+/// show (an image, HTML) shows as its words. It opens with a headline: an answer of one idea (its words alone) at
+/// `idea` and the rest at `header`, else its first paragraph at `profileName` (docs/design/philosophy.md, "The thread").
 struct AnswerView: View {
     let parts: [AnswerPart]
     let actions: BlockActions
-    /// Life is still writing it: its words ink in and its blocks arrive from blur.
-    var isLive = false
+    /// It just landed: its parts arrive one after another, each from blur.
+    var arrives = false
+
+    private var isOneIdea: Bool {
+        if parts.count == 1, case .markdown = parts[0] { true } else { false }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
-                switch part {
-                case .markdown(let text): MarkdownView(text: text)
-                case .block(let block): BlockView(block: block, actions: actions).appears(Motion.arrives)
+            ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
+                Group {
+                    switch part {
+                    case .markdown(let text):
+                        MarkdownView(
+                            text: text, headline: i == 0 ? isOneIdea ? .idea : .profileName : nil,
+                            paragraph: isOneIdea ? .header : nil)
+                    case .block(let block): BlockView(block: block, actions: actions)
+                    }
                 }
+                .arrives(after: arrives ? i : nil)
             }
         }
-        .environment(\.inksWords, isLive).motion(isLive ? Motion.rise : nil, value: parts.count)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

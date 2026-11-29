@@ -1,9 +1,8 @@
 import Foundation
 
-/// Ask Life's thread turn by turn (the owner's decision of 28 Nov 2026): his question heads its turn, pinned while its
-/// answer scrolls under it, and a release near a turn's top settles there.
+/// A thread turn's parts: his question's size by its length, and where a release settles in earlier turns' pager.
 public enum ThreadTurns {
-    /// His question's size, stepped down by its length: the same pinned and unpinned.
+    /// His question's size, stepped down by its length.
     public enum QuestionSize: Equatable, Sendable { case short, medium, long }
 
     public static func size(of question: String) -> QuestionSize {
@@ -24,7 +23,7 @@ public enum ThreadTurns {
     }
 }
 
-/// Each thread turn's top in the scroll's content, kept out of SwiftUI's state: written on every scroll frame, read only
+/// Each earlier turn's top in the pager's content, kept out of SwiftUI's state: written on every scroll frame, read only
 /// when a scroll ends. A turn's place in the view plus the offset at that same frame, so a turn no longer laid out keeps
 /// where it was.
 public final class ThreadTurnTops {

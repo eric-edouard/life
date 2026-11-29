@@ -251,8 +251,7 @@ await cp(join(helper, "resources"), join(contents, "Resources", "life"), {
   recursive: true,
 });
 await googleClient(join(contents, "Resources", "life"));
-// Life's type (docs/brand.md), Source Serif 4 and IBM Plex Mono (OFL, their licences beside them), registered by
-// ATSApplicationFontsPath.
+// Life's type (docs/brand.md), Manrope (OFL, its licence beside it), registered by ATSApplicationFontsPath.
 await cp(join(MAC, "Fonts"), join(contents, "Resources", "Fonts"), {
   recursive: true,
 });
@@ -287,9 +286,9 @@ await run([
   join(contents, "Resources", "Life.icns"),
   iconset,
 ]);
-// The L (the menu bar's) and the whole wordmark, as vector template images: at 72 dpi their 18 px high are 18 pt.
+// The L (the menu bar's and setup's), as a vector template image: at 72 dpi its 18 px high are 18 pt.
 await Promise.all(
-  ["life-l", "life"].map((name) =>
+  ["life-l"].map((name) =>
     run([
       "rsvg-convert",
       "-f",

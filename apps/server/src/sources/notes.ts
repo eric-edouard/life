@@ -292,11 +292,7 @@ export function readNotes(
 
 /** The newest note version the archive kept (the status snapshot). */
 export const newestNote = () =>
-  newestArchived(
-    "notes",
-    `select at, 'Note: ' || coalesce(title, '') as words
-     from versions order by at desc limit 1`
-  );
+  newestArchived("notes", "select at from versions order by at desc limit 1");
 
 // One row per version of a note Life saw: its text (checklist lines marked `[ ]`/`[x]`) and attachments' JSON, or its
 // deletion (text and files empty). `at` is the note's edit time, or when Life saw it gone from the store. `deleted`

@@ -263,9 +263,7 @@ export function readWhatsapp(
 export const newestWhatsapp = () =>
   newestArchived(
     "whatsapp",
-    `select at,
-       coalesce(chatName, '?') || coalesce(' · ' || senderName, '') || ': ' || text as words
-     from messages order by at desc limit 1`
+    "select at from messages order by at desc limit 1"
   );
 
 // WhatsApp lets senders delete for everyone for about 60 hours; edits and late media downloads fit in a week too.

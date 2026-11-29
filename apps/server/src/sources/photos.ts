@@ -13,7 +13,6 @@ import {
   DESCRIPTIONS,
   readDescriptions,
   readHandled,
-  readTally,
 } from "./photo-descriptions";
 
 // His photos and videos from the Mac's Photos library, opened read-only. Never written, never copied: Photos keeps its own
@@ -431,33 +430,7 @@ export function waitingPhotos(
   }
 }
 
-/**
- * The newest photo in Photos (the status snapshot): no words, a caption is his and stays in the library. With the
- * descriptions begun, how many photos have one, how many have no image, and the last failure.
- */
-export function newestPhoto(
-  library = LIBRARY,
-  descriptions = DESCRIPTIONS
-): Newest {
-  const { last: at, photos } = readShown(library);
-  if (!existsSync(descriptions)) {
-    return { at };
-  }
-  const { described, failure, noImage } = readTally(descriptions);
-  return {
-    at,
-    facts: [
-      { label: "Described", value: `${described} of ${photos}` },
-      ...(noImage > 0 ? [{ label: "No image", value: String(noImage) }] : []),
-      ...(failure
-        ? [
-            {
-              at: failure.at,
-              label: "Last failure",
-              value: failure.error ?? "",
-            },
-          ]
-        : []),
-    ],
-  };
+/** When the newest photo in Photos was taken. */
+export function newestPhoto(library = LIBRARY): Newest {
+  return { at: readShown(library).last };
 }

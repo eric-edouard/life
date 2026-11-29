@@ -1,22 +1,14 @@
-import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
-import { APIFY_KEY_ENV } from "../apify/backend";
 import { clock, daysBefore } from "../core/clock";
-import { FULL_DISK } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { Engine, ROLE_ASKERS } from "../core/names";
 import { isOn, off } from "../core/outputs";
 import { writeSecret } from "../core/secret";
-import {
-  readSettings,
-  type Settings,
-  setSettings,
-  settings,
-} from "../core/settings";
+import { readSettings, type Settings, setSettings } from "../core/settings";
 import { ShapeReport } from "../core/shape-report";
 import { ownerNamesOf } from "../memory/arrival-reader";
 import { DAYS } from "../memory/gather";
@@ -24,7 +16,6 @@ import { collectHistorical } from "../memory/historical-collection";
 import { dryRun, importExport, importInstagramExport } from "../memory/imports";
 import { reindex } from "../memory/index-writer";
 import { integrity, loadTruth } from "../memory/read-truth";
-import { SOURCES } from "../memory/sources";
 import { dayNow, dayRange, wallClockAt } from "../memory/zones";
 import { engineKeys, readEngine } from "../models/llm";
 import { entryLine } from "../records/ledger-entry";
@@ -39,10 +30,9 @@ import {
   readWhatsappExport,
 } from "../sources/whatsapp-export";
 import { checks } from "../todo-list/backend";
-import { REMCTL_RELEASE, remctlVersion } from "../todo-list/remctl";
 import { archiveCommand } from "./archive";
 import { timings } from "./asks";
-import { backup, backupSettingsOf, cloudFoldersOf } from "./backup";
+import { backup, cloudFoldersOf, startBackup } from "./backup";
 import { bridgeCommand } from "./bridges";
 import {
   changeDirectoryEntry,
@@ -60,11 +50,11 @@ import { connector, LOCAL_PORT } from "./http/http";
 import { localKey } from "./http/local-key";
 import { macLinkAddress } from "./http/mac-link";
 import { buildServer } from "./http/mcp";
-import { pair } from "./http/oauth";
+import { hasPairedPhone, pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
 import { ENGINE_CHOICES, engineSettingsOf, init, started } from "./init";
 import { migrateSettings } from "./migrate";
-import { duration, REPORTS } from "./report";
+import { duration } from "./report";
 import { restore } from "./restore";
 import { pairLinkOf, pairTokenOf, voiceCommand } from "./voice";
 import { status, watch } from "./watch";
@@ -147,50 +137,34 @@ async function importWhatsappCopy(dir: string) {
 
 const commands: Record<string, () => number | Promise<number>> = {
   /**
-   * What the app shows, as JSON, so it reads none of Life's files: whether Life is set up, the newest report kept on
-   * the Mac, every source with whether he turned it on, what keeps it from being read now and whether that is Full
-   * Disk Access, the Reminders backend (chosen or not, the remctl installed and the release Life installs), and the status
-   * page the watcher serves on this Mac with the key that opens it (`localKey`).
+   * Setup's answer to "Which AI should Life think with?" after `init`: `ai <claude|openrouter|both>` sets the engine and
+   * the desk's runtime together, by `init`'s one mapping (`engineSettingsOf`).
    */
-  async app() {
-    const on = new Set<string>(settings().sources);
-    const reports = existsSync(REPORTS)
-      ? readdirSync(REPORTS)
-          .map((f) => join(REPORTS, f))
-          .toSorted((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)
-      : [];
+  ai() {
+    const [arg] = process.argv.slice(3);
+    const choice = ENGINE_CHOICES.find((c) => c === arg);
+    if (!choice) {
+      console.error(`usage: bun life ai <${ENGINE_CHOICES.join("|")}>`);
+      return 2;
+    }
+    setSettings(engineSettingsOf(choice, readSettings().desk));
+    console.log(`ai: ${choice}`);
+    return 0;
+  },
+  /**
+   * What the app shows, as JSON, so it reads none of Life's files: whether Life is set up, whether the desk is on, the keys
+   * of its AI engines, whether a phone is paired, and the status page the watcher serves on this Mac with the key that opens
+   * it (`localKey`).
+   */
+  app() {
     console.log(
       JSON.stringify({
         /** Whether the desk is on: the app starts its helper (`desk`) only then. */
         desk: isOn("desk"),
         engineKeys: engineKeys(),
-        lastReport: reports[0] ?? null,
-        reminders: await (async () => {
-          const installed = await remctlVersion();
-          return {
-            installed,
-            on: settings().todoList?.backend === "reminders",
-            /** remctl as Life wants it: installed, at the pinned release. */
-            ready: installed === REMCTL_RELEASE.version,
-            release: REMCTL_RELEASE,
-          };
-        })(),
-        /** The keys of his agents' skills, each a Keychain item the app asks for by this name. */
-        skillKeys: [APIFY_KEY_ENV],
-        sources: SOURCES.map((s) => {
-          const missing = s.missing?.() ?? null;
-          return {
-            fullDisk: missing === FULL_DISK,
-            label: s.label,
-            missing,
-            name: s.name,
-            on: on.has(s.name),
-          };
-        }),
+        phonePaired: hasPairedPhone(),
         started: started(),
         status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
-        /** The to-do list backend he chose ("reminders", "google"), or null while the output is off: the app shows it, never changes it. */
-        todoList: settings().todoList?.backend ?? null,
       })
     );
     return 0;
@@ -246,10 +220,25 @@ const commands: Record<string, () => number | Promise<number>> = {
   },
   /**
    * The daily restic snapshot to the `backup` repository, and weekly its forget, prune and check (apps/server/src/host/backup.ts);
-   * `backup folders` prints the cloud folders setup offers for it, as JSON, the first preselected.
+   * `backup start <folder>` sets one up after `init`, printing the key setup shows once, and `backup folders` prints the cloud
+   * folders setup offers for it, as JSON, the first preselected.
    */
   backup: () => {
-    if (process.argv[3] !== "folders") {
+    const [verb, folder] = process.argv.slice(3);
+    if (verb === "start") {
+      if (!folder) {
+        console.error("usage: bun life backup start <folder>");
+        return 2;
+      }
+      try {
+        console.log(startBackup(folder));
+        return 0;
+      } catch (e) {
+        console.error((e as Error).message);
+        return 2;
+      }
+    }
+    if (verb !== "folders") {
       return backup();
     }
     console.log(JSON.stringify(cloudFoldersOf()));
@@ -347,21 +336,21 @@ const commands: Record<string, () => number | Promise<number>> = {
     await closed;
     return 0;
   },
-  /** Which engine runs the model steps: `engine [<engine>]`; with no argument, prints the current one. */
+  /** Which engine runs the model steps: `engine [<engine>]`; with no argument, prints the current one. The desk is left alone. */
   engine() {
-    const [, , , arg] = process.argv;
+    const [arg] = process.argv.slice(3);
     if (arg === undefined) {
       console.log(readEngine());
-      return Promise.resolve(0);
+      return 0;
     }
     const engine = Engine.safeParse(arg);
     if (!engine.success) {
       console.error(`usage: bun life engine [${Engine.options.join("|")}]`);
-      return Promise.resolve(2);
+      return 2;
     }
     setSettings({ engine: engine.data });
     console.log(`engine: ${engine.data}`);
-    return Promise.resolve(0);
+    return 0;
   },
   /** Everything Life holds, into a new folder with its manifest (apps/server/src/host/export.ts): `export <dir>`. No secrets. */
   async export() {
@@ -461,7 +450,6 @@ const commands: Record<string, () => number | Promise<number>> = {
     const { values: v } = parseArgs({
       args: process.argv.slice(3),
       options: {
-        backup: { type: "string" },
         email: { multiple: true, type: "string" },
         engine: { type: "string" },
         language: { type: "string" },
@@ -472,36 +460,14 @@ const commands: Record<string, () => number | Promise<number>> = {
     const choice = ENGINE_CHOICES.find((c) => c === v.engine);
     if (!(v.name && choice)) {
       console.error(
-        `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")} [--backup <folder>] [--language English] [--email a]… [--phone +33…]…`
+        `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")} [--language English] [--email a]… [--phone +33…]…`
       );
       return 2;
     }
-    // The engine and the backup are his choices, never defaults: no `--backup`, no backup. Its repository has a
-    // password of its own, so one already there (another install's) is never taken.
     const before = readSettings();
-    const folder = v.backup ? resolve(v.backup) : undefined;
-    const fresh = folder ? backupSettingsOf(folder) : undefined;
-    if (
-      folder &&
-      fresh &&
-      !(
-        statSync(folder, { throwIfNoEntry: false })?.isDirectory() &&
-        !existsSync(fresh.repository)
-      )
-    ) {
-      console.error(
-        `init: --backup needs a folder with no Life backup in it: ${folder}`
-      );
-      return 2;
-    }
     await init({ email: v.email ?? [], name: v.name, phone: v.phone ?? [] });
-    const isNew = fresh && !before.backup;
-    if (isNew) {
-      writeSecret("backupKey", randomBytes(32).toString("base64url"));
-    }
     setSettings({
       ...engineSettingsOf(choice, before.desk),
-      ...(isNew ? { backup: fresh } : {}),
       ...(v.language ? { memoryLanguage: v.language } : {}),
     });
     console.log("Life: data ready");
@@ -566,7 +532,7 @@ const commands: Record<string, () => number | Promise<number>> = {
     }
     return issues.length === 0 ? 0 : 1;
   },
-  /** Voice's processes as launchd jobs (host/voice.ts): `voice start [--refresh]|stop|status`, its keys and recordings for Life.app's Settings (`key`, `backup-password`, `sign-in-chatgpt`, `export`, `import`), or `voice run <child>`, which launchd runs. */
+  /** Voice's processes as launchd jobs (host/voice.ts): `voice start [--refresh]|stop|status`, its keys and recordings for Life.app (`key`, `backup-password`, `sign-in-chatgpt`, `export`, `import`), or `voice run <child>`, which launchd runs. */
   voice: () => voiceCommand(process.argv.slice(3)),
   /** Follows the voice server's change feed and keeps the voice units current; never returns (kept running by the app). */
   watch,
