@@ -348,9 +348,16 @@ test("a case's clone is refused when its agents' transcripts would be named by a
 
 test("a retry first ends the worker a killed run left in its clone, and waits for it", async () => {
   const at = join(mkdtempSync(join(tmpdir(), "question-worker-")), "A1");
-  const left = Bun.spawn(["sleep", "30"]);
-  writeFileSync(`${at}.worker`, String(left.pid));
+  const left = Bun.spawn([
+    "bun",
+    "-e",
+    "setTimeout(() => undefined, 30_000)",
+    join(at, "asked.json"),
+  ]);
+  const other = Bun.spawn(["bun", "-e", "setTimeout(() => undefined, 30_000)"]);
+  await Bun.sleep(300);
   await endWorkerOf(at);
-  expect(left.killed || (await left.exited) !== 0).toBe(true);
   expect(() => process.kill(left.pid, 0)).toThrow();
+  expect(() => process.kill(other.pid, 0)).not.toThrow();
+  other.kill();
 });

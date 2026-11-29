@@ -20,10 +20,8 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   renameSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
@@ -409,21 +407,23 @@ const isAlive = (pid: number) => {
   }
 };
 /**
- * Ends the worker a killed run left in the clone at `at` (`<at>.worker` holds its pid), and waits for it: its own watch
- * would end it within a second, while a retry at once would remove the clone under it.
+ * Ends the worker a killed run left in the clone at `at`, and waits for it: its own watch would end it within a second,
+ * while a retry at once would remove the clone under it. Found by its command line, which names its clone's answer
+ * file, never by a pid kept on disk that another process may hold by now.
  */
 export async function endWorkerOf(at: string) {
-  const pid = Number(
-    existsSync(`${at}.worker`) && readFileSync(`${at}.worker`, "utf8")
-  );
-  if (pid > 0 && isAlive(pid)) {
+  const out = await Bun.$`pgrep -f -- ${join(at, ASKED)}`
+    .nothrow()
+    .quiet()
+    .text();
+  const pids = out.split("\n").filter(Boolean).map(Number);
+  for (const pid of pids) {
     process.kill(pid, "SIGKILL");
-    while (isAlive(pid)) {
-      // biome-ignore lint/performance/noAwaitInLoops: polls one process until it is gone
-      await Bun.sleep(50);
-    }
   }
-  rmSync(`${at}.worker`, { force: true });
+  while (pids.some(isAlive)) {
+    // biome-ignore lint/performance/noAwaitInLoops: polls until the killed workers are gone
+    await Bun.sleep(50);
+  }
 }
 
 /**
@@ -480,7 +480,6 @@ async function askInClone(
         timeout: CASE_LIMIT_MS,
       }
     );
-    writeFileSync(`${at}.worker`, String(child.pid));
     if ((await child.exited) !== 0) {
       throw new Error(
         child.signalCode
@@ -497,7 +496,6 @@ async function askInClone(
     // Its worker ended before its clone and transcripts go.
     child?.kill();
     await child?.exited;
-    rmSync(`${at}.worker`, { force: true });
     rmSync(at, { force: true, recursive: true });
     removeClaudeTranscriptsOf(join(at, "state"));
   }
