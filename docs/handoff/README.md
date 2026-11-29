@@ -21,7 +21,7 @@ its work and stopped. Start here, then read the three role handoffs:
   builds, Swift) went through the Builder's `heavy.sh`: one queued slot, lanes `land`, `light`, `release`. Several reviewed
   PRs landed together as a "land train" (`land-train.sh`). The scripts are in [`tools/`](../../tools/), listed in [builder-tools.md](builder-tools.md).
 - **Swaps.** After a server, desk or Voice batch merged, the session that landed it rebuilt Life.app from main and swapped
-  it with rollback. Lifelog Host needs a separate swap when Voice's server changes. Both scripts are at the end of this file.
+  it with rollback: Life.app runs voice too, so one swap covers all of it. The script is at the end of this file.
 - **Phone installs** only on his yes, once per batch.
 
 ## Where the product stands
@@ -137,40 +137,5 @@ crashes=$(grep -h '"step":"crash"' "$LOG" 2>/dev/null | python3 -c "import sys,j
 echo "SWAP_OK after ${up}s, no crash loop in 90 s"
 ```
 
-`host-build-and-swap.sh` (Lifelog Host.app, whose `Contents/Helpers/lifelog-server` is Voice's server; health on
-`127.0.0.1:47613/health`; rolls back if Voice's migrations count falls):
-
-```sh
-#!/bin/zsh
-APP="/Applications/Lifelog Host.app"; OLD="/Applications/Lifelog Host-previous.app"
-DB="$HOME/Library/Application Support/lifelog/archive.sqlite"
-migs() { sqlite3 -readonly "$DB" "select count(*) from __drizzle_migrations" 2>/dev/null || echo 0; }
-health() { [ "$(curl -s -m 10 -o /dev/null -w %{http_code} http://127.0.0.1:47613/health)" = 200 ]; }
-cd ~/Work/life && git pull -q --ff-only origin main || { echo PULL_FAILED; exit 1; }
-bun install >/dev/null 2>&1 || { echo INSTALL_FAILED; exit 1; }
-rm -rf $S/host-build && mkdir -p $S/host-build
-HEAVY_LANE=release $HEAVY bun run host:app $S/host-build >$S/host-build.log 2>&1 || { echo BUILD_FAILED; exit 1; }
-NEW="$S/host-build/Lifelog Host.app"
-codesign --verify --deep --strict "$NEW" || { echo BUILD_BAD; exit 1; }
-for h in lifelog-server lifelog-quiet cloudflared; do [ -x "$NEW/Contents/Helpers/$h" ] || { echo "MISSING $h"; exit 1; }; done
-before=$(migs)
-rollback() {
-  echo "$1: rolling back"
-  osascript -e 'quit app "Lifelog Host"'; sleep 8; pkill -f "$APP/Contents/Helpers/"
-  rm -rf "$APP" && mv "$OLD" "$APP" && open "$APP"; exit 1
-}
-osascript -e 'quit app "Lifelog Host"'; sleep 8; pkill -f "$APP/Contents/Helpers/"; sleep 2
-rm -rf "$OLD" && mv "$APP" "$OLD"
-ditto "$NEW" "$APP" && open "$APP"
-up=0; for i in {1..24}; do sleep 5; health && { up=$((i*5)); break; }; done
-[ $up = 0 ] && rollback "SERVER DID NOT ANSWER"
-pid=$(pgrep -f "$APP/Contents/Helpers/lifelog-server"); restarts=0
-for i in {1..18}; do
-  sleep 5; p=$(pgrep -f "$APP/Contents/Helpers/lifelog-server")
-  [ "$p" != "$pid" ] && { restarts=$((restarts+1)); pid=$p; }
-done
-[ $restarts -ge 2 ] && rollback "SERVER CRASH-LOOP ($restarts restarts)"
-health || rollback "SERVER NOT HEALTHY AFTER 90 s"
-after=$(migs); [ "$after" -lt "$before" ] && rollback "MIGRATIONS WENT BACK ($before -> $after)"
-echo "HOST_SWAP_OK after ${up}s; migrations $before -> $after"
-```
+Voice's server ships inside Life.app's helpers (`apps/server/src/host/voice.ts`), so a Voice change needs no second
+swap: `build-and-swap.sh` carries it.

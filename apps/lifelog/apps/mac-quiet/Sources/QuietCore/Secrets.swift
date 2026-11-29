@@ -9,26 +9,20 @@ public struct Secrets: Codable, Equatable, Sendable {
     public var macToken: String?
     /// The token `claude setup-token` prints (`--setup-claude-token`).
     public var claudeToken: String?
-    /// Life.app's voice: the phone's token, the owner's keys, the Cloudflare tunnel's token ("My own domain"), the
-    /// backup's restic password (minted once, the owner copies it somewhere safe) and the secret the server and
-    /// speaker recognition share.
+    /// Life.app's voice: the phone's token, the owner's keys, and the secret the server and speaker recognition
+    /// share.
     public var deviceToken: String?
     public var elevenLabsKey: String?
-    public var cloudflareToken: String?
-    public var resticPassword: String?
     public var identitySecret: String?
 
     public init(
         macToken: String? = nil, claudeToken: String? = nil, deviceToken: String? = nil,
-        elevenLabsKey: String? = nil, cloudflareToken: String? = nil,
-        resticPassword: String? = nil, identitySecret: String? = nil
+        elevenLabsKey: String? = nil, identitySecret: String? = nil
     ) {
         self.macToken = macToken
         self.claudeToken = claudeToken
         self.deviceToken = deviceToken
         self.elevenLabsKey = elevenLabsKey
-        self.cloudflareToken = cloudflareToken
-        self.resticPassword = resticPassword
         self.identitySecret = identitySecret
     }
 
@@ -76,8 +70,7 @@ public struct Secrets: Codable, Equatable, Sendable {
 
     private var trimmed: Secrets {
         let fields: [WritableKeyPath<Secrets, String?>] = [
-            \.macToken, \.claudeToken, \.deviceToken, \.elevenLabsKey,
-            \.cloudflareToken, \.resticPassword, \.identitySecret,
+            \.macToken, \.claudeToken, \.deviceToken, \.elevenLabsKey, \.identitySecret,
         ]
         var copy = self
         for field in fields {

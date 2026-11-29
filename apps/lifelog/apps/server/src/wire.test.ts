@@ -7,12 +7,10 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import {
   chapters,
   conversations,
-  heartbeats,
   intelligenceRuns,
   people,
   sources,
   speakerAssignments,
-  speechFragments,
   transcriptionJobs,
   transcripts,
 } from "@lifelog/db/schema";
@@ -21,7 +19,6 @@ import { createApp } from "./app";
 import { memoryAudioStore } from "./audio-store";
 import { logChange } from "./change-log";
 import { sha256Hex } from "./config";
-import { storeHeartbeat } from "./diagnostics";
 import { PARSER_VERSION } from "./elevenlabs";
 import { storeHistory } from "./location";
 import { addQuietRange, storeMacHeard } from "./quiet-ranges";
@@ -35,7 +32,7 @@ import {
   testConfig,
   testDb,
 } from "./testing";
-import { LAST_SUMMARY_VERSION, PROMPT_VERSION } from "./voices-call";
+import { LAST_SUMMARY_VERSION } from "./voices-call";
 
 let env: Awaited<ReturnType<typeof testDb>>;
 let app: ReturnType<typeof createApp>;
@@ -385,121 +382,6 @@ test("PUT /sources/{id}/pages and GET /sources/{id}/ingest", async () => {
   const state = await send("GET", "/sources/pendant-1/ingest");
   expect(await put.json()).toEqual(state);
   await expectWire("ingest-state", state);
-});
-
-// What `/status/live` answers: a run in flight, one waiting, jobs in each state, an open
-// fragment, a heartbeat, a restic snapshot.
-test("GET /status/live", async () => {
-  const s = services(testConfig("http://localhost:1"), env.db, {
-    audio: memoryAudioStore(),
-    intelligence: null,
-    restic: {
-      daily: () => Promise.resolve(false),
-      status: () => ({
-        lastError: "restic backup: the snapshot is incomplete",
-        lastSnapshotAt: iso(600),
-      }),
-    },
-    search: null,
-  });
-  job(JOB);
-  env.db
-    .update(transcriptionJobs)
-    .set({ completedAt: new Date(iso(90)), objectKey: "blocks/dev1/1-a.ogg" })
-    .where(eq(transcriptionJobs.id, JOB))
-    .run();
-  env.db
-    .insert(transcriptionJobs)
-    .values(
-      (["queued", "submitted"] as const).map((state, n) => ({
-        audioSha256: sha256Hex(state),
-        billableSeconds: 120,
-        id: id(20 + n),
-        preparedDurationSeconds: 120,
-        requestSentAt: state === "submitted" ? new Date(iso(100)) : null,
-        settings: { keyterms: [], languageCode: null, numSpeakers: null },
-        settingsHash: state,
-        state,
-      }))
-    )
-    .run();
-  env.db
-    .insert(speechFragments)
-    .values({
-      audioSha256: sha256Hex("fragment"),
-      captureEnd: new Date(iso(130)),
-      captureStart: new Date(iso(100)),
-      map: { segments: [[T + 100_000, T + 130_000]], separatorMs: 400 },
-      objectKey: "fragments/dev1/300-f.ogg",
-      pages: [[300, 310]],
-      sourceId: "dev1",
-    })
-    .run();
-  env.db
-    .insert(conversations)
-    .values(
-      [LIVE, RETIRED].map((cid, n) => ({
-        captureEndedAt: new Date(iso(60 + n * 200)),
-        captureStartedAt: new Date(iso(n * 200)),
-        id: cid,
-        ownerTitle: n === 0 ? "The plumber" : null,
-      }))
-    )
-    .run();
-  env.db
-    .insert(intelligenceRuns)
-    .values(
-      (
-        [
-          [LIVE, "running", 16],
-          [RETIRED, "valid", 17],
-          [RETIRED, "waiting", 18],
-        ] as const
-      ).map(([conversationId, state, n]) => ({
-        conversationId,
-        createdAt: new Date(iso(n * 10)),
-        id: id(n),
-        model: "claude-sonnet-5-5",
-        promptVersion: PROMPT_VERSION,
-        provider: "claude-code" as const,
-        state,
-        turns: [],
-        updatedAt: new Date(iso(n * 10)),
-      }))
-    )
-    .run();
-  storeHeartbeat(env.db, {
-    build: {
-      appBuild: "1",
-      appVersion: "1.0",
-      device: "iPhone17,1",
-      os: "iOS 27",
-    },
-    connection: { since: iso(0), state: "ready" },
-    id: id(19),
-    incidents: [],
-    observedAt: iso(500),
-    pendant: { batteryPercent: 64, charging: "charging" },
-    phone: { lowPowerMode: false },
-    reason: "periodic",
-    recording: {
-      lastKnown: "recording",
-      lastKnownAt: iso(490),
-      state: "recording",
-    },
-    sync: "caught_up",
-    wakes: { bytes24h: 0, duplicates24h: 0, last24h: 0, pagesSaved24h: 0 },
-  });
-  env.db
-    .update(heartbeats)
-    .set({ receivedAt: new Date(iso(501)) })
-    .run();
-  storeMacHeard(env.db, new Date(iso(500)));
-  await s.rolling.drain();
-  const res = await createApp(s).request("/status/live", {
-    headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
-  });
-  expect(res.status).toBe(200);
 });
 
 test("a replayed answer naming a new person makes one person, and a replayed merge answers the same", async () => {

@@ -33,7 +33,7 @@ with the device token only when its Apple Health source is enabled.
   cookies, passwords and codes it reads or he types stay in memory, go once to Life's `sign_in_to_network`, and are
   never written to disk, the Keychain or a log (a credential field is never dictated).
 - **The Mac:** `~/Library/Application Support/lifelog-quiet/secrets.json` (mode 0600 in a 0700 folder) holds the
-  tokens Life.app's voice mints, the ElevenLabs key, the tunnel token and the helper's
+  tokens Life.app's voice mints, the ElevenLabs key and the helper's
   Claude sign-in; Codex's sign-in is in the helper's own Codex home beside it. `~/Library/Application Support/lifelog/server.env` (mode 0600; Life refuses to start the server
   if others can read it) holds keys voice doesn't manage, such as Resend and, on the developer's install alone, the app's
   APNs key, which then sends the pushes itself; any other install sends them through Life's push relay.
@@ -41,8 +41,7 @@ with the device token only when its Apple Health source is enabled.
   Claude token Life.app's Settings give it on stdin) and reads it to start each process and to read lifelog with the
   device token; Life.app's pairing QR carries the device token beside Life's pairing code (the owner's yes of 28 Nov
   2026).
-- **The server** stores only the sha256 of each token. Tokens never go on a command line: the tunnel token reaches
-  `cloudflared` through its environment, which `ps` doesn't show.
+- **The server** stores only the sha256 of each token, and tokens never go on a command line.
 - **A development checkout** keeps its secrets in gitignored `.env` files.
 
 ## Threat model
@@ -54,16 +53,17 @@ the server compares its hash.
   processing switches. Whoever holds it is the owner, as far as the server knows. Mint a new one
   (`bun run --cwd apps/lifelog/apps/server mint-token`) and re-pair the phone to rotate it.
 - A **reader token** opens only the reads the voice-source contract lists, and a `corrections` token also the
-  owner's explicit corrections (titles, speakers, people). Both see every transcript and the location history. The
-  reader's token is a `corrections` token.
+  owner's explicit corrections (titles, speakers, people). Both see every transcript and the location history. Life
+  mints no reader token: the voice server still honours a `corrections` token hash if one is set by hand
+  (`CORRECTIONS_TOKEN_HASH`, `bun run --cwd apps/lifelog/apps/server mint-token corrections`).
 - The **Mac token** opens only the helper's socket, but that socket carries the summaries' prompts (transcript text)
   and the dictation ranges. A stolen one could read prompts while the real helper is away, answer them with made-up
   summaries, and vouch for the Mac without sending ranges, which would let dictation reach ElevenLabs.
 
 **Network exposure.** The server listens on 127.0.0.1 only.
 
-- **On a tailnet** (Tailscale Serve, never Funnel), every device on the tailnet can reach it; the token is the only
-  gate. Keep the tailnet to your own devices.
+- **On a tailnet** (`bun life connect`: Tailscale Serve, or Funnel with `--public` for the connector), every device
+  let in can reach it; the token is the only gate. Keep the tailnet to your own devices.
 - **Through your own domain** (a Cloudflare tunnel), the server is on the public internet behind its tokens. Add
   Cloudflare Access in front if you can.
 - **Through Life's origin** (`/voice/…`), Life's server forwards each request to it as it came, so it is as public as
