@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
 import { setSettings } from "../core/settings";
@@ -18,12 +18,15 @@ import { expectWire } from "./http/wire-fixture";
 // the needs a card holds, Life's answer blocks, and the card parts beyond its question. Written by the server's own code.
 
 beforeEach(() => {
+  // Before the made-up event (1 Dec 2026), so its card's deadline stays before it whatever today is.
+  setSystemTime(new Date("2026-11-20T00:00:00.000Z"));
   rmSync(DECISIONS, { force: true });
   setSettings({
     appointmentsCalendar: { account: "me@example.com", calendar: "Life" },
   });
 });
 afterEach(() => {
+  setSystemTime();
   rmSync(DECISIONS, { force: true });
   setSettings({ appointmentsCalendar: null });
 });
