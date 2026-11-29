@@ -73,7 +73,7 @@ struct BackupView: View {
                     Button("Use it from the next launch") { store.use(report) }
                 } message: {
                     Text(
-                        "The next time lifelog opens, before anything else, the current library (recordings, "
+                        "The next time Life opens, before anything else, the current library (recordings, "
                             + "transcripts, people) is moved aside to a lifelog-previous folder in the app's "
                             + "storage, where it is kept and never deleted, and the restored library takes its place. "
                             + "Anything recorded or changed since this backup stays only in that previous folder. "
@@ -82,7 +82,7 @@ struct BackupView: View {
                 }
         case .switchScheduled:
             Text(
-                "lifelog switches to the restored library the next time it opens. Close it from the app switcher, "
+                "Life switches to the restored library the next time it opens. Close it from the app switcher, "
                     + "then open it again.")
         case .failed(let message):
             Text("Failed: \(message)")

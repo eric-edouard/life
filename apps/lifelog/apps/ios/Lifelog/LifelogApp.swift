@@ -97,13 +97,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             await self?.life.notifiedCard(pushId: pushId, kept: kept, life: life)
         }
         capture.notifier.answer = { [weak self] check, request, life in
-            guard let self else { return ("Not answered.", "Open lifelog and try again.") }
+            guard let self else { return ("Not answered.", "Open Life and try again.") }
             await self.life.answer(request, for: life)
             // Life's own words say how it went; a tap that is still running or never ran says so too.
             let ended = self.life.state(of: .answer(ref: request.ref))
             self.life.forget(.answer(ref: request.ref))
             if let said = ended.heldAnswerWords(as: "Done") { return (said.isDone ? "Done" : "Not done", said.words) }
-            return ("Not answered.", "Open lifelog to check \(check.title).")
+            return ("Not answered.", "Open Life to check \(check.title).")
         }
         capture.notifier.removeAppointment = { [weak self] id in
             guard case .succeeded? = await self?.life.changeAppointment(id, isOn: false) else { return false }
@@ -226,7 +226,7 @@ extension Settings {
 
 extension LibraryStore {
     /// What screens say when the library didn't open at launch.
-    static let notOpen = "lifelog couldn't open the library. The diagnostics report says why."
+    static let notOpen = "Life couldn't open the library. The diagnostics report says why."
 }
 
 extension View {

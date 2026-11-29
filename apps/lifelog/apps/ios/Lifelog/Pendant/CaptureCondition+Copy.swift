@@ -23,21 +23,21 @@ extension CaptureCondition {
     var means: String {
         switch self {
         case .protectedDataUnavailable:
-            "This iPhone restarted and hasn't been unlocked yet, so lifelog can't open its recordings. The Pendant keeps recording."
+            "This iPhone restarted and hasn't been unlocked yet, so Life can't open its recordings. The Pendant keeps recording."
         case .archiveUnavailable:
             "Capture is off so nothing goes into a new, empty archive. Your recordings are untouched."
-        case .bluetoothPermissionNotDetermined: "lifelog needs Bluetooth to reach your Pendant."
-        case .bluetoothDenied: "Bluetooth is off for lifelog, so it can't reach your Pendant. It keeps recording."
+        case .bluetoothPermissionNotDetermined: "Life needs Bluetooth to reach your Pendant."
+        case .bluetoothDenied: "Bluetooth is off for Life, so it can't reach your Pendant. It keeps recording."
         case .bluetoothRestricted:
-            "Screen Time or a device profile blocks Bluetooth for apps, so lifelog can't reach your Pendant."
+            "Screen Time or a device profile blocks Bluetooth for apps, so Life can't reach your Pendant."
         case .bluetoothUnsupported: "This device can't talk to a Pendant."
-        case .bluetoothOff: "Bluetooth is off. The Pendant keeps recording, and lifelog syncs when it is back."
+        case .bluetoothOff: "Bluetooth is off. The Pendant keeps recording, and Life syncs when it is back."
         case .neverConfigured: "No Pendant is set up on this iPhone yet."
         case .noPendantFound(let since):
             "Searching since \(since.formatted(date: .omitted, time: .shortened)). A Pendant paired to another phone doesn't show up."
         case .pairingPending: "The Pendant is waiting for this iPhone to accept pairing."
         case .busyElsewhere:
-            "Another app, probably the Limitless app, holds the Pendant. lifelog let go so it doesn't fight it."
+            "Another app, probably the Limitless app, holds the Pendant. Life let go so it doesn't fight it."
         case .checking(let since):
             "Waiting since \(since.formatted(date: .omitted, time: .shortened)) for its first report."
         case .notReady(let since):
@@ -51,12 +51,12 @@ extension CaptureCondition {
         case .storageWriteFailed(let detail):
             "Nothing is deleted from the Pendant until it is saved here. Details: \(detail)"
         case .phoneStorageLow(let free):
-            "\(free.formatted(.byteCount(style: .file))) free. lifelog needs space to save new recordings."
+            "\(free.formatted(.byteCount(style: .file))) free. Life needs space to save new recordings."
         case .pendantStorageLow(let fraction):
             "\(fraction.formatted(.percent.precision(.fractionLength(0)))) free. It stops recording when full."
         case .pendantStorageFull: "Recording has stopped. Audio is leaving the pendant now."
         case .recordingStopped:
-            "It reported it isn't recording, and nobody paused it from lifelog or with a long press."
+            "It reported it isn't recording, and nobody paused it from Life or with a long press."
         case .recordingControlFailed(.rejected(_, let message)): "The Pendant refused the command: \(message)"
         case .recordingControlFailed(.unconfirmed):
             "The Pendant never confirmed the change, so it may or may not have happened."
@@ -66,9 +66,9 @@ extension CaptureCondition {
     var todo: String {
         switch self {
         case .protectedDataUnavailable: "Unlock your iPhone."
-        case .archiveUnavailable: "Restart lifelog."
+        case .archiveUnavailable: "Restart Life."
         case .bluetoothPermissionNotDetermined: "Allow Bluetooth when iOS asks."
-        case .bluetoothDenied: "Turn on Bluetooth for lifelog in Settings."
+        case .bluetoothDenied: "Turn on Bluetooth for Life in Settings."
         case .bluetoothRestricted: "Allow Bluetooth for apps in Screen Time."
         case .bluetoothUnsupported: "Use another iPhone."
         case .bluetoothOff: "Turn on Bluetooth."
@@ -105,7 +105,7 @@ extension CaptureCondition {
     }
 
     private static func lastContact(_ date: Date?) -> String {
-        guard let date else { return "No contact since lifelog started." }
+        guard let date else { return "No contact since Life started." }
         return "Last contact \(date.formatted(date: .abbreviated, time: .shortened))."
     }
 }

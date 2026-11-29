@@ -72,7 +72,7 @@ private struct IncidentCard: View {
             Text(
                 explanation
                     + (incident.kind.holdsPendant
-                        ? " Until you decide, lifelog keeps these pages on the Pendant and clears nothing past them."
+                        ? " Until you decide, Life keeps these pages on the Pendant and clears nothing past them."
                         : "")
             )
             .font(.line).foregroundStyle(Palette.muted)
@@ -120,7 +120,7 @@ private struct IncidentCard: View {
         return switch incident.kind {
         case .replayConflict: "Two versions of a few seconds of audio\(around)"
         case .encryptedAudio: "\(amount) of audio\(around) are encrypted"
-        case .undecodablePage: "\(amount) of audio\(around) came in a form lifelog can't read"
+        case .undecodablePage: "\(amount) of audio\(around) came in a form Life can't read"
         case .checksumMismatch: "A few seconds of saved audio\(around) are damaged"
         case .unreadablePage: "\(amount) of audio\(around) couldn't be read"
         }
@@ -143,9 +143,9 @@ private struct IncidentCard: View {
         case .replayConflict:
             "The Pendant sent this page again with different content (\(incident.detail)). Both copies are kept on this iPhone; choose which one your recordings use."
         case .encryptedAudio:
-            "Another app turned on audio encryption, so lifelog can't play \(these). Restarting the Pendant stops it for new recordings. You can let \(them) go as a marked gap."
+            "Another app turned on audio encryption, so Life can't play \(these). Restarting the Pendant stops it for new recordings. You can let \(them) go as a marked gap."
         case .undecodablePage:
-            "lifelog couldn't decode \(these) (\(incident.detail)). A later version may read \(them). You can let \(them) go as a marked gap; the raw bytes stay on this iPhone."
+            "Life couldn't decode \(these) (\(incident.detail)). A later version may read \(them). You can let \(them) go as a marked gap; the raw bytes stay on this iPhone."
         case .unreadablePage:
             pages == 1
                 ? "Its audio can't be recovered: \(incident.detail). It's a marked gap in your recordings, its raw bytes are kept on this iPhone, and sync moved on."

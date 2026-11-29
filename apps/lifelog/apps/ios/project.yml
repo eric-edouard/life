@@ -93,17 +93,17 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: lifelog
+        INFOPLIST_KEY_CFBundleDisplayName: Life
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: lifelog connects to your Pendant to save its recordings on this iPhone.
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: lifelog notes where you were every few minutes so a conversation can show where it happened.
-        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: lifelog notes where you were every few minutes while your Pendant records, even with the app closed, so each conversation shows where it happened.
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: lifelog shows the photos and screenshots you took during a conversation beside what was said. They stay in your library.
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Life connects to your Pendant to save its recordings on this iPhone.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Life notes where you were every few minutes so a conversation can show where it happened.
+        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: Life notes where you were every few minutes while your Pendant records, even with the app closed, so each conversation shows where it happened.
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Life shows the photos and screenshots you took during a conversation beside what was said. They stay in your library.
         INFOPLIST_KEY_NSFocusStatusUsageDescription: Life holds what can wait while you are in a Focus or on a call.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Life writes what you say into the field you are in.
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Life saves a payee's QR code to your photos, so your bank app can read it.
         INFOPLIST_KEY_NSFaceIDUsageDescription: Life asks for Face ID before it sends a message in your name from a notification.
-        INFOPLIST_KEY_NSHealthShareUsageDescription: lifelog reads your sleep and workouts to send them to your own server for Life.
+        INFOPLIST_KEY_NSHealthShareUsageDescription: Life reads your sleep and workouts to send them to your own server for Life.
         # The Mac link tries a direct path to the Mac on this network first (iroh). The app dials before its extensions.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Life reaches your Mac directly when it is on the same network.
     info:
@@ -155,7 +155,7 @@ targets:
         PRODUCT_NAME: LifelogWidgets
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: lifelog
+        INFOPLIST_KEY_CFBundleDisplayName: Life
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET_EXTENSION"
     info:
       path: Widgets/Info.plist
@@ -194,7 +194,7 @@ targets:
         PRODUCT_NAME: LifelogNotificationService
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: lifelog
+        INFOPLIST_KEY_CFBundleDisplayName: Life
     info:
       path: NotificationService/Info.plist
       properties:
@@ -244,7 +244,7 @@ targets:
         PRODUCT_NAME: LifelogNotificationContent
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: lifelog
+        INFOPLIST_KEY_CFBundleDisplayName: Life
         INFOPLIST_KEY_NSFaceIDUsageDescription: Life asks for Face ID before it sends a message in your name from a notification.
     info:
       path: NotificationContent/Info.plist
@@ -290,7 +290,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "4"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: lifelog
+        INFOPLIST_KEY_CFBundleDisplayName: Life
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: $(LIFELOG_BUNDLE_ID)
         INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: NO
     info:
@@ -325,7 +325,7 @@ targets:
         PRODUCT_NAME: LifelogWatchWidgets
         TARGETED_DEVICE_FAMILY: "4"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: lifelog
+        INFOPLIST_KEY_CFBundleDisplayName: Life
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET_EXTENSION"
     info:
       path: Watch/Widgets/Info.plist

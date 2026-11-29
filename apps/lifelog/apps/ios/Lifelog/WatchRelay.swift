@@ -41,7 +41,7 @@ final class WatchRelay: NSObject {
     }
 
     private func set(recording: Bool) async -> [String: Any] {
-        guard let setRecording else { return [WatchMessage.error: "lifelog isn't ready yet."] }
+        guard let setRecording else { return [WatchMessage.error: "Life isn't ready yet."] }
         return await setRecording(recording).map { [WatchMessage.error: $0] } ?? [:]
     }
 }

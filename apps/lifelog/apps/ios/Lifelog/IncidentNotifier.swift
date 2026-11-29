@@ -129,22 +129,22 @@ final class IncidentNotifier: NSObject {
             content.body = "It reported it isn't recording, and you didn't pause it."
         case .recordingControlFailed:
             content.title = "Pause or resume didn't take effect"
-            content.body = "The Pendant didn't confirm the change. Open lifelog to check what it's doing."
+            content.body = "The Pendant didn't confirm the change. Open Life to check what it's doing."
         case .storageWriteFailed:
             content.title = "Can't save recordings on this iPhone"
-            content.body = "Nothing is deleted from the Pendant until they're saved. Open lifelog for details."
+            content.body = "Nothing is deleted from the Pendant until they're saved. Open Life for details."
         case .integrity:
             content.title = "Some Pendant pages need a look"
-            content.body = "lifelog kept them on the Pendant and stopped clearing past them."
+            content.body = "Life kept them on the Pendant and stopped clearing past them."
         case .pendantStorageLow:
             content.title = "Pendant storage almost full"
             content.body = "It stops recording when full. Keep it near your iPhone so it can sync."
         case .phoneStorageLow:
             content.title = "iPhone storage almost full"
-            content.body = "lifelog needs space to save new recordings."
+            content.body = "Life needs space to save new recordings."
         case .noContact:
             content.title = "No sync with your Pendant for a day"
-            content.body = "Recordings stay on the Pendant until it syncs. Open lifelog near your Pendant."
+            content.body = "Recordings stay on the Pendant until it syncs. Open Life near your Pendant."
         case .batteryLow:
             content.title = "Pendant battery low"
             content.body = "Charge it soon. It stops recording when the battery runs out."
