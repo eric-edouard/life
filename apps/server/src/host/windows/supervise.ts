@@ -1,5 +1,4 @@
 import {
-  copyFileSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -8,7 +7,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { HOUR, MIN } from "../../core/clock";
-import { APP_DATA, WINDOWS } from "../../core/platform";
+import { APP_MACHINE_DIR, LOGS, WINDOWS } from "../../core/platform";
 import { rotateProcessLogs } from "../../core/service";
 import { settings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
@@ -47,12 +46,10 @@ import {
 /** How often the host re-reads the answer, runs a due nightly and redraws the tray: a minute. */
 const MINUTE = MIN;
 
-/** Where PowerShell reads its script and icons from: beside the host's own files, never the source tree. */
-const TRAY_DIR = join(APP_DATA, "tray");
-/** Life's process logs, as the Mac's `~/Library/Logs` are: each child's output and the nightly's. */
-const LOGS = join(APP_DATA, "Logs");
+/** Where PowerShell reads its script and icons from: Life's own folder, beside the host's other files, never the source tree. */
+const TRAY_DIR = join(APP_MACHINE_DIR, "tray");
 /** The host's own pid: a second start finds it and leaves. */
-const PID_FILE = join(APP_DATA, "life.pid");
+const PID_FILE = join(APP_MACHINE_DIR, "life.pid");
 
 /** A child of the host: the process it started, its tree stopped with it. */
 export interface Child {
@@ -290,7 +287,8 @@ function stopChild(child: Child) {
 
 /**
  * The two icons and the script where PowerShell reads them: the compiled exe carries them (`with { type: "file" }`), so
- * a real path is written out at every start rather than read from the source tree.
+ * a real path is written out at every start rather than read from the source tree: written as bytes, since a copy cannot
+ * read an embedded file on Windows (`~BUN` has no file to copy).
  */
 function writeTrayFiles(dir = TRAY_DIR) {
   mkdirSync(dir, { recursive: true });
@@ -299,7 +297,7 @@ function writeTrayFiles(dir = TRAY_DIR) {
     ["tray.ico", trayIcon],
     ["tray-broken.ico", trayBrokenIcon],
   ] as const) {
-    copyFileSync(source, join(dir, name));
+    writeFileSync(join(dir, name), readFileSync(source));
   }
   return dir;
 }
@@ -308,7 +306,7 @@ function writeTrayFiles(dir = TRAY_DIR) {
 let page: SetupServer | undefined;
 
 /** Where the page answered last: a second start opens the first host's page, on its own port. */
-const PAGE_FILE = join(APP_DATA, "setup.url");
+const PAGE_FILE = join(APP_MACHINE_DIR, "setup.url");
 
 /** Shows setup's page at `step` in his browser; which step it lands on is the page's own business when none is asked. */
 function openSetup(step?: string) {
@@ -344,7 +342,7 @@ export async function superviseCommand(): Promise<number> {
     }
     return 0;
   }
-  mkdirSync(APP_DATA, { recursive: true });
+  mkdirSync(APP_MACHINE_DIR, { recursive: true });
   writeFileSync(PID_FILE, String(process.pid));
   // Life starts at login: its own path, rewritten every start (an update moves it).
   writeRunKey();

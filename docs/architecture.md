@@ -284,8 +284,10 @@ The app shows no agents list or role names; agent health lives only in Settings'
 is the Windows app: started with no command it is the supervisor, its twin of Life.app's `Supervisor.swift`. It runs the
 same helper commands as the Mac app (`life app` names them), keeps them running with the nightly on its interval, and
 shows the tray (`tray.ps1`) where the Mac has a menu bar. Setup is a page it serves on `127.0.0.1` behind the local key
-(`setup-server.ts`), opened in the browser; its compiled exe runs with no environment set, taking its code, data and state
-from the folders beside it (`core/paths.ts`). Updates are Velopack's without its SDK: `life.exe` reads the release's
+(`setup-server.ts`), opened in the browser; its compiled exe runs with no environment set, taking its code from the resources
+folder beside it (`core/paths.ts`), and everything it writes of its own — data, state, logs, the tray's script and icons, its
+pid and setup's address — under `%LOCALAPPDATA%\Life`, never the roaming AppData other apps share, nor the `LifeApp` folder
+Velopack installed it in. Updates are Velopack's without its SDK: `life.exe` reads the release's
 `releases.win.json`, downloads and checks the package, and `Update.exe` installs it (`host/windows/update.ts`).
 
 ## Pages

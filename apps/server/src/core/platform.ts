@@ -51,17 +51,21 @@ const winDir = (name: string, ...parts: string[]) =>
 export const APP_DATA = WINDOWS
   ? winDir("APPDATA", "AppData", "Roaming")
   : join(HOME, "Library", "Application Support");
-/** Where Life's process logs go: the Mac's `~/Library/Logs`, Windows' own folder under AppData (its supervisor writes them there). */
-export const LOGS = WINDOWS
-  ? join(APP_DATA, "Logs")
-  : join(HOME, "Library", "Logs");
 
-/** Life.app's own folder on this computer: its data, its state, the archive, Codex's home, the backup's staging and the services' locks. Local AppData on Windows: it is never synced to another PC. */
-const APP_MACHINE_DIR = appMachineDir(
+/**
+ * Life's own folder on this computer: its data, its state, the archive, Codex's home, the backup's staging and the services'
+ * locks. Local AppData on Windows (`%LOCALAPPDATA%\Life`, never the Velopack install's `LifeApp`, which is only the exe),
+ * Application Support on the Mac: never synced to another PC.
+ */
+export const APP_MACHINE_DIR = appMachineDir(
   process.platform,
   TEST ? {} : process.env,
   HOME
 );
+/** Where Life's process logs go: the Mac's `~/Library/Logs`, Life's own folder on Windows (its supervisor writes them there). */
+export const LOGS = WINDOWS
+  ? join(APP_MACHINE_DIR, "Logs")
+  : join(HOME, "Library", "Logs");
 /** Life.app's own data and state folders (`Helper.swift` passes them to every helper). */
 export const APP_FOLDERS = {
   data: join(APP_MACHINE_DIR, "data"),
