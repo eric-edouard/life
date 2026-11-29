@@ -212,9 +212,9 @@ Life.app's menu bar and setup window (`apps/mac/Sources/LifeApp/`), native Swift
 (`/status/integrations`) and act only through the helper's commands (`init`, `ai`, `settings set`, `backup start`,
 `pair`, `voice key`, `connect-google`).
 
-- **Code.** `apps/server/src/host/status/snapshot.ts` reads every part (sources, capture, pipeline, memory, outputs, the Mac)
-  into cards (`snapshot`, what the nightly reads for its report and alerts); a source's card is its descriptor's (`SOURCES`:
-  `label`, `silentAfter`, `newest`, each read by the source's own module), the Mac's probes are
+- **Code.** `apps/server/src/host/status/snapshot.ts` reads each part that can break (sources, capture, truth, outputs, the
+  desk) into cards (`snapshot`, what the nightly reads for its alerts); a source's card is its descriptor's (`SOURCES`:
+  `label`, `silentAfter`, `newest`, each read by the source's own module), the archive's and the watcher's probes are
   `apps/server/src/host/status/mac.ts`. `apps/server/src/host/http/status-reads.ts` serves the integrations as JSON on
   the local port only (`/status/integrations`), behind the local key.
 - **Health.** Broken vs quiet (`toneOf`, `host/integration-health.ts`): red only when Life can't read or run a part; silence is grey, amber past its
