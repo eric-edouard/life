@@ -53,7 +53,10 @@ import { dayNow } from "@life/server/src/memory/zones";
 import type { MainSessionAnswer } from "@life/server/src/records/main-session-wire";
 import { readVoiceServerConfig } from "@life/server/src/sources/voice-server-call";
 import { z } from "zod";
-import { removeClaudeTranscriptsOf } from "./claude-transcripts";
+import {
+  isTranscriptFolderNamedInFull,
+  removeClaudeTranscriptsOf,
+} from "./claude-transcripts";
 import { type ReplayMode, replayProxy } from "./model-replay";
 
 /** His question cases, and where each run's results go: his data, never this repo. */
@@ -393,9 +396,13 @@ async function askInClone(
   env: Record<string, string>
 ) {
   const at = join(snap.dir, "asking", c.id);
+  if (!isTranscriptFolderNamedInFull(join(at, "state"))) {
+    throw new Error(`${at} is too long for its transcripts to be found`);
+  }
   rmSync(at, { force: true, recursive: true });
   mkdirSync(dirname(at), { recursive: true });
   mkdirSync(join(snap.dir, "logs"), { recursive: true });
+  let child: Bun.Subprocess | undefined;
   try {
     await Bun.$`cp -cR ${join(snap.dir, "life")} ${at}`.quiet();
     const file = join(at, "state", "settings.json");
@@ -403,19 +410,19 @@ async function askInClone(
       ...readJson<object>(file),
       lifelog: { url: env.LIFELOG_URL },
     });
-    const child = Bun.spawn(
+    child = Bun.spawn(
       [
         "bun",
         "--cwd",
         LIFE_CODE_DIR,
         "apps/server/src/desk/ask-in-copy.ts",
-        c.question,
         join(at, ASKED),
       ],
       {
         env: {
           ...process.env,
           ANTHROPIC_BASE_URL: env.ANTHROPIC_BASE_URL,
+          LIFE_DRIVER_PID: String(process.pid),
           LIFE_MACHINE_DIR: at,
           LIFE_NOW: snap.now,
           LIFE_OWNER_DATA_DIR: join(at, "data"),
@@ -426,6 +433,8 @@ async function askInClone(
         killSignal: "SIGKILL",
         // What it printed, to see why a case failed: beside the snapshot, never in his Life's log.
         stderr: Bun.file(join(snap.dir, "logs", `${c.id}.txt`)),
+        // His words on stdin: a command line is visible to every process on the Mac.
+        stdin: new Blob([c.question]),
         stdout: "ignore",
         timeout: CASE_LIMIT_MS,
       }
@@ -443,6 +452,9 @@ async function askInClone(
     }
     return asked;
   } finally {
+    // Its worker ended before its clone and transcripts go.
+    child?.kill();
+    await child?.exited;
     rmSync(at, { force: true, recursive: true });
     removeClaudeTranscriptsOf(join(at, "state"));
   }

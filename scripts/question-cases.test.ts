@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isTranscriptFolderNamedInFull } from "./claude-transcripts";
 import { replayProxy } from "./model-replay";
 import {
   callsOf,
@@ -311,4 +312,21 @@ test("a snapshot is one safe name, published whole: making `nov` leaves `nov.sta
   mkdirSync(join(fresh, "feb"));
   writeFileSync(join(fresh, "feb", "snapshot.json"), '{"day":');
   expect(() => readSnapshot(undefined, fresh)).toThrow("no snapshot");
+});
+
+test("a case's clone is refused when its agents' transcripts would be named by a hash, never found to remove", () => {
+  const clone = (name: string, id: string) =>
+    join(
+      "/Users/someone/Library/Application Support/Life/question-cases",
+      name,
+      "asking",
+      id,
+      "state"
+    );
+  expect(
+    isTranscriptFolderNamedInFull(clone("x".repeat(40), "C12-long-id"))
+  ).toBe(true);
+  expect(
+    isTranscriptFolderNamedInFull(clone("x".repeat(40), `C${"y".repeat(60)}`))
+  ).toBe(false);
 });
