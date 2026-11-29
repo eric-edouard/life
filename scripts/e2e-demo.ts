@@ -35,6 +35,8 @@ import {
  * then what must show (`until`) or be gone (`gone`). `refresh` reopens the app between looks, as a push would.
  */
 interface Step {
+  /** After the tap, accept this many of the system's own prompts (a permission, then the one it brings). */
+  alerts?: number;
   back?: boolean;
   gone?: string;
   name: string;
@@ -88,9 +90,56 @@ const FOUND_TO_CLOSED: Step[] = [
   },
 ];
 
+/**
+ * The phone's onboarding after a first pairing (docs/design/2026-11-28-onboarding/phone.html): each permission asked in
+ * context, one allowed and one left for later, the pendant left, the messaging apps' sign-in sheet, the rows left.
+ */
+const ONBOARDING: Step[] = [
+  {
+    name: "greeting, then notifications asked",
+    until: "Can I tell you when something needs you?",
+  },
+  {
+    alerts: 2,
+    name: "notifications allowed, then Focus",
+    tap: "Allow",
+    until: "I only tell you when something needs you",
+  },
+  { name: "location asked", until: "Can I know where you are?" },
+  {
+    name: "location left for later",
+    tap: "Later",
+    until: "It waits with the rest",
+  },
+  { name: "Bluetooth asked", until: "Can I look for your pendant?" },
+  {
+    name: "Bluetooth left for later",
+    tap: "Later",
+    until: "Can I hear you when you hold to talk?",
+  },
+  {
+    alerts: 1,
+    name: "microphone allowed",
+    tap: "Allow",
+    until: "Can I read your Health?",
+  },
+  {
+    name: "Health left, the pendant asked",
+    tap: "Later",
+    until: "Do you have one?",
+  },
+  {
+    name: "the pendant left, the messaging apps",
+    tap: "Not now",
+    until: "which of these do you use?",
+  },
+  { name: "the steps left, as rows", until: "Let Life know where you are" },
+];
+
 /** Every scenario, by name; add one here. */
 const SCENARIOS: Record<string, Step[]> = {
   "found-to-closed": FOUND_TO_CLOSED,
+  onboarding: ONBOARDING,
 };
 
 const name = process.argv[2] ?? "found-to-closed";
@@ -204,6 +253,9 @@ function turnsEnded() {
 async function run(step: Step) {
   if (step.tap) {
     await device(["press", `label="${step.tap}"`]);
+  }
+  for (let i = 0; i < (step.alerts ?? 0); i++) {
+    await device(["alert", "accept", "15000"]);
   }
   const row = step.open;
   if (row) {

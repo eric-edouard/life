@@ -1,6 +1,7 @@
 import AVFAudio
 import CoreBluetooth
 import CoreLocation
+import Intents
 import Observation
 import SwiftUI
 import UserNotifications
@@ -89,7 +90,13 @@ final class PermissionsStore {
         do {
             switch kind {
             case .notifications:
-                _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+                let isAllowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [
+                    .alert, .sound, .badge,
+                ])
+                // The Focus prompt follows his Allow: what it shares only holds those notifications back.
+                if isAllowed, INFocusStatusCenter.default.authorizationStatus == .notDetermined {
+                    _ = await INFocusStatusCenter.default.requestAuthorization()
+                }
             case .location:
                 locationManager.requestAlwaysAuthorization()
                 // ponytail: polls iOS's answer for a minute; a delegate if the 0.3 s step ever shows.
