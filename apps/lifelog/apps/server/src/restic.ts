@@ -9,6 +9,7 @@
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
+import { isNoResticRepository } from "@life/server/src/core/restic";
 import type { Db } from "@lifelog/db";
 import { backupFiles } from "@lifelog/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -23,7 +24,6 @@ const SUNDAY = [
   "forget --tag daily --group-by host,tags --keep-daily 14 --keep-weekly 8 --keep-monthly 24 --prune",
   "check --read-data-subset=5%",
 ];
-const NO_REPOSITORY = /repository does not exist|unable to open config file/i;
 // The Mac's day (YYYY-MM-DD), as Sunday is: a day's snapshot and its tries follow the owner's clock.
 const localDate = (at: Date) => at.toLocaleDateString("sv-SE");
 
@@ -59,6 +59,7 @@ export function resticFor(db: Db, config: Config) {
     return {
       code,
       error: `restic ${args[0]}: ${stderr.trim().slice(-300)}`,
+      stderr,
       stdout,
     };
   };
@@ -72,9 +73,9 @@ export function resticFor(db: Db, config: Config) {
   };
 
   async function snapshot(now: Date) {
-    // No repository there yet: exit 10 (restic ≥ 0.17), or an older restic's words.
+    // No repository there yet: the first snapshot makes it (the same read as Life's own backup).
     const there = await exec(["cat", "config"]);
-    if (there.code === 10 || NO_REPOSITORY.test(there.error)) {
+    if (isNoResticRepository(there.code, there.stderr)) {
       await run(["init"]);
     } else if (there.code !== 0) {
       throw new Error(there.error);

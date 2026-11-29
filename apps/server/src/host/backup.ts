@@ -15,6 +15,7 @@ import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { HOME, MACHINE_DIR, WINDOWS } from "../core/platform";
 import { exec } from "../core/proc";
+import { isNoResticRepository } from "../core/restic";
 import { SECRETS, writeSecret } from "../core/secret";
 import { expand, readSettings, setSettings, settings } from "../core/settings";
 import { localTime } from "../memory/zones";
@@ -256,6 +257,14 @@ export async function backup() {
     }
     return r;
   };
+  // A repository nothing has made yet (voice off, or its first snapshot not run): this pass makes it. Any other failure
+  // of the read is the night's, recorded like the rest.
+  const there = await exec(["restic", "cat", "config"], { env, timeout: HOUR });
+  if (isNoResticRepository(there.code, there.stderr)) {
+    await run(["restic", "init"]);
+  } else if (there.code !== 0) {
+    missed.push(`restic cat config: ${there.stderr.trim().slice(-300)}`);
+  }
   // Last night's hashes, read before its staging goes: a file of the same size and mtime is not hashed again.
   const last = readJson<Manifest>(join(STAGING, "manifest.json"))?.files;
   rmSync(STAGING, { force: true, recursive: true });
