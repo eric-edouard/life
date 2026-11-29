@@ -1,0 +1,252 @@
+<!doctype html>
+<!-- Setup's permissions on the phone (29 Nov 2026): the asks the iPhone makes at first setup, each a turn Life starts
+     (one line of why, then its card), in the turn by turn thread. Each card says in one line what Life does with it,
+     shows what he gets (a notification as it lands, a conversation with its place), then the iOS prompt, then where it
+     stands: allowed, limited with how to upgrade, off with Open Settings. The permission card is one new component in
+     the card family (App v4's card parts: face, title, line, why, body, answers). The iOS prompts are drawn only to show
+     the order; iOS draws them, with the Info.plist strings of apps/lifelog/apps/ios/project.yml. Everything is made up. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Setup: permissions</title>
+<link rel="stylesheet" href="../../../assets/brand/tokens.css">
+<link rel="stylesheet" href="../2026-11-28-turn-by-turn-v3/shell.css">
+<link rel="stylesheet" href="../2026-11-28-onboarding/onboarding.css">
+<style>
+body{padding:28px 20px 80px}
+main{max-width:1180px;margin:0 auto}
+h1{font-size:var(--text-profile);font-weight:650;letter-spacing:-.015em;margin:0 0 6px}
+h2{font-size:var(--text-header);font-weight:650;margin:44px 0 6px}
+.lead{color:var(--muted);font-size:var(--text-body);line-height:1.5;max-width:760px;margin:0 0 6px}
+.lead b{color:var(--fg);font-weight:600}
+ol.order{margin:12px 0 0;padding-left:20px;font-size:var(--text-body);line-height:1.5;max-width:760px}
+ol.order li{margin-bottom:6px}ol.order small{color:var(--muted);font-size:var(--text-line)}
+.grid{display:flex;flex-wrap:wrap;gap:34px 28px;margin-top:18px}
+.step{width:340px;display:flex;flex-direction:column;gap:10px}
+.step h3{margin:0;font-size:var(--text-title);font-weight:650}
+.step h3 i{font-style:normal;color:var(--muted);font-weight:450}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs button{height:30px;padding:0 12px;border-radius:15px;background:#1d1e23;font-size:12.5px;font-weight:650}
+.tabs button[aria-pressed="true"]{background:var(--fg);color:var(--on)}
+.cap{font-size:var(--text-line);color:var(--muted);line-height:1.45;min-height:3em}
+.cap b{color:var(--fg);font-weight:600}
+.dec{margin-top:18px;padding:18px 0 4px;border-top:1px solid var(--line)}
+.dec>p{margin:0 0 4px;font-size:var(--text-title);font-weight:650}
+.dec>small{display:block;color:var(--muted);font-size:var(--text-line);margin-bottom:6px;max-width:760px;line-height:1.45}
+.pick{font-size:12px;font-weight:650;color:var(--ai);margin-left:6px}
+.later{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:8px;max-width:760px}
+.later li{background:var(--tile);border-radius:var(--block-radius);padding:12px 16px;font-size:var(--text-body);line-height:1.45}
+.later small{display:block;color:var(--muted);font-size:var(--text-line)}
+/* the phone, scaled to its column (shell.css's phone; its small-screen rule is undone here) */
+.fit{position:relative;width:340px;height:736px}
+.fit .ph{transform-origin:0 0}
+@media (max-width:500px){body{padding:20px 14px 60px}.step{width:100%}.fit{width:100%!important}.ph{width:390px!important;height:844px!important;--r:54px!important}}
+/* inside the phone */
+.stage{justify-content:center;gap:12px}
+.t-life{font-size:15.5px;line-height:1.45;animation:rise .4s ease-out}
+.t-life b{font-weight:650}
+.t-hi{font-size:var(--text-idea);font-weight:650;letter-spacing:-.02em;line-height:1.1}
+.s-card{flex:none;animation:rise .38s ease-out}
+.s-disc svg{width:20px;height:20px}
+.s-line-ok{color:var(--ok);font-weight:650}
+.new{align-self:flex-start;padding:1px 7px;border-radius:8px;background:var(--tint);font-size:10.5px;font-weight:650;color:var(--flag)}
+/* the preview inside a card: what he gets */
+.pv{background:var(--tile);border-radius:var(--block-radius);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.pv-n{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:18px;background:rgba(60,62,70,.55)}
+.pv-n .ap{flex:none;width:30px;height:30px;border-radius:8px;background:#0d0e11;display:flex;align-items:center;justify-content:center;font-family:Georgia,serif;font-style:italic;font-weight:700;font-size:17px}
+.pv-n span{flex:1;font-size:13.5px;line-height:1.35}.pv-n b{display:flex;justify-content:space-between;font-size:13.5px;font-weight:650}
+.pv-n b small{font-weight:450;color:var(--muted);font-size:12px}
+.pv-c b{display:block;font-size:var(--text-title);font-weight:650}.pv-c small{display:block;color:var(--muted);font-size:var(--text-line)}
+.place{display:flex;align-items:center;gap:10px;padding:8px;border-radius:14px;background:var(--card)}
+.place .map{flex:none;width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#25302a 0 40%,#2b2f3a 40% 60%,#262a22 60%);position:relative}
+.place .map::after{content:'';position:absolute;left:18px;top:14px;width:9px;height:9px;border-radius:5px;background:var(--flag);box-shadow:0 0 0 3px rgba(240,137,111,.25)}
+.place span{flex:1;min-width:0}.place b{display:block;font-size:14px;font-weight:650}.place small{color:var(--muted);font-size:12.5px}
+.place .chip{flex:none;height:28px;padding:0 11px;border-radius:14px;background:var(--tint);font-size:12.5px;font-weight:650;display:flex;align-items:center}
+.place.none .map{background:var(--tint)}.place.none .map::after{display:none}.place.none b{color:var(--muted);font-weight:600}
+.kv{display:flex;justify-content:space-between;font-size:14px}.kv span{color:var(--muted)}.kv b{font-weight:600}
+/* numbered steps to Settings */
+.steps{list-style:none;margin:0;padding:12px 14px;background:var(--tile);border-radius:var(--block-radius);display:flex;flex-direction:column;gap:8px;counter-reset:s}
+.steps li{display:flex;gap:10px;align-items:center;font-size:14px;counter-increment:s}
+.steps li::before{content:counter(s);flex:none;width:22px;height:22px;border-radius:11px;background:var(--tint);font-size:12px;font-weight:650;display:flex;align-items:center;justify-content:center}
+.s-off{color:var(--flag);font-weight:650;font-size:14px}
+.s-quiet{color:var(--muted);font-weight:650;font-size:14px}
+/* a checklist row (decision 1B) */
+.ck{display:flex;align-items:center;gap:12px;padding:6px 0}
+.ck .s-disc{width:36px;height:36px}
+.ck span{flex:1;min-width:0}.ck b{display:block;font-size:15px;font-weight:650}.ck small{display:block;font-size:12.5px;color:var(--muted)}
+.ck .al{flex:none;height:32px;padding:0 14px;border-radius:16px;background:var(--fg);color:var(--on);font-size:13px;font-weight:650}
+.ck .dn{flex:none;color:var(--ok);font-weight:650;font-size:13.5px}
+/* the system's own prompts (iOS draws them) */
+.sys{position:absolute;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5)}
+.alert{width:270px;border-radius:14px;background:rgba(44,44,48,.95);text-align:center;overflow:hidden;font-family:-apple-system,system-ui,sans-serif}
+.alert>b{display:block;padding:18px 16px 4px;font-size:16px;font-weight:600;line-height:1.3}
+.alert>p{margin:0;padding:0 16px 14px;font-size:13px;line-height:1.35}
+.alert .mp{margin:0 16px 12px;height:110px;border-radius:8px;background:linear-gradient(135deg,#2c3a31 0 35%,#343a46 35% 55%,#2f3529 55%);position:relative}
+.alert .mp::after{content:'';position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px;border-radius:6px;background:#0a84ff;box-shadow:0 0 0 4px rgba(10,132,255,.3)}
+.alert .mp small{position:absolute;left:8px;top:6px;font-size:11px;font-weight:600;color:#0a84ff}
+.alert .bb{display:flex;box-shadow:inset 0 .5px 0 rgba(255,255,255,.18)}
+.alert .bb.v{flex-direction:column}.alert .bb.v button{flex:none}
+.alert .bb button{flex:1;height:44px;font-size:16px;color:#0a84ff}
+.alert .bb:not(.v) button+button{box-shadow:inset .5px 0 0 rgba(255,255,255,.18);font-weight:600}
+.alert .bb.v button+button{box-shadow:inset 0 .5px 0 rgba(255,255,255,.18)}
+.hs{position:absolute;left:0;right:0;bottom:0;top:60px;z-index:9;border-radius:14px 14px 0 0;background:#1c1c1e;font-family:-apple-system,system-ui,sans-serif;padding:14px 18px}
+.hs .top{display:flex;justify-content:space-between;font-size:16px;color:#0a84ff}.hs .top b{color:#fff;font-weight:600}
+.hs h4{margin:22px 0 6px;font-size:22px;font-weight:700;text-align:center}
+.hs p{font-size:13px;color:#8e8e93;text-align:center;margin:0 0 18px;line-height:1.4}
+.hs .grp{background:#2c2c2e;border-radius:10px;padding:0 14px}
+.hs .row{display:flex;align-items:center;justify-content:space-between;height:44px;font-size:16px}
+.hs .row+.row{box-shadow:inset 0 .5px 0 rgba(255,255,255,.12)}
+.hs .tg{width:50px;height:30px;border-radius:15px;background:#30d158;position:relative}.hs .tg::after{content:'';position:absolute;right:2px;top:2px;width:26px;height:26px;border-radius:13px;background:#fff}
+.hs .lbl{font-size:13px;color:#8e8e93;margin:18px 4px 6px;text-transform:uppercase}
+</style>
+</head>
+<body>
+<main>
+<h1>Setup: the phone’s permissions</h1>
+<p class="lead">Today each permission is one line and two pills. Here each is <b>a card Life starts</b>, in the turn by turn
+thread: one line of why, then the card, with <b>what you get</b> drawn (a notification as it lands, a conversation with
+its place), then the iOS prompt, then where it stands. <b>Allowed</b> folds to one green line. <b>Limited</b> says what
+you miss and how to fix it. <b>Off</b> says the same, with <b>Open Settings</b> and the taps to make there; back from
+Settings, the card checks itself. Tap the states above each phone. Everything is made up.</p>
+
+<h2>The order, and why</h2>
+<ol class="order">
+<li><b>Your Mac on this Wi-Fi</b> (local network). <small>iOS asks by itself the moment the phone first reaches the Mac, right after the scan, so it can’t move. One line under “Found Sam’s MacBook Air” says why before it appears.</small></li>
+<li><b>Notifications</b>, then Focus status. <small>First, because everything Life does reaches you through them, and you see it work the same day. Focus follows at once: it decides when they stay quiet.</small></li>
+<li><b>Your pendant</b>, with Bluetooth. <small>Bluetooth is asked only if you have one; no pendant, no Bluetooth prompt at all.</small></li>
+<li><b>Location</b>. <small>Right after the pendant, because what it buys is the place of each conversation the pendant just started recording. Without a pendant it still comes next, for “where was I on Tuesday?”.</small></li>
+<li><b>Apple Health</b>. <small>Last: nice to have, and its sheet is the longest.</small></li>
+<li>Then your messaging apps, unchanged from round 1.</li>
+</ol>
+
+<div class="grid" id="flow"></div>
+
+<h2>Asked later, where they’re needed</h2>
+<ul class="later">
+<li><b>Microphone</b> <small>The first time you hold the mic to talk (decision 2).</small></li>
+<li><b>Photos</b> <small>The first time a conversation has photos taken during it: “See the photos you took here?” beside it.</small></li>
+<li><b>Add to Photos</b> <small>The first payee QR code Life saves for your bank app.</small></li>
+<li><b>Face ID</b> <small>When you turn on “Face ID before sending” in Settings.</small></li>
+</ul>
+
+<h2>Your three decisions <small class="pick" style="font-size:13px">answer like “1A 2B 3A”; blue is Life’s pick</small></h2>
+<div id="decisions"></div>
+</main>
+
+<script>
+/* icons, stroked like SF Symbols */
+var I={
+ bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21a2 2 0 0 0 4 0"/>',
+ pin:'<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+ heart:'<path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z"/>',
+ mic:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+ pend:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/>',
+ list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'};
+function icon(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+I[k]+'</svg>';}
+
+/* the phone: status bar, the stage (one turn), the Ask Life field, an overlay (the iOS prompt) */
+function phone(stage,over){return '<div class="fit"><div class="ph"><div class="sbar"><span>9:41</span><span>●●● 100</span></div>'+
+ '<div class="stage">'+stage+'</div><div class="field gl"><input placeholder="Ask Life" tabindex="-1"><span class="k mic">'+icon('mic').replace('<svg','<svg width="18" height="18"')+'</span></div><div class="home"></div>'+(over||'')+'</div></div>';}
+function life(t){return '<div class="t-life">'+t+'</div>';}
+/* the permission card (new component): face, title (the ask), line, why, what he gets, privacy, answers or its state */
+function card(o){return '<div class="s-card">'+(o.isNew?'<span class="new">new component · permission card</span>':'')+
+ '<div class="s-hd"><span class="s-disc">'+icon(o.icon)+'</span><span class="s-tx"><b>'+o.title+'</b><small>'+o.line+'</small></span></div>'+
+ (o.why?'<p class="s-why">'+o.why+'</p>':'')+(o.body||'')+(o.priv?'<div class="priv">'+o.priv+'</div>':'')+(o.foot||'')+'</div>';}
+function act(later,main){return '<div class="s-act"><button class="s-later">'+later+'</button><button class="s-go">'+main+'</button></div>';}
+function done(t){return '<div class="s-done">✓ '+t+'</div>';}
+function steps(a){return '<ol class="steps">'+a.map(function(s){return '<li>'+s+'</li>';}).join('')+'</ol>';}
+function alert(t,p,btns,o){o=o||{};return '<div class="sys"><div class="alert"><b>'+t+'</b><p>'+p+'</p>'+(o.map?'<div class="mp"><small>Precise: On</small></div>':'')+
+ '<div class="bb'+(o.v?' v':'')+'">'+btns.map(function(b){return '<button>'+b+'</button>';}).join('')+'</div></div></div>';}
+
+/* what he gets, drawn small */
+var NOTE='<div class="pv"><div class="pv-n"><span class="ap">L</span><span><b>Life <small>now</small></b>Maya asked if Friday still works. Your reply is ready.</span></div></div>';
+var CONV=function(none){return '<div class="pv pv-c"><span><b>Coffee with Maya</b><small>Tuesday · 10:20 to 10:55</small></span>'+
+ (none?'<div class="place none"><span class="map"></span><span><b>No place</b><small>Recorded with the app closed</small></span></div>'
+      :'<div class="place"><span class="map"></span><span><b>Café Lumen</b><small>Rua das Flores, Lisbon</small></span><span class="chip">Maps</span></div>')+'</div>';};
+var HEALTH='<div class="pv"><div class="kv"><span>Last night</span><b>Slept 7 h 10</b></div><div class="kv"><span>Saturday</span><b>Ran 5.2 km · 31 min</b></div></div>';
+var PEND='<div class="pv"><div class="kv"><span>Your Omi</span><b><span class="ok">Paired</span> · battery 92%</b></div></div>';
+
+var N={icon:'bell',title:'Let Life tell you when something needs you',line:'Setup · 1 of 4',why:'I buzz only for what needs you: a reply, a payment, a time to leave. The rest waits here.'};
+var P={icon:'pend',title:'Pair your pendant',line:'Setup · 2 of 4',why:'A pendant hears your day, so you never take notes. Your phone reaches it over Bluetooth.'};
+var L={icon:'pin',title:'Let Life know where you are',line:'Setup · 3 of 4',why:'Each conversation gets the place it happened, and “where was I on Tuesday?” has an answer.'};
+var H={icon:'heart',title:'Let Life read your Health',line:'Setup · 4 of 4',why:'Sleep and workouts tell me how your days really go.'};
+function x(a,b){var o={};for(var k in a)o[k]=a[k];for(k in b)o[k]=b[k];return o;}
+
+/* each step: its states, each a phone and a caption */
+var FLOW=[
+ {h:'1. Notifications',i:'then Focus',states:{
+  'Ask':[life('Hi Sam. A few things so I can help; you can leave any of them.')+card(x(N,{isNew:true,body:NOTE,foot:act('Later','Allow notifications')})),
+   'Life’s one line, then the card. <b>Later</b> asks iOS nothing: it waits as a counted ask, “From setup · Later”, and its tap asks again.'],
+  'iOS prompt':[card(x(N,{body:NOTE,foot:act('Later','Allow notifications')})),
+   'iOS’s own words. Then a second prompt for Focus: “Life holds what can wait while you are in a Focus or on a call.”',
+   alert('“Life” Would Like to Send You Notifications','Notifications may include alerts, sounds, and icon badges. These can be configured in Settings.',['Don’t Allow','Allow'])],
+  'Allowed':[card(x(N,{why:'',foot:done('Notifications on')+done('Quiet during a Focus or a call')}))+life('Thanks. I only tell you when something needs you.'),
+   'The card folds to green lines and stays as history; Life’s thanks; the next card rises.'],
+  'Quiet':[card(x(N,{line:'Delivered quietly',why:'They land in Notification Center without a sound, so a reply that can’t wait would wait.',body:steps(['Tap <b>Open Settings</b>','Tap <b>Notifications</b>','Turn on <b>Lock Screen</b> and <b>Banners</b>']),foot:act('Keep it quiet','Open Settings')})),
+   'Limited (“Delivered quietly”): what he misses, the taps to make, Open Settings. Back from Settings the card reads again and turns green by itself.'],
+  'Off':[card(x(N,{line:'<span class="s-off">Off</span>',why:'I still find what needs you, but you’ll see it only when you open Life.',body:steps(['Tap <b>Open Settings</b>','Tap <b>Notifications</b>','Turn on <b>Allow Notifications</b>']),foot:act('Keep it off','Open Settings')})),
+   'He said Don’t Allow: iOS won’t ask twice, so only Settings can turn it on. Restricted (Screen Time) says “Your phone’s restrictions block this” with no button.']}},
+ {h:'2. Your pendant',i:'and Bluetooth',states:{
+  'Ask':[card(x(P,{body:'<div class="opts"><button class="opt" aria-checked="true"><i></i><span><b>Omi</b><small>The round one, worn or clipped</small></span></button><button class="opt" aria-checked="false"><i></i><span><b>Limitless Pendant</b><small>The small square one</small></span></button></div>',foot:act('I don’t have one','Pair my pendant')})),
+   'Which pendant, as option cards. “I don’t have one” skips Bluetooth entirely.'],
+  'iOS prompt':[card(x(P,{why:'Press its button once and keep it close.',foot:''})),
+   'His tap is what makes iOS ask: Life’s Info.plist line, word for word.',
+   alert('“Life” Would Like to Use Bluetooth','Life connects to your Pendant to save its recordings on this iPhone.',['Don’t Allow','Allow'])],
+  'Allowed':[card(x(P,{why:'',body:PEND,foot:done('Paired')})),
+   'Round 1’s pairing box goes on from here: “Say something to it.”'],
+  'Off':[card(x(P,{line:'<span class="s-off">Bluetooth off for Life</span>',why:'Your pendant keeps recording, but nothing reaches your Mac until this is on.',body:steps(['Tap <b>Open Settings</b>','Turn on <b>Bluetooth</b>']),foot:act('Later','Open Settings')})),
+   'What he loses is said plainly; nothing he recorded is lost.']}},
+ {h:'3. Location',i:'Always, for the pendant',states:{
+  'Ask':[card(x(L,{body:CONV(false),priv:'Your places stay on your Mac.',foot:act('Later','Allow location')})),
+   'A conversation with its place, as the thread shows one: a tile with Maps.'],
+  'iOS prompt':[card(x(L,{body:CONV(false),foot:act('Later','Allow location')})),
+   'iOS offers three answers; “Always” comes later, by a second prompt (decision 3).',
+   alert('Allow “Life” to use your location?','Life notes where you were every few minutes while your Pendant records, even with the app closed, so each conversation shows where it happened.',['Allow Once','Allow While Using App','Don’t Allow'],{v:1,map:1})],
+  'Allowed':[card(x(L,{why:'',body:CONV(false),foot:done('Location: always')})),
+   'Green, with the conversation still showing what it gives.'],
+  'While using':[card(x(L,{line:'Only while the app is open',why:'Conversations recorded with the app closed get no place, like this one:',body:CONV(true)+steps(['Tap <b>Open Settings</b>','Tap <b>Location</b>','Choose <b>Always</b>']),foot:act('Keep it','Open Settings')})),
+   'Limited. “Approximate only” is the same card with “Turn on <b>Precise Location</b>” as its last step.'],
+  'Off':[card(x(L,{line:'<span class="s-off">Off</span>',why:'Conversations keep their words, without a place.',body:steps(['Tap <b>Open Settings</b>','Tap <b>Location</b>','Choose <b>Always</b>']),foot:act('Keep it off','Open Settings')})),
+   'Same shape as every Off.']}},
+ {h:'4. Apple Health',i:'sleep and workouts',states:{
+  'Ask':[card(x(H,{body:HEALTH,priv:'Read only. I never write to Health.',foot:act('Later','Choose what to share')})),
+   'What a morning and a run look like once read.'],
+  'iOS sheet':[card(x(H,{body:HEALTH,foot:act('Later','Choose what to share')})),
+   'Health asks with its own sheet, two switches.',
+   '<div class="hs"><div class="top"><span>Don’t Allow</span><b>Allow</b></div><h4>Health Access</h4><p>Life reads your sleep and workouts to send them to your own server.</p><div class="grp"><div class="row">Turn On All<span></span></div></div><div class="lbl">Allow “Life” to read</div><div class="grp"><div class="row">Sleep<span class="tg"></span></div><div class="row">Workouts<span class="tg"></span></div></div></div>'],
+  'Asked':[card(x(H,{why:'',foot:done('Asked · I’ll know tomorrow morning')}))+life('That’s all I need on your phone.'),
+   'iOS never tells an app what he refused, so Life says only what it can know.'],
+  'Nothing came':[card(x(H,{line:'<span class="s-quiet">No sleep came through last night</span>',why:'Health may have both switches off for Life.',body:steps(['Tap <b>Open Settings</b>','Tap <b>Health</b>, then <b>Data Access</b>','Tap <b>Life</b>, then <b>Turn On All</b>']),foot:act('Leave it','Open Settings')})),
+   'The morning after, only if nothing arrived: a turn Life starts, with the taps.']}}];
+
+function render(){
+ document.getElementById('flow').innerHTML=FLOW.map(function(s,si){var ks=Object.keys(s.states);
+  return '<section class="step" data-s="'+si+'"><h3>'+s.h+' <i>'+s.i+'</i></h3><div class="tabs">'+ks.map(function(k,i){return '<button aria-pressed="'+(i===0)+'" data-k="'+k+'">'+k+'</button>';}).join('')+
+   '</div><div class="slot"></div><div class="cap"></div></section>';}).join('');
+ document.querySelectorAll('.step').forEach(function(sec){var s=FLOW[sec.dataset.s];
+  function show(k){var v=s.states[k];sec.querySelector('.slot').innerHTML=phone(v[0],v[2]);sec.querySelector('.cap').innerHTML=v[1];
+   sec.querySelectorAll('.tabs button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.k===k);});fit();}
+  sec.querySelectorAll('.tabs button').forEach(function(b){b.onclick=function(){show(b.dataset.k);};});show(Object.keys(s.states)[0]);});
+ var D=[
+  {q:'1. How the asks come',n:'One at a time is the thread’s rule (one turn on the screen); a list shows the whole setup at once and lets him go in any order.',pick:'A',
+   A:['One card at a time',phone(life('Hi Sam. A few things so I can help; you can leave any of them.')+card(x(N,{body:NOTE,foot:act('Later','Allow notifications')})))],
+   B:['One list, each row with its Allow',phone(life('Hi Sam. Four things so I can help; leave any of them.')+'<div class="s-card"><div class="s-hd"><span class="s-disc">'+icon('list')+'</span><span class="s-tx"><b>Set up your phone</b><small>1 of 4 done</small></span></div>'+
+    [['bell','Notifications','When something needs you',1],['pend','Your pendant','Pair it over Bluetooth'],['pin','Location','Where each conversation happened'],['heart','Apple Health','Sleep and workouts']].map(function(r){
+     return '<div class="ck"><span class="s-disc">'+icon(r[0])+'</span><span><b>'+r[1]+'</b><small>'+r[2]+'</small></span>'+(r[3]?'<span class="dn">✓ On</span>':'<button class="al">Allow</button>')+'</div>';}).join('')+'</div>')]},
+  {q:'2. When the microphone is asked',n:'Hold to talk is the field’s own gesture; asked there, the reason is obvious and setup is one step shorter.',pick:'B',
+   A:['At setup, as a fifth card',phone(card({icon:'mic',title:'Let Life hear you when you hold to talk',line:'Setup · 5 of 5',why:'Hold the microphone and just talk to me; I write what you say.',body:'<div class="pv"><div class="pv-n"><span class="ap">L</span><span>“Remind me to call the plumber tomorrow at nine.”</span></div></div>',foot:act('Later','Allow microphone')}))],
+   B:['The first time he holds the mic',phone(life('Hold, talk, let go: I write what you say.'),alert('“Life” Would Like to Access the Microphone','Life writes what you say into the field you are in.',['Don’t Allow','Allow']))]},
+  {q:'3. Getting “Always” for location',n:'iOS first offers only “While Using”; it asks about Always by itself later. Telling him once up front costs one line; waiting shows him the proof.',pick:'A',
+   A:['Say it up front, on the card',phone(card(x(L,{body:CONV(false)+'<div class="pv"><div class="kv"><span>iPhone asks twice</span><b></b></div><div class="kv"><span>Now</span><b>Allow While Using App</b></div><div class="kv"><span>Later</span><b>Change to Always Allow</b></div></div>',foot:act('Later','Allow location')})))],
+   B:['Show the proof when it happens',phone(life('Your 4 pm conversation has no place: the app was closed.')+card(x(L,{line:'Only while the app is open',why:'Choose Always and every conversation gets its place.',body:CONV(true),foot:act('Keep it','Open Settings')})))]}];
+ document.getElementById('decisions').innerHTML=D.map(function(d){
+  return '<div class="dec"><p>'+d.q+'</p><small>'+d.n+'</small><div class="grid">'+['A','B'].map(function(k){
+   return '<section class="step"><h3>'+d.q[0]+k+'. '+d[k][0]+(d.pick===k?'<span class="pick">Life’s pick</span>':'')+'</h3>'+d[k][1]+'</section>';}).join('')+'</div></div>';}).join('');
+ fit();}
+/* scale each 390 x 844 phone to its column */
+function fit(){document.querySelectorAll('.fit').forEach(function(f){var w=f.clientWidth,k=w/390;f.style.height=(844*k)+'px';f.firstChild.style.setProperty('transform','scale('+k+')','important');});}
+addEventListener('resize',fit);render();
+</script>
+</body>
+</html>
