@@ -72,7 +72,8 @@ public struct Secrets: Codable, Equatable, Sendable {
         try? manager.removeItem(at: temporary)
         guard
             manager.createFile(
-                atPath: temporary.path, contents: try JSONSerialization.data(withJSONObject: stored, options: .sortedKeys),
+                atPath: temporary.path,
+                contents: try JSONSerialization.data(withJSONObject: stored, options: .sortedKeys),
                 attributes: [.posixPermissions: 0o600])
         else { throw CocoaError(.fileWriteUnknown) }
         _ = try manager.replaceItemAt(file, withItemAt: temporary)
