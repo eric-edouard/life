@@ -31,6 +31,29 @@
       }
     },
     {
+      "includes": ["apps/server/src/host/windows/setup/**"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noAwaitInLoops": "off"
+          },
+          "style": {
+            "noDescendingSpecificity": "off",
+            "noExcessiveLinesPerFile": {
+              "level": "error",
+              "options": {
+                "maxLines": 1200
+              }
+            },
+            "noNestedTernary": "off"
+          },
+          "suspicious": {
+            "noUnnecessaryConditions": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["**"],
       "linter": {
         "rules": {

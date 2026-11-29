@@ -43,6 +43,7 @@ function fakeMachine(answer: HostAnswer) {
 /** The answer `life app` gives, with the parts a test changes. */
 const answerOf = (o: Partial<HostAnswer> = {}): HostAnswer => ({
   nightlyEveryMinutes: 30,
+  phonePaired: true,
   restartAfterSeconds: 5,
   started: true,
   supervised: [["archive"], ["watch"]],

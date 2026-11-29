@@ -115,7 +115,8 @@ doc named.
   it off), updated in the same PR that adds it (`scripts/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
   users (the relay, push) can't read their data: end-to-end encrypted, ids only.
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
-  Life serves no page and signs its own tokens.
+  Life serves no page and signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the
+  owner's ruling of 28 Nov 2026).
 - **He is the center, not one more person:** his page and situation are projections like anyone's; his goals live only
   in `truth/me.md`; no separate record about him.
 - **Prompts name the owner (`{{owner}}`), never a pronoun.** Model calls go only through the provider he chose.

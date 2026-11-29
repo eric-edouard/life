@@ -8,12 +8,18 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "../../core/clock";
-import { IS_COMPILED_HELPER } from "../../core/paths";
 import { APP_DATA, WINDOWS } from "../../core/platform";
 import { rotateProcessLogs } from "../../core/service";
 import { appAnswer } from "../app-answer";
 import { integrationsNow } from "../integrations";
 import { writeRunKey } from "./launch-at-login";
+import {
+  helperArgsOf,
+  onLines,
+  openInBrowser,
+  type SetupServer,
+  serveSetup,
+} from "./setup-server";
 import {
   clickOf,
   type TrayClick,
@@ -48,6 +54,8 @@ export interface Child {
 /** `life app`'s answer as the host needs it: what to keep running, and how often to run the nightly and restart a child. */
 export interface HostAnswer {
   nightlyEveryMinutes: number;
+  /** No phone paired yet: setup's page opens by itself, as the Mac's window does. */
+  phonePaired: boolean;
   restartAfterSeconds: number;
   /** Setup done: before it, no child runs at all (only the setup page and the tray). */
   started: boolean;
@@ -74,6 +82,7 @@ export function supervisorOf(machine: HostMachine) {
   let wanted = new Map<string, string[]>();
   let answer: HostAnswer = {
     nightlyEveryMinutes: 30,
+    phonePaired: false,
     restartAfterSeconds: 5,
     started: false,
     supervised: [],
@@ -192,14 +201,6 @@ export function anotherHostRunning(file = PID_FILE, alive = isAlive): boolean {
   }
 }
 
-/** This program: the compiled `life.exe`, or a checkout's bun and its entry. */
-const SELF = process.execPath;
-const ENTRY = process.argv[1] as string;
-
-/** Arguments for `args` run by this same program, never a second copy of Life's code. */
-const argsHere = (args: string[]) =>
-  IS_COMPILED_HELPER ? [SELF, ...args] : [SELF, ENTRY, ...args];
-
 /** Starts a child of this host with `args`, its output appended to its own log. */
 function childOf(name: string, args: string[]): Child {
   mkdirSync(LOGS, { recursive: true });
@@ -207,7 +208,7 @@ function childOf(name: string, args: string[]): Child {
     join(LOGS, `life-${name.replaceAll(" ", "-")}.log`),
     "a"
   );
-  const child = Bun.spawn(argsHere(args), {
+  const child = Bun.spawn(helperArgsOf(args), {
     env: process.env,
     stderr: log,
     stdin: "ignore",
@@ -240,16 +241,15 @@ function writeTrayFiles(dir = TRAY_DIR) {
   return dir;
 }
 
-/**
- * Shows setup's page at `step` in his browser: `explorer.exe <url>` opens the default one, where a PowerShell start
- * would not. It answers at the status page's address; which step it lands on is the setup page's own business, in its
- * own bundle after this one.
- */
-export function openSetup(step: string, url = appAnswer().status.url) {
-  // ponytail: the step goes as a query, unread, until the setup page serves steps.
-  Bun.spawn(["explorer.exe", `${url}?step=${encodeURIComponent(step)}`], {
-    windowsHide: true,
-  });
+/** The page this host serves: setup's window, until it is quit (`serveSetup`). */
+let page: SetupServer | undefined;
+
+/** Where the page answered last: a second start opens the first host's page, on its own port. */
+const PAGE_FILE = join(APP_DATA, "setup.url");
+
+/** Shows setup's page at `step` in his browser; which step it lands on is the page's own business when none is asked. */
+function openSetup(step?: string) {
+  page?.open(step);
 }
 
 /** The tray's clicks, one JSON line each on its stdout, handed to `onClick`. */
@@ -257,19 +257,12 @@ async function readClicks(
   stream: ReadableStream<Uint8Array>,
   onClick: (click: TrayClick) => void
 ) {
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for await (const chunk of stream) {
-    buffer += decoder.decode(chunk, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      const click = clickOf(line);
-      if (click) {
-        onClick(click);
-      }
+  await onLines(stream, (line) => {
+    const click = clickOf(line);
+    if (click) {
+      onClick(click);
     }
-  }
+  });
 }
 
 /** The host itself: `life.exe` with no command, until he quits it from the tray. Windows only. */
@@ -281,13 +274,20 @@ export async function superviseCommand(): Promise<number> {
   const trayDir = writeTrayFiles();
   // Its pid file: a second start shows setup and leaves, whatever the first one is doing.
   if (anotherHostRunning()) {
-    openSetup("phone");
+    try {
+      openInBrowser(readFileSync(PAGE_FILE, "utf8").trim());
+    } catch {
+      // The first host hasn't served a page yet: nothing to show.
+    }
     return 0;
   }
   mkdirSync(APP_DATA, { recursive: true });
   writeFileSync(PID_FILE, String(process.pid));
   // Life starts at login: its own path, rewritten every start (an update moves it).
   writeRunKey();
+  // Setup's page, on a port of the system's choosing, its key in the address's fragment.
+  page = serveSetup();
+  writeFileSync(PAGE_FILE, page.url);
 
   const host = supervisorOf({
     app: () => Promise.resolve(appAnswer()),
@@ -320,8 +320,10 @@ export async function superviseCommand(): Promise<number> {
   const quit = () => {
     clearInterval(timer);
     host.stop();
+    page?.close();
     tray.kill();
     rmSync(PID_FILE, { force: true });
+    rmSync(PAGE_FILE, { force: true });
     process.exit(0);
   };
 
@@ -329,11 +331,15 @@ export async function superviseCommand(): Promise<number> {
     if (click === "quit") {
       quit();
     } else {
-      openSetup(click === "open-phone" ? "phone" : "setup");
+      openSetup(click === "open-phone" ? "phone" : undefined);
     }
   });
 
-  await host.reconcile();
+  // Setup's page by itself while Life isn't set up or no phone is paired, as the Mac's window opens.
+  const first = await host.reconcile();
+  if (!(first.started && first.phonePaired)) {
+    openSetup(first.started ? "phone" : undefined);
+  }
   tell(await host.menu());
   host.nightly();
   timer = setInterval(() => {

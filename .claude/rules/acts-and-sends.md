@@ -114,6 +114,10 @@ Only `/mcp`, its OAuth, the voice server's routes under `/voice` (forwarded as t
 `/guard`, `/spending`, `/session` by a loopback `Host` only; `/main-session` behind the local key). Never take the
 local key on the public port (`docs/architecture.md`, "Pages").
 
+One exception, on Windows: setup's page (`host/windows/setup-server.ts`, its files under `setup/`) on 127.0.0.1, on a port
+of the system's choosing, behind the local key, with its own `Host` and the page's own origin checked. It serves setup's
+own files and reads, and runs setup's commands and nothing else (`isSetupCommand`). Never a page for anything but him.
+
 ## Life signs its own tokens
 
 `oauth.ts` is the one source of the issuer's address and the owner's subject; an app is approved by a pairing code from
