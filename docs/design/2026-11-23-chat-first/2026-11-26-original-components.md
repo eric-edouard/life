@@ -420,7 +420,7 @@ The thread is a pager of turns (`group`, `.turn`): each turn is one page, at lea
 gently from turn to turn (`scroll-snap-type:y proximity`), never inside an answer.
 
 - **Anatomy:** what heads the turn (a day separator, his words, the bell of an answer given on a notification), then
-  Life's answer (`.ans`), flowing as long as it needs and centred when it is shorter than the page. Show earlier rides
+  Life's answer (`.ans`), flowing as long as it needs and centred when it is shorter than the page. "Pull down for earlier turns" rides
   at the top of the turn after it. A turn Life starts itself (a card it brings, a result that lands, a held list) is a
   page with no question (`newTurn`). The opening screen is the first turn, top-aligned.
 - **Rules:** a new turn turns the page to it; while Life's answer comes in, the thread follows it but never lets the
@@ -486,10 +486,10 @@ items: "You answered …", "Left for now, still waiting on you". Never inks (`:6
   was.
 - **Why:** spec, "While Life works" (owner, 24 Nov).
 
-### Day separator and Show earlier
+### Day separator and earlier turns
 
-`.sep` (`:152`): centred, 12 px muted ("Yesterday", "Today"). `.more` (`:153`): a `tint` pill, "Show earlier", at the
-top. A held-asks separator uses the same face: "While Sleep was on" (`:1465`).
+`.sep` (`:152`): centred, 12 px muted ("Yesterday", "Today"). At the top, "Pull down for earlier turns" in quiet
+muted text, no pill (28 Nov); `.more` with a count ("3 more") stays a `tint` pill. A held-asks separator uses the same face: "While Sleep was on" (`:1465`).
 
 ### Answer blocks
 
@@ -536,7 +536,9 @@ answers.
   radio filled (log: "only a little lighter"). A foot line says what follows ("Life then drafts one booking message to
   the clinic, for your yes.").
 - **A payment** (`:655`): a `tile` box, the amount 34 px 700, then "To", "IBAN" (mono), "Reference" as quiet label and
-  value rows; a link "Open your bank ↗" under it. Button "I paid it ✓".
+  value rows, "As on their invoice" under them. Its main button opens the bank app he pays with ("Open Crédit Mutuel
+  ↗"); under it "Paid?" and a "Mark as done" pill when Life can't see the payment. When Life looks in his bank, the
+  pill is "I paid it"; when it sees the payment, there is none (28 Nov).
 - **A call** (`:656`): a box with the number as a tap-to-call pill, "What to say" and the script. Button "Done ✓".
 - **An event** (`:657`): a box with the title, When, Where, Reminder. Button "Add it ✓".
 - **A fix** (`:604-613`, `:658`, `:668-671`): written for where he is: at home the numbered steps; away, the main

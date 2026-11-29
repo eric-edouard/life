@@ -142,6 +142,7 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .thread::-webkit-scrollbar{display:none}
 .thread>.sp{margin-top:auto}
 .more{align-self:center;height:32px;padding:0 14px!important;border-radius:16px;background:var(--tint)!important;font-size:13px!important;font-weight:650}
+.more:not([data-more]){background:none!important;color:var(--muted)}
 .pg{align-self:stretch;display:flex;flex-direction:column;gap:14px;animation:rise .35s ease-out}
 .pg .kick{font-size:12.5px;color:var(--muted)}
 .pg h3{margin:-8px 0 0;font-size:26px;font-weight:700;letter-spacing:-.015em;line-height:1.15}
@@ -352,6 +353,8 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .two{display:flex;gap:8px}
 .two .sec{flex:1;height:44px;border-radius:22px;background:var(--tint)!important;font-size:14.5px!important;font-weight:600;color:var(--fg)!important;display:flex!important;align-items:center;justify-content:center;gap:6px;padding:0 10px!important}
 .two .sec.okd{color:#30d158!important}
+.paidq{align-self:center;color:var(--muted);font-size:13.5px;font-weight:600}
+a.prim{text-decoration:none}
 .pg.ask{animation:rise .35s ease-out}
 .oc{border-radius:18px;background:#111214;padding:13px 14px;margin-top:8px;display:flex;flex-direction:column;gap:6px;cursor:pointer}
 .oc.on{background:#1c1d22;color:var(--fg)}
@@ -431,7 +434,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .ph.rows2 .fr .tx small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
 .ph.rows2 .fr .lt{align-self:center}
 /* the opening screen: the greeting, then broken things, then at most 3 asks */
-.hi{align-self:flex-start;font-size:26px;font-weight:650;letter-spacing:-.015em;line-height:1.2;margin:6px 0 2px}
+.hi{align-self:flex-start;font-size:20px;font-weight:650;letter-spacing:-.015em;line-height:1.2;margin:6px 0 2px}
 .disc.app{background:none!important}.disc.app svg{width:44px;height:44px}.hero .disc.app svg,.inplace .hero .disc.app svg{width:48px;height:48px}
 .cs-in{opacity:0;animation:rise .35s ease-out forwards}
 .cs-drop{animation:csdrop .35s ease-out}
@@ -622,7 +625,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 <aside class="side"><div class="lbl">A list of matters: rows or tiles (comparison)</div><div class="seg v4b"><button type="button" data-v4="ltlist3">Rows, 3 items</button><button type="button" data-v4="lttiles3">Tiles, 3 items</button><button type="button" data-v4="ltlist8">Rows, 8 items</button><button type="button" data-v4="lttiles8">Tiles, 8 items</button><button type="button" data-v4="ltlist20">Rows, 20 items</button><button type="button" data-v4="lttiles20">Tiles, 20 items</button><button type="button" data-v4="ltcap20">Proposal: rows, 20 items, the first 8 then “12 more”</button></div><p class="v4h">The same asks as approved rows (tap one to unfold it) or as the lab’s tiles (swipe sideways). Only the rows are approved.</p>
 <div class="lbl">Voices to name (proposal)</div><div class="seg v4b"><button type="button" data-v4="vlist">“N more”: voices fold into one row</button><button type="button" data-v4="vguess">A voice: Life suggests someone</button><button type="button" data-v4="vme">A voice: it may be you</button><button type="button" data-v4="vnone">A voice: no guess</button><button type="button" data-v4="vtyped">A wrong guess: he names Clara</button></div><p class="v4h">Play the moment: its words light up as they play. Someone else: type the name in the Ask Life field, then tap the row or Send.</p>
 <div class="lbl">Real-length ask titles (proposal)</div><div class="seg v4b"><button type="button" data-v4="rowstoday" aria-pressed="false">As drawn today: one line assumed</button><button type="button" data-v4="rowstwo" aria-pressed="false">Proposal: two lines allowed, more room</button><button type="button" data-v4="rowsone" aria-pressed="false">Proposal: written to one line</button></div><p class="v4h">Each opening row leads with who it is with (Orrin Builders), else the matter’s icon (the house), else a mark by kind (a card): never a tick.</p>
-<div class="lbl">Opening the app (26 Nov)</div><div class="seg v4b"><button type="button" data-v4="openlong">Come back after 5 minutes: a clean screen</button><button type="button" data-v4="openshort">Come back sooner: as you left it</button><button type="button" data-v4="broken" aria-pressed="false">LINE and Messenger sign Life out</button></div><p class="v4h">On the clean screen: tap a broken row to fix it in place, “2 more” for the rest, Show earlier for the last sitting.</p><div class="lbl">app v4 · long work, handed off</div><div class="seg v4b"><button type="button" data-v4="async">Ask for long work: a physio this week</button><button type="button" data-v4="asyncdone">20 minutes later: the result lands</button><button type="button" data-v4="peek">Ask how it’s going</button><button type="button" data-v4="budget">It reaches what it may spend</button></div>
+<div class="lbl">Opening the app (26 Nov)</div><div class="seg v4b"><button type="button" data-v4="openlong">Come back after 5 minutes: a clean screen</button><button type="button" data-v4="openshort">Come back sooner: as you left it</button><button type="button" data-v4="broken" aria-pressed="false">LINE and Messenger sign Life out</button></div><p class="v4h">On the clean screen: tap a broken row to fix it in place, “2 more” for the rest, “Pull down for earlier turns” for the last sitting.</p><div class="lbl">app v4 · long work, handed off</div><div class="seg v4b"><button type="button" data-v4="async">Ask for long work: a physio this week</button><button type="button" data-v4="asyncdone">20 minutes later: the result lands</button><button type="button" data-v4="peek">Ask how it’s going</button><button type="button" data-v4="budget">It reaches what it may spend</button></div>
 <div class="lbl">Cards from the design lab (his picks, 26 Nov)</div><div class="seg v4b"><button type="button" data-v4="event">An event: change a reminder, then Add to calendar</button><button type="button" data-v4="paidsearch">A paid search: Look them up</button><button type="button" data-v4="newmatter">A new matter</button><button type="button" data-v4="isdone">Is this done?</button><button type="button" data-v4="sameperson">Same person?</button><button type="button" data-v4="contactcard">A Contacts card</button><button type="button" data-v4="atorg">At an organization</button><button type="button" data-v4="paycode">A payment code</button><button type="button" data-v4="link">A link: book the flu jab</button><button type="button" data-v4="plan">Planned steps</button><button type="button" data-v4="clip">A clip on a card</button><button type="button" data-v4="seesdone">Life sees it done</button><button type="button" data-v4="looksdone">I paid it: Life looks for it</button></div><p class="v4h">Each answer shows doing, then its result on the row, with Undo where it can be undone. Waiting is a still ring.</p>
 <div class="lbl">Redrafting a draft</div><div class="seg v4b"><button type="button" data-v4="draft">Life brings a draft to Jade</button><button type="button" data-v4="redraft">Type a change: “Make it warmer, and say I’ll bring wine”</button></div><p class="v4h">Or tap Warmer, Shorter or In French under the draft: it changes in place.</p>
 <div class="lbl">Reactions</div><div class="seg v4b"><button type="button" data-v4="thanks">You say thanks</button><button type="button" data-v4="remind">“Remind me to call Mum on Sunday”</button><button type="button" data-v4="hold">You react to Life’s line</button></div><p class="v4h">Hold (or double-tap) any line of Life’s to react to it.</p>
@@ -631,7 +634,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 <div class="lbl">Settings, with no page</div><div class="seg v4b"><button type="button" data-v4="setnews">“Stop notifying me about newsletters”</button><button type="button" data-v4="setall">“What can I change?”</button><button type="button" data-v4="setoffer">Life offers a setting when it helps</button><button type="button" data-v4="setoff">Offline: the phone’s own settings</button></div>
 <div class="lbl">Asks held while you’re busy</div><div class="seg v4b"><button type="button" data-v4="meet" aria-pressed="false">You go into a meeting</button><button type="button" data-v4="meetend">The meeting ends</button><button type="button" data-v4="sleep">Morning, after you slept</button></div>
 <div class="lbl">The aura (how Life looks)</div><div class="seg v4b"><button type="button" data-v4="auraknobs">“Show me my aura’s knobs”</button><button type="button" data-v4="auraset">“Make it teal”</button><button type="button" data-v4="aurared">“Make it more red” (one step at a time)</button><button type="button" data-v4="auraactive">“Make it more active”</button><button type="button" data-v4="auracrazy">“Make idle crazier” (held at its limit)</button><button type="button" data-v4="aurapal">“Which colours can it be?”</button></div><p class="v4h">In the knobs, pick Idle, You speak or Working: the edge shows that state while you drag.</p>
-<div class="lbl">Ask Life (from v3)</div><div class="seg tryb"><button type="button" data-try="house">Where are we regarding the house?</button><button type="button" data-try="order">What was the order for Maya’s beads?</button><button type="button" data-try="shop">What do I say at the bead shop?</button><button type="button" data-try="nora">What keeps coming up between Nora and me?</button><button type="button" data-try="bill">Did I pay the electricity bill? (an offer)</button><button type="button" data-try="hugo">What does Hugo need from me? (an option, starts work)</button><button type="button" data-try="lawyer">Has the lawyer answered? (a yes before an act)</button><button type="button" data-try="which">What did Ben say today? (which one)</button><button type="button" data-try="person">Text Ben I’m running late (which person)</button><button type="button" data-try="value">Jade asked about Saturday (a value)</button><button type="button" data-try="words">Tomas still hasn’t answered (your words)</button></div><div class="lbl">State</div><div class="seg" role="group" aria-label="Force a state"><button type="button" data-s="rest" aria-pressed="true">Idle</button><button type="button" data-s="listen" aria-pressed="false">Listening</button><button type="button" data-s="work" aria-pressed="false">Working</button></div>
+<div class="lbl">Ask Life (from v3)</div><div class="seg tryb"><button type="button" data-try="house">Where are we regarding the house?</button><button type="button" data-try="order">What was the order for Maya’s beads?</button><button type="button" data-try="shop">What do I say at the bead shop?</button><button type="button" data-try="nora">What keeps coming up between Nora and me?</button><button type="button" data-try="bill">Did I pay the electricity bill? (an offer)</button><button type="button" data-try="hugo">What does Hugo need from me? (an option, starts work)</button><button type="button" data-try="lawyer">Has the lawyer answered? (a yes before an act)</button><button type="button" data-try="which">What did Ben say today? (which one)</button><button type="button" data-try="person">Text Ben I’m running late (which person)</button><button type="button" data-try="value">Jade asked about Saturday (a value)</button><button type="button" data-try="words">Tomas still hasn’t answered (your words)</button><button type="button" data-try="unread">Did Kit write about the deposit? (a read fails)</button></div><div class="lbl">State</div><div class="seg" role="group" aria-label="Force a state"><button type="button" data-s="rest" aria-pressed="true">Idle</button><button type="button" data-s="listen" aria-pressed="false">Listening</button><button type="button" data-s="work" aria-pressed="false">Working</button></div>
 <div class="lbl">Where you are</div><div class="seg locb"><button type="button" data-loc="home" aria-pressed="true">At home, by your Mac</button><button type="button" data-loc="away" aria-pressed="false">Away</button></div><div class="lbl">Something goes wrong (tap again: it fixes itself)</div><div class="seg sysb"><button type="button" data-k="offline" aria-pressed="false">You go offline</button><button type="button" data-k="mac" aria-pressed="false">Your Mac stops answering</button><button type="button" data-k="login" aria-pressed="false">WhatsApp signs you out</button><button type="button" data-k="pendant" aria-pressed="false">The pendant stops recording</button><button type="button" data-k="budget" aria-pressed="false">The budget reaches 90%</button></div><div class="lbl">Outside Life</div><div class="seg nseg"><button type="button" id="o1">Jade writes again</button><button type="button" id="o2">You reply to Ben in WhatsApp</button></div><div class="lbl">A notification (answer it, or tap it to open)</div><div class="nbox" id="nbox"></div>
 <p class="hint">Tap a face (Ben in the asks, then a row on his profile: it closes and asks it in the thread; Tomas in the house answer, Maya under the beads order, the shop’s pin at the bead shop, Ben in “Text Ben”) to open their profile; back, or drag it away in any direction. Tap the count: two real asks from your Life (Ben’s recap with its file, the clinic to pick), then a reply, a payment and a call. Open each: same page shape, its own body, one wide action. Every action shows doing, then done, for a second. "Later" works on the row and on the page. Ask for "the boiler" to see a matter that waits on someone else.</p>
 </aside></main>
@@ -658,7 +661,7 @@ var M={
   chat:{name:'Fernway',size:'3',items:[{t:'yes',at:'15:32'},{me:1,t:'Alright',at:'15:32'}],
    draft:'Hey Ben, thanks for the call man\nWhat’s on your side:\n- access to all the business pages, we clean up the duplicates\n- approve the website PRs when they land\n- exclude the 41 search terms in Ads, that’s the 400€ wasted\n- one contact name + phone per location\n- your Claude subscription, I send the script to plug it in\nTranscript attached\nTell me if I got anything wrong',
    file:'2026-11-23-call-transcript.md · 52 KB'},
-  act:'Send both',icon:UP,alt:'Recap only',doing:'Sending…',ok:'Sent',ended:'Sent to Ben.',defer:'Not now'},
+  lead:'Here’s your message to Ben Martin.',act:'Send both',icon:UP,alt:'Recap only',doing:'Sending…',ok:'Sent',ended:'Sent to Ben.',defer:'Not now'},
  clinic:{after:['Why Dr. Ink over Smooth?','What else is waiting?','Tell Nora it’s booked'],sugg:['Which one has the better reviews?','Ask both for their prices','Find one closer to home'],ask:'Pick a clinic for the tattoo',t:'Pick a clinic for the tattoo',who:PIN,sub:'For you and Nora',when:'Tue',kind:'pick',
   why:'For your tattoo and Nora’s scars, near Lowe Old Town. Prices come from listing sites and may be out of date.',
   picks:[{n:'Dr. Ink, Riverside',d:'Tattoos and scars · laser · about ฿1,000 per cm² · 10 min by metro',best:1,map:'https://www.google.com/maps/search/?api=1&query=Dr.+Ink+Riverside+Plaza'},{n:'Clear Skin Clinic, Old Town',d:'The closest, 5 min walk · tattoos and scars · no price shown',map:'https://www.google.com/maps/search/?api=1&query=Clear+Skin+Clinic+metro+Old Town'}],picked:0,
@@ -673,7 +676,7 @@ var M={
   act:'Send to Jade',icon:UP,doing:'Sending…',ok:'Sent',ended:'Sent to Jade.'},
  camille2:{sugg:['Say 8 is better','Ask her to book it','Add that I\u2019ll bring wine'],after:['Add Saturday\u2019s dinner to my calendar','What else is waiting?','What\u2019s on today?'],ask:'Reply to Jade',t:'Reply to Jade',who:'J',sub:'Jade',when:'today',kind:'message',
   chat:{name:'Jade',size:'',items:[{t:'Should I book? 8 or 8:30?',at:'9:40'},{t:'Actually can we do 8:30?',at:'9:52'}],draft:'Sure, 8:30 works. Book it, I\u2019ll be there.'},
-  act:'Send to Jade',icon:UP,doing:'Sending…',ok:'Sent',ended:'Sent to Jade.',lead:'Jade wrote again, so I wrote a new reply:'},
+  act:'Send to Jade',icon:UP,doing:'Sending…',ok:'Sent',ended:'Sent to Jade.',lead:'Jade wrote again, so here’s a new reply.',older:{draft:'Yes, Saturday works. Book for 8, I’ll be there.',why:'Jade wrote since'}},
  wafix:{kind:'fix',ask:'Sign WhatsApp back in',t:'Sign WhatsApp back in',who:WA,sub:'Can’t send on WhatsApp',when:'since 11:02',lead:'WhatsApp signed Life out, so I can’t send there:',
   home:{why:'You’re home, next to your Mac. It takes a minute.',steps:['On your phone, open WhatsApp, then Settings, then Linked devices','Tap Link a device','Scan the code on your Mac’s screen'],act:'Done, it’s linked',doing:'Checking…',ok:'Linked',defer:'Later'},
   away:{why:'Signing in needs your Mac, and you’re away from it. Reading still works.',steps:[],act:'Remind me when I’m home',remind:'when you’re home',defer:'Later'},
@@ -686,7 +689,7 @@ var M={
   ended:'Budget raised to €70',sugg:['What used the most?','Can Life spend less?','Keep €50'],after:['What used the most?','What else is waiting?']},
  plumber:{after:['What else is due this week?','What did I spend on the flat this month?','What else is waiting?'],sugg:['Remind me on Friday morning','Pay from the business account','Ask Paul for the invoice'],ask:'Pay Paul 240 €',t:'Pay Paul 240 €',who:'P',sub:'Paul, for the leak',when:'Fri',kind:'payment',task:1,
   pay:{amount:'240,00 €',to:'Plomberie Garnier',iban:'FR76 3000 6000 0112 3456 7890 189',ref:'Invoice 2611-07'},
-  act:'I paid it',icon:CHECK,doing:'Recording…',ok:'Recorded',ended:'Paid to Paul, 240 €.'},
+  bank:'Crédit Mutuel',act:'Mark as done',doing:'Recording…',ok:'Recorded',ended:'Paid to Paul, 240 €.'},
  bank:{after:['What else is waiting?','Remind me when the new card arrives','What’s on today?'],sugg:['When are they open?','Can I do it by message?','Remind me tomorrow at 10'],ask:'Call the bank',t:'Call the bank',who:BANK,sub:'Confirm your new card',when:'this week',kind:'call',task:1,
   call:{num:'+33 1 23 45 67 89',script:'Confirm the card ending 4821. Your customer number is 0045 1187.'},
   act:'Done',icon:CHECK,doing:'Recording…',ok:'Recorded',ended:'Card confirmed with the bank.'},
@@ -723,10 +726,10 @@ function bodyHTML(id){var m=M[id];
   if(m.state==='waiting')return '<div class="nx">'+m.next+'</div><div class="sec">Last from '+m.sub+'</div>'+chatHTML({name:m.sub,items:[m.last]});
   var why=m.why?'<div class="why">'+m.why+'</div>':'';
   if(m.body)return why+m.body(id);
-  if(m.kind==='message')return chatHTML(m.chat,m.chat.file,m.why)+qesHTML(id);
+  if(m.kind==='message')return (m.older&&!m.done?'<div class="fr outdated">'+disc(id)+'<span class="tx"><b>'+esc(m.older.draft)+'</b><small>'+m.older.why+'</small></span></div>':'')+chatHTML(m.chat,m.chat.file,m.why)+qesHTML(id);
   if(m.kind==='spend')return why+'<div class="spend">'+m.spend+'</div>';
   if(m.kind==='pick'){var h=why;m.picks.forEach(function(c,i){h+='<div role="button" tabindex="0" class="oc'+(m.picked===i?' on':'')+'" data-pick="'+id+'" data-i="'+i+'"><div class="n"><span class="rd"></span>'+c.n+(c.best?' <em class="best">Life\u2019s pick</em>':'')+'</div><div class="f">'+c.d+'</div>'+(c.map?'<a class="gm" href="'+c.map+'" target="_blank" rel="noopener"><span class="lg">'+GMAPS+'</span>Google Maps<span class="ar">'+OPEN+'</span></a>':'')+'</div>';});var pl=m.picked!=null&&m.picks[m.picked].link;return h+(pl?lkpHTML(pl):'')+'<div class="foot">'+m.after+'</div>';}
-  if(m.kind==='payment')return '<div class="box"><div class="amt">'+m.pay.amount+'</div><div class="kv"><span>To</span><b>'+m.pay.to+'</b></div><div class="kv"><span>IBAN</span><b class="mono">'+m.pay.iban+'</b></div><div class="kv"><span>Reference</span><b>'+m.pay.ref+'</b></div></div><a class="ext" href="#" onclick="return false">Open your bank '+OPEN+'</a>';
+  if(m.kind==='payment')return '<div class="box"><div class="amt">'+m.pay.amount+'</div><div class="kv"><span>To</span><b>'+m.pay.to+'</b></div><div class="kv"><span>IBAN</span><b class="mono">'+m.pay.iban+'</b></div><div class="kv"><span>Reference</span><b>'+m.pay.ref+'</b></div><div class="foot">As on their invoice</div></div>';
   if(m.kind==='paycode')return '<div class="box qrbox"><span class="qr" aria-label="Payment code"></span><div class="amt">'+m.pay.amount+'</div><div class="kv"><span>From</span><b>'+m.pay.from+'</b></div></div>';
   if(m.kind==='call')return '<div class="box"><a class="tel" href="tel:'+m.call.num.replace(/ /g,'')+'">'+PHONE+'<span class="mono" style="font-size:15px">'+m.call.num+'</span></a><div class="sec" style="margin:2px 0 0">What to say</div><div class="script">'+m.call.script+'</div></div>';
   if(m.kind==='event')return '<div class="box ev"><b>'+m.event.title+'</b><div class="kv"><span>When</span><b>'+m.event.day+', '+m.event.time+'</b></div><div class="kv"><span>Where</span><b>'+m.event.place+'</b></div><div class="kv"><span>Reminder</span><b>1 hour before</b></div></div>';
@@ -739,6 +742,8 @@ function barHTML(id,inline){var m=M[id];applyFix(id);if(m.done||m.state==='waiti
   var pills='<button type="button" class="sec lt" data-plater="'+id+'">'+(m.defer||'Later')+'</button>';
   if(m.alt)pills+='<button type="button" class="sec" data-alt="'+id+'">'+m.alt+'</button>';
   if(m.drop)pills+='<button type="button" class="sec" data-drop="'+id+'">'+m.drop+'</button>';
+  /* a payment: its main button opens the bank app he pays with; settling it is a pill, "Paid?" when Life can't see his bank */
+  if(m.kind==='payment'&&m.bank)return '<div class="answers'+(inline?' inl':'')+'"><a class="prim" href="#" onclick="return false">Open '+m.bank+' '+OPEN+'</a><div class="two">'+(m.act?(m.result?'':'<span class="paidq">Paid?</span>')+'<button type="button" class="sec" data-act="'+id+'">'+m.act+'</button>':'')+pills+'</div></div>';
   return '<div class="answers'+(inline?' inl':'')+'">'+(m.act?'<button type="button" class="prim" data-act="'+id+'"'+dis+'>'+label+(m.icon?' '+m.icon:'')+'</button>':'')+'<div class="two">'+pills+'</div></div>';}
 /* a fix ask is written for where he is (Life's latest location, his places): at home it spoon-feeds the steps;
    away, its main answer is to be reminded on arriving home */
@@ -752,7 +757,7 @@ function retire(){thread.querySelectorAll('.lt,.answers:not(.inplace .answers)')
 function add(cls,html){if(cls!=='line'&&cls!=='mk'&&cls!=='bmk')focus='thread';if(cls==='bm'){holdScroll=false;var dp=document.getElementById('downp');if(dp)dp.remove();thread.querySelectorAll('.fups').forEach(function(f){f.remove();});}if(cls!=='line'&&cls!=='mk')retire();var d=document.createElement('div');d.className=cls;d.innerHTML=html;thread.appendChild(d);group();reveal(d);return d;}
 /* turn by turn: the thread's parts are grouped into turns as they arrive (group, also on any other change of the thread):
    a turn opens with what heads it (a day separator, his words, the bell of an answer from a notification), then its
-   answer (.ans). Show earlier rides at the top of the turn after it. Nothing else in the prototype changes: the parts
+   answer (.ans). “Pull down for earlier turns” rides at the top of the turn after it. Nothing else in the prototype changes: the parts
    still go to the thread, and land in their turn. */
 function ansOf(t){return t.querySelector(':scope>.ans');}
 function hasQ(t){return !!t.querySelector(':scope>.bm');}
@@ -1124,7 +1129,7 @@ document.querySelectorAll('.sysb button').forEach(function(b){b.addEventListener
 document.getElementById('o1').addEventListener('click',function(){outdate('jade','Jade wrote since','camille2');this.disabled=true;});
 document.getElementById('o2').addEventListener('click',function(){outdate('ben','You replied in WhatsApp');this.disabled=true;});
 document.querySelectorAll('.seg:not(.mode):not(.skip):not(.nseg):not(.sysb):not(.locb):not(.tryb):not(.v4b) button').forEach(function(b){b.addEventListener('click',function(){var s=b.dataset.s; if(s==='rest')rest(); else if(s==='listen')listen(); else {clear();working();}});});
-thread.innerHTML='<div class="sp"></div><button type="button" class="more">Show earlier</button><div class="sep">Yesterday</div><div class="bm">Where are we with the boiler?</div><div class="bt">Paul came on Tuesday. One thing is left, and it is his:</div>'+previewHTML('boiler')+'<div class="sep">Today</div>';
+thread.innerHTML='<div class="sp"></div><button type="button" class="more">Pull down for earlier turns</button><div class="sep">Yesterday</div><div class="bm">Where are we with the boiler?</div><div class="bt">Paul came on Tuesday. One thing is left, and it is his:</div>'+previewHTML('boiler')+'<div class="sep">Today</div>';
 scrollDown();setCount();idleField();
 var GOALS={still:{spd:0.02,bo:.05,tide:.2,blue:0,pool:0,blur:15},rest:{spd:1,bo:.3,tide:.9,blue:0,pool:0,blur:10},listen:{spd:2,bo:.24,tide:1,blue:0,pool:1,blur:15},work:{spd:1,bo:0,tide:0,blue:1,pool:0,blur:19}};
 /* Ask Life, for real: questions he asked his own Life on 23 Nov 2026, answered with the answer components (words,
@@ -1197,12 +1202,14 @@ var TRY=[
  {id:'which',me:'What did Ben say on the call today?',blocks:[
    ['text','<p>Ben rated the direction <b>9 out of 10</b>.</p><p>That’s yesterday’s Meet at 16:32, the latest. He flagged new Business pages made without verification, and owes you page access, the 41 search terms and the PR approvals.</p>']],
    q:{kind:'which',ask:'Is that the call you meant?',answers:[{t:'Yes, that one',rec:1},{t:'There was one today'}],ack:['Good. Nothing newer from Ben since.','I’ll look for it in your calls.']}},
- {id:'person',me:'Text Ben that I’m running late',blocks:[['text','<p>You write to two Bens.</p>']],
-   q:{kind:'person',ask:'Which one?',answers:[{t:'Ben Martin',f:'B',p:'ben',s:'Northwind, WhatsApp'},{t:'Ben from the gym',f:'B',s:'LINE, last week'}],ack:['Drafting it to Ben Martin, for your yes.','Drafting it to Ben from the gym, for your yes.']}},
+ {id:'person',me:'Text Ben that I’m running late',blocks:[],
+   q:{kind:'person',ask:'Which Ben?',answers:[{t:'Ben Martin',f:'B',p:'ben',s:'Northwind, WhatsApp'},{t:'Ben from the gym',f:'B',s:'LINE, last week'}],ack:['Drafting it to Ben Martin, for your yes.','Drafting it to Ben from the gym, for your yes.']}},
  {id:'value',me:'Jade asked about Saturday',blocks:[['text','<p>She wants dinner on <b>Saturday</b> and offers to book.</p>']],
    q:{kind:'value',ask:'8 or 8:30?',answers:[{t:'8'},{t:'8:30'},{t:'Either'}],ack:['I’ll draft “8 works, book it” for your yes.','I’ll draft “8:30 works, book it” for your yes.','I’ll tell her either works.']}},
  {id:'words',me:'Tomas still hasn’t answered about the rail',blocks:[['text','<p>Right: nothing since his question yesterday at <b>9:42</b>, even after your marked-up photos.</p>']],
-   q:{kind:'words',ask:'What should I tell him?'},sugg:['The red point is the end of the rail','Call me tomorrow about it','Say it your way']}
+   q:{kind:'words',ask:'What should I tell him?'},sugg:['The red point is the end of the rail','Call me tomorrow about it','Say it your way']},
+ {id:'unread',me:'Did Kit write about the deposit?',blocks:[['text','<p>Nothing from Kit in your chats since Monday.</p><p>I couldn’t read your mail just now, so he may have written there.</p>']],
+   sugg:['Ask Kit about the deposit','Look in my mail again']}
 ];
 TRY.push(
  {id:'p-ben-owe',me:'What do I owe Ben for Fernway?',blocks:[
@@ -1242,6 +1249,7 @@ var STEPS={
  person:[['d',1100,'Looking up','Ben','L'],['t',800]],
  value:[['d',1200,'Reading','Jade’s message','C'],['d',1100,'Checking','Saturday'],['t',800]],
  words:[['d',1300,'Reading your chat with','Tomas','T'],['t',800]],
+ unread:[['d',1100,'Reading','your chats with Kit','K'],['d',1400,'Opening','your mail'],['t',700]],
  'p-ben-owe':[['d',1100,'Reading','Ben','L'],['d',1300,'Opening','Fernway'],['t',900]],
  'p-tomas-toilet':[['d',1300,'Reading your chat with','Tomas','T'],['d',1100,'Looking for','“bathtub”'],['t',900]],
  'p-tomas-rail':[['d',1300,'Reading your chat with','Tomas','T'],['t',800]],
@@ -1430,7 +1438,7 @@ Object.assign(M,{
   act:'Add it',icon:CHECK,doing:'Adding…',ok:'Added',ended:'In your calendar, Thu 18:00'},
  parking:{ask:'Pay the parking fine',t:'Pay the parking fine',who:'€',sub:'35 € · due 15:30',when:'today',kind:'payment',task:1,
   pay:{amount:'35,00 €',to:'City Parking Office',iban:'FR76 1000 7000 0000 1234 5678 901',ref:'Notice 4471-26'},
-  act:'I paid it',icon:CHECK,doing:'Recording…',ok:'Recorded',ended:'Paid, 35 €',
+  bank:'Crédit Mutuel',act:'Mark as done',doing:'Recording…',ok:'Recorded',ended:'Paid, 35 €',
   lead:'This one couldn’t wait for your meeting to end:'}
 });
 var JADE0={draft:M.jade.chat.draft};
@@ -1708,7 +1716,7 @@ ph.addEventListener('change',function(e){if(e.target.closest('[data-auk]'))auraR
 applyAura();
 /* ---- the opening screen (owner, 26 Nov 2026). Back after 5 minutes or more in the background, the app opens clean:
    the greeting, then what is broken (never capped, each a fix row that opens in place), then at most 3 asks that block
-   him and a pill for the rest. The count stays the full total. The past is one "Show earlier" away, a sitting at a
+   him and a pill for the rest. The count stays the full total. The past is one pull down away, a sitting at a
    time; an older greeting is kept only as its time. Back sooner, nothing changes. ---- */
 var LINEM='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#06C755"/><path fill="#fff" d="M12 6c-4 0-7.2 2.6-7.2 5.8 0 2.9 2.5 5.3 6 5.7.2 0 .5.2.6.4v.9c0 .3-.2.9.8.5s4.5-2.6 6.1-4.5c1.1-1.2 1.6-2.3 1.6-3C19.2 8.6 16 6 12 6Z"/></svg>';
 var MSGRM='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#0b0c0e"/><g transform="translate(2.4 2.4) scale(.8)">'+MSGR.replace(/^<svg[^>]*>|<\/svg>$/g,'')+'</g></svg>';
@@ -1738,7 +1746,7 @@ function cleanScreen(redraw){clear();closeRx&&closeRx();
   if(kept.childNodes.length&&!redraw)HIST.unshift(kept);
   var fixes=ASKS.filter(isBroken),waits=ASKS.filter(function(id){return !isBroken(id)&&stateOf(id)==='needs';}),top=waits.slice(0,OPEN_CAP),rest=waits.slice(OPEN_CAP);
   var oldHi=thread.querySelector('.hi'),at=redraw&&oldHi?oldHi.dataset.at:hm();var hi='<div class="hi" data-at="'+at+'">'+('Hi '+OWNER_FIRST).split(' ').map(function(w,i){return '<span class="w on" style="animation-delay:'+(150+i*180)+'ms">'+w+'</span>';}).join(' ')+'</div>';
-  var h='<div class="sp"></div>'+(HIST.length?'<button type="button" class="more histb cs-in" style="animation-delay:1000ms">Show earlier</button>':'')+hi;
+  var h='<div class="sp"></div>'+(HIST.length?'<button type="button" class="more histb cs-in" style="animation-delay:1000ms">Pull down for earlier turns</button>':'')+hi;
   if(fixes.length)h+='<div class="bt wide"><div class="fc">'+riseRows(fixes,700)+'</div></div>';
   if(top.length)h+='<div class="bt wide"><div class="fc">'+riseRows(top,700+60*fixes.length)+'</div></div>';
   if(rest.length)h+='<button type="button" class="more cs-in" data-more="'+rest.join(',')+'" style="animation-delay:1000ms">'+rest.length+' more</button>';
@@ -1752,7 +1760,7 @@ function showHistory(btn){var chunk=HIST.shift();if(!chunk)return;var hi=thread.
   var at=document.createElement('div');at.className='sep';at.textContent='Today · '+(hi?hi.dataset.at:hm());
   var nodes=[].slice.call(chunk.childNodes);nodes.forEach(function(n){n.classList.add('cs-drop');thread.insertBefore(n,host);});
   host.insertBefore(at,host.firstChild);
-  if(HIST.length){var nb=document.createElement('button');nb.type='button';nb.className='more histb';nb.textContent='Show earlier';thread.insertBefore(nb,nodes[0]||host);}
+  if(HIST.length){var nb=document.createElement('button');nb.type='button';nb.className='more histb';nb.textContent='Pull down for earlier turns';thread.insertBefore(nb,nodes[0]||host);}
   btn.remove();group();var prev=host.previousElementSibling;thread.scrollTo({top:prev?prev.offsetTop:0,behavior:reduceMotion?'auto':'smooth'});}
 /* LINE and Messenger sign Life out: the fixes rank first and count; they show on the next opening (and at once if the
    clean screen is what he is looking at). Fixed on their own, they settle where they are. */
@@ -1763,7 +1771,7 @@ function setBroken(btn){var on=btn.getAttribute('aria-pressed')!=='true';btn.set
   setCount();if(on&&CLEAN&&untouched())cleanScreen(true);}
 ph.addEventListener('click',function(e){var t=e.target.closest('[data-more],.histb');if(!t)return;e.stopImmediatePropagation();
   if(t.dataset.more)showMoreRows(t);else showHistory(t);},true);
-/* the artifact opens the way the app does after a while away: on the clean screen, the last sitting behind Show earlier */
+/* the artifact opens the way the app does after a while away: on the clean screen, the last sitting behind “Pull down for earlier turns” */
 tick(18);cleanScreen();
 Object.assign(V4,{openlong:function(){comeBack(true);},openshort:function(){comeBack(false);},broken:function(b){setBroken(b);}});
 /* ---- real-length ask rows (proposal, 26 Nov 2026). His own steps come with long titles (the matter's sentence, two
@@ -1777,7 +1785,7 @@ Object.assign(M,{
  notice:{ask:'',long:'Get a second lawyer’s opinion on the 30-day notice to the builder',short:'Second opinion on the notice',who:HOUSEI,sub:'The house',when:'today',kind:'call',task:1,
   call:{num:'+33 1 40 00 00 00',script:'Ask whether the 30-day notice holds before the next site visit.'},act:'Done',icon:CHECK,doing:'Recording…',ok:'Recorded',ended:'Second opinion taken'},
  finalpay:{ask:'',long:'Settle the final payment and the deduction with the builder',short:'Pay the builder’s last bill',who:'O',sub:'Orrin Builders',when:'today',kind:'payment',task:1,
-  pay:{amount:'8 400,00 €',to:'Orrin Builders',iban:'FR76 3000 4000 0500 0012 3456 789',ref:'Final invoice, less the deduction'},act:'I paid it',icon:CHECK,doing:'Recording…',ok:'Recorded',ended:'Paid to Orrin Builders'},
+  pay:{amount:'8 400,00 €',to:'Orrin Builders',iban:'FR76 3000 4000 0500 0012 3456 789',ref:'Final invoice, less the deduction'},bank:'Crédit Mutuel',act:'Mark as done',doing:'Recording…',ok:'Recorded',ended:'Paid to Orrin Builders'},
  hostcard:{ask:'',long:'Update the card for the failed payment to your hosting service',short:'Update the hosting card',who:CARDI,sub:'Hosting · payment failed',when:'today',kind:'call',task:1,
   call:{num:'Billing page',script:'Replace the expired card ending 4821.'},act:'Done',icon:CHECK,doing:'Recording…',ok:'Recorded',ended:'Card updated'}
 });
@@ -1967,7 +1975,7 @@ var LAB={
   body:function(){return '<div class="vclip"><button type="button" class="vplay" data-vplay aria-label="Play this moment">'+PLAYI+'</button><div class="vtx">'+'Then let’s say Saturday at nine, I bring the big ladder'.split(' ').map(function(w){return '<span>'+esc(w)+'</span>';}).join(' ')+'</div></div>';},
   act:'Yes, nine',alt:'No, ten',altEnded:'Ten · Saturday 10:00',doing:'Saving…',ok:'Saved',ended:'Nine · Saturday 9:00',result:{title:'Saturday with Sam'}};},
  paulseen:function(){return paul({task:0,act:null,note:'Pay it your way. I see it in your bank and close this.'});},
- paullook:function(){return paul({task:0,result:{busy:'Looking in your bank…',pie:.2,then:{ms:2500,busy:'Not in your bank yet · I look until Fri'}}});}
+ paullook:function(){return paul({task:0,act:'I paid it',note:'I paid it: I look for it in your bank and close this.',result:{busy:'Looking in your bank…',pie:.2,then:{ms:2500,busy:'Not in your bank yet · I look until Fri'}}});}
 };
 function labScene(id,lead){M[id]=LAB[id]();return bring(id,lead);}
 Object.assign(V4,{
