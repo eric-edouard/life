@@ -275,8 +275,6 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .pvc small .okt{display:inline-flex;vertical-align:-2px;margin-right:4px}.pvc small .okt svg{width:13px;height:13px}
 .pvc small button{font:inherit;background:none!important;border:0;color:var(--fg)!important;font-weight:600;padding:0!important;height:auto!important;display:inline!important}
 
-.downp{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);z-index:6;width:38px;height:38px;border-radius:19px;background:rgba(40,41,48,.92)!important;color:var(--fg)!important;display:flex!important;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.5);animation:rise .3s ease-out}
-.downp svg{width:18px;height:18px}
 
 .nbox{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:24px;background:radial-gradient(120% 90% at 30% 0%,#34323f,#15151b 70%);min-height:40px}
 .nnone{color:rgba(255,255,255,.6);font-size:13.5px;padding:8px 6px}
@@ -404,11 +402,9 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 /* the opening screen: the greeting, then broken things, then at most 3 asks */
 .disc.app{background:none!important}.disc.app svg{width:44px;height:44px}.hero .disc.app svg,.inplace .hero .disc.app svg{width:48px;height:48px}
 .cs-in{opacity:0;animation:rise .35s ease-out forwards}
-.cs-drop{animation:csdrop .35s ease-out}
-@keyframes csdrop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
 .appaway{position:absolute;inset:0;z-index:9;background:#000;opacity:0;transition:opacity .3s ease;pointer-events:none}
 .appaway.on{opacity:1}
-@media (prefers-reduced-motion:reduce){.cs-in{opacity:1;animation:none}.cs-drop{animation:none}}
+@media (prefers-reduced-motion:reduce){.cs-in{opacity:1;animation:none}}
 
 /* reactions: a small round mark on a bubble's corner, emoji in monotone so it adds no colour */
 .bm,.bt{position:relative}
@@ -801,7 +797,8 @@ function titleCard(text,hidden){var t=document.createElement('div');t.className=
   text.split(' ').forEach(function(w,i){var s=document.createElement('span');s.className='w'+(hidden?'':' on');s.textContent=w;if(i)t.appendChild(document.createTextNode(' '));t.appendChild(s);});
   deck.appendChild(t);var top=Math.round(deck.clientHeight*.4-t.offsetHeight/2);t.style.top=top+'px';t.dataset.top=top;return t;}
 function captionTop(t){return 110+Math.round(4+t.offsetHeight*.46+20)+18;}
-/* the turn on screen becomes an earlier turn: it leaves up and blurred, and is kept as a page of the pager */
+/* the turn on screen becomes an earlier turn: it leaves up and blurred, and is kept as a page of the pager (detached,
+   so its items keep the state they had when it left: the app reads live state there) */
 function leave(quiet){closePager();var q=TURN.q,kids=[].slice.call(thread.children).filter(function(n){return !n.classList.contains('home')&&!n.classList.contains('fups');});
   [].slice.call(deck.children).forEach(function(x){if(x!==TURN.spoken)quiet?x.remove():goneAway(x);});
   if(!quiet&&thread.children.length){var g=thread.cloneNode(true);g.removeAttribute('id');g.style.top=thread.style.top;ph.insertBefore(g,thread);g.scrollTop=thread.scrollTop;goneAway(g);}
@@ -952,13 +949,12 @@ var suggIdx=0,lastSuggFor=null;
    from what is shown (here a stand-in by context): an open ask's follow-ups, what usually comes after an item that
    just settled, what to do with a list, or the day's usual first asks. Each shows in the empty field in turn. */
 function currentAsk(){var c=suggNow();return c&&c.ask?c.ask:null;}
-function lastShown(){return lastPart();}
 /* the suggested asks follow his latest action: an item he unfolded, an item he just answered there, or else what his
    last action brought to the bottom of the thread */
 function suggNow(){
   if(focus==='try'&&xLive)return xLive;
   if(focus.indexOf('ip:')===0){var ii=focus.slice(3);if(thread.querySelector('.inplace[data-m="'+ii+'"]')&&stateOf(ii)==='needs'&&M[ii].sugg)return {k:'ask:'+ii,ask:ii,list:M[ii].sugg};}
-  if(focus.indexOf('after:')===0){var ia=focus.slice(6),sa=stateOf(ia);if((sa==='settled'||sa==='underway'||sa==='later')&&M[ia].after)return {k:'after:'+ia+':'+sa,list:M[ia].after};}var last=lastShown();
+  if(focus.indexOf('after:')===0){var ia=focus.slice(6),sa=stateOf(ia);if((sa==='settled'||sa==='underway'||sa==='later')&&M[ia].after)return {k:'after:'+ia+':'+sa,list:M[ia].after};}var last=lastPart();
   if(last&&last.classList.contains('expanded')){var i2=last.dataset.m;if(M[i2]&&stateOf(i2)==='needs'&&M[i2].sugg)return {k:'ask:'+i2,ask:i2,list:M[i2].sugg};}
   var cards=thread.querySelectorAll('.pvc[data-open]');var lc=cards[cards.length-1];
   if(last&&lc&&(last===lc||last.contains(lc)||last.classList.contains('a-ttl'))){var i3=lc.dataset.open;var st=stateOf(i3);
@@ -1795,7 +1791,7 @@ function cleanScreen(redraw){clear();closeRx&&closeRx();if(redraw)thread.innerHT
 var rest_=rest;
 function comeBack(long){tick(long?18:3);awayAndBack(function(){if(long)cleanScreen();});}
 function showMoreRows(btn){var box=btn.parentNode.querySelector('.a-items');if(!box)return;var x=document.createElement('div');x.innerHTML=itemsHTML(btn.dataset.more.split(','));
-  var fc=box.querySelector('.fc');if(fc)fc.append.apply(fc,[].slice.call(x.firstChild.children));else box.append.apply(box,[].slice.call(x.children));btn.remove();}
+  box.append.apply(box,[].slice.call(x.children));btn.remove();}
 /* LINE and Messenger sign Life out: the fixes rank first and count; they show on the next opening (and at once if the
    clean screen is what he is looking at). Fixed on their own, they settle where they are. */
 function setBroken(btn){var on=btn.getAttribute('aria-pressed')!=='true';btn.setAttribute('aria-pressed',String(on));
@@ -1884,7 +1880,7 @@ function vPlay(btn){var tx=btn.parentNode.querySelector('.vtx'),ws=tx.querySelec
   VS.playing=setInterval(function(){if(k<ws.length){ws[k].classList.add('lit');k++;return;}vStop();btn.innerHTML=PLAYI;tx.classList.remove('playing');},260);}
 function vNamed(line,btn){vStop();var done=function(){VS.done.push({line:line});VS.i++;VS.clip=0;VS.mode='';VS.typed='';vField('');
     if(VS.i>=VQ.length){M.voices.done=true;M.voices.ended=VQ.length+' voices named';finish('voices');decidedAway('voices','answered');refreshLive('voices');return;}
-    vTitle();thread.querySelectorAll('.fr[data-open="voices"] b').forEach(function(b){b.textContent=M.voices.ask;});vRedraw();};
+    vTitle();thread.querySelectorAll('[data-dec="voices"] b').forEach(function(b){b.textContent=M.voices.ask;});vRedraw();};
   if(btn)runAct(btn,'',line.split(':')[0]==='Not a person'?'Kept out':'Named',done);else done();}
 function vField(ph){var f=document.getElementById('fld');if(!f)return;f.value='';f.placeholder=ph||'Ask Life or hold to talk';var b=document.getElementById('snd');if(b)b.classList.add('off');}
 function vElse(){VS.mode='else';VS.typed='';vRedraw();var f=document.getElementById('fld');if(f){vField('Their name');f.focus();var sg=document.getElementById('sugg');if(sg)sg.hidden=true;}}
@@ -1908,7 +1904,7 @@ function voiceDemo(start,opts){vStop();VS.i=start;VS.clip=0;VS.mode='';VS.typed=
   ASKS=ASKS.filter(function(x){return x!=='voices';});ASKS.push('voices');
   if(opts&&opts.list){cleanScreen(CLEAN&&untouched());var mb=thread.querySelector('[data-more]');if(mb)showMoreRows(mb);setTimeout(function(){thread.scrollTo({top:thread.scrollHeight,behavior:'smooth'});},200);return;}
   cleanScreen(true);var mb2=thread.querySelector('[data-more]');if(mb2)showMoreRows(mb2);
-  setTimeout(function(){var r=thread.querySelector('.fr[data-open="voices"]');if(r)openAsk('voices',r);if(opts&&opts.typed)setTimeout(function(){vElse();var f=document.getElementById('fld');f.value=opts.typed;f.dispatchEvent(new Event('input',{bubbles:true}));},UNFOLD_MS+500);},300);}
+  setTimeout(function(){var r=thread.querySelector('[data-dec="voices"]');if(r)r.click();if(opts&&opts.typed)setTimeout(function(){vElse();var f=document.getElementById('fld');f.value=opts.typed;f.dispatchEvent(new Event('input',{bubbles:true}));},UNFOLD_MS+500);},300);}
 Object.assign(V4,{vlist:function(){voiceDemo(0,{list:1});},vguess:function(){voiceDemo(0);},vme:function(){voiceDemo(1);},vnone:function(){voiceDemo(2);},vtyped:function(){voiceDemo(3,{typed:'Clara'});}});
 ASKS.push('voices');cleanScreen(true);
 /* ---- a list of matters: rows or tiles (comparison, 27 Nov 2026). The same 3, 8 or 20 made-up asks, as the approved
@@ -1941,8 +1937,7 @@ function tileHTML(id){var m=M[id];return '<div class="ltc"><div class="ltt">'+di
 function listVsTiles(mode,n,btn){document.querySelectorAll('[data-v4^="lt"]').forEach(function(b){b.setAttribute('aria-pressed',String(b===btn));});
   clear();thread.innerHTML='';var ids=LTD.slice(0,n).map(function(_,i){return 'lt'+i;});
   add('bm','What’s waiting on me?');var lead='<div class="xmd"><p>'+waitLead(n,LTD[0][1])+'</p></div>';
-  if(mode==='list'||mode==='capped'){var top=mode==='capped'?ids.slice(0,LIST_CAP):ids,rest=ids.slice(top.length);add('bt wide',lead+'<div class="fc">'+top.map(rowHTML).join('')+'</div>');
-    if(rest.length){var mb=document.createElement('button');mb.type='button';mb.className='more cs-in';mb.dataset.more=rest.join(',');mb.textContent=rest.length+' more';thread.appendChild(mb);}}
+  if(mode==='list'||mode==='capped'){var top=mode==='capped'?ids.slice(0,LIST_CAP):ids,rest=ids.slice(top.length);add('bt wide',lead+'<div class="a-items">'+itemsHTML(top)+'</div>'+(rest.length?'<button type="button" class="more" data-more="'+rest.join(',')+'">'+rest.length+' more</button>':''));}
   else{var d=add('bt wide',lead+'<div class="ltw">'+ids.map(tileHTML).join('')+'</div><div class="ltn">'+ids.map(function(_,i){return '<i'+(i?'':' class="on"')+'></i>';}).join('')+'<span>1 of '+n+'</span></div>');
     var w=d.querySelector('.ltw');w.addEventListener('scroll',function(){var cs=w.children,i=Math.round(w.scrollLeft/(cs[1]?cs[1].offsetLeft-cs[0].offsetLeft:1));
       d.querySelectorAll('.ltn i').forEach(function(x,j){x.classList.toggle('on',j===i);});d.querySelector('.ltn span').textContent=(i+1)+' of '+n;});}}
