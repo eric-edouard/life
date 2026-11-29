@@ -23,7 +23,7 @@ export const SECRETS = {
   backupKey: join(LIFE_STATE_DIR, "backup.key"),
   /** The desk's key: each registered agent's door key is derived from it (`desk/desk-door.ts`). */
   deskKey: join(LIFE_STATE_DIR, "desk", "desk.key"),
-  /** gog's keyring password for the helper, which has no shell profile (`core/gog.ts`); kept by `bun life gog-keyring`. */
+  /** gog's keyring password for the helper, which has no shell profile (`core/gog.ts`): made at the first `bun life connect-google`, or kept from a shell by `bun life gog-keyring`. */
   gogKeyring: join(LIFE_STATE_DIR, "gog-keyring"),
   localKey: join(LIFE_STATE_DIR, "local.key"),
   /** The Mac's key on the Mac link (`host/http/mac-link.ts`), made at the first pairing: the iPhone app dials this Mac by its public half. */
@@ -74,13 +74,14 @@ export function same(given: string, want: string) {
 
 const KEY = /^[0-9a-f]{64}$/;
 /**
- * A random secret in its file, made once, then read: written whole to a file of its own, then linked in place, which
- * fails if another process got there first (its key it is), so no reader ever sees half a key or an empty one.
+ * A random secret in its file (`path`, its own by default; a frozen copy's for a question case), made once, then read:
+ * written whole to a file of its own, then linked in place, which fails if another process got there first (its key it
+ * is), so no reader ever sees half a key or an empty one.
  */
 export function secretIn(
-  name: "deskKey" | "localKey" | "macLinkKey" | "pushIdKey"
+  name: "deskKey" | "localKey" | "macLinkKey" | "pushIdKey",
+  path = SECRETS[name]
 ): string {
-  const path = SECRETS[name];
   if (existsSync(path)) {
     const key = readFileSync(path, "utf8");
     if (KEY.test(key)) {

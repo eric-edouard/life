@@ -4,6 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { codeAt, commitPaths, firstLine, gitOut } from "./proc";
 
+const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 test("firstLine: stdin stays open until a whole line passes, then the server is killed; an exit is none", async () => {
   // Answers only after its input, in two writes: a half line must not pass.
   const server = [
@@ -95,3 +104,26 @@ test("commitPaths takes each path literally, commits a tracked folder gone whole
     "project-test-x/AGENTS.md"
   );
 });
+
+test("endWithDriver: killing the driver ends its worker", async () => {
+  const proc = join(import.meta.dir, "proc.ts");
+  const worker = `import { endWithDriver } from ${JSON.stringify(proc)}; endWithDriver(Number(process.env.DRIVER)); setInterval(() => {}, 1000);`;
+  const driver = Bun.spawn(
+    [
+      "bun",
+      "-e",
+      `const w = Bun.spawn(["bun", "-e", ${JSON.stringify(worker)}], { env: { ...process.env, DRIVER: String(process.pid) } }); console.log(w.pid); await w.exited;`,
+    ],
+    { stdout: "pipe" }
+  );
+  const pid = Number(
+    new TextDecoder().decode((await driver.stdout.getReader().read()).value)
+  );
+  await Bun.sleep(1500);
+  expect(isAlive(pid)).toBe(true);
+  driver.kill("SIGKILL");
+  await driver.exited;
+  // Its watch checks every second.
+  await Bun.sleep(2500);
+  expect(isAlive(pid)).toBe(false);
+}, 15_000);

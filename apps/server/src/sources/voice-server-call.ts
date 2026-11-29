@@ -49,7 +49,8 @@ export function voiceServerMissing() {
   }
 }
 
-function config() {
+/** The voice server's address and token, or why it can't be read. */
+export function readVoiceServerConfig() {
   const why = voiceServerMissing();
   if (why) {
     throw new Error(why);
@@ -68,7 +69,7 @@ export async function call(
   method = body === undefined ? "GET" : "POST",
   type = "application/json"
 ) {
-  const { url, token } = config();
+  const { url, token } = readVoiceServerConfig();
   const res = await fetch(`${url}${path}`, {
     body:
       body === undefined || body instanceof Uint8Array

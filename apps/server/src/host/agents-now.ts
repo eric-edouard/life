@@ -16,6 +16,7 @@ import {
   filtersOf,
   MAX_ACTIVE,
   modelOf,
+  quietLineOf,
   readNotes,
   runtimeOf,
   type TurnRow,
@@ -76,7 +77,11 @@ const waitOf = (a: AgentRow, s: AssignmentRow) => {
 export interface AgentNow {
   /** What shows amber: its session open outside the desk, a default wait, a late deadline, a silent turn, a failed last turn, events dropped in the last day. */
   amber: string[];
+  /** Its quiet line's words (docs/glossary.md): what it said it does now; null before it gave one. */
+  doing: string | null;
   effort: string | null;
+  /** When it said it expects the work done (ISO), with `doing`; null: not said. */
+  eta: string | null;
   /** Whether it does its job, in plain words (`agentHealthOf`). */
   health: Health;
   id: string;
@@ -219,6 +224,8 @@ function subjectPartOf(
       amber: [],
       assignment: null,
       chatsSeen: {},
+      doing: null,
+      eta: null,
       filters: [],
       matterId: null,
       notes: "",
@@ -234,10 +241,13 @@ function subjectPartOf(
       )
       .get(s.id, new Date(now - DAY).toISOString())?.n ?? 0;
   const open = last && !last.ended_at ? last : null;
+  const line = quietLineOf(db, s.id);
   return {
     amber: amberOf(a, s, last, open, dropped, now, openIn),
     assignment: s.id,
     chatsSeen: isForWakes && status === "waiting" ? seenChatsOf(db, s) : {},
+    doing: line?.doing ?? null,
+    eta: line?.eta ?? null,
     filters: filtersOf(s),
     matterId: s.matter_id,
     // The caretaker's notes are about his complaints: they stay with it, never in a read or the nightly.

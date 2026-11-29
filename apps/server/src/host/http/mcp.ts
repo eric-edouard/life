@@ -94,7 +94,6 @@ import { networkSignInTool } from "./mcp-network-sign-in";
 import { personPicturesTool } from "./mcp-people";
 import { spendingTool } from "./mcp-spending";
 import {
-  ARGUMENT_LOGGERS,
   agentIn,
   argNamesOf,
   callerOf,
@@ -111,7 +110,7 @@ import {
 // Life's connector: one MCP server, served by the watcher on loopback (`serve`, server.ts; a tunnel forwards
 // the `connector` setting's origin to it) at /mcp, for Claude and ChatGPT. Every tool calls the same read function as the memory CLI (`bun life memory ...`), so there is
 // no second implementation. Life reads; it forwards the owner's explicit corrections (`correct_memory`), on his explicit request in a
-// chat changes his Reminders (`change_todo_item`, through `changeTodoItem`); nothing else. Built with `readsOnly` (`buildServer(true)`), for the question cases' agent and an agent of his own Life on pi over stdio, it registers only the reads.
+// chat changes his Reminders (`change_todo_item`, through `changeTodoItem`); nothing else. Built with `readsOnly` (`buildServer(true)`), for his own Life's pi agents and a frozen copy's agents over stdio (`isSecondLifeReading`), it registers only the reads.
 // Auth: a Bearer JWT that the connector's OAuth server issued for this resource (EdDSA, `life:read`), to the owner only.
 
 /** A push's card or appointment id: 16 hex (`pushIdOf`). */
@@ -223,10 +222,10 @@ export async function correct(
 
 /**
  * The connector's tools, without its transport or auth: `createMcp` serves it over HTTP; with `readsOnly` only the
- * tools that read are registered, none that writes or acts, served over stdio to the question cases' agent (which also
- * `logsArguments` into its own log) and to an agent of his own Life on pi (`life connector-reads`).
+ * tools that read are registered, none that writes or acts, served over stdio to his own Life's pi agents and a frozen
+ * copy's agents (`life connector-reads`, `isSecondLifeReading`).
  */
-export function buildServer(readsOnly = false, logsArguments = false) {
+export function buildServer(readsOnly = false) {
   // Over stdio (reads only) the connector may be off: no icons.
   const origin = connectorOrigin();
   const server = new McpServer(
@@ -253,9 +252,6 @@ export function buildServer(readsOnly = false, logsArguments = false) {
   );
   if (readsOnly) {
     READERS.add(server);
-  }
-  if (logsArguments) {
-    ARGUMENT_LOGGERS.add(server);
   }
   tool(
     server,
@@ -333,6 +329,24 @@ export function buildServer(readsOnly = false, logsArguments = false) {
       }
     );
     integrationsTool(server, NOT_HIS);
+    // His thread is his app's alone: never on the reads-only server, whose stdio names no agent.
+    tool(
+      server,
+      "read_thread",
+      "His thread with Life, a page of 3 days, oldest first (JSON): `items`, each `kind` `entry` (his ask to Life: `id`, `at`, `words`, Life's `answer` (Markdown with Life's blocks) or `error`, `refs` it cites, `reactions`, `answeredAt`, and `handed`, work handed on: `kind`, `since`, `estimateMs` (from `since`: its agent's eta when it gave one), `doing` (its agent's quiet line, else null), `state`) or `ask` (a card or Life's own check: `ref`, `at`, `state`, `later` (until when his Later holds it, else null) and `card`: an open one as `read_inbox` gives it, its `matter` and `onMatters` each with its `icon` key when it has one; a closed one its `title`, `ask`, `question`, `options`, his `answer`, `sent`, `withdrawn` (`why`, `replacedBy`: the card that took its place) and `undo` (null: none; `line`, what the other side will see when it deletes a sent message, else null)). `state`: `needs_you`, `later`, `under_way`, `waiting_on_someone`, `settled` or `outdated`. A held card is no item yet; an entry citing what he deleted is not shown. `earlier`: pass it as `before` for the page before (null: none). The first page also has `owner` (what he is called, else null) and `openingAsks` (the refs of the open asks that block him, fixes aside, in his inbox's order: his phone's opening screen). `version`: pass it back as `ifNot` to get only `{version, unchanged: true}` while nothing changed.",
+      z.object({
+        before: isoDateTime
+          .optional()
+          .describe("An instant: the page ending there"),
+        ifNot: IfNot,
+      }),
+      ({ before, ifNot }, agent) => {
+        if (agent) {
+          throw new Error(NOT_HIS);
+        }
+        return readThread({ before, ifNot });
+      }
+    );
   }
   tool(
     server,
@@ -395,23 +409,6 @@ export function buildServer(readsOnly = false, logsArguments = false) {
     }
   );
   appointmentTools(server);
-  tool(
-    server,
-    "read_thread",
-    "His thread with Life, a page of 3 days, oldest first (JSON): `items`, each `kind` `entry` (his ask to Life: `id`, `at`, `words`, Life's `answer` (Markdown with Life's blocks) or `error`, `refs` it cites, `reactions`, `answeredAt`, and `handed`, work handed on: `kind`, `since`, `estimateMs`, `state`) or `ask` (a card or Life's own check: `ref`, `at`, `state`, `later` (until when his Later holds it, else null) and `card`: an open one as `read_inbox` gives it, its `matter` and `onMatters` each with its `icon` key when it has one; a closed one its `title`, `ask`, `question`, `options`, his `answer`, `sent`, `withdrawn` (`why`, `replacedBy`: the card that took its place) and `undo` (null: none; `line`, what the other side will see when it deletes a sent message, else null)). `state`: `needs_you`, `later`, `under_way`, `waiting_on_someone`, `settled` or `outdated`. A held card is no item yet; an entry citing what he deleted is not shown. `earlier`: pass it as `before` for the page before (null: none). The first page also has `owner` (what he is called, else null) and `openingAsks` (the refs of the open asks that block him, fixes aside, in his inbox's order: his phone's opening screen). `version`: pass it back as `ifNot` to get only `{version, unchanged: true}` while nothing changed.",
-    z.object({
-      before: isoDateTime
-        .optional()
-        .describe("An instant: the page ending there"),
-      ifNot: IfNot,
-    }),
-    ({ before, ifNot }, agent) => {
-      if (agent) {
-        throw new Error(NOT_HIS);
-      }
-      return readThread({ before, ifNot });
-    }
-  );
   tool(
     server,
     "read_area_page",

@@ -16,6 +16,31 @@ import {
 const LOG = process.env.FAKE_ACP_LOG ?? "";
 const log = (line: object) =>
   appendFileSync(LOG, `${JSON.stringify({ pid: process.pid, ...line })}\n`);
+/** The made-up secret a test gives the reads (`FAKE_ACP_SECRET`): only whether it arrived is logged, never a value. */
+const SECRET = process.env.FAKE_ACP_SECRET;
+const hasSecret = (values: unknown[]) =>
+  SECRET !== undefined && values.includes(SECRET);
+/**
+ * A session's params as logged: each MCP server's environment by its names alone and whether the secret is in it, and
+ * whether this adapter's own environment holds it (where Claude Code's servers find it).
+ */
+const namesOf = <T extends { mcpServers?: object[] }>(p: T) => ({
+  ...p,
+  adapterHasSecret: hasSecret(
+    Object.entries(process.env)
+      .filter(([k]) => k !== "FAKE_ACP_SECRET")
+      .map((e) => e[1])
+  ),
+  mcpServers: p.mcpServers?.map((s) =>
+    "env" in s && Array.isArray(s.env)
+      ? {
+          ...s,
+          env: s.env.map((e: { name: string }) => e.name),
+          hasSecret: hasSecret(s.env.map((e: { value: string }) => e.value)),
+        }
+      : s
+  ),
+});
 /** The sessions an earlier process made: a resume of any other is refused. */
 const isKnown = (id: string) =>
   readFileSync(LOG, "utf8").includes(`"made":"${id}"`);
@@ -41,11 +66,11 @@ const app = agent({ name: "fake-acp-agent" })
   })
   .onRequest(methods.agent.session.new, ({ params }) => {
     const sessionId = `fake-${process.pid}`;
-    log({ made: sessionId, new: params });
+    log({ made: sessionId, new: namesOf(params) });
     return { sessionId };
   })
   .onRequest(methods.agent.session.resume, async ({ client, params }) => {
-    log({ resume: params });
+    log({ resume: namesOf(params) });
     if (!isKnown(params.sessionId)) {
       throw new Error("unknown session");
     }
@@ -89,6 +114,7 @@ const app = agent({ name: "fake-acp-agent" })
         ["t1", "mcp__desk__set_wait"],
         ["t2", "mcp__desk__set_wait; curl x"],
         ["t3", "Edit a file"],
+        ["t4", "mcp__life_connector__search"],
       ] as const;
       for (const [toolCallId, title] of calls) {
         // biome-ignore lint/performance/noAwaitInLoops: one call at a time

@@ -62,10 +62,10 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], Need> = {
   },
   app: { kind: "app", name: "Grab", url: "https://grab.example.com/open" },
   event: {
-    end: "2026-12-01T12:00:00+07:00",
+    end: "2036-12-01T12:00:00+07:00",
     kind: "event",
     reminders: [60],
-    start: "2026-12-01T08:00:00+07:00",
+    start: "2036-12-01T08:00:00+07:00",
     title: "Dive course",
   },
   link: {

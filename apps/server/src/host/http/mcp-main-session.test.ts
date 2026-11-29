@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
+import { setSettings } from "../../core/settings";
 import type { MainSessionLine } from "../../records/main-session-wire";
 import { localKey } from "./local-key";
 import { askDesk } from "./mcp-main-session";
@@ -51,7 +52,11 @@ const desk = Bun.serve({
   port: 0,
 });
 const url = `http://127.0.0.1:${desk.port}/main-session`;
-afterAll(() => desk.stop(true));
+setSettings({ desk: { runtimes: {} } });
+afterAll(() => {
+  desk.stop(true);
+  setSettings({ desk: null });
+});
 
 test("his words go to the desk with his key and screen; each streamed line is reported, and the call ends on the answer", async () => {
   const reported: MainSessionLine[] = [];
@@ -69,7 +74,7 @@ test("his words go to the desk with his key and screen; each streamed line is re
   });
 });
 
-test("no words is his presence; a desk that ends with no answer, or is gone, answers an error", async () => {
+test("no words is his presence; a desk that is off, ends with no answer, or is gone, answers an error", async () => {
   expect(await askDesk({}, () => undefined, url)).toEqual({ done: true });
   expect(await askDesk({ words: "silent" }, () => undefined, url)).toEqual({
     kind: "error",
@@ -84,4 +89,10 @@ test("no words is his presence; a desk that ends with no answer, or is gone, ans
   expect((gone as { what: string }).what).toStartWith(
     "Life's desk can't be reached"
   );
+  setSettings({ desk: null });
+  expect(await askDesk({ words: "Hello" }, () => undefined, url)).toEqual({
+    kind: "error",
+    what: "Desk is off (settings: desk)",
+  });
+  setSettings({ desk: { runtimes: {} } });
 });

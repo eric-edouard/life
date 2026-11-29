@@ -39,6 +39,7 @@ const HIS_ONLY = [
   "read_integrations",
   "read_resource_samples",
   "read_spending",
+  "read_thread",
 ];
 
 test("no token: 401 with the challenge that names the metadata", async () => {
@@ -668,7 +669,7 @@ test("ask_main_session refuses an agent's token before anything reaches the desk
   });
 });
 
-test("built to serve reads only (the question cases' agent, a pi agent), the connector registers no tool that writes or acts", async () => {
+test("built to serve reads only (pi agents, a second Life's agents), the connector registers no tool that writes or acts", async () => {
   const handler = createMcpHandler(() => buildServer(true));
   const res = await handler.fetch(
     new Request(RESOURCE, {

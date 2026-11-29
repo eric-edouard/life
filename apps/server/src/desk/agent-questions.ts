@@ -1,5 +1,5 @@
-import { randomBytes } from "node:crypto";
 import { clock, MIN } from "../core/clock";
+import { newId } from "../core/hash";
 import { log } from "../core/log";
 import { agentOf, assignmentOf } from "../host/desk-read";
 import type { Desk } from "./desk-store";
@@ -88,7 +88,7 @@ export function askAssignment(
       error: `Not done: ${assignment} is not an open assignment of an active agent.`,
     };
   }
-  const id = `q_${randomBytes(6).toString("hex")}`;
+  const id = newId("q");
   const w: Waiter = { isLate: false, reply: Promise.withResolvers<string>() };
   waitersOf(desk.db).set(id, w);
   desk.db.transaction(() => {

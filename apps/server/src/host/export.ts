@@ -67,6 +67,9 @@ const KEPT_OUT = [
   RECORDED_DAYS,
   ...Object.values(SECRETS),
 ].map((p) => pathIn(LIFE_STATE_DIR, p));
+/** Whether `p`, a path in Life's state, is kept out or inside a kept-out folder. */
+const isKeptOut = (p: string) =>
+  KEPT_OUT.some((k) => p === k || p.startsWith(`${k}/`));
 /** One-off projects' work folders (`projects/<id>/`), inside Life's state. */
 const PROJECTS_IN_STATE = pathIn(LIFE_STATE_DIR, PROJECT_WORK_FOLDERS);
 /** Inside a project's work folder, never exported: its `.git` (history is not backed up: life#1607), its secret files (any name starting `.env`) and its installed packages and build caches (its agent reinstalls packages after a restore; the owner, 28 Nov 2026). */
@@ -109,7 +112,7 @@ const isReadable = (from: string) => {
 function readStaging(p: string, from: string) {
   const inProject = isInProject(p);
   if (
-    KEPT_OUT.some((k) => p === k || p.startsWith(`${k}/`)) ||
+    isKeptOut(p) ||
     (inProject && PROJECT_KEPT_OUT.test(p.slice(PROJECTS_IN_STATE.length)))
   ) {
     return "skip";
@@ -265,7 +268,8 @@ export function stateInDataOf(data: string, state: string) {
 
 /** Each staged store of Life's state copied whole by SQLite. */
 function stageStores(dir: string, projectFilesLeftOut: string[]) {
-  for (const p of filesUnder(join(dir, "state"))) {
+  // A kept-out store there was copied under the lock (`underLock`), as it stays.
+  for (const p of filesUnder(join(dir, "state")).filter((f) => !isKeptOut(f))) {
     const staged = join(dir, "state", p);
     const inProject = isInProject(p);
     if (isDb(staged)) {
@@ -288,15 +292,17 @@ function stageStores(dir: string, projectFilesLeftOut: string[]) {
 
 /**
  * Stages everything Life holds in `dir` (made, never one with anything in it), consistent: his data cloned under
- * memory's lock (an APFS clone, in ms), each store copied whole by SQLite, the watcher's cursor before its store (the
- * watcher writes it after, so a restored store never lags its cursor). Throws when the lock is held. A file of the
- * same path, size and mtime as in `previous` (the last staging's manifest) keeps its hash, as restic trusts the same:
- * the folder clones keep mtimes, the stores' copies are new files and always hashed.
+ * memory's lock (an APFS clone, in ms), with `underLock` run there too (a question-case snapshot copies the kept-out
+ * stores beside it, which stay as they are copied), each store copied whole by SQLite, the watcher's cursor before its
+ * store (the watcher writes it after, so a restored store never lags its cursor). Throws when the lock is held. A file
+ * of the same path, size and mtime as in `previous` (the last staging's manifest) keeps its hash, as restic trusts the
+ * same: the folder clones keep mtimes, the stores' copies are new files and always hashed.
  */
 export async function stage(
   dir: string,
   archive = ARCHIVE,
-  previous: StagedFile[] = []
+  previous: StagedFile[] = [],
+  underLock: () => void = () => undefined
 ) {
   if (!isEmpty(dir)) {
     throw new Error(`${dir} is not empty`);
@@ -311,6 +317,7 @@ export async function stage(
         filter: (from: string) => pathIn(OWNER_DATA_DIR, from) !== inData,
       }),
     });
+    underLock();
     return Promise.resolve(true);
   });
   if (cloned === null) {

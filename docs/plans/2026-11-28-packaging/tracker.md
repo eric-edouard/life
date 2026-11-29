@@ -9,7 +9,7 @@ Status: ⏳ waiting · 🔄 in progress · 👀 in review · ✅ merged.
 | R. Reach and push (re-cut on iroh) | #1573 | #1641 (other session), #1649, #1646 | #1604 | A1 | ✅ |
 | A1. The integration read | #1574 | #1613 | – | R | ✅ |
 | A2. Core with nothing of the owner's | #1575 | #1633, #1639 | A1; R for voice files | G, T, M, I | ✅ |
-| G. Connect Google | #1576 | #1640 | A1 | A2, T, M, I | ⏸ verdict passed, held for the owner's Google sign-in |
+| G. Connect Google | #1576 | #1640 | A1 | A2, T, M, I | ✅ |
 | H. History imports | #1583 | #1644 | A1, A2; G for Gmail | G, T, M, I | ✅ |
 | T. Trust | #1577 | #1637 | A1 | A2, G, M, I | ✅ |
 | M. Mac app | #1578 | – | A1, one-Mac-app bundle 4, onboarding design | A2, G, T, I | ⏳ |
@@ -20,10 +20,12 @@ Status: ⏳ waiting · 🔄 in progress · 👀 in review · ✅ merged.
 | I2. Getting to know you | #1580 | – | I, onboarding design | W | ⏳ |
 | W. Windows host | #1581 | – | A1, A2, G, onboarding design | I2 | ⏳ |
 
-Progress: 🟩🟩🟩🟩🟩🟩🟩⬜⬜⬜ 67% (8 of 12) — ⏸ G · ⏳ app swap (next time on AC) · ⏳ M, I (designs), I2, W
+Progress: 🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 75% (9 of 12) — 🔄 load-proof tests (#1659, #1662) · ⏳ M, I (designs), I2, W
 
 ## Log
 
+- 29 Nov: G merged (#1640, c6cf036ac) and swapped. The owner's main account is signed in through Life's client (calendar, contacts, Gmail read and send, tasks); his three other accounts wait on his choice. The swap build carried no Google client (LIFE_GOOGLE_CLIENT unset): the sign-in used the 1Password copy; the release build must set it (#1582). A builder fixes the three load-flaky tests in one PR.
+- 29 Nov: Google's consent screen moved to hostedbyme.app (pages from eric-edouard/hostedbyme on GitHub Pages; ericedouard.com property and record removed, owner's call) and published, In production, unverified. G (#1640): a new full review found two Blocking archive bugs (recipients split on commas, own words cut before storing); fixed, confirm "no debt added", sent to the lander. Follow-up #1661 (one mail across Mail and Gmail).
 - 29 Nov: the owner chose to swap without notifications until Life is installed (no APNS_TOPIC change). The lander swaps once the Mac is on AC. #1653 (load-proof run-step test, #1624) merged.
 - 28 Nov: #1652 merged (fd5906799). The Mac's swap to the new app is held for the owner: keep pushes on the old app (APNS_TOPIC) or swap and go without until Life is installed. Later server batches wait with it.
 - 28 Nov: #1652 (app id rename, #1597) passed its verdict and went to the lander. Owner, once after it lands: build Life once from Xcode while signed in (creates the app group, profiles and time-sensitive capability), delete the old Lifelog app, install Life, pair again.
