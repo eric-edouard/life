@@ -14,6 +14,7 @@ import {
   callsOf,
   casesOf,
   countsOf,
+  endWorkerOf,
   keptJudge,
   marksAcross,
   openedOf,
@@ -343,4 +344,13 @@ test("a case's clone is refused when its agents' transcripts would be named by a
   expect(
     isTranscriptFolderNamedInFull(clone("x".repeat(40), `C${"y".repeat(60)}`))
   ).toBe(false);
+});
+
+test("a retry first ends the worker a killed run left in its clone, and waits for it", async () => {
+  const at = join(mkdtempSync(join(tmpdir(), "question-worker-")), "A1");
+  const left = Bun.spawn(["sleep", "30"]);
+  writeFileSync(`${at}.worker`, String(left.pid));
+  await endWorkerOf(at);
+  expect(left.killed || (await left.exited) !== 0).toBe(true);
+  expect(() => process.kill(left.pid, 0)).toThrow();
 });

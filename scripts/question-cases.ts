@@ -20,8 +20,10 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
@@ -398,6 +400,32 @@ interface Asked {
 /** Where the clone's ask writes what it answered (`desk/ask-in-copy.ts`), inside the clone. */
 const ASKED = "asked.json";
 
+const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+/**
+ * Ends the worker a killed run left in the clone at `at` (`<at>.worker` holds its pid), and waits for it: its own watch
+ * would end it within a second, while a retry at once would remove the clone under it.
+ */
+export async function endWorkerOf(at: string) {
+  const pid = Number(
+    existsSync(`${at}.worker`) && readFileSync(`${at}.worker`, "utf8")
+  );
+  if (pid > 0 && isAlive(pid)) {
+    process.kill(pid, "SIGKILL");
+    while (isAlive(pid)) {
+      // biome-ignore lint/performance/noAwaitInLoops: polls one process until it is gone
+      await Bun.sleep(50);
+    }
+  }
+  rmSync(`${at}.worker`, { force: true });
+}
+
 /**
  * One case asked in a clone of the snapshot, as a second Life of its own (its data, state, machine folder and ports;
  * its clock frozen; its model and voice through the proxies), the clone removed after.
@@ -411,6 +439,7 @@ async function askInClone(
   if (!isTranscriptFolderNamedInFull(join(at, "state"))) {
     throw new Error(`${at} is too long for its transcripts to be found`);
   }
+  await endWorkerOf(at);
   rmSync(at, { force: true, recursive: true });
   mkdirSync(dirname(at), { recursive: true });
   mkdirSync(join(snap.dir, "logs"), { recursive: true });
@@ -451,6 +480,7 @@ async function askInClone(
         timeout: CASE_LIMIT_MS,
       }
     );
+    writeFileSync(`${at}.worker`, String(child.pid));
     if ((await child.exited) !== 0) {
       throw new Error(
         child.signalCode
@@ -467,6 +497,7 @@ async function askInClone(
     // Its worker ended before its clone and transcripts go.
     child?.kill();
     await child?.exited;
+    rmSync(`${at}.worker`, { force: true });
     rmSync(at, { force: true, recursive: true });
     removeClaudeTranscriptsOf(join(at, "state"));
   }
