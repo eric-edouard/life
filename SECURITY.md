@@ -180,7 +180,7 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
 - To an assistant he connected, and to his agents: what they read through the connector or on the Mac; a wait's own
   coordinates (`near` in `wakesOn`) are in the reads `read_registered_agents` and `read_matter`. The question
   cases' agent is one: what it reads through the connector to answer a case goes to OpenAI through his Codex
-  subscription (his word, 10 Nov 2026). A frozen copy's own Claude turns, what they read included, go to Anthropic
+  subscription (his word, 10 Nov 2026). A frozen copy's own Claude turns, what they read included, go to Anthropic (`api.anthropic.com`)
   on his Claude login, through the replay proxy on this Mac's loopback only (`ANTHROPIC_BASE_URL`, refused anywhere
   else), which keeps their replies beside the copy. People's pictures, to any app he paired, never to a paired agent
   (`read_person_pictures`; his word of 20 Nov 2026).
