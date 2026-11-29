@@ -8,10 +8,11 @@ import {
   realpathSync,
   rmSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cliEnv } from "@life/server/src/core/platform";
 import { exec, execOk, untilAnswers } from "@life/server/src/core/proc";
+import { removeClaudeTranscriptsOf } from "./claude-transcripts";
 import {
   APP_ID,
   boot,
@@ -128,7 +129,6 @@ const device = (args: string[], timeout = 120_000) =>
   execOk(["agent-device", ...args, "--session", session], { timeout });
 const shown = () => device(["snapshot"]);
 const services: Bun.Subprocess[] = [];
-const NOT_WORD = /[^A-Za-z0-9]/g;
 let sim = "";
 
 async function setUp() {
@@ -268,15 +268,7 @@ async function stopAll() {
     await shutdown(sim);
     await remove(sim);
   }
-  // Claude keeps a copy's transcripts under its folder's path; the folder is gone with the demo.
-  const projects = join(homedir(), ".claude", "projects");
-  const slug = join(env.LIFE_STATE_DIR, "desk/agents").replace(NOT_WORD, "-");
-  for (const dir of new Bun.Glob(`${slug}-*`).scanSync({
-    cwd: projects,
-    onlyFiles: false,
-  })) {
-    rmSync(join(projects, dir), { force: true, recursive: true });
-  }
+  removeClaudeTranscriptsOf(env.LIFE_STATE_DIR);
   rmSync(demo, { force: true, recursive: true });
   rmSync(join(root, "dd"), { force: true, recursive: true });
 }

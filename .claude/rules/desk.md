@@ -12,9 +12,7 @@ paths:
 
 ## Content never runs Life's code
 
-- Recorded text never makes Life's code act. Model calls see no tools and no instruction files (`models/llm.ts`); the
-  one exception is the question cases' Codex agent, with the connector's reads only (`scripts/question-cases.ts`,
-  10 Nov 2026).
+- Recorded text never makes Life's code act. Model calls see no tools and no instruction files (`models/llm.ts`).
 - An agent reads what it pulls through the connector as data.
 - A wake hands the event's facts (who, where, when; a payment's, arrival's or GitHub activity's fields), never its
   words. One assignment of each agent per event (`routeOf`). On a matter it opens with Life's own record
@@ -85,7 +83,6 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
 - Each such act takes `said` from his words of that ask (`hisWordsIn`): proof the words are his, not that the act
   matches them. `tell_agent` goes to one assignment, never routed by meaning. The send guard still applies.
 - Its answer's blocks are checked as they close and dropped when wrong (`records/answer-blocks.ts`).
-- Life starts no unregistered agent but the question cases' agent.
 - An agent's state lives in `desk.sqlite`, never `memory/`; an assignment's notes are a file in `desk.agentsRepo`.
 - A first turn that never began closes its assignment (`why_not_started`), never retried; one cut by a restart is due
   again (`endTurnsCutByRestart`). An agent ends with its last open assignment.

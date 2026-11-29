@@ -1,37 +1,75 @@
-// `bun scripts/question-cases.ts [--only id,…] [--run]`: his question cases, each asked to a headless agent whose
-// only tools are Life's connector, reads only, and its reply checked for what it must hold and must not say
-// (docs/operations.md, "Measuring"). The memory under test is his own, as it stands. Without `--run` it only counts
-// the cases. Prints counts, never a question or a reply; `--serve` is the connector over stdio, for the agent.
+// `bun scripts/question-cases.ts [--only id,…] [--run [--from <snapshot>] [--mode replay|record|fresh]]`: his question
+// cases, each asked as his words in the app (`askDesk` → the desk's door → the main session, as he runs it) of a
+// frozen copy of his Life, its reply checked for what it must hold and must not say (docs/operations.md, "Measuring").
+// `--snapshot <name>` makes the copy, in Life's folder on this Mac: `stage()`'s (consistent, under memory's lock), with the
+// index, passages and vectors, no desk (each case's main session is a fresh one, never his) and no writer outward (his
+// to-do list, calendars, mail, backup and hand-out dropped from its settings); its clock frozen at the copy's instant
+// (`LIFE_NOW`). Each case runs in an APFS clone of it, as a second Life of its own, its model requests and its voice
+// reads through the record/replay proxy (`model-replay.ts`): `replay` (the default) asks nothing live and costs nothing,
+// a miss refused and kept beside the recordings; `record` asks on a miss; `fresh` asks every time. His chats' app stores,
+// payments and the embedder are still read live: what drifted shows as a replay miss, and that case alone records again.
+// Grades are kept by what was judged, so a reply judged once is never paid again. Without `--run` it only counts the
+// cases. Prints counts, never a question or a reply; inside a clone a case is asked by `desk/ask-in-copy.ts`.
 // `--across <run> <run> … [--baselines n]` counts the points found across runs already made, no model.
 
-import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
-import { readJson, writeJson } from "@life/server/src/core/files";
-import { recentEvents } from "@life/server/src/core/log";
-import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
-import { buildServer } from "@life/server/src/host/http/mcp";
-import { INDEX, OUT } from "@life/server/src/memory/memory-files";
+import { clock } from "@life/server/src/core/clock";
+import { readJson, readLines, writeJson } from "@life/server/src/core/files";
+import { take } from "@life/server/src/core/lock";
+import {
+  DESK_STORE,
+  LIFE_CODE_DIR,
+  LIFE_STATE_DIR,
+  OWNER_DATA_DIR,
+} from "@life/server/src/core/paths";
+import { MACHINE_DIR } from "@life/server/src/core/platform";
+import { SECRETS, secretIn } from "@life/server/src/core/secret";
+import { copyDb, stage } from "@life/server/src/host/export";
+import {
+  EXCHANGE_COUNTS,
+  INDEX,
+  MENTIONS,
+  OUT,
+  PASSAGES,
+  RECORDED_DAYS,
+  VECTORS,
+} from "@life/server/src/memory/memory-files";
 import { parseReadPartRef } from "@life/server/src/memory/read-part";
-import { ended, metered, readsOf } from "@life/server/src/memory/run";
-import { spareQuota } from "@life/server/src/memory/schedule";
-import { judge, tally } from "@life/server/src/memory/tally";
+import { ended, metered } from "@life/server/src/memory/run";
+import { judge, judgedBy, tally } from "@life/server/src/memory/tally";
 import { dayNow } from "@life/server/src/memory/zones";
-import { askOnce, llmFor } from "@life/server/src/models/llm";
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import type { MainSessionAnswer } from "@life/server/src/records/main-session-wire";
+import { readVoiceServerConfig } from "@life/server/src/sources/voice-server-call";
 import { z } from "zod";
-import { linkState } from "./bench";
+import {
+  isTranscriptFolderNamedInFull,
+  removeClaudeTranscriptsOf,
+} from "./claude-transcripts";
+import { type ReplayMode, replayProxy } from "./model-replay";
 
 /** His question cases, and where each run's results go: his data, never this repo. */
 const CASES = join(OWNER_DATA_DIR, "docs/evals/question-cases.json");
 const RESULTS = join(OWNER_DATA_DIR, "docs/evals/question-cases");
-/** The agent that answers: Codex's main tier, the closest to his own agents (his word, 10 Nov 2026). */
-const AGENT = "codex";
-const PROMPT = "question-case.v1";
-/** What the connector's child shares of this process's state: its settings, the voice store and the search index. */
-const STATE = ["settings.json", "watch", "memory"];
+/** His frozen copies, in Life's folder on this Mac: never in a checkout, nor inside a tree `stage()` copies. */
+const SNAPSHOTS = join(MACHINE_DIR, "question-cases");
+/** The engine a case spends when it asks live: his main session's, Claude Code on his subscription. */
+const ENGINE = "claude";
+/** A case's own second Life: its ports (its door at +2), clear of the app's and the demo's. */
+const CASE_PORT = "46700";
+/** A case still asking past this is ended: its row says so. */
+const CASE_LIMIT_MS = 15 * 60_000;
 
 /**
  * A question case: one of his questions, as he asked it, with what a right reply holds and what it must not say. Its
@@ -52,14 +90,14 @@ const Case = z
   .strict();
 type Case = z.infer<typeof Case>;
 const Cases = z.object({ about: z.string(), cases: z.array(Case) }).strict();
-const Reply = z.object({ reply: z.string() });
 /**
- * One call the agent made to the connector, as its `mcp.call` line says: the tool, its arguments as the agent sent
- * them (strings clipped to 200 chars by the log) and how much it returned.
+ * One call the main session made, as its `mcp.call` line says: the tool, its arguments as it sent them (strings
+ * clipped to 200 chars by the log), how much it returned, and whether the tool only reads.
  */
 interface ToolCall {
   args?: unknown;
   chars?: number;
+  read?: boolean;
   tool?: string;
 }
 
@@ -104,13 +142,14 @@ export function casesOf(file: unknown, only: string[] = []) {
 }
 
 /**
- * One case asked and checked: the agent's reply, then the judge on what it holds (`contain`, true facts) and must
- * not say (`not.contain`, false ones), the reply as the one claim. It passes when every point's mark is ok.
+ * One case asked and checked: the main session's reply, then the judge on what it holds (`contain`, true facts) and must
+ * not say (`not.contain`, false ones), the reply as the one claim. It passes when every point's mark is ok; a reply
+ * the judge could not grade is its error, with the reply and its points `ungraded`.
  */
 export async function runCase(
   c: Case,
   o: {
-    ask: (c: Case, dir: string) => Promise<unknown>;
+    ask: (c: Case) => Promise<string>;
     dir: string;
     grade: typeof judge;
     run: string;
@@ -118,16 +157,27 @@ export async function runCase(
   }
 ) {
   const started = performance.now();
-  const { reply } = Reply.parse(await o.ask(c, join(o.dir, "agent")));
+  const reply = await o.ask(c);
   const facts = [
     ...c.contain.map((fact, i) => ({ fact, id: `c${i}`, true: true })),
     ...c.not.contain.map((fact, i) => ({ fact, id: `n${i}`, true: false })),
   ];
-  const grades = await o.grade(
-    facts,
-    [{ date: o.today, id: "reply", text: reply }],
-    { dir: join(o.dir, "judge"), run: o.run }
-  );
+  const grades = await o
+    .grade(facts, [{ date: o.today, id: "reply", text: reply }], {
+      dir: join(o.dir, "judge"),
+      run: o.run,
+    })
+    .catch((e: Error) => e);
+  if (grades instanceof Error) {
+    // Not graded (no recorded grade in replay, a judge's error): the reply kept, each point `ungraded`.
+    return {
+      error: grades.message,
+      id: c.id,
+      ms: Math.round(performance.now() - started),
+      points: facts.map((f) => ({ ...f, mark: "ungraded" as const })),
+      reply,
+    };
+  }
   const { marks } = tally(facts, grades);
   const points = facts.map((f) => ({ ...f, mark: marks.get(f.id) }));
   return {
@@ -161,41 +211,293 @@ export function countsOf(
     .sort((a, b) => a.key.localeCompare(b.key));
 }
 
+/** Where `p`, a path in Life's state, sits in a staged copy at `life`. */
+const inStaged = (life: string, p: string) =>
+  join(life, "state", relative(LIFE_STATE_DIR, p));
+
+/** A snapshot's name: one path component (letters, digits, `-`, `_`, `.`), never a dot first, at most 40 characters. */
+const SNAPSHOT_NAME = /^[\w-][\w.-]{0,39}$/;
+
 /**
- * The agent's call for one case: Codex with the connector as its only tools, served by this script over stdio from a
- * state dir of its own (`linkState`): his settings, voice store and index by links, its own log. So no call of the
- * bench lands in his Life's log, and what it read is counted per case.
+ * Publishes the snapshot `name` under `root`: `fill` builds it in a staging folder of its own (under `root/.staging`,
+ * which no read lists), `snapshot.json` is written last, and the folder renamed to `name` once whole. A failure removes
+ * only that staging folder; a crash leaves it where no read looks.
  */
-async function askAgent(c: Case, dir: string, run: string) {
-  const state = await mkdtemp(join(tmpdir(), "life-question-"));
+export async function publishSnapshot(
+  root: string,
+  name: string,
+  fill: (staging: string) => Promise<{ day: string; now: string }>
+) {
+  if (!SNAPSHOT_NAME.test(name)) {
+    throw new Error(`not a snapshot name: ${name}`);
+  }
+  const dir = join(root, name);
+  if (existsSync(dir)) {
+    throw new Error(`${dir} exists`);
+  }
+  mkdirSync(join(root, ".staging"), { mode: 0o700, recursive: true });
+  const staging = mkdtempSync(join(root, ".staging", `${name}-`));
   try {
-    await linkState(state, STATE);
-    const reply = await askOnce({
-      dir,
-      input: { question: c.question },
-      llm: llmFor("main", AGENT),
-      prompt: PROMPT,
-      reads: readsOf([{ source: "memory", unit: c.id }]),
-      run,
-      tools: {
-        command: [
-          "bun",
-          "--cwd",
-          LIFE_CODE_DIR,
-          "scripts/question-cases.ts",
-          "--serve",
-        ],
-        env: { LIFE_OWNER_DATA_DIR: OWNER_DATA_DIR, LIFE_STATE_DIR: state },
-      },
+    writeJson(join(staging, "snapshot.json"), await fill(staging));
+    if (existsSync(dir)) {
+      throw new Error(`${dir} exists`);
+    }
+    renameSync(staging, dir);
+    return dir;
+  } catch (e) {
+    rmSync(staging, { force: true, recursive: true });
+    throw e;
+  }
+}
+
+/**
+ * Makes the frozen copy `name` (see the header): his Life staged, the stores `stage()` leaves out to be rebuilt copied
+ * with his data under memory's lock (the index, passages and vectors required), no desk, the outward writers dropped;
+ * its instant and his day then.
+ */
+const makeSnapshot = (name: string) =>
+  publishSnapshot(SNAPSHOTS, name, async (staging) => {
+    const life = join(staging, "life");
+    let made = { day: "", now: "" };
+    await stage(life, undefined, [], () => {
+      for (const p of [INDEX, PASSAGES, VECTORS]) {
+        mkdirSync(dirname(inStaged(life, p)), { recursive: true });
+        copyDb(p, inStaged(life, p));
+      }
+      for (const p of [EXCHANGE_COUNTS, MENTIONS, RECORDED_DAYS].filter(
+        existsSync
+      )) {
+        cpSync(p, inStaged(life, p), { recursive: true });
+      }
+      made = { day: dayNow(), now: clock().toISOString() };
     });
-    const calls = await recentEvents<ToolCall>(
-      2,
-      "mcp.call",
-      join(state, "log")
+    // What no read of Life opens: notes (Life's own), his working docs and the designs' screenshots.
+    for (const p of [
+      join(life, "notes"),
+      join(life, "data", "docs"),
+      inStaged(life, join(LIFE_STATE_DIR, "design-shots")),
+    ]) {
+      rmSync(p, { force: true, recursive: true });
+    }
+    rmSync(dirname(inStaged(life, DESK_STORE)), {
+      force: true,
+      recursive: true,
+    });
+    // A key of the copy's own, made once (`stage()` leaves secrets out): every clone then shows the same push ids.
+    secretIn("pushIdKey", inStaged(life, SECRETS.pushIdKey));
+    const file = join(life, "state", "settings.json");
+    const {
+      appointmentsCalendar: _a,
+      backup: _b,
+      mail: _m,
+      pastCalendar: _p,
+      todoList: _t,
+      ...kept
+    } = readJson<Record<string, unknown>>(file) ?? {};
+    // Its desk: no hand-out, no agents repo, every agent on Claude, whose model requests the proxy answers.
+    if (kept.desk) {
+      kept.desk = {
+        ...kept.desk,
+        agentsRepo: undefined,
+        defaultRuntime: "claude",
+        handOut: undefined,
+        roleRuntimes: undefined,
+      };
+    }
+    writeJson(file, kept);
+    return made;
+  });
+
+/** A snapshot: its folder and name, its instant and his local day then. */
+interface Snapshot {
+  day: string;
+  dir: string;
+  name: string;
+  now: string;
+}
+/** The published snapshot `name` under `root`, else the newest by its instant: never a dot-folder (staging) nor one with no whole `snapshot.json`. */
+export const readSnapshot = (name?: string, root = SNAPSHOTS): Snapshot => {
+  const finished = (existsSync(root) ? readdirSync(root) : [])
+    .filter((n) => !n.startsWith(".") && (!name || n === name))
+    .flatMap((n) => {
+      const made = readJson<{ day?: unknown; now?: unknown }>(
+        join(root, n, "snapshot.json")
+      );
+      return typeof made?.day === "string" && typeof made.now === "string"
+        ? [{ day: made.day, dir: join(root, n), name: n, now: made.now }]
+        : [];
+    });
+  const snap = finished.toSorted((a, b) => a.now.localeCompare(b.now)).at(-1);
+  if (!snap) {
+    throw new Error(
+      name
+        ? `no finished snapshot ${name}`
+        : "no snapshot: make one with --snapshot <name>"
     );
-    return { calls, reply };
+  }
+  return snap;
+};
+
+/**
+ * Runs `run` as the one question-case process on this Mac (a lock file in `SNAPSHOTS`, stale once its process is
+ * gone): a snapshot being made, a run's clones and its second Life's ports are never shared.
+ */
+async function alone<T>(run: () => Promise<T>) {
+  mkdirSync(SNAPSHOTS, { mode: 0o700, recursive: true });
+  const lock = join(SNAPSHOTS, "run.lock");
+  if (!take(lock)) {
+    throw new Error(`another question-case process holds ${lock}`);
+  }
+  try {
+    return await run();
   } finally {
-    await rm(state, { force: true, recursive: true });
+    rmSync(lock, { force: true });
+  }
+}
+
+/**
+ * The judge, each grade kept in `file` by what it judged (the points, the reply, `judgedBy()`): a reply judged once is
+ * never paid again; the marks are still `tally()`'s, every run. In `replay` a grade not kept is refused, never asked.
+ */
+export function keptJudge(
+  file: string,
+  mode: ReplayMode,
+  ask: typeof judge = judge
+): typeof judge {
+  const kept = new Map<string, Awaited<ReturnType<typeof judge>>>(
+    existsSync(file)
+      ? readLines(file, 0).map((l) => {
+          const r = JSON.parse(l) as { grades: never; key: string };
+          return [r.key, r.grades];
+        })
+      : []
+  );
+  return async (facts, lines, o) => {
+    const key = createHash("sha256")
+      .update(JSON.stringify({ by: judgedBy(), facts, lines }))
+      .digest("hex");
+    const hit = kept.get(key);
+    if (hit) {
+      return hit;
+    }
+    if (mode === "replay") {
+      throw new Error("no recorded grade");
+    }
+    const grades = await ask(facts, lines, o);
+    kept.set(key, grades);
+    appendFileSync(file, `${JSON.stringify({ grades, key })}\n`);
+    return grades;
+  };
+}
+
+/** What a case's clone answered: the main session's answer and the reads' calls, from its own log. */
+interface Asked {
+  answer: MainSessionAnswer;
+  calls: ToolCall[];
+}
+/** Where the clone's ask writes what it answered (`desk/ask-in-copy.ts`), inside the clone. */
+const ASKED = "asked.json";
+
+const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+/**
+ * Ends the worker a killed run left in the clone at `at`, and waits for it: its own watch would end it within a second,
+ * while a retry at once would remove the clone under it. Found by its command line, which names its clone's answer
+ * file, never by a pid kept on disk that another process may hold by now.
+ */
+export async function endWorkerOf(at: string) {
+  const out = await Bun.$`pgrep -f -- ${join(at, ASKED)}`
+    .nothrow()
+    .quiet()
+    .text();
+  const pids = out.split("\n").filter(Boolean).map(Number);
+  for (const pid of pids) {
+    process.kill(pid, "SIGKILL");
+  }
+  while (pids.some(isAlive)) {
+    // biome-ignore lint/performance/noAwaitInLoops: polls until the killed workers are gone
+    await Bun.sleep(50);
+  }
+}
+
+/**
+ * One case asked in a clone of the snapshot, as a second Life of its own (its data, state, machine folder and ports;
+ * its clock frozen; its model and voice through the proxies), the clone removed after.
+ */
+async function askInClone(
+  c: Case,
+  snap: Snapshot,
+  env: Record<string, string>
+) {
+  const at = join(snap.dir, "asking", c.id);
+  if (!isTranscriptFolderNamedInFull(join(at, "state"))) {
+    throw new Error(`${at} is too long for its transcripts to be found`);
+  }
+  await endWorkerOf(at);
+  rmSync(at, { force: true, recursive: true });
+  mkdirSync(dirname(at), { recursive: true });
+  mkdirSync(join(snap.dir, "logs"), { recursive: true });
+  let child: Bun.Subprocess | undefined;
+  try {
+    await Bun.$`cp -cR ${join(snap.dir, "life")} ${at}`.quiet();
+    const file = join(at, "state", "settings.json");
+    writeJson(file, {
+      ...readJson<object>(file),
+      lifelog: { url: env.LIFELOG_URL },
+    });
+    child = Bun.spawn(
+      [
+        "bun",
+        "--cwd",
+        LIFE_CODE_DIR,
+        "apps/server/src/desk/ask-in-copy.ts",
+        join(at, ASKED),
+      ],
+      {
+        env: {
+          ...process.env,
+          ANTHROPIC_BASE_URL: env.ANTHROPIC_BASE_URL,
+          LIFE_DRIVER_PID: String(process.pid),
+          LIFE_MACHINE_DIR: at,
+          LIFE_NOW: snap.now,
+          LIFE_OWNER_DATA_DIR: join(at, "data"),
+          LIFE_PORT: CASE_PORT,
+          LIFE_STATE_DIR: join(at, "state"),
+          LIFELOG_TOKEN: env.LIFELOG_TOKEN,
+        },
+        killSignal: "SIGKILL",
+        // What it printed, to see why a case failed: beside the snapshot, never in his Life's log.
+        stderr: Bun.file(join(snap.dir, "logs", `${c.id}.txt`)),
+        // His words on stdin: a command line is visible to every process on the Mac.
+        stdin: new Blob([c.question]),
+        stdout: "ignore",
+        timeout: CASE_LIMIT_MS,
+      }
+    );
+    if ((await child.exited) !== 0) {
+      throw new Error(
+        child.signalCode
+          ? "ended past the time limit"
+          : `exited ${child.exitCode}`
+      );
+    }
+    const asked = readJson<Asked>(join(at, ASKED));
+    if (!asked) {
+      throw new Error("asked nothing");
+    }
+    return asked;
+  } finally {
+    // Its worker ended before its clone and transcripts go.
+    child?.kill();
+    await child?.exited;
+    rmSync(at, { force: true, recursive: true });
+    removeClaudeTranscriptsOf(join(at, "state"));
   }
 }
 
@@ -203,56 +505,136 @@ type Row = (
   | Awaited<ReturnType<typeof runCase>>
   | { error: string; id: string }
 ) & {
+  acts: unknown[];
   asker: Case["asker"];
   calls: ReturnType<typeof callsOf>;
   chars: number;
+  refs: string[];
+  snapshot: string;
   tools: string[];
 };
 const isPassed = (r: Row) => "passed" in r && r.passed;
 
 /**
- * Every case in order, each asked and checked, each row handed to `keep` as soon as it is done. A case that fails is
- * its row, never the end of the run; the Codex reserve, read before each case, ends it, after what was paid is kept.
+ * Every case in order, each asked in its clone and checked, each row handed to `keep` as soon as it is done. A case
+ * that fails (an error answered, a recording the proxies missed, a grade not kept in replay) is its row, with the calls
+ * it made, never the end of the run.
  */
 async function runAll(
   cases: Case[],
-  run: string,
-  dir: string,
-  keep: (rows: Row[]) => void
+  o: {
+    dir: string;
+    env: Record<string, string>;
+    keep: (rows: Row[]) => void;
+    misses: () => number;
+    mode: ReplayMode;
+    run: string;
+    snap: Snapshot;
+  }
 ) {
   const rows: Row[] = [];
+  const grade = keptJudge(join(o.snap.dir, "grades.jsonl"), o.mode);
   for (const c of cases) {
-    // biome-ignore lint/performance/noAwaitInLoops: cases run in order
-    await spareQuota(AGENT);
-    let calls: ToolCall[] = [];
+    const missed = o.misses();
+    let asked: Asked | undefined;
+    // biome-ignore lint/performance/noAwaitInLoops: one case at a time: one second Life, on one set of ports
     const row = await runCase(c, {
-      ask: async (x, d) => {
-        const asked = await askAgent(x, d, run);
-        ({ calls } = asked);
-        return asked.reply;
+      ask: async (x) => {
+        asked = await askInClone(x, o.snap, o.env);
+        if (asked.answer.kind === "error") {
+          throw new Error(asked.answer.what);
+        }
+        if (o.misses() > missed) {
+          throw new Error(`${o.misses() - missed} recordings missed`);
+        }
+        return asked.answer.text;
       },
-      dir: join(dir, c.id),
-      grade: judge,
-      run,
-      today: dayNow(),
+      dir: join(o.dir, c.id),
+      grade,
+      run: o.run,
+      today: o.snap.day,
     }).catch((e: Error) => ({ error: e.message, id: c.id }));
+    // Reads only: what the session acted on is the answer's `acts`.
+    const calls = (asked?.calls ?? []).filter((k) => k.read);
+    const answer = asked?.answer.kind === "reply" ? asked.answer : undefined;
     rows.push({
       ...row,
+      acts: answer?.acts ?? [],
       asker: c.asker,
       calls: callsOf(calls),
       chars: calls.reduce((n, k) => n + (k.chars ?? 0), 0),
+      refs: answer?.refs ?? [],
+      snapshot: o.snap.name,
       tools: calls.flatMap((k) => (k.tool ? [k.tool] : [])),
     });
-    keep(rows);
+    o.keep(rows);
   }
   return rows;
+}
+
+/** The run: the snapshot's proxies started, every case asked, the rows kept in his data, counts printed. */
+async function runCases(cases: Case[], mode: ReplayMode, from?: string) {
+  const snap = readSnapshot(from);
+  // The voice server's address and token together, as his Life reads them now; a replay forwards nothing.
+  const voiceServer =
+    mode === "replay"
+      ? { token: "replayed", url: "" }
+      : readVoiceServerConfig();
+  const model = replayProxy(join(snap.dir, "model.jsonl"), mode);
+  const voice = replayProxy(
+    join(snap.dir, "voice.jsonl"),
+    mode,
+    voiceServer.url
+  );
+  const env = {
+    ANTHROPIC_BASE_URL: model.url,
+    LIFELOG_TOKEN: voiceServer.token,
+    LIFELOG_URL: voice.url,
+  };
+  const rec = await metered(
+    "eval",
+    { cases: cases.length, mode },
+    mode === "replay" ? undefined : ENGINE
+  );
+  let rows: Row[] = [];
+  try {
+    // His words (questions, replies, points) go to his data only: the run's log line holds counts.
+    await ended(rec, async () => {
+      rows = await runAll(cases, {
+        dir: join(OUT, "evals", rec.run),
+        env,
+        keep: (r) => writeJson(join(RESULTS, `${rec.run}.json`), { cases: r }),
+        misses: () => model.misses.length + voice.misses.length,
+        mode,
+        run: rec.run,
+        snap,
+      });
+      return {
+        cases: rows.length,
+        missed: model.misses.length + voice.misses.length,
+        passed: rows.filter(isPassed).length,
+      };
+    });
+  } finally {
+    model.stop();
+    voice.stop();
+  }
+  console.table(countsOf(rows));
+  console.table({ model: model.asked, voice: voice.asked });
+  if (model.misses.length + voice.misses.length > 0) {
+    console.log(`missed recordings: see ${join(snap.dir, "misses")}`);
+  }
+  const opened = openedOf(rows.flatMap((r) => r.calls));
+  console.table(opened.tools);
+  console.table(opened.parts);
 }
 
 /** A key of `marksAcross` that is a must-hold point (`c…`). */
 const MUST_HOLD = /^\S+ c\d+$/;
 
 /**
- * One case as a result file keeps it: only its id, whether it passed and each point's id and mark are read. Its
+ * One case as a result file keeps it: only its id, whether it passed and each point's id and mark are read (an
+ * `ungraded` point, its reply not graded, is asked and not found). Its
  * `tools` (names; every file) and `calls` (what each opened; files since) are never read across runs, so an old file
  * and a new one read the same.
  */
@@ -320,11 +702,17 @@ if (import.meta.main) {
     options: {
       across: { type: "boolean" },
       baselines: { type: "string" },
+      from: { type: "string" },
+      mode: { type: "string" },
       only: { type: "string" },
       run: { type: "boolean" },
-      serve: { type: "boolean" },
+      snapshot: { type: "string" },
     },
   });
+  const mode = z
+    .enum(["replay", "record", "fresh"])
+    .default("replay")
+    .parse(values.mode);
   if (values.across) {
     const across = marksAcross(
       positionals.map(readRun),
@@ -335,31 +723,15 @@ if (import.meta.main) {
     console.log(`laterOk: ${across.laterOk} of ${across.never.length}`);
     const last = positionals.at(-1)?.split("+")[0];
     writeJson(join(RESULTS, `across-${last}.json`), across);
-  } else if (values.serve) {
-    await buildServer(true, true).connect(new StdioServerTransport());
+  } else if (values.snapshot) {
+    const name = values.snapshot;
+    console.log(await alone(() => makeSnapshot(name)));
   } else if (values.run) {
     const cases = casesOf(readJson(CASES), values.only?.split(","));
-    // Nothing to ask, or no memory to ask it of (a checkout with no search index): refused before any spend.
-    if (cases.length === 0 || !existsSync(INDEX)) {
-      throw new Error(
-        cases.length === 0
-          ? "no question case matches --only"
-          : `no search index at ${INDEX}: run from the checkout Life runs from`
-      );
+    if (cases.length === 0) {
+      throw new Error("no question case matches --only");
     }
-    const rec = await metered("eval", { cases: cases.length }, AGENT);
-    let rows: Row[] = [];
-    // His words (questions, replies, points) go to his data only: the run's log line holds counts.
-    await ended(rec, async () => {
-      rows = await runAll(cases, rec.run, join(OUT, "evals", rec.run), (r) =>
-        writeJson(join(RESULTS, `${rec.run}.json`), { cases: r })
-      );
-      return { cases: rows.length, passed: rows.filter(isPassed).length };
-    });
-    console.table(countsOf(rows));
-    const opened = openedOf(rows.flatMap((r) => r.calls));
-    console.table(opened.tools);
-    console.table(opened.parts);
+    await alone(() => runCases(cases, mode, values.from));
   } else {
     console.table(countsOf(casesOf(readJson(CASES), values.only?.split(","))));
   }

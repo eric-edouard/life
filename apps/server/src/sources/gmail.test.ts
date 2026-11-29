@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gmailSend } from "./gmail";
+import { readOwnMailAddressesNow } from "./mail";
 
 const ME = "me@example.com";
 const FOUND = JSON.stringify({ messages: [{ id: "g1", threadId: "t1" }] });
@@ -39,7 +40,7 @@ function gog(
     return Promise.resolve({ ...ok, ...send });
   };
   const path = gmailSend({
-    addresses: () => [ME],
+    addresses: () => Promise.resolve([ME]),
     run,
     staging: mkdtempSync(join(tmpdir(), "gmail-test-")),
   });
@@ -87,6 +88,19 @@ test("a reply carries the Gmail id the search found, for the Message-ID", async 
   expect(g.calls.at(-1)).toContain("--reply-to-message-id=g1");
 });
 
+test("a message the Gmail source read replies by its Message-ID, its thread's id aside", async () => {
+  const g = gog();
+  await g.path.send(
+    { ...mail, onMessage: "gmail:th-1/abc@mail.example.com" },
+    "t"
+  );
+  expect(g.calls[0]).toContain("rfc822msgid:abc@mail.example.com");
+  // Another network's id names no mail.
+  expect(
+    await g.path.refusal({ ...mail, onMessage: "slack:C1/1.2" })
+  ).toContain("isn't a mail's id");
+});
+
 test("a file is staged for gog, then removed", async () => {
   const g = gog();
   const file = {
@@ -125,7 +139,7 @@ test("refused: an address that isn't his, a bad address, a search miss, an accou
   ).toContain("has no message");
   const nogmail = gog(FOUND, undefined, "no token for me@example.com");
   expect(await nogmail.path.refusal(mail)).toContain(
-    "gog auth add me@example.com --services=gmail"
+    "Sign in with Google again: `bun life connect-google me@example.com`"
   );
 });
 
@@ -143,7 +157,7 @@ test("a failure after gog started may have gone; a missing gog or a scope error 
     stderr: "insufficient authentication scopes",
   });
   await expect(scope.path.send(mail, "t")).rejects.toThrow(
-    "not sent: gog can't use me@example.com"
+    "not sent: Sign in with Google again: `bun life connect-google me@example.com`"
   );
 });
 
@@ -176,4 +190,20 @@ test("an answer that isn't JSON still counts as sent; a comma in a file name and
   expect(await g.path.refusal({ ...mail, file: big })).toContain(
     "at most 25 MB"
   );
+});
+
+test("an address only his Google account holds is his on a cold process: its accounts are read first", async () => {
+  const account = {
+    address: "Only@Example.com",
+    scopes: [],
+    valid: true,
+  };
+  const path = gmailSend({
+    addresses: () => readOwnMailAddressesNow(() => Promise.resolve([account])),
+    run: () =>
+      Promise.resolve({ code: 0, killed: null, stderr: "", stdout: FOUND }),
+  });
+  expect(
+    await path.refusal({ ...mail, from: "only@example.com" })
+  ).toBeUndefined();
 });

@@ -30,7 +30,7 @@ Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/co
   contacts or repos, and it reads nothing of the machine (`mac.ts`).
 - Life's secret files are the ones `SECRETS` names (`apps/server/src/core/secret.ts`), written only by `writeSecret` or `secretIn`
   (mode 600 where the system has modes); the export leaves exactly those out (`apps/server/src/host/export.ts`).
-- gog (the calendar steps, Google Tasks) needs `GOG_KEYRING_PASSWORD`, which the helper under Life.app does not have: it reads
+- gog (every Google call: Gmail, Calendar, Tasks, Contacts, under Life's own OAuth client) needs `GOG_KEYRING_PASSWORD`, which the helper under Life.app does not have: it reads
   `SECRETS.gogKeyring` (`core/gog.ts`). Keep it with `GOG_KEYRING_PASSWORD=… LIFE_STATE_DIR=<the app's state folder> bun life gog-keyring`
   from a shell holding the variable (a checkout's `LIFE_STATE_DIR` is its own `derived/`, so set it); a restore or a new Mac runs it again.
   Never add a Keychain item from the command line: macOS prompts, and the app blocks and starts no helper.
@@ -281,7 +281,7 @@ late with harm), or spoken asks above about one a day for a month.
   engine; his decision of 22 Nov 2026), so it works without Claude installed, pi agents included: the Mac app's first setup
   asks once for the OpenRouter key (Keychain), and no phone setup flow exists yet. An absent `engine` stays `claude` for an
   existing install. Each provider is one entry in `PROVIDERS` there: its models by tier, effort,
-  call, keys, whether it may run tools, its quota, and how many of its calls a step runs at once (`callsAtOnce`: 32 for
+  call, keys, its quota, and how many of its calls a step runs at once (`callsAtOnce`: 32 for
   an API engine, 4 for one that starts a program on the Mac).
 - An API engine's model is its routes (`routesOf`): `router:author/model@host,host[=effort]`, then the next router's
   after a space; a router left out is the engine's own, an effort left out the tier's (a route's effort wins over `LIFE_LLM`'s). Each router (`ROUTERS`) is one endpoint and one key. The hosts are
@@ -315,7 +315,6 @@ late with harm), or spoken asks above about one a day for a month.
 - Codex always loads `AGENTS.md` from its home, so Life gives it a home of its own, `MACHINE_DIR/codex`, with no instruction
   files and one login: `CODEX_HOME="$HOME/Library/Application Support/Life/codex" codex login --device-auth`.
 - Model calls see no tools and no instruction files: `apps/server/src/models/llm.ts` runs them in an empty temp folder.
-  The one exception is the question cases' agent (Measuring, below): Codex, given Life's connector, reads only.
 - The model bench names its candidates through `LIFE_LLM` (`engine/model[/effort]`, an API engine's as its routes), only
   on a copy of the data; `LIFE_LLM` is refused on the live data.
 
@@ -340,10 +339,10 @@ Each snapshot holds one export (`stage`, `apps/server/src/host/export.ts`, the s
 everything…):
 
 - `data/`: the owner's data, cloned under the lock (the one reader that takes it);
-- `state/`: Life's state without secrets or the rebuildable index, passages and vectors, with the watcher's store and cursor;
+- `state/`: Life's state without secrets or the rebuildable index, passages and vectors, with the watcher's store and cursor and the one-off projects' work folders (`projects/<id>/`) without files starting `.env`, `node_modules`, build caches or git history (life#1607; the project's agent reinstalls packages on its next wake, Life runs no install at import);
 - `archive/`: every archive store and its media;
 - `notes/`: each desk assignment's notes file kept outside Life's state (in `desk.agentsRepo`), as `<asg>.md`; an import puts each back at the path its store names, never over a file there;
-- `manifest.json`: every file's sha256, what each part holds, and the secrets left out, by name.
+- `manifest.json`: every file's sha256, what each part holds, and what it left out (`leftOut`): the secrets, by name, and a project's files that could not be copied (a socket, an unreadable file, a store that won't open), so one never stops the backup; `bun life export` and the import name those files.
 
 Passages (`memory/passages.sqlite`) are derived source text, rebuilt with `bun life memory passages`; vectors are
 re-embedded. Neither is an archive store or a secret. Excluding these caches also excludes their WAL/SHM sidecars;
@@ -422,20 +421,29 @@ first.
   The calls are the night's and the watcher's (`voiceNaming`, `inBatches`, the engine in settings). Show him the numbers before
   switching on `voiceGuessesShown`, the setting that shows a sure or likely guess as "probably X" when a
   conversation's words are opened (`fetch`) and nowhere else; absent means off, like `voiceNaming`.
-- **Question cases:** `bun scripts/question-cases.ts [--only id,…] [--run]` asks his question cases
-  (`docs/evals/question-cases.json` in his data: his question as he asked it, the points a right reply holds, those
-  it must not say) to a headless agent, Codex's main tier, whose only tools are Life's connector serving its reads
-  (never a tool that writes or acts). The memory under test is his own, as it stands. The agent's connector runs on
-  a state dir of its own, with his settings, voice store and search index by links and its own log, so nothing it
-  does lands in his Life's log. A reply is checked by the eval judge, his engine's judge tier: each point graded
-  stated or not, the case passing when it states all it must and none it must not; a misgrade becomes a judge case.
-  Without `--run` it only counts the cases. A run is metered like an eval, refused over the Codex reserve before
-  each case, keeps what the agent and the judge read under the run's folder, writes its results (each reply, its
-  points, the tools called, how much they returned, and in `calls` each call's tool, arguments and size in order, names
-  and queries included) to his data, `docs/evals/question-cases/<run>.json`, and
-  prints counts only: by kind and asker, passed of asked, then calls by tool and read parts opened (`openedOf`). It
-  spends his Codex plan for the agent and his engine
-  for the judge: show him the count of cases first. `--across <run> <run> … [--baselines n]` (no model) counts the
+- **Question cases:** `bun scripts/question-cases.ts [--only id,…] [--run [--from <snapshot>] [--mode replay|record|fresh]]`
+  asks his question cases (`docs/evals/question-cases.json` in his data: his question as he asked it, the points a
+  right reply holds, those it must not say) as his words in the app: `askDesk`, the desk's door, the main session on
+  its runtime as he runs it (Claude Code), reading through the connector's reads. Not of his live Life: of a snapshot,
+  `--snapshot <name>` (one safe path component, at most 40 characters), built under `question-cases/.staging/` and renamed to `question-cases/<name>/` in Life's folder on this Mac (`MACHINE_DIR`, never a checkout): `stage()`'s copy, with
+  the index, passages and vectors copied with his data under memory's lock, named once whole, no desk, and no writer outward (his to-do list, calendars, mail, backup and hand-out
+  dropped from its settings), its instant and day in `snapshot.json`; one question-case process runs at a time. Each case runs in an APFS clone of it as a second Life
+  (its own folders and ports, 46700 to 46702), no desk tick, a fresh main session, its clock frozen at the snapshot's
+  instant (`LIFE_NOW`), the ids it makes the same on every run (`newId`), the question on its worker's stdin, the worker ending with its driver; removed after with its Claude transcripts (a clone path too long for Claude to name its folder in full is refused). Its model requests (`ANTHROPIC_BASE_URL`) and its reads of lifelog go through
+  the record/replay proxy (`scripts/model-replay.ts`), which keys each request by what Life sent (the messages,
+  Life's tools and its servers' instructions, never Claude Code's own prompt, reminders or metadata) and keeps each reply in the snapshot's
+  `model.jsonl` and `voice.jsonl`. `replay`, the default, asks nothing live and costs nothing: a request with no
+  recording is refused, written to the snapshot's `misses/`, and its case fails. `record` asks the provider on a miss
+  (his Claude plan); `fresh` asks every time. Live still: his chats' app
+  stores, payments and the embedder, read as of the frozen instant; what drifted shows as a miss, and `record` asks
+  that case alone again. A reply is checked by the eval judge, his engine's judge tier: each point graded stated or
+  not, the case passing when it states all it must and none it must not; a misgrade becomes a judge case. Grades are
+  kept in the snapshot's `grades.jsonl` by what was judged (the points, the reply, `judgedBy()`), so a replay pays no
+  judge either: in `replay` a grade not kept fails its case, never asks (a case not graded keeps its reply, its points `ungraded`: asked, not found); the marks are `tally()`'s every run. Without `--run` it only counts the cases. A run writes its results
+  (each reply, its refs and acts, its points, the snapshot, the reads called, how much they returned, and in `calls`
+  each call's tool, arguments and size) to his data, `docs/evals/question-cases/<run>.json`, and prints counts only:
+  by kind and asker, passed of asked, what the proxies replayed and asked, then calls by tool and read parts opened
+  (`openedOf`). `--across <run> <run> … [--baselines n]` (no model) counts the
   points across runs already made, a run being one result file or several joined by `+`: per run, points ok, cases passed
   and `WRONG` marks; then the must-hold points with no `ok` in the first `n` runs, by case id and point number, with
   their marks in every run, and how many are `ok` in two of the later runs. Ids and numbers only, printed and written to

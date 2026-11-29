@@ -1,11 +1,26 @@
 import { expect, test } from "bun:test";
 import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { isTranscriptFolderNamedInFull } from "./claude-transcripts";
+import { replayProxy } from "./model-replay";
+import {
   callsOf,
   casesOf,
   countsOf,
+  endWorkerOf,
+  keptJudge,
   marksAcross,
   openedOf,
+  publishSnapshot,
   readRun,
+  readSnapshot,
   runCase,
 } from "./question-cases";
 
@@ -46,7 +61,7 @@ test("a case passes when the reply states every point it must hold and none it m
   const seen: unknown[] = [];
   const run = (grades: Record<string, "stated" | "absent">) =>
     runCase(c as NonNullable<typeof c>, {
-      ask: () => Promise.resolve({ reply: "She lives in Lyon since March." }),
+      ask: () => Promise.resolve("She lives in Lyon since March."),
       dir: "/nowhere",
       grade: (facts, claims) => {
         seen.push(facts, claims);
@@ -78,11 +93,11 @@ test("a case passes when the reply states every point it must hold and none it m
   ]);
 });
 
-test("a reply that is not one is the case's error; the report is counts by kind and asker", async () => {
+test("an ask that fails is the case's error; the report is counts by kind and asker", async () => {
   const [c] = casesOf(file);
   await expect(
     runCase(c as NonNullable<typeof c>, {
-      ask: () => Promise.resolve("no json here"),
+      ask: () => Promise.reject(new Error("refused")),
       dir: "/nowhere",
       grade: () => Promise.resolve([]),
       run: "r1",
@@ -202,4 +217,147 @@ test("the marks across read an old result file (tools as names) and a new one (w
       { cases: 1, passed: 1, points: 1, pointsOk: 1, wrong: 0 },
     ],
   });
+});
+
+test("in replay, a recorded answer with one changed point is a case error keeping its reply and points, and neither the model nor the judge is asked", async () => {
+  let providerCalls = 0;
+  const upstream = Bun.serve({
+    fetch: () => {
+      providerCalls += 1;
+      return Response.json({ text: "She lives in Lyon since March." });
+    },
+    port: 0,
+  });
+  const dir = mkdtempSync(join(tmpdir(), "question-cases-"));
+  let judgeCalls = 0;
+  const judged: Parameters<typeof keptJudge>[2] = (facts) => {
+    judgeCalls += 1;
+    return Promise.resolve(
+      facts.map((f) => ({
+        fact: f.id,
+        grade: f.id.startsWith("c") ? ("stated" as const) : ("absent" as const),
+        memoryLines: [],
+        why: "",
+      }))
+    );
+  };
+  const [c] = casesOf(file);
+  const asked = async (mode: "record" | "replay", changed = false) => {
+    const proxy = replayProxy(
+      join(dir, "model.jsonl"),
+      mode,
+      `http://127.0.0.1:${upstream.port}`
+    );
+    try {
+      return await runCase(
+        changed
+          ? { ...(c as NonNullable<typeof c>), contain: ["Ana moved to Nice"] }
+          : (c as NonNullable<typeof c>),
+        {
+          ask: async (x) =>
+            (
+              (await (
+                await fetch(`${proxy.url}/v1/messages`, {
+                  body: JSON.stringify({ messages: [x.question] }),
+                  method: "POST",
+                })
+              ).json()) as { text: string }
+            ).text,
+          dir,
+          grade: keptJudge(join(dir, "grades.jsonl"), mode, judged),
+          run: "run-1",
+          today: "2026-03-01",
+        }
+      );
+    } finally {
+      proxy.stop();
+    }
+  };
+  expect((await asked("record")).passed).toBe(true);
+  expect([providerCalls, judgeCalls]).toEqual([1, 1]);
+  expect((await asked("replay")).passed).toBe(true);
+  const ungraded = await asked("replay", true);
+  upstream.stop(true);
+  expect([providerCalls, judgeCalls]).toEqual([1, 1]);
+  // Its row keeps the reply and the points it was to be graded on, each `ungraded`: asked and not found.
+  expect(ungraded).toMatchObject({
+    error: "no recorded grade",
+    points: [
+      { id: "c0", mark: "ungraded", true: true },
+      { id: "n0", mark: "ungraded", true: false },
+    ],
+    reply: "She lives in Lyon since March.",
+  });
+  expect(marksAcross([[ungraded]]).runs).toEqual([
+    { cases: 1, passed: 0, points: 2, pointsOk: 0, wrong: 0 },
+  ]);
+});
+
+test("a snapshot is one safe name, published whole: making `nov` leaves `nov.staging` be, and a crash before the rename leaves nothing to run", async () => {
+  const root = mkdtempSync(join(tmpdir(), "question-snapshots-"));
+  const made = { day: "2026-11-01", now: "2026-11-01T10:00:00.000Z" };
+  await Promise.all(
+    ["../x", ".nov", "a/b", "x".repeat(41), ""].map((bad) =>
+      expect(
+        publishSnapshot(root, bad, () => Promise.resolve(made))
+      ).rejects.toThrow("not a snapshot name")
+    )
+  );
+  await publishSnapshot(root, "nov.staging", (dir) => {
+    writeFileSync(join(dir, "kept.txt"), "recordings");
+    return Promise.resolve(made);
+  });
+  await publishSnapshot(root, "nov", () =>
+    Promise.resolve({ ...made, now: "2026-11-01T09:00:00.000Z" })
+  );
+  expect(existsSync(join(root, "nov.staging", "kept.txt"))).toBe(true);
+  expect(readSnapshot(undefined, root).name).toBe("nov.staging");
+  // A fill that fails removes only its own staging folder.
+  await expect(
+    publishSnapshot(root, "dec", () => Promise.reject(new Error("cut")))
+  ).rejects.toThrow("cut");
+  expect(readdirSync(join(root, ".staging"))).toEqual([]);
+  // A crash after snapshot.json and before the rename: its folder stays in .staging, which no read lists.
+  const fresh = mkdtempSync(join(tmpdir(), "question-snapshots-"));
+  mkdirSync(join(fresh, ".staging", "jan-x"), { recursive: true });
+  writeFileSync(
+    join(fresh, ".staging", "jan-x", "snapshot.json"),
+    JSON.stringify(made)
+  );
+  mkdirSync(join(fresh, "feb"));
+  writeFileSync(join(fresh, "feb", "snapshot.json"), '{"day":');
+  expect(() => readSnapshot(undefined, fresh)).toThrow("no snapshot");
+});
+
+test("a case's clone is refused when its agents' transcripts would be named by a hash, never found to remove", () => {
+  const clone = (name: string, id: string) =>
+    join(
+      "/Users/someone/Library/Application Support/Life/question-cases",
+      name,
+      "asking",
+      id,
+      "state"
+    );
+  expect(
+    isTranscriptFolderNamedInFull(clone("x".repeat(40), "C12-long-id"))
+  ).toBe(true);
+  expect(
+    isTranscriptFolderNamedInFull(clone("x".repeat(40), `C${"y".repeat(60)}`))
+  ).toBe(false);
+});
+
+test("a retry first ends the worker a killed run left in its clone, and waits for it", async () => {
+  const at = join(mkdtempSync(join(tmpdir(), "question-worker-")), "A1");
+  const left = Bun.spawn([
+    "bun",
+    "-e",
+    "setTimeout(() => undefined, 30_000)",
+    join(at, "asked.json"),
+  ]);
+  const other = Bun.spawn(["bun", "-e", "setTimeout(() => undefined, 30_000)"]);
+  await Bun.sleep(300);
+  await endWorkerOf(at);
+  expect(() => process.kill(left.pid, 0)).toThrow();
+  expect(() => process.kill(other.pid, 0)).not.toThrow();
+  other.kill();
 });

@@ -54,6 +54,7 @@ import {
   setAutoAdd,
 } from "./change-todo-item";
 import { memoryCommand, step } from "./command";
+import { connectGoogle } from "./connect-google";
 import { stage } from "./export";
 import { connector, LOCAL_PORT } from "./http/http";
 import { localKey } from "./http/local-key";
@@ -314,6 +315,25 @@ const commands: Record<string, () => number | Promise<number>> = {
     return 0;
   },
   /**
+   * Signs one of his Google accounts in through gog (`connectGoogle`, host/connect-google.ts): `connect-google
+   * <address>` opens Google's consent in his own browser, then gog keeps the token on this Mac.
+   */
+  async "connect-google"() {
+    const [address] = process.argv.slice(3);
+    if (!address) {
+      console.error("usage: bun life connect-google <address>");
+      return 2;
+    }
+    try {
+      await connectGoogle(address);
+      console.log(`Google: ${address} is signed in.`);
+      return 0;
+    } catch (e) {
+      console.error((e as Error).message);
+      return 1;
+    }
+  },
+  /**
    * The connector's reads over stdio, none of its writes (`buildServer(true)`): an agent of his own Life on pi reaches
    * them so (`desk/runtimes/pi-runtime.ts`), as his Claude agents reach the connector, and a frozen copy's agent on any
    * runtime (`isSecondLifeReading`). Ends when its client closes.
@@ -353,7 +373,7 @@ const commands: Record<string, () => number | Promise<number>> = {
     const m = await stage(dir);
     const bytes = m.files.reduce((n, f) => n + f.size, 0);
     console.log(
-      `${dir}: ${m.files.length} files, ${(bytes / 1e9).toFixed(1)} GB. Not in it, give them by hand: ${[...m.leftOut.env, "Life's Keychain items"].join(", ")}`
+      `${dir}: ${m.files.length} files, ${(bytes / 1e9).toFixed(1)} GB. Not in it, give them by hand: ${[...m.leftOut.env, "Life's Keychain items", ...m.leftOut.projectFiles].join(", ")}`
     );
     return 0;
   },

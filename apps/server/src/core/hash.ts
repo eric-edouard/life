@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { isFrozenCopy } from "./clock";
 
 /** The first `n` hex of a hash of `s`: how ids and content hashes are made. */
 export const digest = (algo: string, s: string | Buffer, n: number) =>
@@ -11,4 +12,17 @@ export async function sha256Of(path: string) {
     hasher.update(chunk);
   }
   return hasher.digest("hex");
+}
+
+let idsMade = 0;
+/**
+ * A new id, `<prefix>_` and 12 hex: random, but in a frozen copy (`isFrozenCopy`) a hash of its instant, the prefix and
+ * how many ids this process made before, so a question case asked again sees the same ids and its requests replay.
+ */
+export function newId(prefix: string) {
+  idsMade += 1;
+  const hex = isFrozenCopy()
+    ? digest("sha256", `${process.env.LIFE_NOW} ${idsMade} ${prefix}`, 12)
+    : randomBytes(6).toString("hex");
+  return `${prefix}_${hex}`;
 }

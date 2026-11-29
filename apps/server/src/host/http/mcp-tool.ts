@@ -1,5 +1,6 @@
 import type { AuthInfo, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { isFrozenCopy } from "../../core/clock";
 import { log } from "../../core/log";
 import { IDS, refusalClassOf } from "../../core/log-line";
 import { clip } from "../../memory/units";
@@ -66,8 +67,8 @@ export const argNamesOf = (args: unknown) =>
   args && typeof args === "object" ? Object.keys(args) : [];
 
 /**
- * The arguments with every string clipped to 200 chars: kept only by the question cases' isolated server (`ARGUMENT_LOGGERS`),
- * whose log is a temporary folder its bench reads back (`openedOf`, scripts/question-cases.ts) and then deletes.
+ * The arguments with every string clipped to 200 chars: kept only in a frozen Life's log (a question case's clone,
+ * `isFrozenCopy`, removed after the case; its bench reads them back, `openedOf` in scripts/question-cases.ts), never his Life's.
  */
 const cut = (args: unknown) =>
   JSON.parse(
@@ -86,17 +87,14 @@ const unchecked = (s: z.ZodObject) => ({
   "~standard": { ...s["~standard"], validate: (value: unknown) => ({ value }) },
 });
 
-/** The servers built to serve reads only (`buildServer(true)`): a tool that is not `READ_ONLY` is never theirs. */
+/** The servers built for his own Life's agents on pi and a frozen copy's (`buildServer(true)`, `isSecondLifeReading`): a tool that is not `READ_ONLY` is never theirs. */
 export const READERS = new WeakSet<McpServer>();
 
 /** A read by his own app: his token (no agent claim), on the full server (the reads-only one serves agents over stdio). */
 export const isHisRead = (server: McpServer, agent?: string) =>
   !(agent || READERS.has(server));
 
-/** The servers whose calls log their arguments, clipped (`cut`): the question cases' isolated one only, never his Life's log. */
-export const ARGUMENT_LOGGERS = new WeakSet<McpServer>();
-
-/** Registers one tool. Each call logs who asked (OAuth client, agent claim), its arguments' names, and what surfaced without its text: length, cited ids, error and, for an error, its class (`refused`), and the steps it reported with their ms. */
+/** Registers one tool. Each call logs who asked (OAuth client, agent claim), its arguments' names, whether the tool only reads (`read`), and what surfaced without its text: length, cited ids, error and, for an error, its class (`refused`), and the steps it reported with their ms. */
 export function tool<S extends z.ZodObject>(
   server: McpServer,
   name: string,
@@ -170,11 +168,12 @@ export function tool<S extends z.ZodObject>(
       const body = result.content.map((c) => c.text).join("");
       log("mcp.call", {
         ...callerOf(ctx.http?.authInfo),
-        args: ARGUMENT_LOGGERS.has(server) ? cut(args) : argNamesOf(args),
+        args: isFrozenCopy() ? cut(args) : argNamesOf(args),
         chars: body.length,
         error: result.isError,
         ids: [...new Set(body.match(IDS))],
         ms: Math.round(performance.now() - started),
+        read: annotations.readOnlyHint,
         ...(result.isError ? { refused: refusalClassOf(body) } : {}),
         ...(steps.length ? { steps } : {}),
         tool: name,
