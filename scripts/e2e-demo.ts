@@ -225,8 +225,18 @@ db.run("update assignment set wait_until = '2099-01-01T00:00:00.000Z' where agen
   await device(["wait", 'label="Open"', "30000"]);
   await device(["press", 'label="Open"']);
   await device(["wait", 'label="Pair this phone"', "30000"]);
-  await device(["press", 'label="Pair this phone"']);
-  await device(["wait", 'label="Done"', "60000"]);
+  // A press while the sheet still slides up can miss: pressed again until the pairing answers.
+  await untilAnswers(
+    async () => {
+      await device(["press", 'label="Pair this phone"']).catch(() => undefined);
+      return await device(["wait", 'label="Done"', "20000"]).then(
+        () => true as const,
+        () => undefined
+      );
+    },
+    "the pairing",
+    3
+  );
   await device(["press", 'label="Done"']);
 }
 
@@ -373,6 +383,12 @@ try {
 } catch (e) {
   failed = true;
   say(`FAIL set up: ${(e as Error).message}`);
+  // What the phone showed when it stopped, when there is a phone.
+  if (sim) {
+    await screenshot(sim, "primary", join(shots, "00-set-up.png")).catch(
+      () => undefined
+    );
+  }
 } finally {
   await tearDown();
 }
