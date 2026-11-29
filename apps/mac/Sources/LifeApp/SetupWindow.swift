@@ -124,7 +124,7 @@ final class Setup {
   let supervisor: Supervisor
 
   // Step 1: this Mac.
-  private(set) var mac: MacFacts?
+  private(set) var mac: Computer?
   // Step 2: him.
   var name = NSFullUserName()
   var email = ""
@@ -181,7 +181,7 @@ final class Setup {
   /// The window opened: what this Mac is, the helper's answers, the settings, and a read every 3 seconds after.
   func start() async {
     if mac == nil {
-      mac = await MacFacts.read()
+      mac = await Helper.computer()
       if email.isEmpty { email = await Self.icloudAddress() }
     }
     await refresh()
@@ -348,50 +348,29 @@ final class Setup {
     return lines
   }
 
-  /// Claude Code, on this Mac or installed here, then his own sign-in: read from `claude` itself, so no other install
-  /// answers for it.
+  /// Claude Code, on this Mac or installed here, then his own sign-in: the helper's `sign-in` commands do both, so the
+  /// app only reads their lines.
   private func claudeLines() -> [FlowLine] {
     [
       FlowLine(
         text: "Claude Code, found on this Mac", wait: "Checking…", why: "Claude Code didn't install.",
         fix: "Try again"
       ) { [weak self] in
-        // Found by its own version, on the helper's PATH: it installs where only that PATH looks.
-        let found = await Helper.run(
-          executable: URL(filePath: "/usr/bin/env"), ["claude", "--version"], environment: Helper.toolEnvironment)
-        if found.code == 0 { return .done }
-        self?.reword("ai", at: 0, text: "Install Claude Code", wait: "Installing…")
-        let installed = await Helper.run(
-          executable: URL(filePath: "/bin/bash"),
-          ["-c", "curl -fsSL https://claude.ai/install.sh | bash"], environment: Helper.toolEnvironment)
-        return installed.code == 0 ? .done : .failed(nil)
+        let code = await Helper.stream(["sign-in", "claude", "install"]) { line in
+          if line == "installing" {
+            self?.reword("ai", at: 0, text: "Install Claude Code", wait: "Installing…")
+          }
+        }
+        return code == 0 ? .done : .failed(nil)
       },
       FlowLine(
         text: "Sign in to Claude", wait: "Waiting for you to sign in…",
         why: "You didn't finish signing in to Claude.", fix: "Try again"
       ) {
-        if await Self.claudeSignedIn() { return .done }
-        // Its own sign-in opens the browser and ends with it; the status decides, so a stray window changes nothing.
-        let login = Helper.spawn(["claude", "auth", "login"])
-        defer { login?.terminate() }
-        for _ in 0..<300 {
-          try? await Task.sleep(for: .seconds(2))
-          if Task.isCancelled { return .failed(nil) }
-          if await Self.claudeSignedIn() { return .done }
-        }
-        return .failed(nil)
+        let code = await Helper.stream(["sign-in", "claude"]) { _ in }
+        return code == 0 ? .done : .failed(nil)
       },
     ]
-  }
-
-  /// Whether Claude Code is signed in (`claude auth status --json`): its own `loggedIn`.
-  private static func claudeSignedIn() async -> Bool {
-    let out = await Helper.run(
-      executable: URL(filePath: "/usr/bin/env"), ["claude", "auth", "status", "--json"],
-      environment: Helper.toolEnvironment
-    ).out
-    struct Status: Decodable { let loggedIn: Bool? }
-    return (try? JSONDecoder().decode(Status.self, from: Data(out.utf8)))?.loggedIn == true
   }
 
   /// OpenRouter's key and its $10 of credits, then the first word DeepSeek answers: the flow that makes a memory possible.
@@ -403,8 +382,11 @@ final class Setup {
         why: "You didn't allow Life on OpenRouter.", fix: "Try again"
       ) { [weak self] in
         guard let self else { return .failed(nil) }
-        guard let key = await OpenRouter.key(open: { self.open($0, in: "ai") }) else { return .failed(nil) }
-        Keychain.write(self.supervisor.info?.engineKeys["openrouter"]?.first ?? "OPENROUTER_API_KEY", key)
+        let code = await Helper.stream(["sign-in", "openrouter"]) { line in
+          guard line.hasPrefix("open: "), let page = URL(string: String(line.dropFirst(6))) else { return }
+          self.open(page, in: "ai")
+        }
+        guard code == 0 else { return .failed(nil) }
         await self.supervisor.restart()
         return .done
       },

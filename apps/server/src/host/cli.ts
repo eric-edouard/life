@@ -7,7 +7,8 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { Engine, ROLE_ASKERS } from "../core/names";
 import { isOn, off } from "../core/outputs";
-import { writeSecret } from "../core/secret";
+import { WINDOWS } from "../core/platform";
+import { loadSignInKeys, writeSecret } from "../core/secret";
 import { readSettings, type Settings, setSettings } from "../core/settings";
 import { ShapeReport } from "../core/shape-report";
 import { ownerNamesOf } from "../memory/arrival-reader";
@@ -23,6 +24,7 @@ import {
   copyInstagramExport,
   isInstagramExport,
 } from "../sources/instagram-export";
+import { readVoiceSecrets, secretOf } from "../sources/voice-server-call";
 import {
   copyWhatsappExport,
   isNamedWhatsappExport,
@@ -44,6 +46,7 @@ import {
   setAutoAdd,
 } from "./change-todo-item";
 import { memoryCommand, step } from "./command";
+import { computerCommand } from "./computer";
 import { connectGoogle } from "./connect-google";
 import { stage } from "./export";
 import { connector, LOCAL_PORT } from "./http/http";
@@ -56,6 +59,12 @@ import { ENGINE_CHOICES, engineSettingsOf, init, started } from "./init";
 import { migrateSettings } from "./migrate";
 import { duration } from "./report";
 import { restore } from "./restore";
+import { signInCommand } from "./sign-in";
+import {
+  NIGHTLY_EVERY_MINUTES,
+  RESTART_AFTER_SECONDS,
+  supervisedOf,
+} from "./supervised";
 import { pairLinkOf, pairTokenOf, voiceCommand } from "./voice";
 import { status, watch } from "./watch";
 
@@ -66,6 +75,15 @@ const pluginOff = () => {
     console.error(why);
   }
   return Boolean(why);
+};
+
+/** Whether voice's ElevenLabs key is set, as `voice` reads it: the key its server needs. */
+const hasVoiceKey = () => {
+  try {
+    return secretOf(readVoiceSecrets(), "elevenLabsKey") !== undefined;
+  } catch {
+    return false;
+  }
 };
 
 /** A WhatsApp chat export as `import` reads it (his names from truth/ for his own side), or the shape Life can't read. */
@@ -153,18 +171,27 @@ const commands: Record<string, () => number | Promise<number>> = {
   },
   /**
    * What the app shows, as JSON, so it reads none of Life's files: whether Life is set up, whether the desk is on, the keys
-   * of its AI engines, whether a phone is paired, and the status page the watcher serves on this Mac with the key that opens
-   * it (`localKey`).
+   * of its AI engines, whether a phone is paired, the status page the watcher serves on this Mac with the key that opens
+   * it (`localKey`), and the helper commands a host keeps running with how often it runs the nightly and restarts a
+   * stopped command (`supervisedOf`).
    */
   app() {
+    const desk = isOn("desk");
     console.log(
       JSON.stringify({
         /** Whether the desk is on: the app starts its helper (`desk`) only then. */
-        desk: isOn("desk"),
+        desk,
         engineKeys: engineKeys(),
+        nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
         phonePaired: hasPairedPhone(),
+        restartAfterSeconds: RESTART_AFTER_SECONDS,
         started: started(),
         status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
+        supervised: supervisedOf({
+          desk,
+          hasVoiceKey: hasVoiceKey(),
+          windows: WINDOWS,
+        }),
       })
     );
     return 0;
@@ -297,6 +324,8 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log(`${done.id} ${done.result}: ${entryLine(done)}`);
     return done.result === "failed" ? 1 : 0;
   },
+  /** What this computer is, as JSON for setup's first step: its line and whether it can hear his voice itself (host/computer.ts). */
+  computer: () => computerCommand(),
   /** Puts Life on this Mac's tailnet name: `connect` for his own devices, `connect --public` for ChatGPT and Claude.ai too. */
   async connect() {
     const origin = await connect(process.argv.includes("--public"));
@@ -519,6 +548,11 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log(JSON.stringify(readSettings(), null, 2));
     return Promise.resolve(0);
   },
+  /**
+   * A key or an account made in his own browser: `sign-in openrouter|claude [install]`. Its stdout lines are the host's
+   * protocol, `open: <url>` and `installing`; `ai` picks the engine, this gets what it needs.
+   */
+  "sign-in": () => signInCommand(process.argv.slice(3)),
   /** What the voice watcher says about itself (derived/watch/health.json). */
   status: () => Promise.resolve(status()),
   /** Validates truth/: schemas plus every reference between people, chats, projects and areas. */
@@ -543,6 +577,8 @@ const commands: Record<string, () => number | Promise<number>> = {
  * one entry: host never imports the desk).
  */
 export async function main(more: typeof commands = {}) {
+  // The keys a sign-in made, over the environment's copies: a newer sign-in is never shadowed by an older Keychain one.
+  loadSignInKeys();
   const all = { ...commands, ...more };
   const name = process.argv[2] ?? "";
   const command = all[name];

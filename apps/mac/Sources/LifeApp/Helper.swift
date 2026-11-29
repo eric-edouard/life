@@ -91,25 +91,39 @@ enum Helper {
     await run(executable: binary, args, environment: environment, input: input)
   }
 
-  /// A command left running (a sign-in that ends when he has signed in): its words dropped, no secret in its environment.
-  static func spawn(_ args: [String]) -> Process? {
-    let p = Process()
-    p.executableURL = URL(filePath: "/usr/bin/env")
-    p.arguments = args
-    p.environment = toolEnvironment
-    p.standardOutput = FileHandle.nullDevice
+  /// One helper command, its stdout lines passed to `line` as it prints, to its exit code. A cancelled task ends the
+  /// process: a sign-in he leaves leaves no work behind.
+  static func stream(
+    _ args: [String], _ line: @escaping @MainActor (String) -> Void
+  ) async -> Int32 {
+    let p = process(args)
+    let out = Pipe()
+    p.standardOutput = out
     p.standardError = FileHandle.nullDevice
-    do {
-      try p.run()
-      return p
-    } catch {
-      return nil
+    return await withTaskCancellationHandler {
+      do { try p.run() } catch { return -1 }
+      // A task already cancelled when it starts: the handler ran before the process did.
+      if Task.isCancelled { p.terminate() }
+      do {
+        for try await text in out.fileHandleForReading.bytes.lines {
+          await line(text)
+        }
+      } catch {}
+      p.waitUntilExit()
+      return p.terminationStatus
+    } onCancel: {
+      if p.isRunning { p.terminate() }
     }
   }
 
   /// What the app shows (`life app`): nil while the helper can't answer.
   static func info() async -> Info? {
     try? JSONDecoder().decode(Info.self, from: Data(await run(["app"]).out.utf8))
+  }
+
+  /// What this computer is (`life computer`): nil while the helper can't answer.
+  static func computer() async -> Computer? {
+    try? JSONDecoder().decode(Computer.self, from: Data(await run(["computer"]).out.utf8))
   }
 }
 
@@ -122,7 +136,18 @@ struct Info: Decodable {
   let phonePaired: Bool
   /// The keys each engine takes, by engine (`PROVIDERS` in llm.ts): the subscription engines take none.
   let engineKeys: [String: [String]]
+  /// How often the nightly's due work runs, and how long a stopped helper command waits before it starts again.
+  let nightlyEveryMinutes: Int
+  let restartAfterSeconds: Int
+  /// The helper commands the host keeps running, each as its arguments (`supervisedOf`, host/supervised.ts).
+  let supervised: [[String]]
   let status: Status
+}
+
+/// What this computer is (`life computer`): its line for setup's first step, and whether it can hear his voice itself.
+struct Computer: Decodable {
+  let line: String
+  let capable: Bool
 }
 
 /// The watcher's status reads on this Mac (`apps/server/src/host/http/status-reads.ts`, the local port) and the key
@@ -196,17 +221,6 @@ enum Keychain {
     return out
   }
 
-  static func write(_ name: String, _ value: String) {
-    let q: [String: Any] = [
-      kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-      kSecAttrAccount as String: name,
-    ]
-    SecItemDelete(q as CFDictionary)
-    guard !value.isEmpty else { return }
-    var add = q
-    add[kSecValueData as String] = Data(value.utf8)
-    SecItemAdd(add as CFDictionary, nil)
-  }
 }
 
 extension JSONDecoder {

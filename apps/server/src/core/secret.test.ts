@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { SECRETS, same, secretIn } from "./secret";
+import {
+  loadSignInKeys,
+  readSignInKeys,
+  SECRETS,
+  same,
+  secretIn,
+  writeSignInKey,
+} from "./secret";
 
 const KEY = /^[0-9a-f]{64}$/;
 
@@ -29,6 +36,36 @@ test("a key file is made whole once; an empty or broken one is replaced, never u
       rmSync(path, { force: true });
     } else {
       writeFileSync(path, before);
+    }
+  }
+});
+
+test("a sign-in's key is merged into its file and loaded over the environment's copy", () => {
+  const path = SECRETS.signInKeys;
+  const before = existsSync(path) ? readFileSync(path, "utf8") : undefined;
+  const old = process.env.OPENROUTER_API_KEY;
+  try {
+    writeSignInKey("OPENROUTER_API_KEY", "sk-or-one");
+    writeSignInKey("OTHER_KEY", "sk-or-two");
+    expect(readSignInKeys()).toEqual({
+      OPENROUTER_API_KEY: "sk-or-one",
+      OTHER_KEY: "sk-or-two",
+    });
+    process.env.OPENROUTER_API_KEY = "from-the-keychain";
+    loadSignInKeys();
+    expect(process.env.OPENROUTER_API_KEY).toBe("sk-or-one");
+    expect(process.env.OTHER_KEY).toBe("sk-or-two");
+  } finally {
+    if (before === undefined) {
+      rmSync(path, { force: true });
+    } else {
+      writeFileSync(path, before);
+    }
+    delete process.env.OTHER_KEY;
+    if (old === undefined) {
+      delete process.env.OPENROUTER_API_KEY;
+    } else {
+      process.env.OPENROUTER_API_KEY = old;
     }
   }
 });
