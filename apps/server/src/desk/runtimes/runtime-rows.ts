@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { APIFY_KEY_ENV } from "../../apify/backend";
-import { clock, MIN } from "../../core/clock";
+import { isFrozenCopy, MIN, realTime } from "../../core/clock";
 import { linesOf } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -15,19 +15,21 @@ import { mailedTo } from "../../host/report";
 import { CODEX_AGENT_OFF, CODEX_HOME, CODEX_OFF } from "../../models/llm";
 import { readMailAddresses } from "../../sources/mail";
 import { SEND_FACTS_ENV, SEND_GUARD_HOOK, type SendFacts } from "../send-guard";
-import { type Agent, DOOR_KEY_ENV } from "./contract";
+import { isSecondLifeReading } from "./connector-reads-server";
+import { type Agent, DOOR_KEY_ENV, READS_SERVER } from "./contract";
 
 // The runtime rows: each runtime's own facts, the one place they live (`acp-runtime.ts` names no runtime). A row is its
 // pinned ACP adapter's command, env and session `_meta`, the config ids of its model and effort, its no-ask mode, the
-// prefix its door's tools carry (a second Life's only), its link and the small reader of its CLI's own record that tells whether a session of his
+// prefixes of the only tools approved (a second Life's: its door's, and a frozen copy's reads), its link and the small reader of its CLI's own record that tells whether a session of his
 // is running (ACP has no such signal). The adapters are pinned; the CLIs stay his (`CLAUDE_CODE_EXECUTABLE`, `CODEX_PATH`):
 // his apps open these sessions, so the same CLI writes them.
 // An agent of his own Life is held back by nothing but the send guard (his decisions of 19 and 20 Nov 2026): his settings,
 // rules, skills and connectors, his login shell's environment (`readLoginEnv`) less the runtime's own engine keys, the
 // runtime's no-ask mode, and every permission ask approved; the guard (`send-guard.ts`) runs before each shell and MCP
 // call, a hook of the session's own flags, never written into his config. A second Life's agent (a demo, `isOwnLife` false) runs apart from his setup,
-// since his connectors and files reach his own Life: its door alone, none of his settings, rules, MCP servers, sessions
-// or environment, and never handed to his apps.
+// since his connectors and files reach his own Life: its door alone (a frozen copy's, also the connector's reads of
+// that copy, `isSecondLifeReading`, their secrets never on a command line, `acp-runtime.ts`), none of his settings, rules, MCP servers,
+// sessions or environment, and never handed to his apps.
 // ponytail: his own use of a session in the Claude or Codex app starts no process of the desk's: Claude's counts as running
 // while any process runs the CLI on it (the app keeps one while he has the session open, between his turns too, so a
 // session he left open holds its agent's wakes until the app lets that process go); Codex's app runs no process per
@@ -46,6 +48,8 @@ export interface Row {
   continueOnMac?: (a: Agent, ref: string) => Promise<void>;
   /** The door's `Authorization` value for `key`: Claude puts the key in its adapter's env (`DOOR_KEY_ENV`) and sends that variable's name, which it expands. */
   header: (key: string) => string;
+  /** Whether its program writes its MCP servers into its own arguments (Claude Code's `--mcp-config`): no secret then goes in a server's description (`acp-runtime.ts`). */
+  isMcpConfigAnArgument?: boolean;
   /** A link that opens session `ref` in his app. */
   link: (ref: string) => string;
   /** Lists a fresh session in his app, once, after Life's process lets it go (`sessionRuntime`); never throws. None: his app lists none. */
@@ -54,8 +58,12 @@ export interface Row {
   meta?: (a: Agent) => Record<string, unknown>;
   /** The runtime's no-ask mode, set after every `session/new` and `session/resume` (`session/set_config_option`, id `mode`); none: the session's own. */
   mode?: string;
-  /** A second Life's row only: what the title of a door tool's call starts with, the only tools the desk's client approves. None: every ask is approved. */
-  onlyDoorPrefix?: string;
+  /**
+   * A second Life's row only: what the title of an allowed tool's call starts with (its door's, the connector reads'),
+   * the only tools the desk's client approves; such a row's session gets the connector reads beside its door. None: every
+   * ask is approved.
+   */
+  onlyToolPrefixes?: string[];
   /** Whether the session runs a turn of his now, from its CLI's own record, when the desk runs none. */
   readSessionState: (ref: string) => Promise<SessionState>;
   /** The adapter's command and env (besides `cliEnv`) for `a`'s turn. */
@@ -278,10 +286,24 @@ export const loginEnvLess = async (engine: string[]) =>
     )
   );
 
+/** The hosts of this Mac's loopback, as `URL.hostname` gives them. */
+const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "[::1]"];
+
+/**
+ * Where a frozen copy's Claude turns go (a question case's replay, `scripts/model-replay.ts`): `ANTHROPIC_BASE_URL` when
+ * it is on this Mac's loopback, else none: a remote gateway would get the turns and what the reads answered.
+ */
+const replayProxyOf = () => {
+  const set = process.env.ANTHROPIC_BASE_URL;
+  const host = set && isFrozenCopy() ? URL.parse(set)?.hostname : undefined;
+  return host && LOOPBACK_HOSTS.includes(host) ? set : undefined;
+};
+
 /**
  * His own Life's agent: his settings, rules, skills and connectors as any session of his, in the no-ask mode. A second
- * Life's agent: none of his settings (hooks, plugins, permissions), no MCP server but the door, no built-in tool
- * (no shell, no file), the door's tools allowed and the mode explicit; none of his CLAUDE.md or memory.
+ * Life's agent: none of his settings (hooks, plugins, permissions), no MCP server but the door and the connector reads
+ * over its own Life, no built-in tool (no shell, no file), those tools allowed and the mode explicit; none of his
+ * CLAUDE.md or memory, no traffic but its turns', a frozen copy's sent to its replay proxy (`replayProxyOf`).
  */
 const claudeRow = (isOwn: boolean): Row => ({
   block: () => readCliBlock("claude"),
@@ -289,6 +311,7 @@ const claudeRow = (isOwn: boolean): Row => ({
   // ponytail: his Claude app is the Mac's; a Windows link waits for a Windows install.
   continueOnMac: isOwn && !WINDOWS ? continueInClaudeApp : undefined,
   header: () => `Bearer \${${DOOR_KEY_ENV}}`,
+  isMcpConfigAnArgument: true,
   link: (ref) => `claude://claude.ai/epitaxy/local_${ref}`,
   listInApp: isOwn && !WINDOWS ? listInClaudeApp : undefined,
   // Every session of an agent, the fresh ones too, carries its title as its name in his app's list (`--name`).
@@ -299,7 +322,10 @@ const claudeRow = (isOwn: boolean): Row => ({
         ...(isOwn
           ? { settings: { hooks: GUARD_HOOKS } }
           : {
-              allowedTools: ["mcp__desk"],
+              allowedTools: [
+                "mcp__desk",
+                ...(isSecondLifeReading() ? [`mcp__${READS_SERVER}`] : []),
+              ],
               permissionMode: "default",
               settingSources: [],
               strictMcpConfig: true,
@@ -309,7 +335,12 @@ const claudeRow = (isOwn: boolean): Row => ({
     },
   }),
   mode: isOwn ? "bypassPermissions" : undefined,
-  onlyDoorPrefix: isOwn ? undefined : "mcp__desk__",
+  onlyToolPrefixes: isOwn
+    ? undefined
+    : [
+        "mcp__desk__",
+        ...(isSecondLifeReading() ? [`mcp__${READS_SERVER}__`] : []),
+      ],
   async readSessionState(ref) {
     // A process running it is his live session (or an orphaned run): never a second one beside it, between turns too.
     if (await isSessionOpen(ref)) {
@@ -338,6 +369,10 @@ const claudeRow = (isOwn: boolean): Row => ({
           : {
               CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
               CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
+              CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+              ...(replayProxyOf()
+                ? { ANTHROPIC_BASE_URL: replayProxyOf() }
+                : {}),
             }),
       },
     };
@@ -413,7 +448,7 @@ const codexRow = (isOwn: boolean): Row => {
   const isOpenNow = (path: string) => {
     try {
       return (
-        clock().getTime() - statSync(join(home, "sessions", path)).mtimeMs <
+        realTime() - statSync(join(home, "sessions", path)).mtimeMs <
           OPEN_FOR && isRolloutTurnOpen(rolloutLines(path))
       );
     } catch (e) {
@@ -428,7 +463,12 @@ const codexRow = (isOwn: boolean): Row => {
     config: { effort: "reasoning_effort", model: "model" },
     header: (key) => `Bearer ${key}`,
     link: (ref) => `codex://threads/${ref}`,
-    onlyDoorPrefix: isOwn ? undefined : "mcp.desk.",
+    onlyToolPrefixes: isOwn
+      ? undefined
+      : [
+          "mcp.desk.",
+          ...(isSecondLifeReading() ? [`mcp.${READS_SERVER}.`] : []),
+        ],
     // biome-ignore lint/suspicious/useAwait: async, so a read that throws is a rejected state
     async readSessionState(ref) {
       const path = rolloutOf(ref);
