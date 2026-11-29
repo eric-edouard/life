@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import MacLink
@@ -174,4 +175,69 @@ struct MacLinkDialerKeys {
             #expect((error as? URLError)?.code == .cannotConnectToHost)
         }
     }
+}
+
+/// A connection the dialer is handed: each stream it opens is the next one given, the last one again once they run out.
+private final class FakeConnection: MacLinkConnection {
+    private let streams: Mutex<[any MacLinkStream]>
+
+    init(_ streams: [any MacLinkStream]) { self.streams = Mutex(streams) }
+
+    func closeReason() -> String? { nil }
+    func close(errorCode: Int64, reason: Data) {}
+    func openStream() -> any MacLinkStream { streams.withLock { $0.count > 1 ? $0.removeFirst() : $0[0] } }
+}
+
+/// An answer that never comes, as iroh's read waits on a stalled Mac: no cancel ends it. `reading` says it began.
+private struct StalledStream: MacLinkStream {
+    let reading: AsyncStream<Void>.Continuation
+
+    func write(_ data: Data) {}
+    func finish() {}
+    func read() async -> Data {
+        reading.yield()
+        return await withUnsafeContinuation { _ in }
+    }
+}
+
+/// The connections a dialer made, in order: the first stalls its first answer and refuses the next ones.
+private actor Dials {
+    private(set) var count = 0
+    private let stalled: any MacLinkConnection
+
+    init(stalled: any MacLinkConnection) { self.stalled = stalled }
+
+    func next() -> any MacLinkConnection {
+        count += 1
+        return count == 1
+            ? stalled : FakeConnection([FakeStream([piece("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")])])
+    }
+}
+
+/// A request URLSession gave up on (its timeout cancels it) lets its connection go: iroh never ends a read on a cancel,
+/// and a stalled connection would otherwise answer every later request with the same wait until QUIC's idle timeout.
+@Test(.timeLimit(.minutes(1))) func aRequestGivenUpOnLetsTheNextOneDialAnew() async throws {
+    let address = try #require(
+        MacLinkAddress(mac: String(repeating: "ab12", count: 16), relay: "https://relay.example./"))
+    let request = URLRequest(url: URL(string: "http://127.0.0.1:46200/mcp")!)
+    let (reading, began) = AsyncStream<Void>.makeStream()
+    let dials = Dials(
+        stalled: FakeConnection([
+            StalledStream(reading: began), FakeStream([piece("HTTP/1.1 503 Service Unavailable\r\n\r\n")]),
+        ]))
+    let dialer = MacLinkDialer { _ in await dials.next() }
+    let first = Task {
+        try await dialer.exchange(request, with: address) { _ in
+        } body: { _ in
+        }
+    }
+    for await _ in reading { break }
+    first.cancel()
+    nonisolated(unsafe) var status: Int?
+    try await dialer.exchange(request, with: address) {
+        status = $0.statusCode
+    } body: { _ in
+    }
+    #expect(status == 200)
+    #expect(await dials.count == 2)
 }

@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import IrohLib
+import Synchronization
 
 /// A request tagged with a Mac link (`URLRequest.macLink`, set from its pairing) goes over it: on its own stream of one
 /// iroh connection to that Mac, which pipes it to the connector's port (mac-link.ts). Every other request goes as usual.
@@ -77,6 +78,19 @@ extension BiStream: MacLinkStream {
     func write(_ data: Data) async throws { try await send().writeAll(buf: data) }
     func finish() async throws { try await send().finish() }
     func read() async throws -> Data { try await recv().read(sizeLimit: 64 * 1024) }
+}
+
+/// One connection to a Mac, as the dialer uses it: IrohLib's `Connection` in the app, a fake in tests (the Mac's side
+/// has the same seam, `MacLinkConnection` in mac-link.ts).
+protocol MacLinkConnection: AnyObject, Sendable {
+    func closeReason() -> String?
+    func close(errorCode: Int64, reason: Data) throws
+    /// A new stream for one exchange.
+    func openStream() async throws -> any MacLinkStream
+}
+
+extension Connection: MacLinkConnection {
+    func openStream() async throws -> any MacLinkStream { try await openBi() }
 }
 
 /// One request and its answer as bytes on a stream (the wire contract in docs/architecture.md, "Mac link"): HTTP/1.0
@@ -229,22 +243,36 @@ public actor MacLinkDialer {
         Data(SHA256.hash(data: secret + Data(role.rawValue.utf8)))
     }
 
-    private var endpoint: Task<Endpoint, any Error>?
-    private var connections: [String: Task<Connection, any Error>] = [:]
+    private typealias Dial = Task<any MacLinkConnection, any Error>
 
-    /// One exchange on a new stream to the Mac. A connection that fails it is let go, so the next request dials again
-    /// instead of waiting on a dead one until QUIC's idle timeout.
+    /// How a connection to a Mac is made: nil, by iroh from this process's endpoint (`shared`); a fake in tests.
+    private let dialer: (@Sendable (MacLinkAddress) async throws -> any MacLinkConnection)?
+    private var endpoint: Task<Endpoint, any Error>?
+    /// The dial each Mac's next request goes over. Behind a lock, not the actor: a request given up on lets its
+    /// connection go from its cancellation handler, which cannot wait for the actor.
+    private let connections = Mutex<[String: Dial]>([:])
+
+    init(dial: (@Sendable (MacLinkAddress) async throws -> any MacLinkConnection)? = nil) {
+        dialer = dial
+    }
+
+    /// One exchange on a new stream to the Mac. A connection that fails it, or one a request gave up on (URLSession's
+    /// timeout, or any cancel: iroh's calls never end on one, so the exchange stays suspended), is let go: the next
+    /// request dials again instead of waiting on a dead one until QUIC's idle timeout. A connection given up on is not
+    /// closed: other exchanges may still be answered on it, and it ends with the last of them.
     func exchange(
         _ request: URLRequest, with address: MacLinkAddress, response: @Sendable (HTTPURLResponse) -> Void,
         body: @Sendable (Data) -> Void
     ) async throws {
-        let (connection, stream) = try await stream(to: address)
+        let (dial, connection, stream) = try await stream(to: address)
         do {
-            try await MacLinkExchange.run(request, over: stream, response: response, body: body)
-        } catch let error as URLError where error.code == .networkConnectionLost {
-            if let held = connections[address.mac], (try? await held.value) === connection {
-                connections[address.mac] = nil
+            try await withTaskCancellationHandler {
+                try await MacLinkExchange.run(request, over: stream, response: response, body: body)
+            } onCancel: {
+                letGo(dial, of: address)
             }
+        } catch let error as URLError where error.code == .networkConnectionLost {
+            letGo(dial, of: address)
             let refused = Self.isClosedAsNotPaired(connection, error)
             try? connection.close(errorCode: 0, reason: Data())
             throw refused ? URLError(.userAuthenticationRequired) : error
@@ -266,30 +294,37 @@ public actor MacLinkDialer {
     }
 
     /// A new stream: on the connection held, or a new one when it is gone.
-    private func stream(to address: MacLinkAddress) async throws -> (Connection, BiStream) {
-        if let held = connections[address.mac], let connection = try? await held.value,
-            connection.closeReason() == nil, let stream = try? await connection.openBi()
+    private func stream(to address: MacLinkAddress) async throws -> (Dial, any MacLinkConnection, any MacLinkStream) {
+        if let held = connections.withLock({ $0[address.mac] }), let connection = try? await held.value,
+            connection.closeReason() == nil, let stream = try? await connection.openStream()
         {
-            return (connection, stream)
+            return (held, connection, stream)
         }
-        let dial = Task {
-            try await Self.dial(address, alpn: Self.alpn, from: try await bound(relay: address.relay).value)
-        }
-        connections[address.mac] = dial
+        let dial = Dial { try await connect(to: address) }
+        connections.withLock { $0[address.mac] = dial }
         do {
             let connection = try await dial.value
-            return (connection, try await connection.openBi())
+            return (dial, connection, try await connection.openStream())
         } catch {
-            // Only this dial: another request may already wait on a newer one.
-            if connections[address.mac] == dial { connections[address.mac] = nil }
+            letGo(dial, of: address)
             if (try? await endpoint?.value) == nil { endpoint = nil }
             throw URLError(.cannotConnectToHost)
         }
     }
 
+    /// No later request goes over `dial`: only that dial, as another request may already wait on a newer one.
+    private nonisolated func letGo(_ dial: Dial, of address: MacLinkAddress) {
+        connections.withLock { if $0[address.mac] == dial { $0[address.mac] = nil } }
+    }
+
+    private func connect(to address: MacLinkAddress) async throws -> any MacLinkConnection {
+        if let dialer { return try await dialer(address) }
+        return try await Self.dial(address, alpn: Self.alpn, from: try await bound(relay: address.relay).value)
+    }
+
     /// Whether the Mac closed this connection as "not paired": it closes with application code 401 and `not paired` as
     /// the reason (`mac-link.ts`), which iroh words in its close reason or its thrown error.
-    private static func isClosedAsNotPaired(_ connection: Connection, _ error: any Error) -> Bool {
+    private static func isClosedAsNotPaired(_ connection: any MacLinkConnection, _ error: any Error) -> Bool {
         "\(connection.closeReason() ?? "") \(error)".contains("not paired")
     }
 

@@ -113,7 +113,7 @@ On the phone, each piece of state has one owner, and only that owner writes it:
 | `LibraryStore` (cache) | feature stores | `library.sqlite` | The feed's rows under their keys, its cursor and single values, a search index over them |
 | `Outbox` | `SyncStore`, feature stores | `library.sqlite` | The owner's edits (`OwnerIntent`) waiting for the server, in order, and the refused ones |
 | `LifeToken` | `LifeStore` | defaults + Keychain | The pairing with Life (not the lifelog server): its origin, client id and Mac link, its access and refresh tokens |
-| `MacLinkDialer` (`MacLink`) | `MacLinkURLProtocol` | memory | This process's iroh endpoint (one key per role, from the app's shared secret, so the Mac pairs this phone's ids once) and its connection to each Mac |
+| `MacLinkDialer` (`MacLink`) | `MacLinkURLProtocol` | memory | This process's iroh endpoint (one key per role, from the app's shared secret, so the Mac pairs this phone's ids once) and its connection to each Mac, let go when a request on it fails or is given up on |
 | `ReadCache` | `LifeStore` | `life-reads/` (Application Support) | The last good answer of each of Life's reads, as the tool's JSON text, out of backups |
 | `PictureCache` | `PartyBook` (`LifeStore.parties`) | `person-pictures/` (the app group's caches) | People's pictures by id (`read_person_pictures`), kept for good |
 
