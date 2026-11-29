@@ -62,7 +62,7 @@ test("the app's colours are tokens.css's, light and dark", async () => {
   }
 });
 
-// The light page inside Life's window copies the light theme's tokens under the camelCase of their name (`auraSky` is
+// The light page inside Life's window (the invite's mail) copies the light theme's tokens under the camelCase of their name (`auraSky` is
 // `--aura-sky`).
 const kebab = (name: string) =>
   name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);

@@ -139,7 +139,10 @@ struct LangsStep: View {
       FlowLinesView(flow: setup.elevenDone) {}
     } else if let flow = setup.flows["voice"] {
       FlowLinesView(flow: flow) { Task { await setup.runFlow("voice") } }
-      if flow.done { keyField }
+      if flow.done {
+        OpenedInBrowser(page: Setup.elevenLabsKeys)
+        keyField
+      }
     } else {
       Chip(words: "Set up ElevenLabs") { Task { await setup.setUpElevenLabs() } }
     }

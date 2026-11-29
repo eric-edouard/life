@@ -6,7 +6,7 @@ import SwiftUI
 
 /// Life's setup window: the steps a Mac needs before Life runs on it (the approved design,
 /// `docs/design/2026-11-28-onboarding`), at the step he last reached. One window kept between openings, a page per step
-/// (`SetupSteps.swift`), and a page opened inside it when a sign-in or a payment needs one (`WebSheet.swift`).
+/// (`SetupSteps.swift`); sign-ins and payments open in his own browser, where his passwords are.
 enum SetupWindow {
   /// The window and its model, kept between openings: opening setup again brings back the same one, with its place in the
   /// steps.
@@ -54,7 +54,7 @@ enum SetupWindow {
   }
 }
 
-/// The window's content: the step he is on, drawn over the brand's black, and the page opened inside it when there is one.
+/// The window's content: the step he is on, drawn over the brand's black.
 struct SetupView: View {
   let setup: Setup
 
@@ -68,9 +68,6 @@ struct SetupView: View {
     .background(Brand.bg)
     .foregroundStyle(Brand.fg)
     .environment(\.colorScheme, .dark)
-    .overlay {
-      if setup.sheet.isOpen { WebSheetView(sheet: setup.sheet) }
-    }
   }
 
   @ViewBuilder private var step: some View {
@@ -125,8 +122,6 @@ final class Setup {
       forLanguageCode: Locale.current.language.languageCode?.identifier ?? "en") ?? "English"
 
   let supervisor: Supervisor
-  /// The page opened inside the window, when a sign-in or a payment needs one.
-  let sheet = WebSheet()
 
   // Step 1: this Mac.
   private(set) var mac: MacFacts?
@@ -402,11 +397,12 @@ final class Setup {
   private func openRouterLines() -> [FlowLine] {
     [
       FlowLine(
-        text: "Sign in to OpenRouter, or make an account", wait: "Waiting for you to allow Life…",
-        why: "The page closed before you allowed Life.", fix: "Try again"
+        text: "Sign in to OpenRouter, or make an account",
+        wait: "Waiting for you to allow Life…",
+        why: "You didn't allow Life on OpenRouter.", fix: "Try again"
       ) { [weak self] in
         guard let self else { return .failed(nil) }
-        guard let key = await OpenRouter.key(in: self.sheet) else { return .failed(nil) }
+        guard let key = await OpenRouter.key(open: { self.open($0, in: "ai") }) else { return .failed(nil) }
         Keychain.write(self.supervisor.info?.engineKeys["openrouter"]?.first ?? "OPENROUTER_API_KEY", key)
         await self.supervisor.restart()
         return .done
@@ -416,9 +412,17 @@ final class Setup {
         why: "No credits yet: the payment didn't go through.", fix: "Open the payment again"
       ) { [weak self] in
         guard let self else { return .failed(nil) }
-        await self.sheet.open(URL(string: "https://openrouter.ai/settings/credits")!)
-        await self.supervisor.refresh()
-        return self.creditsDone ? .done : .failed(nil)
+        self.open(URL(string: "https://openrouter.ai/settings/credits")!, in: "ai")
+        // The balance decides, read every few seconds for ten minutes; Life comes back to the front once it's in.
+        for _ in 0..<200 {
+          await self.supervisor.refresh()
+          if self.creditsDone {
+            NSApp.activate()
+            return .done
+          }
+          try? await Task.sleep(for: .seconds(3))
+        }
+        return .failed(nil)
       },
       FlowLine(
         text: "A first word with DeepSeek", wait: "Asking…", why: "DeepSeek didn't answer yet.",
@@ -434,6 +438,15 @@ final class Setup {
       },
     ]
   }
+
+  /// A page a line waits on, in his default browser; the flow keeps it for the link to his other browsers.
+  private func open(_ page: URL, in flow: String) {
+    flows[flow]?.opened = page
+    Browser.open(page)
+  }
+
+  /// Where he makes his ElevenLabs key: the page the voice flow opens, and the one its link opens again.
+  static let elevenLabsKeys = URL(string: "https://elevenlabs.io/app/settings/api-keys")!
 
   /// Whether OpenRouter's credits reached Life: the AI integration's own `credits` requirement is done.
   private var creditsDone: Bool {
@@ -458,12 +471,11 @@ final class Setup {
     if langs.contains(language) { langs.remove(language) } else { langs.insert(language) }
   }
 
-  /// "Set up ElevenLabs": their API keys page inside Life's window, then the field where he pastes his key.
+  /// "Set up ElevenLabs": their API keys page in his browser, then the field where he pastes his key.
   func setUpElevenLabs() async {
     flows["voice"] = Flow(lines: [
-      FlowLine(text: "Sign in to ElevenLabs, or make an account", wait: "Waiting for you…") { [weak self] in
-        guard let self else { return .failed(nil) }
-        await self.sheet.open(URL(string: "https://elevenlabs.io/app/settings/api-keys")!)
+      FlowLine(text: "Sign in to ElevenLabs, or make an account") {
+        Browser.open(Self.elevenLabsKeys)
         return .done
       }
     ])
@@ -718,7 +730,9 @@ final class Setup {
     }
     while flow.at < flow.lines.count {
       let line = flow.lines[flow.at]
-      if case .failed(let why) = await line.run() {
+      let outcome = await line.run()
+      flow.opened = nil
+      if case .failed(let why) = outcome {
         flow.why = why ?? line.why
         flow.running = false
         return
@@ -768,6 +782,8 @@ final class Flow {
   var at: Int
   var why: String?
   var running = false
+  /// The page the running line opened in his browser: the step offers his other browsers for it.
+  var opened: URL?
 
   init(lines: [FlowLine], at: Int = 0) {
     self.lines = lines

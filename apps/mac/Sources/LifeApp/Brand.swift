@@ -25,12 +25,11 @@ enum Brand {
   /// A floating control over what is behind it.
   static let glass = fg.opacity(0.14)
 
-  /// A light page inside Life's dark window (setup's web sheet, the invite's mail): the light theme's own tokens.
+  /// A light page inside Life's dark window (the invite's mail): the light theme's own tokens.
   enum Light {
     static let bg = Color(nsColor: colour(0xf3f4f5))
     static let fg = Color(nsColor: colour(0x0d0e11))
     static let muted = Color(nsColor: colour(0x57544f))
-    static let line = Color(nsColor: colour(0xd8d9dc))
     /// `--aura-sky`: TestFlight's blue, near enough.
     static let auraSky = Color(nsColor: colour(0x1f5f8b))
   }

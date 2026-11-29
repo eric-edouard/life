@@ -147,7 +147,8 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
 - A new user's default model route, picked in Life.app's setup: OpenRouter, model
   `~deepseek/deepseek-flash-latest`, every request with `provider: {"zdr": true}`, so only providers that keep nothing
   serve it (any such provider, wider than the two hosts of 22 Nov, on his words below); the key is made by OpenRouter's OAuth (PKCE) with a spending `limit` ($20 by default), about $5–20 a month: he signs in
-  on OpenRouter's own page inside Life's window, and the code it returns goes back to `openrouter.ai` once, for the key.
+  on OpenRouter's own page in his browser, which returns a code to a loopback port Life.app listens on for that one
+  answer, and the code goes back to `openrouter.ai` once, for the key.
   His words of 28 Nov 2026: DeepSeek Flash latest, a zero data retention policy, flagged for audits as the default
   route. Turn it off by choosing Claude in setup, or by asking Life.
 - Claude in setup, with no Claude Code on the Mac: Life.app runs Anthropic's installer (`claude.ai/install.sh`, the
