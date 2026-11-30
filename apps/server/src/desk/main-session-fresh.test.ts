@@ -36,7 +36,12 @@ test("a main session past its size, or quiet over an hour, is stopped and the ne
   // Within its size and time: the same session, no brief.
   t.desk.db.run("update turn set context_used = 50000");
   expect((await next("And now?")())?.ref).toBe(first.ref);
-  // Past its size: a fresh one, given the brief and what was said before.
+  // An entry he deleted is never carried.
+  t.desk.db.run(
+    "insert into thread_entry (asked_at, words, answer, deleted_at) values (?1, '', '', ?1)",
+    [clock().toISOString()]
+  );
+  // Past its size: a fresh one, given what was said before.
   t.desk.db.run("update turn set context_used = 70000");
   const grown = await next("What next?")();
   expect(grown?.ref).not.toBe(first.ref);

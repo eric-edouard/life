@@ -43,7 +43,7 @@ import type {
 import { pendingCardOf } from "./agent-actions";
 import { askAssignment, QUESTION_WAIT } from "./agent-questions";
 import { type Desk, recordToldWork } from "./desk-store";
-import { isFreshSession, promptOf } from "./main-session-fresh";
+import { carriedOf, isOutgrown } from "./main-session-fresh";
 import { blockProblemOf, stepOf } from "./main-session-lines";
 import {
   ownAssignmentOf,
@@ -72,7 +72,8 @@ import {
 // `main`, registered by the desk from its start (`standUp`), its session made on his first words, woken only by them
 // (never by the clock: `dueOf`). Each ask is one thread entry (`thread_entry`, the desk's store) and one desk turn (cause
 // `main_ask`, outcome `replied` from its start: `turnEnded` closes it with its usage, no reminder, no wait) on one session
-// the runtime keeps open across asks (`Runtime.talk`), made again only once gone (deleted, archived): its brief is never a
+// the runtime keeps open across asks (`Runtime.talk`), made again once gone (deleted, archived) or outgrown
+// (`main-session-fresh.ts`, its first message then opening with his last exchanges): its brief is never a
 // message but its standing instructions, sent from code on every open (`mainAgentOf`), so a brief changed by an update
 // reaches the same session and its conversation; an ask while one runs waits its turn. His presence on the Ask
 // Life screen keeps the session open (`keepMainSession`). Its answer is its Markdown, with Life's blocks
@@ -221,6 +222,10 @@ export async function keepMainSession(desk: Desk) {
     return a?.session && !runtime
       ? MOVE_REASONS.blocked(a.runtime)
       : "Life's main session opens on your first words.";
+  }
+  // An outgrown session is not warmed: the next ask replaces it (`isOutgrown`).
+  if (isOutgrown(desk.db, a.id, a.session)) {
+    return;
   }
   try {
     await runtime.keep(mainAgentOf(a), a.session);
@@ -415,7 +420,9 @@ async function answerNow(
   const sessionState = a.session
     ? await runtime.state(a.session).catch(() => null)
     : "gone";
-  const isFresh = isFreshSession(db, a, sessionState);
+  const isFresh =
+    sessionState === "gone" ||
+    (a.session !== null && isOutgrown(db, a.id, a.session));
   if (isFresh && a.session && sessionState !== "gone") {
     await runtime.stop(a.session).catch(() => undefined);
   }
@@ -424,7 +431,9 @@ async function answerNow(
     const run = await runtime.talk(
       mainAgentOf(a),
       isFresh ? null : a.session,
-      promptOf(db, isFresh, entry, messageOf(db, ask)),
+      [isFresh ? carriedOf(db, entry) : undefined, messageOf(db, ask)]
+        .filter(Boolean)
+        .join("\n\n"),
       heard.hear
     );
     // His words reached the session only now: a failure before keeps no retry key, so a retry asks again.

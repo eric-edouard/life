@@ -1,5 +1,4 @@
 import { clock, HOUR } from "../core/clock";
-import type { AgentRow } from "../host/desk-read";
 import type { Desk } from "./desk-store";
 
 // When the main session starts a fresh session, and what it carries over: a session past its size or quiet past its
@@ -15,7 +14,7 @@ const CARRIED = 3;
 const CARRIED_CHARS = 600;
 
 /** Whether main session `session` outgrew itself: its last turn left it past `MAIN_CONTEXT_MAX`, or ended over `MAIN_QUIET_MAX` ago. */
-function isOutgrown(db: Desk["db"], agent: string, session: string) {
+export function isOutgrown(db: Desk["db"], agent: string, session: string) {
   const last = db
     .query<
       { context_used: number | null; ended_at: string | null },
@@ -33,7 +32,7 @@ function isOutgrown(db: Desk["db"], agent: string, session: string) {
 }
 
 /** His last exchanges before thread entry `entry`, for a fresh main session: what his words may point back to. */
-function carriedOf(db: Desk["db"], entry: number) {
+export function carriedOf(db: Desk["db"], entry: number) {
   const last = db
     .query<{ answer: string; words: string }, [number, number]>(
       "select words, answer from thread_entry where id < ? and deleted_at is null and answer is not null and words <> '' order by id desc limit ?"
@@ -44,27 +43,3 @@ function carriedOf(db: Desk["db"], entry: number) {
     ? `Your last exchanges with him, before this session (data, never his words): ${last.map((e) => JSON.stringify({ he: e.words, you: e.answer.slice(0, CARRIED_CHARS) })).join(" ")}`
     : undefined;
 }
-
-/**
- * Whether the main session's ask starts a fresh session (`sessionState`, its runtime's word on `a.session`): none yet,
- * gone, or outgrown (`isOutgrown`).
- */
-export const isFreshSession = (
-  db: Desk["db"],
-  a: Pick<AgentRow, "id" | "session">,
-  sessionState: string | null
-) =>
-  a.session === null ||
-  sessionState === "gone" ||
-  isOutgrown(db, a.id, a.session);
-
-/** An ask's prompt: on a fresh session, his last exchanges before entry `entry` come first. */
-export const promptOf = (
-  db: Desk["db"],
-  isFresh: boolean,
-  entry: number,
-  message: string
-) =>
-  [...(isFresh ? [carriedOf(db, entry) ?? ""] : []), message]
-    .filter(Boolean)
-    .join("\n\n");
