@@ -66,6 +66,7 @@ Catalog of proposals and picks. A pick governs its scope immediately; "In App v4
 | Design | What it is | Where it stands |
 |---|---|---|
 | [Pendant](2026-11-30-undesigned-areas/pendant.html) | Two ways to arrange status, the immediate recording switch, recovery, pairing and replacement on its existing page | Open |
+| [Phone onboarding — three variants](2026-12-01-onboarding/index.html) | First pairing, permissions, pendant, messaging and interview in both themes; one quiet list recommended | Open |
 | [Phone onboarding](2026-11-30-undesigned-areas/onboarding.html) | Two row layouts for the picked permission list, its in-place Why?, messaging apps and the setup question | Open |
 | [Settings rows · three layouts](2026-12-01-settings-rows/index.html) | Three complete in-thread layouts, all settings and permission states, focused switch and offer; dark and light. Grouped controls recommended | Open |
 | [Settings rows](2026-11-30-undesigned-areas/settings-rows.html) | Compact groups or groups with context; every real setting acts in place in one turn | Open |
