@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backup — three directions for Life</title>
+  <link rel="stylesheet" href="../system/system.css">
+  <style>
+    body{margin:0} #catalog{max-width:81rem;margin:auto;padding:1.5rem 1rem}
+    #controls{display:flex;flex-wrap:wrap;gap:1rem;margin:1.5rem 0} #controls label{display:grid;gap:.25rem} #controls select{min-height:2.75rem;max-width:100%;font:inherit}
+    #comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),24.375rem));justify-content:center;gap:1rem}
+    .specimen{min-width:0;display:grid;gap:.75rem} .specimen>header{min-height:5.5rem}
+    .specimen h2,.specimen h3,.specimen p{margin:0} .phone{height:52.75rem;position:relative;display:flex;flex-direction:column;gap:1rem;padding:1rem 1.25rem;min-width:0;overflow:hidden}
+    .chrome{display:flex;justify-content:space-between;align-items:center;min-height:2.75rem}
+    .chrome button,.field button{width:2.75rem;height:2.75rem;display:grid;place-items:center;flex:none}
+    .chrome svg,.field svg{width:1.25rem;height:1.25rem}
+    .turn{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;scrollbar-width:thin}
+    .stack,.group,.jobs{display:grid;align-content:start;gap:1rem} .group{gap:.75rem} .jobs{gap:1.75rem}
+    .row{display:flex;align-items:center;gap:.75rem} .row>div{flex:1;min-width:0}
+    .fact{display:flex;justify-content:space-between;gap:.75rem;align-items:baseline}
+    .fact b{text-align:right}
+    .field{display:flex;align-items:center;gap:.75rem;padding:.25rem .5rem .25rem 1rem} .field span{flex:1}
+    .home{height:.3rem;width:8rem;align-self:center;flex:none}
+    .native{position:absolute;inset:0;display:grid;align-items:center;padding:1.25rem;overflow:auto} .native>div{max-height:100%;overflow:auto;padding:1.25rem}
+    @media(max-width:30rem){#catalog{padding:.75rem}.specimen>header{min-height:0}}
+  </style>
+</head>
+<body style="background:var(--paper);color:var(--fg);font-family:var(--sans)">
+  <main id="catalog">
+    <header>
+      <h1>Backup and restore</h1>
+      <p>One phone turn, three ways to make a private copy and recover it. Every direction uses the same invented data and the same boundaries.</p>
+      <p><strong>Recommended: A · Next step.</strong> The answer and consequence come first, with the one useful action close by. No unnecessary history or counts.</p>
+    </header>
+    <div id="controls">
+      <label>Screen and state<select id="scene"></select></label>
+      <label>Appearance<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
+      <label>Direction<select id="direction"><option value="all">Compare all</option><option value="a">A · Next step</option><option value="b">B · The copy</option><option value="c">C · Two jobs</option></select></label>
+    </div>
+    <div id="comparison"></div>
+    <p>Local prototype only. Buttons play sample outcomes; they never read, create, share or restore a real backup. System-owned views are illustrated as handoffs, not new Life interfaces.</p>
+  </main>
+  <script type="module" src="./backup.js"></script>
+</body>
+</html>
