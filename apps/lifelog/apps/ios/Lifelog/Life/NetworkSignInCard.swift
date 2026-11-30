@@ -23,7 +23,10 @@ struct NetworkSignInSteps: View {
     var later: (() -> Void)?
     @Environment(LifeStore.self) private var life
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var flow: NetworkSignIn?
+    /// The network's own page, open over the thread while its step lasts.
+    @State private var page: UUID?
     /// The form's values, by field id: in memory, sent once.
     @State private var values: [String: String] = [:]
 
@@ -43,24 +46,24 @@ struct NetworkSignInSteps: View {
             }
         }
         .motion(Motion.standard, value: phase)
-        .sheet(
-            isPresented: Binding(
-                get: { webStep != nil },
+        .onChange(of: webStep != nil) { _, isWeb in
+            if let page { door?.close(page) }
+            page = nil
+            guard isWeb, let webStep else { return }
+            page = door?.open(.networkPage(webStep, title: ask.title) { answers in go { await $0.submit(answers) } }) {
                 // Closed by him before it caught anything: the sign-in stops.
-                set: { if !$0, webStep != nil { done() } })
-        ) {
-            if let webStep {
-                SignInWebView(step: webStep) { answers in go { await $0.submit(answers) } }
-                    .sheetBars { SheetHeader(title: ask.title) { done() } }
-                    .presentationBackground(Palette.sheet)
+                if self.webStep != nil { done() }
             }
         }
         .onAppear {
             flow = life.signIn(ask.network)
             go { await $0.start() }
         }
-        // Gone, no held wait goes on asking.
-        .onDisappear { flow?.stop() }
+        // Gone, no held wait goes on asking, and its page goes with it.
+        .onDisappear {
+            flow?.stop()
+            if let page { door?.close(page) }
+        }
         .onChange(of: scenePhase) { _, now in go { await $0.setAway(now != .active) } }
         .onChange(of: phase == .done) { _, isDone in
             guard isDone else { return }
@@ -173,7 +176,7 @@ struct NetworkSignInSheet: View {
 /// The network's sign-in page with no stored data (`WKWebsiteDataStore.nonPersistent()`, gone with the sheet). Once its
 /// URL matches the step's pattern, its cookies, local storage, the requests it made and `extractJs`'s result are read
 /// (`SignInCatch`) until every required field has a value; then `caught` gets them, once. Nothing is logged.
-private struct SignInWebView: UIViewRepresentable {
+struct SignInWebView: UIViewRepresentable {
     let step: SignInStep.Cookies
     let caught: ([String: String]) -> Void
 

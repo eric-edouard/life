@@ -37,15 +37,10 @@ struct PendantScreen: View {
     let actions: PendantActions
 
     @Environment(\.dismiss) private var dismiss
-    @State private var sheet: PendantSheet?
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     /// The recovery button tapped last, and what came of it (`RowState.tap`).
     @State private var recovering: Recovery?
     @State private var recovered = RowState.known
-
-    private enum PendantSheet: String, Identifiable {
-        case replace, pair
-        var id: String { rawValue }
-    }
 
     var body: some View {
         TimelineView(.explicit(capture.boundaries(after: .now))) { timeline in
@@ -73,12 +68,6 @@ struct PendantScreen: View {
             .background(Palette.sheet)
             .presentationBackground(Palette.sheet)
             .toolbar { CloseItem { dismiss() } }
-        }
-        .sheet(item: $sheet) { which in
-            switch which {
-            case .replace: ReplaceSheet { sheet = .pair }.sheetStack()
-            case .pair: PairPendantSheet().sheetStack()
-            }
         }
         .accessibilityIdentifier("pendant.sheet")
     }
@@ -172,10 +161,10 @@ struct PendantScreen: View {
     @ViewBuilder private func footer(_ reading: PendantReading) -> some View {
         Group {
             if reading.state == .noPendant {
-                Button("Pair a pendant") { sheet = .pair }.buttonStyle(.pill(.filled))
+                Button("Pair a pendant") { door?.open(.pendantPair) }.buttonStyle(.pill(.filled))
                     .accessibilityIdentifier("pendant.pair")
             } else {
-                QuietChip("Replace this pendant", symbol: "arrow.left.arrow.right") { sheet = .replace }.frame(
+                QuietChip("Replace this pendant", symbol: "arrow.left.arrow.right") { door?.open(.pendantReplace) }.frame(
                     maxWidth: .infinity, minHeight: Metrics.tapTarget
                 )
                 .accessibilityIdentifier("pendant.replace")

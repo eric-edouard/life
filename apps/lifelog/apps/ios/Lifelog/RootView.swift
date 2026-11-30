@@ -16,8 +16,8 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var heightClass
-    /// The Pendant's sheet, the one screen over the thread.
-    @State private var isPendantShown = false
+    /// What is open over the thread: only `OutsideThread`'s cases.
+    @State private var door = OutsideThreadDoor()
     /// A phrase is shown to someone (`PhraseShown`): the field and the top controls fade.
     @State private var isPhraseShown = false
     @State private var text = ""
@@ -68,7 +68,7 @@ struct RootView: View {
             }
             // An overlay, not an inset: an inset that fills the height (as this one did) leaves the thread only what is
             // left under it, and the thread then starts in the wrong place.
-            .overlay(alignment: .top) {
+            .threadTop {
                 if !hasControlsInSystemBar && !isPhraseShown {
                     buttons.onGeometryChange(for: CGFloat.self) {
                         $0.size.height
@@ -89,7 +89,7 @@ struct RootView: View {
             }
         }
         .onPreferenceChange(PhraseShown.self) { shown in Motion.animate { isPhraseShown = shown } }
-        .safeAreaInset(edge: .bottom) {
+        .threadField {
             AskField(
                 text: $text, isWorking: thread.isWorking, isSpeaking: $isSpeaking, isFocused: $isAsking, send: send
             ) {
@@ -107,8 +107,8 @@ struct RootView: View {
         .onChange(of: text) { if life.naming != nil { life.namingWords = text } }
         .onChange(of: life.naming) { if life.naming != nil { isAsking = true } else { text = "" } }
         // The ring is round the whole screen; a sheet covers it. Off until he turns it on.
-        .overlay { if aura.isOn { EdgeView(state: aura.state ?? edge, aura: aura.shown) } }
-        .sheet(isPresented: $isPendantShown) { PendantView().sheetStack() }
+        .threadEdge { if aura.isOn { EdgeView(state: aura.state ?? edge, aura: aura.shown) } }
+        .outsideThreadDoor(door)
         .environment(\.windowSizeClass, sizeClass)
         .preferredColorScheme(appearance.scheme)
         .task(id: scenePhase == .active) {
@@ -170,7 +170,7 @@ struct RootView: View {
     }
 
     /// Back to the thread, nothing open over it.
-    private func toThread() { isPendantShown = false }
+    private func toThread() { door.closeAll() }
 
     /// A `life:` ref: an ask unfolds in its row; a person's profile is the phone's answer to their name; the rest
     /// unfolds under the sentence that names it (`AnswerView`), so from elsewhere it lands on the thread.
@@ -203,7 +203,7 @@ struct RootView: View {
         // it): they then go on its own tab (`SETUP_INTERVIEW`), and the step is done. With a turn on
         // the screen they answer that turn.
         let ask = Onboarding.screen(
-            screen, asking: onboarding.next, isOpeningShown: isOpeningShown && !isPendantShown)
+            screen, asking: onboarding.next, isOpeningShown: isOpeningShown && door.shown.isEmpty)
         let isInterview = ask.tab == Onboarding.setupInterviewTab
         // The few words the phone answers itself are a phone turn, never the interview's answer.
         if !thread.answerOnPhone(text), thread.ask(text, screen: ask), isInterview {
@@ -280,7 +280,7 @@ struct RootView: View {
     /// The pendant: its dot; a tap opens it.
     private var pendantButton: some View {
         Button {
-            isPendantShown = true
+            door.open(.pendant)
         } label: {
             // The prototype's dot: lit and breathing while it records, a hollow ring otherwise.
             Group {

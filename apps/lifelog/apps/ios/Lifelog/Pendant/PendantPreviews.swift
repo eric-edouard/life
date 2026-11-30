@@ -47,19 +47,17 @@
         incidents: [IncidentItem] = [], uploads: UploadStatus? = UploadStatus(sentThrough: now, heardThrough: now),
         known: Bool = true, pairedKind: DeviceKind = .limitless, actions: PendantActions = .preview()
     ) -> some View {
-        Color.clear.sheet(isPresented: .constant(true)) {
-            PendantScreen(
-                capture: CaptureFacts(
-                    status: status, context: CaptureContext(hasKnownPendant: known, connectionSince: connectionSince),
-                    lastCaughtUp: now.addingTimeInterval(-30), lastSaved: now.addingTimeInterval(-40),
-                    phoneFreeBytes: 52_000_000_000, archiveBytes: 1_300_000_000, incidents: incidents,
-                    recordingSince: status.recordingSince([
-                        RecordingChange(.resumed, at: CaptureInstant(now.addingTimeInterval(-1_920)))
-                    ]),
-                    // Learned while recording; paused not seen enough yet.
-                    batteryLife: BatteryLife(recording: 6), pairedKind: pairedKind, uploads: uploads),
-                actions: actions)
-        }
+        PendantScreen(
+            capture: CaptureFacts(
+                status: status, context: CaptureContext(hasKnownPendant: known, connectionSince: connectionSince),
+                lastCaughtUp: now.addingTimeInterval(-30), lastSaved: now.addingTimeInterval(-40),
+                phoneFreeBytes: 52_000_000_000, archiveBytes: 1_300_000_000, incidents: incidents,
+                recordingSince: status.recordingSince([
+                    RecordingChange(.resumed, at: CaptureInstant(now.addingTimeInterval(-1_920)))
+                ]),
+                // Learned while recording; paused not seen enough yet.
+                batteryLife: BatteryLife(recording: 6), pairedKind: pairedKind, uploads: uploads),
+            actions: actions)
         .previewSync()
         .environment(CaptureStore.preview())
         .preferredColorScheme(.dark)
@@ -161,14 +159,14 @@
     }
 
     #Preview("Replace") {
-        Color.clear.sheet(isPresented: .constant(true)) { ReplaceSheet {}.sheetStack() }
+        ReplaceSheet {}.sheetStack()
             .environment(CaptureStore.preview())
             .previewSync()
             .preferredColorScheme(.dark)
     }
 
     #Preview("Pair") {
-        Color.clear.sheet(isPresented: .constant(true)) { PairPendantSheet().sheetStack() }
+        PairPendantSheet().sheetStack()
             .environment(CaptureStore.preview())
             .preferredColorScheme(.dark)
     }
