@@ -48,6 +48,29 @@
   --text-line: 13.5px;
   --text-heading: 13px;
   --text-meta: 11.5px;
+  /* The named weights and the phone's shared layout metrics (px in HTML, points in Swift). */
+  --weight-body: 450;
+  --weight-strong: 600;
+  --weight-bold: 650;
+  --space-xs: 4px;
+  --space-s: 8px;
+  --space-m: 12px;
+  --space-l: 16px;
+  --space-xl: 24px;
+  --space-xxl: 48px;
+  --gutter: 20px;
+  --card-padding: var(--space-l);
+  --disc: 40px;
+  --ask-disc: 48px;
+  --tap-target: 44px;
+  --list-row: 60px;
+  --switch-width: 51px;
+  --switch-height: 31px;
+  --switch-knob: 27px;
+  --opacity-faded: 0.4;
+  --opacity-dim: 0.5;
+  --opacity-earlier: 0.35;
+  --opacity-wash: 0.14;
   /* The aura's ten colours (docs/design/2026-11-23-chat-first/2026-11-25-app-v4-design-system.md), each at least 3:1 on `bg`.
      Never red or bright green: those mean `flag` and `ok`. Life blue is `ai`, cream is `fg`. */
   --aura-rose: light-dark(#a3345e, #ee8fb1);

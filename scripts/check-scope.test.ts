@@ -90,3 +90,38 @@ test("a scoped run keeps what the diff needs; designs alone keep scrub and their
     "design types",
   ]);
 });
+
+// Independent inventory: removing a contract from DESIGN_TESTS must fail this test.
+test("each design/app contract runs when either of its inputs changes", () => {
+  const contracts = [
+    "ask-coverage",
+    "brand",
+    "component-style",
+    "design-components",
+    "design-html",
+    "design-props",
+    "design-system",
+    "shown-kinds",
+    "thread-covers",
+  ];
+  for (const input of [
+    "docs/design/system/system.css",
+    "assets/brand/tokens.css",
+    ".claude/skills/life-design/SKILL.md",
+    "apps/design/src/catalog.ts",
+    "apps/server/src/records/answer-blocks.ts",
+    "apps/lifelog/fixtures/wire/life/example.json",
+    "apps/lifelog/apps/ios/Shared/Metrics.swift",
+    "apps/lifelog/apps/ios/Lifelog/DesignSystem/Typography.swift",
+    "scripts/component-style.test.ts",
+  ]) {
+    const paths = testsOfAll([input]);
+    for (const name of contracts) {
+      expect(
+        paths === null ||
+          paths.includes("./scripts/") ||
+          paths.includes(`./scripts/${name}.test.ts`)
+      ).toBe(true);
+    }
+  }
+});

@@ -30,6 +30,12 @@ export const DESIGN_TESTS = [
   "./scripts/design-html.test.ts",
   "./scripts/design-props.test.ts",
   "./scripts/brand.test.ts",
+  "./scripts/ask-coverage.test.ts",
+  "./scripts/design-system.test.ts",
+  "./scripts/component-style.test.ts",
+  "./scripts/shown-kinds.test.ts",
+  "./scripts/thread-covers.test.ts",
+  "./scripts/check-scope.test.ts",
 ];
 
 /** The test paths a changed file needs, or null for every test (the core, the voice server, docs, prompts, config). */
