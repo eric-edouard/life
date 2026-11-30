@@ -28,7 +28,7 @@ const WITH_PARTS = [
   "memory-conflict.v2",
   "memory-connection.v3",
   "memory-conversation-summary.v1",
-  "memory-episodes.v10",
+  "memory-episodes.v11",
   "memory-extract.v8",
   "memory-history-month.v1",
   "memory-mentions.v1",
