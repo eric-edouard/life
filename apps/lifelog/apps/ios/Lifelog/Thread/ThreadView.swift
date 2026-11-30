@@ -2,7 +2,8 @@ import LifeConnector
 import SwiftUI
 
 /// The one endless conversation, opening clean (`OpeningScreen`, the app v4 prototype): his greeting, what is broken, at most
-/// three asks that block him and a pill for the rest, then what he asks this sitting. One list of turns (`rows`) laid
+/// three asks that block him and a pill for the rest (or, in their place, the setup conversation), then what he asks this
+/// sitting. One list of turns (`rows`) laid
 /// out by his thread layout: pager, one turn on the screen and earlier turns as a pager (`Pager.swift`); threaded,
 /// every turn stacked, Show earlier bringing the thread back a day at a time; or mix, threaded with the last turn at least
 /// a screen tall. What a turn shows is the same in every mode.
@@ -87,7 +88,7 @@ struct ThreadView: View {
         if onboarding.record.isBegun { OnboardingView(isTalking: $isSetupTalking) }
         // What waits on him opens a screen with no conversation yet; under the setup conversation it would sit after
         // every turn (the thread is only turns: the count's tap or his ask brings it as one).
-        if !isSetupTalking { waitingRows }
+        if !openingRefs.isEmpty { waitingRows }
     }
 
     /// Life's line, what is broken (never capped), the asks that block him and the pill for the rest.
@@ -114,7 +115,7 @@ struct ThreadView: View {
     private static let endMark: CGFloat = 1
     private static let bottomMargin = Metrics.Spacing.xl + Metrics.Spacing.xs
 
-    /// The opening screen's rows: what is broken, then the asks.
+    /// The opening screen's rows: what is broken, then the asks; none under the setup conversation.
     private var openingRefs: [String] {
         isSetupTalking ? [] : opening.broken + opening.top + (showsMore ? opening.more : [])
     }

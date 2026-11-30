@@ -109,6 +109,6 @@ test("the thread is only turns: its scroll content draws the turn list and the o
   ).toEqual([
     'Text("Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)',
     "if onboarding.record.isBegun { OnboardingView(isTalking: $isSetupTalking) }",
-    "if !isSetupTalking { waitingRows }",
+    "if !openingRefs.isEmpty { waitingRows }",
   ]);
 });
