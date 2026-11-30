@@ -83,18 +83,34 @@ test("his `runs` pick starts the run once: the proof holds the ran line", async 
     await import("./card-apify-run"),
     "runApifyByHisWord"
   ).mockResolvedValue("run_made_up");
-  const { id } = await doing("runs", {
-    actor: "made/up-actor",
-    estimateUsd: 0.1,
-    input: { query: "clinics" },
-    kind: "apify",
-    maxUsd: 0.5,
-    what: "20 clinics",
-  });
-  const r = await call(id, ["go"], "tap-run");
-  run.mockRestore();
-  expect(JSON.stringify(r.done)).toContain('"kind":"ran"');
-  expectWire("answer_check_ran", r, true);
+  const token = process.env.APIFY_TOKEN;
+  const fetch = spyOn(globalThis, "fetch").mockRejectedValue(
+    new Error("Unexpected network request")
+  );
+  process.env.APIFY_TOKEN = "made-up-token";
+  try {
+    const { id } = await doing("runs", {
+      actor: "made/up-actor",
+      estimateUsd: 0.1,
+      input: { query: "clinics" },
+      kind: "apify",
+      maxUsd: 0.5,
+      what: "20 clinics",
+    });
+    const r = await call(id, ["go"], "tap-run");
+    expect(JSON.stringify(r.done)).toContain('"kind":"ran"');
+    expectWire("answer_check_ran", r, true);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    if (token === undefined) {
+      delete process.env.APIFY_TOKEN;
+    } else {
+      process.env.APIFY_TOKEN = token;
+    }
+    fetch.mockRestore();
+    run.mockRestore();
+  }
 });
 
 test("his mark on an answered card is one rated line", async () => {

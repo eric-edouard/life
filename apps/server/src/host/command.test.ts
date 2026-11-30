@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import process from "node:process";
 import { memoryCommand } from "./command";
 
 test("the memory verbs renamed in the names pass are gone under their old names", async () => {
@@ -41,13 +42,19 @@ test("an unknown flag is a usage mistake, never a crash in the run log", () => {
   try {
     const run = Bun.spawnSync(
       [
-        "bun",
+        process.execPath,
+        "--no-env-file",
         join(import.meta.dir, "../desk/life-entry.ts"),
         "memory",
         "--help",
       ],
       {
-        env: { ...process.env, LIFE_OWNER_DATA_DIR: dir, LIFE_STATE_DIR: dir },
+        // In test mode the CLI copies the full fixture store and ignores these paths.
+        env: {
+          LIFE_OWNER_DATA_DIR: dir,
+          LIFE_STATE_DIR: dir,
+          PATH: process.env.PATH,
+        },
       }
     );
     expect(run.exitCode).toBe(2);

@@ -5,6 +5,7 @@ import {
   beforeEach,
   expect,
   setSystemTime,
+  spyOn,
   test,
 } from "bun:test";
 import { rmSync } from "node:fs";
@@ -157,14 +158,31 @@ test("the card parts beyond its question: quick edits, next asks, what changed, 
         { id: "no", label: "No" },
       ],
     }),
-    await ask("Run", {
-      needs: [NEEDS.apify],
-      options: [
-        { ...OPTION, runs: true },
-        { id: "no", label: "No" },
-      ],
-    }),
   ];
+  const token = process.env.APIFY_TOKEN;
+  const fetch = spyOn(globalThis, "fetch").mockRejectedValue(
+    new Error("Unexpected network request")
+  );
+  process.env.APIFY_TOKEN = "made-up-token";
+  try {
+    ids.push(
+      await ask("Run", {
+        needs: [NEEDS.apify],
+        options: [
+          { ...OPTION, runs: true },
+          { id: "no", label: "No" },
+        ],
+      })
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    if (token === undefined) {
+      delete process.env.APIFY_TOKEN;
+    } else {
+      process.env.APIFY_TOKEN = token;
+    }
+    fetch.mockRestore();
+  }
   expect(decisionsNow().length).toBe(ids.length);
   // Each as the inbox holds it (the shape `read_thread` gives an open ask's `card`).
   expectWire(

@@ -3,8 +3,8 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "@life/server/src/core/paths";
-import { git } from "@life/server/src/core/proc";
+import { LIFE_STATE_DIR } from "@life/server/src/core/paths";
+import { gitOut } from "@life/server/src/core/proc";
 import { checkout, factTable, linkState } from "./bench";
 
 const counts = (held: number) => ({
@@ -75,16 +75,50 @@ test("bench table: within the baseline's spread (or 3) is a tie; no baseline is 
 test("a bench worktree runs its own code: its workspace packages resolve inside it, never to the main checkout", async () => {
   const tmp = mkdtempSync(join(tmpdir(), "life-checkout-"));
   const dir = join(tmp, "code");
+  const repo = join(tmp, "repo");
   try {
-    await checkout(dir, []);
+    await mkdir(join(repo, "apps/server"), { recursive: true });
+    await Bun.write(
+      join(repo, "package.json"),
+      JSON.stringify({
+        dependencies: { "@life/server": "workspace:*" },
+        name: "bench-fixture",
+        workspaces: ["apps/*"],
+      })
+    );
+    await Bun.write(
+      join(repo, "apps/server/package.json"),
+      JSON.stringify({ name: "@life/server", version: "1.0.0" })
+    );
+    await Bun.write(
+      join(repo, "bunfig.toml"),
+      '[install]\nlinker = "hoisted"\n'
+    );
+    // A workspace-only lockfile can be made without downloading anything.
+    await Bun.$`bun install --lockfile-only`.cwd(repo).quiet();
+    gitOut(repo, ["init", "-q"]);
+    gitOut(repo, ["add", "package.json", "apps", "bunfig.toml", "bun.lock"]);
+    gitOut(repo, [
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.test",
+      "-c",
+      "commit.gpgsign=false",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "commit",
+      "-qm",
+      "Fixture",
+    ]);
+    await checkout(dir, [], repo);
     expect(realpathSync(join(dir, "node_modules/@life/server"))).toBe(
       join(realpathSync(dir), "apps/server")
     );
   } finally {
-    git(LIFE_CODE_DIR, ["worktree", "remove", "--force", dir]);
     rmSync(tmp, { force: true, recursive: true });
   }
-}, 60_000);
+});
 
 test("a linked state dir is the live state's by links: removing it leaves the live files and folders whole", async () => {
   await mkdir(join(LIFE_STATE_DIR, "kept"), { recursive: true });

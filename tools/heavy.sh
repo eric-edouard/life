@@ -11,13 +11,44 @@
 # build-and-swap wrapped in heavy.sh waited 35 minutes on the release lock it held, and every push queued behind it).
 [ -n "${HEAVY_HELD:-}" ] && exec "$@"
 D=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
-Q="$D/queue"; mkdir -p "$Q"
+Q="$D/queue"; mkdir -p "$Q" || exit 1
 # Swift and Xcode compile on every core, so they are never light, even with a test filter.
 case "${HEAVY_LANE:-} $*" in "light swift "*|light*"swift test"*|light*"swift build"*|light*xcodebuild*) HEAVY_LANE="" ;; esac
 L=""
-# Take a lock folder; one whose holder died (killed, crashed) is taken over. Every lock holds its holder's pid.
-take() { local p; p=$(cat "$1/pid" 2>/dev/null); [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null && rm -rf "$1"
-  mkdir "$1" 2>/dev/null && echo $$ >"$1/pid"; }
+# Older worktrees still use these directories and their pid files. The kernel guard serializes their replacement
+# among updated worktrees. Keep the guard file linked so every contender locks the same inode.
+G="$D/lane.acquire"
+started() { LC_ALL=C ps -o lstart= -p "$1"; }
+held() {
+  local p since current changed
+  [ -d "$1" ] || return 1
+  p=$(cat "$1/pid" 2>/dev/null)
+  case "$p" in
+    ""|*[!0-9]*)
+      # A legacy writer can still be between mkdir and its pid write.
+      changed=$(stat -f %m "$1" 2>/dev/null) || return 0
+      [ "$(( $(date +%s) - changed ))" -lt 5 ] ;;
+    *)
+      kill -0 "$p" 2>/dev/null || return 1
+      since=$(cat "$1/start" 2>/dev/null)
+      [ -n "$since" ] || return 0
+      current=$(started "$p") || return 0
+      [ "$since" = "$current" ] ;;
+  esac
+}
+take() (
+  /usr/bin/lockf 9 || return 1
+  # A queued job starts only when the owner-facing build is idle.
+  [ -z "${HEAVY_LANE:-}" ] && held "$D/check.lock.release" && return 1
+  held "$1" && return 1
+  [ ! -d "$1" ] || rm -rf "$1" || return 1
+  mkdir "$1" 2>/dev/null || return 1
+  started "$$" >"$1/start" && printf '%s\n' "$$" >"$1/pid"
+) 9>>"$G"
+release() (
+  /usr/bin/lockf 9 || return 1
+  [ "$(cat "$L/pid" 2>/dev/null)" = "$$" ] && rm -rf "$L"
+) 9>>"$G"
 if [ -n "${HEAVY_LANE:-}" ]; then
   until take "$D/check.lock.${HEAVY_LANE}"; do sleep 5; done
   L="$D/check.lock.${HEAVY_LANE}"
@@ -34,8 +65,6 @@ else
       # Crash guard (his ask, 21 Nov): no new heavy job while memory is short or swap is large; treat it as full load.
       memf=$(memory_pressure | awk -F': ' '/free percentage/{print int($2)}'); swapm=$(sysctl -n vm.swapusage | awk '{print int($6)}')
       { [ "${memf:-100}" -lt 10 ] || [ "${swapm:-0}" -gt 20000 ]; } && load=999
-      # An owner-facing build (release lane) running goes first: no queued job starts a slot until it ends.
-      kill -0 "$(cat "$D/check.lock.release/pid" 2>/dev/null)" 2>/dev/null && load=999
       [ "$load" -lt 60 ] && take "$D/check.lock" && L="$D/check.lock"
       # second slot while the Mac is idle enough (velocity tick, 21 Nov evening)
       [ -z "$L" ] && [ "$load" -lt 30 ] && take "$D/check.lock.2" && L="$D/check.lock.2"
@@ -44,7 +73,7 @@ else
   done
   rm -f "$me"
 fi
-trap 'rm -rf "$L"' EXIT
+trap release EXIT
 # Xcode's compile cache is keyed by content, so it is shared safely (his "do build cache now", 21 Nov). Never a shared
 # .build folder: a reused test build reads another worktree's files through #filePath. HEAVY_NO_CACHE=1 skips it.
 [ -n "${HEAVY_NO_CACHE:-}" ] || export XCODE_XCCONFIG_FILE="$(cd "$(dirname "$0")" && pwd)/compile-cache.xcconfig"
