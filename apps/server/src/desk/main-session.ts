@@ -70,7 +70,9 @@ import {
 // `main`, registered by the desk from its start (`standUp`), its session made on his first words, woken only by them
 // (never by the clock: `dueOf`). Each ask is one thread entry (`thread_entry`, the desk's store) and one desk turn (cause
 // `main_ask`, outcome `replied` from its start: `turnEnded` closes it with its usage, no reminder, no wait) on one session
-// the runtime keeps open across asks (`Runtime.talk`); an ask while one runs waits its turn. His presence on the Ask
+// the runtime keeps open across asks (`Runtime.talk`), made again only once gone (deleted, archived): its brief is never a
+// message but its standing instructions, sent from code on every open (`mainAgentOf`), so a brief changed by an update
+// reaches the same session and its conversation; an ask while one runs waits its turn. His presence on the Ask
 // Life screen keeps the session open (`keepMainSession`). Its answer is its Markdown, with Life's blocks
 // (`records/answer-blocks.ts`) checked before he sees them. It runs as one of his own sessions in full and acts on his
 // word with full power (his yes of 21 Nov 2026): its door's acts (`desk-door.ts`) each take `said`, his words of this
@@ -215,7 +217,7 @@ export async function keepMainSession(desk: Desk) {
       : "Life's main session opens on your first words.";
   }
   try {
-    await runtime.keep(sessionAgentOf(a), a.session);
+    await runtime.keep(mainAgentOf(a), a.session);
   } catch (error) {
     log("desk.runtime", {
       agent: a.id,
@@ -226,6 +228,16 @@ export async function keepMainSession(desk: Desk) {
     return errorOf(error).error;
   }
 }
+
+/**
+ * The main session's agent as its runtime opens it: its rules are the code's `MAIN_BRIEF`, read at each open and held as
+ * standing instructions (`Open`'s `isAsk`), never the stored brief nor a registered agent's contract (`rulesOf`: its
+ * `set_wait` and `finish` are refused at this door).
+ */
+const mainAgentOf = (a: Parameters<typeof sessionAgentOf>[0]) => ({
+  ...sessionAgentOf(a),
+  rules: MAIN_BRIEF,
+});
 
 /** A duration in words: seconds under a minute and a half, else minutes. */
 const durationOf = (ms: number) =>
@@ -392,21 +404,15 @@ async function answerNow(
     words: ask.words ?? "",
   };
   turnsIn(db).set(turn, state);
-  // A session gone (deleted), or started on another brief, is made again from the brief; a kept one is talked on.
-  const sessionState = a.session
-    ? await runtime.state(a.session).catch(() => null)
-    : "gone";
-  const isFresh = sessionState === "gone" || a.brief !== MAIN_BRIEF;
-  // A session kept warm on an older brief is closed first, so the new one starts from this brief alone.
-  if (isFresh && a.session && sessionState !== "gone") {
-    await runtime.stop(a.session).catch(() => undefined);
-  }
+  // Only a session gone (deleted, archived) is made again; a brief changed in code reaches the same one (`mainAgentOf`).
+  const isFresh =
+    !a.session || (await runtime.state(a.session).catch(() => null)) === "gone";
   const heard = hearAnswer(desk, entry, ask.catalog, say);
   try {
     const run = await runtime.talk(
-      sessionAgentOf(a),
+      mainAgentOf(a),
       isFresh ? null : a.session,
-      [...(isFresh ? [MAIN_BRIEF] : []), messageOf(db, ask)].join("\n\n"),
+      messageOf(db, ask),
       heard.hear
     );
     // His words reached the session only now: a failure before keeps no retry key, so a retry asks again.
@@ -414,6 +420,9 @@ async function answerNow(
     watch(desk, turn, run);
     if (isFresh) {
       recordSession(desk, a, turn, run);
+    }
+    // The stored brief follows the code's, as a record (the agents view's title reads it); no session hangs on it.
+    if (a.brief !== MAIN_BRIEF) {
       db.run("update agent set brief = ? where id = ?", [MAIN_BRIEF, a.id]);
     }
     const end = await endWithinLimit(runtime, run);

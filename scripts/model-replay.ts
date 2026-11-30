@@ -11,6 +11,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readLines } from "@life/server/src/core/files";
+import { RULES_HEADING } from "@life/server/src/desk/runtimes/contract";
 
 export type ReplayMode = "fresh" | "record" | "replay";
 
@@ -86,7 +87,8 @@ const lifePartOf = (v: unknown): unknown => {
 
 /**
  * A request's fingerprint: its method, path and body. A model request's body counts everything that shapes the answer
- * (model, messages, Life's tools `mcp__…` and its servers' instructions, thinking, effort, streaming, limits), without what Claude Code adds of its own
+ * (model, messages, Life's tools `mcp__…` and its servers' instructions, an ask's rules (`RULES_HEADING`, the system prompt's
+ * last part), thinking, effort, streaming, limits), without what Claude Code adds of its own
  * and changes from run to run: its system prompt, metadata, built-in tools, reminders, its environment message
  * (`role: "system"`, which names the agent's folder), the paths of long answers it saved, and the order answers to calls
  * made at once came back in. So a Claude Code update alone asks nothing again.
@@ -116,12 +118,16 @@ export function fingerprintOf(method: string, path: string, body: string) {
     ],
     stringsIn([r?.system, r?.messages])
   );
+  const rules = stringsIn(r?.system).flatMap((t) =>
+    t.includes(RULES_HEADING) ? [t.slice(t.indexOf(RULES_HEADING))] : []
+  );
   // Only when there are any: a request without them keeps the fingerprint it had.
   return createHash("sha256")
     .update(
       JSON.stringify({
         asked,
         ...(instructions.length > 0 ? { instructions } : {}),
+        ...(rules.length > 0 ? { rules } : {}),
         method,
         path,
       })

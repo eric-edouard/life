@@ -9,7 +9,7 @@ import { tick, wakeDue } from "../desk-clock";
 import { doorOf } from "../door-keys";
 import { advance, setup } from "../test-desk";
 import { acpRuntime } from "./acp-runtime";
-import type { Agent } from "./contract";
+import { type Agent, RULES_HEADING } from "./contract";
 import type { Row } from "./runtime-rows";
 import { LAUNCH_WITHIN_MS } from "./session-runtime";
 
@@ -527,6 +527,36 @@ test("talk: one process kept across prompts, its updates heard as they come, a n
   expect(isGone(kept)).toBe(true);
   expect(await rt.state(first.ref)).toBe("idle");
   expect(listed).toEqual([first.ref]);
+});
+
+test("an ask's session holds its rules as standing instructions on every open, new or resumed, read fresh; a turn's session never gets them", async () => {
+  const dir = made();
+  const rt = acpRuntime(rowFor(dir), LAUNCH_WITHIN_MS, 300);
+  const heldOf = (rules: string) => ({
+    content: [{ text: `${RULES_HEADING}\n\n${rules}`, type: "text" }],
+    mode: "append",
+  });
+  const first = await rt.talk(
+    { ...agentIn(), rules: "Brief one." },
+    null,
+    "[answer]",
+    () => undefined
+  );
+  await first.ended;
+  await rt.stop(first.ref);
+  await rt.keep({ ...agentIn(), rules: "Brief two." }, first.ref);
+  await rt.stop(first.ref);
+  const turn = await rt.start(
+    { ...agentIn(), rules: "Brief one." },
+    "[answer]"
+  );
+  await turn.ended;
+  const opens = logOf(dir).flatMap(
+    (l) => (l.new ?? l.resume ?? []) as object[]
+  );
+  expect(
+    opens.map((o) => (o as { systemPrompt?: unknown }).systemPrompt)
+  ).toEqual([heldOf("Brief one."), heldOf("Brief two."), undefined]);
 });
 
 test("talk and keep racing open one process; a stopped kept session's old timer never drops the next one mid-answer; a ref switch while answering is refused", async () => {

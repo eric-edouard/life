@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { RULES_HEADING } from "@life/server/src/desk/runtimes/contract";
 import { fingerprintOf, replayProxy } from "./model-replay";
 
 const SSE = 'event: message_stop\ndata: {"type":"message_stop"}\n\n';
@@ -276,4 +277,24 @@ test("Life's servers' instructions count in a fingerprint, in the system text or
   expect(inReminder("Life is a memory.")).not.toBe(
     inReminder("Life is a memory, changed.")
   );
+});
+
+test("An ask's rules count in a fingerprint; Claude Code's own system text before them does not", () => {
+  const withRules = (rules: string, own = "You are Claude Code.") =>
+    fingerprintOf(
+      "POST",
+      "/v1/messages",
+      JSON.stringify({
+        messages: [{ content: "Where does Ana live?", role: "user" }],
+        system: [
+          { text: `${own}\n\n${RULES_HEADING}\n\n${rules}`, type: "text" },
+        ],
+        tools: LIFE_TOOLS,
+      })
+    );
+  const base = withRules("You are Life's main session.");
+  expect(withRules("You are Life's main session, changed.")).not.toBe(base);
+  expect(
+    withRules("You are Life's main session.", "You are Claude Code, updated.")
+  ).toBe(base);
 });
