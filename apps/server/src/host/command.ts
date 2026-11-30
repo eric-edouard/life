@@ -34,7 +34,6 @@ import { projectSituations } from "../memory/project-situations";
 import { area, topicsOf } from "../memory/read-area-page";
 import { day } from "../memory/read-day";
 import { writeRecordedDays } from "../memory/recorded-days";
-import { mapRepos, reposOf } from "../memory/repos";
 import { runs } from "../memory/run-log";
 import { weeksFrom } from "../memory/schedule";
 import { search } from "../memory/search";
@@ -84,7 +83,6 @@ const OPTIONS = {
   radius: { type: "string" },
   rebuild: { type: "boolean" },
   run: { type: "string" },
-  scan: { type: "boolean" },
   since: { type: "string" },
   span: { type: "string" },
   steps: { type: "string" },
@@ -131,8 +129,6 @@ const gathered = async (v: Values) => {
     await readPeople()
   );
 };
-
-const scan = step(() => mapRepos());
 
 /** Prints a read command's answer; no answer (arguments missing) is a usage error. */
 async function printed(
@@ -432,10 +428,6 @@ const HANDLERS: Record<string, Handler> = {
   "project-situations": step(async () => projectSituations(await readPeople())),
   /** `recorded-days`: asks the voice server again which days the pendant recorded (the night does; this is its first build and a replay). */
   "recorded-days": step(writeRecordedDays),
-  repos: (values, rest) =>
-    values.scan
-      ? scan(values, rest)
-      : printed(reposOf(words(rest) || undefined)),
   runs: (v) =>
     json(
       runs({ cursor: v.cursor, limit: count(v.limit), steps: list(v.steps) })
@@ -484,7 +476,7 @@ const HANDLERS: Record<string, Handler> = {
 
 function usage() {
   console.error(
-    "usage: bun life memory episodes [--days 7 | --from d [--to d]] | extract [--days 7 | --from d [--to d]] | appointments | historical-units [--from d --to d] | hear-voice-notes --from d [--to d] | passages [--from d --to d] | closeness | communication-styles | contact-people | exchange-counts | exchange-reads [--days 7] [--force] | conversation-summaries [--from d] [--force] | voice-naming [--from d] [--force] [--again] | mentions | recorded-days | histories [--from YYYY-MM] [--force] | links [--force] | matters [list] [--force] [--since YYYY-MM-DD] | matter-directions [--force] [--all] | personas | pages [--only <id>] [--rebuild] | nightly [--force] | repos [project|area|repo] [--scan] | index | correct '<json>' | delete '<json>' [--dry] | answer-check <ref> <option> [why] [--person person:<id>] | search <words> [--from d] [--to d] | fetch <id> [--from-turn n] [--limit n] [--at instant] [--until instant] | day <YYYY-MM-DD> | person [name] [--before d] [--part now|latest|reach|page|persona|story|year|month|evidence] [--span YYYY[-MM] | <accounts to skip, for reach>] | places --at <instant|date> | --place <name> | --latitude n --longitude n [--radius m] [--from d] [--to d] | area <id> | chats --who <name|handle> | --chat <id> [--from d] [--to d] [--before instant] | topics [tag] [--person <id>] | checks | status | runs [--steps a,b] [--cursor c] [--limit n] | source-use [--days 7] [--json] | changes [--types a,b] [--about ref] [--run r] [--since iso] [--cursor c] [--limit n] | observation <obs_id>"
+    "usage: bun life memory episodes [--days 7 | --from d [--to d]] | extract [--days 7 | --from d [--to d]] | appointments | historical-units [--from d --to d] | hear-voice-notes --from d [--to d] | passages [--from d --to d] | closeness | communication-styles | contact-people | exchange-counts | exchange-reads [--days 7] [--force] | conversation-summaries [--from d] [--force] | voice-naming [--from d] [--force] [--again] | mentions | recorded-days | histories [--from YYYY-MM] [--force] | links [--force] | matters [list] [--force] [--since YYYY-MM-DD] | matter-directions [--force] [--all] | personas | pages [--only <id>] [--rebuild] | nightly [--force] | index | correct '<json>' | delete '<json>' [--dry] | answer-check <ref> <option> [why] [--person person:<id>] | search <words> [--from d] [--to d] | fetch <id> [--from-turn n] [--limit n] [--at instant] [--until instant] | day <YYYY-MM-DD> | person [name] [--before d] [--part now|latest|reach|page|persona|story|year|month|evidence] [--span YYYY[-MM] | <accounts to skip, for reach>] | places --at <instant|date> | --place <name> | --latitude n --longitude n [--radius m] [--from d] [--to d] | area <id> | chats --who <name|handle> | --chat <id> [--from d] [--to d] [--before instant] | topics [tag] [--person <id>] | checks | status | runs [--steps a,b] [--cursor c] [--limit n] | source-use [--days 7] [--json] | changes [--types a,b] [--about ref] [--run r] [--since iso] [--cursor c] [--limit n] | observation <obs_id>"
   );
   return Promise.resolve(2);
 }

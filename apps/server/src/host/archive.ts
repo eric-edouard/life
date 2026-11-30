@@ -199,8 +199,13 @@ export function copyAll(failing: Set<string>, stores = keptStores()) {
   };
   const running: Promise<void>[] = [];
   for (const { name, store } of stores.filter((s) => !copying.has(s.name))) {
+    // A store Life no longer copies (GitHub's, kept read-only) has nothing to copy.
+    const { copy } = store;
+    if (!copy) {
+      continue;
+    }
     try {
-      const copied = store.copy();
+      const copied = copy();
       if (copied instanceof Promise) {
         copying.add(name);
         running.push(

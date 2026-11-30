@@ -5,9 +5,7 @@ import type { SourceName } from "../core/names";
 import { redact } from "../core/redact";
 import { settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
-import type { Person } from "../records/truth";
 import type { Unit } from "../records/unit";
-import type { Descriptor, RepoMap } from "../sources/contract";
 import {
   authorOf,
   liveConversations,
@@ -31,8 +29,10 @@ import { OWNER, type Truth } from "./read-truth";
 import {
   deletedReadOf,
   isDirect,
+  isReadable,
   isWithPeople,
   kindOf,
+  type Readable,
   sourceOf,
 } from "./sources";
 import { dayUnitId, voiceUnitId } from "./unit-ids";
@@ -743,44 +743,50 @@ export function applyRules(built: Built[], kept = new Set<string>()) {
   return built;
 }
 
-type Read = Exclude<Descriptor, { kind: "voice" }>;
+/**
+ * A source's events since `since`, its words as a deletion leaves them: none for a source Life no longer reads (`git`).
+ */
+export const readEventsOf = (s: Readable, since: Date, before?: Date) =>
+  deletedReadOf(s.name, s.read)(since, before);
 
 /**
- * A source's events since `since`: a repo's are read with his directory (whose repos are whose, who he is) and carry no
- * files (a commit without a subject is dropped, like any empty message), and every source's words as a deletion leaves them.
+ * A stored unit of a source Life no longer reads (`git`), as the unit kept it: its `summary` (a repo-day's commit subjects)
+ * under its first ref, and its title above. A live re-read is gone, so this is all its text now is.
  */
-export const readEventsOf = (
-  s: Read,
-  since: Date,
-  map: { me: Person; repos: RepoMap },
-  before?: Date
-) =>
-  deletedReadOf(
-    s.name,
-    s.kind === "repo"
-      ? (at: Date, until?: Date) => s.read(at, map, until)
-      : s.read
-  )(since, before);
+function storedDay(unit: Unit): Built {
+  const text = unit.summary ?? unit.title;
+  return {
+    messages: [
+      {
+        at: unit.start,
+        fromMe: true,
+        id: unit.refs[0] ?? unit.id,
+        sender: OWNER,
+        text,
+      },
+    ],
+    text: `${unit.title}\n${text}`,
+    unit,
+  };
+}
 
 /**
  * The chat-day, mail thread-day, note-day or repo-day behind a unit, read from its source again: its chat's messages from its
- * `start` to its `end`, whatever zone it was cut in. Nothing for a voice unit, or when they are all gone.
+ * `start` to its `end`, whatever zone it was cut in. Nothing for a voice unit, or when they are all gone; a source Life no
+ * longer reads gives the text its unit kept (`storedDay`).
  */
-export function builtFor(
-  unit: Unit,
-  resolve: Resolve,
-  repos: RepoMap,
-  me: Person
-) {
+export function builtFor(unit: Unit, resolve: Resolve) {
   const source = sourceOf(unit.source);
   if (source.kind === "voice") {
     return;
+  }
+  if (!isReadable(source)) {
+    return storedDay(unit);
   }
   const events = showFiles(
     readEventsOf(
       source,
       new Date(unit.start),
-      { me, repos },
       new Date(Date.parse(unit.end) + 1)
     ).filter((e) => e.chat === unit.key && e.at <= unit.end),
     readFiles()

@@ -190,10 +190,13 @@ const STEP = {
 const isChat = (s?: Descriptor): s is Descriptor & { kind: "chat" } =>
   s?.kind === "chat";
 
-/** A source whose messages a draft goes into: chat or mail. */
-type Sending = Descriptor & { kind: "chat" | "mail" };
+/** A source whose messages a draft goes into: chat or mail, with its reader. */
+type Sending = Descriptor & {
+  kind: "chat" | "mail";
+  read: (since: Date, before?: Date) => SourceEvent[];
+};
 const isSending = (s: Descriptor): s is Sending =>
-  s.kind === "chat" || s.kind === "mail";
+  (s.kind === "chat" || s.kind === "mail") && Boolean(s.read);
 
 interface ChatSource {
   name: string;

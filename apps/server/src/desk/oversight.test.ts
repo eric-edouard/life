@@ -1,6 +1,7 @@
 import { afterAll, expect, setSystemTime, spyOn, test } from "bun:test";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -506,10 +507,10 @@ test("change_registered_agent records his word and answers with what the desk di
       },
     ],
   } as never);
-  const repos = spyOn(
-    await import("../sources/git"),
-    "listRepos"
-  ).mockReturnValue([{ key: "test-shop-site", path: folder }]);
+  // His repo folder holds the project's repo, so a start naming no folder begins there.
+  const repo = join(folder, "test-shop-site");
+  mkdirSync(join(repo, ".git"), { recursive: true });
+  setSettings({ reposFolder: folder });
   try {
     await expect(
       changeRegisteredAgent({
@@ -568,7 +569,7 @@ test("change_registered_agent records his word and answers with what the desk di
         said: "Keep the shop's site up to date",
       })
     ).agent;
-    expect(agentOf(desk.db, shop ?? "")?.folder).toBe(folder);
+    expect(agentOf(desk.db, shop ?? "")?.folder).toBe(repo);
     // The same start again (a retried call): the same agent, not a second one on the project.
     const again = await changeRegisteredAgent({
       action: "start",
@@ -581,7 +582,6 @@ test("change_registered_agent records his word and answers with what the desk di
     await stopTicking?.();
     book.mockRestore();
     truth.mockRestore();
-    repos.mockRestore();
   }
 }, 30_000);
 
