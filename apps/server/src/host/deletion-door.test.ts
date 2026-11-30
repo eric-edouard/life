@@ -296,8 +296,7 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
     const confirm = "reaches" in preview ? preview.confirm : "";
     const done = await deleteFromMemoryAndTodoItems({ ...ask, confirm });
     // A cut leaves its line: what goes whole is nothing he named.
-    expect("reindexed" in done && done.refs).toEqual([]);
-    expect("reindexed" in done && done.reindexed).toBe(true);
+    expect("todoItems" in done && done.refs).toEqual([]);
 
     // The record: the places and the digest of what was there, the hash the unit had, and the reads shown it.
     const [line] = readCorrections().filter(
@@ -327,8 +326,9 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
     // What was read from them is gone, never replaced: his fact was read under the hash the cut changed.
     const status = await readObservationStatusInputs(readCorrections());
     expect(observationStatusOf(beforeFact, status).state).toBe("deleted");
-    // The index (the door rebuilt it) no longer holds it.
-    expect(texts().join("\n")).not.toContain("pier");
+    // The index keeps the row it had: the door rebuilds nothing (the watcher's `settle` does, within the minute), and
+    // every read of the facts hides a deleted one (`isGone`, the `deleted` above), never showing its words.
+    expect(texts().join("\n")).toContain("pier");
 
     // A message gone whole: dropped by every read of the source, and still there for a draft that must send it.
     appendJsonl(CORRECTIONS, CorrectionSchema, [

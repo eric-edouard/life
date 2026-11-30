@@ -127,7 +127,7 @@ test("the door: the preview lists the entries and instructions holding the words
     entry("Delete the blue drawings", "This would delete the blue drawings.");
     const confirm = "askAgain" in preview ? preview.confirm : "";
     const done = await deleteFromMemoryAndTodoItems({ ...ask, confirm });
-    expect("reindexed" in done).toBe(true);
+    expect("todoItems" in done).toBe(true);
     const line = readCorrections().at(-1);
     expect(line?.kind === "deleted" && line.refs).toEqual([
       "thread:1",

@@ -1,15 +1,36 @@
 import { expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname } from "node:path";
 import { writeJson } from "../core/files";
+import { setSettings, settings } from "../core/settings";
 import {
   cutInLine,
   DeletionRequest,
+  deleteFromMemory,
   deletionDigestOf,
   deletionProblemOf,
   readShownSituations,
 } from "./delete-from-memory";
 import { cutOf, dependentsOf, shownKeyOf } from "./deletions";
+import { buildIndex } from "./index-writer";
+import {
+  CORRECTIONS,
+  INDEX,
+  type ObservationStatusInputs,
+  PUBLICATIONS,
+  readIndex,
+  readUnits,
+  UNITS,
+} from "./memory-files";
+import { unit } from "./record-fixtures";
 import { matterSituationPath } from "./situation-parts";
+import { writeUnits } from "./unit-writer";
 
 const DIGEST = /^[0-9a-f]{16}$/;
 
@@ -117,5 +138,52 @@ test("a matter's situation is hidden by a deleted fact its call was shown, even 
     expect(reached(["m_other"])).toEqual([]);
   } finally {
     rmSync(path, { force: true });
+  }
+});
+
+test("a deleted unit is gone from every read at once, before any rebuild: the deletion writes no index row", async () => {
+  const u = unit({ id: "unit_0000000000d1", source: "whatsapp" });
+  const { sources } = settings();
+  // The one source on reads nothing here: the day the deletion reads again stays on the tests' own data.
+  setSettings({ sources: ["whatsapp"] });
+  const corrections = existsSync(CORRECTIONS)
+    ? readFileSync(CORRECTIONS)
+    : null;
+  const statusInputs: ObservationStatusInputs = {
+    corrections: [],
+    live: new Set([u.id]),
+    retired: new Map(),
+    standing: new Map(),
+  };
+  try {
+    await writeUnits([u.date], [u]);
+    mkdirSync(dirname(INDEX), { recursive: true });
+    buildIndex([], INDEX, statusInputs, [{ unit: u }], new Date("2099-01-01"));
+    const indexed = () =>
+      readIndex((db) =>
+        db.query<{ id: string }, []>("select id from units").all()
+      )?.map((r) => r.id) ?? [];
+    expect((await readUnits()).some((x) => x.id === u.id)).toBe(true);
+    expect(indexed()).toContain(u.id);
+    const ask = { refs: [u.id], said: "that goes" };
+    const preview = await deleteFromMemory(ask);
+    await deleteFromMemory({
+      ...ask,
+      confirm: "askAgain" in preview ? preview.confirm : "",
+    });
+    // A deletion applies where the words are read (`isGone`), not by a rebuild: gone at once...
+    expect((await readUnits()).some((x) => x.id === u.id)).toBe(false);
+    // ...and its line still in the index: the watcher's rebuild (`watch.ts` `settle`) is what drops it, never this call.
+    expect(indexed()).toContain(u.id);
+  } finally {
+    setSettings({ sources });
+    rmSync(UNITS, { force: true, recursive: true });
+    rmSync(PUBLICATIONS, { force: true });
+    rmSync(INDEX, { force: true });
+    if (corrections) {
+      writeFileSync(CORRECTIONS, corrections);
+    } else {
+      rmSync(CORRECTIONS, { force: true });
+    }
   }
 });

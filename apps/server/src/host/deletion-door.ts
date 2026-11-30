@@ -16,7 +16,7 @@ import { threadEntriesHolding } from "./life-thread";
  */
 export async function deleteFromMemoryAndTodoItems(ask: unknown) {
   const done = await deleteFromMemory(ask, threadEntriesHolding);
-  const keys = "reindexed" in done ? done.todoItems : [];
+  const keys = "todoItems" in done ? done.todoItems : [];
   if (keys.length === 0) {
     return done;
   }

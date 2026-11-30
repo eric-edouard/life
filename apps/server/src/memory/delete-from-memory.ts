@@ -23,7 +23,6 @@ import {
 } from "./deletions";
 import { findMessage, findTurn } from "./find-refs";
 import { gather } from "./gather";
-import { reindex } from "./index-writer";
 import { instructionsHolding } from "./instructions";
 import { mattersNow, readMatters } from "./matters";
 import {
@@ -516,7 +515,7 @@ const previewOf = (plan: DeletionPlan) => ({
   withSources: plan.withSources,
 });
 
-/** The days a deletion touched read again and the index rebuilt, under memory's lock. `null`: another run held it. */
+/** The days a deletion touched read again, under memory's lock. `null`: another run held it. */
 async function readDaysAgain(days: readonly string[]) {
   return await locked(async () => {
     let published: string[] = [];
@@ -534,9 +533,6 @@ async function readDaysAgain(days: readonly string[]) {
       // The deletion stands: a day that could not be read again is the next night's.
       log("run.error", { ...errorOf(e), step: "delete.publish" });
     }
-    await reindex().catch((e) => {
-      log("run.error", { ...errorOf(e), step: "delete.index" });
-    });
     return published;
   });
 }
@@ -544,7 +540,7 @@ async function readDaysAgain(days: readonly string[]) {
 /**
  * His refs deleted: the preview, or, with its `confirm`, the one write: the record (refs, the instruction lines holding
  * the words, cuts' places and digests, the units' hashes before it, `withSources`), the open cards it reaches withdrawn,
- * then its days read again and the index rebuilt. Anything but the preview's exact set is previewed again, never
+ * then its days read again; the index is the watcher's to rebuild (`watch.ts` `settle`). Anything but the preview's exact
  * written. The thread entries it reaches (found by the host's `threadEntriesHolding`) go in the record too.
  */
 export async function deleteFromMemory(
@@ -588,7 +584,6 @@ export async function deleteFromMemory(
     days: plan.days,
     published: published ?? [],
     refs: request.refs,
-    reindexed: published !== null,
     // His list's own: the host layer removes them (`deleteFromMemoryAndTodoItems`).
     todoItems: plan.reaches.todoItems,
     withdrawn,
