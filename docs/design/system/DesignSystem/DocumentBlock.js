@@ -1,6 +1,6 @@
 // DocumentBlock (DesignSystem/DocumentBlock.swift): a paper as it was sent, its key lines as written. Props: the `document`
-// block (`kind`, `title`, `lines`, `total`, `from`).
-// Inputs: kind, title, lines, total, from
+// block (`kind`, `title`, `lines`, `total`).
+// Inputs: kind, title, lines, total
 import { esc } from "../parts.js";
 
 export function render({ kind, lines, title, total }) {

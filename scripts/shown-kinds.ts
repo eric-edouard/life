@@ -22,6 +22,7 @@ import {
 import { z } from "zod";
 import type { ShownKindEntry, ShownKinds } from "../apps/design/src/catalog";
 import shownKindsFile from "../docs/design/shown-kinds.json";
+import { swiftCasesOf } from "./swift-cases";
 
 // The shown kinds (docs/glossary.md): everything Life's host or agent can make the phone show, from the server's and the
 // app's own lists, never copied. `ASK_KINDS` are what the server sends as asks and answers, each with a fixture, a decode
@@ -44,26 +45,17 @@ export const ASK_KINDS: Record<string, readonly string[]> = {
 
 const IOS = join(import.meta.dir, "../apps/lifelog/apps/ios");
 const swift = (path: string) => readFileSync(join(IOS, path), "utf8");
-const SEPARATORS = /[\s,]+/;
-const ASSOCIATED = /\([^)]*\)/g;
-const CASES = /\bcase[ \t]+([a-z][\w \t,]*)/g;
 const PHONE_TURN = /case "([^"]+)": PhoneAnswer/g;
-/** A Swift enum's case names, its associated values dropped: its body up to the first `}`. */
-const swiftCasesOf = (path: string, name: string) => {
-  const body =
-    new RegExp(`enum ${name}\\b[^{]*\\{([^}]*)`).exec(swift(path))?.[1] ?? "";
-  return [...body.replace(ASSOCIATED, "").matchAll(CASES)].flatMap(
-    ([, names = ""]) => names.split(SEPARATORS).filter(Boolean)
-  );
-};
 
 export const SHOWN_KINDS: Record<string, readonly string[]> = {
   ...ASK_KINDS,
-  "capture condition": swiftCasesOf(
-    "Kit/Sources/Incidents/CaptureCondition.swift",
-    "CaptureCondition"
-  ),
-  "edge state": swiftCasesOf("Lifelog/Edge/EdgeView.swift", "EdgeState"),
+  "capture condition":
+    swiftCasesOf(
+      swift("Kit/Sources/Incidents/CaptureCondition.swift"),
+      "CaptureCondition"
+    ) ?? [],
+  "edge state":
+    swiftCasesOf(swift("Lifelog/Edge/EdgeView.swift"), "EdgeState") ?? [],
   "network sign-in step": NetworkSignIn.shape.type.unwrap().options,
   "phone change": PHONE_CHANGE_KEYS,
   "phone turn": [

@@ -1,6 +1,6 @@
 // TableBlock (DesignSystem/TableBlock.swift): values in rows, the last column right-aligned, its total last. Props: the
-// `table` block (`columns`, `rows`, `total`, `from`).
-// Inputs: columns, rows, total, from
+// `table` block (`columns`, `rows`, `total`).
+// Inputs: columns, rows, total
 import { esc } from "../parts.js";
 
 export function render({ columns, rows, total }) {

@@ -3,14 +3,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
+import { APP, designComponents, SYSTEM } from "./design-components";
 
 // Life's HTML design system (docs/design/system/): pages compose its components and never restyle them. Each design
 // page's own colours, px sizes, <style> lines and rules overriding a library class are capped in CAPS, and a cap only
 // goes down: lower it as a page moves onto the library, never raise it. A page dated on or after CUTOVER has none,
 // but one layout-only <style> of at most 20 lines. Each component's file mirrors its Swift view's folder and name.
-const SYSTEM = "docs/design/system";
 const CUTOVER = "2026-12-01";
-const APP = "apps/lifelog/apps/ios/Lifelog";
 // Components with no Swift view yet: the folder each is planned for. The notification is the system's, drawn from the
 // card by iOS.
 const newComponents: Record<string, string> = {
@@ -27,8 +26,6 @@ const DATE = /\d{4}-\d{2}-\d{2}/g;
 const IMPORT = /@import[^;]*;/g;
 const SELECTOR = /([^{};]+)\{/g;
 const SWIFT_TYPE = /\b(?:struct|enum|class)\s+([A-Z]\w*)/g;
-// A component file is named as its type; index.js and parts.js are not components.
-const COMPONENT = /^[A-Z]/;
 
 const read = (path: string) => readFileSync(join(LIFE_CODE_DIR, path), "utf8");
 
@@ -259,9 +256,7 @@ test("the designs app draws no colour of its own", () => {
 });
 
 test("each component's file mirrors its Swift view's folder and type", async () => {
-  const components = repoFiles(LIFE_CODE_DIR, [SYSTEM], [".js"])
-    .filter((f) => COMPONENT.test(basename(f)))
-    .sort();
+  const components = designComponents();
   // A component sits in its folder, never directly under system/.
   expect(components.filter((f) => f === `${SYSTEM}/${basename(f)}`)).toEqual(
     []
