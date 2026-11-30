@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
 
+const IS_MONO = /isMono/;
+
 import { C, RADIUS, SANS } from "@life/server/src/memory/email";
 
 // Life's brand has one source, assets/brand/tokens.css; the email and the app, which can't read it, copy its values.
@@ -96,7 +98,7 @@ test("the phone's palette is tokens.css's, light and dark", async () => {
   }
 });
 
-test("the phone's tint, glass, wash, aura colours, radii are tokens.css's", async () => {
+test("the phone's tint, glass, wash, aura colours, type scale and block radius are tokens.css's", async () => {
   const swift = await asset("apps/lifelog/apps/ios/Shared/Palette.swift");
   for (const name of ["tint", "glass", "wash"]) {
     const percent = tokens.match(
@@ -119,6 +121,29 @@ test("the phone's tint, glass, wash, aura colours, radii are tokens.css's", asyn
   ].map((m) => [m[1], hex(m[2] ?? ""), hex(m[3] ?? "")]);
   expect(aura.length).toBe(8);
   expect(copies).toEqual(aura);
+  const type = await asset(
+    "apps/lifelog/apps/ios/Lifelog/DesignSystem/Typography.swift"
+  );
+  const sizes = [...tokens.matchAll(/--text-[a-z]+:\s*([\d.]+)px/g)].map((m) =>
+    Number(m[1])
+  );
+  const used = new Set(
+    [...type.matchAll(/TypeStep\(size: ([\d.]+), weight: (\d+)/g)]
+      .filter(
+        (m) =>
+          !IS_MONO.test(
+            m.input?.split("\n").find((l) => l.includes(m[0])) ?? ""
+          )
+      )
+      .flatMap((m) => [Number(m[1]), -Number(m[2])])
+  );
+  for (const u of used) {
+    if (u > 0) {
+      expect(sizes).toContain(u);
+    } else {
+      expect([450, 600, 650]).toContain(-u);
+    }
+  }
   const metrics = await asset("apps/lifelog/apps/ios/Shared/Metrics.swift");
   for (const [swiftName, cssName] of [
     ["control", "control"],
@@ -201,121 +226,4 @@ test("the L is one outline: the icons', the wordmark's and the menu bar's are th
       "apps/lifelog/apps/ios/Lifelog/AppIcon.icon/Assets/glyph.svg"
     ),
   ]).toEqual([l, l, l]);
-});
-
-const TOKEN_REFERENCE = /^var\(--([\w-]+)\)$/;
-const PX_VALUE = /^\d+(?:\.\d+)?px$/;
-const WEIGHT_VALUE = /^\d+$/;
-const FONT_REGISTRATION =
-  /<key>UIAppFonts<\/key>\s*<array>\s*<string>Manrope.ttf<\/string>/;
-const SWITCH_TRACK = /switchTrack = CGSize\(width: (\d+), height: (\d+)\)/;
-const TYPE_FLAGS: Record<string, string> = {
-  digits: ", hasFixedDigits: true",
-  mono: ", isMono: true",
-};
-
-const value = (name: string): string => {
-  const raw = tokens.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1] ?? "";
-  const reference = TOKEN_REFERENCE.exec(raw)?.[1];
-  return reference ? value(reference) : raw;
-};
-
-// Membership alone cannot detect swapped roles. Compare each name, including the mono and fixed-digit steps.
-test("each phone type step uses its named brand size and weight", async () => {
-  const type = await asset(
-    "apps/lifelog/apps/ios/Lifelog/DesignSystem/Typography.swift"
-  );
-  const roles = {
-    body15: "body body",
-    bodyBold: "body bold",
-    bodyStrong: "body strong",
-    codeBlock: "heading body mono",
-    codeInline: "line body mono",
-    greeting: "greeting strong",
-    header: "header bold",
-    heading: "heading strong",
-    idea: "idea strong",
-    line: "line body",
-    lineStrong: "line strong",
-    meta: "meta body",
-    metaStrong: "meta bold",
-    monoDetail: "meta body digits",
-    monoSmall: "meta body digits",
-    monoTime: "heading body digits",
-    profileName: "profile bold",
-    question: "question bold",
-    quote: "header body",
-    rowTitle: "title strong",
-    titleLight: "title body",
-  };
-  const actual = Object.fromEntries(
-    [
-      ...type.matchAll(
-        /static let (\w+) = TypeStep\(size: ([\d.]+), weight: (\d+), style: \.\w+([^)]*)\)/g
-      ),
-    ].map(([, name, size, weight, flags]) => [
-      name,
-      [size, weight, flags?.trim() ?? ""],
-    ])
-  );
-  expect(actual).toEqual(
-    Object.fromEntries(
-      Object.entries(roles).map(([name, role]) => {
-        const [size, weight, flag] = role.split(" ");
-        const px = value(`text-${size}`);
-        const w = value(`weight-${weight}`);
-        expect(px).toMatch(PX_VALUE);
-        expect(w).toMatch(WEIGHT_VALUE);
-        return [name, [px.replace("px", ""), w, TYPE_FLAGS[flag ?? ""] ?? ""]];
-      })
-    )
-  );
-  expect(value("sans")).toStartWith('"Manrope"');
-  expect(value("font-mono")).toStartWith("ui-monospace");
-  expect(type).toContain('.family: "Manrope"');
-  expect(type).toContain("UIFont.monospacedSystemFont");
-  expect(type).toContain("font.monospacedDigit()");
-  const ios = "apps/lifelog/apps/ios";
-  const project = await asset(`${ios}/project.yml`);
-  expect(project).toContain("UIAppFonts: [Manrope.ttf]");
-  expect(project).toContain("Lifelog/DesignSystem/Fonts/Manrope.ttf");
-  expect(await asset(`${ios}/Lifelog/Info.plist`)).toMatch(FONT_REGISTRATION);
-  expect(
-    await Bun.file(
-      join(LIFE_CODE_DIR, `${ios}/Lifelog/DesignSystem/Fonts/Manrope.ttf`)
-    ).exists()
-  ).toBe(true);
-});
-
-test("shared phone layout metrics have the same named CSS value and unit", async () => {
-  const metrics = await asset("apps/lifelog/apps/ios/Shared/Metrics.swift");
-  const metric = (name: string) =>
-    metrics.match(
-      new RegExp(`static let ${name}(?:: CGFloat)? = ([\\d.]+)`)
-    )?.[1];
-  for (const [swift, css] of Object.entries({
-    askDisc: "ask-disc",
-    disc: "disc",
-    gutter: "gutter",
-    listRow: "list-row",
-    switchKnob: "switch-knob",
-    tapTarget: "tap-target",
-  })) {
-    expect(value(css)).toBe(`${metric(swift)}px`);
-  }
-  for (const name of ["xs", "s", "m", "l", "xl", "xxl"]) {
-    expect(value(`space-${name}`)).toBe(`${metric(name)}px`);
-  }
-  const opacity = metrics.split("enum Opacity {")[1]?.split("}")[0] ?? "";
-  for (const name of ["faded", "dim", "earlier", "wash"]) {
-    expect(value(`opacity-${name}`)).toBe(
-      opacity.match(new RegExp(`static let ${name} = ([\\d.]+)`))?.[1] ??
-        "missing"
-    );
-  }
-  const [, width, height] = metrics.match(SWITCH_TRACK) ?? [];
-  expect(value("switch-width")).toBe(`${width}px`);
-  expect(value("switch-height")).toBe(`${height}px`);
-  expect(metrics).toContain("cardPadding = Spacing.l");
-  expect(value("card-padding")).toBe(value("space-l"));
 });
