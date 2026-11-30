@@ -12,6 +12,7 @@ const DOOR = "Root/OutsideThread.swift";
 const PRESENTS =
   /\.(sheet|fullScreenCover|popover|alert|confirmationDialog|inspector|fileImporter|fileExporter)\s*\(/;
 const LAYERS = /\.(overlay|safeAreaInset|safeAreaBar)\s*[({]/;
+const NOTICES = /\bNotices\(\)/;
 const HOLD_THE_THREAD = ["RootView.swift", "Thread/ThreadView.swift"];
 
 const files = [...new Glob("**/*.swift").scanSync(APP)].sort();
@@ -38,7 +39,7 @@ test("the views holding the thread layer nothing over it", () => {
 
 test("Life out of reach and back online are drawn only in the thread, in every layout (flow L6 sees each)", () => {
   const users = files.filter((file) =>
-    code(file).some((line) => /\bNotices\(\)/.test(line))
+    code(file).some((line) => NOTICES.test(line))
   );
   expect(users).toEqual(["Thread/ThreadView.swift"]);
 });
