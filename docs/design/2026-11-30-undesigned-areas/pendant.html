@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pendant — Life proposals</title>
+  <link rel="stylesheet" href="../system/system.css">
+</head>
+<body class="life-system">
+  <header>
+    <h1>Pendant</h1>
+    <p>The dot still opens the Pendant page. Pause still changes recording immediately. Pick how the page puts the state and the next action together.</p>
+    <p>Options only · example data · controls show their appearance, not live actions.</p>
+  </header>
+  <main class="row3">
+    <article class="pg">
+      <h2>State and switch together</h2>
+      <p>The page starts with the Pendant's status and the control, then replacement.</p>
+      <section><h3>Pendant</h3><p>Recording since 9:12</p><div id="a-record"></div></section>
+      <section><h3>Paused at 12:40</h3><div id="a-paused"></div></section>
+      <section><h3>Not connected</h3><p>Bluetooth is off. The Pendant keeps recording, and Life syncs when it is back.</p><div id="a-fault"></div></section>
+      <section><h3>No pendant</h3><div id="a-empty"></div><h4>Pairing</h4><div id="a-pair"></div></section>
+      <section><h3>When a recording needs a decision</h3><div id="incident-a"></div></section>
+      <section><h3>Replace a pendant</h3><p>Upload what's left first. If it can't be reached, the audio still on it cannot be uploaded. Nothing is wiped.</p><div id="replace-a"></div></section>
+    </article>
+    <article class="pg">
+      <h2>State first, actions below</h2>
+      <p>The status has its own space, the switch below it. A fault has one focused fix.</p>
+      <section><h3>Pendant</h3><p>Recording since 9:12</p></section>
+      <section id="b-record"></section>
+      <footer id="b-replace"></footer>
+      <section><h3>Paused at 12:40</h3><div id="b-paused"></div></section>
+      <section><h3>Needs you</h3><div id="b-fault"></div></section>
+      <section><h3>No pendant</h3><div id="b-empty"></div><h4>Pairing</h4><div id="b-pair"></div></section>
+      <section><h3>When a recording needs a decision</h3><div id="incident-b"></div></section>
+      <section><h3>Replace a pendant</h3><p>Upload what's left first. If it can't be reached, the audio still on it cannot be uploaded. Nothing is wiped.</p><div id="replace-b"></div></section>
+    </article>
+  </main>
+  <!-- Grounded in Pendant/PendantView.swift, CaptureCondition+Copy.swift, PairPendantSheet.swift, ReplaceSheet.swift, IncidentCards.swift, OmiCustodyCard.swift.
+       Product: ../../product.md; decisions: ../philosophy.md (30 Nov). -->
+  <script type="module">
+    import { LiveSettingsBlock, QuestionBlock, TableBlock } from "../system/index.js";
+    const into = (id, html) => { document.getElementById(id).innerHTML = html; };
+
+    const pause = LiveSettingsBlock({keys:["pendant"]});
+    const action = (label) => QuestionBlock({answers:[label],recommended:label});
+    const quiet = (label) => QuestionBlock({answers:[label]});
+    const replace = quiet("Replace this pendant");
+    const checks = TableBlock({columns:["Pairing","State"],rows:[
+      ["Found","Done"],["Paired with this phone","Done"],["First sync","Waiting"]
+    ]});
+    const fault = TableBlock({columns:["Not connected",""],rows:[["Bluetooth is off. The Pendant keeps recording, and Life syncs when it is back.",""]]});
+    into("a-record",pause + replace);
+    into("a-fault",action("Open Settings") + replace);
+    into("a-empty",action("Pair a pendant"));
+    into("a-pair",checks + quiet("Cancel"));
+    into("b-record",pause);
+    into("b-replace",replace);
+    into("b-fault",fault + action("Open Settings") + replace);
+    into("b-empty",action("Pair a pendant"));
+    into("b-pair",checks + quiet("Cancel"));
+    for (const id of ["replace-a","replace-b"]) into(id,QuestionBlock({answers:["Cancel","Replace this pendant"]}));
+    // An example of an incident requiring a choice; the evidence stays on the phone.
+    const incident = TableBlock({columns:["Two versions of a few seconds of audio",""],rows:[
+      ["Both copies stay on this phone. Choose which your recordings use.",""]
+    ]}) + quiet("Keep the saved copy") + quiet("Use the Pendant’s new copy");
+    into("incident-a",incident);
+    into("incident-b",incident);
+    for (const id of ["a-paused","b-paused"]) {
+      into(id,pause);
+      document.getElementById(id).querySelector("[role=switch]").setAttribute("aria-checked","false");
+    }
+
+  </script>
+</body>
+</html>

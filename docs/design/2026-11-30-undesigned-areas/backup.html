@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backup and restore — Life proposals</title>
+  <link rel="stylesheet" href="../system/system.css">
+</head>
+<body class="life-system">
+  <header>
+    <h1>Backup and restore</h1>
+    <p>“Backup” opens a turn, not a settings screen. Only the iOS file picker, share sheet and confirmation sit outside it. Compare a compact action group with clearer separation of the two jobs.</p>
+    <p>Options only · example data · controls show their appearance, not live actions.</p>
+  </header>
+  <main class="row3">
+    <article class="pg">
+      <h2>Two actions, one turn</h2>
+      <section><h3>Backup and restore</h3><p>One ZIP: raw recordings, library, edits waiting to sync and timeline. Playback audio is rebuilt.</p><div id="a-create"></div>
+      <p>Unzip the backup in Files first. The restored copy is checked and kept in a new folder.</p><div id="a-restore"></div></section>
+      <section><h3>While creating</h3><div id="a-progress"></div></section>
+      <section><h3>Backup ready</h3><div id="a-ready"></div></section>
+      <section><h3>Restore complete</h3><div id="a-restored"></div></section>
+      <section><h3>iOS confirmation</h3><p>On next launch, the current library is kept in a previous folder and replaced by the restored copy. Later recordings and changes stay only in the previous folder.</p><div id="a-confirm"></div></section>
+      <section><h3>Switch scheduled</h3><p>Life switches next time it opens. Close it from the app switcher, then open it again.</p></section>
+      <section><h3>Already restored</h3><p>This backup was already restored into a separate folder. Nothing changed.</p></section>
+      <section><h3>Couldn't restore</h3><p>The backup didn't pass its checks. Your current library is untouched.</p><div id="a-failed"></div></section>
+    </article>
+    <article class="pg">
+      <h2>Separate creating from restoring</h2>
+      <section><h3>Create a backup</h3><p>One ZIP: raw recordings, library, edits waiting to sync and timeline. Playback audio is rebuilt.</p><div id="b-create"></div></section>
+      <section><h3>Restore a backup</h3><p>Unzip the backup in Files first. The restored copy is checked and kept in a new folder.</p><div id="b-restore"></div></section>
+      <section><h3>While creating</h3><div id="b-progress"></div></section>
+      <section><h3>Backup ready</h3><div id="b-ready"></div></section>
+      <section><h3>Restore complete</h3><div id="b-restored"></div></section>
+      <section><h3>iOS confirmation</h3><p>On next launch, the current library is kept in a previous folder and replaced by the restored copy. Later recordings and changes stay only in the previous folder.</p><div id="b-confirm"></div></section>
+      <section><h3>Switch scheduled</h3><p>Life switches next time it opens. Close it from the app switcher, then open it again.</p></section>
+      <section><h3>Already restored</h3><p>This backup was already restored into a separate folder. Nothing changed.</p></section>
+      <section><h3>Couldn't restore</h3><p>The backup didn't pass its checks. Your current library is untouched.</p><div id="b-failed"></div></section>
+    </article>
+  </main>
+  <!-- Grounded in Export/BackupView.swift, Export/BackupStore.swift.
+       Product: ../../product.md; decisions: ../philosophy.md (30 Nov). -->
+  <script type="module">
+    import { QuestionBlock, TableBlock, StepsLine } from "../system/index.js";
+    const into = (id, html) => { document.getElementById(id).innerHTML = html; };
+
+    const button = (label) => QuestionBlock({answers:[label],recommended:label});
+    const quiet = (label) => QuestionBlock({answers:[label]});
+    const progress = StepsLine({verb:"Creating",what:"your backup…"}) + quiet("Cancel");
+    const restored = TableBlock({columns:["Restored into a new folder",""],rows:[
+      ["Conversations","84"],["Recorded pages","1,250"]
+    ]}) + '<p>Your current library is unchanged.</p>'+button("Use this restored library");
+    for (const key of ["a","b"]) {
+      into(key+"-create",button("Create backup"));
+      into(key+"-restore",quiet("Restore from a backup folder"));
+      into(key+"-progress",progress);
+      into(key+"-ready",button("Share backup"));
+      into(key+"-restored",restored);
+      into(key+"-confirm",QuestionBlock({answers:["Keep current library","Use it from the next launch"]}));
+      into(key+"-failed",quiet("OK"));
+    }
+
+  </script>
+</body>
+</html>
