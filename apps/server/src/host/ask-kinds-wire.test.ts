@@ -26,13 +26,16 @@ import { expectWire } from "./http/wire-fixture";
 // One made-up occurrence of each kind the phone is sent, for the phone's coverage test (`scripts/ask-coverage.test.ts`):
 // the needs a card holds, Life's answer blocks, and the card parts beyond its question. Written by the server's own code.
 
+const token = process.env.APIFY_TOKEN;
 beforeEach(() => {
+  process.env.APIFY_TOKEN = "made-up-token";
   rmSync(DECISIONS, { force: true });
   setSettings({
     appointmentsCalendar: { account: "me@example.com", calendar: "Life" },
   });
 });
 afterEach(() => {
+  process.env.APIFY_TOKEN = token;
   rmSync(DECISIONS, { force: true });
   setSettings({ appointmentsCalendar: null });
 });

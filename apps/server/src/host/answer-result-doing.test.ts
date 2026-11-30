@@ -10,7 +10,9 @@ import { expectWire } from "./http/wire-fixture";
 
 // What his pick of an `adds` or `runs` option and his mark on a card write: made-up ids throughout.
 let listed: ReturnType<typeof spyOn>;
+const token = process.env.APIFY_TOKEN;
 beforeEach(async () => {
+  process.env.APIFY_TOKEN = "made-up-token";
   rmSync(DECISIONS, { force: true });
   rmSync(CORRECTIONS, { force: true });
   listed = spyOn(
@@ -32,7 +34,10 @@ beforeEach(async () => {
       )
   );
 });
-afterEach(() => listed.mockRestore());
+afterEach(() => {
+  listed.mockRestore();
+  process.env.APIFY_TOKEN = token;
+});
 afterAll(() => {
   rmSync(DECISIONS, { force: true });
   rmSync(CORRECTIONS, { force: true });
