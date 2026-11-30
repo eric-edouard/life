@@ -57,8 +57,8 @@ Owner's picks: 1A (six sync states), 2B (Storybook-like controls: one form field
 - **components.json's `next` and `waiting`** become `planned` notes.
 
 ## 4. The HTML design system
-- **The library:** `docs/design/system/`. `system.css` imports tokens.css and absorbs components.css and App v4's shared rules. One ES module per component, `render(props) → HTML string`. Props are the shown kind's JSON shape.
-- **Names:** one per component, the Swift type's name. A test checks HTML names against Swift's DesignSystem/, Items/ and Thread/, or against a `newComponents` list.
+- **The library:** `docs/design/system/`. `system.css` imports tokens.css and absorbs components.css and App v4's shared rules. One ES module per component in its Swift view's folder (`<Folder>/<Type>.js`), `render(props) → HTML string`. Props are the shown kind's JSON shape.
+- **Names:** one per component, the Swift type's name. A test checks each component's folder and name against its Swift view's (`<Folder>/<Type>.swift`), or against a `newComponents` list.
 - **`scripts/design-html.test.ts`:**
   - per page outside system/, raw colours, raw px, `<style>` lines and library class overrides are capped, and caps only go down;
   - pages dated on or after the cutover get 0, except a small layout-only style;
@@ -83,7 +83,7 @@ Owner's picks: 1A (six sync states), 2B (Storybook-like controls: one form field
 ## Glossary lines
 - **shown kind:** One thing Life's host or agent can make the phone show, from the server's and the app's own lists (`SHOWN_KINDS`, scripts/shown-kinds.ts). Not a card's kind, not the answer-block catalog.
 - **sync status:** How a shown kind's design and the app stand (`syncStatusOf`), from the parity board and ask coverage, never typed.
-- **design component:** One part of Life's design system, one name in Swift (DesignSystem/) and HTML (docs/design/system/).
+- **design component:** One part of Life's design system, one name in Swift and in HTML: its module at `docs/design/system/<Folder>/<Type>.js` mirrors its view at `apps/lifelog/apps/ios/Lifelog/<Folder>/<Type>.swift`.
 - **proposal:** A dated design not yet in App v4 (README "Proposals"), with where it stands. Its picks are dated lines in philosophy.md.
 - **designs app:** The viewer at designs.ericedouard.com (apps/design).
 - **parity row:** One App v4 scene beside the app's flow reaching it (`ROWS`, parity.ts).

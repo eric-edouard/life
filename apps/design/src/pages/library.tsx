@@ -4,18 +4,23 @@
 import pages from "virtual:shown-kinds";
 import { useEffect, useState } from "react";
 import { urlOf } from "../catalog";
+import { servedFilesIn } from "../site";
 import { propsOf } from "./in-code";
 import { Drawing, Header, kindHrefOf, useLibrary } from "./parts";
 
 const LEADING_COMMENT = /^(?:\/\/.*\n)+/;
 const COMMENT_MARK = /^\/\/ ?/gm;
 
+/** A component's module: its folder mirrors its Swift view's. */
+const moduleOf = (name: string) =>
+  servedFilesIn("system").find((path) => path.endsWith(`/${name}.js`)) ?? "";
+
 /** A module's leading comment: what it draws and the props it takes. */
 function useAbout(name: string) {
   const [about, setAbout] = useState("");
   useEffect(() => {
     let current = true;
-    fetch(urlOf(`system/${name}.js`))
+    fetch(urlOf(moduleOf(name)))
       .then((r) => r.text())
       .then((text) => {
         if (current) {

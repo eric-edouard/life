@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
@@ -7,12 +7,15 @@ import { repoFiles } from "@life/server/src/core/proc";
 // Life's HTML design system (docs/design/system/): pages compose its components and never restyle them. Each design
 // page's own colours, px sizes, <style> lines and rules overriding a library class are capped in CAPS, and a cap only
 // goes down: lower it as a page moves onto the library, never raise it. A page dated on or after CUTOVER has none,
-// but one layout-only <style> of at most 20 lines. Each component is named as its Swift type.
+// but one layout-only <style> of at most 20 lines. Each component's file mirrors its Swift view's folder and name.
 const SYSTEM = "docs/design/system";
 const CUTOVER = "2026-12-01";
 const APP = "apps/lifelog/apps/ios/Lifelog";
-// Components with no Swift type yet: the notification is the system's, drawn from the card by iOS.
-const newComponents = ["CardNotification"];
+// Components with no Swift view yet: the folder each is planned for. The notification is the system's, drawn from the
+// card by iOS.
+const newComponents: Record<string, string> = {
+  CardNotification: "Notifications",
+};
 
 const COLOUR =
   /(?<![\w&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b|\b(?:rgba?|hsla?)\(/g;
@@ -255,19 +258,76 @@ test("the designs app draws no colour of its own", () => {
   expect(colours).toEqual({});
 });
 
-test("each component is named as its Swift type, or listed as new", async () => {
-  const swift = new Set(
-    repoFiles(LIFE_CODE_DIR, [APP], [".swift"]).flatMap((f) =>
-      [...read(f).matchAll(SWIFT_TYPE)].map((m) => m[1])
+test("each component's file mirrors its Swift view's folder and type", async () => {
+  const components = repoFiles(LIFE_CODE_DIR, [SYSTEM], [".js"])
+    .filter((f) => COMPONENT.test(basename(f)))
+    .sort();
+  // A component sits in its folder, never directly under system/.
+  expect(components.filter((f) => f === `${SYSTEM}/${basename(f)}`)).toEqual(
+    []
+  );
+  const swift = new Map(
+    repoFiles(LIFE_CODE_DIR, [APP], [".swift"]).map(
+      (f) => [f, [...read(f).matchAll(SWIFT_TYPE)].map((m) => m[1])] as const
     )
   );
-  const components = repoFiles(LIFE_CODE_DIR, [SYSTEM], [".js"])
-    .map((f) => basename(f, ".js"))
-    .filter((name) => COMPONENT.test(name))
-    .sort();
-  expect(
-    components.filter((c) => !(swift.has(c) || newComponents.includes(c)))
-  ).toEqual([]);
+  for (const file of components) {
+    const [folder = "", name = ""] = file.slice(SYSTEM.length + 1).split("/");
+    const type = basename(name, ".js");
+    const planned = newComponents[type];
+    if (planned) {
+      expect(folder).toBe(planned);
+      // Listed as new only while it has no Swift type: once one appears, it moves to the rule.
+      expect([...swift.values()].flat()).not.toContain(type);
+      continue;
+    }
+    expect(swift.get(`${APP}/${folder}/${type}.swift`)).toContain(type);
+  }
   const index = await import(join(LIFE_CODE_DIR, SYSTEM, "index.js"));
-  expect(Object.keys(index).sort()).toEqual(components);
+  expect(Object.keys(index).sort()).toEqual(
+    components.map((f) => basename(f, ".js")).sort()
+  );
+});
+
+// The rule's other direction: no app view lands without its design. A top-level `struct <Name>: View` (no `private`,
+// so a file's own helper pieces are free) needs `docs/design/system/<Folder>/<Name>.js` beside its file, unless it is
+// listed in NOT_DESIGNED; that list only shrinks, so its paths must stay exact.
+const NOT_DESIGNED = "docs/design/not-designed-yet.json";
+const APP_VIEW = /^struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\bView\b/gm;
+
+test("every app view has its library component, or is listed as not designed yet", () => {
+  // Entries keep the file's order, so a key out of place in the list fails too.
+  const listed = Object.entries(
+    JSON.parse(read(NOT_DESIGNED)) as Record<string, string>
+  );
+  const undesigned = repoFiles(LIFE_CODE_DIR, [APP], [".swift"])
+    .flatMap((file) => {
+      const path = file.slice(APP.length + 1);
+      const folder = path.split("/")[0] ?? "";
+      return [...read(file).matchAll(APP_VIEW)]
+        .map((m) => m[1] ?? "")
+        .filter(
+          (name) =>
+            !existsSync(join(LIFE_CODE_DIR, SYSTEM, folder, `${name}.js`))
+        )
+        .map((name) => [name, path] as const);
+    })
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+  expect(undesigned).toEqual(listed);
+});
+
+test("the not-designed-yet list only shrinks", () => {
+  // Against the default branch's list: an entry may leave, never arrive (a new view gets its component instead).
+  const main = Bun.spawnSync(["git", "show", `origin/main:${NOT_DESIGNED}`], {
+    cwd: LIFE_CODE_DIR,
+  });
+  // The list's first landing.
+  if (!main.success) {
+    return;
+  }
+  const before = new Set(Object.keys(JSON.parse(main.stdout.toString())));
+  const added = Object.keys(JSON.parse(read(NOT_DESIGNED))).filter(
+    (name) => !before.has(name)
+  );
+  expect(added).toEqual([]);
 });
