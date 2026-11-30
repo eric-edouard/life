@@ -160,7 +160,7 @@ export const BLOCKS = {
       total: 239,
     },
     guide:
-      "values in rows, never a Markdown table (what he spent, amounts, times): `from` the ref whose text holds every value as written (his payments of some days: `payments-days:<from>/<to>`, as `read_payments` shows them, its per-category lines included; a unit, a message), `columns` (1 to 4), `rows` (1 to 40, one cell per column, numbers as numbers), optional `total`, the sum of the last column",
+      "values in rows, never a Markdown table (what he spent, amounts, times): `from` the ref whose text holds every cell word for word, names as it writes them (`cafes-coffee`), never renamed or regrouped (his payments of some days: `payments-days:<from>/<to>`, as `read_payments` shows them, its per-category lines included; a unit, a message), `columns` (1 to 4), `rows` (1 to 40, one cell per column, numbers as numbers), optional `total`, the sum of the last column",
     since: 1,
   },
   /**
