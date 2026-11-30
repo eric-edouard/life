@@ -116,12 +116,8 @@ export async function findRef(
       return findUnit(ref.id);
     case "message":
       return findMessage(ref);
-    case "appointment": {
-      const appointment = await openAppointment({ appointment: ref.id }, reads);
-      return appointment
-        ? hit({ appointment, kind: "appointment" })
-        : miss(`no appointment ${ref.id}`);
-    }
+    case "appointment":
+      return findAppointment(ref.id, reads);
     case "payments":
       return payments()
         ? hit({ from: ref.from, kind: "payments", to: ref.to })
@@ -137,19 +133,32 @@ export async function findRef(
     case "turn":
       return findTurn(ref.id, ref, open);
     case "conversation":
-      return readImportedConversation(ref.id) ||
-        (await withStore(
-          (store) =>
-            store.db
-              .query("select 1 from turns where conversation_id = ? limit 1")
-              .get(ref.id),
-          open
-        ))
-        ? hit({ kind: "conversation" })
-        : miss(`no conversation ${ref.id}`);
+      return findConversation(ref.id, open);
     default:
       return ref satisfies never;
   }
+}
+
+/** An appointment, as `read_appointments` shows it. */
+async function findAppointment(id: string, reads: SharedReads) {
+  const appointment = await openAppointment({ appointment: id }, reads);
+  return appointment
+    ? hit({ appointment, kind: "appointment" })
+    : miss(`no appointment ${id}`);
+}
+
+/** A conversation, imported or recorded. */
+async function findConversation(id: string, open = openStore) {
+  return readImportedConversation(id) ||
+    (await withStore(
+      (store) =>
+        store.db
+          .query("select 1 from turns where conversation_id = ? limit 1")
+          .get(id),
+      open
+    ))
+    ? hit({ kind: "conversation" })
+    : miss(`no conversation ${id}`);
 }
 
 /** A matter's thread, by its matter's id or a step's (`matterOfSteps`, as `read_matter` finds it). */
