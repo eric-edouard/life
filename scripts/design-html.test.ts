@@ -294,9 +294,6 @@ test("each component's file mirrors its Swift view's folder and type", async () 
 // listed in NOT_DESIGNED; that list only shrinks, so its paths must stay exact.
 const NOT_DESIGNED = "docs/design/not-designed-yet.json";
 const APP_VIEW = /^struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\bView\b/gm;
-const isAppView = (path: string) =>
-  !(path.includes("/E2E/") || path.endsWith("Previews.swift")) &&
-  basename(path) !== "Catalog.swift";
 
 test("every app view has its library component, or is listed as not designed yet", () => {
   // Entries keep the file's order, so a key out of place in the list fails too.
@@ -304,7 +301,6 @@ test("every app view has its library component, or is listed as not designed yet
     JSON.parse(read(NOT_DESIGNED)) as Record<string, string>
   );
   const undesigned = repoFiles(LIFE_CODE_DIR, [APP], [".swift"])
-    .filter(isAppView)
     .flatMap((file) => {
       const path = file.slice(APP.length + 1);
       const folder = path.split("/")[0] ?? "";
@@ -318,4 +314,17 @@ test("every app view has its library component, or is listed as not designed yet
     })
     .sort(([a], [b]) => (a < b ? -1 : 1));
   expect(undesigned).toEqual(listed);
+});
+
+test("the not-designed-yet list only shrinks", () => {
+  // Against the default branch's list: an entry may leave, never arrive (a new view gets its component instead).
+  const main = Bun.spawnSync(["git", "show", `origin/main:${NOT_DESIGNED}`], {
+    cwd: LIFE_CODE_DIR,
+  });
+  if (!main.success) return; // the list's first landing
+  const before = new Set(Object.keys(JSON.parse(main.stdout.toString())));
+  const added = Object.keys(JSON.parse(read(NOT_DESIGNED))).filter(
+    (name) => !before.has(name)
+  );
+  expect(added).toEqual([]);
 });
