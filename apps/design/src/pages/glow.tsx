@@ -5,10 +5,10 @@
 import pages from "virtual:shown-kinds";
 import { useEffect, useRef, useState } from "react";
 import { type ShownKindState, urlOf } from "../catalog";
+import { BRIEF, hrefOf } from "../site";
 import { Header } from "./parts";
 
 const PROTOTYPE = "2026-11-23-chat-first/2026-11-25-app-v4.html";
-const RULEBOOK = "#/2026-11-23-chat-first/2026-11-26-original-components.md";
 /** The prototype's own layout width: the phone sits in it as on its page. */
 const PAGE_WIDTH = 1180;
 const PAGE_HEIGHT = 960;
@@ -189,13 +189,13 @@ export function Glow() {
       <Header
         about={
           <>
-            The ring round every screen, the one exception to no borders, no
-            motion and one colour. It glides between its states, idle never
-            livelier than the others, so you always tell them apart. Live, from
-            App v4's edge as the turn by turn prototypes share it (a copy kept
-            in step with App v4's); its rules are in{" "}
-            <a className="text-fg" href={RULEBOOK}>
-              the rulebook
+            The optional ring, off by default in the app, shown in demos. An
+            exception to no borders, no motion and one colour. It glides between
+            its states, idle never livelier than the others, so you always tell
+            them apart. Live, from App v4's edge as the turn by turn prototypes
+            share it (a copy kept in step with App v4's); its rules are in{" "}
+            <a className="text-fg" href={hrefOf(BRIEF)}>
+              the current design brief
             </a>
             .
           </>

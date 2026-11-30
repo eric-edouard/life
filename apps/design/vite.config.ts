@@ -13,7 +13,11 @@ import { checkShownKind, readShownKindPages } from "../../scripts/shown-kinds";
 import { CHECK_URL, newestCommitsOf, ROOT, STAMPS_URL } from "./src/catalog";
 
 const REPO = join(import.meta.dirname, "../..");
-const SERVED = ["docs/design", "assets/brand"];
+const SERVED = [
+  "docs/design",
+  "assets/brand",
+  ".claude/skills/life-design/SKILL.md",
+];
 /** The parity board's last run (`bun run parity`): never committed, served for the Parity tab. Its pictures are the app's
  *  flow shots over the prototype's made-up data. */
 const PARITY = "docs/design/2026-11-23-chat-first/parity";

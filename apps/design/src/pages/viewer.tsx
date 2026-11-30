@@ -10,7 +10,7 @@ import {
   SHOWN,
   urlOf,
 } from "../catalog";
-import { ENTRIES, hrefOf, servedFilesIn } from "../site";
+import { BRIEF, ENTRIES, hrefOf, servedFilesIn } from "../site";
 
 const SOURCE = "https://github.com/eric-edouard/life/blob/main/";
 const MEDIA = /\.(png|jpe?g|gif|svg|mp4|webm)$/;
@@ -157,7 +157,10 @@ function Note({ markdown, path }: { markdown?: string; path: string }) {
       }
       const inside = target.pathname.startsWith(`/${ROOT}`)
         ? decodeURIComponent(target.pathname.slice(ROOT.length + 1))
-        : undefined;
+        : [BRIEF].find(
+            (p) =>
+              new URL(urlOf(p), location.origin).pathname === target.pathname
+          );
       a.href =
         inside && (inside.endsWith("/") || SHOWN.test(inside))
           ? hrefOf(inside) + target.hash

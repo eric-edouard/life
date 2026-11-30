@@ -2,6 +2,7 @@
 // without a line of this file changing. The mark is assets/brand's own drawing; the rules in words are docs/brand.md,
 // linked, never copied.
 import tokens from "../../../../assets/brand/tokens.css?raw";
+import { BRIEF, hrefOf } from "../site";
 
 const declared = [...tokens.matchAll(/^\s*--([a-z0-9-]+):\s*([^;]+);/gm)].map(
   ([, name = "", value = ""]) => ({
@@ -28,10 +29,11 @@ const NOTES = [
     "https://github.com/eric-edouard/life/blob/main/docs/brand.md",
   ],
   [
-    "App v4 design system",
+    "History: App v4 design-system audit",
     "#/2026-11-23-chat-first/2026-11-25-app-v4-design-system.md",
   ],
-  ["Philosophy and guidelines", "#/philosophy.md"],
+  ["Current design brief", hrefOf(BRIEF)],
+  ["Decision history", "#/philosophy.md"],
 ];
 const SAMPLE = "Did Jade answer about Saturday?";
 
