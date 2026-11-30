@@ -1,16 +1,13 @@
 // App v4's components and its edge, each drawn live: the prototype itself (the edge: 2026-11-28-edge-states.html), brought to the variation's scene by its
-// side-panel buttons and cropped to the part it draws. The list is docs/design/components.json, the one source; a
-// variation shows "In the app" while its parity board row is green, read from the board's last run, else its typed status.
+// side-panel buttons and cropped to the part it draws. The list is docs/design/shown-kinds.json, the one source; a
+// state shows "In the app" while its parity board row is green, read from the board's last run, else what it waits on.
 import { useEffect, useRef, useState } from "react";
-import data from "../../../docs/design/components.json";
-import { urlOf, type Variation } from "./catalog";
+import data from "../../../docs/design/shown-kinds.json";
+import { type ShownKindState, type ShownKinds, urlOf } from "./catalog";
 
-interface Group {
-  name: string;
-  variations: Variation[];
-}
+type Entry = ShownKinds["entries"][number];
 
-const GROUPS: Group[] = data.groups;
+const ENTRIES: Entry[] = (data as ShownKinds).entries;
 const PROTOTYPE = "2026-11-23-chat-first/2026-11-25-app-v4.html";
 const BOARD = "2026-11-23-chat-first/parity/board.json";
 const RULEBOOK = "#/2026-11-23-chat-first/2026-11-26-original-components.md";
@@ -25,17 +22,19 @@ const STEP_MS = 1500;
 const FIT = 0.7;
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
-/** A variation's status as shown: "in" while its board row is green, else as typed. */
-const statusOf = (v: Variation, green: Set<string>) =>
-  v.row && green.has(v.row) ? "in" : v.status;
-
-const LABEL: Record<string, string> = {
-  designed: "Designed",
-  in: "✓ In the app",
-  next: "Next batch",
+const IN_THE_APP = "✓ In the app";
+/** A state's label: in the app while its board row is green, else what it waits on, else designed. */
+const labelOf = (s: ShownKindState, green: Set<string>) => {
+  if (s.parityRow && green.has(s.parityRow)) {
+    return IN_THE_APP;
+  }
+  if (s.planned === "next") {
+    return "Next batch";
+  }
+  return s.planned
+    ? s.planned.charAt(0).toUpperCase() + s.planned.slice(1)
+    : "Designed";
 };
-const labelOf = (status: string, on?: string) =>
-  status === "waiting" ? `Waiting on ${on}` : (LABEL[status] ?? status);
 
 /** The board's green rows, from its last run on the Mac (none when it never ran here). */
 function useGreenRows() {
@@ -94,7 +93,7 @@ function showInThread(page: Document, part?: string) {
 }
 
 /** One variation, live: mounted while near the screen, brought to its scene, then kept cropped to its part as it moves. */
-function Live({ v }: { v: Variation }) {
+function Live({ v }: { v: ShownKindState }) {
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [near, setNear] = useState(false);
@@ -217,26 +216,26 @@ function Live({ v }: { v: Variation }) {
   );
 }
 
-function Badge({ on, status }: { on?: string; status: string }) {
+function Badge({ label }: { label: string }) {
   return (
     <span
-      className={`shrink-0 rounded-full px-2.5 py-0.5 text-meta ${status === "in" ? "bg-tint text-ok" : "bg-tint text-muted"}`}
+      className={`shrink-0 rounded-full px-2.5 py-0.5 text-meta ${label === IN_THE_APP ? "bg-tint text-ok" : "bg-tint text-muted"}`}
     >
-      {labelOf(status, on)}
+      {label}
     </span>
   );
 }
 
-/** A group: its variations side by side, lettered when there are several. */
-function GroupOf({ green, group }: { green: Set<string>; group: Group }) {
-  const many = group.variations.length > 1;
+/** An entry: its states side by side, lettered when there are several. */
+function EntryOf({ entry, green }: { entry: Entry; green: Set<string> }) {
+  const many = entry.states.length > 1;
   return (
     <section className="flex flex-col gap-4">
       <h2 className="m-0 font-semibold text-heading text-muted">
-        {group.name}
+        {entry.title}
       </h2>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-6">
-        {group.variations.map((v, i) => (
+        {entry.states.map((v, i) => (
           <figure
             className={`m-0 flex flex-col gap-2 ${v.wide ? "col-span-full" : ""}`}
             key={v.name}
@@ -251,7 +250,7 @@ function GroupOf({ green, group }: { green: Set<string>; group: Group }) {
                 ) : null}
                 {v.name}
               </span>
-              <Badge on={v.on} status={statusOf(v, green)} />
+              <Badge label={labelOf(v, green)} />
             </figcaption>
           </figure>
         ))}
@@ -271,14 +270,14 @@ function Header({ about, title }: { about: React.ReactNode; title: string }) {
   );
 }
 
-const shown = GROUPS.filter((g) => g.name !== EDGE);
+const shown = ENTRIES.filter((e) => e.title !== EDGE);
 
 export function Components() {
   const green = useGreenRows();
   const counts = Object.entries(
     Object.groupBy(
-      shown.flatMap((g) => g.variations),
-      (v) => labelOf(statusOf(v, green), v.on)
+      shown.flatMap((e) => e.states),
+      (s) => labelOf(s, green)
     )
   );
   return (
@@ -300,8 +299,8 @@ export function Components() {
         }
         title="Components"
       />
-      {shown.map((g) => (
-        <GroupOf green={green} group={g} key={g.name} />
+      {shown.map((e) => (
+        <EntryOf entry={e} green={green} key={e.title} />
       ))}
     </div>
   );
@@ -309,7 +308,7 @@ export function Components() {
 
 export function Glow() {
   const green = useGreenRows();
-  const edge = GROUPS.find((g) => g.name === EDGE);
+  const edge = ENTRIES.find((e) => e.title === EDGE);
   return (
     <div className="flex flex-col gap-12">
       <Header
@@ -328,7 +327,7 @@ export function Glow() {
         }
         title="Glow"
       />
-      {edge ? <GroupOf green={green} group={edge} /> : null}
+      {edge ? <EntryOf entry={edge} green={green} /> : null}
     </div>
   );
 }

@@ -44,9 +44,10 @@ Three pages the designs app draws itself, never copies:
 - **Glow:** the edge round every screen, live in each of its states.
 - **Components:** every component of the approved prototype, live, its variations side by side, the
   [Answers](2026-11-23-chat-first/2026-11-25-answer-components.html) among them. The list is
-  [`components.json`](components.json): each variation's scene, the part it draws, its parity board row and its status.
-  "In the app" is never typed: it shows while that row is green. Every side-panel scene is a variation's or in its
-  `leftOut` with why, so the board and the list cover the same scenes (`components.test.ts` checks).
+  [`shown-kinds.json`](shown-kinds.json): each entry's states, each with its scene, the part it draws, its parity row
+  and what it waits on (`planned`). "In the app" is never typed: it shows while that row is green. Every side-panel scene
+  is a state's or in its `leftOut` with why, so the board and the list cover the same scenes
+  (`design-components.test.ts` checks).
 
 ## Philosophy and guidelines
 

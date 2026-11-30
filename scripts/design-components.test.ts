@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Variation } from "../apps/design/src/catalog";
-import components from "../docs/design/components.json";
+import type { ShownKindState, ShownKinds } from "../apps/design/src/catalog";
+import shownKinds from "../docs/design/shown-kinds.json";
 import { notBuiltIdOf, ROWS } from "./parity";
 
-// docs/design/components.json maps each component of app v4 to the parity board row of its scene: the board's rows are
-// the side panel's buttons (`panelOf`), so every button must be a variation's scene or left out with why.
+// docs/design/shown-kinds.json maps each design state of app v4 to the parity board row of its scene: the board's rows
+// are the side panel's buttons (`panelOf`), so every button must be a state's scene or left out with why.
 const PROTO = readFileSync(
   join(
     import.meta.dir,
@@ -33,53 +33,53 @@ const selectorOf = (attrs: string) => {
 const panel = [...side.matchAll(BUTTON)]
   .map(([, attrs = ""]) => selectorOf(attrs))
   .filter(Boolean);
-const variations: Variation[] = components.groups.flatMap(
-  (g): Variation[] => g.variations
-);
+const shown = shownKinds as ShownKinds;
+/** What a state waits on, when it is not yet in the app. */
+const PLANNED = /^(next|waiting on \w+)$/;
+const states: ShownKindState[] = shown.entries.flatMap((e) => e.states);
 const rowOf = (scene: string[]) =>
   ROWS.find((r) => r.proto.join() === scene.join())?.id ??
   (scene.length === 1 ? notBuiltIdOf(scene[0] as string) : undefined);
 
-test("every side-panel scene is a component's or left out with why", () => {
-  const rows = new Set(variations.map((v) => v.row));
+test("every side-panel scene is a state's or left out with why", () => {
+  const rows = new Set(states.map((s) => s.parityRow));
   const used = new Set([
-    ...variations.flatMap((v) => v.scene ?? []),
-    ...Object.keys(components.leftOut),
-    // A variation drawn elsewhere (the Glow page's edge) names its scene's row alone.
+    ...states.flatMap((s) => s.scene ?? []),
+    ...Object.keys(shown.leftOut),
+    // A state drawn elsewhere (the Glow page's edge) names its scene's row alone.
     ...panel.filter((s) => rows.has(notBuiltIdOf(s))),
   ]);
   expect(panel.filter((s) => !used.has(s))).toEqual([]);
 });
 
-test("each variation's row is its scene's parity board row", () => {
+test("each state's parity row is its scene's", () => {
   const boardRows = new Set(panel.map(notBuiltIdOf));
-  for (const v of variations) {
-    if (v.scene) {
-      expect([v.name, v.row]).toEqual([v.name, rowOf(v.scene) ?? null]);
-    } else if (v.row) {
-      expect(boardRows).toContain(v.row);
+  for (const s of states) {
+    if (s.scene) {
+      expect([s.name, s.parityRow]).toEqual([s.name, rowOf(s.scene) ?? null]);
+    } else if (s.parityRow) {
+      expect(boardRows).toContain(s.parityRow);
     }
   }
 });
 
-test("each scene and part is the prototype's, and a status is typed, never In the app", () => {
-  for (const v of variations) {
-    for (const click of v.scene?.slice(0, 1) ?? []) {
+test("each scene is the prototype's, and what a state waits on is planned, never In the app", () => {
+  for (const s of states) {
+    for (const click of s.scene?.slice(0, 1) ?? []) {
       expect(panel).toContain(click);
     }
-    expect(["next", "waiting", "designed"]).toContain(v.status);
-    expect(v.status === "waiting").toBe(Boolean(v.on));
+    expect(s.planned ?? "next").toMatch(PLANNED);
   }
 });
 
-test("each page a variation draws is a file of docs/design", () => {
-  for (const v of variations) {
-    const path = v.page?.split("#")[0];
+test("each page a state draws is a file of docs/design", () => {
+  for (const s of states) {
+    const path = s.page?.split("#")[0];
     if (path) {
       expect([
-        v.name,
+        s.name,
         existsSync(join(import.meta.dir, "../docs/design", path)),
-      ]).toEqual([v.name, true]);
+      ]).toEqual([s.name, true]);
     }
   }
 });

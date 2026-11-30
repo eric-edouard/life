@@ -76,19 +76,27 @@ export const filesIn = (paths: string[], folder: string) =>
 
 export const urlOf = (path: string) => `/${ROOT}${path}`;
 
-/** A variation of a component in docs/design/components.json. */
-export interface Variation {
+/** One design state of a shown kind's entry (docs/design/shown-kinds.json): an App v4 scene, or another page. */
+export interface ShownKindState {
   name: string;
-  on?: string;
   /** Another design page to draw instead of the prototype, its state in the hash when it takes one. */
   page?: string;
+  /** Its parity board row (`ROWS`, scripts/parity.ts), or the side-panel scene's own row id. */
+  parityRow: string | null;
   /** The part of the phone it draws, the latest match; none: the whole phone. */
   part?: string;
-  row: string | null;
+  /** Not yet in the app, and what it waits on: "next" (the next batch), "waiting on <who>". */
+  planned?: string;
   scene?: string[];
-  status: string;
   /** Drawn across the whole row (a page wider than the phone). */
   wide?: boolean;
+}
+
+/** docs/design/shown-kinds.json: each entry's design states, and the side-panel scenes no state draws with why. */
+export interface ShownKinds {
+  about: string;
+  entries: { states: ShownKindState[]; title: string }[];
+  leftOut: Record<string, string>;
 }
 
 /** Each file's newest commit, from `git log --format=%x00%ct --name-only`: [repo path, unix seconds], newest first. */
