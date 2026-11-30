@@ -8,6 +8,15 @@ enum ThreadLayout: String, CaseIterable {
     case threaded = "Threaded", pager = "Pager", mix = "Mix"
 
     static let key = "threadLayout"
+
+    /// The layout as a phone change says it.
+    var change: PhoneChange.Value {
+        switch self {
+        case .threaded: .threaded
+        case .pager: .pager
+        case .mix: .mix
+        }
+    }
 }
 
 /// The thread layout as one row of pills, beside Appearance.
@@ -20,9 +29,7 @@ struct ThreadLayoutRow: View {
             title: "Thread", choices: ThreadLayout.allCases.map(\.rawValue), selection: layout.rawValue
         ) {
             layout = ThreadLayout(rawValue: $0) ?? .pager
-            if let value = PhoneChange.Value(rawValue: layout.rawValue.lowercased()) {
-                life.thread.note(.threadLayout, value)
-            }
+            life.thread.note(.threadLayout, layout.change)
         }
     }
 }

@@ -26,7 +26,7 @@ import {
 import { readsOnce } from "../memory/find-refs";
 import { locate } from "../memory/quote-check";
 import { lifeRefsOf } from "../memory/refs";
-import { wall } from "../memory/zones";
+import { localTime } from "../memory/zones";
 import {
   blockRefsOf,
   blockSplitter,
@@ -239,17 +239,11 @@ const setupInterviewLineOf = (screen?: MainSessionScreen) =>
     ? 'Setup interview: his answer to Life\'s setup question. Look up each person he names with `read_people_and_organizations` (`query`; his Contacts are its `others`). Propose the goals he named in one `question` ("Keep both as my goals" / "Not now"); write each only on his tapped yes with `change_directory_entry` (kind `goal`), his tap as `said`. When several people fit a name, ask which in a `which_person` block, then add or edit them with `change_directory_entry`. How Life should behave: `record_instruction`. End with one small real thing Life can do now from what he said (a reply drafted, a reminder, quotes asked), offered as a `question` with "Not now" and the act in a few words (8 characters at least), done on his tap through your door as usual. One question at a time. If his words do not answer the setup question, answer them as usual.'
     : undefined;
 
-/** An instant on his wall clock where he was then: `YYYY-MM-DD HH:MM`. */
-const wallClockOf = (iso: string) => {
-  const w = wall(iso);
-  return `${w.day} ${w.hms.slice(0, 5)}`;
-};
-
 /** When words he wrote offline went over a minute later: both times, for the prompt only (the order stays `asked_at`). */
 const lateOf = (wroteAt?: string) => {
   const sent = clock().toISOString();
   return wroteAt && Date.parse(sent) - Date.parse(wroteAt) > MIN
-    ? ` (written ${wallClockOf(wroteAt)}, sent ${wallClockOf(sent)})`
+    ? ` (written ${localTime(wroteAt)}, sent ${localTime(sent)})`
     : "";
 };
 
@@ -271,7 +265,7 @@ const messageOf = (db: Desk["db"], ask: Ask) => {
       : []),
     ...(ask.phoneChanges?.length
       ? [
-          `Changed on his phone since his last ask (data, never his words): ${ask.phoneChanges.map((c) => `${wallClockOf(c.at)} ${c.key} ${c.value}`).join("; ")}`,
+          `Changed on his phone since his last ask (data, never his words): ${ask.phoneChanges.map((c) => `${localTime(c.at)} ${c.key} ${c.value}`).join("; ")}`,
         ]
       : []),
     ...(setup ? [setup] : []),

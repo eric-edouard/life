@@ -365,8 +365,7 @@ struct SettingsPage: View {
     var body: some View {
         SettingsView(permissions: permissions, hasNoPendant: onboarding.record.hasNoPendant).task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            await permissions.refresh()
-            permissions.note(on: life.thread)
+            await permissions.refresh(noting: life.thread)
         }
         .notesOpening(.settings)
     }

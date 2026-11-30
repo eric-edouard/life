@@ -1,7 +1,8 @@
 import LifeConnector
 import SwiftUI
 
-/// The phone's own light or dark choice, kept on the phone (never sent): Auto follows the system.
+/// The phone's own light or dark choice, kept on the phone (a change goes with his next words): Auto
+/// follows the system.
 enum Appearance: String, CaseIterable {
     case auto = "Auto", dark = "Dark", light = "Light"
 
@@ -10,6 +11,15 @@ enum Appearance: String, CaseIterable {
     var scheme: ColorScheme? {
         switch self {
         case .auto: nil
+        case .dark: .dark
+        case .light: .light
+        }
+    }
+
+    /// The choice as a phone change says it.
+    var change: PhoneChange.Value {
+        switch self {
+        case .auto: .auto
         case .dark: .dark
         case .light: .light
         }
@@ -26,9 +36,7 @@ struct AppearanceRow: View {
             title: "Appearance", choices: Appearance.allCases.map(\.rawValue), selection: appearance.rawValue
         ) {
             appearance = Appearance(rawValue: $0) ?? .auto
-            if let value = PhoneChange.Value(rawValue: appearance.rawValue.lowercased()) {
-                life.thread.note(.appearance, value)
-            }
+            life.thread.note(.appearance, appearance.change)
         }
     }
 }

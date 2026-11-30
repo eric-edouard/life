@@ -35,14 +35,8 @@ final class OnboardingStore {
 
     /// What iOS and Life answer now: the questions that need no asking.
     func refresh() async {
-        await refreshPermissions()
+        await permissions.refresh(noting: life.thread)
         await life.refreshIntegrations()
-    }
-
-    /// What iOS answers now for each permission, noted on the thread for his next words.
-    func refreshPermissions() async {
-        await permissions.refresh()
-        permissions.note(on: life.thread)
     }
 
     /// A first pairing began it. The end-to-end flows never meet it.
@@ -80,6 +74,6 @@ final class OnboardingStore {
         } else {
             await capture.askBluetooth()
         }
-        await refreshPermissions()
+        await permissions.refresh(noting: life.thread)
     }
 }

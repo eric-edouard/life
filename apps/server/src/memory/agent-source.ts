@@ -3,7 +3,7 @@ import { askedAgent } from "../records/ledger-entry";
 import type { SourceEvent } from "../records/source";
 import type { Holding, Newest } from "../sources/contract";
 import { lastUpdate, tasksOf } from "./memory-files";
-import { wall } from "./zones";
+import { localTime } from "./zones";
 
 // The agent's tasks closed done (apps/server/src/host/agent.ts), each one event: its outcome with the words he asked in. The agent's own report,
 // not checked by Life and not his words: extraction may read it as evidence of what was done (decision 14, 21 Oct).
@@ -49,7 +49,6 @@ export function readAgentReports(since: Date, before?: Date) {
       return [];
     }
     const quote = ask.instruction.quote.replaceAll("\n", " ");
-    const asked = wall(ask.instruction.at);
     const event: SourceEvent = {
       at: last.at,
       chat: ask.id,
@@ -60,7 +59,7 @@ export function readAgentReports(since: Date, before?: Date) {
       source: AGENT_WORD,
       text: [
         `${askedAgent(ask)} reports it did this task (its own report, not checked by Life; not his words).`,
-        `He had asked, ${asked.day} ${asked.hms.slice(0, 5)}: "${quote.length > ASK_MAX ? `${quote.slice(0, ASK_MAX)}…` : quote}"`,
+        `He had asked, ${localTime(ask.instruction.at)}: "${quote.length > ASK_MAX ? `${quote.slice(0, ASK_MAX)}…` : quote}"`,
         `Outcome: ${String(last.after.outcome ?? "")}`,
       ].join("\n"),
     };

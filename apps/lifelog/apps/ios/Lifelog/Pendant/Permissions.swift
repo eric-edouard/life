@@ -91,8 +91,10 @@ final class PermissionsStore {
             }
     }
 
-    /// Each permission's state, noted on the thread for his next words (`LifeThread.noteState`: only a change goes).
-    @MainActor func note(on thread: LifeThread) {
+    /// Each permission read again, its state noted on the thread for his next words (`LifeThread.noteState`: only a
+    /// change goes).
+    @MainActor func refresh(noting thread: LifeThread) async {
+        await refresh()
         let states: [(PhoneChange.Key, Status)] = [
             (.notifications, notifications), (.location, location), (.microphone, microphone),
             (.bluetooth, bluetooth), (.appleHealth, appleHealth),
