@@ -13,22 +13,18 @@ paths:
 
 Start from `.claude/skills/life-design/SKILL.md`; `docs/design/sources-of-truth.md` is the lookup.
 
-- Nightly mail shows every row, never "+N more"; no ending check (16 Nov decision; `docs/operations.md`, "The nightly report").
-- Life's brand wins over any global skill: change `assets/brand/tokens.css` first, copy to surfaces that cannot read it;
-  `scripts/brand.test.ts` checks.
+- Nightly mail's exception is in the brief; the report implementation is documented in `docs/operations.md`,
+  "The nightly report".
+- Brand token copies and literals are checked by `scripts/brand.test.ts`; the tokens win over global brand skills.
 
-- Designs live only in dated files under `docs/design/`, cataloged in `docs/design/README.md` (27 Nov decision).
-  Give the designs app link `https://designs.ericedouard.com/#/<path under docs/design>`; the Mac serves its live
-  checkout, fast-forwarded to main every minute. Never publish another copy.
+- The Mac serves designs from the live checkout, fast-forwarded to main every minute. Catalog the dated file and
+  give its link: `https://designs.ericedouard.com/#/<path under docs/design>`.
 
-- A new app view needs a matching library component first; mirror its Swift folder/file/type and export it;
-  planned components belong in `newComponents`; legacy `not-designed-yet.json` only shrinks.
-  New design pages compose, not restyle; follow the brief's layout-only CSS caps (`scripts/design-html.test.ts`).
-
-- Only `Root/OutsideThread.swift`'s named cases may cover the thread; new cases need his yes
-  (`scripts/thread-covers.test.ts`).
-- Green rows on the Mac's last parity board must not regress (`bun run parity --gate`, after Swift builds;
-  `docs/handoff/2026-11-27-app-parity.md`).
-- Done means ran live (26 Nov decision): real ask through the main session, no `block.miss` or `block.trim`, its blocks
-  drawn, screenshot compared element by element with the latest picked design for that scope. The PR says what ran
-  and links screenshots; shared designs/screenshots use only made-up data.
+- The library, CSS caps and shrinking view backlog in the brief are checked by `scripts/design-html.test.ts`;
+  shown kinds and scene coverage by `scripts/design-components.test.ts`.
+- The overlay boundary in the brief is enforced by `scripts/thread-covers.test.ts`, at
+  `apps/lifelog/apps/ios/Lifelog/Root/OutsideThread.swift`.
+- Green rows on the Mac's last parity board must not regress: `bun run parity --gate` runs after Swift builds;
+  its method is in `docs/handoff/2026-11-27-app-parity.md`.
+- Use the existing live-proof procedure in the brief for implemented changes; the PR records the actual request,
+  log and screenshot comparison, never personal data in the repo.

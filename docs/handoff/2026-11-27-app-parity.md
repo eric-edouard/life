@@ -1,6 +1,7 @@
 # App parity: where it stands and how to continue
 
-Hand-over of 27 Nov 2026, for any session that picks up the work of bringing the iPhone app to the approved prototype.
+Historical hand-over of 27 Nov 2026. Its parity method and results remain useful; its prototype-only scope is
+superseded by the [current design brief](../../.claude/skills/life-design/SKILL.md) and later owner picks.
 
 ## The goal
 

@@ -280,7 +280,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 
 - Life's words are full Markdown, as in AI chat apps: headings, lists, bold, quotes, code, tables, images, and `life:`
   names that unfold what they name in place (owner, 23 Nov 2026).
-  **Superseded in scope:** answer tables are semantic blocks, rather than Markdown tables; superseded in that scope by [30 Nov, typed blocks](#the-thread).
+  **Superseded in scope:** answer tables are semantic blocks, rather than Markdown tables; superseded in that scope by [30 Nov, typed blocks](#30-nov-2026).
 - Under the words, only what the answer is about, never a data model's page: items in their states, pictures, a table,
   a phrase to say, a place (owner, 23 Nov 2026).
 - A picture, or a phrase to show someone, opens full screen on a tap: the one exception to "nothing opens a screen"
@@ -491,7 +491,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   the developer" row, and Face ID before a Send changed by voice ([prototypes notes][prototypes]).
 - How answer shapes are made (fixed blocks, components the agent composes, or generated HTML): the plan's; the
   components of 23 Nov are a proposal, and the lab left them open ([answer components][answers]).
-  **Superseded in scope:** settled by [30 Nov, typed blocks](#the-thread); semantic blocks only.
+  **Superseded in scope:** settled by [30 Nov, typed blocks](#30-nov-2026); semantic blocks only.
 - The icons of the count and the pendant; what Later offers (a fixed "tomorrow morning", or a few choices); haptics.
 - An unrelated ask while he is in the app: follow its notification level (quiet: only the count; normal or urgent:
   lands once he is free), and whether Life should notify fewer asks at all.
@@ -523,6 +523,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 - Send cancellation and deletion: offer cancel during the actual short hold; after send, delete-for-everyone only where the chat allows it, with confirmation. No universal Undo or promised duration.
 - Words on controls: keep destination words ("Maps", "Open app") where they clarify the action, and the approved worded exceptions (answers, confirms, quick edits, Later, Tell Life, Allow/Why?); icons elsewhere.
 - Phone permissions: [picked list in the thread](2026-11-29-setup-permissions/index.html), Allow and Why? in each row, Why? expands in place, microphone during setup, and both iOS location asks explained.
+- Typed blocks: semantic content kinds only, extend an existing block or items ref first; see [the thread decision](#the-thread) (30 Nov).
 - Brief consolidation: the latest explicit pick governs its scope, even if not yet in App v4 or Swift; implementation gaps are tracked separately. The life-design skill is the current brief.
 
 ### 29 Nov 2026
@@ -607,7 +608,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 - The lab: "the selections are fine; anything I didn't select, we go with your pick"; among them no matter on an ask,
   your move and payment as the original prototype, on it with an estimate, a late reply, the pendant's page, the
   generated overviews, Settings 1 C, 2 B, 3 A; context deep links later; answer components left open ([lab][lab]).
-  **Superseded in scope:** fix sheet and answer-block question superseded by [30 Nov, Into the chat](#30-nov-2026) and [typed blocks](#the-thread).
+  **Superseded in scope:** fix sheet and answer-block question superseded by [30 Nov, Into the chat](#30-nov-2026) and [typed blocks](#30-nov-2026).
 - The lab's sideways focused list removed: "the sideways list was an exploration"; asks are always a vertical list
   ([waiting list audit][waiting]).
 - The opening screen: "Hi" and his first name, what is broken, at most 3 blocking asks, a pill for the rest
@@ -664,7 +665,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
   **Superseded in scope:** notification bubble superseded by [29 Nov, in-place decisions](#29-nov-2026).
 - Arrivals in the app: no banner, a follow-up lands when he is free, a down pill if scrolled up ([log][log]).
 - Answers to his questions: full Markdown, items, pictures, a picture or phrase full screen ([spec][spec]).
-  **Superseded in scope:** Markdown tables and overlays superseded by [30 Nov, typed blocks and Into the chat](#the-thread).
+  **Superseded in scope:** Markdown tables and overlays superseded by [30 Nov, typed blocks and Into the chat](#30-nov-2026).
 - Life's questions: each kind its control (design E); an answer can start real work ([spec][spec]).
 - A soft cap on spending, asked once before passing it ([product][product]).
 - The log folded into one current spec; the two "your turn" ways dropped ([log][log]).

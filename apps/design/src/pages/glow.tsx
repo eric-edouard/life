@@ -4,8 +4,8 @@
 
 import pages from "virtual:shown-kinds";
 import { useEffect, useRef, useState } from "react";
-import { type ShownKindState, urlOf } from "../catalog";
-import { BRIEF, hrefOf } from "../site";
+import { BRIEF, type ShownKindState, urlOf } from "../catalog";
+import { hrefOf } from "../site";
 import { Header } from "./parts";
 
 const PROTOTYPE = "2026-11-23-chat-first/2026-11-25-app-v4.html";

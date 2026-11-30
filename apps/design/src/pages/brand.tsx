@@ -2,7 +2,8 @@
 // without a line of this file changing. The mark is assets/brand's own drawing; the rules in words are docs/brand.md,
 // linked, never copied.
 import tokens from "../../../../assets/brand/tokens.css?raw";
-import { BRIEF, hrefOf } from "../site";
+import { BRIEF } from "../catalog";
+import { hrefOf } from "../site";
 
 const declared = [...tokens.matchAll(/^\s*--([a-z0-9-]+):\s*([^;]+);/gm)].map(
   ([, name = "", value = ""]) => ({

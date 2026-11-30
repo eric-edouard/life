@@ -4,9 +4,7 @@ import files from "virtual:design-files";
 import readme from "../../../docs/design/README.md?raw";
 import { filesIn, pathsOf, type Tab, tabsOf } from "./catalog";
 
-/** The current brief is the skill itself, served as one exact file, never the rest of .claude. */
-export const BRIEF = "../../.claude/skills/life-design/SKILL.md";
-const PATHS = [...pathsOf(files), BRIEF];
+const PATHS = pathsOf(files);
 export const servedFilesIn = (folder: string) => filesIn(PATHS, folder);
 export const TABS: Tab[] = tabsOf(readme);
 /** Every README entry and the design system's pages, which the app draws itself. */
