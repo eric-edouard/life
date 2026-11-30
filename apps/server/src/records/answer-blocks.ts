@@ -113,7 +113,7 @@ export const BLOCKS = {
         message: "`recommended` is one of `answers`",
       }),
     description:
-      "Life's question's likely answers, each sent as his words on a tap; `recommended`, one of them, drawn first.",
+      "Life's question's likely answers, each sent as his words on a tap; `recommended`, one of them, highlighted and drawn last.",
     example: { answers: ["Yes", "No"], recommended: "Yes" },
     guide:
       "2 to 4 short `answers` he may tap, each sent as his words, optional `recommended`, one of them",
