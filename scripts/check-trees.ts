@@ -12,11 +12,18 @@ export const readCleanTree = (cwd: string) =>
     ? gitOut(cwd, ["rev-parse", "HEAD^{tree}"])
     : null;
 
-const passedFile = (cwd: string) =>
-  join(
-    gitOut(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
-    "life-check-passed"
-  );
+// One git call per checkout, not per read (a loaded Mac made each one slow).
+const files = new Map<string, string>();
+const passedFile = (cwd: string) => {
+  const file =
+    files.get(cwd) ??
+    join(
+      gitOut(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
+      "life-check-passed"
+    );
+  files.set(cwd, file);
+  return file;
+};
 
 function readPassed(cwd: string) {
   try {
@@ -26,24 +33,24 @@ function readPassed(cwd: string) {
   }
 }
 
-// An entry is a tree, with " swift" when the phone's and the helper's builds ran on it too.
-const entryOf = (tree: string, swift: boolean) =>
-  swift ? `${tree} swift` : tree;
+// An entry is a tree, with " full" when the whole check (a landing's, Swift builds included) passed on it, not one scoped
+// to a branch's diff.
+const entryOf = (tree: string, full: boolean) => (full ? `${tree} full` : tree);
 
-/** Whether `tree` passed, with the Swift builds when `swift` says they are due now. */
-export function hasPassed(cwd: string, tree: string, swift: boolean) {
+/** Whether `tree` passed, the whole check when `full` says it is due now. */
+export function hasPassed(cwd: string, tree: string, full: boolean) {
   const kept = readPassed(cwd);
   return (
     kept.includes(entryOf(tree, true)) ||
-    (!swift && kept.includes(entryOf(tree, false)))
+    (!full && kept.includes(entryOf(tree, false)))
   );
 }
 
 /** Records a passed tree, keeping the last `KEPT`. The check's Mac-wide lock serializes writers. */
-export function recordPassed(cwd: string, tree: string, swift: boolean) {
+export function recordPassed(cwd: string, tree: string, full: boolean) {
   const before = readPassed(cwd);
   // One entry per tree, the stronger kept.
-  const entry = entryOf(tree, swift || before.includes(entryOf(tree, true)));
+  const entry = entryOf(tree, full || before.includes(entryOf(tree, true)));
   const kept = [...before.filter((e) => e.split(" ")[0] !== tree), entry];
   writeFileSync(passedFile(cwd), `${kept.slice(-KEPT).join("\n")}\n`);
 }

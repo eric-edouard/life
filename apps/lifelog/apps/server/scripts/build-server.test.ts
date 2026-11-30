@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { untilAnswers } from "@life/server/src/core/proc";
 import { sha256Hex } from "../src/config";
 import { buildServer } from "./build-server";
 
@@ -25,15 +26,14 @@ test("the host binary runs alone: it migrates a new archive, answers and labels 
       stdout: "ignore",
     });
     try {
-      let ok = false;
-      for (let tries = 0; tries < 50 && !ok; tries += 1) {
-        // biome-ignore lint/performance/noAwaitInLoops: wait for it to listen
-        await Bun.sleep(100);
-        ok = await fetch(`http://localhost:${port}/health`)
-          .then((r) => r.ok)
-          .catch(() => false);
-      }
-      expect(ok).toBe(true);
+      // A loaded Mac starts the binary and runs its pass late.
+      await untilAnswers(
+        async () =>
+          (await fetch(`http://localhost:${port}/health`)).ok || undefined,
+        "the host binary",
+        20_000,
+        100
+      );
       // It labels an Omi's pages itself: Opus and Silero run in its worker, from inside it.
       const records = await Bun.file(
         join(import.meta.dir, "../../../fixtures/pages/omi.bin")
@@ -57,16 +57,18 @@ test("the host binary runs alone: it migrates a new archive, answers and labels 
         { body: form, headers: auth, method: "PUT" }
       );
       expect(put.status).toBe(200);
-      let labeled: string | null = null;
-      for (let tries = 0; tries < 100 && !labeled; tries += 1) {
-        // biome-ignore lint/performance/noAwaitInLoops: wait for the pass
-        await Bun.sleep(100);
-        const state = await fetch(
-          `http://localhost:${port}/sources/omi-pendant/ingest`,
-          { headers: auth }
-        ).then((r) => r.json());
-        labeled = state.labeledUntil;
-      }
+      const labeled = await untilAnswers(
+        async () => {
+          const state = await fetch(
+            `http://localhost:${port}/sources/omi-pendant/ingest`,
+            { headers: auth }
+          ).then((r) => r.json());
+          return (state.labeledUntil as string | null) ?? undefined;
+        },
+        "the labeling pass",
+        20_000,
+        100
+      );
       expect(labeled).toBe("2026-10-12T10:01:13.480Z");
       // Its export runs beside it, and goes back into a new install.
       const run = (args: string[], at: string) =>

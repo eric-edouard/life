@@ -365,6 +365,14 @@ test("his own Life's agents run the send guard before each shell and MCP call, C
       options: { extraArgs: { name: a.title }, settings: { hooks: hook } },
     },
   });
+  // An ask's open renders its system prompt again, so the rules sent now hold on a resume.
+  expect(own.claude.meta?.(a, true)).toMatchObject({
+    claudeCode: {
+      options: {
+        extraArgs: { name: a.title, "system-prompt-snapshot": "off" },
+      },
+    },
+  });
   const [codex, claude] = await Promise.all([
     own.codex.spawn(a),
     own.claude.spawn(a),

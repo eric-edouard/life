@@ -151,12 +151,17 @@ export function fakeRuntime() {
         const r = ref ?? `${agent.id}-${startedCount}`;
         sessions.set(r, { running: true });
         hearers.set(r, onUpdate);
-        fake.said.push({ message, ref: r });
+        fake.said.push({ message, ref: r, rules: agent.rules });
         return Promise.resolve({ ...run(r), link: `fake://${r}`, ref: r });
       },
     } satisfies Runtime,
-    /** Every message given to a session, in order: `start`'s brief and each `send`. */
-    said: [] as { message: string; ref: string; title?: string }[],
+    /** Every message given to a session, in order: `start`'s brief, each `send` and each `talk` (with the rules it holds). */
+    said: [] as {
+      message: string;
+      ref: string;
+      rules?: string;
+      title?: string;
+    }[],
     sessions,
     /** The sessions `stop` was called for, in order. */
     stopped: [] as string[],
