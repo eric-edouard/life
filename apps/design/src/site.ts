@@ -16,7 +16,7 @@ export const ENTRIES = [
 ];
 export const entriesOf = (tab: string) =>
   TABS.find((t) => t.title === tab)?.entries ?? [];
-/** The approved prototype: the Prototype tab's first entry. The home-screen app opens on it. */
+/** App v4: the Prototype tab's first entry. The home-screen app opens on it. */
 export const [PROTOTYPE] = entriesOf("Prototype");
 
 export const hrefOf = (route: string) => `#/${route}`;

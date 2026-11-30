@@ -532,7 +532,7 @@ private struct DictationStream: View {
 /// Instant dictation's words between the field's own text (`head`, `tail`), each glyph fading in from the left as its
 /// word lands (`LiveWords.opacity`); a word already shown never fades again, so a partial turning final doesn't flicker.
 /// With Reduce Motion they appear at once.
-struct LiveWordsText: View {
+private struct LiveWordsText: View {
     var head = ""
     let words: [LiveWord]
     var tail = ""
