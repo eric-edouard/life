@@ -194,16 +194,10 @@ import SwiftUI
                     }
                 }
                 section("Held asks") { HeldSeparator(text: "While you were in your meeting · 14:00 to 15:00") }
-                section("Notice: closed, open with its settings, back") {
+                section("Notice, and back") {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                         NoticeBlock(title: "Your Mac isn't answering · since 10:42", mark: .mac)
-                        NoticeBlock(
-                            title: "You're offline · since 15:40", mark: .offline, isOpen: true
-                        ) {
-                            SettingsBlock {
-                                SettingSwitchRow(title: "Tell me when it is back", isOn: true)
-                            }
-                        }
+                        NoticeBlock(title: "You're offline · since 15:40", mark: .offline)
                         Text("Back · 2 sent").font(.line).foregroundStyle(Palette.muted)
                     }
                 }

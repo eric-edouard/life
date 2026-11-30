@@ -3,7 +3,7 @@ import Library
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// "Backup & restore", linked from Settings. A full private backup is separate from ordinary exports.
+/// "Backup & restore", the "backup" turn: iOS's share sheet and Files picker stay outside. A full private backup is separate from ordinary exports.
 struct BackupView: View {
     @Environment(\.library) private var library
     @State private var store = BackupStore()
@@ -11,32 +11,28 @@ struct BackupView: View {
     @State private var isConfirmingUse = false
 
     var body: some View {
-        Form {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if let lastSwitch = store.lastSwitch {
-                Section("Last library switch") { Text(lastSwitch) }
+                Text("Last library switch: \(lastSwitch)").font(.line).foregroundStyle(Palette.muted)
             }
             Group {
-                Section {
-                    Button("Create backup") { store.backUp(library: library) }
-                } footer: {
-                    Text(
-                        "Everything needed to restore: raw recordings, the library and its edits waiting to sync, and the "
-                            + "timeline, in one ZIP with checksums. Playback audio is rebuilt from the recordings, and "
-                            + "what was uploaded from the server, so both are left out."
-                    )
-                }
-                Section {
-                    Button("Restore from a backup folder") { isChoosingBackup = true }
-                } footer: {
-                    Text(
-                        "Unzip the backup in Files first. It is checked completely, then restored into a new folder; "
-                            + "the current library is never changed.")
-                }
+                Text(
+                    "Everything needed to restore: raw recordings, the library and its edits waiting to sync, and the "
+                        + "timeline, in one ZIP with checksums. Playback audio is rebuilt from the recordings, and "
+                        + "what was uploaded from the server, so both are left out."
+                )
+                .font(.line).foregroundStyle(Palette.muted)
+                Button("Create backup") { store.backUp(library: library) }.buttonStyle(.pill(.filled))
+                Text(
+                    "To restore, unzip the backup in Files first. It is checked completely, then restored into a new "
+                        + "folder; the current library is never changed."
+                )
+                .font(.line).foregroundStyle(Palette.muted)
+                Button("Restore from a backup folder") { isChoosingBackup = true }.buttonStyle(.pill(.quiet))
             }
             .disabled(store.isWorking)
-            Section { status }
+            status
         }
-        .navigationTitle("Backup & restore")
         .fileImporter(isPresented: $isChoosingBackup, allowedContentTypes: [.folder]) { result in
             switch result {
             case .success(let folder): store.restore(folder)
@@ -56,7 +52,7 @@ struct BackupView: View {
             }
             Button("Cancel", role: .cancel) { store.cancel() }
         case .backedUp(let zip):
-            ShareLink("Share backup", item: zip)
+            ShareLink("Share backup", item: zip).buttonStyle(.pill(.filled))
         case .restored(let report):
             if report.alreadyRestored {
                 Text("This backup was already restored into \(report.location.lastPathComponent). Nothing changed.")
@@ -68,7 +64,7 @@ struct BackupView: View {
             ForEach(Array(report.unsupported.enumerated()), id: \.offset) { _, item in
                 Text("Not restored: \(item.what). \(item.reason)")
             }
-            Button("Use this restored library") { isConfirmingUse = true }
+            Button("Use this restored library") { isConfirmingUse = true }.buttonStyle(.pill(.filled))
                 .confirmationDialog("Use this restored library?", isPresented: $isConfirmingUse) {
                     Button("Use it from the next launch") { store.use(report) }
                 } message: {
@@ -86,14 +82,14 @@ struct BackupView: View {
                     + "then open it again.")
         case .failed(let message):
             Text("Failed: \(message)")
-            Button("OK") { store.reset() }
+            Button("OK") { store.reset() }.buttonStyle(.pill(.quiet))
         }
     }
 }
 
 #if DEBUG
     #Preview {
-        NavigationStack { BackupView() }
+        BackupView()
             .previewSync()
     }
 #endif

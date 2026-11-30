@@ -221,13 +221,18 @@ public final class LifeThread {
     /// order), with no call to Life. Typing the same words still goes to Life (`ask`).
     public func showWaiting(_ refs: [String]) {
         let list = (try? JSONEncoder().encode(refs)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-        var entry = ThreadEntry(
-            id: UUID(), at: now(), words: "What's waiting on me?", key: UUID().uuidString, phase: .answered)
+        answerOnPhone("What's waiting on me?", refs.isEmpty ? "Nothing waits on you." : "```life:items\n\(list)\n```")
+    }
+
+    /// A phone turn: his words and the phone's own answer at once, never sent to Life (`ThreadTurns.phoneAnswer`);
+    /// `opened`, the screen it stands for, goes with his next words.
+    public func answerOnPhone(_ words: String, _ answer: String, opened: PhoneChange.Value? = nil) {
+        var entry = ThreadEntry(id: UUID(), at: now(), words: words, key: UUID().uuidString, phase: .answered)
         entry.isPhoneTurn = true
-        entry.answer = refs.isEmpty ? "Nothing waits on you." : "```life:items\n\(list)\n```"
-        entry.checked = AnswerPart.blockKeys(of: entry.answer ?? "")
+        entry.answer = answer
+        entry.checked = AnswerPart.blockKeys(of: answer)
         pending.append(entry)
-        save()
+        if let opened { note(.opened, opened) } else { save() }
     }
 
     /// His words that never reached Life, again, in order (the way back online).

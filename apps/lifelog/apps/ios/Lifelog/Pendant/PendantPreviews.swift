@@ -65,25 +65,6 @@
         .preferredColorScheme(.dark)
     }
 
-    #Preview("Settings") {
-        NavigationStack {
-            SettingsView(permissions: PermissionsStore(notifications: .allowed, location: .off))
-        }
-        .previewSync()
-        .environment(CaptureStore.preview())
-        .preferredColorScheme(.dark)
-    }
-
-    #Preview("Settings, large text") {
-        NavigationStack {
-            SettingsView(permissions: PermissionsStore(notifications: .notAsked, location: .allowed))
-        }
-        .previewSync()
-        .environment(CaptureStore.preview())
-        .dynamicTypeSize(.accessibility2)
-        .preferredColorScheme(.dark)
-    }
-
     #Preview("Parts: battery") {
         HStack(spacing: 18) {
             BatteryGlyph(percent: 82)

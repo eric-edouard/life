@@ -261,7 +261,7 @@ struct ThreadView: View {
                 TurnStage(hasTitle: false, hasLanded: true, pullDown: openPager) {
                     EmptyView()
                 } answer: {
-                    Notices(openSettings: actions.openSettings)
+                    Notices()
                 }
                 .transition(Motion.goesAway)
             } else if let current = currentTurn {
@@ -283,7 +283,8 @@ struct ThreadView: View {
         if !thread.entries.isEmpty { isPagerOpen = true }
     }
 
-    /// The opening screen, centred in the height; "Pull down for earlier turns" at the top when there are any.
+    /// The opening screen, centred in the height; the turn before peeks at the top as one faded line, his words, when
+    /// there is one: a pull or a tap opens earlier turns.
     private var home: some View {
         GeometryReader { geo in
             ScrollView {
@@ -293,15 +294,13 @@ struct ThreadView: View {
             }
             .pulls(.top, openPager)
             .overlay(alignment: .top) {
-                if !thread.entries.isEmpty {
+                if let before = thread.entries.last(where: { !$0.words.isEmpty }) {
                     Button(action: openPager) {
-                        VStack(spacing: 2) {
-                            Glyph(.fold, size: 16)
-                            Text("Pull down for earlier turns").font(.metaStrong)
-                        }
-                        .foregroundStyle(Palette.muted)
+                        Text(before.words).font(.metaStrong).foregroundStyle(Palette.faint).lineLimit(1)
+                            .padding(.horizontal, Metrics.Spacing.l)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityHint("Opens earlier turns")
                 }
             }
         }
@@ -393,7 +392,7 @@ struct ThreadView: View {
                     // unfolded with its answers.
                     if let ask = focusedAsk, row(of: ask.ref) == nil { ItemRow(ask: ask).id(ask.ref) }
                     // Life out of reach: one notice at the end, where he reads (the prototype's `.sys`).
-                    Notices(openSettings: actions.openSettings)
+                    Notices()
                     Color.clear.frame(height: Self.endMark).id("end")
                 }
                 .motion(seenRows == 0 ? nil : Motion.rise, value: rows.map(\.id))
