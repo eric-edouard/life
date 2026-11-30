@@ -6,10 +6,8 @@ import { SYNC_STATUSES } from "../shown-kind";
 import { ENTRIES, entriesOf, hrefOf } from "../site";
 import { Header, StatusChip, statusOf, useBoard, useStamps } from "./parts";
 
-/** A proposal waits on a pick while its row says Open, or says nothing yet. */
-const WAITING = entriesOf("Explorations").filter(
-  (e) => !e.stands || e.stands === "Open"
-);
+/** A proposal waits on a pick while its row says Open. */
+const WAITING = entriesOf("Proposals").filter((e) => e.stands === "Open");
 
 const listClass = "m-0 flex list-none flex-col p-0";
 const rowClass =

@@ -46,7 +46,7 @@ const GROUPS = [...new Set(pages.map((p) => p.group))];
 /** The README tabs each section shows; a tab not named here gets a section of its own, after them. */
 const SHOWN_TABS = {
   design: ["Prototype", "Start here", "Philosophy and guidelines"],
-  proposals: "Explorations",
+  proposals: "Proposals",
   sync: "Parity",
 };
 interface Section {
