@@ -1,0 +1,2373 @@
+{
+  "profiles": [
+    {
+      "row": {
+        "party": {
+          "name": "Noa Alder",
+          "line": "Your friend · ceramicist",
+          "picture": "portrait.png"
+        }
+      },
+      "asks": [
+        {
+          "ref": "lunch",
+          "state": "needs_you",
+          "line": "Saturday · 12:30",
+          "card": {
+            "title": "Confirm Saturday lunch",
+            "context": "Noa can meet at 12:30 at the Birch Café. You haven't confirmed yet.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Confirm"
+              }
+            ],
+            "recommended": "yes"
+          }
+        },
+        {
+          "ref": "photo",
+          "state": "needs_you",
+          "line": "At the printer",
+          "card": {
+            "title": "Choose the photo to print",
+            "context": "Noa needs to know whether to print the group photo or just the two of you.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Group photo"
+              },
+              {
+                "id": "other",
+                "label": "Just us"
+              }
+            ],
+            "recommended": "yes"
+          }
+        }
+      ],
+      "open": [
+        {
+          "id": "matter_garden",
+          "name": "Garden project",
+          "needsYou": true,
+          "goal": {
+            "text": "Finish the raised beds before spring."
+          },
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "The timber arrives Friday. Noa can help on Sunday; you still need to choose a time."
+            }
+          ],
+          "checks": [
+            {
+              "ref": "time",
+              "state": "needs_you",
+              "line": "Sunday",
+              "card": {
+                "title": "Choose a time on Sunday",
+                "context": "Noa offered 10:00 or 15:00; your calendar is clear at 10:00.",
+                "options": [
+                  {
+                    "id": "yes",
+                    "label": "10:00"
+                  },
+                  {
+                    "id": "other",
+                    "label": "15:00"
+                  }
+                ],
+                "recommended": "yes"
+              }
+            }
+          ]
+        },
+        {
+          "id": "matter_show",
+          "name": "Studio opening",
+          "needsYou": false,
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "Noa is waiting for the printer to confirm delivery. Nothing is needed from you."
+            }
+          ],
+          "checks": []
+        }
+      ],
+      "situation": [
+        {
+          "heading": "Where things stand",
+          "markdown": "Noa is settling into her new studio and taking fewer weekend orders."
+        },
+        {
+          "heading": "Coming up",
+          "markdown": "Her studio opens on 12 December."
+        },
+        {
+          "heading": "Last time",
+          "markdown": "On Tuesday you talked about the garden and agreed to meet for lunch."
+        },
+        {
+          "heading": "What she’s like",
+          "markdown": "She seems to prefer a quick message to a call.",
+          "inferred": true
+        }
+      ],
+      "details": [
+        {
+          "kind": "birthday",
+          "text": "Birthday · 18 May"
+        },
+        {
+          "kind": "home",
+          "text": "Home · Brackenfield"
+        },
+        {
+          "kind": "work",
+          "text": "Work · Ceramics"
+        },
+        {
+          "kind": "family",
+          "text": "Family · Two sisters"
+        }
+      ],
+      "reach": [
+        {
+          "network": "imessage",
+          "label": "Messages",
+          "accounts": [
+            {
+              "handle": "mobile",
+              "title": "Mobile"
+            }
+          ]
+        },
+        {
+          "network": "whatsapp",
+          "label": "WhatsApp",
+          "accounts": [
+            {
+              "handle": "personal",
+              "title": "Personal"
+            }
+          ]
+        },
+        {
+          "network": "gmail",
+          "label": "Mail",
+          "accounts": [
+            {
+              "handle": "noa@example.test",
+              "title": "Studio email"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Noa Alder",
+          "line": "Your friend · ceramicist",
+          "picture": "portrait.png"
+        }
+      },
+      "asks": [
+        {
+          "ref": "lunch",
+          "state": "needs_you",
+          "line": "Saturday · 12:30",
+          "card": {
+            "title": "Confirm Saturday lunch",
+            "context": "Noa can meet at 12:30 at the Birch Café. You haven't confirmed yet.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Confirm"
+              }
+            ],
+            "recommended": "yes"
+          }
+        }
+      ],
+      "open": [
+        {
+          "id": "matter_garden",
+          "name": "Garden project",
+          "needsYou": true,
+          "goal": {
+            "text": "Finish the raised beds before spring."
+          },
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "The timber arrives Friday. Noa can help on Sunday; you still need to choose a time."
+            }
+          ],
+          "checks": [
+            {
+              "ref": "time",
+              "state": "needs_you",
+              "line": "Sunday",
+              "card": {
+                "title": "Choose a time on Sunday",
+                "context": "Noa offered 10:00 or 15:00; your calendar is clear at 10:00.",
+                "options": [
+                  {
+                    "id": "yes",
+                    "label": "10:00"
+                  },
+                  {
+                    "id": "other",
+                    "label": "15:00"
+                  }
+                ],
+                "recommended": "yes"
+              }
+            }
+          ]
+        },
+        {
+          "id": "matter_show",
+          "name": "Studio opening",
+          "needsYou": false,
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "Noa is waiting for the printer to confirm delivery. Nothing is needed from you."
+            }
+          ],
+          "checks": []
+        }
+      ],
+      "situation": [
+        {
+          "heading": "Where things stand",
+          "markdown": "Noa is settling into her new studio and taking fewer weekend orders."
+        },
+        {
+          "heading": "Coming up",
+          "markdown": "Her studio opens on 12 December."
+        },
+        {
+          "heading": "Last time",
+          "markdown": "On Tuesday you talked about the garden and agreed to meet for lunch."
+        },
+        {
+          "heading": "What she’s like",
+          "markdown": "She seems to prefer a quick message to a call.",
+          "inferred": true
+        }
+      ],
+      "details": [
+        {
+          "kind": "birthday",
+          "text": "Birthday · 18 May"
+        },
+        {
+          "kind": "home",
+          "text": "Home · Brackenfield"
+        },
+        {
+          "kind": "work",
+          "text": "Work · Ceramics"
+        },
+        {
+          "kind": "family",
+          "text": "Family · Two sisters"
+        }
+      ],
+      "reach": [
+        {
+          "network": "imessage",
+          "label": "Messages",
+          "accounts": [
+            {
+              "handle": "mobile",
+              "title": "Mobile"
+            }
+          ]
+        },
+        {
+          "network": "whatsapp",
+          "label": "WhatsApp",
+          "accounts": [
+            {
+              "handle": "personal",
+              "title": "Personal"
+            }
+          ]
+        },
+        {
+          "network": "gmail",
+          "label": "Mail",
+          "accounts": [
+            {
+              "handle": "noa@example.test",
+              "title": "Studio email"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Noa Alder",
+          "line": "Your friend · ceramicist",
+          "picture": "portrait.png"
+        }
+      },
+      "asks": [
+        {
+          "ref": "lunch",
+          "state": "queued",
+          "line": "Saturday · 12:30",
+          "card": {
+            "title": "Confirm Saturday lunch",
+            "context": "Your choice: confirm Saturday lunch. Life will check it again before applying it.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Confirm"
+              }
+            ],
+            "recommended": "yes"
+          }
+        },
+        {
+          "ref": "photo",
+          "state": "under_way",
+          "line": "At the printer",
+          "card": {
+            "title": "Print the group photo",
+            "context": "Life is preparing the print order. No choice is needed now.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Group photo"
+              },
+              {
+                "id": "other",
+                "label": "Just us"
+              }
+            ],
+            "recommended": "yes"
+          }
+        },
+        {
+          "ref": "waiting",
+          "state": "waiting_on_someone",
+          "line": "",
+          "card": {
+            "title": "Wait for the studio’s quote",
+            "context": "",
+            "options": [
+              {
+                "id": "yes",
+                "label": ""
+              }
+            ],
+            "recommended": "yes"
+          }
+        },
+        {
+          "ref": "done",
+          "state": "settled",
+          "line": "",
+          "card": {
+            "title": "Pick up the clay",
+            "context": "",
+            "options": [
+              {
+                "id": "yes",
+                "label": ""
+              }
+            ],
+            "recommended": "yes"
+          }
+        },
+        {
+          "ref": "old",
+          "state": "outdated",
+          "line": "",
+          "card": {
+            "title": "Choose the earlier delivery",
+            "context": "",
+            "options": [
+              {
+                "id": "yes",
+                "label": ""
+              }
+            ],
+            "recommended": "yes"
+          }
+        }
+      ],
+      "open": [
+        {
+          "id": "matter_garden",
+          "name": "Garden project",
+          "needsYou": true,
+          "goal": {
+            "text": "Finish the raised beds before spring."
+          },
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "The timber arrives Friday. Noa can help on Sunday; you still need to choose a time."
+            }
+          ],
+          "checks": [
+            {
+              "ref": "time",
+              "state": "needs_you",
+              "line": "Sunday",
+              "card": {
+                "title": "Choose a time on Sunday",
+                "context": "Noa offered 10:00 or 15:00; your calendar is clear at 10:00.",
+                "options": [
+                  {
+                    "id": "yes",
+                    "label": "10:00"
+                  },
+                  {
+                    "id": "other",
+                    "label": "15:00"
+                  }
+                ],
+                "recommended": "yes"
+              }
+            }
+          ]
+        },
+        {
+          "id": "matter_show",
+          "name": "Studio opening",
+          "needsYou": false,
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "Noa is waiting for the printer to confirm delivery. Nothing is needed from you."
+            }
+          ],
+          "checks": []
+        }
+      ],
+      "situation": [
+        {
+          "heading": "Where things stand",
+          "markdown": "Noa is settling into her new studio and taking fewer weekend orders."
+        },
+        {
+          "heading": "Coming up",
+          "markdown": "Her studio opens on 12 December."
+        },
+        {
+          "heading": "Last time",
+          "markdown": "On Tuesday you talked about the garden and agreed to meet for lunch."
+        },
+        {
+          "heading": "What she’s like",
+          "markdown": "She seems to prefer a quick message to a call.",
+          "inferred": true
+        }
+      ],
+      "details": [
+        {
+          "kind": "birthday",
+          "text": "Birthday · 18 May"
+        },
+        {
+          "kind": "home",
+          "text": "Home · Brackenfield"
+        },
+        {
+          "kind": "work",
+          "text": "Work · Ceramics"
+        },
+        {
+          "kind": "family",
+          "text": "Family · Two sisters"
+        }
+      ],
+      "reach": [
+        {
+          "network": "imessage",
+          "label": "Messages",
+          "accounts": [
+            {
+              "handle": "mobile",
+              "title": "Mobile"
+            }
+          ]
+        },
+        {
+          "network": "whatsapp",
+          "label": "WhatsApp",
+          "accounts": [
+            {
+              "handle": "personal",
+              "title": "Personal"
+            }
+          ]
+        },
+        {
+          "network": "gmail",
+          "label": "Mail",
+          "accounts": [
+            {
+              "handle": "noa@example.test",
+              "title": "Studio email"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Noa Alder",
+          "line": "Your friend · ceramicist",
+          "picture": "portrait.png"
+        }
+      },
+      "asks": [
+        {
+          "ref": "lunch",
+          "state": "needs_you",
+          "line": "Saturday · 12:30",
+          "card": {
+            "title": "Confirm Saturday lunch",
+            "context": "Noa can meet at 12:30 at the Birch Café. You haven't confirmed yet.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Confirm"
+              }
+            ],
+            "recommended": "yes"
+          }
+        },
+        {
+          "ref": "photo",
+          "state": "needs_you",
+          "line": "At the printer",
+          "card": {
+            "title": "Choose the photo to print",
+            "context": "Noa needs to know whether to print the group photo or just the two of you.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Group photo"
+              },
+              {
+                "id": "other",
+                "label": "Just us"
+              }
+            ],
+            "recommended": "yes"
+          }
+        }
+      ],
+      "open": [
+        {
+          "id": "matter_garden",
+          "name": "Garden project",
+          "needsYou": true,
+          "goal": {
+            "text": "Finish the raised beds before spring."
+          },
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "The timber arrives Friday. Noa can help on Sunday; you still need to choose a time."
+            }
+          ],
+          "checks": [
+            {
+              "ref": "time",
+              "state": "needs_you",
+              "line": "Sunday",
+              "card": {
+                "title": "Choose a time on Sunday",
+                "context": "Noa offered 10:00 or 15:00; your calendar is clear at 10:00.",
+                "options": [
+                  {
+                    "id": "yes",
+                    "label": "10:00"
+                  },
+                  {
+                    "id": "other",
+                    "label": "15:00"
+                  }
+                ],
+                "recommended": "yes"
+              }
+            }
+          ]
+        },
+        {
+          "id": "matter_show",
+          "name": "Studio opening",
+          "needsYou": false,
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "Noa is waiting for the printer to confirm delivery. Nothing is needed from you."
+            }
+          ],
+          "checks": []
+        },
+        {
+          "id": "matter_kiln",
+          "name": "Kiln repair",
+          "needsYou": false,
+          "checks": [],
+          "situation": [],
+          "goal": {
+            "text": "Get the kiln working before January."
+          }
+        },
+        {
+          "id": "matter_delivery",
+          "name": "Clay delivery",
+          "needsYou": false,
+          "checks": [],
+          "situation": [],
+          "goal": {
+            "text": "Receive the order."
+          }
+        }
+      ],
+      "situation": [
+        {
+          "heading": "Where things stand",
+          "markdown": "Noa is settling into her new studio and taking fewer weekend orders."
+        },
+        {
+          "heading": "Coming up",
+          "markdown": "Her studio opens on 12 December."
+        },
+        {
+          "heading": "Last time",
+          "markdown": "On Tuesday you talked about the garden and agreed to meet for lunch."
+        },
+        {
+          "heading": "What she’s like",
+          "markdown": "She seems to prefer a quick message to a call.",
+          "inferred": true
+        }
+      ],
+      "details": [
+        {
+          "kind": "birthday",
+          "text": "Birthday · 18 May"
+        },
+        {
+          "kind": "home",
+          "text": "Home · Brackenfield"
+        },
+        {
+          "kind": "work",
+          "text": "Work · Ceramics"
+        },
+        {
+          "kind": "family",
+          "text": "Family · Two sisters"
+        }
+      ],
+      "reach": [
+        {
+          "network": "imessage",
+          "label": "Messages",
+          "accounts": [
+            {
+              "handle": "mobile",
+              "title": "Mobile"
+            }
+          ]
+        },
+        {
+          "network": "whatsapp",
+          "label": "WhatsApp",
+          "accounts": [
+            {
+              "handle": "personal",
+              "title": "Personal"
+            }
+          ]
+        },
+        {
+          "network": "gmail",
+          "label": "Mail",
+          "accounts": [
+            {
+              "handle": "noa@example.test",
+              "title": "Studio email"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Noa Alder",
+          "line": "Your friend · ceramicist",
+          "picture": "portrait.png"
+        }
+      },
+      "asks": [
+        {
+          "ref": "lunch",
+          "state": "needs_you",
+          "line": "Saturday · 12:30",
+          "card": {
+            "title": "Confirm Saturday lunch",
+            "context": "Noa can meet at 12:30 at the Birch Café. You haven't confirmed yet.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Confirm"
+              }
+            ],
+            "recommended": "yes"
+          }
+        },
+        {
+          "ref": "photo",
+          "state": "needs_you",
+          "line": "At the printer",
+          "card": {
+            "title": "Choose the photo to print",
+            "context": "Noa needs to know whether to print the group photo or just the two of you.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Group photo"
+              },
+              {
+                "id": "other",
+                "label": "Just us"
+              }
+            ],
+            "recommended": "yes"
+          }
+        }
+      ],
+      "open": [
+        {
+          "id": "matter_garden",
+          "name": "Garden project",
+          "needsYou": true,
+          "goal": {
+            "text": "Finish the raised beds before spring."
+          },
+          "situation": [],
+          "checks": []
+        },
+        {
+          "id": "matter_show",
+          "name": "Studio opening",
+          "needsYou": false,
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "Noa is waiting for the printer to confirm delivery. Nothing is needed from you."
+            }
+          ],
+          "checks": []
+        }
+      ],
+      "situation": [
+        {
+          "heading": "Where things stand",
+          "markdown": "Noa is settling into her new studio and taking fewer weekend orders."
+        },
+        {
+          "heading": "Coming up",
+          "markdown": "Her studio opens on 12 December."
+        },
+        {
+          "heading": "Last time",
+          "markdown": "On Tuesday you talked about the garden and agreed to meet for lunch."
+        },
+        {
+          "heading": "What she’s like",
+          "markdown": "She seems to prefer a quick message to a call.",
+          "inferred": true
+        }
+      ],
+      "details": [
+        {
+          "kind": "birthday",
+          "text": "Birthday · 18 May"
+        },
+        {
+          "kind": "home",
+          "text": "Home · Brackenfield"
+        },
+        {
+          "kind": "work",
+          "text": "Work · Ceramics"
+        },
+        {
+          "kind": "family",
+          "text": "Family · Two sisters"
+        }
+      ],
+      "reach": [
+        {
+          "network": "imessage",
+          "label": "Messages",
+          "accounts": [
+            {
+              "handle": "mobile",
+              "title": "Mobile"
+            }
+          ]
+        },
+        {
+          "network": "whatsapp",
+          "label": "WhatsApp",
+          "accounts": [
+            {
+              "handle": "personal",
+              "title": "Personal"
+            }
+          ]
+        },
+        {
+          "network": "gmail",
+          "label": "Mail",
+          "accounts": [
+            {
+              "handle": "noa@example.test",
+              "title": "Studio email"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Noa Alder",
+          "line": "Your friend · ceramicist",
+          "picture": "portrait.png"
+        }
+      },
+      "asks": [
+        {
+          "ref": "lunch",
+          "state": "needs_you",
+          "line": "Saturday · 12:30",
+          "card": {
+            "title": "Confirm Saturday lunch",
+            "context": "Noa can meet at 12:30 at the Birch Café. You haven't confirmed yet.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Confirm"
+              }
+            ],
+            "recommended": "yes"
+          }
+        },
+        {
+          "ref": "photo",
+          "state": "needs_you",
+          "line": "At the printer",
+          "card": {
+            "title": "Choose the photo to print",
+            "context": "Noa needs to know whether to print the group photo or just the two of you.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Group photo"
+              },
+              {
+                "id": "other",
+                "label": "Just us"
+              }
+            ],
+            "recommended": "yes"
+          }
+        }
+      ],
+      "open": [
+        {
+          "id": "matter_garden",
+          "name": "Garden project",
+          "needsYou": true,
+          "goal": null,
+          "situation": [],
+          "checks": []
+        },
+        {
+          "id": "matter_show",
+          "name": "Studio opening",
+          "needsYou": false,
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "Noa is waiting for the printer to confirm delivery. Nothing is needed from you."
+            }
+          ],
+          "checks": []
+        }
+      ],
+      "situation": [
+        {
+          "heading": "Where things stand",
+          "markdown": "Noa is settling into her new studio and taking fewer weekend orders."
+        },
+        {
+          "heading": "Coming up",
+          "markdown": "Her studio opens on 12 December."
+        },
+        {
+          "heading": "Last time",
+          "markdown": "On Tuesday you talked about the garden and agreed to meet for lunch."
+        },
+        {
+          "heading": "What she’s like",
+          "markdown": "She seems to prefer a quick message to a call.",
+          "inferred": true
+        }
+      ],
+      "details": [
+        {
+          "kind": "birthday",
+          "text": "Birthday · 18 May"
+        },
+        {
+          "kind": "home",
+          "text": "Home · Brackenfield"
+        },
+        {
+          "kind": "work",
+          "text": "Work · Ceramics"
+        },
+        {
+          "kind": "family",
+          "text": "Family · Two sisters"
+        }
+      ],
+      "reach": [
+        {
+          "network": "imessage",
+          "label": "Messages",
+          "accounts": [
+            {
+              "handle": "mobile",
+              "title": "Mobile"
+            }
+          ]
+        },
+        {
+          "network": "whatsapp",
+          "label": "WhatsApp",
+          "accounts": [
+            {
+              "handle": "personal",
+              "title": "Personal"
+            }
+          ]
+        },
+        {
+          "network": "gmail",
+          "label": "Mail",
+          "accounts": [
+            {
+              "handle": "noa@example.test",
+              "title": "Studio email"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Noa Alder",
+          "line": "Your friend · ceramicist",
+          "picture": "portrait.png"
+        }
+      },
+      "asks": [],
+      "open": [],
+      "situation": [
+        {
+          "heading": "Where things stand",
+          "markdown": "Noa is settling into her new studio and taking fewer weekend orders."
+        },
+        {
+          "heading": "Coming up",
+          "markdown": "Her studio opens on 12 December."
+        },
+        {
+          "heading": "Last time",
+          "markdown": "On Tuesday you talked about the garden and agreed to meet for lunch."
+        },
+        {
+          "heading": "What she’s like",
+          "markdown": "She seems to prefer a quick message to a call.",
+          "inferred": true
+        }
+      ],
+      "details": [
+        {
+          "kind": "birthday",
+          "text": "Birthday · 18 May"
+        },
+        {
+          "kind": "home",
+          "text": "Home · Brackenfield"
+        },
+        {
+          "kind": "work",
+          "text": "Work · Ceramics"
+        },
+        {
+          "kind": "family",
+          "text": "Family · Two sisters"
+        }
+      ],
+      "reach": [
+        {
+          "network": "imessage",
+          "label": "Messages",
+          "accounts": [
+            {
+              "handle": "mobile",
+              "title": "Mobile"
+            }
+          ]
+        },
+        {
+          "network": "whatsapp",
+          "label": "WhatsApp",
+          "accounts": [
+            {
+              "handle": "personal",
+              "title": "Personal"
+            }
+          ]
+        },
+        {
+          "network": "gmail",
+          "label": "Mail",
+          "accounts": [
+            {
+              "handle": "noa@example.test",
+              "title": "Studio email"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Noa Alder",
+          "line": "Your friend · ceramicist",
+          "picture": null
+        }
+      },
+      "asks": [
+        {
+          "ref": "lunch",
+          "state": "needs_you",
+          "line": "Saturday · 12:30",
+          "card": {
+            "title": "Confirm Saturday lunch",
+            "context": "Noa can meet at 12:30 at the Birch Café. You haven't confirmed yet.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Confirm"
+              }
+            ],
+            "recommended": "yes"
+          }
+        },
+        {
+          "ref": "photo",
+          "state": "needs_you",
+          "line": "At the printer",
+          "card": {
+            "title": "Choose the photo to print",
+            "context": "Noa needs to know whether to print the group photo or just the two of you.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Group photo"
+              },
+              {
+                "id": "other",
+                "label": "Just us"
+              }
+            ],
+            "recommended": "yes"
+          }
+        }
+      ],
+      "open": [
+        {
+          "id": "matter_garden",
+          "name": "Garden project",
+          "needsYou": true,
+          "goal": {
+            "text": "Finish the raised beds before spring."
+          },
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "The timber arrives Friday. Noa can help on Sunday; you still need to choose a time."
+            }
+          ],
+          "checks": [
+            {
+              "ref": "time",
+              "state": "needs_you",
+              "line": "Sunday",
+              "card": {
+                "title": "Choose a time on Sunday",
+                "context": "Noa offered 10:00 or 15:00; your calendar is clear at 10:00.",
+                "options": [
+                  {
+                    "id": "yes",
+                    "label": "10:00"
+                  },
+                  {
+                    "id": "other",
+                    "label": "15:00"
+                  }
+                ],
+                "recommended": "yes"
+              }
+            }
+          ]
+        },
+        {
+          "id": "matter_show",
+          "name": "Studio opening",
+          "needsYou": false,
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "Noa is waiting for the printer to confirm delivery. Nothing is needed from you."
+            }
+          ],
+          "checks": []
+        }
+      ],
+      "situation": [
+        {
+          "heading": "Where things stand",
+          "markdown": "Noa is settling into her new studio and taking fewer weekend orders."
+        },
+        {
+          "heading": "Coming up",
+          "markdown": "Her studio opens on 12 December."
+        },
+        {
+          "heading": "Last time",
+          "markdown": "On Tuesday you talked about the garden and agreed to meet for lunch."
+        },
+        {
+          "heading": "What she’s like",
+          "markdown": "She seems to prefer a quick message to a call.",
+          "inferred": true
+        }
+      ],
+      "details": [
+        {
+          "kind": "birthday",
+          "text": "Birthday · 18 May"
+        },
+        {
+          "kind": "home",
+          "text": "Home · Brackenfield"
+        },
+        {
+          "kind": "work",
+          "text": "Work · Ceramics"
+        },
+        {
+          "kind": "family",
+          "text": "Family · Two sisters"
+        }
+      ],
+      "reach": [
+        {
+          "network": "imessage",
+          "label": "Messages",
+          "accounts": [
+            {
+              "handle": "mobile",
+              "title": "Mobile"
+            }
+          ]
+        },
+        {
+          "network": "whatsapp",
+          "label": "WhatsApp",
+          "accounts": [
+            {
+              "handle": "personal",
+              "title": "Personal"
+            }
+          ]
+        },
+        {
+          "network": "gmail",
+          "label": "Mail",
+          "accounts": [
+            {
+              "handle": "noa@example.test",
+              "title": "Studio email"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Noa Alder",
+          "line": "Your friend · ceramicist",
+          "picture": "portrait.png"
+        }
+      },
+      "asks": [
+        {
+          "ref": "lunch",
+          "state": "needs_you",
+          "line": "Saturday · 12:30",
+          "card": {
+            "title": "Confirm Saturday lunch",
+            "context": "Noa can meet at 12:30 at the Birch Café. You haven't confirmed yet.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Confirm"
+              }
+            ],
+            "recommended": "yes"
+          }
+        },
+        {
+          "ref": "photo",
+          "state": "needs_you",
+          "line": "At the printer",
+          "card": {
+            "title": "Choose the photo to print",
+            "context": "Noa needs to know whether to print the group photo or just the two of you.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Group photo"
+              },
+              {
+                "id": "other",
+                "label": "Just us"
+              }
+            ],
+            "recommended": "yes"
+          }
+        }
+      ],
+      "open": [
+        {
+          "id": "matter_garden",
+          "name": "Garden project",
+          "needsYou": true,
+          "goal": {
+            "text": "Finish the raised beds before spring."
+          },
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "The timber arrives Friday. Noa can help on Sunday; you still need to choose a time."
+            }
+          ],
+          "checks": [
+            {
+              "ref": "time",
+              "state": "needs_you",
+              "line": "Sunday",
+              "card": {
+                "title": "Choose a time on Sunday",
+                "context": "Noa offered 10:00 or 15:00; your calendar is clear at 10:00.",
+                "options": [
+                  {
+                    "id": "yes",
+                    "label": "10:00"
+                  },
+                  {
+                    "id": "other",
+                    "label": "15:00"
+                  }
+                ],
+                "recommended": "yes"
+              }
+            }
+          ]
+        },
+        {
+          "id": "matter_show",
+          "name": "Studio opening",
+          "needsYou": false,
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "Noa is waiting for the printer to confirm delivery. Nothing is needed from you."
+            }
+          ],
+          "checks": []
+        }
+      ],
+      "situation": [],
+      "details": [
+        {
+          "kind": "birthday",
+          "text": "Birthday · 18 May"
+        },
+        {
+          "kind": "home",
+          "text": "Home · Brackenfield"
+        },
+        {
+          "kind": "work",
+          "text": "Work · Ceramics"
+        },
+        {
+          "kind": "family",
+          "text": "Family · Two sisters"
+        }
+      ],
+      "reach": [
+        {
+          "network": "imessage",
+          "label": "Messages",
+          "accounts": [
+            {
+              "handle": "mobile",
+              "title": "Mobile"
+            }
+          ]
+        },
+        {
+          "network": "whatsapp",
+          "label": "WhatsApp",
+          "accounts": [
+            {
+              "handle": "personal",
+              "title": "Personal"
+            }
+          ]
+        },
+        {
+          "network": "gmail",
+          "label": "Mail",
+          "accounts": [
+            {
+              "handle": "noa@example.test",
+              "title": "Studio email"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Noa Alder",
+          "line": "Your friend · ceramicist",
+          "picture": "portrait.png"
+        }
+      },
+      "asks": [
+        {
+          "ref": "lunch",
+          "state": "needs_you",
+          "line": "Saturday · 12:30",
+          "card": {
+            "title": "Confirm Saturday lunch",
+            "context": "Noa can meet at 12:30 at the Birch Café. You haven't confirmed yet.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Confirm"
+              }
+            ],
+            "recommended": "yes"
+          }
+        },
+        {
+          "ref": "photo",
+          "state": "needs_you",
+          "line": "At the printer",
+          "card": {
+            "title": "Choose the photo to print",
+            "context": "Noa needs to know whether to print the group photo or just the two of you.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Group photo"
+              },
+              {
+                "id": "other",
+                "label": "Just us"
+              }
+            ],
+            "recommended": "yes"
+          }
+        }
+      ],
+      "open": [
+        {
+          "id": "matter_garden",
+          "name": "Garden project",
+          "needsYou": true,
+          "goal": {
+            "text": "Finish the raised beds before spring."
+          },
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "The timber arrives Friday. Noa can help on Sunday; you still need to choose a time."
+            }
+          ],
+          "checks": [
+            {
+              "ref": "time",
+              "state": "needs_you",
+              "line": "Sunday",
+              "card": {
+                "title": "Choose a time on Sunday",
+                "context": "Noa offered 10:00 or 15:00; your calendar is clear at 10:00.",
+                "options": [
+                  {
+                    "id": "yes",
+                    "label": "10:00"
+                  },
+                  {
+                    "id": "other",
+                    "label": "15:00"
+                  }
+                ],
+                "recommended": "yes"
+              }
+            }
+          ]
+        },
+        {
+          "id": "matter_show",
+          "name": "Studio opening",
+          "needsYou": false,
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "Noa is waiting for the printer to confirm delivery. Nothing is needed from you."
+            }
+          ],
+          "checks": []
+        }
+      ],
+      "situation": [
+        {
+          "heading": "Where things stand",
+          "markdown": "Noa is settling into her new studio and taking fewer weekend orders."
+        },
+        {
+          "heading": "Coming up",
+          "markdown": "Her studio opens on 12 December."
+        },
+        {
+          "heading": "Last time",
+          "markdown": "On Tuesday you talked about the garden and agreed to meet for lunch."
+        },
+        {
+          "heading": "What she’s like",
+          "markdown": "She seems to prefer a quick message to a call.",
+          "inferred": true
+        }
+      ],
+      "details": [
+        {
+          "kind": "birthday",
+          "text": "Birthday · 18 May"
+        },
+        {
+          "kind": "home",
+          "text": "Home · Brackenfield"
+        },
+        {
+          "kind": "work",
+          "text": "Work · Ceramics"
+        },
+        {
+          "kind": "family",
+          "text": "Family · Two sisters"
+        }
+      ],
+      "reach": []
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Noa Alder",
+          "line": "Your friend · ceramicist",
+          "picture": "portrait.png"
+        }
+      },
+      "asks": [
+        {
+          "ref": "lunch",
+          "state": "needs_you",
+          "line": "Saturday · 12:30",
+          "card": {
+            "title": "Confirm Saturday lunch",
+            "context": "Noa can meet at 12:30 at the Birch Café. You haven't confirmed yet.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Confirm"
+              }
+            ],
+            "recommended": "yes"
+          }
+        },
+        {
+          "ref": "photo",
+          "state": "needs_you",
+          "line": "At the printer",
+          "card": {
+            "title": "Choose the photo to print",
+            "context": "Noa needs to know whether to print the group photo or just the two of you.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Group photo"
+              },
+              {
+                "id": "other",
+                "label": "Just us"
+              }
+            ],
+            "recommended": "yes"
+          }
+        }
+      ],
+      "open": [
+        {
+          "id": "matter_garden",
+          "name": "Garden project",
+          "needsYou": true,
+          "goal": {
+            "text": "Finish the raised beds before spring."
+          },
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "The timber arrives Friday. Noa can help on Sunday; you still need to choose a time."
+            }
+          ],
+          "checks": [
+            {
+              "ref": "time",
+              "state": "needs_you",
+              "line": "Sunday",
+              "card": {
+                "title": "Choose a time on Sunday",
+                "context": "Noa offered 10:00 or 15:00; your calendar is clear at 10:00.",
+                "options": [
+                  {
+                    "id": "yes",
+                    "label": "10:00"
+                  },
+                  {
+                    "id": "other",
+                    "label": "15:00"
+                  }
+                ],
+                "recommended": "yes"
+              }
+            }
+          ]
+        },
+        {
+          "id": "matter_show",
+          "name": "Studio opening",
+          "needsYou": false,
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "Noa is waiting for the printer to confirm delivery. Nothing is needed from you."
+            }
+          ],
+          "checks": []
+        }
+      ],
+      "situation": [
+        {
+          "heading": "Where things stand",
+          "markdown": "Noa is settling into her new studio and taking fewer weekend orders."
+        },
+        {
+          "heading": "Coming up",
+          "markdown": "Her studio opens on 12 December."
+        },
+        {
+          "heading": "Last time",
+          "markdown": "On Tuesday you talked about the garden and agreed to meet for lunch."
+        },
+        {
+          "heading": "What she’s like",
+          "markdown": "She seems to prefer a quick message to a call.",
+          "inferred": true
+        }
+      ],
+      "details": [],
+      "reach": [
+        {
+          "network": "imessage",
+          "label": "Messages",
+          "accounts": [
+            {
+              "handle": "mobile",
+              "title": "Mobile"
+            }
+          ]
+        },
+        {
+          "network": "whatsapp",
+          "label": "WhatsApp",
+          "accounts": [
+            {
+              "handle": "personal",
+              "title": "Personal"
+            }
+          ]
+        },
+        {
+          "network": "gmail",
+          "label": "Mail",
+          "accounts": [
+            {
+              "handle": "noa@example.test",
+              "title": "Studio email"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Ash Wren"
+        }
+      },
+      "asks": [],
+      "open": [],
+      "situation": [],
+      "details": [],
+      "reach": []
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Moss & Finch Studio",
+          "line": "The workshop making your shelves",
+          "isOrganization": true
+        }
+      },
+      "asks": [],
+      "open": [
+        {
+          "id": "matter_show",
+          "name": "Hallway shelves",
+          "needsYou": false,
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "The workshop is cutting the wood this week."
+            }
+          ],
+          "checks": []
+        }
+      ],
+      "situation": [
+        {
+          "heading": "Where things stand",
+          "markdown": "The workshop moved to a larger space in October."
+        }
+      ],
+      "details": [
+        {
+          "kind": "home",
+          "text": "Workshop · North Brackenfield"
+        }
+      ],
+      "reach": [
+        {
+          "network": "gmail",
+          "label": "Mail",
+          "accounts": [
+            {
+              "handle": "orders@example.test",
+              "title": "Orders"
+            },
+            {
+              "handle": "studio@example.test",
+              "title": "Studio"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Moss & Finch Studio",
+          "line": "The workshop making your shelves",
+          "isOrganization": true,
+          "picture": "studio.svg"
+        }
+      },
+      "asks": [],
+      "open": [
+        {
+          "id": "matter_show",
+          "name": "Hallway shelves",
+          "needsYou": false,
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "The workshop is cutting the wood this week."
+            }
+          ],
+          "checks": []
+        }
+      ],
+      "situation": [
+        {
+          "heading": "Where things stand",
+          "markdown": "The workshop moved to a larger space in October."
+        }
+      ],
+      "details": [
+        {
+          "kind": "home",
+          "text": "Workshop · North Brackenfield"
+        }
+      ],
+      "reach": [
+        {
+          "network": "gmail",
+          "label": "Mail",
+          "accounts": [
+            {
+              "handle": "orders@example.test",
+              "title": "Orders"
+            },
+            {
+              "handle": "studio@example.test",
+              "title": "Studio"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Noa Alder",
+          "line": "Your friend · ceramicist",
+          "picture": "portrait.png"
+        }
+      },
+      "asks": [
+        {
+          "ref": "lunch",
+          "state": "needs_you",
+          "line": "Saturday · 12:30",
+          "card": {
+            "title": "Confirm Saturday lunch",
+            "context": "Noa can meet at 12:30 at the Birch Café. You haven't confirmed yet.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Confirm"
+              }
+            ],
+            "recommended": "yes"
+          }
+        },
+        {
+          "ref": "photo",
+          "state": "needs_you",
+          "line": "At the printer",
+          "card": {
+            "title": "Choose the photo to print",
+            "context": "Noa needs to know whether to print the group photo or just the two of you.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Group photo"
+              },
+              {
+                "id": "other",
+                "label": "Just us"
+              }
+            ],
+            "recommended": "yes"
+          }
+        }
+      ],
+      "open": [
+        {
+          "id": "matter_garden",
+          "name": "Garden project",
+          "needsYou": true,
+          "goal": {
+            "text": "Finish the raised beds before spring."
+          },
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "The timber arrives Friday. Noa can help on Sunday; you still need to choose a time."
+            }
+          ],
+          "checks": [
+            {
+              "ref": "time",
+              "state": "needs_you",
+              "line": "Sunday",
+              "card": {
+                "title": "Choose a time on Sunday",
+                "context": "Noa offered 10:00 or 15:00; your calendar is clear at 10:00.",
+                "options": [
+                  {
+                    "id": "yes",
+                    "label": "10:00"
+                  },
+                  {
+                    "id": "other",
+                    "label": "15:00"
+                  }
+                ],
+                "recommended": "yes"
+              }
+            }
+          ]
+        },
+        {
+          "id": "matter_show",
+          "name": "Studio opening",
+          "needsYou": false,
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "Noa is waiting for the printer to confirm delivery. Nothing is needed from you."
+            }
+          ],
+          "checks": []
+        }
+      ],
+      "situation": [
+        {
+          "heading": "Where things stand",
+          "markdown": "Noa is settling into her new studio and taking fewer weekend orders."
+        },
+        {
+          "heading": "Coming up",
+          "markdown": "Her studio opens on 12 December."
+        },
+        {
+          "heading": "Last time",
+          "markdown": "On Tuesday you talked about the garden and agreed to meet for lunch."
+        },
+        {
+          "heading": "What she’s like",
+          "markdown": "She seems to prefer a quick message to a call.",
+          "inferred": true
+        }
+      ],
+      "details": [
+        {
+          "kind": "birthday",
+          "text": "Birthday · 18 May"
+        },
+        {
+          "kind": "home",
+          "text": "Home · Brackenfield"
+        },
+        {
+          "kind": "work",
+          "text": "Work · Ceramics"
+        },
+        {
+          "kind": "family",
+          "text": "Family · Two sisters"
+        }
+      ],
+      "reach": [
+        {
+          "network": "imessage",
+          "label": "Messages",
+          "accounts": [
+            {
+              "handle": "mobile",
+              "title": "Mobile"
+            }
+          ]
+        },
+        {
+          "network": "whatsapp",
+          "label": "WhatsApp",
+          "accounts": [
+            {
+              "handle": "personal",
+              "title": "Personal"
+            }
+          ]
+        },
+        {
+          "network": "gmail",
+          "label": "Mail",
+          "accounts": [
+            {
+              "handle": "noa@example.test",
+              "title": "Studio email"
+            }
+          ]
+        },
+        {
+          "network": "whatsapp",
+          "label": "WhatsApp",
+          "accounts": [
+            {
+              "handle": "work",
+              "title": "Workshop"
+            }
+          ]
+        },
+        {
+          "network": "phone",
+          "label": "Phone",
+          "accounts": [
+            {
+              "handle": "home",
+              "title": "Home"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "row": {
+        "party": {
+          "name": "Noa Alexandra Willowcroft",
+          "line": "Your former colleague · now running a ceramics teaching workshop",
+          "picture": null
+        }
+      },
+      "asks": [
+        {
+          "ref": "lunch",
+          "state": "needs_you",
+          "line": "Saturday · 12:30",
+          "card": {
+            "title": "Confirm Saturday lunch",
+            "context": "Noa can meet at 12:30 at the Birch Café. You haven't confirmed yet.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Confirm"
+              }
+            ],
+            "recommended": "yes"
+          }
+        },
+        {
+          "ref": "photo",
+          "state": "needs_you",
+          "line": "At the printer",
+          "card": {
+            "title": "Choose the photo to print",
+            "context": "Noa needs to know whether to print the group photo or just the two of you.",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Group photo"
+              },
+              {
+                "id": "other",
+                "label": "Just us"
+              }
+            ],
+            "recommended": "yes"
+          }
+        }
+      ],
+      "open": [
+        {
+          "id": "matter_garden",
+          "name": "Garden project",
+          "needsYou": true,
+          "goal": {
+            "text": "Finish the raised beds before spring."
+          },
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "The timber arrives Friday. Noa can help on Sunday; you still need to choose a time."
+            }
+          ],
+          "checks": [
+            {
+              "ref": "time",
+              "state": "needs_you",
+              "line": "Sunday",
+              "card": {
+                "title": "Choose a time on Sunday",
+                "context": "Noa offered 10:00 or 15:00; your calendar is clear at 10:00.",
+                "options": [
+                  {
+                    "id": "yes",
+                    "label": "10:00"
+                  },
+                  {
+                    "id": "other",
+                    "label": "15:00"
+                  }
+                ],
+                "recommended": "yes"
+              }
+            }
+          ]
+        },
+        {
+          "id": "matter_show",
+          "name": "Studio opening",
+          "needsYou": false,
+          "situation": [
+            {
+              "heading": "Where things stand",
+              "markdown": "Noa is waiting for the printer to confirm delivery. Nothing is needed from you."
+            }
+          ],
+          "checks": []
+        }
+      ],
+      "situation": [
+        {
+          "heading": "Where things stand",
+          "markdown": "Noa is settling into her new studio and taking fewer weekend orders."
+        },
+        {
+          "heading": "Coming up",
+          "markdown": "Her studio opens on 12 December."
+        },
+        {
+          "heading": "Last time",
+          "markdown": "On Tuesday you talked about the garden and agreed to meet for lunch."
+        },
+        {
+          "heading": "What she’s like",
+          "markdown": "She seems to prefer a quick message to a call.",
+          "inferred": true
+        }
+      ],
+      "details": [
+        {
+          "kind": "birthday",
+          "text": "Birthday · 18 May"
+        },
+        {
+          "kind": "home",
+          "text": "Home · Brackenfield"
+        },
+        {
+          "kind": "work",
+          "text": "Work · Ceramics"
+        },
+        {
+          "kind": "family",
+          "text": "Family · Two sisters"
+        },
+        {
+          "kind": "handles",
+          "text": "Website · workshop.example.test"
+        }
+      ],
+      "reach": [
+        {
+          "network": "imessage",
+          "label": "Messages",
+          "accounts": [
+            {
+              "handle": "mobile",
+              "title": "Mobile"
+            }
+          ]
+        },
+        {
+          "network": "whatsapp",
+          "label": "WhatsApp",
+          "accounts": [
+            {
+              "handle": "personal",
+              "title": "Personal"
+            }
+          ]
+        },
+        {
+          "network": "gmail",
+          "label": "Mail",
+          "accounts": [
+            {
+              "handle": "noa@example.test",
+              "title": "Studio email"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "states": [
+    {
+      "id": "full",
+      "label": "Person · full profile",
+      "profile": 0
+    },
+    {
+      "id": "single",
+      "label": "One ask · starts open",
+      "askOpen": [
+        "lunch"
+      ],
+      "profile": 1
+    },
+    {
+      "id": "ask-open",
+      "label": "Several asks · one opened",
+      "askOpen": [
+        "photo"
+      ],
+      "profile": 0
+    },
+    {
+      "id": "answered",
+      "label": "Ask answered in place",
+      "answers": {
+        "lunch": "Confirmed"
+      },
+      "profile": 0
+    },
+    {
+      "id": "later",
+      "label": "Ask parked in place",
+      "answers": {
+        "lunch": "Later"
+      },
+      "profile": 0
+    },
+    {
+      "id": "answer-failed",
+      "label": "Opened ask · answer didn't go",
+      "askOpen": [
+        "lunch"
+      ],
+      "answerError": "lunch",
+      "profile": 0
+    },
+    {
+      "id": "live-items",
+      "label": "Live item changes · other row states",
+      "askOpen": [
+        "photo"
+      ],
+      "profile": 2
+    },
+    {
+      "id": "matter-open",
+      "label": "Matter · ready with an ask",
+      "matter": "matter_garden",
+      "matterPhase": "loaded",
+      "askOpen": [
+        "time"
+      ],
+      "profile": 0
+    },
+    {
+      "id": "matter-no-ask",
+      "label": "Matter · just the reading",
+      "matter": "matter_show",
+      "matterPhase": "loaded",
+      "profile": 0
+    },
+    {
+      "id": "matter-cap",
+      "label": "More matters · first three shown",
+      "profile": 3
+    },
+    {
+      "id": "matter-goal",
+      "label": "Matter · goal before first overview",
+      "matter": "matter_garden",
+      "matterPhase": "loaded",
+      "profile": 4
+    },
+    {
+      "id": "matter-empty",
+      "label": "Matter · no goal or overview yet",
+      "matter": "matter_garden",
+      "matterPhase": "loaded",
+      "profile": 5
+    },
+    {
+      "id": "matter-loading",
+      "label": "Matter · opening",
+      "matter": "matter_garden",
+      "matterPhase": "loading",
+      "profile": 0
+    },
+    {
+      "id": "matter-failed",
+      "label": "Matter · couldn't open",
+      "matter": "matter_garden",
+      "matterPhase": "failed",
+      "profile": 0
+    },
+    {
+      "id": "matter-offline",
+      "label": "Matter · Mac unreachable",
+      "matter": "matter_garden",
+      "matterPhase": "unreachable",
+      "profile": 0
+    },
+    {
+      "id": "matter-stale",
+      "label": "Matter · last reading, Mac away",
+      "matter": "matter_garden",
+      "matterPhase": "stale",
+      "profile": 0
+    },
+    {
+      "id": "matter-unpaired",
+      "label": "Matter · pairing lost",
+      "matter": "matter_garden",
+      "matterPhase": "notPaired",
+      "profile": 0
+    },
+    {
+      "id": "quiet",
+      "label": "Person · no open work",
+      "profile": 6
+    },
+    {
+      "id": "no-picture",
+      "label": "Person · initial while photo absent",
+      "profile": 7
+    },
+    {
+      "id": "no-reading",
+      "label": "Person · no generated reading yet",
+      "profile": 8
+    },
+    {
+      "id": "no-reach",
+      "label": "Person · no contact account",
+      "profile": 9
+    },
+    {
+      "id": "no-details",
+      "label": "Person · no known details",
+      "profile": 10
+    },
+    {
+      "id": "sparse",
+      "label": "Person · name only",
+      "profile": 11
+    },
+    {
+      "id": "organization",
+      "label": "Organization · initial and multiple accounts",
+      "profile": 12
+    },
+    {
+      "id": "organization-picture",
+      "label": "Organization · its own picture",
+      "profile": 13
+    },
+    {
+      "id": "many-accounts",
+      "label": "Person · several accounts on one app",
+      "profile": 14
+    },
+    {
+      "id": "long",
+      "label": "Long name, details and generated reading",
+      "profile": 15
+    },
+    {
+      "id": "loading",
+      "label": "Profile · opening",
+      "phase": "loading",
+      "profile": 0
+    },
+    {
+      "id": "failed",
+      "label": "Profile · couldn't open",
+      "phase": "failed",
+      "profile": 0
+    },
+    {
+      "id": "unreachable",
+      "label": "Profile · Mac unreachable",
+      "phase": "unreachable",
+      "profile": 0
+    },
+    {
+      "id": "unpaired",
+      "label": "Profile · no pairing",
+      "phase": "notPaired",
+      "profile": 0
+    },
+    {
+      "id": "stale",
+      "label": "Profile · last reading, read failed",
+      "phase": "stale",
+      "profile": 0
+    },
+    {
+      "id": "stale-offline",
+      "label": "Profile · last reading, Mac away",
+      "phase": "staleOffline",
+      "profile": 0
+    },
+    {
+      "id": "refreshing",
+      "label": "Profile · refreshing known facts",
+      "phase": "refreshing",
+      "profile": 0
+    },
+    {
+      "id": "tell-life",
+      "label": "Opened ask · Tell Life armed",
+      "askOpen": [
+        "lunch"
+      ],
+      "about": "lunch",
+      "profile": 0
+    }
+  ]
+}
