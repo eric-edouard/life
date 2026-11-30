@@ -92,8 +92,8 @@ test("a step past its limit is killed and the stuck test file is named, not the 
       50
     ).catch(() => false);
     captured.fire();
-    expect(noted).toBe(true);
     const { code, output } = await result;
+    expect(noted).toBe(true);
     expect(code).toBe(TIMED_OUT);
     expect(output).toContain(`stuck: killed after ${limit / 1000} s`);
     const worker = output.match(STUCK_WORKER);
@@ -150,8 +150,8 @@ test("a process in a group of its own dies with the step", async () => {
       50
     ).catch(() => false);
     captured.fire();
-    expect(started).toBe(true);
     const { output } = await result;
+    expect(started).toBe(true);
     expect(await untilGone(Number(readFileSync(pidFile, "utf8")))).toBe(true);
     expect(output).not.toContain("sleep 60");
   } finally {
