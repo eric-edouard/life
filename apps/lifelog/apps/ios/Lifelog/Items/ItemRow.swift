@@ -215,7 +215,15 @@ struct ItemRow: View {
     private var detail: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if let earlierDraft, ask.isAnswerable { EarlierDraftRow(words: earlierDraft, face: face, icon: icon) }
-            if let check = ask.check, ask.isAnswerable, !isQueued {
+            if let signIn = life.signingIn, signIn.ref == ask.ref {
+                // A sign-in option tapped: the card is its steps until it settles, or Later.
+                NetworkSignInSteps(ask: signIn) {
+                    life.signingIn = nil
+                } later: {
+                    life.signingIn = nil
+                    Task { await life.later(ask.ref) }
+                }
+            } else if let check = ask.check, ask.isAnswerable, !isQueued {
                 card(check)
             } else if let check = ask.check, isQueued {
                 // His answer waits for Life: the message that will go is shown.

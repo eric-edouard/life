@@ -59,7 +59,7 @@ private struct IncidentCard: View {
     let incident: IncidentItem
     let resolve: (IncidentResolution) async throws -> Void
 
-    @State private var choice: IncidentResolution?
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var error: String?
     @State private var isResolving = false
 
@@ -85,33 +85,33 @@ private struct IncidentCard: View {
             )
             .font(.line).foregroundStyle(Palette.faint)
             ForEach(incident.kind.choices, id: \.self) { resolution in
-                Button(resolution.action(pages: pages)) { choice = resolution }
+                Button(resolution.action(pages: pages)) { confirm(resolution) }
                     .buttonStyle(.pill(.quiet, size: .compact, isBusy: isResolving))
                     .accessibilityIdentifier("pendant.incident.\(resolution)")
             }
         }
         .box()
-        // A centered alert, not a popover: a popover anchored to the card spilled over the tab bar, and its button
-        // then landed on a tab.
-        .alert("Are you sure?", item: $choice) { resolution in
-            Button("Cancel", role: .cancel) {}
-                .accessibilityIdentifier("pendant.incident.cancel")
-            Button(resolution.action(pages: pages)) {
-                isResolving = true
-                Task {
-                    do {
-                        try await resolve(resolution)
-                        error = nil
-                    } catch {
-                        self.error = report(error)
+    }
+
+    /// "Are you sure?", saying what it does; on yes, it is done.
+    private func confirm(_ resolution: IncidentResolution) {
+        door?.open(
+            .confirm(
+                .init(
+                    title: "Are you sure?", message: resolution.consequence(pages: pages),
+                    action: resolution.action(pages: pages)
+                ) {
+                    isResolving = true
+                    Task {
+                        do {
+                            try await resolve(resolution)
+                            error = nil
+                        } catch {
+                            self.error = report(error)
+                        }
+                        isResolving = false
                     }
-                    isResolving = false
-                }
-            }
-            .accessibilityIdentifier("pendant.incident.confirm")
-        } message: { resolution in
-            Text(resolution.consequence(pages: pages))
-        }
+                }))
     }
 
     /// What it means for the owner, in time rather than page numbers; the raw pages are in the footnote.
