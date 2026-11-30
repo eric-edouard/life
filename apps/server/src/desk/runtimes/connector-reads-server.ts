@@ -1,4 +1,4 @@
-// The connector's reads for a second Life's agents: whether they get them (a frozen copy's only) and the stdio server
+// The connector's reads for his main session and a second Life's agents: whether a second Life's get them (a frozen copy's only) and the stdio server
 // that serves them (`life connector-reads`), given by every runtime the same way.
 
 import { isFrozenCopy } from "../../core/clock";

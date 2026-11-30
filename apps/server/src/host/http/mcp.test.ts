@@ -32,7 +32,7 @@ import {
   token,
   verify,
 } from "./mcp-test-harness";
-import { isHisRead, NOT_HIS } from "./mcp-tool";
+import { isHisRead, NOT_HIS, withinBudgetOf } from "./mcp-tool";
 
 const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="life:read offline_access"`;
 const HIS_ONLY = [
@@ -743,4 +743,24 @@ test("only his own app's read gets his payment cards' payee IBAN: never an agent
   expect(isHisRead(buildServer(true))).toBe(false);
   const card = { kind: "your move", needs: [], subject: "obs_000000000091" };
   expect(hisChecksOf([card], false)).toEqual([card]);
+});
+
+test("an agent's read over its budget keeps the head of its longest list, in its order, and says what it cut; within it, or with no list, it is whole", () => {
+  const read = {
+    checks: Array.from({ length: 40 }, (_, i) => ({
+      ref: `card/${i}`,
+      text: "x".repeat(90),
+    })),
+    total: 40,
+  };
+  const cut = JSON.parse(withinBudgetOf(read, 1500));
+  expect(cut.checks.map((c: { ref: string }) => c.ref)).toEqual(
+    Array.from({ length: 10 }, (_, i) => `card/${i}`)
+  );
+  expect(cut.cut).toMatchObject({ field: "checks", kept: 10, of: 40 });
+  expect(cut.total).toBe(40);
+  expect(withinBudgetOf(read, 100_000)).toBe(JSON.stringify(read));
+  expect(withinBudgetOf({ text: "y".repeat(2000) }, 1500)).toBe(
+    JSON.stringify({ text: "y".repeat(2000) })
+  );
 });

@@ -110,7 +110,7 @@ import {
 // Life's connector: one MCP server, served by the watcher on loopback (`serve`, server.ts; a tunnel forwards
 // the `connector` setting's origin to it) at /mcp, for Claude and ChatGPT. Every tool calls the same read function as the memory CLI (`bun life memory ...`), so there is
 // no second implementation. Life reads; it forwards the owner's explicit corrections (`correct_memory`), on his explicit request in a
-// chat changes his Reminders (`change_todo_item`, through `changeTodoItem`); nothing else. Built with `readsOnly` (`buildServer(true)`), for his own Life's pi agents and a frozen copy's agents over stdio (`isSecondLifeReading`), it registers only the reads.
+// chat changes his Reminders (`change_todo_item`, through `changeTodoItem`); nothing else. Built with `readsOnly` (`buildServer(true)`), for his own Life's main session and pi agents and a frozen copy's agents over stdio (`isSecondLifeReading`), it registers only the reads, each within `READ_BUDGET`.
 // Auth: a Bearer JWT that the connector's OAuth server issued for this resource (EdDSA, `life:read`), to the owner only.
 
 /** A push's card or appointment id: 16 hex (`pushIdOf`). */

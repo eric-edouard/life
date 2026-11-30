@@ -54,7 +54,7 @@ export const BLOCKS = {
     body: z.array(LifeRef).min(1).max(8),
     example: ["life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"],
     guide:
-      "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_inbox` gives it, a card, a matter or a step; a unit or a message never",
+      "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_inbox` gives it (its order is already the most pressing first: a small `limit` is enough), a card, a matter or a step; a unit or a message never. Each row shows its title, question and date: never list them again in words",
     since: 1,
   },
   /** Words for someone in front of him, in their language (`lang`), with his own (`mine`). */

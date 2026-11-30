@@ -17,6 +17,7 @@ import {
   isSecondLifeReading,
 } from "./connector-reads-server";
 import {
+  type Agent,
   READS_SERVER,
   type Run,
   type RunEnd,
@@ -38,21 +39,24 @@ import {
 // differs is in the row.
 
 /**
- * The connector's reads (`connectorReadsOf`) as an ACP stdio server, for a row whose session gets them: started in its
+ * The connector's reads (`connectorReadsOf`) as an ACP stdio server, for the main session and a row whose session gets them: started in its
  * own folder by `sh` (an ACP server names no folder). Their secrets go where the row's program hands them to its servers,
  * never on a command line: in the server's description, which Codex keeps off its command line and gives the server
  * (it passes a server nothing else of its own environment); or, for a program that writes its servers into its
  * arguments (`isMcpConfigAnArgument`), in the adapter's environment, which its servers inherit.
  */
-const readsOf = (row: Row) => {
-  if (!(row.onlyToolPrefixes && isSecondLifeReading())) {
+const readsOf = (row: Row, a: Agent) => {
+  if (!(a.isMainSession || (row.onlyToolPrefixes && isSecondLifeReading()))) {
     return;
   }
   const r = connectorReadsOf();
+  // His own Life's reads find their secrets themselves (voice's device token, Life's gog keyring file): none goes into
+  // the environment of the main session, whose shell would see it.
+  const secrets = a.isMainSession ? {} : r.secrets;
   // A folder of their own needs a `sh`, which Windows has none of there: its reads run from the adapter's own folder.
   const shell = WINDOWS ? undefined : "/bin/sh";
   return {
-    adapterEnv: row.isMcpConfigAnArgument ? r.secrets : {},
+    adapterEnv: row.isMcpConfigAnArgument ? secrets : {},
     server: {
       args: shell
         ? ["-c", 'cd "$0" && exec "$@"', r.cwd, r.command, ...r.args]
@@ -60,7 +64,7 @@ const readsOf = (row: Row) => {
       command: shell ?? r.command,
       env: Object.entries({
         ...r.env,
-        ...(row.isMcpConfigAnArgument ? {} : r.secrets),
+        ...(row.isMcpConfigAnArgument ? {} : secrets),
       }).map(([name, value]) => ({ name, value })),
       name: READS_SERVER,
     },
@@ -168,7 +172,7 @@ const openOf =
   ): Open =>
   async (a, resume, opening, isAsk) => {
     const { command, env } = await row.spawn(a);
-    const reads = readsOf(row);
+    const reads = readsOf(row, a);
     const {
       child,
       close: closeProcess,
@@ -294,7 +298,7 @@ const openOf =
             type: "http" as const,
             url: a.door.url,
           },
-          // A second Life's agent reads its own Life through the connector's reads; his own reads through his connectors.
+          // The main session and a second Life's agent read their Life through the connector's reads; his others through his connectors.
           ...(reads ? [reads.server] : []),
         ],
         ...(row.meta ? { _meta: row.meta(a, isAsk) } : {}),

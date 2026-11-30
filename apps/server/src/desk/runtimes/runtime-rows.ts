@@ -294,7 +294,14 @@ const replayProxyOf = () => {
 };
 
 /**
- * His own Life's agent: his settings, rules, skills and connectors as any session of his, in the no-ask mode. A second
+ * Claude Code's own tools the main session keeps (`Agent.isMainSession`): a shell and a file reader, for his CLIs and a
+ * read Claude Code saved to a file. Its ~30 others are about 27k tokens on every request; deep work goes to an agent.
+ */
+const MAIN_SESSION_TOOLS = ["Bash", "Read"];
+
+/**
+ * His own Life's agent: his settings, rules, skills and connectors as any session of his, in the no-ask mode; the main
+ * session keeps his settings and the guard but none of his skills, CLAUDE.md or connectors (`MAIN_SESSION_TOOLS`). A second
  * Life's agent: none of his settings (hooks, plugins, permissions), no MCP server but the door and the connector reads
  * over its own Life, no built-in tool (no shell, no file), those tools allowed and the mode explicit; none of his
  * CLAUDE.md or memory, no traffic but its turns', a frozen copy's sent to its replay proxy (`replayProxyOf`).
@@ -317,9 +324,16 @@ const claudeRow = (isOwn: boolean): Row => ({
         extraArgs: {
           name: a.title,
           ...(isAsk ? { "system-prompt-snapshot": "off" } : {}),
+          ...(a.isMainSession ? { "disable-slash-commands": null } : {}),
         },
         ...(isOwn
-          ? { settings: { hooks: GUARD_HOOKS } }
+          ? {
+              settings: { hooks: GUARD_HOOKS },
+              // The main session: Life's door and reads, Claude Code's tools it uses, nothing else in its context.
+              ...(a.isMainSession
+                ? { strictMcpConfig: true, tools: MAIN_SESSION_TOOLS }
+                : {}),
+            }
           : {
               allowedTools: [
                 "mcp__desk",
@@ -363,6 +377,10 @@ const claudeRow = (isOwn: boolean): Row => ({
         ...(isOwn ? guardEnv() : {}),
         CLAUDE_CODE_EXECUTABLE: readProgram("claude"),
         [DOOR_KEY_ENV]: a.door.key,
+        // The main session reads none of his CLAUDE.md (`MAIN_SESSION_TOOLS`).
+        ...(isOwn && a.isMainSession
+          ? { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" }
+          : {}),
         ...(isOwn
           ? {}
           : {

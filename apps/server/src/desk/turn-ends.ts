@@ -60,16 +60,26 @@ const ROLE_NAMES: Partial<Record<AgentRole, string>> = {
   personal: "Personal",
 };
 
+/** The main session's effort when neither he nor the desk's settings set one: every runtime takes `low`. */
+const MAIN_EFFORT = "low";
+
 /** What a session of `a` is given: its door, its folder, its title ("Agent: <name>", the name he gave it, else its role's, else his brief's first line), the model it runs with, its rules (`rulesOf`), and what holds on every request (`inForceOf`: Life's voice, his `style` and `sensitive` instructions), read fresh. */
-export const sessionAgentOf = (a: AgentRow): SessionAgent => ({
-  ...modelOf(a),
-  door: doorOf(a.id),
-  folder: a.folder,
-  id: a.id,
-  inForce: inForceOf(),
-  rules: rulesOf(a, isOwnLife()),
-  title: `Agent: ${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
-});
+export const sessionAgentOf = (a: AgentRow): SessionAgent => {
+  const model = modelOf(a);
+  return {
+    ...model,
+    // The main session answers his phone: low effort unless he set one, so a read-and-list answer comes in seconds.
+    ...(a.role === "main"
+      ? { effort: model.effort ?? MAIN_EFFORT, isMainSession: true }
+      : {}),
+    door: doorOf(a.id),
+    folder: a.folder,
+    id: a.id,
+    inForce: inForceOf(),
+    rules: rulesOf(a, isOwnLife()),
+    title: `Agent: ${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
+  };
+};
 
 /**
  * Records the fresh session turn `turn` of `a` started (`started`): the one before it ended as `fresh`, the agent and the

@@ -63,8 +63,12 @@ public enum LifeBlock: Equatable, Sendable {
         let o = body as? [String: Any] ?? [:]
         func string(_ key: String) -> String? { (o[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
         func strings(_ value: Any?) -> [String]? { (value as? [Any])?.compactMap { $0 as? String } }
+        // An `items` block writes its refs `life:<ref>` (bare is the same ref, as the server takes it); the app holds them bare.
+        func refs(_ value: Any?) -> [String] {
+            (strings(value) ?? []).map { $0.hasPrefix("life:") ? String($0.dropFirst(5)) : $0 }
+        }
         switch kind {
-        case "items": self = .items(strings(body) ?? [])
+        case "items": self = .items(refs(body))
         case "pictures": self = .pictures(strings(body) ?? [])
         case "settings":
             let offer = (o["offer"] as? [String: Any]).flatMap { o in
