@@ -5,8 +5,9 @@ import SwiftUI
 // block. Words go only on an ask's and a question's answers, a confirm's two choices and a draft's chips; every other
 // control is a mark, or "Later".
 
-/// An ask's answers: the recommended one filled and full width, the rest two to a row, "Later" first and once. An
-/// answer is never cut off: a long one wraps. While one is busy, it keeps its fill and its spinner and the others dim.
+/// An ask's answers: the recommended one filled and full width, the rest two to a row, "Later" first and once.
+/// On an open item, the small pills flow together when space permits. Long labels wrap. While one is busy,
+/// it keeps its fill and its spinner and the others dim.
 struct AnswerPills: View {
     /// "Tell Life about this" (v2, 30 Nov): the last of an open item's pills, worded, never on a list row.
     struct Tell {
@@ -21,7 +22,7 @@ struct AnswerPills: View {
     /// The answer that sends a draft: its words, then the send arrow.
     var sends: String?
     var hasLater = true
-    /// A yes/no question: every answer in one row, the likelier one filled and on the right.
+    /// A yes/no question: answers share a row, the likelier one filled and last before Tell Life.
     var isOneRow = false
     var busy: String?
     /// The answers that cannot be tapped yet (one that takes his words, before he wrote them).
@@ -37,39 +38,47 @@ struct AnswerPills: View {
             (hasLater ? ["Later"] : []) + answers.filter { $0 != recommended && !(hasLater && $0 == "Later") }
         // At the largest sizes each answer gets the full width: a word is never broken to fit two.
         let per = size.isAccessibilitySize ? 1 : 2
+        let oneRow = isOneRow && !size.isAccessibilitySize
         VStack(spacing: Metrics.Spacing.s) {
-            if isOneRow, !size.isAccessibilitySize {
+            if !oneRow, let recommended, answers.contains(recommended) {
+                pill(recommended, .filled)
+            }
+            if let tell, !size.isAccessibilitySize {
+                FlowLayout(spacing: Metrics.Spacing.s) {
+                    ForEach(rest, id: \.self) { pill($0, .quiet, size: .compact) }
+                    if oneRow, let recommended, answers.contains(recommended) {
+                        pill(recommended, .filled, size: .compact)
+                    }
+                    TellLifePill(tell: tell, size: .compact)
+                }
+            } else if oneRow {
                 HStack(spacing: Metrics.Spacing.s) {
                     ForEach(rest, id: \.self) { pill($0, .quiet) }
                     if let recommended, answers.contains(recommended) { pill(recommended, .filled) }
                 }
-            } else if let recommended, answers.contains(recommended) {
-                pill(recommended, .filled)
-            }
-            ForEach(
-                Array(stride(from: 0, to: isOneRow && !size.isAccessibilitySize ? 0 : rest.count, by: per)), id: \.self
-            ) { i in
-                HStack(spacing: Metrics.Spacing.s) {
-                    ForEach(rest[i..<min(i + per, rest.count)], id: \.self) { pill($0, .quiet) }
+            } else {
+                ForEach(Array(stride(from: 0, to: rest.count, by: per)), id: \.self) { i in
+                    HStack(spacing: Metrics.Spacing.s) {
+                        ForEach(rest[i..<min(i + per, rest.count)], id: \.self) { pill($0, .quiet) }
+                    }
                 }
+                if let tell { TellLifePill(tell: tell) }
             }
-            if let tell { TellLifePill(tell: tell) }
         }
         .allowsHitTesting(busy == nil)
     }
 
-    private func pill(_ answer: String, _ kind: PillStyle.Kind) -> some View {
-        // A pill's words stay on one line, never broken across two.
+    private func pill(_ answer: String, _ kind: PillStyle.Kind, size: PillStyle.Size = .row) -> some View {
         Button {
             say(answer)
         } label: {
             HStack(spacing: Metrics.Spacing.s) {
-                Text(answer)
+                // Answer labels wrap even in compact pills.
+                Text(answer).lineLimit(3)
                 if answer == sends { Glyph(.send, size: 14).accessibilityHidden(true) }
             }
         }
-        .lineLimit(1)
-        .buttonStyle(.pill(kind, size: .row, isBusy: answer == busy)).identified(identify(answer))
+        .buttonStyle(.pill(kind, size: size, isBusy: answer == busy)).identified(identify(answer))
         .disabled(disabled.contains(answer))
         .opacity(busy == nil || answer == busy ? 1 : Metrics.Opacity.dim)
     }
@@ -78,11 +87,12 @@ struct AnswerPills: View {
 /// "Tell Life" on an open item: cream once armed, then a spinner and "Telling Life…" while Life answers.
 struct TellLifePill: View {
     let tell: AnswerPills.Tell
+    var size: PillStyle.Size = .row
 
     var body: some View {
         Button(tell.phase == .telling ? "Telling Life…" : "Tell Life", action: tell.tap)
             .lineLimit(1)
-            .buttonStyle(.pill(tell.phase == .armed ? .filled : .quiet, size: .row, isBusy: tell.phase == .telling))
+            .buttonStyle(.pill(tell.phase == .armed ? .filled : .quiet, size: size, isBusy: tell.phase == .telling))
             .identified(tell.id)
     }
 }
