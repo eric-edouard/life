@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { digest } from "@life/server/src/core/hash";
 import {
@@ -19,14 +18,6 @@ import { NETWORKS } from "@life/server/src/sources/networks";
 // `Helpers/bridges/<network>` (`bundledBridge`, `host/bridges.ts`), so nothing is built with `go` on the user's Mac.
 // Each is for the build machine's chip. A bridge's release tag is in `NETWORKS` (`tag`): bump one there to ship a newer
 // bridge. A checkout builds the bridges alone: `bun scripts/bundled-tools.ts <folder>`, then `LIFE_BRIDGES_DIR=<folder>`.
-
-/** What Life.app's build keeps from one build to the next, for every checkout: outside any output folder, which a build may wipe. */
-export const BUILD_CACHE = join(
-  homedir(),
-  "Library",
-  "Caches",
-  "app.life.build"
-);
 
 /** Programs git runs as separate files that we keep: the rest of its install is scripts, extra tools and the manual. */
 const GIT_KEPT = ["git", "git-remote-http", "git-http-fetch"];

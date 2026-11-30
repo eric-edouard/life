@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { EMBEDDER_FILE } from "@life/server/src/core/embedder";
 import {
@@ -12,7 +13,6 @@ import {
 import { execOk } from "@life/server/src/core/proc";
 import { buildServer } from "../apps/lifelog/apps/server/scripts/build-server";
 import {
-  BUILD_CACHE,
   bundleBridges,
   bundledNotice,
   bundleGit,
@@ -76,6 +76,8 @@ const SPARKLE = {
 const MAC = join(ROOT, "apps", "mac");
 const FRAMEWORKS = join(MAC, "Frameworks");
 
+/** What the build keeps from one run to the next, for every checkout: outside any output folder, which a run may wipe. */
+const BUILD_CACHE = join(homedir(), "Library", "Caches", "app.life.build");
 const fetched = (pin: Pin) => cachedDownload(pin, BUILD_CACHE);
 
 /** Sparkle's xcframework in apps/mac/Frameworks, unpacked once per pin: the unpacked one's checksum is written last. */
