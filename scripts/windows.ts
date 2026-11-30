@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import {
-  download,
+  cachedDownload,
   GOG_WINDOWS,
   MIN_GIT_WINDOWS,
   type Pin,
@@ -85,7 +85,7 @@ const CACHE = join(OUT, "downloads");
 /** `pin`'s zip, checked against its sha256, unpacked into `dest` (`tar`, which reads zip on the Mac, Linux and Windows). */
 async function unzip(pin: Pin, dest: string) {
   await mkdir(dest, { recursive: true });
-  const zip = await download(pin, join(CACHE, basename(pin.url)));
+  const zip = await cachedDownload(pin, CACHE);
   await execOk(["tar", "-xf", zip, "-C", dest], { timeout: 300_000 });
 }
 
