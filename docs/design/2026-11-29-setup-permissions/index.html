@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Setup's permissions on the phone, round 2 (30 Nov 2026), with the owner's picks of 29 Nov: 1B (one list, an Allow on
+<!-- Setup's permissions on the phone, final (30 Nov 2026), with the owner's picks: 4A (Why? unfolds under its row), and of 29 Nov: 1B (one list, an Allow on
      each row), 2A (the microphone asked at setup, as a row), 3A (location says up front that the iPhone asks twice), and
      every row the same 40 pt face. The list is a turn Life starts in the turn by turn thread, built from turn by turn v3's
      parts only: its rows (a-dec: face, title, line, a control on the right), its unfold (a-unf), App v4's option cards
@@ -27,7 +27,6 @@ ol.order li,ul.later li{margin-bottom:6px}ol.order small,ul.later small{color:va
 .grid{display:flex;flex-wrap:wrap;gap:34px 28px;margin-top:16px}
 .col{width:340px;display:flex;flex-direction:column;gap:10px}
 .col h3{margin:0;font-size:var(--text-title);font-weight:650}
-.pick{font-size:12px;font-weight:650;color:var(--ai);margin-left:6px}
 .tabs{display:flex;flex-wrap:wrap;gap:6px}
 .tabs button{height:30px;padding:0 12px;border-radius:15px;background:#1d1e23;font-size:12.5px;font-weight:650}
 .tabs button[aria-pressed="true"]{background:var(--fg);color:var(--on)}
@@ -57,13 +56,6 @@ ol.order li,ul.later li{margin-bottom:6px}ol.order small,ul.later small{color:va
 .a-unf{overflow:hidden;display:flex;flex-direction:column;gap:10px;padding:2px 0 12px 52px;animation:rise .35s ease-out}
 .u-line{margin:0;font-size:14.5px;line-height:1.45;color:#b9b4aa}
 .u-h{margin:2px 0 -4px;font-size:var(--text-heading);font-weight:600;color:var(--muted)}
-/* the pushed view (B): App v4's back disc, the row's face grown, the same parts below */
-.push{display:flex;flex-direction:column;gap:12px;flex:none}
-.push .bk{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:650;color:var(--muted)}
-.push .hd{display:flex;align-items:center;gap:14px}
-.push .hd .s-disc{width:56px;height:56px;border-radius:28px}
-.push .hd b{font-size:var(--text-header);font-weight:650}
-.push .s-act{margin-top:6px}
 /* small examples: what he gets */
 .pv{background:var(--tile);border-radius:var(--block-radius);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .pv-n{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:18px;background:rgba(60,62,70,.55)}
@@ -112,7 +104,7 @@ ol.order li,ul.later li{margin-bottom:6px}ol.order small,ul.later small{color:va
 <body>
 <main>
 <h1>Setup: the phone’s permissions</h1>
-<p class="lead">With your picks of 29 Nov: <b>one list</b> with an Allow on each row (1B), the <b>microphone in it</b> (2A),
+<p class="lead">With your picks: <b>Why? unfolds under its row</b> (4A), <b>one list</b> with an Allow on each row (1B), the <b>microphone in it</b> (2A),
 and <b>location saying up front that the iPhone asks twice</b> (3A). Every row has the same round face, the thread’s row.
 <b>Why?</b> on a row opens its use cases: one line, a small example, and any choice inside. Back on the list, each row
 says where it stands. Try it: tap Allow, answer the iPhone, open a Why?. Everything is made up.</p>
@@ -141,14 +133,14 @@ says where it stands. Try it: tap Allow, answer the iPhone, open a Why?. Everyth
 </section>
 </div>
 
-<h2>Your decision: how Why? opens <small class="pick" style="font-size:13px">answer “4A” or “4B”</small></h2>
-<p class="lead">The same location row, opened both ways. Each phone works.</p>
-<div class="grid">
-<section class="col" id="decA"><h3>4A. It unfolds under its row<span class="pick">Life’s pick</span></h3><div class="slot"></div>
-<p class="cap">The thread’s own unfold (your pick of 29 Nov: items in a list unfold under their row). The other rows stay in sight, so you see the status change the moment you answer, and nothing new to learn.</p></section>
-<section class="col" id="decB"><h3>4B. It opens its own view, then back</h3><div class="slot"></div>
-<p class="cap">More room for the example, one thing on screen. But a second way to open an item, and the list’s statuses go out of sight while you read.</p></section>
-</div>
+<h2>For the app port</h2>
+<ul class="later">
+<li><b>Onboarding/OnboardingView.swift</b> <small>The permission steps become one turn Life starts: “Hi Sam. Five things…”, then one card “Set up your phone” with its count and a row per permission (ThreadItemRow’s 40 pt face, title, a Why? with its chevron, the status line, Allow or Settings on the right). Why? unfolds under its row: the line, the example, the choice (Focus too, which pendant, Always or While using). No more “Allow / Later” pills per step; a row not tapped just waits. Order: notifications, pendant, location, microphone, Health. The pendant row’s Pair opens today’s pairing box; “I don’t have one” skips Bluetooth.</small></li>
+<li><b>Kit/Sources/LifeConnector/Onboarding.swift</b> <small>Each step’s copy: title, the line per state, the why, the choice. Drop the per-step question and Later; keep its order and the known-answer skip.</small></li>
+<li><b>Pendant/Permissions.swift</b> <small>Location needs one more state, “half”: While Using granted while Always was asked, iOS’s provisional Always, shown as “Half done, when iPhone asks again, tap Change to Always Allow”. Limited keeps its reason (“Delivered quietly”, “Only while the app is open”, “Approximate only”), each with its one fix. Health stays “asked”: iOS hides a refusal; “Nothing came last night” comes from no sleep read the next morning. Return from Settings re-reads every access (scenePhase active).</small></li>
+<li><b>Settings/SettingsView.swift</b>, “This phone allows” <small>The same rows and statuses as the setup list, the microphone added, so a permission reads the same in both places; Settings opens the app’s page in iOS Settings (UIApplication.openSettingsURLString).</small></li>
+<li><b>project.yml</b>, the Info.plist strings <small>No change: the prompts drawn here use today’s strings word for word.</small></li>
+</ul>
 </main>
 
 <script>
@@ -158,11 +150,10 @@ var I={
  heart:'<path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z"/>',
  mic:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
  pend:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/>',
- list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
- back:'<path d="m15 6-6 6 6 6"/>'};
+ list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'
+ };
 function icon(k,s){return '<svg viewBox="0 0 24 24" width="'+(s||20)+'" height="'+(s||20)+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+I[k]+'</svg>';}
 var CHEV='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
-var NEXT='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
 
 /* examples */
 var NOTE='<div class="pv"><div class="pv-n"><span class="ap">L</span><span><b>Life <small>now</small></b>Maya asked if Friday still works. Your reply is ready.</span></div></div>';
@@ -223,15 +214,15 @@ function settingsHtml(r){return '<div class="ios"><div class="top"><span>‹ Set
  ROWS.filter(function(x){return x.settings;}).map(function(x){var hi=x.id===r.id;return '<button class="row'+(hi?' hi':'')+'" data-a="1">'+x.settings[0]+(hi?'<em>'+x.settings[1]+' ›</em>':'<span></span>')+'</button>';}).join('')+
  '</div><p style="margin-top:16px">Drawn only to show the way back: tap the highlighted row.</p></div>';}
 
-/* one setup list on a phone: mode 'A' unfolds Why? under its row, 'B' pushes it to its own view */
-function Setup(slot,o){var s={state:{},open:o.open||null,mode:o.mode,pick:{notify:0,pendant:0,location:0},over:null,thanks:false};
+/* one setup list on a phone: Why? unfolds under its row (his pick, 4A) */
+function Setup(slot,o){var s={state:{},open:null,pick:{notify:0,pendant:0,location:0},over:null,thanks:false};
  function preset(p){s.state={};for(var k in PRESETS[p])s.state[k]=PRESETS[p][k];s.open=null;s.over=null;draw();}
  function st(r){return s.state[r.id]||'fresh';}
  function row(r){var v=st(r),cls=v==='on'||v==='none'?'on':v==='off'?'off':'',lineTxt=(v==='on'?'✓ ':'')+r.line[v];
   var right=v==='fresh'?'<button class="pill" data-allow="'+r.id+'">'+r.allow+'</button>':ISSUE[v]?'<button class="pill q" data-set="'+r.id+'">Settings</button>':'<span></span>';
   var open=s.open===r.id;
-  return '<div class="a-dec"><span class="s-disc">'+icon(r.icon)+'</span><span><b>'+r.title+'<span class="why" data-why="'+r.id+'" aria-expanded="'+open+'">Why?'+(s.mode==='B'?NEXT:CHEV)+'</span></b><small class="'+cls+'">'+lineTxt+'</small></span>'+right+'</div>'+
-   (open&&s.mode==='A'?'<div class="a-unf">'+useCases(r)+'</div>':'');}
+  return '<div class="a-dec"><span class="s-disc">'+icon(r.icon)+'</span><span><b>'+r.title+'<span class="why" data-why="'+r.id+'" aria-expanded="'+open+'">Why?'+CHEV+'</span></b><small class="'+cls+'">'+lineTxt+'</small></span>'+right+'</div>'+
+   (open?'<div class="a-unf">'+useCases(r)+'</div>':'');}
  function useCases(r){var v=st(r);
   return '<p class="u-line">'+r.why+'</p>'+(r.id==='location'&&v!=='on'&&!(v==='limited'||v==='off')?r.ex:r.id==='location'&&v!=='on'?CONV(true):r.ex)+
    (r.twice&&(v==='fresh'||v==='half')?'<p class="u-h">The iPhone asks twice</p>'+r.twice:'')+
@@ -239,18 +230,14 @@ function Setup(slot,o){var s={state:{},open:o.open||null,mode:o.mode,pick:{notif
      return '<button class="opt" role="radio" data-opt="'+r.id+':'+i+'" aria-checked="'+on+'"><i></i><span><b>'+x[0]+(i===0?'<em>Life’s pick</em>':'')+'</b><small>'+x[1]+'</small></span></button>';}).join('')+'</div>':'')+
    (ISSUE[v]?'<p class="u-h">To change it</p>'+steps(['Tap <b>Settings</b> on the row'].concat(r.fix)):'')+
    (r.note&&v==='fresh'?'<div class="priv">'+r.note+'</div>':'');}
- function draw(){var done=ROWS.filter(function(r){var v=st(r);return v!=='fresh'&&v!=='half';}).length,stage;
-  if(s.mode==='B'&&s.open){var r=ROWS.filter(function(x){return x.id===s.open;})[0],v=st(r);
-   stage='<div class="push"><button class="bk" data-back>'+icon('back',18)+'Set up your phone</button><div class="hd"><span class="s-disc">'+icon(r.icon,26)+'</span><span><b>'+r.title+'</b><small style="display:block;color:'+(v==='on'?'var(--ok)':v==='off'?'var(--flag)':'var(--muted)')+';font-size:13.5px">'+(v==='on'?'✓ ':'')+r.line[v]+'</small></span></div>'+useCases(r)+
-    (v==='fresh'?'<div class="s-act"><button class="s-go" data-allow="'+r.id+'">'+r.allow+'</button></div>':ISSUE[v]?'<div class="s-act"><button class="s-go" data-set="'+r.id+'">Open Settings</button></div>':'')+'</div>';}
-  else stage='<div class="t-life">Hi Sam. Five things so I can help; leave any of them.</div><div class="s-card"><div class="s-hd"><span class="s-disc">'+icon('list')+'</span><span class="s-tx"><b>Set up your phone</b><small>'+done+' of 5 done</small></span></div><div>'+ROWS.map(row).join('')+'</div></div>'+
+ function draw(){var done=ROWS.filter(function(r){var v=st(r);return v!=='fresh'&&v!=='half';}).length;
+  var stage='<div class="t-life">Hi Sam. Five things so I can help; leave any of them.</div><div class="s-card"><div class="s-hd"><span class="s-disc">'+icon('list')+'</span><span class="s-tx"><b>Set up your phone</b><small>'+done+' of 5 done</small></span></div><div>'+ROWS.map(row).join('')+'</div></div>'+
    (done===5?'<div class="t-life">That’s all I need on your phone.</div>':'');
   slot.innerHTML='<div class="fit"><div class="ph"><div class="sbar"><span>9:41</span><span>●●● 100</span></div><div class="stage">'+stage+'</div><div class="field gl"><input placeholder="Ask Life" tabindex="-1"><span class="k mic">'+icon('mic',18)+'</span></div><div class="home"></div>'+(s.over||'')+'</div></div>';
   fit();var stg=slot.querySelector('.stage');if(s.scroll!=null){stg.scrollTop=s.scroll;}
   slot.querySelectorAll('[data-why]').forEach(function(b){b.onclick=function(){s.open=s.open===b.dataset.why?null:b.dataset.why;s.scroll=stg.scrollTop;draw();};});
-  slot.querySelectorAll('[data-back]').forEach(function(b){b.onclick=function(){s.open=null;s.scroll=0;draw();};});
   slot.querySelectorAll('[data-opt]').forEach(function(b){b.onclick=function(){var p=b.dataset.opt.split(':');s.pick[p[0]]=+p[1];
-   if(p[0]==='pendant'&&+p[1]===2){s.state.pendant='none';if(s.mode==='B')s.open=null;}s.scroll=stg.scrollTop;draw();};});
+   if(p[0]==='pendant'&&+p[1]===2)s.state.pendant='none';s.scroll=stg.scrollTop;draw();};});
   slot.querySelectorAll('[data-allow]').forEach(function(b){b.onclick=function(){s.scroll=stg.scrollTop;ask(b.dataset.allow);};});
   slot.querySelectorAll('[data-set]').forEach(function(b){b.onclick=function(){var r=ROWS.filter(function(x){return x.id===b.dataset.set;})[0];s.scroll=stg.scrollTop;
    s.over=settingsHtml(r);draw();slot.querySelector('.ios .hi').onclick=function(){s.over=null;s.state[r.id]='on';draw();};};});
@@ -259,16 +246,14 @@ function Setup(slot,o){var s={state:{},open:o.open||null,mode:o.mode,pick:{notif
    if(next==='focus'){draw();setTimeout(function(){ask('focus');},350);s.state.notify='on';return;}
    var key=id==='focus'?'notify':id==='location2'?'location':id;s.state[key]=next;
    if(next==='half'){draw();setTimeout(function(){ask('location2');},1400);return;}
-   if(s.mode==='B'&&s.open)s.open=null;draw();};draw();}
- this.preset=preset;preset(o.preset||'fresh');if(o.open)s.open=o.open,draw();}
+   draw();};draw();}
+ this.preset=preset;preset('fresh');}
 
 function fit(){document.querySelectorAll('.fit').forEach(function(f){var k=f.clientWidth/390;f.style.height=(844*k)+'px';f.firstChild.style.setProperty('transform','scale('+k+')','important');});}
 addEventListener('resize',fit);
-var main=new Setup(document.querySelector('#main .slot'),{mode:'A'});
+var main=new Setup(document.querySelector('#main .slot'));
 document.querySelectorAll('[data-preset] button').forEach(function(b){b.onclick=function(){main.preset(b.dataset.p);
  document.querySelectorAll('[data-preset] button').forEach(function(x){x.setAttribute('aria-pressed',x===b);});};});
-new Setup(document.querySelector('#decA .slot'),{mode:'A',open:'location'});
-new Setup(document.querySelector('#decB .slot'),{mode:'B',open:'location'});
 </script>
 </body>
 </html>
