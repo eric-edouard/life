@@ -1,12 +1,24 @@
 // `bun run check`: the single quality gate. Runs every step concurrently and fails fast.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import process from "node:process";
 import { hold } from "@life/server/src/core/lock";
+import { isLandingBranch, scopedSteps, testsOfAll } from "./check-scope";
 import { hasPassed, readCleanTree, recordPassed } from "./check-trees";
 import { GATE_SKIPPED } from "./e2e-dirs";
+import { inHeavyLane } from "./heavy-lane";
 import { startStep } from "./run-step";
 
+// A landing (its branch holds land.ts's landing lock, or a land-lane job) runs the whole check, Swift builds included,
+// in the land lane; `--full` runs it whole elsewhere. Any other run is scoped to the branch's diff (check-scope.ts).
+const branch = (
+  await Bun.$`git branch --show-current`.nothrow().quiet().text()
+).trim();
+const landing =
+  process.env.HEAVY_LANE === "land" || isLandingBranch(branch, tmpdir());
+const full = landing || process.argv.includes("--full");
+await inHeavyLane(landing ? "land" : "");
 // One check at a time on a machine: several worktrees' gates at once load it until time-limited tests fail.
 await hold("check", process.cwd(), 5000);
 
@@ -33,9 +45,21 @@ END { exit failed }`;
 
 // Notes each test file as it starts, for the stuck report (`run-step.ts`).
 const noteTestFile = ["--preload", "./scripts/note-test-file.ts"];
+// 8 workers: 34 s instead of 84 s one file at a time (21 Nov); more would only load the Mac further. 30 s a test:
+// bun's 5 s default timed out healthy tests whenever the Mac was loaded, failing whole pushes and trains (21 Nov).
+const testStep = (paths: string[]) => [
+  "bun",
+  "test",
+  "--parallel=8",
+  "--timeout",
+  "30000",
+  ...noteTestFile,
+  ...paths,
+];
 
-const steps: Record<string, string[]> = {
-  biome: ["bun", "x", "--bun", "ultracite", "check"],
+const BIOME = ["bun", "x", "--bun", "ultracite", "check"];
+let steps: Record<string, string[]> = {
+  biome: BIOME,
   cases: ["bun", "scripts/cases-check.ts"],
   "design types": ["bun", "x", "--bun", "tsc", "--noEmit", "-p", "apps/design"],
   fallow: ["bun", "x", "--bun", "fallow", "--fail-on-issues"],
@@ -71,20 +95,12 @@ const steps: Record<string, string[]> = {
   ],
   // Vendored skills are upstream text.
   scrub: ["bun", "scripts/scrub-check.ts", ":!.claude/skills"],
-  // 8 workers: 34 s instead of 84 s one file at a time (21 Nov); more would only load the Mac further. 30 s a test:
-  // bun's 5 s default timed out healthy tests whenever the Mac was loaded, failing whole pushes and trains (21 Nov).
-  test: [
-    "bun",
-    "test",
-    "--parallel=8",
-    "--timeout",
-    "30000",
-    ...noteTestFile,
+  test: testStep([
     "./apps/server/src/",
     "./scripts/",
     "./apps/edge/",
     "./apps/design/",
-  ],
+  ]),
   types: ["bun", "x", "--bun", "tsc", "--noEmit"],
   // Replays his answered voices (on his Mac only) against the committed counts.
   "voice eval": [
@@ -160,6 +176,9 @@ const testReads = new Set(
 );
 const isSwiftRead = (f: string) =>
   SWIFT.test(f) || [...testReads].some((r) => f.endsWith(`/${r}`));
+// The steps that read his data outside the tree: a clean tree that passed (as fully as this run would) runs only these
+// again (`--unless-passed`, below).
+const LIVE = ["cases", "scrub", "voice eval"];
 // Without main to compare with (a clone with no origin), every step runs.
 const base = await Bun.$`git merge-base origin/main HEAD`.nothrow().quiet();
 const changed =
@@ -168,24 +187,34 @@ const changed =
         await Bun.$`git diff --name-only ${base.text().trim()}; git ls-files --others --exclude-standard`.text()
       ).split("\n")
     : null;
+// A scoped run: the tests of the areas the diff touches, lint and types on what changed, the live steps (check-scope.ts).
+const files = (changed ?? []).filter(Boolean);
+const tests = full || !changed ? null : testsOfAll(files);
+if (tests) {
+  steps = scopedSteps(steps, files, tests, {
+    isPresent: existsSync,
+    live: LIVE,
+    testStep,
+  });
+  console.log(
+    `- scoped to the diff: ${Object.keys(steps).join(", ")}; tests ${tests.join(" ") || "none"}`
+  );
+}
 let why: string | null = null;
 if (process.platform !== "darwin") {
   why = "needs macOS";
 } else if (changed && !changed.some(isSwiftRead)) {
   why = "no change to the phone, the helper or what they read";
-} else if (process.env.LIFE_CHECK_SWIFT === "at-landing") {
+} else if (!full) {
   // A branch's pushes before it lands (his yes of 21 Nov): the Swift builds run once, on the landing push.
-  why = "runs on the landing push (LIFE_CHECK_SWIFT=at-landing)";
+  why = "runs on the landing push (or --full)";
 }
-// A clean tree that passed (with the Swift builds, when they are due now) runs again only the steps that read his data
-// outside the tree (`--unless-passed`, the pre-push hook). Read under the lock, so a second push waits for the first.
-const LIVE = ["cases", "scrub", "voice eval"];
 const tree = readCleanTree(".");
 const swift = why === null;
 const passed =
   tree !== null &&
   process.argv.includes("--unless-passed") &&
-  hasPassed(".", tree, swift);
+  hasPassed(".", tree, full);
 if (passed) {
   console.log(`- tree ${tree.slice(0, 12)} passed: only ${LIVE.join(", ")}`);
   for (const name of Object.keys(steps)) {
@@ -281,5 +310,5 @@ await Promise.all(results);
 
 // Recorded only when nothing changed while it ran.
 if (!passed && tree && tree === readCleanTree(".")) {
-  recordPassed(".", tree, swift && !paritySkipped);
+  recordPassed(".", tree, full && !paritySkipped);
 }

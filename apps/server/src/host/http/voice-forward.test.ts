@@ -79,7 +79,7 @@ test("the voice server's answer passes as it came, gzip included", async () => {
 test("a long poll outlasts the listener's idle limit", async () => {
   // Bun checks idle limits every few seconds: 4 s is past a 1 s limit for sure.
   expect((await fetch(at("/voice/changes?wait=4"))).status).toBe(200);
-}, 10_000);
+}, 20_000); // the 4 s wait itself, then a loaded Mac's slack
 
 test("the speaker map stays off Life's origin, a look-alike path is not the voice server's, and its absence is a 502", async () => {
   expect((await fetch(at("/voice/voices"))).status).toBe(404);

@@ -3,7 +3,7 @@
 // Every child is spawned hidden (`windowsHide`): life.exe is a GUI-subsystem program on Windows, so a console child
 // would open its own visible window on his desktop; a no-op on every other system.
 
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "./clock";
 import { log } from "./log";
@@ -141,7 +141,8 @@ export const git = (path: string, args: string[], stdin?: string) =>
 
 /**
  * The checkout's files under `dirs` ending in one of `ends`, tracked or new (not ignored, not deleted), named with `/`:
- * what the whole-code tests scan, without walking the folders themselves.
+ * what the whole-code tests scan, without walking the folders themselves. Regular files only: a FIFO or socket another
+ * process leaves there would block its reader forever.
  */
 export const repoFiles = (root: string, dirs: string[], ends: string[]) =>
   gitOut(root, [
@@ -156,7 +157,9 @@ export const repoFiles = (root: string, dirs: string[], ends: string[]) =>
   ])
     .split("\0")
     .filter(
-      (f) => ends.some((e) => f.endsWith(e)) && existsSync(join(root, f))
+      (f) =>
+        ends.some((e) => f.endsWith(e)) &&
+        statSync(join(root, f), { throwIfNoEntry: false })?.isFile()
     );
 
 /** `git` that throws on a failure; its output, trimmed. */
@@ -221,21 +224,28 @@ export const codeAt = (root: string) =>
 export const readRunning = (root: string) =>
   `${codeAt(root)}${readSettings().sources.join(",")}`;
 
-/** What `probe` gives once it gives anything, tried once a second, `tries` times at most; else throws `what` isn't answering. */
+/**
+ * What `probe` gives once it gives anything, tried every `every` ms until `ms` have passed by the clock (a loaded Mac's
+ * tries take longer than their wait); else throws `what` isn't answering.
+ */
 export async function untilAnswers<T>(
   probe: () => Promise<T | undefined>,
   what: string,
-  tries = 30
+  ms = 30_000,
+  every = 1000
 ): Promise<T> {
-  for (const _ of Array.from({ length: tries })) {
-    // biome-ignore lint/performance/noAwaitInLoops: once a second, until it answers
+  const end = performance.now() + ms;
+  for (;;) {
+    // biome-ignore lint/performance/noAwaitInLoops: a try, until it answers
     const answer = await probe().catch(() => undefined);
     if (answer !== undefined) {
       return answer;
     }
-    await Bun.sleep(1000);
+    if (performance.now() >= end) {
+      throw new Error(`${what} isn't answering`);
+    }
+    await Bun.sleep(every);
   }
-  throw new Error(`${what} isn't answering`);
 }
 
 const LOGIN_MARK = "LIFE_LOGIN_ENV_MARK";

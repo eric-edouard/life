@@ -52,26 +52,36 @@ const CAPS: Record<string, number> = {
   "apps/server/src/memory/units.test.ts": 1186,
 };
 
-const files = repoFiles(LIFE_CODE_DIR, ["apps/server/src"], [".ts"]).filter(
-  (f) => !f.endsWith(".test.ts")
-);
-const texts = new Map(
-  files.map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")])
-);
+let code: Map<string, string> | undefined;
+/** Every .ts file of the server, the scripts and lifelog, tests included: listed and read once, inside the first test that needs it. */
+const codeOf = () => {
+  code ??= new Map(
+    repoFiles(
+      LIFE_CODE_DIR,
+      ["apps/server/src", "scripts", "apps/lifelog"],
+      [".ts"]
+    ).map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")])
+  );
+  return code;
+};
+/** The files under `dir`, tests left out. */
+const codeUnder = (dir: string) =>
+  [...codeOf()].filter(
+    ([f]) => f.startsWith(`${dir}/`) && !f.endsWith(".test.ts")
+  );
+/** The server's code. */
+const texts = () => new Map(codeUnder("apps/server/src"));
 /** The server's code and the scripts': what the model-call rule scans. */
-const withScripts = new Map([
-  ...texts,
-  ...repoFiles(LIFE_CODE_DIR, ["scripts"], [".ts"])
-    .filter((f) => !f.endsWith(".test.ts"))
-    .map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const),
-]);
+const withScripts = () =>
+  new Map([...codeUnder("apps/server/src"), ...codeUnder("scripts")]);
 
 // No module imports one that imports it back, type-only imports included (fallow's cycle check skips those): a
 // capability's implementations import its contract.ts, and only its registry imports them (docs/helpers.md).
 test("no import cycles in the server's code", () => {
+  const files = [...texts().keys()];
   const known = new Set(files);
   const edges = new Map<string, string[]>();
-  for (const [f, text] of texts) {
+  for (const [f, text] of texts()) {
     edges.set(
       f,
       [...text.matchAll(FROM)].flatMap(([, spec = ""]) => {
@@ -104,7 +114,7 @@ test("no import cycles in the server's code", () => {
 });
 
 /** The files that import any of `names` (aliased too) from a path ending in `module`. */
-const importers = (names: string[], module: string, among = texts) =>
+const importers = (names: string[], module: string, among = texts()) =>
   [...among.keys()].filter((f) =>
     [...(among.get(f) ?? "").matchAll(NAMED)].some(
       ([, what = "", path = ""]) =>
@@ -114,7 +124,7 @@ const importers = (names: string[], module: string, among = texts) =>
           .some((w) => names.includes(w.trim().split(SPACE)[0] ?? ""))
     )
   );
-const running = (program: RegExp, among = texts) =>
+const running = (program: RegExp, among = texts()) =>
   [...among.keys()].filter((f) => program.test(among.get(f) ?? ""));
 
 // 2 Nov 2026: the agent boards wrote his Reminders beside `changeTodoItem`, so the minute pass read each of their items back as
@@ -198,22 +208,20 @@ test("forward and recordCorrection have only their known importers", () => {
   ]);
 });
 
-const lifelogTexts = repoFiles(LIFE_CODE_DIR, ["apps/lifelog"], [".ts"])
-  .filter((f) => !f.endsWith(".test.ts"))
-  .map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const);
 /** The `file:line`s of server code (and lifelog's, with `lifelog`) matching `pattern`, outside the files in `except`. */
 const linesMatching = (
   pattern: RegExp,
   except: string[],
   lifelog = false,
-  among = texts
+  among = texts()
 ) =>
-  [...among, ...(lifelog ? lifelogTexts : [])].flatMap(([f, text]) =>
-    except.includes(f)
-      ? []
-      : text
-          .split("\n")
-          .flatMap((l, i) => (pattern.test(l) ? [`${f}:${i + 1}`] : []))
+  [...among, ...(lifelog ? codeUnder("apps/lifelog") : [])].flatMap(
+    ([f, text]) =>
+      except.includes(f)
+        ? []
+        : text
+            .split("\n")
+            .flatMap((l, i) => (pattern.test(l) ? [`${f}:${i + 1}`] : []))
   );
 
 // 8 Nov 2026: three bare 3s decided "what must not be missed" apart. A threshold is named once, in records/unit.ts.
@@ -263,16 +271,19 @@ test("a file over 800 lines never grows: its cap in CAPS is its length, lowered 
 // same with it stopped (the desk spec's W19). Fallow's zones cover the server; this covers the scripts too.
 test("nothing outside the desk imports it", () => {
   expect(
-    repoFiles(LIFE_CODE_DIR, ["apps/server/src", "scripts"], [".ts"]).filter(
-      (f) =>
-        !f.startsWith("apps/server/src/desk/") &&
-        DESK_IMPORT.test(readFileSync(join(LIFE_CODE_DIR, f), "utf8"))
-    )
+    [...codeOf()]
+      .filter(
+        ([f, text]) =>
+          (f.startsWith("apps/server/src/") || f.startsWith("scripts/")) &&
+          !f.startsWith("apps/server/src/desk/") &&
+          DESK_IMPORT.test(text)
+      )
+      .map(([f]) => f)
   ).toEqual([]);
 });
 
 test("no two of the server's files share a name, a capability's contract.ts and backend.ts aside", () => {
-  const names = files
+  const names = [...texts().keys()]
     .map((f) => basename(f))
     .filter((n) => n !== "contract.ts" && n !== "backend.ts");
   expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
@@ -281,21 +292,21 @@ test("no two of the server's files share a name, a capability's contract.ts and 
 // 19 Nov 2026: a night's spend missed two of its steps, and no call said what it read. Each memory call goes through
 // askOnce, which refuses one that names no reads; reads are made only by readsOf, so none is written by hand.
 test("every model call is made in a known file, and every memory call goes through askOnce with reads made by readsOf", () => {
-  expect(importers(["askOnce"], "llm", withScripts).toSorted()).toEqual([
+  expect(importers(["askOnce"], "llm", withScripts()).toSorted()).toEqual([
     "apps/server/src/memory/run.ts",
     "apps/server/src/memory/tally.ts",
     "scripts/memory-pilot.ts",
   ]);
-  expect(importers(["askRoutes", "ROUTERS"], "routers", withScripts)).toEqual([
-    "apps/server/src/models/llm.ts",
-  ]);
-  expect(importers(["startDescriber"], "describer", withScripts)).toEqual([
+  expect(importers(["askRoutes", "ROUTERS"], "routers", withScripts())).toEqual(
+    ["apps/server/src/models/llm.ts"]
+  );
+  expect(importers(["startDescriber"], "describer", withScripts())).toEqual([
     "apps/server/src/host/describe-photos.ts",
   ]);
   expect(
-    importers(["askFoundationModel"], "foundation-model", withScripts)
+    importers(["askFoundationModel"], "foundation-model", withScripts())
   ).toEqual(["apps/server/src/memory/arrival-reader.ts"]);
-  expect(running(MODEL_SPAWN, withScripts).toSorted()).toEqual(
+  expect(running(MODEL_SPAWN, withScripts()).toSorted()).toEqual(
     MODEL_CALL_FILES
   );
   expect(
@@ -303,7 +314,7 @@ test("every model call is made in a known file, and every memory call goes throu
       READS_LITERAL,
       ["apps/server/src/memory/run.ts"],
       false,
-      withScripts
+      withScripts()
     )
   ).toEqual([]);
 });
