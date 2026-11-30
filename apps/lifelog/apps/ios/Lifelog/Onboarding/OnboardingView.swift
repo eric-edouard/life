@@ -4,33 +4,35 @@ import Incidents
 import LifeConnector
 import SwiftUI
 
-/// The first pairing's questions, in the thread under the greeting (docs/design/2026-11-28-onboarding): Life says why,
-/// asks one thing with two pills, his answer shows as his bubble, then the system's own prompt. This run's turns are
-/// not kept: a relaunch shows what is still to ask, and the ones he left.
+/// The first pairing, in the thread under the greeting: Life's line, then "Set up your phone", one list with an Allow per
+/// row (docs/design/2026-11-29-setup-permissions), then his messaging apps and the setup interview, asked in turn. A
+/// row not tapped just waits. This run's turns are not kept: a relaunch shows the list while a row waits, then what is
+/// still to ask, and the ones he left.
 struct OnboardingView: View {
-    /// One thing on screen this run: Life's words, his answer, or a block that changes as it goes.
+    /// One thing on screen this run: Life's words, his answer, the setup list, or the apps box.
     private enum Turn {
         case life(String)
         case me(String)
-        case pendant
+        case setup
         case apps
     }
 
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(CaptureStore.self) private var capture
     @Environment(LifeStore.self) private var life
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var turns: [Turn] = []
-    /// The steps whose line was put this run, and the last of them.
+    /// The steps whose line was put this run.
     @State private var put: Set<OnboardingStep> = []
-    @State private var lastPut: OnboardingStep?
     /// Whether the opening lines were put: a step's line waits for them.
     @State private var isOpen = false
     /// Whether Life's "it waits with the rest" was said: once a run.
     @State private var hasSaidWaits = false
-    /// The step answering now: a permission iOS is asking, or the pendant pairing. It becomes known before it is done,
-    /// so its controls stay and the next line waits for Life's thanks.
-    @State private var asking: OnboardingStep?
+
+    /// The setup list: the row whose Why? is open, and his pick under each (Life's, 0, until he picks).
+    @State private var whyOpen: PhoneAccess?
+    @State private var picks: [PhoneAccess: Int] = [:]
 
     /// The pendant's pairing: since it began, and whether it was given up.
     @State private var pairingSince: Date?
@@ -53,7 +55,7 @@ struct OnboardingView: View {
                 ForEach(Array(turns.enumerated()), id: \.offset) { _, turn in
                     turnView(turn).appears(Motion.arrives)
                 }
-                if let step = asking ?? onboarding.next, put.contains(step) { controls(step).appears(Motion.arrives) }
+                if let step = onboarding.next, put.contains(step) { controls(step).appears(Motion.arrives) }
                 Color.clear.frame(height: .zero).id(Self.now)
                 ForEach(onboarding.left, id: \.self) { step in leftRow(step) }
             }
@@ -62,7 +64,9 @@ struct OnboardingView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .task { await open() }
         .onChange(of: onboarding.next, initial: true) { putStep() }
-        .onChange(of: pendantPairing) { paired() }
+        // Back from iOS Settings, every access is read again.
+        .onChange(of: scenePhase) { if scenePhase == .active { Task { await onboarding.permissions.refresh() } } }
+        .onChange(of: pendantPairing) { if pendantPairing == .paired { pairingSince = nil } }
         .givesUpPairing(since: pairingSince, phase: { pendantPairing }, hasGivenUp: $hasGivenUp)
         .sheet(item: $signIn, onDismiss: { Task { await signedIn() } }) { ask in
             NetworkSignInSheet(ask: ask)
@@ -73,18 +77,23 @@ struct OnboardingView: View {
 
     @ViewBuilder private func turnView(_ turn: Turn) -> some View {
         switch turn {
-        case .life(let words):
-            MarkdownView(text: words)
-                .font(.body15).foregroundStyle(Palette.fg)
-                .fixedSize(horizontal: false, vertical: true)
-                // Life's words land whole, from blur (the word-by-word ink is gone, 29 Nov).
-                .arrives(after: 0)
+        case .life(let words): lifeSays(words)
         case .me(let words): HisAnswer(words: words)
-        case .pendant:
-            PendantPairingBox(
-                name: "Your Omi", pairing: pendantPairing, battery: capture.status.batteryPercent?.value)
+        case .setup:
+            setupCard
+            if PhoneAccess.allCases.allSatisfy({ !PhoneAccess.isWaiting(onboarding.status($0)) }) {
+                lifeSays(Onboarding.allOnPhone).appears(Motion.arrives)
+            }
         case .apps: appsBox
         }
+    }
+
+    private func lifeSays(_ words: String) -> some View {
+        MarkdownView(text: words)
+            .font(.body15).foregroundStyle(Palette.fg)
+            .fixedSize(horizontal: false, vertical: true)
+            // Life's words land whole, from blur (the word-by-word ink is gone, 29 Nov).
+            .arrives(after: 0)
     }
 
     /// Where the newest turn ends: scrolled to as each turn lands.
@@ -96,10 +105,11 @@ struct OnboardingView: View {
     /// A step he left: an ask, counted, that asks it again on its tap.
     private func leftRow(_ step: OnboardingStep) -> some View {
         ThreadItemRow(
-            title: step.leftTitle, state: .later, face: .symbol(symbol(of: step)), line: Onboarding.leftLine,
-            canFold: false,
+            title: step.leftTitle, state: .later,
+            face: .symbol(step == .messaging ? "bubble.left.and.bubble.right" : "text.bubble"),
+            line: Onboarding.leftLine, canFold: false,
             toggle: {
-                // Asked again, its words and its pills come back.
+                // Asked again, its words come back.
                 put.remove(step)
                 onboarding.ask(again: step)
             }
@@ -107,84 +117,47 @@ struct OnboardingView: View {
         .appears(Motion.arrives)
     }
 
-    private func symbol(of step: OnboardingStep) -> String {
-        switch step {
-        case .notifications: "bell"
-        case .location: "mappin"
-        case .bluetooth: "dot.radiowaves.left.and.right"
-        case .microphone: "mic"
-        case .health: "heart"
-        case .pendant: "circle.circle"
-        case .messaging: "bubble.left.and.bubble.right"
-        case .setupInterview: "text.bubble"
-        }
-    }
-
     // MARK: Steps
 
-    /// Reads what iOS and Life answer, then says the two opening lines, once.
+    /// Reads what iOS and Life answer, then puts Life's line and the setup list, once: on the first run, and on a later
+    /// one while a row still waits.
     private func open() async {
         await onboarding.refresh()
-        if onboarding.record.answered.isEmpty, let step = onboarding.next, !put.contains(step) {
+        let isWaiting = PhoneAccess.allCases.contains { PhoneAccess.isWaiting(onboarding.status($0)) }
+        if turns.isEmpty, onboarding.record.answered.isEmpty || isWaiting {
             let sources =
                 life.integrations.value?.all.filter { $0.group == .sources && $0.isOn }.map(\.name) ?? []
-            say(Onboarding.introduction(reading: sources))
-            say(Onboarding.leaveAny)
+            say(Onboarding.introduction(reading: sources) + " " + Onboarding.leaveAny(PhoneAccess.allCases.count))
+            turns.append(.setup)
         }
         isOpen = true
         putStep()
     }
 
-    /// Puts the current step's line, once: the last permission answered is summed up before a step of another kind.
+    /// Puts the current step's line, once.
     private func putStep() {
-        guard isOpen, asking == nil, let step = onboarding.next, !put.contains(step) else { return }
-        if !step.isPermission, lastPut?.isPermission ?? true { say(Onboarding.allOnPhone) }
+        guard isOpen, let step = onboarding.next, !put.contains(step) else { return }
         say(step.why + " **" + step.question + "**")
         put.insert(step)
-        lastPut = step
         if step == .messaging { turns.append(.apps) }
     }
 
     @ViewBuilder private func controls(_ step: OnboardingStep) -> some View {
-        if step.isPermission {
-            permission(step)
-        } else if step == .pendant {
-            pendantControls
-        } else if step == .setupInterview {
-            interview(step)
-        }
+        if step == .setupInterview { interview(step) }
         // The messaging step's controls are its box, put as a turn.
-    }
-
-    private func permission(_ step: OnboardingStep) -> some View {
-        AnswerPills(
-            answers: [step.later, step.answer], recommended: step.answer, hasLater: false, isOneRow: true,
-            identify: AID.onboarding,
-            say: { word in
-                mine(word)
-                guard word == step.answer else { return left(step) }
-                asking = step
-                Task {
-                    await onboarding.allow(step)
-                    if let thanks = step.thanks { say(thanks) }
-                    onboarding.answer(step, isLeft: false)
-                    asking = nil
-                    putStep()
-                }
-            })
     }
 
     /// The setup interview: nothing to grant, so one quiet Later; his first words, in the field, answer it (`RootView`).
     private func interview(_ step: OnboardingStep) -> some View {
         AnswerPills(
-            answers: [step.later], hasLater: false, isOneRow: true, identify: AID.onboarding,
+            answers: ["Later"], hasLater: false, isOneRow: true, identify: AID.onboarding,
             say: { word in
                 mine(word)
                 left(step)
             })
     }
 
-    /// His Later, or Not now: the step waits with the rest, said once.
+    /// His Later: the step waits with the rest, said once.
     private func left(_ step: OnboardingStep) {
         onboarding.answer(step, isLeft: true)
         guard !hasSaidWaits else { return }
@@ -192,66 +165,130 @@ struct OnboardingView: View {
         say(Onboarding.waits)
     }
 
+    // MARK: Set up your phone
+
+    /// One card: its head and count, then a row per access, in the design's order.
+    private var setupCard: some View {
+        let done = PhoneAccess.allCases.filter { !PhoneAccess.isWaiting(onboarding.status($0)) }.count
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            HStack(spacing: Metrics.Spacing.m) {
+                ItemDisc(face: .symbol("list.bullet"))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Onboarding.setUpPhone).font(.rowTitle)
+                    Text("\(done) of \(PhoneAccess.allCases.count) done").font(.line).foregroundStyle(Palette.muted)
+                        .contentTransition(.numericText())
+                }
+            }
+            VStack(spacing: 0) {
+                ForEach(PhoneAccess.allCases, id: \.self) { setupRow($0) }
+            }
+        }
+        .padding(Metrics.Spacing.m + 2)
+        .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.sheet))
+        .motion(Motion.standard, value: whyOpen)
+    }
+
+    private func setupRow(_ access: PhoneAccess) -> some View {
+        let status = onboarding.status(access)
+        let battery = capture.status.batteryPercent.map { "battery \($0.value)%" }
+        return VStack(alignment: .leading, spacing: 0) {
+            SetupRow(
+                access: access, line: access.line(status, paired: battery), status: status, isOpen: whyOpen == access,
+                toggle: { whyOpen = whyOpen == access ? nil : access }
+            ) {
+                rowControl(access, status)
+            } detail: {
+                why(access, status)
+            }
+            if access == .pendant, pairingSince != nil || hasGivenUp, status != .allowed {
+                PendantPairingBox(name: "Your \(pendantName)", pairing: pendantPairing, battery: nil)
+                    .padding(.leading, Metrics.disc + Metrics.Spacing.m).padding(.bottom, Metrics.Spacing.s)
+                    .appears(Motion.arrives)
+            }
+        }
+    }
+
+    /// Not asked: its Allow (Pair for the pendant). Limited or off: Settings. Allowed: nothing.
+    @ViewBuilder private func rowControl(_ access: PhoneAccess, _ status: PhoneAccess.Status) -> some View {
+        if status == .notAsked {
+            SetupPill(title: access.allow, isBusy: isBusy(access)) { allow(access) }
+                .accessibilityIdentifier(AID.onboarding(access.rawValue))
+        } else if PhoneAccess.needsSettings(status) {
+            SetupPill(title: "Settings", isFilled: false) { openSettings() }
+                .accessibilityIdentifier(AID.onboarding("settings-\(access.rawValue)"))
+        }
+    }
+
+    /// Why? under its row: the line, the example, the iPhone's two asks, the choice, how to change it, the note.
+    @ViewBuilder private func why(_ access: PhoneAccess, _ status: PhoneAccess.Status) -> some View {
+        Text(access.why).font(.body15).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+        SetupExample(access: access)
+        if access == .location, PhoneAccess.isWaiting(status) {
+            heading("The iPhone asks twice")
+            NumberedSteps(steps: PhoneAccess.twice)
+        }
+        if let choices = access.choices, status == .notAsked || status == .skipped {
+            heading(choices.heading)
+            ChoiceCards(options: choices.options, chosen: pick(access)) { choose(access, $0) }
+        }
+        if PhoneAccess.needsSettings(status) {
+            heading("To change it")
+            NumberedSteps(steps: access.fix(status))
+        }
+        if let note = access.note, status == .notAsked {
+            HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
+                Image(systemName: "lock").font(.meta)
+                Text(note).font(.line)
+            }
+            .foregroundStyle(Palette.muted)
+        }
+    }
+
+    private func heading(_ words: String) -> some View {
+        Text(words).font(.heading).foregroundStyle(Palette.muted).padding(.top, Metrics.Spacing.xs / 2)
+    }
+
+    /// His pick under a row's Why?: the pendant's last is "I don't have one", kept, so its row reads skipped.
+    private func pick(_ access: PhoneAccess) -> Int {
+        access == .pendant && onboarding.record.hasNoPendant ? PhoneAccess.noPendantIndex : picks[access] ?? 0
+    }
+
+    private func choose(_ access: PhoneAccess, _ index: Int) {
+        picks[access] = index
+        if access == .pendant { onboarding.setNoPendant(index == PhoneAccess.noPendantIndex) }
+    }
+
+    private func isBusy(_ access: PhoneAccess) -> Bool {
+        if let kind = PermissionsStore.kind(access) { return onboarding.permissions.asks[kind] == .saving }
+        if case .failed = pendantPairing { return false }
+        return pairingSince != nil
+    }
+
+    /// His Allow: iOS asks, with his pick; the pendant's Pair makes iOS ask for Bluetooth, then pairs.
+    private func allow(_ access: PhoneAccess) {
+        Task {
+            await onboarding.allow(access, pick: pick(access))
+            if access == .pendant, onboarding.permissions.bluetooth != .off { await startPairing() }
+        }
+    }
+
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+    }
+
     // MARK: The pendant
+
+    private var pendantName: String { PhoneAccess.pendant.choices?.options[pick(.pendant)].title ?? "pendant" }
 
     private var pendantPairing: PendantPairing {
         let caughtUp = pairingSince.map { since in capture.lastCaughtUp.map { !($0 < since) } ?? false } ?? false
         return .of(connection: capture.shown.connection, hasCaughtUp: caughtUp, hasGivenUp: hasGivenUp)
     }
 
-    @ViewBuilder private var pendantControls: some View {
-        if asking != .pendant {
-            AnswerPills(
-                answers: [OnboardingStep.pendant.later, OnboardingStep.pendant.answer],
-                recommended: OnboardingStep.pendant.answer, hasLater: false, isOneRow: true, identify: AID.onboarding,
-                say: { word in
-                    guard word == OnboardingStep.pendant.answer else {
-                        mine(word)
-                        return left(.pendant)
-                    }
-                    Task { await pairPendant() }
-                })
-        } else if case .failed = pendantPairing {
-            AnswerPills(
-                answers: ["Later", "Try again"], recommended: "Try again", hasLater: false, isOneRow: true,
-                identify: AID.onboarding,
-                say: { word in
-                    mine(word)
-                    guard word == "Try again" else {
-                        asking = nil
-                        left(.pendant)
-                        return putStep()
-                    }
-                    Task { await startPairing() }
-                })
-        }
-    }
-
-    private func pairPendant() async {
-        mine(OnboardingStep.pendant.answer)
-        say(Onboarding.pressButton)
-        turns.append(.pendant)
-        asking = .pendant
-        // iOS asks for Bluetooth when the central is built: his Allow here is what makes the phone ask.
-        if onboarding.permissions.bluetooth == .notAsked { await onboarding.allow(.bluetooth) }
-        await startPairing()
-    }
-
     private func startPairing() async {
         pairingSince = .now
         hasGivenUp = false
         await capture.reconnect()
-    }
-
-    /// Its first sync since the wait began: paired, and the step is answered.
-    private func paired() {
-        guard asking == .pendant, pendantPairing == .paired else { return }
-        onboarding.answer(.pendant, isLeft: false)
-        say(Onboarding.keeps)
-        pairingSince = nil
-        hasGivenUp = false
-        asking = nil
-        putStep()
     }
 
     // MARK: The messaging apps

@@ -67,7 +67,7 @@
 
     #Preview("Settings") {
         NavigationStack {
-            SettingsView(permissions: PermissionsStore(notifications: .allowed, location: .denied))
+            SettingsView(permissions: PermissionsStore(notifications: .allowed, location: .off))
         }
         .previewSync()
         .environment(CaptureStore.preview())
