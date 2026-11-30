@@ -224,9 +224,17 @@ public final class LifeThread {
         answerOnPhone("What's waiting on me?", refs.isEmpty ? "Nothing waits on you." : "```life:items\n\(list)\n```")
     }
 
-    /// A phone turn: his words and the phone's own answer at once, never sent to Life (`ThreadTurns.phoneAnswer`);
-    /// `opened`, the screen it stands for, goes with his next words.
-    public func answerOnPhone(_ words: String, _ answer: String, opened: PhoneChange.Value? = nil) {
+    /// His typed words when they are one the phone answers itself (`ThreadTurns.phoneAnswer`): their phone turn, at once;
+    /// whether they were. Only typed words: a tap's words always go to Life.
+    public func answerOnPhone(_ words: String) -> Bool {
+        guard let phone = ThreadTurns.phoneAnswer(to: words) else { return false }
+        answerOnPhone(words, phone.answer, opened: phone.opened)
+        return true
+    }
+
+    /// A phone turn: his words and the phone's own answer at once, never sent to Life; `opened`, the screen it stands
+    /// for, goes with his next words.
+    private func answerOnPhone(_ words: String, _ answer: String, opened: PhoneChange.Value? = nil) {
         var entry = ThreadEntry(id: UUID(), at: now(), words: words, key: UUID().uuidString, phase: .answered)
         entry.isPhoneTurn = true
         entry.answer = answer

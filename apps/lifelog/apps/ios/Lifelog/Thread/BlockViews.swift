@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What a block may do: only his words, never an act of its own.
 struct BlockActions {
-    /// An answer he taps in a question goes as his words (to Life, or a phone turn).
+    /// An answer he taps in a question goes to Life as his words.
     var say: (String) -> Bool = { _ in false }
 }
 

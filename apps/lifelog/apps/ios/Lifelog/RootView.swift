@@ -239,16 +239,10 @@ struct RootView: View {
         }
     }
 
-    private var actions: BlockActions { BlockActions(say: { say($0) }) }
-
-    /// His words: the few the phone answers itself make a phone turn at once (`ThreadTurns.phoneAnswer`), the rest go
-    /// to Life with his screen. Whether they were taken.
-    @discardableResult private func say(_ words: String, screen ask: MainSessionScreen? = nil) -> Bool {
-        if let phone = ThreadTurns.phoneAnswer(to: words) {
-            thread.answerOnPhone(words, phone.answer, opened: phone.opened)
-            return true
-        }
-        return thread.ask(words, screen: ask ?? screen)
+    private var actions: BlockActions {
+        BlockActions(say: {
+            thread.ask($0, screen: screen)
+        })
     }
 
     private func send() {
@@ -266,8 +260,9 @@ struct RootView: View {
         // the screen they answer that turn.
         let ask = Onboarding.screen(
             screen, asking: onboarding.next, isOpeningShown: isOpeningShown && profiles.isEmpty && sheet == nil)
-        let isInterview = ask.tab == Onboarding.setupInterviewTab && ThreadTurns.phoneAnswer(to: text) == nil
-        if say(text, screen: ask), isInterview {
+        let isInterview = ask.tab == Onboarding.setupInterviewTab
+        // The few words the phone answers itself are a phone turn, never the interview's answer.
+        if !thread.answerOnPhone(text), thread.ask(text, screen: ask), isInterview {
             onboarding.answer(.setupInterview, isLeft: false)
         }
         text = ""
@@ -293,7 +288,11 @@ struct RootView: View {
     private var buttons: some View {
         HStack {
             Button {
-                if life.isOutOfReach { say("connection") } else { thread.showWaiting(life.openRefs ?? []) }
+                if life.isOutOfReach {
+                    _ = thread.answerOnPhone("connection")
+                } else {
+                    thread.showWaiting(life.openRefs ?? [])
+                }
             } label: {
                 Text(life.isOutOfReach ? "!" : "\(openCount)").font(.rowTitle).monospacedDigit()
                     .foregroundStyle(life.isOutOfReach ? Palette.flag : Palette.fg)

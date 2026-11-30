@@ -9,11 +9,11 @@ import SwiftUI
 /// as pills, a choice as option cards. No keys: every setting, in groups, in the order of what breaks the app (what needs
 /// him, sending, dictation, the Pendant, what this phone allows, help). Only real keys are drawn (one this phone doesn't
 /// have is left out); `aura`, the halo settings, only when named. An `offer` is one more switch, off, whose tap says the
-/// question's words to Life, and which shows on once said. Help's rows ask, as his words.
+/// question's words to Life, and which shows on once said. Help's pills open their phone turns.
 struct LiveSettingsBlock: View {
     var keys: [String]?
     var offer: LifeBlock.Offer?
-    /// Says the words (to Life, or a phone turn); whether they went.
+    /// Says the offer's words to Life; whether they went. Its own rows open phone turns (`LifeThread.answerOnPhone`).
     var say: (String) -> Bool = { _ in false }
     @State private var ticked: String?
     @State private var isOffered = false
@@ -132,22 +132,22 @@ struct LiveSettingsBlock: View {
             switch life.link {
             case .notPaired:
                 Row(title: "Not paired", icon: "desktopcomputer", detail: "Inbox and Matters need Life on your Mac.") {
-                    RowButton(title: "Pair with Life") { _ = say("pair") }
+                    RowButton(title: "Pair with Life") { _ = life.thread.answerOnPhone("pair") }
                 }
             case .noAnswer:
                 Row(title: "Life does not answer", icon: "desktopcomputer", detail: lifeSilence) {
-                    RowButton(title: "Check") { _ = say("connection") }
+                    RowButton(title: "Check") { _ = life.thread.answerOnPhone("connection") }
                 }
             case .works, .checking: EmptyView()
             }
             switch sync.link {
             case .notPaired:
                 Row(title: "Server is not paired", icon: "cloud", detail: "Recording goes on; nothing is sent.") {
-                    RowButton(title: "Pair") { _ = say("pair") }
+                    RowButton(title: "Pair") { _ = life.thread.answerOnPhone("pair") }
                 }
             case .noAnswer:
                 Row(title: "Server does not answer", icon: "cloud", detail: "Audio waits on this phone.") {
-                    RowButton(title: "Check") { _ = say("connection") }
+                    RowButton(title: "Check") { _ = life.thread.answerOnPhone("connection") }
                 }
             case .works, .checking: EmptyView()
             }
@@ -341,8 +341,10 @@ struct LiveSettingsBlock: View {
             }
             PillRow {
                 ForEach(["Diagnostics", "Backup"], id: \.self) { word in
-                    Button(word) { _ = say(word.lowercased()) }.buttonStyle(.pill(.quiet, size: .row))
-                        .accessibilityIdentifier("pendant.settings.\(word.lowercased())")
+                    Button(word) { _ = life.thread.answerOnPhone(word.lowercased()) }.buttonStyle(
+                        .pill(.quiet, size: .row)
+                    )
+                    .accessibilityIdentifier("pendant.settings.\(word.lowercased())")
                 }
             }
         }
