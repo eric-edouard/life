@@ -34,6 +34,7 @@ is baked into it.
 |---|---|
 | [Parity board](2026-11-23-chat-first/2026-11-26-parity-board.html) | Each prototype state beside the app's screen of it, and whether it is green. `bun run parity` writes it to `parity/` (never committed); the owner's verdicts are [`parity-verdicts.json`](parity-verdicts.json), told in chat |
 | [Reviewer prompt](2026-11-23-chat-first/2026-11-26-parity-review.md) | What the fresh reviewer is asked of each pair |
+| [Library against the iPhone app](2026-11-30-library-vs-app.md) | Read-only comparison of the 15 HTML components with Swift and App v4, by difference and source line |
 
 ## Design system
 
@@ -64,6 +65,12 @@ Proposals: none is built until the owner bakes it into the prototype.
 
 | Design | What it is | Where it stands |
 |---|---|---|
+| [Pendant](2026-11-30-undesigned-areas/pendant.html) | Two ways to arrange status, the immediate recording switch, recovery, pairing and replacement on its existing page | Open |
+| [Phone onboarding](2026-11-30-undesigned-areas/onboarding.html) | Two row layouts for the picked permission list, its in-place Why?, messaging apps and the setup question | Open |
+| [Settings rows](2026-11-30-undesigned-areas/settings-rows.html) | Compact groups or groups with context; every real setting acts in place in one turn | Open |
+| [Connection](2026-11-30-undesigned-areas/connection.html) | Next action first or check results first, for Life and the pendant server | Open |
+| [Profile](2026-11-30-undesigned-areas/profile.html) | Open asks and matters first, then situation; details or ways to reach the person next | Open |
+| [Backup and restore](2026-11-30-undesigned-areas/backup.html) | One action group or separate create and restore sections, including the restored-library confirmation | Open |
 | [Tell Life about this, v2](2026-11-30-tell-life-about-this-v2.html) | Proposal, revises v1 on the owner's verdict: only on an opened item, never on a list row. A worded "Tell Life" pill arms a bar above the ask field (two joins with the rounded field to choose from), the placeholder names the item, sending is his own turn "About <title>: …", processing shows only on the pill, then the thread scrolls to his turn and Life's answer | [Picked](philosophy.md#30-nov-2026) |
 | [Tell Life about this](2026-11-30-tell-life-about-this.html) | Set aside in favour of [v2](2026-11-30-tell-life-about-this-v2.html). Proposal, three variations: tell Life one thing about one item, the way a messaging app replies to a message. An action on rows and cards, a bar pinned on the field naming the item, the placeholder, "Telling Life…" until Life has it, Life's answer as a normal turn, cancel. A quiet mark and joined bar; a press menu and floating chip; the item itself rising into the bar | Set aside |
 | [Onboarding: the host](2026-11-28-onboarding/index.html) | Round 2. The setup window on a Mac (bundle M; How far back is H), the same as a local page in the browser on Windows (W), then the menu bar or tray with one dot per integration and a red dot when one breaks; every screen reads one list, [the integrations](2026-11-28-onboarding/integrations.js), a screen whose answer is known is skipped (try Reinstall), and every step can fail (try Things go wrong) | Open |
