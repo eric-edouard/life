@@ -299,12 +299,16 @@ test("a rejected prompt ends the run failed with the error, and its begun reject
   expect(end.usage).toBeUndefined();
 });
 
-test("a background turn the adapter answers with an error pauses the runtime's background turns, a good run lifts it; his ask's error never does (the spend limit loop of 26 Nov 2026)", async () => {
+test("his ask's error never pauses background turns (the spend limit loop of 26 Nov 2026)", async () => {
   const dir = made();
   const rt = acpRuntime(rowFor(dir), LAUNCH_WITHIN_MS, 300);
   const ask = await rt.talk(agentIn(), null, "[fail]", () => undefined);
   expect((await ask.ended).ok).toBe(false);
   expect(rt.paused?.()).toBeUndefined();
+});
+
+test("a background turn the adapter answers with an error pauses background turns, a good run lifts it", async () => {
+  const rt = acpRuntime(rowFor(made()), LAUNCH_WITHIN_MS, 300);
   await (await rt.start(agentIn(), "[fail]")).ended;
   expect(rt.paused?.()).toContain("the model provider is failing");
   await (await rt.start(agentIn(), "[answer]")).ended;
