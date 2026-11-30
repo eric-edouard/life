@@ -35,18 +35,16 @@ public enum MCPError: Error, Equatable, Sendable {
         }
     }
 
-    /// The error as an event names it: its case, never its words (which may be Life's own text).
-    var name: String {
+    /// The error as the phone's log names it (`ActionFailure.kind`, the one vocabulary for `life.action` and
+    /// `life.call.failed`): its kind, never its words (which may be Life's own text).
+    var kind: String {
         switch self {
-        case .unreachable: "unreachable"
-        case .notPaired: "notPaired"
-        case .wrongCode: "wrongCode"
-        case .refused: "refused"
-        case .failed: "failed"
-        case .offline: "offline"
+        case .refused, .notPaired, .wrongCode: "refused"
         case .timedOut: "timedOut"
-        case .streamDropped: "streamDropped"
-        case .cancelled: "cancelled"
+        case .streamDropped: "dropped"
+        case .unreachable: "unreachable"
+        case .offline: "offline"
+        case .failed, .cancelled: "failed"
         }
     }
 

@@ -1,18 +1,19 @@
 import Foundation
-import MacLink
 import Synchronization
 import Testing
 
 @testable import LifeConnector
 
-private func client(host: String, access: String = "access-1", _ handler: @escaping @Sendable (Seen) -> Reply)
-    -> MCPClient
-{
+private func client(
+    host: String, access: String = "access-1",
+    events: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in },
+    _ handler: @escaping @Sendable (Seen) -> Reply
+) -> MCPClient {
     let session = Stub.session(host: host, handler)
     let life = LifeSession(
         store: MemoryStore(credentials(host: host, access: access)),
         oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
-    return MCPClient(session: life, urlSession: session)
+    return MCPClient(session: life, urlSession: session, events: events)
 }
 
 private func progress(_ token: String, _ message: String) -> String {
@@ -226,23 +227,28 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     #expect(store.load()?.tokens.access == "access-new")
 }
 
-/// A read Life did not answer is the phone's own outage: `life.read.failed` names the tool and why, never Life's words.
-/// A call that acts has its `life.action` for that, so it records nothing here.
-@Test func aFailedReadIsAnEvent() async throws {
+/// A call that streams no progress is the phone's own outage: `life.call.failed` names the tool and why, whatever the
+/// tool. A call that acts streams its steps, so its failure is its `life.action`'s and records nothing here.
+@Test func aFailedCallIsAnEvent() async throws {
     let recorded = Mutex<[(name: String, tool: String, reason: String)]>([])
-    AppEvents.sink = { name, fields in
-        recorded.withLock { $0.append((name, fields["tool"] ?? "", fields["reason"] ?? "")) }
-    }
-    defer { AppEvents.sink = { _, _ in } }
-    let refused = client(host: newHost()) { _ in Reply(status: 500) }
+    let refused = client(
+        host: newHost(),
+        events: { name, fields in recorded.withLock { $0.append((name, fields["tool"] ?? "", fields["reason"] ?? "")) }
+        }
+    ) { _ in Reply(status: 500) }
     await #expect(throws: MCPError.failed("Life answered 500.")) {
         try await refused.call("read_matter", ["id": "matter_a"])
     }
-    let mine = recorded.withLock { $0.filter { $0.tool == "read_matter" } }
-    #expect(mine.map(\.name) == ["life.read.failed"])
-    #expect(mine.first?.reason == "failed")
+    // An action without a stream of its own goes through the same door: the event names what the code decides.
+    await #expect(throws: MCPError.failed("Life answered 500.")) {
+        _ = try await refused.call("change_setting", ["aura": "warm"])
+    }
+    let mine = recorded.withLock { $0 }
+    #expect(mine.map(\.tool) == ["read_matter", "change_setting"])
+    #expect(mine.map(\.name) == ["life.call.failed", "life.call.failed"])
+    #expect(mine.map(\.reason) == ["failed", "failed"])
     await #expect(throws: MCPError.failed("Life answered 500.")) {
         _ = try await refused.call("change_matter", ["id": "matter_a"]) { _ in }
     }
-    #expect(recorded.withLock { $0.filter { $0.tool == "change_matter" } }.isEmpty)
+    #expect(recorded.withLock { $0.count } == 2)
 }
