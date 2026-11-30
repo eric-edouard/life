@@ -387,40 +387,26 @@ export function versionOf(e: Event, find: (id: string) => Event | null) {
 const CALL_CONTEXT = 12 * HOUR;
 
 type PhoneCall = NonNullable<SourceEvent["phoneCall"]>;
-interface OpenCalls {
+interface CallStart {
   at: number;
-  call?: PhoneCall;
-  count: number;
+  call: PhoneCall;
 }
 
-/** One ending consumes one start. Only a sole candidate can take its outcome. */
-function finishCall(
-  open: Map<string, OpenCalls>,
-  key: string,
-  started: OpenCalls | undefined,
-  at: number,
-  ended?: true
-) {
-  if (!started) {
-    return false;
+/** Consume an outcome without inventing which start owns it. An end never stands alone. */
+function finishCall(candidates: CallStart[], at: number, ended?: true) {
+  const [first, second] = candidates;
+  if (first && !second) {
+    // An observed end remains distinct from a miss at whole-second precision.
+    first.call.seconds = ended
+      ? Math.max(1, Math.round((at - first.at) / SECOND))
+      : 0;
   }
-  started.count -= 1;
-  if (started.count === 0) {
-    open.delete(key);
-  }
-  if (!started.call) {
-    return false;
-  }
-  const seconds = Math.round((at - started.at) / SECOND);
-  if (!ended || seconds > 0) {
-    started.call.seconds = ended ? seconds : 0;
-  }
-  return true;
+  return Boolean(first || ended);
 }
 
-/** A start takes the end or miss of its own kind in its chat, when there is only one possible start. */
+/** Pair within one chat and call kind. Every outcome closes the preceding group of possible starts. */
 function withCalls(events: SourceEvent[], notices: Map<string, CallNotice>) {
-  const open = new Map<string, OpenCalls>();
+  const open = new Map<string, CallStart[]>();
   return events.flatMap((e) => {
     const c = notices.get(e.id);
     if (!c) {
@@ -428,25 +414,21 @@ function withCalls(events: SourceEvent[], notices: Map<string, CallNotice>) {
     }
     const key = `${e.chat}|${c.video}`;
     const at = Date.parse(e.at);
-    const previous = open.get(key);
-    const started =
-      previous && at - previous.at < CALL_CONTEXT ? previous : undefined;
-    if (
-      (c.ends || c.seconds === 0) &&
-      (finishCall(open, key, started, at, c.ends) || c.ends)
-    ) {
-      return [];
+    const candidates = (open.get(key) ?? []).filter(
+      (start) => at - start.at < CALL_CONTEXT
+    );
+    if (c.ends || c.seconds === 0) {
+      open.delete(key);
+      if (finishCall(candidates, at, c.ends)) {
+        return [];
+      }
     }
     const phoneCall: PhoneCall =
       c.seconds === undefined
         ? { video: c.video }
         : { seconds: c.seconds, video: c.video };
     if (c.seconds === undefined) {
-      open.set(key, {
-        at,
-        call: started ? undefined : phoneCall,
-        count: (started?.count ?? 0) + 1,
-      });
+      open.set(key, [...candidates, { at, call: phoneCall }]);
     }
     return [{ ...e, phoneCall }];
   });

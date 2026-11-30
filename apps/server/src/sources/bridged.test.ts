@@ -253,6 +253,52 @@ test("overlapping indistinguishable starts do not acquire arbitrary durations", 
   ]);
 });
 
+test("an ambiguous miss cannot create another call and short observed ends are picked up", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const at = 1_800_000_000_000;
+  const notice = (body: string, time: number) =>
+    event("m.room.message", ANA, { body, msgtype: "m.notice" }, {}, time);
+  notice("ana started an audio call", at);
+  notice("kit started an audio call", at + 200);
+  notice("You missed an audio call", at + 300);
+  notice("Audio call ended", at + 400);
+  notice("ana started an audio call", at + 1000);
+  notice("Audio call ended", at + 1200);
+  copyBridged("line", archive, Date.now(), synapse);
+  expect(
+    readBridged(
+      { ...line, callOf: instagram.callOf },
+      new Date(at),
+      archive
+    ).map((e) => e.phoneCall)
+  ).toEqual([{ video: false }, { video: false }, { seconds: 1, video: false }]);
+});
+
+test("a full bridge read and a bounded one pair a miss with the same unexpired start", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const network = { ...line, callOf: instagram.callOf };
+  const at = 1_800_000_000_000;
+  const hour = 3_600_000;
+  const notice = (body: string, time: number) =>
+    event("m.room.message", ANA, { body, msgtype: "m.notice" }, {}, time);
+  notice("ana started an audio call", at - 13 * hour);
+  notice("kit started an audio call", at - 3 * hour);
+  notice("You missed an audio call", at + hour);
+  copyBridged("line", archive, Date.now(), synapse);
+  const full = readBridged(network, new Date(0), archive);
+  expect(full.map((e) => e.phoneCall)).toEqual([
+    { video: false },
+    { seconds: 0, video: false },
+  ]);
+  expect(
+    readBridged(network, new Date(at), archive, new Date(at + 2 * hour))
+  ).toEqual(full.filter((e) => Date.parse(e.at) >= at));
+});
+
 test("every bridged network is a stored source name", () => {
   for (const { name } of NETWORKS) {
     expect(SourceName.options).toContain(name);

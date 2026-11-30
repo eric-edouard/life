@@ -258,9 +258,12 @@ test("a verified chat overlap skips exact matches and keeps history missing from
   ).toBe(2);
   expect(
     readWhatsapp(new Date(0), archive, join(dir, "wa"))
-      .filter((m) => m.chat.startsWith("export:"))
-      .map((m) => m.text)
-  ).toEqual(["earlier in this chat", "a gap in the live archive"]);
+      .filter((m) => m.id.startsWith("whatsapp:222@g.us/export:"))
+      .map((m) => [m.chatName, m.text])
+  ).toEqual([
+    ["Chat", "earlier in this chat"],
+    ["Chat", "a gap in the live archive"],
+  ]);
 });
 
 test("a file of no known shape is a shape report, and no copy of it is kept", () => {
@@ -306,4 +309,257 @@ test("a .txt or a folder holding its chat text is a WhatsApp export, and nothing
   expect(
     readWhatsappExport(folder, { atWall, ownerNames }).messages
   ).toHaveLength(4);
+});
+
+/** Each fixture drives normal copy/import against a fresh archive. */
+function exportFixture() {
+  const dir = tmp("wa-review-");
+  const archive = join(dir, "archive");
+  const copies = join(dir, "copies");
+  const file = join(dir, "_chat.txt");
+  const db = openWhatsapp(archive);
+  const insert = db.prepare(
+    "insert into messages values (?, ?, 'Chat', null, ?, ?, ?, ?, ?, '', 'original')"
+  );
+  const archived = (
+    id: string,
+    chat: string,
+    time: string,
+    text: string,
+    name: string | null = ME,
+    type = 0
+  ) =>
+    insert.run(
+      id,
+      chat,
+      name,
+      Number(name === ME),
+      `2025-03-13T${time}Z`,
+      type,
+      text
+    );
+  const copy = (lines: string[]) => {
+    writeFileSync(file, `${lines.join("\n")}\n`);
+    return copyWhatsappExport(file, copies);
+  };
+  const load = (tried = new Set<string>()) =>
+    importWhatsappExports(tried, { archive, atWallOf, copies, ownerNames })
+      .added;
+  return { archived, copy, db, load };
+}
+
+const line = (time: string, words: string, name = ME) =>
+  `[13/03/2025, ${time}] ${name}: ${words}`;
+
+const anchors = ["09:01:00", "09:02:00", "09:03:00"];
+const shared = anchors.map((time) => line(time, time));
+
+test("a partial legacy copy keeps its original row and fills only the missing line IDs, even after a clock reinterpretation", () => {
+  const f = exportFixture();
+  const { hex } = f.copy([
+    "03/13/25, 09:01 - Sam Rivera: first",
+    "03/13/25, 09:01 - Sam Rivera: second",
+    "03/13/25, 09:02 - Sam Rivera: third",
+  ]);
+  const chat = `export:${hex}`;
+  const old = `${chat}/${Date.parse("2025-03-13T04:01:00Z")}/2`;
+  f.archived(old, chat, "04:01:00.000", "second");
+  expect(f.load()).toBe(2);
+  expect(f.load()).toBe(0);
+  expect(
+    f.db.query("select id, seenAt from messages where id = ?").get(old)
+  ).toEqual({ id: old, seenAt: "original" });
+  expect(f.db.query("select id from messages order by rowid").values()).toEqual(
+    [
+      [old],
+      [`${chat}/${Date.parse("2025-03-13T09:01:00Z")}/1`],
+      [`${chat}/${Date.parse("2025-03-13T09:02:00Z")}/3`],
+    ]
+  );
+  f.db.close();
+});
+
+test("the known group sender and exact instant win first; a document filename, other speakers and ambiguous replies survive", () => {
+  const f = exportFixture();
+  const room = "222@g.us";
+  for (const time of anchors) {
+    f.archived(time, room, `${time}.000`, time);
+  }
+  f.archived("reply", room, "09:05:00.000", "yes", OTHER);
+  f.archived("near", room, "09:06:01.500", "again", OTHER);
+  f.archived("unknown", room, "09:07:00.000", "right", null);
+  f.archived("file", room, "09:08:00.000", "notes.pdf", OTHER, 8);
+  const b = "Rae Finch";
+  f.copy([
+    ...shared,
+    line("09:05:00", "yes", b),
+    line("09:05:00", "yes", OTHER),
+    line("09:06:00", "again", OTHER),
+    line("09:06:01", "again", OTHER),
+    line("09:07:00", "right", b),
+    line("09:07:00", "right", OTHER),
+    line("09:08:00", "notes.pdf", OTHER),
+  ]);
+  expect(f.load()).toBe(5);
+  expect(
+    f.db
+      .query(
+        "select senderName, at, text from messages where id like 'export:%' order by rowid"
+      )
+      .values()
+  ).toEqual([
+    [b, "2025-03-13T09:05:00.000Z", "yes"],
+    [OTHER, "2025-03-13T09:06:00.000Z", "again"],
+    [b, "2025-03-13T09:07:00.000Z", "right"],
+    [OTHER, "2025-03-13T09:07:00.000Z", "right"],
+    [OTHER, "2025-03-13T09:08:00.000Z", "notes.pdf"],
+  ]);
+  f.db.close();
+});
+
+test("minute-only lines cover their full written minute including the last, while explicit zero seconds keep second precision", () => {
+  const f = exportFixture();
+  const lines = [`13/03/25, 08:59 - ${ME}: new words`];
+  f.archived("seconds", "222@g.us", "09:00:30.000", "keep this");
+  for (const minute of ["09:01", "09:02", "09:03"]) {
+    lines.push(`13/03/25, ${minute} - ${ME}: ${minute}`);
+    f.archived(minute, "222@g.us", `${minute}:30.000`, minute);
+  }
+  f.copy(lines);
+  expect(f.load()).toBe(1);
+  f.copy([line("09:00:00", "keep this"), ...lines]);
+  expect(f.load()).toBe(1);
+  expect(
+    f.db
+      .query(
+        "select text from messages where id like 'export:%' order by rowid"
+      )
+      .values()
+  ).toEqual([["new words"], ["keep this"]]);
+  f.db.close();
+});
+
+test("three cumulative copies add 3, 1, 1 across normal imports and process restarts", () => {
+  const f = exportFixture();
+  const lines = [...shared];
+  for (const added of [3, 1, 1]) {
+    f.copy(lines);
+    expect(f.load()).toBe(added);
+    lines.push(
+      line(`09:0${lines.length + 1}:00`, `message ${lines.length + 1}`)
+    );
+  }
+  expect(f.load()).toBe(0);
+  f.db.close();
+});
+
+test("competing live and export chats leave all lines in their own copy", () => {
+  const f = exportFixture();
+  const imported = f.copy(shared);
+  expect(f.load()).toBe(3);
+  for (const time of anchors) {
+    f.archived(time, "222@g.us", `${time}.000`, time);
+  }
+  const copy = f.copy([...shared, line("09:04:00", "new")]);
+  expect(f.load(new Set([imported.hex]))).toBe(4);
+  expect(
+    f.db
+      .query("select count(*) from messages where chat = ?")
+      .values(`export:${copy.hex}`)
+  ).toEqual([[4]]);
+  f.db.close();
+});
+
+test("three copies of a saying at a single source or candidate instant cannot establish a chat", () => {
+  for (const sameSource of [true, false]) {
+    const f = exportFixture();
+    const lines = ["00", "01", "02"].map((ss, i) => {
+      f.archived(
+        String(i),
+        "222@g.us",
+        `09:01:${sameSource ? ss : "00"}.000`,
+        "ok"
+      );
+      return line(`09:01:${sameSource ? "00" : ss}`, "ok");
+    });
+    f.copy(lines);
+    expect(f.load()).toBe(3);
+    f.db.close();
+  }
+});
+
+test("an isolated older export row cannot be assigned to a verified chat on a single shared line", () => {
+  const f = exportFixture();
+  for (const time of anchors) {
+    f.archived(time, "222@g.us", `${time}.000`, time);
+  }
+  const fragment = "export:aaaaaaaaaaaa";
+  f.archived(
+    `${fragment}/1741856640000/1`,
+    fragment,
+    "09:04:00.000",
+    "also here"
+  );
+  f.copy([...shared, line("09:04:00", "also here")]);
+  expect(f.load()).toBe(1);
+  expect(f.load()).toBe(0);
+  expect(
+    f.db
+      .query(
+        "select chat from messages where text = 'also here' order by rowid"
+      )
+      .values()
+  ).toEqual([[fragment], ["222@g.us"]]);
+  f.db.close();
+});
+
+test("generic omissions alone cannot establish a chat, and a verified chat preserves an extra occurrence", () => {
+  for (const verified of [false, true]) {
+    const f = exportFixture();
+    const omitted = anchors.map((t) => line(t, "<Media omitted>"));
+    const lines = verified ? [...shared, ...omitted] : omitted;
+    f.copy(lines);
+    expect(f.load()).toBe(lines.length);
+    f.copy([...lines, line("09:01:00", "<Media omitted>")]);
+    expect(f.load()).toBe(verified ? 1 : 4);
+    f.db.close();
+  }
+});
+
+test("an unidentified live reply and already retained speakers cannot suppress a third speaker on the next import", () => {
+  const f = exportFixture();
+  for (const time of anchors) {
+    f.archived(time, "222@g.us", `${time}.000`, time);
+  }
+  f.archived("unknown", "222@g.us", "09:04:00.000", "yes", null);
+  const chat = [
+    ...shared,
+    line("09:04:00", "yes", OTHER),
+    line("09:04:00", "yes", "Rae Finch"),
+  ];
+  f.copy(chat);
+  expect(f.load()).toBe(2);
+  f.copy([...chat, line("09:04:00", "yes", "Kit Fox")]);
+  expect(f.load()).toBe(1);
+  expect(
+    f.db
+      .query("select count(*) from messages where senderName = 'Kit Fox'")
+      .values()
+  ).toEqual([[1]]);
+  f.db.close();
+});
+
+test("a live row arriving after its export row cannot cover two identical lines", () => {
+  const f = exportFixture();
+  for (const time of anchors) {
+    f.archived(time, "222@g.us", `${time}.000`, time);
+  }
+  const reply = line("09:04:00", "twice");
+  f.copy([...shared, reply]);
+  expect(f.load()).toBe(1);
+  f.archived("late", "222@g.us", "09:04:00.000", "twice");
+  f.copy([...shared, reply, reply]);
+  expect(f.load()).toBe(1);
+  expect(f.load()).toBe(0);
+  f.db.close();
 });
