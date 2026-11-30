@@ -19,6 +19,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
 
     public let id: UUID
     public let at: Date
+    public var timeZone: String?
     public let words: String
     /// The key that makes a retry ask once.
     public var key: String
@@ -187,6 +188,7 @@ public final class LifeThread {
         var e = ThreadEntry(
             id: UUID(uuidString: "00000000-0000-0000-0000-\(tail)") ?? UUID(), at: w.at, words: w.words ?? "", key: "",
             phase: w.error != nil || isOver ? .failed : unanswered ? .sending : .answered)
+        e.timeZone = w.timeZone
         e.entry = w.id
         e.answer = w.answer
         e.refs = w.refs
@@ -221,7 +223,9 @@ public final class LifeThread {
     @discardableResult public func ask(_ text: String, screen: MainSessionScreen, tap: Bool = false) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
-        var entry = ThreadEntry(id: UUID(), at: now(), words: text, key: UUID().uuidString, phase: .sending)
+        var entry = ThreadEntry(
+            id: UUID(), at: now(), timeZone: TimeZone.current.identifier, words: text, key: UUID().uuidString,
+            phase: .sending)
         entry.tap = tap ? true : nil
         entry.screen = screen
         scroll.go(.follow(entry.id))
@@ -280,7 +284,9 @@ public final class LifeThread {
     /// A phone turn: his words and the phone's own answer at once, never sent to Life; `opened`, the screen it stands
     /// for, goes with his next words.
     private func answerOnPhone(_ words: String, _ answer: String, opened: PhoneChange.Value? = nil) {
-        var entry = ThreadEntry(id: UUID(), at: now(), words: words, key: UUID().uuidString, phase: .answered)
+        var entry = ThreadEntry(
+            id: UUID(), at: now(), timeZone: TimeZone.current.identifier, words: words, key: UUID().uuidString,
+            phase: .answered)
         entry.isPhoneTurn = true
         entry.answer = answer
         entry.checked = AnswerPart.blockKeys(of: answer)
@@ -307,7 +313,9 @@ public final class LifeThread {
             // A failed entry of Life's record (its error, or no answer past `underWayFor`): the same words, as a new ask.
             retried.insert(number)
             pending.append(
-                ThreadEntry(id: UUID(), at: now(), words: old.words, key: UUID().uuidString, phase: .sending))
+                ThreadEntry(
+                    id: UUID(), at: now(), timeZone: TimeZone.current.identifier, words: old.words,
+                    key: UUID().uuidString, phase: .sending))
             scroll.go(.follow(pending.last?.id))
             Task { await deliver(pending[pending.count - 1].id, screen: screen) }
             save()

@@ -16,6 +16,7 @@ import type { NamingQueueItem } from "../sources/voice-speakers";
 import { READ_REPLIES } from "./memory-files";
 import { READS, storeReply } from "./read-replies";
 import type { Truth } from "./read-truth";
+import { unit as makeUnit } from "./record-fixtures";
 import { voiceUnitId } from "./unit-ids";
 import { type Built, unnamedTurnKey, voiceUnitsOf } from "./units";
 import {
@@ -418,4 +419,29 @@ test("a clip's conversation is the narrowest episode holding its recording's uni
   ).toBe("Day in town");
   expect(conversationOf(episodes, voices, clip("job-2"))).toBeNull();
   expect(conversationOf([], voices, clip("job-1"))).toBeNull();
+});
+
+test("a clip in the other occurrence of the same wall minute cannot take the conversation title", () => {
+  const day = "2025-10-26";
+  const voices = [{ conversationId: "fold", jobId: "job-1" }];
+  const id = voiceUnitId("fold", day);
+  const episode = {
+    day,
+    end: `${day} 01:12`,
+    start: `${day} 01:10`,
+    title: "Station",
+    units: [id],
+  };
+  const units = new Map([
+    [id, makeUnit({ end: `${day}T01:12:44Z`, id, start: `${day}T01:10:12Z` })],
+  ]);
+  const clip = (hm: string) => ({
+    at: `${day}T${hm}:59Z`,
+    audio: { jobId: "job-1" },
+  });
+  expect(conversationOf([episode], voices, clip("00:12"), units)).toBeNull();
+  expect(conversationOf([episode], voices, clip("01:12"), units)).toBe(
+    "Station"
+  );
+  expect(conversationOf([episode], voices, clip("01:12"))).toBeNull();
 });

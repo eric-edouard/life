@@ -70,7 +70,7 @@ import {
 import { readNearest } from "./vectors";
 import { withGuessesShown } from "./voice-guesses";
 import { meant, nameRefusalOf, type People, readPeople } from "./who";
-import { type DayRange, dayRange, localDate, localTime, time } from "./zones";
+import { type DayRange, localDate, localTime, time } from "./zones";
 
 // The words of units: for the memory steps (`voiceLines`, `chatLines`), and on demand for `bun life memory fetch|chats` and the Chats section of `search`: Life stores no transcript text, so the spoken words are fetched
 // from the voice server when asked for and printed, never written to disk; chats are read from the archives (WhatsApp and
@@ -691,10 +691,6 @@ export async function chatsOf(
   }
   const people = await readPeople();
   const before = o.before ? new Date(o.before).toISOString() : undefined;
-  const range = dayRange(o.from, o.to);
-  if (before && before < range.to) {
-    range.to = before;
-  }
   const known = o.who ? meant(o.who, people).known : undefined;
   const ref = known ? `person:${known}` : `${UNKNOWN}${o.who}`;
   const {
@@ -703,7 +699,7 @@ export async function chatsOf(
     failed,
     person,
     start,
-  } = readWhoChats(o, known, ref, range, before, sources, people);
+  } = readWhoChats(o, known, ref, o, before, sources, people);
   if (person && !known && shown.length === 0) {
     return asData([`(${nameRefusalOf(o.who as string, people)})`]);
   }

@@ -2,6 +2,7 @@ import { DAY, iso, MIN, minutes } from "../core/clock";
 import { digest } from "../core/hash";
 import type { SourceEvent } from "../records/source";
 import { readScreen, WEB } from "../sources/screen";
+import { screenDayStints } from "./activity-days";
 import type { Draft } from "./calendar-events";
 import { dayStart, localDate, time } from "./zones";
 
@@ -47,7 +48,7 @@ const length = (e: SourceEvent) =>
 /** One device's stints of one local day, each list in time order. */
 const deviceDays = (events: SourceEvent[]) => [
   ...Map.groupBy(
-    events.toSorted((a, b) => a.at.localeCompare(b.at)),
+    screenDayStints(events).sort((a, b) => a.at.localeCompare(b.at)),
     (e) => `${e.chat}|${localDate(e.at)}`
   ).values(),
 ];

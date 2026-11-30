@@ -51,6 +51,7 @@ extension Check.Said {
     public func line(
         channelName: (String) -> String = { $0 }, locale: Locale = .current, timeZone: TimeZone = .current
     ) -> String {
+        let timeZone = self.timeZone.flatMap(TimeZone.init(identifier:)) ?? timeZone
         let when = at.flatMap { SaidWords.parse($0, timeZone: timeZone) }
             .map { SaidWords.day($0.date, locale: locale, timeZone: timeZone) }
         let toWhom = to.flatMap { $0 == by ? nil : "to \($0)" }

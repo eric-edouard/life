@@ -19,6 +19,7 @@ import * as push from "../sources/voice-server-push";
 import {
   appointmentDraft,
   drafted,
+  readPublishedMeeting,
   removeAppointment,
   restoreAppointment,
   syncAppointments,
@@ -154,6 +155,8 @@ let events: Map<
   string,
   {
     allDay: boolean;
+    from?: string;
+    to?: string;
     busy?: boolean;
     props: Record<string, string>;
     summary?: string;
@@ -166,16 +169,33 @@ const noReads = {
   message: () => null,
   people: () => Promise.resolve({} as People),
 };
+function fakeEvent(id: string) {
+  const e = events.get(id);
+  return (
+    e && {
+      ...e,
+      published:
+        !e.allDay && e.from && e.to
+          ? { from: e.from, timing: e.props.lifeTiming, to: e.to }
+          : undefined,
+    }
+  );
+}
 const fake = {
   create: (
-    f: { allDay: boolean; busy: boolean; summary?: string },
+    f: {
+      allDay: boolean;
+      busy: boolean;
+      from: string;
+      to: string;
+      summary?: string;
+    },
     props: Record<string, string>
   ) => {
     made += 1;
     const id = `ev${made}`;
     events.set(id, {
-      allDay: f.allDay,
-      busy: f.busy,
+      ...f,
       props,
       summary: f.summary,
     });
@@ -183,11 +203,8 @@ const fake = {
   },
   exists: (id: string) => Promise.resolve(events.has(id)),
   list: () =>
-    Promise.resolve(
-      [...events].map(([id, e]) => ({ allDay: e.allDay, id, props: e.props }))
-    ),
-  read: (id: string) =>
-    Promise.resolve(events.has(id) ? { props: events.get(id)?.props } : null),
+    Promise.resolve([...events.keys()].map((id) => ({ id, ...fakeEvent(id) }))),
+  read: (id: string) => Promise.resolve(fakeEvent(id)),
   remove: (id: string) => {
     if (failDelete) {
       return Promise.reject(new Error("gog calendar delete: offline"));
@@ -195,7 +212,12 @@ const fake = {
     events.delete(id);
     return Promise.resolve();
   },
-  update: (id: string, f: { busy: boolean; description: string }) => {
+  update: (
+    id: string,
+    f: { allDay: boolean; busy: boolean; description: string },
+    props: Record<string, string>
+  ) => {
+    events.set(id, { ...f, props });
     updates.push({ id, ...f });
     return Promise.resolve();
   },
@@ -335,6 +357,31 @@ test("one draft per meeting: the night's and the arrival's of one start are one,
     // Ended at 08:00 today, read late: never written.
     arrival("apt_0000000000bb", "2031-03-10 07:00", "2031-03-10 08:00"),
   ];
+  // A published arrival still ahead at 10:30 UTC joins the explicit venue time, even if its unzoned wall time has passed.
+  const publishedArrival = {
+    ...arrival("apt_0000000000aa", "2031-03-12 01:00", "2031-03-12 02:00"),
+    zone: null,
+  };
+  const venue = plannedOf(
+    night,
+    [publishedArrival],
+    new Map(),
+    (id) => id === publishedArrival.id,
+    new Date("2031-03-12T10:30:00Z"),
+    new Map([
+      [
+        publishedArrival.id,
+        { from: "2031-03-12T10:00:00.000Z", to: "2031-03-12T11:00:00.000Z" },
+      ],
+    ])
+  );
+  expect(venue).toMatchObject([
+    {
+      agreed: { unit: publishedArrival.unit },
+      id: publishedArrival.id,
+      zone: "UTC",
+    },
+  ]);
   const fresh = plannedOf(night, arrivals, new Map(), () => false, NOW);
   expect(fresh.map((a) => [a.id, "agreed" in a && a.agreed])).toEqual([
     [
@@ -659,4 +706,47 @@ test("change_appointment is his token's only; read_appointments finds one by its
     steadyPush(removed.content[0].text),
     true
   );
+});
+
+test("an older confirmed event adopts its published instants, keeps them on a second sync and moves on a source edit", async () => {
+  const a = appointment({ end: "2031-03-12 10:00", start: "2031-03-12 09:00" });
+  const write = () =>
+    Bun.write(
+      APPOINTMENTS,
+      JSON.stringify({
+        appointments: [a],
+        built: ARRIVAL_AT,
+        inputs: "i",
+        madeBy: { model: "m", prompt: "p", run: "r" },
+        schemaVersion: 1,
+      })
+    );
+  await write();
+  await syncAppointments(NOW);
+  const e = events.get("ev1");
+  if (!e) {
+    throw new Error("missing event");
+  }
+  const { lifeTiming: _legacy, ...props } = e.props;
+  e.props = { ...props, lifeConfirmed: "yes" };
+  e.from = "2031-03-12T08:00:00.000Z";
+  e.to = "2031-03-12T09:00:00.000Z";
+  expect(await syncAppointments(NOW)).toMatchObject({ created: 0, updated: 1 });
+  expect(events.get("ev1")).toMatchObject({ from: e.from, to: e.to });
+  expect(events.get("ev1")?.props.lifeTiming).toBeTruthy();
+  expect(await syncAppointments(NOW)).toMatchObject({ updated: 0 });
+  const sheet = await readAppointmentSheet(
+    { appointment: a.id },
+    { ...noReads, published: readPublishedMeeting },
+    NOW
+  );
+  expect(sheet).toMatchObject({ endsAt: e.to, startsAt: e.from });
+  a.start = "2031-03-12 12:00";
+  a.end = "2031-03-12 13:00";
+  await write();
+  expect(await syncAppointments(NOW)).toMatchObject({ updated: 1 });
+  expect(events.get("ev1")).toMatchObject({
+    from: appointmentDraft(a, true).from,
+    to: appointmentDraft(a, true).to,
+  });
 });

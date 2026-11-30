@@ -9,6 +9,8 @@ import {
   screenLine,
   screenWindowStart,
 } from "./screen-blocks";
+import { messageUnits } from "./units";
+import { localDate, windowRanges } from "./zones";
 
 const T0 = Date.parse("2026-10-09T10:00:00.000Z");
 const stint = (
@@ -86,4 +88,19 @@ test("the screen window starts no earlier than the calendar listing (a day befor
     isBeforeScreenWindow(`${SCREEN_OF}MAC/${iso(Date.parse(from) - MIN)}`, from)
   ).toBe(true);
   expect(isBeforeScreenWindow(`${SCREEN_OF}MAC/${from}`, from)).toBe(false);
+});
+
+test("an app open across midnight is charged to each date and split in the Past calendar", () => {
+  const day = localDate(iso(T0));
+  const edge = windowRanges({ from: day, to: day })[0]?.to as string;
+  const at = iso(Date.parse(edge) - 7 * MIN);
+  const until = iso(Date.parse(edge) + 13 * MIN);
+  const app = { ...stint("MAC", 0, 1, "com.google.Chrome"), at, until };
+  expect(screenDrafts([app]).map((d) => [d.from, d.to])).toEqual([
+    [at, edge],
+    [edge, until],
+  ]);
+  expect(messageUnits([app], () => null).map(({ unit }) => unit.title)).toEqual(
+    [expect.stringContaining("7 min"), expect.stringContaining("13 min")]
+  );
 });

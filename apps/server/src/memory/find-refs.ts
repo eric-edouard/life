@@ -13,6 +13,7 @@ import { readIndex, readUnit } from "./memory-files";
 import { readFiles } from "./message-files";
 import { type Need, needRefsOf } from "./needs";
 import {
+  type AppointmentReads,
   type AppointmentSheet,
   readAppointmentSheet,
 } from "./read-appointments";
@@ -33,8 +34,11 @@ type Matter = Awaited<ReturnType<typeof readMatterBook>>[number];
 export interface SharedReads {
   book: () => Promise<Matter[]>;
   people: () => Promise<People>;
+  published?: AppointmentReads["published"];
 }
-export function readsOnce(): SharedReads {
+export function readsOnce(
+  published?: AppointmentReads["published"]
+): SharedReads {
   let people: Promise<People> | undefined;
   let book: Promise<Matter[]> | undefined;
   const readPeopleOnce = () => {
@@ -47,6 +51,7 @@ export function readsOnce(): SharedReads {
       return book;
     },
     people: readPeopleOnce,
+    published,
   };
 }
 

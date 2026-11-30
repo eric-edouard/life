@@ -38,12 +38,32 @@ export type ArrivalAppointment = Omit<
 
 export type Meeting = Pick<Appointment, "allDay" | "end" | "start" | "zone">;
 
-/** When a meeting starts: an instant (in its zone, else where he is then), or its first day when it is all-day. */
-export const meetingStartOf = (a: Meeting) =>
-  span(
+/** The timed bounds already in Calendar and the local timing from which Life last wrote them. */
+export interface PublishedMeeting {
+  from: string;
+  timing?: string;
+  to: string;
+}
+
+export const meetingTimingOf = (a: Meeting) =>
+  digest("sha1", JSON.stringify([a.start, a.end, a.allDay, a.zone]), 12);
+
+/** A published zone-less time survives travel until the source changes its local time. Without an event (including Undo), resolve it in the owner's zone. */
+export function meetingTimeOf(a: Meeting, published?: PublishedMeeting) {
+  if (
+    !(a.zone || a.allDay) &&
+    published &&
+    (!published.timing || published.timing === meetingTimingOf(a))
+  ) {
+    return { allDay: false, from: published.from, to: published.to };
+  }
+  return span(
     { day: a.start.slice(0, 10), end: a.end, start: a.start },
     a.zone ?? undefined
-  ).from;
+  );
+}
+
+export const meetingStartOf = (a: Meeting) => meetingTimeOf(a).from;
 
 /** A whole day's start where it is: its zone's midnight (two names of one zone are one). */
 const dayAtOf = (a: Meeting) =>
@@ -65,12 +85,22 @@ export const meetingKeyOf = (a: Meeting) => {
  * Whether two readings are one meeting, the one rule of the sync's join and the night's takeover: one start instant
  * when timed; one day when whole, and one midnight when both name a zone (a reading without a zone is where he is).
  */
-export const isSameMeeting = (a: Meeting, b: Meeting) => {
+export const isSameMeeting = (
+  a: Meeting,
+  b: Meeting,
+  publishedA?: PublishedMeeting,
+  publishedB?: PublishedMeeting
+) => {
   if (a.allDay !== b.allDay) {
     return false;
   }
   if (!a.allDay) {
-    return meetingStartOf(a) === meetingStartOf(b);
+    if (!(a.zone || b.zone) && a.start === b.start) {
+      return true;
+    }
+    return (
+      meetingTimeOf(a, publishedA).from === meetingTimeOf(b, publishedB).from
+    );
   }
   return (
     a.start === b.start && (!(a.zone && b.zone) || dayAtOf(a) === dayAtOf(b))

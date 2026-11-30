@@ -2,7 +2,10 @@ import { gogCall } from "../core/gog";
 import { exec, execOk } from "../core/proc";
 import { redact } from "../core/redact";
 import type { Draft } from "../memory/calendar-events";
-import { readCalendarEvents } from "../sources/google-calendar-events";
+import {
+  type CalendarEvent,
+  readCalendarEvents,
+} from "../sources/google-calendar-events";
 
 // One Google calendar through `gog` (as `account`), for Life's own events in it: the Past calendar
 // (`past-calendar.ts`), the appointments (`appointments-calendar.ts`) and an agent's event on his yes (`card-event-calendar.ts`). Life finds its events by their private
@@ -13,6 +16,19 @@ interface HeldEvent {
   allDay: boolean;
   id: string;
   props: Record<string, string>;
+  published?: ReturnType<typeof publishedOf>;
+}
+
+function publishedOf(e: CalendarEvent | undefined) {
+  const from = Date.parse(e?.start?.dateTime ?? "");
+  const to = Date.parse(e?.end?.dateTime ?? "");
+  return Number.isFinite(from) && to > from
+    ? {
+        from: new Date(from).toISOString(),
+        timing: e?.extendedProperties?.private?.lifeTiming,
+        to: new Date(to).toISOString(),
+      }
+    : undefined;
 }
 
 /** What Life writes on an event: a draft's when and title, and what each output adds. */
@@ -78,7 +94,14 @@ export function googleCalendar(calendar: string, account: string) {
       return events.flatMap((e): HeldEvent[] => {
         const props = e.extendedProperties?.private;
         return props
-          ? [{ allDay: e.start?.date !== undefined, id: e.id, props }]
+          ? [
+              {
+                allDay: e.start?.date !== undefined,
+                id: e.id,
+                props,
+                published: publishedOf(e),
+              },
+            ]
           : [];
       });
     },
@@ -94,14 +117,14 @@ export function googleCalendar(calendar: string, account: string) {
         throw new Error(`gog calendar event: ${r.stderr.trim().slice(-400)}`);
       }
       const { event } = JSON.parse(r.stdout) as {
-        event?: {
-          extendedProperties?: { private?: Record<string, string> };
-          status?: string;
-        };
+        event?: CalendarEvent;
       };
       return event?.status === "cancelled"
         ? null
-        : { props: event?.extendedProperties?.private ?? {} };
+        : {
+            props: event?.extendedProperties?.private ?? {},
+            published: publishedOf(event),
+          };
     },
     /** Deletes event `id`; one Google says is gone already counts as deleted. */
     async remove(id: string) {

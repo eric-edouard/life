@@ -22,7 +22,7 @@ import {
 } from "./matter-read";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
 import type { People } from "./who";
-import { dayStart } from "./zones";
+import { dayStart, zoneNow } from "./zones";
 
 // "Your move" (his yes of 21 Nov 2026): a matter's open step that is his stays asked, dormant or stuck, until it ended
 // (its evidence) or his word: done, dropped, his Later on it (`deferred`, any check's), or handed to an agent that can
@@ -194,7 +194,9 @@ export function yourMovesOf(c: YourMoveInputs) {
 /** The last instant of the local day his step is due (`dueOf`), as a deadline; none when it has no due day. */
 const deadlineOf = (due?: string) =>
   due
-    ? new Date(dayStart(daysBefore(due, -1)).getTime() - 1).toISOString()
+    ? new Date(
+        dayStart(daysBefore(due, -1), zoneNow()).getTime() - 1
+      ).toISOString()
     : null;
 
 const FULL_STOP = /\.$/;

@@ -1,4 +1,6 @@
 import { expect, setSystemTime, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { writeWhole } from "../core/files";
 import type { CheckInputs } from "./check-context";
 import {
   blockingCountOf,
@@ -11,9 +13,10 @@ import {
 import { checksOf, checksOnMatterOf } from "./checks";
 import { holdOn, inputs } from "./checks-test-inputs";
 import type { Check } from "./life-checks";
+import { ZONES } from "./memory-files";
 import { Need, needsShownOf, parseAmount } from "./needs";
 import { placesOf, withPayeeAccountsOf } from "./your-move";
-import { localDate } from "./zones";
+import { noteZones, wall, zoneNow } from "./zones";
 
 // Your move cards: a matter's step that is his stays in his inbox, dormant or not, until he does it, hands it to an
 // agent, or says Not now. Made-up matters only.
@@ -174,7 +177,7 @@ test("its step due first is shown, due to the last instant of its own day, a mis
     places: placesOf([{ observations: [due.ref], place: "Paint shop" }]),
   });
   expect(card?.question).toBe("Pay the paint shop");
-  expect(localDate(card?.deadline ?? "")).toBe("2026-11-18");
+  expect(wall(card?.deadline ?? "", zoneNow()).day).toBe("2026-11-18");
   expect(card?.needs).toEqual([
     {
       appleMapsUrl: "https://maps.apple.com/?q=Paint%20shop",
@@ -188,7 +191,7 @@ test("its step due first is shown, due to the last instant of its own day, a mis
   // A day long missed still asks, first, with its day as the deadline.
   const [late] = moves({ matters: [{ ...MATTER, openSteps: [OWN, old] }] });
   expect(late).toMatchObject({ subject: old.ref });
-  expect(localDate(late?.deadline ?? "")).toBe("2026-09-01");
+  expect(wall(late?.deadline ?? "", zoneNow()).day).toBe("2026-09-01");
   // An observation at two places has none; a place `redact` would hide part of is not shown at all.
   expect(
     placesOf([
@@ -283,6 +286,25 @@ test("a card due today counts in deadlinesToday on its day", () => {
     expect(inboxOf([card as Check]).deadlinesToday).toBe(1);
   } finally {
     setSystemTime();
+  }
+});
+
+test("a card's due day and the inbox count use the new zone before the historical day cut", () => {
+  const saved = readFileSync(ZONES, "utf8");
+  const now = new Date("2026-11-30T20:00:00.000Z");
+  try {
+    noteZones([
+      { from: "2026-11-29T00:00:00.000Z", tz: "Asia/Bangkok" },
+      { from: "2026-12-01T17:00:00.000Z", tz: "America/Los_Angeles" },
+    ]);
+    const [card] = moves({
+      matters: [{ ...MATTER, openSteps: [{ ...OWN, when: "2026-11-30" }] }],
+      today: "2026-11-30",
+    });
+    expect(card?.deadline).toBe("2026-12-01T07:59:59.999Z");
+    expect(inboxOf([card as Check], now).deadlinesToday).toBe(1);
+  } finally {
+    writeWhole(ZONES, saved);
   }
 });
 

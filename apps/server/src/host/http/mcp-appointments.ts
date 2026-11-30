@@ -4,6 +4,7 @@ import { PUSH_ID } from "../../core/push";
 import { openAppointment, readsOnce } from "../../memory/find-refs";
 import { AppointmentId } from "../../records/appointment";
 import {
+  readPublishedMeeting,
   removeAppointment,
   restoreAppointment,
 } from "../appointments-calendar";
@@ -23,7 +24,7 @@ export function appointmentTools(server: McpServer) {
       if ((q.appointment === undefined) === (q.pushId === undefined)) {
         throw new Error("Give `appointment` or `pushId`, one of the two.");
       }
-      const found = await openAppointment(q, readsOnce());
+      const found = await openAppointment(q, readsOnce(readPublishedMeeting));
       if (!found) {
         throw new Error("No such appointment.");
       }

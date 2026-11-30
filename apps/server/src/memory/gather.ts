@@ -1,4 +1,4 @@
-import { clock, daysBefore } from "../core/clock";
+import { clock } from "../core/clock";
 import { log } from "../core/log";
 import type { Engine, SourceName } from "../core/names";
 import type { Unit } from "../records/unit";
@@ -42,7 +42,15 @@ import {
   voiceNames,
   voiceUnitsOf,
 } from "./units";
-import { dayStart, lastDays, localDate, unitDays, type Window } from "./zones";
+import {
+  dayStart,
+  type InstantRange,
+  lastDays,
+  localDate,
+  unitDays,
+  type Window,
+  windowRanges,
+} from "./zones";
 
 /**
  * The default look-back of every step: yesterday, plus what a sleeping Mac or a late transcript left behind, and the
@@ -73,9 +81,11 @@ export async function gather(
     voice?: false;
   } = {}
 ) {
-  const since = dayStart(window.from);
-  const before = dayStart(daysBefore(window.to, -1));
-  const { failed, read } = await readSourceEvents(since, before, options.log);
+  const ranges = windowRanges(window);
+  const since = ranges[0]?.from
+    ? new Date(ranges[0].from)
+    : dayStart(window.from);
+  const { failed, read } = await readSourceEvents(ranges, options.log);
   // The voice units come from the watcher's store, cut first as the registry lists it (a chapter unit as stored); every
   // other source's from its events, in the registry's order. Only the sources he turned on that can be read now; the others' units are kept.
   const sources = readySources().filter(
@@ -171,13 +181,12 @@ export async function gather(
 export type Evidence = Awaited<ReturnType<typeof gather>>;
 
 /**
- * Every readable source's events but the voice server's, from `since` to `before`, in the registry's order, each read through
+ * Every readable source's events but the voice server's, inside the time ranges, in the registry's order, each read through
  * `guard`: `safely` logs every read (a processing run's), `quietly` only a failure (the watcher's, every few minutes). A source
  * that throws is named in `failed` and gives no rows.
  */
 export async function readSourceEvents(
-  since: Date,
-  before: Date | undefined,
+  ranges: InstantRange[],
   guard: typeof safely = safely
 ) {
   const failed: string[] = [];
@@ -187,7 +196,10 @@ export async function readSourceEvents(
       .map(async (s) => ({
         events: await guard(
           s.name,
-          () => readEventsOf(s, since, before),
+          () =>
+            ranges.flatMap(({ from, to }) =>
+              readEventsOf(s, new Date(from ?? 0), new Date(to))
+            ),
           failed
         ),
         s,
@@ -201,10 +213,7 @@ export async function readSourceEvents(
  * note is a file of its message, its words kept as a line of memory/files.jsonl (a synchronous append, so no lock).
  */
 export async function hearChatVoiceNotes(window: Window) {
-  const { read } = await readSourceEvents(
-    dayStart(window.from),
-    dayStart(daysBefore(window.to, -1))
-  );
+  const { read } = await readSourceEvents(windowRanges(window));
   const heard = await hearVoiceNotes(
     read.flatMap(({ events, s }) => (s.kind === "chat" ? events : []))
   );
