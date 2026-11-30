@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -345,7 +346,7 @@ function exportFixture() {
   const load = (tried = new Set<string>()) =>
     importWhatsappExports(tried, { archive, atWallOf, copies, ownerNames })
       .added;
-  return { archived, copy, db, load };
+  return { archive, archived, copies, copy, db, load };
 }
 
 const line = (time: string, words: string, name = ME) =>
@@ -560,6 +561,230 @@ test("a live row arriving after its export row cannot cover two identical lines"
   f.archived("late", "222@g.us", "09:04:00.000", "twice");
   f.copy([...shared, reply, reply]);
   expect(f.load()).toBe(1);
+  expect(f.load()).toBe(0);
+  f.db.close();
+});
+
+test("legacy cumulative copies prove where their complementary archived lines belong", () => {
+  const f = exportFixture();
+  const fourth = line("09:04:00", "fourth");
+  const a = f.copy(shared);
+  const b = f.copy([...shared, fourth]);
+  for (const [i, time] of anchors.entries()) {
+    f.archived(
+      `export:${a.hex}/${Date.parse(`2025-03-13T${time}Z`)}/${i + 1}`,
+      `export:${a.hex}`,
+      `${time}.000`,
+      time
+    );
+  }
+  f.archived(
+    `export:${b.hex}/1741856640000/4`,
+    `export:${b.hex}`,
+    "09:04:00.000",
+    "fourth"
+  );
+  const originals = f.db
+    .query("select * from messages order by rowid")
+    .values();
+  f.copy([...shared, fourth, line("09:05:00", "fifth")]);
+  expect(f.load(new Set([a.hex, b.hex]))).toBe(1);
+  expect(f.load()).toBe(0);
+  expect(
+    f.db.query("select * from messages order by rowid limit 4").values()
+  ).toEqual(originals);
+  expect(
+    f.db.query("select chat from messages where text = 'fifth'").values()
+  ).toEqual([[`export:${a.hex}`]]);
+  f.db.close();
+});
+
+test("media versions of one live ID give one anchor, and conflicting edits cannot cover two source lines", () => {
+  const f = exportFixture();
+  const room = "222@g.us";
+  for (const time of anchors) {
+    f.archived(time, room, `${time}.000`, time);
+  }
+  f.db.run(
+    "insert into messages select id, chat, chatName, sender, senderName, fromMe, at, type, text, 'downloaded', seenAt from messages where id='09:01:00'"
+  );
+  f.archived("edited", room, "09:04:00.000", "first version");
+  f.archived("edited", room, "09:04:00.000", "second version");
+  f.copy([
+    ...shared,
+    line("09:04:00", "first version"),
+    line("09:04:00", "second version"),
+  ]);
+  expect(f.load()).toBe(2);
+  expect(
+    f.db
+      .query(
+        "select text from messages where id like 'export:%' order by rowid"
+      )
+      .values()
+  ).toEqual([["first version"], ["second version"]]);
+  f.db.close();
+});
+
+test("a live occurrence and the second identical numbered line cover two of three on the next import", () => {
+  const f = exportFixture();
+  for (const time of anchors) {
+    f.archived(time, "222@g.us", `${time}.000`, time);
+  }
+  const reply = line("09:04:00", "twice");
+  f.archived("early", "222@g.us", "09:04:00.000", "twice");
+  f.copy([...shared, reply, reply]);
+  expect(f.load()).toBe(1);
+  f.copy([...shared, reply, reply, reply]);
+  expect(f.load()).toBe(1);
+  expect(f.load()).toBe(0);
+  expect(
+    f.db.query("select count(*) from messages where text = 'twice'").values()
+  ).toEqual([[3]]);
+  f.db.close();
+});
+
+test("a chat with only two independent time matches cannot veto three exact anchors", () => {
+  const f = exportFixture();
+  const seconds = ["00", "01", "10"];
+  for (const ss of seconds) {
+    f.archived(
+      ss,
+      "correct",
+      `09:00:${ss}.000`,
+      ss === "10" ? "other" : "same"
+    );
+  }
+  f.archived("a", "competitor", "09:00:00.000", "same");
+  for (const ss of ["09", "10"]) {
+    f.archived(ss, "competitor", `09:00:${ss}.000`, "other");
+  }
+  f.copy([
+    ...seconds.map((ss) => line(`09:00:${ss}`, ss === "10" ? "other" : "same")),
+    line("09:05:00", "new"),
+  ]);
+  expect(f.load()).toBe(1);
+  expect(
+    f.db.query("select chat from messages where text='new'").values()
+  ).toEqual([["correct"]]);
+  f.db.close();
+});
+
+test("a missing copy target reports only its shape, and retries while valid copies commit", () => {
+  const f = exportFixture();
+  const good = f.copy(shared);
+  const words = `${line("09:05:00", "private words")}\n`;
+  const bad = digest("sha256", words, 12);
+  const target = join(f.copies, "temporary-target");
+  symlinkSync(target, join(f.copies, `${bad}.txt`));
+  const tried = new Set<string>();
+  const load = () =>
+    importWhatsappExports(tried, {
+      archive: f.archive,
+      atWallOf,
+      copies: f.copies,
+      ownerNames,
+    });
+  for (const added of [3, 0]) {
+    const result = load();
+    expect(result.added).toBe(added);
+    expect(result.failed).toHaveLength(1);
+    expect(result.failed[0]).toBeInstanceOf(ShapeReport);
+    expect(result.failed[0]?.message).not.toContain(f.copies);
+    expect(tried).toEqual(new Set([good.hex]));
+  }
+  writeFileSync(target, words);
+  expect(load()).toEqual({ added: 1, failed: [] });
+  f.db.close();
+});
+
+test("three anchors can require moving an earlier match to its other archived instant", () => {
+  const f = exportFixture();
+  const rows = [
+    ["09:01:00", "09:01:00", "a"],
+    ["09:01:00", "09:01:01", "b"],
+    ["09:01:01", "09:01:00", "c"],
+    ["09:02:00", "09:02:00", "d"],
+  ] as const;
+  for (const [, time, words] of rows) {
+    f.archived(words, "room", `${time}.000`, words);
+  }
+  f.copy(rows.map(([time, , words]) => line(time, words)));
+  expect(f.load()).toBe(0);
+  f.db.close();
+});
+
+test("an available legacy prefix with only two identifying times cannot join another export chat", () => {
+  const f = exportFixture();
+  const weak = [...shared.slice(0, 2), line("09:02:30", "image omitted")];
+  const old = f.copy(weak);
+  const longer = f.copy([...weak, ...shared.slice(2)]);
+  const chat = `export:${longer.hex}`;
+  for (const [i, time] of anchors.entries()) {
+    const number = i === 2 ? 4 : i + 1;
+    f.archived(
+      `${chat}/${Date.parse(`2025-03-13T${time}Z`)}/${number}`,
+      chat,
+      `${time}.000`,
+      time
+    );
+  }
+  const fragment = `export:${old.hex}`;
+  f.archived(
+    `${fragment}/1741856550000/3`,
+    fragment,
+    "09:02:30.000",
+    "image omitted"
+  );
+  f.copy([...weak, ...shared.slice(2), line("09:04:00", "new")]);
+  expect(f.load(new Set([old.hex, longer.hex]))).toBe(2);
+  expect(
+    f.db
+      .query(
+        "select chat from messages where text='image omitted' order by rowid"
+      )
+      .values()
+  ).toEqual([[fragment], [chat]]);
+  f.db.close();
+});
+
+test("a clock conversion failure is local to its copy, while a failed archive insert still throws", () => {
+  const f = exportFixture();
+  const good = f.copy(shared);
+  const other = f.copy([line("09:05:00", "later")]);
+  const tried = new Set<string>();
+  const result = importWhatsappExports(tried, {
+    archive: f.archive,
+    atWallOf: () => (day, hm) => (hm === "09:05" ? "invalid" : atWall(day, hm)),
+    copies: f.copies,
+    ownerNames,
+  });
+  expect(result.added).toBe(3);
+  expect(result.failed.map((e) => e.fields.counts)).toEqual([
+    { invalidTime: 1 },
+  ]);
+  expect(tried).toEqual(new Set([good.hex]));
+  f.db.run(
+    "create trigger fail_insert before insert on messages begin select raise(abort, 'write failed'); end"
+  );
+  expect(() => f.load(tried)).toThrow("write failed");
+  expect(tried.has(other.hex)).toBe(false);
+  f.db.run("drop trigger fail_insert");
+  expect(f.load(tried)).toBe(1);
+  f.db.close();
+});
+
+test("without the original numbered copy, a live row and an indistinguishable export row may be the same occurrence", () => {
+  const f = exportFixture();
+  for (const time of anchors) {
+    f.archived(time, "room", `${time}.000`, time);
+  }
+  for (const id of ["live", "export:aaaaaaaaaaaa/1741856640000/5"]) {
+    f.archived(id, "room", "09:04:00.000", "again");
+  }
+  const reply = line("09:04:00", "again");
+  f.copy([...shared, reply, reply, reply]);
+  expect(f.load()).toBe(2);
   expect(f.load()).toBe(0);
   f.db.close();
 });

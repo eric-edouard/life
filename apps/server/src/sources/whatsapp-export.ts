@@ -259,10 +259,7 @@ export function copyWhatsappExport(from: string, copies = whatsappCopiesDir()) {
   return { hex, isNew, path };
 }
 
-/**
- * What a pass over the copies did: the messages it added, and the copies whose shape Life does not know (skipped, and
- * read again only by a new process, an update, with nothing stored).
- */
+/** Added messages and safe reports about unreadable copies or unknown export shapes. */
 export interface WhatsappImport {
   added: number;
   failed: ShapeReport[];
@@ -299,18 +296,32 @@ function sayingOf(
   );
 }
 
-function timedLine(m: ExportedMessage, index: number) {
-  const ms = Date.parse(m.at);
-  return {
-    ...m,
-    first: m.minuteOnly ? ms : ms - SAME_WITHIN,
-    index,
-    last: ms + (m.minuteOnly ? 59_999 : SAME_WITHIN),
-    ms,
-  };
+function timedLines(messages: ExportedMessage[]) {
+  const counts = new Map<string, number>();
+  return messages.map((m, index) => {
+    const key = JSON.stringify([
+      m.at,
+      m.minuteOnly,
+      m.senderName,
+      m.fromMe,
+      m.text,
+    ]);
+    const occurrence = counts.get(key) ?? 0;
+    counts.set(key, occurrence + 1);
+    const ms = Date.parse(m.at);
+    return {
+      ...m,
+      first: m.minuteOnly ? ms : ms - SAME_WITHIN,
+      index,
+      key,
+      last: ms + (m.minuteOnly ? 59_999 : SAME_WITHIN),
+      ms,
+      occurrence,
+    };
+  });
 }
 
-type Line = ReturnType<typeof timedLine>;
+type Line = ReturnType<typeof timedLines>[number];
 type Candidate = ArchivedMessage & { ms: number };
 
 /** An archive sender can be a display name, a phone, or just an opaque WhatsApp handle. */
@@ -355,13 +366,21 @@ interface Pair {
   row: Candidate;
 }
 
-function pairsOf(lines: Line[], held: Candidate[]) {
+/** All versions share one ID. Tied versions may identify the same group, but never two different speakers or texts. */
+function bestClaim(versions: Pair[]) {
+  const rank = versions.reduce((lowest, p) => Math.min(lowest, p.rank), 4);
+  const best = versions.filter((p) => p.rank === rank);
+  const first = best[0] as Pair;
+  return best.every((p) => p.lines === first.lines) ? [first] : [];
+}
+
+function pairsOf(lines: Line[], held: ArchivedMessage[]) {
+  const groups = Map.groupBy(lines, (m) => m.key);
   const bySaying = Map.groupBy(
-    held.filter((m) => !OMITTED.test(m.text) || m.id.startsWith("export:")),
+    held
+      .filter((m) => !OMITTED.test(m.text) || m.id.startsWith("export:"))
+      .map((m) => ({ ...m, ms: Date.parse(m.at) })),
     sayingOf
-  );
-  const groups = Map.groupBy(lines, (m) =>
-    JSON.stringify([m.at, m.minuteOnly, m.senderName, m.fromMe, m.text])
   );
   const pairs: Pair[] = [];
   for (const group of groups.values()) {
@@ -381,92 +400,144 @@ function pairsOf(lines: Line[], held: Candidate[]) {
   return pairs;
 }
 
-/** Even a chat with ambiguous occurrences can compete for the correspondence. */
-function canBeChat(pairs: Pair[]) {
-  const words = pairs.filter((p) => !OMITTED.test(p.row.text));
-  return (
-    new Set(words.map((p) => p.lines[0]?.ms)).size >= 3 &&
-    new Set(words.map((p) => p.row.ms)).size >= 3 &&
-    new Set(words.map((p) => p.row.id)).size >= 3
-  );
+interface ParsedCopy {
+  chatName: string | null;
+  lines: Line[];
 }
 
-/** Each archive id (all its versions) can cover one occurrence. Resolve exact claims before weaker claims. */
-function coveredLines(pairs: Pair[]) {
-  const covered = new Map<Line, Candidate>();
-  const used = new Set<string>();
-  const blocked = new Set<Line[]>();
-  for (const rank of [0, 1, 2, 3]) {
-    const available = pairs.filter(
-      (p) => p.rank === rank && !used.has(p.row.id)
-    );
-    const claims = Map.groupBy(available, (p) => p.row.id);
-    for (const id of claims.keys()) {
-      used.add(id);
+type ReadCopy = (id: string) => ParsedCopy | undefined;
+
+function numberedOccurrence(row: Candidate, key: string, readCopy: ReadCopy) {
+  if (row.id.startsWith("export:")) {
+    const [id, , number] = row.id.slice(7).split("/");
+    const old = id && readCopy(id)?.lines[Number(number) - 1];
+    if (old && old.key === key) {
+      return old.occurrence;
     }
-    for (const [group, matches] of Map.groupBy(available, (p) => p.lines)) {
-      if (blocked.has(group)) {
-        continue;
+  }
+}
+
+/** Use the original line's occurrence when known. The app's unnumbered rows take the earliest available slots. */
+function coveredLines(claims: Pair[], readCopy: ReadCopy) {
+  const covered = new Map<Line, Candidate>();
+  for (const [group, matches] of Map.groupBy(claims, (p) => p.lines)) {
+    const unplaced = matches.filter(({ row }) => {
+      const occurrence = numberedOccurrence(
+        row,
+        (group[0] as Line).key,
+        readCopy
+      );
+      if (occurrence === undefined) {
+        return true;
       }
-      const lines = group.filter((m) => !covered.has(m));
-      if (
-        matches.length > lines.length ||
-        matches.some((p) => claims.get(p.row.id)?.length !== 1)
-      ) {
-        blocked.add(group);
-        continue;
+      const line = group[occurrence];
+      if (line) {
+        covered.set(line, row);
       }
-      for (const [i, match] of matches.entries()) {
-        covered.set(lines[i] as Line, match.row);
+      return false;
+    });
+    const remaining = group.filter((m) => !covered.has(m));
+    let next = 0;
+    for (const rank of [0, 1, 2, 3]) {
+      const ranked = unplaced.filter((p) => p.rank === rank);
+      if (ranked.length > remaining.length - next) {
+        break;
+      }
+      for (const { row } of ranked) {
+        covered.set(remaining[next] as Line, row);
+        next += 1;
       }
     }
   }
   return covered;
 }
 
-function matchingChat(lines: Line[], held: ArchivedMessage[]) {
-  const pairs = pairsOf(
-    lines,
-    held.map((m) => ({ ...m, ms: Date.parse(m.at) }))
-  );
-  const chats = [...Map.groupBy(pairs, (p) => p.row.chat)].filter(
-    ([, candidates]) => canBeChat(candidates)
-  );
-  const [winner] = chats;
-  if (chats.length !== 1 || !winner) {
-    return;
-  }
-  const [chat, matches] = winner;
-  // A late live row may repeat an export row. Both can cover the same line, never an extra occurrence on that basis.
-  const covered = new Map<Line, Candidate>();
-  for (const origin of Map.groupBy(matches, (p) =>
-    p.row.id.startsWith("export:")
-  ).values()) {
-    for (const [line, row] of coveredLines(origin)) {
-      covered.set(line, row);
+/** Three assigned pairs must differ on both clocks. An earlier choice may need to move to free a time. */
+function hasThreeAnchors(covered: Map<Line, Candidate>[]) {
+  const times = new Map<number, Set<number>>();
+  for (const origin of covered) {
+    for (const [line, row] of origin) {
+      if (!OMITTED.test(row.text)) {
+        const options = times.get(line.ms) ?? new Set<number>();
+        options.add(row.ms);
+        times.set(line.ms, options);
+      }
     }
   }
-  const sourceTimes = new Set<number>();
-  const heldTimes = new Set<number>();
-  for (const [line, row] of covered) {
-    if (
-      !(
-        OMITTED.test(row.text) ||
-        sourceTimes.has(line.ms) ||
-        heldTimes.has(row.ms)
-      )
-    ) {
-      sourceTimes.add(line.ms);
-      heldTimes.add(row.ms);
+  const assigned = new Map<number, number>();
+  function assign(source: number, tried: Set<number>): boolean {
+    for (const time of times.get(source) ?? []) {
+      if (tried.has(time)) {
+        continue;
+      }
+      tried.add(time);
+      const previous = assigned.get(time);
+      if (previous === undefined || assign(previous, tried)) {
+        assigned.set(time, source);
+        return true;
+      }
+    }
+    return false;
+  }
+  for (const source of times.keys()) {
+    if (assign(source, new Set()) && assigned.size === 3) {
+      return true;
     }
   }
-  if (sourceTimes.size >= 3) {
-    return {
-      chat,
-      chatName: matches.find((p) => p.row.chatName)?.row.chatName,
-      covered,
-    };
-  }
+  return false;
+}
+
+function matchingChat(
+  lines: Line[],
+  held: ArchivedMessage[],
+  readCopy: ReadCopy
+) {
+  const pairs = pairsOf(lines, held);
+  // Old importers stored each cumulative tail under its own copy ID. Only full, nested prefixes prove that link.
+  const prefixes = [...new Set(pairs.map((p) => p.row.chat))]
+    .flatMap((chat) => {
+      const old = chat.startsWith("export:") && readCopy(chat.slice(7))?.lines;
+      if (
+        !old ||
+        old.length > lines.length ||
+        !old.every((m, i) => m.key === lines[i]?.key)
+      ) {
+        return [];
+      }
+      const times = new Set(
+        old.filter((m) => !OMITTED.test(m.text)).map((m) => m.ms)
+      );
+      return times.size >= 3 ? [{ chat, length: old.length }] : [];
+    })
+    .sort((a, b) => a.length - b.length || a.chat.localeCompare(b.chat));
+  const root = prefixes[0]?.chat;
+  const family = new Set(prefixes.map((p) => p.chat));
+  const chats = Map.groupBy(pairs, (p) =>
+    root && family.has(p.row.chat) ? root : p.row.chat
+  );
+  const winners = [...chats].flatMap(([chat, matches]) => {
+    const claims = [...Map.groupBy(matches, (p) => p.row.id).values()].flatMap(
+      bestClaim
+    );
+    // A live ID has no export line number. Copies can also describe the same occurrence as one another.
+    const origins = Map.groupBy(claims, ({ row }) =>
+      row.id.startsWith("export:") ? row.id.split("/", 1)[0] : "live"
+    );
+    const covered = [...origins.values()].map((origin) =>
+      coveredLines(origin, readCopy)
+    );
+    if (!hasThreeAnchors(covered)) {
+      return [];
+    }
+    return [
+      {
+        chat,
+        chatName: matches.find((p) => p.row.chatName)?.row.chatName,
+        covered: new Set(covered.flatMap((origin) => [...origin.keys()])),
+      },
+    ];
+  });
+  return winners.length === 1 ? winners[0] : undefined;
 }
 
 /** Reconcile each copy's numbered lines. Earlier inserts in the transaction are available to the next copy. */
@@ -483,19 +554,62 @@ export function importWhatsappExports(
   if (!existsSync(copies)) {
     return { added: 0, failed: [] };
   }
-  const fresh = readdirSync(copies)
+  const files = readdirSync(copies)
     .flatMap((f) => {
       const copy = whatsappCopyOf(f);
       return copy ? [{ ...copy, path: join(copies, f) }] : [];
     })
-    .filter((c) => !tried.has(c.id))
     .sort((a, b) => a.id.localeCompare(b.id));
+  const fresh = files.filter((c) => !tried.has(c.id));
   if (fresh.length === 0) {
     return { added: 0, failed: [] };
   }
   const seenAt = clock().toISOString();
-  const db = openWhatsapp(o.archive ?? ARCHIVE);
+  const { archive = ARCHIVE } = o;
+  const db = openWhatsapp(archive);
   const failed: ShapeReport[] = [];
+  const byId = new Map(files.map((c) => [c.id, c]));
+  const parsed = new Map<string, ParsedCopy | undefined>();
+  const retry = new Set<string>();
+  function readCopy(id: string): ParsedCopy | undefined {
+    const copy = byId.get(id);
+    if (!copy || parsed.has(id)) {
+      return parsed.get(id);
+    }
+    parsed.set(id, undefined);
+    let bytes: string;
+    let copiedAt: string;
+    try {
+      bytes = readFileSync(copy.path, "utf8");
+      copiedAt = statSync(copy.path).mtime.toISOString();
+    } catch {
+      failed.push(shapeOf("whatsapp-txt", { counts: { unreadable: 1 } }));
+      retry.add(id);
+      return;
+    }
+    try {
+      const read = parseWhatsappExport(bytes, {
+        atWall: o.atWallOf(copiedAt),
+        name: copy.name,
+        ownerNames: o.ownerNames,
+      });
+      const result = {
+        chatName: read.chatName,
+        lines: timedLines(read.messages),
+      };
+      parsed.set(id, result);
+      return result;
+    } catch (error) {
+      if (error instanceof ShapeReport) {
+        failed.push(error);
+      } else if (error instanceof RangeError) {
+        failed.push(shapeOf("whatsapp-txt", { counts: { invalidTime: 1 } }));
+        retry.add(id);
+      } else {
+        throw error;
+      }
+    }
+  }
   try {
     const own = db.query<{ id: string }, [string]>(
       "select id from messages where id glob ?"
@@ -511,18 +625,8 @@ export function importWhatsappExports(
     const added = db.transaction(() => {
       let count = 0;
       for (const copy of fresh) {
-        let read: WhatsappExport;
-        try {
-          read = parseWhatsappExport(readFileSync(copy.path, "utf8"), {
-            atWall: o.atWallOf(statSync(copy.path).mtime.toISOString()),
-            name: copy.name,
-            ownerNames: o.ownerNames,
-          });
-        } catch (error) {
-          if (!(error instanceof ShapeReport)) {
-            throw error;
-          }
-          failed.push(error);
+        const read = readCopy(copy.id);
+        if (!read) {
           continue;
         }
         const chat = `export:${copy.id}`;
@@ -531,7 +635,7 @@ export function importWhatsappExports(
         const existing = new Set(
           own.all(pattern).map((r) => Number(r.id.split("/").at(-1)))
         );
-        const lines = read.messages.map(timedLine);
+        const { lines } = read;
         if (lines.every((m) => existing.has(m.index + 1))) {
           continue;
         }
@@ -550,7 +654,8 @@ export function importWhatsappExports(
             new Date(last).toISOString(),
             pattern,
             JSON.stringify([...new Set(lines.map((m) => m.text))])
-          )
+          ),
+          readCopy
         );
         const missing = lines.filter(
           (m) => !(existing.has(m.index + 1) || match?.covered.has(m))
@@ -573,8 +678,12 @@ export function importWhatsappExports(
       }
       return count;
     })();
-    for (const copy of fresh) {
-      tried.add(copy.id);
+    for (const id of parsed.keys()) {
+      if (retry.has(id)) {
+        tried.delete(id);
+      } else {
+        tried.add(id);
+      }
     }
     return { added, failed };
   } finally {

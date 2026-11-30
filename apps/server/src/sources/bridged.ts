@@ -390,21 +390,29 @@ type PhoneCall = NonNullable<SourceEvent["phoneCall"]>;
 interface CallStart {
   at: number;
   call: PhoneCall;
+  isAmbiguous?: true;
 }
 
-/** Consume an outcome without inventing which start owns it. An end never stands alone. */
-function finishCall(candidates: CallStart[], at: number, ended?: true) {
-  const [first, second] = candidates;
-  if (first && !second) {
-    // An observed end remains distinct from a miss at whole-second precision.
+/** Consume one slot. An unmatched miss stands alone; an unmatched end carries no call. */
+function afterOutcome(candidates: CallStart[], at: number, ended?: true) {
+  const [first, ...remaining] = candidates;
+  if (!first) {
+    return ended ? remaining : undefined;
+  }
+  if (remaining.length) {
+    // The oldest slot only bounds expiry. No specific start is credited with this outcome.
+    for (const pending of remaining) {
+      pending.isAmbiguous = true;
+    }
+  } else if (!first.isAmbiguous) {
     first.call.seconds = ended
       ? Math.max(1, Math.round((at - first.at) / SECOND))
       : 0;
   }
-  return Boolean(first || ended);
+  return remaining;
 }
 
-/** Pair within one chat and call kind. Every outcome closes the preceding group of possible starts. */
+/** Consume one slot per outcome. Calls without IDs keep unknown times whenever starts compete. */
 function withCalls(events: SourceEvent[], notices: Map<string, CallNotice>) {
   const open = new Map<string, CallStart[]>();
   return events.flatMap((e) => {
@@ -418,8 +426,13 @@ function withCalls(events: SourceEvent[], notices: Map<string, CallNotice>) {
       (start) => at - start.at < CALL_CONTEXT
     );
     if (c.ends || c.seconds === 0) {
-      open.delete(key);
-      if (finishCall(candidates, at, c.ends)) {
+      const remaining = afterOutcome(candidates, at, c.ends);
+      if (remaining?.length) {
+        open.set(key, remaining);
+      } else {
+        open.delete(key);
+      }
+      if (remaining) {
         return [];
       }
     }
