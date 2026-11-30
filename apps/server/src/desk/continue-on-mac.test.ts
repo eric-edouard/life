@@ -142,10 +142,18 @@ test("a runtime that can't open on his Mac is refused by name", async () => {
  * (`isOther`) any other process that took a dead launcher's pid. Named from its spawn, never by a shell's `exec`: `ps`
  * catching that exec prints `(bash)`, the desk drops the record, and the holder sleeps out the test's time.
  */
-function holder(session: string, quietFor: number, isOther = false) {
-  const p = Bun.spawn(["sleep", "60"], {
-    argv0: isOther ? "sleep" : "pi-terminal-test",
-  });
+async function holder(session: string, quietFor: number, isOther = false) {
+  const argv0 = isOther ? "sleep" : "pi-terminal-test";
+  const p = Bun.spawn(["sleep", "60"], { argv0 });
+  // Recorded once `ps` reads its name: before its exec it still reads as this test's bun, and the desk drops the record.
+  while (
+    !Bun.spawnSync(["ps", "-o", "command=", "-p", String(p.pid)])
+      .stdout.toString()
+      .startsWith(argv0)
+  ) {
+    // biome-ignore lint/performance/noAwaitInLoops: a poll
+    await Bun.sleep(10);
+  }
   mkdirSync(TERMINAL_SESSIONS, { recursive: true });
   writeFileSync(
     join(TERMINAL_SESSIONS, `${p.pid}.json`),
@@ -173,13 +181,13 @@ test("he left it on his Mac: quiet 10 minutes, Life takes it back for a due wake
       .length;
   const before = taken();
 
-  const busy = holder(session, 9 * MIN);
+  const busy = await holder(session, 9 * MIN);
   await wakeDue(desk);
   expect(busy.killed || busy.exitCode !== null).toBe(false);
   busy.kill();
   await busy.exited;
 
-  const other = holder(session, 11 * MIN, true);
+  const other = await holder(session, 11 * MIN, true);
   await wakeDue(desk);
   expect(other.exitCode).toBeNull();
   // Its record is dropped: the pid's new owner never holds the agent's wakes.
@@ -188,7 +196,7 @@ test("he left it on his Mac: quiet 10 minutes, Life takes it back for a due wake
   await other.exited;
   rmSync(join(TERMINAL_SESSIONS, `${other.pid}.json`), { force: true });
 
-  const left = holder(session, 11 * MIN);
+  const left = await holder(session, 11 * MIN);
   await wakeDue(desk);
   await wakeDue(desk);
   expect(await left.exited).not.toBe(0);
@@ -208,14 +216,14 @@ test("the main session, sitting in his Claude app's sidebar: his app's hold is t
   desk.db.run("update agent set session = 'sess-main-test' where id = ?", [
     main?.id ?? "",
   ]);
-  const busy = holder("sess-main-test", 9 * MIN);
+  const busy = await holder("sess-main-test", 9 * MIN);
   await tick(desk, false);
   expect(busy.exitCode).toBeNull();
   busy.kill();
   await busy.exited;
   rmSync(join(TERMINAL_SESSIONS, `${busy.pid}.json`), { force: true });
 
-  const left = holder("sess-main-test", 11 * MIN);
+  const left = await holder("sess-main-test", 11 * MIN);
   await tick(desk, false);
   expect(await left.exited).not.toBe(0);
   rmSync(join(TERMINAL_SESSIONS, `${left.pid}.json`), { force: true });

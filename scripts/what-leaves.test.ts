@@ -10,6 +10,7 @@ import { repoFiles } from "@life/server/src/core/proc";
 // HTML and JS (fixtures, designs, a vendored plotly); tokens.css's Google Fonts import is named by hand.
 
 const URL_HOST = /(?:https?|wss?):\/\/([a-zA-Z0-9.-]+)/g;
+const TRAILING_DOT = /\.$/;
 const LOOPBACK = new Set(["localhost", "127.0.0.1"]);
 // The names meant never to resolve, which no run reaches.
 const RESERVED = [".test", ".example", ".invalid", ".localhost"];
@@ -66,26 +67,34 @@ const section = security
   )
   .join("\n");
 
-/** Every host the shipped code names, with the files naming it. */
-const hosts = new Map<string, Set<string>>();
-for (const file of repoFiles(
-  LIFE_CODE_DIR,
-  ["apps", "scripts", "packages", "tools"],
-  [".ts", ".tsx", ".swift", ".py", ".kt", ".sh", ".yml"]
-).filter((f) => !isTestFile(f))) {
-  for (const match of readFileSync(join(LIFE_CODE_DIR, file), "utf8").matchAll(
-    URL_HOST
-  )) {
-    const host = (match[1] ?? "").toLowerCase().replace(/\.$/, "");
-    if (LOOPBACK.has(host) || !host.includes(".") || isReserved(host)) {
-      continue;
-    }
-    hosts.set(host, (hosts.get(host) ?? new Set()).add(file));
+let hosts: Map<string, Set<string>> | undefined;
+/** Every host the shipped code names, with the files naming it: scanned once, inside the first test, so its timeout bounds it. */
+function hostsOf() {
+  if (hosts) {
+    return hosts;
   }
+  hosts = new Map();
+  for (const file of repoFiles(
+    LIFE_CODE_DIR,
+    ["apps", "scripts", "packages", "tools"],
+    [".ts", ".tsx", ".swift", ".py", ".kt", ".sh", ".yml"]
+  ).filter((f) => !isTestFile(f))) {
+    for (const match of readFileSync(
+      join(LIFE_CODE_DIR, file),
+      "utf8"
+    ).matchAll(URL_HOST)) {
+      const host = (match[1] ?? "").toLowerCase().replace(TRAILING_DOT, "");
+      if (LOOPBACK.has(host) || !host.includes(".") || isReserved(host)) {
+        continue;
+      }
+      hosts.set(host, (hosts.get(host) ?? new Set()).add(file));
+    }
+  }
+  return hosts;
 }
 
 test('every host the code names is in SECURITY.md "What leaves the Mac", or in NOT_CALLED', () => {
-  const missing = [...hosts]
+  const missing = [...hostsOf()]
     .filter(([host]) => !(host in NOT_CALLED || isNamed(host)))
     .map(([host, files]) => `  ${host}\n    ${[...files].join("\n    ")}`);
   expect(
@@ -96,7 +105,7 @@ test('every host the code names is in SECURITY.md "What leaves the Mac", or in N
 });
 
 test("NOT_CALLED holds no entry the code no longer names", () => {
-  expect(Object.keys(NOT_CALLED).filter((host) => !hosts.has(host))).toEqual(
-    []
-  );
+  expect(
+    Object.keys(NOT_CALLED).filter((host) => !hostsOf().has(host))
+  ).toEqual([]);
 });

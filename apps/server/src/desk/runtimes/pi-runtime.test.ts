@@ -67,6 +67,18 @@ const agent: Agent = {
   title: "Made-up agent",
 };
 
+/** Waits until a `[hang]` prompt asked since request `from` reached the provider: the turn is running. */
+const untilHung = async (from: number) => {
+  while (
+    !provider.asked
+      .slice(from)
+      .some((a) => JSON.stringify(a.body.messages.at(-1)).includes("[hang]"))
+  ) {
+    // biome-ignore lint/performance/noAwaitInLoops: a poll
+    await Bun.sleep(20);
+  }
+};
+
 /** Runs `f` as a frozen copy's (a question case's second Life, `LIFE_NOW`), whose agents read it. */
 async function asFrozenCopy<T>(f: () => Promise<T> | T) {
   process.env.LIFE_NOW = "2026-11-10T09:00:00Z";
@@ -146,8 +158,9 @@ test("a cancel ends what a talk runs and keeps its session open", async () => {
   const pi = piRuntime(row);
   const one = await pi.talk(agent, null, "Hi.", () => undefined);
   expect((await one.ended).ok).toBe(true);
+  const from = provider.asked.length;
   const hung = await pi.talk(agent, one.ref, "[hang]", () => undefined);
-  await Bun.sleep(300);
+  await untilHung(from);
   await pi.cancel(one.ref);
   expect(await hung.ended).toEqual({ ok: false, why: "cancelled" });
   expect(await pi.state(one.ref)).toBe("running");
@@ -224,8 +237,9 @@ test("talk keeps one pi across prompts and tells what its model says", async () 
 
 test("a stop ends a running turn as cancelled", async () => {
   const pi = piRuntime(row);
+  const from = provider.asked.length;
   const run = await pi.start(agent, "[hang]");
-  await Bun.sleep(500);
+  await untilHung(from);
   await pi.stop(run.ref);
   expect(await run.ended).toEqual({ ok: false, why: "cancelled" });
   await expect(run.begun).rejects.toThrow();

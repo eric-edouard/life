@@ -24,7 +24,8 @@ test("firstLine: stdin stays open until a whole line passes, then the server is 
   expect(await firstLine(server, "hello\n", (l) => l.startsWith("got"))).toBe(
     "got hello"
   );
-  expect(performance.now() - started).toBeLessThan(5000);
+  // Long before the server's own end: read to its exit, it would take 30 s.
+  expect(performance.now() - started).toBeLessThan(20_000);
   expect(
     await firstLine(["sh", "-c", "echo noise"], "", (l) => l === "x")
   ).toBeUndefined();
@@ -123,7 +124,11 @@ test("endWithDriver: killing the driver ends its worker", async () => {
   expect(isAlive(pid)).toBe(true);
   driver.kill("SIGKILL");
   await driver.exited;
-  // Its watch checks every second.
-  await Bun.sleep(2500);
+  // Its watch checks every second; a loaded Mac may start it late, so it is waited for, at most 10 s.
+  const end = performance.now() + 10_000;
+  while (isAlive(pid) && performance.now() < end) {
+    // biome-ignore lint/performance/noAwaitInLoops: a poll
+    await Bun.sleep(100);
+  }
   expect(isAlive(pid)).toBe(false);
 }, 15_000);

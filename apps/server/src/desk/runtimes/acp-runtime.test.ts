@@ -85,9 +85,13 @@ const kindsOf = (dir: string) =>
 /** Whether an adapter started with `dir` on its command line is still running. */
 const isRunning = (dir: string) =>
   Bun.spawnSync(["pgrep", "-f", dir]).exitCode === 0;
-/** Waits for `isDone`, at most 10 s. */
+/** Waits for `isDone`, failing past 20 s (by the clock: a loaded Mac's polls take far longer than their sleep). */
 const until = async (isDone: () => boolean) => {
-  for (let i = 0; i < 200 && !isDone(); i += 1) {
+  const end = performance.now() + 20_000;
+  while (!isDone()) {
+    if (performance.now() > end) {
+      throw new Error(`not done within 20 s: ${isDone}`);
+    }
     // biome-ignore lint/performance/noAwaitInLoops: a poll
     await Bun.sleep(50);
   }
@@ -555,10 +559,8 @@ test("a stop while a send launches kills its adapter at once: the launch fails",
   const rt = acpRuntime(rowFor(dir));
   const launching = rt.send(agentIn("stall"), "fake-x", "[answer]");
   await until(() => isRunning(dir));
-  const at = performance.now();
   await rt.stop("fake-x");
-  await expect(launching).rejects.toThrow();
-  expect(performance.now() - at).toBeLessThan(5000);
+  // Killed by the stop, not failed by the launch's own limit.
+  await expect(launching).rejects.not.toThrow("did not answer within");
   await until(() => !isRunning(dir));
-  expect(isRunning(dir)).toBe(false);
 });

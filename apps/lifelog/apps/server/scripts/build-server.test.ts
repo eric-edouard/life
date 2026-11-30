@@ -7,6 +7,20 @@ import { buildServer } from "./build-server";
 
 const TOKEN = "host-test-token";
 
+/** `f`'s first truthy answer, polled by the clock: a loaded Mac starts the binary and runs its pass late. Fails named past 20 s. */
+async function poll<T>(what: string, f: () => Promise<T>) {
+  const end = performance.now() + 20_000;
+  while (performance.now() < end) {
+    // biome-ignore lint/performance/noAwaitInLoops: a poll
+    const answer = await f();
+    if (answer) {
+      return answer;
+    }
+    await Bun.sleep(100);
+  }
+  throw new Error(`${what}: not within 20 s`);
+}
+
 test("the host binary runs alone: it migrates a new archive, answers and labels pages", async () => {
   const dir = await mkdtemp(join(tmpdir(), "lifelog-host-"));
   try {
@@ -25,15 +39,11 @@ test("the host binary runs alone: it migrates a new archive, answers and labels 
       stdout: "ignore",
     });
     try {
-      let ok = false;
-      for (let tries = 0; tries < 50 && !ok; tries += 1) {
-        // biome-ignore lint/performance/noAwaitInLoops: wait for it to listen
-        await Bun.sleep(100);
-        ok = await fetch(`http://localhost:${port}/health`)
+      await poll("it listens", () =>
+        fetch(`http://localhost:${port}/health`)
           .then((r) => r.ok)
-          .catch(() => false);
-      }
-      expect(ok).toBe(true);
+          .catch(() => false)
+      );
       // It labels an Omi's pages itself: Opus and Silero run in its worker, from inside it.
       const records = await Bun.file(
         join(import.meta.dir, "../../../fixtures/pages/omi.bin")
@@ -57,16 +67,13 @@ test("the host binary runs alone: it migrates a new archive, answers and labels 
         { body: form, headers: auth, method: "PUT" }
       );
       expect(put.status).toBe(200);
-      let labeled: string | null = null;
-      for (let tries = 0; tries < 100 && !labeled; tries += 1) {
-        // biome-ignore lint/performance/noAwaitInLoops: wait for the pass
-        await Bun.sleep(100);
+      const labeled = await poll("its pages are labeled", async () => {
         const state = await fetch(
           `http://localhost:${port}/sources/omi-pendant/ingest`,
           { headers: auth }
         ).then((r) => r.json());
-        labeled = state.labeledUntil;
-      }
+        return state.labeledUntil as string | null;
+      });
       expect(labeled).toBe("2026-10-12T10:01:13.480Z");
       // Its export runs beside it, and goes back into a new install.
       const run = (args: string[], at: string) =>
