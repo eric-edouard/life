@@ -2,107 +2,129 @@ import AVFAudio
 import CoreBluetooth
 import CoreLocation
 import Intents
+import LifeConnector
 import Observation
 import SwiftUI
 import UserNotifications
 
-/// The permissions the phone asks for and shows: notifications, location, Apple Health, the microphone and Bluetooth.
-/// The onboarding asks each in the thread, Settings shows the first three; Bluetooth is asked by `CaptureStore`, which
-/// builds the central. Read fresh whenever the screen comes forward.
+/// The permissions the phone asks for and shows, as `PhoneAccess` statuses: notifications, location, Apple Health, the
+/// microphone and Bluetooth. The setup list asks each (`OnboardingView`), Settings shows them; Bluetooth is asked by
+/// `CaptureStore`, which builds the central. Read fresh whenever the screen comes forward.
 @Observable
 final class PermissionsStore {
-    enum Access: Equatable {
-        case allowed
-        case asked
-        case limited(String)
-        case notAsked
-        case denied
-        case restricted
-    }
+    typealias Status = PhoneAccess.Status
 
     enum Kind: String { case notifications, location, appleHealth, microphone }
 
-    private(set) var notifications = Access.allowed
-    private(set) var location = Access.allowed
-    private(set) var appleHealth = Access.notAsked
-    private(set) var microphone = Access.notAsked
-    private(set) var bluetooth = Access.notAsked
+    private(set) var notifications = Status.allowed
+    private(set) var location = Status.allowed
+    private(set) var appleHealth = Status.notAsked
+    private(set) var microphone = Status.notAsked
+    private(set) var bluetooth = Status.notAsked
     /// Each Allow's tap: asking iOS, then its answer for 2 s, or why iOS never asked (`RowState.tap`).
     private(set) var asks: [Kind: RowState] = [:]
+    /// Always was asked this run and iOS gave While Using: its provisional Always, which it asks to upgrade later.
+    /// ponytail: this run only (iOS doesn't say it); after a relaunch it reads "only while the app is open".
+    @ObservationIgnored private var isAlwaysPending = false
     /// Kept alive so its authorization prompt stays up.
     @ObservationIgnored private let locationManager = CLLocationManager()
 
-    init(notifications: Access = .allowed, location: Access = .allowed) {
+    init(notifications: Status = .allowed, location: Status = .allowed) {
         self.notifications = notifications
         self.location = location
+    }
+
+    /// A row's status: the pendant's from its pairing (`PhoneAccess.pendant`), the rest as iOS answered.
+    func status(_ access: PhoneAccess, hasPendant: Bool, hasNoPendant: Bool) -> Status {
+        switch access {
+        case .notifications: notifications
+        case .pendant: PhoneAccess.pendant(hasPendant: hasPendant, bluetooth: bluetooth, hasNone: hasNoPendant)
+        case .location: location
+        case .microphone: microphone
+        case .health: appleHealth
+        }
+    }
+
+    /// What iOS is asked for a row; the pendant's Bluetooth is asked by `CaptureStore`.
+    static func kind(_ access: PhoneAccess) -> Kind? {
+        switch access {
+        case .notifications: .notifications
+        case .location: .location
+        case .microphone: .microphone
+        case .health: .appleHealth
+        case .pendant: nil
+        }
     }
 
     func refresh() async {
         if AppleHealthReader.isAvailable {
             do { appleHealth = try await AppleHealthReader.hasAsked() ? .asked : .notAsked } catch { _ = report(error) }
         } else {
-            appleHealth = .restricted
+            appleHealth = .off
         }
         notifications =
             switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
             case .authorized: .allowed
-            case .provisional, .ephemeral: .limited("Delivered quietly")
-            case .denied: .denied
+            case .provisional, .ephemeral: .limited(.quiet)
+            case .denied: .off
             default: .notAsked
             }
         location =
             switch locationManager.authorizationStatus {
             case .authorizedAlways where locationManager.accuracyAuthorization == .fullAccuracy: .allowed
-            case .authorizedAlways: .limited("Approximate only")
-            // Fixes only while the app is open: most conversations get no place.
-            case .authorizedWhenInUse: .limited("Only while using the app")
-            case .denied: .denied
-            case .restricted: .restricted
+            case .authorizedAlways: .limited(.approximate)
+            case .authorizedWhenInUse: isAlwaysPending ? .half : .limited(.whileOpen)
+            case .denied, .restricted: .off
             default: .notAsked
             }
         microphone =
             switch AVAudioApplication.shared.recordPermission {
             case .granted: .allowed
-            case .denied: .denied
+            case .denied: .off
             default: .notAsked
             }
         bluetooth =
             switch CBManager.authorization {
             case .allowedAlways: .allowed
-            case .denied: .denied
-            case .restricted: .restricted
+            case .denied, .restricted: .off
             default: .notAsked
             }
     }
 
-    /// His Allow: iOS asks; the row then shows the answer, or why iOS never asked.
-    func ask(_ kind: Kind) async {
+    /// His Allow: iOS asks; the row then shows the answer, or why iOS never asked. `pick`: his choice under Why?, Life's
+    /// (0) by default: notifications ask Focus too, location asks Always.
+    func ask(_ kind: Kind, pick: Int = 0) async {
         await RowState.tap(
             Binding {
                 self.asks[kind] ?? .known
             } set: {
                 self.asks[kind] = $0
             }
-        ) { await answer(kind) }
+        ) { await answer(kind, pick: pick) }
     }
 
-    private func answer(_ kind: Kind) async -> RowState {
+    private func answer(_ kind: Kind, pick: Int) async -> RowState {
         do {
             switch kind {
             case .notifications:
                 let isAllowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [
                     .alert, .sound, .badge,
                 ])
-                // The Focus prompt follows his Allow: what it shares only holds those notifications back.
-                if isAllowed, INFocusStatusCenter.default.authorizationStatus == .notDetermined {
+                // The Focus prompt follows his Allow when he chose quiet during a Focus.
+                if isAllowed, pick == 0, INFocusStatusCenter.default.authorizationStatus == .notDetermined {
                     _ = await INFocusStatusCenter.default.requestAuthorization()
                 }
             case .location:
-                locationManager.requestAlwaysAuthorization()
+                if pick == 0 {
+                    locationManager.requestAlwaysAuthorization()
+                } else {
+                    locationManager.requestWhenInUseAuthorization()
+                }
                 // ponytail: polls iOS's answer for a minute; a delegate if the 0.3 s step ever shows.
                 for _ in 0..<200 where locationManager.authorizationStatus == .notDetermined {
                     try await Task.sleep(for: .milliseconds(300))
                 }
+                isAlwaysPending = pick == 0 && locationManager.authorizationStatus == .authorizedWhenInUse
             case .appleHealth: try await AppleHealthReader.claim()
             case .microphone: _ = await AVAudioApplication.requestRecordPermission()
             }
@@ -113,18 +135,18 @@ final class PermissionsStore {
             return .refused("iOS didn't ask. Try again, or allow it in iOS Settings.")
         }
         await refresh()
-        let access =
+        let status =
             switch kind {
             case .notifications: notifications
             case .location: location
             case .appleHealth: appleHealth
             case .microphone: microphone
             }
-        return switch access {
-        case .allowed, .limited: .done("Allowed")
+        return switch status {
+        case .allowed, .limited, .half: .done("Allowed")
         case .asked: .done("Asked")
         // His No shows as the row's own Off; no answer yet is not a failure of his.
-        case .denied, .restricted, .notAsked: .known
+        case .off, .notAsked, .skipped: .known
         }
     }
 }

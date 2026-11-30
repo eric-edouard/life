@@ -1,7 +1,8 @@
 // Scribe's words for the turns the speech service routed (route-turns.ts), cut from the audio and sent
 // once, without a webhook: the one paid step after the speech service, for a recording's block
 // (jobs.ts), a chat voice note (routes/voice-notes.ts) and a field's dictation (routes/dictation.ts)
-// alike.
+// alike. With no speech service set (Windows, or a Mac with speaker recognition off) nothing routes:
+// the whole recording is one turn, and Scribe hears all of it.
 import type { Db } from "@lifelog/db";
 import { cutOggOpus, oggOpusSeconds } from "./audio";
 import { billableSeconds, type Config } from "./config";
@@ -16,7 +17,12 @@ import {
   unheardOf,
 } from "./route-turns";
 import type { Priority, Unsent } from "./scribe-slots";
-import { type Heard, transcribeBlock, type Unanswered } from "./speech-service";
+import {
+  type Heard,
+  speechServiceSet,
+  transcribeBlock,
+  type Unanswered,
+} from "./speech-service";
 import { switches } from "./switches";
 
 /** Words as text, from a transcript in Scribe's shape. */
@@ -24,14 +30,15 @@ export const textFrom = (raw: unknown) =>
   textOf(parseTranscript(raw).transcript.words).trim();
 
 /**
- * A short recording the owner waits for (a chat voice note, a field's dictation), heard by the
- * speech service and routed by where the owner was `at`: the Mac's words, and the turns Scribe must
- * hear (none: the words are final). The caller sends those through `hearRouted` and keeps what it
- * must; nothing is kept here.
+ * A short recording the owner waits for (a chat voice note, a field's dictation), heard first: by the
+ * speech service and routed by where the owner was `at` (its words, and the turns Scribe must hear;
+ * none: the words are final), or with no speech service set, `seconds` of it whole to Scribe. The
+ * caller sends those through `hearRouted` and keeps what it must; nothing is kept here.
  */
-export async function hearOnTheMac(
+export async function hearFirst(
   { config, db }: { config: Config; db: Db },
   bytes: Uint8Array,
+  seconds: number,
   {
     at,
     priority,
@@ -41,6 +48,10 @@ export async function hearOnTheMac(
   | Unanswered
   | { heard: Heard; route: string; routed: Heard["turns"]; text: string }
 > {
+  if (!speechServiceSet(config)) {
+    const heard = wholeOf(seconds);
+    return { heard, route: "scribe", routed: heard.turns, text: "" };
+  }
   const said = await transcribeBlock(config, bytes, signal, priority);
   if ("error" in said) {
     return said;
@@ -58,6 +69,17 @@ export async function hearOnTheMac(
     text: textFrom(transcriptOf(said.heard, routed, null)),
   };
 }
+
+// A whole recording as the one turn the router leaves to Scribe: no scores and no local words, so
+// nothing counts as judged and every word comes from Scribe.
+const wholeOf = (seconds: number): Heard => ({
+  durationSeconds: seconds,
+  models: {},
+  turns: [
+    { end: seconds, language: null, scores: null, speaker: "scribe", start: 0 },
+  ],
+  words: [],
+});
 
 // What hearing the routed turns came to: `heard`, the transcript (`maybeBilled` when Scribe may have
 // billed turns that came back without words; `unheard`, how many routed turns Scribe had to hear have

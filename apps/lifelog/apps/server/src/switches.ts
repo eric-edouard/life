@@ -3,7 +3,8 @@
 // due (rolling.ts). Turned back on, what waited goes on by itself. Summaries
 // (`ai`) are off by default: Life reads the words, not them. Search's embeddings run on the Mac and
 // follow no switch (search.ts). `transcriber` is the language mode: Scribe whole, the speech service with
-// Scribe for the turns it routes (jobs.ts), or the speech service alone (`local`). `dictationHeard` picks where a field's
+// Scribe for the turns it routes (jobs.ts), or the speech service alone (`local`); with none set up, Scribe
+// hears all of it. `dictationHeard` picks where a field's
 // dictation on the phone is heard: on the Mac (the default), or instantly by ElevenLabs' realtime
 // Scribe, whose token only then is minted (routes/live-words.ts).
 
