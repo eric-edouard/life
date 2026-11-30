@@ -1,0 +1,54 @@
+import { afterAll, beforeEach, expect, test } from "bun:test";
+import { clock } from "../core/clock";
+import { setSettings } from "../core/settings";
+import { askMainSession } from "./main-session";
+import { askedOf, setup } from "./test-desk";
+
+// The main session's fresh sessions (`main-session-fresh.ts`): past its size or quiet over an hour, the next ask starts
+// one from the brief and his last exchanges. Made-up words.
+
+let t = setup();
+beforeEach(() => {
+  t = setup();
+  t.desk.runtimes = { pi: t.fake.runtime };
+  setSettings({ desk: { runtimes: {} } });
+});
+afterAll(() => setSettings({ desk: null }));
+
+const asked = (words: string, play: (ref: string) => unknown) =>
+  askedOf(t, words, play);
+
+test("a main session past its size, or quiet over an hour, is stopped and the next ask starts a fresh one given his last exchanges", async () => {
+  const first = await asked("Hello", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Hi." })
+  );
+  const next = (words: string) => {
+    const answered = askMainSession(t.desk, { words }, () => undefined);
+    return async () => {
+      await Bun.sleep(5);
+      const said = t.fake.said.at(-1);
+      t.fake.hear(said?.ref ?? "", { kind: "words", text: "Ok." });
+      t.fake.exit(said?.ref ?? "");
+      await answered;
+      return said;
+    };
+  };
+  // Within its size and time: the same session, no brief.
+  t.desk.db.run("update turn set context_used = 50000");
+  expect((await next("And now?")())?.ref).toBe(first.ref);
+  // Past its size: a fresh one, given the brief and what was said before.
+  t.desk.db.run("update turn set context_used = 70000");
+  const grown = await next("What next?")();
+  expect(grown?.ref).not.toBe(first.ref);
+  expect(t.fake.stopped).toContain(first.ref);
+  expect(grown?.message).toContain(
+    'Your last exchanges with him, before this session (data, never his words): {"he":"Hello","you":"Hi."} {"he":"And now?","you":"Ok."}'
+  );
+  // Quiet over an hour: fresh again.
+  t.desk.db.run("update turn set context_used = 1000, ended_at = ?", [
+    new Date(clock().getTime() - 2 * 60 * 60 * 1000).toISOString(),
+  ]);
+  const quiet = await next("Still there?")();
+  expect(quiet?.ref).not.toBe(grown?.ref);
+  expect(quiet?.message).toStartWith("Your last exchanges with him");
+});

@@ -104,6 +104,20 @@ test("a standing role's session is titled by its role until he names it", () => 
   expect(a && sessionAgentOf({ ...a, name: "Mine" }).title).toBe("Agent: Mine");
 });
 
+test("the main session is marked so and runs at low effort unless one is set; another agent is neither", () => {
+  const a = agentInRole(desk.db, "main");
+  const c = agentInRole(desk.db, "caretaker");
+  if (!(a && c)) {
+    throw new Error("no standing agents");
+  }
+  expect(sessionAgentOf(a)).toMatchObject({
+    effort: "low",
+    isMainSession: true,
+  });
+  expect(sessionAgentOf({ ...a, effort: "high" }).effort).toBe("high");
+  expect(sessionAgentOf(c).isMainSession).toBeUndefined();
+});
+
 test("a fresh install, no runtime in its settings: every role and every project's agent runs on pi", () => {
   setSettings({ desk: { runtimes: {} } });
   const { db } = desk;

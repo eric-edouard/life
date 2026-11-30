@@ -212,6 +212,44 @@ test("a program that puts its MCP servers on its command line (Claude Code) gets
   });
 });
 
+test("his own Life's main session reads Life through the connector's reads over stdio; his other agents through his own connectors", async () => {
+  const serversOf = async (isMainSession: boolean) => {
+    const dir = made();
+    const run = await withAppEnv(() =>
+      acpRuntime(rowFor(dir, () => Promise.resolve("idle"))).start(
+        { ...agentIn(), isMainSession },
+        "[answer]"
+      )
+    );
+    await run.ended;
+    const opened = logOf(dir)[1]?.new as
+      | { mcpServers: { name: string }[] }
+      | undefined;
+    return opened?.mcpServers.map((m) => m.name);
+  };
+  expect(await serversOf(true)).toEqual(["desk", "life_connector"]);
+  expect(await serversOf(false)).toEqual(["desk"]);
+});
+
+test("the main session's reads take no secret: its shell never sees one", async () => {
+  const dir = made();
+  const run = await withAppEnv(() =>
+    acpRuntime(
+      rowFor(dir, () => Promise.resolve("idle"), {
+        isMcpConfigAnArgument: true,
+      })
+    ).start({ ...agentIn(), isMainSession: true }, "[answer]")
+  );
+  await run.ended;
+  expect(logOf(dir)[1]?.new).toMatchObject({
+    adapterHasSecret: false,
+    mcpServers: [
+      { name: "desk" },
+      { hasSecret: false, name: "life_connector" },
+    ],
+  });
+});
+
 test("a fresh session is listed in his app once, after its adapter is gone and before its turn ends; a resumed one never (his ask of 26 Nov 2026)", async () => {
   const dir = made();
   const listed: { gone: boolean; ref: string }[] = [];

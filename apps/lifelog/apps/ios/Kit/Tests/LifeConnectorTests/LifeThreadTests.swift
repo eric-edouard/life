@@ -24,7 +24,7 @@ import Testing
     let parts = AnswerPart.parts(of: text)
     #expect(
         parts == [
-            .markdown("You owe two."), .block(.items(["life:card/a", "life:card/b"])),
+            .markdown("You owe two."), .block(.items(["card/a", "card/b"])),
             .block(
                 .table(.init(columns: ["Who", "€"], rows: [["Tomas", "240"], ["Nora", "12.5"]], total: "252.5"))),
             .markdown("Done."),
@@ -148,7 +148,7 @@ private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"ac
 @Test func aFenceTheServerNeverSentIsNotDrawn() {
     let text = "Hi\n```life:items\n[\"life:card/a\"]\n```\n```life:items\n[\"life:card/b\"]\n```"
     let sentKey = LifeBlock.key(kind: "items", json: Data(#"["life:card/a"]"#.utf8))!
-    #expect(AnswerPart.parts(of: text, sent: [sentKey]) == [.markdown("Hi"), .block(.items(["life:card/a"]))])
+    #expect(AnswerPart.parts(of: text, sent: [sentKey]) == [.markdown("Hi"), .block(.items(["card/a"]))])
     #expect(AnswerPart.parts(of: text, sent: []) == [.markdown("Hi")])
 }
 
@@ -341,7 +341,7 @@ extension JSONDecoder {
     #expect(first?.words == "What's waiting on me?" && first?.phase == .answered)
     #expect(
         AnswerPart.parts(of: first?.answer ?? "", sent: Set(first?.checked ?? []))
-            == [.block(.items(["life:card/a", "life:card/b"]))])
+            == [.block(.items(["card/a", "card/b"]))])
     thread.showWaiting([])
     #expect(thread.entries.last?.answer == "Nothing waits on you.")
 }
@@ -399,4 +399,13 @@ extension JSONDecoder {
         ])
     #expect(Value.percent10.number == 10 && Value.minutes15.number == 15 && Value.off.number == 0)
     #expect(Value.dark.number == nil)
+}
+
+/// Regression case `ask-life-items-life-prefix` (30 Nov 2026): the main session's `items` block names asks
+/// `life:move:…` while the app looks an ask up by its bare ref (`ThreadRead.ask`), so no row was drawn. Both spellings
+/// read bare.
+@Test func anItemsBlockNamesItsAsksByTheRefTheAppHolds() {
+    let text = "```life:items\n[\"life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f\", \"dec_0a1b2c3d4e5f\"]\n```"
+    let refs = ["move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f", "dec_0a1b2c3d4e5f"]
+    #expect(AnswerPart.parts(of: text) == [.block(.items(refs))])
 }

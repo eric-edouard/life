@@ -73,6 +73,12 @@ export interface Agent {
    * pi re-reads it on each request of the run, another runtime gets it ahead of each message. None: nothing added.
    */
   inForce?: string;
+  /**
+   * The main session's (role `main`): kept small and quick, for his phone. It reads Life through the connector's reads
+   * over stdio (not his connectors, a cloud round trip each), and on Claude starts with none of his skills, CLAUDE.md or
+   * connectors and only `MAIN_SESSION_TOOLS` of Claude Code's own (`runtime-rows.ts`).
+   */
+  isMainSession?: boolean;
   model: string | null;
   /** What every session of the agent must always hold (`rulesOf`: its brief, the door's contract; the main session's: its brief alone), held as standing instructions by a runtime that pins it (`pinsRules`) and by every runtime on an ask's open (`Open`'s `isAsk`). */
   rules?: string;

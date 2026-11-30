@@ -43,6 +43,7 @@ import type {
 import { pendingCardOf } from "./agent-actions";
 import { askAssignment, QUESTION_WAIT } from "./agent-questions";
 import { type Desk, recordToldWork } from "./desk-store";
+import { isFreshSession, promptOf } from "./main-session-fresh";
 import { blockProblemOf, stepOf } from "./main-session-lines";
 import {
   ownAssignmentOf,
@@ -409,15 +410,21 @@ async function answerNow(
     words: ask.words ?? "",
   };
   turnsIn(db).set(turn, state);
-  // Only a session gone (deleted, archived) is made again; a brief changed in code reaches the same one (`mainAgentOf`).
-  const isFresh =
-    !a.session || (await runtime.state(a.session).catch(() => null)) === "gone";
+  // A session gone (deleted, archived) or outgrown is made again, with his last exchanges; a brief changed in code
+  // reaches the same one (`mainAgentOf`). An outgrown one still kept is closed first.
+  const sessionState = a.session
+    ? await runtime.state(a.session).catch(() => null)
+    : "gone";
+  const isFresh = isFreshSession(db, a, sessionState);
+  if (isFresh && a.session && sessionState !== "gone") {
+    await runtime.stop(a.session).catch(() => undefined);
+  }
   const heard = hearAnswer(desk, entry, ask.catalog, say);
   try {
     const run = await runtime.talk(
       mainAgentOf(a),
       isFresh ? null : a.session,
-      messageOf(db, ask),
+      promptOf(db, isFresh, entry, messageOf(db, ask)),
       heard.hear
     );
     // His words reached the session only now: a failure before keeps no retry key, so a retry asks again.

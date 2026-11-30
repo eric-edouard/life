@@ -51,15 +51,57 @@ const respond = (body: string, isError: boolean) => ({
 });
 
 /** The answer as text, JSON sent once as text (null: the question named nothing to look for); a throw is an error to the client. */
-async function answer(run: () => ReturnType<Tool<z.ZodObject>>) {
+async function answer(
+  run: () => ReturnType<Tool<z.ZodObject>>,
+  budget: number
+) {
   try {
     const a = await run();
     return a !== null && typeof a === "object"
-      ? respond(JSON.stringify(a), false)
+      ? respond(withinBudgetOf(a, budget), false)
       : respond(a ?? "Give more to look for.", a === null);
   } catch (e) {
     return respond((e as Error).message, true);
   }
+}
+
+/** The most a read gives an agent over stdio (`READERS`), in characters: about 8k tokens, a fraction of its context. */
+const READ_BUDGET = 30_000;
+
+/**
+ * Read `a` as JSON within `budget` characters: past it, the head of its longest list (a read lists in its own order,
+ * the most pressing first) halved until it fits, and `cut` says what was left out. A read with no list stays whole:
+ * its runtime's own cap holds it. Pure.
+ */
+export function withinBudgetOf(a: object, budget: number) {
+  const whole = JSON.stringify(a);
+  if (whole.length <= budget || Array.isArray(a)) {
+    return whole;
+  }
+  const read = a as Record<string, unknown>;
+  const [longest] = Object.entries(read)
+    .filter((e): e is [string, unknown[]] => Array.isArray(e[1]))
+    .map((e) => [e, JSON.stringify(e[1]).length] as const)
+    .sort((x, y) => y[1] - x[1]);
+  if (!longest) {
+    return whole;
+  }
+  const [field, all] = longest[0];
+  let text = whole;
+  for (let kept = all.length; text.length > budget && kept > 1; ) {
+    kept = Math.ceil(kept / 2);
+    text = JSON.stringify({
+      ...read,
+      cut: {
+        field,
+        kept,
+        of: all.length,
+        why: `over ${budget} characters: narrow the read (a smaller limit, a filter)`,
+      },
+      [field]: all.slice(0, kept),
+    });
+  }
+  return text;
 }
 
 /** A call's arguments as its `mcp.call` line keeps them: their names, never their values (his words can be in them). */
@@ -87,7 +129,7 @@ const unchecked = (s: z.ZodObject) => ({
   "~standard": { ...s["~standard"], validate: (value: unknown) => ({ value }) },
 });
 
-/** The servers built for his own Life's agents on pi and a frozen copy's (`buildServer(true)`, `isSecondLifeReading`): a tool that is not `READ_ONLY` is never theirs. */
+/** The servers built for his own Life's main session and agents on pi, and a frozen copy's (`buildServer(true)`, `isSecondLifeReading`): a tool that is not `READ_ONLY` is never theirs, and a read stays within `READ_BUDGET`. */
 export const READERS = new WeakSet<McpServer>();
 
 /** A read by his own app: his token (no agent claim), on the full server (the reads-only one serves agents over stdio). */
@@ -106,6 +148,10 @@ export function tool<S extends z.ZodObject>(
   if (READERS.has(server) && annotations !== READ_ONLY) {
     return;
   }
+  // An agent's reads over stdio stay within `READ_BUDGET`; his own app's are whole.
+  const readsBudget = READERS.has(server)
+    ? READ_BUDGET
+    : Number.POSITIVE_INFINITY;
   server.registerTool(
     name,
     {
@@ -163,7 +209,7 @@ export function tool<S extends z.ZodObject>(
           agentIn(ctx.http?.authInfo),
           call
         );
-      });
+      }, readsBudget);
       await sent;
       const body = result.content.map((c) => c.text).join("");
       log("mcp.call", {

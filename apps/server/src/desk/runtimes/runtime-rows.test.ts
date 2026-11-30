@@ -373,6 +373,24 @@ test("his own Life's agents run the send guard before each shell and MCP call, C
       },
     },
   });
+  // The main session keeps the guard, with Life's door and reads alone, two of Claude Code's tools, no skills, no CLAUDE.md.
+  const main = { ...a, isMainSession: true };
+  expect(own.claude.meta?.(main)).toEqual({
+    claudeCode: {
+      options: {
+        extraArgs: { "disable-slash-commands": null, name: a.title },
+        settings: { hooks: hook },
+        strictMcpConfig: true,
+        tools: ["Bash", "Read"],
+      },
+    },
+  });
+  expect(
+    (await own.claude.spawn(main)).env.CLAUDE_CODE_DISABLE_CLAUDE_MDS
+  ).toBe("1");
+  expect(
+    (await own.claude.spawn(a)).env.CLAUDE_CODE_DISABLE_CLAUDE_MDS
+  ).toBeUndefined();
   const [codex, claude] = await Promise.all([
     own.codex.spawn(a),
     own.claude.spawn(a),
