@@ -60,7 +60,7 @@ export const isBeforeMoves = (db: Database) =>
  * step that changes rows, not shape, so its proof is the rows themselves.
  */
 export const isBeforeGithubWaits = (db: Database) =>
-  hasColumn(db, "assignment", "id") &&
+  hasColumn(db, "assignment", "wait_events") &&
   db
     .query(
       "select 1 from assignment where wait_events like '%github_activity%' or wait_events like '%\"repo\"%'"

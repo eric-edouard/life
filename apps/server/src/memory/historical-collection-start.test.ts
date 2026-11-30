@@ -6,12 +6,12 @@ import { join } from "node:path";
 import { archiveDb, readArchivedHolding } from "../sources/archived";
 import { readImessageHolding, toAppleNs } from "../sources/imessage";
 import { readMailHolding } from "../sources/mail";
-import { SOURCES } from "./sources";
+import { hasReader, SOURCES } from "./sources";
 
-test("every nonvoice source says what it holds, without reading events", () => {
+test("every source with a reader says what it holds, without reading events", () => {
   for (const source of SOURCES) {
     expect(typeof source.holding).toBe(
-      source.kind === "voice" ? "undefined" : "function"
+      hasReader(source) ? "function" : "undefined"
     );
   }
 });
