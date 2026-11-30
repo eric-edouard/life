@@ -1,5 +1,4 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
-import * as backend from "../payments/backend";
+import { expect, spyOn, test } from "bun:test";
 import type { Payment } from "../payments/contract";
 import {
   type AnswerBlock,
@@ -24,24 +23,16 @@ const paid = (id: string, category: string, eur: number): Payment => ({
   spending: true,
 });
 
-afterEach(() => {
-  for (const s of spies) {
-    s.mockRestore();
-  }
-});
-const spies: { mockRestore: () => void }[] = [];
-
 test("unnarrowed, it names its ref, and its per-category lines hold a spending table's values", async () => {
-  spies.push(
-    spyOn(backend, "payments").mockReturnValue({
-      between: () =>
-        Promise.resolve([
-          paid("t1", "restaurants", 100),
-          paid("t2", "restaurants", 83),
-          paid("t3", "groceries", 56),
-        ]),
-    })
-  );
+  const backend = await import("../payments/backend");
+  const spy = spyOn(backend, "payments").mockReturnValue({
+    between: () =>
+      Promise.resolve([
+        paid("t1", "restaurants", 100),
+        paid("t2", "restaurants", 83),
+        paid("t3", "groceries", 56),
+      ]),
+  });
   const text = String(
     await paymentsOf({ from: "2026-11-01", to: "2026-11-30" })
   );
@@ -54,4 +45,5 @@ test("unnarrowed, it names its ref, and its per-category lines hold a spending t
   expect(
     String(await paymentsOf({ from: "2026-11-01", to: "2026-11-30", who: "x" }))
   ).not.toContain("its ref");
+  spy.mockRestore();
 });
