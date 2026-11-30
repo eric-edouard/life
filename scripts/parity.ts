@@ -17,6 +17,7 @@ import {
   type ScreenNode,
 } from "./design-compare";
 import { GATE_SKIPPED, RESULT, SHOTS } from "./e2e-dirs";
+import { componentLinkOf } from "./shown-kinds";
 
 // The parity board (docs/plans/2026-11-26-app-matches-prototype.md): each state of the approved prototype
 // (`2026-11-25-app-v4.html`, one side-panel button) beside the app reaching it in a flow test over the same made-up data.
@@ -41,17 +42,20 @@ const LOOKS_PASS = 8;
 
 /**
  * A state the app reaches: the side-panel (and phone) clicks that bring the prototype to it, the clicks in the phone its
- * task takes there (0: a state he only sees), and the flow test that brings the app to it and does the task.
+ * task takes there (0: a state he only sees), and the flow test that brings the app to it and does the task, or, for a
+ * state that is one component, the component link that opens the Debug app on it (`componentLinkOf`).
  */
-interface Row {
-  flow: string;
+type Row = ({ flow: string } | { link: string }) & {
   id: string;
   proto: string[];
   /** Words the prototype shows once the state is reached, when its clicks start something slow (an answer written). */
   ready?: string;
   taps: number;
   title: string;
-}
+};
+
+/** A row's result in `flowResults`: its flow test's, or for a link row whether its shot was taken (`shootLinks`). */
+export const resultKeyOf = (r: Row) => ("flow" in r ? r.flow : r.link);
 
 export const ROWS: Row[] = [
   {
@@ -132,8 +136,18 @@ export const ROWS: Row[] = [
     title: "WhatsApp signs you out",
   },
   {
-    flow: "C16OutdatedWhileOpenTests",
     id: "outdated",
+    link: componentLinkOf("item state: outdated", {
+      props: JSON.parse(
+        readFileSync(
+          join(
+            REPO,
+            "apps/lifelog/fixtures/wire/parity/read_thread_outdated.json"
+          ),
+          "utf8"
+        )
+      ).items.find((a: { state: string }) => a.state === "outdated"),
+    }),
     proto: ['[data-v4="draft"]', "#o1"],
     taps: 0,
     title: "Jade writes again: the draft is out of date",
@@ -358,18 +372,41 @@ async function shootPrototype(rows: Row[]) {
 /** The flows, in the heavy lane (one simulator job on the Mac at a time; at once inside a push's check, `heavy.sh`'s rule). */
 function runFlows(rows: Row[]) {
   Bun.spawnSync(["rm", "-rf", SHOTS, RESULT]); // a build that fails leaves no stale result behind
-  Bun.spawnSync(
-    [
-      join(REPO, "tools/heavy.sh"),
-      "bun",
-      join(REPO, "scripts/e2e-phone.ts"),
-      ...rows.map((r) => r.flow),
-    ],
-    { stderr: "inherit", stdout: "inherit" }
-  );
+  const flows = rows.flatMap((r) => ("flow" in r ? [r.flow] : []));
+  if (flows.length) {
+    Bun.spawnSync(
+      [
+        join(REPO, "tools/heavy.sh"),
+        "bun",
+        join(REPO, "scripts/e2e-phone.ts"),
+        ...flows,
+      ],
+      { stderr: "inherit", stdout: "inherit" }
+    );
+  }
+  shootLinks(rows);
 }
 
-/** Each flow test's result, by class, from the last `e2e-phone` run. */
+/** Each link row's one shot: its component link opened in the installed Debug app on the booted simulator. */
+function shootLinks(rows: Row[]) {
+  mkdirSync(SHOTS, { recursive: true });
+  for (const r of rows) {
+    if ("link" in r) {
+      Bun.spawnSync(["xcrun", "simctl", "openurl", "booted", r.link]);
+      Bun.sleepSync(2000); // the app opens and draws
+      Bun.spawnSync([
+        "xcrun",
+        "simctl",
+        "io",
+        "booted",
+        "screenshot",
+        join(SHOTS, `${r.id}.png`),
+      ]);
+    }
+  }
+}
+
+/** Each flow test's result, by class, from the last `e2e-phone` run; each link row's, whether its shot was taken. */
 function flowResults() {
   const json = Bun.spawnSync([
     "xcrun",
@@ -397,6 +434,11 @@ function flowResults() {
   for (const n of (JSON.parse(json || "{}").testNodes ?? []) as object[]) {
     walk(n);
   }
+  for (const r of ROWS) {
+    if ("link" in r) {
+      results.set(r.link, existsSync(join(SHOTS, `${r.id}.png`)));
+    }
+  }
   return results;
 }
 
@@ -416,7 +458,7 @@ export const regressedOf = (
   taps: (id: string) => number | null
 ) =>
   rows.filter(
-    (r) => results.get(r.flow) !== true || !isTapsOk(taps(r.id), r.taps)
+    (r) => results.get(resultKeyOf(r)) !== true || !isTapsOk(taps(r.id), r.taps)
   );
 
 const read = <T>(file: string): T | null =>
@@ -576,7 +618,7 @@ function gate() {
     let why = "its flow fails";
     if (!ran) {
       why = "the flows didn't run (build failed?)";
-    } else if (results.get(r.flow)) {
+    } else if (results.get(resultKeyOf(r))) {
       why = `takes ${tapsOf(r.id) ?? "?"} taps, the prototype ${r.taps}`;
     }
     console.error(`✗ ${r.id} (${r.title}): ${why}`);
@@ -640,7 +682,7 @@ if (import.meta.main) {
           row,
           design.get(row.id) ?? { elements: [], hasSmallHits: false },
           was,
-          results.get(row.flow),
+          results.get(resultKeyOf(row)),
           verdicts[row.id] ?? was?.owner ?? null
         )
       );

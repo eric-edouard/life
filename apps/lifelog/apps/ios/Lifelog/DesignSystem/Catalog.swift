@@ -291,6 +291,18 @@ import SwiftUI
 
         /// A made-up card carrying a draft to Lena (or Helene, for mail), as the connector sends it.
         private static func draft(_ channel: String, isMail: Bool = false) -> Check {
+            // The JSON is this file's own; it decodes or the catalog is wrong.
+            guard
+                let check = try? LibraryStore.feedDecoder.decode(
+                    Check.self, from: Data(cardJSON(channel, isMail: isMail).utf8))
+            else {
+                preconditionFailure("the catalog's own card does not decode")
+            }
+            return check
+        }
+
+        /// That card's JSON, also a component link's default card (`ComponentLinkView`).
+        static func cardJSON(_ channel: String, isMail: Bool = false, group: String = "decision") -> String {
             let who = #""sender":{"kind":"person","name":"Lena Moreau","ref":"person:inf_lena"}"#
             let recent =
                 #"[{"at":"2026-11-25T09:00:00.000Z",\#(who),"text":"Are you still coming Sunday?"}]"#
@@ -298,14 +310,8 @@ import SwiftUI
                 isMail
                 ? #"{"to":"Helene","channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed, attached."}"#
                 : #"{"to":"Lena","channel":"\#(channel)","text":"Yes, I'll be there by 10:15. Sorry!","recent":\#(recent)}"#
-            let json =
-                #"{"ref":"dec_catalog","group":"decision","title":"Reply","question":"Send this?","asker":"desk","#
+            return #"{"ref":"dec_catalog","group":"\#(group)","title":"Reply","question":"Send this?","asker":"desk","#
                 + #""options":[],"clips":[],"likelyPeople":[],"links":[],"draft":\#(draft)}"#
-            // The JSON is this file's own; it decodes or the catalog is wrong.
-            guard let check = try? LibraryStore.feedDecoder.decode(Check.self, from: Data(json.utf8)) else {
-                preconditionFailure("the catalog's own card does not decode")
-            }
-            return check
         }
 
         // MARK: Settings

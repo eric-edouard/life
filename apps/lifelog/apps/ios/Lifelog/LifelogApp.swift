@@ -1,6 +1,7 @@
 import AppIntents
 import BackgroundTasks
 import Incidents
+import LifeConnector
 import Library
 import MacLink
 import OwnerSettings
@@ -12,19 +13,23 @@ import UIKit
 struct LifelogApp: App {
     @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @Environment(\.scenePhase) private var scenePhase
+    #if DEBUG
+        /// A component link's one component, instead of the app: `-component <link>` on launch, or the link opened.
+        @State private var componentLink = CommandLine.arguments.drop { $0 != "-component" }.dropFirst().first
+            .flatMap { URL(string: $0) }.flatMap { ComponentLink(url: $0, isDebugBuild: true) }
+    #endif
 
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-                // The design system's catalog, one page of it (`-catalog values 600`: its page, then where to start), instead of the app.
-                if let at = CommandLine.arguments.firstIndex(of: "-catalog") {
-                    let rest = CommandLine.arguments.dropFirst(at + 1)
-                    CatalogView(
-                        page: rest.first ?? "",
-                        scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0)
-                } else {
-                    root
+                Group {
+                    if let componentLink {
+                        ComponentLinkView(link: componentLink).id(componentLink).stores(of: appDelegate)
+                    } else {
+                        catalogOrRoot
+                    }
                 }
+                .onOpenURL { componentLink = ComponentLink(url: $0, isDebugBuild: true) ?? componentLink }
             #else
                 root
             #endif
@@ -39,6 +44,20 @@ struct LifelogApp: App {
             }
         }
     }
+
+    #if DEBUG
+        /// The design system's catalog, one page of it (`-catalog values 600`: its page, then where to start), instead of the app.
+        @ViewBuilder private var catalogOrRoot: some View {
+            if let at = CommandLine.arguments.firstIndex(of: "-catalog") {
+                let rest = CommandLine.arguments.dropFirst(at + 1)
+                CatalogView(
+                    page: rest.first ?? "",
+                    scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0)
+            } else {
+                root
+            }
+        }
+    #endif
 
     private var root: some View {
         RootView()
