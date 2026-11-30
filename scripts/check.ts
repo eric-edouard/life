@@ -44,12 +44,12 @@ END { exit failed }`;
 
 // Notes each test file as it starts, for the stuck report (`run-step.ts`).
 const noteTestFile = ["--preload", "./scripts/note-test-file.ts"];
-// 8 workers: 34 s instead of 84 s one file at a time (21 Nov); more would only load the Mac further. 30 s a test:
-// bun's 5 s default timed out healthy tests whenever the Mac was loaded, failing whole pushes and trains (21 Nov).
+// Two Mac check lanes can run beside the voice tests and subprocess-heavy fixtures. Four workers per gate
+// leave room for their children; eight starved them in repeated full runs. Keep the existing per-test bound.
 const testStep = (paths: string[]) => [
   "bun",
   "test",
-  "--parallel=8",
+  process.platform === "darwin" ? "--parallel=4" : "--parallel=8",
   "--timeout",
   "30000",
   ...noteTestFile,
