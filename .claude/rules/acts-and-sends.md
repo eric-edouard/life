@@ -97,7 +97,11 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes
   them on Drop, unticks them on `matter-reopened` (22 Nov 2026)
 - `change_appointment` (his token: Remove, Undo); `change_setting` (his monthly amount and the edge's look; his token
-  or the main session; 25, 26 Nov 2026)
+  or the main session; 25, 26 Nov 2026; and, the main session only, his phone settings (`PHONE_SETTINGS`): thread
+  layout, appearance, Face ID before send, the halo, dictation, transcription and the pendant's reminder and warnings, on
+  his words, carried by Ask Life's answer and set by his phone on receipt, never on spoken words; 30 Nov 2026). A
+  security setting (Face ID before send) is turned down only with his Face ID on the phone, as a send asks it; turned up,
+  at once
 - `sign_in_to_network` (his token: one bridge login step, passed on loopback, kept nowhere; only for a signed-out
   network; 26 Nov 2026)
 - `ask_main_session` (his token, over the door's loopback, keeping nothing); his complaint reaches the caretaker only

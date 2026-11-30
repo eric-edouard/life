@@ -149,7 +149,7 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     #expect(
         sent == [
             "reply", "thinking", "words", "reaction", "block", "answer", "error", "step", "done", "card", "fix",
-            "agent",
+            "agent", "aura", "setting",
         ])
     #expect(try quoted("memory/matter-read.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))
     #expect(

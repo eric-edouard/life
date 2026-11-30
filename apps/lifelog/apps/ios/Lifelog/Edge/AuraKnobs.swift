@@ -2,9 +2,9 @@ import LifeConnector
 import SwiftUI
 
 /// What the edge draws now: his saved look, or the halo settings' draft while he tunes, and the state they show.
-/// Saved is a cache of Life's answer to his Save (`change_setting`, the `aura` setting the source of truth), so the
-/// edge keeps his look at launch. ponytail: a fresh install draws the default until a developer bakes his values in;
-/// add a read of the setting when a second phone needs it.
+/// Saved is a cache of Life's answer to his Save (`change_setting`, the `aura` setting the source of truth), or of the
+/// look Life kept on his words (an answer's `aura` act), so the edge keeps his look at launch. ponytail: a fresh install
+/// draws the default until a developer bakes his values in; add a read of the setting when a second phone needs it.
 @MainActor @Observable final class AuraPreview {
     static let shared = AuraPreview()
     var shown: AuraSetting
@@ -46,7 +46,14 @@ struct AuraBlock: View {
     var body: some View {
         @Bindable var preview = preview
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            Toggle("Halo", isOn: $preview.isOn.animation())
+            Toggle(
+                "Halo",
+                isOn: Binding {
+                    preview.isOn
+                } set: {
+                    preview.isOn = $0
+                    life.thread.note(.halo, .of($0))
+                }.animation())
             if preview.isOn {
                 AuraKnobs(aura: $preview.shown, state: $state)
                 HStack(spacing: Metrics.Spacing.s) {
