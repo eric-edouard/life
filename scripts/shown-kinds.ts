@@ -23,9 +23,6 @@ import { z } from "zod";
 import type { ShownKindEntry, ShownKinds } from "../apps/design/src/catalog";
 import shownKindsFile from "../docs/design/shown-kinds.json";
 
-// biome-ignore lint/performance/noBarrelFile: scripts/parity.ts still imports it from here; it moved where the designs app runs it too
-export { componentLinkOf } from "../apps/design/src/shown-kind";
-
 // The shown kinds (docs/glossary.md): everything Life's host or agent can make the phone show, from the server's and the
 // app's own lists, never copied. `ASK_KINDS` are what the server sends as asks and answers, each with a fixture, a decode
 // and a view or a line in ask-coverage.json (ask-coverage.test.ts); the rest the phone shows from settings, pushes, a

@@ -10,6 +10,7 @@ import {
 import { dirname, join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { chromium, type Page } from "playwright";
+import { componentLinkOf } from "../apps/design/src/shown-kind";
 import {
   type DesignElement,
   gapsOf,
@@ -17,7 +18,6 @@ import {
   type ScreenNode,
 } from "./design-compare";
 import { GATE_SKIPPED, RESULT, SHOTS } from "./e2e-dirs";
-import { componentLinkOf } from "./shown-kinds";
 
 // The parity board (docs/plans/2026-11-26-app-matches-prototype.md): each state of the approved prototype
 // (`2026-11-25-app-v4.html`, one side-panel button) beside the app reaching it in a flow test over the same made-up data.
