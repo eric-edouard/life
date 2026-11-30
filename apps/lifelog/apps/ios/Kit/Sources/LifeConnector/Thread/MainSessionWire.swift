@@ -14,22 +14,39 @@ public struct MainSessionScreen: Codable, Sendable, Equatable {
 }
 
 /// What changed on his phone since his last ask, from the server's closed lists (`PHONE_CHANGE_KEYS`,
-/// `PHONE_CHANGE_VALUES`, `records/main-session-wire.ts`): a permission's state, a phone-only setting, a screen he
-/// opened. The thread keeps one per key, the latest (`LifeThread.note`); it goes with his next words, as data for Life's
+/// `PHONE_CHANGE_VALUES`, `records/main-session-wire.ts`): a permission's state, a phone setting (`PHONE_SETTINGS`), a
+/// screen he opened. The thread keeps one per key, the latest (`LifeThread.note`); it goes with his next words, as data for Life's
 /// prompt, never his words.
 public struct PhoneChange: Codable, Sendable, Equatable {
     public enum Key: String, Codable, Sendable {
         case location = "location", notifications = "notifications", microphone = "microphone"
         case bluetooth = "bluetooth", appleHealth = "apple_health"
-        case threadLayout = "thread_layout", appearance = "appearance", faceIDBeforeSend = "face_id_before_send"
+        case appearance = "appearance", dictation = "dictation", faceIDBeforeSend = "face_id_before_send"
+        case halo = "halo", openAppReminder = "open_app_reminder", pendantBatteryWarning = "pendant_battery_warning"
+        case pendantStorageWarning = "pendant_storage_warning", threadLayout = "thread_layout"
+        case transcription = "transcription"
         case opened = "opened"
     }
     public enum Value: String, Codable, Sendable {
         case allowed = "allowed", asked = "asked", notAsked = "not asked", half = "half", quiet = "quiet"
-        case whileOpen = "while open", approximate = "approximate", off = "off", on = "on"
-        case threaded = "threaded", pager = "pager", mix = "mix", auto = "auto", dark = "dark", light = "light"
+        case whileOpen = "while open", approximate = "approximate", auto = "auto", dark = "dark", light = "light"
+        case mac = "mac", instant = "instant", on = "on", off = "off"
+        case minutes10 = "10 min", minutes15 = "15 min", minutes30 = "30 min", minutes60 = "60 min"
+        case percent10 = "10%", percent20 = "20%", percent30 = "30%", percent70 = "70%", percent80 = "80%"
+        case percent90 = "90%", threaded = "threaded", pager = "pager", mix = "mix"
         case settings = "settings", connection = "connection", diagnostics = "diagnostics", profile = "profile"
         case pendant = "pendant"
+
+        /// A switch's value.
+        public static func of(_ isOn: Bool) -> Self { isOn ? .on : .off }
+        /// Minutes, `off` for 0.
+        public static func minutes(_ n: Int) -> Self? { n == 0 ? .off : Self(rawValue: "\(n) min") }
+        /// A percent, `off` for 0.
+        public static func percent(_ n: Int) -> Self? { n == 0 ? .off : Self(rawValue: "\(n)%") }
+        /// The number a minutes or percent value names, 0 for `off`.
+        public var number: Int? {
+            self == .off ? 0 : Int(rawValue.prefix { $0.isNumber })
+        }
     }
     /// When, as an ISO instant.
     public let at: String
@@ -83,6 +100,10 @@ public enum MainSessionAct: Equatable, Sendable {
     case card(String)
     /// His complaint, received by the caretaker.
     case fix
+    /// A phone setting Life set on his words: the phone applies it on receipt (`PhoneSettings.apply`).
+    case setting(PhoneChange.Key, PhoneChange.Value)
+    /// The edge's look Life kept on his words: the phone draws it on receipt.
+    case aura(AuraSetting)
 
     init?(_ o: [String: Any]) {
         switch o["kind"] as? String {
@@ -92,6 +113,17 @@ public enum MainSessionAct: Equatable, Sendable {
             self = .agent(name: name, told: told)
         case "card": guard let card = o["card"] as? String else { return nil }; self = .card(card)
         case "fix": self = .fix
+        case "setting":
+            guard let key = (o["key"] as? String).flatMap(PhoneChange.Key.init),
+                let value = (o["value"] as? String).flatMap(PhoneChange.Value.init)
+            else { return nil }
+            self = .setting(key, value)
+        case "aura":
+            guard let body = o["aura"], JSONSerialization.isValidJSONObject(body),
+                let json = try? JSONSerialization.data(withJSONObject: body),
+                let aura = try? JSONDecoder().decode(AuraSetting.self, from: json)
+            else { return nil }
+            self = .aura(aura)
         default: return nil
         }
     }

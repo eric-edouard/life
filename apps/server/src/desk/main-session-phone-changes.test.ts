@@ -1,11 +1,12 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { clock } from "../core/clock";
-import { setSettings } from "../core/settings";
+import { readSettings, setSettings } from "../core/settings";
 import { agentInRole } from "../host/desk-read";
 import { askMainSession, hisWordsIn } from "./main-session";
-import { askedOf, setup } from "./test-desk";
+import { askedOf, callDoorOf, setup } from "./test-desk";
 
-// What changed on his phone and when he wrote, in the main session's prompt: data beside his words, never his words.
+// What changed on his phone and when he wrote, in the main session's prompt: data beside his words, never his words;
+// and his phone's settings set on his words.
 // Made-up words.
 
 let t = setup();
@@ -18,12 +19,13 @@ afterAll(() => setSettings({ desk: null }));
 
 const main = () => agentInRole(t.desk.db, "main");
 /** A reply as the phone gets it: its Markdown, no acts or refs. */
-const reply = (text: string) => ({
+const reply = (text: string, more: Record<string, unknown> = {}) => ({
   acts: [],
   entry: expect.any(Number),
   kind: "reply" as const,
   refs: [],
   text,
+  ...more,
 });
 const LATE =
   /^His words, through Ask Life \(written \d{4}-\d\d-\d\d \d\d:\d\d, sent \d{4}-\d\d-\d\d \d\d:\d\d\): "Is my pendant still recording\?"\n/;
@@ -82,4 +84,53 @@ test("phone changes and a late send are written into the prompt as data; the `sa
   t.fake.hear(first.ref, { kind: "words", text: "Sure." });
   t.fake.exit(first.ref);
   expect(await now).toEqual(reply("Sure."));
+});
+
+test("his words set one of his phone's settings: `change_setting`'s `phone`, from the closed list, carried by the answer as a `setting` act; never a value outside its setting, never on words not his; Face ID before Send off waits on his Face ID; nothing kept on the Mac", async () => {
+  const before = JSON.stringify(readSettings());
+  const results: string[] = [];
+  const setting = async (args: Record<string, unknown>) => {
+    results.push(await callDoorOf(t, main()?.id ?? "", "change_setting", args));
+  };
+  const words = "Change to threaded view";
+  const switched = await askedOf(t, words, async (r) => {
+    await setting({
+      phone: { key: "thread_layout", value: "dark" },
+      said: words,
+    });
+    await setting({
+      phone: { key: "thread_layout", value: "threaded" },
+      said: "Switch to pager view",
+    });
+    await setting({ phone: { key: "thread_layout", value: "threaded" } });
+    await setting({
+      phone: { key: "thread_layout", value: "threaded" },
+      said: words,
+    });
+    t.fake.hear(r, { kind: "words", text: "Switched to threaded." });
+  });
+  expect(results[0]).toContain("Not a value of this setting");
+  expect(results[1]).toContain("must be his own words");
+  expect(results[2]).toContain("said");
+  expect(results[3]).toContain("Goes to his phone with your answer");
+  expect(switched.answer).toEqual(
+    reply("Switched to threaded.", {
+      acts: [{ key: "thread_layout", kind: "setting", value: "threaded" }],
+    })
+  );
+  const off = "Stop asking Face ID before I send";
+  const faceId = await askedOf(t, off, async (r) => {
+    await setting({
+      phone: { key: "face_id_before_send", value: "off" },
+      said: off,
+    });
+    t.fake.hear(r, { kind: "words", text: "Confirm with Face ID." });
+  });
+  expect(results[4]).toContain("once he confirms with his Face ID");
+  expect(faceId.answer).toEqual(
+    reply("Confirm with Face ID.", {
+      acts: [{ key: "face_id_before_send", kind: "setting", value: "off" }],
+    })
+  );
+  expect(JSON.stringify(readSettings())).toBe(before);
 });

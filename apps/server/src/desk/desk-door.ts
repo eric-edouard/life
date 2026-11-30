@@ -58,6 +58,8 @@ import {
   type MainSessionAct,
   MainSessionAsk,
   type MainSessionLine,
+  PHONE_SETTINGS_LINE,
+  PhoneSetting,
 } from "../records/main-session-wire";
 import { AgentWait, QuietLine } from "../records/registered-agent";
 import { Change } from "../todo-list/contract";
@@ -85,6 +87,7 @@ import {
   entryOfTurn,
   eyesOn,
   hisWordsIn,
+  isSpokenTurn,
   keepAct,
   keepMainSession,
   reactToEntry,
@@ -452,13 +455,37 @@ function doorServer(desk: Desk, id: string) {
   }
   door(
     "change_setting",
-    "The main session only, on his words (`said`, his own words of this ask, verbatim): the monthly amount Life may spend, in billed dollars (`monthlyUsd`; his subscriptions don't count; past it, background work slows; one piece of work stops and asks at 2% of it), or the edge's look (`aura`, every value whole, as his halo settings save it), or the apps he pays with (`payWith`, the whole list, his current ones kept unless he changed them: each `{currency, app: {name, url}, payer?}`, `url` an https link into the app, `payer` a `project:` or `person:` ref of his directory when he pays as it, absent for himself). Returns the settings as they now stand.",
-    SettingChange.extend({ said: z.string().min(1).max(2000) }),
-    ({ said, ...change }, _, turn) => {
+    `The main session only, on his words (\`said\`, his own words of this ask, verbatim): the monthly amount Life may spend, in billed dollars (\`monthlyUsd\`; his subscriptions don't count; past it, background work slows; one piece of work stops and asks at 2% of it), or the edge's look (\`aura\`, every value whole, as his halo settings save it), or the apps he pays with (\`payWith\`, the whole list, his current ones kept unless he changed them: each \`{currency, app: {name, url}, payer?}\`, \`url\` an https link into the app, \`payer\` a \`project:\` or \`person:\` ref of his directory when he pays as it, absent for himself), or one setting of his phone (\`phone\`, \`{key, value}\`: ${PHONE_SETTINGS_LINE}), which his phone sets when your answer reaches it (Face ID before Send turns off only once he confirms with his Face ID there); never on words spoken to Life. Returns the settings as they now stand.`,
+    SettingChange.extend({
+      phone: PhoneSetting.optional(),
+      said: z.string().min(1).max(2000),
+    }),
+    ({ phone, said, ...change }, _, turn) => {
       hisWordsOf(turn, said);
-      const now = changeSetting(change);
-      acted(turn, { kind: "done" });
-      return now;
+      if (phone && isSpokenTurn(desk, turn?.id ?? -1)) {
+        throw new Error(
+          "Not done: his phone sets a setting only from an answer in Ask Life; tell him to ask there."
+        );
+      }
+      const isMacChange = Object.values(change).some((v) => v !== undefined);
+      const now = isMacChange || !phone ? changeSetting(change) : {};
+      if (isMacChange) {
+        acted(turn, { kind: "done" });
+      }
+      if (change.aura) {
+        acted(turn, { aura: change.aura, kind: "aura" });
+      }
+      if (!phone) {
+        return now;
+      }
+      acted(turn, { kind: "setting", ...phone });
+      return {
+        ...now,
+        phone:
+          phone.key === "face_id_before_send" && phone.value === "off"
+            ? "Goes to his phone with your answer: it turns off once he confirms with his Face ID there. Say so."
+            : "Goes to his phone with your answer, which sets it.",
+      };
     }
   );
   door(

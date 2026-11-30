@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Aura } from "../core/settings";
 import type { BlockKind } from "./answer-blocks";
 
 // The main session's wire (Ask Life, his decisions of 21 Nov 2026; Life v4): what his app sends it, the lines it streams
@@ -16,10 +17,52 @@ export const MainSessionScreen = z
 export type MainSessionScreen = z.infer<typeof MainSessionScreen>;
 
 /**
+ * The settings he changes from his phone's settings block, each with every value it takes: kept on the phone (thread
+ * layout, appearance, Face ID before Send, the halo, the pendant's warnings) or the voice server's switches the phone
+ * sets (dictation, transcription, the reminder to open the app). One closed list: his phone reports a change to one
+ * (`phoneChanges`), and the main session asks his phone to set one on his words (`change_setting`'s `phone`, carried
+ * by its answer's `setting` act, applied by the phone on receipt; Face ID before Send turns off only after his Face ID
+ * there).
+ */
+export const PHONE_SETTINGS = {
+  appearance: ["auto", "dark", "light"],
+  dictation: ["mac", "instant"],
+  face_id_before_send: ["on", "off"],
+  halo: ["on", "off"],
+  open_app_reminder: ["off", "10 min", "15 min", "30 min", "60 min"],
+  pendant_battery_warning: ["off", "10%", "20%", "30%"],
+  pendant_storage_warning: ["off", "70%", "80%", "90%"],
+  thread_layout: ["threaded", "pager", "mix"],
+  transcription: ["on", "off"],
+} as const;
+export type PhoneSettingKey = keyof typeof PHONE_SETTINGS;
+const PHONE_SETTING_KEYS = Object.keys(PHONE_SETTINGS) as PhoneSettingKey[];
+const PHONE_SETTING_VALUES = Object.values(PHONE_SETTINGS).flat();
+
+/** The phone settings and their values, as a tool's description names them. */
+export const PHONE_SETTINGS_LINE = Object.entries(PHONE_SETTINGS)
+  .map(([key, values]) => `\`${key}\` (${values.join(", ")})`)
+  .join(", ");
+
+/** One phone setting and the value it takes, checked against `PHONE_SETTINGS`. */
+export const PhoneSetting = z
+  .object({
+    key: z.enum(PHONE_SETTING_KEYS),
+    value: z.enum(PHONE_SETTING_VALUES),
+  })
+  .strict()
+  .refine(
+    ({ key, value }) =>
+      (PHONE_SETTINGS[key] as readonly string[]).includes(value),
+    { message: "Not a value of this setting (`PHONE_SETTINGS`)." }
+  );
+export type PhoneSetting = z.infer<typeof PhoneSetting>;
+
+/**
  * What changed on his phone since his last ask, each named from one closed list: a permission's state (`location`,
- * `notifications`, `microphone`, `bluetooth`, `apple_health`), a phone-only setting (`thread_layout`, `appearance`,
- * `face_id_before_send`) or a screen he opened (`opened`). His phone keeps one per key, the latest. Data for the main
- * session's prompt only: never his words, never a turn of its own, never stored.
+ * `notifications`, `microphone`, `bluetooth`, `apple_health`), a phone setting (`PHONE_SETTINGS`) or a screen he
+ * opened (`opened`). His phone keeps one per key, the latest. Data for the main session's prompt only: never his words,
+ * never a turn of its own, never stored.
  * Privacy: goes to the model provider he chose with his next ask, like his screen's refs (SECURITY.md, "What leaves the
  * Mac"); nothing else.
  */
@@ -29,34 +72,27 @@ export const PHONE_CHANGE_KEYS = [
   "microphone",
   "bluetooth",
   "apple_health",
-  "thread_layout",
-  "appearance",
-  "face_id_before_send",
+  ...PHONE_SETTING_KEYS,
   "opened",
 ] as const;
-/** Every value a phone change can take, for any key: a permission's state, a setting's choice, a screen's name. */
+/** Every value a phone change can take, for any key: a permission's state, a setting's value, a screen's name. */
 export const PHONE_CHANGE_VALUES = [
-  "allowed",
-  "asked",
-  "not asked",
-  "half",
-  "quiet",
-  "while open",
-  "approximate",
-  "off",
-  "on",
-  "threaded",
-  "pager",
-  "mix",
-  "auto",
-  "dark",
-  "light",
-  "settings",
-  "connection",
-  "diagnostics",
-  "profile",
-  "pendant",
-] as const;
+  ...new Set([
+    "allowed",
+    "asked",
+    "not asked",
+    "half",
+    "quiet",
+    "while open",
+    "approximate",
+    ...PHONE_SETTING_VALUES,
+    "settings",
+    "connection",
+    "diagnostics",
+    "profile",
+    "pendant",
+  ]),
+] as [string, ...string[]];
 const PhoneChange = z
   .object({
     at: z.iso.datetime(),
@@ -104,19 +140,24 @@ export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
  * What the main session did on a turn, by its door's acts, recorded by the door from what each act wrote (never declared
  * by the session): `done` (a correction, on matter `matter` when it named one), `agent` (his word about an agent, or his
  * words to it: its name and his words), `card` (a card asked as his: its id), `fix` (his complaint, received by the
- * caretaker).
+ * caretaker), `setting` (a phone setting his phone sets on receipt), `aura` (the edge's look, kept on the Mac, which his
+ * phone draws on receipt).
  */
 export type MainSessionAct =
+  | { aura: z.infer<typeof Aura>; kind: "aura" }
   | { kind: "done"; matter?: string }
+  | ({ kind: "setting" } & PhoneSetting)
   | { agent: string; kind: "agent"; told: string }
   | { card: string; kind: "card" }
   | { kind: "fix" };
 /** Each kind of act, once: a kind added to `MainSessionAct` without its entry here does not compile. */
 const ACTS: Record<MainSessionAct["kind"], true> = {
   agent: true,
+  aura: true,
   card: true,
   done: true,
   fix: true,
+  setting: true,
 };
 export const MAIN_SESSION_ACT_KINDS = Object.keys(
   ACTS

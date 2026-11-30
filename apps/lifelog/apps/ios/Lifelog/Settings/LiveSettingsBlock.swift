@@ -256,6 +256,7 @@ struct LiveSettingsBlock: View {
             let choice = Self.dictationChoices[index].heard
             guard heard.shown != choice else { return }
             Task { await sync.perform(.switches(dictationHeard: choice)) }
+            life.thread.note(.dictation, choice == .instant ? .instant : .mac)
         }
         .disabled(heard.shown == nil)
         .accessibilityIdentifier("settings.dictation")
@@ -275,6 +276,7 @@ struct LiveSettingsBlock: View {
             ) {
                 RowSwitch(title: "Transcribe what it hears", isOn: $0) { on in
                     Task { await sync.perform(.switches(transcription: on)) }
+                    life.thread.note(.transcription, .of(on))
                 }
             }
             .accessibilityIdentifier("settings.switch.transcription")
@@ -287,6 +289,7 @@ struct LiveSettingsBlock: View {
                     } set: {
                         minutes in
                         Task { await sync.perform(.switches(openAppAfterMinutes: minutes)) }
+                        if let value = PhoneChange.Value.minutes(minutes) { life.thread.note(.openAppReminder, value) }
                     }
                     .accessibilityIdentifier("settings.openAppAfter")
                 }
@@ -297,6 +300,9 @@ struct LiveSettingsBlock: View {
                     percent in
                     settings.alerts.lowBattery = percent > 0
                     if percent > 0 { settings.alerts.lowBatteryPercent = percent }
+                    if let value = PhoneChange.Value.percent(percent) {
+                        life.thread.note(.pendantBatteryWarning, value)
+                    }
                 }
                 .accessibilityIdentifier("pendant.settings.lowBattery")
                 Hairline()
@@ -306,6 +312,7 @@ struct LiveSettingsBlock: View {
                     used in
                     settings.alerts.lowPendantStorage = used > 0
                     if used > 0 { settings.alerts.lowPendantStoragePercent = 100 - used }
+                    if let value = PhoneChange.Value.percent(used) { life.thread.note(.pendantStorageWarning, value) }
                 }
                 .accessibilityIdentifier("pendant.settings.lowStorage")
             }
