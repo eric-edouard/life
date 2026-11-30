@@ -65,6 +65,7 @@ Catalog of proposals and picks. A pick governs its scope immediately; "In App v4
 
 | Design | What it is | Where it stands |
 |---|---|---|
+| [Thread items — three directions](2026-12-01-thread-items/index.html) | A print workshop across live rows, voices, notices and decisions in both themes. Next move recommended. | Open |
 | [Halo controls — three directions](2026-12-01-aura-controls/index.html) | Every edge state, colour, tuning control, save outcome and spoken change, in three layouts and both themes; Just enough recommended | Open |
 | [Ask cards — three directions](2026-12-01-ask-cards/index.html) | Every card kind, list, arrival, draft and decision lifecycle in both themes; Decision first recommended | Open |
 | [Shared components — three directions](2026-12-01-shared-components/index.html) | Shared controls, row feedback, checks, fields, clips, links and small states in both themes; In line recommended | Open |
