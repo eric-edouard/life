@@ -10,18 +10,12 @@ const directory = join(
 );
 const read = (file: string) => readFileSync(join(directory, file), "utf8");
 const catalogs = ["Catalog.swift", "CatalogAdditionalSamples.swift"].map(read);
-const group = /\(\s*"([^"]+)",\s*\[([^\]]+)\]\s*,?\s*\)/g;
-const registry =
-  /static let (?:groups|additionalGroups):[^=]+=\s*\[([\s\S]*?)\n\s*\](?: \+ additionalGroups)?\s*\n\s*\n/;
-const modelKinds = /static let modelKinds:[^=]+=\s*\[([^\]]+)\]/;
-const names = /"(\w+)"/g;
-const sections = catalogs.flatMap((source) =>
-  [...(source.match(registry)?.[1] ?? "").matchAll(group)].map((match) => ({
-    group: match[1] ?? "",
-    names: [...(match[2] ?? "").matchAll(names)].map((page) => page[1] ?? ""),
-  }))
-);
-const pages = sections.flatMap((section) => section.names);
+const entries = catalogs.flatMap((source) => [
+  ...source.matchAll(
+    /Sample\("(\w+)"(?:, route: \("\w+", \d+\))?(?:, model: \.(\w+))?\)/g
+  ),
+]);
+const pages = entries.map((entry) => entry[1]);
 
 // Preserve private implementation details. Include public and internal SwiftUI views,
 // layout components, toolbar controls and styles even when enclosed by #if DEBUG.
@@ -40,37 +34,6 @@ test("each design component has its own reachable gallery sample", () => {
     Object.keys(exceptions).sort()
   );
   expect(pages.length).toBe(new Set(pages).size);
-  expect(missingSamples(catalogs)).toEqual([]);
-});
-
-const route = /case "([^"]+)":\s*(\w+)\(name\)/g;
-const fallback = /default:\s*(\w+)\(name\)/;
-const renderer =
-  /func (\w+)\(_ name: String\) -> some View \{\s*switch name \{([\s\S]*?)\bdefault:/g;
-const sample = /case "(\w+)":/g;
-
-function missingSamples(sources: string[]) {
-  const source = sources.join("\n");
-  const routes = new Map([...source.matchAll(route)].map((m) => [m[1], m[2]]));
-  const other = source.match(fallback)?.[1];
-  const renderers = new Map(
-    [...source.matchAll(renderer)].map((m) => [
-      m[1],
-      new Set([...(m[2] ?? "").matchAll(sample)].map((item) => item[1])),
-    ])
-  );
-  return sections.flatMap((section) =>
-    section.names.filter(
-      (name) => !renderers.get(routes.get(section.group) ?? other)?.has(name)
-    )
-  );
-}
-
-test("a sample registered under a different renderer is unreachable", () => {
-  const misplaced = catalogs.map((source) =>
-    source.replace("threadSamples(name)", "askSamples(name)")
-  );
-  expect(missingSamples(misplaced)).toContain("ThreadTurnQuestion");
 });
 
 test("the named gallery exceptions only shrink", () => {
@@ -88,11 +51,7 @@ test("the named gallery exceptions only shrink", () => {
 });
 
 test("every answer block has exactly one indexed gallery page", () => {
-  const source = read("CatalogGallery.swift");
-  const dictionary = source.match(modelKinds)?.[1] ?? "";
-  const pairs = [...dictionary.matchAll(/"(\w+)":\s*"(\w+)"/g)];
-  expect(pairs.map((pair) => pair[2]).sort()).toEqual(
+  expect(entries.flatMap((entry) => entry[2] ?? []).sort()).toEqual(
     Object.keys(BLOCKS).sort()
   );
-  expect(pairs.filter((pair) => !pages.includes(pair[1] ?? ""))).toEqual([]);
 });

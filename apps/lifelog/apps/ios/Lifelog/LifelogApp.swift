@@ -55,7 +55,7 @@ struct LifelogApp: App {
                         page: page,
                         scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0)
                 } else {
-                    CatalogGallery().stores(of: appDelegate)
+                    CatalogView().stores(of: appDelegate)
                 }
             } else {
                 root
