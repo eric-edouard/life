@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Profile — Life proposals</title>
+  <link rel="stylesheet" href="../system/system.css">
+</head>
+<body class="life-system">
+  <header>
+    <h1>Profile</h1>
+    <p>A face's tap says the name, and the profile is the answer in the thread. Open asks stay first; matters unfold in place. Compare where contact details sit.</p>
+    <p>Face and contact links are represented by the library’s closest available blocks; the actual app uses a face and app marks.</p>
+    <p>Options only · example data · controls show their appearance, not live actions.</p>
+  </header>
+  <main class="row3">
+    <article class="pg">
+      <h2>What's happening, then details</h2>
+      <section id="a-face"></section>
+      <section><h3>Needs you</h3><div id="a-ask"></div></section>
+      <section id="a-matters"></section>
+      <section><h4>Garden project (opened)</h4><p>The delivery date is still waiting on the supplier.</p></section>
+      <section><h3>What's happening</h3><p>Mara moved to a new studio last month and is working fewer weekends.</p></section>
+      <section id="a-details"></section>
+      <section id="a-reach"></section>
+    </article>
+    <article class="pg">
+      <h2>What's happening, then ways to reach her</h2>
+      <section id="b-face"></section>
+      <section><h3>Needs you</h3><div id="b-ask"></div></section>
+      <section id="b-matters"></section>
+      <section><h4>Garden project (opened)</h4><p>The delivery date is still waiting on the supplier.</p></section>
+      <section><h3>What's happening</h3><p>Mara moved to a new studio last month and is working fewer weekends.</p></section>
+      <section id="b-reach"></section>
+      <section id="b-details"></section>
+    </article>
+  </main>
+  <!-- Grounded in Profile/ProfileView.swift, Thread/AnswerView.swift, Items/ItemsBlock.swift.
+       Product: ../../product.md; decisions: ../philosophy.md (30 Nov). -->
+  <script type="module">
+    import { WhichPersonBlock, ItemRow, TableBlock } from "../system/index.js";
+    const into = (id, html) => { document.getElementById(id).innerHTML = html; };
+
+    const face = WhichPersonBlock({people:[{name:"Mara Vale",line:"Friend · lives in Bristol"}]});
+    const ask = ItemRow({state:"needs_you",card:{title:"Confirm Saturday’s lunch",head:{name:"Mara Vale"}}});
+    const matters = TableBlock({columns:["Open matters",""],rows:[["Saturday lunch","Needs you"],["Garden project",""]]});
+    const details = TableBlock({columns:["Details",""],rows:[["Birthday","18 May"],["Home","Bristol"],["Work","Illustrator"]]});
+    const reach = TableBlock({columns:["Reach Mara",""],rows:[["Messages",""],["Signal",""]]});
+    for (const key of ["a","b"]) {
+      into(key+"-face",face);
+      into(key+"-ask",ask);
+      into(key+"-matters",matters);
+      into(key+"-details",details);
+      into(key+"-reach",reach);
+    }
+    // The library has a face tile but no read-only profile face or network marks.
+    // This preview uses the face tile and names the existing app-mark destinations.
+    for (const button of document.querySelectorAll(".a-jfaces button")) button.disabled = true;
+
+  </script>
+</body>
+</html>
