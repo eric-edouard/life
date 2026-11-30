@@ -112,7 +112,7 @@ The scripts are in [`tools/`](../../tools/) (listed in [`builder-tools.md`](buil
 
 - **`heavy.sh <cmd>`** runs every test, tsc, swift or xcodebuild job, one slot at a time, starting under load 60.
   - Lanes: `HEAVY_LANE=land` for a landing check, `light` for a job under a minute, `release` for the Life.app and phone builds.
-  - Pushes outside the land lane skip Swift (`LIFE_CHECK_SWIFT=at-landing`).
+  - A push's check is scoped to its diff; the landing push runs it whole, Swift included (`docs/builders.md`).
   - It points Xcode at a shared content-keyed compile cache (`compile-cache.xcconfig`). `HEAVY_NO_CACHE=1` skips the cache.
 - **`land.sh <worktree> <PR> <verdict file>`** lands one PR:
   1. takes the area lock;

@@ -302,7 +302,8 @@ test("a night with no source runs clean", () => {
     const entry = join(import.meta.dir, "../desk/life-entry.ts");
     const init = Bun.spawnSync(
       ["bun", entry, "init", "--name", "Ada Example", "--engine", "openrouter"],
-      { env }
+      // Bounded: a synchronous spawn holds the test's own timeout off until it returns.
+      { env, timeout: 25_000 }
     );
     expect(init.exitCode).toBe(0);
     // No source, and a voice server that never answers: the night reads nothing and writes no call.
@@ -317,11 +318,10 @@ test("a night with no source runs clean", () => {
     );
     const night = Bun.spawnSync(
       ["bun", entry, "memory", "nightly", "--force"],
-      {
-        env,
-      }
+      { env, timeout: 30_000 }
     );
-    expect(night.exitCode).toBe(0);
+    // Its error shown when it fails.
+    expect(night.exitCode === 0 ? "" : night.stderr.toString()).toBe("");
     const log = join(folder, "state", "log");
     const lines = readdirSync(log)
       .map((f) => readFileSync(join(log, f), "utf8"))
