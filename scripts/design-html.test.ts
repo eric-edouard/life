@@ -321,7 +321,10 @@ test("the not-designed-yet list only shrinks", () => {
   const main = Bun.spawnSync(["git", "show", `origin/main:${NOT_DESIGNED}`], {
     cwd: LIFE_CODE_DIR,
   });
-  if (!main.success) return; // the list's first landing
+  // The list's first landing.
+  if (!main.success) {
+    return;
+  }
   const before = new Set(Object.keys(JSON.parse(main.stdout.toString())));
   const added = Object.keys(JSON.parse(read(NOT_DESIGNED))).filter(
     (name) => !before.has(name)
