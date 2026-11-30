@@ -53,8 +53,8 @@ export interface Row {
   link: (ref: string) => string;
   /** Lists a fresh session in his app, once, after Life's process lets it go (`sessionRuntime`); never throws. None: his app lists none. */
   listInApp?: (a: Agent, ref: string) => Promise<void>;
-  /** The session's `_meta` for `session/new` and `session/resume`, for agent `a`. */
-  meta?: (a: Agent) => Record<string, unknown>;
+  /** The session's `_meta` for `session/new` and `session/resume`, for agent `a`; `isAsk`: an ask's open (`Open`). */
+  meta?: (a: Agent, isAsk?: boolean) => Record<string, unknown>;
   /** The runtime's no-ask mode, set after every `session/new` and `session/resume` (`session/set_config_option`, id `mode`); none: the session's own. */
   mode?: string;
   /**
@@ -308,11 +308,16 @@ const claudeRow = (isOwn: boolean): Row => ({
   isMcpConfigAnArgument: true,
   link: (ref) => `claude://claude.ai/epitaxy/local_${ref}`,
   listInApp: isOwn && !WINDOWS ? listInClaudeApp : undefined,
-  // Every session of an agent, the fresh ones too, carries its title as its name in his app's list (`--name`).
-  meta: (a) => ({
+  // Every session of an agent, the fresh ones too, carries its title as its name in his app's list (`--name`). An ask's
+  // open renders its system prompt again: Claude Code keeps a session's first one and reuses it on every resume, which
+  // would hide the rules sent now (checked live, 30 Nov 2026, Claude Code 2.1.330).
+  meta: (a, isAsk) => ({
     claudeCode: {
       options: {
-        extraArgs: { name: a.title },
+        extraArgs: {
+          name: a.title,
+          ...(isAsk ? { "system-prompt-snapshot": "off" } : {}),
+        },
         ...(isOwn
           ? { settings: { hooks: GUARD_HOOKS } }
           : {
