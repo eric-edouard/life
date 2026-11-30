@@ -4,29 +4,27 @@ Every design of Life's app, by date, each named `YYYY-MM-DD-<name>` by the day i
 designs app (`apps/design`): https://designs.ericedouard.com from any device, served by the Mac from its live checkout
 (`bun run design`, kept up by launchd), so it always shows what the checkout holds. Its tabs are this file's sections
 below, each row an entry; it shows a page whole on any screen and draws the design system from `tokens.css`. Added to a
-phone's home screen, it opens on its list, the three latest changed designs first, and each design fills the whole
-screen as the app would, the list a tap away. These files are the only source: nothing is
+phone's home screen, it opens on App v4, and each design fills the whole screen as the app would, the list a tap away. These files are the only source: nothing is
 published as a copy (no claude.ai artifacts). A new design goes here, dated, and a row below lists it.
 
 The pages share their parts instead of copying them. Life's brand is [`assets/brand/tokens.css`](../../assets/brand/tokens.css).
 [`system/`](system/system.css) is Life's HTML design system: `system.css` imports it, holds the rules the app v4 pages share, and App v4's components under `.life-system`; one ES module per component, named as its Swift type, draws its markup from the shown kind's JSON (`system/index.js`). Pages compose and never restyle (`scripts/design-html.test.ts` caps each page's own colours, sizes and styles).
-The turn by turn pages share [`2026-11-27-turns.css`](2026-11-23-chat-first/2026-11-27-turns.css). A rule only one page uses stays in that page.
+The older turn by turn pages share [`2026-11-27-turns.css`](2026-11-23-chat-first/2026-11-27-turns.css). A rule only one page uses stays in that page.
 
 ## Start here
 
 | Design | What it is |
 |---|---|
-| [Sources of truth](sources-of-truth.md) | What any person or agent reads before designing a screen or building a component, in order |
+| [Current design brief](../../.claude/skills/life-design/SKILL.md) | The one current rulebook |
+| [Sources of truth](sources-of-truth.md) | Ordered lookup links, only as needed |
 
 ## Prototype
 
-The one approved design: the app is built to it (the owner's yes of 26 Nov 2026). Nothing else here is a target until it
-is baked into it.
+App v4 is a picked scenario from 26 Nov; later explicit picks govern their scopes, whether or not ported yet.
 
 | Design | What it is |
 |---|---|
 | [App v4](2026-11-23-chat-first/2026-11-25-app-v4.html) | The interactive phone, every scenario in its side panel, played turn by turn as turn by turn v3 draws it (29 Nov): his words rise to a title, then a caption; the answer lands whole and scrolls; earlier turns in a snapping pager; the judge's fixes and spoon-fed payment cards |
-| [Rulebook](2026-11-23-chat-first/2026-11-26-original-components.md) | What each of its parts is and does |
 
 ## Parity
 
@@ -41,8 +39,8 @@ is baked into it.
 Three pages the designs app draws itself, never copies:
 
 - **Brand:** every value of [`tokens.css`](../../assets/brand/tokens.css) and the mark, with the rules of
-  [`docs/brand.md`](../brand.md) and the [app v4 notes](2026-11-23-chat-first/2026-11-25-app-v4-design-system.md).
-- **Glow:** the edge round every screen, live in each of its states.
+  [`docs/brand.md`](../brand.md) and the current brief.
+- **Glow:** the optional edge, off by default in the app, live in each of its design states.
 - **Components:** the HTML library, [`system/`](system/index.js): each component by its Swift name, what it takes and
   the shown kinds it draws, drawn by the library itself.
 
@@ -53,15 +51,17 @@ states, each with its scene, the part it draws, its parity row and what it waits
 is a state's or in its `leftOut` with why, so the board and the list cover the same scenes
 (`design-components.test.ts` checks).
 
-## Philosophy and guidelines
+## History
 
 | Design | What it is |
 |---|---|
-| [Philosophy and guidelines](philosophy.md) | The goal, the strategy, every rule and decision of the owner's, dated |
+| [Decision history](philosophy.md) | The owner's dated decisions and supersessions |
+| [History: App v4 component audit](2026-11-23-chat-first/2026-11-26-original-components.md) | 26 Nov snapshot, not current rules |
+| [History: App v4 design-system audit](2026-11-23-chat-first/2026-11-25-app-v4-design-system.md) | 25 Nov snapshot, not current rules |
 
 ## Proposals
 
-Proposals: none is built until the owner bakes it into the prototype.
+Catalog of proposals and picks. A pick governs its scope immediately; "In App v4" records a port to the prototype, not approval of every detail.
 
 | Design | What it is | Where it stands |
 |---|---|---|

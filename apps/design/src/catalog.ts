@@ -5,6 +5,8 @@
 import { lexer, type Tokens } from "marked";
 
 export const ROOT = "docs/design/";
+export const BRIEF_FILE = ".claude/skills/life-design/SKILL.md";
+export const BRIEF = `../../${BRIEF_FILE}`;
 /** Where the designs app asks when each design file last changed (`readChangeStamps` in vite.config.ts). */
 export const STAMPS_URL = "/__design-stamps";
 /** Where an In code page checks a value against its kind's zod schema (`checkShownKind`, scripts/shown-kinds.ts). */
@@ -30,9 +32,15 @@ const DATED = /^(\d{4}-\d{2}-\d{2})-/;
 export const STANDS = ["Open", "Picked", "In App v4", "Set aside"];
 export const SHOWN = /\.(html|md)$/;
 
-/** Repo paths of docs/design's files, made relative to it. */
+/** Repo paths relative to the designs viewer, including its one brief outside docs/design. */
+export function pathOf(file: string): string | undefined {
+  if (file === BRIEF_FILE) {
+    return BRIEF;
+  }
+  return file.startsWith(ROOT) ? file.slice(ROOT.length) : undefined;
+}
 export const pathsOf = (files: string[]) =>
-  files.map((f) => f.slice(ROOT.length));
+  files.flatMap((file) => pathOf(file) ?? []);
 
 export const dateLabelOf = (date: string) =>
   new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", {
