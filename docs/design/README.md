@@ -65,6 +65,7 @@ Catalog of proposals and picks. A pick governs its scope immediately; "In App v4
 
 | Design | What it is | Where it stands |
 |---|---|---|
+| [Halo controls — three directions](2026-12-01-aura-controls/index.html) | Every edge state, colour, tuning control, save outcome and spoken change, in three layouts and both themes; Just enough recommended | Open |
 | [Ask cards — three directions](2026-12-01-ask-cards/index.html) | Every card kind, list, arrival, draft and decision lifecycle in both themes; Decision first recommended | Open |
 | [Ask Life field — three directions](2026-12-01-ask-field/index.html) | Every composer, dictation, recovery, working and Tell Life state in both themes; Compact recommended | Open |
 | [Pendant — three directions](2026-12-01-pendant/index.html) | Every pendant page, recovery, pairing, replacement and audio decision in three finished layouts and both themes; A recommended | Open |
