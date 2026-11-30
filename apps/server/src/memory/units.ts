@@ -28,8 +28,8 @@ import { readFiles, showFiles } from "./message-files";
 import { OWNER, type Truth } from "./read-truth";
 import {
   deletedReadOf,
-  isDirect,
   hasReader,
+  isDirect,
   isWithPeople,
   kindOf,
   type Readable,
