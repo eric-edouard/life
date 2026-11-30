@@ -41,12 +41,16 @@ struct AskField: View {
             }
             Spacer(minLength: 0)
             Button(action: cancelTelling) {
-                Glyph(.close, size: 16).foregroundStyle(Palette.fg).frame(width: Metrics.cancelDisc, height: Metrics.cancelDisc)
-                    .background(Palette.tint, in: .circle)
+                Glyph(.close, size: 16).foregroundStyle(Palette.fg).frame(
+                    width: Metrics.cancelDisc, height: Metrics.cancelDisc
+                )
+                .background(Palette.tint, in: .circle)
             }
             .buttonStyle(.plain).accessibilityLabel("Cancel").accessibilityIdentifier(AID.tellCancel)
         }
-        .padding(.leading, Metrics.Spacing.m).padding(.trailing, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.s)
+        .padding(.leading, Metrics.Spacing.m).padding(.trailing, Metrics.Spacing.s).padding(
+            .vertical, Metrics.Spacing.s
+        )
         .accessibilityElement(children: .contain).accessibilityIdentifier(AID.tellBar)
     }
 }
