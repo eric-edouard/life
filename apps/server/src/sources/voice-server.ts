@@ -245,7 +245,7 @@ export const newestTurn = (dir = WATCH) =>
       )
     : null;
 
-const DIGITS = /^\d+$/;
+const DIGITS = /^\d+(\.\d+)?$/;
 
 function readCursor(store: Store) {
   const cursor = readJson<{ cursor?: string }>(store.cursor)?.cursor;
