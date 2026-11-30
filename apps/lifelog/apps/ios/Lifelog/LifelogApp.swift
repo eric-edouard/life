@@ -35,6 +35,9 @@ struct LifelogApp: App {
             #endif
         }
         .onChange(of: scenePhase) { _, phase in
+            #if DEBUG
+                if CommandLine.arguments.contains("-backup-gallery") { return }
+            #endif
             switch phase {
             case .active:
                 Task { await appDelegate.capture.becameActive() }
@@ -48,7 +51,9 @@ struct LifelogApp: App {
     #if DEBUG
         /// The design system's catalog, one page of it (`-catalog values 600`: its page, then where to start), instead of the app.
         @ViewBuilder private var catalogOrRoot: some View {
-            if let at = CommandLine.arguments.firstIndex(of: "-catalog") {
+            if let at = CommandLine.arguments.firstIndex(of: "-backup-gallery") {
+                backupGallery(arguments: Array(CommandLine.arguments.dropFirst(at + 1)))
+            } else if let at = CommandLine.arguments.firstIndex(of: "-catalog") {
                 let rest = CommandLine.arguments.dropFirst(at + 1)
                 CatalogView(
                     page: rest.first ?? "",
@@ -103,6 +108,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     override init() {
         #if DEBUG
+            if CommandLine.arguments.contains("-backup-gallery") {
+                library = nil
+                capture = CaptureStore(live: false)
+                super.init()
+                return
+            }
             E2E.install()
         #endif
         _ = ScreenTiming.launched
@@ -155,6 +166,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
+        #if DEBUG
+            if CommandLine.arguments.contains("-backup-gallery") { return true }
+        #endif
         // How iOS launched this process, read before capture starts and sends a heartbeat. No content. launchOptions
         // is left out: it came empty on every launch, Bluetooth relaunches included (Oct 15–20). A new boot time means
         // the phone restarted.
@@ -209,6 +223,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) {
+        #if DEBUG
+            if CommandLine.arguments.contains("-backup-gallery") { return }
+        #endif
         Task { await appleHealth.sync() }
     }
 

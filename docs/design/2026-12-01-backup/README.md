@@ -1,7 +1,7 @@
 # Backup and restore · 1 December 2026
 
 [Compare the three directions](index.html). Choose a screen or state and appearance. Each phone plays independently.
-The three directions are proposals, not a pick or a Swift port. All readings, names, sizes and counts are invented.
+The three directions are proposals, not a pick. The HTML prototype and debug Swift comparison use the same invented readings, names, sizes and counts.
 They concern the phone's private ZIP backup, not the Mac's separate encrypted daily backup.
 
 ## Recommendation: A · Next step
@@ -82,3 +82,10 @@ The final render was checked for horizontal overflow, 44-point action targets, a
 and a 375-point viewport. In long turns the whole answer scrolls; the count, pendant and input keep their
 places. The preview plays the create/share/dismiss, restore/confirm/cancel, and confirm/schedule paths. No physical
 phone, personal library or actual backup is used. Native Dynamic Type and system UI parity remain unverified.
+
+## Swift comparison (debug builds)
+
+Launch the app with `-backup-gallery` to choose A, B or C, any of the 29 scenes, and either theme. Optional launch
+arguments select a specific sample: `-backup-gallery b restored light`. Add `shot` to omit the gallery selectors for
+comparison screenshots. All buttons play fictional outcomes; system handoffs are illustrated, never performed.
+The production backup turn is unchanged.
