@@ -133,6 +133,8 @@ export type Descriptor = {
    * message. Without it, the source has no events.
    */
   incoming?: (from?: number) => { end: number; rows: NewRow[] };
+  /** Whether this chat has a stored message at or past an `incoming` row cursor, including late copies and edits. */
+  hasChatRows?: (chat: string, from: number) => boolean;
   /** For a chat or mail source whose store finds a message by its id (as `read` gives it), whatever its age: when it was written. */
   messageAt?: (id: string) => MessageAt | undefined;
   /**
@@ -190,8 +192,8 @@ export type Descriptor = {
         | "screen"
         | "physical"
         | "photos";
-      /** Called with `since` alone, so a reader may take its own optional arguments. */
-      read: (since: Date, before?: Date) => SourceEvent[];
+      /** Read the time window. Chat sources can also limit it to the given chats. */
+      read: (since: Date, before?: Date, chats?: string[]) => SourceEvent[];
     }
   /** His commits (whose repos are whose and who he is from his directory): one unit per repo and day, never extracted. */
   | {

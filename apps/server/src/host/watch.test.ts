@@ -3,11 +3,18 @@ import { rmSync } from "node:fs";
 import { HOUR, MIN } from "../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as proc from "../core/proc";
+import {
+  requestDecision,
+  withdrawDraftsAnsweredInChat,
+} from "../memory/decisions";
+import { wroteSince } from "../memory/draft-send";
 import { LEDGER, tasksOf } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../memory/memory-lock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as messageFiles from "../memory/message-files";
+import { sourceOf } from "../memory/sources";
+import { ARCHIVE } from "../sources/archived";
 import {
   turnFixture as fed,
   pageFixture,
@@ -15,6 +22,7 @@ import {
   voiceStore,
 } from "../sources/store-fixtures";
 import { apply } from "../sources/voice-server";
+import { openWhatsapp } from "../sources/whatsapp";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as backend from "../todo-list/backend";
 import type { Health } from "./health";
@@ -253,5 +261,59 @@ test("a file pass already running: the tick starts no second one; the next start
     release?.();
   } finally {
     pass.mockRestore();
+  }
+});
+
+test("a quiet draft chat is not read again, even when another chat changes; a late copy of his reply withdraws it", async () => {
+  const chat = "155@s.whatsapp.net";
+  const draft = { channel: "whatsapp", text: "Friday?", to: chat };
+  const { id } = await requestDecision(
+    "planner",
+    {
+      context: "Kit offered to come this week.",
+      deadline: at(60).toISOString(),
+      draft,
+      onSilence: "wait",
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Ask about Friday?",
+      title: "Confirm Friday",
+    },
+    at(0),
+    () => Promise.resolve({ ...draft, chat })
+  );
+  const source = sourceOf("whatsapp");
+  if (source.kind !== "chat") {
+    throw new Error("expected a chat source");
+  }
+  const db = openWhatsapp(ARCHIVE);
+  const add = (to: string, min: number, fromMe: number) =>
+    db.run(
+      "insert into messages (id, chat, fromMe, at, type, text, media, seenAt) values (?, ?, ?, ?, 0, 'hello', '', ?)",
+      [String(min), to, fromMe, at(min).toISOString(), at(0).toISOString()]
+    );
+  const read = spyOn(source, "read");
+  const poll = (min: number) =>
+    withdrawDraftsAnsweredInChat(at(min), (cards, _, rows) =>
+      wroteSince(cards, [source], rows)
+    );
+  try {
+    add(chat, 4, 0);
+    expect(poll(5)).toEqual([]);
+    add("another-chat", 6, 1);
+    expect(poll(10)).toEqual([]);
+    expect(read).toHaveBeenCalledTimes(1);
+    add(chat, 3, 1);
+    read.mockImplementationOnce(() => {
+      throw new Error("store busy");
+    });
+    expect(() => poll(15)).toThrow("store busy");
+    expect(poll(20)).toEqual([id]);
+    expect(read.mock.results.at(-1)?.value).toMatchObject([{ chat }, { chat }]);
+  } finally {
+    read.mockRestore();
+    db.close();
   }
 });

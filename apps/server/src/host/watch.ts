@@ -329,14 +329,9 @@ let syncing = false;
 const TODAY_EVERY = 5 * MIN;
 /** How soon a new decision reaches his phone: a stat of its file, cheap. */
 const DECISIONS_EVERY = 3000;
-/** How soon a draft card he answered in its chat himself is withdrawn: as fast as the desk sees messages. */
-const WITHDRAW_EVERY = 30_000;
+/** How often the watcher checks whether he answered an open draft in its chat. */
+const WITHDRAW_EVERY = 5 * MIN;
 
-/**
- * Withdraws the draft cards he answered in their chat himself (`withdrawDraftsAnsweredInChat`); the seconds' look then
- * takes them off his phone. ponytail: reads each channel holding an open draft card from its earliest card's asking,
- * every 30 s, 14 days at most (a card's deadline); a cursor per channel if a busy one ever costs.
- */
 function withdrawAnsweredEvery() {
   try {
     withdrawDraftsAnsweredInChat();

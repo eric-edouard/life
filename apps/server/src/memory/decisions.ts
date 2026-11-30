@@ -285,10 +285,12 @@ const isWithdrawnForIt = (w?: Withdrawn) =>
 /** Why Life withdraws a card whose chat he answered himself, as its asker reads it. */
 const ANSWERED_IN_CHAT = "he answered in the chat himself";
 
+let checkedDraftRows = new Map<string, number>();
+
 /**
  * Withdraws each open card whose draft's chat he wrote in since it was asked (`sinceOf`), by code: only that he wrote
  * acts (`fromMe`), never what; anyone else's message leaves it open (its send is refused). Its asker hears
- * `decision.withdrawn`. Run by the watcher every 30 s. Returns the ids withdrawn.
+ * `decision.withdrawn`. Run by the watcher every 5 minutes. Returns the ids withdrawn.
  * ponytail: a mail draft, or a new 1:1 chat by its number, has no chat key, so it is never withdrawn.
  */
 export function withdrawDraftsAnsweredInChat(
@@ -301,8 +303,11 @@ export function withdrawDraftsAnsweredInChat(
       ? d.drafts.flatMap((draft) => (draft.chat ? [{ d, draft }] : []))
       : []
   );
+  const next = new Map<string, number>();
   const found = wrote(
-    open.map(({ d, draft }) => ({ draft, since: sinceOf(d) }))
+    open.map(({ d, draft }) => ({ draft, id: d.id, since: sinceOf(d) })),
+    undefined,
+    { checked: checkedDraftRows, next }
   );
   const his = new Map<string, string>();
   open.forEach(({ d }, i) => {
@@ -315,6 +320,7 @@ export function withdrawDraftsAnsweredInChat(
     withdrawnOf(id, now, ANSWERED_IN_CHAT, { answeredInChatAt: at })
   );
   appendWithdrawals(lines, "life");
+  checkedDraftRows = next;
   return lines.map((l) => l.id);
 }
 

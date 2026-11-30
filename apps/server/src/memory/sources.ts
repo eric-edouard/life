@@ -13,6 +13,7 @@ import {
 } from "../sources/apple-health";
 import {
   archiveDb,
+  hasArchivedChatRows,
   incomingArchived,
   readArchivedHolding,
   readArchivedMessageAt,
@@ -38,6 +39,7 @@ import { copyGmail, newestGmail, readGmail } from "../sources/gmail-archive";
 import {
   DB,
   handleOf,
+  hasImessageChatRows,
   imessageLinkOf,
   incomingImessage,
   isImessageGroup,
@@ -128,6 +130,7 @@ const LISTED: Descriptor[] = [
     chatLinkOf: imessageLinkOf,
     group: isImessageGroup,
     handleOf,
+    hasChatRows: hasImessageChatRows,
     hasPhoneHandles: true,
     holding: readImessageHolding,
     incoming: incomingImessage,
@@ -148,7 +151,8 @@ const LISTED: Descriptor[] = [
     name: "imessage",
     newest: newestImessage,
     pictures: () => readSharedPictures(),
-    read: (since, before) => readImessage(since, undefined, undefined, before),
+    read: (since, before, chats) =>
+      readImessage(since, undefined, undefined, before, chats),
     send: messagesAppSend(),
     silentAfter: 24 * HOUR,
   },
@@ -159,6 +163,7 @@ const LISTED: Descriptor[] = [
     group: isWhatsappGroup,
     // A 1:1 chat's handle: its phone, else its `@lid` (read as its phone where the bridge knows it).
     handleOf: (key: string) => phoneOf(key) ?? whatsappHandleOf(key),
+    hasChatRows: (chat, from) => hasArchivedChatRows("whatsapp", chat, from),
     incoming: (from?: number) => incomingArchived("whatsapp", "id", from),
     kind: "chat",
     label: "WhatsApp",
@@ -167,7 +172,8 @@ const LISTED: Descriptor[] = [
     name: "whatsapp",
     newest: newestWhatsapp,
     pictures: () => readWhatsappPictures(),
-    read: (since, before) => readWhatsapp(since, undefined, undefined, before),
+    read: (since, before, chats) =>
+      readWhatsapp(since, undefined, undefined, before, chats),
     send: {
       ...matrixSend("whatsapp", {
         eventOf: whatsappEventOf,
@@ -216,6 +222,7 @@ const LISTED: Descriptor[] = [
     chatDays: 30,
     // Every issue is a thread of many: never a 1:1 chat.
     group: () => true,
+    hasChatRows: (chat, from) => hasArchivedChatRows("github", chat, from),
     incoming: (from?: number) => incomingArchived("github", "eventId", from),
     integration: {
       privacy:
@@ -234,7 +241,8 @@ const LISTED: Descriptor[] = [
       settings().githubRepos ? undefined : "no repos listed (`githubRepos`)",
     name: "github",
     newest: newestGithub,
-    read: (since, before) => readGithub(since, undefined, before),
+    read: (since, before, chats) =>
+      readGithub(since, undefined, before, undefined, chats),
     send: githubSend(),
     silentAfter: Number.POSITIVE_INFINITY,
     store: { copies: "messages", copy: copyGithub },
@@ -427,7 +435,7 @@ const LISTED: Descriptor[] = [
     missing: voiceServerMissing,
     name: "apple-health",
     newest: newestAppleHealth,
-    read: readAppleHealth,
+    read: (since, before) => readAppleHealth(since, before),
     silentAfter: 48 * HOUR,
   },
   // His photo library, read in place from Photos' own store: Photos keeps its history, so nothing is copied.
@@ -450,7 +458,7 @@ const LISTED: Descriptor[] = [
     missing: () => unreadable(PHOTOS_DB, FULL_DISK),
     name: "photos",
     newest: newestPhoto,
-    read: readPhotos,
+    read: (since, before) => readPhotos(since, before),
     silentAfter: 7 * 24 * HOUR,
   },
 ];

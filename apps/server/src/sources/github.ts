@@ -259,7 +259,8 @@ export function readGithub(
   since: Date,
   archive = ARCHIVE,
   before?: Date,
-  repos = listedRepos
+  repos = listedRepos,
+  chats?: string[]
 ): SourceEvent[] {
   const listed = new Set(repos());
   return readArchived(
@@ -271,7 +272,8 @@ export function readGithub(
     archive,
     (raw) => raw,
     () => ({ files: [] }),
-    before
+    before,
+    chats
   ).filter((e) => listed.has(repoOf(e.chat) ?? ""));
 }
 

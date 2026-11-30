@@ -97,34 +97,56 @@ export const imessageLinkOf = (handle: string) => {
   return HANDLE.test(h) || NUMBER.test(h) ? `sms:${h}` : undefined;
 };
 
+const MESSAGE_CHAT = `from message m
+           left join handle h on h.ROWID = m.handle_id
+           left join chat_message_join cmj on cmj.message_id = m.ROWID
+           left join chat c on c.ROWID = cmj.chat_id`;
+const CHAT_KEY = "coalesce(c.chat_identifier, h.id, 'unknown')";
+
+/** Whether Messages stored a row for this chat since the last check. */
+export function hasImessageChatRows(chat: string, from: number) {
+  const db = openReadOnly(DB);
+  try {
+    return Boolean(
+      db
+        .query(
+          `select 1 ${MESSAGE_CHAT} where m.ROWID >= ? and m.item_type = 0 and ${CHAT_KEY} = ? limit 1`
+        )
+        .get(from, chat)
+    );
+  } finally {
+    db.close();
+  }
+}
+
 /** `names`: his Contacts, which name a 1:1 chat that has no name of its own (Messages keeps only the number). */
 export function readImessage(
   since: Date,
   path = DB,
   names: Map<string, string> = readContacts(),
-  before?: Date
+  before?: Date,
+  chats?: string[]
 ): SourceEvent[] {
   const db = openReadOnly(path);
   try {
     const rows = db
-      .query<Row, [bigint, bigint | null, bigint | null]>(
+      .query<Row, [bigint, bigint | null, bigint | null, ...string[]]>(
         `select m.guid, m.date, m.is_from_me as fromMe, m.text, m.attributedBody,
                 h.id as sender, c.chat_identifier as chat, c.display_name as chatName,
                 (select json_group_array(json_object('ref', 'imessage:' || a.guid, 'mime', a.mime_type,
                         'name', a.transfer_name, 'path', a.filename))
                    from message_attachment_join j join attachment a on a.ROWID = j.attachment_id
                   where j.message_id = m.ROWID and not a.hide_attachment) as files
-           from message m
-           left join handle h on h.ROWID = m.handle_id
-           left join chat_message_join cmj on cmj.message_id = m.ROWID
-           left join chat c on c.ROWID = cmj.chat_id
+           ${MESSAGE_CHAT}
           where m.date >= ? and (? is null or m.date < ?) and m.item_type = 0
+            ${chats ? `and ${CHAT_KEY} in (select value from json_each(?))` : ""}
           order by m.date`
       )
       .all(
         toAppleNs(since),
         before ? toAppleNs(before) : null,
-        before ? toAppleNs(before) : null
+        before ? toAppleNs(before) : null,
+        ...(chats ? [JSON.stringify(chats)] : [])
       );
     return rows.map((r) => {
       // A chat Messages names (an empty name is none), else, for a 1:1 chat (its identifier a handle, a group's is

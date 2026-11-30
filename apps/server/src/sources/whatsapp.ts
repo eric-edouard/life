@@ -229,7 +229,8 @@ export function readWhatsapp(
   since: Date,
   archive = ARCHIVE,
   whatsapp = WHATSAPP,
-  before?: Date
+  before?: Date,
+  chats?: string[]
 ): SourceEvent[] {
   const phones = phonesOfLids(whatsapp);
   return readArchived<
@@ -255,7 +256,8 @@ export function readWhatsapp(
             ]
           : [],
     }),
-    before
+    before,
+    chats
   );
 }
 
