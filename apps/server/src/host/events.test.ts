@@ -628,12 +628,18 @@ test("WhatsApp call-only context cannot infer a person from the display name", a
           readEndedWhatsappCalls(since, through, dir, source),
       },
     ];
-    expect(
-      readEndedCalls(await readPeople(), readers, now).map((c) => [
-        c.id,
-        c.people,
-      ])
-    ).toEqual([["whatsapp:888@lid/answered", []]]);
+    const people = await readPeople();
+    const participants = () =>
+      readEndedCalls(people, readers, now).map((c) => [c.id, c.people]);
+    const expected = [["whatsapp:888@lid/answered", []]];
+    expect(participants()).toEqual(expected);
+    const archive = new Database(archiveDb("whatsapp", dir));
+    try {
+      archive.run("update phone_calls set details = x'09' where id = 'missed'");
+    } finally {
+      archive.close();
+    }
+    expect(participants()).toEqual(expected);
   } finally {
     wa.close();
   }

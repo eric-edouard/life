@@ -362,7 +362,6 @@ export function readEndedWhatsappCalls(
   return readArchived<
     Row & {
       call: Uint8Array | null;
-      candidate: number;
       id: string;
       type: number;
     }
@@ -381,8 +380,8 @@ export function readEndedWhatsappCalls(
        join messages m on m.chat = c.chat where m.type not in (6, 14) and m.at >= ?1
          and not exists (select 1 from candidates call where call.chat = m.chat and call.id = m.id)
      )
-     select distinct id, chat, chatName, sender, fromMe, at, type, candidate, '' as text, 0 as deleted,
-       case when type = 59 then (select details from phone_calls d where d.chat = r.chat and d.id = r.id
+     select distinct id, chat, chatName, sender, fromMe, at, type, '' as text, 0 as deleted,
+       case when r.candidate = 1 then (select details from phone_calls d where d.chat = r.chat and d.id = r.id
          order by seenAt desc, rowid desc limit 1) end as call
      from rows r
      where chat not like '%@newsletter' and chat not like '%@broadcast'`,
@@ -392,10 +391,9 @@ export function readEndedWhatsappCalls(
     (r) => ({
       files: [],
       ...(r.type === CALL && {
-        phoneCall: {
-          ...(r.call ? phoneCallOf(r.call) : { video: false }),
-          history: r.candidate ? history.get(r.id) : null,
-        },
+        phoneCall: r.call
+          ? { ...phoneCallOf(r.call), history: history.get(r.id) }
+          : { video: false },
       }),
     }),
     new Date(through.getTime() + 1),
