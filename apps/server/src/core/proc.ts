@@ -224,6 +224,14 @@ export const codeAt = (root: string) =>
 export const readRunning = (root: string) =>
   `${codeAt(root)}${readSettings().sources.join(",")}`;
 
+/** Waits until `readRunning(root)` no longer gives `running` (new code, or his sources changed); its host starts it again. */
+export async function untilNewCode(running: string, root: string) {
+  while (readRunning(root) === running) {
+    // biome-ignore lint/performance/noAwaitInLoops: waits for new code
+    await Bun.sleep(30_000);
+  }
+}
+
 /**
  * What `probe` gives once it gives anything, tried every `every` ms until `ms` have passed by the clock (a loaded Mac's
  * tries take longer than their wait); else throws `what` isn't answering.
