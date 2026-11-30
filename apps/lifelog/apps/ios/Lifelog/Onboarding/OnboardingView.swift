@@ -17,6 +17,8 @@ struct OnboardingView: View {
         case apps
     }
 
+    /// Whether this run's setup conversation has turns: the opening screen then leaves out what waits on him.
+    @Binding var isTalking: Bool
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(CaptureStore.self) private var capture
     @Environment(LifeStore.self) private var life
@@ -63,6 +65,8 @@ struct OnboardingView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task { await open() }
+        .onChange(of: turns.isEmpty, initial: true) { isTalking = !turns.isEmpty }
+        .onDisappear { isTalking = false }
         .onChange(of: onboarding.next, initial: true) { putStep() }
         // Back from iOS Settings, every access is read again.
         .onChange(of: scenePhase) {
