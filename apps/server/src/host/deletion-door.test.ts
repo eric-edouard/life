@@ -1,10 +1,9 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { appendJsonl } from "../core/files";
 import { setSettings, settings } from "../core/settings";
 import { readChats } from "../memory/chat-events";
-import { deletionsOf, isDeleted } from "../memory/deletions";
 import { wroteSince } from "../memory/draft-send";
 import { reindex } from "../memory/index-writer";
 import {
@@ -23,6 +22,7 @@ import {
 } from "../memory/memory-files";
 import { writePassages } from "../memory/passages";
 import { unit } from "../memory/record-fixtures";
+import { search } from "../memory/search";
 import { deletedReadOf, tablesOf } from "../memory/sources";
 import { writeUnits } from "../memory/unit-writer";
 import { chatHits, fetchOf, transcripts } from "../memory/words";
@@ -143,7 +143,7 @@ const MADE = [
   join(OBSERVATIONS, "2026-10.jsonl"),
 ];
 
-afterAll(() => {
+afterEach(() => {
   for (const path of MADE) {
     rmSync(path, { force: true });
   }
@@ -326,7 +326,7 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
     // What was read from them is gone, never replaced: his fact was read under the hash the cut changed.
     const status = await readObservationStatusInputs(readCorrections());
     expect(observationStatusOf(beforeFact, status).state).toBe("deleted");
-    // The index lost it at once, rows alone (`dropFromIndex`): the fact reached goes, never a whole rebuild in the door.
+    // The index lost it at once: the fact reached goes, never a whole rebuild in the door.
     expect(texts().join("\n")).not.toContain("pier");
 
     // A message gone whole: dropped by every read of the source, and still there for a draft that must send it.
@@ -436,7 +436,7 @@ test("a chapter unit is never read again: a deletion names its turn, never its h
           hash: chapterHash,
           id: chapter,
           key: "c1",
-          refs: [TURN],
+          refs: [TURN, turnRef(JOB, 1, AT2)],
           source: "voice",
           start: AT,
           summary: "A chapter about the pier.",
@@ -444,12 +444,23 @@ test("a chapter unit is never read again: a deletion names its turn, never its h
         }),
       ]
     );
-    const ofChapter = (id: string, ref: string) => ({
-      id,
-      ref,
+    const removed = { ...fact("obs_00000000000c", chapterHash), unit: chapter };
+    const kept = {
+      ...fact("obs_00000000000d", chapterHash),
+      quote: "drawings",
+      source: { channel: "voice" as const, ref: turnRef(JOB, 1, AT2) },
+      text: "Bring the drawings.",
       unit: chapter,
-      unitHash: chapterHash,
-    });
+    };
+    appendJsonl(join(OBSERVATIONS, "2026-10.jsonl"), Observation, [
+      removed,
+      kept,
+    ]);
+    await reindex();
+    const beforeDeletion = await search("pier");
+    expect(beforeDeletion).toContain(removed.id);
+    expect(beforeDeletion).toContain(chapter);
+    expect(await search("drawings")).toContain(kept.id);
     const ask = { refs: [TURN], said: "that turn goes" };
     const preview = await deleteFromMemoryAndTodoItems(ask);
     const confirm = "reaches" in preview ? preview.confirm : "";
@@ -461,12 +472,12 @@ test("a chapter unit is never read again: a deletion names its turn, never its h
           c.kind === "deleted"
       )
       .at(-1);
+    const afterDeletion = await search("pier");
+    expect(afterDeletion).not.toContain(removed.id);
+    expect(afterDeletion).not.toContain(chapter);
+    expect(await search("drawings")).toContain(kept.id);
     // The chapter's hash is never hidden: chapters are never read again, so every fact of it would be gone for good.
     expect(line?.oldHashes).toEqual([]);
-    const d = deletionsOf(readCorrections());
-    // Only what cites the deleted turn goes; the chapter's other facts stand.
-    expect(isDeleted(ofChapter("obs_00000000000c", TURN), d)).toBe(true);
-    expect(isDeleted(ofChapter("obs_00000000000d", "c1"), d)).toBe(false);
   } finally {
     server.close();
     setSettings({ sources: before });

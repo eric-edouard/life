@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -6,7 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { writeJson } from "../core/files";
 import { setSettings, settings } from "../core/settings";
 import {
@@ -20,10 +20,12 @@ import {
 import { cutOf, dependentsOf, shownKeyOf } from "./deletions";
 import { buildIndex } from "./index-writer";
 import { CORRECTIONS, INDEX, PUBLICATIONS, UNITS } from "./memory-files";
-import { unit } from "./record-fixtures";
+import { locked } from "./memory-lock";
 import { search } from "./search";
 import { matterSituationPath } from "./situation-parts";
+import { sourceOf } from "./sources";
 import { writeUnits } from "./unit-writer";
+import { sourceUnitsOf } from "./units";
 
 const DIGEST = /^[0-9a-f]{16}$/;
 
@@ -135,13 +137,25 @@ test("a matter's situation is hidden by a deleted fact its call was shown, even 
 });
 
 test("a deleted unit is gone from search at once: the door drops its index rows, no rebuild", async () => {
-  const u = unit({
-    id: "unit_0000000000d1",
-    source: "whatsapp",
-    title: "Blue drawings",
-  });
+  const message = {
+    at: "2026-10-09T10:00:00.000Z",
+    chat: "120@g.us",
+    chatName: "Blue drawings",
+    fromMe: false,
+    id: "S1",
+    sender: "test-sender",
+    source: "whatsapp" as const,
+    text: "The plans are ready.",
+  };
+  const [built] = sourceUnitsOf([message], () => null);
+  const whatsapp = sourceOf("whatsapp");
+  if (!built || whatsapp.kind !== "chat" || !whatsapp.missing) {
+    throw new Error("expected a WhatsApp chat-day");
+  }
+  const u = built.unit;
   const { sources } = settings();
-  // The one source on reads nothing here: the day the deletion reads again stays on the tests' own data.
+  const ready = spyOn(whatsapp, "missing").mockReturnValue(undefined);
+  const messages = spyOn(whatsapp, "read").mockReturnValue([message]);
   setSettings({ sources: ["whatsapp"] });
   const corrections = existsSync(CORRECTIONS)
     ? readFileSync(CORRECTIONS)
@@ -164,13 +178,24 @@ test("a deleted unit is gone from search at once: the door drops its index rows,
     expect(await search("drawings")).toContain("Blue drawings");
     const ask = { refs: [u.id], said: "that goes" };
     const preview = await deleteFromMemory(ask);
-    await deleteFromMemory({
-      ...ask,
-      confirm: "askAgain" in preview ? preview.confirm : "",
+    const confirm = "askAgain" in preview ? preview.confirm : "";
+    await locked(async () => {
+      await expect(deleteFromMemory({ ...ask, confirm })).rejects.toThrow(
+        "busy"
+      );
+      expect(
+        existsSync(CORRECTIONS) ? readFileSync(CORRECTIONS) : null
+      ).toEqual(corrections);
     });
-    // The rows of what went are dropped in the request (`dropFromIndex`), so no line of it is searchable, ever.
-    expect(await search("drawings")).not.toContain("Blue drawings");
+    const done = await deleteFromMemory({ ...ask, confirm });
+    expect("published" in done && done.published).toEqual([u.date]);
+    expect(readFileSync(join(UNITS, `${u.date}.jsonl`), "utf8")).toContain(
+      u.id
+    );
+    expect(await search("drawings")).not.toContain(u.id);
   } finally {
+    messages.mockRestore();
+    ready.mockRestore();
     setSettings({ sources });
     rmSync(UNITS, { force: true, recursive: true });
     rmSync(PUBLICATIONS, { force: true });

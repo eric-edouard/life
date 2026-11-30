@@ -13,6 +13,13 @@ import {
   summaryTextOf,
 } from "./conversation-summaries";
 import {
+  type Deletions,
+  type Dependents,
+  isCut,
+  isGone,
+  isObservationDeleted,
+} from "./deletions";
+import {
   CURRENT,
   episodeTextNow,
   OBSERVATION_TEXT,
@@ -20,6 +27,7 @@ import {
 } from "./index-rows";
 import {
   daysOf,
+  deletionsNow,
   episodesWhere,
   INDEX,
   isCitedOnlyByFrozen,
@@ -27,6 +35,7 @@ import {
   type ObservationStatusInputs,
   observationStatusOf,
   readEpisodeFiles,
+  readObservations,
   readUnits,
   readVerdicts,
   type Verdicts,
@@ -37,6 +46,7 @@ import { onlyHisWithOf } from "./person-units";
 import { OWNER, TRUTH } from "./read-truth";
 import { kindOf } from "./sources";
 import { forReaders } from "./status-inputs";
+import { isFrozen } from "./units";
 import { observationsNow, type People, readPeople, unitNow } from "./who";
 import { localDate } from "./zones";
 
@@ -66,12 +76,6 @@ create table searched_texts (id text primary key, at text, text text);
 create table episode_people (episode text, person text, day text, primary key (episode, person, day));
 create index episode_people_person on episode_people (person);
 create table rebuilt (at text);`;
-
-/** The supersession that retired `o`, if any (`observationStatusOf`). */
-function retirement(o: Observation, statusInputs: ObservationStatusInputs) {
-  const s = observationStatusOf(o, statusInputs);
-  return s.state === "retired" ? s : null;
-}
 
 /** `episode_people`'s rows: who a standing episode is with as of today, once for each day file holding a line of it. */
 interface EpisodePerson {
@@ -131,13 +135,21 @@ function writeIndex(path: string, write: (db: Database) => void) {
 }
 
 /** The units' rows: titles, a chapter's or repo-day's summary, the topics of their verdicts, their people. */
-function indexUnits(db: Database, units: IndexedUnit[]) {
+function indexUnits(db: Database, units: IndexedUnit[], deleted: Deletions) {
   const unitRow = insertInto(db, "units", 10);
   const unitText = insertInto(db, "unit_search", 4);
   const unitTopic = insertInto(db, "unit_topics", 2);
   const unitPerson = insertInto(db, "unit_people", 2);
   const hash = insertInto(db, "search_hashes", 2);
   for (const { unit: u, verdict: v } of units) {
+    if (
+      isGone(u.id, deleted) ||
+      deleted.oldHashes.has(u.hash) ||
+      (isFrozen(u) &&
+        u.refs.some((ref) => isGone(ref, deleted) || isCut(ref, deleted)))
+    ) {
+      continue;
+    }
     const tags = v?.topics ?? [];
     unitRow.run(
       u.id,
@@ -184,6 +196,10 @@ export function buildIndex(
   episodePeople: EpisodePerson[] = []
 ) {
   const unique = new Map(observations.map((o) => [o.id, o]));
+  const status = {
+    ...statusInputs,
+    deleted: statusInputs.deleted ?? deletionsNow(),
+  };
   writeIndex(path, (db) => {
     // Every table the file holds, whatever schema built it (a virtual table takes its shadow tables along).
     const tables = db
@@ -214,11 +230,11 @@ export function buildIndex(
       textRow.run(summary.ref, localDate(summary.at), words);
     }
     for (const o of unique.values()) {
-      // What only a section whose add-on is off cites stays out of the index, which every reader goes by.
-      if (isCitedOnlyByFrozen(o, statusInputs)) {
+      const standing = observationStatusOf(o, status);
+      if (standing.state === "deleted" || isCitedOnlyByFrozen(o, status)) {
         continue;
       }
-      const retired = retirement(o, statusInputs);
+      const retired = standing.state === "retired" ? standing : null;
       row.run(
         o.id,
         o.unit,
@@ -244,7 +260,7 @@ export function buildIndex(
         link.run(o.id, e);
       }
     }
-    indexUnits(db, units);
+    indexUnits(db, units, status.deleted);
   });
   return unique.size;
 }
@@ -337,29 +353,27 @@ function dropRows(db: Database, ids: readonly string[]) {
 }
 
 /**
- * Drops the units and facts that went from the index, row by row, so a deletion shows at once: the whole rebuild is the
- * watcher's (`watch.ts` `settle`) and the night's. No index yet: nothing to drop.
+ * Refreshes the written units and removes stale rows a deletion reached. Recheck candidate facts against the
+ * correction: a frozen chapter keeps its hash, so facts from its other turns keep their indexed words.
  */
-export function dropFromIndex(ids: readonly string[], path = INDEX) {
-  if (ids.length === 0 || !existsSync(path)) {
-    return;
-  }
-  writeIndex(path, (db) => dropRows(db, ids));
-}
-
-/**
- * Rewrites the rows of `units` alone, units the watcher wrote (`syncVoiceUnits`): the observations on them stand as
- * they did, so the full rebuild's rows hold. A unit that went, or that a code rule dropped or took back, takes the full
- * `reindex`.
- */
-export async function reindexUnits(units: Unit[], path = INDEX) {
+export async function reindexUnits(
+  units: Unit[],
+  path = INDEX,
+  reaches?: Pick<Dependents, "units" | "facts">
+) {
   const [people, verdicts] = await Promise.all([readPeople(), readVerdicts()]);
+  const facts = new Set(reaches?.facts);
+  const observations = facts.size ? await readObservations() : [];
   writeIndex(path, (db) => {
-    dropRows(
-      db,
-      units.map((u) => u.id)
-    );
-    indexUnits(db, indexedOf(units, people, verdicts));
+    const deleted = deletionsNow();
+    dropRows(db, [
+      ...units.map((u) => u.id),
+      ...(reaches?.units ?? []),
+      ...observations
+        .filter((o) => facts.has(o.id) && isObservationDeleted(o, deleted))
+        .map((o) => o.id),
+    ]);
+    indexUnits(db, indexedOf(units, people, verdicts), deleted);
   });
 }
 

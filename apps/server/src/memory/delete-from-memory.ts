@@ -24,7 +24,7 @@ import {
 } from "./deletions";
 import { findMessage, findTurn } from "./find-refs";
 import { gather } from "./gather";
-import { dropFromIndex, reindexUnits } from "./index-writer";
+import { reindexUnits } from "./index-writer";
 import { instructionsHolding } from "./instructions";
 import { mattersNow, readMatters } from "./matters";
 import {
@@ -521,39 +521,29 @@ const previewOf = (plan: DeletionPlan) => ({
 /**
  * The days a deletion touched read again, then the index's own rows for it, under memory's lock: what it reached is
  * dropped and the units those days published take their new text, never a whole rebuild (the watcher's `settle` and the
- * night do that). `null`: another run held the lock.
+ * night do that).
  */
 async function readDaysAgain(days: readonly string[], reaches: Dependents) {
-  return await locked(async () => {
-    let published: string[] = [];
-    let republished: Unit[] = [];
-    try {
-      if (days.length > 0) {
-        const evidence = await gather(
-          { from: days[0] as string, to: days.at(-1) as string },
-          await readPeople()
-        );
-        await publishUnits(evidence);
-        republished = evidence.built.map((b) => b.unit);
-        published = [...days];
-      }
-    } catch (e) {
-      // The deletion stands: a day that could not be read again is the next night's.
-      log("run.error", { ...errorOf(e), step: "delete.publish" });
+  let published: string[] = [];
+  let republished: Unit[] = [];
+  try {
+    if (days.length > 0) {
+      const evidence = await gather(
+        { from: days[0] as string, to: days.at(-1) as string },
+        await readPeople()
+      );
+      await publishUnits(evidence);
+      republished = evidence.built.map((b) => b.unit);
+      published = [...days];
     }
-    try {
-      if (existsSync(INDEX)) {
-        dropFromIndex([...reaches.units, ...reaches.facts]);
-        if (republished.length > 0) {
-          await reindexUnits(republished);
-        }
-      }
-    } catch (e) {
-      // The reads hide them all the same: a rebuild the watcher or the night runs drops them too.
-      log("run.error", { ...errorOf(e), step: "delete.index" });
-    }
-    return published;
-  });
+  } catch (e) {
+    // The deletion stands: a day that could not be read again is the next night's.
+    log("run.error", { ...errorOf(e), step: "delete.publish" });
+  }
+  if (existsSync(INDEX)) {
+    await reindexUnits(republished, INDEX, reaches);
+  }
+  return published;
 }
 
 /**
@@ -568,6 +558,20 @@ export async function deleteFromMemory(
   threadEntriesHolding?: ThreadEntriesHolding
 ) {
   const request = DeletionRequest.parse(ask);
+  const run = () => previewOrDelete(request, threadEntriesHolding);
+  const result = request.confirm ? await locked(run) : await run();
+  if (!result) {
+    throw new Error(
+      "Not done: memory is busy. Retry the confirmation when it is free."
+    );
+  }
+  return result;
+}
+
+async function previewOrDelete(
+  request: DeletionRequest,
+  threadEntriesHolding?: ThreadEntriesHolding
+) {
   const plan = await planDeletion(request, threadEntriesHolding);
   if (request.confirm !== plan.confirm) {
     return previewOf(plan);
@@ -602,7 +606,7 @@ export async function deleteFromMemory(
   return {
     at: deleted.at,
     days: plan.days,
-    published: published ?? [],
+    published,
     refs: request.refs,
     // His list's own: the host layer removes them (`deleteFromMemoryAndTodoItems`).
     todoItems: plan.reaches.todoItems,

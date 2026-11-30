@@ -1,5 +1,5 @@
 import { digest } from "../core/hash";
-import type { Correction, Cut } from "../records/observation";
+import type { Correction, Cut, Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { parseTurnRef } from "../sources/voice-server";
 
@@ -191,6 +191,18 @@ export const isDeleted = (r: ReadFrom, d: Deletions) =>
   isGone(r.ref, d) ||
   (r.unit !== undefined && isGone(r.unit, d)) ||
   (r.unitHash !== undefined && d.oldHashes.has(r.unitHash));
+
+/** Whether the observation or the words it was read from were deleted. */
+export const isObservationDeleted = (o: Observation, deleted: Deletions) =>
+  isDeleted(
+    {
+      id: o.id,
+      ref: o.source?.ref ?? "",
+      unit: o.unit,
+      unitHash: o.madeBy?.unitHash,
+    },
+    deleted
+  );
 
 /**
  * The stored layers a deletion is worked out over, as the door reads them: ids and refs only, never a text, so nothing of
