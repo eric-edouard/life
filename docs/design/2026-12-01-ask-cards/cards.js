@@ -174,7 +174,7 @@ function list(scene,v,s) {
       (!isOpen&&state==="later"?'<div style="display:flex;justify-content:flex-end">'+button("Undo","undo-later")+'</div>':"")+
       (!isOpen&&f.outside&&state==="open"?'<div style="display:flex;justify-content:flex-end">'+button("Later","later:"+key)+'</div>':"")+'</div>';
   });
-  const greeting=scene.state==="opening"?header("Hi, Alex","greeting"):"";
+  const greeting=scene.state==="opening"?header("Hi, Sam","greeting"):"";
   const headline=scene.state==="opening"?greeting+small("Your Mac needs one thing first."):header("Waiting on you","profile");
   const rest=scene.state==="opening"?button("5 more","count"):"";
   if(v==="a") return stack(headline+'<div data-list>'+rows.join("")+'</div>'+rest,".5rem");
@@ -184,7 +184,7 @@ function list(scene,v,s) {
 const contentOf = (scene,v,s) => {
   const f=fixtureOf(s,scene.key), state=s.state;
   if(["opening","list","multi","long","empty-list"].includes(state))return list({...scene,state},v,s);
-  if(state==="empty")return header("Hi, Alex","greeting");
+  if(state==="empty")return header("Hi, Sam","greeting");
   if(state==="notice")return stack(header("Bank connection unavailable","profile")+bodyText("Life cannot read new payments since Monday at 16:00.")+small("There is nothing you need to do. Life will check again."));
   if(state==="arrival-held")return stack(header("What’s on Saturday?","question")+bodyText("10:00 · Sketch workshop"));
   if(state==="scrolled")return stack(header("What’s on Saturday?","question")+bodyText("10:00 · Sketch workshop")+bodyText("14:00 · Library")+button("↓ New ask","arrive"));
