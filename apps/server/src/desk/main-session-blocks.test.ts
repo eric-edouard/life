@@ -168,6 +168,28 @@ test("an items block citing an open ask by its inbox ref is drawn; one citing an
   }
 });
 
+// Owner-reported (30 Nov 2026): one stale ref (a matter closed earlier) dropped a whole 8-ref items block.
+test("an items block with one ref that opens nothing among open ones is drawn with the open ones", async () => {
+  const open = spyOn(inbox, "openChecksNow").mockResolvedValue([
+    { ref: "fix:signed-out/line" },
+    { ref: "fix:signed-out/mail" },
+  ] as Awaited<ReturnType<typeof inbox.openChecksNow>>);
+  try {
+    const { answer } = await asked("What's waiting on me?", (r) =>
+      t.fake.hear(r, {
+        kind: "words",
+        text: `Two things.\n${fenced("items", ["life:fix:signed-out/line", "life:fix:signed-out/gone", "life:fix:signed-out/mail"])}`,
+      })
+    );
+    expect(answer).toMatchObject({
+      refs: ["fix:signed-out/line", "fix:signed-out/mail"],
+      text: `Two things.\n${fenced("items", ["life:fix:signed-out/line", "life:fix:signed-out/mail"])}`.trim(),
+    });
+  } finally {
+    open.mockRestore();
+  }
+});
+
 // An agent's reply enters the main session as data: an act still takes `said` from his words of this ask alone.
 test("a question to an agent returns its reply as data; an act refuses `said` taken from that reply", async () => {
   const plumber = register(t.desk, {

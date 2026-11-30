@@ -210,7 +210,7 @@ export interface AnswerBlock {
 }
 
 /** A fenced block as written: its kind and the JSON between its fences. */
-interface FencedBlock {
+export interface FencedBlock {
   json: string;
   kind: string;
 }
