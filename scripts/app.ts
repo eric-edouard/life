@@ -17,6 +17,7 @@ import {
   bundleGit,
   bundleGog,
 } from "./bundled-tools";
+import { inHeavyLane } from "./heavy-lane";
 
 // Life.app, assembled: the menu-bar app (apps/mac/, Swift) as its executable, the helper (scripts/helper.ts) in
 // Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/voice.ts`): its
@@ -27,6 +28,9 @@ import {
 // loads Sparkle only from the same team (so no self-signed one), else ad hoc. An ad hoc app is a new app to macOS at each build, so
 // it loses its Keychain items and Full Disk Access; one certificate keeps them (a Developer ID for a release).
 // Usage: `bun scripts/app.ts [out]`; `--sparkle` only fetches Sparkle (the gate's Swift build needs it).
+
+// An owner-facing build: the release lane.
+await inHeavyLane("release");
 
 const ROOT = join(import.meta.dir, "..");
 const sparkleOnly = process.argv[2] === "--sparkle";

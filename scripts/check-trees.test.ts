@@ -24,7 +24,7 @@ test("a clean tree that passed is known to every worktree; a dirty one never is"
   expect(hasPassed(repo, tree, false)).toBe(false);
   recordPassed(repo, tree, false);
   expect(hasPassed(repo, tree, false)).toBe(true);
-  // A pass without the Swift builds does not cover a push that needs them; one with them covers both.
+  // A scoped pass does not cover a landing, which needs the whole check; a whole one covers both.
   expect(hasPassed(repo, tree, true)).toBe(false);
   recordPassed(repo, tree, true);
   expect(hasPassed(repo, tree, true)).toBe(true);

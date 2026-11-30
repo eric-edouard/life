@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { cliEnv } from "@life/server/src/core/platform";
 import { exec, execOk, untilAnswers } from "@life/server/src/core/proc";
 import { removeClaudeTranscriptsOf } from "./claude-transcripts";
+import { inHeavyLane } from "./heavy-lane";
 import {
   APP_ID,
   boot,
@@ -163,6 +164,8 @@ const SCENARIOS: Record<string, Step[]> = {
   onboarding: ONBOARDING,
 };
 
+// A simulator job: in the heavy lane.
+await inHeavyLane();
 const name = process.argv[2] ?? "found-to-closed";
 const steps = SCENARIOS[name];
 if (!steps) {

@@ -1,16 +1,17 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DERIVED, RESULT, SHOTS } from "./e2e-dirs";
+import { inHeavyLane } from "./heavy-lane";
 import { APP_ID } from "./simulator";
 
-// The iPhone app's end-to-end flows (apps/lifelog/apps/ios/LifelogE2E): build once when Swift changed, keep three
-// cloned simulators warm, run one flow per test class over them, print failures only.
+// The iPhone app's end-to-end flows (apps/lifelog/apps/ios/LifelogE2E): build once when Swift changed, keep one cloned
+// simulator warm, run the flows on it one after another, print failures only. In the heavy lane, like every simulator job.
 // Usage: `bun run e2e:phone [TestClass …]`. The check runs the green parity rows' flows (`bun run parity --gate`).
+await inHeavyLane();
 
 const IOS = join(import.meta.dir, "..", "apps/lifelog/apps/ios");
 const SOURCE = "iPhone 18 Pro";
 const CLONES = ["e2e-1"];
-const WORKERS = 3;
 const STAMP = join(DERIVED, "built");
 
 /** The test class of a flow id (`O7` is `O7QueueTiedToItsLifeTests`), or the name as given. */
@@ -108,6 +109,21 @@ for (const d of udids) {
   // The prototype is drawn dark; the app's Appearance is Auto, so the simulators are dark like it.
   run(["xcrun", "simctl", "ui", d.udid, "appearance", "dark"]);
 }
+// One simulator, never xcodebuild's parallel clones: three workers booted three more simulators beside e2e-1, a run
+// killed mid-test left its clones behind, and one run reached 633 simulator processes and a load of about 1,000 (30 Nov).
+// A killed run's leftover clones go first.
+for (const name of CLONES) {
+  const left = JSON.parse(
+    run(["xcrun", "simctl", "--set", "testing", "list", "devices", "-j"]).out ||
+      "{}"
+  ).devices as Record<string, { name: string; udid: string }[]> | undefined;
+  for (const d of Object.values(left ?? {}).flat()) {
+    if (d.name.endsWith(` of ${name}`)) {
+      run(["xcrun", "simctl", "--set", "testing", "shutdown", d.udid]);
+      run(["xcrun", "simctl", "--set", "testing", "delete", d.udid]);
+    }
+  }
+}
 const visible = udids[0]?.udid ?? "";
 run(["xcrun", "simctl", "bootstatus", visible]);
 lap("simulators ready");
@@ -154,9 +170,7 @@ const test = run([
   "-resultBundlePath",
   RESULT,
   "-parallel-testing-enabled",
-  flow ? "NO" : "YES",
-  "-parallel-testing-worker-count",
-  String(WORKERS),
+  "NO",
   "-collect-test-diagnostics",
   "never",
   "-test-timeouts-enabled",

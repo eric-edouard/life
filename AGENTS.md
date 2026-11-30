@@ -33,7 +33,7 @@ of Life's connector, paired like any app; it holds no second API. One gate, `bun
 bun install                      # also points git hooks at .githooks (pre-push runs the check)
 bun run check                    # the gate: lint, types, fallow, tests, scrub, cases, voice eval. Must pass before every commit
                                  # a clean tree that passed is recorded in the git common dir; its next push runs only scrub, cases, voice eval
-                                 # LIFE_CHECK_SWIFT=at-landing skips the Swift builds on a branch's earlier pushes; its landing push runs them
+                                 # a push runs what its diff touches; a landing push (or --full) runs it whole, Swift included
 bun test apps/server/src/memory/units.test.ts   # one test file
 bun run fix                      # format and lint fixes
 bun run design                   # the designs app (apps/design) over docs/design
@@ -170,6 +170,9 @@ merges, without asking him).
 - A branch and a PR per change, small commits. Prefer deleting code to adding it; one way to do each thing
   (`.claude/rules/one-way.md`); docs stay short and written for humans.
 - Every PR follows the `work-on-code` skill where available: a debt plan before code, the debt verdict before merge.
+  Builders read `docs/builders.md` first.
+- Design lane (owner's ruling, 30 Nov): a designs-only PR (`docs/design/`, brand tokens and images; not `apps/design`)
+  runs the design checks alone and merges on them, with no verdict (`docs/builders.md`).
 - **Strict paths** (never fast, always plan review and a confirming round): `apps/server/src/desk/`,
   `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/decisions.ts`, each source's `send`,
   `host/report.ts`), writers of `memory/` and the ledger, migrations and store steps (`host/desk-shape.ts`), `prompts/`.
