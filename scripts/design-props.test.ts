@@ -9,7 +9,7 @@ import { swiftCasesOf } from "./swift-cases";
 
 const EXCEPTIONS = "docs/design/prop-differences.json";
 const COMMA = /\s*,\s*/;
-const RENDER = /export function render\(\s*(?:\{([^}]+)\}|(\w+))/;
+const RENDER = /export function render\(\s*(?:\{([\s\S]*?)\}\s*\)|(\w+))/;
 const COMPUTED = /^[^=]*\{/;
 const SHARED_HELPERS = /^export const /m;
 const NAMED_HELPER = /^(\w+) = \((\w+)\) =>/;
@@ -67,9 +67,13 @@ function designInputs(module: string, parts = "") {
       : [];
   });
   // A flat wire array (ItemsBlock) is the input itself.
-  return accesses.includes("map")
-    ? [object]
-    : [...accesses, ...destructures, ...helpers, ...shared];
+  return [
+    ...(accesses.includes("map") ? [object] : []),
+    ...accesses.filter((name) => name !== "map"),
+    ...destructures,
+    ...helpers,
+    ...shared,
+  ];
 }
 
 function viewOf(source: string, type: string) {
@@ -188,6 +192,9 @@ test("extracts new fields, initializers and state cases without reading nested v
     )
   ).toEqual(["title", "extra"]);
   expect(
+    designInputs("export function render({ hooks = {}, title }) {}")
+  ).toEqual(["hooks", "title"]);
+  expect(
     swiftInputs(
       viewOf(
         `struct Example: View {
@@ -235,9 +242,9 @@ test("a stale header cannot hide removal of a PlaceBlock input", () => {
 
 test("extracts the production multiline array and imported card helper inputs", () => {
   const parts = read(`${SYSTEM}/parts.js`);
-  expect(designInputs(read(`${SYSTEM}/Items/ItemsBlock.js`), parts)).toEqual([
-    "items",
-  ]);
+  expect(
+    unique(designInputs(read(`${SYSTEM}/Items/ItemsBlock.js`), parts))
+  ).toEqual(["items", "rows"]);
   expect(
     designInputs(read(`${SYSTEM}/DesignSystem/AskCard.js`), parts)
   ).toContain("head");
