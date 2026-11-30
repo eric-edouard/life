@@ -1,0 +1,206 @@
+# Giving every install a web address
+
+Plan: every Life install gets its own public HTTPS address, `<name>.hostedbyme.app`, during setup with nothing for the user to do. The owner's own install moves to the same relay without losing a token, a connector or anything in his memory.
+
+The bar: an agent auditing the public repository, asked "can the developer read my data, even through the relay?", answers no. The one limit it must find is stated plainly: the domain owner could get a certificate for a user's address. That would be detected, not prevented.
+
+## Where things stand
+
+- The iPhone app reaches the Mac over the Mac link (`host/http/mac-link.ts:9-14`). Its key is made at the first pairing (`mac-link.ts:57-76`, `core/secret.ts:30`), and it goes through n0's relay (`mac-link.ts:34`).
+- Claude.ai and ChatGPT call from their makers' servers, so they need a public origin (`connector.origin`, `core/settings.ts:157-167`, read by `host/http/http.ts:55-58`). Today that origin comes from Tailscale Funnel (`host/http/tailscale.ts:45-63`), which users won't set up.
+- The owner's origin is `https://life.ericedouard.com`: a Cloudflare Worker in front of Funnel (`apps/edge/edge.ts`, #137). On 30 Nov 2026 a move to plain Funnel was rolled back because this Mac's Tailscale can't reach its coordination server. Nothing below uses Tailscale.
+- Life's sign-in uses `${origin}/auth` as its issuer (`host/http/oauth.ts:290`), and every token is checked against it (`host/http/auth.ts:34-38`). Changing the origin signs out every app.
+- The parked relay (#1610, code at `58e430df:apps/relay`) used OpenTunnel. Anyone could create a tunnel (#1545). The relay itself requested certificates over DNS-01 with the Porkbun key.
+- hostedbyme.app: DNS at Porkbun, CAA `letsencrypt.org` only, no DNSSEC. The main domain is the Google consent page (GitHub Pages).
+- A precedent exists: the push relay is a small Bun service on Fly (`apps/lifelog/apps/server/src/push-relay.ts`). The web relay stays a separate deployment because it holds the Porkbun DNS key, the push relay the APNs key: one key per machine, so one break-in reaches one. Life's own iroh relay (before launch) may share the web relay's machine.
+
+## Three shapes
+
+1. **OpenTunnel with patches.** About 18,000 lines of Rust, eight months old, one main maintainer, with MySQL. It needs a Rust patch for proof of install. The relay holds the DNS key and requests the certificates.
+   - Adds about 300 lines in the repo, but leaves a fork to maintain.
+   - Main risk: the audit sees certificates requested by the relay, not by the Mac.
+2. **A small Bun relay that reaches the Mac over iroh (chosen).** The relay is one more iroh endpoint, pinned in the Mac's code. It dials the Mac by the Mac link's key and passes the visitor's TLS bytes unopened.
+   - The Mac makes its own key, gets its own certificate and ends TLS itself.
+   - The Mac's identity, the dial-back and reconnects are the Mac link's own, so nothing is built twice.
+3. **A small Bun relay with an outgoing WebSocket from the Mac.** It would be a second way to reach the Mac (its own login, reconnects and keepalive) beside the Mac link. That breaks "one way to do each thing".
+
+Shape 2 wins. Shape 1 keeps the certificate power on the relay plus a fork to maintain. Shape 3 builds the Mac link a second time.
+
+## The design
+
+**Web address.** The hostedbyme name the relay assigns an install, `https://<name>.hostedbyme.app`. Once the Mac holds its certificate, it becomes the connector's origin (`connector.origin`); it is never a second word for the origin.
+- Names are 10 random base32 characters. Names are never chosen by the user: chosen names invite phishing and squatting, and every name appears in public certificate logs.
+- The relay checks collisions when it assigns a name.
+- One name per install.
+- A released name is never given out again (it stays retired).
+
+**Web relay.** It routes each visitor by the TLS name (SNI) and never holds a key for a user's address.
+- One Fly machine in `sin` with a dedicated IPv4. Records `*` and `relay` point at it. The main domain stays on GitHub Pages.
+- Port 443: reads SNI, dials the Mac's iroh id on the ALPN `life/web/1`, and pipes the bytes unopened.
+- No port 80: certificates are proved over TLS-ALPN-01 on 443, so the relay has one route.
+- It stores name → Mac id, ACME account URL, created, last seen, own domain, retired. One SQLite file on a volume.
+- No IP address is written to disk. Rate limits live in memory only.
+
+**Mac side (all on the Mac).**
+- After the first pairing, the Mac makes an ACME account and a TLS key. Both are new entries in `SECRETS`, never sent anywhere.
+- It signs up (below), then gets its certificate over TLS-ALPN-01 through the relay (answered on `acme-tls/1` by its TLS port, or in memory inside `mac-link.ts` on a `life/acme/1` protocol if Bun can't; never through a plain-HTTP port) and renews every 60 days.
+- It serves TLS with `Bun.serve` on a new loopback port (`PUBLIC_PORT + 3`; `portOf`'s upper bound moves down by one), with the same handler as the public port.
+- `mac-link.ts` lets the pinned relay id in on `life/web/1` only, and only to that TLS port. Paired phones stay the only ids allowed on `life/1`.
+- With a web address, `connector.origin` is set to it, as `tailscale.ts:58-61` does today.
+
+**Sign-up and proof of install.** It runs right after the iPhone pairs, which is setup's last step. Nothing to tap.
+1. The Mac fetches a challenge from the relay over iroh.
+2. The phone, over the Mac link, gets the challenge and the Mac's id. It runs App Attest with `clientDataHash = sha256(challenge ‖ macId ‖ accountUri)` and hands the result back. The genuine app does this once per pairing.
+3. The Mac sends it to the relay, which checks it:
+   - the chain up to Apple's App Attest root (pinned);
+   - the app id `TEAMID.<the iPhone app's bundle id>`, either environment (only the developer's team can sign that app id);
+   - the nonce;
+   - the iroh connection's key equals `macId`;
+   - the limits: 3 new names per IP per day, and 40 per week in total until the Public Suffix List entry (Let's Encrypt allows 50 new certificates per week per registered domain; renewals don't count against that).
+4. The relay writes a per-name CAA record: `0 issue "letsencrypt.org; accounturi=<the Mac's account>; validationmethods=tls-alpn-01"`.
+
+How the options compare:
+
+| Proof | What it proves | Cost | Verdict |
+|---|---|---|---|
+| iPhone App Attest at pairing | An unmodified Life iPhone app on a real Apple device, paired to this Mac by hand | About 200 lines of checking on the relay, about 40 lines of Swift, the App Attest capability | **Chosen.** Covers Mac and Windows installs, because both pair an iPhone. |
+| Mac App Attest (macOS 27) | An unmodified Life.app | Unproven for Developer ID apps; no Windows, no older macOS | Spike only; add if it works |
+| Token built into Life.app | Nothing: the repo is public and the binary can be read | 0 | Rejected |
+| Mac key plus proof of work and rate limits | That someone spent CPU time | Small | Rate limits are kept as a second layer |
+| Email, Apple ID, invite codes | An inbox or a code | A step for the user | Rejected (the owner wants no step) |
+
+The limit: anyone who pairs a genuine iPhone by hand can get a name, once per pairing. Apple's DeviceCheck two bits per device come later, if abuse shows up.
+
+**Abuse.**
+- Random names and attested sign-ups.
+- `bun relay retire <name>` removes the route and the CAA record, and retires the name. The abuse contact `abuse@hostedbyme.app` already exists.
+- Submit to the Public Suffix List now. The reason is cookie and site isolation between users' addresses, and blocklists then act per name. Its guidelines reject entries made only to get around rate limits, and review takes weeks. This differs from #1610, which waited for thousands of users.
+
+**Lifecycle.**
+- A name belongs to its Mac id: a Mac back after any time away gets its name, its certificate and every sign-in back. Only abuse or the Mac's own release retires a name (the sign-in issuer comes from the origin, `oauth.ts:290`, so a lost name would sign everything out).
+- Moving to a new Mac (`docs/use/move.md`): secrets aren't exported, so the new Mac has a new key and a new name. Its connectors pair again anyway, because the sign-in keys (`SECRETS.oauth`) don't move.
+- The Mac can release its own name.
+
+**Own domain.**
+1. The user adds a CNAME to their name and a TXT record `_hostedbyme.<domain>` holding the Mac id.
+2. The relay routes the domain once the TXT matches.
+3. The Mac gets the domain's certificate the same way.
+
+This removes the domain-owner caveat.
+
+**Certificate Transparency watch.** Once a day the Mac asks Cert Spotter (`api.certspotter.com`) for its names. It warns about any certificate whose key isn't its own.
+
+## What the relay sees, for the audit
+
+**It sees:**
+- visitors' IP addresses and the name in SNI;
+- when connections happen and how much moves;
+- the Mac's iroh id and IP address;
+- the ACME account URL;
+- an App Attest result, which holds no user identity.
+
+**It never sees:** content (TLS ends on the Mac) or any private key.
+
+**Caveats stated in SECURITY.md:**
+- The domain owner controls DNS and the relay, and the relay holds a Porkbun key to write the per-name CAA record. It could change the CAA record and get a certificate. That would be detected by the CT watch and the user's own logs, not prevented. Only an own domain removes it.
+- A relay running other code than the repo can delay or drop traffic, never read it. So the build only needs to be reproducible (image by digest), not attested.
+
+**Hosts added to "What leaves the Mac" (`scripts/what-leaves.test.ts` checks them):**
+- `acme-v02.api.letsencrypt.org`
+- `api.certspotter.com`
+- the web relay (iroh id, `relay.hostedbyme.app`)
+- Apple App Attest, from the phone
+
+## Hosting and DNS
+
+- **Fly, sin:** one `shared-cpu-1x` 256 MB machine, always on; a dedicated IPv4 (about $2 a month); a 1 GB volume. About $5 a month, with egress at $0.04 per GB in Asia.
+- **Porkbun DNS:**
+  - wildcard A/AAAA records for routing;
+  - CAA records per name;
+  - DNSSEC turned on at Porkbun, plus the DS record at the registry. If Porkbun can't sign the zone, the DNS moves to Cloudflare as DNS only (open question 6).
+
+## The owner's migration (no loss, no downtime)
+
+Nothing in `memory/`, the archive or `truth/` is touched. Before the cutover, `settings.json` and `oauth/state.json` are copied (mode 600) into the state folder.
+
+1. **Prove the relay.** Turn on the relay, then the owner's install signs up for a name of its own.
+   - `curl` and `openssl s_client` on `https://<name>.hostedbyme.app/.well-known/oauth-protected-resource/mcp` show the Mac's metadata, under a certificate whose key fingerprint matches the Mac's key.
+   - A probe runs every 10 minutes for 7 days. The Worker keeps serving all along.
+2. **Cutover as own domain.**
+   - With `cf`: add the TXT record `_hostedbyme.life.ericedouard.com`.
+   - Remove the Worker's route.
+   - Point `life` by CNAME (DNS only) at the owner's name.
+   - The Mac gets its certificate (under a minute, at a quiet hour).
+
+   The issuer stays `https://life.ericedouard.com/auth`, so Claude.ai, ChatGPT and the phone keep their tokens. Rollback: put the Worker's route and the proxied record back.
+3. **After 7 green days.** Delete `apps/edge` and the Worker (closes #137), and the Funnel code (open question 4).
+
+## Milestones
+
+- [ ] **M0 Spikes** (throwaway, no PR):
+  - `@number0/iroh` under Bun on linux-x64;
+  - `Bun.serve` TLS with a certificate swapped live;
+  - App Attest on a TestFlight build;
+  - macOS App Attest from a Developer ID Life.app;
+  - DNSSEC at Porkbun;
+  - Let's Encrypt honoring a CAA `accounturi`;
+  - `Bun.serve` answering `acme-tls/1` (TLS-ALPN-01), else the in-memory `life/acme/1` answer.
+
+  Each answered in minutes on the smallest sample.
+- [ ] **Bundle A, `apps/web-relay` (new, run as a strict path):**
+  - SNI routing (TLS-ALPN-01 included);
+  - iroh dial;
+  - sign-up with the App Attest check;
+  - CAA writes;
+  - SQLite store, limits, `retire`, own domain;
+  - Dockerfile and `fly.toml`.
+
+  Proof: tests with a recorded attestation and a ClientHello fixture, then one deployment carrying a scratch name.
+- [ ] **Bundle B, Mac side** (strict: `host/http/`, `mac-link.ts`, `SECRETS`):
+  - ACME account and key;
+  - sign-up after pairing;
+  - TLS port, renewal, CT watch;
+  - `connector.origin`.
+
+  Docs in the same PR: SECURITY.md, the glossary (web address, web relay, install attestation), `docs/use/connect.md`, `docs/use/move.md`. Proof: a demo Life (`LIFE_PORT`) gets a name end to end with the owner's phone.
+- [ ] **Bundle C, iPhone app:** App Attest after the pairing proof, handed to the Mac. Proof: the real phone, once.
+- [ ] **Bundle D, migration:** the owner's cutover; delete `apps/edge`, `tailscale.ts` and Funnel's docs; close #137, #1545 and #1610; send the Public Suffix List request.
+
+## Open questions for the owner
+
+1. **About $5 a month on Fly for the relay?** Recommended: yes.
+2. **Proof of install by the iPhone's App Attest at pairing?** Recommended: yes. An install with no iPhone gets no address for now.
+3. **Keep `life.ericedouard.com` as your own domain on the relay, so nothing reconnects?** Recommended: yes. The alternative moves your issuer to your hostedbyme name: every connector reconnects and the phone pairs again.
+4. **Delete the Tailscale Funnel path once the relay is proven?** Recommended: yes, so there is one public path.
+5. **Submit to the Public Suffix List now rather than after launch?** Recommended: yes.
+6. **If Porkbun can't sign the zone, move hostedbyme.app's DNS to Cloudflare (DNS only, DNSSEC in one click)?** Recommended: yes.
+
+## Debt plan
+
+- **Tier:** hard (trust boundary, new hosted service, sign-in, migration of live state).
+- **Inventory:** the public origin is decided at:
+  - `core/settings.ts:157-167` and `host/http/http.ts:55-58`, its one source of truth;
+  - `host/http/tailscale.ts:45-63`, which writes it;
+  - `apps/edge/edge.ts`, a second path to the Mac.
+
+  The Mac's identity is `SECRETS.macLinkKey` (`core/secret.ts:30`). The issuer comes from the origin (`oauth.ts:290`, `auth.ts:34-38`). The word "relay" is already the iroh relay (`docs/glossary.md:411`), so the new service is named "web relay".
+- **Shape:** reshaped first, `mac-link.ts` takes a second pinned id on its own ALPN. The web address writes `connector.origin` the way Tailscale does now, so there is no second setting. The relay keeps routes, never keys.
+- **State:**
+  - New secret files: ACME account and TLS key in `SECRETS`.
+  - Relay store: name → Mac id, account URL, dates, own domain, retired.
+  - No IPs written to disk.
+  - Nothing in `memory/` or the archive.
+- **Deletes:**
+  - `apps/edge/` (Worker, test, wrangler);
+  - `host/http/tailscale.ts` and its CLI command;
+  - Funnel's steps in `docs/use/connect.md`;
+  - Tailscale steps in `docs/use/move.md`;
+  - Tailscale and edge text that would outlive it: `docs/architecture.md:193-195`, `docs/tasks.md:262-263`, `docs/use/voice.md:36`, `docs/operations.md:104`, `apps/lifelog/SECURITY.md:65-66`, `apps/lifelog/apps/server/src/config.ts:211-212`, the `connect` command (`host/cli.ts:56,297`), SECURITY.md's Network section (`:113`), the glossary's "relay" line (`docs/glossary.md:411`), and `docs/plans/2026-11-27-private-relay.md:35,45`;
+  - open issues #137, #1545, #1610.
+- **Net lines:** about +900 (relay about 500, Mac about 350, Swift about 40, tests about 300, minus about 300 deleted). It adds lines because a hosted relay can't be zero. Reusing the Mac link and its key, instead of a new tunnel client, keeps it at this size.
+- **Plan review:** reshape, fixed: TLS-ALPN-01 on 443 instead of a port-80 path the Mac had no safe place to land; a name kept by its Mac id for good, never retired for being away; the full list of Tailscale and edge text to delete; "web address" defined as the assigned name, not a synonym for the origin; why the web relay is its own deployment. Also kept in view: the new origin must count as a tunnel for the ElevenLabs webhook (`host/voice.ts:287`); the relay's design goes into `docs/architecture.md`.
+
+## Sources
+- [DCAppAttestService.isSupported always returns false on macOS 27](https://developer.apple.com/forums/thread/836329)
+- [Are App Attest or DeviceCheck supported on any Macs?](https://developer.apple.com/forums/thread/682488)
+- [WWDC 2026 App Attest session](https://developer-rno.apple.com/videos/play/wwdc2026/201)
