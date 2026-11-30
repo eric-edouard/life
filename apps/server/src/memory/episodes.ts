@@ -468,7 +468,8 @@ export async function episodes(evidence: Evidence) {
     },
     evidence.engine
   );
-  const { built: all, failed, read: sources, skipped, truth } = evidence;
+  const { failed, read: sources, skipped, truth } = evidence;
+  const all = evidence.built.filter((b) => b.unit.source !== "git");
   // A source that could not be read counts as a failure: the night must not commit a partial day.
   step.stats.failed += failed.length;
   const days = [...new Set(all.map((b) => b.unit.date))].sort();
