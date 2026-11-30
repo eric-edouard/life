@@ -10,7 +10,7 @@ const SYSTEM = "docs/design/system";
 const APP = "apps/lifelog/apps/ios/Lifelog";
 const EXCEPTIONS = "docs/design/prop-differences.json";
 const COMMA = /\s*,\s*/;
-const RENDER = /export function render\(\s*(?:\{([^}]+)\}|(\w+))/;
+const RENDER = /export function render\(\s*(?:\{([^)]*)\}\s*\)|(\w+))/;
 const COMPUTED = /^[^=]*\{/;
 const EDGE_STATES = /const CLASS = \{([^}]+)\}/;
 const PHASE_STATES = /const small = \{([\s\S]*?)\}\[phase\]/;
@@ -61,9 +61,9 @@ function designInputs(source: string, shared = "") {
   const forwarded = [...shared.matchAll(OBJECT_HELPER)]
     .filter((m) => source.includes(`${m[1]}(${object})`))
     .flatMap((m) => accessesOf(m[0], m[2] ?? ""));
-  // A flat wire array (ItemsBlock) is the input itself.
+  // ItemsBlock accepts either a wire array or a rows object.
   return accesses.includes("map")
-    ? [object]
+    ? [object, ...accesses.filter((field) => field !== "map")]
     : [...accesses, ...destructures, ...helpers, ...forwarded];
 }
 
@@ -181,8 +181,10 @@ const differencesOf = (type: string, design: string[], swift: string[]) => {
 
 test("extracts new fields, initializers and state cases without reading nested view locals", () => {
   expect(
-    designInputs("export function render({ title, isOpen = false }) {}")
-  ).toEqual(["title", "isOpen"]);
+    designInputs(
+      "export function render({ hooks = {}, title, isOpen = false }) {}"
+    )
+  ).toEqual(["hooks", "title", "isOpen"]);
   expect(
     designInputs(
       "const detail = ({ extra }) => extra; export function render(props) { return detail(props) + props.title; }"

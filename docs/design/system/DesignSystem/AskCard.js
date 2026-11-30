@@ -1,8 +1,9 @@
 // AskCard (DesignSystem/AskCard.swift): an ask unfolded, alone. Its header is the row's face, title and line,
 // larger (a draft's header is its chat's head instead); then why Life asks, what he needs in hand, the plan, and its
 // answers: the recommended one wide and cream, the rest and Later small under it. Props: the card as `read_inbox`
-// sends it, plus `state`: `ask` (default), `answered`, `skipped` (folded back to its row) or `later`.
-// Inputs: context, deadline, draft, edits, head, needs, options, plan, recommended, state, title
+// sends it, plus `state`: `ask` (default), `answered`, `skipped` (folded back to its row) or `later`; or, for a page that
+// composes a card itself, its `mark`, `title`, `line`, `body`, `answers` and `attrs` (see `pageOf`).
+// Inputs: answers, attrs, body, context, deadline, draft, edits, head, inner, line, mark, needs, options, plan, recommended, state, title
 // States: state.ask, state.answered, state.skipped, state.later
 import { render as draftBlock } from "./DraftBlock.js";
 import { dayOf, esc, face, MARK, markOf, tick, whoOf } from "../parts.js";
@@ -50,7 +51,27 @@ const lineOf = (card, state) => {
   return [esc(whoOf(card) ?? ""), dayOf(card.deadline)].filter(Boolean).join(" · ");
 };
 
+/**
+ * A card a page composes itself: its face (`mark`, HTML), `title` (none for a draft, whose header is its chat's), `line`
+ * (HTML), the `body` it alone knows, its `answers` (HTML) and the page's own `attrs` on the card. `inner` draws only what
+ * goes inside the page's `.pg`, which it already has.
+ */
+const pageOf = ({ answers = "", attrs, body = "", inner = false, line, mark, title }) => {
+  const hero =
+    title === undefined
+      ? ""
+      : `<div class="hero">${mark ?? ""}<div><div class="htitle">${esc(title)}</div><div class="hline">${line ?? ""}</div></div></div>`;
+  const inside = `${hero}${body}${answers}`;
+  return inner
+    ? inside
+    : `<article class="s-card"><div class="pg expanded ask"${attrs ? ` ${attrs}` : ""}>${inside}</div></article>`;
+};
+
 export function render(card) {
+  // A page's own card always gives its `body` (the kind-specific part only it knows); a card read from Life has none.
+  if (card.body !== undefined) {
+    return pageOf(card);
+  }
   const { state = "ask" } = card;
   const who = whoOf(card);
   if (state === "skipped") {
