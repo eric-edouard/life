@@ -15,15 +15,6 @@ const SETTINGS = {
 };
 const ALL = ["needs", "faceid", "appear", "pendant"];
 
-const rowOf = (title, value, key) => {
-  const hook = key ? ` data-sk="${esc(key)}"` : "";
-  const label = `${esc(title)}<span class="svd">${MARK.check}</span>`;
-  if (Array.isArray(value)) {
-    return `<div class="setr v"${hook}><span class="sl"><b>${label}</b></span><span class="vals">${value.map((v, i) => `<button type="button"${key ? ` data-setv="${esc(key)}" data-i="${i}"` : ""} aria-pressed="${i === 0}">${esc(v)}</button>`).join("")}</span></div>`;
-  }
-  return `<div class="setr"${hook}><span class="sl"><b>${label}</b></span><button type="button" class="sw" role="switch"${key ? ` data-set="${esc(key)}"` : ""} aria-checked="${value}" aria-label="${esc(title)}"></button></div>`;
-};
-
 /** A row a page composed: a group's title, its own markup, or a setting by its key. */
 const composedOf = (row) => {
   if (row.group !== undefined) {
@@ -49,6 +40,13 @@ export function render(props = {}) {
     return `<div class="setb">${props.rows.map(composedOf).join("")}</div>`;
   }
   const { keys, offer } = props;
-  const rows = (keys ?? ALL).map((k) => rowOf(...(SETTINGS[k] ?? [k, false]), k));
-  return `<div class="setb">${rows.join("")}${offer ? rowOf(offer.label, false) : ""}</div>`;
+  // A setting by key becomes a composed row: a switch, or its values with the first chosen.
+  const rows = (keys ?? ALL).map((key) => {
+    const [title, value] = SETTINGS[key] ?? [key, false];
+    return Array.isArray(value) ? { key, title, value: 0, values: value } : { key, title, value };
+  });
+  if (offer) {
+    rows.push({ title: offer.label, value: false });
+  }
+  return `<div class="setb">${rows.map(composedOf).join("")}</div>`;
 }
