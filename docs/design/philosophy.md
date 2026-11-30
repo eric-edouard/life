@@ -140,11 +140,16 @@ line links there.
   skipping an ask, an ask already answered; a failed send stays on its button. An ask answered away from the current
   turn (an earlier turn, a notification) updates where it is, and Life adds one short line at the bottom ("You sent the
   note to Sam"). A decision's follow-up ("Sent.", or a next ask that comes from it) appears under the ask, in the same
-  turn or page, for now; a new turn instead is open, drawn side by side in [into the chat][into-chat] (owner, 29 Nov 2026).
+  turn or page (owner, 29 Nov 2026; his pick 1A of 30 Nov).
 - The thread layout is his setting, three modes: threaded; pager, each turn a page, a new turn a new page; mix, every
   turn but the last threaded and the last paged (his ask at the top, the answer at least a screen tall, scrolling when
   longer), a new turn sending the previous one up into the thread. An update changes a turn where it is. Components
   never know the mode (owner, 29 Nov 2026).
+- Into the chat ([design][into-chat]): everything the phone showed outside the thread is a turn, the Pendant page and
+  what only iOS can draw excepted. The app answers a few words itself ("settings", "connection", "diagnostics",
+  "backup", "pair"), at once and offline, its turns looking like Life's; "settings" shows every real setting, live, in
+  one turn; the count stays the round number; a face's tap plays the name and the profile is the answer, replacing the
+  profile over the thread (owner, 30 Nov 2026, picks 1A 2A 3A 4A).
 - His picks of 29 Nov: the opening screen is a big "Hi" on the left, no date, then Life saying "Here's what's waiting on
   you" and the rows, with room between them, centred in the height; items in a list are rows that unfold their card
   under the row; a thing alone is one dark card; a replaced draft stays faded with why; a place is a tile with "Maps";
@@ -462,6 +467,10 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [lab decisions][lab], [prototype audit][audit], [waiting list audit][waiting], [fresh eyes][fresh-eyes],
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
+
+### 30 Nov 2026
+
+- Into the chat: his picks 1A 2A 3A 4A ([The thread](#the-thread)).
 
 ### 29 Nov 2026
 

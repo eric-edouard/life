@@ -2,7 +2,7 @@
 <!-- Into the chat (29 Nov 2026): everything the iPhone app shows outside the thread today (screens, sheets, menus, the
      capsule, the notices), each brought into the thread as one turn built from App v4's parts, at iPhone width, in the
      three thread layouts (threaded, pager, mix; the switch above changes only the outer view, never a component).
-     The Pendant page and its Pair and Replace sheets stay as they are. Four numbered decisions, A beside B.
+     The Pendant page and its Pair and Replace sheets stay as they are. His picks of 30 Nov (1A 2A 3A 4A) are in; a builder's port order closes the page.
      Rule in force (philosophy.md, "The thread", 29 Nov): words for Life add a turn; decisions update in place.
      Everything here is made up. -->
 <html lang="en">
@@ -33,16 +33,10 @@ table.how td:first-child{color:var(--muted);white-space:nowrap}
 .el>p{margin:0;font-size:var(--text-line);line-height:1.45;color:var(--muted)}
 .el>p b{color:var(--fg);font-weight:600}
 .el .out{color:var(--flag)}
-.dec{margin-top:18px;padding:18px 0 0}
-.dec h3{margin:0 0 4px;font-size:var(--text-header);font-weight:650}
-.dec>p{margin:0 0 12px;max-width:780px;color:var(--muted);font-size:var(--text-body);line-height:1.5}
-.dec .pair{display:flex;flex-wrap:wrap;gap:26px}
-.dec .el h3 em{font-style:normal;color:var(--ai);font-size:var(--text-line);font-weight:650;margin-left:6px}
 ul.stay{margin:8px 0 0;padding-left:20px;font-size:var(--text-body);line-height:1.55;max-width:880px}
 ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--text-line)}
 :root{--z:.74}
-@media (max-width:500px){body{padding:16px 0 60px}main>*:not(.grid):not([data-g]){margin-left:16px;margin-right:16px}.dec>h3,.dec>p{padding:0 16px}.grid,.dec .pair{gap:28px}.el>h3,.el>p{padding:0 16px}}
-
+@media (max-width:500px){body{padding:16px 0 60px}main>*:not(.grid):not([data-g]){margin-left:16px;margin-right:16px}
 /* the phone: App v4's frame, zoomed to fit; a still edge (the live one is the glow page's) */
 .fr{width:calc(390px * var(--z));height:calc(844px * var(--z));position:relative;flex:none}
 .fr .ph{zoom:var(--z);position:relative}
@@ -77,9 +71,6 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 .why{margin:0 4px 12px;font-size:var(--text-title);font-weight:600;line-height:1.4}
 .blk{margin-top:12px}
 .lbl{margin:18px 0 6px;font-size:var(--text-heading);font-weight:600;color:var(--muted)}
-/* app-made turns, decision 2 B: quieter, the phone's mark and a 19 headline */
-.app-b .hl{display:flex;align-items:center;gap:8px;font-size:var(--text-header);color:var(--fg)}
-.app-b .hl svg{flex:none;width:18px;height:18px;color:var(--muted)}
 
 /* parts copied from App v4 and card shapes */
 .s-card{gap:12px;flex:none}
@@ -155,14 +146,12 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 .ring{width:22px;height:22px;border-radius:11px;background:conic-gradient(var(--fg) 0 40%,var(--tint) 40% 100%);-webkit-mask:radial-gradient(circle,transparent 7px,#000 8px);mask:radial-gradient(circle,transparent 7px,#000 8px)}
 .next{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:16px}
 .next .pl{height:34px;border-radius:17px;font-size:13.5px}
-.sug{color:var(--muted)}
-.sug b{color:var(--fg);font-weight:650}
 </style>
 </head>
 <body>
 <main>
 <h1>Into the chat</h1>
-<p class="lead">Every screen, sheet, menu and line the iPhone app shows outside the thread today, brought into the thread as a turn, built only from App v4's parts. <b>The Pendant page stays</b>, with its Pair and Replace sheets and its "Are you sure?". One design per element; four decisions at the end, A beside B: answer "1A 2B 3A 4A".</p>
+<p class="lead">Every screen, sheet, menu and line the iPhone app shows outside the thread today, brought into the thread as a turn, built only from App v4's parts. <b>The Pendant page stays</b>, with its Pair and Replace sheets and its "Are you sure?". One design per element, his picks of 30 Nov (1A 2A 3A 4A) in.</p>
 <p class="lead">The rule in force: <b>words for Life add a turn; decisions update in place.</b> Typing "settings" adds a turn; flipping the switch it shows changes that turn where it is.</p>
 <table class="how">
 <tr><td>He types a short word</td><td>"settings", "connection", "diagnostics", "backup", "pair": the app answers these itself, at once and offline (an <b>app-made turn</b>). Anything else goes to Life, which may answer with the same live block.</td></tr>
@@ -189,8 +178,19 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 <li><b>Other apps</b> a card opens: WhatsApp, Maps, the bank, Safari. Unchanged.</li>
 </ul>
 
-<h2>Four decisions</h2>
-<div data-g="decisions"></div>
+<h2>For the app port</h2>
+<p class="lead">In this order; paths under <code>apps/lifelog/apps/ios/</code>. Each step ships alone and is checked against this page.</p>
+<ol class="stay">
+<li><b>App-made turns</b>: the app answers a fixed list of words itself ("settings", "connection", "diagnostics", "backup", "pair"), at once and offline, as turns in the same list as Life's, looking the same. <small>Kit/Sources/LifeConnector/Thread/ThreadTurns.swift, Lifelog/Thread/ThreadView.swift</small></li>
+<li><b>Settings as a turn</b>: the settings block grows to every group (sending, dictation as option cards, pendant warnings as value pills, what the phone allows, Help as pills); the Settings sheet goes. <small>Lifelog/Settings/LiveSettingsBlock.swift, SettingsView.swift, AppearanceRow.swift, ThreadLayoutRow.swift, FaceIDRow.swift</small></li>
+<li><b>Top controls</b>: the capsule back to the round count; the pendant's long press and its menu go. <small>Lifelog/RootView.swift (countText, buttons, rightControls)</small></li>
+<li><b>Needs you and the notice</b>: each "Needs you" row a fix ask Life starts; the offline notice as a Life turn, with the builder already moving it. <small>Lifelog/Items/Notices.swift, SettingsView.swift ("Needs you")</small></li>
+<li><b>Pairing</b>: the unpaired screen and the Pair sheet become one pairing turn with its checks as plan steps; the camera scanner stays iOS's. <small>Lifelog/RootView.swift (unpaired branch), Settings/PairSheet.swift</small></li>
+<li><b>Connection, Diagnostics, Backup</b> as turns; Backup's share sheet and Files picker stay iOS's; the simulated pendant only in a developer build. <small>Lifelog/Settings/ConnectionPage.swift, DiagnosticsView.swift, Export/BackupView.swift</small></li>
+<li><b>Network sign-in</b>: the code step in the fix card; only the network's web page stays a sheet. <small>Lifelog/Life/NetworkSignInSheet.swift</small></li>
+<li><b>Profile, links, phrase</b>: a face's tap plays the name and the profile is the answer; a life: link unfolds in place; the phrase fills its turn as the field and controls fade. <small>Lifelog/Profile/ProfileView.swift, RootView.swift (navigationDestination), Thread/AnswerView.swift (LinkSheet), Thread/BlockViews.swift (PhraseScreen)</small></li>
+<li><b>Follow-ups and the hint</b>: a decision's follow-up lands under the ask; "Pull down for earlier turns" becomes the turn before peeking. <small>Kit/Sources/LifeConnector/Thread/ThreadTurns.swift, Lifelog/Thread/TurnByTurn.swift</small></li>
+</ol>
 </main>
 
 <script>
@@ -216,7 +216,7 @@ const I={
  box:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 7.5L12 3.5l8 4v9l-8 4-8-4z"/><path d="M4 7.5l8 4 8-4M12 11.5v9"/></svg>',
 };
 const card=(disc,title,line,body,cls='')=>`<div class="s-card ${cls}"><div class="s-hd"><div class="s-disc ${disc[1]||''}">${disc[0]}</div><div class="s-tx"><b>${title}</b>${line?`<small>${line}</small>`:''}</div></div>${body}</div>`;
-const sw=(on)=>`<span class="s-sw" role="switch" aria-checked="${on}"></span>`;
+const sw=(on)=>`<i class="s-sw" role="switch" aria-checked="${on}"></i>`;
 const setr=(t,s,ctl,tick)=>`<div class="s-setr${tick?' tick':''}"><span><b>${t}</b>${s?`<small>${s}</small>`:''}</span>${ctl||''}</div>`;
 const kv=(k,v,c='')=>`<div class="kv"><span>${k}</span><b class="${c}">${v}</b></div>`;
 const row=(disc,t,l,end)=>`<div class="row"><div class="s-disc">${disc}</div><div><b>${t}</b>${l?`<small>${l}</small>`:''}</div>${end||''}</div>`;
@@ -281,31 +281,20 @@ over:[
   `<h2 class="hl">Tuesday at 9:30 is free.</h2><p class="sub">Dr Ferreira, as last time.</p><div class="duo"><span class="pl">Other times</span><button class="go">Book it</button></div>`},
 ],
 };
-const D=[
- {n:1,q:'A decision’s follow-up: under the ask, or a new turn?',p:'He taps "Send to Sam". "Sent." and the next ask that comes from it (add the dinner to his calendar) go…',pick:'A',
-  A:{t:'Under the ask, same page',his:'Tell Sam I’ll be late',a:card(['<span>SB</span>'],'Send to Sam','WhatsApp',`<div class="s-act"><button class="go ok">${I.tick} Sent</button></div>`)+`<p class="why" style="margin-top:18px">Sent. Want the dinner moved to 20:30 in your calendar?</p><div class="duo"><span class="pl">No</span><button class="go">Move it</button></div>`},
-  B:{t:'A new turn, Life’s',his:null,prev:'Tell Sam I’ll be late · Sent',a:`<p class="why">Sent. Want the dinner moved to 20:30 in your calendar?</p>`+card([I.bell],'Move dinner with Sam','Today · 20:00 → 20:30',`<div class="s-act"><button class="s-later">No</button><button class="s-go">Move it</button></div>`)}},
- {n:2,q:'App-made turns (settings, connection, diagnostics): same look as Life’s, or quieter?',p:'Either way they differ in what they carry: instant, offline, no "working" line, no sources, no follow-ups.',pick:'A',
-  A:{t:'Same look',count:'flag',his:'connection',a:`<h2 class="hl">Your Mac isn’t answering since 9:40.</h2><p class="sub">It may be asleep. Nothing is lost.</p><div class="box">${kv('Your edits to send','3')}${kv('Recordings to back up','12')}</div><div class="blk duo"><span class="pl">Pair again</span><button class="go">Check now</button></div>`},
-  B:{t:'Quieter: the phone’s mark, a smaller headline',cls:'app-b',count:'flag',his:'connection',a:`<h2 class="hl">${I.phone}Your Mac isn’t answering since 9:40.</h2><p class="sub">It may be asleep. Nothing is lost.</p><div class="box">${kv('Your edits to send','3')}${kv('Recordings to back up','12')}</div><div class="blk duo"><span class="pl">Pair again</span><button class="go">Check now</button></div>`}},
- {n:3,q:'The "Waiting on you" capsule: the round count, or nothing on top?',p:'Today a capsule, "Waiting on you: 4 · 1". Its tap already plays "What’s waiting on me?" into the thread.',pick:'A',
-  A:{t:'The round count, its tap a turn',count:'n',his:'What’s waiting on me?',a:`<h2 class="hl">4 things, one today.</h2>${row('<span>NL</span>','Pay the March rent','840 € · <em>today</em>',I.chev)}${row('<span>SB</span>','Answer Sam about Saturday','WhatsApp · Fri',I.chev)}${row(I.bolt,'Add ElevenLabs credits','Since 14:05',I.chev)}`},
-  B:{t:'Nothing on top; it’s a suggested ask',count:'',sug:true,his:null,a:`<div style="margin-top:38%"><h2 style="margin:0;font-size:64px;font-weight:600;letter-spacing:-.04em;line-height:1">Hi Leo</h2></div>`}},
- {n:4,q:'Typing "settings": every setting at once, or topics first?',p:'Only real settings either way (decided 26 Nov). A pill says words, so it adds a turn.',pick:'A',
-  A:{t:'Everything, live, in one turn',his:'settings',a:`<h2 class="hl">Your settings.</h2><p class="lbl">Sending</p><div class="s-setb">${setr('Face ID before Send','',sw(true))}${setr('Thread','Pager','')}</div><p class="lbl">Dictation</p><div class="s-setb">${setr('Heard on your Mac','Instant sends audio to ElevenLabs','')}</div><p class="lbl">Pendant</p><div class="s-setb">${setr('Transcribe what it hears','',sw(true))}${setr('Low battery warning','Below 20%','')}</div><p class="lbl">Help</p><div class="s-setb">${setr('Diagnostics','',I.chev.replace('<svg','<svg width="16" height="16"'))}${setr('Backup','',I.chev.replace('<svg','<svg width="16" height="16"'))}</div>`},
-  B:{t:'Topics, each a pill that asks',his:'settings',a:`<h2 class="hl">What do you want to change?</h2><div class="next"><span class="pl">Sending and Face ID</span><span class="pl">Dictation</span><span class="pl">Pendant warnings</span><span class="pl">What this phone allows</span><span class="pl">Connection</span><span class="pl">Diagnostics</span><span class="pl">Backup</span></div>`}},
-];
+/* his picks of 30 Nov (1A 2A 3A 4A), each now the design */
+S.sheets.unshift({h:'Settings',was:'SettingsView, the sheet',note:'"settings" typed: every real setting, live, in one turn (pick 4A). A switch or a value changes in place; Diagnostics and Backup are rows whose tap asks.',his:'settings',a:`<h2 class="hl">Your settings.</h2><p class="lbl">Sending</p><div class="s-setb">${setr('Face ID before Send','',sw(true))}${setr('Thread','Pager','')}</div><p class="lbl">Dictation</p><div class="s-setb">${setr('Heard on your Mac','Instant sends audio to ElevenLabs','')}</div><p class="lbl">Pendant</p><div class="s-setb">${setr('Transcribe what it hears','',sw(true))}${setr('Low battery warning','Below 20%','')}</div><p class="lbl">Help</p><div class="s-setb">${setr('Diagnostics','',I.chev.replace('<svg','<svg width="16" height="16"'))}${setr('Backup','',I.chev.replace('<svg','<svg width="16" height="16"'))}</div>`});
+S.over.unshift({h:'The count',was:'the "Waiting on you: N · urgent" capsule',note:'Back to the round number top left (pick 3A); coral "!" when Life is out of reach. Its tap plays "What’s waiting on me?" and the answer at once.',count:'n',his:'What’s waiting on me?',a:`<h2 class="hl">4 things, one today.</h2>${row('<span>NL</span>','Pay the March rent','840 € · <em>today</em>',I.chev)}${row('<span>SB</span>','Answer Sam about Saturday','WhatsApp · Fri',I.chev)}${row(I.bolt,'Add ElevenLabs credits','Since 14:05',I.chev)}`});
+S.over.push({h:'A decision’s follow-up',was:'new',note:'He taps "Send to Sam": the card says Sent in place, and the follow-up lands under it, on the same page (pick 1A). App-made turns look like Life’s (pick 2A): they differ only in being instant, offline, with no working line.',his:'Tell Sam I’ll be late',a:card(['<span>SB</span>'],'Send to Sam','WhatsApp',`<div class="s-act"><button class="go ok">${I.tick} Sent</button></div>`)+`<p class="why" style="margin-top:18px">Sent. Want the dinner moved to 20:30 in your calendar?</p><div class="duo"><span class="pl">No</span><button class="go">Move it</button></div>`});
 
 const topBar=(c)=>`<div class="s-top"><button class="gl s-count ${c==='flag'?'flag':''}" style="${c===''?'visibility:hidden':''}">${c==='flag'?'!':'4'}</button><button class="gl s-pend"><i></i></button></div>`;
 function phone(s){
   const now=`<div class="t now">${s.peek?`<span class="peek">⌃ What’s on today?</span>`:''}${s.his?`<p class="his"><small>9:41</small>${s.his}</p>`:''}${s.a}</div>`;
-  const prev=s.prev?`<div class="t old"><p class="his">${s.prev.split(' · ')[0]}</p>${card(['<span>SB</span>'],'Send to Sam','WhatsApp',`<div class="s-act"><button class="go ok">${I.tick} Sent</button></div>`)}</div>`:`<div class="t old"><p class="his">${old.his}</p>${old.a}</div>`;
-  const field=s.sug?`<span class="sug">What’s waiting on me? <b>· 4</b></span>`:'<span>Ask Life</span>';
+  const prev=`<div class="t old"><p class="his">${old.his}</p>${old.a}</div>`;
+  const field='<span>Ask Life</span>';
   return `<div class="fr"><div class="ph ${s.edge||''} ${s.away?'away':''} ${s.cls||''}"><div class="sbar"><span>9:41</span><span>●●●●</span></div>${topBar(s.count??'n')}
   <div class="stage">${prev}${now}</div><div class="field gl">${field}<i class="k mic">${I.mic}</i></div><div class="home"></div></div></div>`;
 }
 for(const g in S)document.querySelector(`[data-g="${g}"]`).innerHTML=S[g].map(s=>`<div class="el"><h3>${s.h} <i>· was ${s.was}</i></h3>${phone(s)}<p>${s.note}</p></div>`).join('');
-document.querySelector('[data-g="decisions"]').innerHTML=D.map(d=>`<div class="dec"><h3>${d.n}. ${d.q}</h3><p>${d.p} My pick: ${d.pick}.</p><div class="pair">${['A','B'].map(k=>`<div class="el"><h3>${d.n}${k}. ${d[k].t}${d.pick===k?'<em>pick</em>':''}</h3>${phone(d[k])}</div>`).join('')}</div></div>`).join('');
 
 /* the layout switch changes only the outer class; no component knows it */
 function mode(m){document.body.classList.remove('m-pager','m-mix','m-thread');document.body.classList.add('m-'+m);
