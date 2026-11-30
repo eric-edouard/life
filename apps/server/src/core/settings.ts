@@ -229,12 +229,6 @@ export const Settings = z
     deviceNames: z.record(z.string().min(1), z.string().min(1)).optional(),
     /** The model runner the memory steps use: chosen at `init` (`bun life init --engine`); absent, claude (`readEngine`). */
     engine: Engine.optional(),
-    /** The GitHub repos (`owner/name`) whose issues and comments the `github` source reads and a card's draft may write to: no other repo is ever asked for. */
-    githubRepos: z
-      .array(z.string().regex(/^[\w.-]+\/[\w.-]+$/))
-      .min(1)
-      .max(5)
-      .optional(),
     /** The chat with Life's retired bot (a chat key): its messages were Life's output, never facts. */
     lifeChat: z.string().optional(),
     /** The voice server, on loopback (Life's origin forwards `/voice` to it: never Life's own address); absent, voice's own (`VOICE_URL`), which his own Life's `/voice` forwards to too (`voiceAddressOf`); its token is voice's device token (`sources/voice-server-call.ts`), else `LIFELOG_TOKEN`. */

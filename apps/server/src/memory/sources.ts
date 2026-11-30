@@ -230,8 +230,7 @@ const LISTED: Descriptor[] = [
     kind: "chat",
     label: "GitHub",
     messageAt: (id) => readArchivedMessageAt("github", id),
-    missing: () =>
-      settings().githubRepos ? undefined : "no repos listed (`githubRepos`)",
+    missing: () => "no repos listed",
     name: "github",
     newest: newestGithub,
     read: (since, before) => readGithub(since, undefined, before),

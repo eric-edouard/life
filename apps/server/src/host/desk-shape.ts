@@ -55,6 +55,17 @@ export const isBeforeMoves = (db: Database) =>
       .get() && hasColumn(db, "turn", "move")
   );
 
+/**
+ * Whether the store holds a `github_activity` wait (`stepGithubWaits` drops them, his word of 30 Nov 2026): the one
+ * step that changes rows, not shape, so its proof is the rows themselves.
+ */
+export const isBeforeGithubWaits = (db: Database) =>
+  hasColumn(db, "assignment", "id") &&
+  db
+    .query(
+      "select 1 from assignment where wait_events like '%github_activity%' or wait_events like '%\"repo\"%'"
+    )
+    .get() !== null;
 /** Whether the store at `db` is of an old shape: only the desk helper's store steps (`desk/store-step.ts`) change it. */
 export const isOldShape = (db: Database) =>
   isBeforeAssignments(db) ||
@@ -64,7 +75,8 @@ export const isOldShape = (db: Database) =>
   isBeforeMatterIds(db) ||
   isBeforeMoves(db) ||
   isBeforeTurnSearchCost(db) ||
-  isBeforeFollowsAndStops(db);
+  isBeforeFollowsAndStops(db) ||
+  isBeforeGithubWaits(db);
 
 /** Why a store of the old shape is not read: the desk helper's store step has not run on it (its log says why). */
 export const NOT_MIGRATED =

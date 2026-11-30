@@ -30,6 +30,7 @@ import {
 } from "./desk-store";
 import {
   stepFollowsAndStops,
+  stepGithubWaits,
   stepMatterIds,
   stepMoves,
   stepRoleCheck,
@@ -63,6 +64,7 @@ const FOLLOWS_AND_STOPS_BACKUP_FILE =
   /^desk-before-follows-and-stops-.*\.sqlite$/;
 const TURN_SEARCH_COST_BACKUP_FILE =
   /^desk-before-turn-search-cost-.*\.sqlite$/;
+const GITHUB_WAITS_BACKUP_FILE = /^desk-before-github-waits-.*\.sqlite$/;
 const WAIT = JSON.stringify([{ chat: "Test Ana" }]);
 
 /** A made-up store of the old shape, and an agents repo (a git repo) with the project agents' homes. */
@@ -489,6 +491,52 @@ test("a store from before turn search costs is refused by openDesk; the step add
   const after = openDesk(path);
   expect(after.query("select tokens_in, search_usd from turn").all()).toEqual([
     { search_usd: null, tokens_in: 10 },
+  ]);
+  after.close();
+});
+
+test("a store holding `github_activity` waits is refused by openDesk; the step strips GitHub behind its own copy, once, every other filter and channel kept; skipped on a checkout's app state", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-step-"));
+  const path = join(dir, "desk.sqlite");
+  const db = new Database(path);
+  db.run(SCHEMA);
+  const other = { chat: "Test Ana" };
+  for (const [id, events] of [
+    [
+      "asg_000000000001",
+      [{ channels: ["github_activity"], repo: "acme/app" }, other],
+    ],
+    ["asg_000000000002", [{ channels: ["github_activity"], repo: "Tools/*" }]],
+    ["asg_000000000003", [other]],
+    [
+      "asg_000000000004",
+      [{ channels: ["github_activity", "whatsapp"], repo: "acme/*" }],
+    ],
+  ] as const) {
+    db.run(
+      "insert into assignment (id, agent_id, opened_at, opened_by, wait_events, wait_until, notes_path) values (?, ?, ?, 'owner', ?, ?, '/tmp/NOTES.md')",
+      [id, `agt_${id.slice(4)}`, T, JSON.stringify(events), T]
+    );
+  }
+  db.close();
+  expect(() => openDesk(path)).toThrow(NOT_MIGRATED);
+  expect(stepGithubWaits(path, APP_FOLDERS.state)).toBe("skipped");
+  expect(stepGithubWaits(path, dir)).toBe("migrated");
+  expect(stepGithubWaits(path, dir)).toBe("in shape");
+  expect(readdirSync(dir).filter((f) => f.startsWith("desk-before-"))).toEqual([
+    expect.stringMatching(GITHUB_WAITS_BACKUP_FILE),
+  ]);
+  const after = openDesk(path);
+  expect(
+    after.query("select id, wait_events from assignment order by id").all()
+  ).toEqual([
+    { id: "asg_000000000001", wait_events: JSON.stringify([other]) },
+    { id: "asg_000000000002", wait_events: "[]" },
+    { id: "asg_000000000003", wait_events: JSON.stringify([other]) },
+    {
+      id: "asg_000000000004",
+      wait_events: JSON.stringify([{ channels: ["whatsapp"] }]),
+    },
   ]);
   after.close();
 });

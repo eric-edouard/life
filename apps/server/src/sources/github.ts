@@ -3,7 +3,6 @@ import { log } from "../core/log";
 import { AGENT_POST_SIGNATURE, AGENT_WORD } from "../core/names";
 import { cliEnv } from "../core/platform";
 import { exec } from "../core/proc";
-import { settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
@@ -43,8 +42,8 @@ const COMMENT_ID = /^\d+$/;
 /** GitHub refused the request itself (`gh api`'s stderr): nothing was posted. */
 const REFUSED = /\(HTTP 4\d\d\)/;
 
-/** The repos he listed: nothing else is read or written. */
-const listedRepos = () => settings().githubRepos ?? [];
+/** The repos he listed: `githubRepos` went (30 Nov 2026), so none, until this source's copy leaves with its code. */
+const listedRepos = (): string[] => [];
 
 /** `gh` with the environment a CLI Life starts gets (none of Life's secrets): it holds its own login. */
 const gh = (

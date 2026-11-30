@@ -78,6 +78,10 @@ test("the renamed settings parse, and the old names are refused", () => {
   }
 });
 
+test("`githubRepos` went with GitHub: a settings file naming it is refused", () => {
+  expect(() => Settings.parse({ githubRepos: ["acme/app"] })).toThrow();
+});
+
 test("the desk's hand-out is off when absent and strict when set", () => {
   const handOut = (h: object) => Settings.safeParse({ desk: { handOut: h } });
   expect(Settings.safeParse({ desk: {} }).data?.desk?.handOut).toBeUndefined();
