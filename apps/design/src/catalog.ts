@@ -7,12 +7,16 @@ import { lexer, type Tokens } from "marked";
 export const ROOT = "docs/design/";
 /** Where the designs app asks when each design file last changed (`readChangeStamps` in vite.config.ts). */
 export const STAMPS_URL = "/__design-stamps";
+/** Where an In code page checks a value against its kind's zod schema (`checkShownKind`, scripts/shown-kinds.ts). */
+export const CHECK_URL = "/__shown-kinds/check";
 
 export interface Entry {
   about: string;
   date?: string;
   /** Its path under docs/design. */
   path: string;
+  /** Where a proposal stands, from the Proposals table's third column (`STANDS`). */
+  stands?: string;
   title: string;
 }
 
@@ -22,6 +26,8 @@ export interface Tab {
 }
 
 const DATED = /^(\d{4}-\d{2}-\d{2})-/;
+/** The values of a proposal's "Where it stands" column. */
+export const STANDS = ["Open", "Picked", "In App v4", "Set aside"];
 export const SHOWN = /\.(html|md)$/;
 
 /** Repo paths of docs/design's files, made relative to it. */
@@ -62,6 +68,10 @@ export const tabsOf = (markdown: string): Tab[] => {
           about: row[1]?.text ?? "",
           date: dateOf(link.href),
           path: link.href,
+          stands:
+            row[2]?.tokens.find((t): t is Tokens.Link => t.type === "link")
+              ?.text ??
+            (row[2]?.text || undefined),
           title: link.text,
         });
       }
@@ -76,19 +86,35 @@ export const filesIn = (paths: string[], folder: string) =>
 
 export const urlOf = (path: string) => `/${ROOT}${path}`;
 
-/** A variation of a component in docs/design/components.json. */
-export interface Variation {
+/** One design state of a shown kind's entry (docs/design/shown-kinds.json): an App v4 scene, or another page. */
+export interface ShownKindState {
   name: string;
-  on?: string;
   /** Another design page to draw instead of the prototype, its state in the hash when it takes one. */
   page?: string;
+  /** Its parity board row (`ROWS`, scripts/parity.ts), or the side-panel scene's own row id. */
+  parityRow: string | null;
   /** The part of the phone it draws, the latest match; none: the whole phone. */
   part?: string;
-  row: string | null;
+  /** Not yet in the app, and what it waits on: "next" (the next batch), "waiting on <who>". */
+  planned?: string;
   scene?: string[];
-  status: string;
   /** Drawn across the whole row (a page wider than the phone). */
   wide?: boolean;
+}
+
+/** A shown kind's entry: the design component that draws it (its Swift name) and its design states. */
+export interface ShownKindEntry {
+  component?: string;
+  states?: ShownKindState[];
+}
+
+/** docs/design/shown-kinds.json: each shown kind's entry by its name, the states that draw a whole screen, and the
+ *  side-panel scenes no state draws with why. */
+export interface ShownKinds {
+  about: string;
+  entries: Record<string, ShownKindEntry>;
+  leftOut: Record<string, string>;
+  scenes: ShownKindState[];
 }
 
 /** Each file's newest commit, from `git log --format=%x00%ct --name-only`: [repo path, unix seconds], newest first. */

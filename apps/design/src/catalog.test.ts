@@ -8,6 +8,7 @@ import {
   newestCommitsOf,
   pathsOf,
   ROOT,
+  STANDS,
   seenAfter,
   tabsOf,
   unseenOf,
@@ -30,13 +31,13 @@ Some words, with a [link](x.md) that is no entry.
 |---|---|
 | [Philosophy and guidelines](philosophy.md) | Every decision |
 
-## Explorations
+## Proposals
 
 Proposals.
 
-| Design | What it is |
-|---|---|
-| [Design lab](2026-11-23-x/2026-11-26-lab/index.html) | Variants |
+| Design | What it is | Where it stands |
+|---|---|---|
+| [Design lab](2026-11-23-x/2026-11-26-lab/index.html) | Variants | [Picked](philosophy.md#26-nov-2026) |
 `;
 
 test("the README's sections are the tabs, each table row an entry dated by its file", () => {
@@ -75,7 +76,7 @@ test("the README's sections are the tabs, each table row an entry dated by its f
       ],
     ],
     [
-      "Explorations",
+      "Proposals",
       [
         [
           "Design lab",
@@ -180,4 +181,11 @@ test("how long ago, short", () => {
   expect(agoOf(now / 1000 - 12 * 60, now)).toBe("12 min ago");
   expect(agoOf(now / 1000 - 2 * 3600 - 5, now)).toBe("2 h ago");
   expect(agoOf(now / 1000 - 3 * 86_400, now)).toBe("3 d ago");
+});
+
+test("every proposal's row says where it stands, one value of the fixed list", async () => {
+  const tabs = tabsOf(await Bun.file(`${ROOT}README.md`).text());
+  const rows = tabs.find((t) => t.title === "Proposals")?.entries ?? [];
+  expect(rows.length).toBeGreaterThan(0);
+  expect(rows.filter((r) => !STANDS.includes(r.stands ?? ""))).toEqual([]);
 });

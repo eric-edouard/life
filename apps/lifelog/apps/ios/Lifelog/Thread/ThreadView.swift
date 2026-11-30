@@ -2,7 +2,8 @@ import LifeConnector
 import SwiftUI
 
 /// The one endless conversation, opening clean (`OpeningScreen`, the app v4 prototype): his greeting, what is broken, at most
-/// three asks that block him and a pill for the rest, then what he asks this sitting. One list of turns (`rows`) laid
+/// three asks that block him and a pill for the rest (or, in their place, the setup conversation), then what he asks this
+/// sitting. One list of turns (`rows`) laid
 /// out by his thread layout: pager, one turn on the screen and earlier turns as a pager (`Pager.swift`); threaded,
 /// every turn stacked, Show earlier bringing the thread back a day at a time; or mix, threaded with the last turn at least
 /// a screen tall. What a turn shows is the same in every mode.
@@ -21,6 +22,8 @@ struct ThreadView: View {
     /// while that screen shows.
     @Binding var isOpeningShown: Bool
     @State private var opening = OpeningScreen()
+    /// Whether the setup conversation has turns on the opening screen: what waits on him is then not drawn there.
+    @State private var isSetupTalking = false
     /// The rest of the opening's asks, shown on the pill's tap.
     @State private var showsMore = false
     /// Whether he is reading at the end: only then does new text carry the view with it (his own scroll up is left alone).
@@ -82,7 +85,14 @@ struct ThreadView: View {
         Text("Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)
             .padding(.top, Metrics.Spacing.xs).accessibilityAddTraits(.isHeader)
         // The first pairing's questions, in the thread under the greeting.
-        if onboarding.record.isBegun { OnboardingView() }
+        if onboarding.record.isBegun { OnboardingView(isTalking: $isSetupTalking) }
+        // What waits on him opens a screen with no conversation yet; under the setup conversation it would sit after
+        // every turn (the thread is only turns: the count's tap or his ask brings it as one).
+        if !isSetupTalking { waitingRows }
+    }
+
+    /// Life's line, what is broken (never capped), the asks that block him and the pill for the rest.
+    @ViewBuilder private var waitingRows: some View {
         if !(opening.broken + opening.top).isEmpty {
             Text("Here's what's waiting on you").font(.body15).foregroundStyle(Palette.fg)
         }
@@ -105,8 +115,10 @@ struct ThreadView: View {
     private static let endMark: CGFloat = 1
     private static let bottomMargin = Metrics.Spacing.xl + Metrics.Spacing.xs
 
-    /// The opening screen's rows: what is broken, then the asks.
-    private var openingRefs: [String] { opening.broken + opening.top + (showsMore ? opening.more : []) }
+    /// The opening screen's rows: what is broken, then the asks; none under the setup conversation.
+    private var openingRefs: [String] {
+        isSetupTalking ? [] : opening.broken + opening.top + (showsMore ? opening.more : [])
+    }
 
     /// An ask he was sent to (a notification, a link) that the opening screen doesn't show.
     private var focusedAsk: ThreadAsk? {

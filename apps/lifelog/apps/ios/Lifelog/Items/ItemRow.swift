@@ -138,7 +138,8 @@ struct ItemRow: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if isBrought || ask.state == .outdated, let lead {
                 // Brought, it is a turn Life starts: its why at a title's size (29 Nov).
-                Text(lead).font(isBrought ? .rowTitle : .body15).foregroundStyle(Palette.fg)
+                // Markdown, as every context is drawn: Life's bold and links, recorded words as written.
+                MarkdownView(text: lead, paragraph: isBrought ? .rowTitle : .body15).foregroundStyle(Palette.fg)
             }
             row
             if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) { undo.appears(Motion.fade) }
@@ -147,10 +148,12 @@ struct ItemRow: View {
         .motion(Motion.standard, value: hasRating)
     }
 
-    /// Why Life brought it, as the line that leads it in: "Jade asked about Saturday:".
+    /// Why Life brought it, as the line that leads it in: "Jade asked about Saturday:"; a context of several blocks (a
+    /// quote and where it was said) as written.
     private var lead: String? {
         (ask.check ?? keptCheck)?.context.map { words in
             let line = words.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.contains("\n") else { return line }
             return (line.hasSuffix(".") ? String(line.dropLast()) : line) + ":"
         }
     }

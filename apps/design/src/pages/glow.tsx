@@ -1,21 +1,14 @@
-// App v4's components and its edge, each drawn live: the prototype itself (the edge: 2026-11-28-edge-states.html), brought to the variation's scene by its
-// side-panel buttons and cropped to the part it draws. The list is docs/design/components.json, the one source; a
-// variation shows "In the app" while its parity board row is green, read from the board's last run, else its typed status.
+// The Glow, and a design state drawn live from its page: the prototype itself (the edge: 2026-11-28-edge-states.html),
+// brought to the state's scene by its side-panel buttons and cropped to the part it draws ("Open in App v4" on a kind's
+// page). The states are docs/design/shown-kinds.json's.
+
+import pages from "virtual:shown-kinds";
 import { useEffect, useRef, useState } from "react";
-import data from "../../../docs/design/components.json";
-import { urlOf, type Variation } from "./catalog";
+import { type ShownKindState, urlOf } from "../catalog";
+import { Header } from "./parts";
 
-interface Group {
-  name: string;
-  variations: Variation[];
-}
-
-const GROUPS: Group[] = data.groups;
 const PROTOTYPE = "2026-11-23-chat-first/2026-11-25-app-v4.html";
-const BOARD = "2026-11-23-chat-first/parity/board.json";
 const RULEBOOK = "#/2026-11-23-chat-first/2026-11-26-original-components.md";
-/** The edge has a page of its own: the Glow. */
-const EDGE = "The edge";
 /** The prototype's own layout width: the phone sits in it as on its page. */
 const PAGE_WIDTH = 1180;
 const PAGE_HEIGHT = 960;
@@ -23,39 +16,6 @@ const PAGE_HEIGHT = 960;
 const STEP_MS = 1500;
 /** The share of the screen's height a drawing may take. */
 const FIT = 0.7;
-const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-
-/** A variation's status as shown: "in" while its board row is green, else as typed. */
-const statusOf = (v: Variation, green: Set<string>) =>
-  v.row && green.has(v.row) ? "in" : v.status;
-
-const LABEL: Record<string, string> = {
-  designed: "Designed",
-  in: "✓ In the app",
-  next: "Next batch",
-};
-const labelOf = (status: string, on?: string) =>
-  status === "waiting" ? `Waiting on ${on}` : (LABEL[status] ?? status);
-
-/** The board's green rows, from its last run on the Mac (none when it never ran here). */
-function useGreenRows() {
-  const [green, setGreen] = useState(new Set<string>());
-  useEffect(() => {
-    let current = true;
-    fetch(urlOf(BOARD), { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : { rows: [] }))
-      .then(
-        (b: { rows: { green: boolean; id: string }[] }) =>
-          current &&
-          setGreen(new Set(b.rows.filter((r) => r.green).map((r) => r.id)))
-      )
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
-  }, []);
-  return green;
-}
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 interface Box {
@@ -94,7 +54,7 @@ function showInThread(page: Document, part?: string) {
 }
 
 /** One variation, live: mounted while near the screen, brought to its scene, then kept cropped to its part as it moves. */
-function Live({ v }: { v: Variation }) {
+export function Live({ v }: { v: ShownKindState }) {
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [near, setNear] = useState(false);
@@ -217,99 +177,13 @@ function Live({ v }: { v: Variation }) {
   );
 }
 
-function Badge({ on, status }: { on?: string; status: string }) {
-  return (
-    <span
-      className={`shrink-0 rounded-full px-2.5 py-0.5 text-meta ${status === "in" ? "bg-tint text-ok" : "bg-tint text-muted"}`}
-    >
-      {labelOf(status, on)}
-    </span>
-  );
-}
-
-/** A group: its variations side by side, lettered when there are several. */
-function GroupOf({ green, group }: { green: Set<string>; group: Group }) {
-  const many = group.variations.length > 1;
-  return (
-    <section className="flex flex-col gap-4">
-      <h2 className="m-0 font-semibold text-heading text-muted">
-        {group.name}
-      </h2>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-6">
-        {group.variations.map((v, i) => (
-          <figure
-            className={`m-0 flex flex-col gap-2 ${v.wide ? "col-span-full" : ""}`}
-            key={v.name}
-          >
-            <Live v={v} />
-            <figcaption className="flex items-start justify-between gap-2">
-              <span className="text-row-line">
-                {many ? (
-                  <span className="mr-1.5 font-semibold text-faint">
-                    {LETTERS[i]}
-                  </span>
-                ) : null}
-                {v.name}
-              </span>
-              <Badge on={v.on} status={statusOf(v, green)} />
-            </figcaption>
-          </figure>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function Header({ about, title }: { about: React.ReactNode; title: string }) {
-  return (
-    <header className="flex flex-col gap-3">
-      <h1 className="m-0 font-bold text-[clamp(2rem,5vw,3.25rem)] leading-none tracking-tight">
-        {title}
-      </h1>
-      <p className="m-0 max-w-[60ch] text-muted">{about}</p>
-    </header>
-  );
-}
-
-const shown = GROUPS.filter((g) => g.name !== EDGE);
-
-export function Components() {
-  const green = useGreenRows();
-  const counts = Object.entries(
-    Object.groupBy(
-      shown.flatMap((g) => g.variations),
-      (v) => labelOf(statusOf(v, green), v.on)
-    )
-  );
-  return (
-    <div className="flex flex-col gap-12">
-      <Header
-        about={
-          <>
-            Every part of the approved prototype, drawn live from it. What each
-            does and why:{" "}
-            <a className="text-fg" href={RULEBOOK}>
-              the rulebook
-            </a>
-            . The edge is on its own page, the Glow.{" "}
-            {counts
-              .map(([label, list]) => `${list?.length} ${label.toLowerCase()}`)
-              .join(" · ")}
-            .
-          </>
-        }
-        title="Components"
-      />
-      {shown.map((g) => (
-        <GroupOf green={green} group={g} key={g.name} />
-      ))}
-    </div>
-  );
-}
+/** The edge's states on its own page, from the edge state kinds' entries. */
+const EDGE = pages
+  .filter((p) => p.group === "The edge")
+  .flatMap((p) => p.entry.states ?? [])
+  .filter((v) => v.page);
 
 export function Glow() {
-  const green = useGreenRows();
-  const edge = GROUPS.find((g) => g.name === EDGE);
   return (
     <div className="flex flex-col gap-12">
       <Header
@@ -328,7 +202,14 @@ export function Glow() {
         }
         title="Glow"
       />
-      {edge ? <GroupOf green={green} group={edge} /> : null}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-6">
+        {EDGE.map((v) => (
+          <figure className="m-0 flex flex-col gap-2" key={v.name}>
+            <Live v={v} />
+            <figcaption className="text-row-line">{v.name}</figcaption>
+          </figure>
+        ))}
+      </div>
     </div>
   );
 }

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite"
+    "dev": "bun --bun vite --configLoader native"
   },
   "dependencies": {
     "marked": "18.0.11",

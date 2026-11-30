@@ -14,7 +14,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .sbar{position:absolute;top:16px;left:34px;right:30px;display:flex;justify-content:space-between;font-size:15px;font-weight:650;z-index:8}
 .sbar span:last-child{font-size:10px;letter-spacing:1px;opacity:.9}
 .home{position:absolute;bottom:8px;left:50%;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:var(--fg);z-index:6}
-.stage{position:absolute;top:110px;bottom:110px;left:0;right:0;overflow-y:auto;scrollbar-width:none;z-index:2;padding:0 20px;display:flex;flex-direction:column}
+.stage{font-size:inherit;line-height:inherit;position:absolute;top:110px;bottom:110px;left:0;right:0;overflow-y:auto;scrollbar-width:none;z-index:2;padding:0 20px;display:flex;flex-direction:column}
 .stage::-webkit-scrollbar{display:none}
 /* the Ask Life field (app v4's): text, then the mic (tap, or hold to talk) and send */
 .field{position:absolute;left:16px;right:16px;bottom:30px;min-height:52px;padding:8px 8px 8px 18px;border-radius:26px;display:flex;align-items:center;gap:8px;z-index:5}

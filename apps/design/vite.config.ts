@@ -9,7 +9,8 @@ import { extname, join } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { newestCommitsOf, ROOT, STAMPS_URL } from "./src/catalog";
+import { checkShownKind, readShownKindPages } from "../../scripts/shown-kinds";
+import { CHECK_URL, newestCommitsOf, ROOT, STAMPS_URL } from "./src/catalog";
 
 const REPO = join(import.meta.dirname, "../..");
 const SERVED = ["docs/design", "assets/brand"];
@@ -23,6 +24,8 @@ const parityFiles = () =>
         .map((f) => `${PARITY}/${f}`)
     : [];
 const LIST = "virtual:design-files";
+/** Each shown kind as the In code pages show it, read once at the server's start (nothing generated is committed). */
+const KINDS = "virtual:shown-kinds";
 const TYPES: Record<string, string> = {
   ".css": "text/css",
   ".gif": "image/gif",
@@ -120,6 +123,19 @@ function servedFolders(): Plugin {
         next();
       });
       server.middlewares.use((req, res, next) => {
+        if (req.url === CHECK_URL && req.method === "POST") {
+          // A form's value checked against its kind's real zod schema.
+          let body = "";
+          req.on("data", (chunk) => {
+            body += chunk;
+          });
+          req.on("end", () => {
+            const { kind, value } = JSON.parse(body || "{}");
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify(checkShownKind(String(kind), value)));
+          });
+          return;
+        }
         if (req.url === STAMPS_URL) {
           // Read at each ask (each page opened), so a fast-forward of the checkout shows with no restart.
           res.setHeader("Content-Type", "application/json");
@@ -139,12 +155,16 @@ function servedFolders(): Plugin {
         createReadStream(join(REPO, path)).pipe(res);
       });
     },
-    load: (id) =>
-      id === `\0${LIST}`
+    load: (id) => {
+      if (id === `\0${KINDS}`) {
+        return `export default ${JSON.stringify(readShownKindPages())};`;
+      }
+      return id === `\0${LIST}`
         ? `export default ${JSON.stringify([...served].filter((f) => f.startsWith("docs/") && !f.startsWith(PARITY)))};`
-        : undefined,
+        : undefined;
+    },
     name: "served-folders",
-    resolveId: (id) => (id === LIST ? `\0${LIST}` : undefined),
+    resolveId: (id) => (id === LIST || id === KINDS ? `\0${id}` : undefined),
   };
 }
 
