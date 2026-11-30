@@ -3,13 +3,14 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MIN } from "../../core/clock";
+import { RULES_HEADING } from "../../core/names";
 import { register } from "../agent-actions";
 import { BEGIN_WITHIN_MS } from "../agent-wait";
 import { tick, wakeDue } from "../desk-clock";
 import { doorOf } from "../door-keys";
 import { advance, setup } from "../test-desk";
 import { acpRuntime } from "./acp-runtime";
-import { type Agent, RULES_HEADING } from "./contract";
+import type { Agent } from "./contract";
 import type { Row } from "./runtime-rows";
 import { LAUNCH_WITHIN_MS } from "./session-runtime";
 

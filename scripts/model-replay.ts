@@ -11,7 +11,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readLines } from "@life/server/src/core/files";
-import { RULES_HEADING } from "@life/server/src/desk/runtimes/contract";
+import { RULES_HEADING } from "@life/server/src/core/names";
 
 export type ReplayMode = "fresh" | "record" | "replay";
 

@@ -9,9 +9,6 @@ export const DOOR_KEY_ENV = "LIFE_DESK_KEY";
 /** The MCP server name of the connector's reads in an agent's session (`mcp__life_connector__<tool>`); `life` is the door's in his own sessions. */
 export const READS_SERVER = "life_connector";
 
-/** The heading an ask's rules open with in its system prompt (`Open`'s `isAsk`): the last part, so the question cases' replay keys on it alone (`scripts/model-replay.ts`). */
-export const RULES_HEADING = "# Life's rules";
-
 /** `send`'s refusal of a session live elsewhere (his app, a terminal): the wake waits for it, never a failed turn. */
 export class SessionLive extends Error {}
 

@@ -46,6 +46,9 @@ export const CONNECTOR_WRITES = [
 /** The built-in agent his words about his registered agents are asked of (`change_registered_agent`): the desk, which keeps its own list. */
 export const DESK_AGENT = "desk";
 
+/** The heading an ask's rules open with in its system prompt (the desk's `Open`, `isAsk`): its last part, so the question cases' replay keys on it alone (`scripts/model-replay.ts`). */
+export const RULES_HEADING = "# Life's rules";
+
 /**
  * Life's developer contact: where a caretaker's feedback mail goes, a card's draft sent only on his Send (his ruling of
  * 22 Nov 2026: "Bug reports should be an email to me"). Public on purpose: the scrub skips it.

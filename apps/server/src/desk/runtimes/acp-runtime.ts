@@ -10,6 +10,7 @@ import {
 } from "@agentclientprotocol/sdk";
 import { log } from "../../core/log";
 import { errorOf, fromModel } from "../../core/log-line";
+import { RULES_HEADING } from "../../core/names";
 import { WINDOWS } from "../../core/platform";
 import {
   connectorReadsOf,
@@ -17,7 +18,6 @@ import {
 } from "./connector-reads-server";
 import {
   READS_SERVER,
-  RULES_HEADING,
   type Run,
   type RunEnd,
   type Runtime,
