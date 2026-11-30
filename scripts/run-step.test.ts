@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { readFileSync, watch, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -60,9 +60,12 @@ test("a step past its limit is killed and the stuck test file is named, not the 
   using dir = testWorkspace();
   const first = join(dir.path, "first.test.ts");
   const stuck = join(dir.path, "stuck.test.ts");
+  // The first file leaves a mark: Bun hides passing tests' names when an agent runs it (CLAUDECODE).
   writeFileSync(
     first,
-    'import { test } from "bun:test";\ntest("passes", () => {});\n'
+    `import { test } from "bun:test";
+import { writeFileSync } from "node:fs";
+test("passes", () => writeFileSync(${JSON.stringify(join(dir.path, "first-ran"))}, ""));`
   );
   writeFileSync(
     stuck,
@@ -87,7 +90,7 @@ test("blocks", () => {
   );
   expect(code).toBe(TIMED_OUT);
   expect(output).toContain(`stuck: killed after ${LIMIT / 1000} s`);
-  expect(output).toContain("passes");
+  expect(existsSync(join(dir.path, "first-ran"))).toBe(true);
   const worker = output.match(STUCK_WORKER);
   expect(worker).not.toBeNull();
   expect(await untilGone(Number(worker?.[1]))).toBe(true);
