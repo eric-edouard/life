@@ -220,7 +220,8 @@ reverse it, change its entry here in the same commit.
 - **A field's dictation is heard, never kept (21 Nov 2026).** What the owner dictates into the phone's field is his
   request for words, not the Pendant's capture: it goes to the speech service and, for Thai, to Scribe, ahead of all
   other work (`POST /dictation/transcript`), and none of its audio or words is stored on the server (ElevenLabs keeps
-  what Scribe hears, under its policy). Its words are whole or not given. A lost answer is said again,
+  what Scribe hears, under its policy). With no speech service set it goes whole to Scribe (the owner's pick, 30 Nov
+  2026, #1708). Its words are whole or not given. A lost answer is said again,
   never sent to Scribe twice, so there is no claim or replay row (a voice note keeps one because Life asks again by
   itself).
 
@@ -300,7 +301,8 @@ reverse it, change its entry here in the same commit.
 
 - **Chat voice notes are heard like blocks, and stored by Life** (20 Nov 2026, the owner's yes to Thai through Scribe).
   One way to hear: the endpoint and the worker share `hearRouted`; the endpoint keeps no audio and makes no job, so
-  the archive stays the pendant's. Its paid send is claimed by the file's hash before it leaves.
+  the archive stays the pendant's. Its paid send is claimed by the file's hash before it leaves. With no speech service
+  set, the whole note goes to Scribe (the owner's pick, 30 Nov 2026, #1708).
 
 ## Apple Health
 

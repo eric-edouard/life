@@ -1,16 +1,16 @@
 // A field's dictation on the phone: the owner's words, heard while he waits at the field, ahead of
-// every other request (the speech service's interactive place, then Scribe's for Thai turns). lifelog
+// every other request. The speech service hears it where one is set (its interactive place), Scribe
+// only the turns it routes as Thai; with no speech service set, all of it goes to Scribe. lifelog
 // keeps no audio and no words, only operational events (its length, route, billable seconds, turns
-// left unheard, Scribe's outcome); Scribe keeps
-// what it is sent under its ordinary policy (zero retention is enterprise-only). Its words are whole
-// or not given: a lost or partial answer is said again (the phone shows "Not written. Please say it
-// again."), never asked of Scribe twice.
+// left unheard, Scribe's outcome); Scribe keeps what it is sent under its ordinary policy (zero
+// retention is enterprise-only). Its words are whole or not given: a lost or partial answer is said
+// again (the phone shows "Not written. Please say it again."), never asked of Scribe twice.
 import { randomUUID } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
 import { oggOpusSeconds } from "../audio";
 import { record } from "../events";
-import { hearOnTheMac, hearRouted, textFrom } from "../hear-routed";
+import { hearFirst, hearRouted, textFrom } from "../hear-routed";
 import type { Services } from "../services";
 import { blockKeyterms } from "../vocabulary";
 import { ApiError, json, router, sizeLimit } from "./common";
@@ -47,7 +47,7 @@ export function dictationRoutes({
     }: { seconds: number; signal: AbortSignal; since: number }
   ): Promise<Said> {
     const sentAt = performance.now();
-    const said = await hearOnTheMac({ config, db }, bytes, {
+    const said = await hearFirst({ config, db }, bytes, seconds, {
       at: clock(),
       priority: "interactive",
       signal,
@@ -100,9 +100,9 @@ export function dictationRoutes({
     if (heard.kind !== "heard") {
       return { error: "identity_busy", message: heard.error };
     }
-    // A routed turn left without Scribe's words (Scribe failed, answered nothing for it, or its audio
-    // could not be cut) is never filled in later: the owner says it again.
-    return heard.unheard > 0
+    // A failed Scribe send, or a routed turn left without its words (answered nothing for it, or its
+    // audio could not be cut), is never filled in later: the owner says it again.
+    return heard.error !== null || heard.unheard > 0
       ? {
           error: "transcription_failed",
           message: "some of its words are missing",
@@ -114,15 +114,16 @@ export function dictationRoutes({
     createRoute({
       description:
         "A field's dictation from the phone (Ogg Opus, at most 10 minutes): its words, heard ahead of " +
-        "all other work, by the speech service and Scribe for the turns it routes as Thai by where the " +
-        "owner is now. lifelog keeps no audio and no words, only operational events (its length, " +
-        "route, billable seconds, turns left unheard and Scribe's outcome). " +
-        "ElevenLabs keeps what Scribe is sent (the Thai turns, or all of it when mostly Thai, with " +
-        "vocabulary hints that can name people) under its ordinary retention; zero retention is " +
-        "enterprise-only. The words are whole or not given. 503 when the speech service or " +
-        "transcription is off or busy, or the words need Scribe while its credits are out or no slot " +
-        "frees: nothing was billed. 502 when Scribe left any routed turn without words: the owner says " +
-        "it again. The device token only.",
+        "all other work. Where a speech service is set it hears the dictation, and Scribe the turns it " +
+        "routes as Thai by where the owner is now; with no speech service set (Windows, or speaker " +
+        "recognition off) all of it goes to Scribe. lifelog keeps no audio and no words, only " +
+        "operational events (its length, route, billable seconds, turns left unheard and Scribe's " +
+        "outcome). ElevenLabs keeps what Scribe is sent (all of it, or the Thai turns, with vocabulary " +
+        "hints that can name people) under its ordinary retention; zero retention is enterprise-only. " +
+        "The words are whole or not given. 503 when the speech service is busy, or transcription is " +
+        "off, or the words need Scribe while its credits are out or no slot frees: nothing was billed. " +
+        "502 when Scribe failed or left any routed turn without words: the owner says it again. " +
+        "The device token only.",
       method: "post",
       middleware: [sizeLimit(MAX_BYTES)] as const,
       path: "/dictation/transcript",

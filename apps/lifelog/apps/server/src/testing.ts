@@ -367,7 +367,7 @@ export const speechServices = (
   scribe: ReturnType<typeof fakeElevenLabs>,
   speech: ReturnType<typeof fakeSpeechService>,
   db: Db,
-  overrides: Record<string, string> = {}
+  overrides: Record<string, string | undefined> = {}
 ) =>
   services(
     testConfig(`http://localhost:${scribe.server.port}`, {
