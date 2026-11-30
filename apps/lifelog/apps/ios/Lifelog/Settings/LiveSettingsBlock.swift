@@ -96,7 +96,8 @@ struct LiveSettingsBlock: View {
     {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if isAlwaysLabelled || groups.count > 1 {
-                Text(label).font(.threadStrong).padding(.horizontal, Metrics.Spacing.l).accessibilityAddTraits(.isHeader)
+                Text(label).font(.threadStrong).padding(.horizontal, Metrics.Spacing.l).accessibilityAddTraits(
+                    .isHeader)
             }
             content()
         }
