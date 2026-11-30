@@ -34,6 +34,7 @@ is baked into it.
 |---|---|
 | [Parity board](2026-11-23-chat-first/2026-11-26-parity-board.html) | Each prototype state beside the app's screen of it, and whether it is green. `bun run parity` writes it to `parity/` (never committed); the owner's verdicts are [`parity-verdicts.json`](parity-verdicts.json), told in chat |
 | [Reviewer prompt](2026-11-23-chat-first/2026-11-26-parity-review.md) | What the fresh reviewer is asked of each pair |
+| [Library against the iPhone app](2026-11-30-library-vs-app.md) | Read-only comparison of the 15 HTML components with Swift and App v4, by difference and source line |
 
 ## Design system
 
