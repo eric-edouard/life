@@ -3,7 +3,7 @@ import { INFERRED_PREFIX } from "../records/observation";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as icons from "./matter-icons";
 import { dismissedIdsOf } from "./matter-pins";
-import { matterFinderOf } from "./matter-read";
+import { type MatterStepNow, matterFinderOf } from "./matter-read";
 import {
   type HandOutFacts,
   type HandOutMatter,
@@ -35,7 +35,12 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     goals: [],
     levels: new Map(),
   });
-  const step = (kind: string, text: string, day: string, ref: string) => ({
+  const step = (
+    kind: MatterStepNow["kind"],
+    text: string,
+    day: string,
+    ref: string
+  ) => ({
     at: `${day}T10:00:00.000Z`,
     day,
     kind,
@@ -43,7 +48,7 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     ref,
     text,
   });
-  const view = (over: object) => ({
+  const view = <T extends object>(over: T) => ({
     areas: [],
     lone: false,
     open: true,
@@ -199,6 +204,33 @@ test("read_matters lists the open matters, of one project when asked; read_matte
         )
       ).matters[0]?.agent
     ).toBe("agt_000000000001");
+    // A later quote holds pending work before any follow-up observations were extracted.
+    const evidence = step(
+      "news",
+      "The meeting happened; now send the minutes",
+      "2026-10-15",
+      "obs_000000000006"
+    );
+    const pending = {
+      ...errand,
+      followupEvidence: [evidence],
+      newestOpenStep: undefined,
+      openSteps: [],
+      steps: [steps[0]],
+    };
+    book.mockResolvedValue([pending] as never);
+    const review =
+      "Review remaining work: The meeting happened; now send the minutes";
+    expect((await openMatters({})).matters[0]?.newestOpenStep).toEqual({
+      day: evidence.day,
+      text: review,
+    });
+    expect((await oneMatter([errand.id]))?.followupEvidence).toEqual([
+      evidence,
+    ]);
+    expect(
+      items.matterItems([pending] as never, String, "2026-10-16")[0]?.line
+    ).toContain(review);
     // Icons, on a project's read too: his pick wins over Life's stored one; Life's shows for the other.
     book.mockResolvedValue([
       { ...errand, ownerIcon: "tools" },

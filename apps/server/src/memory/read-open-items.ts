@@ -8,6 +8,7 @@ import {
   type MatterStepNow,
   type MatterView,
   matterPeopleOf,
+  reviewStepsOf,
 } from "./matter-read";
 import { readMatterBook } from "./matters";
 import {
@@ -65,12 +66,12 @@ export const matterItems = (
   date: string
 ): Candidate[] =>
   book.flatMap((v): Candidate[] => {
-    const next = v.newestOpenStep;
+    const open = reviewStepsOf(v);
+    const next = v.newestOpenStep ?? open.at(-1);
     // An open step: a to-do, promise, wait or to-do item.
     if (!(v.open && next)) {
       return [];
     }
-    const open = v.openSteps;
     const since = daysBefore(date, OVERDUE_DAYS);
     const dates = open.flatMap((s) => (s.when ? [s.when] : [])).toSorted();
     // A date too old to list stays its date (never said again as undated).

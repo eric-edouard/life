@@ -21,6 +21,7 @@ import {
   matterPeopleOf,
   nextStepNow,
   offerEndOf,
+  reviewStepsOf,
 } from "./matter-read";
 import { readMatterBook, readMatterBookAndRecords } from "./matters";
 import { readDismissedMatterPins } from "./memory-files";
@@ -111,6 +112,8 @@ function rowOf(
 ): MatterRow {
   const project = projectOf(truth)(v);
   const next = nextStepNow(v, decisions);
+  const newestOpen =
+    v.newestOpenStep ?? (v.open ? reviewStepsOf(v).at(-1) : undefined);
   const people = Object.fromEntries(
     ROLES.flatMap((role) =>
       v[role].length > 0 ? [[role, v[role].map(partyOf)]] : []
@@ -130,9 +133,9 @@ function rowOf(
     important: v.important || undefined,
     lastStepAt: v.steps.at(-1)?.at,
     name: v.name,
-    newestOpenStep: v.newestOpenStep && {
-      day: v.newestOpenStep.day,
-      text: v.newestOpenStep.text,
+    newestOpenStep: newestOpen && {
+      day: newestOpen.day,
+      text: newestOpen.text,
     },
     nextStep: next && {
       by: next.by,
@@ -605,6 +608,11 @@ export async function oneMatter<A, S = undefined>(
       knownPeopleOf(v, people),
       people.nameOf
     ),
+    followupEvidence: v.open
+      ? v.followupEvidence?.map((s) =>
+          s.with ? { ...s, with: people.partyOf(s.with) } : s
+        )
+      : undefined,
     situation: readMatterSituationNow(v.id),
     spending: spendingOf?.(find, v.id, [v.id, ...refsOf(v)]),
     steps: v.steps.map((s) =>
@@ -634,6 +642,7 @@ export function newMatterOffersOf(
         "goal" | "lone" | "newestOpenStep" | "open" | "status"
       > & {
         important?: boolean;
+        followupEvidence?: MatterView["followupEvidence"];
         openSteps?: Parameters<
           ReturnType<typeof isMoveHiddenOf>
         >[0]["openSteps"];
@@ -658,7 +667,7 @@ export function newMatterOffersOf(
       return c.heldByAgents &&
         lastDay &&
         c.today <= lastDay &&
-        v.newestOpenStep &&
+        (v.newestOpenStep || reviewStepsOf(v).length > 0) &&
         v.status !== "stuck" &&
         v.goal &&
         next &&

@@ -346,8 +346,8 @@ export async function readMatterRecords(people: People) {
   // An earlier reading's ending (his word, a link) is its successor's too: a re-read never reopens a step.
   const successors = successorsOf(observations);
   // A link whose evidence came before his Reopen of its step ends nothing: the latest of his words wins.
-  const { linkEndings, moves } = endingsRead(
-    (ref) => current.has(ref) || successors.has(ref),
+  const { linkEndings, moves, refusedAt } = endingsRead(
+    current,
     atOf,
     reopenedAt,
     successors
@@ -383,6 +383,7 @@ export async function readMatterRecords(people: People) {
     moves,
     observations,
     refOf: people.refOf,
+    refusedAt,
     retired,
     todoItems: [...todoItemsOf(ledger).values()],
   };

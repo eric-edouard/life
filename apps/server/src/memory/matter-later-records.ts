@@ -1,11 +1,11 @@
 import { LATER_SHOWN } from "../records/matter";
 import type { Observation } from "../records/observation";
 import {
-  ACTIONABLE,
   type MatterStepNow,
   type MatterView,
   matterPeopleOf,
 } from "./matter-read";
+import { ACTIONABLE } from "./matter-records";
 
 import { OWNER } from "./read-truth";
 

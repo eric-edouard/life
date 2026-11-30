@@ -19,6 +19,7 @@ import {
   matterFinderOf,
   nextStepNow,
   OWED_BY_HIM,
+  reviewStepsOf,
 } from "./matter-read";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
 import type { People } from "./who";
@@ -91,9 +92,9 @@ export function yourMoveOf<S extends MoveStep>(
 /** Whether matter `v`'s card shows a hidden step (`yourMoveOf`: every step he owes on it is hidden): the hand-out's `move_hidden`. Pure. */
 export const isMoveHiddenOf =
   (c: StepReadings) =>
-  (v: { id: string; openSteps?: readonly (Step & MoveStep)[] }) =>
+  (v: { id: string } & Parameters<typeof reviewStepsOf>[0]) =>
     Boolean(
-      yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v.id))?.isMoveHidden
+      yourMoveOf({ openSteps: reviewStepsOf(v) }, askOf(c, v.id))?.isMoveHidden
     );
 
 /** The steps the open matters' cards show (`yourMoveOf`): whose sentences the checks read. Pure. */
@@ -102,11 +103,15 @@ export const yourMoveStepsOf = (
     id: string;
     open: boolean;
     openSteps: Step[];
+    followupEvidence?: MatterView["followupEvidence"];
   }[],
   c: StepReadings
 ) =>
   matters.flatMap((v) =>
-    v.open ? (yourMoveOf(v, askOf(c, v.id))?.step.ref ?? []) : []
+    v.open
+      ? (yourMoveOf({ openSteps: reviewStepsOf(v) }, askOf(c, v.id))?.step
+          .ref ?? [])
+      : []
   );
 
 /** The place each observation an appointment was read from is at, by the observation's id; one at two places has none. Pure. */
@@ -151,6 +156,7 @@ export interface YourMoveInputs extends StepReadings {
     important?: boolean;
     /** Its open steps (`MatterView.openSteps`); none: no card. */
     openSteps?: Step[];
+    followupEvidence?: MatterView["followupEvidence"];
     steps: Pick<MatterStepNow, "at" | "day" | "ref">[];
   })[];
   /** Who pays a matter's steps when not him: the project it shows under (`project:<id>`, `projectOf`), else none. */
@@ -176,7 +182,7 @@ export function yourMovesOf(c: YourMoveInputs) {
   return new Map(
     c.matters.flatMap((v) => {
       const move = v.open
-        ? yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v.id))
+        ? yourMoveOf({ openSteps: reviewStepsOf(v) }, askOf(c, v.id))
         : undefined;
       const next = nextStepNow(v, c.decisions);
       const held = Boolean(isHeld(v));
@@ -251,7 +257,9 @@ export function yourMoveChecksOf(
     const { due, held, isBlocking, isMoveHidden, since, step } = move;
     const line = c.byId.get(step.ref);
     // A place name `redact` would hide part of is not shown at all.
-    const place = locationOf({ name: c.places?.get(step.ref) ?? null });
+    const place = step.earlier
+      ? undefined
+      : locationOf({ name: c.places?.get(step.ref) ?? null });
     const urls = place ? mapUrlsOf({ name: place }) : undefined;
     // The hand-out takes only a running matter of his: a dormant one keeps its Start.
     const canStart =
@@ -276,7 +284,7 @@ export function yourMoveChecksOf(
       links: [],
       needs: needsShownOf(
         [
-          ...amountNeedOf(step, c.payerOf?.(v.id)),
+          ...(step.earlier ? [] : amountNeedOf(step, c.payerOf?.(v.id))),
           ...(place
             ? [
                 {

@@ -196,3 +196,20 @@ test("a re-read takes over the earlier readings of its line only where it is pla
     )[0]?.succeeds
   ).toHaveLength(2);
 });
+
+test("rejecting a meeting ending invalidates a direction that had closed its matter", () => {
+  const at = "2026-11-10T09:00:00.000Z";
+  const directions: MatterRecords["directions"] = [
+    { at, by: "life", endingRecords: [quiet.id], steps: [lone.id] },
+  ];
+  const read = (refusedAt: Map<string, string>) =>
+    matterBookOf(
+      { matters: [matter(8, [lone.id])], offered: new Set() },
+      { ...records, directions, refusedAt },
+      TODAY
+    ).find((v) => v.id === matter(8, []).id);
+  expect(read(new Map())?.open).toBe(false);
+  expect(read(new Map([[lone.id, "2026-11-11T09:00:00.000Z"]]))?.open).toBe(
+    true
+  );
+});

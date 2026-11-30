@@ -92,6 +92,7 @@ export interface CheckInputs {
     | "with"
   > & {
     important?: boolean;
+    followupEvidence?: MatterView["followupEvidence"];
     openSteps?: YourMoveInputs["matters"][number]["openSteps"];
     steps: Pick<MatterStepNow, "at" | "day" | "quote" | "ref">[];
   })[];

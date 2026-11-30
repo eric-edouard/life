@@ -3,19 +3,24 @@ import type { Episode } from "../records/episode";
 import { entryLine, isListed, stands } from "../records/ledger-entry";
 import type { DirectionPin, NextStep } from "../records/matter";
 import type { MatterIconKey } from "../records/matter-icon";
-import type { Observation } from "../records/observation";
 import { TOP_AT } from "../records/unit";
 import { isOpenTodoItem } from "../todo-list/todo-items-from-ledger";
 import {
+  ACTIONABLE,
+  endingOf,
+  type FollowupEnd,
+  followupEndOf,
   indexOf,
   type Line,
+  latestFollowupEnd,
   type MatterIndex,
   type MatterRecords,
+  type MatterStepNow,
   recordsOf,
   type StepObservation,
 } from "./matter-records";
 
-export type { MatterRecords } from "./matter-records";
+export type { MatterRecords, MatterStepNow } from "./matter-records";
 
 import {
   chosenIconsOf,
@@ -25,7 +30,6 @@ import {
   importantIdsOf,
   pinnedOf,
 } from "./matter-pins";
-import { locate } from "./quote-check";
 import { OWNER } from "./read-truth";
 import { dayStart, localDate } from "./zones";
 
@@ -56,42 +60,11 @@ const QUIET_DAYS = 7;
 /** A matter's goal or next step as it reads now, who said it (Life's draft or his word) and when. */
 export type ByWhom<T> = T & { at: string; by: "life" | "owner" };
 
-/** How a step ended, and when (`at`, the instant of the evidence, never of the run that found it): its observation retired (replaced, or a word that it is done), its to-do item ticked or removed, or a link (`quote`: the later step's words), not yet his word. `dropped`: it won't be done (his Drop, or the item removed from his list), not done. */
-type StepEnding = { at: string } & (
-  | { by: "record"; dropped?: true; replacedBy?: string; why: string }
-  | { by: "todo_item"; dropped?: true }
-  | { by: "link"; quote: string }
-);
-
-export interface MatterStepNow {
-  at: string;
-  day: string;
-  /** For quoted follow-up evidence, the meeting step it continues. */
-  earlier?: string;
-  /** How it ended; none while it is open (or for an episode or a list entry, which never end). */
-  ending?: StepEnding;
-  kind: "episode" | "ledger" | "todo_item" | Observation["type"];
-  movedAt?: string;
-  priority?: string;
-  quote: string;
-  ref: string;
-  text: string;
-  urgent?: boolean;
-  when?: string;
-  /** The one person a step is with: an observation's speaker when not him, else the first person it names; an episode's first person taking part. */
-  with?: string;
-}
-
 export interface MatterView {
   areas: string[];
   /** The records its latest direction cites as showing it over (a "looks over" draft has no `nextStep`); within the links step's reach (`isOutOfReach`). */
   endingRecords?: readonly string[];
-  followupEnd?: {
-    at: string;
-    text: string;
-    dropped?: boolean;
-    probable?: boolean;
-  };
+  followupEnd?: FollowupEnd;
   /** Quoted records of follow-ups waiting for extraction or a later resolution. */
   followupEvidence?: MatterStepNow[];
   /** Where it is going (`directionsOf`); none until Life drafts one or he says it. */
@@ -125,13 +98,6 @@ export interface MatterView {
   with: string[];
 }
 
-/** The steps that can be open: a to-do, a promise, a wait, a to-do item. */
-export const ACTIONABLE: MatterStepNow["kind"][] = [
-  "promise",
-  "to_do",
-  "todo_item",
-  "waiting_on_someone",
-];
 const isPerson = (r: string) =>
   r.startsWith("person:") || r.startsWith("unknown:");
 const uniq = <T>(list: T[]) => [...new Set(list)];
@@ -184,17 +150,12 @@ function statusOf(
   steps: MatterStepNow[],
   newestOpen: MatterStepNow | undefined,
   today: string,
-  linkEndings: MatterRecords["linkEndings"],
-  followup?: FollowupEnd
+  followup?: FollowupEnd,
+  latestActivity = steps.at(-1) as MatterStepNow
 ): MatterStatus {
   if (!open) {
     const probable =
-      followup?.probable ||
-      steps.some(
-        (s) =>
-          s.ending?.by === "link" &&
-          linkEndings.get(s.ref)?.relation !== "ended_with_followups"
-      );
+      followup?.probable || steps.some((s) => s.ending?.by === "link");
     return probable ? "probably_done" : "done";
   }
   const passed = (s: MatterStepNow) => Boolean(s.when && s.when < today);
@@ -212,18 +173,9 @@ function statusOf(
   if (newestOpen?.kind === "waiting_on_someone") {
     return "waiting_on_someone";
   }
-  const newest = steps.at(-1) as MatterStepNow;
-  return daysFrom(newest.day, today) <= MOVING_DAYS ? "moving" : "dormant";
-}
-
-/** How a step ended, as the records say now: an observation retired or found ended by a link, a to-do item ticked. */
-function endingOf(ref: string, rec: MatterRecords): StepEnding | undefined {
-  const retired = rec.retired.get(ref);
-  if (retired) {
-    return { by: "record", ...retired };
-  }
-  const link = rec.linkEndings.get(ref);
-  return link && { at: link.at, by: "link", quote: link.quote };
+  return daysFrom(latestActivity.day, today) <= MOVING_DAYS
+    ? "moving"
+    : "dormant";
 }
 
 /** The steps of a matter's records, in time order. */
@@ -316,37 +268,6 @@ const isGoingOn = (steps: MatterStepNow[], today: string) =>
       (s.when !== undefined && daysFrom(s.when, today) <= QUIET_DAYS)
   );
 
-type FollowupEnd = NonNullable<MatterView["followupEnd"]>;
-function latestFollowupEnd(ends: FollowupEnd[]) {
-  const [last] = ends.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  return last && { ...last, probable: ends.some((e) => e.probable) };
-}
-/** Only an unambiguous actionable observation quoting each named task can account for the whole meeting. */
-function followupEndOf(
-  tasks: readonly string[] | undefined,
-  candidates: MatterRecords["observations"],
-  rec: MatterRecords
-): MatterView["followupEnd"] {
-  if (!tasks?.length) {
-    return;
-  }
-  const ends = new Map<string, FollowupEnd>();
-  for (const text of tasks) {
-    const matches = candidates.filter((o) => locate(text, [o.quote]));
-    const task = matches.length === 1 ? matches[0] : undefined;
-    const end = task && endingOf(task.id, rec);
-    if (!(end && task) || ends.has(task.id)) {
-      return;
-    }
-    ends.set(task.id, {
-      at: end.at,
-      probable: end.by === "link",
-      text: task.text,
-    });
-  }
-  return latestFollowupEnd([...ends.values()]);
-}
-
 const isStaleLinkDraft = (
   v: Pick<MatterView, "linksJudgedAt">,
   pin: DirectionPin
@@ -358,6 +279,10 @@ function followupStateOf(steps: MatterStepNow[], ix: MatterIndex) {
   const judgments: string[] = [];
   const resolved: FollowupEnd[] = [];
   const followupEvidence = steps.flatMap((s): MatterStepNow[] => {
+    const refusal = rec.refusedAt?.get(s.ref);
+    if (refusal) {
+      judgments.push(refusal);
+    }
     const link = rec.linkEndings.get(s.ref);
     const judgedAt =
       link?.relation === "ended_with_followups"
@@ -380,7 +305,7 @@ function followupStateOf(steps: MatterStepNow[], ix: MatterIndex) {
     const end =
       his && Date.parse(his.at) >= Date.parse(link.at)
         ? { ...his, text: s.text }
-        : followupEndOf(link.followups, tasks, rec);
+        : followupEndOf(link.followups, tasks, ix);
     if (end) {
       resolved.push(end);
       return [];
@@ -431,12 +356,19 @@ function directionEndingOf(
   if (times.length && !resolution) {
     return;
   }
+  const last = v.steps.at(-1);
+  const ending = resolution ?? (last && { at: last.at, text: last.text });
+  const followupEnd =
+    ending && (v.followupEnd || v.followupEvidence?.length)
+      ? latestFollowupEnd([
+          ...(v.followupEnd ? [v.followupEnd] : []),
+          { ...ending, probable: true },
+        ])
+      : undefined;
   return {
     open: false,
     status: "probably_done" as const,
-    ...(resolution && v.followupEvidence?.length
-      ? { followupEnd: { ...resolution, probable: true } }
-      : {}),
+    ...(followupEnd && { followupEnd }),
   };
 }
 
@@ -465,9 +397,17 @@ export function matterOf(
     ? openSteps.length > 0 || !!followups.followupEvidence
     : isGoingOn(steps, today);
   const newestOpenStep = openSteps.at(-1);
+  const pending = followups.followupEvidence ?? [];
+  const latestPending = pending
+    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .at(-1);
+  const currentAt =
+    latestPending && Date.parse(latestPending.at) > Date.parse(newest.at)
+      ? latestPending
+      : newest;
   // Its people are where it stands now: the people its open steps are with (every step's, for one with nothing to do,
   // by the rule of `open`). History stays on the steps; an episode's cast (a sitting, on any subject) never counts.
-  const current = hasAction ? openSteps : steps;
+  const current = hasAction ? [...openSteps, ...pending] : steps;
   const roleOf = (isRole: (s: MatterStepNow) => boolean) =>
     uniq(
       current.flatMap((s) => (s.with && isRole(s) ? [rec.refOf(s.with)] : []))
@@ -475,17 +415,20 @@ export function matterOf(
   // A to-do is owed to its person only when that person asked it (its speaker), never to whom his own or his agent's names.
   const owedTo = roleOf(
     (s) =>
-      s.kind === "promise" ||
-      (s.kind === "to_do" && ix.byId.get(s.ref)?.speaker === s.with)
+      openSteps.includes(s) &&
+      (s.kind === "promise" ||
+        (s.kind === "to_do" && ix.byId.get(s.ref)?.speaker === s.with))
   );
-  const waitingOn = roleOf((s) => s.kind === "waiting_on_someone");
+  const waitingOn = roleOf(
+    (s) => openSteps.includes(s) && s.kind === "waiting_on_someone"
+  );
   return {
     areas: uniq([
       ...line.areas,
       ...records.observations.flatMap((o) => (o.area ? [o.area] : [])),
     ]),
     ...followups,
-    hasOwnOpenStep: openSteps.some(
+    hasOwnOpenStep: [...openSteps, ...pending].some(
       (s) => s.kind === "todo_item" || ix.byId.get(s.ref)?.speaker === OWNER
     ),
     id: line.id,
@@ -510,8 +453,8 @@ export function matterOf(
       steps,
       newestOpenStep,
       today,
-      rec.linkEndings,
-      followups.followupEnd
+      followups.followupEnd,
+      currentAt
     ),
     steps,
     waitingOn,
@@ -548,6 +491,23 @@ export const OWED_BY_HIM: MatterStepNow["kind"][] = [
   "to_do",
   "todo_item",
 ];
+
+/** Pending evidence is review work when there are no extracted open steps, not a new observation or an assertion about who owes the work. */
+export function reviewStepsOf(v: {
+  openSteps?: readonly MatterStepNow[];
+  followupEvidence?: readonly MatterStepNow[];
+}): readonly MatterStepNow[] {
+  if (v.openSteps?.length) {
+    return v.openSteps;
+  }
+  return (v.followupEvidence ?? [])
+    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .map((e) => ({
+      ...e,
+      kind: "to_do",
+      text: `Review remaining work: ${e.text}`,
+    }));
+}
 
 /** Running: open and not dormant, or open and marked important. What `read_matters` lists. */
 export const isRunning = (

@@ -6,13 +6,13 @@ import { Link, LinkBatch } from "../records/link";
 import { readBatches } from "./endings";
 import { isLaterCandidate, laterRecordsOf } from "./matter-later-records";
 import {
-  ACTIONABLE,
   episodeAt,
   isEnded,
   type MatterStepNow,
   type MatterView,
   matterPeopleOf,
 } from "./matter-read";
+import { ACTIONABLE } from "./matter-records";
 import { isFullMatter, readMatterBookAndRecords } from "./matters";
 import { LINKS } from "./memory-files";
 import { foundQuotes } from "./quote-check";

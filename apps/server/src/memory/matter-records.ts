@@ -11,6 +11,7 @@ import type {
 import type { Observation } from "../records/observation";
 import { KEEP_AT } from "../records/unit";
 import type { LedgerTodoItem } from "../todo-list/todo-items-from-ledger";
+import { locate } from "./quote-check";
 import { offeredNowOf, successorsOf } from "./re-read-succession";
 export type StepObservation = Pick<
   Observation,
@@ -71,6 +72,8 @@ export interface MatterRecords {
   projects: readonly ProjectPin[];
   /** Who a person ref is as of today (`People.refOf`). */
   refOf: (ref: string) => string;
+  /** When he rejected a proposed ending, including on a previous reading of the step. */
+  refusedAt?: ReadonlyMap<string, string>;
   /** The observations that ended for sure, by id: replaced by a newer one (`replacedBy`) or said outdated (`why`, his or an agent's note; `dropped`, his Drop); `at`, the instant of that evidence. */
   retired: ReadonlyMap<
     string,
@@ -136,4 +139,118 @@ export function recordsOf(line: Line, ix: MatterIndex) {
     items: [...items.values()],
     observations: [...observations.values()],
   };
+}
+
+/** How a step ended, and when (`at`, the instant of the evidence, never of the run that found it): its observation retired (replaced, or a word that it is done), its to-do item ticked or removed, or a link (`quote`: the later step's words), not yet his word. `dropped`: it won't be done (his Drop, or the item removed from his list), not done. */
+type StepEnding = { at: string } & (
+  | { by: "record"; dropped?: true; replacedBy?: string; why: string }
+  | { by: "todo_item"; dropped?: true }
+  | { by: "link"; quote: string }
+);
+
+export interface MatterStepNow {
+  at: string;
+  day: string;
+  /** For quoted follow-up evidence, the meeting step it continues. */
+  earlier?: string;
+  /** How it ended; none while it is open (or for an episode or a list entry, which never end). */
+  ending?: StepEnding;
+  kind: "episode" | "ledger" | "todo_item" | Observation["type"];
+  movedAt?: string;
+  priority?: string;
+  quote: string;
+  ref: string;
+  text: string;
+  urgent?: boolean;
+  when?: string;
+  /** The one person a step is with: an observation's speaker when not him, else the first person it names; an episode's first person taking part. */
+  with?: string;
+}
+
+/** The steps that can be open: a to-do, a promise, a wait, a to-do item. */
+export const ACTIONABLE: MatterStepNow["kind"][] = [
+  "promise",
+  "to_do",
+  "todo_item",
+  "waiting_on_someone",
+];
+/** How a step ended, as the records say now: an observation retired or found ended by a link, a to-do item ticked. */
+export function endingOf(
+  ref: string,
+  rec: MatterRecords
+): StepEnding | undefined {
+  const retired = rec.retired.get(ref);
+  if (retired) {
+    return { by: "record", ...retired };
+  }
+  const link = rec.linkEndings.get(ref);
+  return link && { at: link.at, by: "link", quote: link.quote };
+}
+
+export interface FollowupEnd {
+  at: string;
+  dropped?: boolean;
+  probable?: boolean;
+  text: string;
+}
+
+export function latestFollowupEnd(ends: FollowupEnd[]) {
+  const [last] = ends.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return last && { ...last, probable: ends.some((e) => e.probable) };
+}
+/** An updated actionable fact replaces the task, not its completion. Follow it until its effective ending. */
+function currentTaskOf(task: StepObservation, ix: MatterIndex) {
+  const seen = new Set<string>();
+  let current = task;
+  for (;;) {
+    if (seen.has(current.id)) {
+      return;
+    }
+    seen.add(current.id);
+    const replacedBy = ix.rec.retired.get(current.id)?.replacedBy;
+    if (!replacedBy) {
+      return current;
+    }
+    const successors = ix.successors.get(replacedBy);
+    const replacement =
+      ix.byId.get(replacedBy) ??
+      (successors?.length === 1
+        ? ix.byId.get(successors[0] as string)
+        : undefined);
+    if (!replacement) {
+      return;
+    }
+    if (!ACTIONABLE.includes(replacement.type)) {
+      return current;
+    }
+    current = replacement;
+  }
+}
+
+/** Only an unambiguous actionable observation quoting each named task can account for the whole meeting. */
+export function followupEndOf(
+  tasks: readonly string[] | undefined,
+  candidates: MatterRecords["observations"],
+  ix: MatterIndex
+): FollowupEnd | undefined {
+  if (!tasks?.length) {
+    return;
+  }
+  const ends = new Map<string, FollowupEnd>();
+  for (const text of tasks) {
+    const matches = candidates.filter((o) => locate(text, [o.quote]));
+    const task =
+      matches.length === 1 && matches[0] && currentTaskOf(matches[0], ix);
+    const end = task && endingOf(task.id, ix.rec);
+    if (!(end && task) || ends.has(task.id)) {
+      return;
+    }
+    ends.set(task.id, {
+      at: end.at,
+      dropped: "dropped" in end && end.dropped === true,
+      probable: end.by === "link",
+      text: task.text,
+    });
+  }
+  return latestFollowupEnd([...ends.values()]);
 }

@@ -1,4 +1,5 @@
-import { ACTIONABLE, type MatterView } from "./matter-read";
+import type { MatterView } from "./matter-read";
+import { ACTIONABLE } from "./matter-records";
 
 // How a closed matter ended, worked out when read from its steps (never stored): `read_day`'s Done and `read_matters`'
 // closed rows.

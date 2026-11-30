@@ -104,6 +104,43 @@ test("a dormant matter whose open step is his shows one your move card: his step
   ).toEqual(["your move"]);
 });
 
+test("pending follow-up evidence is review work, offers a handover and keeps the real evidence as the card subject", () => {
+  const quote = "The painter visited; now we need more paint, around €100.";
+  const evidence = {
+    ...OWN,
+    at: "2026-10-22T09:00:00Z",
+    day: "2026-10-22",
+    earlier: OWN.ref,
+    kind: "news" as const,
+    quote,
+    ref: "obs_000000000083",
+    text: quote,
+  };
+  const matter = {
+    ...MATTER,
+    followupEvidence: [evidence],
+    newestOpenStep: undefined,
+    openSteps: [],
+    status: "moving" as const,
+  };
+  const context = { ...base, matters: [matter] };
+  expect(
+    checksOf({ ...context, today: "2026-10-22" }).map((c) => c.group)
+  ).toEqual(["new matter"]);
+  const [card] = checksOf({ ...context, today: "2026-10-30" }).filter(
+    (c) => c.group === "your move"
+  );
+  expect(card).toMatchObject({
+    needs: [],
+    question: `Review remaining work: ${quote}`,
+    subject: evidence.ref,
+  });
+  expect(idsOf(card)).toContain("start");
+  expect(
+    idsOf(moves({ ...context, isForHandOut: () => true })[0])
+  ).not.toContain("start");
+});
+
 test("a pure wait on someone, a closed matter, a parked project or an open decision show no your move card", () => {
   for (const list of [
     moves({ matters: [{ ...MATTER, openSteps: [WAIT] }] }),

@@ -48,7 +48,6 @@ const linked = (n: number) =>
       subject: "matter_000000000001",
     },
   ]);
-const everything = () => true;
 
 /** Makes `n` open promises each ended by a link current for `readMatterRecords`; returns what undoes it. */
 async function ended(n: number, hisLater = false) {
@@ -170,8 +169,8 @@ test("wrong removes those two ids' link for good and ends the step no more; righ
   undo();
   // A later batch ties the same ids again: still refused, and ends the step no more.
   linked(1);
-  const { linkEndings, moves } = endingsRead(
-    everything,
+  const { linkEndings, moves, refusedAt } = endingsRead(
+    new Set([promise(1), promise(2), later(101), later(102)]),
     new Map([
       [later(101), "2026-11-10T00:00:00Z"],
       [later(102), "2026-11-10T00:00:00Z"],
@@ -180,6 +179,7 @@ test("wrong removes those two ids' link for good and ends the step no more; righ
   );
   expect(linkEndings.has(promise(1))).toBe(false);
   expect(moves.has(promise(1))).toBe(false);
+  expect(refusedAt.get(promise(1))).toBeTruthy();
   expect([...linkEndings.keys()]).toEqual([promise(2)]);
   // His right is the existing outdated word on the open step; his wrong corrects nothing.
   expect(
@@ -188,5 +188,25 @@ test("wrong removes those two ids' link for good and ends the step no more; righ
       "observations" in c ? c.observations : [],
     ])
   ).toEqual([["outdated", [promise(2)]]]);
+  reset();
+});
+
+test("a reread inherits the earlier step, but stale supporting evidence cannot end it", () => {
+  reset();
+  linked(2);
+  const current = new Set([promise(3), promise(2), later(101), later(103)]);
+  const times = new Map(
+    [later(101), later(102), later(103)].map((id) => [
+      id,
+      "2026-11-10T00:00:00Z",
+    ])
+  );
+  const successors = new Map([
+    [promise(1), [promise(3)]],
+    [later(102), [later(103)]],
+  ]);
+  expect([
+    ...endingsRead(current, times, new Map(), successors).linkEndings.keys(),
+  ]).toEqual([promise(3)]);
   reset();
 });

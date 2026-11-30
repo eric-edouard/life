@@ -23,26 +23,26 @@ function* currentLinks(
   isCurrent: (id: string) => boolean,
   atOf: ReadonlyMap<string, string>,
   reopenedAt: ReadonlyMap<string, string>,
-  refused: ReadonlySet<string>,
+  refused: Pick<ReadonlySet<string>, "has">,
   successors: ReadonlyMap<string, readonly string[]>
 ) {
   const reopened = (ref: string, at: string) =>
     Date.parse(reopenedAt.get(ref) ?? "") >= Date.parse(at);
-  for (const { link, judgedAt } of batches.flatMap((b) =>
-    b.links.map((entry) => ({ judgedAt: b.at, link: entry }))
-  )) {
-    const at = atOf.get(link.later);
-    if (!(at && isCurrent(link.later)) || reopened(link.earlier, at)) {
-      continue;
-    }
-    const blocked = (ref: string) =>
-      link.relation !== "moved" && refused.has(ref);
-    if (blocked(link.earlier)) {
-      continue;
-    }
-    for (const ref of successors.get(link.earlier) ?? [link.earlier]) {
-      if (isCurrent(ref) && !blocked(ref) && !reopened(ref, at)) {
-        yield { ...link, at, earlier: ref, judgedAt };
+  for (const { at: judgedAt, links } of batches) {
+    for (const link of links) {
+      const at = atOf.get(link.later);
+      if (!(at && isCurrent(link.later)) || reopened(link.earlier, at)) {
+        continue;
+      }
+      const blocked = (ref: string) =>
+        link.relation !== "moved" && refused.has(ref);
+      if (blocked(link.earlier)) {
+        continue;
+      }
+      for (const ref of successors.get(link.earlier) ?? [link.earlier]) {
+        if (isCurrent(ref) && !blocked(ref) && !reopened(ref, at)) {
+          yield { ...link, at, earlier: ref, judgedAt };
+        }
       }
     }
   }
@@ -54,7 +54,7 @@ export function endingsOf(
   isCurrent: (id: string) => boolean,
   atOf: ReadonlyMap<string, string>,
   reopenedAt: ReadonlyMap<string, string> = new Map(),
-  refused: ReadonlySet<string> = new Set(),
+  refused: Pick<ReadonlySet<string>, "has"> = new Set(),
   successors: ReadonlyMap<string, readonly string[]> = new Map()
 ) {
   const moves = new Map<string, LinkEvidence>();
@@ -91,21 +91,32 @@ export function endingsOf(
 
 /** His rejection of an ending keeps the step open even if another record seems to end it. */
 export function endingsRead(
-  isCurrent: (id: string) => boolean,
+  current: ReadonlySet<string>,
   atOf: ReadonlyMap<string, string>,
   reopenedAt: ReadonlyMap<string, string>,
   successors: ReadonlyMap<string, readonly string[]> = new Map()
 ) {
   const answers = readFactCheckAnswers();
-  const refused = readFactChecks().filter(
-    (s) => isEndingCheck(s) && answers.get(s.ref)?.answer === "false"
-  );
-  return endingsOf(
-    readBatches(),
-    isCurrent,
-    atOf,
-    reopenedAt,
-    new Set(refused.map((s) => s.ref)),
-    successors
-  );
+  const refusedAt = new Map<string, string>();
+  for (const check of readFactChecks().filter(isEndingCheck)) {
+    const answer = answers.get(check.ref);
+    if (answer?.answer === "false") {
+      for (const ref of [check.ref, ...(successors.get(check.ref) ?? [])]) {
+        if ((refusedAt.get(ref) ?? "") < answer.at) {
+          refusedAt.set(ref, answer.at);
+        }
+      }
+    }
+  }
+  return {
+    ...endingsOf(
+      readBatches(),
+      (id) => current.has(id),
+      atOf,
+      reopenedAt,
+      refusedAt,
+      successors
+    ),
+    refusedAt,
+  };
 }
