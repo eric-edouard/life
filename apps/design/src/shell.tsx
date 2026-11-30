@@ -45,7 +45,7 @@ const OWN_PAGES: Record<string, () => React.ReactNode> = {
 const GROUPS = [...new Set(pages.map((p) => p.group))];
 /** The README tabs each section shows; a tab not named here gets a section of its own, after them. */
 const SHOWN_TABS = {
-  design: ["Prototype", "Start here", "Philosophy and guidelines"],
+  design: ["Start here", "Prototype"],
   proposals: "Proposals",
   sync: "Parity",
 };

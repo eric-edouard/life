@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Onboarding — three ways into Life</title>
+  <link rel="stylesheet" href="../2026-11-28-turn-by-turn-v3/shell.css">
+  <link rel="stylesheet" href="../system/system.css">
+  <style>
+    #board{max-width:80rem;margin:auto;padding:1.5rem;display:grid;gap:1rem}
+    #toolbar{display:flex;flex-wrap:wrap;gap:1rem;align-items:end}
+    #toolbar label{display:grid;gap:.4rem;flex:1;min-width:12rem}
+    #toolbar select{font:inherit;padding:.75rem;max-width:100%}
+    #comparisons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:1.5rem;align-items:start}
+    .specimen{min-width:0;display:grid;gap:.5rem;justify-items:center}
+    .specimen > h2,.specimen > p{margin:0;width:100%;text-align:left}
+    .viewport{position:relative;width:100%;overflow:hidden}
+    .setup-list{display:grid;gap:.5rem}
+    .permission-line{display:grid;grid-template-columns:2.5rem minmax(0,1fr) auto;align-items:center;gap:.75rem}
+    .permission-line > div{min-width:0}
+    .permission-detail{display:grid;gap:.75rem;padding-block:.75rem;margin-inline-start:3.25rem}
+    .roomy-list{display:grid;gap:1.25rem}
+    .wide-line{display:grid;grid-template-columns:2.5rem minmax(0,1fr);gap:.75rem;align-items:center}
+    .wide-actions{display:flex;gap:.5rem;justify-content:flex-end;margin-top:.5rem}
+    .turn-stack{display:grid;gap:1rem;align-content:start}
+    .input-line{display:flex;align-items:center;gap:.5rem}
+  </style>
+</head>
+<body>
+<main id="board">
+  <header><h1>Onboarding</h1><p>Three ways to make the first few minutes feel effortless. Same choices, same outcomes, no new navigation.</p></header>
+  <div id="toolbar"><label>Screen and state <select id="scene"></select></label><label>Theme <select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></div>
+  <p id="notes" aria-live="polite"></p>
+  <div id="comparisons"></div>
+  <p>Prototype only · fictional examples · system permission prompts and sign-in pages are illustrative. No real accounts, permissions or messages are touched.</p>
+</main>
+<script type="module" src="./scenes.js"></script>
+</body>
+</html>

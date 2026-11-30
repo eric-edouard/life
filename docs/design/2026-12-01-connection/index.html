@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Connection — three directions for Life</title>
+  <link rel="stylesheet" href="../system/system.css">
+  <style>
+    body{margin:0} #catalog{max-width:80rem;margin:auto;padding:1.5rem 1rem}
+    #toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:1rem;margin:1.5rem 0}
+    #toolbar label{display:grid;gap:.25rem} #toolbar select{font:inherit;min-height:2.75rem;max-width:100%}
+    #comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),24.375rem));justify-content:center;gap:1rem}
+    .specimen{min-width:0;display:grid;gap:.5rem} .specimen>header{min-height:6rem}
+    .phone-frame{height:52.75rem;display:flex;flex-direction:column;gap:.75rem;padding:1.25rem;min-width:0;overflow:hidden}
+    .phone-chrome{display:flex;justify-content:space-between;align-items:center;gap:.75rem;min-height:2.75rem}
+    .phone-chrome button,.ask-bar button{width:2.75rem;height:2.75rem;flex:none;display:grid;place-items:center}
+    .phone-chrome svg,.ask-bar svg{width:1.25rem;height:1.25rem}
+    .turn-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-wrap:anywhere}
+    .turn-stack,.section-stack{display:grid;gap:1rem;align-content:start} .section-stack{gap:.65rem}
+    .turn-stack h2,.turn-stack h3,.turn-stack p,.turn-stack h4,.specimen h2,.specimen p{margin:0}
+    .facts-row{display:flex;gap:.75rem;justify-content:space-between;align-items:baseline} .facts-row>span:last-child{text-align:right;flex:0 0 auto;max-width:62%}
+    .check-row{display:flex;gap:.65rem;align-items:baseline} .check-row>span:first-child{flex:none;width:1.25rem;text-align:center} .check-row>span:last-child{flex:none;white-space:nowrap}
+    .ask-bar{display:flex;align-items:center;gap:.75rem;padding:.25rem .5rem .25rem 1rem;min-height:3.25rem} .ask-bar span{flex:1}
+    .home-line{width:8rem;height:.3rem;align-self:center;flex:none}
+    .status-row{display:flex;align-items:center;gap:.75rem} .status-row>div{min-width:0;flex:1}
+    .paired-detail{display:grid;gap:.75rem} .pair-steps{margin:0;padding-left:1.4rem;display:grid;gap:.5rem}
+    .variant-caption{min-height:3rem} @media(max-width:30rem){#catalog{padding:.75rem}.phone-frame{height:min(52.75rem,calc(100dvh - 2rem))}.specimen>header{min-height:0}}
+  </style>
+</head>
+<body style="background:var(--paper);color:var(--fg);font-family:var(--sans)">
+<main id="catalog">
+  <header><h1>Connection</h1><p>Two connections, one conversation. Compare the same readings, failures and pairing steps in three layouts.</p><p><strong>Recommended: A — What to do.</strong> The consequence and safe next action come first; evidence stays directly underneath.</p></header>
+  <div id="toolbar"><label>Screen and state<select id="scene"></select></label><label>Appearance<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label><label>Direction<select id="direction"><option value="all">Compare all</option><option value="a">A — What to do</option><option value="b">B — What happened</option><option value="c">C — Both at a glance</option></select></label></div>
+  <div id="comparison"></div>
+  <p>Fictional readings only. Each phone plays its own local examples; no network checks, pairing, scanning or clipboard access. Scroll inside the phone for long turns.</p>
+</main>
+<script type="module" src="./connection.js"></script>
+</body>
+</html>
