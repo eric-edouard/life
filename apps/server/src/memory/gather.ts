@@ -18,7 +18,7 @@ import {
 import type { Truth } from "./read-truth";
 import {
   enabledSources,
-  isReadable,
+  hasReader,
   kindOf,
   quietly,
   readySources,
@@ -167,7 +167,7 @@ export async function readSourceEvents(
   const failed: string[] = [];
   const read = await Promise.all(
     readySources()
-      .filter(isReadable)
+      .filter(hasReader)
       .map(async (s) => ({
         events: await guard(
           s.name,

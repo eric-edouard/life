@@ -555,12 +555,12 @@ export const isSearched = (s: Pick<Descriptor, "kind">) =>
 export type Readable = Descriptor & {
   read: (since: Date, before?: Date) => SourceEvent[];
 };
-/** Whether a source is read, so a table has a reader for it. */
-export const isReadable = (s: Descriptor): s is Readable =>
+/** Whether a source has a reader, so a table can read it. */
+export const hasReader = (s: Descriptor): s is Readable =>
   s.kind !== "voice" && Boolean(s.read);
 
 export function tablesOf(sources: Descriptor[]) {
-  const messages = sources.filter(isReadable);
+  const messages = sources.filter(hasReader);
   const readers = (
     keep: (s: (typeof messages)[number]) => boolean,
     show = withFiles

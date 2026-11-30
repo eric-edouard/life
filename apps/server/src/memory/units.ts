@@ -29,7 +29,7 @@ import { OWNER, type Truth } from "./read-truth";
 import {
   deletedReadOf,
   isDirect,
-  isReadable,
+  hasReader,
   isWithPeople,
   kindOf,
   type Readable,
@@ -780,7 +780,7 @@ export function builtFor(unit: Unit, resolve: Resolve) {
   if (source.kind === "voice") {
     return;
   }
-  if (!isReadable(source)) {
+  if (!hasReader(source)) {
     return storedDay(unit);
   }
   const events = showFiles(
