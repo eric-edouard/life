@@ -29,3 +29,5 @@ Moved from the root `AGENTS.md`, whose "Anything a person sees" section sends ev
   (`bun run parity --gate`, after the Swift builds) runs those rows' flows (`docs/handoff/2026-11-27-app-parity.md`).
 
 - **Done means ran live** (his yes of 26 Nov 2026): a change to what he sees (the iPhone app, Ask Life's answers, cards) is done only after it ran on his real Life: the real ask through the main session, no `block.miss` in the log, its blocks drawn, and an app screenshot compared element by element with `docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html`; the PR says what was checked and links the screenshots.
+
+- **The thread is continuous** (his word of 30 Nov 2026): nothing draws over the thread except `OutsideThread`'s cases (`apps/lifelog/apps/ios/Lifelog/Root/OutsideThread.swift`); the check enforces it (`scripts/thread-covers.test.ts`). A new case needs his yes.

@@ -1,0 +1,16 @@
+{
+  "name": "A phrase to show someone",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_thread": "life/read_thread_draft.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "Show this at the counter.\n\n```life:phrase\n{\"lang\":\"pt\",\"mine\":\"One ticket to the old town, please.\",\"text\":\"Um bilhete para a cidade velha, por favor.\"}\n```"
+}

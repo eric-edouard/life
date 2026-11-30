@@ -286,22 +286,23 @@ struct ThreadView: View {
     /// The opening screen, centred in the height; the turn before peeks at the top as one faded line, his words, when
     /// there is one: a pull or a tap opens earlier turns.
     private var home: some View {
-        GeometryReader { geo in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) { openingRows }
-                    .padding(.horizontal, Metrics.Spacing.l)
-                    .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
-            }
-            .pulls(.top, openPager)
-            .overlay(alignment: .top) {
-                if let before = thread.entries.last(where: { !$0.words.isEmpty }) {
-                    Button(action: openPager) {
-                        Text(before.words).font(.metaStrong).foregroundStyle(Palette.faint).lineLimit(1)
-                            .padding(.horizontal, Metrics.Spacing.l)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Opens earlier turns")
+        // Above the opening, never over it: the thread layers nothing (`OutsideThread`).
+        VStack(spacing: 0) {
+            if let before = thread.entries.last(where: { !$0.words.isEmpty }) {
+                Button(action: openPager) {
+                    Text(before.words).font(.metaStrong).foregroundStyle(Palette.faint).lineLimit(1)
+                        .padding(.horizontal, Metrics.Spacing.l)
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens earlier turns")
+            }
+            GeometryReader { geo in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) { openingRows }
+                        .padding(.horizontal, Metrics.Spacing.l)
+                        .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
+                }
+                .pulls(.top, openPager)
             }
         }
     }

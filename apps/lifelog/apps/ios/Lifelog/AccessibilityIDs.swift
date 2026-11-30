@@ -3,7 +3,7 @@
 /// Elements with a fixed label and no id of their own (the field "Ask Life or hold to talk", its "Send", the "Pendant"
 /// button, "Pair Life") are found by that label.
 enum AID {
-    // Pairing sheet (`PairSheet`)
+    // The pairing turn (`PairingCard`)
     static let pairConfirm = "pair.confirm"
     static let pairDone = "pair.done"
     static let pairRetry = "pair.retry"
