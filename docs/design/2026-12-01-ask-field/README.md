@@ -51,3 +51,10 @@ Rendered all 40 states × 3 variants × 2 themes (240 phone renders) in a local 
 Inspected the field and thread context in both themes. Fixed overflowing phone frames, low-contrast light-mode face
 marks, placeholder contrast and control alignment with multiline text. Checked the 375-point narrow comparison.
 No phone, real Life session, personal data, or prompts were used.
+
+## SwiftUI selection gallery
+
+In a Debug build, launch with `-catalog ask-field`. Choose the direction, any of the forty scenes, and the theme
+at the top; the glow can also be switched off. For deterministic simulator captures, pass `-askVariant a|b|c`,
+`-askScene <scene id from states.js>`, and `-askTheme dark|light`. All interactions stay within the fictional
+gallery, with native keyboard editing and illustrative dictation states; the real Ask Life field is unchanged.
