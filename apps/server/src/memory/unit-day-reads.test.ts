@@ -1,8 +1,10 @@
 import { expect, spyOn, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { writeWhole } from "../core/files";
+import { readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { appendJsonl, writeWhole } from "../core/files";
 import type { SourceEvent } from "../records/source";
 import { ownerIn } from "../records/truth";
+import { Unit } from "../records/unit";
 import {
   conversation,
   pageFixture,
@@ -11,11 +13,11 @@ import {
   voiceStore,
 } from "../sources/store-fixtures";
 import { apply } from "../sources/voice-server";
-import { ZONES } from "./memory-files";
+import { UNITS, ZONES } from "./memory-files";
 import { unit } from "./record-fixtures";
 import { builtFor } from "./units";
 import { readPeople } from "./who";
-import { spokenLines } from "./words";
+import { fetchOf, spokenLines } from "./words";
 import { noteZones } from "./zones";
 
 const date = "2030-04-02";
@@ -37,10 +39,15 @@ test("conversation-day rereads omit the repeated-date gap while frozen chapters 
   const restore = repeatedDate();
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({
-      turns: facts.map((text) => ({ speakerId: null, text })),
+      turns: facts.map((text, i) => ({
+        captureTiming: { at: instants[i], text, words: [[0, 0, text.length]] },
+        speakerId: null,
+        text,
+      })),
     }),
   });
-  try {
+  const unitPath = join(UNITS, `${date}.jsonl`);
+  const open = () => {
     const store = voiceStore();
     apply(
       store,
@@ -51,26 +58,41 @@ test("conversation-day rereads omit the repeated-date gap while frozen chapters 
         turns: instants.map((time, i) => turnFixture(i, time, null, null)),
       })
     );
-    const day = unit({ ...bounds, key: "c1", source: "voice" });
+    return store;
+  };
+  try {
+    const day = unit({
+      ...bounds,
+      id: "unit_0000000000aa",
+      key: "c1",
+      source: "voice",
+    });
     const chapter = {
       ...day,
       id: "unit_111111111111",
       summary: "Frozen chapter",
     };
     const { truth } = await readPeople();
-    const lines = await spokenLines(
-      [day, chapter],
-      () => null,
-      truth,
-      () => store
-    );
+    const lines = await spokenLines([day, chapter], () => null, truth, open);
     expect(lines.get(day.id)?.map((l) => l.text)).toEqual([
       "First visit",
       "Second visit",
     ]);
     expect(lines.get(chapter.id)?.map((l) => l.text)).toEqual(facts);
+    appendJsonl(unitPath, Unit, [day, chapter]);
+    const fetch = (id: string, from?: string) =>
+      fetchOf(id, undefined, 20, open, { at: from });
+    expect(await fetch(day.id)).not.toContain("Gap on the previous date");
+    const cut = await fetch(day.id, day.start);
+    expect(cut).toContain("First visit");
+    expect(cut).toContain("Second visit");
+    expect(cut).not.toContain("Gap on the previous date");
+    expect(await fetch(chapter.id, chapter.start)).toContain(
+      "Gap on the previous date"
+    );
   } finally {
     server.close();
+    rmSync(unitPath, { force: true });
     restore();
   }
 });

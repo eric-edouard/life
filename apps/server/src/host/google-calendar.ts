@@ -67,10 +67,6 @@ export function googleCalendar(calendar: string, account: string) {
       ]);
       return (JSON.parse(out) as { event: { id: string } }).event.id;
     },
-    /** Whether event `id` is still there: false only when Google says it is gone; any other failure throws. */
-    async exists(id: string) {
-      return (await this.read(id)) !== null;
-    },
     /** Life's events from `from` to `to` (RFC3339): every one with private properties, or only those matching `filter` (`key=value`). */
     async list(from: string, to: string, filter?: string) {
       const events = await readCalendarEvents(
@@ -88,13 +84,15 @@ export function googleCalendar(calendar: string, account: string) {
                 allDay: e.start?.date !== undefined,
                 id: e.id,
                 props,
-                published: publishedMeetingOf(e),
+                published: e.start?.dateTime
+                  ? publishedMeetingOf(e)
+                  : undefined,
               },
             ]
           : [];
       });
     },
-    /** Event `id`'s private properties; null only when Google says it is gone; any other failure throws. */
+    /** Event `id`, including its bounds and private properties; null only when Google says it is gone; any other failure throws. */
     async read(id: string) {
       const r = await exec(
         ...gogCall("calendar", account, ["event", calendar, id])
@@ -108,12 +106,7 @@ export function googleCalendar(calendar: string, account: string) {
       const { event } = JSON.parse(r.stdout) as {
         event?: CalendarEvent;
       };
-      return event?.status === "cancelled"
-        ? null
-        : {
-            props: event?.extendedProperties?.private ?? {},
-            published: publishedMeetingOf(event),
-          };
+      return event?.status === "cancelled" ? null : event;
     },
     /** Deletes event `id`; one Google says is gone already counts as deleted. */
     async remove(id: string) {

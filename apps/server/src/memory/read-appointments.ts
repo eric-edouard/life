@@ -151,7 +151,7 @@ export async function readAppointmentSheet(
     return null;
   }
   const { a, arrival, firstAt, id, last, observations } = held;
-  const when = meetingTimeOf(a, held.published);
+  const when = held.published ?? meetingTimeOf(a);
   const e = sourceMessageOf(arrival, observations, reads);
   const people = await reads.people();
   const matter = matterOfSteps(await reads.book(), [
@@ -160,7 +160,7 @@ export async function readAppointmentSheet(
   ]);
   return {
     addedAt: firstAt ?? null,
-    allDay: a.allDay,
+    allDay: Boolean(when.allDay),
     appointment: id,
     endsAt: when.to,
     from: e && {

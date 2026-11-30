@@ -170,15 +170,10 @@ export async function turnLines(
 }
 
 /** Conversation-day records are selected by each turn's start date. Older frozen chapters keep their stored bounds. */
-function turnsOfUnit(
-  store: Parameters<typeof turnsBetween>[0],
-  unit: Unit,
-  names: Map<string, string>
-) {
-  const turns = turnsBetween(store, unit.key, unit.start, unit.end, names);
-  return isFrozen(unit)
-    ? turns
-    : turns.filter((t) => localDate(t.at) === unit.date);
+function turnsOnUnitDay(turns: VoiceTurn[], unit?: Unit) {
+  return unit && !isFrozen(unit)
+    ? turns.filter((t) => localDate(t.at) === unit.date)
+    : turns;
 }
 
 /**
@@ -195,10 +190,14 @@ export async function spokenLines(
   if (voice.length === 0) {
     return new Map<string, SourceLine[]>();
   }
+  const names = voiceNames(truth);
   const turns = await withStore(
     (store) =>
       new Map(
-        voice.map((u) => [u.id, turnsOfUnit(store, u, voiceNames(truth))])
+        voice.map((u) => [
+          u.id,
+          turnsOnUnitDay(turnsBetween(store, u.key, u.start, u.end, names), u),
+        ])
       ),
     open
   );
@@ -531,17 +530,21 @@ async function spokenPage(
       ? []
       : await withStore((store) => {
           if (span) {
-            return turnsOverlapping(
-              store,
-              key,
-              span.at ?? "",
-              span.until ?? "9999",
-              names
+            return turnsOnUnitDay(
+              turnsOverlapping(
+                store,
+                key,
+                span.at ?? "",
+                span.until ?? "9999",
+                names
+              ),
+              unit
             );
           }
-          return unit
-            ? turnsOfUnit(store, unit, names)
-            : turnsBetween(store, key, undefined, undefined, names);
+          return turnsOnUnitDay(
+            turnsBetween(store, key, unit?.start, unit?.end, names),
+            unit
+          );
         }, open);
   const shown = turns.slice(from, from + limit);
   const said = await transcripts(shown);
