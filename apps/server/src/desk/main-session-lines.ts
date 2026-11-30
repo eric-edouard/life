@@ -86,7 +86,7 @@ export function logBlockCheck(entry: number, kind: string, c: BlockCheck) {
 export async function checkedBlockOf(
   db: Desk["db"],
   f: FencedBlock,
-  isOpen: boolean,
+  isOpen: boolean | undefined,
   catalog: number | undefined,
   reads: SharedReads
 ): Promise<BlockCheck> {
