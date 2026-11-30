@@ -237,7 +237,10 @@ words, only operational events (`dictation.heard`: its length, route, billable s
 any routed turn Scribe had to hear (one the router judged, or one whose speech-service words the merge drops) left
 without Scribe's words (Scribe failed, answered nothing for it, or its audio could not be cut), or any failed Scribe
 send, answers 502, and the owner says it again; busy, off or out of credits answers 503 with nothing billed. A lost answer is
-never asked of Scribe again: the phone shows "Not written. Please say it again." ElevenLabs keeps what Scribe is sent
+never asked of Scribe again: the phone shows "Not written. Please say it again." An answer lost on the way (the phone
+stopped waiting, `Dictation.answerWithin`, or the connection dropped: a stalled Mac) keeps its recording: "Your Mac did
+not answer." with Try again, and the route answers the same bytes from its first hearing for ten minutes (in memory,
+by their hash), so nothing is heard or billed twice. ElevenLabs keeps what Scribe is sent
 (the Thai turns, or all of it when mostly Thai, with vocabulary hints that can name people) under its policy (zero
 retention, `enable_logging=false`, is for enterprise accounts only, so it is not asked).
 
