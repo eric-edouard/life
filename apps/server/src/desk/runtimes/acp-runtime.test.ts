@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MIN } from "../../core/clock";
+import { RULES_HEADING } from "../../core/names";
+import { untilAnswers } from "../../core/proc";
 import { register } from "../agent-actions";
 import { BEGIN_WITHIN_MS } from "../agent-wait";
 import { tick, wakeDue } from "../desk-clock";
@@ -85,13 +87,6 @@ const kindsOf = (dir: string) =>
 /** Whether an adapter started with `dir` on its command line is still running. */
 const isRunning = (dir: string) =>
   Bun.spawnSync(["pgrep", "-f", dir]).exitCode === 0;
-/** Waits for `isDone`, at most 10 s. */
-const until = async (isDone: () => boolean) => {
-  for (let i = 0; i < 200 && !isDone(); i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: a poll
-    await Bun.sleep(50);
-  }
-};
 const isGone = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -400,7 +395,12 @@ test("through the desk: a first turn that never begins ends its agent not starte
     status: "ended",
     why_not_started: "it did not begin within 5 minutes",
   });
-  await until(() => !isRunning(dir));
+  await untilAnswers(
+    async () => !isRunning(dir) || undefined,
+    "the adapter ending",
+    20_000,
+    50
+  );
   expect(isRunning(dir)).toBe(false);
 });
 
@@ -413,7 +413,12 @@ test("through the desk: a failed first turn's why reaches the store", async () =
         "select why_not_started from assignment where agent_id = ?"
       )
       .get(id)?.why_not_started;
-  await until(() => !!whyOf());
+  await untilAnswers(
+    async () => whyOf() || undefined,
+    "the failed turn's why",
+    20_000,
+    50
+  );
   const row = desk.db
     .query<{ why_not_started: string | null }, [string]>(
       "select why_not_started from assignment where agent_id = ?"
@@ -514,10 +519,20 @@ test("talk: one process kept across prompts, its updates heard as they come, a n
   expect(new Set(logOf(dir).map((l) => l.pid)).size).toBe(1);
   expect(listed).toEqual([]);
   const pid = logOf(dir)[0]?.pid ?? 0;
-  await until(() => isGone(pid));
+  await untilAnswers(
+    async () => isGone(pid) || undefined,
+    "the adapter ending",
+    20_000,
+    50
+  );
   expect(isGone(pid)).toBe(true);
   expect(await rt.state(first.ref)).toBe("idle");
-  await until(() => listed.length > 0);
+  await untilAnswers(
+    async () => listed.length > 0 || undefined,
+    "the session listed",
+    20_000,
+    50
+  );
   expect(listed).toEqual([first.ref]);
   await rt.keep(agentIn(), first.ref);
   expect(kindsOf(dir).at(-1)).toBe("config");
@@ -527,6 +542,36 @@ test("talk: one process kept across prompts, its updates heard as they come, a n
   expect(isGone(kept)).toBe(true);
   expect(await rt.state(first.ref)).toBe("idle");
   expect(listed).toEqual([first.ref]);
+});
+
+test("an ask's session holds its rules as standing instructions on every open, new or resumed, read fresh; a turn's session never gets them", async () => {
+  const dir = made();
+  const rt = acpRuntime(rowFor(dir), LAUNCH_WITHIN_MS, 300);
+  const heldOf = (rules: string) => ({
+    content: [{ text: `${RULES_HEADING}\n\n${rules}`, type: "text" }],
+    mode: "append",
+  });
+  const first = await rt.talk(
+    { ...agentIn(), rules: "Brief one." },
+    null,
+    "[answer]",
+    () => undefined
+  );
+  await first.ended;
+  await rt.stop(first.ref);
+  await rt.keep({ ...agentIn(), rules: "Brief two." }, first.ref);
+  await rt.stop(first.ref);
+  const turn = await rt.start(
+    { ...agentIn(), rules: "Brief one." },
+    "[answer]"
+  );
+  await turn.ended;
+  const opens = logOf(dir).flatMap(
+    (l) => (l.new ?? l.resume ?? []) as object[]
+  );
+  expect(
+    opens.map((o) => (o as { systemPrompt?: unknown }).systemPrompt)
+  ).toEqual([heldOf("Brief one."), heldOf("Brief two."), undefined]);
 });
 
 test("talk and keep racing open one process; a stopped kept session's old timer never drops the next one mid-answer; a ref switch while answering is refused", async () => {
@@ -554,11 +599,19 @@ test("a stop while a send launches kills its adapter at once: the launch fails",
   const dir = made();
   const rt = acpRuntime(rowFor(dir));
   const launching = rt.send(agentIn("stall"), "fake-x", "[answer]");
-  await until(() => isRunning(dir));
-  const at = performance.now();
+  await untilAnswers(
+    async () => isRunning(dir) || undefined,
+    "the adapter starting",
+    20_000,
+    50
+  );
   await rt.stop("fake-x");
-  await expect(launching).rejects.toThrow();
-  expect(performance.now() - at).toBeLessThan(5000);
-  await until(() => !isRunning(dir));
-  expect(isRunning(dir)).toBe(false);
+  // Killed by the stop, not failed by the launch's own limit.
+  await expect(launching).rejects.not.toThrow("did not answer within");
+  await untilAnswers(
+    async () => !isRunning(dir) || undefined,
+    "the adapter ending",
+    20_000,
+    50
+  );
 });

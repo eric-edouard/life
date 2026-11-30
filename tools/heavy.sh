@@ -48,8 +48,8 @@ trap 'rm -rf "$L"' EXIT
 # Xcode's compile cache is keyed by content, so it is shared safely (his "do build cache now", 21 Nov). Never a shared
 # .build folder: a reused test build reads another worktree's files through #filePath. HEAVY_NO_CACHE=1 skips it.
 [ -n "${HEAVY_NO_CACHE:-}" ] || export XCODE_XCCONFIG_FILE="$(cd "$(dirname "$0")" && pwd)/compile-cache.xcconfig"
-# Swift builds run once per branch, on its landing push (his yes of 21 Nov); every other push skips them.
-[ "${HEAVY_LANE:-}" = land ] || export LIFE_CHECK_SWIFT=at-landing
 # A push inside this slot (`tools/heavy.sh git push`, a landing) runs its pre-push check here, never queued again.
 export HEAVY_HELD=1
-nice -n 10 "$@"   # builds never starve his live Life (dictation took 10 s under load, 21 Nov)
+# Builds never starve his live Life (dictation took 10 s under load, 21 Nov): niceness 10, never stacked past it (a test
+# spawning heavy.sh inside the niced check ran at 19 and starved past its timeout under load).
+n=$(ps -o nice= -p $$); nice -n $(( n < 10 ? 10 - n : 0 )) "$@"

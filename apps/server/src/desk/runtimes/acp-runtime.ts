@@ -10,6 +10,7 @@ import {
 } from "@agentclientprotocol/sdk";
 import { log } from "../../core/log";
 import { errorOf, fromModel } from "../../core/log-line";
+import { RULES_HEADING } from "../../core/names";
 import { WINDOWS } from "../../core/platform";
 import {
   connectorReadsOf,
@@ -296,7 +297,22 @@ const openOf =
           // A second Life's agent reads its own Life through the connector's reads; his own reads through his connectors.
           ...(reads ? [reads.server] : []),
         ],
-        ...(row.meta ? { _meta: row.meta(a) } : {}),
+        ...(row.meta ? { _meta: row.meta(a, isAsk) } : {}),
+        // An ask's session (Ask Life) holds its rules as standing instructions, sent on every open, new or resumed, so
+        // a brief changed in Life's code reaches the same session.
+        ...(isAsk && a.rules
+          ? {
+              systemPrompt: {
+                content: [
+                  {
+                    text: `${RULES_HEADING}\n\n${a.rules}`,
+                    type: "text" as const,
+                  },
+                ],
+                mode: "append" as const,
+              },
+            }
+          : {}),
       };
       if (resume) {
         await conn.agent.request(methods.agent.session.resume, {

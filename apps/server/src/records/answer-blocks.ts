@@ -19,7 +19,9 @@ const LifeRef = z
 const Cell = z.union([z.string().trim().min(1).max(200), z.number()]);
 
 /**
- * Each component's body, by kind, with the catalog version it came in. A block names a kind of content (a place, a
+ * Each component's body, by kind, with the catalog version it came in, and the main session's guide to it (when to
+ * write it, its fields and limits) with one `example` its checks pass: the brief is written from these
+ * (`desk/main-session.ts`). A block names a kind of content (a place, a
  * paper, values in rows, things that wait), never a look; how it looks is the app's. A new need first extends an
  * existing block or a new ref type that `items` draws; a new block only when no existing kind fits. The question cases'
  * `block` checks the main session picks the right one (docs/operations.md, "Measuring").
@@ -36,10 +38,25 @@ export const BLOCKS = {
         total: Cell.optional(),
       })
       .strict(),
+    example: {
+      from: "life:msg:whatsapp|1",
+      kind: "receipt",
+      lines: ["2 coffees", "90 THB"],
+      title: "Cafe receipt",
+      total: 90,
+    },
+    guide:
+      "a paper as it was sent, when he asks to see one: `from` the unit or message holding it, `kind` receipt, booking, ticket, invoice or other, `title`, `lines` (1 to 8) and optional `total`, each copied from it word for word, the title too",
     since: 1,
   },
   /** Things that wait: asks, matters, their steps, drawn live in their states. */
-  items: { body: z.array(LifeRef).min(1).max(8), since: 1 },
+  items: {
+    body: z.array(LifeRef).min(1).max(8),
+    example: ["life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"],
+    guide:
+      "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_inbox` gives it, a card, a matter or a step; a unit or a message never",
+    since: 1,
+  },
   /** Words for someone in front of him, in their language (`lang`), with his own (`mine`). */
   phrase: {
     body: z
@@ -50,11 +67,25 @@ export const BLOCKS = {
         to: z.string().trim().min(1).max(80).optional(),
       })
       .strict(),
+    example: {
+      lang: "th",
+      mine: "Thank you",
+      text: "ขอบคุณ",
+      to: "the driver",
+    },
+    guide:
+      "words for him to say to someone: `lang`, `text` in that language, `mine` in his, optional `to`",
     since: 1,
   },
   /** Photos Life holds, as file refs. */
-  pictures: { body: z.array(LifeRef).min(1).max(20), since: 1 },
-  /** Somewhere to go, from the web: its name and address (the phone opens the maps). */
+  pictures: {
+    body: z.array(LifeRef).min(1).max(20),
+    example: ["life:file:whatsapp:1"],
+    guide:
+      "photos Life holds, when he asks to see one: 1 to 20 file refs (`life:file:…`)",
+    since: 1,
+  },
+  /** Somewhere to go: its name and address, from Life or the web (the phone opens the maps). */
   place: {
     body: z
       .object({
@@ -62,6 +93,9 @@ export const BLOCKS = {
         name: z.string().trim().min(1).max(120),
       })
       .strict(),
+    example: { address: "1 Made Up Road, Testville", name: "Made Up Clinic" },
+    guide:
+      "whenever he asks where somewhere is or how to get there (his dentist, a shop, a hotel), the likeliest one (the one he goes to, else the nearest to where he is), never words alone: its `name` and `address`, from Life or, when Life has no address, the web; the phone opens the maps",
     since: 1,
   },
   /** Life's question's likely answers, each sent as his words on a tap; `recommended`, one of them, drawn first. */
@@ -75,6 +109,9 @@ export const BLOCKS = {
       .refine((q) => !q.recommended || q.answers.includes(q.recommended), {
         message: "`recommended` is one of `answers`",
       }),
+    example: { answers: ["Yes", "No"], recommended: "Yes" },
+    guide:
+      "2 to 4 short `answers` he may tap, each sent as his words, optional `recommended`, one of them",
     since: 1,
   },
   /**
@@ -95,6 +132,9 @@ export const BLOCKS = {
           .optional(),
       })
       .strict(),
+    example: { keys: ["faceid"] },
+    guide:
+      'Life\'s settings: optional `keys`: `faceid`, `pair`, or `aura`, the halo settings, every value of the edge as sliders he saves, when he asks for the halo or aura settings; optional `offer`, `{key, label}`: one setting offered as a switch, only at the moment it helps, like after his third Later for one person "Keep Sam quiet until Monday?"; each setting is offered once',
     since: 1,
   },
   /** Values in rows, each checked against `from`; `total`, the sum of the last column. */
@@ -110,6 +150,17 @@ export const BLOCKS = {
       .refine((t) => t.rows.every((r) => r.length === t.columns.length), {
         message: "every row has one cell per column",
       }),
+    example: {
+      columns: ["Category", "Paid"],
+      from: "life:payments-days:2026-11-01/2026-11-30",
+      rows: [
+        ["Restaurants", 183],
+        ["Groceries", 56],
+      ],
+      total: 239,
+    },
+    guide:
+      "values in rows, never a Markdown table (what he spent, amounts, times): `from` the ref whose text holds every cell word for word, names as it writes them (`cafes-coffee`), never renamed or regrouped (his payments of some days: `payments-days:<from>/<to>`, as `read_payments` shows them, its per-category lines included; a unit, a message), `columns` (1 to 4), `rows` (1 to 40, one cell per column, numbers as numbers), optional `total`, the sum of the last column",
     since: 1,
   },
   /**
@@ -139,6 +190,14 @@ export const BLOCKS = {
           ),
       })
       .strict(),
+    example: {
+      people: [
+        { line: "Google contact", name: "Kit Moreau" },
+        { line: "your sister", name: "Kit Laurent" },
+      ],
+    },
+    guide:
+      '`people`, 2 to 4, each `name` and `line`: who they are or where Life knows them from, like "Google contact" or "your sister"; drawn as faces he taps, the name and its line sent as his words, `<name> (<line>)`; the question itself in your words just before it',
     since: 2,
   },
 } as const;

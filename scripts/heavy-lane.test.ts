@@ -40,50 +40,63 @@ test("a job inside a held slot runs at once, even on its own lane's lock", () =>
   expect(out.exitCode).toBe(0);
 });
 
-// .githooks/pre-push takes a heavy slot for the check, except a push already inside one (26 Nov: a builder's plain push
-// ran the full check beside other heavy jobs). The check is a stub `bun` that prints what it ran under.
-const push = (extra: Record<string, string>) => {
-  const state = mkdtempSync(join(tmpdir(), "heavy-"));
-  const bin = join(state, "bin");
-  mkdirSync(bin);
+test("a job runs at niceness 10 at least, never stacked inside another heavy job", () => {
+  const nice = (...outer: string[]) =>
+    Number(
+      Bun.spawnSync(
+        [...outer, "bash", "tools/heavy.sh", "sh", "-c", "ps -o nice= -p $$"],
+        {
+          env: {
+            ...process.env,
+            HEAVY_HELD: "",
+            HEAVY_LANE: "release",
+            LIFE_TOOLS_STATE: mkdtempSync(join(tmpdir(), "heavy-")),
+          },
+          timeout: 15_000,
+        }
+      ).stdout.toString()
+    );
+  const once = nice();
+  expect(once).toBeGreaterThanOrEqual(10);
+  expect(
+    nice("env", "HEAVY_HELD=", "HEAVY_LANE=light", "bash", "tools/heavy.sh")
+  ).toBe(once);
+});
+
+// scripts/heavy-lane.ts: a heavy script runs itself again inside heavy.sh's lane, or at once inside a held slot (26 Nov:
+// a builder's plain push ran the full check beside other heavy jobs).
+const script = (state: string, extra: Record<string, string>) => {
+  const file = join(state, "job.ts");
   writeFileSync(
-    join(bin, "bun"),
-    '#!/bin/sh\necho "held=$HEAVY_HELD swift=$LIFE_CHECK_SWIFT"\n',
-    { mode: 0o755 }
+    file,
+    `import { inHeavyLane } from ${JSON.stringify(join(import.meta.dir, "heavy-lane"))};
+await inHeavyLane("release");
+console.log(\`held=\${process.env.HEAVY_HELD} lane=\${process.env.HEAVY_LANE}\`);`
   );
-  const out = Bun.spawnSync(["sh", ".githooks/pre-push"], {
+  return Bun.spawnSync([process.execPath, file], {
     env: {
       ...process.env,
       HEAVY_HELD: "",
       HEAVY_LANE: "",
-      LIFE_CHECK_SWIFT: "",
       LIFE_TOOLS_STATE: state,
-      PATH: `${bin}:${process.env.PATH}`,
-      TMPDIR: state,
       ...extra,
     },
     timeout: 15_000,
-  });
-  return { out: out.stdout.toString().trim(), state };
+  })
+    .stdout.toString()
+    .trim();
 };
 
-test("a push inside a heavy slot runs its check at once, even with every slot held", () => {
+test("a heavy script takes its lane before it runs", () => {
   const state = mkdtempSync(join(tmpdir(), "heavy-"));
-  for (const lock of ["check.lock", "check.lock.2", "check.lock.land"]) {
+  expect(script(state, {})).toBe("held=1 lane=release");
+}, 30_000);
+
+test("a heavy script inside a held slot runs at once, even with every slot held", () => {
+  const state = mkdtempSync(join(tmpdir(), "heavy-"));
+  for (const lock of ["check.lock", "check.lock.2", "check.lock.release"]) {
     mkdirSync(join(state, lock));
     writeFileSync(join(state, lock, "pid"), `${process.pid}\n`);
   }
-  expect(push({ HEAVY_HELD: "1", LIFE_TOOLS_STATE: state }).out).toBe(
-    "held=1 swift="
-  );
-});
-
-test("a landing push takes the land lane, which runs the Swift builds", () => {
-  const branch = Bun.spawnSync(["git", "branch", "--show-current"])
-    .stdout.toString()
-    .trim();
-  const state = mkdtempSync(join(tmpdir(), "heavy-"));
-  mkdirSync(join(state, "work-on-code-land-1"));
-  writeFileSync(join(state, "work-on-code-land-1", "branch"), `${branch}\n`);
-  expect(push({ TMPDIR: state }).out).toBe("held=1 swift=");
-});
+  expect(script(state, { HEAVY_HELD: "1" })).toBe("held=1 lane=");
+}, 30_000);
