@@ -181,6 +181,78 @@ test("a network's call notices are phone calls: a start takes its length from it
   expect(line.callOf("Voice call")).toBeUndefined();
 });
 
+test("a trailing notice can finish a bounded call without bringing other events across the read edge", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const network = { ...line, callOf: instagram.callOf };
+  const at = 1_800_000_000_000;
+  event(
+    "m.room.message",
+    ANA,
+    { body: "ana started an audio call", msgtype: "m.notice" },
+    {},
+    at
+  );
+  event(
+    "m.room.message",
+    ANA,
+    { body: "same time, ordinary message", msgtype: "m.text" },
+    {},
+    at
+  );
+  event(
+    "m.room.message",
+    ANA,
+    { body: "outside", msgtype: "m.notice" },
+    {},
+    at + 1000
+  );
+  event(
+    "m.room.message",
+    ANA,
+    { body: "Audio call ended", msgtype: "m.notice" },
+    {},
+    at + 2000
+  );
+  copyBridged("line", archive, Date.now(), synapse);
+
+  const read = readBridged(network, new Date(at), archive, new Date(at + 1000));
+  expect(read.map((e) => [e.text, e.phoneCall])).toEqual([
+    ["ana started an audio call", { seconds: 2, video: false }],
+    ["same time, ordinary message", undefined],
+  ]);
+  expect(readBridged(network, new Date(at + 1000), archive)).toMatchObject([
+    { text: "outside" },
+  ]);
+});
+
+test("overlapping indistinguishable starts do not acquire arbitrary durations", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const notice = (body: string) =>
+    event("m.room.message", ANA, { body, msgtype: "m.notice" });
+  notice("ana started an audio call");
+  notice("ana started a video chat");
+  notice("Video chat ended");
+  notice("ana started an audio call");
+  notice("Audio call ended");
+  notice("Audio call ended");
+  copyBridged("line", archive, Date.now(), synapse);
+
+  const read = readBridged(
+    { ...line, callOf: instagram.callOf },
+    new Date(0),
+    archive
+  );
+  expect(read.map((e) => e.phoneCall)).toEqual([
+    { video: false },
+    { seconds: 1, video: true },
+    { video: false },
+  ]);
+});
+
 test("every bridged network is a stored source name", () => {
   for (const { name } of NETWORKS) {
     expect(SourceName.options).toContain(name);

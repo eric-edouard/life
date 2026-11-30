@@ -135,7 +135,7 @@ export function readArchived<R extends Row>(
           chatName: r.chatName?.replace(MARKS, "").trim() || undefined,
           ...(r.deleted ? { deleted: true } : {}),
           fromMe: r.fromMe === 1,
-          id: messageIdOf(source, r.chat, r.id),
+          id: archivedMessageId(source, r.chat, r.id),
           sender: r.fromMe ? "me" : sender(r.sender ?? ""),
           source,
           text: r.text,
@@ -149,7 +149,7 @@ export function readArchived<R extends Row>(
 }
 
 /** A message's id, as `readArchived` and `incomingArchived` both give it. */
-const messageIdOf = (
+export const archivedMessageId = (
   source: SourceEvent["source"],
   chat: string,
   id: number | string
@@ -213,7 +213,7 @@ export function incomingArchived(
       .all(from ?? null)
       .map((r) => ({
         at: r.at,
-        id: messageIdOf(source, r.chat, r.id),
+        id: archivedMessageId(source, r.chat, r.id),
         row: r.row,
       }));
     return { end, rows };

@@ -268,19 +268,56 @@ const INSERT = `insert or ignore into messages
   (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
   values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
-/** A message as two exports of one chat both say it: its side, its sender and its words. */
-const sayingOf = (m: {
-  fromMe: boolean | number;
-  senderName: string;
+/** A message as the app and an export can both say it, with no sender-name comparison. */
+const sayingOf = (m: { fromMe: boolean | number; text: string }) =>
+  `${m.fromMe ? 1 : 0}\u0000${m.text}`;
+
+interface ArchivedMessage {
+  at: string;
+  chat: string;
+  fromMe: number;
+  id: string;
   text: string;
-}) => `${m.fromMe ? 1 : 0}\u0000${m.senderName}\u0000${m.text}`;
+}
+
+/** Three different message times establish a chat. Within it, each copy of a message covers one export line. */
+function duplicateLines(messages: ExportedMessage[], held: ArchivedMessage[]) {
+  const bySaying = Map.groupBy(held, sayingOf);
+  const matches = new Map<
+    string,
+    { instants: Set<string>; lines: Set<number>; messages: Set<string> }
+  >();
+  for (const [line, m] of messages.entries()) {
+    if (!m.text) {
+      continue;
+    }
+    const at = Date.parse(m.at);
+    for (const h of bySaying.get(sayingOf(m)) ?? []) {
+      if (Math.abs(at - Date.parse(h.at)) > SAME_WITHIN) {
+        continue;
+      }
+      const match = matches.get(h.chat) ?? {
+        instants: new Set<string>(),
+        lines: new Set<number>(),
+        messages: new Set<string>(),
+      };
+      if (!(match.messages.has(h.id) || match.lines.has(line))) {
+        match.instants.add(h.at);
+        match.lines.add(line);
+        match.messages.add(h.id);
+        matches.set(h.chat, match);
+      }
+    }
+  }
+  const verified = [...matches.values()].filter((m) => m.instants.size >= 3);
+  return verified.length === 1 ? verified[0]?.lines : undefined;
+}
 
 /**
  * Reads each copy in `imports/whatsapp/` not in `tried` and with no rows in the WhatsApp archive yet, and writes its
- * messages as export rows (`export:<hex>/<ms>/<n>`, chat `export:<hex>`): only those before the archive's earliest
- * copied message (`ponytail:` one cut for the whole archive, no per-message match; no copied message yet, all of them),
- * and none another export already holds (the same side, sender and words within `SAME_WITHIN`: a later export of the
- * same chat adds only what is new). Each copy's wall times are read in the zone of when it was copied (`atWallOf`).
+ * messages as export rows (`export:<hex>/<ms>/<n>`, chat `export:<hex>`). A uniquely matching chat's copies are
+ * skipped, so messages missing from the archive survive even between other live messages. An export without a
+ * match keeps its own chat. Each copy's wall times use the zone of when it was copied (`atWallOf`).
  * Insert only, one transaction. `tried` takes each copy either way, so a failure waits for a new process (an update).
  */
 export function importWhatsappExports(
@@ -310,27 +347,15 @@ export function importWhatsappExports(
   const db = openWhatsapp(o.archive ?? ARCHIVE);
   const failed: ShapeReport[] = [];
   const rows: (string | number | null)[][] = [];
+  const added: ArchivedMessage[] = [];
   try {
-    const cut =
-      db
-        .query<{ at: string | null }, []>(
-          "select min(at) as at from messages where id not like 'export:%'"
-        )
-        .get()?.at ?? undefined;
-    // What the exports already hold, by saying: the instants each was said at.
-    const held = new Map<string, number[]>();
-    const hold = (saying: string, ms: number) =>
-      held.set(saying, [...(held.get(saying) ?? []), ms]);
-    for (const h of db
-      .query<
-        { at: string; fromMe: number; senderName: string; text: string },
-        []
-      >(
-        "select at, fromMe, senderName, text from messages where id like 'export:%'"
-      )
-      .all()) {
-      hold(sayingOf(h), Date.parse(h.at));
-    }
+    const held = db.query<ArchivedMessage, [string, string, string]>(
+      `select at, chat, fromMe, id, text from messages
+        where at between ? and ? and chat is not null and type not in (6, 14, 59)
+        and chat not like '%@newsletter' and chat not like '%@broadcast'
+        and text <> '' and text in (select value from json_each(?))
+        order by at, id`
+    );
     for (const copy of fresh) {
       tried.add(copy.id);
       const have = db
@@ -353,33 +378,49 @@ export function importWhatsappExports(
         failed.push(error);
         continue;
       }
+      const instants = read.messages.map((m) => m.at).sort();
+      const [first, last] = [instants[0], instants.at(-1)];
+      if (!(first && last)) {
+        continue;
+      }
+      const theirs = held.all(
+        new Date(Date.parse(first) - SAME_WITHIN).toISOString(),
+        new Date(Date.parse(last) + SAME_WITHIN).toISOString(),
+        JSON.stringify([...new Set(read.messages.map((m) => m.text))])
+      );
+      const [imports, live] = theirs.reduce<
+        [ArchivedMessage[], ArchivedMessage[]]
+      >(
+        (groups, m) => {
+          groups[m.id.startsWith("export:") ? 0 : 1].push(m);
+          return groups;
+        },
+        [[], []]
+      );
+      const fromLive = duplicateLines(read.messages, live);
+      const fromImport = duplicateLines(read.messages, [...imports, ...added]);
       read.messages.forEach((m, n) => {
-        const ms = Date.parse(m.at);
-        const saying = sayingOf(m);
-        if (
-          (cut && m.at >= cut) ||
-          held.get(saying)?.some((at) => Math.abs(at - ms) <= SAME_WITHIN)
-        ) {
+        if (fromLive?.has(n) || fromImport?.has(n)) {
           return;
         }
+        const id = `export:${copy.id}/${Date.parse(m.at)}/${n + 1}`;
+        const chat = `export:${copy.id}`;
+        const fromMe = m.fromMe ? 1 : 0;
         rows.push([
-          `export:${copy.id}/${ms}/${n + 1}`,
-          `export:${copy.id}`,
+          id,
+          chat,
           read.chatName,
           m.sender,
           m.senderName,
-          m.fromMe ? 1 : 0,
+          fromMe,
           m.at,
           0,
           m.text,
           "",
           seenAt,
         ]);
+        added.push({ at: m.at, chat, fromMe, id, text: m.text });
       });
-      // Held for the copies after it, never for itself: a chat may say "ok" twice in a minute.
-      for (const m of read.messages) {
-        hold(sayingOf(m), Date.parse(m.at));
-      }
     }
     return { added: insertAll(db, INSERT, rows), failed };
   } finally {

@@ -8,7 +8,7 @@ import {
   readSync,
 } from "node:fs";
 import { join } from "node:path";
-import { clock, DAY, iso, MIN } from "../core/clock";
+import { clock, DAY, iso } from "../core/clock";
 import { HOME } from "../core/platform";
 import { type Field, fieldsOf } from "../core/protobuf";
 import { settings } from "../core/settings";
@@ -276,8 +276,6 @@ interface Stint {
 
 /** How a website's stint is named: `web: <domain>`, beside the apps' bundle ids. */
 export const WEB = "web: ";
-/** Back within this long, the same app or website is one stint. */
-const REJOIN = 2 * MIN;
 // What only frames the apps (the lock and home screens, Finder, settings, sign-in prompts) and Life itself: each still
 // ends the stint before it. Call screens stay.
 const FRAME =
@@ -285,8 +283,7 @@ const FRAME =
 
 /**
  * The stints in `records` (one device's, one stream's, in time order): an app's from its coming to the front to its
- * leaving or the next app's coming (an end at the same instant first); a website's by its visit id. Frames left out,
- * and the same app or website back within 2 minutes joined.
+ * leaving or the next app's coming (an end at the same instant first); a website's by its visit id. Frames left out.
  */
 export function stintsOf(
   records: (ScreenRecord & { device: string })[],
@@ -325,12 +322,12 @@ export function stintsOf(
   );
 }
 
-/** `stints` in time order, the same app or website back within 2 minutes made one. */
+/** Union touching or overlapping stints of the same app or website, keeping gaps out of usage totals. */
 function joined(stints: Stint[]) {
   const kept: Stint[] = [];
   for (const s of stints) {
     const last = kept.findLast((k) => k.what === s.what);
-    if (last && Date.parse(s.at) - Date.parse(last.until) < REJOIN) {
+    if (last && s.at <= last.until) {
       last.until = s.until > last.until ? s.until : last.until;
     } else {
       kept.push({ ...s });
@@ -354,7 +351,7 @@ export function readScreen(
     return [];
   }
   const db = openReadOnly(path);
-  // Join complete stints before bounding their starts: an edge can close or rejoin across either boundary.
+  // Join complete stints before bounding their starts: an edge can close a stint across either boundary.
   // ponytail: a day of records either side of the bounds; a stint longer than a day is cut there.
   const rows = (() => {
     try {

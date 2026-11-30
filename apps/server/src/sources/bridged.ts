@@ -1,13 +1,14 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { constants, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { clock, HOUR } from "../core/clock";
+import { clock, HOUR, SECOND } from "../core/clock";
 import { log } from "../core/log";
 import { APP_DATA } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
+  archivedMessageId,
   EXPORT_ROW,
   incomingArchived,
   insertAll,
@@ -19,7 +20,7 @@ import {
   readArchived,
   readArchivedMessageAt,
 } from "./archived";
-import { type Descriptor, sourceFile } from "./contract";
+import { type Descriptor, isWithin, sourceFile } from "./contract";
 import {
   BRIDGES,
   configOf,
@@ -382,41 +383,74 @@ export function versionOf(e: Event, find: (id: string) => Event | null) {
   return { content, deleted: false, original: e };
 }
 
-/**
- * A network's calls as messages of their chats: a call's notice becomes a phone call, a start taking its outcome from
- * the chat's next end (its length) or missed notice (Instagram's "You missed" follows its start), which goes; a start
- * with neither has no length. Each keyed by chat and time (`keyOf`): the notice's kind is its row's, not the event's.
- */
+// ponytail: a bridge's notices have no call id. Pair at most half a day apart, from notices either side of the read.
+const CALL_CONTEXT = 12 * HOUR;
+
+type PhoneCall = NonNullable<SourceEvent["phoneCall"]>;
+interface OpenCalls {
+  at: number;
+  call?: PhoneCall;
+  count: number;
+}
+
+/** One ending consumes one start. Only a sole candidate can take its outcome. */
+function finishCall(
+  open: Map<string, OpenCalls>,
+  key: string,
+  started: OpenCalls | undefined,
+  at: number,
+  ended?: true
+) {
+  if (!started) {
+    return false;
+  }
+  started.count -= 1;
+  if (started.count === 0) {
+    open.delete(key);
+  }
+  if (!started.call) {
+    return false;
+  }
+  const seconds = Math.round((at - started.at) / SECOND);
+  if (!ended || seconds > 0) {
+    started.call.seconds = ended ? seconds : 0;
+  }
+  return true;
+}
+
+/** A start takes the end or miss of its own kind in its chat, when there is only one possible start. */
 function withCalls(events: SourceEvent[], notices: Map<string, CallNotice>) {
-  type Call = NonNullable<SourceEvent["phoneCall"]>;
-  const open = new Map<string, { call: Call; from: number }>();
+  const open = new Map<string, OpenCalls>();
   return events.flatMap((e) => {
-    const c = notices.get(keyOf(e));
+    const c = notices.get(e.id);
     if (!c) {
       return [e];
     }
-    const started = open.get(e.chat);
-    open.delete(e.chat);
-    if (started && (c.ends || c.seconds === 0)) {
-      started.call.seconds = c.ends
-        ? Math.max(0, Math.round((Date.parse(e.at) - started.from) / 1000))
-        : 0;
+    const key = `${e.chat}|${c.video}`;
+    const at = Date.parse(e.at);
+    const previous = open.get(key);
+    const started =
+      previous && at - previous.at < CALL_CONTEXT ? previous : undefined;
+    if (
+      (c.ends || c.seconds === 0) &&
+      (finishCall(open, key, started, at, c.ends) || c.ends)
+    ) {
       return [];
     }
-    if (c.ends) {
-      return [];
-    }
-    const phoneCall: Call =
+    const phoneCall: PhoneCall =
       c.seconds === undefined
         ? { video: c.video }
         : { seconds: c.seconds, video: c.video };
     if (c.seconds === undefined) {
-      open.set(e.chat, { call: phoneCall, from: Date.parse(e.at) });
+      open.set(key, {
+        at,
+        call: started ? undefined : phoneCall,
+        count: (started?.count ?? 0) + 1,
+      });
     }
     return [{ ...e, phoneCall }];
   });
 }
-const keyOf = (r: { at: string; chat: string }) => `${r.chat} ${r.at}`;
 
 /**
  * A version the readers take (alias `m`), given the homeserver's rooms: not what the bridge backfilled from before a
@@ -437,11 +471,19 @@ export function readBridged(
   synapse = SYNAPSE
 ): SourceEvent[] {
   const notices = new Map<string, CallNotice>();
+  const within = isWithin(since, before);
+  const context = callOf ? CALL_CONTEXT : 0;
   const events = readArchived<Row & { files: string | null; type: string }>(
     bridge,
     `${LATEST_VERSIONS}
-    and ${asReadOf(readHomeserverRooms(synapse))}`,
-    since,
+    and ${asReadOf(readHomeserverRooms(synapse))}
+    ${
+      callOf
+        ? `and (instr(lower(m.type), 'notice') > 0 or
+      (m.at >= '${since.toISOString()}' ${before ? `and m.at < '${before.toISOString()}'` : ""}))`
+        : ""
+    }`,
+    new Date(since.getTime() - context),
     archive,
     (s) => s,
     (r) => {
@@ -449,7 +491,7 @@ export function readBridged(
         ? callOf?.(r.text)
         : undefined;
       if (call) {
-        notices.set(keyOf(r), call);
+        notices.set(archivedMessageId(bridge, r.chat, r.id), call);
       }
       return {
         files: (
@@ -470,9 +512,9 @@ export function readBridged(
         ),
       };
     },
-    before
+    before && new Date(before.getTime() + context)
   );
-  return notices.size ? withCalls(events, notices) : events;
+  return (notices.size ? withCalls(events, notices) : events).filter(within);
 }
 
 /** Beeper Desktop's folder: its store (`index.db`) and its cached media, both only read. */

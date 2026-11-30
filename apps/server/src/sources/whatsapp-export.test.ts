@@ -193,7 +193,7 @@ test("a later export of the same chat adds only what is new, its times read in t
   ]);
 });
 
-test("only messages before the archive's earliest copied message are written", () => {
+test("an unrelated chat's archive dates and a shared message do not discard export lines", () => {
   const dir = tmp("wa-cut-");
   const copies = join(dir, "imports", "whatsapp");
   const file = join(dir, "chat.txt");
@@ -202,7 +202,7 @@ test("only messages before the archive's earliest copied message are written", (
   const archive = join(dir, "archive");
   const db = openWhatsapp(archive);
   db.run(
-    "insert into messages values ('S9', '120@g.us', 'Team', '+6600000001', 'An', 0, '2025-03-10T09:06:30.000Z', 0, 'live', '', '2025-03-10T09:07:00.000Z')"
+    "insert into messages values ('S9', '120@g.us', 'Team', '+6600000001', 'An', 0, '2025-03-10T09:06:00.000Z', 0, 'the boiler is broken' || char(10) || 'still dripping', '', '2025-03-10T09:07:00.000Z')"
   );
   db.close();
 
@@ -213,10 +213,54 @@ test("only messages before the archive's earliest copied message are written", (
       copies,
       ownerNames,
     }).added
+  ).toBe(4);
+  expect(
+    readWhatsapp(new Date(0), archive, join(dir, "wa")).filter((m) =>
+      m.chat.startsWith("export:")
+    )
+  ).toHaveLength(4);
+});
+
+test("a verified chat overlap skips exact matches and keeps history missing from the app", () => {
+  const dir = tmp("wa-overlap-");
+  const copies = join(dir, "imports", "whatsapp");
+  const file = join(dir, "chat.txt");
+  writeFileSync(
+    file,
+    `[13/03/2025, 09:00:00] ${ME}: earlier in this chat
+[13/03/2025, 09:01:00] ${OTHER}: first shared
+[13/03/2025, 09:02:00] ${ME}: a gap in the live archive
+[13/03/2025, 09:03:00] ${ME}: second shared
+[13/03/2025, 09:04:00] ${OTHER}: third shared
+`
+  );
+  copyWhatsappExport(file, copies);
+  const archive = join(dir, "archive");
+  const db = openWhatsapp(archive);
+  const insert = db.prepare(
+    "insert into messages values (?, ?, 'Chat', null, null, ?, ?, 0, ?, '', '2025-03-13T09:05:00.000Z')"
+  );
+  insert.run("other", "111@g.us", 0, "2025-03-12T10:00:00.000Z", "unrelated");
+  insert.run("one", "222@g.us", 0, "2025-03-13T09:01:00.500Z", "first shared");
+  insert.run("two", "222@g.us", 1, "2025-03-13T09:03:00.500Z", "second shared");
+  insert.run(
+    "three",
+    "222@g.us",
+    0,
+    "2025-03-13T09:04:00.500Z",
+    "third shared"
+  );
+  db.close();
+
+  expect(
+    importWhatsappExports(new Set(), { archive, atWallOf, copies, ownerNames })
+      .added
   ).toBe(2);
   expect(
-    readWhatsapp(new Date(0), archive, join(dir, "wa")).map((m) => m.text)
-  ).toEqual(["morning", "the boiler is broken\nstill dripping", "live"]);
+    readWhatsapp(new Date(0), archive, join(dir, "wa"))
+      .filter((m) => m.chat.startsWith("export:"))
+      .map((m) => m.text)
+  ).toEqual(["earlier in this chat", "a gap in the live archive"]);
 });
 
 test("a file of no known shape is a shape report, and no copy of it is kept", () => {

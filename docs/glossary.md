@@ -155,7 +155,7 @@ their formats are in [SCHEMA.md](SCHEMA.md).
 | import | A source read once from an export the user brings (`claude`, `chatgpt`, Instagram's "Download your information"), not every day; setup offers imports under "How far back". | |
 | kind | What a source is to the memory: `voice`, `chat`, `mail`, `own_writing` (the owner's own words: Apple Notes, his imported assistant chats), `repo`, `screen`, `physical`, `photos`, `agent`. | |
 | activity | What his devices record he did, never someone else's words (a photo's caption is his): the `repo`, `screen`, `physical` and `photos` kinds (`isActivity`). Never extracted, importance 1 at most; physical and photos units can make episodes. | |
-| stint | One stretch of time in one app or website on one device, from Screen Time; the same one back within 2 minutes is one stint. Not a Claude session. | |
+| stint | One stretch of time in one app or website on one device, from Screen Time; touching or overlapping intervals for the same app or site form one stint. Not a Claude session. | |
 | device-day | A Screen Time unit: one device's stints on one local day, its time by app and website and its stints of 5 minutes or more. The device is named by the `deviceNames` setting. | |
 | apple-health | The Apple Health source, read through the voice server's REST contract into a derived copy. Off until enabled in `sources`. | |
 | measurement | One Apple Health record: a sleep segment or a workout. Instants only; a night (its segments together) and a workout each make an episode, never extracted facts. | |

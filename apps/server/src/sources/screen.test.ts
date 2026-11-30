@@ -178,7 +178,7 @@ test("each device's records are copied once; one synced late with an older time 
   ]);
 });
 
-test("stints: the next app ends the one in front, frames end it but are left out, the same app back within 2 minutes is one", () => {
+test("stints preserve short switches and gaps without charging them to the app before and after", () => {
   const record = (min: number, bundle: string, starting: number) => ({
     at: new Date(at(min)).toISOString(),
     bundle,
@@ -198,14 +198,19 @@ test("stints: the next app ends the one in front, frames end it but are left out
       record(10, "com.apple.InCallService", 1),
       record(20, "com.apple.InCallService", 0),
       record(30, "com.example.chat", 1),
-      record(31, "com.example.chat", 0),
+      record(31, "com.example.maps", 1),
+      record(32, "com.example.chat", 1),
+      record(33, "com.example.chat", 0),
     ],
     "app"
   ).map((s) => [s.what, s.at.slice(11, 16), s.until.slice(11, 16)]);
   expect(stints).toEqual([
-    ["com.example.chat", "02:00", "02:10"],
+    ["com.example.chat", "02:00", "02:05"],
+    ["com.example.chat", "02:06", "02:10"],
     ["com.apple.InCallService", "02:10", "02:20"],
     ["com.example.chat", "02:30", "02:31"],
+    ["com.example.maps", "02:31", "02:32"],
+    ["com.example.chat", "02:32", "02:33"],
   ]);
 });
 
@@ -274,7 +279,7 @@ test("the card counts only devices still in use: a retired phone and one Biome n
   ]);
 });
 
-test("month-end app and website stints retain joined context and belong only to their start month", () => {
+test("month-end stints keep their ends and do not absorb activity after a gap", () => {
   const boundary = Date.parse("2026-04-01T00:00:00Z");
   const min = (boundary - T0) / 60_000;
   const { archive, root } = biomeFixture({
@@ -304,12 +309,12 @@ test("month-end app and website stints retain joined context and belong only to 
     [
       "com.example.editor",
       "2026-03-31T23:55:00.000Z",
-      "2026-04-01T00:10:00.000Z",
+      "2026-04-01T00:05:00.000Z",
     ],
     [
       "web: example.org",
       "2026-03-31T23:55:00.000Z",
-      "2026-04-01T00:10:00.000Z",
+      "2026-04-01T00:05:00.000Z",
     ],
   ]);
   const april = readScreen(
@@ -318,5 +323,9 @@ test("month-end app and website stints retain joined context and belong only to 
     root,
     new Date("2026-05-01")
   );
-  expect(april.map((e) => e.text)).toEqual(["com.example.chat"]);
+  expect(april.map((e) => e.text)).toEqual([
+    "com.example.editor",
+    "web: example.org",
+    "com.example.chat",
+  ]);
 });
