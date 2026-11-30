@@ -12,7 +12,12 @@ import {
   readAppointmentEvents,
   readAppointments,
 } from "../memory/appointments";
-import { readArrivalAppointments } from "../memory/arrival-appointments";
+import {
+  meetingTimeOf,
+  meetingTimingOf,
+  type PublishedMeeting,
+  readArrivalAppointments,
+} from "../memory/arrival-appointments";
 import {
   DESCRIPTION_MAX,
   type Draft,
@@ -20,7 +25,6 @@ import {
   mapLinksOf,
   reconcile,
 } from "../memory/calendar-events";
-import { span } from "../memory/episode-span";
 import { APPOINTMENT_EVENTS, APPOINTMENTS } from "../memory/memory-files";
 import {
   isArrival,
@@ -37,7 +41,7 @@ import { type GoogleCalendar, googleCalendar } from "./google-calendar";
 // in new lines (`memory/arrival-appointments.ts`, his word of 21 Nov 2026) brought into the `appointments` setting's
 // calendar, his own, so his agents plan around them. One sync at a time, across processes (`inTurn`): the watcher's, every
 // 30 minutes, and on his Remove or Undo (from the connector, or the main session on his words). An appointment's first event pushes `calendar.added`. Life touches only its own events there
-// (found by `lifeOutput=appointments`) and reads back of them only `lifeConfirmed`, which an agent sets once he
+// (found by `lifeOutput=appointments`) and reads their bounds and private properties, including `lifeConfirmed`, which an agent sets once he
 // confirms one. An event he or an agent removed, or he removed by Remove, is his no: recorded as
 // `refused`, it is never written again, until his Undo (`restored`). One Life removes (its appointment gone) is recorded as `removed`, so the
 // same appointment coming back is written again.
@@ -55,11 +59,12 @@ const citesOf = (a: Planned) =>
   isArrival(a) ? { messages: a.messages } : { observations: a.observations };
 
 /** One appointment as its event: marked `(Life)` and shown as free until confirmed. */
-export function appointmentDraft(a: Planned, isConfirmed: boolean) {
-  const when = span(
-    { day: a.start.slice(0, 10), end: a.end, start: a.start },
-    a.zone ?? undefined
-  );
+export function appointmentDraft(
+  a: Planned,
+  isConfirmed: boolean,
+  published?: PublishedMeeting
+) {
+  const when = meetingTimeOf(a, published);
   const lines = [
     isConfirmed
       ? "Added by Life from your messages, confirmed."
@@ -77,6 +82,7 @@ export function appointmentDraft(a: Planned, isConfirmed: boolean) {
   const draft = {
     ...when,
     isConfirmed,
+    timing: meetingTimingOf(a),
     ...citesOf(a),
     ...(agreedOf(a) ? { agreed: agreedOf(a) } : {}),
     of: a.id,
@@ -215,15 +221,21 @@ async function sync(now: Date) {
   // still lists after his Undo wrote it again).
   const isWritten = (e: (typeof listed)[number]) =>
     known.get(e.props.lifeAppointment ?? "")?.event === e.id;
+  const ordered = listed.toSorted(
+    (a, b) => Number(isWritten(b)) - Number(isWritten(a))
+  );
+  const published = new Map(
+    ordered
+      .toReversed()
+      .map((e) => [e.props.lifeAppointment ?? "", e.published])
+  );
   const held = heldOf(
-    listed
-      .toSorted((a, b) => Number(isWritten(b)) - Number(isWritten(a)))
-      .map((e) => ({
-        allDay: e.allDay,
-        hash: e.props.lifeHash,
-        id: e.id,
-        of: e.props.lifeAppointment ?? "",
-      }))
+    ordered.map((e) => ({
+      allDay: e.allDay,
+      hash: e.props.lifeTiming ? e.props.lifeHash : undefined,
+      id: e.id,
+      of: e.props.lifeAppointment ?? "",
+    }))
   );
   // Confirmed: its event says so, or his Undo brings back one he had confirmed.
   const confirmed = new Set([
@@ -255,7 +267,8 @@ async function sync(now: Date) {
       readArrivalAppointments(now),
       agreedOn,
       (id) => known.has(id),
-      now
+      now,
+      published
     ),
     held,
     cal,
@@ -273,7 +286,9 @@ async function sync(now: Date) {
     );
   };
   const { create, remove, update } = reconcile(
-    list.map((a) => appointmentDraft(a, confirmed.has(a.id))),
+    list.map((a) =>
+      appointmentDraft(a, confirmed.has(a.id), published.get(a.id))
+    ),
     held,
     isKept
   );
@@ -281,6 +296,7 @@ async function sync(now: Date) {
     ...OUTPUT,
     lifeAppointment: d.of,
     lifeHash: d.hash,
+    lifeTiming: d.timing,
     ...(d.isConfirmed ? { lifeConfirmed: "yes" } : {}),
     ...(d.agreed ? { lifeAgreed: "yes" } : {}),
     ...(d.agreed?.link ? { lifeLink: d.agreed.link } : {}),
@@ -319,6 +335,16 @@ async function sync(now: Date) {
     removed: remove.length,
     updated: update.length,
   };
+}
+
+/** The sheet uses the bounds of the event the ledger names, when its calendar is enabled. */
+export async function readPublishedMeeting(last: AppointmentEvent) {
+  const s = settings().appointmentsCalendar;
+  if (!(s && isOn("appointmentsCalendar")) || last.op !== "created") {
+    return;
+  }
+  return (await googleCalendar(last.calendar, s.account).read(last.event))
+    ?.published;
 }
 
 /** The watcher's sync, in turn. */

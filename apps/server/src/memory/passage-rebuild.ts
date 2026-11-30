@@ -1,10 +1,9 @@
-import { clock, daysBefore } from "../core/clock";
 import { filesIn } from "../core/files";
 import { readEvidence, readHistoricalZones } from "./historical-zones";
 import { UNITS } from "./memory-files";
 import { preparePassages } from "./passages";
 import { type Tables, tables } from "./sources";
-import { dayNow, dayStart, isDay, monthsOf, type Window } from "./zones";
+import { dayNow, dayRanges, isDay, monthsOf, type Window } from "./zones";
 
 /** Explicit model-free passage rebuilding, one month per transaction; repeating completed months is safe. */
 export async function rebuildPassages(
@@ -39,13 +38,13 @@ export async function rebuildPassages(
   let messages = 0;
   for (const window of monthsOf({ from, to })) {
     const readers = read.sources();
-    const start = dayStart(window.from);
-    const end = new Date(
-      Math.min(dayStart(daysBefore(window.to, -1)).getTime(), clock().getTime())
-    );
+    const ranges = dayRanges(window.from, window.to);
     try {
-      const events = Object.values(readers).flatMap(
-        (sourceRead) => sourceRead?.(start, end) ?? []
+      const events = Object.values(readers).flatMap((sourceRead) =>
+        ranges.flatMap(
+          (range) =>
+            sourceRead?.(new Date(range.from ?? 0), new Date(range.to)) ?? []
+        )
       );
       const publish = preparePassages(events, window, [], readers);
       const zones = zonesOf(publish.window);

@@ -34,8 +34,9 @@ import { readPeople } from "./who";
 import { chatHits, focus, holdsAll, MAIL_HITS, mailHits } from "./words";
 import {
   type DayRange,
-  dayRange,
+  dayRanges,
   daysMeet,
+  type InstantRange,
   inDays,
   localDate,
   localTime,
@@ -200,12 +201,22 @@ export const shownVoiceHitsOf = <
   });
 
 /** The voice section of `search`: the voice server's best passages for the words, each with its place in its conversation. */
-async function voiceHits(words: string, range: DayRange) {
+async function voiceHits(words: string, ranges: InstantRange[]) {
   if (!listening()) {
     return ["(no voice source)"];
   }
   try {
-    const hits = shownVoiceHitsOf(await searchVoice(words, range, VOICE_LIMIT));
+    const found = await Promise.all(
+      ranges.map((range) => searchVoice(words, range, VOICE_LIMIT))
+    );
+    const key = (h: (typeof found)[number][number]) =>
+      `${h.jobId}:${h.firstTurn}:${h.lastTurn}`;
+    const byKey = new Map(found.flat().map((h) => [key(h), h]));
+    const hits = shownVoiceHitsOf(
+      fuse(found.map((rows) => rows.map(key))).flatMap(
+        ([id]) => byKey.get(id) ?? []
+      )
+    ).slice(0, VOICE_LIMIT);
     return withStore((store) =>
       hits.length > 0
         ? hits.map((h) => {
@@ -247,14 +258,14 @@ function rankedOf(
 
 /** `from`/`to` (local days, both included) bound every section. Each ranks by meaning and by words, fused (`fuse`). */
 export async function search(words: string, o: DayRange = {}) {
-  const range = dayRange(o.from, o.to);
+  const ranges = dayRanges(o.from, o.to);
   const { note, vector } = await embedQuery(words);
   // The voice server's search is a network call: the chats are read meanwhile.
   const holds = holdsAll(words);
   const [voice, chats, mail, all, summaries] = await Promise.all([
-    voiceHits(words, range),
-    chatHits(words, range, vector),
-    mailHits(words, range, vector),
+    voiceHits(words, ranges),
+    chatHits(words, o, vector),
+    mailHits(words, o, vector),
     episodesWhere(() => true),
     currentSummaries(),
   ]);

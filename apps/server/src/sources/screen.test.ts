@@ -279,7 +279,7 @@ test("the card counts only devices still in use: a retired phone and one Biome n
   ]);
 });
 
-test("month-end stints keep their ends and do not absorb activity after a gap", () => {
+test("month-end app and website stints contribute only their overlap with each month", () => {
   const boundary = Date.parse("2026-04-01T00:00:00Z");
   const min = (boundary - T0) / 60_000;
   const { archive, root } = biomeFixture({
@@ -309,12 +309,12 @@ test("month-end stints keep their ends and do not absorb activity after a gap", 
     [
       "com.example.editor",
       "2026-03-31T23:55:00.000Z",
-      "2026-04-01T00:05:00.000Z",
+      "2026-04-01T00:00:00.000Z",
     ],
     [
       "web: example.org",
       "2026-03-31T23:55:00.000Z",
-      "2026-04-01T00:05:00.000Z",
+      "2026-04-01T00:00:00.000Z",
     ],
   ]);
   const april = readScreen(
@@ -323,9 +323,13 @@ test("month-end stints keep their ends and do not absorb activity after a gap", 
     root,
     new Date("2026-05-01")
   );
-  expect(april.map((e) => e.text)).toEqual([
-    "com.example.editor",
-    "web: example.org",
-    "com.example.chat",
+  expect(
+    april.map((e) => [e.text, e.at.slice(11, 16), e.until?.slice(11, 16)])
+  ).toEqual([
+    ["com.example.editor", "00:00", "00:05"],
+    ["web: example.org", "00:00", "00:05"],
+    ["com.example.editor", "00:06", "00:10"],
+    ["web: example.org", "00:06", "00:10"],
+    ["com.example.chat", "00:30", "00:40"],
   ]);
 });

@@ -10,8 +10,8 @@ import {
   type ReadReply,
 } from "../records/read-reply";
 import { dayRecordInputOf } from "./day-records";
-import { type DayParts, dayRecordsOf } from "./read-day";
-import { makeReplies, readReplies } from "./read-replies";
+import { type DayParts, dayRecordsOf, readDayRecord } from "./read-day";
+import { makeReplies, readReplies, storeReply } from "./read-replies";
 import { readsOf, type Step } from "./run";
 
 // Made-up days: a dinner with a made-up person, one episode, one fact.
@@ -66,6 +66,22 @@ test("dayRecordsOf keeps the newest line of each day, from the current prompt on
   ]);
   expect([...kept.keys()]).toEqual([DAY, "2026-10-15"]);
   expect(kept.get(DAY)?.reply.summary).toBe("Newest.");
+});
+
+test("a day record can be filed in the adjacent UTC month", () => {
+  const day = "2026-07-01";
+  const where = join(dir, "travel-month");
+  storeReply(
+    recordLine(day, "2026-07-01T12:00:00.000Z", "First."),
+    "2026-06-30T17:00:00.000Z",
+    where
+  );
+  storeReply(
+    recordLine(day, "2026-07-01T13:00:00.000Z", "Newest."),
+    "2026-06-30T17:00:00.000Z",
+    where
+  );
+  expect(readDayRecord(day, where)?.reply.summary).toBe("Newest.");
 });
 
 /** A day's parts with one episode and one fact, both naming `name`. */

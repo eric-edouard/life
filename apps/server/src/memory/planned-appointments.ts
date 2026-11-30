@@ -1,6 +1,10 @@
 import type { Appointment } from "../records/appointment";
-import { type ArrivalAppointment, isSameMeeting } from "./arrival-appointments";
-import { span } from "./episode-span";
+import {
+  type ArrivalAppointment,
+  isSameMeeting,
+  meetingTimeOf,
+  type PublishedMeeting,
+} from "./arrival-appointments";
 import { dayStart } from "./zones";
 
 // One draft per meeting, from the night's appointments and the arrival's: what the calendar sync writes and what the
@@ -16,11 +20,12 @@ export type Planned =
 export const isArrival = (a: Planned): a is ArrivalAppointment =>
   "messages" in a;
 /** Whether an appointment's event ends after `now` (its own instant, in its zone). */
-export const isAhead = (a: Planned, now: Date) => {
-  const { allDay, to } = span(
-    { day: a.start.slice(0, 10), end: a.end, start: a.start },
-    a.zone ?? undefined
-  );
+export const isAhead = (
+  a: Planned,
+  now: Date,
+  published?: PublishedMeeting
+) => {
+  const { allDay, to } = meetingTimeOf(a, published);
   // A whole day ends at midnight where it is.
   const end = allDay ? dayStart(to, a.zone ?? undefined) : new Date(to);
   return end.getTime() > now.getTime();
@@ -36,9 +41,10 @@ export function plannedOf(
   arrivals: readonly ArrivalAppointment[],
   agreedOn: ReadonlyMap<string, { link: string | null; unit?: string }>,
   hasEvent: (id: string) => boolean,
-  now: Date
+  now: Date,
+  published: ReadonlyMap<string, PublishedMeeting | undefined> = new Map()
 ): Planned[] {
-  const ahead = arrivals.filter((a) => isAhead(a, now));
+  const ahead = arrivals.filter((a) => isAhead(a, now, published.get(a.id)));
   // One to one: an arrival joins one night's appointment at most, its own id's first, then one of its start.
   const joined = new Set(
     night.flatMap((n) => (ahead.some((x) => x.id === n.id) ? [n.id] : []))
@@ -46,7 +52,11 @@ export function plannedOf(
   const nights = night.map((n) => {
     const a =
       ahead.find((x) => x.id === n.id) ??
-      ahead.find((x) => isSameMeeting(x, n) && !joined.has(x.id));
+      ahead.find(
+        (x) =>
+          isSameMeeting(x, n, published.get(x.id), published.get(n.id)) &&
+          !joined.has(x.id)
+      );
     if (!a) {
       const agreed = agreedOn.get(n.id);
       return agreed ? { ...n, agreed } : n;

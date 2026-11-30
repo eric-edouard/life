@@ -36,7 +36,8 @@
               "kind": "person",
               "name": "Kit",
               "ref": "person:inf_kit"
-            }
+            },
+            "timeZone": "Europe/Berlin"
           },
           {
             "at": "2026-10-12T17:01:00.000Z",
@@ -45,7 +46,8 @@
               "name": "Kit",
               "ref": "person:inf_kit"
             },
-            "text": "Can you send the quote?"
+            "text": "Can you send the quote?",
+            "timeZone": "Europe/Berlin"
           }
         ],
         "text": "Here is the signed quote.",
@@ -638,7 +640,13 @@
           },
           "text": "Sam fixed the strap.",
           "until": "2026-10-12T09:00:33.000Z",
-          "words": [[0, 400, 3], [450, 900, 6], [950, 1100, 4], [1150, 1600, 7]]
+          "words": [
+            [0, 400, 3],
+            [450, 900, 6],
+            [950, 1100, 4],
+            [1150, 1600, 7]
+          ],
+          "timeZone": "Europe/Berlin"
         }
       ],
       "contactsCard": null,
@@ -702,7 +710,8 @@
         "by": "Gran",
         "channel": "whatsapp",
         "text": "Sam fixed the strap.",
-        "to": "Gran"
+        "to": "Gran",
+        "timeZone": "Europe/Berlin"
       },
       "since": null,
       "subject": null,
@@ -951,7 +960,8 @@
             [950, 1200, 6],
             [1250, 1400, 4],
             [1450, 1900, 7]
-          ]
+          ],
+          "timeZone": "Europe/Berlin"
         }
       ],
       "context": "Heard in conversations: who it is goes to every turn of this voice. Heard in 2 conversations, 40 words.\n\n> It's the shop, about the watch.\n\n*a recorded conversation, 14 Oct*",
@@ -1035,5 +1045,5 @@
   },
   "deadlinesToday": 0,
   "total": 11,
-  "version": "f2acbc47f7bcdbb1"
+  "version": "204edd625c50d31e"
 }

@@ -1,12 +1,15 @@
 import { statSync } from "node:fs";
 import { clock } from "../../core/clock";
-import { systemZone } from "../../core/platform";
 import { INDEX } from "../../memory/memory-files";
 import { lockedSince } from "../../memory/memory-lock";
 import { latestRuns, PROCESSING_RUNS, type Run } from "../../memory/run-log";
-import { MAX_ATTEMPTS, nextNight, readState } from "../../memory/schedule";
+import {
+  MAX_ATTEMPTS,
+  nextNight,
+  readState,
+  scheduleAt,
+} from "../../memory/schedule";
 import { keptStores, listening } from "../../memory/sources";
-import { localDate } from "../../memory/zones";
 import { lastCopied } from "../archive";
 import { polling, readHealth } from "../health";
 
@@ -45,7 +48,9 @@ function lastOf(list: Run[], step: string) {
 export async function lifeStatus(now = clock()) {
   const health = readHealth();
   const lock = lockedSince();
-  const night = readState();
+  // Read the system's current zone even when this long-running process started in another one.
+  const tick = scheduleAt(now);
+  const night = readState(tick);
   const list = await latestRuns(STATUS_DAYS, lock);
   const running = list.filter((r) => r.outcome === "running");
   let watcher: Record<string, unknown> = { state: "unknown" };
@@ -71,7 +76,7 @@ export async function lifeStatus(now = clock()) {
     nightly: {
       ...lastOf(list, "memory.nightly"),
       maxAttempts: MAX_ATTEMPTS,
-      next: nextNight(now, localDate(now.toISOString()), night),
+      next: nextNight(tick, night),
       state: night ?? "unknown",
     },
     observedAt: now.toISOString(),
@@ -90,8 +95,7 @@ export async function lifeStatus(now = clock()) {
           state: "running",
         }
       : { state: "idle" },
-    // Read now: the long-running server's own zone can be the one it started in.
-    timeZone: systemZone(),
+    timeZone: tick.zone,
     watcher,
   };
 }

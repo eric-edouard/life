@@ -10,7 +10,14 @@ import {
 import type { Tables } from "./sources";
 import { isLifeOutput, UNKNOWN } from "./units";
 import type { People } from "./who";
-import { type DayRange, dayStart, localDate } from "./zones";
+import {
+  type DayRange,
+  dayRanges,
+  type InstantRange,
+  inRanges,
+  localDate,
+  windowRanges,
+} from "./zones";
 
 // Reading chat messages from their sources for `read_chats` (`chatsOf`, words.ts): a range of days, or one person's.
 
@@ -61,12 +68,25 @@ export function readWhoChats(
   o: { chat?: string; who?: string },
   known: string | undefined,
   ref: string,
-  range: DayRange,
+  asked: DayRange,
   before: string | undefined,
   sources: Partial<Tables["CHATS"]>,
   people: People
 ) {
-  const days = () => readChats(range, sources, before ? undefined : 7);
+  const now = clock();
+  const limit = before && before < now.toISOString() ? new Date(before) : now;
+  const ranges = dayRanges(asked.from, asked.to, limit);
+  const range = {
+    from: ranges.length ? ranges[0]?.from : limit.toISOString(),
+    to: ranges.at(-1)?.to ?? limit.toISOString(),
+  };
+  const days = () => {
+    const read = readChats(range, sources, before ? undefined : 7);
+    return {
+      ...read,
+      events: read.events.filter((e) => inRanges(e.at, ranges)),
+    };
+  };
   const keep = (
     r: ReturnType<typeof days>,
     ok: (e: SourceEvent) => boolean
@@ -76,7 +96,7 @@ export function readWhoChats(
   });
   const isChosen = (e: SourceEvent) => !o.chat || e.chat === o.chat;
   const first = keep(
-    o.who ? personChats(ref, range, sources, people, o.chat) : days(),
+    o.who ? personChats(ref, range, ranges, sources, people, o.chat) : days(),
     isChosen
   );
   const titled =
@@ -105,6 +125,7 @@ const ROUND = 40;
 function personChats(
   ref: string,
   range: DayRange,
+  ranges: InstantRange[],
   sources: Partial<Tables["CHATS"]>,
   people: People,
   chat?: string
@@ -115,24 +136,26 @@ function personChats(
   const isTheirs = (e: SourceEvent) =>
     !e.fromMe && refOf(`${UNKNOWN}${e.sender}`, e.source) === ref;
   const wanted = (list: SourceEvent[]) =>
-    between(list, start, end).filter((e) => !chat || e.chat === chat);
-  const today = localDate(end.toISOString());
+    between(list, start, end).filter(
+      (e) => inRanges(e.at, ranges) && (!chat || e.chat === chat)
+    );
+  const today = localDate(new Date(end.getTime() - 1).toISOString());
   // The end's day is read whole, so who a chat is with is known before it is cut to the range asked.
-  const [from, to] = [today, daysBefore(today, -1)].map((d) => dayStart(d));
-  const fresh =
-    end > (from as Date)
-      ? readChats({ from: from?.toISOString(), to: to?.toISOString() }, sources)
-      : undefined;
-  const failed = new Set(fresh?.failed);
+  const fresh = windowRanges({ from: today, to: today })
+    .filter(({ from }) => !!from && from < end.toISOString())
+    .map((r) => readChats(r, sources));
+  const failed = new Set(fresh.flatMap((r) => r.failed));
   // That day's chats: one with them alone whole (`isWithThemAlone`), another their own words.
-  const events = [...chatGroups(fresh?.events ?? []).values()].flatMap((list) =>
+  const events = [
+    ...chatGroups(fresh.flatMap((r) => r.events)).values(),
+  ].flatMap((list) =>
     wanted(
       isWithThemAlone(chatHeldOf(list), ref, people)
         ? list
         : list.filter(isTheirs)
     )
   );
-  let day: string | undefined = fresh ? today : daysBefore(today, -1);
+  let day: string | undefined = fresh.length ? today : daysBefore(today, -1);
   const isKnown = () =>
     isNextPageKnown(
       events.map((e) => e.at),

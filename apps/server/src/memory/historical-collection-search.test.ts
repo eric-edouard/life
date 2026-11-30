@@ -1,17 +1,19 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { writeWhole } from "../core/files";
 import { OWNER_DATA_DIR } from "../core/paths";
 import type { SourceEvent } from "../records/source";
 import { buildIndex, readStaleness, reindexUnits } from "./index-writer";
-import { INDEX, UNITS } from "./memory-files";
+import { INDEX, UNITS, ZONES } from "./memory-files";
 import { writePassages } from "./passages";
 import { readChatsTitled } from "./person-units";
 import { unit as unitFixture } from "./record-fixtures";
 import { lifeChat, messageUnits } from "./units";
 import { readPeople } from "./who";
 import { chatHits, chatsOf, mailHits } from "./words";
+import { noteZones } from "./zones";
 
 const event = (
   id: string,
@@ -568,5 +570,46 @@ test("who: an index from before units.chat answers a title with a retry message,
   } finally {
     rmSync(UNITS, { force: true, recursive: true });
     rmSync(INDEX, { force: true });
+  }
+});
+
+test("chats keeps both portions of a travel day and excludes instants outside it", async () => {
+  const stored = readFileSync(ZONES, "utf8");
+  try {
+    noteZones([
+      { from: "2026-11-01T00:00:00.000Z", tz: "Asia/Bangkok" },
+      { from: "2026-11-02T23:00:00.000Z", tz: "Europe/Paris" },
+    ]);
+    const chat = "travel-test";
+    const source = [
+      ["2026-11-02T16:59:00.000Z", "previous day"],
+      ["2026-11-02T17:10:00.000Z", "first time zone"],
+      ["2026-11-03T22:59:00.000Z", "second time zone"],
+      ["2026-11-03T23:00:00.000Z", "following day"],
+    ].map(([at, text], i) => ({
+      at: at as string,
+      chat,
+      fromMe: true,
+      id: `line:${i}`,
+      sender: "owner",
+      source: "line" as const,
+      text: text as string,
+    }));
+    const line = (since: Date, before?: Date) =>
+      source.filter(
+        (e) =>
+          e.at >= since.toISOString() &&
+          (!before || e.at < before.toISOString())
+      );
+    const result = await chatsOf(
+      { chat, from: "2026-11-03", to: "2026-11-03" },
+      { line }
+    );
+    expect(result).toContain("first time zone");
+    expect(result).toContain("second time zone");
+    expect(result).not.toContain("previous day");
+    expect(result).not.toContain("following day");
+  } finally {
+    writeWhole(ZONES, stored);
   }
 });

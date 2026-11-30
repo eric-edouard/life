@@ -16,6 +16,7 @@ import { LOG_DIR } from "../core/log";
 import { setSettings, settings } from "../core/settings";
 import { OUT, standingReadings } from "../memory/memory-files";
 import { unit } from "../memory/record-fixtures";
+import { scheduleAt } from "../memory/schedule";
 import type { Extracted, Observation } from "../records/observation";
 import {
   dropOld,
@@ -173,16 +174,17 @@ test("the night places matters after extraction, with the evidence's failed sour
   const records = spyOn(mods.matters, "readMatterRecords").mockResolvedValue(
     {} as never
   );
+  const tick = scheduleAt(new Date("2026-11-05T03:00:00Z"), "UTC");
   try {
     // Matters, given the sources that failed, after extraction.
-    await runNight(7, new Date("2026-11-05T03:00:00Z"), "2026-11-05", true);
+    await runNight(7, tick, true);
     expect(work).toHaveBeenCalledTimes(1);
     expect(work.mock.calls[0]?.[2]).toEqual(["mail"]);
     // A source failed: no units are published.
     expect(published).not.toHaveBeenCalled();
     // None failed: the night publishes the units, then the episodes step reads the days.
     gathered.mockResolvedValue({ failed: [] } as never);
-    await runNight(7, new Date("2026-11-05T03:00:00Z"), "2026-11-05", true);
+    await runNight(7, tick, true);
     expect(published).toHaveBeenCalledTimes(1);
     expect(published.mock.invocationCallOrder[0]).toBeLessThan(
       (

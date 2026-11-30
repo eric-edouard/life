@@ -128,7 +128,8 @@ subscription per run. `LIFE_DEMO_RUNTIME=codex bun run e2e:demo` runs the same s
 
 ## The schedule
 
-`decide` and `afterNightDue` (`apps/server/src/memory/schedule.ts`, tested) decide what a tick runs:
+The night, backup and bridge restart use the Mac's civil date and hour for their schedule and daily attempts
+(`apps/server/src/memory/schedule.ts`). The owner's recorded local days bound the evidence and the nightly report.
 
 - **The night:** once a day after 05:00 (late enough that a night out is over and read whole: his decision, 11 Nov 2026), up to 3 tries (`LIFE_STATE_DIR/memory/nightly.json`); `--force` for a hand run. It maps
   the repos, then episodes, extract, closeness, pages, the index, one commit in `OWNER_DATA_DIR`, and the report.

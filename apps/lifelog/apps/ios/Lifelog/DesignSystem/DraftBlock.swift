@@ -75,7 +75,7 @@ struct DraftBlock: View {
 
     @ViewBuilder private func line(_ line: Check.Draft.ChatLine) -> some View {
         if let day = line.newDay {
-            Text(day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+            Text(SaidWords.day(day, timeZone: calendar.atZone(line.timeZone).timeZone))
                 .font(.line).foregroundStyle(Palette.muted).frame(maxWidth: .infinity)
                 .padding(.vertical, Metrics.Spacing.xs)
         }
@@ -91,7 +91,8 @@ struct DraftBlock: View {
                 // Its words, its time at their last line's foot (the prototype's `.tm`).
                 HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
                     if let text = line.text { Text(text) }
-                    Text(line.at.clock).font(.meta).foregroundStyle(Palette.muted)
+                    Text(line.at.clock(in: calendar.atZone(line.timeZone).timeZone)).font(.meta).foregroundStyle(
+                        Palette.muted)
                 }
             }
             .font(.line).foregroundStyle(Palette.fg)
@@ -164,7 +165,13 @@ struct DraftBlock: View {
         let sheet = check.mailSheet
         if let thread = sheet?.thread {
             let who = Text(thread.sender).foregroundStyle(Palette.fg).bold()
-            let when = thread.at.map { " · " + $0.formatted(.dateTime.day().month(.abbreviated)) } ?? ""
+            let when =
+                thread.at.map {
+                    " · "
+                        + $0.formatted(
+                            Date.FormatStyle(timeZone: calendar.atZone(thread.timeZone).timeZone).day().month(
+                                .abbreviated))
+                } ?? ""
             Text("\(who)\(when) · \(thread.text)").font(.line).foregroundStyle(Palette.muted).lineLimit(1)
         }
         VStack(alignment: .leading, spacing: 6) {

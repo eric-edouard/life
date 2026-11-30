@@ -75,6 +75,7 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
             public let end: Double
         }
         public let at: Date?
+        public var timeZone: String?
         public let until: Date?
         public let text: String
         public let audio: Audio?
@@ -88,7 +89,7 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
             guard let words, let ranges = words.ranges(in: text), !ranges.isEmpty else {
                 let cut =
                     text.prefix(limit).lastIndex(of: " ").map { String(text[..<$0]) } ?? String(text.prefix(limit))
-                return Clip(at: at, until: until, text: cut, audio: audio, words: nil)
+                return Clip(at: at, timeZone: timeZone, until: until, text: cut, audio: audio, words: nil)
             }
             let kept = max(1, ranges.prefix { $0.location + $0.length <= limit }.count)
             let end = ranges[kept - 1].location + ranges[kept - 1].length
@@ -96,7 +97,7 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
                 Audio(jobId: $0.jobId, start: $0.start, end: $0.start + Double(words[kept - 1][1]) / 1000)
             }
             return Clip(
-                at: at, until: until, text: (text as NSString).substring(to: end), audio: shorter,
+                at: at, timeZone: timeZone, until: until, text: (text as NSString).substring(to: end), audio: shorter,
                 words: words.prefix(kept).map { $0 })
         }
     }
@@ -105,6 +106,7 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     public struct Said: Decodable, Sendable, Equatable {
         /// An instant, or a day (`2026-10-12`) when only the day is known.
         public let at: String?
+        public var timeZone: String?
         public let by: String?
         public let channel: String?
         public let text: String

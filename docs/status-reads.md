@@ -34,11 +34,11 @@ Is Life working, how fresh is its memory, what runs next. Four clocks, kept apar
   `read_processing_runs`) within the last `lookbackDays` (7) of logs; null means none recorded in that time, not success.
 - `processing`: `running` while a run holds the lock (`since`, the `processingRun` and the step in progress as `processingStep`), else
   `idle`.
-- `nightly.state`: the guard's record (`date`, `status`, `attempts` of `maxAttempts`, `okAt`).
+- `nightly.state`: the guard's record (`date` in the Mac's current zone, `status`, `attempts` of `maxAttempts`, `okAt`).
 - `nightly.next`: `{earliest, latest, why}`. The nightly tick runs every 30 min, so a run is expected
   between the two if the Mac is awake and the lock is free; `why` says "retry 2 of 3 after a failure", "3 failures
   today: no more tries until tomorrow" or "today's night succeeded". Not a countdown.
-- `timeZone`: the Mac's, read at each call (`systemZone`), which every schedule follows.
+- `timeZone`: the Mac's, read at each call (`systemZone`), shared by the job dates and the nightly forecast.
 
 ## runs
 

@@ -6,12 +6,16 @@ import { readPhoneZone } from "../sources/voice-server";
 import { ZONES } from "./memory-files";
 import {
   cutAt,
+  dayRanges,
   dayStart,
   lastDays,
   noteZone,
+  noteZones,
   readZoneHere,
   wallClockAt,
+  wallInstants,
   zoneAt,
+  zoneNow,
 } from "./zones";
 
 test("a window is whole local days where he was, today included", () => {
@@ -102,4 +106,66 @@ test("a move takes effect at once on a shared day, else at the next midnight of 
   expect(cutAt(late, "Europe/Berlin", "Asia/Jakarta").toISOString()).toBe(
     "2026-11-03T17:00:00.000Z"
   );
+});
+
+test("a newer phone zone supersedes an older pending cut", async () => {
+  const stored = readFileSync(ZONES, "utf8");
+  try {
+    noteZones([{ from: "2026-11-01T00:00:00.000Z", tz: "Asia/Bangkok" }]);
+    await noteZone("Europe/Berlin", new Date("2026-11-02T20:00:00Z"));
+    expect(zoneAt("2026-11-02T20:10:00Z")).toBe("Asia/Bangkok");
+    expect(zoneNow()).toBe("Europe/Berlin");
+    await noteZone("Europe/London", new Date("2026-11-02T20:20:00Z"));
+    expect(zoneNow()).toBe("Europe/London");
+    expect(zoneAt("2026-11-02T20:30:00Z")).toBe("Asia/Bangkok");
+    expect(zoneAt("2026-11-03T17:00:00Z")).toBe("Europe/London");
+    const after = readFileSync(ZONES, "utf8");
+    await noteZone("Europe/London", new Date("2026-11-02T21:00:00Z"));
+    expect(readFileSync(ZONES, "utf8")).toBe(after);
+  } finally {
+    writeWhole(ZONES, stored);
+  }
+});
+
+test("day membership includes both sides of a move and gives a skipped date no interval", () => {
+  const stored = readFileSync(ZONES, "utf8");
+  try {
+    noteZones([
+      { from: "2026-11-01T00:00:00.000Z", tz: "Asia/Bangkok" },
+      { from: "2026-11-02T23:00:00.000Z", tz: "Europe/Paris" },
+      { from: "2026-11-10T00:00:00.000Z", tz: "Pacific/Honolulu" },
+      { from: "2026-11-13T10:00:00.000Z", tz: "Pacific/Kiritimati" },
+    ]);
+    const limit = new Date("2026-11-16T00:00:00Z");
+    expect(dayRanges("2026-11-03", "2026-11-03", limit)).toEqual([
+      { from: "2026-11-02T17:00:00.000Z", to: "2026-11-03T23:00:00.000Z" },
+    ]);
+    expect(dayRanges("2026-11-12", "2026-11-12", limit)).toEqual([
+      { from: "2026-11-12T10:00:00.000Z", to: "2026-11-13T10:00:00.000Z" },
+    ]);
+    expect(dayRanges("2026-11-13", "2026-11-13", limit)).toEqual([]);
+    expect(wallInstants("2026-11-03 03:00")).toEqual([
+      "2026-11-02T20:00:00.000Z",
+      "2026-11-03T02:00:00.000Z",
+    ]);
+  } finally {
+    writeWhole(ZONES, stored);
+  }
+});
+
+test("a zone's own midnight fold can make the same day occupy two UTC intervals", () => {
+  const stored = readFileSync(ZONES, "utf8");
+  try {
+    noteZones([{ from: "1980-01-01T00:00:00.000Z", tz: "America/St_Johns" }]);
+    expect(dayRanges("1988-10-30", "1988-10-30")).toEqual([
+      { from: "1988-10-30T01:30:00.000Z", to: "1988-10-30T01:31:00.000Z" },
+      { from: "1988-10-30T03:30:00.000Z", to: "1988-10-31T03:30:00.000Z" },
+    ]);
+    expect(wallInstants("1988-10-30 00:00")).toEqual([
+      "1988-10-30T01:30:00.000Z",
+      "1988-10-30T03:30:00.000Z",
+    ]);
+  } finally {
+    writeWhole(ZONES, stored);
+  }
 });

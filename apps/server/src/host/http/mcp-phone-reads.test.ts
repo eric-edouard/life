@@ -375,6 +375,22 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
     };
     const inbox = await read("read_inbox");
     expectWire("read_inbox", inbox);
+    const zone = spyOn(
+      await import("../../memory/zones"),
+      "readEventZone"
+    ).mockReturnValue("Asia/Bangkok");
+    try {
+      const refreshed = JSON.parse(
+        await read("read_inbox", { ifNot: JSON.parse(inbox).version })
+      );
+      expect(refreshed.version).not.toBe(JSON.parse(inbox).version);
+      expect(
+        refreshed.checks.find((c: { group: string }) => c.group === "voice")
+          .clips[0].timeZone
+      ).toBe("Asia/Bangkok");
+    } finally {
+      zone.mockRestore();
+    }
     const shown = JSON.parse(inbox).checks as Record<string, unknown>[];
     expect(
       shown.find((c) => c.group === "contacts card")?.contactsCard

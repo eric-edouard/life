@@ -44,3 +44,8 @@ private func said(_ json: String) throws -> Check.Said {
     #expect(text.ranges(ofNames: ["Marc"]).map { String(text[$0]) } == ["Marc", "MARC"])
     #expect(text.ranges(ofNames: ["Anne Marie"]).map { String(text[$0]) } == ["anne marie"])
 }
+
+@Test func aQuotedInstantKeepsTheDayWhereItWasSaid() throws {
+    let spoken = try said(#"{"at":"2026-11-14T17:30:00Z","timeZone":"Asia/Bangkok","text":"x"}"#)
+    #expect(spoken.line(locale: english, timeZone: TimeZone(identifier: "Europe/Paris")!) == "Sun 15 Nov")
+}

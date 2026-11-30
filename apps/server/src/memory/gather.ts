@@ -1,4 +1,4 @@
-import { clock, daysBefore } from "../core/clock";
+import { clock } from "../core/clock";
 import { log } from "../core/log";
 import type { Engine, SourceName } from "../core/names";
 import { ownerIn } from "../records/truth";
@@ -43,7 +43,14 @@ import {
   voiceUnitsOf,
 } from "./units";
 import { readPeople } from "./who";
-import { dayStart, lastDays, localDate, type Window } from "./zones";
+import {
+  dayStart,
+  type InstantRange,
+  lastDays,
+  localDate,
+  type Window,
+  windowRanges,
+} from "./zones";
 
 /**
  * The default look-back of every step: yesterday, plus what a sleeping Mac or a late transcript left behind, and the
@@ -74,11 +81,12 @@ export async function gather(
     voice?: false;
   } = {}
 ) {
-  const since = dayStart(window.from);
-  const before = dayStart(daysBefore(window.to, -1));
+  const ranges = windowRanges(window);
+  const since = ranges[0]?.from
+    ? new Date(ranges[0].from)
+    : dayStart(window.from);
   const { failed, read, repos } = await readSourceEvents(
-    since,
-    before,
+    ranges,
     truth,
     options.log
   );
@@ -168,13 +176,12 @@ export async function gather(
 export type Evidence = Awaited<ReturnType<typeof gather>>;
 
 /**
- * Every readable source's events but the voice server's, from `since` to `before`, in the registry's order, each read through
+ * Every readable source's events but the voice server's, inside the time ranges, in the registry's order, each read through
  * `guard`: `safely` logs every read (a processing run's), `quietly` only a failure (the watcher's, every few minutes). A source
  * that throws is named in `failed` and gives no rows.
  */
 export async function readSourceEvents(
-  since: Date,
-  before: Date | undefined,
+  ranges: InstantRange[],
   truth: Truth,
   guard: typeof safely = safely
 ) {
@@ -187,7 +194,10 @@ export async function readSourceEvents(
       .map(async (s) => ({
         events: await guard(
           s.name,
-          () => readEventsOf(s, since, ctx, before),
+          () =>
+            ranges.flatMap(({ from, to }) =>
+              readEventsOf(s, new Date(from ?? 0), ctx, new Date(to))
+            ),
           failed
         ),
         s,
@@ -202,8 +212,7 @@ export async function readSourceEvents(
  */
 export async function hearChatVoiceNotes(window: Window) {
   const { read } = await readSourceEvents(
-    dayStart(window.from),
-    dayStart(daysBefore(window.to, -1)),
+    windowRanges(window),
     (await readPeople()).truth
   );
   const heard = await hearVoiceNotes(

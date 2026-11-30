@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
-import { utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { writeJson } from "../core/files";
+import { OUT } from "./memory-files";
 import { LOCK, locked } from "./memory-lock";
 import {
   afterNightDue,
@@ -7,57 +16,118 @@ import {
   type JobState,
   nextNight,
   quotaLine,
+  readState,
+  recordState,
   reserved,
+  scheduleAt,
 } from "./schedule";
 import { localTime } from "./zones";
 
 const day = "2026-10-15";
+const tick = (h: number, m = 0, d = 15) =>
+  scheduleAt(new Date(Date.UTC(2026, 9, d, h, m)), "UTC");
 const st = (status: "ok" | "failed", attempts = 1, date = day): JobState => ({
   attempts,
   date,
-  lastAt: "",
+  lastAt: `${date}T08:00:00.000Z`,
   status,
 });
 
 test("the guard runs only after 05:00, once a day, three tries at most", () => {
-  expect(decide(4, day, undefined)).toBe("skip");
-  expect(decide(5, day, undefined)).toBe("run");
-  expect(decide(5, day, st("ok"))).toBe("skip");
-  expect(decide(8, day, st("failed", 2))).toBe("run");
-  expect(decide(8, day, st("failed", 3))).toBe("skip");
-  expect(decide(8, day, st("ok", 0, "2026-10-14"))).toBe("run");
+  expect(decide(tick(4), undefined)).toBe("skip");
+  expect(decide(tick(5), undefined)).toBe("run");
+  expect(decide(tick(5), st("ok"))).toBe("skip");
+  expect(decide(tick(8), st("failed", 2))).toBe("run");
+  expect(decide(tick(8), st("failed", 3))).toBe("skip");
+  expect(decide(tick(8), st("ok", 0, "2026-10-14"))).toBe("run");
 });
 
 test("the backup is due once the night is done for the day or from 09:00, once a day, three tries at most", () => {
-  expect(afterNightDue(4, day, undefined, undefined)).toBe(false);
-  expect(afterNightDue(6, day, undefined, undefined)).toBe(false); // the night has not run
-  expect(afterNightDue(6, day, st("failed", 1), undefined)).toBe(false); // the night retries first
-  expect(afterNightDue(8, day, undefined, undefined)).toBe(false);
-  expect(afterNightDue(9, day, undefined, undefined)).toBe(true); // the night never finished: back up anyway
-  expect(afterNightDue(6, day, st("ok"), undefined)).toBe(true);
-  expect(afterNightDue(6, day, st("failed", 3), undefined)).toBe(true); // the night gave up: back up anyway
-  expect(afterNightDue(6, day, st("ok"), st("ok"))).toBe(false);
-  expect(afterNightDue(7, day, st("ok"), st("failed", 2))).toBe(true);
-  expect(afterNightDue(7, day, st("ok"), st("failed", 3))).toBe(false);
-  expect(afterNightDue(6, day, st("ok"), st("ok", 0, "2026-10-14"))).toBe(true);
+  expect(afterNightDue(tick(4), undefined, undefined)).toBe(false);
+  expect(afterNightDue(tick(6), undefined, undefined)).toBe(false); // the night has not run
+  expect(afterNightDue(tick(6), st("failed", 1), undefined)).toBe(false); // the night retries first
+  expect(afterNightDue(tick(8), undefined, undefined)).toBe(false);
+  expect(afterNightDue(tick(9), undefined, undefined)).toBe(true); // the night never finished: back up anyway
+  expect(afterNightDue(tick(6), st("ok"), undefined)).toBe(true);
+  expect(afterNightDue(tick(6), st("failed", 3), undefined)).toBe(true); // the night gave up: back up anyway
+  expect(afterNightDue(tick(6), st("ok"), st("ok"))).toBe(false);
+  expect(afterNightDue(tick(7), st("ok"), st("failed", 2))).toBe(true);
+  expect(afterNightDue(tick(7), st("ok"), st("failed", 3))).toBe(false);
+  expect(afterNightDue(tick(6), st("ok"), st("ok", 0, "2026-10-14"))).toBe(
+    true
+  );
 });
 
 test("the next windows: earliest and expected by the next tick, with why", () => {
-  const at = (h: number, m = 0, d = 15) => new Date(2026, 9, d, h, m);
-  const iso = (d: Date) => d.toISOString();
-  expect(nextNight(at(1), day, undefined)).toMatchObject({
-    earliest: iso(at(5)),
-    latest: iso(at(5, 30)),
+  expect(nextNight(tick(1), undefined)).toMatchObject({
+    earliest: "2026-10-15T05:00:00.000Z",
+    latest: "2026-10-15T05:30:00.000Z",
     why: "waits for 05:00",
   });
-  expect(nextNight(at(8), day, st("failed", 2)).why).toBe(
+  expect(nextNight(tick(8), st("failed", 2)).why).toBe(
     "retry 3 of 3 after a failure"
   );
-  expect(nextNight(at(8), day, st("failed", 3))).toMatchObject({
-    earliest: iso(at(5, 0, 16)),
+  expect(nextNight(tick(8), st("failed", 3))).toMatchObject({
+    earliest: "2026-10-16T05:00:00.000Z",
     why: "3 failures today: no more tries until tomorrow",
   });
-  expect(nextNight(at(8), day, st("ok")).earliest).toBe(iso(at(5, 0, 16)));
+  expect(nextNight(tick(8), st("ok")).earliest).toBe(
+    "2026-10-16T05:00:00.000Z"
+  );
+});
+
+test("an owner's date rollover cannot run the Mac's daily jobs twice, including older guards", () => {
+  const zone = "America/Los_Angeles";
+  const first = scheduleAt(new Date("2026-11-30T13:30:00Z"), zone);
+  const after = scheduleAt(new Date("2026-11-30T17:15:00Z"), zone);
+  expect(first).toMatchObject({ date: "2026-11-30", hour: 5 });
+  expect(after).toMatchObject({ date: "2026-11-30", hour: 9 });
+  expect(scheduleAt(after.now, "Asia/Bangkok").date).toBe("2026-12-01");
+
+  const path = join(OUT, "nightly.json");
+  const saved = existsSync(path) ? readFileSync(path) : undefined;
+  try {
+    const legacy = {
+      ...st("ok", 1, "2026-12-01"),
+      lastAt: "2026-11-30T17:05:00Z",
+    };
+    writeJson(path, legacy);
+    const state = readState(after);
+    expect(state?.date).toBe(first.date);
+    expect(decide(after, state)).toBe("skip");
+    expect(afterNightDue(after, state, state)).toBe(false);
+    expect(nextNight(after, state).earliest).toBe("2026-12-01T13:00:00.000Z");
+    expect(readState(scheduleAt(after.now, "Asia/Bangkok"))?.date).toBe(
+      "2026-12-01"
+    );
+
+    const last = recordState(after, false);
+    expect(last).toMatchObject({
+      attempts: 2,
+      date: after.date,
+      lastAt: after.now.toISOString(),
+    });
+    const tomorrow = scheduleAt(new Date("2026-12-01T13:00:00Z"), zone);
+    expect(recordState(tomorrow, false).attempts).toBe(1);
+  } finally {
+    if (saved) {
+      writeFileSync(path, saved);
+    } else {
+      rmSync(path, { force: true });
+    }
+  }
+});
+
+test("tomorrow's forecast follows the host clock on the fall DST transition", () => {
+  const today = scheduleAt(
+    new Date("2026-10-31T12:00:00Z"),
+    "America/Los_Angeles"
+  );
+  const next = nextNight(today, st("ok", 1, today.date));
+  expect(next.earliest).toBe("2026-11-01T13:00:00.000Z");
+  expect(
+    decide(scheduleAt(new Date(next.earliest), today.zone), undefined)
+  ).toBe("run");
 });
 
 test("two runs at once: exactly one takes the lock, the other gets null without running", async () => {

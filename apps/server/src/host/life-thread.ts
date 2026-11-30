@@ -23,14 +23,19 @@ import {
 } from "../memory/matters";
 import { deletionsNow } from "../memory/memory-files";
 import { readPeople } from "../memory/who";
-import { dayNow } from "../memory/zones";
+import { dayNow, readEventZone } from "../memory/zones";
 import { readOwnerName } from "../models/prompt-parts";
 import { firstNameOf } from "../records/truth";
 import { undoOf } from "./answer-result";
 import { quietLineOf, quietLineRefOf, readDesk } from "./desk-read";
 import { hasColumn } from "./desk-shape";
 import { estimateOf, HANDED_END, type HandedKind } from "./desk-turn-reads";
-import { openChecksNow, unchangedOf, versionOf } from "./inbox";
+import {
+  checkWithEventZones,
+  openChecksNow,
+  unchangedOf,
+  versionOf,
+} from "./inbox";
 
 // The Life thread (`read_thread`): his asks to Life and its answers (the desk's `thread_entry` rows), the agents' cards
 // as they were delivered and answered (`decisions.jsonl`) and Life's own checks, merged by time, a few days a page. Never
@@ -289,6 +294,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
         kind: "entry" as const,
         reactions: JSON.parse(e.reactions) as unknown[],
         refs: JSON.parse(e.refs) as string[],
+        timeZone: readEventZone(e.asked_at),
         words: e.words,
       })),
     ...cards.map((d) => {
@@ -296,7 +302,9 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
       const later = laterUntilOf(d.id, now);
       return {
         at: d.at,
-        card: check ? withMatterIcons(check, looks) : closedCardOf(d, offers),
+        card: check
+          ? withMatterIcons(checkWithEventZones(check), looks)
+          : closedCardOf(d, offers),
         kind: "ask" as const,
         later: later ?? null,
         ref: d.id,
@@ -307,6 +315,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
           matterStatus: d.matter ? looks.get(d.matter)?.status : undefined,
           running: running.state === "ok" && running.value.has(d.id),
         }),
+        timeZone: readEventZone(d.at),
       };
     }),
     // Life's own checks, never asked at an instant: on the first page, as now.
@@ -318,11 +327,12 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
             const later = laterUntilOf(c.ref, now);
             return {
               at: c.at ?? to,
-              card: withMatterIcons(c, looks),
+              card: withMatterIcons(checkWithEventZones(c), looks),
               kind: "ask" as const,
               later: later ?? null,
               ref: c.ref,
               state: itemStateOf({ isOpen: true, later, running: false }),
+              timeZone: readEventZone(c.at),
             };
           })),
   ].toSorted(

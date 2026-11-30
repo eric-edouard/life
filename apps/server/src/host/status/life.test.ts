@@ -38,7 +38,7 @@ test("the status's time zone is the Mac's read now, never the process's own (a l
       ? "Africa/Lagos"
       : "Pacific/Kiritimati";
   try {
-    expect((await lifeStatus(new Date())).timeZone).toBe(systemZone());
+    expect((await lifeStatus(new Date())).timeZone).toBe(systemZone() ?? "UTC");
   } finally {
     if (was === undefined) {
       delete process.env.TZ;

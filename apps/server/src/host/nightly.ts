@@ -76,6 +76,7 @@ import {
   quotaLine,
   readState,
   recordState,
+  scheduleAt,
 } from "../memory/schedule";
 import { screenLine } from "../memory/screen-blocks";
 import { situations } from "../memory/situations";
@@ -96,6 +97,7 @@ import {
   noteZone,
   readZoneHere,
   type Window,
+  windowRanges,
 } from "../memory/zones";
 import { hasQuota, isOnline, type Quota, quota } from "../models/llm";
 import { histories, readHistoryWork, storyTextOf } from "../personal/histories";
@@ -200,13 +202,17 @@ function coded(day: string, rec: Pick<RunRecorder, "error">) {
 /** Yesterday's line on his screens (`screenLine`): one local day of stints. Never fails the night. */
 function screenYesterday(day: string, rec: Pick<RunRecorder, "error">) {
   try {
+    const yesterday = daysBefore(day, 1);
     const line = enabledSources().some((s) => s.name === "screen")
       ? screenLine(
-          readScreen(
-            dayStart(daysBefore(day, 1)),
-            undefined,
-            undefined,
-            dayStart(day)
+          windowRanges({ from: yesterday, to: yesterday }).flatMap(
+            ({ from, to }) =>
+              readScreen(
+                new Date(from ?? 0),
+                undefined,
+                undefined,
+                new Date(to)
+              )
           )
         )
       : "";
@@ -263,18 +269,12 @@ export async function nightly(days: number, force = false) {
   // zone is read before the lock: a network read never holds memory.
   const here = await readZoneHere();
   await locked(() => noteZone(here, now));
-  const day = localDate(now.toISOString());
+  const tick = scheduleAt(now);
   // `force` skips the day's schedule, never the lock: two nights must not write memory/ at once. A hand run never backs up.
-  const states = () => ({
-    backup: readState("backup"),
-    bridges: readState("bridges"),
-    night: readState(),
-  });
-  const isNight = force || decide(now.getHours(), day, readState()) === "run";
+  const isNight = force || decide(tick, readState(tick)) === "run";
   let code = 0;
   if (isNight) {
-    code =
-      (await locked(() => runNight(days, now, day, force))) ?? Number(force);
+    code = (await locked(() => runNight(days, tick, force))) ?? Number(force);
   }
   // The Past calendar follows the episodes each tick, those ending in the last 3 days, and the whole of it after the
   // night (past-calendar.ts); a failure only logs, the next tick tries again.
@@ -286,8 +286,8 @@ export async function nightly(days: number, force = false) {
     (e) => log("run.error", { ...errorOf(e), step: "past" })
   );
   // The bridges' daily restart (`healBridges`), before the source alert judges them; a failure only logs.
-  const { bridges, night } = states();
-  if (!force && afterNightDue(now.getHours(), day, night, bridges)) {
+  const night = readState(tick);
+  if (!force && afterNightDue(tick, night, readState(tick, "bridges"))) {
     const healed = await healBridges().then(
       () => true,
       (e) => {
@@ -295,7 +295,7 @@ export async function nightly(days: number, force = false) {
         return false;
       }
     );
-    recordState(day, healed, "bridges");
+    recordState(tick, healed, "bridges");
   }
   // Every card in red on the status snapshot, the one judge of Life's health: an email when a card's problem is new
   // that day. After the turn, so no run waits on it; a failure only logs.
@@ -310,26 +310,24 @@ export async function nightly(days: number, force = false) {
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "alert" });
   }
-  const { backup: was, night: state } = states();
-  if (!force && afterNightDue(now.getHours(), day, state, was)) {
+  if (!force && afterNightDue(tick, night, readState(tick, "backup"))) {
     // Recorded even when it throws, so a day never tries more than 3 times.
     let backedUp = 1;
     try {
       backedUp = await backup();
     } finally {
-      recordState(day, backedUp === 0, "backup");
+      recordState(tick, backedUp === 0, "backup");
     }
     code = Math.max(code, backedUp);
   }
   // The backfill drains over nights, one twenty-minute turn per tick: only once the day's night is done (`decide` skips
   // it, from the night's first hour) and before the daily jobs stop waiting for it (`AFTER_NIGHT_HOUR`), so it never holds
   // memory's lock when the night's first try comes. A failure only logs; the next turn retries it.
-  const hour = now.getHours();
   if (
     !force &&
-    hour >= FIRST_HOUR &&
-    hour < AFTER_NIGHT_HOUR &&
-    decide(hour, day, state) === "skip"
+    tick.hour >= FIRST_HOUR &&
+    tick.hour < AFTER_NIGHT_HOUR &&
+    decide(tick, night) === "skip"
   ) {
     await backfill(now).catch((e: Error) =>
       log("run.error", { ...errorOf(e), step: "backfill" })
@@ -547,15 +545,16 @@ const closedDays = (window: Window, today: string) => {
 
 export async function runNight(
   days: number,
-  now: Date,
-  day: string,
+  tick: ReturnType<typeof scheduleAt>,
   force: boolean
 ) {
   // Recorded inside the lock (not at `now`, from before it), so a night in progress reads as running.
+  const { now } = tick;
   const window = lastDays(now, days);
+  const day = window.to;
   const rec = await metered("memory.nightly", { ...window, force });
   // Lines first cited since the last good night (with no night state, the window) are new in this report, a hand run's too.
-  const last = readState();
+  const last = readState(tick);
   const since =
     last?.okAt ?? last?.lastAt ?? dayStart(window.from).toISOString();
   const steps = trackProcessingSteps(rec);
@@ -742,7 +741,7 @@ export async function runNight(
     await rec.end({ ...failure, offline: true });
     return 1;
   }
-  const { attempts } = recordState(day, !failure);
+  const { attempts } = recordState(tick, !failure);
   await rec.end({
     attempts,
     listed,

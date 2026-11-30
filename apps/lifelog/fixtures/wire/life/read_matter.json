@@ -271,7 +271,8 @@
               "kind": "person",
               "name": "Kit",
               "ref": "person:inf_kit"
-            }
+            },
+            "timeZone": "Europe/Berlin"
           },
           {
             "at": "2026-10-12T17:01:00.000Z",
@@ -280,7 +281,8 @@
               "name": "Kit",
               "ref": "person:inf_kit"
             },
-            "text": "Can you send the quote?"
+            "text": "Can you send the quote?",
+            "timeZone": "Europe/Berlin"
           }
         ],
         "text": "Here is the signed quote.",

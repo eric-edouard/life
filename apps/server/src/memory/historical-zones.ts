@@ -17,6 +17,7 @@ import {
   noteZones,
   type Window,
   wall,
+  windowRanges,
   type ZoneLine,
   zones,
 } from "./zones";
@@ -303,10 +304,11 @@ export function supersedingRuns(
   const storedTz = (t: number) => (storedAt(t) ?? stored[0])?.tz as string;
   const isSettled = (t: number) =>
     settled.has(wall(new Date(t).toISOString(), storedTz(t)).day);
-  const edges = [...settled].flatMap((day) => {
-    const tz = storedTz(Date.parse(`${day}T12:00:00Z`));
-    return [day, daysBefore(day, -1)].map((d) => dayStart(d, tz).getTime());
-  });
+  const edges = [...settled].flatMap((day) =>
+    windowRanges({ from: day, to: day }, stored).flatMap(({ from, to }) =>
+      from ? [Date.parse(from), Date.parse(to)] : [Date.parse(to)]
+    )
+  );
   const boundaries = [
     ...new Set([
       ...runs.map((r) => r.at),

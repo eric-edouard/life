@@ -162,10 +162,12 @@ struct ThreadView: View {
     }
 
     /// A row of the thread, after its day's name when it starts a day (`previous`: the row before it, if any).
-    @ViewBuilder private func rowView(_ row: Row, after previous: Date?, proxy: ScrollViewProxy) -> some View {
+    @ViewBuilder private func rowView(_ row: Row, after previousDay: DateComponents?, proxy: ScrollViewProxy)
+        -> some View
+    {
         let entry = row.entry
-        if previous.map({ !calendar.isDate($0, inSameDayAs: entry.at) }) ?? true {
-            mark(dayName(entry.at)).padding(.top, previous == nil ? 0 : Metrics.Spacing.s)
+        if previousDay != calendar.dayOf(entry.at, zone: entry.timeZone) {
+            mark(dayName(entry.at, zone: entry.timeZone)).padding(.top, previousDay == nil ? 0 : Metrics.Spacing.s)
         }
         if !row.hasQuestion {
             turnAnswer(row) { id in Motion.animate { proxy.scrollTo(id, anchor: .top) } }.appears(Motion.arrives)
@@ -203,10 +205,15 @@ struct ThreadView: View {
     }
 
     /// Today and yesterday by name, else the weekday and date.
-    private func dayName(_ day: Date) -> String {
-        if calendar.isDateInToday(day) { return String(localized: "Today") }
-        if calendar.isDateInYesterday(day) { return String(localized: "Yesterday") }
-        return day.formatted(.dateTime.weekday(.wide).day().month())
+    private func dayName(_ date: Date, zone: String? = nil) -> String {
+        let day = calendar.dayOf(date, zone: zone)
+        let now = life.now()
+        if day == calendar.dayOf(now) { return String(localized: "Today") }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), day == calendar.dayOf(yesterday) {
+            return String(localized: "Yesterday")
+        }
+        return date.formatted(
+            Date.FormatStyle(calendar: calendar, timeZone: calendar.atZone(zone).timeZone).weekday(.wide).day().month())
     }
 
     var body: some View {
@@ -351,7 +358,9 @@ struct ThreadView: View {
     /// An earlier turn as a page: when, his words, then the turn as it shows.
     private func earlierPage(_ row: Row) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            Text("\(dayName(row.entry.at)) \(row.entry.at.clock)").font(.meta).foregroundStyle(Palette.faint)
+            Text(
+                "\(dayName(row.entry.at, zone: row.entry.timeZone)) \(row.entry.at.clock(in: calendar.atZone(row.entry.timeZone).timeZone))"
+            ).font(.meta).foregroundStyle(Palette.faint)
             if row.hasQuestion { question(of: row.entry, step: .profileName) }
             turnAnswer(row) { _ in }.environment(\.answerHeadline, .header)
         }
@@ -363,7 +372,8 @@ struct ThreadView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                    let dates = thread.entries.map(\.at)
+                    let turns = rows { _ in true }
+                    let dates = turns.map { ($0.entry.at, $0.entry.timeZone) }
                     if opening.earlierDay(of: dates, calendar: calendar) != nil {
                         Button {
                             // What was at the top stays where it is: the day before grows above it.
@@ -376,19 +386,19 @@ struct ThreadView: View {
                         }
                         .buttonStyle(.plain).frame(maxWidth: .infinity).frame(minHeight: Metrics.tapTarget)
                     }
-                    let all = rows
+                    let all = turns.filter { opening.isShown($0.entry.at) }
                     let at = opening.at ?? .distantPast
                     let history = all.filter { $0.entry.at < at }
                     ForEach(Array(history.enumerated()), id: \.element.id) { i, row in
-                        let previous = i == 0 ? nil : history[i - 1].entry.at
-                        ForEach(greetings(after: previous, upTo: row.entry.at), id: \.self) { mark($0.clock) }
-                        rowView(row, after: previous, proxy: proxy)
+                        let previous = i == 0 ? nil : history[i - 1].entry
+                        ForEach(greetings(after: previous?.at, upTo: row.entry.at), id: \.self) { mark($0.clock) }
+                        rowView(row, after: previous.map { calendar.dayOf($0.at, zone: $0.timeZone) }, proxy: proxy)
                     }
                     if opening.at != nil {
                         ForEach(greetings(after: history.last?.entry.at, upTo: at), id: \.self) { mark($0.clock) }
                         // Under what Show earlier brought back, this sitting starts at its day and time.
-                        if let last = history.last?.entry.at {
-                            if !calendar.isDate(last, inSameDayAs: at) { mark(dayName(at)) }
+                        if let last = history.last?.entry {
+                            if calendar.dayOf(last.at, zone: last.timeZone) != calendar.dayOf(at) { mark(dayName(at)) }
                             mark(at.clock)
                         }
                         openingRows
@@ -399,7 +409,11 @@ struct ThreadView: View {
                         broughtRows(after: previous, upTo: row.entry.at)
                         // In mix, the last turn is a page at least the screen tall, his ask at its top.
                         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                            rowView(row, after: previous, proxy: proxy)
+                            rowView(
+                                row,
+                                after: previous.map {
+                                    calendar.dayOf($0, zone: i == 0 ? nil : sitting[i - 1].entry.timeZone)
+                                }, proxy: proxy)
                         }
                         .frame(minHeight: layout == .mix && i == sitting.count - 1 ? pageHeight : nil, alignment: .top)
                     }

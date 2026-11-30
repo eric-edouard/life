@@ -21,7 +21,7 @@ import {
   newestArchived,
   openArchive,
 } from "./archived";
-import { isWithin, type Newest } from "./contract";
+import type { Newest } from "./contract";
 import { fromAppleS } from "./imessage";
 
 // Screen Time as a source: his time in each app and Safari website, on the Mac and on each iOS device that syncs to it,
@@ -351,7 +351,7 @@ export function readScreen(
     return [];
   }
   const db = openReadOnly(path);
-  // Join complete stints before bounding their starts: an edge can close a stint across either boundary.
+  // Reconstruct complete stints before clipping their overlap with the requested range.
   // ponytail: a day of records either side of the bounds; a stint longer than a day is cut there.
   const rows = (() => {
     try {
@@ -371,10 +371,17 @@ export function readScreen(
     }
   })();
   const peers = readPeers(biome);
+  const from = since.toISOString();
+  const to = before?.toISOString();
   const groups = Map.groupBy(rows, (r) => `${r.device}|${r.stream}`);
   return [...groups.values()]
     .flatMap((g) => stintsOf(g, (g[0] as (typeof g)[number]).stream))
-    .filter(isWithin(since, before))
+    .map((s) => ({
+      ...s,
+      at: s.at < from ? from : s.at,
+      until: to && s.until > to ? to : s.until,
+    }))
+    .filter((s) => s.at < s.until)
     .map(
       (s): SourceEvent => ({
         at: s.at,
