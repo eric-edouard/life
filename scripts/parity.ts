@@ -395,31 +395,34 @@ function shootLinks(rows: Row[]) {
   mkdirSync(SHOTS, { recursive: true });
   for (const r of rows) {
     if ("link" in r) {
-      Bun.spawnSync(["xcrun", "simctl", "openurl", "booted", r.link]);
+      const shot = join(SHOTS, `${r.id}.png`);
+      rmSync(shot, { force: true }); // a link that fails to open leaves no shot, so its row fails
+      if (
+        Bun.spawnSync(["xcrun", "simctl", "openurl", "booted", r.link])
+          .exitCode !== 0
+      ) {
+        continue;
+      }
       Bun.sleepSync(2000); // the app opens and draws
-      Bun.spawnSync([
-        "xcrun",
-        "simctl",
-        "io",
-        "booted",
-        "screenshot",
-        join(SHOTS, `${r.id}.png`),
-      ]);
+      Bun.spawnSync(["xcrun", "simctl", "io", "booted", "screenshot", shot]);
     }
   }
 }
 
 /** Each flow test's result, by class, from the last `e2e-phone` run; each link row's, whether its shot was taken. */
 function flowResults() {
-  const json = Bun.spawnSync([
-    "xcrun",
-    "xcresulttool",
-    "get",
-    "test-results",
-    "tests",
-    "--path",
-    RESULT,
-  ]).stdout.toString();
+  // A run of link rows alone leaves no result bundle.
+  const json = existsSync(RESULT)
+    ? Bun.spawnSync([
+        "xcrun",
+        "xcresulttool",
+        "get",
+        "test-results",
+        "tests",
+        "--path",
+        RESULT,
+      ]).stdout.toString()
+    : "";
   const results = new Map<string, boolean>();
   const walk = (node: {
     children?: unknown[];
