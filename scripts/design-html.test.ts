@@ -63,6 +63,13 @@ const countsOf = (html: string) => {
 const dayOf = (path: string) =>
   basename(path).match(DATE)?.[0] ?? path.match(DATE)?.at(-1) ?? "";
 
+const APP_V4 = "docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html";
+/** Components the approved design does not call: each with the reason, so a new one cannot slip in unexamined. */
+const notInAppV4: Record<string, string> = {
+  WhichPersonBlock:
+    "an ask's person question is QuestionBlock's (`kind: person`), which draws it",
+};
+
 const CAPS: Record<string, Record<string, number>> = {
   "docs/design/2026-11-23-chat-first/2026-11-25-answer-components.html": {
     colour: 72,
@@ -72,11 +79,11 @@ const CAPS: Record<string, Record<string, number>> = {
     styleLines: 98,
   },
   "docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html": {
-    colour: 174,
-    overrides: 107,
-    px: 746,
+    colour: 167,
+    overrides: 85,
+    px: 679,
     styleBlocks: 1,
-    styleLines: 516,
+    styleLines: 477,
   },
   "docs/design/2026-11-23-chat-first/2026-11-25-settings-board.html": {
     colour: 73,
@@ -242,6 +249,25 @@ test("a page made on or after the cutover restyles nothing: one layout-only <sty
     expect(styleBlocks).toBeLessThanOrEqual(1);
     expect(styleLines).toBeLessThanOrEqual(20);
   }
+});
+
+test("the approved design composes the library: every component called, not redrawn", () => {
+  const appV4 = read(APP_V4);
+  const components = repoFiles(LIFE_CODE_DIR, [SYSTEM], [".js"])
+    .filter((f) => COMPONENT.test(basename(f)))
+    .map((f) => basename(f, ".js"))
+    .sort();
+  const notCalled = components.filter(
+    (name) => !(appV4.includes(`L.${name}(`) || notInAppV4[name])
+  );
+  expect(notCalled).toEqual([]);
+  // A reason that no longer applies is stale: written out only while its component is still left out.
+  expect(
+    Object.keys(notInAppV4).filter((name) => appV4.includes(`L.${name}(`))
+  ).toEqual([]);
+  expect(
+    Object.keys(notInAppV4).every((name) => components.includes(name))
+  ).toBe(true);
 });
 
 test("the designs app draws no colour of its own", () => {

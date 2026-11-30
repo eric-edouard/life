@@ -71,9 +71,11 @@ color-scheme:dark;color:var(--fg);font-family:var(--sans);font-size:16px;line-he
 
 /* AskCard: the card alone, its header the row's face, title and line, larger */
 .s-card{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:22px;background:var(--card);text-align:left;font-size:var(--text-body);line-height:1.42}
-.s-card>.pg{margin:0!important;padding:0!important;background:none!important;animation:none}
+.s-card>.pg{animation:none}
 .pg{align-self:stretch;display:flex;flex-direction:column;gap:14px;animation:rise .35s ease-out}
-.hero{display:flex;gap:14px;align-items:center;margin-bottom:10px}
+/* an ask's card alone in the thread: the thread's wash of light behind it, edge to edge */
+.pg{position:relative;background:radial-gradient(farthest-side at 35% 40%,rgba(255,248,234,.06),rgba(255,248,234,0))!important;border-radius:0!important;margin:12px -16px 12px!important;padding:8px 16px 12px!important}
+.hero{display:flex;gap:14px;align-items:center;margin-bottom:12px}
 .hero .disc{width:48px;height:48px;border-radius:24px;font-size:19px}
 .hero .disc svg{width:22px;height:22px}
 .htitle{font-size:19px;font-weight:650;letter-spacing:-.01em;line-height:1.2}
@@ -98,12 +100,15 @@ color-scheme:dark;color:var(--fg);font-family:var(--sans);font-size:16px;line-he
 .answers{display:flex;flex-direction:column;gap:8px}
 .answers.inl{margin-top:14px}
 .answers .prim{flex:none;width:100%}
+a.prim{text-decoration:none}
 .prim{flex:1;height:50px;border-radius:25px;background:var(--fg)!important;color:var(--on)!important;font-weight:650!important;font-size:15.5px!important;display:flex!important;align-items:center;justify-content:center;gap:8px;transition:background .25s ease,color .25s ease}
+.prim:disabled{opacity:.35}
 .prim svg{width:18px;height:18px}
 .two{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .two .sec{flex:none;height:36px;border-radius:22px;background:var(--tint)!important;font-size:13.5px!important;font-weight:600;color:var(--fg)!important;display:flex!important;align-items:center;justify-content:center;gap:6px;padding:0 16px!important;margin:0}
 .qes{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px}
 .qe{height:30px;padding:0 12px!important;border-radius:15px;background:var(--tint)!important;font-size:13px!important;color:#b9b4aa!important;display:inline-flex!important;align-items:center;gap:6px}
+.qe:disabled{opacity:1}
 
 /* DraftBlock: the chat a draft goes into, its head, its last messages, then the draft dashed in the app's colour */
 .cb-cc{display:flex;flex-direction:column;gap:10px}
@@ -134,6 +139,17 @@ color-scheme:dark;color:var(--fg);font-family:var(--sans);font-size:16px;line-he
 .xyn{display:flex;flex-direction:row!important;gap:8px}
 .xyn button{flex:1;height:44px;border-radius:22px;background:var(--tint)!important;font-size:14.5px!important;font-weight:650}
 .xyn button.rec{background:var(--fg)!important;color:var(--on)!important}
+.xyn button.rec .xmv{background:#000}
+.xmv{display:inline-block;width:6px;height:6px;border-radius:3px;background:var(--fg);margin-right:7px;vertical-align:2px;opacity:.75}
+/* a value: its short pills on one row */
+.xsgm{flex-direction:row!important;gap:8px!important}
+.xsgm button{flex:1 1 0;min-width:0;height:44px;border-radius:22px;background:var(--tint)!important;font-size:15px!important;font-weight:650;font-variant-numeric:tabular-nums}
+/* an option: a card per choice, life's pick marked */
+.xopts button{display:flex!important;gap:12px;align-items:flex-start;text-align:left;padding:12px 14px!important;border-radius:16px;background:#111214!important;width:100%}
+.xrd{width:17px;height:17px;border-radius:9px;box-shadow:inset 0 0 0 1.6px var(--muted);flex:none;margin-top:2px}
+.xopts b{display:block;font-size:15px;font-weight:650}
+.xopts small{display:block;font-size:13px;color:var(--muted);line-height:1.4;margin-top:2px}
+.xbest{font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;background:rgba(154,168,236,.16);color:#9aa8ec;margin-left:6px;vertical-align:1px}
 
 /* WhichPersonBlock: faces first */
 .a-jfaces{display:flex;gap:10px;margin-top:14px}
@@ -145,6 +161,8 @@ color-scheme:dark;color:var(--fg);font-family:var(--sans);font-size:16px;line-he
 .xtable th{text-align:left;font-size:12.5px;font-weight:600;color:var(--muted);padding:0 0 5px}
 .xtable td{padding:4px 0;border-top:1px solid #1d1e22}.xtable td:last-child,.xtable th:last-child{text-align:right}
 .xtable .xtot td{font-weight:700;border-top:1px solid #34353b}
+.xtable th.xg{padding-top:10px}
+.xnote{color:var(--muted);font-size:13px}
 
 /* DocumentBlock: a paper as it was sent */
 .xrc{border-radius:16px;background:#f4f1ea;color:#1a1a1a;padding:12px 14px;font-size:12.5px;line-height:1.5;font-family:var(--font-mono);position:relative}
@@ -165,6 +183,12 @@ color-scheme:dark;color:var(--fg);font-family:var(--sans);font-size:16px;line-he
 .setb{display:flex;flex-direction:column;background:var(--card);border-radius:22px;padding:2px 16px;margin-top:4px}
 .setr{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .setb>.setr:first-child{border-top:0}
+.setg+.setr{border-top:0}
+.setg{font-size:13px;font-weight:600;color:var(--muted);padding:14px 0 0}
+.svd{display:inline-flex;margin-left:6px;color:#30d158;opacity:0;transition:opacity .2s ease}
+.svd svg{width:14px;height:14px}
+.sgo{width:36px;height:36px;border-radius:18px;background:var(--tint)!important;display:flex!important;align-items:center;justify-content:center;flex:none}
+.sgo svg{width:16px;height:16px}
 .setr.v{flex-wrap:wrap}
 .setr .sl{flex:1;min-width:0}.setr .sl b{display:flex;align-items:center;font-size:15px;font-weight:600}.setr .sl small{display:block;font-size:12.5px;color:var(--muted);line-height:1.35;margin-top:2px}
 .sw{width:50px;height:30px;border-radius:15px!important;background:rgba(255,248,234,.14)!important;position:relative;flex:none;transition:background .25s ease}
