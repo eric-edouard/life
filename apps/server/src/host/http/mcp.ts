@@ -15,7 +15,7 @@ import { changeFeed, MAX_PAGE, readObservation } from "../../memory/changes";
 import { byAsked, checksOnMatterOf } from "../../memory/checks";
 import { requestDecision } from "../../memory/decisions";
 import { openById } from "../../memory/open-by-id";
-import { paymentsOf } from "../../memory/payments";
+import { paymentsOf } from "../../memory/payments-read";
 import { placesOf } from "../../memory/places";
 import { area } from "../../memory/read-area-page";
 import { day } from "../../memory/read-day";

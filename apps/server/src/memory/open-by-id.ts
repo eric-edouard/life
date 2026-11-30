@@ -1,7 +1,7 @@
 import { redact } from "../core/redact";
 import { findRef, type Hit, readsOnce } from "./find-refs";
 import { readMatterThread } from "./matter-thread";
-import { paymentsOf } from "./payments";
+import { paymentsOf } from "./payments-read";
 import { OWNER } from "./read-truth";
 import { WITHIN_REFUSED, type Within } from "./recording-cut";
 import { parseRef } from "./refs";
