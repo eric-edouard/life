@@ -101,7 +101,7 @@ struct LinkUnfold: View {
 
 /// A matter's page: its name, his open asks on it as live rows (by their question: the matter's name is already its
 /// title), and Life's reading of it; until the night writes one, its goal.
-struct MatterPage: View {
+private struct MatterPage: View {
     /// A matter's id starts with it (`MatterId`, `records/matter.ts`).
     static let prefix = "matter_"
     let id: String
