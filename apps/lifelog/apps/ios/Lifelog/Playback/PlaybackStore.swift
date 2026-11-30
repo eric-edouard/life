@@ -41,7 +41,7 @@ final class PlaybackStore {
     @ObservationIgnored private var quiet = PlaybackQuiet()
     @ObservationIgnored private var outLoud = PlaybackStore.routeIsOutLoud()
     /// Stores the spans one after another, so a stale guess never lands after the span's end.
-    @ObservationIgnored private var quietSaves: Task<Void, Never>?
+    @ObservationIgnored private var quietSaves: Task<Bool, Never>?
     /// Its turn at the audio session: a dictation taking it stops the clip.
     @ObservationIgnored private var lease: AudioSessionOwner.Lease?
 
@@ -86,7 +86,21 @@ final class PlaybackStore {
         phraseID = id
         outLoud = Self.routeIsOutLoud()
         updateQuiet()
-        speech.say(text, language: language)
+        guard outLoud else {
+            speech.say(text, language: language)
+            return
+        }
+        let openedAt = quiet.openedAt
+        let save = quietSaves
+        Task {
+            let saved = await save?.value
+            guard self.speech === speech else { return }
+            guard saved == true, library != nil, quiet.openedAt == openedAt else {
+                stop()
+                return
+            }
+            speech.say(text, language: language)
+        }
     }
 
     func stopPhrase(_ id: UUID) {
@@ -212,18 +226,22 @@ final class PlaybackStore {
         let previous = quietSaves
         let sync = sync
         quietSaves = Task {
-            await previous?.value
+            _ = await previous?.value
+            let saved: Bool
             do {
                 try await library.setQuiet(.playback, update.span)
+                saved = true
             } catch {
                 _ = report(error)
+                saved = false
             }
             // Closed, it goes to the server too, in pieces it accepts. A crash while playing leaves the span on this
             // phone only: uploads still leave its audio out.
-            guard update.change == .closed, let sync else { return }
+            guard update.change == .closed, let sync else { return saved }
             for piece in Self.pieces(of: update.span) {
                 await sync.perform(.playbackQuiet(from: piece.lowerBound.date, to: piece.upperBound.date))
             }
+            return saved
         }
     }
 

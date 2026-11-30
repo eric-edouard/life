@@ -53,6 +53,7 @@ struct LifelogApp: App {
                 CatalogView(
                     page: rest.first ?? "",
                     scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0)
+                    .environment(appDelegate.playback)
             } else {
                 root
             }
