@@ -8,6 +8,7 @@ import {
 } from "../memory/memory-files";
 import { READS, storeReply } from "../memory/read-replies";
 import type { People } from "../memory/who";
+import type { Appointment } from "../records/appointment";
 import type { ReadReply } from "../records/read-reply";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sourceCalendar from "../sources/google-calendar-events";
@@ -39,15 +40,14 @@ export const noReads = {
 };
 function fakeEvent(id: string) {
   const e = events.get(id);
-  return (
-    e && {
-      ...e,
-      published:
-        !e.allDay && e.from && e.to
-          ? { from: e.from, timing: e.props.lifeTiming, to: e.to }
-          : undefined,
-    }
-  );
+  return e
+    ? {
+        end: e.allDay ? { date: e.to } : { dateTime: e.to },
+        extendedProperties: { private: e.props },
+        id,
+        start: e.allDay ? { date: e.from } : { dateTime: e.from },
+      }
+    : null;
 }
 export const fake = {
   create: (
@@ -69,7 +69,6 @@ export const fake = {
     });
     return Promise.resolve(id);
   },
-  exists: (id: string) => Promise.resolve(events.has(id)),
   read: (id: string) => Promise.resolve(fakeEvent(id)),
   remove: (id: string) => {
     events.delete(id);
@@ -99,7 +98,8 @@ export const agreed = (
   start: string,
   messages: string[],
   at = ARRIVAL_AT,
-  zone: string | null = null
+  zone: string | null = null,
+  end = start.replace("10:00", "11:00")
 ) =>
   storeReply(
     {
@@ -115,8 +115,8 @@ export const agreed = (
       read: "arrival_appointment",
       reply: {
         agreed: true,
-        allDay: false,
-        end: start.replace("10:00", "11:00"),
+        allDay: !start.includes(" "),
+        end,
         link: "https://meet.example.com/kit-lou",
         people: ["Kit"],
         place: null,
@@ -130,6 +130,17 @@ export const agreed = (
       unit: "unit_0000000000aa",
     } as ReadReply,
     at
+  );
+export const writeNightAppointments = (appointments: Appointment[]) =>
+  Bun.write(
+    APPOINTMENTS,
+    JSON.stringify({
+      appointments,
+      built: ARRIVAL_AT,
+      inputs: "i",
+      madeBy: { model: "m", prompt: "p", run: "r" },
+      schemaVersion: 1,
+    })
   );
 const clean = () => {
   rmSync(APPOINTMENT_EVENTS, { force: true });
@@ -150,13 +161,11 @@ export function useAppointmentCalendar() {
       fake as unknown as google.GoogleCalendar
     );
     listing = spyOn(sourceCalendar, "readCalendarEvents").mockImplementation(
-      async () =>
-        [...events].map(([id, e]) => ({
-          end: e.allDay ? { date: e.to } : { dateTime: e.to },
-          extendedProperties: { private: e.props },
-          id,
-          start: e.allDay ? { date: e.from } : { dateTime: e.from },
-        }))
+      async (_calendar, _account, from) =>
+        [...events].flatMap(([id, e]) => {
+          const event = fakeEvent(id);
+          return event && (e.allDay || !e.to || e.to > from) ? [event] : [];
+        })
     );
     pushed = spyOn(push, "notifyPhone").mockResolvedValue(true);
   });

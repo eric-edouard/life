@@ -11,7 +11,7 @@ import {
 import { readAppointmentSheet } from "../memory/read-appointments";
 import type { People } from "../memory/who";
 import { noteZone, noteZones } from "../memory/zones";
-import { AppointmentEvent } from "../records/appointment";
+import { type Appointment, AppointmentEvent } from "../records/appointment";
 import { Observation } from "../records/observation";
 import {
   readPublishedMeeting,
@@ -23,10 +23,12 @@ import {
   ARRIVAL_AT,
   agreed,
   events,
+  LATER_AT,
   NOW,
   noReads,
   pushed,
   useAppointmentCalendar,
+  writeNightAppointments,
 } from "./appointments-calendar-test-harness";
 
 useAppointmentCalendar();
@@ -139,22 +141,20 @@ test("a pending Bangkok to Paris cut resolves new civil times and Undo where he 
   }
 });
 
-test.each([
-  ["before expiry", NOW, null],
-  ["after expiry", new Date("2031-04-15T09:00:00Z"), "Asia/Tokyo"],
-] as const)(
-  "the night and watcher keep the Paris event and distinguish Tokyo %s",
-  async (_, nightAt, tokyoZone) => {
-    const saved = readFileSync(ZONES, "utf8");
-    const day = "2031-11-10";
-    const tokyo = "obs_000000000010";
-    const paris = "obs_000000000011";
-    const unit = "unit_0000000000aa";
-    const who = await import("../memory/who");
-    const people = spyOn(who, "readPeople").mockResolvedValue({} as People);
-    const facts = spyOn(who, "observationsNow").mockResolvedValue({
-      all: [],
-      observations: [tokyo, paris].map((id) => ({
+async function readNightAppointments(
+  at: Date,
+  readings: Pick<
+    Appointment,
+    "start" | "end" | "allDay" | "zone" | "title" | "observations"
+  >[]
+) {
+  const unit = "unit_0000000000aa";
+  const who = await import("../memory/who");
+  const people = spyOn(who, "readPeople").mockResolvedValue({} as People);
+  const facts = spyOn(who, "observationsNow").mockResolvedValue({
+    all: [],
+    observations: readings.flatMap((a) =>
+      a.observations.map((id) => ({
         ...Observation.parse({
           area: null,
           at: ARRIVAL_AT,
@@ -166,7 +166,7 @@ test.each([
           modality: "plan",
           quote: "A meeting",
           schemaVersion: 1,
-          source: { channel: "whatsapp", ref: id },
+          source: { channel: "whatsapp", ref: "m1" },
           speaker: "person:me",
           subjects: [],
           text: "A meeting",
@@ -175,37 +175,53 @@ test.each([
           unit,
           validFrom: null,
           validTo: null,
-          when: day,
+          when: a.start.slice(0, 10),
         }),
         refiled: false,
         speakerName: undefined,
         unmapped: false,
-      })),
-      statusInputs: {
-        corrections: [],
-        live: new Set([unit]),
-        retired: new Map(),
-        standing: new Map(),
-      },
-    });
-    const reply = spyOn(
-      await import("../models/llm"),
-      "askOnce"
-    ).mockResolvedValue({
-      appointments: [
-        [tokyo, tokyoZone],
-        [paris, "Europe/Paris"],
-      ].map(([fact, zone]) => ({
-        allDay: false,
-        end: `${day} 10:00`,
-        facts: [fact],
-        place: null,
-        start: `${day} 09:00`,
-        timeGuessed: false,
-        title: zone ?? "Tokyo",
-        zone,
-      })),
-    });
+      }))
+    ),
+    statusInputs: {
+      corrections: [],
+      live: new Set([unit]),
+      retired: new Map(),
+      standing: new Map(),
+    },
+  });
+  const reply = spyOn(
+    await import("../models/llm"),
+    "askOnce"
+  ).mockResolvedValue({
+    appointments: readings.map(({ observations, ...a }) => ({
+      ...a,
+      facts: observations,
+      place: null,
+      timeGuessed: false,
+    })),
+  });
+  try {
+    setSystemTime(at);
+    await appointments();
+    return readAppointments()?.appointments ?? [];
+  } finally {
+    setSystemTime();
+    reply.mockRestore();
+    facts.mockRestore();
+    people.mockRestore();
+  }
+}
+
+test.each([
+  ["before expiry", NOW, null],
+  ["after expiry", new Date("2031-04-15T09:00:00Z"), "Asia/Tokyo"],
+] as const)(
+  "the night and watcher keep the Paris event and distinguish Tokyo %s",
+  async (_, nightAt, tokyoZone) => {
+    const saved = readFileSync(ZONES, "utf8");
+    const day = "2031-11-10";
+    const tokyo = "obs_000000000010";
+    const paris = "obs_000000000011";
     try {
       noteZones([{ from: ARRIVAL_AT, tz: "Europe/Paris" }]);
       agreed(`${day} 09:00`, ["whatsapp|m1"]);
@@ -218,18 +234,32 @@ test.each([
       original.props.lifeConfirmed = "yes";
       expect(original.from).toBe(`${day}T08:00:00.000Z`);
       noteZones([{ from: NOW.toISOString(), tz: "Asia/Tokyo" }]);
-      setSystemTime(nightAt);
-      await appointments();
-      const night = readAppointments()?.appointments ?? [];
+      const night = await readNightAppointments(
+        nightAt,
+        (
+          [
+            [tokyo, tokyoZone],
+            [paris, "Europe/Paris"],
+          ] as const
+        ).map(([fact, zone]) => ({
+          allDay: false,
+          end: `${day} 10:00`,
+          observations: [fact],
+          start: `${day} 09:00`,
+          title: zone ?? "Tokyo",
+          zone: zone ?? null,
+        }))
+      );
       expect(night).toHaveLength(2);
       const [other, same] = night;
       expect(originalId).toBe("apt_4c52f6f59883");
-      expect(other?.id).toBe("apt_2e0b15099191");
-      expect(same?.id).toBe(originalId);
       expect(await syncAppointments(nightAt)).toMatchObject({
         created: 1,
         removed: 0,
       });
+      expect(events.get("ev1")?.from).toBe(`${day}T08:00:00.000Z`);
+      expect(other?.id).toBe("apt_2e0b15099191");
+      expect(same?.id).toBe(originalId);
       // While the night holds only Tokyo, its sheet must not borrow the Paris arrival's link.
       const file = readAppointments();
       if (!(file && other)) {
@@ -268,11 +298,129 @@ test.each([
       });
       expect(pushed).toHaveBeenCalledTimes(2);
     } finally {
-      setSystemTime();
-      reply.mockRestore();
-      facts.mockRestore();
-      people.mockRestore();
       writeWhole(ZONES, saved);
     }
+  }
+);
+
+test.each(["UTC", "Pacific/Marquesas"])(
+  "at 09:30Z a verified extension to 11:00Z updates its confirmed event in %s",
+  async (zone) => {
+    const saved = readFileSync(ZONES, "utf8");
+    const day = "2031-04-15";
+    const start = `${day} 08:00`;
+    const now = new Date(`${day}T09:30:00Z`);
+    try {
+      noteZones([{ from: ARRIVAL_AT, tz: zone }]);
+      const venue = zone === "UTC" ? null : "UTC";
+      agreed(start, ["whatsapp|m1"], ARRIVAL_AT, venue, `${day} 09:00`);
+      await syncAppointments(NOW);
+      const original = events.get("ev1");
+      if (!original) {
+        throw new Error("missing arrival");
+      }
+      original.props.lifeConfirmed = "yes";
+      expect(original.to).toBe(`${day}T09:00:00.000Z`);
+      agreed(start, ["whatsapp|m2"], LATER_AT, venue, `${day} 11:00`);
+      // In the Marquesas the listing begins at 09:30Z, after the original end.
+      expect(await syncAppointments(now)).toMatchObject({
+        created: 0,
+        removed: 0,
+        updated: 1,
+      });
+      expect(events.get("ev1")).toMatchObject({
+        from: `${day}T08:00:00.000Z`,
+        props: {
+          lifeAppointment: original.props.lifeAppointment,
+          lifeConfirmed: "yes",
+        },
+        to: `${day}T11:00:00.000Z`,
+      });
+      expect(await syncAppointments(now)).toMatchObject({
+        created: 0,
+        updated: 0,
+      });
+      expect(
+        await readAppointmentSheet(
+          { appointment: original.props.lifeAppointment },
+          { ...noReads, published: readPublishedMeeting },
+          now
+        )
+      ).toMatchObject({ endsAt: `${day}T11:00:00.000Z` });
+      expect(pushed).toHaveBeenCalledTimes(1);
+    } finally {
+      writeWhole(ZONES, saved);
+    }
+  }
+);
+
+test.each([
+  ["Tokyo", "Asia/Tokyo"],
+  ["an unzoned day", null],
+] as const)(
+  "outside the reply window, the night and watcher distinguish the Paris all-day event from %s",
+  async (_, otherZone) => {
+    const day = "2031-07-01";
+    const now = new Date("2031-04-15T09:30:00Z");
+    const zones = [otherZone, "Europe/Paris"];
+    for (const zone of zones) {
+      agreed(day, ["whatsapp|m1"], ARRIVAL_AT, zone);
+    }
+    await syncAppointments(NOW);
+    const other = events.get("ev1")?.props.lifeAppointment;
+    const paris = events.get("ev2")?.props.lifeAppointment;
+    if (!(other && paris)) {
+      throw new Error("missing all-day arrivals");
+    }
+    const night = zones.toReversed().map((zone, i) => ({
+      allDay: true,
+      end: day,
+      id: `apt_00000000000${i}`,
+      observations: [`obs_00000000000${i}`],
+      place: null,
+      start: day,
+      timeGuessed: false,
+      title: zone ?? "Local day",
+      zone,
+    }));
+    const checked = await readNightAppointments(now, night);
+    // The watcher can run before the night has taken over the arrival IDs.
+    await writeNightAppointments(night);
+    expect(await syncAppointments(now)).toMatchObject({
+      created: 0,
+      removed: 0,
+      updated: 2,
+    });
+    expect(await syncAppointments(now)).toMatchObject({
+      created: 0,
+      removed: 0,
+      updated: 0,
+    });
+    expect(checked.map((a) => a.id)).toEqual([paris, other]);
+    await Promise.all(
+      zones.map(async (zone, i) => {
+        const title = zone ?? "Local day";
+        const event = events.get(`ev${i + 1}`);
+        expect(event).toMatchObject({
+          allDay: true,
+          from: day,
+          summary: `(Life) ${title}`,
+          to: "2031-07-02",
+        });
+        expect(
+          await readAppointmentSheet(
+            { appointment: event?.props.lifeAppointment },
+            { ...noReads, published: readPublishedMeeting },
+            now
+          )
+        ).toMatchObject({
+          allDay: true,
+          endsAt: "2031-07-02",
+          startsAt: day,
+          title,
+        });
+      })
+    );
+    expect(pushed).toHaveBeenCalledTimes(2);
   }
 );

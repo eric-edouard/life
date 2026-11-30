@@ -1,7 +1,7 @@
 import type { Appointment } from "../records/appointment";
 import {
   type ArrivalAppointment,
-  arrivalMatcher,
+  matchingArrivalsOf,
   meetingTimeOf,
   type PublishedMeeting,
 } from "./arrival-appointments";
@@ -25,10 +25,7 @@ export const isAhead = (
   now: Date,
   published?: PublishedMeeting
 ) => {
-  const { allDay, to } =
-    !a.allDay && published
-      ? { allDay: false, to: published.to }
-      : meetingTimeOf(a);
+  const { allDay, to } = meetingTimeOf(a, published);
   // A whole day ends at midnight where it is.
   const end = allDay ? dayStart(to, a.zone ?? zoneNow()) : new Date(to);
   return end.getTime() > now.getTime();
@@ -51,9 +48,11 @@ export function plannedOf(
   // One to one: an arrival joins one night's appointment at most, its own id's first, then one of its start.
   const joined = new Set(night.map((n) => n.id));
   const byId = new Map(ahead.map((a) => [a.id, a]));
-  const match = arrivalMatcher(byId, published, agreedOn.keys());
+  const match = matchingArrivalsOf(byId, published, agreedOn.keys());
   const nights = night.map((n) => {
-    const id = byId.has(n.id) ? n.id : match(n, joined, n.id);
+    const id = byId.has(n.id)
+      ? n.id
+      : match(n, n.id).find((candidate) => !joined.has(candidate));
     if (!id) {
       const agreed = agreedOn.get(n.id);
       return agreed ? { ...n, agreed } : n;

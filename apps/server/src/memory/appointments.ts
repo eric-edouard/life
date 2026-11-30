@@ -12,11 +12,14 @@ import {
 import type { Observation } from "../records/observation";
 import { ObservationId } from "../records/observation";
 import { eventKey } from "../records/source";
-import { readCalendarEvents } from "../sources/google-calendar-events";
+import {
+  type CalendarEvent,
+  readCalendarEvents,
+} from "../sources/google-calendar-events";
 import {
   type ArrivalAppointment,
-  arrivalMatcher,
   type Meeting,
+  matchingArrivalsOf,
   publishedMeetingOf,
   readArrivalAppointments,
 } from "./arrival-appointments";
@@ -77,19 +80,23 @@ export const readAppointmentEvents = () =>
 /** Calendar evidence for both writers. Ignore an event his Remove deleted and prefer the ledger's event if Google lists two copies. */
 export async function readAppointmentCalendar(
   now: Date,
-  known: ReadonlyMap<string, AppointmentEvent>
+  known: ReadonlyMap<string, AppointmentEvent>,
+  readUnlisted?: (listed: readonly CalendarEvent[]) => Promise<CalendarEvent[]>
 ) {
   const s = settings().appointmentsCalendar;
-  const events =
-    s && isOn("appointmentsCalendar")
-      ? await readCalendarEvents(
-          s.calendar,
-          s.account,
-          dayStart(dayNow(now), zoneNow()).toISOString(),
-          iso(now.getTime() + 400 * DAY),
-          "lifeOutput=appointments"
-        )
-      : [];
+  let events: CalendarEvent[] = [];
+  if (s && isOn("appointmentsCalendar")) {
+    events = await readCalendarEvents(
+      s.calendar,
+      s.account,
+      dayStart(dayNow(now), zoneNow()).toISOString(),
+      iso(now.getTime() + 400 * DAY),
+      "lifeOutput=appointments"
+    );
+    if (readUnlisted) {
+      events = events.concat(await readUnlisted(events));
+    }
+  }
   const listed = events
     .flatMap((e) => {
       const props = e.extendedProperties?.private;
@@ -110,7 +117,10 @@ export async function readAppointmentCalendar(
           id: e.id,
           of,
           props,
-          published: publishedMeetingOf(e),
+          published: publishedMeetingOf(
+            e,
+            last?.messages && last.event === e.id ? of : undefined
+          ),
         },
       ];
     })
@@ -187,17 +197,23 @@ const Reply = z.object({
  */
 export function heldIdsOf(
   readings: readonly (readonly string[])[],
-  held: readonly { facts: readonly string[]; id: string }[]
+  held: readonly {
+    facts: readonly string[];
+    id: string;
+    eligible?: (index: number) => boolean;
+  }[]
 ) {
   const pairs = readings
     .flatMap((r, i) =>
-      held.map((h) => ({
-        i,
-        id: h.id,
-        score:
-          r.filter((f) => h.facts.includes(f)).length /
-          new Set([...r, ...h.facts]).size,
-      }))
+      held
+        .filter((h) => h.eligible?.(i) !== false)
+        .map((h) => ({
+          i,
+          id: h.id,
+          score:
+            r.filter((f) => h.facts.includes(f)).length /
+            new Set([...r, ...h.facts]).size,
+        }))
     )
     .filter((p) => p.score > 0)
     .toSorted((a, b) => b.score - a.score);
@@ -259,22 +275,37 @@ export function checkedAppointments(
     (a) => observationIdsKeyOf(a.facts),
     () => true
   );
+  const arrivals = ctx.arrivals ?? [];
+  const arrivalIds = new Set([
+    ...arrivals.map((a) => a.id),
+    ...(ctx.calendar?.agreedOn.keys() ?? []),
+  ]);
+  const matches = matchingArrivalsOf(
+    arrivals.map((a) => [a.id, a.meeting] as const),
+    ctx.calendar?.published,
+    ctx.calendar?.agreedOn.keys()
+  );
+  const matching = entries.map((a) => new Set(matches(a)));
+  const atStart = (id: string) => (i: number) => matching[i]?.has(id) === true;
   const ids = heldIdsOf(
     entries.map((a) => a.facts),
-    // Held first: on a tie a reading keeps the id whose event is already there (the sync joins the arrival by start).
+    // A held fact can move its meeting. An arrival's message can describe several meetings, so its vote needs a matching start.
     [
-      ...ctx.held.map((h) => ({
-        facts: h.observations.map((f) => ctx.replacedBy(f) ?? f),
-        id: h.id,
-      })),
-      ...(ctx.arrivals ?? []),
+      ...ctx.held.map((h) => {
+        const facts = h.observations.map((f) => ctx.replacedBy(f) ?? f);
+        const split =
+          arrivalIds.has(h.id) &&
+          entries.filter((a) => a.facts.some((f) => facts.includes(f))).length >
+            1;
+        return { eligible: split ? atStart(h.id) : undefined, facts, id: h.id };
+      }),
+      ...arrivals.map((a) => ({ ...a, eligible: atStart(a.id) })),
     ]
   );
   // A new id is its facts' hash, hashed again while another appointment has it (a held one first read from them).
   const used = new Set([
     ...ctx.held.map((h) => h.id),
-    ...(ctx.arrivals ?? []).map((a) => a.id),
-    ...(ctx.calendar?.agreedOn.keys() ?? []),
+    ...arrivalIds,
     ...ids.filter(Boolean),
   ]);
   const newId = (facts: readonly string[]) => {
@@ -287,13 +318,8 @@ export function checkedAppointments(
   };
   // A new reading of an arrival's meeting takes its id, so the id holds once the arrival is past its window.
   const taken = new Set(ids.filter((id) => id !== undefined));
-  const match = arrivalMatcher(
-    (ctx.arrivals ?? []).map((a) => [a.id, a.meeting] as const),
-    ctx.calendar?.published,
-    ctx.calendar?.agreedOn.keys()
-  );
   const arrivalOf = (a: Meeting, heldId?: string) => {
-    const id = match(a, taken, heldId);
+    const id = matches(a, heldId).find((candidate) => !taken.has(candidate));
     if (id) {
       taken.add(id);
     }

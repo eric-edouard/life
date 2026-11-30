@@ -56,7 +56,6 @@ test("full Past sync after deleting the only fold anchor refreshes on verified b
       event = { fields, props };
       return Promise.resolve("past-event");
     },
-    exists: () => Promise.resolve(Boolean(event)),
     list: () =>
       Promise.resolve(
         event
