@@ -402,6 +402,19 @@ async function closingOf(
   };
 }
 
+/** What a your move card's Mark as done or Drop closes: its matter, every open step (`closingOf`). */
+const moveClosingOf = async (c: Check, option: string | undefined) =>
+  (
+    await closingOf(
+      {
+        matter: c.matter?.id,
+        options: c.options,
+        subject: c.subject ?? undefined,
+      },
+      option ?? ""
+    )
+  ).closing;
+
 /**
  * What his answer to the decision `known` does besides being recorded (`actOf`), and the most it may take: a send's
  * path's limit, or an end's ticks; with the steps an `ends` option closes (read now, so the limit counts their ticks)
@@ -489,16 +502,7 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
   const isDropped = open.group === "your move" && a.options[0] === "drop";
   const moveClosing =
     open.group === "your move" && (a.options[0] === "done" || isDropped)
-      ? (
-          await closingOf(
-            {
-              matter: open.matter?.id,
-              options: open.options,
-              subject: open.subject ?? undefined,
-            },
-            a.options[0] ?? ""
-          )
-        ).closing
+      ? await moveClosingOf(open, a.options[0])
       : [];
   report({
     limitSeconds: Math.ceil(
