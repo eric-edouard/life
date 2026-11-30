@@ -1,3 +1,4 @@
+import { log } from "../core/log";
 import { openChecksNow } from "../host/inbox";
 import { readPeopleAndOrganizations } from "../host/matter-rows";
 import {
@@ -12,6 +13,7 @@ import {
   blockRefsOf,
   blockSourceOf,
   blockSplitter,
+  type FencedBlock,
   parseBlock,
   valueProblemOf,
 } from "../records/answer-blocks";
@@ -53,22 +55,52 @@ function offeredOf(db: Desk["db"]) {
   return keys;
 }
 
+type BlockCheck = { block: AnswerBlock; dropped: string[] } | { why: string };
+
+/** A turn's log line for a block that failed (`block.miss`) or lost refs (`block.trim`, the `dropped` ones); none when drawn whole. */
+export function logBlockCheck(entry: number, kind: string, c: BlockCheck) {
+  if ("why" in c) {
+    log("desk.turn", {
+      block: kind,
+      entry,
+      ok: false,
+      what: "block.miss",
+      why: c.why,
+    });
+  } else if (c.dropped.length > 0) {
+    log("desk.turn", {
+      block: kind,
+      dropped: c.dropped,
+      entry,
+      ok: true,
+      what: "block.trim",
+    });
+  }
+}
+
 /**
- * Why block `b` can't be drawn: a setting offered before, a ref of the wrong kind or that opens nothing, or a written
- * value not in its `from` (`valueProblemOf`, over the text `fetch` shows of it); none when it can.
+ * What of block `f` can be drawn: the block, or `why` it can't (a setting offered before, a ref of the wrong kind or that
+ * opens nothing, or a written value not in its `from`: `valueProblemOf`, over the text `fetch` shows of it). A list block
+ * (`items`, `pictures`) keeps the refs that open and names the `dropped` ones, failing only when none is left.
  */
-export async function blockProblemOf(
+export async function checkedBlockOf(
   db: Desk["db"],
-  b: AnswerBlock,
+  f: FencedBlock,
+  isOpen: boolean | undefined,
+  catalog: number | undefined,
   reads: SharedReads
-) {
+): Promise<BlockCheck> {
+  const b = isOpen ? { error: "open" } : parseBlock(f, catalog);
+  if ("error" in b) {
+    return { why: b.error };
+  }
   const offer =
     b.kind === "settings" && (b.body as { offer?: { key: string } }).offer;
   // Each setting is offered once, whatever he did with it: a settings block has nothing else to check, so it is drawn.
   if (offer) {
     const keys = offeredOf(db);
     if (keys.has(offer.key)) {
-      return "offered";
+      return { why: "offered" };
     }
     keys.add(offer.key);
   }
@@ -83,23 +115,29 @@ export async function blockProblemOf(
     b.kind === "items" && all.some(isOther)
       ? new Set((await openChecksNow()).map((c) => c.ref))
       : new Set<string>();
-  const refs = all.filter((r) => !asks.has(r));
-  const wrong = refs.find((r) => {
-    if (b.kind === "items") {
-      return isOther(r);
+  const isBad = async (r: string) => {
+    if (asks.has(r)) {
+      return false;
     }
     const ref = parseRef(r);
-    return "error" in ref || (b.kind === "pictures" && ref.kind !== "file");
-  });
-  if (wrong) {
-    return "refs";
+    const wrongKind =
+      b.kind === "items"
+        ? isOther(r)
+        : "error" in ref || (b.kind === "pictures" && ref.kind !== "file");
+    return wrongKind || !!(await refsProblemOf([r], reads, (x) => x, "a ref"));
+  };
+  const bad = await Promise.all(all.map(isBad));
+  const isList = b.kind === "items" || b.kind === "pictures";
+  if (isList ? bad.every(Boolean) && all.length > 0 : bad.some(Boolean)) {
+    return { why: "refs" };
   }
-  if (await refsProblemOf(refs, reads, (r) => r, "a ref")) {
-    return "refs";
-  }
+  const dropped = all.filter((_, i) => bad[i]);
+  const block = isList
+    ? { ...b, body: (b.body as string[]).filter((_, i) => !bad[i]) }
+    : b;
   const from = blockSourceOf(b);
   if (!from) {
-    return;
+    return { block, dropped };
   }
   const shown = await openById(
     from,
@@ -112,8 +150,8 @@ export async function blockProblemOf(
     b,
     typeof shown === "string" ? shown : JSON.stringify(shown)
   )
-    ? "values"
-    : undefined;
+    ? { why: "values" }
+    : { block, dropped };
 }
 
 /** The verb and object of a step, by the tool and what it is given (never a tool's name, an agent's or a ref). */
@@ -163,7 +201,7 @@ export function stepOf(title: string, args: Record<string, unknown> = {}) {
 
 /**
  * Markdown `text` as his thread may show it (an agent's late reply): its words, and only its blocks that pass
- * `blockProblemOf`, in order; with the refs it cites.
+ * `checkedBlockOf`, in order; with the refs it cites.
  */
 export async function checkedTextOf(db: Desk["db"], text: string) {
   const reads = readsOnce();
@@ -171,17 +209,14 @@ export async function checkedTextOf(db: Desk["db"], text: string) {
   const refs: string[] = [];
   const splitter = blockSplitter({
     block: (f, isOpen) => {
-      const b = isOpen ? { error: "open" } : parseBlock(f);
       parts.push(
-        "error" in b
-          ? ""
-          : blockProblemOf(db, b, reads).then((why) => {
-              if (why) {
-                return "";
-              }
-              refs.push(...blockRefsOf(b));
-              return `\`\`\`life:${b.kind}\n${JSON.stringify(b.body)}\n\`\`\`\n`;
-            })
+        checkedBlockOf(db, f, isOpen, undefined, reads).then((c) => {
+          if ("why" in c) {
+            return "";
+          }
+          refs.push(...blockRefsOf(c.block));
+          return `\`\`\`life:${c.block.kind}\n${JSON.stringify(c.block.body)}\n\`\`\`\n`;
+        })
       );
     },
     words: (t) => parts.push(t),
