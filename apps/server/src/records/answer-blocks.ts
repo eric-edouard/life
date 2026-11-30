@@ -18,7 +18,12 @@ const LifeRef = z
   .transform((r) => (r.startsWith(LIFE) ? r : `${LIFE}${r}`));
 const Cell = z.union([z.string().trim().min(1).max(200), z.number()]);
 
-/** Each component's body, by kind, with the catalog version it came in. */
+/**
+ * Each component's body, by kind, with the catalog version it came in. A block names a kind of content (a place, a
+ * paper, values in rows, things that wait), never a look; how it looks is the app's. A new need first extends an
+ * existing block or a new ref type that `items` draws; a new block only when no existing kind fits. The question cases'
+ * `block` checks the main session picks the right one (docs/operations.md, "Measuring").
+ */
 export const BLOCKS = {
   /** A paper as it was sent: its key lines as written, checked against `from`. */
   document: {

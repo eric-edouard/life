@@ -154,6 +154,9 @@ line links there.
   "backup", "pair"), at once and offline, its turns looking like Life's; "settings" shows every real setting, live, in
   one turn; the count stays the round number; a face's tap plays the name and the profile is the answer, replacing the
   profile over the thread (owner, 30 Nov 2026, picks 1A 2A 3A 4A).
+- A block names a kind of content (a place, a paper, values in rows, things that wait), never a look; how it looks is
+  the app's. A new need first extends an existing block or a new ref type that `items` draws; a new block only when no
+  existing kind fits. Block-choice question cases check the main session picks the right one (owner, 30 Nov 2026).
 - His picks of 29 Nov: the opening screen is a big "Hi" on the left, no date, then Life saying "Here's what's waiting on
   you" and the rows, with room between them, centred in the height; items in a list are rows that unfold their card
   under the row; a thing alone is one dark card; a replaced draft stays faded with why; a place is a tile with "Maps";

@@ -10,7 +10,7 @@ import { sql } from "drizzle-orm";
 import { createApp } from "./app";
 import { latestSeq, logChange } from "./change-log";
 import { sha256Hex } from "./config";
-import { feed } from "./feed";
+import { feed, parseCursor } from "./feed";
 import { storeHistory } from "./location";
 import { assign } from "./people";
 import { addQuietRange } from "./quiet-ranges";
@@ -321,7 +321,7 @@ test("a cursor past the archive starts over instead of skipping", async () => {
   });
   const ahead = await get(`since=${latestSeq(env.db) + 100}`);
   expect(ahead.quietRanges.length).toBeGreaterThan(0);
-  expect(Number(ahead.cursor)).toBeLessThanOrEqual(latestSeq(env.db));
+  expect(parseCursor(ahead.cursor).seq).toBeLessThanOrEqual(latestSeq(env.db));
 });
 
 test("a long poll answers as soon as something is written, and empty at its timeout", async () => {
@@ -465,4 +465,53 @@ test("a new conversation has no title, no TLDR and no chapter", () => {
     tldr: null,
   });
   expect(page.chapters).toEqual([]);
+});
+
+test("a person in more conversations than SQLite's expression depth still pulls their turns", () => {
+  // One person's change names every conversation they speak in: one OR per conversation broke at 1,000.
+  const seeded = Array.from({ length: 1100 }, (_, i) =>
+    conversation(start + i * 120_000)
+  );
+  const personId = randomUUID();
+  for (const [i, { jobId }] of seeded.entries()) {
+    assign(env.db, {
+      jobId,
+      speakerLabel: "speaker_0",
+      target:
+        i === 0
+          ? { id: personId, kind: "new", name: "Ada" }
+          : { kind: "person", personId },
+      turnIndex: null,
+    });
+  }
+  const before = latestSeq(env.db);
+  env.db.transaction((tx) => logChange(tx, "person", personId));
+  const pulled = feed(env.db, before);
+  expect(new Set(pulled.turns.map((t) => t.conversationId)).size).toBe(1100);
+});
+
+test("a pull from nothing gets no re-sends for renames made before it began; an older reader still does", async () => {
+  const { jobId } = conversation();
+  const personId = randomUUID();
+  assign(env.db, {
+    jobId,
+    speakerLabel: "speaker_1",
+    target: { id: personId, kind: "new", name: "Marie-Jo" },
+    turnIndex: null,
+  });
+  env.db.transaction((tx) => logChange(tx, "person", personId));
+  const renamedAt = latestSeq(env.db);
+  const fresh = await get("since=0");
+  expect(fresh.cursor).toBe(`${renamedAt}.${renamedAt}`);
+  expect(fresh.turns[1]?.speaker.personName).toBe("Marie-Jo");
+  // Just before the rename: a pull that began after it holds the turns with this name already.
+  const before = renamedAt - 1;
+  expect((await get(`since=${before}.${renamedAt}`)).turns).toEqual([]);
+  // A reader with no mark (or one that began earlier) may hold the old name: its turns come again.
+  expect((await get(`since=${before}`)).turns.map((t) => t.turnIndex)).toEqual([
+    0, 1,
+  ]);
+  expect(
+    (await get(`since=${before}.${before}`)).turns.map((t) => t.turnIndex)
+  ).toEqual([0, 1]);
 });

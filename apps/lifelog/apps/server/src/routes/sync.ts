@@ -10,7 +10,7 @@ import {
 } from "@lifelog/db/schema";
 import { latestSeq } from "../change-log";
 import { record } from "../events";
-import { feed, SEQ, waitForChange } from "../feed";
+import { feed, parseCursor, SEQ, waitForChange } from "../feed";
 import { MAC_PROTOCOL } from "../mac-socket";
 import { addQuietRange, quietRangeInput } from "../quiet-ranges";
 import type { Services } from "../services";
@@ -145,7 +145,9 @@ const Feed = z
     ),
     cursor: z
       .string()
-      .describe("The last seq read: pass it as `since` next time"),
+      .describe(
+        "Pass it as `since` next time: the last seq read, then `.<seq>` when the pull started from nothing (renames before that mark come again no more)"
+      ),
     edits: z.array(
       z.object({
         at: Instant.nullable(),
@@ -297,7 +299,7 @@ export function syncRoutes({ db, mac }: Pick<Services, "db" | "mac">) {
     .openapi(
       createRoute({
         description:
-          "The feed (docs/voice-source.md): `since` a decimal seq (none or 0 for everything); up to 500 " +
+          "The feed (docs/voice-source.md): `since` the last page's cursor (none or 0 for everything); up to 500 " +
           "changes after it, each row as it is now. `wait` holds the request up to that many seconds " +
           "while nothing is newer (an empty page with the same cursor at the end).",
         method: "get",
@@ -312,14 +314,15 @@ export function syncRoutes({ db, mac }: Pick<Services, "db" | "mac">) {
       }),
       async (c) => {
         const { since, wait } = c.req.valid("query");
-        const asked = Number(since ?? 0);
+        const asked = parseCursor(since);
         // A cursor past the archive (a restore from a snapshot, the cutover) starts over rather
-        // than skip every change made since.
-        const from = asked > latestSeq(db) ? 0 : asked;
+        // than skip every change made since. A pull from nothing marks where it began.
+        const from = asked.seq > latestSeq(db) ? 0 : asked.seq;
+        const began = from === 0 ? latestSeq(db) : asked.began;
         if (wait) {
           await waitForChange(db, from, wait, c.req.raw.signal);
         }
-        const { watch, ...page } = feed(db, from, mac.live());
+        const { watch, ...page } = feed(db, from, mac.live(), undefined, began);
         return c.json(
           {
             ...page,
