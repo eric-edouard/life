@@ -129,7 +129,7 @@ export function correctionLineOf(line: string) {
  * Rewrites `memory/corrections.jsonl` in `dir` line for line (same count, same order) when it holds a Not now, under
  * memory's lock, committed in his data repo before and after. Only the app does it on his own data: a checkout stops.
  */
-function migrateCorrections(dir: string) {
+async function migrateCorrections(dir: string) {
   const path = join(dir, "memory", "corrections.jsonl");
   if (!(existsSync(path) && readFileSync(path, "utf8").includes(OLD_KIND))) {
     return;
@@ -147,11 +147,11 @@ function migrateCorrections(dir: string) {
       return;
     }
     if (isRepo) {
-      commitMemory(["memory"], "Memory: before Later replaces Not now");
+      await commitMemory(["memory"], "Memory: before Later replaces Not now");
     }
     writeWhole(path, `${lines.map(correctionLineOf).join("\n")}\n`);
     if (isRepo) {
-      commitMemory(["memory"], "Memory: Not now became Later (deferred)");
+      await commitMemory(["memory"], "Memory: Not now became Later (deferred)");
     }
   } finally {
     rmSync(LOCK, { force: true });
@@ -263,7 +263,7 @@ const isVoiceDone = (dir: string) =>
  * then the past days' logs in `state` (today's is being appended to: its old lines only miscount a day's reads). Only
  * the app does it on his own data: a checkout stops. Returns the lines changed per file.
  */
-export function migrateVoiceSource(
+export async function migrateVoiceSource(
   dir = OWNER_DATA_DIR,
   state = LIFE_STATE_DIR
 ) {
@@ -283,7 +283,10 @@ export function migrateVoiceSource(
       return null;
     }
     if (isRepo) {
-      commitMemory(["memory"], "Memory: before the voice source's rename");
+      await commitMemory(
+        ["memory"],
+        "Memory: before the voice source's rename"
+      );
     }
     for (const [file] of VOICE_RULES) {
       for (const path of pathsOf(dir, file)) {
@@ -294,7 +297,7 @@ export function migrateVoiceSource(
     }
     appendFileSync(join(dir, DONE), doneLine(VOICE_STEP));
     if (isRepo) {
-      commitMemory(
+      await commitMemory(
         ["memory"],
         `Memory: the voice source renamed (${VOICE_STEP})`
       );
@@ -314,10 +317,13 @@ export function migrateVoiceSource(
 }
 
 /** Every step of this release, on every start (`cli.ts`), before any command reads the settings or his memory. */
-export function migrateSettings(state = LIFE_STATE_DIR, dir = OWNER_DATA_DIR) {
+export async function migrateSettings(
+  state = LIFE_STATE_DIR,
+  dir = OWNER_DATA_DIR
+) {
   migrateSettingsFile(state);
-  migrateCorrections(dir);
-  const counts = migrateVoiceSource(dir, state);
+  await migrateCorrections(dir);
+  const counts = await migrateVoiceSource(dir, state);
   if (counts) {
     log("run.end", { counts, step: `memory.migrate.${VOICE_STEP}` });
   }

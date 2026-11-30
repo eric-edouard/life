@@ -15,7 +15,7 @@ import { dayStart } from "../memory/zones";
 import { Correction } from "../records/observation";
 import { migrateSettings, migrateVoiceSource, settingsOf } from "./migrate";
 
-test("the settings step drops `agents` and keeps the rest; a file without it is left as it is", () => {
+test("the settings step drops `agents` and keeps the rest; a file without it is left as it is", async () => {
   const without = { sources: ["git"] };
   expect(settingsOf(without)).toBe(without);
   const state = mkdtempSync(join(tmpdir(), "life-migrate-"));
@@ -24,20 +24,20 @@ test("the settings step drops `agents` and keeps the rest; a file without it is 
     path,
     JSON.stringify({ agents: { Comet: { wake: ["comet"] } }, ...without })
   );
-  migrateSettings(state);
+  await migrateSettings(state);
   expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(without);
 });
 
-test("a helper starting after the step leaves a later change of the settings as it is", () => {
+test("a helper starting after the step leaves a later change of the settings as it is", async () => {
   const state = mkdtempSync(join(tmpdir(), "life-migrate-"));
   const path = join(state, "settings.json");
   writeFileSync(
     path,
     JSON.stringify({ agents: {}, memoryLanguage: "English" })
   );
-  migrateSettings(state);
+  await migrateSettings(state);
   writeFileSync(path, JSON.stringify({ memoryLanguage: "French" }));
-  migrateSettings(state);
+  await migrateSettings(state);
   expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({
     memoryLanguage: "French",
   });
@@ -50,7 +50,7 @@ test("the settings step drops `notifications` too", () => {
   });
 });
 
-test("the corrections step: a Not now becomes Later on its card's ref, line for line; every other line stays byte for byte", () => {
+test("the corrections step: a Not now becomes Later on its card's ref, line for line; every other line stays byte for byte", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
   mkdirSync(join(dir, "memory"));
   const path = join(dir, "memory", "corrections.jsonl");
@@ -65,7 +65,7 @@ test("the corrections step: a Not now becomes Later on its card's ref, line for 
     until: "2026-11-18",
   });
   writeFileSync(path, `${other}\n${notNow}\n${other}\n`);
-  migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
+  await migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
   const lines = readFileSync(path, "utf8").split("\n");
   expect(lines).toHaveLength(4);
   expect(lines[0]).toBe(other);
@@ -80,7 +80,7 @@ test("the corrections step: a Not now becomes Later on its card's ref, line for 
   );
   // Run again, nothing changes.
   const before = readFileSync(path, "utf8");
-  migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
+  await migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
   expect(readFileSync(path, "utf8")).toBe(before);
 });
 
@@ -128,7 +128,7 @@ const VOICE_FILES = {
   ],
 } satisfies Record<string, string[]>;
 
-test("the voice source step renames typed fields only, line for line: text, projects and new lines byte for byte; a second run changes nothing", () => {
+test("the voice source step renames typed fields only, line for line: text, projects and new lines byte for byte; a second run changes nothing", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-migrate-voice-"));
   const state = mkdtempSync(join(tmpdir(), "life-migrate-voice-state-"));
   for (const [file, lines] of Object.entries(VOICE_FILES)) {
@@ -145,7 +145,7 @@ test("the voice source step renames typed fields only, line for line: text, proj
   );
   writeFileSync(join(state, "log", today), `${reads}\n`);
 
-  expect(migrateVoiceSource(dir, state)).toEqual({
+  expect(await migrateVoiceSource(dir, state)).toEqual({
     "appointment-events.jsonl": 1,
     "corrections.jsonl": 1,
     "fact-checks.jsonl": 1,
@@ -209,28 +209,28 @@ test("the voice source step renames typed fields only, line for line: text, proj
   expect(readFileSync(join(state, "log", today), "utf8")).toBe(`${reads}\n`);
 
   const after = Object.keys(VOICE_FILES).map(read);
-  expect(migrateVoiceSource(dir, state)).toBeNull();
+  expect(await migrateVoiceSource(dir, state)).toBeNull();
   expect(Object.keys(VOICE_FILES).map(read)).toEqual(after);
   // Without its mark, a run again finds nothing to rename.
   rmSync(join(dir, "memory", "migrations.jsonl"));
   expect(
-    Object.values(migrateVoiceSource(dir, state) ?? { none: 1 }).every(
+    Object.values((await migrateVoiceSource(dir, state)) ?? { none: 1 }).every(
       (n) => n === 0
     )
   ).toBe(true);
   expect(Object.keys(VOICE_FILES).map(read)).toEqual(after);
 });
 
-test("a new memory has nothing to rename: the step only marks itself done", () => {
+test("a new memory has nothing to rename: the step only marks itself done", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-migrate-new-"));
   const state = mkdtempSync(join(tmpdir(), "life-migrate-new-state-"));
   mkdirSync(join(dir, "memory"));
   const zones = '{"from":"2026-11-01T00:00:00.000Z","tz":"UTC"}\n';
   writeFileSync(join(dir, "memory", "zones.jsonl"), zones);
-  expect(migrateVoiceSource(dir, state)).toEqual({});
+  expect(await migrateVoiceSource(dir, state)).toEqual({});
   expect(
     readFileSync(join(dir, "memory", "migrations.jsonl"), "utf8")
   ).toContain('"name":"voice-source-2026-12"');
   expect(readFileSync(join(dir, "memory", "zones.jsonl"), "utf8")).toBe(zones);
-  expect(migrateVoiceSource(dir, state)).toBeNull();
+  expect(await migrateVoiceSource(dir, state)).toBeNull();
 });

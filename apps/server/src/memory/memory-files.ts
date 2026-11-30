@@ -12,7 +12,7 @@ import {
   rowsOf,
 } from "../core/files";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
-import { git } from "../core/proc";
+import { exec, execOk } from "../core/proc";
 import { openReadOnly } from "../core/sqlite";
 import { Episode } from "../records/episode";
 import {
@@ -811,25 +811,25 @@ export const episodesWhere = async (keep: (m: Episode) => boolean) => {
 };
 
 /** Commits the given paths of the data repo (only those that exist), with a plain message. Nothing to commit is fine. */
-export function commitMemory(all: string[], message: string) {
+export async function commitMemory(all: string[], message: string) {
   const dir = OWNER_DATA_DIR;
   // Its own repo's root, never a folder git would resolve to some repo above it (a test run's copy, a subfolder).
   if (!existsSync(join(dir, ".git"))) {
     throw new Error(`${dir} is not a repo of its own: nothing is committed`);
   }
-  if (git(dir, ["remote"]).stdout.toString().trim()) {
+  const options = { cwd: dir };
+  if ((await execOk(["git", "remote"], options)).trim()) {
     throw new Error(`${dir}'s repo has a remote: his data is never pushed`);
   }
   const paths = all.filter((p) => existsSync(join(dir, p)));
-  git(dir, ["add", "--", ...paths]);
-  if (
-    git(dir, ["diff", "--cached", "--quiet", "--", ...paths]).exitCode === 0
-  ) {
+  if (paths.length === 0) {
     return false;
   }
-  const out = git(dir, ["commit", "-q", "-m", message, "--", ...paths]);
-  if (out.exitCode !== 0) {
-    throw new Error(`git commit failed: ${out.stderr.toString().trim()}`);
+  await execOk(["git", "add", "--", ...paths], options);
+  const diff = ["git", "diff", "--cached", "--quiet", "--", ...paths];
+  if ((await exec(diff, options)).code === 0) {
+    return false;
   }
+  await execOk(["git", "commit", "-q", "-m", message, "--", ...paths], options);
   return true;
 }
