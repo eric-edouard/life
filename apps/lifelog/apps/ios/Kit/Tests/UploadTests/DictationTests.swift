@@ -11,8 +11,8 @@ import Testing
     #expect(DictationFailure(URLError(.cannotConnectToHost)) == .notReached, "it never left the phone")
     #expect(DictationFailure(server(502)) == .notWritten, "Thai words missing")
     #expect(DictationFailure(server(400)) == .notWritten)
-    #expect(DictationFailure(URLError(.timedOut)) == .notWritten, "it may have been heard")
-    #expect(DictationFailure(URLError(.networkConnectionLost)) == .notWritten)
+    #expect(DictationFailure(URLError(.timedOut)) == .notReached, "the server answers the same bytes from its hearing")
+    #expect(DictationFailure(URLError(.networkConnectionLost)) == .notReached)
 }
 
 @Test func theAnswerOutwaitsTheServersSlotWaitAndItsHearing() throws {
@@ -207,7 +207,8 @@ private final class Recording: Sendable {
     rig.dictation.fix {}
     try await until { rig.asks.count == 2 }
     #expect(rig.asks[1].ogg == rig.asks[0].ogg, "the same bytes")
-    rig.asks[1].answer.resume(returning: .failure(URLError(.timedOut)))
+    rig.asks[1].answer.resume(
+        returning: .failure(ServerClient.ClientError.server(status: 502, code: "transcription_failed", message: "")))
     try await until { rig.dictation.problem == .notWritten }
     rig.dictation.fix {}
     #expect(rig.dictation.phase == .starting, "Speak again opens the microphone; those bytes never go again")

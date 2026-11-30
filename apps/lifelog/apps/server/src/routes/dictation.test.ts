@@ -286,3 +286,13 @@ test("with no speech service, transcription off: 503 and nothing sent", async ()
   expect(speech.blocks).toBe(0);
   expect(sends()).toHaveLength(0);
 });
+
+test("the same recording sent again, its answer lost to a stalled Mac: heard once, the same words twice", async () => {
+  scribe.respond = scribeThai;
+  const app = createApp(servicesWith(NO_SPEECH_SERVICE));
+  const audio = pendantOgg(5);
+  const first = await dictate(app, audio);
+  const again = await dictate(app, audio);
+  expect(await again.json()).toEqual(await first.json());
+  expect(sends()).toHaveLength(1);
+});

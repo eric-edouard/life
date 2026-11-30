@@ -4,9 +4,10 @@
 // keeps no audio and no words, only operational events (its length, route, billable seconds, turns
 // left unheard, Scribe's outcome); Scribe keeps what it is sent under its ordinary policy (zero
 // retention is enterprise-only). Its words are whole or not given: a lost or partial answer is said
-// again (the phone shows "Not written. Please say it again."), never asked of Scribe twice; only an
-// answer the phone stopped waiting for keeps its recording, sent again on his tap (processing.md).
-import { randomUUID } from "node:crypto";
+// again (the phone shows "Not written. Please say it again."), never asked of Scribe twice. An
+// answer the phone stopped waiting for (a stalled Mac) is kept in memory ten minutes by the
+// recording's hash: his Try again sends the same bytes and gets it, never a second hearing.
+import { createHash, randomUUID } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
 import { oggOpusSeconds } from "../audio";
@@ -21,6 +22,8 @@ const MAX_SECONDS = 600;
 // The owner waits at the field: a Scribe slot frees when any send ends, and dictation goes first.
 const SLOT_WAIT_MS = 60_000;
 const NOT_KEPT = { "Cache-Control": "no-store" };
+// How long a hearing answers the same recording again: past the phone's own wait, in memory only.
+const ANSWER_KEPT_MS = 10 * 60_000;
 const STATUS = {
   identity_busy: 503,
   invalid_audio: 400,
@@ -39,6 +42,32 @@ export function dictationRoutes({
   db,
   worker,
 }: Pick<Services, "config" | "db" | "worker">) {
+  const hearings = new Map<string, Promise<Said>>();
+  // One hearing per recording: run to its end even when the phone hung up, so a repeat of the same
+  // bytes joins it or gets its answer; one that billed nothing (busy) or threw is forgotten at once.
+  function hearOnce(bytes: Uint8Array, seconds: number, since: number) {
+    const key = createHash("sha256").update(bytes).digest("hex");
+    const kept = hearings.get(key);
+    if (kept) {
+      return kept;
+    }
+    const hearing = hear(bytes, {
+      seconds,
+      signal: new AbortController().signal,
+      since,
+    });
+    hearings.set(key, hearing);
+    const forget = () => hearings.delete(key);
+    hearing.then(
+      (said) =>
+        "error" in said && said.error === "identity_busy"
+          ? forget()
+          : setTimeout(forget, ANSWER_KEPT_MS).unref(),
+      forget
+    );
+    return hearing;
+  }
+
   async function hear(
     bytes: Uint8Array,
     {
@@ -159,7 +188,7 @@ export function dictationRoutes({
               error: "invalid_audio",
               message: "audio must be Ogg Opus of at most 10 minutes",
             }
-          : await hear(bytes, { seconds, signal: c.req.raw.signal, since });
+          : await hearOnce(bytes, seconds, since);
       if ("text" in said) {
         return c.json({ text: said.text }, 200, NOT_KEPT);
       }

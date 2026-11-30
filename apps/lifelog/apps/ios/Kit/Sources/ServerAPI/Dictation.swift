@@ -30,8 +30,8 @@ public final class Dictation {
 
     /// Why the last press brought no words, said on the field's top line, with what fixes it.
     public enum Problem: Equatable {
-        /// Nothing reached the paid step, or the Mac never answered in time: the same recording may go again, on his
-        /// tap, so his words are never lost to a Mac that stalled.
+        /// Nothing reached the paid step, or its answer was lost on the way: the same recording may go again
+        /// (`DictationFailure`).
         case notReached(Data)
         case notWritten, refused, busy, notStarted
 
@@ -53,8 +53,8 @@ public final class Dictation {
             }
         }
 
-        /// The quiet link after the line, when one fixes it: "Try again" sends the same recording, which never reached
-        /// the paid step; "Speak again" opens the microphone, since those bytes may have been heard and never go twice.
+        /// The quiet link after the line, when one fixes it: "Try again" sends the same recording, which is never heard
+        /// twice (`DictationFailure`); "Speak again" opens the microphone, since those words aren't whole.
         public var fix: (title: String, symbol: String)? {
             switch self {
             case .notReached: ("Try again", "mic")
@@ -232,7 +232,7 @@ public final class Dictation {
             land(text)
         } catch {
             guard run == current else { return }
-            fail(error is TimedOut || DictationFailure(error) == .notReached ? .notReached(ogg) : .notWritten)
+            fail(DictationFailure(error) == .notReached ? .notReached(ogg) : .notWritten)
         }
     }
 
@@ -240,19 +240,17 @@ public final class Dictation {
         (phase, landed, isSending) = (.rest, Landed(words: words, sends: isSending), false)
     }
 
-    private struct TimedOut: Error {}
-
-    /// `work`'s result, or `TimedOut` once `answerWithin` has passed (the work is cancelled).
+    /// `work`'s result, or a timeout once `answerWithin` has passed (the work is cancelled).
     private func bounded<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
         let limit = answerWithin
         return try await withThrowingTaskGroup(of: T.self) { group in
             group.addTask { try await work() }
             group.addTask {
                 try await Task.sleep(for: limit)
-                throw TimedOut()
+                throw URLError(.timedOut)
             }
             defer { group.cancelAll() }
-            guard let first = try await group.next() else { throw TimedOut() }
+            guard let first = try await group.next() else { throw URLError(.timedOut) }
             return first
         }
     }
