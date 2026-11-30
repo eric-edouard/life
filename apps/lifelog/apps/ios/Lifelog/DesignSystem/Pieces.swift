@@ -158,7 +158,7 @@ struct QuietChip: View {
 
 /// Where a list's next part begins, in a small muted label: "The rest can wait" in the Inbox, "Parked" in Matters. Its
 /// one action, when it has one, is a chip at the right ("All 5", "More": the label row, decision 98).
-struct ListLabel<Action: View>: View {
+private struct ListLabel<Action: View>: View {
     let text: String
     @ViewBuilder var action: Action
 
@@ -222,7 +222,7 @@ extension ButtonStyle where Self == GroupedRowStyle {
 }
 
 /// His mark after a matter's name: a filled flag, 12, in `fg` at 85% (never the orange `flag`, which means late).
-struct SmallFlag: View {
+private struct SmallFlag: View {
     var body: some View {
         Image(systemName: "flag.fill").font(.system(size: 12)).foregroundStyle(Palette.icon).accessibilityHidden(true)
     }
@@ -291,7 +291,7 @@ extension View {
 
 /// A `label`, a 6 pt track filled by how far it got, and an end word. A nil `fraction` is a wait of unknown length: a
 /// still, empty track (nothing here moves on its own).
-struct ProgressLine: View {
+private struct ProgressLine: View {
     var label: String?
     var fraction: Double?
     var end: String?
@@ -644,7 +644,7 @@ extension Row where Trailing == EmptyView {
 }
 
 /// A row's value in `note` and a chevron: for a row that opens a page or a menu.
-struct RowValue: View {
+private struct RowValue: View {
     var text: String?
 
     var body: some View {
@@ -658,7 +658,7 @@ struct RowValue: View {
 }
 
 /// A chevron in its own round disc: a settings block's row that opens a page.
-struct RoundChevron: View {
+private struct RoundChevron: View {
     var body: some View {
         Image(systemName: "chevron.forward").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.fg)
             .frame(width: 36, height: 36).background(Palette.tint, in: .circle).accessibilityHidden(true)
@@ -846,7 +846,7 @@ extension View {
 }
 
 /// A sheet's Close: a flat `tile` circle with a thin x, without the system's glass and its rim (no borders).
-struct CloseButton: View {
+private struct CloseButton: View {
     let close: () -> Void
 
     var body: some View {

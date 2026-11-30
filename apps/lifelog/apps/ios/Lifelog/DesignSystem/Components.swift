@@ -2,7 +2,7 @@ import SwiftUI
 
 /// One fact under a row: its glyph tight against its value, so each glyph clearly goes with its own value. Set tags
 /// apart with `Tag.between`. VoiceOver reads `spoken`, or the value.
-struct Tag: View {
+private struct Tag: View {
     /// The space between two tags, several times the space inside one.
     static let between: CGFloat = 14
 
