@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { clock, HOUR, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
 import { DESK_AGENT } from "../core/names";
+import { untilAnswers } from "../core/proc";
 import { agentsNow } from "../host/agents-now";
 import { ask } from "../host/asks";
 import { requested } from "../host/change-todo-item";
@@ -146,14 +147,15 @@ async function holder(session: string, quietFor: number, isOther = false) {
   const argv0 = isOther ? "sleep" : "pi-terminal-test";
   const p = Bun.spawn(["sleep", "60"], { argv0 });
   // Recorded once `ps` reads its name: before its exec it still reads as this test's bun, and the desk drops the record.
-  while (
-    !Bun.spawnSync(["ps", "-o", "command=", "-p", String(p.pid)])
-      .stdout.toString()
-      .startsWith(argv0)
-  ) {
-    // biome-ignore lint/performance/noAwaitInLoops: a poll
-    await Bun.sleep(10);
-  }
+  await untilAnswers(
+    async () =>
+      Bun.spawnSync(["ps", "-o", "command=", "-p", String(p.pid)])
+        .stdout.toString()
+        .startsWith(argv0) || undefined,
+    `${argv0} started`,
+    20_000,
+    10
+  );
   mkdirSync(TERMINAL_SESSIONS, { recursive: true });
   writeFileSync(
     join(TERMINAL_SESSIONS, `${p.pid}.json`),

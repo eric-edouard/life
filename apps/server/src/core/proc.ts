@@ -224,21 +224,28 @@ export const codeAt = (root: string) =>
 export const readRunning = (root: string) =>
   `${codeAt(root)}${readSettings().sources.join(",")}`;
 
-/** What `probe` gives once it gives anything, tried once a second, `tries` times at most; else throws `what` isn't answering. */
+/**
+ * What `probe` gives once it gives anything, tried every `every` ms until `ms` have passed by the clock (a loaded Mac's
+ * tries take longer than their wait); else throws `what` isn't answering.
+ */
 export async function untilAnswers<T>(
   probe: () => Promise<T | undefined>,
   what: string,
-  tries = 30
+  ms = 30_000,
+  every = 1000
 ): Promise<T> {
-  for (const _ of Array.from({ length: tries })) {
-    // biome-ignore lint/performance/noAwaitInLoops: once a second, until it answers
+  const end = performance.now() + ms;
+  for (;;) {
+    // biome-ignore lint/performance/noAwaitInLoops: a try, until it answers
     const answer = await probe().catch(() => undefined);
     if (answer !== undefined) {
       return answer;
     }
-    await Bun.sleep(1000);
+    if (performance.now() >= end) {
+      throw new Error(`${what} isn't answering`);
+    }
+    await Bun.sleep(every);
   }
-  throw new Error(`${what} isn't answering`);
 }
 
 const LOGIN_MARK = "LIFE_LOGIN_ENV_MARK";

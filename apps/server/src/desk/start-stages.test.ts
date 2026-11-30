@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DESK_STORE } from "../core/paths";
+import { untilAnswers } from "../core/proc";
 import { setSettings } from "../core/settings";
 import { changeRegisteredAgent } from "../host/change-registered-agent";
 import { openTurn } from "../host/desk-read";
@@ -226,10 +227,12 @@ test("a first turn that never begins is not_started at turn_begun: its assignmen
   const said = fake.said.length;
   const started = start(3, "Test: watch matter 3");
   // Its run ends before it began, once launched (a loaded Mac launches it late).
-  while (fake.said.length === said) {
-    // biome-ignore lint/performance/noAwaitInLoops: a poll
-    await Bun.sleep(20);
-  }
+  await untilAnswers(
+    async () => fake.said.length > said || undefined,
+    "the turn's launch",
+    20_000,
+    20
+  );
   fake.exit(fake.said.at(-1)?.ref ?? "", false);
   const { result } = await started;
   expect(result).toMatchObject({

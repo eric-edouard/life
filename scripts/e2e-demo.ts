@@ -259,7 +259,8 @@ db.run("update assignment set wait_until = '2099-01-01T00:00:00.000Z' where agen
       );
     },
     "the pairing",
-    3
+    // About three tries: each waits up to 40 s for the sheet.
+    120_000
   );
   await device(["press", 'label="Done"']);
 }

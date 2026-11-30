@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { codeAt, commitPaths, firstLine, gitOut } from "./proc";
+import { codeAt, commitPaths, firstLine, gitOut, untilAnswers } from "./proc";
 
 const isAlive = (pid: number) => {
   try {
@@ -125,10 +125,11 @@ test("endWithDriver: killing the driver ends its worker", async () => {
   driver.kill("SIGKILL");
   await driver.exited;
   // Its watch checks every second; a loaded Mac may start it late, so it is waited for, at most 10 s.
-  const end = performance.now() + 10_000;
-  while (isAlive(pid) && performance.now() < end) {
-    // biome-ignore lint/performance/noAwaitInLoops: a poll
-    await Bun.sleep(100);
-  }
+  await untilAnswers(
+    async () => !isAlive(pid) || undefined,
+    "the worker ending",
+    10_000,
+    100
+  ).catch(() => undefined);
   expect(isAlive(pid)).toBe(false);
 }, 15_000);

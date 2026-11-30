@@ -38,7 +38,7 @@ test("the one job runs the homeserver and every added bridge, and stops each on 
   await untilAnswers(
     async () => (has("synapse.started") && has("line.started")) || undefined,
     "the made-up programs",
-    5
+    5000
   );
   expect(has("gone.started")).toBe(false);
   job.kill("SIGTERM");

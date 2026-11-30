@@ -2,24 +2,11 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { untilAnswers } from "@life/server/src/core/proc";
 import { sha256Hex } from "../src/config";
 import { buildServer } from "./build-server";
 
 const TOKEN = "host-test-token";
-
-/** `f`'s first truthy answer, polled by the clock: a loaded Mac starts the binary and runs its pass late. Fails named past 20 s. */
-async function poll<T>(what: string, f: () => Promise<T>) {
-  const end = performance.now() + 20_000;
-  while (performance.now() < end) {
-    // biome-ignore lint/performance/noAwaitInLoops: a poll
-    const answer = await f();
-    if (answer) {
-      return answer;
-    }
-    await Bun.sleep(100);
-  }
-  throw new Error(`${what}: not within 20 s`);
-}
 
 test("the host binary runs alone: it migrates a new archive, answers and labels pages", async () => {
   const dir = await mkdtemp(join(tmpdir(), "lifelog-host-"));
@@ -39,10 +26,13 @@ test("the host binary runs alone: it migrates a new archive, answers and labels 
       stdout: "ignore",
     });
     try {
-      await poll("it listens", () =>
-        fetch(`http://localhost:${port}/health`)
-          .then((r) => r.ok)
-          .catch(() => false)
+      // A loaded Mac starts the binary and runs its pass late.
+      await untilAnswers(
+        async () =>
+          (await fetch(`http://localhost:${port}/health`)).ok || undefined,
+        "the host binary",
+        20_000,
+        100
       );
       // It labels an Omi's pages itself: Opus and Silero run in its worker, from inside it.
       const records = await Bun.file(
@@ -67,13 +57,18 @@ test("the host binary runs alone: it migrates a new archive, answers and labels 
         { body: form, headers: auth, method: "PUT" }
       );
       expect(put.status).toBe(200);
-      const labeled = await poll("its pages are labeled", async () => {
-        const state = await fetch(
-          `http://localhost:${port}/sources/omi-pendant/ingest`,
-          { headers: auth }
-        ).then((r) => r.json());
-        return state.labeledUntil as string | null;
-      });
+      const labeled = await untilAnswers(
+        async () => {
+          const state = await fetch(
+            `http://localhost:${port}/sources/omi-pendant/ingest`,
+            { headers: auth }
+          ).then((r) => r.json());
+          return (state.labeledUntil as string | null) ?? undefined;
+        },
+        "the labeling pass",
+        20_000,
+        100
+      );
       expect(labeled).toBe("2026-10-12T10:01:13.480Z");
       // Its export runs beside it, and goes back into a new install.
       const run = (args: string[], at: string) =>

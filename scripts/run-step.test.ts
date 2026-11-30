@@ -10,26 +10,29 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { untilAnswers } from "@life/server/src/core/proc";
 import { startStep, TIMED_OUT } from "./run-step";
 
 const STUCK_WORKER = /(\d+) [\d.]+% CPU running .*stuck\.test\.ts/;
 
-/** Whether `pid` is gone, waited for up to 10 s: a killed process ends at once, but a loaded Mac reaps it late. */
-const isGone = async (pid: number) => {
-  const end = performance.now() + 10_000;
-  for (;;) {
-    try {
-      process.kill(pid, 0);
-    } catch {
-      return true;
-    }
-    if (performance.now() > end) {
-      return false;
-    }
-    // biome-ignore lint/performance/noAwaitInLoops: a poll
-    await Bun.sleep(50);
+/** Whether `pid` is gone. */
+const isGone = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch {
+    return true;
   }
 };
+
+/** Waits until `pid` is gone, at most 10 s: a killed process ends at once, but a loaded Mac reaps it late. */
+const untilGone = (pid: number) =>
+  untilAnswers(
+    async () => isGone(pid) || undefined,
+    `${pid} ending`,
+    10_000,
+    50
+  );
 
 /** Captures the next limit's timer instead of waiting on it; `fire` runs it. */
 function captureLimit() {
@@ -76,17 +79,18 @@ test("a step past its limit is killed and the stuck test file is named, not the 
     );
     timer.mockRestore();
     // tmpdir's path can differ from the one bun notes (a symlink), so the file name alone.
-    const deadline = Date.now() + 20_000;
-    let noted = false;
-    while (!noted && Date.now() < deadline) {
-      // biome-ignore lint/performance/noAwaitInLoops: the step is polled until it notes its file
-      await Bun.sleep(50);
-      noted = readdirSync(running).some((name) =>
-        readFileSync(join(running, name), "utf8")
-          .trim()
-          .endsWith("stuck.test.ts")
-      );
-    }
+    // Fired whatever the wait gives: the captured limit is what kills the step.
+    const noted = await untilAnswers(
+      async () =>
+        readdirSync(running).some((name) =>
+          readFileSync(join(running, name), "utf8")
+            .trim()
+            .endsWith("stuck.test.ts")
+        ) || undefined,
+      "the stuck file noted",
+      20_000,
+      50
+    ).catch(() => false);
     captured.fire();
     expect(noted).toBe(true);
     const { code, output } = await result;
@@ -94,7 +98,7 @@ test("a step past its limit is killed and the stuck test file is named, not the 
     expect(output).toContain(`stuck: killed after ${limit / 1000} s`);
     const worker = output.match(STUCK_WORKER);
     expect(worker).not.toBeNull();
-    expect(await isGone(Number(worker?.[1]))).toBe(true);
+    expect(await untilGone(Number(worker?.[1]))).toBe(true);
   } finally {
     timer.mockRestore();
     rmSync(dir, { force: true, recursive: true });
@@ -139,13 +143,16 @@ test("a process in a group of its own dies with the step", async () => {
       tmpdir()
     );
     timer.mockRestore();
-    // biome-ignore lint/performance/noAwaitInLoops: a poll, bounded by the test's timeout
-    while (!(await Bun.file(pidFile).exists())) {
-      await Bun.sleep(50);
-    }
+    const started = await untilAnswers(
+      async () => (await Bun.file(pidFile).exists()) || undefined,
+      "the process started",
+      15_000,
+      50
+    ).catch(() => false);
     captured.fire();
+    expect(started).toBe(true);
     const { output } = await result;
-    expect(await isGone(Number(readFileSync(pidFile, "utf8")))).toBe(true);
+    expect(await untilGone(Number(readFileSync(pidFile, "utf8")))).toBe(true);
     expect(output).not.toContain("sleep 60");
   } finally {
     timer.mockRestore();
