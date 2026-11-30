@@ -172,7 +172,7 @@ merges, without asking him).
 - Every PR follows the `work-on-code` skill where available: a debt plan before code, the debt verdict before merge.
   Builders read `docs/builders.md` first.
 - Design lane (owner's ruling, 30 Nov): a designs-only PR (`docs/design/`, brand tokens and images; not `apps/design`)
-  runs the design checks alone and merges on them, with no verdict (`docs/builders.md`).
+  runs the design checks alone and merges on them, with no verdict (paths: `scripts/check-scope.ts`).
 - **Strict paths** (never fast, always plan review and a confirming round): `apps/server/src/desk/`,
   `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/decisions.ts`, each source's `send`,
   `host/report.ts`), writers of `memory/` and the ledger, migrations and store steps (`host/desk-shape.ts`), `prompts/`.
