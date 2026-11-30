@@ -1,13 +1,15 @@
 import LifeConnector
 import SwiftUI
 
-/// Someone's profile: their face and what they are to him; his open asks about them and their open matters, drawn live;
-/// Life's reading of them (their situation, as the night wrote it); their details and how to reach them. One level deep:
-/// nothing here opens another profile. What Life's read lacks is left out.
+/// Someone's profile, the phone's answer to a face's tap (`LifeBlock.profile`): their face and what they are to him; his
+/// open asks about them and their open matters, drawn live, a matter unfolding its page in place; Life's reading of them
+/// (their situation, as the night wrote it); their details and how to reach them. What Life's read lacks is left out.
 struct ProfileView: View {
     let ref: String
     @Environment(LifeStore.self) private var life
     @Environment(\.openURL) private var openURL
+    /// The matter unfolded under its row.
+    @State private var unfolded: String?
 
     private var read: PersonNow? { life.person[ref]?.value }
 
@@ -16,46 +18,45 @@ struct ProfileView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                if let read {
-                    VStack(spacing: Metrics.Spacing.s) {
-                        Face(party: read.row.party, size: Metrics.profileFace)
-                        Text(read.row.party.name).font(.profileName).multilineTextAlignment(.center)
-                        if let line = read.row.party.line {
-                            Text(line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                        }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            if let read {
+                VStack(spacing: Metrics.Spacing.s) {
+                    Face(party: read.row.party, size: Metrics.profileFace)
+                    Text(read.row.party.name).font(.profileName).multilineTextAlignment(.center)
+                    if let line = read.row.party.line {
+                        Text(line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                     }
-                    .frame(maxWidth: .infinity).padding(.top, Metrics.Spacing.xl)
-                    ItemsBlock(refs: read.asks)
-                    matters(read.openShown(isAll: false, all: nil))
-                    SituationView(parts: read.situation)
-                    details(read.details)
-                    reach(read.reach)
-                } else if isFailed {
-                    NoticeBlock(title: "Life didn't open it.")
-                } else {
-                    Spinner().frame(maxWidth: .infinity)
                 }
+                .frame(maxWidth: .infinity)
+                ItemsBlock(refs: read.asks)
+                matters(read.openShown(isAll: false, all: nil))
+                SituationView(parts: read.situation)
+                details(read.details)
+                reach(read.reach)
+            } else if isFailed {
+                NoticeBlock(title: "Life didn't open it.")
+            } else {
+                Spinner().frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
-            .motion(Motion.standard, value: read != nil)
         }
-        .background(Palette.bg).task { await life.refreshPerson(ref) }
-        .notesOpening(.profile)
+        .motion(Motion.standard, value: read != nil)
+        .task { await life.refreshPerson(ref) }
     }
 
-    /// Their running matters, each opening its page.
+    /// Their running matters, each unfolding its page under it.
     @ViewBuilder private func matters(_ open: [MatterRow]) -> some View {
         RowGroup {
             ForEach(Array(open.enumerated()), id: \.element.id) { index, matter in
                 Button {
-                    if let url = URL.lifeOpen(matter.id) { openURL(url) }
+                    Motion.animate { unfolded = unfolded == matter.id ? nil : matter.id }
                 } label: {
                     Row(title: matter.name, detail: matter.needsYou == true ? "Needs you" : nil, isInList: true)
                 }
                 .buttonStyle(.groupedRow(at: index, of: open.count))
             }
+        }
+        if let unfolded, open.contains(where: { $0.id == unfolded }) {
+            LinkUnfold(ref: unfolded).transition(Motion.appears)
         }
     }
 

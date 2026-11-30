@@ -43,7 +43,7 @@ struct OnboardingView: View {
     @State private var frozen: [Integration]?
     @State private var rowStates: [String: AppsBox.Row.State] = [:]
     @State private var isAppsDone = false
-    @State private var signIn: SignInAsk?
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var signingIn: Integration?
     @State private var signInQueue: [Integration] = []
 
@@ -70,9 +70,6 @@ struct OnboardingView: View {
         }
         .onChange(of: pendantPairing) { if pendantPairing == .paired { pairingSince = nil } }
         .givesUpPairing(since: pairingSince, phase: { pendantPairing }, hasGivenUp: $hasGivenUp)
-        .sheet(item: $signIn, onDismiss: { Task { await signedIn() } }) { ask in
-            NetworkSignInSheet(ask: ask)
-        }
     }
 
     // MARK: Turns
@@ -332,7 +329,9 @@ struct OnboardingView: View {
         let next = signInQueue.removeFirst()
         rowStates[next.network ?? ""] = .busy
         signingIn = next
-        signIn = SignInAsk(network: next.network ?? "", title: next.name)
+        door?.open(.networkSignIn(SignInAsk(network: next.network ?? "", title: next.name))) {
+            Task { await signedIn() }
+        }
     }
 
     /// The sheet is gone: what Life says the network is now, then the next one.

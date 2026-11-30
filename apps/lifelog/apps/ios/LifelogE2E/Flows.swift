@@ -7,6 +7,8 @@ import XCTest
 @MainActor final class S1PairByLinkTests: FlowTest {
     func testPairByLink() {
         launch("S1", paired: nil, open: Self.link("a", code: "ABC234"))
+        appears(element(AID.pairConfirm), "the pairing turn")
+        shoot("pairing-turn")
         tap(AID.pairConfirm)
         tap(AID.pairDone)
         appears(field, "the thread")
@@ -236,8 +238,9 @@ import XCTest
     }
 }
 
-/// P1: a person's link opens their page, the ask about them live above Life's reading of them; a matter's link opens its
-/// page, its ask by its question (never the matter's name again) above Life's reading of it. One read each, no model.
+/// P1: a person's link is their profile as a turn, the ask about them live above Life's reading of them; a matter's link
+/// unfolds its page in place, its ask by its question (never the matter's name again) above Life's reading of it. One
+/// read each, no model.
 @MainActor final class P1PersonAndMatterPagesTests: FlowTest {
     func testPersonAndMatterPages() {
         launch("P1")
@@ -247,12 +250,15 @@ import XCTest
         ana.tap()
         appears(text("you have known her since 2019"), "Life's reading of her")
         appears(element(AID.askRow(Self.ask)), "the ask about her")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        shoot("profile-turn")
+        // The answer naming the matter is the turn before: pulled down into view.
+        app.swipeDown()
         let watch = app.links["the watch"]
         appears(watch, "the link to the matter")
         watch.tap()
         appears(text("Getting the watch repaired"), "Life's reading of the matter")
         appears(text("Send Kit the message?"), "its ask, by its question")
+        shoot("link-unfolded")
         let tools = calls().compactMap { $0["tool"] as? String }
         XCTAssertEqual(tools.filter { $0 == "read_matter" }.count, 1)
         XCTAssertEqual(tools.filter { $0 == "ask_main_session" }.count, 1)
@@ -260,5 +266,60 @@ import XCTest
 
     private func text(_ words: String) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+}
+
+/// H1: a phrase to show someone fills its turn when tapped, the field faded; a tap brings the field back.
+@MainActor final class H1PhraseFillsItsTurnTests: FlowTest {
+    func testPhraseFillsItsTurn() {
+        launch("H1")
+        askLife()
+        let phrase = app.staticTexts["Um bilhete para a cidade velha, por favor."]
+        appears(phrase, "the phrase")
+        phrase.tap()
+        let pendant = app.buttons["Pendant, not recording"]
+        vanishes(pendant, "the top controls, faded")
+        shoot("phrase-shown")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        appears(pendant, "the top controls again")
+        // The Pendant opens through the door, the one sheet over the thread.
+        pendant.tap()
+        appears(element("pendant.sheet"), "the Pendant sheet")
+        shoot("pendant-sheet")
+        // Replace opens over the Pendant: the door's next level.
+        app.buttons["Replace this pendant"].tap()
+        appears(app.staticTexts["Replace"], "the Replace sheet over the Pendant")
+        shoot("pendant-replace")
+    }
+}
+
+/// L6: in every thread layout, Life out of reach is a turn inside the thread, scrolling with it, and so is "Back online";
+/// only the coral "!" on the round count stays fixed (`scripts/thread-covers.test.ts`).
+@MainActor final class L6OutOfReachIsATurnTests: FlowTest {
+    func testOutOfReachIsATurn() {
+        for layout in ["Threaded", "Pager", "Mix"] {
+            launch("O3", layout: layout)
+            openTheAsk()
+            appears(element(AID.askAnswer(Self.ask, "send")), "Send (\(layout))")
+            step(1)
+            appears(inThread(AID.noticeOutOfReach), "Your Mac isn't answering, in the thread (\(layout))")
+            appears(app.buttons["Life is out of reach"], "the coral ! (\(layout))")
+            shoot("out-of-reach-\(layout.lowercased())")
+            // ponytail: in pager the notice is the turn on the screen and the ask a pull away; queuing an answer from
+            // earlier turns there isn't driven yet, so "Back online" is seen in threaded and mix only.
+            if layout != "Pager" {
+                tap(AID.askAnswer(Self.ask, "send"))
+                step(2)
+                appears(inThread(AID.noticeBack), "Back online, in the thread (\(layout))")
+                shoot("back-online-\(layout.lowercased())")
+            }
+            app.terminate()
+            step(0)
+        }
+    }
+
+    /// Inside a scroll view: it scrolls with the thread, never pinned over it.
+    private func inThread(_ id: String) -> XCUIElement {
+        app.scrollViews.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 }

@@ -111,19 +111,6 @@ extension View {
         ZStack(alignment: .topLeading) { appears(Motion.fade).id(face) }
             .frame(maxWidth: .infinity, alignment: .topLeading)
     }
-
-    /// The source a sheet or a pushed page zooms out of and back into (the system's zoom); nothing without an id or a
-    /// namespace.
-    @ViewBuilder func zoomSource<ID: Hashable>(_ id: ID?, in namespace: Namespace.ID?) -> some View {
-        if let id, let namespace { matchedTransitionSource(id: id, in: namespace) } else { self }
-    }
-
-    /// A sheet or pushed page that zooms out of its source (`zoomSource`), else the system's own transition. The system
-    /// cross-fades it under Reduce Motion. Pass a namespace that never comes and goes while the view lives: changing
-    /// between one and nil replaces the view, and what it holds (a draft) with it.
-    @ViewBuilder func zooms(from id: some Hashable, in namespace: Namespace.ID?) -> some View {
-        if let namespace { navigationTransition(.zoom(sourceID: id, in: namespace)) } else { self }
-    }
 }
 
 extension View {
@@ -165,11 +152,6 @@ private struct Blurred: ViewModifier {
     func body(content: Content) -> some View {
         content.opacity(1 - amount).offset(y: amount * 8)
     }
-}
-
-extension EnvironmentValues {
-    /// The namespace profiles zoom out of (a face on a `pictures` block is their source); set once by the root.
-    @Entry var profileZoom: Namespace.ID?
 }
 
 /// The thinking line's words: muted, with a bright sweep across them every `shimmer` seconds (still under Reduce Motion).

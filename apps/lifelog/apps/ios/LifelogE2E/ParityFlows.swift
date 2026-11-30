@@ -67,6 +67,9 @@ import XCTest
         step(1)
         appears(app.staticTexts["Sign WhatsApp back in"], "the signed-out row")
         shoot("signed-out")
+        tap(AID.askAnswer("fix:signed-out/whatsapp", "sign-in"))
+        appears(app.staticTexts["Sign in with your LINE email."], "the sign-in's first step, in its card")
+        shoot("sign-in-in-card")
     }
 }
 

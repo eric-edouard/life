@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A sign-in's field (`NetworkSignInSheet`): what he types into a network's own login. The one field that is never a
+/// A sign-in's field (`NetworkSignInSteps`): what he types into a network's own login. The one field that is never a
 /// `DictationField`: dictation sends his sound to the Mac, and a password or code must go nowhere but its step. The
 /// phone's autofill fills it by its content type; its text lives in the sheet's memory only.
 struct CredentialField: View {

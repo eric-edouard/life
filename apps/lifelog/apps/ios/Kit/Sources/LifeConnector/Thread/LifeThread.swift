@@ -227,6 +227,12 @@ public final class LifeThread {
         answerOnPhone("What's waiting on me?", refs.isEmpty ? "Nothing waits on you." : "```life:items\n\(list)\n```")
     }
 
+    /// A face's or a person link's tap: their name as his words, their profile as the phone's answer, at once.
+    public func showProfile(_ ref: String, name: String) {
+        let json = (try? JSONEncoder().encode(ref)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        answerOnPhone(name, "```life:profile\n\(json)\n```", opened: .profile)
+    }
+
     /// His typed words when they are one the phone answers itself (`ThreadTurns.phoneAnswer`): their phone turn, at once;
     /// whether they were. Only typed words: a tap's words always go to Life.
     public func answerOnPhone(_ words: String) -> Bool {
