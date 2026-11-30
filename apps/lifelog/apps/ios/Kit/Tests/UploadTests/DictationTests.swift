@@ -344,7 +344,8 @@ private final class Recording: Sendable {
     rig.dictation.cancel()
 }
 
-/// The long spinner of 21 Nov: an answer that never comes ends in "Not written" after a bounded time, never a spinner.
+/// The long spinner of 21 Nov: an answer that never comes ends after a bounded time, never a spinner; the stalled Mac
+/// of 30 Nov: its recording is kept for Try again, never lost.
 @MainActor @Test func anAnswerThatNeverComesEndsInAFailureAfterABoundedTime() async throws {
     let dictation = Dictation(
         begin: { _ in DictationRun(level: { 0.1 }) { Data("ogg".utf8) } },
@@ -359,7 +360,17 @@ private final class Recording: Sendable {
     dictation.tap()
     #expect(dictation.phase == .writing)
     try await until { dictation.problem != nil }
-    #expect(dictation.problem == .notWritten && dictation.phase == .rest)
+    #expect(dictation.problem == .notReached(Data("ogg".utf8)) && dictation.phase == .rest)
+}
+
+/// The stalled Mac of 30 Nov: a token that never comes says, while he speaks, that the Mac hears the run.
+@MainActor @Test func aTokenThatNeverComesSaysTheMacHearsTheRunWhileHeSpeaks() async throws {
+    let live = LiveWords(tokenWithin: .milliseconds(50))
+    live.begin {
+        try await Task.sleep(for: .seconds(3600)); return "never"
+    }
+    try await until { live.hasFailed }
+    #expect(await live.finish(live.run) == nil)
 }
 
 /// A fake realtime socket: the test says what ElevenLabs answers, and sees what the phone sent.

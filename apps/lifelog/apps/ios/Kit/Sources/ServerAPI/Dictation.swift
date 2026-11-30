@@ -30,7 +30,8 @@ public final class Dictation {
 
     /// Why the last press brought no words, said on the field's top line, with what fixes it.
     public enum Problem: Equatable {
-        /// Nothing reached the paid step: the same recording may go again.
+        /// Nothing reached the paid step, or the Mac never answered in time: the same recording may go again, on his
+        /// tap, so his words are never lost to a Mac that stalled.
         case notReached(Data)
         case notWritten, refused, busy, notStarted
 
@@ -76,8 +77,8 @@ public final class Dictation {
 
     /// The stream draws one bar per sample.
     public static let sampleEvery = Duration.milliseconds(60)
-    /// How long the spinner may last: the Mac's answer, or the recording's close, past this is a failure (`notWritten`
-    /// for the answer: it may have been heard, so it is said again). Under the request's 300 s, over a normal hearing.
+    /// How long the spinner may last: the Mac's answer, or the recording's close, past this is a failure (`notReached`
+    /// for the answer, its recording kept for Try again). Under the request's 300 s, over a normal hearing.
     var answerWithin = Duration.seconds(120)
     static let samplesKept = 120
 
@@ -231,7 +232,7 @@ public final class Dictation {
             land(text)
         } catch {
             guard run == current else { return }
-            fail(DictationFailure(error) == .notReached ? .notReached(ogg) : .notWritten)
+            fail(error is TimedOut || DictationFailure(error) == .notReached ? .notReached(ogg) : .notWritten)
         }
     }
 

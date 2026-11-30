@@ -4,7 +4,8 @@
 // keeps no audio and no words, only operational events (its length, route, billable seconds, turns
 // left unheard, Scribe's outcome); Scribe keeps what it is sent under its ordinary policy (zero
 // retention is enterprise-only). Its words are whole or not given: a lost or partial answer is said
-// again (the phone shows "Not written. Please say it again."), never asked of Scribe twice.
+// again (the phone shows "Not written. Please say it again."), never asked of Scribe twice; only an
+// answer the phone stopped waiting for keeps its recording, sent again on his tap (processing.md).
 import { randomUUID } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
