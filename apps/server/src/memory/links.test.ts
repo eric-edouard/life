@@ -503,7 +503,7 @@ const task = (i: number, text: string) => ({
   at: sent.at,
   date: sent.day,
   id: step(i + 8, sent.at, text).id,
-  quote: text,
+  quote: `She said: ${text} after the meeting.`,
   text,
   type: "to_do" as const,
   unit: "unit_000000000009",
@@ -513,7 +513,7 @@ const laterTask = task(1, "Request the figures");
 const tasks = [earlierTask, laterTask];
 const followupLink = {
   earlier: meeting.id,
-  followups: tasks.map((t) => t.quote),
+  followups: tasks.map((t) => t.text),
   later: call.id,
   quote: "We met. Send the minutes. Request the figures.",
   relation: "ended_with_followups" as const,
@@ -656,8 +656,32 @@ test("the meeting stays open until every quoted task ends, even with tasks elsew
     ).toMatchObject({
       followupEnd: { at: unrelated.at },
       open: false,
+      status: "done",
     });
   }
+});
+
+test("the meeting needs distinct task observations and retains uncertainty from an earlier task", () => {
+  const retired = retireTasks(...tasks);
+  const combined = {
+    ...earlierTask,
+    quote: tasks.map((t) => t.text).join(" and "),
+  };
+  expect(
+    meetingView({ observations: [meeting, combined], retired }, null).open
+  ).toBe(true);
+  const earlierEnd = { ...evidence, at: sent.at, relation: "ends" as const };
+  const mixed: MatterRecords["linkEndings"] = new Map([
+    ...meetingEndings(),
+    [earlierTask.id, earlierEnd],
+  ]);
+  expect(
+    meetingView({ linkEndings: mixed, retired: retireTasks(laterTask) }, null)
+  ).toMatchObject({
+    followupEnd: { at: unrelated.at },
+    open: false,
+    status: "probably_done",
+  });
 });
 
 test("an owner's later report is shown even for a named matter; resolution uses its evidence date", () => {

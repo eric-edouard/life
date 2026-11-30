@@ -25,6 +25,7 @@ import {
   importantIdsOf,
   pinnedOf,
 } from "./matter-pins";
+import { locate } from "./quote-check";
 import { OWNER } from "./read-truth";
 import { dayStart, localDate } from "./zones";
 
@@ -182,12 +183,14 @@ function statusOf(
   open: boolean,
   steps: MatterStepNow[],
   newestOpen: MatterStepNow | undefined,
-  today: string
+  today: string,
+  followup?: FollowupEnd
 ): MatterStatus {
   if (!open) {
-    return steps.some((s) => s.ending?.by === "link")
-      ? "probably_done"
-      : "done";
+    const probable = followup
+      ? followup.probable
+      : steps.some((s) => s.ending?.by === "link");
+    return probable ? "probably_done" : "done";
   }
   const passed = (s: MatterStepNow) => Boolean(s.when && s.when < today);
   if (
@@ -308,6 +311,11 @@ const isGoingOn = (steps: MatterStepNow[], today: string) =>
       (s.when !== undefined && daysFrom(s.when, today) <= QUIET_DAYS)
   );
 
+type FollowupEnd = NonNullable<MatterView["followupEnd"]>;
+function latestFollowupEnd(ends: FollowupEnd[]) {
+  const [last] = ends.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return last && { ...last, probable: ends.some((e) => e.probable) };
+}
 /** Only an unambiguous actionable observation quoting each named task can account for the whole meeting. */
 function followupEndOf(
   tasks: readonly string[] | undefined,
@@ -317,17 +325,21 @@ function followupEndOf(
   if (!tasks?.length) {
     return;
   }
-  const ends: NonNullable<MatterView["followupEnd"]>[] = [];
+  const ends = new Map<string, FollowupEnd>();
   for (const text of tasks) {
-    const matches = candidates.filter((o) => o.quote.trim() === text.trim());
+    const matches = candidates.filter((o) => locate(text, [o.quote]));
     const task = matches.length === 1 ? matches[0] : undefined;
     const end = task && endingOf(task.id, rec);
-    if (!(end && task)) {
+    if (!(end && task) || ends.has(task.id)) {
       return;
     }
-    ends.push({ at: end.at, probable: end.by === "link", text: task.text });
+    ends.set(task.id, {
+      at: end.at,
+      probable: end.by === "link",
+      text: task.text,
+    });
   }
-  return ends.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+  return latestFollowupEnd([...ends.values()]);
 }
 
 const isStaleLinkDraft = (
@@ -339,7 +351,7 @@ const isStaleLinkDraft = (
 function followupStateOf(steps: MatterStepNow[], ix: MatterIndex) {
   const { rec } = ix;
   const judgments: string[] = [];
-  const resolved: NonNullable<MatterView["followupEnd"]>[] = [];
+  const resolved: FollowupEnd[] = [];
   const followupEvidence = steps.flatMap((s): MatterStepNow[] => {
     const link = rec.linkEndings.get(s.ref);
     const judgedAt =
@@ -381,9 +393,7 @@ function followupStateOf(steps: MatterStepNow[], ix: MatterIndex) {
       },
     ];
   });
-  const [followupEnd] = resolved.sort(
-    (a, b) => Date.parse(b.at) - Date.parse(a.at)
-  );
+  const followupEnd = latestFollowupEnd(resolved);
   return {
     ...(followupEnd && { followupEnd }),
     ...(followupEvidence.length ? { followupEvidence } : {}),
@@ -490,10 +500,7 @@ export function matterOf(
           .map((s) => s.slice(8))
       ),
     ]),
-    status:
-      !open && followups.followupEnd && !followups.followupEnd.probable
-        ? "done"
-        : statusOf(open, steps, newestOpenStep, today),
+    status: statusOf(open, steps, newestOpenStep, today, followups.followupEnd),
     steps,
     waitingOn,
     with: roleOf(() => true).filter(
