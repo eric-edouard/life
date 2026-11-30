@@ -79,6 +79,10 @@ test("his `adds` pick writes the event once: the proof holds the added line", as
 });
 
 test("his `runs` pick starts the run once: the proof holds the ran line", async () => {
+  const token = spyOn(
+    await import("../apify/backend"),
+    "apifyToken"
+  ).mockReturnValue("made-up-token");
   const run = spyOn(
     await import("./card-apify-run"),
     "runApifyByHisWord"
@@ -93,6 +97,7 @@ test("his `runs` pick starts the run once: the proof holds the ran line", async 
   });
   const r = await call(id, ["go"], "tap-run");
   run.mockRestore();
+  token.mockRestore();
   expect(JSON.stringify(r.done)).toContain('"kind":"ran"');
   expectWire("answer_check_ran", r, true);
 });

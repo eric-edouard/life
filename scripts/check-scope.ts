@@ -27,6 +27,8 @@ export const isDesignFile = (f: string) =>
 export const DESIGN_TESTS = [
   "./apps/design/",
   "./scripts/design-components.test.ts",
+  "./scripts/answer-contract.test.ts",
+  "./scripts/design-data.test.ts",
   "./scripts/design-html.test.ts",
   "./scripts/design-props.test.ts",
   "./scripts/brand.test.ts",

@@ -4,7 +4,7 @@ import SwiftUI
 
 #if DEBUG
     /// One shown kind from a component link (docs/glossary.md, Debug only), full screen, drawn by the view the app draws
-    /// it with, from the link's props, else the catalog's own values. A kind it can't draw says so.
+    /// it with, from the link's props (required for answer blocks), else the catalog's own values. A kind it can't draw says so.
     struct ComponentLinkView: View {
         let link: ComponentLink
 
@@ -16,7 +16,7 @@ import SwiftUI
                     EdgeView(state: edge, aura: .standard)
                 }
             }
-            .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(.dark)
+            .foregroundStyle(Palette.fg).font(.body15)
             .onAppear {
                 // The thread layout the link asks for, as the settings keep it (`ThreadLayout`).
                 if let layout = link.layout.flatMap({ ThreadLayout(rawValue: $0.rawValue.capitalized) }) {
@@ -40,7 +40,7 @@ import SwiftUI
         @ViewBuilder private var component: some View {
             switch (link.list, link.kind) {
             case ("answer block", _):
-                if let block = LifeBlock(kind: link.kind, json: props(Self.blocks[link.kind] ?? "{}")) {
+                if let props = link.props, let block = LifeBlock(kind: link.kind, json: props) {
                     AnswerView(parts: [.block(block)], actions: BlockActions())
                 } else {
                     notLinkable
@@ -77,8 +77,6 @@ import SwiftUI
 
         private var notLinkable: some View { Text("Not linkable yet: \(link.list): \(link.kind)").font(.line) }
 
-        private func props(_ fallback: String) -> Data { link.props ?? Data(fallback.utf8) }
-
         /// One string of the props, for the lines that take a few words.
         private func value(_ key: String) -> String? {
             link.props.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?[key] as? String
@@ -108,18 +106,6 @@ import SwiftUI
 
         private static let edges: [String: EdgeState] = [
             "rest": .rest, "speaking": .speaking, "working": .working, "still": .still,
-        ]
-
-        /// The catalog's answer blocks as the server sends them.
-        private static let blocks = [
-            "document":
-                #"{"from":"Physio Lille","kind":"invoice","title":"Invoice 214","lines":["Physio, 3 sessions"],"total":"180 €"}"#,
-            "phrase": #"{"lang":"fr","mine":"Where is the station?","text":"Où est la gare ?"}"#,
-            "place": #"{"name":"Café Lune","address":"12 Rue Neuve, Lille"}"#,
-            "question": #"{"answers":["Sunday","Saturday","Neither"],"recommended":"Sunday"}"#,
-            "table": ##"{"columns":["Bags","Seed"],"rows":[["#420","3"],["#455","4"]],"total":"7"}"##,
-            "which_person":
-                #"{"people":[{"name":"Lena Moreau","line":"From climbing"},{"name":"Lena Petit","line":"Next door"}]}"#,
         ]
     }
 #endif

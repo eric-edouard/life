@@ -5,6 +5,7 @@ import { render as itemRow } from "./ItemRow.js";
 
 export function render(items) {
   return items
-    .map((item) => itemRow(typeof item === "string" ? { ref: item.replace(/^life:/, ""), state: "needs_you" } : item))
+    .filter((item) => typeof item !== "string")
+    .map((item) => itemRow(item))
     .join("");
 }

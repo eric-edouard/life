@@ -4,8 +4,8 @@
 import pages from "virtual:shown-kinds";
 import { useEffect, useState } from "react";
 import { urlOf } from "../catalog";
+import { previewPropsOf } from "../shown-kind";
 import { servedFilesIn } from "../site";
-import { propsOf } from "./in-code";
 import { Drawing, Header, kindHrefOf, useLibrary } from "./parts";
 
 const LEADING_COMMENT = /^(?:\/\/.*\n)+/;
@@ -45,7 +45,13 @@ function Component({ name }: { name: string }) {
       <h2 className="m-0 font-semibold text-title">{name}</h2>
       <p className="m-0 max-w-[70ch] text-muted text-row-line">{about}</p>
       {example ? (
-        <Drawing component={name} props={propsOf(example, example.example)} />
+        <Drawing
+          component={name}
+          props={previewPropsOf(
+            example.kind,
+            example.wireExample ?? example.example
+          )}
+        />
       ) : (
         <p className="m-0 text-faint text-meta">
           No shown kind gives it an example yet.

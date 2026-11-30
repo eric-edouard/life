@@ -4,11 +4,11 @@ What the main session writes when he asks something, and what the phone can draw
 
 ## The data
 
-- The 8 blocks and their bodies: `BLOCKS` in `apps/server/src/records/answer-blocks.ts:22`: `document`, `items`,
-  `phrase`, `pictures`, `place`, `question`, `settings`, `table`. Each is checked when its fence closes; one that
+- The blocks and their bodies: `BLOCKS` in `apps/server/src/records/answer-blocks.ts`: `document`, `items`,
+  `phrase`, `pictures`, `place`, `question`, `settings`, `table`, `which_person`. Each is checked when its fence closes; one that
   fails is dropped.
-- How the session is told to answer: `MAIN_BRIEF` in `apps/server/src/desk/main-session.ts:86`, its block guide at
-  `main-session.ts:82`.
+- How the session is told to answer: `MAIN_BRIEF` in `apps/server/src/desk/main-session.ts`, its block guide at
+  `main-session.ts`.
 - What the phone receives while it works (`thinking`, `step`, `words`, `block`, `reaction`, `answer`): see `flow.md`.
 
 ## The rules

@@ -20,6 +20,6 @@ const rowOf = (title, value) =>
     : `<div class="setr"><span class="sl"><b>${esc(title)}</b></span><button type="button" class="sw" role="switch" aria-checked="${value}" aria-label="${esc(title)}"></button></div>`;
 
 export function render({ keys, offer } = {}) {
-  const rows = (keys ?? ALL).map((k) => rowOf(...(SETTINGS[k] ?? [k, false])));
+  const rows = (keys ?? ALL).filter((k) => Object.hasOwn(SETTINGS, k)).map((k) => rowOf(...SETTINGS[k]));
   return `<div class="setb">${rows.join("")}${offer ? rowOf(offer.label, false) : ""}</div>`;
 }

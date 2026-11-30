@@ -12,7 +12,7 @@ import {
   MARKS,
 } from "@life/server/src/memory/decision-lines";
 import { MessageDraft } from "@life/server/src/memory/draft";
-import { NEED_KINDS, Need } from "@life/server/src/memory/needs";
+import { NEED_KINDS, Need, needsShownOf } from "@life/server/src/memory/needs";
 import { BLOCKS } from "@life/server/src/records/answer-blocks";
 import {
   MAIN_SESSION_ACT_KINDS,
@@ -21,6 +21,7 @@ import {
 } from "@life/server/src/records/main-session-wire";
 import { z } from "zod";
 import type { ShownKindEntry, ShownKinds } from "../apps/design/src/catalog";
+import { sampleItem } from "../apps/design/src/shown-kind";
 import shownKindsFile from "../docs/design/shown-kinds.json";
 
 // The shown kinds (docs/glossary.md): everything Life's host or agent can make the phone show, from the server's and the
@@ -81,14 +82,6 @@ export const shownKindOf = (list: string, kind: string) => `${list}: ${kind}`;
 // What draws a kind, named by the view code that does (never a label or a generic word): a kind with no entry is not
 // drawn, except an item state, whose Swift case has its own name.
 export const drawnAs: Record<string, RegExp> = {
-  "answer block: document": /\bDocumentBlock\(/,
-  "answer block: items": /\bItemsBlock\(/,
-  "answer block: phrase": /\bPhraseBlock\(/,
-  "answer block: place": /\bPlaceBlock\(/,
-  "answer block: question": /\bQuestionBlock\(/,
-  "answer block: settings": /\bLiveSettingsBlock\(/,
-  "answer block: table": /\bTableBlock\(/,
-  "answer block: which_person": /\bWhichPersonBlock\(/,
   "card change: edit:tap": /\btap: true\b/,
   "card change: edit:words": /\blife\.opened\b/,
   "card change: message": /\bDraftBlock\(/,
@@ -154,6 +147,20 @@ export const readAppViews = () =>
     .filter((f) => !f.endsWith("Catalog.swift"))
     .map((f) => readFileSync(f, "utf8"))
     .join("\n");
+
+/** The answer's actual dispatch branches (not mentions elsewhere in the app). */
+const BLOCK_CALL = /\b(\w+(?:Block|View))\(/;
+const blockViewSource = swift("Lifelog/Thread/BlockViews.swift");
+export const answerViews = Object.fromEntries(
+  [
+    ...blockViewSource.matchAll(
+      /^ {8}case \.(\w+)\([^\n]*?\):([\s\S]*?)(?=^ {8}case |^ {8}\})/gm
+    ),
+  ].map(([, kind, branch]) => [
+    kind === "whichPerson" ? "which_person" : kind,
+    branch?.match(BLOCK_CALL)?.[1],
+  ])
+);
 
 /** The lists read from Swift: the app draws each of their kinds by definition. */
 const SWIFT_ONLY = new Set(["capture condition", "edge state", "phone turn"]);
@@ -250,13 +257,17 @@ const exampleOf = (list: string, k: string, objects: Json[]) => {
   const schema = SCHEMA_OF[list]?.(k);
   const fit = (v: unknown) => (schema ? fitOf(schema, v) : v);
   if (list === "answer block") {
-    return objects
-      .filter((o) => o.kind === k)
-      .map((o) => fit(o.body))
-      .find(Boolean);
+    return fit(
+      k === "items"
+        ? [`life:${sampleItem.ref}`]
+        : BLOCKS[k as keyof typeof BLOCKS]?.example
+    );
+  }
+  if (list === "check group" && k === sampleItem.card.group) {
+    return sampleItem.card;
   }
   const key = KEY_OF[list] ?? "kind";
-  return objects
+  const example = objects
     .filter(
       (o) =>
         (o[key] === k || (Array.isArray(o[key]) && o[key].includes(k))) &&
@@ -264,6 +275,18 @@ const exampleOf = (list: string, k: string, objects: Json[]) => {
     )
     .map(fit)
     .find(Boolean);
+  if (example !== undefined) {
+    return example;
+  }
+  if (list === "item state") {
+    return { ...sampleItem, state: k };
+  }
+  if (list === "need kind" && k === "access") {
+    return fit({
+      kind: k,
+      steps: [{ check: "photos", text: "Allow photo access" }],
+    });
+  }
 };
 
 /** One shown kind as the designs app shows it (the `virtual:shown-kinds` module). */
@@ -275,6 +298,8 @@ export interface ShownKindPage {
   kind: string;
   /** Its value's JSON schema, from its zod schema; none when the server has none. */
   schema: unknown;
+  /** A need as read by the phone, including its generated plain words. */
+  wireExample?: unknown;
 }
 
 /** Every shown kind with its group, schema, example, whether the app draws it and its entry: read at the designs app's start. */
@@ -295,15 +320,23 @@ export const readShownKindPages = (): ShownKindPage[] => {
       kinds.map((k) => {
         const kind = shownKindOf(list, k);
         const schema = schemaOf(kind);
+        const example = exampleOf(list, k, objects);
         return {
-          drawn: SWIFT_ONLY.has(list) || Boolean(drawnAs[kind]?.test(views)),
+          drawn:
+            list === "answer block"
+              ? Boolean(answerViews[k])
+              : SWIFT_ONLY.has(list) || Boolean(drawnAs[kind]?.test(views)),
           entry: entries[kind] ?? {},
-          example: exampleOf(list, k, objects),
+          example,
           group: GROUP_OF[list] ?? list,
           kind,
           schema: schema
             ? z.toJSONSchema(schema, { io: "input", unrepresentable: "any" })
             : null,
+          wireExample:
+            list === "need kind" && example !== undefined
+              ? needsShownOf([Need.parse(example)])[0]
+              : undefined,
         };
       })
     );
@@ -313,7 +346,13 @@ export const readShownKindPages = (): ShownKindPage[] => {
 export const checkShownKind = (kind: string, value: unknown) => {
   const result = schemaOf(kind)?.safeParse(value);
   return !result || result.success
-    ? { issues: [], ok: true }
+    ? {
+        issues: [],
+        ok: true,
+        ...(kind.startsWith("need kind: ") && result?.success
+          ? { wireValue: needsShownOf([Need.parse(result.data)])[0] }
+          : {}),
+      }
     : {
         issues: result.error.issues.map((i) => ({
           message: i.message,

@@ -1,6 +1,41 @@
 // What the designs app and scripts/ both say about a shown kind (docs/glossary.md), with no server import so the browser
 // runs it too: its sync status and its component link.
 
+import sampleThread from "../../lifelog/fixtures/wire/life/read_thread_person.json";
+
+/** The preview's synthetic thread: a ref resolves only when its item is held, like the phone's ItemsBlock. */
+export const sampleItem = sampleThread
+  .items[0] as (typeof sampleThread.items)[number];
+
+/** A shown kind's input as the production component takes it. A need belongs to a whole card. */
+export const propsOf = (kind: string, value: unknown) =>
+  kind.startsWith("need kind:")
+    ? {
+        ...sampleItem.card,
+        context: "A synthetic example.",
+        deadline: null,
+        draft: null,
+        needs: [value],
+        question: "Is this ready?",
+        ref: "dec_preview",
+        title: "A card that needs it",
+      }
+    : value;
+
+const LIFE_PREFIX = /^life:/;
+
+/** Refs are resolved only for the HTML preview, never substituted into the answer's wire body. */
+export const previewPropsOf = (kind: string, value: unknown) =>
+  kind === "answer block: items" && Array.isArray(value)
+    ? value
+        .filter(
+          (ref) =>
+            typeof ref === "string" &&
+            ref.replace(LIFE_PREFIX, "") === sampleItem.ref
+        )
+        .map(() => sampleItem)
+    : propsOf(kind, value);
+
 /** The sync statuses, worst first: the order the Sync page and Home list them. */
 export const SYNC_STATUSES = [
   "can't show",

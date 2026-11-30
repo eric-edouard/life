@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ASK_KINDS, drawnAs, readAppViews, shownKindOf } from "./shown-kinds";
+import {
+  ASK_KINDS,
+  answerViews,
+  drawnAs,
+  readAppViews,
+  shownKindOf,
+} from "./shown-kinds";
 
 // Every kind of ask and answer the server can send the phone (`ASK_KINDS`, scripts/shown-kinds.ts) has a fixture the server
 // wrote, a Kit decode and a view that draws it: or a line in `apps/lifelog/fixtures/ask-coverage.json` saying why not
@@ -27,7 +33,13 @@ const lacks = (list: string, k: string): string[] =>
       ? ""
       : "fixture",
     word(k).test(kit) || kit.includes(`"${k}"`) ? "" : "decode",
-    drawnAs[shownKindOf(list, k)]?.test(views) ? "" : "view",
+    (
+      list === "answer block"
+        ? answerViews[k]
+        : drawnAs[shownKindOf(list, k)]?.test(views)
+    )
+      ? ""
+      : "view",
   ].filter(Boolean);
 
 interface Entry {

@@ -4,9 +4,12 @@
 // design states in App v4, its sync status, and the component link that opens it in the Debug app.
 import pages from "virtual:shown-kinds";
 import { useEffect, useRef, useState } from "react";
-import type { ShownKindPage } from "../../../../scripts/shown-kinds";
+import type {
+  checkShownKind,
+  ShownKindPage,
+} from "../../../../scripts/shown-kinds";
 import { CHECK_URL } from "../catalog";
-import { componentLinkOf } from "../shown-kind";
+import { componentLinkOf, previewPropsOf, propsOf } from "../shown-kind";
 import { Live } from "./glow";
 import {
   type Board,
@@ -367,8 +370,12 @@ function JsonField({
 }
 
 /** A value checked by the server against its kind's zod schema at each change; a late answer is dropped. */
-const useIssues = (kind: string, value: unknown) => {
-  const [issues, setIssues] = useState<Issue[]>([]);
+const useChecked = (page: ShownKindPage, value: unknown) => {
+  const { kind } = page;
+  const [checked, setChecked] = useState<{
+    input: unknown;
+    result: ReturnType<typeof checkShownKind>;
+  } | null>(null);
   useEffect(() => {
     const asked = new AbortController();
     fetch(CHECK_URL, {
@@ -377,18 +384,25 @@ const useIssues = (kind: string, value: unknown) => {
       signal: asked.signal,
     })
       .then((r) => r.json())
-      .then((r: { issues: Issue[] }) => setIssues(r.issues))
+      .then((result: ReturnType<typeof checkShownKind>) =>
+        setChecked({ input: value, result })
+      )
       .catch(() => undefined);
     return () => asked.abort();
   }, [kind, value]);
-  return issues;
+  const current =
+    checked && checked.input === value ? checked.result : undefined;
+  const checkedWire =
+    current && "wireValue" in current ? current.wireValue : undefined;
+  const isExample = value === page.example;
+  const exampleWire = isExample ? page.wireExample : undefined;
+  return {
+    canLink:
+      !kind.startsWith("need kind: ") || isExample || current?.ok === true,
+    issues: current?.issues ?? [],
+    wireValue: checkedWire ?? exampleWire ?? value,
+  };
 };
-
-/** What a component takes when the kind's value is a part of it: a need is drawn in a card. */
-export const propsOf = (page: ShownKindPage, value: unknown) =>
-  page.kind.startsWith("need kind:")
-    ? { needs: [value], options: [], title: "A card that needs it" }
-    : value;
 
 /** The states a component unfolds through, drawn side by side. */
 const DISCLOSURE: Record<string, Record<string, unknown>[]> = {
@@ -493,7 +507,7 @@ function KindPage({ page }: { page: ShownKindPage }) {
   const board = useBoard();
   const schema = (page.schema as Schema | null) ?? inferOf(page.example);
   const [value, setValue] = useState(() => page.example ?? defaultOf(schema));
-  const issues = useIssues(page.kind, value);
+  const { canLink, issues, wireValue } = useChecked(page, value);
   const params = schema.properties
     ? Object.entries(schema.properties).map(([name, s]) => ({
         name,
@@ -502,7 +516,7 @@ function KindPage({ page }: { page: ShownKindPage }) {
       }))
     : [{ name: "(the value)", required: true, s: schema }];
   const { component } = page.entry;
-  const props = propsOf(page, value);
+  const props = previewPropsOf(page.kind, wireValue);
   return (
     <div className="flex max-w-4xl flex-col gap-10">
       <div className="flex flex-col gap-3">
@@ -596,7 +610,12 @@ function KindPage({ page }: { page: ShownKindPage }) {
         <p className="m-0 text-meta text-muted">
           Opens the Debug app on this kind, drawn from the values above.
         </p>
-        <ComponentLink kind={page.kind} value={value} />
+        {canLink ? (
+          <ComponentLink
+            kind={page.kind}
+            value={propsOf(page.kind, wireValue)}
+          />
+        ) : null}
       </Section>
       {page.entry.states?.length ? (
         <Section title="Design states">

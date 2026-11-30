@@ -5,6 +5,7 @@ import {
   beforeEach,
   expect,
   setSystemTime,
+  spyOn,
   test,
 } from "bun:test";
 import { rmSync } from "node:fs";
@@ -123,6 +124,10 @@ const ask = (title: string, more: object) =>
   );
 
 test("the card parts beyond its question: quick edits, next asks, what changed, and each option's flag", async () => {
+  const token = spyOn(
+    await import("../apify/backend"),
+    "apifyToken"
+  ).mockReturnValue("made-up-token");
   const ids = [
     await ask("Edit by tap", {
       changed: ["edit:tap"],
@@ -165,6 +170,7 @@ test("the card parts beyond its question: quick edits, next asks, what changed, 
       ],
     }),
   ];
+  token.mockRestore();
   expect(decisionsNow().length).toBe(ids.length);
   // Each as the inbox holds it (the shape `read_thread` gives an open ask's `card`).
   expectWire(
