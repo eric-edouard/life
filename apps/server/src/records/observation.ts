@@ -240,6 +240,7 @@ export const Correction = z
     z
       .object({
         ...Correcting,
+        followupsClosed: z.array(ObservationId).min(1).optional(),
         kind: z.literal("outdated"),
         observations: z.array(ObservationId).min(1),
         outcome: z.literal("dropped").optional(),

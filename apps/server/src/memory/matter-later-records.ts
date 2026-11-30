@@ -29,7 +29,7 @@ export const isLaterCandidate = (
  * is asked once per prompt, so a night asks only what is new.
  */
 export function laterRecordsOf<T extends LaterObservation>(
-  open: readonly MatterStepNow[],
+  open: readonly Pick<MatterStepNow, "day">[],
   people: ReadonlySet<string>,
   observations: readonly T[],
   isHeld: (id: string) => boolean,
@@ -64,7 +64,7 @@ export function laterShownOf(
     ...matterPeopleOf(v),
     ...followups.flatMap((s) => s.with ?? []),
   ]);
-  if (!people.size && followups.length) {
+  if (followups.length) {
     people.add(OWNER);
   }
   const later = laterRecordsOf(

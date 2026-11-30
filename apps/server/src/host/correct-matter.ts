@@ -53,6 +53,9 @@ export async function recordHisCorrection(
     at: clock().toISOString(),
     schemaVersion: 1,
   });
+  if (parsed.kind === "outdated" && parsed.followupsClosed) {
+    throw new Error("Not done: close follow-ups by the matter’s id.");
+  }
   const problem = await nextStepContextProblemOf(parsed, reads);
   if (problem) {
     throw new Error(`Not done: ${problem}.`);
@@ -71,7 +74,7 @@ export const closedStepOf = (isDropped: boolean) =>
  * `dropped` when dropped). Returns the lines written; none when nothing is open any more.
  */
 export async function endByHisWord(
-  open: readonly MatterStepNow[],
+  open: readonly (MatterStepNow & { closesFollowups?: true })[],
   note: string | undefined,
   onClosed?: (done: number, of: number, key: string) => void,
   isDropped = false
@@ -79,6 +82,9 @@ export async function endByHisWord(
   const items = open.filter((s) => s.kind === "todo_item").map((s) => s.ref);
   const observations = open
     .filter((s) => s.kind !== "todo_item")
+    .map((s) => s.ref);
+  const followupsClosed = open
+    .filter((s) => s.closesFollowups)
     .map((s) => s.ref);
   const closed =
     items.length > 0
@@ -96,6 +102,7 @@ export async function endByHisWord(
       ? [
           await recordCorrection({
             kind: "outdated",
+            ...(followupsClosed.length ? { followupsClosed } : {}),
             note,
             observations,
             ...(isDropped ? { outcome: "dropped" } : {}),

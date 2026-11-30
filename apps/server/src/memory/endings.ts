@@ -5,7 +5,7 @@ import { LINKS, readFactCheckAnswers, readFactChecks } from "./memory-files";
 
 // The read boundary for links. A move changes the schedule. A terminal link closes its step
 // probably until his word, and only those terminal links can produce an ending check.
-type LinkEvidence = Link & { at: string };
+type LinkEvidence = Link & { at: string; judgedAt: string };
 
 export const readBatches = () =>
   readAppended(
@@ -28,7 +28,9 @@ function* currentLinks(
 ) {
   const reopened = (ref: string, at: string) =>
     Date.parse(reopenedAt.get(ref) ?? "") >= Date.parse(at);
-  for (const link of batches.flatMap((b) => b.links)) {
+  for (const { link, judgedAt } of batches.flatMap((b) =>
+    b.links.map((entry) => ({ judgedAt: b.at, link: entry }))
+  )) {
     const at = atOf.get(link.later);
     if (!(at && isCurrent(link.later)) || reopened(link.earlier, at)) {
       continue;
@@ -40,7 +42,7 @@ function* currentLinks(
     }
     for (const ref of successors.get(link.earlier) ?? [link.earlier]) {
       if (isCurrent(ref) && !blocked(ref) && !reopened(ref, at)) {
-        yield { ...link, at, earlier: ref };
+        yield { ...link, at, earlier: ref, judgedAt };
       }
     }
   }

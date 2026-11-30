@@ -144,6 +144,10 @@ export function keptLinks(reply: unknown, call: Call): Link[] {
   return Reply.parse(reply).links.flatMap((l) => {
     const [a, b] = [open.get(l.earlier), later.get(l.later)];
     const [found] = b ? foundQuotes([l.quote], [{ text: b.quote }]) : [];
+    const tasks =
+      l.relation === "ended_with_followups" && found && l.followups
+        ? foundQuotes(l.followups, [{ text: found.text }]).map((q) => q.text)
+        : [];
     return a &&
       b &&
       isLater(a, b) &&
@@ -151,6 +155,11 @@ export function keptLinks(reply: unknown, call: Call): Link[] {
       (b.modality !== "plan" || l.relation === "moved")
       ? [
           Link.parse({
+            ...(tasks.length &&
+            tasks.length === l.followups?.length &&
+            new Set(tasks).size === tasks.length
+              ? { followups: tasks }
+              : {}),
             earlier: a.id,
             later: b.id,
             quote: found.text.slice(0, 300),

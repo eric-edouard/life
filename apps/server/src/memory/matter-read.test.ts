@@ -713,7 +713,7 @@ test("what got done on a day: closed matters by the instant their last step ende
   expect(doneOnOf(ended, "2026-10-17", day)).toEqual([]);
   const [done] = doneOnOf(ended, "2026-10-18", day);
   expect(done?.matter.name).toBe("Mend Gran's watch");
-  expect(done?.last.ending).toEqual({
+  expect(done?.last && "step" in done.last && done.last.step.ending).toEqual({
     at: "2026-10-18T15:00:00Z",
     by: "record",
     why: "the agent posted the watch back",
@@ -753,7 +753,7 @@ test("a dropped step closes its matter as done would, and reads as dropped", () 
   );
   expect(ended[0]).toMatchObject({ open: false, status: "done" });
   const [done] = doneOnOf(ended, "2026-10-18", (at) => at.slice(0, 10));
-  expect(done?.last.ending).toMatchObject({ by: "record", dropped: true });
+  expect(done?.last).toHaveProperty("step.ending.dropped", true);
   expect(doneOf(ended, "2026-10-18")[0]?.how).toContain("(dropped 2026-10-18");
 });
 

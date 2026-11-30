@@ -390,7 +390,7 @@ async function closingOf(
             [d.subject],
             d.matter
           )));
-  const closing = v ? openStepsOf(v, step ? d.subject : undefined) : [];
+  const closing = v ? openStepsOf(v, step ? (d.subject ?? "") : undefined) : [];
   const isEnded = book.some((m) =>
     m.steps.some((s) => s.ref === d.subject && s.ending)
   );

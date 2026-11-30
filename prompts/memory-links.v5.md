@@ -15,7 +15,7 @@ about, so it no longer needs doing (a document asked for to get a card sent, and
 chase a payment, and the payment came in). An episode counts when its words say it, such as a call in which the thing
 was settled. Use `ends` when no new work is reported, including a meeting that went fine.
 Use `ended_with_followups` when the event happened and the evidence names work that came out of it.
-Quote words showing both the event and the new work. Only the original step ends; the matter continues.
+Quote words showing both the event and the new work. In `followups`, list each distinct new action as its own exact excerpt of that quote. Only the original step ends; the matter continues.
 
 Use `moved` when the same event was actually rescheduled. A suggestion to move it is insufficient.
 Include `when` only if the later quote states the new day, resolving relative days from the speaker's
@@ -32,4 +32,5 @@ It has not ended when the later record:
 Neither a past due date nor today is evidence. The later record must be said after the open step; an episode may be from the same day. Return each evidenced relation. Most open steps have none. When unsure, return nothing for it: a wrong ending hides
 something still owed, which is worse than leaving it open.
 
+For a move include the stated new day as `when`. For an ending with new work include `"followups":["<first action excerpt>","<next action excerpt>"]`.
 Return only JSON: {"links":[{"earlier":"<open id>","later":"<later id>","relation":"ends|moved|ended_with_followups","quote":"<words copied from the later quote>"}]}

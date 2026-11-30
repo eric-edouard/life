@@ -53,10 +53,16 @@ const call = (ref: string, options: string[]) => {
 // word: its to-do items ticked, its observations outdated, with Life's words naming the card.
 test("an `ends` option: the plan counts the ticks, the matter closes by his word, the asker hears it ended", async () => {
   const matter = {
+    followupEvidence: [{ earlier: "obs_000000000003", ref: "ep_000000000001" }],
     id: "matter_aaaaaaaaaaaa",
     open: true,
     steps: [
       { kind: "to_do", ref: "obs_000000000001" },
+      {
+        ending: { at: "2026-11-11T10:00:00.000Z", by: "record", why: "met" },
+        kind: "to_do",
+        ref: "obs_000000000003",
+      },
       { kind: "todo_item", ref: "entry_000000000001" },
     ],
   };
@@ -102,7 +108,12 @@ test("an `ends` option: the plan counts the ticks, the matter closes by his word
       expect.any(Function)
     );
     expect(readCorrections()).toMatchObject([
-      { kind: "outdated", note, observations: ["obs_000000000001"] },
+      {
+        followupsClosed: ["obs_000000000003"],
+        kind: "outdated",
+        note,
+        observations: ["obs_000000000001", "obs_000000000003"],
+      },
     ]);
     expect(r).toMatchObject({
       changed: { decision: id, ended: {}, state: "answered" },

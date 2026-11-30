@@ -64,7 +64,7 @@ import {
   successorsOf,
 } from "./re-read-succession";
 import { TRUTH } from "./read-truth";
-import { outdatedBy, reopenedAtOf } from "./retirements";
+import { followupsClosedOf, outdatedBy, reopenedAtOf } from "./retirements";
 import { begin, readsOf } from "./run";
 import { clip, isMailerHandle, UNKNOWN } from "./units";
 import { episodeNow, observationsNow, type People, readPeople } from "./who";
@@ -371,6 +371,11 @@ export async function readMatterRecords(people: People) {
     ...readMatterPins(successors),
     episodeOf: readBy(episodes),
     episodes,
+    followupsClosed: followupsClosedOf(
+      people.corrections,
+      reopenedAt,
+      successors
+    ),
     isMailer: (ref: string) =>
       ref.startsWith(UNKNOWN) && isMailerHandle(ref.slice(UNKNOWN.length)),
     ledger,

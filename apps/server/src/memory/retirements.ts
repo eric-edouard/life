@@ -53,3 +53,32 @@ export const reopenedAtOf = (corrections: readonly Correction[]) =>
       )
       .toSorted((a, b) => a[1].localeCompare(b[1])) // the latest last: it overwrites
   );
+
+/** His explicit whole-matter closure of pending follow-ups, independent of the meeting’s first retirement. */
+export function followupsClosedOf(
+  corrections: readonly Correction[],
+  reopenedAt: ReadonlyMap<string, string>,
+  successors: ReadonlyMap<string, readonly string[]>
+) {
+  const closed = new Map<string, { at: string; dropped?: boolean }>();
+  for (const c of corrections) {
+    if (c.kind !== "outdated" || !c.followupsClosed) {
+      continue;
+    }
+    const refs = c.followupsClosed
+      .filter((id) => (reopenedAt.get(id) ?? "") <= c.at)
+      .flatMap((id) => [id, ...(successors.get(id) ?? [])]);
+    for (const ref of refs) {
+      if (
+        (reopenedAt.get(ref) ?? "") <= c.at &&
+        (closed.get(ref)?.at ?? "") <= c.at
+      ) {
+        closed.set(ref, {
+          at: c.at,
+          ...(c.outcome === "dropped" ? { dropped: true } : {}),
+        });
+      }
+    }
+  }
+  return closed;
+}

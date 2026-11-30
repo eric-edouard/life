@@ -47,6 +47,14 @@ const matter = {
     step("entry_000000000001", "todo_item"),
   ],
 };
+// Two evidence records for the same confirmed meeting are one pending closure.
+const pending = {
+  ...matter,
+  followupEvidence: [
+    { ...step("ep_000000000001", "episode"), earlier: "obs_000000000003" },
+    { ...step("ep_000000000002", "episode"), earlier: "obs_000000000003" },
+  ],
+};
 let book: ReturnType<typeof spyOn>;
 let tick: ReturnType<typeof spyOn>;
 beforeEach(() => {
@@ -66,6 +74,7 @@ test("a Drop names the removed step of its progress plan, a done matter the tick
 });
 
 test("a matter marked done by its id closes every open step as Life reads it: observations outdated, to-do items ticked", async () => {
+  book.mockResolvedValue([pending]);
   await correct({
     correction: {
       kind: "outdated",
@@ -82,15 +91,21 @@ test("a matter marked done by its id closes every open step as Life reads it: ob
   );
   expect(readCorrections()).toMatchObject([
     {
+      followupsClosed: ["obs_000000000003"],
       kind: "outdated",
       note: "Marked done in the Life app.",
-      // The step a link ended becomes his word; the one already retired, and the episode, are left.
-      observations: ["obs_000000000001", "obs_000000000002"],
+      // The retired meeting is selected once for its pending follow-ups; the episode is left.
+      observations: [
+        "obs_000000000001",
+        "obs_000000000002",
+        "obs_000000000003",
+      ],
     },
   ]);
 });
 
 test("a whole matter dropped by its id: its to-do items removed, not ticked, its observations outdated as dropped", async () => {
+  book.mockResolvedValue([pending]);
   const reported: Record<string, unknown>[] = [];
   await correct(
     {
@@ -115,8 +130,13 @@ test("a whole matter dropped by its id: its to-do items removed, not ticked, its
   });
   expect(readCorrections()).toMatchObject([
     {
+      followupsClosed: ["obs_000000000003"],
       kind: "outdated",
-      observations: ["obs_000000000001", "obs_000000000002"],
+      observations: [
+        "obs_000000000001",
+        "obs_000000000002",
+        "obs_000000000003",
+      ],
       outcome: "dropped",
     },
   ]);
@@ -235,7 +255,7 @@ test("with no words of his, the to-do items' ask says the words are Life's, and 
 
 test("his word on one step closes that step alone: a step a link ended still waits on it", async () => {
   const written = await endByHisWord(
-    openStepsOf(matter as never, "obs_000000000002"),
+    openStepsOf(pending as never, "obs_000000000002"),
     "Done on its card."
   );
   expect(tick).not.toHaveBeenCalled();
@@ -247,9 +267,10 @@ test("his word on one step closes that step alone: a step a link ended still wai
       observations: ["obs_000000000002"],
     },
   ]);
+  expect(readCorrections()[0]).not.toHaveProperty("followupsClosed");
   // A step already retired is not open to his word: nothing to close, nothing written.
   expect(
-    await endByHisWord(openStepsOf(matter as never, "obs_000000000003"), "x")
+    await endByHisWord(openStepsOf(pending as never, "obs_000000000003"), "x")
   ).toEqual([]);
 });
 

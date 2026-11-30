@@ -341,7 +341,7 @@ titles (schemaVersion 2, with `recommended` and `why`; none in his data on 18 No
 The links step appends one judged batch per line. `subject` is a matter id, a dated lone observation id, or a person ref on v1 lines.
 `open` and `offered` identify the open observations and later observations or episodes shown. `madeBy`, `at` and `schemaVersion` record the run.
 Each link has `earlier`, `later`, `relation` and a checked `quote` from the later record. `moved` keeps the step open, with optional `when` (its new local day).
-`ends` and `ended_with_followups` end the original step probably. The latter keeps the matter open for the work reported in the quote. Until actions are placed, its direction sees the quote and later records from the participants (the owner’s later records if nobody was named).
+`ends` and `ended_with_followups` end the original step probably. The latter keeps the matter open for the work reported in the quote. Its optional `followups` are individually verified action excerpts. Every excerpt must uniquely match an ended action from that source before the matter closes automatically, wherever those actions were placed. Otherwise its direction sees the quote and later records from the participants and owner. A whole-matter Done or Drop also settles it.
 `endingsOf` applies current evidence, his Reopen and his ending-check answers. Among endings after the latest move the first accepted ending stands.
 A new prompt judges only still-open steps with later records. Within a version the stored batch tracks the pairs already offered.
 
@@ -439,7 +439,7 @@ something in conversation (`bun life memory correct '<json>'`, which checks and 
 |---|---|---|
 | `wrong` | `observations: [obs_…, ep_…]`, optional `page` | Never shown (pages, search; an episode: every read, and the next days' reading; its day is read again, shown it with `note`), or off that page only |
 | `not-important` | `observations`, optional `page` | Same; a true fact the owner does not want |
-| `outdated` | `observations: [obs_…]`, `outcome?: "dropped"` | Retired by itself, as history (true then, not anymore: a promise kept, a to-do done; `outcome` `dropped`: his Drop on a your move card, it won't be done; absent, the reason is not said, as on every line before it); `note` holds his words. His fact-check `outdated` answers read as these |
+| `outdated` | `observations: [obs_…]`, `outcome?: "dropped"`, optional `followupsClosed` (the meetings whose outstanding work a whole-matter Done or Drop also closed) | Retired by itself, as history (true then, not anymore: a promise kept, a to-do done; `outcome` `dropped`: his Drop on a your move card, it won't be done; absent, the reason is not said, as on every line before it); `note` holds his words. His fact-check `outdated` answers read as these |
 | `keep-mine` | `page`, `section` (`now`, `earlier`; on the owner's own page also `views`, `health`; on a close person's `between_us`), `text` | The line stays on the page as written |
 | `this-is` | `nameOrHandle`, `person: person:<id>`, optional `inConversation: <source>\|<unit key>` | A handle or name is that person (beats `truth/`); with `inConversation`, only in that conversation, chat or thread (a first name he said of one call is not every person of that name). A line without it holds everywhere |
 | `not-this-person` | `nameOrHandle`, `person` | Never resolve that handle or name to that person |

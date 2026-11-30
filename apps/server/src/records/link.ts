@@ -9,6 +9,7 @@ import { ObservationId } from "./observation";
 export const Link = z
   .object({
     earlier: ObservationId,
+    followups: z.array(z.string().min(1)).min(1).optional(),
     later: z.union([ObservationId, EpisodeId]),
     /** Words of the later step's quote that show it, found there by code. */
     quote: z.string().min(1).max(300),

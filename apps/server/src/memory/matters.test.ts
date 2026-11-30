@@ -522,3 +522,37 @@ test("matters v2: a call is shown open, done and full matters of the last 45 day
   );
   expect([kept, refusedSteps]).toEqual([[], 1]);
 });
+
+test("explicit follow-up closure has its own latest instant and is lifted by Reopen", async () => {
+  const { id } = f1;
+  const first = {
+    at: "2026-11-01T10:00:00.000Z",
+    kind: "outdated",
+    observations: [id],
+    schemaVersion: 1,
+  };
+  const close = {
+    ...first,
+    at: "2026-11-02T10:00:00.000Z",
+    followupsClosed: [id],
+    outcome: "dropped",
+  };
+  const reopen = {
+    at: "2026-11-03T10:00:00.000Z",
+    kind: "matter-reopened",
+    matter: "matter_aaaaaaaaaaaa",
+    schemaVersion: 1,
+    steps: [id],
+  };
+  const read = async (corrections: unknown[]) =>
+    (
+      await readMatterRecords({
+        ...people,
+        corrections,
+        truth: { ...people.truth, organizations: [] },
+      } as People)
+    ).followupsClosed.get(id);
+  expect(await read([first])).toBeUndefined();
+  expect(await read([first, close])).toEqual({ at: close.at, dropped: true });
+  expect(await read([first, close, reopen])).toBeUndefined();
+});

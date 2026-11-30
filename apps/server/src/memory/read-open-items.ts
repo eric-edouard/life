@@ -3,7 +3,7 @@ import { type Call, isReviewCall, recentEvents } from "../core/log";
 import { ClosenessLevel } from "../records/observation";
 import { closerOf, levelsWith } from "./closeness";
 import { QUOTE_MAX } from "./index-rows";
-import { lastEndedStepOf } from "./matter-end";
+import { explicitMatterEndOf } from "./matter-end";
 import {
   type MatterStepNow,
   type MatterView,
@@ -126,9 +126,8 @@ export async function readOpenItems(
 }
 
 /**
- * The matters that ended on `day` (a local day), by their steps: closed, and the newest ending among their to-dos,
- * promises, waits and to-do items falls on it. A trip done by quiet has no ending and is not listed. Each with that last
- * step, to say how it ended. Pure.
+ * The matters that ended on `day` (a local day), with their latest explicit ending. A trip done by quiet has no ending
+ * and is not listed. Pure.
  */
 export function doneOnOf(
   book: readonly MatterView[],
@@ -136,17 +135,18 @@ export function doneOnOf(
   dayOf: (at: string) => string
 ) {
   return book.flatMap((v) => {
-    const last = lastEndedStepOf(v);
-    return last?.ending && dayOf(last.ending.at) === day
-      ? [{ last, matter: v }]
-      : [];
+    const last = explicitMatterEndOf(v);
+    return last && dayOf(last.at) === day ? [{ last, matter: v }] : [];
   });
 }
 
 /** The matters that ended on `date` (`doneOnOf`): each with its name and how its last step ended. */
 export const doneOf = (book: readonly MatterView[], date: string) =>
   doneOnOf(book, date, localDate).map(({ last, matter }) => ({
-    how: `${last.text}${endingWords(last)}`,
+    how:
+      "step" in last
+        ? `${last.step.text}${endingWords(last.step)}`
+        : `${last.text} (${last.dropped ? "dropped" : "ended"} ${localDate(last.at)})`,
     matter,
   }));
 

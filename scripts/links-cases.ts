@@ -1,4 +1,5 @@
 // Run the three dated-meeting prompt cases with Life's configured engine on a copy.
+import assert from "node:assert/strict";
 import { isOwnLife } from "@life/server/src/core/platform";
 import {
   keptLinks,
@@ -31,36 +32,47 @@ const cases = [
     "I met Iona at one. Now I need to send the minutes and request the figures.",
   ],
 ] as const;
+const evidence = {
+  at: "2026-10-03T16:00:00Z",
+  day: "2026-10-03",
+  id: "obs_000000000002",
+  said_by: "me",
+  type: "news",
+};
+const reads = readsOf(
+  [meeting, evidence].map((s) => ({ source: "memory", unit: s.id }))
+);
+const actions = ["send the minutes", "request the figures"];
 const step = await begin("links-cases", "main", { prompt: LINKS_PROMPT });
 await Promise.all(
   cases.map(async ([relation, quote]) => {
-    const later = {
-      at: "2026-10-03T16:00:00Z",
-      day: "2026-10-03",
-      id: "obs_000000000002",
-      quote,
-      said_by: "me",
-      text: quote,
-      type: "news",
+    const call = {
+      later: [{ ...evidence, quote, text: quote }],
+      open: [meeting],
     };
-    const call = { later: [later], open: [meeting] };
     await step.attempt(
       async () => {
         const reply = await step.ask({
           dir: `${step.dir}/${relation}`,
           input: linkInputOf(call, "Draft review with Iona", "2026-10-05"),
           prompt: LINKS_PROMPT,
-          reads: readsOf(
-            [meeting, later].map((s) => ({ source: "memory", unit: s.id }))
-          ),
+          reads,
         });
-        const found = keptLinks(reply, call);
-        if (
-          found.length !== 1 ||
-          found[0]?.relation !== relation ||
-          (relation === "moved" && found[0].when !== "2026-10-08")
-        ) {
-          throw new Error("Incorrect meeting outcome");
+        const links = keptLinks(reply, call);
+        const [link] = links;
+        assert.equal(links.length, 1);
+        assert.equal(link?.relation, relation);
+        if (relation === "moved") {
+          assert.equal(link?.when, "2026-10-08");
+        }
+        if (relation === "ended_with_followups") {
+          const matches = link?.followups?.map((task) =>
+            actions.filter((action) => task.includes(action))
+          );
+          assert.deepEqual(
+            matches?.sort(),
+            actions.map((action) => [action]).sort()
+          );
         }
         console.log(`${relation} passed`);
       },
