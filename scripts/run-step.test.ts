@@ -1,17 +1,11 @@
 import { expect, spyOn, test } from "bun:test";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { readFileSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { untilAnswers } from "@life/server/src/core/proc";
 import { startStep, TIMED_OUT } from "./run-step";
+import { testWorkspace } from "./test-workspace";
 
 const STUCK_WORKER = /(\d+) [\d.]+% CPU running .*stuck\.test\.ts/;
 
@@ -34,75 +28,59 @@ const untilGone = (pid: number) =>
     50
   );
 
-/** Captures the next limit's timer instead of waiting on it; `fire` runs it. */
-function captureLimit() {
-  const captured = { fire: (): void => undefined };
-  const timer = spyOn(globalThis, "setTimeout").mockImplementation(((
-    callback: () => void
-  ) => {
-    captured.fire = callback;
-    return 0 as unknown as Timer;
-  }) as unknown as typeof setTimeout);
-  return { captured, timer };
+// Fire the real watchdog callback when the fixture signals readiness. A broken fixture still has a deadline.
+const LIMIT = 60_000;
+async function runToLimit(cmd: string[], dir: string) {
+  const watcher = watch(dir);
+  try {
+    return await startStep(cmd, LIMIT, dir, (fire, ms) => {
+      watcher.on("change", (_, name) => {
+        if (name === "ready") {
+          fire();
+        }
+      });
+      return setTimeout(fire, ms);
+    }).result;
+  } finally {
+    watcher.close();
+  }
 }
 
 test("a step past its limit is killed and the stuck test file is named, not the one before it", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "run-step-"));
-  const running = join(dir, "running");
-  const stuck = join(dir, "stuck.test.ts");
-  const first = join(dir, "first.test.ts");
-  mkdirSync(running);
+  using dir = testWorkspace();
+  const first = join(dir.path, "first.test.ts");
+  const stuck = join(dir.path, "stuck.test.ts");
   writeFileSync(
     first,
     'import { test } from "bun:test";\ntest("passes", () => {});\n'
   );
   writeFileSync(
     stuck,
-    'import { test } from "bun:test";\ntest("blocks", () => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); });\n'
+    `import { test } from "bun:test";
+import { writeFileSync } from "node:fs";
+test("blocks", () => {
+  writeFileSync(${JSON.stringify(join(dir.path, "ready"))}, "");
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+});`
   );
-  // The limit's timer is captured, not waited on: the step is killed once the stuck file is noted.
-  const { captured, timer } = captureLimit();
-  const limit = 60_000;
-  try {
-    const { result } = startStep(
-      [
-        process.execPath,
-        "test",
-        "--isolate",
-        "--preload",
-        join(import.meta.dir, "note-test-file.ts"),
-        first,
-        stuck,
-      ],
-      limit,
-      running
-    );
-    timer.mockRestore();
-    // tmpdir's path can differ from the one bun notes (a symlink), so the file name alone.
-    // Fired whatever the wait gives: the captured limit is what kills the step.
-    const noted = await untilAnswers(
-      async () =>
-        readdirSync(running).some((name) =>
-          readFileSync(join(running, name), "utf8")
-            .trim()
-            .endsWith("stuck.test.ts")
-        ) || undefined,
-      "the stuck file noted",
-      20_000,
-      50
-    ).catch(() => false);
-    captured.fire();
-    expect(noted).toBe(true);
-    const { code, output } = await result;
-    expect(code).toBe(TIMED_OUT);
-    expect(output).toContain(`stuck: killed after ${limit / 1000} s`);
-    const worker = output.match(STUCK_WORKER);
-    expect(worker).not.toBeNull();
-    expect(await untilGone(Number(worker?.[1]))).toBe(true);
-  } finally {
-    timer.mockRestore();
-    rmSync(dir, { force: true, recursive: true });
-  }
+  const { code, output } = await runToLimit(
+    [
+      process.execPath,
+      "test",
+      "--isolate",
+      "--preload",
+      join(import.meta.dir, "note-test-file.ts"),
+      first,
+      stuck,
+    ],
+    dir.path
+  );
+  expect(code).toBe(TIMED_OUT);
+  expect(output).toContain(`stuck: killed after ${LIMIT / 1000} s`);
+  expect(output).toContain("passes");
+  const worker = output.match(STUCK_WORKER);
+  expect(worker).not.toBeNull();
+  expect(await untilGone(Number(worker?.[1]))).toBe(true);
 }, 30_000);
 
 test("a step that ends in time gives its exit code and output", async () => {
@@ -128,36 +106,23 @@ test("a process a step leaves behind, holding its output open, is killed at the 
 });
 
 test("a process in a group of its own dies with the step", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "run-step-"));
-  const pidFile = join(dir, "pid");
-  // The limit fires once the process is started (it writes its pid), however late a loaded Mac starts it.
-  const { captured, timer } = captureLimit();
-  try {
-    const { result } = startStep(
-      [
-        process.execPath,
-        "-e",
-        `const c = Bun.spawn(["sleep", "60"], { detached: true }); await Bun.write(${JSON.stringify(pidFile)}, String(c.pid)); await c.exited;`,
-      ],
-      60_000,
-      tmpdir()
-    );
-    timer.mockRestore();
-    const started = await untilAnswers(
-      async () => (await Bun.file(pidFile).exists()) || undefined,
-      "the process started",
-      15_000,
-      50
-    ).catch(() => false);
-    captured.fire();
-    expect(started).toBe(true);
-    const { output } = await result;
-    expect(await untilGone(Number(readFileSync(pidFile, "utf8")))).toBe(true);
-    expect(output).not.toContain("sleep 60");
-  } finally {
-    timer.mockRestore();
-    rmSync(dir, { force: true, recursive: true });
-  }
+  using dir = testWorkspace();
+  const { output } = await runToLimit(
+    [
+      process.execPath,
+      "-e",
+      `const child = Bun.spawn(["sleep", "60"], { detached: true });
+const dir = process.env.LIFE_CHECK_TEST_FILES;
+await Bun.write(dir + "/pid", String(child.pid));
+await Bun.write(dir + "/ready", "");
+await child.exited;`,
+    ],
+    dir.path
+  );
+  expect(
+    await untilGone(Number(readFileSync(join(dir.path, "pid"), "utf8")))
+  ).toBe(true);
+  expect(output).not.toContain("sleep 60");
 }, 20_000);
 
 test("without `ps` a step past its limit is still killed", async () => {
