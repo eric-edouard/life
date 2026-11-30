@@ -4,8 +4,8 @@ import { DERIVED, RESULT, SHOTS } from "./e2e-dirs";
 import { inHeavyLane } from "./heavy-lane";
 import { APP_ID } from "./simulator";
 
-// The iPhone app's end-to-end flows (apps/lifelog/apps/ios/LifelogE2E): build once when Swift changed, keep one cloned
-// simulator warm, run the flows on it one after another, print failures only. In the heavy lane, like every simulator job.
+// The iPhone app's end-to-end flows (apps/lifelog/apps/ios/LifelogE2E): build once when Swift changed, boot one cloned
+// simulator, run the flows on it one after another, print failures only. In the heavy lane, like every simulator job.
 // Usage: `bun run e2e:phone [TestClass …]`. The check runs the green parity rows' flows (`bun run parity --gate`).
 await inHeavyLane();
 
@@ -83,7 +83,8 @@ if (stale()) {
   lap("built");
 }
 
-// The clones, made once from the stock simulator and kept (booted) between runs.
+// The clones, made once from the stock simulator and kept between runs, booted only during one: a booted simulator is
+// about 300 processes (30 Nov).
 const devices = JSON.parse(
   run(["xcrun", "simctl", "list", "devices", "-j"]).out
 ).devices as Record<string, { name: string; udid: string; state: string }[]>;
@@ -189,6 +190,9 @@ const test = run([
 ]);
 await Bun.write(join(DERIVED, "last.log"), test.out);
 recording?.kill("SIGINT");
+for (const d of udids) {
+  run(["xcrun", "simctl", "shutdown", d.udid]);
+}
 const lines = test.out.split("\n");
 if (!test.ok) {
   const summary = JSON.parse(
