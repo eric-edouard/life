@@ -9,7 +9,7 @@ screen as the app would, the list a tap away. These files are the only source: n
 published as a copy (no claude.ai artifacts). A new design goes here, dated, and a row below lists it.
 
 The pages share their parts instead of copying them. Life's brand is [`assets/brand/tokens.css`](../../assets/brand/tokens.css).
-[`components.css`](components.css) imports it and holds the rules the app v4 pages had in common that no other page's markup could pick up.
+[`system/`](system/system.css) is Life's HTML design system: `system.css` imports it, holds the rules the app v4 pages share, and App v4's components under `.life-system`; one ES module per component, named as its Swift type, draws its markup from the shown kind's JSON (`system/index.js`). Pages compose and never restyle (`scripts/design-html.test.ts` caps each page's own colours, sizes and styles).
 The turn by turn pages share [`2026-11-27-turns.css`](2026-11-23-chat-first/2026-11-27-turns.css). A rule only one page uses stays in that page.
 
 ## Start here
