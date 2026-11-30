@@ -88,7 +88,7 @@ struct ThreadView: View {
         if onboarding.record.isBegun { OnboardingView(isTalking: $isSetupTalking) }
         // What waits on him opens a screen with no conversation yet; under the setup conversation it would sit after
         // every turn (the thread is only turns: the count's tap or his ask brings it as one).
-        if !openingRefs.isEmpty { waitingRows }
+        if !isSetupTalking { waitingRows }
     }
 
     /// Life's line, what is broken (never capped), the asks that block him and the pill for the rest.
