@@ -129,7 +129,8 @@ export type SessionRow = Pick<
 
 /**
  * Opens a process on session `resume` (none: a new one) for agent `a`; `opening.kill` kills it while it opens. `isAsk`:
- * it answers the owner (`talk`), so it thinks at an ask's effort when the agent names none.
+ * it answers the owner (`talk`), so it thinks at an ask's effort when the agent names none, and holds `a.rules` as
+ * standing instructions sent on every open (ACP: `systemPrompt`).
  */
 export type Open = (
   a: Agent,

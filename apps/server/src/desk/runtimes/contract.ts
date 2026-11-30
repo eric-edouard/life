@@ -74,7 +74,7 @@ export interface Agent {
    */
   inForce?: string;
   model: string | null;
-  /** What every session of the agent must always hold (`rulesOf`: its brief, the door's contract), for a runtime that pins it (`pinsRules`). */
+  /** What every session of the agent must always hold (`rulesOf`: its brief, the door's contract; the main session's: its brief alone), held as standing instructions by a runtime that pins it (`pinsRules`) and by every runtime on an ask's open (`Open`'s `isAsk`). */
   rules?: string;
   title: string;
 }

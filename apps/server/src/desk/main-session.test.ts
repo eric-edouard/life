@@ -82,7 +82,7 @@ const reply = (text: string, more: Record<string, unknown> = {}) => ({
   ...more,
 });
 
-test("his first words register the main session and start its session from its brief and his words; the answer is its text after its last tool call; the turn ends replied with its tokens and its billed cost", async () => {
+test("his first words register the main session and start its session holding its brief as its rules, his words its message; the answer is its text after its last tool call; the turn ends replied with its tokens and its billed cost", async () => {
   const { answer, lines, ref } = await asked("Where is my passport?", (r) => {
     t.fake.hear(r, { kind: "words", text: "Let me look." });
     t.fake.hear(r, {
@@ -103,7 +103,7 @@ test("his first words register the main session and start its session from its b
   });
   const a = main();
   expect(a).toMatchObject({ role: "main", session: ref, status: "active" });
-  expect(t.fake.said[0]?.message).toStartWith(MAIN_BRIEF);
+  expect(t.fake.said[0]?.rules).toBe(MAIN_BRIEF);
   expect(t.fake.said[0]?.message).toContain(
     'His words, through Ask Life: "Where is my passport?"'
   );
@@ -119,12 +119,14 @@ test("his first words register the main session and start its session from its b
   });
 });
 
-test("his next words go to the same session without its brief, with his screen's refs; the clock never wakes it", async () => {
+test("his next words go to the same session without its brief, with his screen's refs, holding the code's brief though an update changed it, nothing stopped; the clock never wakes it", async () => {
   const first = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
   await wakeDue(t.desk);
   expect(t.fake.said).toHaveLength(1);
+  // The regression case: a brief changed in code once opened a new session, its conversation lost (30 Nov 2026).
+  t.desk.db.run("update agent set brief = 'old' where role = 'main'");
   const lines: MainSessionLine[] = [];
   const next = askMainSession(
     t.desk,
@@ -136,11 +138,14 @@ test("his next words go to the same session without its brief, with his screen's
     message:
       'His words, through Ask Life: "And this one?"\nOn his screen (refs; `fetch` opens one): {"open":"matter:mat_x","tab":"inbox"}\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min.',
     ref: first.ref,
+    rules: MAIN_BRIEF,
   });
   t.fake.hear(first.ref, { kind: "words", text: "It waits on Ana." });
   t.fake.exit(first.ref);
   expect(await next).toEqual(reply("It waits on Ana."));
   expect(agentInRole(t.desk.db, "main")?.id).toBe(main()?.id);
+  expect(t.fake.stopped).toEqual([]);
+  expect(main()).toMatchObject({ brief: MAIN_BRIEF, session: first.ref });
 });
 
 test("the setup interview's line comes after his screen only while his phone's tab is the setup interview", async () => {
