@@ -145,9 +145,9 @@ struct RootView: View {
         // `lifelog://open?ref=...` opens a `life:` ref (`LinkAction`).
         .onOpenURL { url in
             let offer = PairOffer(link: url)
-            switch LinkAction(url: url, isPairLink: offer != nil, isPairing: life.isPairing) {
+            switch LinkAction(url: url, isPairLink: offer != nil, isPairing: life.pairOffer?.phase == .pairing) {
             case .pair:
-                guard var offer else { return }
+                guard let offer else { return }
                 offer.isFirst = !life.isPaired
                 toThread()
                 life.pairOffer = offer

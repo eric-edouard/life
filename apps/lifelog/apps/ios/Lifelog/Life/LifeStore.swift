@@ -58,8 +58,6 @@ final class LifeStore {
     /// A pairing link he opened (the Camera, a paste): the pairing turn asks it, then checks it (`PairingCard`). A link
     /// could come from anywhere, so nothing is kept until he says so there.
     var pairOffer: PairOffer?
-    /// A pairing is being checked: another pairing link waits for it (`LinkAction`).
-    var isPairing = false
 
     struct Catchup: Equatable {
         let sent: Int

@@ -5,10 +5,23 @@ import SwiftUI
 
 /// A pairing link the owner is asked to confirm: the lifelog server, Life, or both. A link could come from anywhere, so
 /// nothing is kept until he says so in `PairingCard`. `isFirst`: opened before this phone had a Life, so the pairing
-/// turn stays in place of the thread until he is done with it.
-struct PairOffer: Identifiable {
+/// turn stays in place of the thread until he is done with it. Its run lives here, not in a card: every card showing it
+/// shows the same run, and none starts a second while one checks.
+@Observable final class PairOffer: Identifiable {
+    enum Phase { case confirming, pairing, done }
+
+    /// How far one connection's pairing got: the lines passed, and where and why it failed.
+    struct Run {
+        var passed = 1
+        var failedAt: Int?
+        var reason: String?
+        var isKept = false
+    }
+
     let id = UUID()
     var isFirst = false
+    var phase = Phase.confirming
+    var runs: [Connection: Run] = [:]
     private let link: PairLink
     var server: Pairing? { link.server }
     var life: LifePairing? { link.life }
@@ -42,20 +55,10 @@ struct PairingCard: View {
     @Environment(SyncStore.self) private var sync
     @Environment(LifeStore.self) private var life
     @Environment(OnboardingStore.self) private var onboarding
-
-    private enum Phase { case confirming, pairing, done }
-
-    /// How far one connection's pairing got: the lines passed, and where and why it failed.
-    private struct Run {
-        var passed = 1
-        var failedAt: Int?
-        var reason: String?
-        var isKept = false
-    }
-
-    @State private var phase = Phase.confirming
-    @State private var runs: [Connection: Run] = [:]
     @State private var refusal: String?
+
+    private var phase: PairOffer.Phase { life.pairOffer?.phase ?? .confirming }
+    private var runs: [Connection: PairOffer.Run] { life.pairOffer?.runs ?? [:] }
 
     var body: some View {
         ThreadItemRow(
@@ -76,9 +79,6 @@ struct PairingCard: View {
             }
             .faces(life.pairOffer == nil ? 0 : phase == .confirming ? 1 : 2)
         }
-        .onChange(of: life.pairOffer?.id) { (phase, runs) = (.confirming, [:]) }
-        .onChange(of: phase) { life.isPairing = phase == .pairing }
-        .onDisappear { life.isPairing = false }
     }
 
     private var title: String {
@@ -134,7 +134,7 @@ struct PairingCard: View {
     }
 
     private func lines(_ connection: Connection) -> [CheckLine] {
-        let run = runs[connection] ?? Run()
+        let run = runs[connection] ?? PairOffer.Run()
         // A step that failed says so (its reason is under the lines); one that passed or waits says what it checks.
         let host = connection == .life ? "Mac" : "server"
         var words =
@@ -173,8 +173,9 @@ struct PairingCard: View {
     // MARK: Pairing
 
     private func pair(_ offer: PairOffer) async {
-        phase = .pairing
-        runs = [:]
+        guard offer.phase != .pairing else { return }
+        offer.phase = .pairing
+        offer.runs = [:]
         // A phone that already had a Life is re-pairing: it has met the questions already.
         let hadLife = life.isPaired
         // The Mac takes only a phone that proved the link's code, before either half asks anything of it (mac-link.ts).
@@ -186,9 +187,9 @@ struct PairingCard: View {
             proof = .failure(error)
         }
         for connection in offer.connections {
-            runs[connection] = Run()
+            offer.runs[connection] = PairOffer.Run()
             let step = { (step: PairStep) in
-                runs[connection]?.passed = step == .accepting ? 1 : 2
+                offer.runs[connection]?.passed = step == .accepting ? 1 : 2
                 return
             }
             do {
@@ -197,20 +198,20 @@ struct PairingCard: View {
                 case .life: if let link = offer.life { try await life.pair(link, onStep: step) }
                 case .server: if let link = offer.server { try await sync.pair(link, onStep: step) }
                 }
-                runs[connection]?.isKept = true
-                runs[connection]?.passed = connection == .life ? 3 : 2
+                offer.runs[connection]?.isKept = true
+                offer.runs[connection]?.passed = connection == .life ? 3 : 2
                 if connection == .life {
-                    checkInbox()
+                    checkInbox(offer)
                     // The questions begin with a first pairing; a re-pairing never begins them again.
                     if !hadLife { onboarding.begin() }
                 }
             } catch {
                 let failure = ConnectionCheck.failure(error)
-                runs[connection]?.failedAt = failure.isLink ? 0 : runs[connection]?.passed
-                runs[connection]?.reason = failure.reason
+                offer.runs[connection]?.failedAt = failure.isLink ? 0 : offer.runs[connection]?.passed
+                offer.runs[connection]?.reason = failure.reason
             }
         }
-        phase = .done
+        offer.phase = .done
     }
 
     /// Whether this phone proved the link's code to the Mac (`life/pair/1`): true when the offer names no Mac link, or
@@ -223,10 +224,10 @@ struct PairingCard: View {
     }
 
     /// Paired, but the inbox is the first proof: if it did not read, its line fails with why.
-    private func checkInbox() {
+    private func checkInbox(_ offer: PairOffer) {
         if life.items.value == nil || life.outcome != .works {
-            runs[.life]?.failedAt = 2
-            runs[.life]?.reason = ConnectionCheck.reason(.life, life.outcome)
+            offer.runs[.life]?.failedAt = 2
+            offer.runs[.life]?.reason = ConnectionCheck.reason(.life, life.outcome)
         }
     }
 }
