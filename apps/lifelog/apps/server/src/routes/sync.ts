@@ -145,7 +145,7 @@ const Feed = z
     ),
     cursor: z
       .string()
-      .describe("The last seq read: pass it as `since` next time"),
+      .describe("Pass it as `since` next time: the last seq read, then `.<seq>` when the pull started from nothing (renames before that mark come again no more)"),
     edits: z.array(
       z.object({
         at: Instant.nullable(),
