@@ -38,7 +38,17 @@ import {
 } from "./transcript";
 import { vocabularyTerms } from "./vocabulary";
 
-export const SEQ = /^\d+$/;
+// A cursor: the last seq read, then `.` and the seq a whole pull began at when the reader started from
+// nothing. Every row such a reader holds was rendered after that seq, so renames up to it re-send nothing.
+export const SEQ = /^\d+(\.\d+)?$/;
+
+export function parseCursor(cursor = "0") {
+  const [seq = "0", began] = cursor.split(".");
+  return {
+    began: began === undefined ? null : Number(began),
+    seq: Number(seq),
+  };
+}
 const PAGE = 500;
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -71,7 +81,8 @@ export function feed(
   db: Db,
   since: number,
   live: MacView | null = null,
-  page = PAGE
+  page = PAGE,
+  began: number | null = null
 ) {
   const log = db
     .select({ kind: changeLog.kind, ref: changeLog.ref, seq: changeLog.seq })
@@ -91,7 +102,15 @@ export function feed(
   const ownerPersonId = owner?.id ?? null;
   // A voice named or a person renamed changes what its speakers are called: the conversations they
   // speak in come again, with their chapters (rendered as they read now) and turns.
-  const voiced = voicedIn(db, refs("assignment"), refs("person"));
+  // Only renames after the pull began: a reader from nothing got every earlier row with today's names.
+  const renamed = (kind: ChangeKind) => [
+    ...new Set(
+      log
+        .filter((r) => r.kind === kind && r.seq > (began ?? -1))
+        .map((r) => r.ref)
+    ),
+  ];
+  const voiced = voicedIn(db, renamed("assignment"), renamed("person"));
   const conversationRefs = [...new Set([...refs("conversation"), ...voiced])];
   const conversationRows = loadConversations(db, conversationRefs);
   const turnRows = loadTurns(db, refs("turn"), voiced, ownerPersonId);
@@ -119,7 +138,9 @@ export function feed(
   return {
     chapters: chapterRows,
     conversations: conversationRows,
-    cursor: String(log.at(-1)?.seq ?? since),
+    cursor: [log.at(-1)?.seq ?? since, ...(began === null ? [] : [began])].join(
+      "."
+    ),
     edits: edits.map((e) => ({
       at: iso(e.at),
       editedAt: e.editedAt.toISOString(),

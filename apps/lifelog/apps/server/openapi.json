@@ -2006,7 +2006,7 @@
           },
           "cursor": {
             "type": "string",
-            "description": "The last seq read: pass it as `since` next time"
+            "description": "Pass it as `since` next time: the last seq read, then `.<seq>` when the pull started from nothing (renames before that mark come again no more)"
           },
           "edits": {
             "type": "array",
@@ -5451,12 +5451,12 @@
     },
     "/changes": {
       "get": {
-        "description": "The feed (docs/voice-source.md): `since` a decimal seq (none or 0 for everything); up to 500 changes after it, each row as it is now. `wait` holds the request up to that many seconds while nothing is newer (an empty page with the same cursor at the end).",
+        "description": "The feed (docs/voice-source.md): `since` the last page's cursor (none or 0 for everything); up to 500 changes after it, each row as it is now. `wait` holds the request up to that many seconds while nothing is newer (an empty page with the same cursor at the end).",
         "parameters": [
           {
             "schema": {
               "type": "string",
-              "pattern": "^\\d+$"
+              "pattern": "^\\d+(\\.\\d+)?$"
             },
             "required": false,
             "name": "since",

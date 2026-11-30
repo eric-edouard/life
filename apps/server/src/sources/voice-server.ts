@@ -12,7 +12,7 @@ import { isTimeZone } from "../core/time-zone";
 import { call, voiceServerMissing } from "./voice-server-call";
 
 // Recorded conversations from the voice server's change feed (GET /changes), read with the owner's device token
-// (LIFELOG_TOKEN in .env). Reads only (the one read by POST is /search), except through `writeVoiceServer`: `forward` (his explicit corrections), `answerNamingQueue` (his voice answers) and `notifyPhone` (a push, `voice-server-push.ts`). The feed is a gap-free numeric cursor: `since=0` is the whole archive, then each
+// (LIFELOG_TOKEN in .env). Reads only (the one read by POST is /search), except through `writeVoiceServer`: `forward` (his explicit corrections), `answerNamingQueue` (his voice answers) and `notifyPhone` (a push, `voice-server-push.ts`). The feed is a gap-free cursor (a seq, maybe marked `.<seq>`, kept as given): `since=0` is the whole archive, then each
 // page's `cursor`. Life folds every page into a small local store (derived/watch/lifelog.sqlite: the conversations, and
 // for every turn only who spoke, when, and when the feed brought it, never its text; plus the hearing's marks) and builds
 // units from that store.
@@ -245,7 +245,7 @@ export const newestTurn = (dir = WATCH) =>
       )
     : null;
 
-const DIGITS = /^\d+$/;
+const DIGITS = /^\d+(\.\d+)?$/;
 
 function readCursor(store: Store) {
   const cursor = readJson<{ cursor?: string }>(store.cursor)?.cursor;
