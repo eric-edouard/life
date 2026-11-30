@@ -12,12 +12,6 @@ export function render(items) {
     return `<div class="fc">${items.rows.map(rowOf).join("")}</div>`;
   }
   return items
-    .map((item) =>
-      itemRow(
-        typeof item === "string"
-          ? { ref: item.replace(/^life:/, ""), state: "needs_you" }
-          : item
-      )
-    )
+    .map((item) => itemRow(typeof item === "string" ? { ref: item.replace(/^life:/, ""), state: "needs_you" } : item))
     .join("");
 }
