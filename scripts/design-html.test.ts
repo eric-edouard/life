@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
@@ -287,4 +287,47 @@ test("each component's file mirrors its Swift view's folder and type", async () 
   expect(Object.keys(index).sort()).toEqual(
     components.map((f) => basename(f, ".js")).sort()
   );
+});
+
+// The rule's other direction: no app view lands without its design. A top-level `struct <Name>: View` (no `private`,
+// so a file's own helper pieces are free) needs `docs/design/system/<Folder>/<Name>.js` beside its file, unless it is
+// listed in NOT_DESIGNED; that list only shrinks, so its paths must stay exact.
+const NOT_DESIGNED = "docs/design/not-designed-yet.json";
+const APP_VIEW = /^struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\bView\b/gm;
+
+test("every app view has its library component, or is listed as not designed yet", () => {
+  // Entries keep the file's order, so a key out of place in the list fails too.
+  const listed = Object.entries(
+    JSON.parse(read(NOT_DESIGNED)) as Record<string, string>
+  );
+  const undesigned = repoFiles(LIFE_CODE_DIR, [APP], [".swift"])
+    .flatMap((file) => {
+      const path = file.slice(APP.length + 1);
+      const folder = path.split("/")[0] ?? "";
+      return [...read(file).matchAll(APP_VIEW)]
+        .map((m) => m[1] ?? "")
+        .filter(
+          (name) =>
+            !existsSync(join(LIFE_CODE_DIR, SYSTEM, folder, `${name}.js`))
+        )
+        .map((name) => [name, path] as const);
+    })
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+  expect(undesigned).toEqual(listed);
+});
+
+test("the not-designed-yet list only shrinks", () => {
+  // Against the default branch's list: an entry may leave, never arrive (a new view gets its component instead).
+  const main = Bun.spawnSync(["git", "show", `origin/main:${NOT_DESIGNED}`], {
+    cwd: LIFE_CODE_DIR,
+  });
+  // The list's first landing.
+  if (!main.success) {
+    return;
+  }
+  const before = new Set(Object.keys(JSON.parse(main.stdout.toString())));
+  const added = Object.keys(JSON.parse(read(NOT_DESIGNED))).filter(
+    (name) => !before.has(name)
+  );
+  expect(added).toEqual([]);
 });
