@@ -155,3 +155,204 @@ struct AppsBox: View {
         }
     }
 }
+
+extension PhoneAccess {
+    /// Its mark: the setup list's 40 pt face and Settings' row icon.
+    var symbol: String {
+        switch self {
+        case .notifications: "bell"
+        case .pendant: "circle.circle"
+        case .location: "mappin"
+        case .microphone: "mic"
+        case .health: "heart"
+        }
+    }
+}
+
+/// One row of "Set up your phone" (the design's `a-dec`): the 40 pt face, the title with its Why?, the status line, and
+/// one control on the right. Why? unfolds `detail` under the row (`a-unf`).
+struct SetupRow<Control: View, Detail: View>: View {
+    let access: PhoneAccess
+    let line: String
+    let status: PhoneAccess.Status
+    let isOpen: Bool
+    let toggle: () -> Void
+    @ViewBuilder var control: Control
+    @ViewBuilder var detail: Detail
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Metrics.Spacing.m) {
+                ItemDisc(face: .symbol(access.symbol))
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
+                        Text(access.title).font(.rowTitle)
+                        Button(action: toggle) {
+                            HStack(spacing: 2) {
+                                Text("Why?")
+                                Glyph(.fold, size: 12).rotationEffect(.degrees(isOpen ? 0 : 180))
+                            }
+                            .font(.heading).foregroundStyle(Palette.muted).frame(minHeight: 32).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain).accessibilityLabel("Why \(access.title)?")
+                        .accessibilityIdentifier(AID.onboarding("why-\(access.rawValue)"))
+                    }
+                    lineText.font(.line).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                control
+            }
+            .padding(.vertical, Metrics.Spacing.s)
+            if isOpen {
+                VStack(alignment: .leading, spacing: 10) { detail }
+                    .padding(.leading, Metrics.disc + Metrics.Spacing.m).padding(.top, Metrics.Spacing.xs / 2).padding(
+                        .bottom, Metrics.Spacing.m
+                    )
+                    .appears(Motion.arrives)
+            }
+        }
+        .accessibilityIdentifier(AID.onboarding("row-\(access.rawValue)"))
+    }
+
+    /// Allowed reads green with its tick, skipped green, off red, the rest muted.
+    private var lineText: Text {
+        switch status {
+        case .allowed, .asked: Text("✓ \(line)").foregroundStyle(Palette.ok)
+        case .skipped: Text(line).foregroundStyle(Palette.ok)
+        case .off: Text(line).foregroundStyle(Palette.flag)
+        default: Text(line).foregroundStyle(Palette.muted)
+        }
+    }
+}
+
+/// A row's 32 pt pill (the design's `.pill`): filled for its first ask, quiet for Settings.
+struct SetupPill: View {
+    let title: String
+    var isFilled = true
+    var isBusy = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if isBusy { Spinner(size: .small) }
+                Text(title)
+            }
+            .font(.heading).foregroundStyle(isFilled ? Palette.on : Palette.fg)
+            .padding(.horizontal, Metrics.Spacing.m + 2).frame(minHeight: 32)
+            .background(isFilled ? Palette.fg : Palette.tint, in: .capsule)
+            .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+        }
+        .buttonStyle(.plain).allowsHitTesting(!isBusy).fixedSize()
+    }
+}
+
+/// Numbered steps on a tile (the design's `.steps`): what to tap, in order. Each step is Markdown (its **bold**).
+struct NumberedSteps: View {
+    let steps: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                HStack(spacing: 10) {
+                    Text("\(i + 1)").font(.metaStrong).frame(width: 22, height: 22).background(
+                        Palette.tint, in: .circle)
+                    Text(LocalizedStringKey(step)).font(.line).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.horizontal, Metrics.Spacing.m + 2).padding(.vertical, Metrics.Spacing.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+    }
+}
+
+/// One choice among a few, as option cards (App v4's `.opt`): a radio, the title, Life's pick on the first, its line.
+struct ChoiceCards: View {
+    let options: [(title: String, line: String)]
+    let chosen: Int
+    let choose: (Int) -> Void
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            ForEach(Array(options.enumerated()), id: \.offset) { i, option in
+                let isChosen = i == chosen
+                Button {
+                    choose(i)
+                } label: {
+                    HStack(alignment: .top, spacing: 14) {
+                        Circle().fill(isChosen ? Palette.fg : Palette.tint).frame(width: 20, height: 20)
+                            .overlay { if isChosen { Circle().fill(Palette.on).frame(width: 8, height: 8) } }
+                            .padding(.top, Metrics.Spacing.xs / 2)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(option.title).font(.rowTitle)
+                                if i == 0 { Text("Life’s pick").font(.metaStrong).foregroundStyle(Palette.ai) }
+                            }
+                            Text(option.line).font(.line).foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.m + 2)
+                    .background(isChosen ? Palette.wash : Color.clear, in: .rect(cornerRadius: Metrics.Radius.block))
+                    .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(isChosen ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// What a row gives him, made up (the design's small examples): a notification, a heard line, a conversation's place, a
+/// dictated line, a night and a run.
+struct SetupExample: View {
+    let access: PhoneAccess
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            switch access {
+            case .notifications:
+                HStack(alignment: .top, spacing: 10) {
+                    Glyph(.life, size: 17).frame(width: 30, height: 30).background(
+                        Palette.on, in: .rect(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text("Life").font(.lineStrong)
+                            Spacer(minLength: 0)
+                            Text("now").font(.meta).foregroundStyle(Palette.muted)
+                        }
+                        Text("Maya asked if Friday still works. Your reply is ready.").font(.line)
+                    }
+                }
+                .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.m - 2)
+                .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
+            case .pendant:
+                Text("“Testing, this is Sam, in the kitchen.”").font(.bodyStrong)
+                Text("Heard by your pendant, written on your Mac.").font(.line).foregroundStyle(Palette.muted)
+            case .location:
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Coffee with Maya").font(.rowTitle)
+                    Text("Tuesday · 10:20 to 10:55").font(.line).foregroundStyle(Palette.muted)
+                }
+                PlaceBlock(name: "Café Lumen", address: "Rua das Flores, Lisbon")
+            case .microphone:
+                Text("You hold the mic and say").font(.line).foregroundStyle(Palette.muted)
+                Text("“Remind me to call the plumber tomorrow at nine.”").font(.bodyStrong)
+            case .health:
+                ForEach([("Last night", "Slept 7 h 10"), ("Saturday", "Ran 5.2 km · 31 min")], id: \.0) { day, what in
+                    HStack {
+                        Text(day).foregroundStyle(Palette.muted)
+                        Spacer()
+                        Text(what).fontWeight(.semibold)
+                    }
+                    .font(.line)
+                }
+            }
+        }
+        .padding(.horizontal, Metrics.Spacing.m + 2).padding(.vertical, Metrics.Spacing.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+    }
+}

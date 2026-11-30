@@ -16,27 +16,30 @@ final class OnboardingStore {
         self.life = life
     }
 
-    /// The steps the phone already has an answer for, which are never asked (`Onboarding.known`).
-    var known: Set<OnboardingStep> {
-        let asked: [(OnboardingStep, PermissionsStore.Access)] = [
-            (.notifications, permissions.notifications), (.location, permissions.location),
-            (.health, permissions.appleHealth), (.microphone, permissions.microphone),
-            (.bluetooth, permissions.bluetooth),
-        ]
-        return Onboarding.known(
-            asked: Set(asked.filter { $0.1 != .notAsked }.map(\.0)), hasPendant: capture.hasKnownPendant,
-            messaging: life.integrations.value?.messaging)
+    /// Where each row of "Set up your phone" stands, read from what the phone really has.
+    func status(_ access: PhoneAccess) -> PhoneAccess.Status {
+        switch access {
+        case .notifications: permissions.notifications
+        case .pendant:
+            PhoneAccess.pendant(
+                hasPendant: capture.hasKnownPendant, bluetooth: permissions.bluetooth, hasNone: record.hasNoPendant)
+        case .location: permissions.location
+        case .microphone: permissions.microphone
+        case .health: permissions.appleHealth
+        }
     }
 
     /// The step to ask now: none until Life's integrations came back, so no step is skipped by a read still coming.
     var next: OnboardingStep? {
         let phase = life.integrations.phase
         guard phase != .idle, phase != .loading else { return nil }
-        return record.next(known: known)
+        return record.next(known: Onboarding.known(messaging: life.integrations.value?.messaging))
     }
 
     /// The ones he left that the phone still has no answer for.
-    var left: [OnboardingStep] { record.shownLeft(known: known) }
+    var left: [OnboardingStep] {
+        record.shownLeft(known: Onboarding.known(messaging: life.integrations.value?.messaging))
+    }
 
     /// What iOS and Life answer now: the questions that need no asking.
     func refresh() async {
@@ -65,15 +68,21 @@ final class OnboardingStore {
         record.save(.standard)
     }
 
-    /// His Allow on a step: the permission iOS prompts for, or the central that makes iOS ask for Bluetooth.
-    func allow(_ step: OnboardingStep) async {
-        switch step {
-        case .bluetooth: await capture.askBluetooth()
-        case .notifications: await permissions.ask(.notifications)
-        case .location: await permissions.ask(.location)
+    /// He has a pendant after all, or none: its row reads not asked, or skipped.
+    func setNoPendant(_ hasNone: Bool) {
+        record.hasNoPendant = hasNone
+        record.save(.standard)
+    }
+
+    /// His Allow on a row: the permission iOS prompts for, with his pick under Why?; the pendant's is its pairing
+    /// (`OnboardingView`), whose central makes iOS ask for Bluetooth.
+    func allow(_ access: PhoneAccess, pick: Int) async {
+        switch access {
+        case .notifications: await permissions.ask(.notifications, pick: pick)
+        case .location: await permissions.ask(.location, pick: pick)
         case .health: await permissions.ask(.appleHealth)
         case .microphone: await permissions.ask(.microphone)
-        case .pendant, .messaging, .setupInterview: break
+        case .pendant: await capture.askBluetooth()
         }
         await permissions.refresh()
     }
