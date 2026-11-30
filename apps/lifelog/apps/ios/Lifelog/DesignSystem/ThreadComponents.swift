@@ -56,32 +56,6 @@ struct ThinkingMark: View {
     }
 }
 
-/// What Life is doing for his ask, one line: "Looking at your calendar" (the verb muted, its object bright, a muted
-/// spinner), or the thinking mark and "Thinking…".
-struct StepsLine: View {
-    var verb: String?
-    var what = ""
-
-    var body: some View {
-        HStack(spacing: Metrics.Spacing.s) {
-            if let verb {
-                Spinner(size: .small).foregroundStyle(Palette.muted)
-                // The verb is muted and its object bright; the shimmer sweeps the verb.
-                HStack(spacing: Metrics.Spacing.xs) {
-                    ShimmerText(text: Text(verb))
-                    Text(what).foregroundStyle(Palette.fg).fontWeight(.semibold).contentTransition(.opacity)
-                }
-                .font(.line)
-            } else {
-                ThinkingMark()
-                ShimmerText(text: Text("Thinking…")).font(.line)
-            }
-        }
-        .faces(verb ?? "")
-        .motion(Motion.standard, value: what)
-    }
-}
-
 extension View {
     /// An accessibility id for the end-to-end tests, when there is one. Never on a container: it overrides its children's.
     @ViewBuilder func identified(_ id: String?) -> some View {
@@ -368,52 +342,6 @@ struct HeldSeparator: View {
     var body: some View {
         Text(text).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center).frame(
             maxWidth: .infinity)
-    }
-}
-
-/// A send's line and its Undo: WhatsApp's "Sent to Lena", then what the other side will see before he confirms.
-struct SentLine: View {
-    enum Phase: Hashable { case sent(canUndo: Bool, until: String? = nil), confirming(String), undoing, undone }
-    /// Who it went to; nil when the thread does not say.
-    var to: String?
-    let phase: Phase
-    var undo: () -> Void = {}
-    var keep: () -> Void = {}
-    /// The Undo's id for the end-to-end tests (`AID.askUndo`).
-    var undoID: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            switch phase {
-            case .sent(let canUndo, let until):
-                HStack(spacing: Metrics.Spacing.xs) {
-                    Glyph(.tick, size: 13).foregroundStyle(Palette.ok)
-                    Text(to.map { "Sent to \($0)" } ?? "Sent").font(.line).foregroundStyle(Palette.muted)
-                    if canUndo {
-                        Button(until.map { "Undo until \($0)" } ?? "Undo", action: undo).font(.lineStrong)
-                            .foregroundStyle(Palette.fg).identified(undoID)
-                    }
-                }
-            case .confirming(let warning):
-                Text(warning).font(.line).foregroundStyle(Palette.muted)
-                HStack(spacing: Metrics.Spacing.s) {
-                    Button("Delete for both", action: undo).buttonStyle(.pill(.filled, size: .compact)).identified(
-                        undoID)
-                    Button("Keep it", action: keep).buttonStyle(.pill(.quiet, size: .compact))
-                }
-            case .undoing:
-                HStack(spacing: Metrics.Spacing.s) {
-                    Spinner(size: .small).foregroundStyle(Palette.muted)
-                    Text("Undoing…").font(.line).foregroundStyle(Palette.muted)
-                }
-            case .undone:
-                HStack(spacing: Metrics.Spacing.xs) {
-                    Glyph(.tick, size: 13).foregroundStyle(Palette.ok)
-                    Text("Deleted for both of you").font(.line).foregroundStyle(Palette.muted)
-                }
-            }
-        }
-        .faces(phase)
     }
 }
 

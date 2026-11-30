@@ -1,6 +1,6 @@
-// TableBlock (DesignSystem/LifeWords.swift): values in rows, the last column right-aligned, its total last. Props: the
+// TableBlock (DesignSystem/TableBlock.swift): values in rows, the last column right-aligned, its total last. Props: the
 // `table` block (`columns`, `rows`, `total`, `from`).
-import { esc } from "./parts.js";
+import { esc } from "../parts.js";
 
 export function render({ columns, rows, total }) {
   const cells = (tag, row) => row.map((c) => `<${tag}>${esc(c)}</${tag}>`).join("");

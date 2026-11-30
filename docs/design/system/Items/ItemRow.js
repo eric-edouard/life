@@ -1,8 +1,8 @@
 // ItemRow (Items/ItemRow.swift): one ask of his thread, folded as a row (its face, title and line), unfolded with its
 // card under it. Props: a thread item as `read_thread` sends it (`{ref, state, later, card}`, `state` one of
 // ITEM_STATES, or the phone's own `queued`), plus `isOpen`, and `progress` (0 to 1) while under way.
-import { render as askCard } from "./AskCard.js";
-import { dayOf, esc, face, MARK, markOf, pie, tick, whoOf } from "./parts.js";
+import { render as askCard } from "../DesignSystem/AskCard.js";
+import { dayOf, esc, face, MARK, markOf, pie, tick, whoOf } from "../parts.js";
 
 const lineOf = ({ card, closed, later, progress, state }) => {
   const who = whoOf(card);
