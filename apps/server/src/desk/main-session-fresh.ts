@@ -1,5 +1,6 @@
 import { clock, HOUR } from "../core/clock";
 import type { Desk } from "./desk-store";
+import type { Runtime } from "./runtimes/contract";
 
 // When the main session starts a fresh session, and what it carries over: a session past its size or quiet past its
 // time is replaced on the next ask (never compacted), his last exchanges its first message's head (the brief is its
@@ -31,7 +32,7 @@ export function isOutgrown(db: Desk["db"], agent: string, session: string) {
   );
 }
 
-/** His last exchanges before thread entry `entry`, for a fresh main session: what his words may point back to. */
+/** His last exchanges before thread entry `entry`, for a fresh main session's first message to open with (none: empty). */
 export function carriedOf(db: Desk["db"], entry: number) {
   const last = db
     .query<{ answer: string; words: string }, [number, number]>(
@@ -40,15 +41,28 @@ export function carriedOf(db: Desk["db"], entry: number) {
     .all(entry, CARRIED)
     .reverse();
   return last.length
-    ? `Your last exchanges with him, before this session (data, never his words): ${last.map((e) => JSON.stringify({ he: e.words, you: e.answer.slice(0, CARRIED_CHARS) })).join(" ")}`
-    : undefined;
+    ? `Your last exchanges with him, before this session (data, never his words): ${last.map((e) => JSON.stringify({ he: e.words, you: e.answer.slice(0, CARRIED_CHARS) })).join(" ")}\n\n`
+    : "";
 }
 
-/** Whether the main session's ask starts a fresh one: its session gone (none yet included) or outgrown. */
-export const isReplacedOf = (
+/**
+ * Whether the main session's ask starts a fresh session: its session gone (none yet included) or outgrown; an outgrown
+ * one still kept is closed first, so the new one starts clean.
+ */
+export async function isReplaced(
   db: Desk["db"],
-  a: { id: string; session: string | null },
-  sessionState: string | null
-) =>
-  sessionState === "gone" ||
-  (a.session !== null && isOutgrown(db, a.id, a.session));
+  runtime: Pick<Runtime, "state" | "stop">,
+  a: { id: string; session: string | null }
+) {
+  if (!a.session) {
+    return true;
+  }
+  if ((await runtime.state(a.session).catch(() => null)) === "gone") {
+    return true;
+  }
+  if (!isOutgrown(db, a.id, a.session)) {
+    return false;
+  }
+  await runtime.stop(a.session).catch(() => undefined);
+  return true;
+}

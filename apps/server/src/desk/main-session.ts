@@ -43,7 +43,7 @@ import type {
 import { pendingCardOf } from "./agent-actions";
 import { askAssignment, QUESTION_WAIT } from "./agent-questions";
 import { type Desk, recordToldWork } from "./desk-store";
-import { carriedOf, isOutgrown, isReplacedOf } from "./main-session-fresh";
+import { carriedOf, isOutgrown, isReplaced } from "./main-session-fresh";
 import { blockProblemOf, stepOf } from "./main-session-lines";
 import {
   ownAssignmentOf,
@@ -223,7 +223,7 @@ export async function keepMainSession(desk: Desk) {
       ? MOVE_REASONS.blocked(a.runtime)
       : "Life's main session opens on your first words.";
   }
-  // An outgrown session is not warmed: the next ask replaces it (`isOutgrown`).
+  // An outgrown session is not warmed: the next ask replaces it.
   if (isOutgrown(desk.db, a.id, a.session)) {
     return;
   }
@@ -415,23 +415,14 @@ async function answerNow(
     words: ask.words ?? "",
   };
   turnsIn(db).set(turn, state);
-  // A session gone (deleted, archived) or outgrown is made again, with his last exchanges; a brief changed in code
-  // reaches the same one (`mainAgentOf`). An outgrown one still kept is closed first.
-  const sessionState = a.session
-    ? await runtime.state(a.session).catch(() => null)
-    : "gone";
-  const isFresh = isReplacedOf(db, a, sessionState);
-  if (isFresh && a.session && sessionState !== "gone") {
-    await runtime.stop(a.session).catch(() => undefined);
-  }
+  // A session gone or outgrown is made again, with his last exchanges; a brief changed in code reaches the same one.
+  const isFresh = await isReplaced(db, runtime, a);
   const heard = hearAnswer(desk, entry, ask.catalog, say);
   try {
     const run = await runtime.talk(
       mainAgentOf(a),
       isFresh ? null : a.session,
-      [isFresh ? carriedOf(db, entry) : undefined, messageOf(db, ask)]
-        .filter(Boolean)
-        .join("\n\n"),
+      `${isFresh ? carriedOf(db, entry) : ""}${messageOf(db, ask)}`,
       heard.hear
     );
     // His words reached the session only now: a failure before keeps no retry key, so a retry asks again.
