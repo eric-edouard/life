@@ -170,20 +170,37 @@ struct ItemRow: View {
         return true
     }
 
+    private var title: String {
+        isOnTheirMatter && !ask.question.isEmpty ? ask.question : look?.title(fallback: ask.title) ?? ask.title
+    }
+
+    /// "Tell Life about this", on the open item only: armed for this item, or told and waiting for Life's answer.
+    private var tell: AnswerPills.Tell {
+        var phase = AnswerPills.Tell.Phase.idle
+        if life.telling?.ref == ask.ref {
+            phase = life.toldTurn != nil ? .telling : life.telling?.sent == nil ? .armed : .idle
+        }
+        return .init(phase: phase, id: AID.askTell(ask.ref)) {
+            // One turn about an item at a time: its answer is what the thread then goes to.
+            guard life.toldTurn == nil else { return }
+            life.telling = .init(ref: ask.ref, title: title)
+        }
+    }
+
     private var row: some View {
         ThreadItemRow(
-            title: isOnTheirMatter && !ask.question.isEmpty
-                ? ask.question : look?.title(fallback: ask.title) ?? ask.title,
+            title: title,
             state: state, icon: icon,
             face: face,
             line: line, isOpen: isOpen, ref: ask.ref,
             pill: pill, isAlone: startsOpen,
-            toggle: {
-                Motion.animate { isOpen.toggle() }
-                if isOpen { life.opened = ask.ref } else if life.opened == ask.ref { life.opened = nil }
-            }
+            toggle: { Motion.animate { isOpen.toggle() } }
         ) {
             detail.transition(Motion.appears)
+        }
+        // Whatever opens it (his tap, a notification, Life bringing it) is what his next words are about.
+        .onChange(of: isOpen) {
+            if isOpen { life.opened = ask.ref } else if life.opened == ask.ref { life.opened = nil }
         }
         .onAppear { isOpen = startsOpen || life.focused == ask.ref }
         // A newer ask Life brings folds the one before it.
@@ -233,6 +250,7 @@ struct ItemRow: View {
                 if let draft = DraftBlock(check: check, isBoxed: false) { draft } else { question }
             } else if !ask.question.isEmpty {
                 question
+                TellLifePill(tell: tell).frame(maxWidth: .infinity, alignment: .leading)
             }
             if case .failed(let failure, _) = action, let why = reason(of: failure) {
                 Text(why).font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
@@ -319,7 +337,7 @@ struct ItemRow: View {
                 guard let request = check.answer(naming: .person(party.ref)) else { return }
                 tapped = request.options.first
                 Task { await life.answer(request) }
-            })
+            }, tell: tell)
     }
 
     /// Why it asks (Markdown), after the step itself on his own move, whose title is its matter.

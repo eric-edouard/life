@@ -205,6 +205,15 @@ public final class LifeThread {
         return true
     }
 
+    /// "Tell Life about this": his words about the item `ref` called `title`, one of his normal turns whose text is
+    /// "About <title>: <his words>", with that item as the screen's open one. Returns the text sent, nil when his words
+    /// are empty.
+    @discardableResult public func tell(about ref: String, titled title: String, _ words: String) -> String? {
+        let said = "About \(title): \(words.trimmingCharacters(in: .whitespacesAndNewlines))"
+        let isEmpty = words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !isEmpty && ask(said, screen: MainSessionScreen(open: ref, tab: "thread")) ? said : nil
+    }
+
     /// A change he made on his phone (a setting, a screen opened), kept for his next words: one per key, the latest.
     public func note(_ key: PhoneChange.Key, _ value: PhoneChange.Value) {
         changes.removeAll { $0.key == key }

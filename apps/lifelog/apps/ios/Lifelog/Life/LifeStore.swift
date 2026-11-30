@@ -42,6 +42,18 @@ final class LifeStore {
     private(set) var focused: String?
     /// The ask unfolded in the thread now: what the field's words are about (`MainSessionScreen.open`).
     var opened: String?
+    /// "Tell Life about this": the item he armed, which the bar over the field names; once he sends, the text of his turn
+    /// about it. It ends when Life has answered (`isTold`) and the thread has gone to the answer.
+    struct Telling: Equatable {
+        let ref: String
+        let title: String
+        var sent: String?
+    }
+    var telling: Telling?
+    /// His turn about an item, while Life has not answered it: only the item's pill changes, nothing scrolls.
+    var toldTurn: ThreadEntry? {
+        telling?.sent.flatMap { words in thread.entries.last { $0.words == words && $0.phase == .sending } }
+    }
     /// The voice ask being named (the Ask Life field is where he types or says the name), and the words typed so far.
     var naming: String?
     var namingWords = ""

@@ -24,6 +24,8 @@ enum Metrics {
     static let reactionMark: CGFloat = 24
     /// The disc that opens an ask on its own.
     static let askDisc: CGFloat = 48
+    /// The cancel disc of the armed "Tell Life" bar over the field.
+    static let cancelDisc: CGFloat = 32
     static let pie: CGFloat = 18
     static let pieSmall: CGFloat = 12
     /// Handed work's pie never reads full while it runs, and the time left never reads under a minute.

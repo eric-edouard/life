@@ -478,6 +478,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 ### 30 Nov 2026
 
 - Into the chat: his picks 1A 2A 3A 4A ([The thread](#the-thread)).
+- Tell Life about this: [v2](2026-11-30-tell-life-about-this-v2.html), join B (one block: bar and field in one rounded capsule), his pick; only on an opened item, a worded pill, sent as his turn "About <title>: …", the processing only on the pill.
 
 ### 29 Nov 2026
 
