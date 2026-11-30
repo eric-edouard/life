@@ -107,7 +107,7 @@ import Testing
 @MainActor @Test func aWaitThatNeverHoldsStopsItsTestBeforeTheReadAfterIt() async throws {
     let begins: [Int] = []
     await withKnownIssue("the wait runs out") {
-        try await until({ !begins.isEmpty }, within: .milliseconds(20))
+        try await until({ !begins.isEmpty }, within: .zero)
         _ = begins[0]
     }
 }
