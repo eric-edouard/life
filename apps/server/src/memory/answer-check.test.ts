@@ -605,7 +605,7 @@ test("a new matter: Edit goal makes his words its goal, Dismiss is his no, Start
   }
 });
 
-test("your move: Mark as done ends its step through host, Not now is his Later on its ref, Hand to an agent only while offered", async () => {
+test("your move: Mark as done ends its matter through host, Not now is his Later on its ref, Hand to an agent only while offered", async () => {
   const steps: [string, string] = ["obs_000000000081", "obs_000000000082"];
   const move = {
     ...check("move:matter_000000000081/obs_000000000081", "your move"),

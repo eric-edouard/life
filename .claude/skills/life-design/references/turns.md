@@ -11,4 +11,7 @@ The thread on the phone is laid out in turns, whatever his thread layout: each o
   ported from `docs/design/2026-11-28-turn-by-turn-v3/turn.html`; the pager's outer views are `Lifelog/Thread/Pager.swift`.
 - His thread layout setting (`docs/glossary.md`, "thread layout") picks pager, threaded or mix; one list of turns feeds
   all three, and only the outer view differs.
+- Answer blocks (`BLOCKS`, `apps/server/src/records/answer-blocks.ts`): a block names a kind of content (a place, a
+  paper, values in rows, things that wait), never a look; how it looks is the app's. A new need first extends an
+  existing block or a new ref type that `items` draws; a new block only when no existing kind fits.
 - What is still open: philosophy.md, "Open questions".

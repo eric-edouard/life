@@ -113,6 +113,8 @@ export const drawnAs: Record<string, RegExp> = {
   "item state: settled": /case \.settled:/,
   "item state: under_way": /case \.underWay:/,
   "item state: waiting_on_someone": /case \.waitingOnSomeone:/,
+  "main-session act: aura": /\bPhoneSettings\.apply\(/,
+  "main-session act: setting": /\bPhoneSettings\.apply\(/,
   "main-session line: block": /\bAnswerView\(/,
   "main-session line: reaction": /\blifeReaction\b/,
   "main-session line: step": /\bStepsLine\(\s*verb:/,

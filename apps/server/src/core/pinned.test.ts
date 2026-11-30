@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "./hash";
-import { download, llamaRelease } from "./pinned";
+import { cachedDownload, download, llamaRelease } from "./pinned";
 
 const FROM = /bytes=(\d+)-/;
 const body = Buffer.from("made-up model bytes ".repeat(1000));
@@ -40,6 +40,17 @@ test("downloads a file once, checked against its sha256", async () => {
   expect(
     await download({ ...pin(), url: "http://127.0.0.1:1/gone" }, file)
   ).toBe(file);
+});
+
+test("a cached download is filed under its pin's sha256", async () => {
+  const cache = join(dir, "cache");
+  expect(await cachedDownload(pin(), cache)).toBe(
+    join(cache, sha256, "model.gguf")
+  );
+  // A changed pin at the same file name is fetched and checked again, never answered by the older file.
+  await expect(cachedDownload(pin("0".repeat(64)), cache)).rejects.toThrow(
+    "does not match"
+  );
 });
 
 test("resumes a cut download, and a whole part", async () => {

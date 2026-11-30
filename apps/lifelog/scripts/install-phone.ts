@@ -12,7 +12,11 @@
 
 import { buildNumber } from "@life/server/src/core/clock";
 import { $ } from "bun";
+import { inHeavyLane } from "../../../scripts/heavy-lane";
 import { archive, checkouts } from "./dsyms";
+
+// An owner-facing build: the release lane.
+await inHeavyLane("release");
 
 const args = process.argv.slice(2);
 const install = !args.includes("--no-install");

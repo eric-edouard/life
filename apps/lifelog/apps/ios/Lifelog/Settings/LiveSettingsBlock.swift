@@ -86,7 +86,7 @@ struct LiveSettingsBlock: View {
             }
         case "diagnostics": DiagnosticsView()
         case "backup": BackupView()
-        default: rows { PairRow(isPaired: life.isPaired) }
+        default: PairingCard()
         }
     }
 
@@ -256,6 +256,7 @@ struct LiveSettingsBlock: View {
             let choice = Self.dictationChoices[index].heard
             guard heard.shown != choice else { return }
             Task { await sync.perform(.switches(dictationHeard: choice)) }
+            life.thread.note(.dictation, choice == .instant ? .instant : .mac)
         }
         .disabled(heard.shown == nil)
         .accessibilityIdentifier("settings.dictation")
@@ -275,6 +276,7 @@ struct LiveSettingsBlock: View {
             ) {
                 RowSwitch(title: "Transcribe what it hears", isOn: $0) { on in
                     Task { await sync.perform(.switches(transcription: on)) }
+                    life.thread.note(.transcription, .of(on))
                 }
             }
             .accessibilityIdentifier("settings.switch.transcription")
@@ -282,30 +284,39 @@ struct LiveSettingsBlock: View {
                 let minutes = serverValue(.openAppAfterMinutes, feed: sync.feed.switches, pending: sync.pending)
                 if let shown = minutes.shown {
                     Hairline()
-                    values("Remind me to open the app", [0, 10, 15, 30, 60], shown) {
+                    values("Remind me to open the app", PhoneChange.Key.openAppReminder.numbers, shown) {
                         $0 == 0 ? "Off" : "\($0) min"
                     } set: {
                         minutes in
                         Task { await sync.perform(.switches(openAppAfterMinutes: minutes)) }
+                        if let value = PhoneChange.Value.minutes(minutes) { life.thread.note(.openAppReminder, value) }
                     }
                     .accessibilityIdentifier("settings.openAppAfter")
                 }
                 Hairline()
-                values("Warn me at low battery", [0, 10, 20, 30], lowBattery) {
+                values(
+                    "Warn me at low battery", PhoneChange.Key.pendantBatteryWarning.numbers,
+                    settings.alerts.lowBatteryWarning
+                ) {
                     $0 == 0 ? "Off" : "\($0)%"
                 } set: {
                     percent in
-                    settings.alerts.lowBattery = percent > 0
-                    if percent > 0 { settings.alerts.lowBatteryPercent = percent }
+                    settings.alerts.lowBatteryWarning = percent
+                    if let value = PhoneChange.Value.percent(percent) {
+                        life.thread.note(.pendantBatteryWarning, value)
+                    }
                 }
                 .accessibilityIdentifier("pendant.settings.lowBattery")
                 Hairline()
-                values("Warn me when storage fills", [0, 70, 80, 90], lowStorage) {
+                values(
+                    "Warn me when storage fills", PhoneChange.Key.pendantStorageWarning.numbers,
+                    settings.alerts.storageFullWarning
+                ) {
                     $0 == 0 ? "Off" : "\($0)%"
                 } set: {
                     used in
-                    settings.alerts.lowPendantStorage = used > 0
-                    if used > 0 { settings.alerts.lowPendantStoragePercent = 100 - used }
+                    settings.alerts.storageFullWarning = used
+                    if let value = PhoneChange.Value.percent(used) { life.thread.note(.pendantStorageWarning, value) }
                 }
                 .accessibilityIdentifier("pendant.settings.lowStorage")
             }
@@ -321,12 +332,6 @@ struct LiveSettingsBlock: View {
         return SettingValueRow(title: title, choices: choices.map(name), selection: name(stored)) { picked in
             if let value = choices.first(where: { name($0) == picked }) { set(value) }
         }
-    }
-
-    /// The alert's value: off, or its threshold.
-    private var lowBattery: Int { settings.alerts.lowBattery ? settings.alerts.lowBatteryPercent : 0 }
-    private var lowStorage: Int {
-        settings.alerts.lowPendantStorage ? 100 - settings.alerts.lowPendantStoragePercent : 0
     }
 
     // MARK: Help
@@ -351,28 +356,22 @@ struct LiveSettingsBlock: View {
     }
 }
 
-/// "Pair" or "Pair again": the link Life shows on the Mac, opened with the Camera or pasted here. Only a pairing link
-/// goes on (`RootView` asks before it applies); the token it carries is never drawn.
-struct PairRow: View {
-    let isPaired: Bool
+/// Paste: only a pairing link goes on, to `RootView`, which asks before it applies (the pairing turn); the token it
+/// carries is never drawn. Anything else says so in `refusal`.
+struct PairLinkPaste: View {
+    @Binding var refusal: String?
     @Environment(\.openURL) private var openURL
-    @State private var refusal: String?
 
     var body: some View {
-        Row(
-            title: isPaired ? "Pair again" : "Pair",
-            detail: refusal ?? "Open the link Life shows on your Mac with the Camera, or paste it."
-        ) {
-            PasteButton(payloadType: String.self) { pasted in
-                guard let text = pasted.first?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-                if let url = URL(string: text), PairOffer(link: url) != nil {
-                    refusal = nil
-                    openURL(url)
-                } else {
-                    refusal = "That isn't a pairing link."
-                }
+        PasteButton(payloadType: String.self) { pasted in
+            guard let text = pasted.first?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+            if let url = URL(string: text), PairOffer(link: url) != nil {
+                refusal = nil
+                openURL(url)
+            } else {
+                refusal = "That isn't a pairing link."
             }
-            .labelStyle(.titleOnly).buttonBorderShape(.capsule)
         }
+        .labelStyle(.titleOnly).buttonBorderShape(.capsule)
     }
 }

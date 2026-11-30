@@ -1,8 +1,9 @@
 import Foundation
 
 /// Why a field's dictation brought no words: `notReached`, nothing reached the server's paid step (the route itself said
-/// `identity_busy`, or the request never left the phone), so the same recording may go again; `notWritten`, it may have been heard and the
-/// answer lost, or its words aren't whole, so the owner says it again and the same bytes never go twice.
+/// `identity_busy`, or the request never left the phone), or its answer was lost on the way (a timeout, a dropped
+/// connection: the server answers the same recording again from its first hearing), so the same recording may go
+/// again; `notWritten`, its words aren't whole, or the answer is unknown, so the owner says it again.
 public enum DictationFailure: Error, Equatable {
     case notReached, notWritten
 
@@ -12,7 +13,10 @@ public enum DictationFailure: Error, Equatable {
         case ServerClient.ClientError.notPaired, ServerClient.ClientError.server(status: 503, "identity_busy", _):
             self = .notReached
         case let error as URLError
-        where [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed].contains(error.code):
+        where [
+            .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .timedOut,
+            .networkConnectionLost,
+        ].contains(error.code):
             self = .notReached
         default: self = .notWritten
         }
@@ -20,8 +24,8 @@ public enum DictationFailure: Error, Equatable {
 }
 
 extension ServerClient {
-    /// The words of one run of a field's dictation (Ogg Opus), heard ahead of all other work. Sent once: see
-    /// `DictationFailure` for when the same bytes may go again.
+    /// The words of one run of a field's dictation (Ogg Opus), heard ahead of all other work, once: the same bytes
+    /// sent again get the first hearing's answer (`DictationFailure`).
     public func dictationWords(_ ogg: Data) async throws -> String {
         struct Words: Decodable { var text: String }
         return try decode(Words.self, try await send(try dictationRequest(), body: ogg)).text

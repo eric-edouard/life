@@ -102,7 +102,7 @@ export async function bundleLlama(
   const pin = llamaRelease(process.arch === "arm64" ? "arm64" : "amd64");
   await mkdir(dest, { recursive: true });
   await execOk([
-    ...["tar", "-xzf", await download(pin, join(cache, basename(pin.url)))],
+    ...["tar", "-xzf", await cachedDownload(pin, cache)],
     ...["-C", dest, "--strip-components", "1"],
     ...LLAMA_LOADED.flatMap((f) => ["--include", `*/${f}`]),
   ]);
@@ -188,3 +188,7 @@ export async function download(pin: Pin, file: string) {
   await rename(part, file);
   return file;
 }
+
+/** `pin` in `cache`, downloaded once, in a folder named by its sha256: a changed pin never finds an older file. */
+export const cachedDownload = (pin: Pin, cache: string) =>
+  download(pin, join(cache, pin.sha256, basename(pin.url)));

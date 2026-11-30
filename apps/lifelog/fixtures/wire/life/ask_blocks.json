@@ -10,24 +10,25 @@
     "kind": "document"
   },
   "items": {
-    "body": ["life:dec_000000000001"],
+    "body": ["life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"],
     "kind": "items"
   },
   "phrase": {
     "body": {
       "lang": "th",
       "mine": "Thank you",
-      "text": "ขอบคุณ"
+      "text": "ขอบคุณ",
+      "to": "the driver"
     },
     "kind": "phrase"
   },
   "pictures": {
-    "body": ["life:file:1"],
+    "body": ["life:file:whatsapp:1"],
     "kind": "pictures"
   },
   "place": {
     "body": {
-      "address": "1 Made Up Road",
+      "address": "1 Made Up Road, Testville",
       "name": "Made Up Clinic"
     },
     "kind": "place"
@@ -41,20 +42,16 @@
   },
   "settings": {
     "body": {
-      "keys": ["quiet"],
-      "offer": {
-        "key": "quiet",
-        "label": "Keep Kit quiet until Monday?"
-      }
+      "keys": ["faceid"]
     },
     "kind": "settings"
   },
   "table": {
     "body": {
-      "columns": ["Day", "THB"],
-      "from": "life:msg:whatsapp|2",
-      "rows": [["Mon", 10]],
-      "total": 10
+      "columns": ["Category", "Paid"],
+      "from": "life:payments-days:2026-11-01/2026-11-30",
+      "rows": [["Restaurants", 183], ["Groceries", 56]],
+      "total": 239
     },
     "kind": "table"
   },

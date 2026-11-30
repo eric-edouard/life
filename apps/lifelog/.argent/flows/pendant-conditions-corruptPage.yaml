@@ -28,7 +28,7 @@ steps:
     args:
       condition: visible
       selector:
-        identifier: pendant.incident.confirm
+        identifier: confirm.act
   - await:
       idle: true
   - tool: gesture-tap

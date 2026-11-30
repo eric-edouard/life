@@ -372,20 +372,15 @@ async function shootPrototype(rows: Row[]) {
   return { design: new Map(shots), titles };
 }
 
-/** The flows, in the heavy lane (one simulator job on the Mac at a time; at once inside a push's check, `heavy.sh`'s rule). */
+/** The flows (`e2e-phone.ts` takes the heavy lane itself). */
 function runFlows(rows: Row[]) {
   Bun.spawnSync(["rm", "-rf", SHOTS, RESULT]); // a build that fails leaves no stale result behind
   const flows = rows.flatMap((r) => ("flow" in r ? [r.flow] : []));
   if (flows.length) {
-    Bun.spawnSync(
-      [
-        join(REPO, "tools/heavy.sh"),
-        "bun",
-        join(REPO, "scripts/e2e-phone.ts"),
-        ...flows,
-      ],
-      { stderr: "inherit", stdout: "inherit" }
-    );
+    Bun.spawnSync(["bun", join(REPO, "scripts/e2e-phone.ts"), ...flows], {
+      stderr: "inherit",
+      stdout: "inherit",
+    });
   }
   shootLinks(rows);
 }

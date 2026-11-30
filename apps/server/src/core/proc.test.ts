@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { codeAt, commitPaths, firstLine, gitOut } from "./proc";
+import { codeAt, commitPaths, firstLine, gitOut, untilAnswers } from "./proc";
 
 const isAlive = (pid: number) => {
   try {
@@ -24,7 +24,8 @@ test("firstLine: stdin stays open until a whole line passes, then the server is 
   expect(await firstLine(server, "hello\n", (l) => l.startsWith("got"))).toBe(
     "got hello"
   );
-  expect(performance.now() - started).toBeLessThan(5000);
+  // Long before the server's own end: read to its exit, it would take 30 s.
+  expect(performance.now() - started).toBeLessThan(20_000);
   expect(
     await firstLine(["sh", "-c", "echo noise"], "", (l) => l === "x")
   ).toBeUndefined();
@@ -123,7 +124,12 @@ test("endWithDriver: killing the driver ends its worker", async () => {
   expect(isAlive(pid)).toBe(true);
   driver.kill("SIGKILL");
   await driver.exited;
-  // Its watch checks every second.
-  await Bun.sleep(2500);
+  // Its watch checks every second; a loaded Mac may start it late, so it is waited for, at most 10 s.
+  await untilAnswers(
+    async () => !isAlive(pid) || undefined,
+    "the worker ending",
+    10_000,
+    100
+  ).catch(() => undefined);
   expect(isAlive(pid)).toBe(false);
 }, 15_000);

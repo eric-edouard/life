@@ -85,6 +85,10 @@ test("each kind: a live ref is found, a dead one says why", async () => {
   );
   expect(await found("c1")).toBe(true);
   expect(await found("c9")).toBe("no conversation c9");
+  // His payments of some days open only while payments are on (off in a test's settings).
+  expect(await found("payments-days:2026-11-01/2026-11-30")).toBe(
+    "payments are off"
+  );
 });
 
 test("an observation by its index row, a unit, a file's line", async () => {

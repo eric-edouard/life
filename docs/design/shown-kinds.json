@@ -909,7 +909,15 @@
         }
       ]
     },
-    "setting change: payWith": {}
+    "setting change: payWith": {},
+    "main-session act: aura": {},
+    "main-session act: setting": {},
+    "phone change: dictation": {},
+    "phone change: halo": {},
+    "phone change: open_app_reminder": {},
+    "phone change: pendant_battery_warning": {},
+    "phone change: pendant_storage_warning": {},
+    "phone change: transcription": {}
   },
   "scenes": [
     {

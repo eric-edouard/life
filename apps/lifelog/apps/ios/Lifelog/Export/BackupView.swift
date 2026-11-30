@@ -7,8 +7,7 @@ import UniformTypeIdentifiers
 struct BackupView: View {
     @Environment(\.library) private var library
     @State private var store = BackupStore()
-    @State private var isChoosingBackup = false
-    @State private var isConfirmingUse = false
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -28,16 +27,18 @@ struct BackupView: View {
                         + "folder; the current library is never changed."
                 )
                 .font(.line).foregroundStyle(Palette.muted)
-                Button("Restore from a backup folder") { isChoosingBackup = true }.buttonStyle(.pill(.quiet))
+                Button("Restore from a backup folder") {
+                    door?.open(
+                        .filesPicker { result in
+                            switch result {
+                            case .success(let folder): store.restore(folder)
+                            case .failure(let error): store.fail(error)
+                            }
+                        })
+                }.buttonStyle(.pill(.quiet))
             }
             .disabled(store.isWorking)
             status
-        }
-        .fileImporter(isPresented: $isChoosingBackup, allowedContentTypes: [.folder]) { result in
-            switch result {
-            case .success(let folder): store.restore(folder)
-            case .failure(let error): store.fail(error)
-            }
         }
     }
 
@@ -64,18 +65,22 @@ struct BackupView: View {
             ForEach(Array(report.unsupported.enumerated()), id: \.offset) { _, item in
                 Text("Not restored: \(item.what). \(item.reason)")
             }
-            Button("Use this restored library") { isConfirmingUse = true }.buttonStyle(.pill(.filled))
-                .confirmationDialog("Use this restored library?", isPresented: $isConfirmingUse) {
-                    Button("Use it from the next launch") { store.use(report) }
-                } message: {
-                    Text(
-                        "The next time Life opens, before anything else, the current library (recordings, "
-                            + "transcripts, people) is moved aside to a lifelog-previous folder in the app's "
-                            + "storage, where it is kept and never deleted, and the restored library takes its place. "
-                            + "Anything recorded or changed since this backup stays only in that previous folder. "
-                            + "Playback audio is rebuilt from the restored recordings. If any step fails, the current "
-                            + "library stays.")
-                }
+            Button("Use this restored library") {
+                door?.open(
+                    .confirm(
+                        .init(
+                            title: "Use this restored library?",
+                            message:
+                                "The next time Life opens, before anything else, the current library (recordings, "
+                                + "transcripts, people) is moved aside to a lifelog-previous folder in the app's "
+                                + "storage, where it is kept and never deleted, and the restored library takes its place. "
+                                + "Anything recorded or changed since this backup stays only in that previous folder. "
+                                + "Playback audio is rebuilt from the restored recordings. If any step fails, the current "
+                                + "library stays.",
+                            action: "Use it from the next launch"
+                        ) { store.use(report) }))
+            }
+            .buttonStyle(.pill(.filled))
         case .switchScheduled:
             Text(
                 "Life switches to the restored library the next time it opens. Close it from the app switcher, "

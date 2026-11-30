@@ -8,6 +8,7 @@ import {
   test,
 } from "bun:test";
 import { rmSync } from "node:fs";
+import { AURA } from "../core/aura-fixture";
 import { DAY } from "../core/clock";
 import { setSettings } from "../core/settings";
 import { decisionCardOf } from "../memory/checks";
@@ -83,47 +84,13 @@ test("every kind of need, as a card shows it", () => {
   expectWire("ask_needs", needsShownOf(NEED_KINDS.map((k) => NEEDS[k])));
 });
 
-const BODIES: Record<keyof typeof BLOCKS, unknown> = {
-  document: {
-    from: "life:msg:whatsapp|1",
-    kind: "receipt",
-    lines: ["2 coffees", "90 THB"],
-    title: "Cafe receipt",
-    total: 90,
-  },
-  items: ["life:dec_000000000001"],
-  phrase: { lang: "th", mine: "Thank you", text: "ขอบคุณ" },
-  pictures: ["life:file:1"],
-  place: { address: "1 Made Up Road", name: "Made Up Clinic" },
-  question: { answers: ["Yes", "No"], recommended: "Yes" },
-  settings: {
-    keys: ["quiet"],
-    offer: { key: "quiet", label: "Keep Kit quiet until Monday?" },
-  },
-  table: {
-    columns: ["Day", "THB"],
-    from: "life:msg:whatsapp|2",
-    rows: [["Mon", 10]],
-    total: 10,
-  },
-  which_person: {
-    people: [
-      { line: "Google contact", name: "Kit Moreau" },
-      { line: "your sister", name: "Kit Laurent" },
-    ],
-  },
-};
-
-test("every kind of answer block, as the server checks it", () => {
+test("every kind of answer block, its catalog example as the server checks it", () => {
   const checked = Object.fromEntries(
-    Object.entries(BODIES).map(([kind, body]) => {
-      const block = parseBlock({ json: JSON.stringify(body), kind });
+    Object.entries(BLOCKS).map(([kind, { example }]) => {
+      const block = parseBlock({ json: JSON.stringify(example), kind });
       expect("error" in block).toBe(false);
       return [kind, block];
     })
-  );
-  expect(Object.keys(checked).toSorted()).toEqual(
-    Object.keys(BLOCKS).toSorted()
   );
   expectWire("ask_blocks", checked);
 });
@@ -234,7 +201,7 @@ test("every kind of line the main session streams, and the acts its answer repor
     { kind: "thinking" },
     { kind: "step", verb: "Opening", what: "the matter" },
     { kind: "words", text: "Done. " },
-    { block: BODIES.question, kind: "block", type: "question" },
+    { block: BLOCKS.question.example, kind: "block", type: "question" },
     { kind: "reaction", with: "👀" },
     {
       answer: {
@@ -243,6 +210,8 @@ test("every kind of line the main session streams, and the acts its answer repor
           { agent: "Planner", kind: "agent", told: "Ask Kit about Friday" },
           { card: "dec_000000000001", kind: "card" },
           { kind: "fix" },
+          { key: "thread_layout", kind: "setting", value: "threaded" },
+          { aura: AURA, kind: "aura" },
         ],
         entry: 1,
         kind: "reply",
