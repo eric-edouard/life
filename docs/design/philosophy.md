@@ -83,6 +83,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   system's own viewer for a real document (owner, 23 Nov 2026).
   **Superseded in scope:** overlay list superseded by [30 Nov, Into the chat](#30-nov-2026).
 - Dark only, for now; light mode on the phone is not built (owner, 26 Nov 2026).
+  **Superseded in scope:** dark only superseded by [30 Nov, light mode](#30-nov-2026).
 
 ### The edge and the pendant
 
@@ -469,6 +470,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 - Each tap becoming his bubble with a copy of the item at the bottom: it felt like a chat bot (owner, 23 Nov 2026).
 - Reopen buttons on settled items; an outcome said twice (owner, 23 Nov 2026).
 - Light mode on the phone, for now, and words on an answer outside the listed ones (owner, 23 and 26 Nov 2026).
+  **Superseded in scope:** dark only superseded by [30 Nov, light mode](#30-nov-2026).
   **Superseded in scope:** word restriction superseded by [30 Nov, words on controls](#30-nov-2026).
 - From AI chat apps: many conversations, a sidebar, regenerate, edit a message, copy, a model picker, a trace of the
   work (owner, 23 Nov 2026).
@@ -516,6 +518,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 
 ### 30 Nov 2026
 
+- The phone keeps light mode: Auto, Dark or Light, as the app ships it; designs cover both themes (owner, 30 Nov 2026).
 - Into the chat: his picks 1A 2A 3A 4A ([The thread](#the-thread)).
 - Tell Life about this: [v2](2026-11-30-tell-life-about-this-v2.html), join B (one block: bar and field in one rounded capsule), his pick; only on an opened item, a worded pill, sent as his turn "About <title>: …", the processing only on the pill.
 - Chat card: the 28 Nov contract is approved. Person or group picture (initials if none), name, app, arrow opens the real chat; a bounded maximum height and scroll initially at the latest message. Swift and the HTML library must match it.
@@ -595,6 +598,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
   radii; the motion exceptions and a still ring; the colour exceptions; monotone emoji; "I" in Life's sentences only;
   words only on answers, confirms and chips; an instruction as its switch; the spec updated in one pass; dark only
   ([design system][ds]).
+  **Superseded in scope:** dark only superseded by [30 Nov, light mode](#30-nov-2026).
   **Superseded in scope:** word list and suggested-ask motion superseded by [30 Nov, words and suggested questions](#30-nov-2026).
 - "Start from his seat": every fact once, no numbers he doesn't need, the original prototype wins, no matter on an ask,
   the recommended answer on the right, a message looks like its app, voice read not drawn, a closing check's order,

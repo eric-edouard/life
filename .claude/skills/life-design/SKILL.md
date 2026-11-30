@@ -88,7 +88,7 @@ description: >
 
 ## Look, words and motion
 
-- Life brand wins: pure black phone (dark only), cream, Manrope, quiet fills, spacious. Values from `assets/brand/tokens.css`; `docs/brand.md` explains meanings.
+- Life brand wins: pure black dark theme and a light theme (both count), cream, Manrope, quiet fills, spacious. Values from `assets/brand/tokens.css`; `docs/brand.md` explains meanings.
 - Token type scale/radii/spacing; size and weight, not decoration (`docs/brand.md#the-values`).
 - No borders, hairlines, gradients or decorative shadows; exceptions: dashed draft and optional edge. Status colours `flag`/`ai`/`ok` (needs him/guess/success); Life's pick blue. Exceptions: app colours, faces, aura (`docs/brand.md`).
 - Icon/number first, accessible labels. Destination words (Maps, Open app) when clarifying; answers, confirms, quick edits, Later, Tell Life, Allow/Why? approved; icons elsewhere (30 Nov).

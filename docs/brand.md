@@ -15,7 +15,7 @@ that can't read CSS variables copy its values, and `scripts/brand.test.ts` fails
 | What the agent makes for the owner | `<origin>/docs/brand.md` and `<origin>/assets/brand/tokens.css`, served open (`apps/server/src/host/http/server.ts`) |
 | Every email (the nightly, the reports, the alerts) | `C`, `RADIUS` and `SANS` in `apps/server/src/memory/email.ts`, copied (mail takes no variables), light only |
 | The Mac app (parked) | `Brand` and `Tone.color` in `apps/mac/Sources/LifeApp/Brand.swift`: its colours copied; its fonts are still the old ones |
-| The iPhone app, widgets and Watch | `Palette` in `apps/lifelog/apps/ios/Shared/Palette.swift`: the thirteen colours, dark and light, copied, `tint`, `glass`, `wash` and the aura's ten; the app is dark only for now |
+| The iPhone app, widgets and Watch | `Palette` in `apps/lifelog/apps/ios/Shared/Palette.swift`: the thirteen colours, dark and light, copied, `tint`, `glass`, `wash` and the aura's ten; the app follows his Appearance setting: Auto, Dark or Light |
 
 No other file writes a colour: the test also fails on a hex colour anywhere else in `apps/server/src`, `assets`, `apps/mac/Sources` or the iPhone app's `Shared`.
 
@@ -46,7 +46,7 @@ No other file writes a colour: the test also fails on a hex colour anywhere else
   `#131416`), never a grey panel. Light is unchanged apart from lists.
 - **Three more fills** (owner, 26 Nov 2026), cream at a strength so they sit on any ground: `tint` (10%, a quiet
   pill), `glass` (14%, a floating control) and `wash` (5%, an unfolded item). Nothing else draws a grey; the
-  phone takes tokens.css only, never a literal. The phone is dark only for now.
+  phone takes tokens.css only, never a literal. The phone has both themes (Auto, Dark, Light).
 - **No borders** (owner, 30 Oct 2026 for cards; a hard rule for everything since 19 Nov 2026): no outline, ring or
   stroke around any surface or control. A card, a panel, an option or a field stands out from the page by its `card`
   fill only, and a field inside a card takes the page's `bg` (owner, 31 Oct 2026); a chosen one is filled (`fg`). No hairlines, including in settings and tables: spacing separates rows. Urgency is a `flag` dot and `flag` words, never a ring.
