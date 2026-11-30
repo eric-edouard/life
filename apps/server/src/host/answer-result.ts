@@ -362,8 +362,9 @@ function planOf(
  * What his pick of card `d`'s `ends` option `option` closes (`openStepsOf`): the open steps of the matter it was asked on
  * (`matter`; none once that matter ended), else of the open matter its subject rides on (`matterOfSteps`); only the
  * subject when the option ends a `step`. An agent's decision and a your move card alike (his Mark as done or Drop
- * closes the matter its title names). Read before the plan, so its limit counts the ticks. `problem`: a step's card whose step is neither open nor ended (no
- * open matter holds it), so closing would close nothing; a step already ended by another route is no problem.
+ * closes the matter its title names). Read before the plan, so its limit counts the ticks.
+ * `problem`: a step's card whose step is neither open nor ended (no open matter holds it), so closing would close
+ * nothing; a step already ended by another route is no problem.
  */
 async function closingOf(
   d: {
@@ -402,7 +403,7 @@ async function closingOf(
   };
 }
 
-/** What a your move card's Mark as done or Drop closes: its matter, every open step (`closingOf`). */
+/** What a your move card's Mark as done or Drop closes: its matter, every open step (`closingOf`). Its own function keeps `answer` under fallow's complexity limit. */
 const moveClosingOf = async (c: Check, option: string | undefined) =>
   (
     await closingOf(
