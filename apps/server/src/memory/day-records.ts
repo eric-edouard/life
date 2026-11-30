@@ -113,7 +113,7 @@ export async function dayRecords(
     if (typeof parts === "string") {
       throw new Error(parts);
     }
-    const episodes = all.filter((e) => e.day === day);
+    const episodes = parts.episodes.map(({ episode }) => episode);
     if (episodes.length === 0) {
       continue;
     }

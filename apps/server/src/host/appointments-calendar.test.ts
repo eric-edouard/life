@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { expect, spyOn, test } from "bun:test";
+import { rmSync } from "node:fs";
 import { appendJsonl } from "../core/files";
-import { setSettings, settings } from "../core/settings";
+import { setSettings } from "../core/settings";
 import { readAppointmentEvents } from "../memory/appointments";
 import {
   APPOINTMENT_EVENTS,
@@ -10,12 +10,8 @@ import {
 } from "../memory/memory-files";
 import { plannedOf } from "../memory/planned-appointments";
 import { readAppointmentSheet } from "../memory/read-appointments";
-import { READS, storeReply } from "../memory/read-replies";
-import type { People } from "../memory/who";
 import { type Appointment, AppointmentEvent } from "../records/appointment";
-import type { ReadReply } from "../records/read-reply";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as push from "../sources/voice-server-push";
+import { pushIdOf } from "../sources/voice-server-push";
 import {
   appointmentDraft,
   drafted,
@@ -24,10 +20,23 @@ import {
   restoreAppointment,
   syncAppointments,
 } from "./appointments-calendar";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as google from "./google-calendar";
+import {
+  ARRIVAL_AT,
+  agreed,
+  calendar,
+  events,
+  fake,
+  LATER_AT,
+  NOW,
+  noReads,
+  pushed,
+  updates,
+  useAppointmentCalendar,
+} from "./appointments-calendar-test-harness";
 import { rpc, token } from "./http/mcp-test-harness";
 import { expectWire } from "./http/wire-fixture";
+
+useAppointmentCalendar();
 
 const appointment = (over: Partial<Appointment> = {}): Appointment => ({
   allDay: false,
@@ -147,150 +156,6 @@ test("an event Life wrote and no longer lists is a refusal only when Google says
   expect(after).toEqual([]);
 });
 
-// The arrival path on made-up data: a fake calendar, made-up replies, nothing reaches Google or a phone.
-const NOW = new Date("2031-03-10T09:00:00Z");
-const ARRIVAL_AT = "2031-03-10T08:00:00.000Z";
-const LATER_AT = "2031-04-01T08:00:00.000Z";
-let events: Map<
-  string,
-  {
-    allDay: boolean;
-    from?: string;
-    to?: string;
-    busy?: boolean;
-    props: Record<string, string>;
-    summary?: string;
-  }
->;
-let made = 0;
-/** The sheet's reads with nothing to open: its own fields only. */
-const noReads = {
-  book: () => Promise.resolve([]),
-  message: () => null,
-  people: () => Promise.resolve({} as People),
-};
-function fakeEvent(id: string) {
-  const e = events.get(id);
-  return (
-    e && {
-      ...e,
-      published:
-        !e.allDay && e.from && e.to
-          ? { from: e.from, timing: e.props.lifeTiming, to: e.to }
-          : undefined,
-    }
-  );
-}
-const fake = {
-  create: (
-    f: {
-      allDay: boolean;
-      busy: boolean;
-      from: string;
-      to: string;
-      summary?: string;
-    },
-    props: Record<string, string>
-  ) => {
-    made += 1;
-    const id = `ev${made}`;
-    events.set(id, {
-      ...f,
-      props,
-      summary: f.summary,
-    });
-    return Promise.resolve(id);
-  },
-  exists: (id: string) => Promise.resolve(events.has(id)),
-  list: () =>
-    Promise.resolve([...events.keys()].map((id) => ({ id, ...fakeEvent(id) }))),
-  read: (id: string) => Promise.resolve(fakeEvent(id)),
-  remove: (id: string) => {
-    if (failDelete) {
-      return Promise.reject(new Error("gog calendar delete: offline"));
-    }
-    events.delete(id);
-    return Promise.resolve();
-  },
-  update: (
-    id: string,
-    f: { allDay: boolean; busy: boolean; description: string },
-    props: Record<string, string>
-  ) => {
-    events.set(id, { ...f, props });
-    updates.push({ id, ...f });
-    return Promise.resolve();
-  },
-};
-const was = settings().appointmentsCalendar;
-const nightFile = existsSync(APPOINTMENTS)
-  ? readFileSync(APPOINTMENTS, "utf8")
-  : null;
-let failDelete = false;
-let updates: { busy: boolean; description: string; id: string }[] = [];
-let calendar: ReturnType<typeof spyOn<typeof google, "googleCalendar">>;
-let pushed: ReturnType<typeof spyOn<typeof push, "notifyPhone">>;
-const agreed = (start: string, messages: string[], at = ARRIVAL_AT) =>
-  storeReply(
-    {
-      at,
-      madeBy: {
-        engine: "codex",
-        model: "test",
-        prompt: READS.arrival_appointment.prompt,
-        run: "r1",
-      },
-      messages,
-      promptDigest: "0123456789abcdef",
-      read: "arrival_appointment",
-      reply: {
-        agreed: true,
-        allDay: false,
-        end: start.replace("10:00", "11:00"),
-        link: "https://meet.example.com/kit-lou",
-        people: ["Kit"],
-        place: null,
-        quote: "see you then",
-        start,
-        title: "Coffee with Kit",
-        zone: null,
-      },
-      schemaVersion: 1,
-      starts: [0],
-      unit: "unit_0000000000aa",
-    } as ReadReply,
-    at
-  );
-const clean = () => {
-  rmSync(APPOINTMENT_EVENTS, { force: true });
-  rmSync(readReplyPath(ARRIVAL_AT), { force: true });
-  rmSync(readReplyPath(LATER_AT), { force: true });
-  rmSync(APPOINTMENTS, { force: true });
-};
-beforeEach(() => {
-  clean();
-  events = new Map();
-  made = 0;
-  updates = [];
-  failDelete = false;
-  setSettings({
-    appointmentsCalendar: { account: "a@example.com", calendar: "cal" },
-  });
-  calendar = spyOn(google, "googleCalendar").mockReturnValue(
-    fake as unknown as google.GoogleCalendar
-  );
-  pushed = spyOn(push, "notifyPhone").mockResolvedValue(true);
-});
-afterEach(() => {
-  calendar.mockRestore();
-  pushed.mockRestore();
-  setSettings({ appointmentsCalendar: was });
-  clean();
-  if (nightFile !== null) {
-    Bun.write(APPOINTMENTS, nightFile);
-  }
-});
-
 test("an appointment agreed in new lines is written once, pushed once by an opaque id; the first per start is kept", async () => {
   agreed("2031-03-12 10:00", ["whatsapp|m1"]);
   agreed("2031-03-12 10:00", ["whatsapp|m2"]);
@@ -310,7 +175,7 @@ test("an appointment agreed in new lines is written once, pushed once by an opaq
   expect(pushed.mock.calls[0]?.[0]).toEqual({
     kind: "calendar.added",
     level: "passive",
-    pushId: push.pushIdOf(id),
+    pushId: pushIdOf(id),
   });
   // Written again (deleted by Life, back), never pushed again.
   events.clear();
@@ -504,7 +369,7 @@ test("the night's reading of an arrival's meeting keeps its event, busy, with it
   expect(updates.at(-1)).toMatchObject({ busy: true, id: event });
   // Its sheet, by its push's id, past the reply's window: the night's reading with the arrival's link, as written.
   const sheet = await readAppointmentSheet(
-    { pushId: push.pushIdOf(id) },
+    { pushId: pushIdOf(id) },
     noReads,
     later
   );
@@ -545,17 +410,21 @@ test("his Remove deletes the event and is never written over; his Undo writes it
   await syncAppointments(NOW);
   const [event, e] = [...events][0] ?? [];
   const id = e?.props.lifeAppointment ?? "";
-  failDelete = true;
+  const failure = spyOn(fake, "remove").mockRejectedValueOnce(
+    new Error("gog calendar delete: offline")
+  );
   const failed = await removeAppointment(id, NOW);
   expect(failed).toMatchObject({ result: "failed" });
   expectWire("change_appointment_failed", failed);
   expect(lastOp(id)).toBe("created");
-  failDelete = false;
+  failure.mockRestore();
   // Still listed by Google a moment after his Remove: the sync's delete never writes over his no.
   const listed = new Map(events);
   expect(await removeAppointment(id, NOW)).toEqual({ result: "removed" });
   expect(events.has(event ?? "")).toBe(false);
-  events = listed;
+  for (const [key, value] of listed) {
+    events.set(key, value);
+  }
   await syncAppointments(NOW);
   await syncAppointments(NOW);
   expect(lastOp(id)).toBe("refused");
@@ -671,7 +540,7 @@ test("change_appointment is his token's only; read_appointments finds one by its
   });
   expect(byAgent.isError).toBe(true);
   expect(lastOp(id)).toBe("created");
-  const read = await call("read_appointments", { pushId: push.pushIdOf(id) });
+  const read = await call("read_appointments", { pushId: pushIdOf(id) });
   expect(JSON.parse(read.content[0].text)).toMatchObject({
     appointment: id,
     link: "https://meet.example.com/kit-lou",

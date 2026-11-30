@@ -140,3 +140,50 @@ test("evidence after a mid-minute move belongs to the new local minute", () => {
     writeWhole(ZONES, was);
   }
 });
+
+test("a rollback ten seconds into a minute has two occurrences, including the new zone's partial one", () => {
+  const was = readFileSync(ZONES);
+  const date = "2030-01-02";
+  const instant = (hms: string) => `${date}T${hms}.000Z`;
+  try {
+    noteZones([
+      { from: "2030-01-01T00:00:00Z", tz: "UTC" },
+      { from: instant("11:30:10"), tz: "Etc/GMT+1" },
+    ]);
+    const around = {
+      ...episode,
+      day: date,
+      end: `${date} 10:30`,
+      start: `${date} 10:29`,
+    };
+    const when = (start: string, end: string) =>
+      episodeSpanOf(around, evidence(instant(start), instant(end)));
+    expect(when("10:29:00", "10:30:45").to).toBe(instant("10:30:45"));
+    expect(when("11:30:15", "11:30:45").to).toBe(instant("11:30:45"));
+    expect(episodeSpanOf(around, new Map()).to).toBeUndefined();
+    const repeated = { ...around, start: around.end };
+    // One unit starts in the first occurrence and ends in the partial second one.
+    expect(
+      episodeSpanOf(
+        repeated,
+        evidence(instant("10:30:40"), instant("11:30:45"))
+      )
+    ).toEqual({
+      allDay: false,
+      from: instant("10:30:00"),
+      to: instant("11:30:45"),
+    });
+    expect(
+      episodeSpanOf(
+        repeated,
+        evidence(instant("11:30:12"), instant("11:30:45"))
+      )
+    ).toEqual({
+      allDay: false,
+      from: instant("11:30:10"),
+      to: instant("11:30:45"),
+    });
+  } finally {
+    writeWhole(ZONES, was);
+  }
+});

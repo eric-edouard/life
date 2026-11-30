@@ -1,6 +1,7 @@
 import { gogCall } from "../core/gog";
 import { exec, execOk } from "../core/proc";
 import { redact } from "../core/redact";
+import { publishedMeetingOf } from "../memory/arrival-appointments";
 import type { Draft } from "../memory/calendar-events";
 import {
   type CalendarEvent,
@@ -16,19 +17,7 @@ interface HeldEvent {
   allDay: boolean;
   id: string;
   props: Record<string, string>;
-  published?: ReturnType<typeof publishedOf>;
-}
-
-function publishedOf(e: CalendarEvent | undefined) {
-  const from = Date.parse(e?.start?.dateTime ?? "");
-  const to = Date.parse(e?.end?.dateTime ?? "");
-  return Number.isFinite(from) && to > from
-    ? {
-        from: new Date(from).toISOString(),
-        timing: e?.extendedProperties?.private?.lifeTiming,
-        to: new Date(to).toISOString(),
-      }
-    : undefined;
+  published?: ReturnType<typeof publishedMeetingOf>;
 }
 
 /** What Life writes on an event: a draft's when and title, and what each output adds. */
@@ -99,7 +88,7 @@ export function googleCalendar(calendar: string, account: string) {
                 allDay: e.start?.date !== undefined,
                 id: e.id,
                 props,
-                published: publishedOf(e),
+                published: publishedMeetingOf(e),
               },
             ]
           : [];
@@ -123,7 +112,7 @@ export function googleCalendar(calendar: string, account: string) {
         ? null
         : {
             props: event?.extendedProperties?.private ?? {},
-            published: publishedOf(event),
+            published: publishedMeetingOf(event),
           };
     },
     /** Deletes event `id`; one Google says is gone already counts as deleted. */

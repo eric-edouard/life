@@ -1,7 +1,9 @@
 import { z } from "zod";
-import { daysBefore } from "../core/clock";
+import { DAY, daysBefore, iso } from "../core/clock";
 import { readAppended, readJson } from "../core/files";
 import { digest } from "../core/hash";
+import { isOn } from "../core/outputs";
+import { settings } from "../core/settings";
 import {
   Appointment,
   AppointmentEvent,
@@ -10,10 +12,12 @@ import {
 import type { Observation } from "../records/observation";
 import { ObservationId } from "../records/observation";
 import { eventKey } from "../records/source";
+import { readCalendarEvents } from "../sources/google-calendar-events";
 import {
   type ArrivalAppointment,
-  isSameMeeting,
+  arrivalMatcher,
   type Meeting,
+  publishedMeetingOf,
   readArrivalAppointments,
 } from "./arrival-appointments";
 import {
@@ -24,7 +28,7 @@ import {
 } from "./memory-files";
 import { begin, checkedEntries, inputsOf, readsOf } from "./run";
 import { observationsNow, readPeople } from "./who";
-import { zoneNow } from "./zones";
+import { dayNow, dayStart, zoneNow } from "./zones";
 
 // The appointments step (his request, 8 Nov 2026): one call reads his active facts ahead of him and groups and
 // times them into appointments; code keeps the ids of those held, and takes over the id of an appointment the arrival
@@ -69,6 +73,73 @@ export const readAppointmentEvents = () =>
       }
     }
   );
+
+/** Calendar evidence for both writers. Ignore an event his Remove deleted and prefer the ledger's event if Google lists two copies. */
+export async function readAppointmentCalendar(
+  now: Date,
+  known: ReadonlyMap<string, AppointmentEvent>
+) {
+  const s = settings().appointmentsCalendar;
+  const events =
+    s && isOn("appointmentsCalendar")
+      ? await readCalendarEvents(
+          s.calendar,
+          s.account,
+          dayStart(dayNow(now), zoneNow()).toISOString(),
+          iso(now.getTime() + 400 * DAY),
+          "lifeOutput=appointments"
+        )
+      : [];
+  const listed = events
+    .flatMap((e) => {
+      const props = e.extendedProperties?.private;
+      if (!props) {
+        return [];
+      }
+      const of = props.lifeAppointment ?? "";
+      const last = known.get(of);
+      if (
+        (last?.op === "refused" || last?.op === "restored") &&
+        last.event === e.id
+      ) {
+        return [];
+      }
+      return [
+        {
+          allDay: e.start?.date !== undefined,
+          id: e.id,
+          of,
+          props,
+          published: publishedMeetingOf(e),
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        Number(known.get(b.of)?.event === b.id) -
+        Number(known.get(a.of)?.event === a.id)
+    );
+  const preferred = new Map(listed.toReversed().map((e) => [e.of, e]));
+  return {
+    agreedOn: new Map(
+      [...preferred].flatMap(([id, e]) =>
+        e.props.lifeAgreed === "yes"
+          ? [
+              [
+                id,
+                {
+                  link: e.props.lifeLink ?? null,
+                  ...(e.props.lifeUnit ? { unit: e.props.lifeUnit } : {}),
+                },
+              ] as const,
+            ]
+          : []
+      )
+    ),
+    listed,
+    published: new Map([...preferred].map(([id, e]) => [id, e.published])),
+  };
+}
 
 /** His no holds for any appointment citing every fact of one he refused, whatever its id. */
 const isRefused = (
@@ -157,6 +228,10 @@ export function checkedAppointments(
       id: string;
       meeting: Meeting;
     }[];
+    calendar?: Pick<
+      Awaited<ReturnType<typeof readAppointmentCalendar>>,
+      "agreedOn" | "published"
+    >;
     /** Whether an id has calendar event lines: a held id without one gives way to the arrival's of the same start. */
     hasEvent?: (id: string) => boolean;
     held: readonly Appointment[];
@@ -199,6 +274,7 @@ export function checkedAppointments(
   const used = new Set([
     ...ctx.held.map((h) => h.id),
     ...(ctx.arrivals ?? []).map((a) => a.id),
+    ...(ctx.calendar?.agreedOn.keys() ?? []),
     ...ids.filter(Boolean),
   ]);
   const newId = (facts: readonly string[]) => {
@@ -210,11 +286,14 @@ export function checkedAppointments(
     return id;
   };
   // A new reading of an arrival's meeting takes its id, so the id holds once the arrival is past its window.
-  const taken = new Set(ids.filter(Boolean));
-  const arrivalOf = (a: Meeting) => {
-    const id = ctx.arrivals?.find(
-      (x) => isSameMeeting(x.meeting, a) && !taken.has(x.id)
-    )?.id;
+  const taken = new Set(ids.filter((id) => id !== undefined));
+  const match = arrivalMatcher(
+    (ctx.arrivals ?? []).map((a) => [a.id, a.meeting] as const),
+    ctx.calendar?.published,
+    ctx.calendar?.agreedOn.keys()
+  );
+  const arrivalOf = (a: Meeting, heldId?: string) => {
+    const id = match(a, taken, heldId);
     if (id) {
       taken.add(id);
     }
@@ -226,7 +305,7 @@ export function checkedAppointments(
       id:
         (ids[i] && ctx.hasEvent?.(ids[i]) !== false
           ? ids[i]
-          : (arrivalOf(a) ?? ids[i])) ?? newId(facts),
+          : (arrivalOf(a, ids[i]) ?? ids[i])) ?? newId(facts),
       observations: facts,
     })
   );
@@ -242,7 +321,9 @@ export function checkedAppointments(
         h.end.slice(0, 10) >= ctx.today
     )
     .map((h) =>
-      ctx.hasEvent?.(h.id) === false ? { ...h, id: arrivalOf(h) ?? h.id } : h
+      ctx.hasEvent?.(h.id) === false
+        ? { ...h, id: arrivalOf(h, h.id) ?? h.id }
+        : h
     );
   return { appointments: [...kept, ...stays], invalid };
 }
@@ -277,8 +358,6 @@ export async function appointments() {
   );
   const last = readAppointments();
   const held = last?.appointments ?? [];
-  const events = readAppointmentEvents();
-  const refused = [...events.refused.values()];
   const ahead = observationsAheadOf(
     observations,
     statusInputs,
@@ -318,11 +397,17 @@ export async function appointments() {
               ahead.map((o) => ({ source: o.source.channel, unit: o.unit }))
             ),
           });
+          const events = readAppointmentEvents();
+          const calendar = await readAppointmentCalendar(
+            step.now,
+            events.byAppointment
+          );
           const c = checkedAppointments(reply, {
             arrivals: arrivalsCitedBy(ahead, readArrivalAppointments(step.now)),
+            calendar,
             hasEvent: (id) => events.byAppointment.has(id),
             held,
-            refused,
+            refused: [...events.refused.values()],
             replacedBy: (f) => statusInputs.retired.get(f)?.by,
             shown: new Set(ahead.map((o) => o.id)),
             today: step.today,

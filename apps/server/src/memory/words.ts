@@ -171,6 +171,18 @@ export async function turnLines(
   );
 }
 
+/** Conversation-day records are selected by each turn's start date. Older frozen chapters keep their stored bounds. */
+function turnsOfUnit(
+  store: Parameters<typeof turnsBetween>[0],
+  unit: Unit,
+  names: Map<string, string>
+) {
+  const turns = turnsBetween(store, unit.key, unit.start, unit.end, names);
+  return isFrozen(unit)
+    ? turns
+    : turns.filter((t) => localDate(t.at) === unit.date);
+}
+
 /**
  * The lines of each voice unit among `units`, by unit id: who spoke and when from the watcher's store, the words from
  * the voice server (`turnLines`). The one way the memory steps read a recording's words.
@@ -188,10 +200,7 @@ export async function spokenLines(
   const turns = await withStore(
     (store) =>
       new Map(
-        voice.map((u) => [
-          u.id,
-          turnsBetween(store, u.key, u.start, u.end, voiceNames(truth)),
-        ])
+        voice.map((u) => [u.id, turnsOfUnit(store, u, voiceNames(truth))])
       ),
     open
   );
@@ -526,19 +535,20 @@ async function spokenPage(
   const turns =
     span && isEmptySpan(span)
       ? []
-      : await withStore(
-          (store) =>
-            span
-              ? turnsOverlapping(
-                  store,
-                  key,
-                  span.at ?? "",
-                  span.until ?? "9999",
-                  names
-                )
-              : turnsBetween(store, key, unit?.start, unit?.end, names),
-          open
-        );
+      : await withStore((store) => {
+          if (span) {
+            return turnsOverlapping(
+              store,
+              key,
+              span.at ?? "",
+              span.until ?? "9999",
+              names
+            );
+          }
+          return unit
+            ? turnsOfUnit(store, unit, names)
+            : turnsBetween(store, key, undefined, undefined, names);
+        }, open);
   const shown = turns.slice(from, from + limit);
   const said = await transcripts(shown);
   if (span) {

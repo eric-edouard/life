@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { clock, DAY, daysBefore, iso as instantAt } from "../core/clock";
+import { clock, DAY, daysBefore, iso as instantAt, MIN } from "../core/clock";
 import { appendJsonl, rowsOf } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -114,14 +114,22 @@ export function dayStart(date: string, tz?: string, hm = "00:00") {
   );
 }
 
+/** The historical conversion used in persisted identifiers and old WhatsApp import rows. */
+export function legacyWallStart(date: string, tz?: string, hm = "00:00") {
+  const utc = Date.parse(`${date}T${hm}:00Z`);
+  const offset = (at: number) => offsetAt(instantAt(at), tz);
+  return new Date(utc - offset(utc - offset(utc)));
+}
+
 /**
  * The wall clock of the zone Life had at the instant `at`: a day and a time to the instant they name there
- * (`dayStart`). A WhatsApp export writes its times in the phone's zone when it exported, whatever the day (sources read
- * no memory: it is passed in).
+ * WhatsApp imports keep their previous conversion, based on the presumed zone when the copy was created. The
+ * source gets that converter from its caller.
  */
 export function wallClockAt(at: string) {
   const tz = zoneAt(at);
-  return (day: string, hm: string) => dayStart(day, tz, hm).toISOString();
+  return (day: string, hm: string) =>
+    legacyWallStart(day, tz, hm).toISOString();
 }
 
 /**
@@ -236,20 +244,27 @@ function localRanges(
   to: number | undefined,
   first: number,
   last: number,
-  runs?: ZoneLine[]
+  runs?: ZoneLine[],
+  splitAtOffsetChange = false
 ) {
   const ranges: InstantRange[] = [];
-  const add = (a: number, b: number) => {
+  let lastOffset: number | undefined;
+  const add = (a: number, b: number, offset?: number) => {
     if (!(a < b)) {
       return;
     }
     const previous = ranges.at(-1);
     const start = Number.isFinite(a) ? instantAt(a) : undefined;
-    if (previous && previous.to === start) {
+    if (
+      previous &&
+      previous.to === start &&
+      (!splitAtOffsetChange || offset === lastOffset)
+    ) {
       previous.to = instantAt(b);
     } else {
       ranges.push({ from: start, to: instantAt(b) });
     }
+    lastOffset = offset;
   };
   const localEdge = from ?? to;
   if (localEdge === undefined) {
@@ -277,7 +292,8 @@ function localRanges(
       const offset = z.offsetNanoseconds / 1_000_000;
       add(
         Math.max(at, (from ?? Number.NEGATIVE_INFINITY) - offset),
-        Math.min(edge, (to ?? Number.POSITIVE_INFINITY) - offset)
+        Math.min(edge, (to ?? Number.POSITIVE_INFINITY) - offset),
+        offset
       );
       at = edge;
     }
@@ -306,6 +322,22 @@ export function wallInstants(local: string) {
   return localRanges(edge, edge + 1, edge - DAY, edge + DAY).flatMap(
     ({ from }) => (from ? [from] : [])
   );
+}
+
+/** The concrete occurrences of a historical local minute, even if the zone changed during it. */
+export function wallMinuteRanges(
+  local: string
+): { from: string; to: string }[] {
+  const start = Date.parse(`${local.replace(" ", "T")}:00Z`);
+  const end = start + MIN;
+  return localRanges(
+    start,
+    end,
+    start - DAY,
+    end + DAY,
+    undefined,
+    true
+  ).flatMap(({ from, to }) => (from ? [{ from, to }] : []));
 }
 
 /** The outer bounds for consumers that need a coarse interval before checking individual dates. */

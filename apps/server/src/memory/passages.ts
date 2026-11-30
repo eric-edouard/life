@@ -19,6 +19,7 @@ import { isLifeOutput, normalize, searchableMail, textOf } from "./units";
 import {
   type DayRange,
   dayRanges,
+  inRanges,
   localDate,
   type Window,
   windowRanges,
@@ -393,6 +394,13 @@ export function writePassages(...args: Parameters<typeof preparePassages>) {
 
 function filterOf(range: DayRange, mail?: boolean) {
   const ranges = dayRanges(range.from, range.to);
+  const bounded = !!(range.from || range.to);
+  const hasMessage = bounded
+    ? `and (start >= r.value ->> 0 or end < r.value ->> 1 or exists (
+         select 1 from json_each(events) e
+         where e.value ->> 'at' >= r.value ->> 0 and e.value ->> 'at' < r.value ->> 1
+       ))`
+    : "";
   return {
     args: [
       JSON.stringify(ranges.map(({ from, to }) => [from ?? "", to])),
@@ -402,7 +410,9 @@ function filterOf(range: DayRange, mail?: boolean) {
           .map((s) => s.name)
       ),
     ],
-    sql: "exists (select 1 from json_each(?) r where end >= r.value ->> 0 and start < r.value ->> 1) and source in (select value from json_each(?))",
+    bounded,
+    ranges,
+    sql: `exists (select 1 from json_each(?) r where end >= r.value ->> 0 and start < r.value ->> 1 ${hasMessage}) and source in (select value from json_each(?))`,
   };
 }
 
@@ -471,7 +481,15 @@ export function readPassages(
         `select id, unit, source, start, end, hash, text, events from passages where ${f.sql}${ids ? " and id in (select value from json_each(?))" : ""} order by end desc`
       )
       .all(...f.args, ...(ids ? [JSON.stringify(ids)] : []))
-      .map((p) => ({ ...p, events: JSON.parse(p.events) as SourceEvent[] }));
+      .map((p) => {
+        const events = JSON.parse(p.events) as SourceEvent[];
+        return {
+          ...p,
+          events: f.bounded
+            ? events.filter((e) => inRanges(e.at, f.ranges))
+            : events,
+        };
+      });
   } finally {
     db.close();
   }

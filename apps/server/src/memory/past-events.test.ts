@@ -6,7 +6,7 @@ import type { Observation } from "../records/observation";
 import { type Draft, reconcile } from "./calendar-events";
 import { buildIndex } from "./index-writer";
 import { EPISODES, INDEX, readBy, UNITS } from "./memory-files";
-import { drafts, wanted, writtenOf } from "./past-events";
+import { drafts, readPastEvents, writtenOf } from "./past-events";
 import { dayLines, readDayParts } from "./read-day";
 import { madeBy, unit } from "./record-fixtures";
 
@@ -38,7 +38,10 @@ const known = {
 };
 const now = new Date("2026-10-21T12:00:00Z");
 const draftsOf = (eps: Episode[]) =>
-  drafts(eps, { ...known, byEpisode: readBy(eps) }, now);
+  drafts(eps, { ...known, byEpisode: readBy(eps) }, now).events;
+
+const wanted = async (at: Date, since?: Date) =>
+  (await readPastEvents(at, since))?.();
 
 test("episodes that ended 2 h ago go on the calendar, timed in his zone then, what happened first; a fact sits under its unit's episode only", () => {
   const [d, trip, ...rest] = draftsOf([
@@ -173,7 +176,7 @@ test("a sync of recent days drafts what the whole sync drafts of the episodes en
     expect(recent?.drafts).toEqual(
       whole?.drafts.filter((d) => Date.parse(d.to) > since.getTime())
     );
-    expect(recent?.live).toEqual(whole?.live as Set<string>);
+    expect(recent?.kept).toEqual(whole?.kept as Set<string>);
   } finally {
     rmSync(EPISODES, { force: true, recursive: true });
     rmSync(UNITS, { force: true, recursive: true });
@@ -216,7 +219,7 @@ test("a Past event at a place carries its map links, from the stay's coordinates
   expect(nowhere.description).not.toContain("maps");
 });
 
-test("read_day and the incremental Past calendar use the recorded fold; an unresolved episode stays visible and a held event survives", async () => {
+test("read_day and the incremental Past calendar use the recorded fold; an unresolved episode stays visible and unverifiable held bounds are withdrawn", async () => {
   const day = "2025-10-26";
   const at = (hm: string) => `${day}T${hm}:00.000Z`;
   const meeting = (n: number, start: string, end: string) =>
@@ -324,8 +327,8 @@ test("read_day and the incremental Past calendar use the recorded fold; an unres
     ]);
     const held = new Map([[unknown.id, [{ hash: "old", id: "existing" }]]]);
     expect(
-      reconcile(want.drafts, held, (id) => want.live.has(id)).remove
-    ).toEqual([]);
+      reconcile(want.drafts, held, (id) => want.kept.has(id)).remove
+    ).toEqual([{ id: "existing", of: unknown.id }]);
   } finally {
     money.mockRestore();
     stops.mockRestore();

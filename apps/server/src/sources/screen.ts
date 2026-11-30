@@ -379,6 +379,7 @@ export function readScreen(
     .map((s) => ({
       ...s,
       at: s.at < from ? from : s.at,
+      id: `screen:${s.device}/${s.what}/${s.at}`,
       until: to && s.until > to ? to : s.until,
     }))
     .filter((s) => s.at < s.until)
@@ -388,7 +389,7 @@ export function readScreen(
         chat: s.device,
         chatName: deviceName(s.device, peers),
         fromMe: true,
-        id: `screen:${s.device}/${s.what}/${s.at}`,
+        id: s.id,
         sender: "me",
         source: "screen",
         text: s.what,

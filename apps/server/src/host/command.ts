@@ -17,6 +17,7 @@ import { episodesStep } from "../memory/episodes";
 import { writeExchangeCounts } from "../memory/exchange-counts";
 import { exchangeReads, readExchangeReadWork } from "../memory/exchange-reads";
 import { extract } from "../memory/extract";
+import { readsOnce } from "../memory/find-refs";
 import { DAYS, gather, hearChatVoiceNotes } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
 import { reindex } from "../memory/index-writer";
@@ -51,6 +52,7 @@ import { chatsOf } from "../memory/words";
 import { dayNow, isDay, lastDays } from "../memory/zones";
 import { histories, readHistoryWork, storyTextOf } from "../personal/histories";
 import { personaReadingsOf, personas } from "../personal/personas";
+import { readPublishedMeeting } from "./appointments-calendar";
 import { recordHisCorrection } from "./correct-matter";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 import { openCheckOf, openChecksNow } from "./inbox";
@@ -301,7 +303,7 @@ const HANDLERS: Record<string, Handler> = {
             count(values["from-turn"]),
             count(values.limit),
             readPeopleAndOrganizations,
-            undefined,
+            readsOnce(readPublishedMeeting),
             { at: values.at, until: values.until }
           )
         : null

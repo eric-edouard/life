@@ -777,13 +777,17 @@ export function builtFor(
   if (source.kind === "voice") {
     return;
   }
+  const read = readEventsOf(
+    source,
+    new Date(unit.start),
+    { me, repos },
+    new Date(Date.parse(unit.end) + 1)
+  );
   const events = showFiles(
-    readEventsOf(
-      source,
-      new Date(unit.start),
-      { me, repos },
-      new Date(Date.parse(unit.end) + 1)
-    ).filter((e) => e.chat === unit.key && e.at <= unit.end),
+    screenDayStints(read).filter(
+      (e) =>
+        e.chat === unit.key && e.at <= unit.end && localDate(e.at) === unit.date
+    ),
     readFiles()
   );
   if (events.length > 0) {

@@ -1,7 +1,17 @@
-import { expect, test } from "bun:test";
-import type { Episode } from "../records/episode";
+import { expect, spyOn, test } from "bun:test";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { appendJsonl, writeWhole } from "../core/files";
+import { Episode } from "../records/episode";
+import { Unit } from "../records/unit";
+import { dayRecords } from "./day-records";
 import { episodeLine } from "./index-rows";
-import { dayLines, shownEpisode } from "./read-day";
+import { buildIndex } from "./index-writer";
+import { EPISODES, INDEX, UNITS, ZONES } from "./memory-files";
+import { dayLines, readDayParts, shownEpisode } from "./read-day";
+import { madeBy, unit as voiceUnit } from "./record-fixtures";
+import type { Step } from "./run";
+import { noteZones } from "./zones";
 
 test("day: its key observations in no episode, then its units, a recorded conversation among them", () => {
   const lines = dayLines({
@@ -135,4 +145,103 @@ test("day: the conversation summaries follow the episodes, each with what opens 
       l.includes("Conversation summaries")
     )
   ).toBe(false);
+});
+
+test("a payment after crossing the date line stays under its episode on that historical day and in the nightly input", async () => {
+  const day = "2030-01-02";
+  const filed = "2030-01-03";
+  const zoneFile = readFileSync(ZONES);
+  const episode = {
+    copies: [],
+    day: filed,
+    end: null,
+    id: "ep_0000000000ab",
+    importance: 1,
+    madeBy,
+    people: [],
+    place: null,
+    schemaVersion: 1,
+    start: `${filed} 01:55`,
+    title: "Ferry crossing",
+    units: ["unit_0000000000ab"],
+    what: "Took the ferry.",
+    within: null,
+  } satisfies Episode;
+  const episodePath = join(EPISODES, `${filed}.jsonl`);
+  const unitPath = join(UNITS, `${filed}.jsonl`);
+  const money = spyOn(
+    await import("../payments/backend"),
+    "payments"
+  ).mockReturnValue({
+    between: () =>
+      Promise.resolve([
+        {
+          amount: -7,
+          category: null,
+          currency: "EUR",
+          date: day,
+          eur: -7,
+          id: "fare",
+          merchant: "Ferry",
+          note: null,
+          paidAt: `${day}T12:15:00Z`,
+          spending: true,
+        },
+      ]),
+  });
+  const replies = spyOn(
+    await import("./read-replies"),
+    "makeReplies"
+  ).mockResolvedValue({ failed: [], stored: 1 });
+  try {
+    noteZones([
+      { from: "2030-01-01T00:00:00Z", tz: "Pacific/Kiritimati" },
+      { from: `${day}T12:00:00Z`, tz: "Etc/GMT+12" },
+    ]);
+    mkdirSync(dirname(INDEX), { recursive: true });
+    appendJsonl(episodePath, Episode, [episode]);
+    appendJsonl(unitPath, Unit, [
+      voiceUnit({
+        date: filed,
+        end: `${day}T11:56:00Z`,
+        id: episode.units[0],
+        start: `${day}T11:55:12Z`,
+      }),
+    ]);
+    buildIndex([], INDEX, {
+      corrections: [],
+      live: new Set(),
+      retired: new Map(),
+      standing: new Map(),
+    });
+    const parts = await readDayParts(day);
+    if (typeof parts === "string") {
+      throw new Error(parts);
+    }
+    expect(parts.refs.episodes).toEqual([episode.id]);
+    expect(parts.refs.payments).toEqual(["fare"]);
+    expect(parts.episodes[0]?.paid).toBe(7);
+    expect(parts.payments[0]).toContain(`in ${episode.id}`);
+    const first = await readDayParts(filed);
+    if (typeof first === "string") {
+      throw new Error(first);
+    }
+    expect(first.refs.episodes).toEqual([episode.id]);
+    expect(first.refs.payments).toEqual([]);
+    await dayRecords([day], { end: () => undefined } as unknown as Step);
+    expect(replies).toHaveBeenCalledTimes(1);
+    const call = replies.mock.calls[0]?.[0][0]?.call;
+    expect(call?.keys).toEqual([episode.id]);
+    expect(call?.input).toMatchObject({
+      day,
+      day_lines: expect.stringContaining("Paid: €7"),
+    });
+  } finally {
+    replies.mockRestore();
+    money.mockRestore();
+    writeWhole(ZONES, zoneFile);
+    for (const path of [episodePath, unitPath, INDEX]) {
+      rmSync(path, { force: true });
+    }
+  }
 });
