@@ -15,47 +15,40 @@ private func freshDefaults() -> UserDefaults {
     var onboarding = Onboarding()
     #expect(onboarding.next(known: []) == nil)
     onboarding.begin()
-    #expect(onboarding.next(known: []) == .notifications)
-    onboarding.answer(.notifications, isLeft: false)
-    #expect(onboarding.next(known: []) == .location)
-    // Bluetooth already answered on the phone: skipped, and what he left is asked again.
-    #expect(onboarding.next(known: [.location, .bluetooth]) == .microphone)
+    #expect(onboarding.next(known: []) == .messaging)
+    #expect(onboarding.next(known: [.messaging]) == .setupInterview)
 }
 
 @Test func anAnswerIsKeptOnceAndALaterOneShowsAsLeft() {
     var onboarding = Onboarding()
     onboarding.begin()
-    onboarding.answer(.notifications, isLeft: false)
-    onboarding.answer(.notifications, isLeft: false)
-    onboarding.answer(.location, isLeft: true)
-    #expect(onboarding.answered == [.notifications, .location])
-    #expect(onboarding.shownLeft(known: []) == [.location])
+    onboarding.answer(.messaging, isLeft: true)
+    onboarding.answer(.messaging, isLeft: true)
+    #expect(onboarding.answered == [.messaging])
+    #expect(onboarding.shownLeft(known: []) == [.messaging])
     // One the phone has an answer for is not shown as left.
-    #expect(onboarding.shownLeft(known: [.location]).isEmpty)
+    #expect(onboarding.shownLeft(known: [.messaging]).isEmpty)
+    onboarding.ask(again: .messaging)
+    #expect(onboarding.next(known: []) == .messaging && onboarding.left.isEmpty)
 }
 
-@Test func askedAgainAStepComesNextAndIsNoLongerLeft() {
-    var onboarding = Onboarding()
-    onboarding.begin()
-    onboarding.answer(.notifications, isLeft: true)
-    onboarding.answer(.location, isLeft: false)
-    onboarding.ask(again: .notifications)
-    #expect(onboarding.next(known: []) == .notifications)
-    #expect(onboarding.left.isEmpty)
-    #expect(onboarding.answered == [.location])
-}
-
-@Test func whatHeAnsweredIsKeptOnThePhone() {
+@Test func whatHeAnsweredIsKeptOnThePhoneAndAnEarlierBuildsStepsAreDropped() {
     let defaults = freshDefaults()
     var onboarding = Onboarding()
     onboarding.begin()
-    onboarding.answer(.health, isLeft: true)
+    onboarding.answer(.messaging, isLeft: true)
+    onboarding.hasNoPendant = true
     onboarding.save(defaults)
     #expect(Onboarding.read(defaults) == onboarding)
     // Nothing kept, or a value this build cannot read: nothing answered yet.
     #expect(Onboarding.read(freshDefaults()) == Onboarding())
     defaults.set(Data("not json".utf8), forKey: Onboarding.key)
     #expect(Onboarding.read(defaults) == Onboarding())
+    // The permissions were steps once: what he answered still reads, without them.
+    let earlier = #"{"isBegun":true,"answered":["notifications","bluetooth","messaging"],"left":["location"]}"#
+    defaults.set(Data(earlier.utf8), forKey: Onboarding.key)
+    let read = Onboarding.read(defaults)
+    #expect(read.isBegun && read.answered == [.messaging] && read.left.isEmpty && !read.hasNoPendant)
 }
 
 @Test func theIntroductionNamesWhatLifeReadsOnHisMacAtMostThree() {
@@ -72,27 +65,31 @@ private func freshDefaults() -> UserDefaults {
             == "I’m on your Mac now, reading your mail, imessage and calendar.")
 }
 
-@Test func everyStepSaysItsOwnWordsOnce() {
-    #expect(
-        OnboardingStep.allCases
-            == [.notifications, .location, .bluetooth, .microphone, .health, .pendant, .messaging, .setupInterview])
-    #expect(OnboardingStep.allCases.map(\.isPermission) == [true, true, true, true, true, false, false, false])
-    #expect(OnboardingStep.pendant.answer == "Omi" && OnboardingStep.messaging.answer == "Connect")
-    #expect(OnboardingStep.pendant.later == "Not now" && OnboardingStep.location.later == "Later")
-    #expect(OnboardingStep.notifications.thanks != nil && OnboardingStep.health.thanks == nil)
+@Test func theSetupListAsksInItsOrderAndEachRowSaysWhereItStands() {
+    #expect(PhoneAccess.allCases == [.notifications, .pendant, .location, .microphone, .health])
+    #expect(PhoneAccess.pendant.allow == "Pair" && PhoneAccess.health.allow == "Allow")
+    #expect(PhoneAccess.location.line(.half).hasPrefix("Half done"))
+    #expect(PhoneAccess.location.line(.limited(.whileOpen)) == "Only while the app is open · choose Always")
+    #expect(PhoneAccess.pendant.line(.allowed, paired: "battery 92%") == "Paired · battery 92%")
+    // Half done still waits on him; limited and off send him to Settings.
+    #expect(PhoneAccess.isWaiting(.half) && !PhoneAccess.isWaiting(.limited(.quiet)))
+    #expect(PhoneAccess.needsSettings(.off) && PhoneAccess.needsSettings(.limited(.approximate)))
+    #expect(!PhoneAccess.needsSettings(.asked))
+    #expect(PhoneAccess.location.fix(.limited(.approximate)).last == "Turn on **Precise Location**")
+    // The pendant: paired first, then Bluetooth refused, then no pendant.
+    #expect(PhoneAccess.pendant(hasPendant: true, bluetooth: .off, hasNone: true) == .allowed)
+    #expect(PhoneAccess.pendant(hasPendant: false, bluetooth: .off, hasNone: true) == .off)
+    #expect(PhoneAccess.pendant(hasPendant: false, bluetooth: .notAsked, hasNone: true) == .skipped)
+    #expect(PhoneAccess.pendant.choices?.options[PhoneAccess.noPendantIndex].title == PhoneAccess.noPendant)
+    #expect(Onboarding.leaveAny(PhoneAccess.allCases.count) == "Five things so I can help; leave any of them.")
     #expect(OnboardingStep.messaging.leftTitle == "Connect your messaging apps")
-    #expect(OnboardingStep.setupInterview.leftTitle == "Tell Life what’s going on")
-    #expect(OnboardingStep.setupInterview.why.hasSuffix("what you want this year."))
-    #expect(OnboardingStep.setupInterview.question == "Just talk." && OnboardingStep.setupInterview.later == "Later")
-    #expect(OnboardingStep.setupInterview.thanks == nil)
+    #expect(OnboardingStep.setupInterview.question == "Just talk.")
 }
 
 @Test func theSetupInterviewIsTheLastStepAskedAndNeverKnown() {
     var onboarding = Onboarding()
     onboarding.begin()
-    // The steps before it: the permissions, the pendant, his messaging apps.
-    #expect(
-        OnboardingStep.allCases.last == .setupInterview && OnboardingStep.allCases.dropLast().last == .messaging)
+    #expect(OnboardingStep.allCases == [.messaging, .setupInterview])
     // Asked once everything before it is done, and asked again after a Later.
     for step in OnboardingStep.allCases where step != .setupInterview {
         onboarding.answer(step, isLeft: false)
@@ -104,8 +101,7 @@ private func freshDefaults() -> UserDefaults {
     #expect(onboarding.next(known: []) == .setupInterview)
     // Never known: the phone has no answer for what he says in it, so the phone cannot skip it.
     #expect(
-        !Onboarding.known(asked: Set(OnboardingStep.allCases), hasPendant: true, messaging: [])
-            .contains(.setupInterview))
+        !Onboarding.known(messaging: []).contains(.setupInterview))
 }
 
 /// The words he sends while the setup interview asks and its question shows go on its own tab; with a turn on the
@@ -116,7 +112,7 @@ private func freshDefaults() -> UserDefaults {
     #expect(interview == MainSessionScreen(open: "life:card/a", tab: Onboarding.setupInterviewTab))
     // A turn on the screen: his words answer it, not the question it does not draw.
     #expect(Onboarding.screen(thread, asking: .setupInterview, isOpeningShown: false) == thread)
-    #expect(Onboarding.screen(thread, asking: .notifications, isOpeningShown: true) == thread)
+    #expect(Onboarding.screen(thread, asking: .messaging, isOpeningShown: true) == thread)
     #expect(Onboarding.screen(thread, asking: nil, isOpeningShown: true) == thread)
 }
 
@@ -127,10 +123,9 @@ private func freshDefaults() -> UserDefaults {
           "requirements":[{"kind":"sign_in","with":"network"}]}]
         """#
     ).messaging
-    // Only permissions count as asked; a network to sign in to keeps messaging to ask.
-    #expect(Onboarding.known(asked: [.location, .pendant], hasPendant: false, messaging: line) == [.location])
-    #expect(Onboarding.known(asked: [], hasPendant: true, messaging: line) == [.pendant])
+    // A network to sign in to keeps messaging to ask.
+    #expect(Onboarding.known(messaging: line).isEmpty)
     // Nothing to connect, or Life's list not read: messaging is never asked with an empty box.
-    #expect(Onboarding.known(asked: [], hasPendant: false, messaging: []) == [.messaging])
-    #expect(Onboarding.known(asked: [], hasPendant: false, messaging: nil) == [.messaging])
+    #expect(Onboarding.known(messaging: []) == [.messaging])
+    #expect(Onboarding.known(messaging: nil) == [.messaging])
 }

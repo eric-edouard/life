@@ -369,8 +369,8 @@ function holdersOf(db: Db, instants: number[]) {
     .where(
       and(
         isNull(conversations.retiredAt),
-        lte(conversations.captureStartedAt, new Date(Math.max(...instants))),
-        gt(conversations.captureEndedAt, new Date(Math.min(...instants)))
+        lte(conversations.captureStartedAt, new Date(maxOf(instants))),
+        gt(conversations.captureEndedAt, new Date(minOf(instants)))
       )
     )
     .orderBy(asc(conversations.captureStartedAt))
@@ -385,6 +385,12 @@ function holdersOf(db: Db, instants: number[]) {
 // hides it all. Each carries the live conversation it starts in (the server places words, the one
 // rule) and its speaker's name as that conversation's transcript gives it. A turn is final when
 // it lands (blocks are complete jobs); a changed one comes again under its key.
+// No spread: a person's turns run past the engine's argument limit.
+const minOf = (xs: number[]) =>
+  xs.reduce((a, b) => Math.min(a, b), Number.POSITIVE_INFINITY);
+const maxOf = (xs: number[]) =>
+  xs.reduce((a, b) => Math.max(a, b), Number.NEGATIVE_INFINITY);
+
 function loadTurns(
   db: Db,
   refs: string[],
@@ -395,8 +401,8 @@ function loadTurns(
     const [jobId = "", index = ""] = r.split(":");
     return [sql`(${jobId}, ${Number(index)})`];
   });
-  // One EXISTS over the conversations, never an OR per range: a whole-feed pull names thousands, past SQLite's
-  // expression depth (1,000).
+  // One EXISTS over the conversations, never an OR per range: one person's change names every conversation they speak
+  // in, thousands, past SQLite's expression depth (1,000).
   const inConversations = sql`exists (select 1 from ${conversations} where ${inArray(conversations.id, conversationIds)} and ${turns.startAt} >= ${conversations.captureStartedAt} and ${turns.startAt} < ${conversations.captureEndedAt})`;
   const rows =
     asked.length > 0 || conversationIds.length > 0
@@ -419,8 +425,8 @@ function loadTurns(
     return { removed, turns: [] };
   }
   const starts = rows.map((t) => t.startAt.getTime());
-  const from = new Date(Math.min(...starts));
-  const to = new Date(Math.max(...rows.map((t) => t.endAt.getTime())));
+  const from = new Date(minOf(starts));
+  const to = new Date(maxOf(rows.map((t) => t.endAt.getTime())));
   const byJob = assignmentsByJob(
     db,
     rows.map((t) => t.jobId)

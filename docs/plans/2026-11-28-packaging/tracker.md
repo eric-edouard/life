@@ -20,11 +20,12 @@ Status: ⏳ waiting · 🔄 in progress · 👀 in review · ✅ merged.
 | I2. Getting to know you | #1580 | #1697 | I, onboarding design | W | ✅ |
 | W. Windows host | #1581 | #1705, #1709 | A1, A2, G, onboarding design | I2 | ✅ |
 
-Progress: 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100% (12 of 12 built) — ⏳ #1582 pilots' release: Windows voice (#1708, owner's pick), a real Windows 11 PC check (#1695), pilots' emails, the first release (owner's yes)
+Progress: 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100% (12 of 12 built) — ⏳ #1582 pilots' release: Windows voice backfill cap (#1715), a real Windows 11 PC check (#1695), pilots' emails, the first release (owner's yes)
 
 ## Log
 
 - 29 Nov: the owner approved the onboarding designs; M and I builders started. His yeses: deploy the push relay on Fly (builder started), set the release signing secrets (four set from 1Password; notarizing moves to the ASC API key, builder started). Google: eamilhat, Lynx and madworks accounts connected through Life's client; Make a Dent skipped. Pilots' emails to come.
+- 30 Nov: Windows voice goes to ElevenLabs Scribe (owner's pick; #1714 merged, closes #1708). Mac swap held while the voice session fixes a recording outage. Backfill cost cap: #1715.
 - 30 Nov: W merged (#1705, #1709 at 201c58859); Mac swapped. Ran live on an AWS Windows Server machine (stopped, not terminated). Voice transcription on Windows waits on #1708; leftovers #1710, #1711.
 - 30 Nov: I2 merged (#1697, f18256550); Mac app swapped, iPhone app installed. The owner's phone gets the setup interview once (#1698 item 1).
 - 29 Nov: the iPhone app is named Life (#1696) and installed on the owner's phone with I. I2 passed (#1697: ran live on a simulator, 12 steps twice) and is landing; a real phone checks the person tiles for an ambiguous name. Windows testing planned (#1695).

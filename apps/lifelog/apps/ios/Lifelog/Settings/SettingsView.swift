@@ -12,6 +12,8 @@ import SwiftUI
 /// stack. Drawn only with `Row` and `RowGroup`.
 struct SettingsView: View {
     let permissions: PermissionsStore
+    /// He said he has no pendant at setup (the onboarding record's).
+    var hasNoPendant = false
 
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
@@ -106,10 +108,7 @@ struct SettingsView: View {
 
     /// Notifications' problem is already in "Needs you": its row below keeps only the state.
     private var notificationsListed: Bool {
-        switch permissions.notifications {
-        case .notAsked, .denied, .restricted: true
-        case .allowed, .asked, .limited: false
-        }
+        permissions.notifications == .notAsked || permissions.notifications == .off
     }
 
     private var lifeSilence: String {
@@ -119,78 +118,43 @@ struct SettingsView: View {
 
     // MARK: This phone allows
 
+    /// The setup list's rows and words (`PhoneAccess`), as Settings rows: Allow before it was asked, Settings when
+    /// limited or off. The pendant is paired from its own page.
     private var allows: some View {
         RowGroup(label: "This phone allows", surface: .sheet) {
-            permission(
-                "Notifications", icon: "bell", "Inbox cards reach you", permissions.notifications, kind: .notifications,
-                ask: { ask(.notifications) },
-                listed: notificationsListed)
-            permission("Bluetooth", icon: "dot.radiowaves.left.and.right", "The pendant", bluetooth, ask: nil)
-            permission(
-                "Location", icon: "location", "Where things were said", permissions.location, kind: .location,
-                ask: { ask(.location) })
-            if AppleHealthReader.isAvailable {
-                permission(
-                    "Apple Health", icon: "heart", "Sleep and workouts", permissions.appleHealth, kind: .appleHealth
-                ) {
-                    Task {
-                        await permissions.ask(.appleHealth)
-                        await appleHealth.sync()
-                    }
-                }
+            ForEach(PhoneAccess.allCases.filter { $0 != .health || AppleHealthReader.isAvailable }, id: \.self) {
+                permission($0)
             }
         }
     }
 
-    private var bluetooth: PermissionsStore.Access {
-        switch capture.context.bluetoothPermission {
-        case .notDetermined: .notAsked
-        case .denied: .denied
-        case .restricted: .restricted
-        case .allowed: .allowed
-        }
-    }
-
-    /// One permission: on, or the one thing to do. Not asked has a button only when the app can ask from here (Bluetooth's
-    /// ask comes with pairing a pendant); refused goes to iOS Settings.
-    private func permission(
-        _ name: String, icon: String, _ why: String, _ access: PermissionsStore.Access,
-        kind: PermissionsStore.Kind? = nil,
-        ask: (() -> Void)?, listed: Bool = false
-    ) -> some View {
-        let id = "pendant.settings.\(name.lowercased())"
-        let state = kind.flatMap { permissions.asks[$0] } ?? .known
-        return Group {
-            switch access {
-            case .allowed:
-                Row(title: name, icon: icon, detail: why, state: state) { StateMark(glyph: .ok, word: "On") }
-            case .asked:
-                // iOS never says whether reading was allowed.
-                Row(title: name, icon: icon, detail: why, state: state) { StateMark(glyph: .off, word: "Asked") }
-            case .notAsked:
-                Row(title: name, icon: icon, detail: why, state: state) {
-                    if let ask, !listed {
-                        RowButton(title: "Allow", action: ask)
-                    } else {
-                        StateMark(glyph: .off, word: "Not asked")
-                    }
-                }
-            case .limited(let what):
-                Row(title: name, icon: icon, detail: what, state: state) {
-                    RowButton(title: "Open", action: openSettings)
-                }
-            case .denied, .restricted:
-                Row(title: name, icon: icon, detail: listed ? why : "Change it in iOS Settings", state: state) {
-                    StateMark(glyph: .flag, word: "Off")
-                    if !listed { RowButton(title: "Open", action: openSettings) }
-                }
+    /// One access: its line, and its one button. Notifications' trouble is already in "Needs you", so its row has none.
+    private func permission(_ access: PhoneAccess) -> some View {
+        let status = permissions.status(access, hasPendant: capture.hasKnownPendant, hasNoPendant: hasNoPendant)
+        let kind = PermissionsStore.kind(access)
+        let listed = access == .notifications && notificationsListed
+        return Row(
+            title: access.title, icon: access.symbol, detail: access.line(status),
+            state: kind.flatMap { permissions.asks[$0] } ?? .known
+        ) {
+            if listed {
+                EmptyView()
+            } else if status == .notAsked, let kind {
+                RowButton(title: access.allow) { ask(kind) }
+            } else if PhoneAccess.needsSettings(status) {
+                RowButton(title: "Settings", action: openSettings)
+            } else if status == .allowed || status == .asked {
+                StateMark(glyph: .ok, word: "On")
             }
         }
-        .accessibilityIdentifier(id)
+        .accessibilityIdentifier("pendant.settings.\(access.rawValue)")
     }
 
     private func ask(_ kind: PermissionsStore.Kind) {
-        Task { await permissions.ask(kind) }
+        Task {
+            await permissions.ask(kind)
+            if kind == .appleHealth { await appleHealth.sync() }
+        }
     }
 
     private func openSettings() {
@@ -391,11 +355,18 @@ extension SyncStore {
     var switches: ServerClient.Switches? { pending.switches(over: feed.switches) }
 }
 
-/// Settings as a page: the permissions it reads, refreshed when it opens.
+/// Settings as a page: the permissions it reads, refreshed when it opens and when the app comes back from iOS Settings.
 struct SettingsPage: View {
     @State private var permissions = PermissionsStore()
+    @Environment(OnboardingStore.self) private var onboarding
+    @Environment(LifeStore.self) private var life
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        SettingsView(permissions: permissions).task { await permissions.refresh() }
+        SettingsView(permissions: permissions, hasNoPendant: onboarding.record.hasNoPendant).task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await permissions.refresh(noting: life.thread)
+        }
+        .notesOpening(.settings)
     }
 }

@@ -49,6 +49,7 @@ struct ConnectionPage: View {
         .background(Palette.sheet)
         .navigationTitle(connection.name)
         .accessibilityIdentifier("connection.\(connection.id)")
+        .notesOpening(.connection)
     }
 
     // MARK: Status

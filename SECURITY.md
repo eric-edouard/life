@@ -131,7 +131,7 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude or Codex subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
-  call lines do (who, when, how long; no content), so nothing new leaves the Mac. With the `apple-health` source on,
+  call lines do (who, when, how long; no content), so nothing new leaves the Mac. His Ask Life words go with the refs on his screen and his phone changes since his last ask (each permission's state, his Thread, Appearance and Face ID before Send settings, and the screen he last opened: Settings, Connection, Diagnostics, a profile or the pendant; names from a closed list, no content), and when he wrote words sent late (his yes of 30 Nov 2026). With the `apple-health` source on,
   that text includes each day's Apple Health lines (sleep and workouts). With the `photos` source on, it includes each
   day's photo lines: times, Apple's place and address, coordinates to 10 m, scene words, the words Apple found in the
   photos, the names Apple's People gives, his captions and, with `describePhotos` on, Life's own one-paragraph description of each
@@ -161,11 +161,16 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   minute while the integrations are read, to show whether his balance is above zero: nothing of his data.
 - A chat's voice note (a chat message's audio; mail's and Notes' audio stay tags) to the voice server's speech service on this Mac; the turns it hears as Thai or another
   language it routes, cut from the audio, to ElevenLabs Scribe (`api.elevenlabs.io`), as the pendant's (his yes of 20 Nov 2026;
-  [apps/lifelog/SECURITY.md](apps/lifelog/SECURITY.md)). Once per note: its file's sha256 is the claim.
+  [apps/lifelog/SECURITY.md](apps/lifelog/SECURITY.md)). Once per note: its file's sha256 is the claim. On a host with no
+  speech service (Windows; a Mac with speaker recognition off) the whole note goes to Scribe instead, with vocabulary hints
+  that can name people, billed per use, past notes a backfill reads included (his pick of 30 Nov 2026, #1708); the
+  transcription switch off stops it, and every other Scribe send.
 - A field's dictation on his phone (`POST /dictation/transcript`) to the voice server's speech service on this Mac; the turns it
   hears as Thai, or all of it when mostly Thai, with vocabulary hints that can name people, to ElevenLabs Scribe under
   its ordinary retention (his decision, 21 Nov 2026; [apps/lifelog/SECURITY.md](apps/lifelog/SECURITY.md)). Once per
-  dictation; the voice server keeps no audio and no words.
+  dictation; the voice server keeps no audio and no words. On a host with no speech service (Windows; a Mac with speaker
+  recognition off) all of it goes to Scribe, the same hints, billed per use (his pick of 30 Nov 2026, #1708); the
+  transcription switch off stops it.
 - Instant dictation, only while his `dictationHeard` switch is `instant` (Settings, Dictation: "Instant (ElevenLabs)"; off by default): the phone streams a field's dictation straight to ElevenLabs Scribe (realtime) with a single-use token this Mac mints only then (`POST /live-words/token`); the ElevenLabs key never leaves the Mac, and the voice server keeps no audio and no words. A run whose stream fails is heard on the Mac as above, so its Thai turns may reach Scribe a second time (his ask, 22 Nov 2026; [apps/lifelog/SECURITY.md](apps/lifelog/SECURITY.md)).
 - To a registered agent's runtime (his Claude subscription, his Codex subscription: OpenAI, or pi on OpenRouter with Life's key, to the memory's hosts that keep nothing only, DeepInfra and Morph: the owner's yes of 22 Nov 2026, relayed by the orchestrator session, `docs/plans/pi-runtime.md`): its brief and packet
   (his words, its notes, the facts of its queued events (for a payment: its amount, in EUR too, its currency, whether it is spending, the money app's category, and when; for an arrival at a place: when he arrived, and where: its coordinates), its open decision) (his yes to the desk, 18 Nov 2026; his

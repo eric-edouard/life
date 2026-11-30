@@ -15,11 +15,62 @@ export const MainSessionScreen = z
   .strict();
 export type MainSessionScreen = z.infer<typeof MainSessionScreen>;
 
+/**
+ * What changed on his phone since his last ask, each named from one closed list: a permission's state (`location`,
+ * `notifications`, `microphone`, `bluetooth`, `apple_health`), a phone-only setting (`thread_layout`, `appearance`,
+ * `face_id_before_send`) or a screen he opened (`opened`). His phone keeps one per key, the latest. Data for the main
+ * session's prompt only: never his words, never a turn of its own, never stored.
+ * Privacy: goes to the model provider he chose with his next ask, like his screen's refs (SECURITY.md, "What leaves the
+ * Mac"); nothing else.
+ */
+export const PHONE_CHANGE_KEYS = [
+  "location",
+  "notifications",
+  "microphone",
+  "bluetooth",
+  "apple_health",
+  "thread_layout",
+  "appearance",
+  "face_id_before_send",
+  "opened",
+] as const;
+/** Every value a phone change can take, for any key: a permission's state, a setting's choice, a screen's name. */
+export const PHONE_CHANGE_VALUES = [
+  "allowed",
+  "asked",
+  "not asked",
+  "half",
+  "quiet",
+  "while open",
+  "approximate",
+  "off",
+  "on",
+  "threaded",
+  "pager",
+  "mix",
+  "auto",
+  "dark",
+  "light",
+  "settings",
+  "connection",
+  "diagnostics",
+  "profile",
+  "pendant",
+] as const;
+const PhoneChange = z
+  .object({
+    at: z.iso.datetime(),
+    key: z.enum(PHONE_CHANGE_KEYS),
+    value: z.enum(PHONE_CHANGE_VALUES),
+  })
+  .strict();
+export type PhoneChange = z.infer<typeof PhoneChange>;
+
 /** A reaction: one emoji. */
 const Reaction = z.string().min(1).max(16);
 
 /**
- * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`. Or, with
+ * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`; with his words only, `phoneChanges` and `wroteAt` (when he wrote them, his phone's clock: words sent late, offline). Or, with
  * no words: `stop` (the running ask cancelled), `react` (his reaction to one of Life's entries: kept on it, never his
  * word for an act, and it starts no turn), or nothing (he is on the screen: the session is kept warm).
  */
@@ -27,6 +78,7 @@ export const MainSessionAskFields = z
   .object({
     catalog: z.number().int().min(1).optional(),
     key: z.string().min(1).max(200).optional(),
+    phoneChanges: z.array(PhoneChange).max(PHONE_CHANGE_KEYS.length).optional(),
     react: z
       .object({ entry: z.number().int().min(1), with: Reaction })
       .strict()
@@ -35,6 +87,7 @@ export const MainSessionAskFields = z
     stop: z.literal(true).optional(),
     tap: z.literal(true).optional(),
     words: z.string().trim().min(1).max(8000).optional(),
+    wroteAt: z.iso.datetime().optional(),
   })
   .strict();
 export const MainSessionAsk = MainSessionAskFields.refine(
@@ -42,7 +95,9 @@ export const MainSessionAsk = MainSessionAskFields.refine(
   {
     message: "`words`, `react` and `stop` go one at a time",
   }
-);
+).refine((a) => a.words || !(a.phoneChanges || a.wroteAt), {
+  message: "`phoneChanges` and `wroteAt` go only with `words`",
+});
 export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
 
 /**

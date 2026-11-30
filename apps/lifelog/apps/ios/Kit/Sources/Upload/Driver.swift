@@ -19,12 +19,12 @@ var cpuMillis: Int64 { Int64(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) / 1
 ///
 /// 1. **The outbox**: the owner's edits, in the order made, before anything else, so an edit never waits behind
 ///    derived audio or a backlog.
-/// 2. **Derived audio**: playback files and speech labels for new pages; once a day, playback files whose audio ended
+/// 2. **The push token**, until the paired server has it (`PushToken`): the server wakes the phone only with it, so
+///    it never waits on the feed.
+/// 3. **Derived audio**: playback files and speech labels for new pages; once a day, playback files whose audio ended
 ///    over a week ago go (playing one rebuilds it).
-/// 3. **The feed**, pulled into the cache: the newest quiet ranges, so fragments leave the Mac's dictation out, and
+/// 4. **The feed**, pulled into the cache: the newest quiet ranges, so fragments leave the Mac's dictation out, and
 ///    the fragments the server withdrew, whose pages go again.
-/// 4. **The push token**, once the feed reached the server, until the paired server has it (`PushToken`): the server
-///    wakes the phone only with it.
 /// 5. **The uploader**: speech fragments, then timeline facts.
 /// 6. **The location history**.
 ///
@@ -50,13 +50,18 @@ public struct Driver: Sendable {
     let client: ServerClient
     let capture: Capture?
     let event: AppEvent
+    /// The defaults suite the push token is kept in (`PushToken`): a test's own; nil is the app's standard one.
+    let tokenSuite: String?
 
-    public init(library: LibraryStore, client: ServerClient, capture: Capture?, event: @escaping AppEvent = { _, _ in })
-    {
+    public init(
+        library: LibraryStore, client: ServerClient, capture: Capture?, event: @escaping AppEvent = { _, _ in },
+        tokenSuite: String? = nil
+    ) {
         self.library = library
         self.client = client
         self.capture = capture
         self.event = event
+        self.tokenSuite = tokenSuite
     }
 
     public var uploader: Uploader? { capture?.uploader }
@@ -92,8 +97,10 @@ public struct Driver: Sendable {
             unsent = error
         }
         done("outbox")
-        // Never behind the feed: a pull that keeps failing would keep his notifications on a token Apple refuses.
-        if let fields = await PushToken.send(with: client) {
+        // Never behind the feed: a pull that keeps failing would keep the owner's notifications on a token Apple refuses.
+        if let fields = await PushToken.send(
+            with: client, in: tokenSuite.flatMap(UserDefaults.init(suiteName:)) ?? .standard)
+        {
             event("push.device_token", fields)
         }
         // Read before the store is scanned: what the status vouches for is already saved.

@@ -200,8 +200,9 @@ extension JSONDecoder {
     #expect(thread.entries[0].ownerReaction == "👍")
 }
 
-/// A retry keeps the tab it was asked on: the setup interview's words stay the interview's, whatever the screen says now.
-@MainActor @Test func aRetriedAskKeepsTheTabItWasAskedOn() async throws {
+/// A retry and a late send carry the screen he wrote on: the setup interview's words stay the interview's, and words
+/// written offline name what was open then, whatever the screen says now; with when he wrote them.
+@MainActor @Test func aRetriedOrLateAskKeepsTheScreenItWasWrittenOn() async throws {
     let life = FakeLife()
     life.asked = { _ in #"{"kind":"error","what":"It broke.","entry":4}"# }
     let thread = LifeThread(api: life)
@@ -213,6 +214,65 @@ extension JSONDecoder {
     try await Task.sleep(for: .milliseconds(200))
     #expect(thread.entries[0].phase == .answered)
     #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == Onboarding.setupInterviewTab)
+    life.asked = { _ in throw MCPError.offline }
+    thread.ask("And this one?", screen: MainSessionScreen(open: "matter:mat_a", tab: "inbox"))
+    try await Task.sleep(for: .milliseconds(100))
+    life.asked = { _ in replyText }
+    await thread.sendWaiting(screen: MainSessionScreen(tab: "thread"))
+    let late = try #require(life.askedRequests.withLock { $0.last })
+    #expect(late.screen == MainSessionScreen(open: "matter:mat_a", tab: "inbox"))
+    #expect(late.wroteAt == thread.entries.last?.at.formatted(.iso8601))
+}
+
+/// What changes on his phone: one per key, the latest; a permission's first sight only remembered, the same state
+/// again nothing, a setting he changed always; kept in the thread's saved file across a failed ask and a relaunch, sent with his next words, and cleared
+/// only by the reply to the ask that carried them (one noted while it ran goes with the next).
+@MainActor @Test func phoneChangesCollapseGoWithHisNextWordsAndClearOnlyOnTheirReply() async throws {
+    let life = FakeLife()
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
+    life.asked = { _ in throw MCPError.offline }
+    var thread = LifeThread(api: life, cache: cache)
+    thread.noteState(.location, .allowed)
+    thread.note(.appearance, .dark)
+    thread.noteState(.location, .off)
+    thread.noteState(.location, .approximate)
+    thread.noteState(.microphone, .allowed)
+    thread.noteState(.microphone, .allowed)
+    thread.note(.opened, .settings)
+    thread.note(.opened, .diagnostics)
+    thread.ask("Hello", screen: MainSessionScreen())
+    try await Task.sleep(for: .milliseconds(100))
+    func carried() -> [String] {
+        life.askedRequests.withLock { $0.last?.phoneChanges ?? [] }.map { "\($0.key.rawValue) \($0.value.rawValue)" }
+    }
+    #expect(carried() == ["appearance dark", "location approximate", "opened diagnostics"])
+    // A failed send keeps them, in the saved file too.
+    thread = LifeThread(api: life, cache: cache)
+    life.asked = { _ in
+        try await Task.sleep(for: .milliseconds(150))
+        return replyText
+    }
+    async let sending: Void = thread.sendWaiting(screen: MainSessionScreen())
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(carried() == ["appearance dark", "location approximate", "opened diagnostics"])
+    thread.note(.opened, .pendant)
+    await sending
+    thread.ask("Next", screen: MainSessionScreen())
+    try await Task.sleep(for: .milliseconds(250))
+    #expect(carried() == ["opened pendant"])
+    thread.ask("Again", screen: MainSessionScreen())
+    try await Task.sleep(for: .milliseconds(250))
+    #expect(life.askedRequests.withLock { $0.last?.phoneChanges } == nil)
+}
+
+/// A phone turn (the round button's list) is the phone's own: never sent, and no read of Life's record removes it.
+@MainActor @Test func aPhoneTurnSurvivesARead() throws {
+    let life = FakeLife()
+    let thread = LifeThread(api: life)
+    thread.showWaiting(["life:card/a"])
+    thread.adopt([try wireEntry(4, words: "Hello", answer: "Done.")])
+    #expect(thread.entries.filter { $0.isPhoneTurn == true }.map(\.words) == ["What's waiting on me?"])
+    #expect(life.askedKeys.withLock { $0.isEmpty })
 }
 
 /// A failed entry of Life's record asked again is a new ask with a new key, and the old one is no longer shown.
@@ -235,7 +295,7 @@ extension JSONDecoder {
     thread.ask("Warmer", screen: MainSessionScreen(open: "dec_1", tab: "thread"), tap: true)
     thread.ask("Make it shorter", screen: MainSessionScreen(open: "dec_1", tab: "thread"))
     #expect(thread.entries.map(\.tap) == [true, nil])
-    #expect(MainSessionRequest.ask("Warmer", screen: MainSessionScreen(), tap: true).tap == true)
+    #expect(MainSessionRequest.ask("Warmer", screen: MainSessionScreen(), tap: true, wroteAt: Date()).tap == true)
 }
 
 /// A redraft's two answers on the wire (`MainSessionAsk`): a tapped chip carries `tap: true`, his typed change does not,
@@ -245,12 +305,20 @@ extension JSONDecoder {
     func wire(_ request: MainSessionRequest) throws -> [String: Any] {
         try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
     }
-    let tapped = try wire(.ask("Warmer", screen: screen, tap: true))
-    let typed = try wire(.ask("Make it shorter", screen: screen))
+    let tapped = try wire(.ask("Warmer", screen: screen, tap: true, wroteAt: Date()))
+    let typed = try wire(
+        .ask(
+            "Make it shorter", screen: screen, wroteAt: Date(timeIntervalSince1970: 0),
+            phoneChanges: [PhoneChange(at: Date(timeIntervalSince1970: 0), key: .faceIDBeforeSend, value: .on)]))
     #expect(tapped["tap"] as? Bool == true && tapped["words"] as? String == "Warmer")
     #expect(typed["tap"] == nil && typed["words"] as? String == "Make it shorter")
     #expect((tapped["screen"] as? [String: Any])?["open"] as? String == "dec_1")
     #expect((typed["screen"] as? [String: Any])?["open"] as? String == "dec_1")
+    // When he wrote, and what changed on his phone, as the server's `MainSessionAsk` reads them; none: no field.
+    #expect(typed["wroteAt"] as? String == "1970-01-01T00:00:00Z" && tapped["phoneChanges"] == nil)
+    #expect(
+        typed["phoneChanges"] as? [[String: String]]
+            == [["at": "1970-01-01T00:00:00Z", "key": "face_id_before_send", "value": "on"]])
 }
 
 /// A rating answer (`answer_check`) carries `rate` with the mark's wire word and no option, for each of the app's three

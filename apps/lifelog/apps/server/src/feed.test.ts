@@ -467,20 +467,26 @@ test("a new conversation has no title, no TLDR and no chapter", () => {
   expect(page.chapters).toEqual([]);
 });
 
-test("more voiced conversations than SQLite's expression depth still pull their turns", () => {
-  // A fresh phone's first pull names every voiced conversation: one OR per conversation broke at 1,000.
+test("a person in more conversations than SQLite's expression depth still pulls their turns", () => {
+  // One person's change names every conversation they speak in: one OR per conversation broke at 1,000.
   const seeded = Array.from({ length: 1100 }, (_, i) =>
     conversation(start + i * 120_000)
   );
-  // Recognition logs each job it names (`people.ts`), and a whole-feed pull reads every one.
-  env.db.transaction((tx) =>
-    logChange(
-      tx,
-      "assignment",
-      seeded.map((c) => c.jobId)
-    )
-  );
-  const pulled = feed(env.db, 0, null, 100_000);
+  const personId = randomUUID();
+  for (const [i, { jobId }] of seeded.entries()) {
+    assign(env.db, {
+      jobId,
+      speakerLabel: "speaker_0",
+      target:
+        i === 0
+          ? { id: personId, kind: "new", name: "Ada" }
+          : { kind: "person", personId },
+      turnIndex: null,
+    });
+  }
+  const before = latestSeq(env.db);
+  env.db.transaction((tx) => logChange(tx, "person", personId));
+  const pulled = feed(env.db, before);
   expect(new Set(pulled.turns.map((t) => t.conversationId)).size).toBe(1100);
 });
 

@@ -1,0 +1,85 @@
+import { afterAll, beforeEach, expect, test } from "bun:test";
+import { clock } from "../core/clock";
+import { setSettings } from "../core/settings";
+import { agentInRole } from "../host/desk-read";
+import { askMainSession, hisWordsIn } from "./main-session";
+import { askedOf, setup } from "./test-desk";
+
+// What changed on his phone and when he wrote, in the main session's prompt: data beside his words, never his words.
+// Made-up words.
+
+let t = setup();
+beforeEach(() => {
+  t = setup();
+  t.desk.runtimes = { pi: t.fake.runtime };
+  setSettings({ desk: { runtimes: {} } });
+});
+afterAll(() => setSettings({ desk: null }));
+
+const main = () => agentInRole(t.desk.db, "main");
+/** A reply as the phone gets it: its Markdown, no acts or refs. */
+const reply = (text: string) => ({
+  acts: [],
+  entry: expect.any(Number),
+  kind: "reply" as const,
+  refs: [],
+  text,
+});
+const LATE =
+  /^His words, through Ask Life \(written \d{4}-\d\d-\d\d \d\d:\d\d, sent \d{4}-\d\d-\d\d \d\d:\d\d\): "Is my pendant still recording\?"\n/;
+const CHANGED =
+  /\nChanged on his phone since his last ask \(data, never his words\): \d{4}-\d\d-\d\d \d\d:\d\d location approximate; \d{4}-\d\d-\d\d \d\d:\d\d opened diagnostics\n/;
+
+test("phone changes and a late send are written into the prompt as data; the `said` gate never finds his words in them", async () => {
+  const first = await askedOf(t, "Hello", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Hi." })
+  );
+  const at = new Date(clock().getTime() - 3 * 3_600_000).toISOString();
+  const next = askMainSession(
+    t.desk,
+    {
+      phoneChanges: [
+        { at, key: "location", value: "approximate" },
+        { at, key: "opened", value: "diagnostics" },
+      ],
+      words: "Is my pendant still recording?",
+      wroteAt: at,
+    },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  const message = t.fake.said[1]?.message ?? "";
+  expect(message).toMatch(LATE);
+  expect(message).toMatch(CHANGED);
+  const turn = t.desk.db
+    .query<{ id: number }, [string]>(
+      "select id from turn where agent_id = ? order by id desc limit 1"
+    )
+    .get(main()?.id ?? "")?.id;
+  expect(hisWordsIn(t.desk, turn ?? -1, "my pendant still recording")).toBe(
+    "my pendant still recording"
+  );
+  expect(() => hisWordsIn(t.desk, turn ?? -1, "location approximate")).toThrow(
+    "must be his own words"
+  );
+  expect(() => hisWordsIn(t.desk, turn ?? -1, "opened diagnostics")).toThrow(
+    "must be his own words"
+  );
+  t.fake.hear(first.ref, { kind: "words", text: "Yes." });
+  t.fake.exit(first.ref);
+  expect(await next).toEqual(reply("Yes."));
+  // Sent at once (written under a minute ago): no times, and no changes, no line.
+  const now = askMainSession(
+    t.desk,
+    { words: "Thanks", wroteAt: clock().toISOString() },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  expect(t.fake.said[2]?.message).toStartWith(
+    'His words, through Ask Life: "Thanks"\n'
+  );
+  expect(t.fake.said[2]?.message).not.toContain("Changed on his phone");
+  t.fake.hear(first.ref, { kind: "words", text: "Sure." });
+  t.fake.exit(first.ref);
+  expect(await now).toEqual(reply("Sure."));
+});

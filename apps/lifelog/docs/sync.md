@@ -14,7 +14,7 @@ One run does all of it: Kit's `Driver.run`, whose steps `Driver.swift` lists: th
 facts with `sentThrough`) and the location history. The push token goes with the runs, never only at launch, until the
 paired server has it, and once more after each launch (`PushToken`): iOS hands it over before pairing or offline, the
 server drops a token APNs refuses, and a phone whose token the server lacks is never woken. It never waits on the
-feed: a failing pull would leave his notifications on a stale token.
+feed: a failing pull would leave the owner's notifications on a stale token.
 The feed goes before the uploader, so fragments leave out the newest quiet
 ranges, and the cursor moves back for the fragments the server withdrew. `SyncStore` in the app only starts
 it: after each Bluetooth sync that saved audio, on the server's silent push, on an edit, in a background task, when
