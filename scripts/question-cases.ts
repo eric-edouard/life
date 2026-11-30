@@ -64,12 +64,12 @@ import {
 } from "./claude-transcripts";
 import { type ReplayMode, replayProxy } from "./model-replay";
 
-/** His question cases, and where each run's results go: his data, never this repo. */
 /** His cases, then the block-choice cases, made up and kept with the code they check. */
 const CASE_FILES = [
   join(OWNER_DATA_DIR, "docs/evals/question-cases.json"),
   join(import.meta.dir, "block-cases.json"),
 ];
+/** Where each run's results go: his data, never this repo. */
 const RESULTS = join(OWNER_DATA_DIR, "docs/evals/question-cases");
 /** His frozen copies, in Life's folder on this Mac: never in a checkout, nor inside a tree `stage()` copies. */
 const SNAPSHOTS = join(MACHINE_DIR, "question-cases");
