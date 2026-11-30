@@ -53,7 +53,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .fr.pvc .disc{width:36px;height:36px;font-size:14px}
 .fr.settled{cursor:default}
 .fr.settled .td{color:inherit!important}
-.fr.outdated{opacity:.35!important}
+.fr.outdated{opacity:.35!important;transition:opacity .4s ease}
 .fr small button{font:inherit;background:none!important;border:0;color:var(--fg)!important;font-weight:600;padding:0!important;height:auto!important;display:inline!important}
 .lt{height:32px;padding:0 13px!important;border-radius:16px;background:var(--tint)!important;color:#b9b4aa!important;font-size:13px!important;font-weight:600;flex:none}
 
@@ -72,7 +72,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 /* AskCard: the card alone, its header the row's face, title and line, larger */
 .s-card{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:22px;background:var(--card);text-align:left;font-size:var(--text-body);line-height:1.42}
 .s-card>.pg{margin:0!important;padding:0!important;background:none!important;animation:none}
-.pg{align-self:stretch;display:flex;flex-direction:column;gap:14px}
+.pg{align-self:stretch;display:flex;flex-direction:column;gap:14px;animation:rise .35s ease-out}
 .hero{display:flex;gap:14px;align-items:center;margin-bottom:10px}
 .hero .disc{width:48px;height:48px;border-radius:24px;font-size:19px}
 .hero .disc svg{width:22px;height:22px}
@@ -98,17 +98,18 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .answers{display:flex;flex-direction:column;gap:8px}
 .answers.inl{margin-top:14px}
 .answers .prim{flex:none;width:100%}
-.prim{flex:1;height:50px;border-radius:25px;background:var(--fg)!important;color:var(--on)!important;font-weight:650!important;font-size:15.5px!important;display:flex!important;align-items:center;justify-content:center;gap:8px}
+.prim{flex:1;height:50px;border-radius:25px;background:var(--fg)!important;color:var(--on)!important;font-weight:650!important;font-size:15.5px!important;display:flex!important;align-items:center;justify-content:center;gap:8px;transition:background .25s ease,color .25s ease}
 .prim svg{width:18px;height:18px}
 .two{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .two .sec{flex:none;height:36px;border-radius:22px;background:var(--tint)!important;font-size:13.5px!important;font-weight:600;color:var(--fg)!important;display:flex!important;align-items:center;justify-content:center;gap:6px;padding:0 16px!important;margin:0}
 .qes{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px}
-.qe{height:30px;padding:0 12px!important;border-radius:15px;background:var(--tint)!important;font-size:13px!important;font-weight:600;color:#b9b4aa!important;display:inline-flex!important;align-items:center;gap:6px}
+.qe{height:30px;padding:0 12px!important;border-radius:15px;background:var(--tint)!important;font-size:13px!important;color:#b9b4aa!important;display:inline-flex!important;align-items:center;gap:6px}
 
 /* DraftBlock: the chat a draft goes into, its head, its last messages, then the draft dashed in the app's colour */
 .cb-cc{display:flex;flex-direction:column;gap:10px}
 .cb-ch{display:flex;align-items:center;gap:12px}
 .cb-cf{flex:none;width:40px;height:40px;border-radius:20px;background:#24252b;display:flex;align-items:center;justify-content:center;font-weight:650;font-size:15px;overflow:hidden}
+.cb-cf img{width:100%;height:100%}
 .cb-cw2{flex:1;min-width:0}
 .cb-cw2 b{display:block;font-size:var(--text-title);font-weight:650;line-height:1.3}
 .cb-cw2 small{display:block;font-size:var(--text-line);color:var(--muted);line-height:1.35}
@@ -122,11 +123,11 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .cb-cu{align-self:flex-end;background:rgba(var(--app),.16);border-top-right-radius:5px}
 .cb-ca{display:inline-block;margin-left:8px;font-size:11px;color:var(--muted);vertical-align:-1px}
 .cb-cn{align-self:center;font-size:12px;color:var(--muted);padding:2px 0}
-.cb-cd{background:rgba(var(--app),.08);outline:1.5px dashed rgba(var(--app),.55);outline-offset:-1.5px;margin-top:4px}
+.cb-cd{background:rgba(var(--app),.08);outline:1.5px dashed rgba(var(--app),.55);outline-offset:-1.5px;margin-top:4px;transition:filter .3s ease,opacity .3s ease,outline-color .6s ease}
 .cb-cfile{display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.25);font-size:12.5px;white-space:normal}.cb-cfile svg{width:16px;height:16px;flex:none}
 
 /* SentLine: what was sent, its Undo; then what the other side will see, and the choice */
-.ucf{display:flex;flex-direction:column;gap:10px;padding:4px 0 8px 58px;font-size:14px;line-height:1.45;color:#b9b4aa}
+.ucf{display:flex;flex-direction:column;gap:10px;padding:4px 0 8px 58px;font-size:14px;line-height:1.45;color:#b9b4aa;animation:rise .3s ease-out}
 
 /* QuestionBlock: Life's likely answers on one line, the recommended one cream on the right */
 .xyn{display:flex;flex-direction:row!important;gap:8px}
@@ -135,7 +136,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 
 /* WhichPersonBlock: faces first */
 .a-jfaces{display:flex;gap:10px;margin-top:14px}
-.a-jfaces button{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border-radius:18px;background:var(--tile)}
+.a-jfaces button{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border-radius:18px;background:var(--tile);transition:opacity .3s}
 .a-jfaces b{font-size:var(--text-title);font-weight:650}.a-jfaces small{font-size:var(--text-meta);color:var(--muted);text-align:center;line-height:1.3}
 
 /* TableBlock */
@@ -165,8 +166,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .setb>.setr:first-child{border-top:0}
 .setr.v{flex-wrap:wrap}
 .setr .sl{flex:1;min-width:0}.setr .sl b{display:flex;align-items:center;font-size:15px;font-weight:600}.setr .sl small{display:block;font-size:12.5px;color:var(--muted);line-height:1.35;margin-top:2px}
-.sw{width:50px;height:30px;border-radius:15px!important;background:rgba(255,248,234,.14)!important;position:relative;flex:none}
-.sw::after{content:'';position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:12px;background:var(--fg)}
+.sw{width:50px;height:30px;border-radius:15px!important;background:rgba(255,248,234,.14)!important;position:relative;flex:none;transition:background .25s ease}
+.sw::after{content:'';position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:12px;background:var(--fg);transition:transform .25s cubic-bezier(.2,.8,.2,1),background .25s ease}
 .sw[aria-checked="true"]{background:var(--fg)!important}.sw[aria-checked="true"]::after{transform:translateX(20px);background:var(--on)}
 .vals{display:flex;gap:8px;flex-basis:100%}
 .vals button{flex:1 1 0;min-width:0;height:38px;border-radius:19px;background:var(--tint)!important;font-size:13.5px!important;font-weight:650;white-space:nowrap}
@@ -177,9 +178,9 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .a-line .v{color:var(--muted);font-weight:450}
 
 /* CardNotification: a card's push as the lock screen shows it, then its answers */
-.nbox{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:24px;background:radial-gradient(120% 90% at 30% 0%,#34323f,#15151b 70%)}
-.nban,.nacts{border-radius:20px;background:rgba(80,80,92,.6);backdrop-filter:blur(24px);color:#fff}
-.nban{padding:11px 13px;font-size:13.5px}
+.nbox{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:24px;background:radial-gradient(120% 90% at 30% 0%,#34323f,#15151b 70%);min-height:40px}
+.nban,.nacts{border-radius:20px;background:rgba(80,80,92,.6);backdrop-filter:blur(24px);color:#fff;animation:rise .35s ease-out}
+.nban{padding:11px 13px;font-size:13.5px;cursor:pointer}
 .nban .nh{display:flex;align-items:center;gap:8px;font-size:13px;color:rgba(255,255,255,.65)}
 .nban .nh span:nth-child(2){flex:1}
 .nai{flex:none;width:22px;height:22px;border-radius:6px;background:#000;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;color:var(--fg);box-shadow:inset 0 0 0 1px rgba(255,248,234,.2)}

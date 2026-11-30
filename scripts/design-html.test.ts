@@ -69,11 +69,11 @@ const CAPS: Record<string, Record<string, number>> = {
     styleLines: 98,
   },
   "docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html": {
-    colour: 225,
-    overrides: 259,
-    px: 958,
+    colour: 174,
+    overrides: 107,
+    px: 746,
     styleBlocks: 2,
-    styleLines: 619,
+    styleLines: 517,
   },
   "docs/design/2026-11-23-chat-first/2026-11-25-settings-board.html": {
     colour: 73,
