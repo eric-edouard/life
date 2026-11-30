@@ -66,6 +66,7 @@ Catalog of proposals and picks. A pick governs its scope immediately; "In App v4
 | Design | What it is | Where it stands |
 |---|---|---|
 | [Ask cards — three directions](2026-12-01-ask-cards/index.html) | Every card kind, list, arrival, draft and decision lifecycle in both themes; Decision first recommended | Open |
+| [Shared components — three directions](2026-12-01-shared-components/index.html) | Shared controls, row feedback, checks, fields, clips, links and small states in both themes; In line recommended | Open |
 | [Ask Life field — three directions](2026-12-01-ask-field/index.html) | Every composer, dictation, recovery, working and Tell Life state in both themes; Compact recommended | Open |
 | [Pendant — three directions](2026-12-01-pendant/index.html) | Every pendant page, recovery, pairing, replacement and audio decision in three finished layouts and both themes; A recommended | Open |
 | [Pendant](2026-11-30-undesigned-areas/pendant.html) | Two ways to arrange status, the immediate recording switch, recovery, pairing and replacement on its existing page | Open |
