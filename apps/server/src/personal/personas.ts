@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DAY, daysBefore } from "../core/clock";
-import { readJson, removeAllBut } from "../core/files";
+import { readJson } from "../core/files";
 import { endingAtNewest } from "../core/lists";
 import {
   directChats,
@@ -26,6 +26,7 @@ import { foundQuotesAt } from "../memory/quote-check";
 import { OWNER } from "../memory/read-truth";
 import {
   begin,
+  derivedRecordWriter,
   inBatches,
   inputsOf,
   isDue,
@@ -547,7 +548,7 @@ export async function personas({ events, failed }: WithPeople) {
       ? [{ ...days, ref, refs }]
       : [];
   });
-  let written = 0;
+  const writer = derivedRecordWriter();
   await inBatches(targets, step, (t, dir) =>
     step.attempt(
       async () => {
@@ -613,19 +614,15 @@ export async function personas({ events, failed }: WithPeople) {
           page: t.ref,
           schemaVersion: 2,
         };
-        await Bun.write(
-          personaPath(t.ref),
-          `${JSON.stringify(persona, null, 1)}\n`
-        );
-        written += 1;
+        await writer.write(personaPath(t.ref), persona);
       },
       { page: t.ref }
     )
   );
   // A persona whose person lost their page, or with whom nothing was written or said, goes.
-  const gone = await removeAllBut(
+  const counts = await writer.prune(
     PERSONAS,
     new Set(targets.map((t) => personaPath(t.ref)))
   );
-  return step.end({ gone, personas: targets.length, written });
+  return step.end({ ...counts, personas: targets.length });
 }

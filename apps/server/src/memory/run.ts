@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { z } from "zod";
 import { clock } from "../core/clock";
+import { removeAllBut } from "../core/files";
 import { digest } from "../core/hash";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -225,6 +226,23 @@ export const isDue = (
 ) =>
   !last ||
   (last.inputs !== inputs && now.getTime() - Date.parse(last.built) >= after);
+
+/** One step's derived-record writes: keep the count of successful writes and, for a pruned folder, count stale files. */
+export function derivedRecordWriter() {
+  let written = 0;
+  return {
+    async prune(folder: string, keep: ReadonlySet<string>) {
+      return { gone: await removeAllBut(folder, keep), written };
+    },
+    async write(path: string, value: unknown) {
+      await Bun.write(path, `${JSON.stringify(value, null, 1)}\n`);
+      written += 1;
+    },
+    get written() {
+      return written;
+    },
+  };
+}
 
 /** A run in progress, as the step functions receive it. */
 export type Step = Awaited<ReturnType<typeof begin>>;

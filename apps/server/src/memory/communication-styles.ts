@@ -16,7 +16,15 @@ import { communicationStylePath } from "./memory-files";
 import { meContext } from "./model-context";
 import { foundQuotesAt } from "./quote-check";
 import { OWNER } from "./read-truth";
-import { begin, inBatches, inputsOf, isDue, readsOf, replyLines } from "./run";
+import {
+  begin,
+  derivedRecordWriter,
+  inBatches,
+  inputsOf,
+  isDue,
+  readsOf,
+  replyLines,
+} from "./run";
 import { kindOf } from "./sources";
 import { dayUnitId } from "./unit-ids";
 import { clip, isLifeOutput, textOf } from "./units";
@@ -228,7 +236,7 @@ export async function communicationStyles({ events, failed }: WithPeople) {
     STYLE_CALLS,
     { at: newest, size: () => 1 }
   );
-  let written = 0;
+  const writer = derivedRecordWriter();
   await inBatches(due, step, (t, dir) =>
     step.attempt(
       async () => {
@@ -257,15 +265,11 @@ export async function communicationStyles({ events, failed }: WithPeople) {
           page: t.ref,
           schemaVersion: 2,
         };
-        await Bun.write(
-          communicationStylePath(t.ref),
-          `${JSON.stringify(style, null, 1)}\n`
-        );
-        written += 1;
+        await writer.write(communicationStylePath(t.ref), style);
       },
       { page: t.ref }
     )
   );
   // A file is only overwritten when its person is due, never removed.
-  return step.end({ styles: targets.length, written });
+  return step.end({ styles: targets.length, written: writer.written });
 }

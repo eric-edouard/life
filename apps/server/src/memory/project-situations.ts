@@ -1,4 +1,3 @@
-import { removeAllBut } from "../core/files";
 import { newestWithin } from "../core/lists";
 import type { Situation } from "../records/situation";
 import { isUnderway } from "../records/truth";
@@ -8,7 +7,13 @@ import { matterBookAgain, readMatterRecords } from "./matters";
 import { meContext } from "./model-context";
 import { openDecisions, projectOf } from "./read-matters";
 import { readMayKeep } from "./read-truth";
-import { begin, inBatches, inputsOf, readsOf } from "./run";
+import {
+  begin,
+  derivedRecordWriter,
+  inBatches,
+  inputsOf,
+  readsOf,
+} from "./run";
 import {
   PROJECT_SITUATIONS,
   PROJECT_SITUATION_PROMPT as PROMPT,
@@ -137,7 +142,7 @@ export async function projectSituations(
     people,
     decisions
   );
-  let written = 0;
+  const writer = derivedRecordWriter();
   await inBatches(targets, step, (t, dir) =>
     step.attempt(
       async () => {
@@ -185,19 +190,15 @@ export async function projectSituations(
           shown,
           subject: p.id,
         };
-        await Bun.write(
-          projectSituationPath(p.id),
-          `${JSON.stringify(situation, null, 1)}\n`
-        );
-        written += 1;
+        await writer.write(projectSituationPath(p.id), situation);
       },
       { project: t.project.id }
     )
   );
   // A project no longer underway, or with no running matter, loses its situation.
-  const gone = await removeAllBut(
+  const counts = await writer.prune(
     PROJECT_SITUATIONS,
     new Set(targets.map((t) => projectSituationPath(t.project.id)))
   );
-  return step.end({ gone, projects: targets.length, written });
+  return step.end({ ...counts, projects: targets.length });
 }
