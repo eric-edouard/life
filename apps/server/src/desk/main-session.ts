@@ -474,8 +474,8 @@ async function answerNow(
 
 /**
  * How a turn's updates reach his phone: a step for each tool call, its words as they come and each block once checked
- * (`checkedBlockOf`; one that fails is dropped and logged as a miss, its words stand; a list block loses only its refs that open nothing, logged as `block.trim`), in order: never a block ahead of
- * one still checked. A step after words starts them, and the blocks, again: the answer is its text after its last tool
+ * (`checkedBlockOf`; one that fails is dropped and logged as a miss, its words stand; a list block loses only its refs
+ * that open nothing, logged as `block.trim`), in order: never a block ahead of one still checked. A step after words starts them, and the blocks, again: the answer is its text after its last tool
  * call. Its leading 👀 or 👍 is Life's reaction to his words, never words. `text` is the answer's Markdown once all are
  * checked; `refs` its blocks' refs.
  */

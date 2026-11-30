@@ -119,17 +119,12 @@ export async function checkedBlockOf(
     if (asks.has(r)) {
       return false;
     }
-    if (b.kind === "items") {
-      return (
-        isOther(r) || !!(await refsProblemOf([r], reads, (x) => x, "a ref"))
-      );
-    }
     const ref = parseRef(r);
-    return (
-      "error" in ref ||
-      (b.kind === "pictures" && ref.kind !== "file") ||
-      !!(await refsProblemOf([r], reads, (x) => x, "a ref"))
-    );
+    const wrongKind =
+      b.kind === "items"
+        ? isOther(r)
+        : "error" in ref || (b.kind === "pictures" && ref.kind !== "file");
+    return wrongKind || !!(await refsProblemOf([r], reads, (x) => x, "a ref"));
   };
   const bad = await Promise.all(all.map(isBad));
   const isList = b.kind === "items" || b.kind === "pictures";
