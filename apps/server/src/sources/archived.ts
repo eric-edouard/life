@@ -108,7 +108,7 @@ export function readArchived<R extends Row>(
   source: SourceEvent["source"],
   sql: string | ((db: Database) => string),
   since: Date,
-  archive: string,
+  archive: string | Database,
   sender: (raw: string) => string,
   more: (r: R) => Partial<
     Pick<SourceEvent, "bulk" | "marked" | "phoneCall" | "text">
@@ -117,7 +117,10 @@ export function readArchived<R extends Row>(
   },
   before?: Date
 ): SourceEvent[] {
-  const db = openReadOnly(archiveDb(source, archive));
+  const db =
+    typeof archive === "string"
+      ? openReadOnly(archiveDb(source, archive))
+      : archive;
   try {
     return db
       .query<R, [string, string | null, string | null]>(
@@ -144,7 +147,9 @@ export function readArchived<R extends Row>(
       )
       .sort((a, b) => a.at.localeCompare(b.at));
   } finally {
-    db.close();
+    if (typeof archive === "string") {
+      db.close();
+    }
   }
 }
 

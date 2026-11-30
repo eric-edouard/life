@@ -8,6 +8,7 @@ import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
+  archivedMessageId,
   insertAll,
   newestArchived,
   openArchive,
@@ -37,28 +38,44 @@ export const WHATSAPP = join(
 
 // Type 6 is a group event (JSON, ids), 7 a link (its media is the preview), 8 a document (its text is the file name),
 // 14 the "deleted" placeholder, 59 a call (its details in `phone_calls`, the latest copy). Channels and status posts are not conversations.
-// A message is deleted when a placeholder shares its chat, time and author (the archive's `deleted` view, read here from
-// the placeholders once: going through the view for each message took 1.3 s for 90 days, this 10 ms).
+// The placeholder can have a new stanza ID. Attribute it to a single live identity, preferring its ID or blanked version.
+// A rounded export time cannot identify the deleted stanza. Both archive reads use these same targets.
+const DELETED_MESSAGES = `with placeholders as materialized (
+    select rowid as placeholder, chat, id, at, fromMe, sender, senderName, seenAt from messages where type = 14
+  ), candidates as (
+    select d.placeholder, d.seenAt, m.chat, m.id,
+      max(case when m.id = d.id then 2
+        when m.seenAt = d.seenAt and m.type = 0 and m.text = '' and m.media = '' then 1 else 0 end) as evidence
+    -- Scan the archive once. SQLite can index the materialized placeholders by time, chat and side.
+    from messages m cross join placeholders d on d.chat is m.chat and d.at = m.at and d.fromMe = m.fromMe
+      and (m.id = d.id or (m.sender is d.sender or m.sender is null or d.sender is null)
+        and (m.senderName is d.senderName or m.senderName is null or d.senderName is null))
+    where m.type <> 14 and m.id not glob 'export:*'
+    group by d.placeholder, m.chat, m.id
+  ), ranked as (
+    select *, rank() over (partition by placeholder order by evidence desc) as choice from candidates
+  ) select chat, id, seenAt from ranked where choice = 1 group by placeholder having count(*) = 1`;
+
 // Of a message's versions, the latest with a text or a file, else the latest. A store the archive has not opened since
 // it learned calls (Life just updated) has no `phone_calls` yet: its calls read with no details until it does.
-const sqlOf = (
-  db: Database
-) => `with gone as materialized (select chat, at, fromMe from messages where type = 14)
-  select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type,
+const sqlOf = (db: Database) => `with gone as materialized (${DELETED_MESSAGES})
+  select m.id, m.chat, m.chatName, m.sender, m.senderName, m.fromMe, m.at, m.type,
+    original.rowid as firstRow, original.text as firstText,
     iif(m.type = 8, '', m.text) as text, iif(m.type = 8, m.text, '') as name, iif(m.type = 7, '', m.media) as media,
-    exists (select 1 from gone g where g.chat is m.chat and g.at = m.at and g.fromMe = m.fromMe) as deleted,
+    exists (select 1 from gone g where g.chat is m.chat and g.id = m.id) as deleted,
     ${
       db.query("select 1 from sqlite_master where name = 'phone_calls'").get()
         ? `iif(m.type = 59, (select c.details from phone_calls c where c.chat is m.chat and c.id = m.id
       order by c.seenAt desc limit 1))`
         : "null"
     } as call
-  from messages m
+  from messages m join messages original on original.rowid = (
+    select min(v.rowid) from messages v where v.chat is m.chat and v.id = m.id and v.type not in (6, 14))
   where m.at >= ? and m.type not in (6, 14)
     and m.chat not like '%@newsletter' and m.chat not like '%@broadcast'
-    and m.seenAt = (select x.seenAt from messages x
+    and m.rowid = (select x.rowid from messages x
       where x.chat is m.chat and x.id = m.id and x.type not in (6, 14)
-      order by x.text <> '' or x.media <> '' desc, x.seenAt desc limit 1)`;
+      order by x.text <> '' or x.media <> '' desc, x.seenAt desc, x.rowid desc limit 1)`;
 
 /** What WhatsApp sends a photo, video, voice note and GIF as: their type even when the file was never downloaded. */
 const SENT_AS: Record<number, string> = {
@@ -224,6 +241,98 @@ export function readWhatsappPictures(whatsapp = WHATSAPP) {
   ]);
 }
 
+/** The phone behind a phone JID or a number written on an export. Group JIDs and display names carry no phone. */
+export function whatsappPhoneDigits(name?: string | null) {
+  const phone = name && (phoneOf(name) ?? name);
+  return phone && PHONE_WRITTEN.test(phone)
+    ? phone.replace(/\D/g, "")
+    : undefined;
+}
+
+type WhatsappAuthor = Pick<Row, "sender"> & {
+  fromMe: boolean | number;
+  senderName: string | null;
+};
+
+/** Compare an export author with the live row. An opaque handle gives no evidence either way. */
+export function whatsappSenderMatch(line: WhatsappAuthor, row: WhatsappAuthor) {
+  if (line.fromMe) {
+    return true;
+  }
+  const name = line.senderName?.trim().toLowerCase();
+  const phone = whatsappPhoneDigits(line.sender);
+  const other = whatsappPhoneDigits(row.sender);
+  if (phone && other) {
+    return phone === other;
+  }
+  if (row.senderName && name) {
+    return name === row.senderName.trim().toLowerCase();
+  }
+  return row.sender && name === row.sender.trim().toLowerCase()
+    ? true
+    : undefined;
+}
+
+export const whatsappSecondOf = (ms: number) => Math.floor(ms / 1000);
+export const WHATSAPP_OMISSION =
+  /^(?:<media omitted>|(?:image|video|audio|sticker|document|gif|contact card|media) omitted)$/i;
+
+type WhatsappRow = Row & {
+  call: Uint8Array | null;
+  firstRow: number;
+  firstText: string;
+  media: string;
+  name: string;
+  senderName: string | null;
+  type: number;
+};
+
+/** Only a later live ID can repeat an already visible export. Earlier live IDs already counted when the copy was placed. */
+function lateLiveRows(rows: WhatsappRow[]) {
+  const repeats = new Map<string, { at: string; id: string }>();
+  const pending = new Map<string, { exports: WhatsappRow[]; next: number }>();
+  for (const r of rows.sort((a, b) => a.firstRow - b.firstRow)) {
+    if (r.type !== 0 || !r.firstText || WHATSAPP_OMISSION.test(r.firstText)) {
+      continue;
+    }
+    const name = r.senderName || r.sender;
+    const speaker =
+      r.fromMe ||
+      whatsappHandleOf(r.chat) ||
+      whatsappPhoneDigits(name) ||
+      name?.trim().toLowerCase();
+    if (!speaker) {
+      continue;
+    }
+    const key = JSON.stringify([
+      r.chat,
+      r.fromMe,
+      speaker,
+      whatsappSecondOf(Date.parse(r.at)),
+      r.firstText,
+    ]);
+    let group = pending.get(key);
+    if (String(r.id).startsWith("export:")) {
+      if (!group) {
+        group = { exports: [], next: 0 };
+        pending.set(key, group);
+      }
+      group.exports.push(r);
+    } else if (group && group.next < group.exports.length) {
+      const old = group.exports[group.next] as WhatsappRow;
+      if (whatsappSenderMatch(old, r) === false) {
+        continue;
+      }
+      group.next += 1;
+      repeats.set(archivedMessageId("whatsapp", r.chat, r.id), {
+        at: old.at,
+        id: archivedMessageId("whatsapp", old.chat, old.id),
+      });
+    }
+  }
+  return repeats;
+}
+
 /** Messages since `since` as events, oldest first. The sender is `+<phone>` when known, else the WhatsApp id. */
 export function readWhatsapp(
   since: Date,
@@ -232,31 +341,42 @@ export function readWhatsapp(
   before?: Date
 ): SourceEvent[] {
   const phones = phonesOfLids(whatsapp);
-  return readArchived<
-    Row & { call: Uint8Array | null; media: string; name: string; type: number }
-  >(
+  const rows: WhatsappRow[] = [];
+  const events = readArchived<WhatsappRow>(
     "whatsapp",
     sqlOf,
-    since,
+    new Date(whatsappSecondOf(since.getTime()) * 1000),
     archive,
     senderOf(phones),
     // The archive keeps a copy of each file under media/.
-    (r) => ({
-      ...(r.call && { phoneCall: phoneCallOf(r.call) }),
-      files:
-        r.media || r.name || SENT_AS[r.type]
-          ? [
-              sourceFile({
-                mime: r.media ? Bun.file(r.media).type : SENT_AS[r.type],
-                name: r.name,
-                path: r.media && join(archive, "media", r.media),
-                ref: `whatsapp:${r.chat}/${r.id}`,
-              }),
-            ]
-          : [],
-    }),
-    before
+    (r) => {
+      rows.push(r);
+      return {
+        ...(r.call && { phoneCall: phoneCallOf(r.call) }),
+        files:
+          r.media || r.name || SENT_AS[r.type]
+            ? [
+                sourceFile({
+                  mime: r.media ? Bun.file(r.media).type : SENT_AS[r.type],
+                  name: r.name,
+                  path: r.media && join(archive, "media", r.media),
+                  ref: `whatsapp:${r.chat}/${r.id}`,
+                }),
+              ]
+            : [],
+      };
+    },
+    before && new Date(Math.ceil(before.getTime() / 1000) * 1000)
   );
+  const repeats = lateLiveRows(rows);
+  const start = since.toISOString();
+  const end = before?.toISOString();
+  const originals = new Set([...repeats.values()].map((old) => old.id));
+  return events
+    .filter((e) => !originals.has(e.id))
+    .map((e) => (repeats.has(e.id) ? { ...e, ...repeats.get(e.id) } : e))
+    .filter((e) => e.at >= start && (!end || e.at < end))
+    .sort((a, b) => a.at.localeCompare(b.at));
 }
 
 /** The newest message the archive holds, and when it last copied one (the status snapshot). */
@@ -295,8 +415,9 @@ export const openWhatsapp = (dir: string) =>
     unique (chat, id, type, text, media));
   drop view if exists deleted;
   create view deleted as
+    with gone as (${DELETED_MESSAGES})
     select m.*, d.seenAt as deletedSeenAt from messages m
-      join messages d on d.chat is m.chat and d.at = m.at and d.fromMe = m.fromMe and d.type = 14
+      join gone d on d.chat is m.chat and d.id = m.id
      where m.type <> 14 and (m.text <> '' or m.media <> '');
   -- A call's details, one row per version seen: its length lands only once it ends.
   create table if not exists phone_calls (chat text, id text not null, details blob not null, seenAt text not null,

@@ -320,6 +320,48 @@ test("a full bridge read and a bounded one pair a miss with the same unexpired s
   ).toEqual(full.filter((e) => Date.parse(e.at) >= at));
 });
 
+test.each([
+  { ends: [-10], name: "one read edge", starts: [-13, -11] },
+  {
+    ends: [-29, -21, -13, -5],
+    name: "several read edges",
+    starts: [-37, -31, -23, -15, -7],
+  },
+])(
+  "a bounded read consumes the same outcomes across $name",
+  ({ ends, starts }) => {
+    const { event, synapse } = stores();
+    const archive = mkdtempSync(join(tmpdir(), "archive-"));
+    const [line, instagram] = NETWORKS;
+    const network = { ...line, callOf: instagram.callOf };
+    const at = 1_800_000_000_000;
+    const hour = 3_600_000;
+    const notice = (body: string, hours: number) =>
+      event(
+        "m.room.message",
+        ANA,
+        { body, msgtype: "m.notice" },
+        {},
+        at + hours * hour
+      );
+    for (const start of starts) {
+      notice("ana started an audio call", start);
+    }
+    for (const end of ends) {
+      notice("Audio call ended", end);
+    }
+    notice("You missed an audio call", 0);
+    copyBridged("line", archive, Date.now(), synapse);
+    const whole = readBridged(network, new Date(0), archive);
+    expect(whole.map((e) => e.phoneCall)).toEqual(
+      starts.map(() => ({ video: false }))
+    );
+    expect(
+      readBridged(network, new Date(at), archive, new Date(at + hour))
+    ).toEqual([]);
+  }
+);
+
 test("every bridged network is a stored source name", () => {
   for (const { name } of NETWORKS) {
     expect(SourceName.options).toContain(name);

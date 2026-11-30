@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
+import { expect, onTestFinished, test } from "bun:test";
 import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  renameSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -14,6 +15,7 @@ import { ShapeReport } from "../core/shape-report";
 import { incomingArchived } from "./archived";
 import { openWhatsapp, readWhatsapp } from "./whatsapp";
 import {
+  type AtWall,
   chatNameOf,
   copyWhatsappExport,
   importWhatsappExports,
@@ -113,23 +115,12 @@ test("a copy is named by its own bytes and the chat's name, and the same bytes a
 });
 
 test("an imported export reads as messages of its chat, never as arrivals", () => {
-  const dir = tmp("wa-import-");
-  const copies = join(dir, "imports", "whatsapp");
-  const file = join(dir, `WhatsApp Chat with ${OTHER}.txt`);
-  writeFileSync(file, IOS_CHAT);
-  const copy = copyWhatsappExport(file, copies);
-  const archive = join(dir, "archive");
+  const f = exportFixture(OTHER);
+  const copy = f.copy(IOS_CHAT.trimEnd().split("\n"));
   const tried = new Set<string>();
-  const first = importWhatsappExports(tried, {
-    archive,
-    atWallOf,
-    copies,
-    ownerNames,
-  });
-  expect(first).toEqual({ added: 4, failed: [] });
+  expect(f.run(tried)).toEqual({ added: 4, failed: [] });
   expect(tried.has(copy.hex)).toBe(true);
-
-  const messages = readWhatsapp(new Date(0), archive, join(dir, "wa"));
+  const messages = f.events();
   expect(messages.map((m) => [m.chat, m.fromMe, m.text])).toEqual([
     [`export:${copy.hex}`, true, "morning"],
     [`export:${copy.hex}`, false, "the boiler is broken\nstill dripping"],
@@ -137,55 +128,31 @@ test("an imported export reads as messages of its chat, never as arrivals", () =
     [`export:${copy.hex}`, false, "image omitted"],
   ]);
   expect(messages[0]?.chatName).toBe(OTHER);
-  expect(incomingArchived("whatsapp", "id", undefined, archive).rows).toEqual(
+  expect(incomingArchived("whatsapp", "id", undefined, f.archive).rows).toEqual(
     []
   );
-
-  // A second pass, as a new process reads it: the rows are in, so nothing is added again.
-  const second = importWhatsappExports(new Set<string>(), {
-    archive,
-    atWallOf,
-    copies,
-    ownerNames,
-  });
-  expect(second).toEqual({ added: 0, failed: [] });
-  expect(readWhatsapp(new Date(0), archive, join(dir, "wa"))).toHaveLength(4);
+  expect(f.run()).toEqual({ added: 0, failed: [] });
+  expect(f.events()).toEqual(messages);
 });
 
 test("a later export of the same chat adds only what is new, its times read in the zone of when it was copied", () => {
-  const dir = tmp("wa-twice-");
-  const copies = join(dir, "imports", "whatsapp");
-  const first = join(dir, "first.txt");
-  writeFileSync(first, IOS_CHAT);
-  copyWhatsappExport(first, copies);
-  // The same chat exported a day later: its old lines again, one new one.
-  const later = join(dir, "later.txt");
-  writeFileSync(
-    later,
-    `${IOS_CHAT}[11/03/2025, 08:00:00] ${OTHER}: fixed now\n`
-  );
-  const copy = copyWhatsappExport(later, copies);
+  const f = exportFixture();
+  const lines = IOS_CHAT.trimEnd().split("\n");
+  f.copy(lines);
+  const copy = f.copy([...lines, `[11/03/2025, 08:00:00] ${OTHER}: fixed now`]);
   utimesSync(
     copy.path,
     new Date("2025-03-11T10:00:00Z"),
     new Date("2025-03-11T10:00:00Z")
   );
   const copiedAt: string[] = [];
-  const archive = join(dir, "archive");
-  const done = importWhatsappExports(new Set<string>(), {
-    archive,
-    atWallOf: (at) => {
-      copiedAt.push(at);
-      return atWall;
-    },
-    copies,
-    ownerNames,
+  const done = f.run(new Set(), (at) => {
+    copiedAt.push(at);
+    return atWall;
   });
   expect(done.added).toBe(5);
   expect(copiedAt).toContain("2025-03-11T10:00:00.000Z");
-  expect(
-    readWhatsapp(new Date(0), archive, join(dir, "wa")).map((m) => m.text)
-  ).toEqual([
+  expect(f.events().map((m) => m.text)).toEqual([
     "morning",
     "the boiler is broken\nstill dripping",
     "<attached: 00000001-PHOTO-2025-03-10.jpg>",
@@ -195,70 +162,32 @@ test("a later export of the same chat adds only what is new, its times read in t
 });
 
 test("an unrelated chat's archive dates and a shared message do not discard export lines", () => {
-  const dir = tmp("wa-cut-");
-  const copies = join(dir, "imports", "whatsapp");
-  const file = join(dir, "chat.txt");
-  writeFileSync(file, IOS_CHAT);
-  copyWhatsappExport(file, copies);
-  const archive = join(dir, "archive");
-  const db = openWhatsapp(archive);
-  db.run(
-    "insert into messages values ('S9', '120@g.us', 'Team', '+6600000001', 'An', 0, '2025-03-10T09:06:00.000Z', 0, 'the boiler is broken' || char(10) || 'still dripping', '', '2025-03-10T09:07:00.000Z')"
+  const f = exportFixture();
+  f.copy(IOS_CHAT.trimEnd().split("\n"));
+  f.db.run(
+    "insert into messages values ('S9', '120@g.us', 'Team', null, null, 0, '2025-03-10T09:06:00.000Z', 0, 'the boiler is broken' || char(10) || 'still dripping', '', 'original')"
   );
-  db.close();
-
-  expect(
-    importWhatsappExports(new Set<string>(), {
-      archive,
-      atWallOf,
-      copies,
-      ownerNames,
-    }).added
-  ).toBe(4);
-  expect(
-    readWhatsapp(new Date(0), archive, join(dir, "wa")).filter((m) =>
-      m.chat.startsWith("export:")
-    )
-  ).toHaveLength(4);
+  expect(f.load()).toBe(4);
+  expect(f.events().filter((m) => m.chat.startsWith("export:"))).toHaveLength(
+    4
+  );
 });
 
 test("a verified chat overlap skips exact matches and keeps history missing from the app", () => {
-  const dir = tmp("wa-overlap-");
-  const copies = join(dir, "imports", "whatsapp");
-  const file = join(dir, "chat.txt");
-  writeFileSync(
-    file,
-    `[13/03/2025, 09:00:00] ${ME}: earlier in this chat
-[13/03/2025, 09:01:00] ${OTHER}: first shared
-[13/03/2025, 09:02:00] ${ME}: a gap in the live archive
-[13/03/2025, 09:03:00] ${ME}: second shared
-[13/03/2025, 09:04:00] ${OTHER}: third shared
-`
-  );
-  copyWhatsappExport(file, copies);
-  const archive = join(dir, "archive");
-  const db = openWhatsapp(archive);
-  const insert = db.prepare(
-    "insert into messages values (?, ?, 'Chat', null, null, ?, ?, 0, ?, '', '2025-03-13T09:05:00.000Z')"
-  );
-  insert.run("other", "111@g.us", 0, "2025-03-12T10:00:00.000Z", "unrelated");
-  insert.run("one", "222@g.us", 0, "2025-03-13T09:01:00.500Z", "first shared");
-  insert.run("two", "222@g.us", 1, "2025-03-13T09:03:00.500Z", "second shared");
-  insert.run(
-    "three",
-    "222@g.us",
-    0,
-    "2025-03-13T09:04:00.500Z",
-    "third shared"
-  );
-  db.close();
-
+  const f = exportFixture();
+  f.copy([
+    line("09:00:00", "earlier in this chat"),
+    ...anchors.map((t, i) => line(t, t, i === 1 ? ME : OTHER)),
+    line("09:02:30", "a gap in the live archive"),
+  ]);
+  f.archived("other", "111@g.us", "08:00:00.000", "unrelated", OTHER);
+  for (const [i, time] of anchors.entries()) {
+    f.archived(time, "222@g.us", `${time}.500`, time, i === 1 ? ME : null);
+  }
+  expect(f.load()).toBe(2);
   expect(
-    importWhatsappExports(new Set(), { archive, atWallOf, copies, ownerNames })
-      .added
-  ).toBe(2);
-  expect(
-    readWhatsapp(new Date(0), archive, join(dir, "wa"))
+    f
+      .events()
       .filter((m) => m.id.startsWith("whatsapp:222@g.us/export:"))
       .map((m) => [m.chatName, m.text])
   ).toEqual([
@@ -280,18 +209,10 @@ test("a file of no known shape is a shape report, and no copy of it is kept", ()
       keys: [],
     });
   }
-  const dir = tmp("wa-garbage-");
-  const copies = join(dir, "imports", "whatsapp");
-  mkdirSync(copies, { recursive: true });
-  const hex = digest("sha256", garbage, 12);
-  writeFileSync(join(copies, `${hex}.txt`), garbage);
+  const f = exportFixture();
+  const { hex } = f.copy(garbage.trimEnd().split("\n"));
   const tried = new Set<string>();
-  const done = importWhatsappExports(tried, {
-    archive: join(dir, "archive"),
-    atWallOf,
-    copies,
-    ownerNames,
-  });
+  const done = f.run(tried);
   expect(done.added).toBe(0);
   expect(done.failed).toHaveLength(1);
   expect(done.failed[0]).toBeInstanceOf(ShapeReport);
@@ -313,12 +234,16 @@ test("a .txt or a folder holding its chat text is a WhatsApp export, and nothing
 });
 
 /** Each fixture drives normal copy/import against a fresh archive. */
-function exportFixture() {
+function exportFixture(chatName?: string) {
   const dir = tmp("wa-review-");
   const archive = join(dir, "archive");
   const copies = join(dir, "copies");
-  const file = join(dir, "_chat.txt");
+  const file = join(
+    dir,
+    chatName ? `WhatsApp Chat with ${chatName}.txt` : "_chat.txt"
+  );
   const db = openWhatsapp(archive);
+  onTestFinished(() => db.close());
   const insert = db.prepare(
     "insert into messages values (?, ?, 'Chat', null, ?, ?, ?, ?, ?, '', 'original')"
   );
@@ -339,14 +264,53 @@ function exportFixture() {
       type,
       text
     );
+  const legacy = (chat: string, number: number, time: string, text = time) =>
+    archived(
+      `${chat}/${Date.parse(`2025-03-13T${time}Z`)}/${number}`,
+      chat,
+      `${time}.000`,
+      text
+    );
   const copy = (lines: string[]) => {
     writeFileSync(file, `${lines.join("\n")}\n`);
     return copyWhatsappExport(file, copies);
   };
-  const load = (tried = new Set<string>()) =>
-    importWhatsappExports(tried, { archive, atWallOf, copies, ownerNames })
-      .added;
-  return { archive, archived, copies, copy, db, load };
+  const run = (
+    tried = new Set<string>(),
+    wall: (at: string) => AtWall = atWallOf
+  ) =>
+    importWhatsappExports(tried, {
+      archive,
+      atWallOf: wall,
+      copies,
+      ownerNames,
+    });
+  const load = (tried?: Set<string>) => run(tried).added;
+  const events = () => readWhatsapp(new Date(0), archive, join(dir, "wa"));
+  const ids = (text: string) =>
+    events()
+      .filter((m) => m.text === text)
+      .map((m) => m.id);
+  const seed = (room: string) => {
+    for (const time of anchors) {
+      archived(time, room, `${time}.000`, time);
+    }
+  };
+  const values = (sql: string) => db.query(sql).values();
+  return {
+    archive,
+    archived,
+    copies,
+    copy,
+    db,
+    events,
+    ids,
+    legacy,
+    load,
+    run,
+    seed,
+    values,
+  };
 }
 
 const line = (time: string, words: string, name = ME) =>
@@ -370,22 +334,17 @@ test("a partial legacy copy keeps its original row and fills only the missing li
   expect(
     f.db.query("select id, seenAt from messages where id = ?").get(old)
   ).toEqual({ id: old, seenAt: "original" });
-  expect(f.db.query("select id from messages order by rowid").values()).toEqual(
-    [
-      [old],
-      [`${chat}/${Date.parse("2025-03-13T09:01:00Z")}/1`],
-      [`${chat}/${Date.parse("2025-03-13T09:02:00Z")}/3`],
-    ]
-  );
-  f.db.close();
+  expect(f.values("select id from messages order by rowid")).toEqual([
+    [old],
+    [`${chat}/${Date.parse("2025-03-13T09:01:00Z")}/1`],
+    [`${chat}/${Date.parse("2025-03-13T09:02:00Z")}/3`],
+  ]);
 });
 
 test("the known group sender and exact instant win first; a document filename, other speakers and ambiguous replies survive", () => {
   const f = exportFixture();
   const room = "222@g.us";
-  for (const time of anchors) {
-    f.archived(time, room, `${time}.000`, time);
-  }
+  f.seed(room);
   f.archived("reply", room, "09:05:00.000", "yes", OTHER);
   f.archived("near", room, "09:06:01.500", "again", OTHER);
   f.archived("unknown", room, "09:07:00.000", "right", null);
@@ -403,11 +362,9 @@ test("the known group sender and exact instant win first; a document filename, o
   ]);
   expect(f.load()).toBe(5);
   expect(
-    f.db
-      .query(
-        "select senderName, at, text from messages where id like 'export:%' order by rowid"
-      )
-      .values()
+    f.values(
+      "select senderName, at, text from messages where id like 'export:%' order by rowid"
+    )
   ).toEqual([
     [b, "2025-03-13T09:05:00.000Z", "yes"],
     [OTHER, "2025-03-13T09:06:00.000Z", "again"],
@@ -415,7 +372,6 @@ test("the known group sender and exact instant win first; a document filename, o
     [OTHER, "2025-03-13T09:07:00.000Z", "right"],
     [OTHER, "2025-03-13T09:08:00.000Z", "notes.pdf"],
   ]);
-  f.db.close();
 });
 
 test("minute-only lines cover their full written minute including the last, while explicit zero seconds keep second precision", () => {
@@ -431,13 +387,10 @@ test("minute-only lines cover their full written minute including the last, whil
   f.copy([line("09:00:00", "keep this"), ...lines]);
   expect(f.load()).toBe(1);
   expect(
-    f.db
-      .query(
-        "select text from messages where id like 'export:%' order by rowid"
-      )
-      .values()
+    f.values(
+      "select text from messages where id like 'export:%' order by rowid"
+    )
   ).toEqual([["new words"], ["keep this"]]);
-  f.db.close();
 });
 
 test("three cumulative copies add 3, 1, 1 across normal imports and process restarts", () => {
@@ -451,16 +404,13 @@ test("three cumulative copies add 3, 1, 1 across normal imports and process rest
     );
   }
   expect(f.load()).toBe(0);
-  f.db.close();
 });
 
 test("competing live and export chats leave all lines in their own copy", () => {
   const f = exportFixture();
   const imported = f.copy(shared);
   expect(f.load()).toBe(3);
-  for (const time of anchors) {
-    f.archived(time, "222@g.us", `${time}.000`, time);
-  }
+  f.seed("222@g.us");
   const copy = f.copy([...shared, line("09:04:00", "new")]);
   expect(f.load(new Set([imported.hex]))).toBe(4);
   expect(
@@ -468,7 +418,6 @@ test("competing live and export chats leave all lines in their own copy", () => 
       .query("select count(*) from messages where chat = ?")
       .values(`export:${copy.hex}`)
   ).toEqual([[4]]);
-  f.db.close();
 });
 
 test("three copies of a saying at a single source or candidate instant cannot establish a chat", () => {
@@ -485,15 +434,12 @@ test("three copies of a saying at a single source or candidate instant cannot es
     });
     f.copy(lines);
     expect(f.load()).toBe(3);
-    f.db.close();
   }
 });
 
 test("an isolated older export row cannot be assigned to a verified chat on a single shared line", () => {
   const f = exportFixture();
-  for (const time of anchors) {
-    f.archived(time, "222@g.us", `${time}.000`, time);
-  }
+  f.seed("222@g.us");
   const fragment = "export:aaaaaaaaaaaa";
   f.archived(
     `${fragment}/1741856640000/1`,
@@ -505,13 +451,10 @@ test("an isolated older export row cannot be assigned to a verified chat on a si
   expect(f.load()).toBe(1);
   expect(f.load()).toBe(0);
   expect(
-    f.db
-      .query(
-        "select chat from messages where text = 'also here' order by rowid"
-      )
-      .values()
+    f.values(
+      "select chat from messages where text = 'also here' order by rowid"
+    )
   ).toEqual([[fragment], ["222@g.us"]]);
-  f.db.close();
 });
 
 test("generic omissions alone cannot establish a chat, and a verified chat preserves an extra occurrence", () => {
@@ -523,15 +466,24 @@ test("generic omissions alone cannot establish a chat, and a verified chat prese
     expect(f.load()).toBe(lines.length);
     f.copy([...lines, line("09:01:00", "<Media omitted>")]);
     expect(f.load()).toBe(verified ? 1 : 4);
-    f.db.close();
   }
+});
+
+test("8,000 media placeholders keep their multiplicity after a cumulative copy and restart", () => {
+  const f = exportFixture();
+  const omitted = line("09:04:00", "<Media omitted>");
+  const lines = [...shared, ...new Array<string>(8000).fill(omitted)];
+  f.copy(lines);
+  expect(f.load()).toBe(8003);
+  f.copy([...lines, omitted]);
+  expect(f.load()).toBe(1);
+  expect(f.load()).toBe(0);
+  expect(new Set(f.ids("<Media omitted>")).size).toBe(8001);
 });
 
 test("an unidentified live reply and already retained speakers cannot suppress a third speaker on the next import", () => {
   const f = exportFixture();
-  for (const time of anchors) {
-    f.archived(time, "222@g.us", `${time}.000`, time);
-  }
+  f.seed("222@g.us");
   f.archived("unknown", "222@g.us", "09:04:00.000", "yes", null);
   const chat = [
     ...shared,
@@ -543,26 +495,30 @@ test("an unidentified live reply and already retained speakers cannot suppress a
   f.copy([...chat, line("09:04:00", "yes", "Kit Fox")]);
   expect(f.load()).toBe(1);
   expect(
-    f.db
-      .query("select count(*) from messages where senderName = 'Kit Fox'")
-      .values()
+    f.values("select count(*) from messages where senderName = 'Kit Fox'")
   ).toEqual([[1]]);
-  f.db.close();
 });
 
 test("a live row arriving after its export row cannot cover two identical lines", () => {
   const f = exportFixture();
-  for (const time of anchors) {
-    f.archived(time, "222@g.us", `${time}.000`, time);
-  }
+  f.seed("222@g.us");
   const reply = line("09:04:00", "twice");
-  f.copy([...shared, reply]);
+  const copy = f.copy([...shared, reply]);
   expect(f.load()).toBe(1);
+  const original = `whatsapp:222@g.us/export:${copy.hex}/1741856640000/4`;
+  expect(f.ids("twice")).toEqual([original]);
   f.archived("late", "222@g.us", "09:04:00.000", "twice");
+  expect(f.ids("twice")).toEqual([original]);
   f.copy([...shared, reply, reply]);
   expect(f.load()).toBe(1);
+  const ids = f.ids("twice");
+  expect(ids).toHaveLength(2);
+  expect(ids).toContain(original);
   expect(f.load()).toBe(0);
-  f.db.close();
+  expect(f.ids("twice")).toEqual(ids);
+  f.archived("late", "222@g.us", "09:04:00.000", "edited words");
+  expect(f.ids("edited words")).toEqual([original]);
+  expect(f.ids("twice")).toHaveLength(1);
 });
 
 test("legacy cumulative copies prove where their complementary archived lines belong", () => {
@@ -571,40 +527,42 @@ test("legacy cumulative copies prove where their complementary archived lines be
   const a = f.copy(shared);
   const b = f.copy([...shared, fourth]);
   for (const [i, time] of anchors.entries()) {
-    f.archived(
-      `export:${a.hex}/${Date.parse(`2025-03-13T${time}Z`)}/${i + 1}`,
-      `export:${a.hex}`,
-      `${time}.000`,
-      time
-    );
+    f.legacy(`export:${a.hex}`, i + 1, time);
   }
-  f.archived(
-    `export:${b.hex}/1741856640000/4`,
-    `export:${b.hex}`,
-    "09:04:00.000",
-    "fourth"
-  );
-  const originals = f.db
-    .query("select * from messages order by rowid")
-    .values();
-  f.copy([...shared, fourth, line("09:05:00", "fifth")]);
-  expect(f.load(new Set([a.hex, b.hex]))).toBe(1);
+  f.legacy(`export:${b.hex}`, 4, "09:04:00", "fourth");
+  const originals = f.values("select * from messages order by rowid");
+  const next = f.copy([...shared, fourth, line("09:05:00", "fifth")]);
+  const independent = f.copy([fourth, line("11:00:00", "independent")]);
+  const tried = new Set([a.hex, b.hex]);
+  const target = join(f.copies, "temporarily unavailable");
+  renameSync(b.path, target);
+  symlinkSync(`${target}.restored`, b.path);
+  expect(f.load(tried)).toBe(2);
+  expect(tried.has(next.hex)).toBe(false);
+  expect(tried.has(independent.hex)).toBe(true);
+  expect(f.ids("fourth")).toHaveLength(2);
+  renameSync(target, `${target}.restored`);
+  expect(f.load(tried)).toBe(1);
   expect(f.load()).toBe(0);
-  expect(
-    f.db.query("select * from messages order by rowid limit 4").values()
-  ).toEqual(originals);
-  expect(
-    f.db.query("select chat from messages where text = 'fifth'").values()
-  ).toEqual([[`export:${a.hex}`]]);
-  f.db.close();
+  expect(f.values("select * from messages order by rowid limit 4")).toEqual(
+    originals
+  );
+  expect(f.values("select chat from messages where text = 'fifth'")).toEqual([
+    [`export:${a.hex}`],
+  ]);
+  expect(f.events().map((m) => m.text)).toEqual([
+    ...anchors,
+    "fourth",
+    "fourth",
+    "fifth",
+    "independent",
+  ]);
 });
 
 test("media versions of one live ID give one anchor, and conflicting edits cannot cover two source lines", () => {
   const f = exportFixture();
   const room = "222@g.us";
-  for (const time of anchors) {
-    f.archived(time, room, `${time}.000`, time);
-  }
+  f.seed(room);
   f.db.run(
     "insert into messages select id, chat, chatName, sender, senderName, fromMe, at, type, text, 'downloaded', seenAt from messages where id='09:01:00'"
   );
@@ -617,20 +575,15 @@ test("media versions of one live ID give one anchor, and conflicting edits canno
   ]);
   expect(f.load()).toBe(2);
   expect(
-    f.db
-      .query(
-        "select text from messages where id like 'export:%' order by rowid"
-      )
-      .values()
+    f.values(
+      "select text from messages where id like 'export:%' order by rowid"
+    )
   ).toEqual([["first version"], ["second version"]]);
-  f.db.close();
 });
 
 test("a live occurrence and the second identical numbered line cover two of three on the next import", () => {
   const f = exportFixture();
-  for (const time of anchors) {
-    f.archived(time, "222@g.us", `${time}.000`, time);
-  }
+  f.seed("222@g.us");
   const reply = line("09:04:00", "twice");
   f.archived("early", "222@g.us", "09:04:00.000", "twice");
   f.copy([...shared, reply, reply]);
@@ -639,9 +592,9 @@ test("a live occurrence and the second identical numbered line cover two of thre
   expect(f.load()).toBe(1);
   expect(f.load()).toBe(0);
   expect(
-    f.db.query("select count(*) from messages where text = 'twice'").values()
+    f.values("select count(*) from messages where text = 'twice'")
   ).toEqual([[3]]);
-  f.db.close();
+  expect(f.events().filter((m) => m.text === "twice")).toHaveLength(3);
 });
 
 test("a chat with only two independent time matches cannot veto three exact anchors", () => {
@@ -664,10 +617,9 @@ test("a chat with only two independent time matches cannot veto three exact anch
     line("09:05:00", "new"),
   ]);
   expect(f.load()).toBe(1);
-  expect(
-    f.db.query("select chat from messages where text='new'").values()
-  ).toEqual([["correct"]]);
-  f.db.close();
+  expect(f.values("select chat from messages where text='new'")).toEqual([
+    ["correct"],
+  ]);
 });
 
 test("a missing copy target reports only its shape, and retries while valid copies commit", () => {
@@ -678,15 +630,8 @@ test("a missing copy target reports only its shape, and retries while valid copi
   const target = join(f.copies, "temporary-target");
   symlinkSync(target, join(f.copies, `${bad}.txt`));
   const tried = new Set<string>();
-  const load = () =>
-    importWhatsappExports(tried, {
-      archive: f.archive,
-      atWallOf,
-      copies: f.copies,
-      ownerNames,
-    });
   for (const added of [3, 0]) {
-    const result = load();
+    const result = f.run(tried);
     expect(result.added).toBe(added);
     expect(result.failed).toHaveLength(1);
     expect(result.failed[0]).toBeInstanceOf(ShapeReport);
@@ -694,8 +639,7 @@ test("a missing copy target reports only its shape, and retries while valid copi
     expect(tried).toEqual(new Set([good.hex]));
   }
   writeFileSync(target, words);
-  expect(load()).toEqual({ added: 1, failed: [] });
-  f.db.close();
+  expect(f.run(tried)).toEqual({ added: 1, failed: [] });
 });
 
 test("three anchors can require moving an earlier match to its other archived instant", () => {
@@ -711,7 +655,6 @@ test("three anchors can require moving an earlier match to its other archived in
   }
   f.copy(rows.map(([time, , words]) => line(time, words)));
   expect(f.load()).toBe(0);
-  f.db.close();
 });
 
 test("an available legacy prefix with only two identifying times cannot join another export chat", () => {
@@ -722,30 +665,17 @@ test("an available legacy prefix with only two identifying times cannot join ano
   const chat = `export:${longer.hex}`;
   for (const [i, time] of anchors.entries()) {
     const number = i === 2 ? 4 : i + 1;
-    f.archived(
-      `${chat}/${Date.parse(`2025-03-13T${time}Z`)}/${number}`,
-      chat,
-      `${time}.000`,
-      time
-    );
+    f.legacy(chat, number, time);
   }
   const fragment = `export:${old.hex}`;
-  f.archived(
-    `${fragment}/1741856550000/3`,
-    fragment,
-    "09:02:30.000",
-    "image omitted"
-  );
+  f.legacy(fragment, 3, "09:02:30", "image omitted");
   f.copy([...weak, ...shared.slice(2), line("09:04:00", "new")]);
   expect(f.load(new Set([old.hex, longer.hex]))).toBe(2);
   expect(
-    f.db
-      .query(
-        "select chat from messages where text='image omitted' order by rowid"
-      )
-      .values()
+    f.values(
+      "select chat from messages where text='image omitted' order by rowid"
+    )
   ).toEqual([[fragment], [chat]]);
-  f.db.close();
 });
 
 test("a clock conversion failure is local to its copy, while a failed archive insert still throws", () => {
@@ -753,12 +683,10 @@ test("a clock conversion failure is local to its copy, while a failed archive in
   const good = f.copy(shared);
   const other = f.copy([line("09:05:00", "later")]);
   const tried = new Set<string>();
-  const result = importWhatsappExports(tried, {
-    archive: f.archive,
-    atWallOf: () => (day, hm) => (hm === "09:05" ? "invalid" : atWall(day, hm)),
-    copies: f.copies,
-    ownerNames,
-  });
+  const result = f.run(
+    tried,
+    () => (day, hm) => (hm === "09:05" ? "invalid" : atWall(day, hm))
+  );
   expect(result.added).toBe(3);
   expect(result.failed.map((e) => e.fields.counts)).toEqual([
     { invalidTime: 1 },
@@ -771,14 +699,11 @@ test("a clock conversion failure is local to its copy, while a failed archive in
   expect(tried.has(other.hex)).toBe(false);
   f.db.run("drop trigger fail_insert");
   expect(f.load(tried)).toBe(1);
-  f.db.close();
 });
 
 test("without the original numbered copy, a live row and an indistinguishable export row may be the same occurrence", () => {
   const f = exportFixture();
-  for (const time of anchors) {
-    f.archived(time, "room", `${time}.000`, time);
-  }
+  f.seed("room");
   for (const id of ["live", "export:aaaaaaaaaaaa/1741856640000/5"]) {
     f.archived(id, "room", "09:04:00.000", "again");
   }
@@ -786,5 +711,86 @@ test("without the original numbered copy, a live row and an indistinguishable ex
   f.copy([...shared, reply, reply, reply]);
   expect(f.load()).toBe(2);
   expect(f.load()).toBe(0);
-  f.db.close();
+});
+
+test("the phone named on an export vetoes another direct chat sharing outgoing messages", () => {
+  const f = exportFixture("+1 (202) 555-0102");
+  f.seed("12025550101@s.whatsapp.net");
+  const copy = f.copy([...shared, line("09:04:00", "private")]);
+  expect(f.load()).toBe(4);
+  expect(f.load()).toBe(0);
+  expect(
+    f
+      .events()
+      .filter((m) => m.chat === `export:${copy.hex}`)
+      .map((m) => m.text)
+  ).toEqual([...anchors, "private"]);
+});
+
+test("a deleted live message and a rounded export line keep their own deletion state", () => {
+  const f = exportFixture();
+  f.seed("room");
+  f.archived("original", "room", "09:04:00.000", "deleted words");
+  f.archived("placeholder", "room", "09:04:00.000", "", ME, 14);
+  f.copy([...shared, line("09:04", "unrelated")]);
+  expect(f.load()).toBe(1);
+  expect(
+    f
+      .events()
+      .filter((m) => m.deleted)
+      .map((m) => m.text)
+  ).toEqual(["deleted words"]);
+  expect(f.values("select text from deleted")).toEqual([["deleted words"]]);
+  f.archived("another", "room", "09:04:00.000", "also live");
+  expect(f.events().some((m) => m.deleted)).toBe(false);
+  expect(f.values("select id from deleted")).toEqual([]);
+  f.archived("original", "room", "09:04:00.000", "", ME, 14);
+  expect(f.values("select text from deleted")).toEqual([["deleted words"]]);
+});
+
+test("both deletion reads resolve 8,000 placeholders in one chat", () => {
+  const f = exportFixture();
+  f.db.run(`with recursive seq(n) as (values(1) union all select n + 1 from seq where n < 8000)
+    insert into messages select 'live' || n, 'room', null, null, null, 1,
+      strftime('%Y-%m-%dT%H:%M:%fZ', n, 'unixepoch'), 0, 'original', '', 'first' from seq`);
+  f.db.run(`insert into messages select 'gone' || id, chat, chatName, sender, senderName,
+    fromMe, at, 14, '', '', 'later' from messages`);
+  expect(f.values("select count(distinct id) from deleted")).toEqual([[8000]]);
+  expect(f.events().filter((m) => m.deleted)).toHaveLength(8000);
+});
+
+test("two live IDs in the same second cover one exported line and keep both references", () => {
+  const f = exportFixture();
+  f.seed("room");
+  for (const id of ["one", "two"]) {
+    f.archived(id, "room", "09:04:00.000", "same");
+  }
+  f.copy([...shared, line("09:04:00", "same")]);
+  expect(f.load()).toBe(0);
+  expect(f.load()).toBe(0);
+  expect(f.ids("same").sort()).toEqual([
+    "whatsapp:room/one",
+    "whatsapp:room/two",
+  ]);
+});
+
+test("minute and second copies in either order keep all references, including two repeats", () => {
+  for (const first of [true, false]) {
+    const f = exportFixture();
+    const lines = (minute: boolean) => [
+      ...anchors.map((t) =>
+        line(minute ? t.slice(0, 5) : `${t.slice(0, 5)}:30`, t)
+      ),
+      ...["09:04:10", "09:04:40"].map((t) =>
+        line(minute ? t.slice(0, 5) : t, "repeat")
+      ),
+    ];
+    f.copy(lines(first));
+    expect(f.load()).toBe(5);
+    const original = f.events();
+    f.copy(lines(!first));
+    expect(f.load()).toBe(0);
+    expect(f.load()).toBe(0);
+    expect(f.events()).toEqual(original);
+  }
 });
