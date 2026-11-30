@@ -3,7 +3,11 @@ import { redact } from "../core/redact";
 import type { AppointmentEvent } from "../records/appointment";
 import type { SourceEvent } from "../records/source";
 import { pushIdOf } from "../sources/voice-server-push";
-import { readAppointmentEvents, readAppointments } from "./appointments";
+import {
+  readAppointmentCalendar,
+  readAppointmentEvents,
+  readAppointments,
+} from "./appointments";
 import {
   ARRIVAL_APPOINTMENT_DAYS,
   meetingTimeOf,
@@ -93,29 +97,45 @@ async function writtenAppointmentOf(
     firstAt && iso(Date.parse(firstAt) - ARRIVAL_APPOINTMENT_DAYS * DAY)
   );
   const night = readAppointments()?.appointments ?? [];
+  // A different published arrival can look like this meeting in the current zone. Use the watcher's bounds for the join.
+  const calendar =
+    readPublished &&
+    night.length &&
+    arrivals.some(
+      (other) =>
+        other.id !== id && byAppointment.get(other.id)?.op === "created"
+    )
+      ? await readAppointmentCalendar(now, byAppointment)
+      : undefined;
+  const bounds =
+    calendar?.published ?? new Map<string, PublishedMeeting | undefined>();
+  bounds.set(id, published);
+
   // The sync's own choice (`plannedOf`); one already over is as it was read.
   const a: Planned | undefined =
     plannedOf(
       night,
       arrivals,
-      new Map(),
+      calendar?.agreedOn ?? new Map(),
       (k) => byAppointment.has(k),
       now,
-      published && new Map([[id, published]])
+      bounds
     ).find((p) => p.id === id) ??
     night.find((x) => x.id === id) ??
     arrivals.find((x) => x.id === id);
   if (!a) {
     return null;
   }
-  const arrival = isArrival(a) ? a : a.arrival;
+  const { arrival, observations } = isArrival(a)
+    ? { arrival: a, observations: [] }
+    : a;
   return {
     a,
     arrival,
     firstAt,
     id,
     last,
-    observations: isArrival(a) ? [] : a.observations,
+    observations,
     published,
   };
 }

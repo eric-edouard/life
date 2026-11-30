@@ -1,6 +1,6 @@
 import { clock, DAY, daysBefore } from "../core/clock";
 import { isNextPageKnown } from "../core/lists";
-import { chatGroups, type SourceEvent } from "../records/source";
+import { chatGroups, eventKey, type SourceEvent } from "../records/source";
 import {
   chatHeldOf,
   isWithThemAlone,
@@ -16,6 +16,7 @@ import {
   type InstantRange,
   inRanges,
   localDate,
+  wall,
   windowRanges,
 } from "./zones";
 
@@ -146,22 +147,34 @@ function personChats(
     .map((r) => readChats(r, sources));
   const failed = new Set(fresh.flatMap((r) => r.failed));
   // That day's chats: one with them alone whole (`isWithThemAlone`), another their own words.
-  const events = [
-    ...chatGroups(fresh.flatMap((r) => r.events)).values(),
-  ].flatMap((list) =>
-    wanted(
+  const events = new Map<string, SourceEvent>();
+  const keep = (list: SourceEvent[]) => {
+    for (const event of wanted(list)) {
+      events.set(eventKey(event), event);
+    }
+  };
+  for (const list of chatGroups(fresh.flatMap((r) => r.events)).values()) {
+    keep(
       isWithThemAlone(chatHeldOf(list), ref, people)
         ? list
         : list.filter(isTheirs)
-    )
-  );
-  let day: string | undefined = fresh.length ? today : daysBefore(today, -1);
-  const isKnown = () =>
-    isNextPageKnown(
-      events.map((e) => e.at),
-      PAGE
     );
-  while (day && !isKnown() && day > localDate(start.toISOString())) {
+  }
+  // A cursor is an instant. A later local date can have messages before that instant after a westbound cut.
+  // UTC's two-day margins bound all possible local dates and guarantee when the remaining dates are older.
+  const utcDay = (at: Date) => wall(at.toISOString(), "UTC").day;
+  const oldest = daysBefore(utcDay(start), 1);
+  let day: string | undefined = daysBefore(utcDay(end), -2);
+  while (day && day > oldest) {
+    const keys = [...events.values()].map((e) => e.at);
+    const edge = keys.toSorted().at(-PAGE);
+    if (
+      edge &&
+      isNextPageKnown(keys, PAGE) &&
+      Date.parse(edge) >= Date.parse(day) + DAY
+    ) {
+      break;
+    }
     const { listed, units } = readPersonUnitFiles([ref], {
       before: day,
       count: ROUND,
@@ -170,12 +183,13 @@ function personChats(
     for (const { direct, unit: u } of units) {
       const read = sources[u.source];
       try {
-        events.push(
-          ...wanted(
-            (read?.(new Date(u.start), new Date(Date.parse(u.end) + 1)) ?? [])
-              .filter((e) => e.chat === u.key && e.at <= u.end)
-              .filter((e) => direct || isTheirs(e))
-          )
+        keep(
+          (read?.(new Date(u.start), new Date(Date.parse(u.end) + 1)) ?? [])
+            .filter(
+              (e) =>
+                e.chat === u.key && e.at <= u.end && localDate(e.at) === u.date
+            )
+            .filter((e) => direct || isTheirs(e))
         );
       } catch {
         failed.add(u.source);
@@ -185,7 +199,7 @@ function personChats(
   }
   return {
     end,
-    events: events.toSorted((a, b) => a.at.localeCompare(b.at)),
+    events: [...events.values()].toSorted((a, b) => a.at.localeCompare(b.at)),
     failed: [...failed],
     start,
   };

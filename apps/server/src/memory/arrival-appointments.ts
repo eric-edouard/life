@@ -8,11 +8,12 @@ import {
   ArrivalAppointmentReply,
   type ReadReply,
 } from "../records/read-reply";
+import type { CalendarEvent } from "../sources/google-calendar-events";
 import { span } from "./episode-span";
 import { READ_REPLIES } from "./memory-files";
 import { locate } from "./quote-check";
 import { READS, readRepliesSince } from "./read-replies";
-import { dayStart } from "./zones";
+import { dayStart, legacyWallStart, zoneNow } from "./zones";
 
 // The appointments agreed in new lines (the arrival reader's `arrival_appointment` read, his word of 21 Nov 2026):
 // worked out when read from its stored replies, never stored apart. The calendar sync (`host/appointments-calendar.ts`)
@@ -45,8 +46,32 @@ export interface PublishedMeeting {
   to: string;
 }
 
+export function publishedMeetingOf(
+  e: CalendarEvent | undefined
+): PublishedMeeting | undefined {
+  const from = Date.parse(e?.start?.dateTime ?? "");
+  const to = Date.parse(e?.end?.dateTime ?? "");
+  return Number.isFinite(from) && to > from
+    ? {
+        from: new Date(from).toISOString(),
+        timing: e?.extendedProperties?.private?.lifeTiming,
+        to: new Date(to).toISOString(),
+      }
+    : undefined;
+}
+
 export const meetingTimingOf = (a: Meeting) =>
   digest("sha1", JSON.stringify([a.start, a.end, a.allDay, a.zone]), 12);
+
+/** The original civil conversion is part of every persisted arrival ID that names a zone. */
+const civilInstant = (
+  local: string,
+  zone: string | undefined,
+  convert = legacyWallStart
+) => {
+  const [day = "", hm] = local.split(" ");
+  return convert(day, zone, hm).toISOString();
+};
 
 /** A published zone-less time survives travel until the source changes its local time. Without an event (including Undo), resolve it in the owner's zone. */
 export function meetingTimeOf(a: Meeting, published?: PublishedMeeting) {
@@ -57,17 +82,23 @@ export function meetingTimeOf(a: Meeting, published?: PublishedMeeting) {
   ) {
     return { allDay: false, from: published.from, to: published.to };
   }
-  return span(
-    { day: a.start.slice(0, 10), end: a.end, start: a.start },
-    a.zone ?? undefined
-  );
+  if (a.allDay) {
+    return span({ day: a.start, end: a.end, start: a.start });
+  }
+  const zone = a.zone ?? zoneNow();
+  const convert = a.zone ? legacyWallStart : dayStart;
+  const from = civilInstant(a.start, zone, convert);
+  const end = a.end.includes(" ") ? civilInstant(a.end, zone, convert) : "";
+  return {
+    allDay: false,
+    from,
+    to: end > from ? end : iso(Date.parse(from) + HOUR),
+  };
 }
-
-export const meetingStartOf = (a: Meeting) => meetingTimeOf(a).from;
 
 /** A whole day's start where it is: its zone's midnight (two names of one zone are one). */
 const dayAtOf = (a: Meeting) =>
-  dayStart(a.start.slice(0, 10), a.zone ?? undefined).toISOString();
+  civilInstant(a.start.slice(0, 10), a.zone ?? undefined);
 
 /**
  * One meeting's key, for its id: when its zone is named, its start instant, or its day's midnight there when whole (two
@@ -78,7 +109,8 @@ export const meetingKeyOf = (a: Meeting) => {
   if (!a.zone) {
     return `${a.start} `;
   }
-  return a.allDay ? `day ${dayAtOf(a)}` : meetingStartOf(a);
+  const start = civilInstant(a.start, a.zone);
+  return a.allDay ? `day ${start}` : start;
 };
 
 /**
@@ -86,26 +118,52 @@ export const meetingKeyOf = (a: Meeting) => {
  * when timed; one day when whole, and one midnight when both name a zone (a reading without a zone is where he is).
  */
 export const isSameMeeting = (
-  a: Meeting,
+  a: Meeting | PublishedMeeting,
   b: Meeting,
-  publishedA?: PublishedMeeting,
   publishedB?: PublishedMeeting
 ) => {
+  if ("from" in a) {
+    return !b.allDay && a.from === meetingTimeOf(b, publishedB).from;
+  }
   if (a.allDay !== b.allDay) {
     return false;
   }
   if (!a.allDay) {
-    if (!(a.zone || b.zone) && a.start === b.start) {
-      return true;
-    }
-    return (
-      meetingTimeOf(a, publishedA).from === meetingTimeOf(b, publishedB).from
-    );
+    return meetingTimeOf(a).from === meetingTimeOf(b, publishedB).from;
   }
   return (
     a.start === b.start && (!(a.zone && b.zone) || dayAtOf(a) === dayAtOf(b))
   );
 };
+
+/** Both the night and the watcher match against the event an arrival already owns, even after its reply leaves the window. */
+export function arrivalMatcher(
+  arrivals: Iterable<readonly [string, Meeting]>,
+  published?: ReadonlyMap<string, PublishedMeeting | undefined>,
+  agreedIds: Iterable<string> = []
+) {
+  const meetings = new Map<string, Meeting | PublishedMeeting>(arrivals);
+  for (const id of new Set([...meetings.keys(), ...agreedIds])) {
+    const bounds = published?.get(id);
+    if (bounds) {
+      meetings.set(id, bounds);
+    }
+  }
+  return (meeting: Meeting, taken: ReadonlySet<string>, nightId?: string) => {
+    for (const [id, arrival] of meetings) {
+      if (
+        !taken.has(id) &&
+        isSameMeeting(
+          arrival,
+          meeting,
+          nightId ? published?.get(nightId) : undefined
+        )
+      ) {
+        return id;
+      }
+    }
+  };
+}
 
 /** The one rule of what is an arrival appointment: an agreed line of the current prompt, the first one per meeting (`meetingKeyOf`: one meeting, one id). */
 export function arrivalAppointmentsOf(lines: ReadReply[]) {
@@ -116,18 +174,21 @@ export function arrivalAppointmentsOf(lines: ReadReply[]) {
         l.read === ARRIVAL_APPOINTMENT_READ &&
         l.reply.agreed &&
         isPromptVersion(l.madeBy.prompt, READS.arrival_appointment.prompt)
-      ) ||
-      keys.has(meetingKeyOf(l.reply))
+      )
     ) {
       return [];
     }
-    keys.add(meetingKeyOf(l.reply));
+    const key = meetingKeyOf(l.reply);
+    if (keys.has(key)) {
+      return [];
+    }
+    keys.add(key);
     const { agreed: _, people: __, ...r } = l.reply;
     return [
       {
         ...r,
         at: l.at,
-        id: `apt_${digest("sha1", `arrival ${meetingKeyOf(l.reply)}`, 12)}`,
+        id: `apt_${digest("sha1", `arrival ${key}`, 12)}`,
         messages: l.messages,
         unit: l.unit,
       },

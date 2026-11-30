@@ -9,11 +9,13 @@ import {
   dayRanges,
   dayStart,
   lastDays,
+  legacyWallStart,
   noteZone,
   noteZones,
   readZoneHere,
   wallClockAt,
   wallInstants,
+  wallMinuteRanges,
   zoneAt,
   zoneNow,
 } from "./zones";
@@ -164,6 +166,33 @@ test("a zone's own midnight fold can make the same day occupy two UTC intervals"
     expect(wallInstants("1988-10-30 00:00")).toEqual([
       "1988-10-30T01:30:00.000Z",
       "1988-10-30T03:30:00.000Z",
+    ]);
+  } finally {
+    writeWhole(ZONES, stored);
+  }
+});
+
+test("legacy export and identity conversion keeps the previously stored fold and gap instants", () => {
+  expect(
+    legacyWallStart("2027-10-31", "Europe/Berlin", "02:30").toISOString()
+  ).toBe("2027-10-31T01:30:00.000Z");
+  expect(
+    legacyWallStart("2027-03-14", "America/New_York", "02:30").toISOString()
+  ).toBe("2027-03-14T06:30:00.000Z");
+  expect(wallClockAt("2026-10-15T12:00:00.000Z")("2027-10-31", "02:30")).toBe(
+    "2027-10-31T01:30:00.000Z"
+  );
+});
+
+test("a zone change without an offset change leaves one occurrence of a local minute", () => {
+  const stored = readFileSync(ZONES, "utf8");
+  try {
+    noteZones([
+      { from: "2030-01-01T00:00:00.000Z", tz: "UTC" },
+      { from: "2030-01-02T11:30:10.000Z", tz: "Africa/Abidjan" },
+    ]);
+    expect(wallMinuteRanges("2030-01-02 11:30")).toEqual([
+      { from: "2030-01-02T11:30:00.000Z", to: "2030-01-02T11:31:00.000Z" },
     ]);
   } finally {
     writeWhole(ZONES, stored);

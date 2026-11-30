@@ -18,7 +18,7 @@ import {
   spendsOf,
   spendsOfVoice,
 } from "../memory/spends";
-import { dayNow, dayRange, dayStart } from "../memory/zones";
+import { dayNow, dayRanges, windowRanges } from "../memory/zones";
 import { voiceServerMissing } from "../sources/voice-server-call";
 import { readVoiceSpending } from "../sources/voice-server-spending";
 import { readDesk } from "./desk-read";
@@ -151,31 +151,38 @@ const voiceSpending = (from: string, to: string) =>
     ? Promise.resolve({ jobs: [], modelRuns: [], unsettled: 0, voiceNotes: [] })
     : readVoiceSpending(from, to);
 
-/**
- * One local day's spends and Voice's unsettled jobs and runs, from its records. Throws when the desk or Voice can't be
- * read (the day is tried again, never written as zero); the desk off or Voice not set up hold nothing.
- */
+/** A local day's exact spending intervals. A disjoint day's gap belongs to another date. */
 export async function readDaySpends(
   day: string,
   names?: string[],
   readVoice = voiceSpending,
   readApify = readApifySpends
 ) {
-  const { from = day, to } = dayRange(day, day);
-  const { lines, runs } = linesIn(names ?? (await logDays()), from, to);
-  const desk = readDesk((db) => turnsEndedIn(db, from, to), [], true);
-  if (desk.state === "unreadable") {
-    throw new Error(`desk: ${desk.why}`);
-  }
-  const voice = await readVoice(from, to);
-  const apify = await readApify(from, to);
+  const logs = names ?? (await logDays());
+  const chunks = await Promise.all(
+    dayRanges(day, day).map(async ({ from = day, to }) => {
+      const { lines, runs } = linesIn(logs, from, to);
+      const desk = readDesk((db) => turnsEndedIn(db, from, to), [], true);
+      if (desk.state === "unreadable") {
+        throw new Error(`desk: ${desk.why}`);
+      }
+      const [voice, apify] = await Promise.all([
+        readVoice(from, to),
+        readApify(from, to),
+      ]);
+      return {
+        spends: [
+          ...spendsOf(lines, runs, desk.state === "ok" ? desk.value : []),
+          ...spendsOfVoice(voice),
+          ...apify.spends,
+        ],
+        unsettled: voice.unsettled + apify.unsettled,
+      };
+    })
+  );
   return {
-    spends: [
-      ...spendsOf(lines, runs, desk.state === "ok" ? desk.value : []),
-      ...spendsOfVoice(voice),
-      ...apify.spends,
-    ],
-    unsettled: voice.unsettled + apify.unsettled,
+    spends: chunks.flatMap((chunk) => chunk.spends),
+    unsettled: chunks.reduce((count, chunk) => count + chunk.unsettled, 0),
   };
 }
 
@@ -204,19 +211,21 @@ export async function writeSpendingDays(
     first && day >= first && tries < DAYS_A_NIGHT;
     day = daysBefore(day, 1)
   ) {
-    // Its local bounds, never clamped to now: a day is read only once its next local midnight has passed.
-    const from = dayStart(day).toISOString();
-    const to = dayStart(daysBefore(day, -1)).toISOString();
-    // Read only a closed day whose whole span the log still holds (its first UTC file kept) and holds anything of: a
-    // UTC file covers its day, `to` excluded.
+    // A day is closed only after the end of its final interval. A UTC log file must intersect a real interval.
+    const ranges = windowRanges({ from: day, to: day });
+    const from = ranges[0]?.from;
+    const to = ranges.at(-1)?.to;
     const isHeld =
+      from &&
       first <= from.slice(0, 10) &&
-      names.some(
-        (n) =>
-          n.slice(0, 10) >= from.slice(0, 10) &&
-          `${n.slice(0, 10)}T00:00:00.000Z` < to
+      ranges.some((r) =>
+        names.some(
+          (n) =>
+            n.slice(0, 10) >= (r.from ?? from).slice(0, 10) &&
+            `${n.slice(0, 10)}T00:00:00.000Z` < r.to
+        )
       );
-    if (isThere(fileOf(day)) || !isHeld || to > clock().toISOString()) {
+    if (!to || isThere(fileOf(day)) || !isHeld || to > clock().toISOString()) {
       continue;
     }
     // Every day read counts once, written, waiting or failed.

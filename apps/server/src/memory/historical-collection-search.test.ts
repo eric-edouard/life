@@ -13,7 +13,7 @@ import { unit as unitFixture } from "./record-fixtures";
 import { lifeChat, messageUnits } from "./units";
 import { readPeople } from "./who";
 import { chatHits, chatsOf, mailHits } from "./words";
-import { noteZones } from "./zones";
+import { localDate, noteZones } from "./zones";
 
 const event = (
   id: string,
@@ -611,5 +611,63 @@ test("chats keeps both portions of a travel day and excludes instants outside it
     expect(result).not.toContain("following day");
   } finally {
     writeWhole(ZONES, stored);
+  }
+});
+
+test("a person's chat cursor keeps earlier instants whose local date is later, each once", async () => {
+  const saved = readFileSync(ZONES);
+  try {
+    noteZones([
+      { from: "2001-07-01T00:00:00.000Z", tz: "UTC" },
+      { from: "2001-07-02T00:50:00.000Z", tz: "Etc/GMT+1" },
+    ]);
+    const at = "2001-07-02T00:55:00.000Z";
+    const all = [
+      event("before-rollback", "2001-07-02T00:45:00.000Z"),
+      event("in-rollback", "2001-07-02T00:52:00.000Z"),
+      event("after-page", "2001-07-02T01:05:00.000Z"),
+    ].map((e) => ({
+      ...e,
+      chat: "ana-room",
+      fromMe: false,
+      sender: "Test Ana",
+    }));
+    const units = all.slice(0, 2).map((e, i) => ({
+      ...chatDay(910 + i, [e], ["person:test-ana", "person:me"]),
+      date: localDate(e.at),
+    }));
+    expect(units[0]?.date).toBe("2001-07-02");
+    expect(localDate(at)).toBe("2001-07-01");
+    mkdirSync(UNITS, { recursive: true });
+    mkdirSync(dirname(INDEX), { recursive: true });
+    for (const unit of units) {
+      writeFileSync(
+        join(UNITS, `${unit.date}.jsonl`),
+        `${JSON.stringify(unit)}\n`
+      );
+    }
+    buildIndex(
+      [],
+      INDEX,
+      {
+        corrections: [],
+        live: new Set(),
+        retired: new Map(),
+        standing: new Map(),
+      },
+      units.map((unit) => ({ unit }))
+    );
+    const read = (start: Date, end?: Date) =>
+      all.filter(
+        (e) => e.at >= start.toISOString() && (!end || e.at < end.toISOString())
+      );
+    const page = await chatsOf({ before: at, who: "Test Ana" }, { line: read });
+    expect(
+      messagesIn(page).map((line) => line.slice(line.lastIndexOf("[id ")))
+    ).toEqual(["[id before-rollback]", "[id in-rollback]"]);
+  } finally {
+    writeWhole(ZONES, saved);
+    rmSync(UNITS, { force: true, recursive: true });
+    rmSync(INDEX, { force: true });
   }
 });

@@ -254,17 +254,31 @@ export async function readDayParts(
   );
   const all = shared?.all ?? (await episodesWhere(() => true));
   const spans = readEpisodeSpans(all, date, date);
+  const dayRanges = episodeRangesOf({
+    allDay: true,
+    from: date,
+    to: daysBefore(date, -1),
+  });
   const episodes = [...spans]
     .flatMap(([episode, span]) => {
-      const [a, b] = daysOf(episode);
-      // A westward date-line crossing can end on the preceding written day.
-      const [first, last] = a <= b ? [a, b] : [b, a];
-      if (date < first || date > last) {
-        return [];
+      const ranges = episodeRangesOf(span);
+      if (span.allDay || ranges.length > 0) {
+        if (
+          !ranges.some((r) =>
+            dayRanges.some((d) => r.from < d.to && d.from < r.to)
+          )
+        ) {
+          return [];
+        }
+      } else {
+        // Keep the written dates visible when the evidence cannot resolve an interval.
+        const [a, b] = daysOf(episode);
+        if (a <= b ? date < a || date > b : date < b || date > a) {
+          return [];
+        }
       }
       const start =
-        span.from &&
-        (span.allDay ? episodeRangesOf(span)[0]?.from : Date.parse(span.from));
+        ranges[0]?.from ?? (span.from ? Date.parse(span.from) : undefined);
       return [{ episode, start }];
     })
     .sort((a, b) => {

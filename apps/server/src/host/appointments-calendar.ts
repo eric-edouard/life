@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { clock, DAY, iso } from "../core/clock";
+import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { digest } from "../core/hash";
 import { oneAtATimeAcross } from "../core/lock";
@@ -9,6 +9,7 @@ import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { settings } from "../core/settings";
 import {
+  readAppointmentCalendar,
   readAppointmentEvents,
   readAppointments,
 } from "../memory/appointments";
@@ -32,7 +33,6 @@ import {
   plannedOf,
 } from "../memory/planned-appointments";
 import { clip } from "../memory/units";
-import { dayNow, dayStart } from "../memory/zones";
 import { AppointmentEvent } from "../records/appointment";
 import { notifyPhone, pushIdOf } from "../sources/voice-server-push";
 import { type GoogleCalendar, googleCalendar } from "./google-calendar";
@@ -47,8 +47,6 @@ import { type GoogleCalendar, googleCalendar } from "./google-calendar";
 // same appointment coming back is written again.
 
 const OUTPUT = { lifeOutput: "appointments" } as const;
-/** How far ahead Life lists its events. */
-const AHEAD = 400 * DAY;
 
 /** Whether he agreed it in new lines, and its meeting link: kept on its event too (`lifeAgreed`, `lifeLink`, `lifeUnit`), past the window the arrival is read in. */
 const agreedOf = (a: Planned) =>
@@ -199,68 +197,27 @@ async function sync(now: Date) {
   if (!file && existsSync(APPOINTMENTS)) {
     return null;
   }
-  const today = dayNow(now);
   const cal = googleCalendar(appointments.calendar, appointments.account);
   const known = readAppointmentEvents().byAppointment;
-  // An event his Remove deleted is gone, even while Google still lists it.
-  const isDeleted = (id: string, of = "") => {
-    const last = known.get(of);
-    return (
-      (last?.op === "refused" || last?.op === "restored") && last.event === id
-    );
-  };
-  // From the start of his day: an event that ended before is never touched.
-  const listed = (
-    await cal.list(
-      dayStart(today).toISOString(),
-      iso(now.getTime() + AHEAD),
-      `lifeOutput=${OUTPUT.lifeOutput}`
-    )
-  ).filter((e) => !isDeleted(e.id, e.props.lifeAppointment));
-  // Of two events of one appointment, the one its last line wrote is kept, the other removed (a deleted one Google
-  // still lists after his Undo wrote it again).
-  const isWritten = (e: (typeof listed)[number]) =>
-    known.get(e.props.lifeAppointment ?? "")?.event === e.id;
-  const ordered = listed.toSorted(
-    (a, b) => Number(isWritten(b)) - Number(isWritten(a))
-  );
-  const published = new Map(
-    ordered
-      .toReversed()
-      .map((e) => [e.props.lifeAppointment ?? "", e.published])
+  const { listed, agreedOn, published } = await readAppointmentCalendar(
+    now,
+    known
   );
   const held = heldOf(
-    ordered.map((e) => ({
+    listed.map((e) => ({
       allDay: e.allDay,
       hash: e.props.lifeTiming ? e.props.lifeHash : undefined,
       id: e.id,
-      of: e.props.lifeAppointment ?? "",
+      of: e.of,
     }))
   );
   // Confirmed: its event says so, or his Undo brings back one he had confirmed.
   const confirmed = new Set([
-    ...listed.flatMap((e) =>
-      e.props.lifeConfirmed === "yes" ? [e.props.lifeAppointment ?? ""] : []
-    ),
+    ...listed.flatMap((e) => (e.props.lifeConfirmed === "yes" ? [e.of] : [])),
     ...[...known].flatMap(([of, l]) =>
       l.op === "restored" && l.confirmed ? [of] : []
     ),
   ]);
-  const agreedOn = new Map(
-    listed.flatMap((e) =>
-      e.props.lifeAgreed === "yes"
-        ? [
-            [
-              e.props.lifeAppointment ?? "",
-              {
-                link: e.props.lifeLink ?? null,
-                ...(e.props.lifeUnit ? { unit: e.props.lifeUnit } : {}),
-              },
-            ],
-          ]
-        : []
-    )
-  );
   const list = await drafted(
     plannedOf(
       file?.appointments ?? [],
