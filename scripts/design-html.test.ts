@@ -187,6 +187,12 @@ const CAPS: Record<string, Record<string, number>> = {
     styleBlocks: 1,
     styleLines: 80,
   },
+  "docs/design/2026-11-30-tell-life-about-this-v2.html": {
+    overrides: 4,
+    px: 60,
+    styleBlocks: 1,
+    styleLines: 34,
+  },
 };
 
 test("a page's counts: colours, px, style lines, and rules naming a library class", () => {
