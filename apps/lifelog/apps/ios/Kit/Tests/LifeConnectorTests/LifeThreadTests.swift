@@ -354,3 +354,14 @@ extension JSONDecoder {
     #expect(AuraSetting.saved(in: String(decoding: sent, as: UTF8.self)) == .standard)
     #expect(AuraSetting.saved(in: #"{"budget":{"monthlyUsd":5}}"#) == nil)
 }
+
+/// The few words the phone answers itself are a phone turn, never sent; any other words are not.
+@MainActor @Test func typedSettingsIsAPhoneTurn() {
+    let life = FakeLife()
+    let thread = LifeThread(api: life)
+    #expect(thread.answerOnPhone(" Settings. "))
+    #expect(!thread.answerOnPhone("Backup my notes"))
+    #expect(thread.entries.map(\.words) == [" Settings. "])
+    #expect(thread.entries.first?.isPhoneTurn == true)
+    #expect(life.askedKeys.withLock { $0.isEmpty })
+}

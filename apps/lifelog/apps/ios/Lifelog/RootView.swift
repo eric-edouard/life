@@ -4,8 +4,9 @@ import SwiftUI
 import UIKit
 
 /// The whole app: the thread, the field at the bottom, the edge, and two round buttons at the top (what waits on him,
-/// the pendant), which the iPhone Duo puts in its system bar instead. No tab bar and no other screen; the rest opens
-/// over it.
+/// the pendant), which the iPhone Duo puts in its system bar instead. No tab bar and no other screen: settings,
+/// connection, diagnostics and backup are turns (`ThreadTurns.phoneAnswer`); the Pendant, a pairing and what only iOS
+/// draws open over it.
 struct RootView: View {
     @Environment(SyncStore.self) private var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
@@ -30,7 +31,7 @@ struct RootView: View {
     @State private var isOpeningShown = true
 
     private enum Sheet: Identifiable {
-        case pendant, settings, link(String)
+        case pendant, link(String)
         /// A network's sign-in, from a fix card's tap.
         case signIn(SignInAsk)
         /// A pairing link the owner is asked to confirm: the lifelog server, Life, or both.
@@ -39,7 +40,6 @@ struct RootView: View {
         var id: String {
             switch self {
             case .pendant: "pendant"
-            case .settings: "settings"
             case .link(let ref): "link:" + ref
             case .signIn(let ask): "sign-in:" + ask.network
             case .pair(let offer): "pair:\(offer.id)"
@@ -84,7 +84,7 @@ struct RootView: View {
                                 .font(.line).foregroundStyle(Palette.muted)
                         }
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                        Button("Pair Life") { sheet = .settings }.buttonStyle(.pill(.filled, size: .compact))
+                        PairRow(isPaired: false).card()
                     }
                     .padding(Metrics.Spacing.xxl)
                 }
@@ -144,7 +144,6 @@ struct RootView: View {
         ) { sheet in
             switch sheet {
             case .pendant: PendantView().sheetStack()
-            case .settings: SettingsPage().toolbar { CloseItem { self.sheet = nil } }.sheetStack()
             case .link(let ref): LinkSheet(ref: ref)
             case .signIn(let ask): NetworkSignInSheet(ask: ask)
             case .pair(let offer): PairSheet(offer: offer, isPairing: $isPairing).sheetStack()
@@ -241,10 +240,9 @@ struct RootView: View {
     }
 
     private var actions: BlockActions {
-        BlockActions(
-            say: {
-                thread.ask($0, screen: screen); return true
-            }, openSettings: { sheet = .settings })
+        BlockActions(say: {
+            thread.ask($0, screen: screen)
+        })
     }
 
     private func send() {
@@ -263,7 +261,8 @@ struct RootView: View {
         let ask = Onboarding.screen(
             screen, asking: onboarding.next, isOpeningShown: isOpeningShown && profiles.isEmpty && sheet == nil)
         let isInterview = ask.tab == Onboarding.setupInterviewTab
-        if thread.ask(text, screen: ask), isInterview {
+        // The few words the phone answers itself are a phone turn, never the interview's answer.
+        if !thread.answerOnPhone(text), thread.ask(text, screen: ask), isInterview {
             onboarding.answer(.setupInterview, isLeft: false)
         }
         text = ""
@@ -278,36 +277,31 @@ struct RootView: View {
         if case .recording = capture.status.recording { true } else { false }
     }
 
-    private var countText: AttributedString {
-        var text = AttributedString("Waiting on you: \(openCount)")
-        guard urgent > 0 else { return text }
-        var red = AttributedString(" · \(urgent)")
-        red.foregroundColor = Palette.flag
-        text.append(red)
-        return text
-    }
     private var urgent: Int { life.waitingCount ?? 0 }
     /// What waits on him, the steps he left in the first pairing's questions included.
     private var openCount: Int { (life.openCount ?? 0) + onboarding.left.count }
-    private var isCountShown: Bool { openCount > 0 }
+    private var isCountShown: Bool { openCount > 0 || life.isOutOfReach }
 
-    /// The two round buttons: what waits on him (its count; tap lists every open ask in the thread, as the Duo's hand does, no call), and the pendant (long press: Settings).
+    /// The two round buttons: what waits on him (the round count; its tap lists every open ask in the thread, as the
+    /// Duo's hand does, no call; a coral "!" while Life is out of reach, whose tap is the connection turn), and the
+    /// pendant.
     private var buttons: some View {
         HStack {
             Button {
-                thread.showWaiting(life.openRefs ?? [])
+                if life.isOutOfReach {
+                    _ = thread.answerOnPhone("connection")
+                } else {
+                    thread.showWaiting(life.openRefs ?? [])
+                }
             } label: {
-                // Life out of reach changes nothing here: the notice in the thread says it (the prototype's `.sys`).
-                // The owner's temporary variant of 27 Nov 2026: "Waiting on you: N" (every open ask), then the urgent count in red.
-                Text(countText)
-                    .font(.rowTitle).monospacedDigit().padding(.horizontal, Metrics.Spacing.l)
-                    .frame(height: Metrics.tapTarget)
+                Text(life.isOutOfReach ? "!" : "\(openCount)").font(.rowTitle).monospacedDigit()
+                    .foregroundStyle(life.isOutOfReach ? Palette.flag : Palette.fg)
+                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
             }
-            .buttonBorderShape(.capsule)
             // Nothing waits: the button is gone, its place kept (the prototype's `visibility:hidden`).
             .opacity(isCountShown ? 1 : 0).disabled(!isCountShown)
             .accessibilityHidden(!isCountShown)
-            .accessibilityLabel("Waiting on you: \(openCount)")
+            .accessibilityLabel(life.isOutOfReach ? "Life is out of reach" : "Waiting on you: \(openCount)")
             Spacer()
             pendantButton
         }
@@ -339,7 +333,7 @@ struct RootView: View {
         }
     }
 
-    /// The pendant: its dot; tap opens it, long press Settings.
+    /// The pendant: its dot; a tap opens it.
     private var pendantButton: some View {
         Button {
             sheet = .pendant
@@ -355,7 +349,6 @@ struct RootView: View {
             }
             .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
         }
-        .contextMenu { Button("Settings") { sheet = .settings } }
         .accessibilityLabel(isRecording ? "Pendant, recording" : "Pendant, not recording")
     }
 }

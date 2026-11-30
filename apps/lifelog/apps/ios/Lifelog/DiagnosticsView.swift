@@ -2,7 +2,7 @@ import Capture
 import LifeConnector
 import SwiftUI
 
-/// What works, in one place: both connections as their pages say it, the Pendant, the audio waiting on the phone. "Run
+/// What works, in one place (the "diagnostics" turn): both connections as their pages say it, the Pendant, the audio waiting on the phone. "Run
 /// all checks" is every connection's "Check now"; "Copy report" puts the same lines on the clipboard, with no token and
 /// no address. The debug build adds the raw capture dump below.
 struct DiagnosticsView: View {
@@ -41,44 +41,35 @@ struct DiagnosticsView: View {
     private var version: String { "Build \(Bundle.main.buildWords) · iOS \(UIDevice.current.systemVersion)" }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                RowGroup(surface: .sheet) {
-                    ForEach(rows, id: \.title) { row in Row(title: row.title) { row.mark } }
-                }
-                VStack(spacing: Metrics.Spacing.m) {
-                    Button("Run all checks") { Task { await runAll() } }
-                        .buttonStyle(.pill(.filled, isBusy: isChecking))
-                    Button(copied ? "Copied" : "Copy report") {
-                        UIPasteboard.general.string =
-                            ([version] + rows.map { "\($0.title): \($0.mark.word)" })
-                            .joined(separator: "\n")
-                        copied = true
-                    }
-                    .task(id: copied) {
-                        guard copied else { return }
-                        try? await Task.sleep(for: .seconds(1.5))
-                        copied = false
-                    }
-                    .buttonStyle(.pill(.quiet))
-                }
-                Text(version).font(.line).foregroundStyle(Palette.muted)
-                #if DEBUG
-                    NavigationLink {
-                        CaptureDump()
-                    } label: {
-                        TextLink.label("Capture dump", to: .page)
-                    }
-                #endif
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+            RowGroup(surface: .sheet) {
+                ForEach(rows, id: \.title) { row in Row(title: row.title) { row.mark } }
             }
-            .padding(.horizontal, Metrics.gutter)
-            .padding(.top, Metrics.Spacing.s)
-            .padding(.bottom, Metrics.Spacing.xl)
-            .readingWidth()
+            VStack(spacing: Metrics.Spacing.m) {
+                Button("Run all checks") { Task { await runAll() } }
+                    .buttonStyle(.pill(.filled, isBusy: isChecking))
+                Button(copied ? "Copied" : "Copy report") {
+                    UIPasteboard.general.string =
+                        ([version] + rows.map { "\($0.title): \($0.mark.word)" })
+                        .joined(separator: "\n")
+                    copied = true
+                }
+                .task(id: copied) {
+                    guard copied else { return }
+                    try? await Task.sleep(for: .seconds(1.5))
+                    copied = false
+                }
+                .buttonStyle(.pill(.quiet))
+            }
+            Text(version).font(.line).foregroundStyle(Palette.muted)
+            #if DEBUG
+                NavigationLink {
+                    CaptureDump()
+                } label: {
+                    TextLink.label("Capture dump", to: .page)
+                }
+            #endif
         }
-        .background(Palette.sheet)
-        .navigationTitle("Diagnostics")
-        .notesOpening(.diagnostics)
     }
 
     private func runAll() async {

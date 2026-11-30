@@ -4,7 +4,7 @@ import ServerAPI
 import SwiftUI
 import Upload
 
-/// One connection's page, for Life and the pendant server alike: whether it works, where it is paired, "Check now" with
+/// One connection, as the "connection" turn shows it, for Life and the pendant server alike: whether it works, where it is paired, "Check now" with
 /// the lines it ticks, and "Pair again" by pasting the link. Everything it shows is a state the stores already hold
 /// (`LifeStore.link`, `SyncStore.summary`), the same ones the Settings row and Diagnostics read. The server's page also
 /// says what waits for it and the edits it refused.
@@ -12,10 +12,8 @@ struct ConnectionPage: View {
     let connection: Connection
     @Environment(SyncStore.self) private var sync
     @Environment(LifeStore.self) private var life
-    @Environment(\.openURL) private var openURL
     @State private var isChecking = false
     @State private var isChecked = false
-    @State private var refusal: String?
 
     private var address: URL? { connection == .life ? life.pairedOrigin : sync.server }
     private var link: LinkState { connection == .life ? life.link : sync.link }
@@ -23,33 +21,23 @@ struct ConnectionPage: View {
     private var checkedAt: Date? { connection == .life ? life.items.loadedAt : sync.feed.pulledAt }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                status
-                if address != nil {
-                    if let lines {
-                        RowGroup(surface: .sheet) { CheckLines(lines: lines).padding(Metrics.Spacing.l) }.appears()
-                    }
-                    RowGroup(surface: .sheet) {
-                        Row(title: "Address") {
-                            Text(address?.addressWords ?? "").font(.line).foregroundStyle(Palette.muted)
-                        }
-                    }
-                    if connection == .server { waiting }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+            status
+            if address != nil {
+                if let lines {
+                    RowGroup(surface: .sheet) { CheckLines(lines: lines).padding(Metrics.Spacing.l) }.appears()
                 }
-                actions
+                RowGroup(surface: .sheet) {
+                    Row(title: "Address") {
+                        Text(address?.addressWords ?? "").font(.line).foregroundStyle(Palette.muted)
+                    }
+                }
+                if connection == .server { waiting }
             }
-            .motion(Motion.standard, value: lines?.count)
-            .motion(Motion.standard, value: sync.pending.refused.count)
-            .padding(.horizontal, Metrics.gutter)
-            .padding(.top, Metrics.Spacing.s)
-            .padding(.bottom, Metrics.Spacing.xl)
-            .readingWidth()
+            actions
         }
-        .background(Palette.sheet)
-        .navigationTitle(connection.name)
-        .accessibilityIdentifier("connection.\(connection.id)")
-        .notesOpening(.connection)
+        .motion(Motion.standard, value: lines?.count)
+        .motion(Motion.standard, value: sync.pending.refused.count)
     }
 
     // MARK: Status
@@ -144,25 +132,7 @@ struct ConnectionPage: View {
                         .accessibilityIdentifier("connection.check")
                 }
             }
-            RowGroup(surface: .sheet) {
-                Row(
-                    title: address == nil ? "Pair" : "Pair again",
-                    detail: "Open the link Life shows on your Mac with the Camera, or paste it."
-                ) {
-                    PasteButton(payloadType: String.self) { pasted in
-                        guard let text = pasted.first?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-                        // Only a pairing link goes on; the token it carries is never drawn.
-                        if let url = URL(string: text), PairOffer(link: url) != nil {
-                            refusal = nil
-                            openURL(url)
-                        } else {
-                            refusal = "That isn't a pairing link."
-                        }
-                    }
-                    .labelStyle(.titleOnly).buttonBorderShape(.capsule)
-                }
-            }
-            if let refusal { Text(refusal).font(.line).foregroundStyle(Palette.flag) }
+            RowGroup(surface: .sheet) { PairRow(isPaired: address != nil) }
         }
     }
 

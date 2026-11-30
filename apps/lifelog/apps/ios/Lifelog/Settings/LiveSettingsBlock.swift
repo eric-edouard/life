@@ -1,48 +1,118 @@
+import Library
 import LifeConnector
+import OwnerSettings
+import ServerAPI
 import SwiftUI
 
-/// Life's settings block (`LifeBlock.settings`): the phone's own settings that act in place, a switch with its tick for
-/// a second. Only real settings are listed (a key this phone doesn't have is left out); `aura`, the halo settings, only
-/// when named. An `offer` is one more switch, off, whose tap says the question's words to Life, and which shows on once said.
+/// Life's settings block (`LifeBlock.settings`), and the phone's own turns ("settings", "connection", "diagnostics",
+/// "backup", "pair": `ThreadTurns.phoneAnswer`): every setting acts in place, a switch with its tick for a second, a value
+/// as pills, a choice as option cards. No keys: every setting, in groups, in the order of what breaks the app (what needs
+/// him, sending, dictation, the Pendant, what this phone allows, help). Only real keys are drawn (one this phone doesn't
+/// have is left out); `aura`, the halo settings, only when named. An `offer` is one more switch, off, whose tap says the
+/// question's words to Life, and which shows on once said. Help's pills open their phone turns.
 struct LiveSettingsBlock: View {
     var keys: [String]?
     var offer: LifeBlock.Offer?
-    /// Says the words to Life; whether it went.
+    /// Says the offer's words to Life; whether they went. Its own rows open phone turns (`LifeThread.answerOnPhone`).
     var say: (String) -> Bool = { _ in false }
-    var openSettings: () -> Void = {}
     @State private var ticked: String?
     @State private var isOffered = false
+    @State private var permissions = PermissionsStore()
 
-    private static let known = ["faceid", "appear", "pair"]
+    @Environment(SyncStore.self) private var sync
+    @Environment(CaptureStore.self) private var capture
+    @Environment(AppleHealthReader.self) private var appleHealth
+    @Environment(LifeStore.self) private var life
+    @Environment(OnboardingStore.self) private var onboarding
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @Bindable private var settings = Settings.shared
 
-    private var shown: [String] { keys?.filter((Self.known + ["aura"]).contains) ?? Self.known }
+    private static let all = ["needs", "faceid", "appear", "layout", "dictation", "pendant", "allows", "help"]
+    private static let known = all + ["aura", "pair", "connection", "diagnostics", "backup"]
+    /// The switches and values that share one box ("Sending", and the halo's).
+    private static let boxed = ["faceid", "appear", "layout", "aura"]
+
+    private var shown: [String] { keys?.filter(Self.known.contains) ?? Self.all }
+
+    /// The groups in order: the boxed keys as one, `box`, where the first of them stands.
+    private var groups: [String] {
+        var groups: [String] = []
+        for key in shown + (offer == nil ? [] : ["offer"]) {
+            let group = Self.boxed.contains(key) || key == "offer" ? "box" : key
+            if !groups.contains(group) { groups.append(group) }
+        }
+        return groups
+    }
 
     var body: some View {
-        SettingsBlock {
-            ForEach(Array(shown.enumerated()), id: \.element) { index, key in
-                if index > 0 { Hairline() }
-                row(key)
-            }
-            if let offer {
-                SettingSwitchRow(title: offer.label, isOn: isOffered, isTicked: ticked == offer.key) { _ in
-                    isOffered = say(offer.label)
-                    if isOffered { tick(offer.key) }
-                }
-            }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+            ForEach(groups, id: \.self) { group($0) }
+        }
+        .motion(Motion.standard, value: needsYouRows)
+        .task(id: scenePhase) {
+            guard scenePhase == .active, shown.contains("allows") || shown.contains("needs") else { return }
+            await permissions.refresh(noting: life.thread)
         }
     }
 
-    @ViewBuilder private func row(_ key: String) -> some View {
+    @ViewBuilder private func group(_ group: String) -> some View {
+        switch group {
+        case "box":
+            section("Sending") {
+                SettingsBlock {
+                    let rows = shown.filter(Self.boxed.contains)
+                    ForEach(Array(rows.enumerated()), id: \.element) { index, key in
+                        if index > 0 { Hairline() }
+                        boxRow(key)
+                    }
+                    if let offer {
+                        if !rows.isEmpty { Hairline() }
+                        SettingSwitchRow(title: offer.label, isOn: isOffered, isTicked: ticked == offer.key) { _ in
+                            isOffered = say(offer.label)
+                            if isOffered { tick(offer.key) }
+                        }
+                    }
+                }
+            }
+        case "needs": needsYou
+        case "dictation": section("Dictation") { dictation }
+        case "pendant": section("Pendant") { pendant }
+        case "allows": section("This phone allows") { rows { allows } }
+        case "help": section("Help") { help }
+        case "connection":
+            ForEach([Connection.life, .server], id: \.self) { connection in
+                section(connection.name, isAlwaysLabelled: true) { ConnectionPage(connection: connection) }
+            }
+        case "diagnostics": DiagnosticsView()
+        case "backup": BackupView()
+        default: rows { PairRow(isPaired: life.isPaired) }
+        }
+    }
+
+    /// A group under its name, when the block shows more than one.
+    private func section(_ label: String, isAlwaysLabelled: Bool = false, @ViewBuilder content: () -> some View)
+        -> some View
+    {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            if isAlwaysLabelled || groups.count > 1 {
+                Caps(label).padding(.horizontal, Metrics.Spacing.l).accessibilityAddTraits(.isHeader)
+            }
+            content()
+        }
+    }
+
+    /// `Row`s in one box: each row pads itself.
+    private func rows(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(spacing: 0) { content() }.card()
+    }
+
+    @ViewBuilder private func boxRow(_ key: String) -> some View {
         switch key {
-        case "faceid":
-            FaceIDRow()
-        case "appear":
-            AppearanceRow()
-        case "aura":
-            AuraBlock()
-        default:
-            Button(action: openSettings) { Row(title: "Pair again with your Mac") { RoundChevron() } }
-                .buttonStyle(.plain)
+        case "faceid": FaceIDRow()
+        case "appear": AppearanceRow()
+        case "layout": ThreadLayoutRow()
+        default: AuraBlock()
         }
     }
 
@@ -51,6 +121,258 @@ struct LiveSettingsBlock: View {
         Task {
             try? await Task.sleep(for: .seconds(1))
             if ticked == key { ticked = nil }
+        }
+    }
+
+    // MARK: Needs you
+
+    /// What needs him, each with its one button; the group is absent when nothing does.
+    private var needsYou: some View {
+        RowGroup(label: "Needs you", labelColor: Palette.flag) {
+            switch life.link {
+            case .notPaired:
+                Row(title: "Not paired", icon: "desktopcomputer", detail: "Inbox and Matters need Life on your Mac.") {
+                    RowButton(title: "Pair with Life") { _ = life.thread.answerOnPhone("pair") }
+                }
+            case .noAnswer:
+                Row(title: "Life does not answer", icon: "desktopcomputer", detail: lifeSilence) {
+                    RowButton(title: "Check") { _ = life.thread.answerOnPhone("connection") }
+                }
+            case .works, .checking: EmptyView()
+            }
+            switch sync.link {
+            case .notPaired:
+                Row(title: "Server is not paired", icon: "cloud", detail: "Recording goes on; nothing is sent.") {
+                    RowButton(title: "Pair") { _ = life.thread.answerOnPhone("pair") }
+                }
+            case .noAnswer:
+                Row(title: "Server does not answer", icon: "cloud", detail: "Audio waits on this phone.") {
+                    RowButton(title: "Check") { _ = life.thread.answerOnPhone("connection") }
+                }
+            case .works, .checking: EmptyView()
+            }
+            let transcription = TranscriptionFacts(sync)
+            if let count = transcription.waiting[.creditsOut] {
+                Row(
+                    title: "ElevenLabs credits are out", icon: "creditcard",
+                    detail: "\(conversationCount(count)) wait for words. Top up ElevenLabs and they go on their own.")
+            }
+            if let count = transcription.waiting[.macAway] {
+                Row(
+                    title: "\(conversationCount(count)) waiting for your Mac", icon: "desktopcomputer",
+                    detail: transcription.macDetail)
+            }
+            if notificationsListed {
+                let notAsked = permissions.notifications == .notAsked
+                Row(
+                    title: notAsked ? "Notifications not allowed yet" : "Notifications are off", icon: "bell",
+                    detail: "Cards can't reach you.", state: permissions.asks[.notifications] ?? .known
+                ) {
+                    RowButton(
+                        title: notAsked ? "Allow" : "Open", action: notAsked ? { ask(.notifications) } : openSettings)
+                }
+            }
+        }
+    }
+
+    /// What decides the rows of "Needs you", so each one that comes or goes animates.
+    private var needsYouRows: [String] {
+        let waiting = TranscriptionFacts(sync).waiting
+        return [
+            "\(life.link)", "\(sync.link)", "\(waiting[.creditsOut] ?? 0)", "\(waiting[.macAway] ?? 0)",
+            "\(notificationsListed)",
+        ]
+    }
+
+    /// Notifications' problem is already in "Needs you": its row below keeps only the state.
+    private var notificationsListed: Bool {
+        permissions.notifications == .notAsked || permissions.notifications == .off
+    }
+
+    private var lifeSilence: String {
+        let since = life.items.loadedAt.map { "Last read \($0.formatted(date: .omitted, time: .shortened)). " } ?? ""
+        return since + "The Mac may be asleep."
+    }
+
+    // MARK: This phone allows
+
+    /// The setup list's rows and words (`PhoneAccess`): Allow before it was asked, Settings when limited or off. The
+    /// pendant is paired from its own page.
+    private var allows: some View {
+        ForEach(PhoneAccess.allCases.filter { $0 != .health || AppleHealthReader.isAvailable }, id: \.self) {
+            permission($0)
+        }
+    }
+
+    /// One access: its line, and its one button. Notifications' trouble is already in "Needs you", so its row has none.
+    private func permission(_ access: PhoneAccess) -> some View {
+        let status = permissions.status(
+            access, hasPendant: capture.hasKnownPendant, hasNoPendant: onboarding.record.hasNoPendant)
+        let kind = PermissionsStore.kind(access)
+        let listed = access == .notifications && notificationsListed && shown.contains("needs")
+        return Row(
+            title: access.title, icon: access.symbol, detail: access.line(status),
+            state: kind.flatMap { permissions.asks[$0] } ?? .known
+        ) {
+            if listed {
+                EmptyView()
+            } else if status == .notAsked, let kind {
+                RowButton(title: access.allow) { ask(kind) }
+            } else if PhoneAccess.needsSettings(status) {
+                RowButton(title: "Settings", action: openSettings)
+            } else if status == .allowed || status == .asked {
+                StateMark(glyph: .ok, word: "On")
+            }
+        }
+        .accessibilityIdentifier("pendant.settings.\(access.rawValue)")
+    }
+
+    private func ask(_ kind: PermissionsStore.Kind) {
+        Task {
+            await permissions.ask(kind)
+            if kind == .appleHealth { await appleHealth.sync() }
+        }
+    }
+
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+    }
+
+    // MARK: Dictation
+
+    /// Where his words are heard when he talks into any field: option cards, each with what it means.
+    private static let dictationChoices: [(heard: ServerClient.Switches.DictationHeard, title: String, line: String)] =
+        [
+            (.mac, "On your Mac", "Words appear when you pause, heard on your Mac."),
+            (.instant, "Instant (ElevenLabs)", "Words appear as you speak. Your audio goes to ElevenLabs."),
+        ]
+
+    @ViewBuilder private var dictation: some View {
+        let heard = serverValue(.dictationHeard, feed: sync.feed.switches, pending: sync.pending)
+        ChoiceCards(
+            options: Self.dictationChoices.map { ($0.title, $0.line) },
+            chosen: Self.dictationChoices.firstIndex { $0.heard == heard.shown } ?? -1
+        ) { index in
+            let choice = Self.dictationChoices[index].heard
+            guard heard.shown != choice else { return }
+            Task { await sync.perform(.switches(dictationHeard: choice)) }
+        }
+        .disabled(heard.shown == nil)
+        .accessibilityIdentifier("settings.dictation")
+        if case .refused(_, let message) = heard {
+            Text(message).font(.line).foregroundStyle(Palette.flag).padding(.horizontal, Metrics.Spacing.l)
+        }
+    }
+
+    // MARK: Pendant
+
+    /// Its switch, and each warning as value pills.
+    private var pendant: some View {
+        rows {
+            ServerRow(
+                title: "Transcribe what it hears", icon: "text.alignleft",
+                value: serverValue(.transcription, feed: sync.feed.switches, pending: sync.pending)
+            ) {
+                RowSwitch(title: "Transcribe what it hears", isOn: $0) { on in
+                    Task { await sync.perform(.switches(transcription: on)) }
+                }
+            }
+            .accessibilityIdentifier("settings.switch.transcription")
+            Group {
+                let minutes = serverValue(.openAppAfterMinutes, feed: sync.feed.switches, pending: sync.pending)
+                if let shown = minutes.shown {
+                    Hairline()
+                    values("Remind me to open the app", [0, 10, 15, 30, 60], shown) {
+                        $0 == 0 ? "Off" : "\($0) min"
+                    } set: {
+                        minutes in
+                        Task { await sync.perform(.switches(openAppAfterMinutes: minutes)) }
+                    }
+                    .accessibilityIdentifier("settings.openAppAfter")
+                }
+                Hairline()
+                values("Warn me at low battery", [0, 10, 20, 30], lowBattery) {
+                    $0 == 0 ? "Off" : "\($0)%"
+                } set: {
+                    percent in
+                    settings.alerts.lowBattery = percent > 0
+                    if percent > 0 { settings.alerts.lowBatteryPercent = percent }
+                }
+                .accessibilityIdentifier("pendant.settings.lowBattery")
+                Hairline()
+                values("Warn me when storage fills", [0, 70, 80, 90], lowStorage) {
+                    $0 == 0 ? "Off" : "\($0)%"
+                } set: {
+                    used in
+                    settings.alerts.lowPendantStorage = used > 0
+                    if used > 0 { settings.alerts.lowPendantStoragePercent = 100 - used }
+                }
+                .accessibilityIdentifier("pendant.settings.lowStorage")
+            }
+            .padding(.horizontal, Metrics.Spacing.l)
+        }
+    }
+
+    /// A value as equal pills, the chosen one filled: the stored value too when it is none of them.
+    private func values(
+        _ title: String, _ options: [Int], _ stored: Int, name: @escaping (Int) -> String, set: @escaping (Int) -> Void
+    ) -> some View {
+        let choices = options.contains(stored) ? options : (options + [stored]).sorted()
+        return SettingValueRow(title: title, choices: choices.map(name), selection: name(stored)) { picked in
+            if let value = choices.first(where: { name($0) == picked }) { set(value) }
+        }
+    }
+
+    /// The alert's value: off, or its threshold.
+    private var lowBattery: Int { settings.alerts.lowBattery ? settings.alerts.lowBatteryPercent : 0 }
+    private var lowStorage: Int {
+        settings.alerts.lowPendantStorage ? 100 - settings.alerts.lowPendantStoragePercent : 0
+    }
+
+    // MARK: Help
+
+    /// The build, and Diagnostics and Backup as pills that ask for their turns.
+    private var help: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            rows {
+                Row(title: "Build", icon: "info.circle") {
+                    Text(Bundle.main.buildWords).font(.line).foregroundStyle(Palette.muted)
+                }
+            }
+            PillRow {
+                ForEach(["Diagnostics", "Backup"], id: \.self) { word in
+                    Button(word) { _ = life.thread.answerOnPhone(word.lowercased()) }.buttonStyle(
+                        .pill(.quiet, size: .row)
+                    )
+                    .accessibilityIdentifier("pendant.settings.\(word.lowercased())")
+                }
+            }
+        }
+    }
+}
+
+/// "Pair" or "Pair again": the link Life shows on the Mac, opened with the Camera or pasted here. Only a pairing link
+/// goes on (`RootView` asks before it applies); the token it carries is never drawn.
+struct PairRow: View {
+    let isPaired: Bool
+    @Environment(\.openURL) private var openURL
+    @State private var refusal: String?
+
+    var body: some View {
+        Row(
+            title: isPaired ? "Pair again" : "Pair",
+            detail: refusal ?? "Open the link Life shows on your Mac with the Camera, or paste it."
+        ) {
+            PasteButton(payloadType: String.self) { pasted in
+                guard let text = pasted.first?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+                if let url = URL(string: text), PairOffer(link: url) != nil {
+                    refusal = nil
+                    openURL(url)
+                } else {
+                    refusal = "That isn't a pairing link."
+                }
+            }
+            .labelStyle(.titleOnly).buttonBorderShape(.capsule)
         }
     }
 }

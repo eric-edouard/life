@@ -1,11 +1,10 @@
 import LifeConnector
 import SwiftUI
 
-/// What a block may do: only his words and the phone's own screens, never an act of its own.
+/// What a block may do: only his words, never an act of its own.
 struct BlockActions {
-    /// An answer he taps in a question goes as his words.
+    /// An answer he taps in a question goes to Life as his words.
     var say: (String) -> Bool = { _ in false }
-    var openSettings: () -> Void = {}
 }
 
 /// One of Life's components (`LifeBlock`). Items and pictures are Life's own things by ref, drawn live (`Items/`); the
@@ -44,7 +43,7 @@ struct BlockView: View {
         case .whichPerson(let people):
             WhichPersonBlock(people: people, say: { _ = actions.say($0) })
         case .settings(let keys, let offer):
-            LiveSettingsBlock(keys: keys, offer: offer, say: actions.say, openSettings: actions.openSettings)
+            LiveSettingsBlock(keys: keys, offer: offer, say: actions.say)
         }
     }
 }

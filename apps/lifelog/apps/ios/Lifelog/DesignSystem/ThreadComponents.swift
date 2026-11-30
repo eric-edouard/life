@@ -491,55 +491,41 @@ private struct OptionalID: ViewModifier {
     }
 }
 
-/// A notice at the top of the thread, shaped as a row: a round icon, the title, one muted line. Opened it shows what
-/// to do about it in place (the settings block), never a button with a word (owner, 26 Nov 2026).
-struct NoticeBlock<Detail: View>: View {
+/// A notice Life starts, an ask's header only: a round icon, the title, one muted line; no tap, no answers (the design
+/// "into the chat", 30 Nov 2026).
+struct NoticeBlock: View {
     let title: String
     var message: String?
     /// The trouble is over: a green tick leads its line (the notice settles where it stood).
     var isSettled = false
     var mark: Glyph.Mark?
-    var isOpen = false
-    var toggle: () -> Void = {}
-    /// The tests' handle (`AID`), on the tap itself.
+    /// The tests' handle (`AID`).
     var id: String?
-    @ViewBuilder var detail: Detail
     /// The disc grows with the text size, so the mark stays inside it and inside the gutter.
     @ScaledMetric private var disc = Metrics.disc
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            Button(action: toggle) {
-                HStack(spacing: Metrics.Spacing.m) {
-                    Group {
-                        if let mark { Glyph(mark, size: 20) } else { Image(systemName: "exclamationmark.circle") }
-                    }
-                    .font(.rowTitle).foregroundStyle(Palette.muted)
-                    .frame(width: disc, height: disc).background(Palette.tint, in: .circle)
-                    .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                        Text(title).font(.rowTitle).multilineTextAlignment(.leading)
-                        if let message {
-                            HStack(spacing: Metrics.Spacing.xs) {
-                                if isSettled { Glyph(.tick, size: 13).foregroundStyle(Palette.ok) }
-                                Text(message).font(.line).foregroundStyle(Palette.muted)
-                            }
-                        }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                }
-                .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+        HStack(spacing: Metrics.Spacing.m) {
+            Group {
+                if let mark { Glyph(mark, size: 20) } else { Image(systemName: "exclamationmark.circle") }
             }
-            .buttonStyle(.plain)
-            .modifier(OptionalID(id: id))
-            if isOpen { detail }
+            .font(.rowTitle).foregroundStyle(Palette.muted)
+            .frame(width: disc, height: disc).background(Palette.tint, in: .circle)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                Text(title).font(.rowTitle).multilineTextAlignment(.leading)
+                if let message {
+                    HStack(spacing: Metrics.Spacing.xs) {
+                        if isSettled { Glyph(.tick, size: 13).foregroundStyle(Palette.ok) }
+                        Text(message).font(.line).foregroundStyle(Palette.muted)
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
-    }
-}
-
-extension NoticeBlock where Detail == EmptyView {
-    init(title: String, message: String? = nil, isSettled: Bool = false, mark: Glyph.Mark? = nil) {
-        self.init(title: title, message: message, isSettled: isSettled, mark: mark) { EmptyView() }
+        .frame(minHeight: Metrics.tapTarget)
+        .accessibilityElement(children: .combine)
+        .modifier(OptionalID(id: id))
     }
 }

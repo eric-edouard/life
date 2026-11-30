@@ -1,11 +1,10 @@
 import SwiftUI
 
 /// The notice Life says in the thread (the prototype's `.sys`): threaded and mix, at the thread's end; pager, as a turn
-/// Life starts. It says "You're offline" or "Your Mac isn't answering" while Life cannot be reached, with the phone's own
-/// settings under it, then, once, "Back" with how many of his answers went. No tap and not in the count.
+/// Life starts, its header only. It says "You're offline" or "Your Mac isn't answering" while Life cannot be reached,
+/// then, once, settles in place: "Back" with how many of his answers went. No tap and not in the count.
 struct Notices: View {
     @Environment(LifeStore.self) private var life
-    let openSettings: () -> Void
     /// When this phone first found Life out of reach, for a path that is gone (a read says it itself otherwise).
     @State private var seenAt: Date?
     /// What the notice said while it stood, so it settles in place with the same title and mark.
@@ -16,16 +15,10 @@ struct Notices: View {
             if life.isOutOfReach {
                 let title = life.isOffline ? "You're offline" : "Your Mac isn't answering"
                 let mark: Glyph.Mark = life.isOffline ? .offline : .mac
-                NoticeBlock(
-                    title: title, message: line, mark: mark, isOpen: true, id: AID.noticeOutOfReach
-                ) {
-                    LiveSettingsBlock(
-                        keys: life.isOffline ? ["faceid", "appear"] : ["faceid", "appear", "pair"],
-                        openSettings: openSettings)
-                }
-                .transition(Motion.appears)
-                .onAppear { was = (title, mark) }
-                .onChange(of: title) { was = (title, mark) }
+                NoticeBlock(title: title, message: line, mark: mark, id: AID.noticeOutOfReach)
+                    .transition(Motion.appears)
+                    .onAppear { was = (title, mark) }
+                    .onChange(of: title) { was = (title, mark) }
             } else if let back = life.caughtUp, let was {
                 NoticeBlock(
                     title: was.title,
