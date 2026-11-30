@@ -1,9 +1,9 @@
-// AskCard (DesignSystem/AskComponents.swift): an ask unfolded, alone. Its header is the row's face, title and line,
+// AskCard (DesignSystem/AskCard.swift): an ask unfolded, alone. Its header is the row's face, title and line,
 // larger (a draft's header is its chat's head instead); then why Life asks, what he needs in hand, the plan, and its
 // answers: the recommended one wide and cream, the rest and Later small under it. Props: the card as `read_inbox`
 // sends it, plus `state`: `ask` (default), `answered`, `skipped` (folded back to its row) or `later`.
 import { render as draftBlock } from "./DraftBlock.js";
-import { dayOf, esc, face, MARK, markOf, tick, whoOf } from "./parts.js";
+import { dayOf, esc, face, MARK, markOf, tick, whoOf } from "../parts.js";
 
 const money = (n) => `${n.value.toLocaleString("en-GB")} ${esc(n.currency)}`;
 const kv = (label, value, cls = "") => `<div class="kv"><span>${esc(label)}</span><b${cls ? ` class="${cls}"` : ""}>${value}</b></div>`;

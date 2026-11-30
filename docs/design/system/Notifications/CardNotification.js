@@ -1,7 +1,7 @@
 // CardNotification (new: the phone's notification is the system's, CardNotification in Kit only reads it): a card's
 // push as the lock screen shows it, its title, who asks and when, the draft whole or the question, then its answers:
 // the recommended one first, and Later. Props: the card as `read_inbox` sends it.
-import { esc, whoOf } from "./parts.js";
+import { esc, whoOf } from "../parts.js";
 
 export function render(card) {
   const best = card.options?.find((o) => o.id === card.recommended) ?? card.options?.[0];

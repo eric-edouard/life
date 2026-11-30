@@ -1,7 +1,7 @@
-// SentLine (DesignSystem/ThreadComponents.swift): a sent message's line under its row: "Sent to Lena · Undo until Fri";
+// SentLine (DesignSystem/SentLine.swift): a sent message's line under its row: "Sent to Lena · Undo until Fri";
 // asked to undo, what the other side will see and the choice; then Undoing…, then Deleted. Props: `to`, `phase`
 // (`sent`, `final` with no Undo, `confirming`, `undoing`, `undone`), `until`, and `line`, what confirming says.
-import { esc, tick } from "./parts.js";
+import { esc, tick } from "../parts.js";
 
 export function render({ line, phase = "sent", to, until }) {
   const sent = `${tick}${to ? `Sent to ${esc(to)}` : "Sent"}`;
