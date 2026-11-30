@@ -30,6 +30,14 @@ struct DraftBlock: View {
     /// Life's steps say it went: the shadow fades. One that may have gone stays drafted.
     private var isSent: Bool { delivery == .handed || delivery == .sent }
 
+    private var bubbleText: Color {
+        #if DEBUG
+            // The light gallery's unsent iMessage is a pale tint, not the full sent blue.
+            if CommandLine.arguments.contains("-askCards"), !isSent, draft.channel == "imessage" { return Palette.fg }
+        #endif
+        return look.text
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             ChatHead(check: check, draft: draft, look: look).padding(.bottom, Metrics.Spacing.s)
@@ -134,7 +142,7 @@ struct DraftBlock: View {
     /// A drafted bubble: an outline in the platform's accent, dashed, over a wash of it, until it is sent; then solid.
     @ViewBuilder private func drafted(_ content: some View) -> some View {
         let shape = bubble(isMine: true)
-        content.font(.line).foregroundStyle(look.text)
+        content.font(.line).foregroundStyle(bubbleText)
             .padding(.horizontal, 11).padding(.vertical, 7)
             .background(isSent ? look.sent : AnyShapeStyle(look.bar.opacity(Metrics.Opacity.wash)), in: shape)
             .overlay { if !isSent { shape.strokeBorder(look.bar, style: Self.dashed) } }

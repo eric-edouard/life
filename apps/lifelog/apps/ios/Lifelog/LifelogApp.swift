@@ -23,7 +23,9 @@ struct LifelogApp: App {
         WindowGroup {
             #if DEBUG
                 Group {
-                    if let componentLink {
+                    if CommandLine.arguments.contains("-askCards") {
+                        askCardGallery()
+                    } else if let componentLink {
                         ComponentLinkView(link: componentLink).id(componentLink).stores(of: appDelegate)
                     } else {
                         catalogOrRoot
@@ -35,6 +37,9 @@ struct LifelogApp: App {
             #endif
         }
         .onChange(of: scenePhase) { _, phase in
+            #if DEBUG
+                if CommandLine.arguments.contains("-askCards") { return }
+            #endif
             switch phase {
             case .active:
                 Task { await appDelegate.capture.becameActive() }
@@ -155,6 +160,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
+        #if DEBUG
+            if CommandLine.arguments.contains("-askCards") { return true }
+        #endif
         // How iOS launched this process, read before capture starts and sends a heartbeat. No content. launchOptions
         // is left out: it came empty on every launch, Bluetooth relaunches included (Oct 15–20). A new boot time means
         // the phone restarted.
