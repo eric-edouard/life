@@ -65,7 +65,9 @@ struct OnboardingView: View {
         .task { await open() }
         .onChange(of: onboarding.next, initial: true) { putStep() }
         // Back from iOS Settings, every access is read again.
-        .onChange(of: scenePhase) { if scenePhase == .active { Task { await onboarding.permissions.refresh() } } }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { Task { await onboarding.permissions.refresh(noting: life.thread) } }
+        }
         .onChange(of: pendantPairing) { if pendantPairing == .paired { pairingSince = nil } }
         .givesUpPairing(since: pairingSince, phase: { pendantPairing }, hasGivenUp: $hasGivenUp)
         .sheet(item: $signIn, onDismiss: { Task { await signedIn() } }) { ask in

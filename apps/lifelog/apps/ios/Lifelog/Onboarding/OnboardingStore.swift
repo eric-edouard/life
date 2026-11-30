@@ -35,7 +35,7 @@ final class OnboardingStore {
 
     /// What iOS and Life answer now: the questions that need no asking.
     func refresh() async {
-        await permissions.refresh()
+        await permissions.refresh(noting: life.thread)
         await life.refreshIntegrations()
     }
 
@@ -74,6 +74,6 @@ final class OnboardingStore {
         } else {
             await capture.askBluetooth()
         }
-        await permissions.refresh()
+        await permissions.refresh(noting: life.thread)
     }
 }

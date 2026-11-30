@@ -91,6 +91,17 @@ final class PermissionsStore {
             }
     }
 
+    /// Each permission read again, its state noted on the thread for his next words (`LifeThread.noteState`: only a
+    /// change goes).
+    @MainActor func refresh(noting thread: LifeThread) async {
+        await refresh()
+        let states: [(PhoneChange.Key, Status)] = [
+            (.notifications, notifications), (.location, location), (.microphone, microphone),
+            (.bluetooth, bluetooth), (.appleHealth, appleHealth),
+        ]
+        for (key, status) in states { thread.noteState(key, PhoneAccess.phoneChangeOf(status)) }
+    }
+
     /// His Allow: iOS asks; the row then shows the answer, or why iOS never asked. `pick`: his choice under Why?, Life's
     /// (0) by default: notifications ask Focus too, location asks Always.
     func ask(_ kind: Kind, pick: Int = 0) async {

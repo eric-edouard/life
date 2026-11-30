@@ -131,7 +131,7 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude or Codex subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
-  call lines do (who, when, how long; no content), so nothing new leaves the Mac. With the `apple-health` source on,
+  call lines do (who, when, how long; no content), so nothing new leaves the Mac. His Ask Life words go with the refs on his screen and his phone changes since his last ask (each permission's state, his Thread, Appearance and Face ID before Send settings, and the screen he last opened: Settings, Connection, Diagnostics, a profile or the pendant; names from a closed list, no content), and when he wrote words sent late (his yes of 30 Nov 2026). With the `apple-health` source on,
   that text includes each day's Apple Health lines (sleep and workouts). With the `photos` source on, it includes each
   day's photo lines: times, Apple's place and address, coordinates to 10 m, scene words, the words Apple found in the
   photos, the names Apple's People gives, his captions and, with `describePhotos` on, Life's own one-paragraph description of each

@@ -42,6 +42,7 @@ struct ProfileView: View {
             .motion(Motion.standard, value: read != nil)
         }
         .background(Palette.bg).task { await life.refreshPerson(ref) }
+        .notesOpening(.profile)
     }
 
     /// Their running matters, each opening its page.

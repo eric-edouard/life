@@ -156,6 +156,9 @@ struct RootView: View {
             guard scenePhase == .active else { return }
             sync.becameActive()
             await life.refreshOnForeground()
+            // ponytail: queued card answers go before queued asks, whatever order he made them in; Life orders asks by
+            // when they reach it (`asked_at`) and says when each was written (`wroteAt`). One queue of both, in his
+            // order, if an ask ever needs a card answer it followed.
             await thread.sendWaiting(screen: screen)
             await thread.keepWarm()
         }
@@ -371,4 +374,17 @@ private struct SideBarReader: ViewModifier {
         @Binding var edge: HorizontalEdge?
         func body(content: Content) -> some View { content.onChange(of: shown, initial: true) { edge = shown } }
     }
+}
+
+extension View {
+    /// Notes on the thread that he opened `screen`: a phone change, sent with his next words.
+    func notesOpening(_ screen: PhoneChange.Value) -> some View { modifier(OpeningNote(screen: screen)) }
+}
+
+private struct OpeningNote: ViewModifier {
+    /// None in a preview.
+    @Environment(LifeStore.self) private var life: LifeStore?
+    let screen: PhoneChange.Value
+
+    func body(content: Content) -> some View { content.onAppear { life?.thread.note(.opened, screen) } }
 }
