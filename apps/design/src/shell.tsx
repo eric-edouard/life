@@ -21,7 +21,7 @@ import { Glow } from "./pages/glow";
 import { Home } from "./pages/home";
 import { GROUPS, InCode } from "./pages/kind-browser";
 import { Library } from "./pages/library";
-import { type Stamps, slugOf, useStamps } from "./pages/parts";
+import { groupRouteOf, type Stamps, slugOf, useStamps } from "./pages/parts";
 import { Sync } from "./pages/sync";
 import { AppScreen, Viewer } from "./pages/viewer";
 import { dragOf, isClosingDrag } from "./sheet";
@@ -62,7 +62,7 @@ const SECTIONS: Section[] = [
   {
     entries: GROUPS.map((g) => ({
       about: "",
-      path: `in-code/${slugOf(g)}`,
+      path: groupRouteOf(slugOf(g)),
       title: g,
     })),
     page: "in-code",

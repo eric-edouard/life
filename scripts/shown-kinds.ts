@@ -26,6 +26,7 @@ import {
 } from "@life/server/src/records/main-session-wire";
 import { z } from "zod";
 import type { ShownKindEntry, ShownKinds } from "../apps/design/src/catalog";
+import askCoverage from "../apps/lifelog/fixtures/ask-coverage.json";
 import shownKindsFile from "../docs/design/shown-kinds.json";
 
 // The shown kinds (docs/glossary.md): everything Life's host or agent can make the phone show, from the server's and the
@@ -120,7 +121,6 @@ const drawnAs: Record<string, ReturnType<typeof evidence>> = {
   "answer block: document": blockView("DocumentBlock"),
   "answer block: items": blockView("ItemsBlock"),
   "answer block: phrase": blockView("PhraseBlock"),
-  "answer block: pictures": blockView("PicturesBlock"),
   "answer block: place": blockView("PlaceBlock"),
   "answer block: question": blockView("QuestionBlock"),
   "answer block: settings": blockView("LiveSettingsBlock"),
@@ -221,15 +221,24 @@ const SWIFT_ONLY: Record<string, ReturnType<typeof evidence>> = {
   ),
 };
 
+// The phone dispatches these kinds, but the view cannot render the wire example (see ask-coverage.json).
+const partialViews: Record<string, ReturnType<typeof evidence>> = {
+  "answer block: pictures": blockView("PicturesBlock"),
+};
+
 /** The same Swift evidence for the coverage gate and the catalog. */
 export const swiftEvidenceOf = (
   kind: string,
   views: Record<string, string>
 ) => {
   const [list = ""] = kind.split(KIND_NAME);
-  const found = drawnAs[kind] ?? SWIFT_ONLY[list];
-  const drawn = Boolean(found?.match.test(views[found.file] ?? ""));
-  return { drawn, swiftView: drawn ? found?.view : undefined };
+  const supported = drawnAs[kind] ?? SWIFT_ONLY[list];
+  const found = supported ?? partialViews[kind];
+  const matched = found?.match.test(views[found.file] ?? "");
+  return {
+    drawn: Boolean(supported && matched),
+    swiftView: matched ? found?.view : undefined,
+  };
 };
 
 /** Each list's group in the designs app's In code section, in the section's order. */
@@ -350,7 +359,7 @@ const captureDescriptions = Object.fromEntries(
       swift("Lifelog/Pendant/CaptureCondition+Copy.swift").split(
         "var todo:"
       )[0] ?? ""
-    ).matchAll(/case \.([A-Za-z]+)(?:\(.*?\))?:\s*"([^"\n]+)"/g),
+    ).matchAll(/case \.([A-Za-z]+):\s*"([^"\n]+)"/g),
   ]
     .filter(([, , copy]) => !copy?.includes("\\("))
     .map(([, k, copy]) => [k, copy])
@@ -411,6 +420,7 @@ export interface ShownKindPage {
   example: unknown;
   group: string;
   kind: string;
+  missingViewReason?: string;
   /** Its value's JSON schema, from its zod schema; none when the server has none. */
   schema: unknown;
   swiftView?: string;
@@ -452,6 +462,9 @@ export const readShownKindPages = (): ShownKindPage[] => {
           example: exampleOf(list, k, objects),
           group: GROUP_OF[list] ?? list,
           kind,
+          missingViewReason: askCoverage.notYetDrawn.find(
+            (e) => e.kind === kind && e.lacks.includes("view")
+          )?.reason,
           schema: schema
             ? z.toJSONSchema(schema, { io: "input", unrepresentable: "any" })
             : null,

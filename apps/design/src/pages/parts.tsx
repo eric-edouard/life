@@ -5,6 +5,8 @@ import type { ShownKindPage } from "../../../../scripts/shown-kinds";
 import { agoOf, STAMPS_URL, urlOf } from "../catalog";
 import { type StatusRow, type SyncStatus, syncStatusOf } from "../shown-kind";
 
+import { hrefOf } from "../site";
+
 const BOARD = "2026-11-23-chat-first/parity/board.json";
 
 export function Header({ about, title }: { about?: ReactNode; title: string }) {
@@ -95,8 +97,9 @@ export function StatusChip({
 
 export const slugOf = (group: string) =>
   group.toLowerCase().replace(/\W+/g, "-");
+export const groupRouteOf = (slug: string) => `in-code/${slug}`;
 export const kindHrefOf = (page: ShownKindPage, group = slugOf(page.group)) =>
-  `#/in-code/${group}/${encodeURIComponent(page.kind)}`;
+  hrefOf(`${groupRouteOf(group)}/${encodeURIComponent(page.kind)}`);
 
 export type Stamps = [string, number][];
 

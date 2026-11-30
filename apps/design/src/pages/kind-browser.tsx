@@ -3,9 +3,11 @@ import pages from "virtual:shown-kinds";
 import { useEffect, useState } from "react";
 import type { ShownKindPage } from "../../../../scripts/shown-kinds";
 import { SYNC_STATUSES } from "../shown-kind";
+import { hrefOf } from "../site";
 import { KindPreview, Section } from "./in-code";
 import {
   type Board,
+  groupRouteOf,
   Header,
   kindHrefOf,
   rowsOf,
@@ -38,7 +40,9 @@ function Details({ page, board }: { page: ShownKindPage; board: Board }) {
           <StatusChip at={board.at} status={statusOf(page, board)} />
         </div>
         <p className="m-0 text-muted text-row-line">
-          {page.drawn ? "App coverage found." : "No app coverage recorded."}{" "}
+          {page.drawn
+            ? "App coverage found."
+            : (page.missingViewReason ?? "No app coverage recorded.")}{" "}
           {states} design {states === 1 ? "state" : "states"}.{" "}
           {rows.length
             ? rows.map((r) => `${r.id} (${rowWordsOf(r)})`).join(", ")
@@ -150,7 +154,7 @@ export function InCode({ group, kind }: { group: string; kind?: string }) {
     ? pages.find((p) => p.kind === kind)
     : (visible.find((r) => r.page.kind === hovered)?.page ?? visible[0]?.page);
   const openGroup = (g: string) => {
-    location.hash = `/in-code/${g}`;
+    location.hash = hrefOf(groupRouteOf(g));
   };
   return (
     <div className="@container flex flex-col gap-5">
@@ -190,7 +194,7 @@ export function InCode({ group, kind }: { group: string; kind?: string }) {
         {kind ? (
           <a
             className="py-2 text-fg text-row-line"
-            href={`#/in-code/${activeGroup}`}
+            href={hrefOf(groupRouteOf(activeGroup))}
           >
             Back to list ({visible.length})
           </a>
