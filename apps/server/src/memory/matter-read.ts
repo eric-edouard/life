@@ -184,12 +184,17 @@ function statusOf(
   steps: MatterStepNow[],
   newestOpen: MatterStepNow | undefined,
   today: string,
+  linkEndings: MatterRecords["linkEndings"],
   followup?: FollowupEnd
 ): MatterStatus {
   if (!open) {
-    const probable = followup
-      ? followup.probable
-      : steps.some((s) => s.ending?.by === "link");
+    const probable =
+      followup?.probable ||
+      steps.some(
+        (s) =>
+          s.ending?.by === "link" &&
+          linkEndings.get(s.ref)?.relation !== "ended_with_followups"
+      );
     return probable ? "probably_done" : "done";
   }
   const passed = (s: MatterStepNow) => Boolean(s.when && s.when < today);
@@ -500,7 +505,14 @@ export function matterOf(
           .map((s) => s.slice(8))
       ),
     ]),
-    status: statusOf(open, steps, newestOpenStep, today, followups.followupEnd),
+    status: statusOf(
+      open,
+      steps,
+      newestOpenStep,
+      today,
+      rec.linkEndings,
+      followups.followupEnd
+    ),
     steps,
     waitingOn,
     with: roleOf(() => true).filter(

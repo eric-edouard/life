@@ -684,6 +684,21 @@ test("the meeting needs distinct task observations and retains uncertainty from 
   });
 });
 
+test("settled meeting follow-ups preserve an unrelated promise’s provisional ending", () => {
+  const other = task(7, "Get a quote");
+  const linkEndings = meetingEndings();
+  linkEndings.set(other.id, { ...evidence, at: sent.at, relation: "ends" });
+  const settled = meetingView(
+    {
+      linkEndings,
+      observations: [meeting, ...tasks, other],
+      retired: retireTasks(...tasks),
+    },
+    [other]
+  );
+  expect(settled.status).toBe("probably_done");
+});
+
 test("an owner's later report is shown even for a named matter; resolution uses its evidence date", () => {
   const lone = meetingView({ directions: [direction] }, null);
   const due = (observations: Observation[], laterShown = [call.id]) =>
