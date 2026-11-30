@@ -321,7 +321,7 @@ test("each photo is a passage of its own, found by its description", () => {
   }
 });
 
-const CALL_LINE = /^\(audio call .+, 1 min\)$/;
+const CALL_LINE = /^\(audio call, 1 min, timing unverified\)$/;
 
 test("a phone call in a chat is searched by its line, in the passage of the messages around it", () => {
   const at = (min: number) =>
@@ -342,13 +342,49 @@ test("a phone call in a chat is searched by its line, in the passage of the mess
   });
   const [passage, ...rest] = passagesOf([
     said("m1", 0, { text: "calling you" }),
-    said("m2", 1, { phoneCall: { seconds: 90, video: false } }),
+    said("m2", 1, {
+      phoneCall: {
+        history: { at: at(1), seconds: 90 },
+        seconds: 90,
+        video: false,
+      },
+    }),
     said("m3", 4, { text: "thanks" }),
   ]);
   expect(rest).toEqual([]);
+  expect(passage?.[1]?.phoneCall?.history).toBeUndefined();
   expect(passage?.map((e) => e.text)).toEqual([
     "calling you",
     expect.stringMatching(CALL_LINE),
     "thanks",
   ]);
+});
+
+test("cached WhatsApp passages cannot retain formerly supported call cuts", () => {
+  const day = "2026-11-10";
+  const at = iso(dayStart(day).getTime() + MIN);
+  const call: SourceEvent = {
+    at,
+    chat: "c1",
+    fromMe: false,
+    id: "whatsapp:c1/cached-call",
+    phoneCall: { history: { at, seconds: 90 }, seconds: 90, video: false },
+    sender: "ana",
+    source: "whatsapp",
+    text: "",
+  };
+  const path = pathOf();
+  writePassages(
+    [call],
+    { from: day, to: day },
+    [],
+    { whatsapp: readerOf([call]) },
+    path
+  );
+  const db = new Database(path);
+  db.run("update passages set events = ?", [JSON.stringify([call])]);
+  db.close();
+  const event = readPassages({}, false, path)[0]?.events[0];
+  expect(event?.phoneCall?.history).toBeUndefined();
+  expect(event?.text).toMatch(CALL_LINE);
 });

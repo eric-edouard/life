@@ -94,6 +94,25 @@ test("a later turn of the same phone makes the words in, unless an earlier recor
   ]);
 });
 
+test("older recordings with no source id cannot settle each other", () => {
+  const s = store();
+  put(s, {
+    conversations: [conversation("c1"), conversation("c2")],
+    jobs: [job("j1", 1, { sourceId: null }), job("j2", 5, { sourceId: null })],
+    turns: [
+      turn("j1", 0, FROM),
+      turn("j2", 0, "2026-10-14T10:03:00.000Z", "c2"),
+      turn("j2", 1, TO, "c2"),
+    ],
+  });
+  expect(recordingsOf(s, FROM, TO)).toBeNull();
+  put(s, { conversations: [conversation("c1", { closed: true, endAt: TO })] });
+  expect(recordingsOf(s, FROM, TO)).toEqual([
+    { turn: `j1:0@${FROM}`, turns: 1 },
+    { turn: "j2:0@2026-10-14T10:03:00.000Z", turns: 1 },
+  ]);
+});
+
 test("a recording that ended on silence within lifelog's span of the call's end is in; one that ended mid-call is not", () => {
   const s = store();
   put(s, {

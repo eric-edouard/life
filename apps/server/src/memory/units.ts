@@ -419,7 +419,10 @@ const lengthOf = (seconds: number) => {
  * The line Life writes for a phone call (`SourceEvent.phoneCall`), its text in its chat: its kind and span, so a model
  * reads what was said in the room against it, or that no one picked up. Its times make two calls' lines differ.
  */
-function storedCallLine(e: SourceEvent) {
+function storedCallLine(
+  e: SourceEvent,
+  supported?: ReturnType<typeof spanFrom>
+) {
   const kind = e.phoneCall?.video ? "video call" : "audio call";
   const seconds = e.phoneCall?.seconds;
   if (seconds === undefined) {
@@ -428,7 +431,7 @@ function storedCallLine(e: SourceEvent) {
   if (seconds === 0) {
     return `(${kind} at ${time(e.at)}, not picked up)`;
   }
-  const span = spanFrom(e.at, seconds);
+  const span = supported ?? spanFrom(e.at, seconds);
   return `(${kind} ${time(span.at)}–${time(span.until)}, ${lengthOf(seconds)})`;
 }
 
@@ -437,40 +440,51 @@ const spanFrom = (at: string, seconds: number) => ({
   until: iso(Date.parse(at) + seconds * SECOND),
 });
 
-/** Source windows used to exclude potential remote speech, even when the clocks disagree. */
+/** Positive source windows used to exclude potential remote speech, even if the records disagree. */
 export function callWindowsOf({ at, phoneCall }: SourceEvent) {
-  if (!phoneCall) {
-    return [];
-  }
-  const chat = spanFrom(at, phoneCall.seconds ?? 0);
-  const { history } = phoneCall;
-  return history ? [chat, spanFrom(history.at, history.seconds)] : [chat];
+  return [{ at, seconds: phoneCall?.seconds }, phoneCall?.history].flatMap(
+    (s) => (s?.seconds && s.seconds > 0 ? [spanFrom(s.at, s.seconds)] : [])
+  );
 }
 
-/** Both WhatsApp records must agree to the resolution of its whole-second chat duration. */
+/** Exact cuts use the shared part of two agreeing WhatsApp records. */
 export function callSpanOf(e: SourceEvent) {
-  const windows = callWindowsOf(e);
-  const chat = windows.at(0);
-  const history = windows.at(1);
-  if (!chat || e.phoneCall?.history === null) {
-    return;
+  const [first, second] = callWindowsOf(e);
+  if (e.source !== "whatsapp") {
+    return first;
   }
   if (
-    history &&
+    !(first && second) ||
     (["at", "until"] as const).some(
-      (k) => Math.abs(Date.parse(chat[k]) - Date.parse(history[k])) >= SECOND
+      (k) => Math.abs(Date.parse(first[k]) - Date.parse(second[k])) >= SECOND
     )
   ) {
     return;
   }
-  return chat;
+  const at = first.at > second.at ? first.at : second.at;
+  const until = first.until < second.until ? first.until : second.until;
+  return at < until ? { at, until } : undefined;
 }
 
 export function callLine(e: SourceEvent) {
-  if (!e.phoneCall?.seconds || callSpanOf(e)) {
+  const call = e.phoneCall;
+  if (e.source !== "whatsapp" || !call) {
     return storedCallLine(e);
   }
-  return `(${e.phoneCall.video ? "video" : "audio"} call, ${lengthOf(e.phoneCall.seconds)}, timing ${e.phoneCall.history ? "differs between WhatsApp records" : "unverified"})`;
+  const kind = call.video ? "video call" : "audio call";
+  const seconds = call.seconds ?? 0;
+  const nativeSeconds = call.history?.seconds;
+  const span = callSpanOf(e);
+  if (span || (call.seconds === 0 && nativeSeconds === 0)) {
+    return storedCallLine(e, span);
+  }
+  if (nativeSeconds !== undefined && seconds > 0 !== nativeSeconds > 0) {
+    return `(${kind}, outcome differs between WhatsApp records)`;
+  }
+  const timing = call.history
+    ? "differs between WhatsApp records"
+    : "unverified";
+  return `(${kind}${seconds > 0 ? `, ${lengthOf(seconds)}` : ""}, timing ${timing})`;
 }
 
 /** A message's text as every reader shows it: a phone call is its call line. */
@@ -561,12 +575,7 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
     text: `${title}\n${lines.join("\n")}`,
     unit: {
       date: localDate(first.at),
-      end: sorted.every((e) => e.phoneCall)
-        ? sorted.reduce((end, e) => {
-            const until = callSpanOf(e)?.until;
-            return until && until > end ? until : end;
-          }, last.at)
-        : last.at,
+      end: last.at,
       // Content only, not ids or times: the same chat seen through two sources hashes the same. A mark is content (a
       // line becomes his to keep when whose the chat is resolves later), added only to a marked line.
       hash: messagesHash(sorted, marked),

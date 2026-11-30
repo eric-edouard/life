@@ -66,6 +66,27 @@ test("a call with no end seen counts only when it starts inside the span; one no
   expect(peopleOn([callAt(minute(30), 0)])).toEqual([]);
 });
 
+test("either positive WhatsApp record keeps a possible remote speaker", () => {
+  for (const [seconds, nativeSeconds] of [
+    [0, 180],
+    [180, 0],
+  ] as const) {
+    const at = minute(30);
+    expect(
+      peopleOn([
+        callAt(at, seconds, {
+          phoneCall: {
+            history: { at, seconds: nativeSeconds },
+            seconds,
+            video: false,
+          },
+          source: "whatsapp",
+        }),
+      ])
+    ).toEqual(["person:ana"]);
+  }
+});
+
 test("a call is with the person of its one-to-one chat, else with the senders of the calls of a group", () => {
   const group = (sender: string) =>
     callAt(minute(20), 900, { chat: "chat-group", sender });

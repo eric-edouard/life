@@ -173,22 +173,28 @@ test("a crossing turn whose clip holds no word timings is said to be left out", 
   ).toBe(NOT_TIMED);
 });
 
-test("a cut reads beyond the playback preview and gives hidden turns no fallback", async () => {
-  const openTimed = () => {
-    const store = voiceStore();
-    apply(
-      store,
-      pageFixture({
-        conversations: [conversation("c-timed")],
-        turns: TIMED_TURNS.map(({ startAt, endAt }, n) => ({
-          ...turnFixture(n, startAt, null, null, "c-timed"),
+const openTimed = () => {
+  const store = voiceStore();
+  apply(
+    store,
+    pageFixture({
+      conversations: [conversation("c-timed")],
+      turns: [
+        ...TIMED_TURNS.map(({ startAt, endAt }, n) => ({
+          // The cached first turn looks enclosed; its rebuilt capture map starts before the call.
+          ...turnFixture(n, n === 0 ? CALL.at : startAt, null, null, "c-timed"),
           endAt,
           jobId: "job-timed",
         })),
-      })
-    );
-    return store;
-  };
+        turnFixture(0, "2026-10-14T10:10:30.000Z", null, null, "c-timed"),
+      ],
+    })
+  );
+  return store;
+};
+
+test("a cut reads beyond the playback preview and gives hidden turns no fallback", async () => {
+  const before = timingRequests.length;
   const cut = await fetchOf("c-timed", undefined, 200, openTimed, CALL);
   expect(cut).toContain("unknown:speaker: welcome");
   expect(cut).not.toContain("Before");
@@ -196,12 +202,20 @@ test("a cut reads beyond the playback preview and gives hidden turns no fallback
   expect(cut).not.toContain("Unplaced phrase");
   expect(cut.split(NOT_TIMED)).toHaveLength(2);
   expect(cut).not.toContain(GOES_ON);
-  await fetchOf("c-timed", undefined, 200, openTimed);
-  await fetchOf("c-timed", undefined, 200, openTimed, {
+  await fetchOf("c-timed", undefined, 3, openTimed);
+  const requestsBefore = server.seen.length;
+  const broad = await fetchOf("c-timed", undefined, 3, openTimed, {
     at: "2026-10-14T09:58:00.000Z",
     until: "2026-10-14T10:11:00.000Z",
   });
-  expect(timingRequests).toEqual([true, false, false]);
+  expect(broad).toContain("Before welcome");
+  expect(broad).not.toContain("Hidden phrase");
+  expect(broad).not.toContain("Unplaced phrase");
+  expect(broad).toContain(NOT_TIMED);
+  expect(server.seen.slice(requestsBefore).map((r) => r.path)).toEqual([
+    "/transcription-jobs/job-timed/transcript",
+  ]);
+  expect(timingRequests.slice(before)).toEqual([true, false, true]);
 });
 
 test("cut to a call: a turn ref opens at the span's first turn, and a page on keeps the span", async () => {
@@ -276,13 +290,15 @@ test("a clip's words wholly inside a span, as spelled; an open side holds all; n
   expect(wordsWithin(null, span)).toBe("");
 });
 
-test("a crossing turn he cut words in is shown with no words at all: its clip holds them at places of its own", async () => {
-  const turn = "job-call:1";
+test("neither a legacy clip nor capture timing restores deleted words", async () => {
   const correction = {
     at: "2026-11-24T09:00:00.000Z",
-    cuts: [cutOf(turn, "Ringing hello", 8, 13)],
+    cuts: [
+      cutOf("job-call:1", "Ringing hello", 8, 13),
+      cutOf("job-timed:0", "Before welcome", 7, 14),
+    ],
     kind: "deleted",
-    refs: [],
+    refs: ["job-timed:2"],
     said: "that goes",
     schemaVersion: 1,
     withSources: false,
@@ -298,6 +314,9 @@ test("a crossing turn he cut words in is shown with no words at all: its clip ho
     // The turns wholly inside the call are read as they were.
     expect(read).toContain("Call middle");
     expect(read).toContain("Goodbye");
+    const timed = await fetchOf("c-timed", undefined, 3, openTimed, CALL);
+    expect(timed).not.toContain("welcome");
+    expect(timed).not.toContain(NOT_TIMED);
   } finally {
     rmSync(CORRECTIONS, { force: true });
   }

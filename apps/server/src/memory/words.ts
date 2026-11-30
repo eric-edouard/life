@@ -34,8 +34,7 @@ import { readPassageCandidates, readPassages } from "./passages";
 import type { SourceLine } from "./quote-check";
 import { OWNER, type Truth } from "./read-truth";
 import {
-  clipEdges,
-  crossesCut,
+  clipTurns,
   headOf,
   isEmptySpan,
   moreOf,
@@ -123,18 +122,16 @@ export async function readEach<T>(
  * wants); any other failure throws, so a fetch that failed never reads as silence.
  */
 export async function transcripts(
-  turns: { jobId: string; captureTiming?: boolean }[],
+  turns: { jobId: string }[],
   /** A recording the voice server no longer has (404) throws instead of reading as no words: the hearing hears it again. */
-  missingThrows = false
+  missingThrows = false,
+  captureTiming = false
 ) {
   const deletions = deletionsNow();
-  const timed = new Set(
-    turns.filter((t) => t.captureTiming).map((t) => t.jobId)
-  );
   const jobs = await readEach(
     turns.map((t) => t.jobId),
     (job) =>
-      readTranscript(job, timed.has(job)).catch((e: { status?: number }) => {
+      readTranscript(job, captureTiming).catch((e: { status?: number }) => {
         if (e.status === 404 && !missingThrows) {
           return [];
         }
@@ -424,7 +421,7 @@ function wholeConversation(id: string, from: number, limit: number) {
  * voice unit (who spoke and when from Life's store, the words from the voice server), or of a chat or mail unit (from the
  * archive), `limit` at a time. A turn ref (`<job>:<turn>@<at>`, an ask's `ref`) opens its conversation as it is now, LEAD
  * turns before the turn. `within` cuts a recording to a span (inside a unit's own): its turns that overlap it, a turn
- * crossing an edge kept to its words wholly inside (`clipEdges`); a turn ref then opens at the span's first turn.
+ * kept to visible words wholly inside (`clipTurns`); a turn ref then opens at the span's first turn.
  * Anything but a recording refuses a span.
  */
 export async function fetchOf(
@@ -544,16 +541,9 @@ async function spokenPage(
           open
         );
   const shown = turns.slice(from, from + limit);
-  const said = await transcripts(
-    span
-      ? shown.map((t) => ({
-          captureTiming: crossesCut(t, span),
-          jobId: t.jobId,
-        }))
-      : shown
-  );
+  const said = await transcripts(shown, false, span !== null);
   if (span) {
-    await clipEdges(shown, said, span, deletionsNow());
+    await clipTurns(shown, said, span, deletionsNow());
   }
   // A voice guess is shown here, in the display alone: the lines extraction and the episodes read never carry it.
   // Each line keeps its turn's place, so a page on starts after the last turn shown, not the last line.

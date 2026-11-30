@@ -6,8 +6,9 @@ import {
   transcriptionJobs,
 } from "@lifelog/db/schema";
 import { eq } from "drizzle-orm";
+import { feed } from "./feed";
 import { jobBench } from "./job-bench";
-import { seedTranscript } from "./testing";
+import { seedConversation, seedTranscript } from "./testing";
 import { rebuildTurns } from "./turns";
 
 const { appWith, auth, env, T0 } = jobBench();
@@ -81,4 +82,52 @@ test("capture timing keeps the original turn indices and maps only visible words
     { at: new Date(T0 + 68_600).toISOString(), text: "", words: [] },
     null,
   ]);
+});
+
+test("feed and capture timing point to the same Thai words and hide a final instant in quiet", async () => {
+  const app = appWith();
+  const speakerId = "speaker_0";
+  const { jobId } = seedConversation(
+    env.db,
+    [{ end: 5, speakerId, start: 0, text: "ก ข ค ง" }],
+    {
+      at: T0,
+      ms: 3000,
+      // No spaces in the current words; the fourth is outside the capture map.
+      words: ["ก", "ข", "ค", "ง"].map((text, i) => ({
+        end: i,
+        logprob: null,
+        spacing: "",
+        speakerId,
+        start: i,
+        text,
+      })),
+    }
+  );
+  const expectShown = async (text: string, words: number[][]) => {
+    const response = await app.request(
+      `/transcription-jobs/${jobId}/transcript?captureTiming=true`,
+      { headers: auth }
+    );
+    expect((await response.json()).turns[0].captureTiming).toMatchObject({
+      text,
+      words,
+    });
+    expect(feed(env.db, 0).turns[0]).toMatchObject({ text, words });
+  };
+  const firstTwo = [
+    [0, 0, 1],
+    [1000, 1000, 1],
+  ];
+  await expectShown("กขค", [...firstTwo, [2000, 2000, 1]]);
+  env.db
+    .insert(quietRanges)
+    .values({
+      endedAt: new Date(T0 + 2500),
+      id: randomUUID(),
+      source: "com.apple.dictation",
+      startedAt: new Date(T0 + 2000),
+    })
+    .run();
+  await expectShown("กข", firstTwo);
 });

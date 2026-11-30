@@ -59,15 +59,13 @@ interface InsideRow {
  * ref of its first (`fetch` opens it as it is now, so it survives the voice server regrouping the conversation) and `turns` how
  * many. Null too when no turn overlaps.
  *
- * The words are in when, by the voice server's own signals (no timer of Life's): a turn of the same phone source starts at or
- * after `to`; or the last turn inside belongs to a recording that ended on silence and ended within
+ * Each contributing source must have a turn at or after `to`, or its last overlapping turn must
+ * belong to a recording that ended on silence and ended within
  * `RECORDING_ENDS_ON_SILENCE_AFTER` of `to`; or its conversation is closed and its end plus
  * `CONVERSATION_ENDS_AFTER` reaches `to`. In every case no recording of that source may be still to come between the
  * call's and the one the words are read through (`isPendingBefore`).
- * ponytail: only the last turn's phone source is judged when two record one call (rare). A `failed` recording is
- * terminal in the voice server, so its hole never fills: the words are then in with what there is. A hole between the source's
- * last turn before the call and the call's end that never fills (a recording stuck queued, a withdrawn page never sent
- * again) holds that call back until its recovery window ends (`CALLS_BACK`), never a later call.
+ * A failed recording is terminal. A queued recording or a withdrawn page still due holds the call
+ * until its recovery window ends (`CALLS_BACK`).
  */
 export function recordingsOf(store: Store, from: string, to: string) {
   const { db } = store;
@@ -81,32 +79,20 @@ export function recordingsOf(store: Store, from: string, to: string) {
       where ${LIVE} and ${OVERLAPS} order by t.start_at, t.job_id, t.turn_index`
     )
     .all(...overlapArgs(from, to));
-  const last = inside.at(-1);
-  if (!last) {
+  // In turn order. Without a source id, only the recording itself can establish continuity.
+  const lastBySource = new Map(
+    inside.map((r) => [
+      r.source_id === null ? `job:${r.job_id}` : `source:${r.source_id}`,
+      r,
+    ])
+  );
+  if (!lastBySource.size) {
     return null;
   }
-  const after = db
-    .query<{ first_page: number | null }, [string | null, string]>(
-      `select j.first_page from turns t join conversations c on c.id = t.conversation_id
-        left join transcription_jobs j on j.id = t.job_id
-        where ${LIVE} and j.source_id is ?1 and t.start_at >= ?2 order by t.start_at limit 1`
-    )
-    .get(last.source_id, to);
-  const [ended, closedBy] = [
-    Date.parse(last.recording_end) + RECORDING_ENDS_ON_SILENCE_AFTER,
-    Date.parse(last.conversation_end) + CONVERSATION_ENDS_AFTER,
-  ];
-  const stop = Date.parse(to);
-  const settled =
-    (endedOnSilence(store, last.job_id) && ended >= stop) ||
-    (last.closed === 1 && closedBy >= stop);
-  // The recording whose pages the words are read through: the later one, else the last inside.
-  const through = after ?? (settled ? last : null);
-  if (
-    !through ||
-    isPendingBefore(store, last.source_id, from, through.first_page)
-  ) {
-    return null;
+  for (const last of lastBySource.values()) {
+    if (!isSourceSettledThrough(store, last, from, to)) {
+      return null;
+    }
   }
   return [...Map.groupBy(inside, (r) => r.conversation).values()].flatMap(
     ([first, ...rest]) =>
@@ -118,6 +104,36 @@ export function recordingsOf(store: Store, from: string, to: string) {
             },
           ]
         : []
+  );
+}
+
+function isSourceSettledThrough(
+  store: Store,
+  last: InsideRow,
+  from: string,
+  to: string
+) {
+  const after = store.db
+    .query<{ first_page: number | null }, [string | null, string]>(
+      `select j.first_page from turns t join conversations c on c.id = t.conversation_id
+        left join transcription_jobs j on j.id = t.job_id
+        where ${LIVE} and ${last.source_id === null ? "t.job_id" : "j.source_id"} = ?1
+        and t.start_at >= ?2 order by t.start_at limit 1`
+    )
+    .get(last.source_id ?? last.job_id, to);
+  const [ended, closedBy] = [
+    Date.parse(last.recording_end) + RECORDING_ENDS_ON_SILENCE_AFTER,
+    Date.parse(last.conversation_end) + CONVERSATION_ENDS_AFTER,
+  ];
+  const stop = Date.parse(to);
+  const settled =
+    (endedOnSilence(store, last.job_id) && ended >= stop) ||
+    (last.closed === 1 && closedBy >= stop);
+  // The recording whose pages the words are read through: the later one, else the last inside.
+  const through = after ?? (settled ? last : null);
+  return (
+    !!through &&
+    !isPendingBefore(store, last.source_id, from, through.first_page)
   );
 }
 

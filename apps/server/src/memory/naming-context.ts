@@ -51,14 +51,15 @@ export function overlappingPhoneCallsOf(
   const [start, end] = [Date.parse(from), Date.parse(to)];
   const overlaps = (e: SourceEvent) => {
     const began = Date.parse(e.at);
-    if (!e.phoneCall || e.phoneCall.seconds === 0) {
+    if (!e.phoneCall) {
       return false;
     }
-    return e.phoneCall.seconds === undefined
-      ? began >= start && began < end
-      : callWindowsOf(e).some(
+    const windows = callWindowsOf(e);
+    return windows.length > 0
+      ? windows.some(
           (span) => Date.parse(span.at) < end && Date.parse(span.until) > start
-        );
+        )
+      : e.phoneCall.seconds === undefined && began >= start && began < end;
   };
   const found = [...chatGroups(events).values()].flatMap((chat) => {
     const calls = chat.filter(overlaps);

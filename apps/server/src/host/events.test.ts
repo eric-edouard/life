@@ -1,6 +1,6 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { HOUR } from "../core/clock";
+import { DAY, HOUR } from "../core/clock";
 import { DECISIONS } from "../memory/decision-lines";
 import {
   answerDecision,
@@ -417,14 +417,67 @@ const soon = (e: SourceEvent) => Date.parse(e.at) + HOUR;
 const GROUP = { chat: "!room:team", chatName: "Team" };
 
 /** A call of his own in a made-up chat, `seconds` long (null: no end seen). */
-const call = (over: Partial<SourceEvent> = {}, seconds: number | null = 600) =>
-  message("whatsapp", {
+const call = (
+  over: Partial<SourceEvent> = {},
+  seconds: number | null = 600
+) => {
+  const event = message("whatsapp", {
     fromMe: true,
-    phoneCall: seconds === null ? { video: true } : { seconds, video: true },
     sender: "me",
     text: "",
     ...over,
   });
+  event.phoneCall =
+    seconds === null
+      ? { video: true }
+      : { history: { at: event.at, seconds }, seconds, video: true };
+  return event;
+};
+
+test("the Phone recovery horizon starts at hangup even after a long FaceTime call", async () => {
+  const began = "2026-11-08T23:30:00.250Z";
+  const seconds = (26 * HOUR) / 1000 + 1;
+  const hangup = Date.parse(began) + seconds * 1000;
+  const phone = message("phone", {
+    at: began,
+    phoneCall: { seconds, video: true },
+  });
+  const sources = [
+    {
+      name: "phone" as const,
+      read: () => [],
+      readEnded: (since: Date, through: Date) =>
+        hangup >= since.getTime() && hangup <= through.getTime() ? [phone] : [],
+    },
+  ];
+  const people = await readPeople();
+  const poll = (now: number) => readEndedCalls(people, sources, now);
+  expect(poll(hangup - 1)).toEqual([]);
+  expect(poll(hangup + 7 * DAY - HOUR)).toMatchObject([
+    {
+      at: began,
+      id: phone.id,
+      until: new Date(hangup).toISOString(),
+      video: true,
+    },
+  ]);
+  expect(poll(hangup + 7 * DAY)).toHaveLength(1);
+  expect(poll(hangup + 7 * DAY + 1)).toEqual([]);
+});
+
+test("a chat with only a start reader recovers calls starting in its eight-day window", async () => {
+  const now = Date.parse("2026-11-18T12:00:00Z");
+  const firstStart = now - 8 * DAY;
+  const callAt = (start: number) =>
+    call({ at: new Date(start).toISOString() }, (26 * HOUR) / 1000);
+  const eligible = callAt(firstStart);
+  const found = readEndedCalls(
+    await readPeople(),
+    [fake("whatsapp", [callAt(firstStart - 1), eligible])],
+    now
+  );
+  expect(found.map((e) => e.at)).toEqual([eligible.at]);
+});
 
 test("only a picked-up call that ended is a call: a missed one and one with no end seen are not", async () => {
   const list = [call(), call({}, 0), call({}, null), message("whatsapp")];

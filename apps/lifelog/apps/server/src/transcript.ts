@@ -15,7 +15,7 @@ import {
 import { and, asc, eq, gt, gte, inArray, lt, min } from "drizzle-orm";
 import { textOf } from "./elevenlabs";
 import { assignmentsByJob, speakerOf, voiceId } from "./people";
-import { quietIn } from "./quiet-ranges";
+import { quietForTurns, quietIn } from "./quiet-ranges";
 
 // Where each kept interval begins in the prepared audio (ms): the map's `starts` when its audio was
 // joined from fragments (audio.ts `joinOggOpus`), else each one separator after the one before.
@@ -90,9 +90,12 @@ export function shownWords(
   quiet: ReturnType<typeof quietIn>
 ) {
   const start = turn.startAt.getTime();
-  const kept = (!media && keptWords(turn.words, start, quiet)) || [];
+  const kept = media ? null : keptWords(turn.words, start, quiet);
+  if (!kept) {
+    return { text: "", words: [] };
+  }
   return {
-    text: kept === turn.words ? turn.text : textOf(kept),
+    text: kept.length ? textOf(kept) : turn.text,
     words: timedWords(kept, start),
   };
 }
@@ -103,17 +106,11 @@ export function captureWordsOfJob(db: Db, jobId: string) {
     .select()
     .from(turnRows)
     .where(eq(turnRows.jobId, jobId))
-    .orderBy(asc(turnRows.startAt))
     .all();
-  const [first] = turns;
-  if (!first) {
+  if (!turns.length) {
     return null;
   }
-  const end = turns.reduce(
-    (last, turn) => Math.max(last, turn.endAt.getTime()),
-    first.endAt.getTime()
-  );
-  const quiet = quietIn(db, [first.startAt.getTime(), end]);
+  const quiet = quietForTurns(db, turns);
   const assignments = assignmentsByJob(db, [jobId]).get(jobId);
   return new Map(
     turns.map((turn) => [

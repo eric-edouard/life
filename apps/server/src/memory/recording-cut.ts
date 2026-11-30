@@ -60,41 +60,35 @@ export const isEmptySpan = ({ at, until }: Within) =>
   Boolean(at && until && at >= until);
 
 /** Whether a turn crosses an edge of the span: begun before it, or ending after it or at an end the voice server never gave. */
-export const crossesCut = (t: VoiceTurn, { at, until }: Within) =>
+const crossesCut = (t: VoiceTurn, { at, until }: Within) =>
   Boolean((at && t.at < at) || (until && (!t.end || t.end > until)));
 
 /**
- * A recording cut keeps only words wholly inside the span from a crossing turn. Older voice servers only give its
- * playback clip. The voice server's text can have different offsets after its filters, so a turn he deleted or cut keeps
- * no text at all. Rewrites `said` in place.
+ * Keep visible words wholly inside the span, even if the cached turn bounds have moved. Older servers only give a
+ * playback clip for crossing turns. Filtered text can have different offsets, so never project a turn he deleted or cut.
  */
-export async function clipEdges(
+export async function clipTurns(
   shown: VoiceTurn[],
   said: Map<string, TranscriptTurn[]>,
   span: Within,
   deletions: Deletions
 ) {
   await Promise.all(
-    shown
-      .filter((t) => crossesCut(t, span))
-      .map(async (t) => {
-        const recording = said.get(t.jobId);
-        const words = recording?.[t.turnIndex];
-        if (recording && words) {
-          const ref = turnRef(t.jobId, t.turnIndex, t.at);
-          recording[t.turnIndex] = {
-            ...words,
-            text:
-              isGone(ref, deletions) || isCut(ref, deletions)
-                ? ""
-                : await crossingText(t, words.captureTiming, span),
-          };
-        }
-      })
+    shown.map(async (t) => {
+      const turn = said.get(t.jobId)?.[t.turnIndex];
+      if (!turn || (turn.captureTiming === undefined && !crossesCut(t, span))) {
+        return;
+      }
+      const ref = turnRef(t.jobId, t.turnIndex, t.at);
+      turn.text =
+        isGone(ref, deletions) || isCut(ref, deletions)
+          ? ""
+          : await textWithin(t, turn.captureTiming, span);
+    })
   );
 }
 
-async function crossingText(
+async function textWithin(
   t: VoiceTurn,
   timing: TranscriptTurn["captureTiming"],
   span: Within

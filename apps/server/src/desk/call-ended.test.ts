@@ -31,7 +31,7 @@ const call = (startMin: number, seconds = 600): SourceEvent => ({
   chat: "Test Ana",
   fromMe: true,
   id: `whatsapp:call${startMin}`,
-  phoneCall: { seconds, video: false },
+  phoneCall: { history: { at: at(startMin), seconds }, seconds, video: false },
   sender: "me",
   source: "whatsapp",
   text: "",
@@ -139,6 +139,43 @@ test("a call with no recording inside, or whose words are not in, queues nothing
   });
   await poll();
   expect(queued()).toHaveLength(1);
+});
+
+test("two voice sources queue one complete set of refs after both settle", async () => {
+  const { calls, heard, poll, queued } = await calling();
+  calls.push(call(5));
+  heard({
+    conversations: [
+      conversation("c1"),
+      conversation("c2", { closed: true, endAt: at(15) }),
+    ],
+    jobs: [job("j1", 1), { ...job("j2", 1), sourceId: "phone-2" }],
+    turns: [
+      { ...turn("j1", 0, 6), endAt: at(12) },
+      { ...turn("j2", 0, 9, "c2"), endAt: at(13) },
+    ],
+  });
+  advance(60 * MIN);
+  await poll();
+  expect(queued()).toEqual([]);
+  heard({
+    jobs: [{ ...job("j3", 4), state: "submitted" }, job("j4", 6)],
+    turns: [turn("j4", 0, 16)],
+  });
+  await poll();
+  expect(queued()).toEqual([]); // A later turn arrived, but this source still has pages pending.
+  heard({
+    jobs: [job("j3", 4)],
+    turns: [turn("j3", 0, 14)],
+  });
+  await poll();
+  await poll();
+  expect(queued().map((e) => JSON.parse(e.payload).recordings)).toEqual([
+    [
+      { turn: `j1:0@${at(6)}`, turns: 2 },
+      { turn: `j2:0@${at(9)}`, turns: 1 },
+    ],
+  ]);
 });
 
 test("late recordings recover a ready call beside an older call without speech", async () => {

@@ -27,6 +27,7 @@ import { meant, nameRefusalOf, type People, readPeople } from "../memory/who";
 import { EventFilter } from "../records/registered-agent";
 import { eventKey, type SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
+import { readEndedPhoneCalls } from "../sources/phone";
 import { EVENT_CHANNELS, type Matchable } from "./event-channels";
 
 // Events: what an agent can wait for, MCP's Events extension (SEP-3415, a draft; `io.modelcontextprotocol/events`),
@@ -640,22 +641,31 @@ const chatSources = () =>
   );
 
 /**
- * Calls with a known window that ended in the past week, newest first. Read an extra day
- * of starts for calls crossing the recovery boundary. Chat records give possible participants.
+ * Calls ending in the past week, newest first. Phone reads hangups. Start-only chat readers
+ * can recover calls starting in the past eight days; their chat records also give possible participants.
  */
 export function readEndedCalls(
   people: People,
-  sources: Pick<Messaging, "name" | "read">[] = chatSources(),
+  sources: (Pick<Messaging, "name" | "read"> & {
+    readEnded?: (since: Date, through: Date) => SourceEvent[];
+  })[] = chatSources().map((s) =>
+    s.name === "phone" ? { ...s, readEnded: readEndedPhoneCalls } : s
+  ),
   now = clock().getTime()
 ): CallPayload[] {
   return sources
     .flatMap((s) => {
       let events: SourceEvent[];
       try {
-        events = deletedReadOf(
-          s.name,
-          s.read
-        )(new Date(now - CALLS_BACK - DAY));
+        const { readEnded } = s;
+        events = readEnded
+          ? deletedReadOf(s.name, (since) => readEnded(since, new Date(now)))(
+              new Date(now - CALLS_BACK)
+            )
+          : deletedReadOf(s.name, s.read)(
+              new Date(now - CALLS_BACK - DAY),
+              new Date(now + 1)
+            );
       } catch (error) {
         log("source.read", {
           ...errorOf(error),

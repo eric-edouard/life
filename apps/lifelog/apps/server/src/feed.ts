@@ -26,7 +26,7 @@ import { type ChangeKind, latestSeq, turnRef } from "./change-log";
 import type { MacView } from "./mac-socket";
 import { assignmentsByJob, personRow, speakerOf, voiceId } from "./people";
 import { placeName } from "./places";
-import { macView, quietIn, quietView } from "./quiet-ranges";
+import { macView, quietForTurns, quietView } from "./quiet-ranges";
 import { latestSummary, latestValid, rendererFor } from "./runs";
 import { personOf, shownWords, loadTurns as transcriptOf } from "./transcript";
 import { vocabularyTerms } from "./vocabulary";
@@ -418,13 +418,11 @@ function loadTurns(
     return { removed, turns: [] };
   }
   const starts = rows.map((t) => t.startAt.getTime());
-  const from = new Date(minOf(starts));
-  const to = new Date(maxOf(rows.map((t) => t.endAt.getTime())));
   const byJob = assignmentsByJob(
     db,
     rows.map((t) => t.jobId)
   );
-  const quiet = quietIn(db, [from.getTime(), to.getTime()]);
+  const quiet = quietForTurns(db, rows);
   const holder = holdersOf(db, starts);
   const names = namesIn(
     db,

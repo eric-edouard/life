@@ -62,7 +62,11 @@ const message = (id: string, at: string, over: object = {}) => ({
 });
 const events: Record<string, object> = {
   C1: message("C1", "2026-10-05T08:00:00Z", {
-    phoneCall: { seconds: 90, video: false },
+    phoneCall: {
+      history: { at: "2026-10-05T08:00:00Z", seconds: 90 },
+      seconds: 90,
+      video: false,
+    },
     text: "",
   }),
   M1: message("M1", "2026-10-03T10:00:00Z"),
