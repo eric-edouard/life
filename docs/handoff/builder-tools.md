@@ -12,7 +12,7 @@ The conveyor, trains and swaps act on the live checkout, `~/Work/life`. Their lo
 
 | File | What it does |
 | --- | --- |
-| `heavy.sh <cmd>` | Runs a heavy job (check, tests, tsc, xcodebuild) first come, first served: one slot under load 60, a second under load 30. Lanes `land`, `light` and `release` (`HEAVY_LANE`) skip the queue. Sets Xcode's compile cache and `LIFE_CHECK_SWIFT=at-landing` outside the `land` lane. |
+| `heavy.sh <cmd>` | Runs a heavy job (check, tests, tsc, xcodebuild) first come, first served: one slot under load 60, a second under load 30. Lanes `land`, `light` and `release` (`HEAVY_LANE`) skip the queue. Sets Xcode's compile cache. Heavy scripts take it themselves (`scripts/heavy-lane.ts`). |
 | `compile-cache.xcconfig` | The shared Xcode compile cache that `heavy.sh` points to. |
 | `conveyor.sh` | One pass of the landing loop: lists open PRs with a passing `Verdict:` line, merges main into a conflicting one when that is clean, lands the rest in one train, then swaps Life.app (which carries Voice). |
 | `land-train.sh <pr>…` | Merges the PRs onto one branch off main, rewrites the wire fixtures, runs the full check once, merges it as one PR carrying each verdict. A failing check blocks the PRs it names until their head changes. |
@@ -20,6 +20,5 @@ The conveyor, trains and swaps act on the live checkout, `~/Work/life`. Their lo
 | `build-and-swap.sh` | Pulls main, builds and signs Life.app, waits for no open agent turn, swaps it through `swap-life.sh`. |
 | `swap-life.sh <app>` | Replaces `/Applications/Life.app`, rolls back if the helpers do not start or crash-loop in 90 s. |
 | `claude-verdict.sh` | Runs a debt verdict reviewer through `claude -p`. |
-| `helper-rules.md` | The rules every helper agent follows. |
 
 Next: [builder.md](builder.md) for how the tools were used.
