@@ -35,7 +35,7 @@ struct AskCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             // Inside an item the row's own header is the title: its question is not said again.
-            if !isInItem {
+            if !isInItem, check?.draft == nil {
                 HStack(spacing: Metrics.Spacing.m) {
                     Glyph(icon, size: 22).foregroundStyle(Palette.muted)
                         .frame(width: Metrics.askDisc, height: Metrics.askDisc).background(Palette.tint, in: .circle)
@@ -44,9 +44,9 @@ struct AskCard: View {
                 }
             }
             // Why it asks, Markdown (a guess's quoted words and where they were said): the prototype's `.why`.
-            if let why { MarkdownView(text: why).font(.line).foregroundStyle(Palette.muted) }
+            if let why, check?.draft == nil { MarkdownView(text: why).font(.line).foregroundStyle(Palette.muted) }
             if let amounts { Text(amounts).font(.meta).foregroundStyle(Palette.faint) }
-            if let check, let draft = DraftBlock(check: check, isBoxed: false) {
+            if let check, let draft = DraftBlock(check: check, isBoxed: false, why: why) {
                 draft
                 if !edits.isEmpty { EditChips(edits: edits, busy: editing, pick: edit) }
             }

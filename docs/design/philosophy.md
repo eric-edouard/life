@@ -518,16 +518,40 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 
 ### 30 Nov 2026
 
-- The phone keeps light mode: Auto, Dark or Light, as the app ships it; designs cover both themes (owner, 30 Nov 2026).
-- Into the chat: his picks 1A 2A 3A 4A ([The thread](#the-thread)).
-- Tell Life about this: [v2](2026-11-30-tell-life-about-this-v2.html), join B (one block: bar and field in one rounded capsule), his pick; only on an opened item, a worded pill, sent as his turn "About <title>: …", the processing only on the pill.
-- Chat card: the 28 Nov contract is approved. Person or group picture (initials if none), name, app, arrow opens the real chat; a bounded maximum height and scroll initially at the latest message. Swift and the HTML library must match it.
-- Suggested questions: follow-ups under the latest answer only; no rotating suggestions in the empty field.
-- Send cancellation and deletion: offer cancel during the actual short hold; after send, delete-for-everyone only where the chat allows it, with confirmation. No universal Undo or promised duration.
-- Words on controls: keep destination words ("Maps", "Open app") where they clarify the action, and the approved worded exceptions (answers, confirms, quick edits, Later, Tell Life, Allow/Why?); icons elsewhere.
-- Phone permissions: [picked list in the thread](2026-11-29-setup-permissions/index.html), Allow and Why? in each row, Why? expands in place, microphone during setup, and both iOS location asks explained.
-- Typed blocks: semantic content kinds only, extend an existing block or items ref first; see [the thread decision](#the-thread) (30 Nov).
-- Brief consolidation: the latest explicit pick governs its scope, even if not yet in App v4 or Swift; implementation gaps are tracked separately. The life-design skill is the current brief.
+- The phone keeps light mode: Auto, Dark or Light, as the app ships it; designs cover both themes (owner, 30 Nov 2026). <!-- picks: phone-appearance -->
+- Into the chat: his picks 1A 2A 3A 4A ([The thread](#the-thread)). <!-- picks: decision-follow-up phone-turn waiting-count settings-turn -->
+- Tell Life about this: [v2](2026-11-30-tell-life-about-this-v2.html), join B (one block: bar and field in one rounded capsule), his pick; only on an opened item, a worded pill, sent as his turn "About <title>: …", the processing only on the pill. <!-- picks: tell-life-join -->
+- Chat card: the 28 Nov contract is approved. Person or group picture (initials if none), name, app, arrow opens the real chat; a bounded maximum height and scroll initially at the latest message. Swift and the HTML library must match it. <!-- picks: chat-window -->
+- Suggested questions: follow-ups under the latest answer only; no rotating suggestions in the empty field. <!-- picks: latest-suggestions rotating-field -->
+- Send cancellation and deletion: offer cancel during the actual short hold; after send, delete-for-everyone only where the chat allows it, with confirmation. No universal Undo or promised duration. <!-- picks: send-cancellation -->
+- Words on controls: keep destination words ("Maps", "Open app") where they clarify the action, and the approved worded exceptions (answers, confirms, quick edits, Later, Tell Life, Allow/Why?); icons elsewhere. <!-- picks: destination-words -->
+- Phone permissions: [picked list in the thread](2026-11-29-setup-permissions/index.html), Allow and Why? in each row, Why? expands in place, microphone during setup, and both iOS location asks explained. <!-- picks: permission-reason -->
+- Typed blocks: semantic content kinds only, extend an existing block or items ref first; see [the thread decision](#the-thread) (30 Nov). <!-- picks: semantic-answers -->
+- Brief consolidation: the latest explicit pick governs its scope, even if not yet in App v4 or Swift; implementation gaps are tracked separately. The life-design skill is the current brief. <!-- picks: brief-authority -->
+
+#### Checked picks
+
+From 30 Nov onward, each dated entry names its pick IDs in a `picks` comment. An undecided entry carries `open: <reason>` instead.
+Each ID names the approved part of a decision covered by [its Bun check](../../scripts/design-decisions.test.ts).
+The scene illustrates the behavior named here. Other choices in that scene keep their own approval status. When a later pick changes that behavior, mark the old row superseded and name the replacement.
+
+| Decision ID | Status | Picked behavior | Scene |
+|---|---|---|---|
+| `dark-only` | superseded by `phone-appearance` | The earlier dark-only phone | [App v4][v4] |
+| `phone-appearance` | approved | The phone applies Auto, Dark and Light. The design tokens support both themes. | [Appearance](2026-12-01-settings-rows/index.html#theme) |
+| `decision-follow-up` | approved | 1A · The outcome of a decision stays on the item. | [Decision follow-up][into-chat] |
+| `phone-turn` | approved | 2A · A local command adds an already answered turn without calling Life. | [Phone turns][into-chat] |
+| `waiting-count` | approved | 3A · The round number opens the list locally. The broken connection mark opens connection. | [The count][into-chat] |
+| `settings-turn` | approved | 4A · The settings command opens the live settings block with every default group. | [Settings][into-chat] |
+| `tell-life-join` | approved | Join B · The open item arms a single block containing the item bar and field. | [Join B](2026-11-30-tell-life-about-this-v2.html#join-b) |
+| `chat-window` | approved | Relevant messages have a bounded height, open at the bottom, and the arrow opens the real chat. | [Chat card](system/DesignSystem/DraftBlock.js) |
+| `send-cancellation` | approved | The app only offers undo when available and shows the confirmation for deletion. | [Send line](system/DesignSystem/SentLine.js) |
+| `destination-words` | approved | A destination word identifies Maps and its tile opens Maps. | [Place tile](system/DesignSystem/PlaceBlock.js) |
+| `permission-reason` | approved | The permission row opens its own Why? in place. | [Permission list](2026-11-29-setup-permissions/index.html) |
+| `semantic-answers` | approved | The brief's answer kinds match the actual block registry. | [Answer components](2026-11-23-chat-first/2026-11-25-answer-components.html) |
+| `latest-suggestions` | approved | Follow-ups belong under the latest answer. Rotating suggestions in the empty field are superseded. The brief carries both parts. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `rotating-field` | approved, pending | App v4 still rotates empty-field suggestions on a timer. Remove that rotation when the prototype adopts the 30 Nov decision. | [App v4][v4] |
+| `brief-authority` | approved | The current brief governs new work; dated history records supersessions. | [Current brief](../../.claude/skills/life-design/SKILL.md) |
 
 ### 29 Nov 2026
 

@@ -17,13 +17,15 @@ struct PillStyle: ButtonStyle {
     var isBusy = false
     @Environment(\.isEnabled) private var isEnabled
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     func makeBody(configuration: Configuration) -> some View {
         let isFilled = kind != .quiet
         HStack(spacing: 8) {
             if isBusy { Spinner() }
             configuration.label.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 // A long label stops at 3 lines, so the answer bar stays bounded (compact pills hold one).
-                .lineLimit(size == .compact || size == .tile ? 1 : 3)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : size == .compact || size == .tile ? 1 : 3)
         }
         .font(size == .tile ? .heading : .bodyStrong)
         .foregroundStyle(isFilled ? Palette.on : Palette.fg)
@@ -81,30 +83,12 @@ extension ButtonStyle where Self == PillStyle {
     }
 }
 
-/// A link, 44 high (decision 85): its words in `fg`, 13 / 600, then where it goes, always: a chevron for a page of the
-/// app, an arrow for something outside it. An action is a `QuietChip`.
-struct TextLink: View {
-    enum Goes { case page, outside }
-
-    let title: String
-    let goes: Goes
-    let action: () -> Void
-
-    init(_ title: String, to goes: Goes, action: @escaping () -> Void) {
-        self.title = title
-        self.goes = goes
-        self.action = action
-    }
-
-    var body: some View {
-        Button(action: action) { Self.label(title, to: goes) }
-    }
-
-    /// The link's look, for a system link that navigates itself (`NavigationLink`).
-    static func label(_ title: String, to goes: Goes) -> some View {
+/// The label of an in-app navigation link (decision 85).
+enum TextLink {
+    static func label(_ title: String) -> some View {
         HStack(spacing: Metrics.Spacing.xs) {
             Text(title)
-            if goes == .page { Image(systemName: "chevron.right") } else { Glyph(.open, size: 14) }
+            Image(systemName: "chevron.right")
         }
         .font(.heading).foregroundStyle(Palette.fg).frame(minHeight: Metrics.tapTarget)
     }
@@ -156,32 +140,6 @@ struct QuietChip: View {
     private var color: Color { isMuted ? Palette.muted : Palette.fg }
 }
 
-/// Where a list's next part begins, in a small muted label: "The rest can wait" in the Inbox, "Parked" in Matters. Its
-/// one action, when it has one, is a chip at the right ("All 5", "More": the label row, decision 98).
-private struct ListLabel<Action: View>: View {
-    let text: String
-    @ViewBuilder var action: Action
-
-    init(_ text: String, @ViewBuilder action: () -> Action) {
-        self.text = text
-        self.action = action()
-    }
-
-    var body: some View {
-        HStack(spacing: Metrics.Spacing.s) {
-            Text(text).font(.line).foregroundStyle(Palette.muted).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            action
-        }
-        // Over its card's text: the list's inset and a little more.
-        .padding(.horizontal, Metrics.gutter + Metrics.Spacing.xs).padding(.top, 16).padding(.bottom, 6)
-    }
-}
-
-extension ListLabel where Action == EmptyView {
-    init(_ text: String) { self.init(text) {} }
-}
-
 extension View {
     /// One row of a list on the page (decision 98, rule 17; no card around a list since 22 Nov): at least
     /// `Metrics.listRow` high, a `line` hairline above every row but the group's first, inset by the gutter
@@ -218,13 +176,6 @@ struct GroupedRowStyle: ButtonStyle {
 extension ButtonStyle where Self == GroupedRowStyle {
     static func groupedRow(at index: Int, of count: Int, isChosen: Bool = false) -> GroupedRowStyle {
         GroupedRowStyle(index: index, count: count, isChosen: isChosen)
-    }
-}
-
-/// His mark after a matter's name: a filled flag, 12, in `fg` at 85% (never the orange `flag`, which means late).
-private struct SmallFlag: View {
-    var body: some View {
-        Image(systemName: "flag.fill").font(.system(size: 12)).foregroundStyle(Palette.icon).accessibilityHidden(true)
     }
 }
 
@@ -286,33 +237,6 @@ extension View {
     /// A draft, a piece of evidence or a clip on paper: the `paper` fill at the passage radius (a quote sits on `tile`).
     func paperBox() -> some View {
         background(Palette.paper, in: .rect(cornerRadius: Metrics.Radius.block))
-    }
-}
-
-/// A `label`, a 6 pt track filled by how far it got, and an end word. A nil `fraction` is a wait of unknown length: a
-/// still, empty track (nothing here moves on its own).
-private struct ProgressLine: View {
-    var label: String?
-    var fraction: Double?
-    var end: String?
-    var endColor = Palette.muted
-    /// The filled part: `fg` for progress, `muted` for a share (Spending's providers).
-    var fill = Palette.fg
-
-    var body: some View {
-        HStack(spacing: 12) {
-            if let label { Caps(label, color: Palette.muted) }
-            Capsule().fill(Palette.tint).frame(height: 6)
-                .overlay(alignment: .leading) {
-                    GeometryReader { proxy in
-                        Capsule().fill(fill).frame(width: proxy.size.width * min(max(fraction ?? 0, 0), 1))
-                    }
-                }
-                .motion(Motion.standard, value: fraction)
-            if let end { Caps(end, color: endColor) }
-        }
-        .frame(height: 24)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -578,7 +502,7 @@ struct Row<Trailing: View>: View {
     var iconTint = Palette.icon
     var detail: String?
     var state = RowState.known
-    /// His mark: `SmallFlag` after the name, on its last line.
+    /// His mark follows the name on its last line.
     var isMarked = false
     /// A list's row takes its height from its list (`groupedRow`); a settings row keeps 56, or 64 with a second line.
     var isInList = false
@@ -627,7 +551,7 @@ struct Row<Trailing: View>: View {
         }
     }
 
-    /// The name, and his mark after it on its last line (the flag as `SmallFlag` draws it).
+    /// The name, and his mark after it on its last line.
     private var titleText: Text {
         let flag = Text(Image(systemName: "flag.fill")).font(.system(size: 12)).foregroundStyle(Palette.icon)
         return isMarked ? Text("\(title) \(flag)") : Text(verbatim: title)
@@ -655,19 +579,6 @@ private struct RowValue: View {
         }
         .frame(minHeight: 44)
     }
-}
-
-/// A chevron in its own round disc: a settings block's row that opens a page.
-private struct RoundChevron: View {
-    var body: some View {
-        Image(systemName: "chevron.forward").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.fg)
-            .frame(width: 36, height: 36).background(Palette.tint, in: .circle).accessibilityHidden(true)
-    }
-}
-
-/// The hairline between a block's rows.
-struct Hairline: View {
-    var body: some View { Rectangle().fill(Palette.tint).frame(height: 1) }
 }
 
 /// A row's value that is one of a few choices, in the system's menu.

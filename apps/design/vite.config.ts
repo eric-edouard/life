@@ -9,6 +9,7 @@ import { extname, join } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { APP, readComponentOverview } from "../../scripts/component-overview";
 import { checkShownKind, readShownKindPages } from "../../scripts/shown-kinds";
 import {
   BRIEF_FILE,
@@ -31,6 +32,7 @@ const parityFiles = () =>
     : [];
 const LIST = "virtual:design-files";
 /** Each shown kind as the In code pages show it, read once at the server's start (nothing generated is committed). */
+const OVERVIEW = "virtual:component-overview";
 const KINDS = "virtual:shown-kinds";
 const TYPES: Record<string, string> = {
   ".css": "text/css",
@@ -105,8 +107,18 @@ function servedFolders(): Plugin {
   return {
     configureServer: (server) => {
       // A file added or removed changes what is served and listed: read the list again and reload.
-      server.watcher.add(SERVED.map((s) => join(REPO, s)));
-      server.watcher.on("all", (event) => {
+      server.watcher.add([...SERVED, APP].map((s) => join(REPO, s)));
+      server.watcher.on("all", (event, path) => {
+        if (
+          path.startsWith(`${join(REPO, APP)}/`) ||
+          path.startsWith(`${join(REPO, "docs/design")}/`)
+        ) {
+          const overview = server.moduleGraph.getModuleById(`\0${OVERVIEW}`);
+          if (overview) {
+            server.moduleGraph.invalidateModule(overview);
+            server.ws.send({ type: "full-reload" });
+          }
+        }
         if (event !== "add" && event !== "unlink") {
           return;
         }
@@ -162,6 +174,9 @@ function servedFolders(): Plugin {
       });
     },
     load: (id) => {
+      if (id === `\0${OVERVIEW}`) {
+        return `export default ${JSON.stringify(readComponentOverview())};`;
+      }
       if (id === `\0${KINDS}`) {
         return `export default ${JSON.stringify(readShownKindPages())};`;
       }
@@ -170,7 +185,8 @@ function servedFolders(): Plugin {
         : undefined;
     },
     name: "served-folders",
-    resolveId: (id) => (id === LIST || id === KINDS ? `\0${id}` : undefined),
+    resolveId: (id) =>
+      id === LIST || id === KINDS || id === OVERVIEW ? `\0${id}` : undefined,
   };
 }
 

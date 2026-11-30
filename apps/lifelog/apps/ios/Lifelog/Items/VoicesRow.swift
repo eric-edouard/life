@@ -23,7 +23,7 @@ struct VoicesRow: View {
                 title: isOpen ? "Who is this?" : asks.count == 1 ? "Name one voice" : "Name \(asks.count) voices",
                 state: .needsYou, icon: .person, line: isOpen ? heard(check) : "From your conversations",
                 isOpen: isOpen, ref: OpeningScreen.voices,
-                pill: RowPill(title: "Later", id: nil) { Task { for ask in asks { await life.later(ask.ref) } } },
+                pill: RowPill(title: UICopy.later, id: nil) { Task { for ask in asks { await life.later(ask.ref) } } },
                 toggle: {
                     Motion.animate { isOpen.toggle() }
                     if isOpen {
@@ -114,7 +114,7 @@ struct VoicesRow: View {
                 pill("Not a person", .quiet, id: "media") {
                     Task { await life.answerVoice(check, check.answerMedia, who: nil) }
                 }
-                pill("Later", .quiet, id: "later") { Task { await life.later(check.ref) } }
+                pill(UICopy.later, .quiet, id: "later") { Task { await life.later(check.ref) } }
             }
         }
     }

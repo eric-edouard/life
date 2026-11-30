@@ -1,5 +1,5 @@
 // Fictional fixtures. Keys, ranges and defaults mirror Aura (core/settings.ts) and AuraSetting.standard.
-export const colours = [["Life blue","ai"],["Cream","fg"],["Rose","aura-rose"],["Amber","aura-amber"],["Sand","aura-sand"],["Sage","aura-sage"],["Teal","aura-teal"],["Sky","aura-sky"],["Orchid","aura-orchid"],["Silver","aura-silver"]];
+export { colours } from "../system/Edge/EdgeView.js";
 export const modes = [
   ["rest","Idle","A soft moving light"],
   ["speaking","You speak","Faster, with light by the field"],

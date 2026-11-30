@@ -42,6 +42,10 @@ struct RootView: View {
         life.isOutOfReach ? .still : thread.isWorking ? .working : isSpeaking ? .speaking : .rest
     }
 
+    private var halo: EdgeView {
+        EdgeView(state: aura.state ?? edge, aura: aura.shown, landedAnswer: thread.latestLandedAnswer)
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -109,7 +113,7 @@ struct RootView: View {
         .onChange(of: text) { if life.naming != nil { life.namingWords = text } }
         .onChange(of: life.naming) { if life.naming != nil { isAsking = true } else { text = "" } }
         // The ring is round the whole screen; a sheet covers it. Off until he turns it on.
-        .overlay { if aura.isOn { EdgeView(state: aura.state ?? edge, aura: aura.shown) } }
+        .overlay { if aura.isOn { halo } }
         .outsideThreadDoor(door)
         .environment(\.windowSizeClass, sizeClass)
         .preferredColorScheme(appearance.scheme)

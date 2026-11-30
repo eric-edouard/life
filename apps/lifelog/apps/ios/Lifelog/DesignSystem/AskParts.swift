@@ -2,7 +2,7 @@ import CoreImage.CIFilterBuiltins
 import LifeConnector
 import SwiftUI
 
-// The parts an ask is drawn from beyond its answers (owner's lab picks, 26 Nov 2026): Life's sentence, a quote, people
+// The parts an ask is drawn from beyond its answers (owner's lab picks, 26 Nov 2026): Life's sentence, people
 // as chips, a box of rows, the payee's QR, an event's slot, a paid run's estimate, a plan as a sentence. Each is a pure
 // view; `AskBody` picks them from the card's kind.
 
@@ -23,21 +23,6 @@ struct AskFoot: View {
     let text: String
     var body: some View {
         Text(text).font(.line).foregroundStyle(Palette.muted).frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// Someone's words, quoted, with who and when under them.
-private struct AskQuote: View {
-    let text: String
-    var source: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            Text("“\(text)”").font(.body15)
-            if let source { Text(source).font(.meta).foregroundStyle(Palette.faint) }
-        }
-        .padding(Metrics.Spacing.m).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
     }
 }
 
@@ -94,7 +79,8 @@ struct PersonCards: View {
                     .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
                     .opacity(picked == nil || picked == party.ref ? 1 : Metrics.Opacity.earlier)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain).disabled(picked != nil)
+                .accessibilityAddTraits(picked == party.ref ? .isSelected : [])
             }
         }
     }

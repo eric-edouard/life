@@ -16,11 +16,13 @@ struct DraftBlock: View {
     /// says nothing under it.
     /// On paper of its own (the notification); in an ask it sits on the thing's `tile` with no box.
     var isBoxed = true
+    var why: String?
 
     @Environment(\.calendar) private var calendar
 
-    init?(check: Check, delivery: DraftDelivery = .notSent, isBoxed: Bool = true) {
+    init?(check: Check, delivery: DraftDelivery = .notSent, isBoxed: Bool = true, why: String? = nil) {
         guard let draft = check.draft else { return nil }
+        self.why = why
         (self.check, self.draft, self.delivery, self.isBoxed) = (
             check, draft, delivery, isBoxed
         )
@@ -33,22 +35,36 @@ struct DraftBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             ChatHead(check: check, draft: draft, look: look).padding(.bottom, Metrics.Spacing.s)
+            if let why { Text(.init(why)).font(.line).foregroundStyle(Palette.muted) }
             if check.replaces != nil {
                 // ponytail: the plain muted line until the final design pass draws it.
                 Text("Replaces an older draft").font(.line).foregroundStyle(Palette.muted)
             }
-            if draft.isMail { mail } else { chat }
+            if draft.isMail {
+                mail
+            } else {
+                ViewThatFits(in: .vertical) {
+                    chat
+                    ScrollView { chat }.defaultScrollAnchor(.bottom)
+                }
+                .frame(maxHeight: 228)
+                .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(isBoxed ? Metrics.Spacing.l : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(isBoxed ? Palette.paper : .clear, in: .rect(cornerRadius: Metrics.Radius.block))
         .motion(Motion.rise, value: delivery)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: A chat
 
-    @ViewBuilder private var chat: some View {
+    private var chat: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) { chatLines }
+    }
+
+    @ViewBuilder private var chatLines: some View {
         let lines = draft.chatLines(calendar: calendar)
         ForEach(lines.indices, id: \.self) { i in line(lines[i]) }
         if let reaction = draft.reaction, let quoted = draft.quoted {
@@ -96,7 +112,8 @@ struct DraftBlock: View {
             }
             .font(.line).foregroundStyle(Palette.fg)
             .padding(.horizontal, 11).padding(.vertical, 7)
-            .background(line.isMine ? Palette.glass : Palette.tint, in: bubble(isMine: line.isMine))
+            .background(
+                line.isMine ? look.bar.opacity(Metrics.Opacity.wash) : Palette.tint, in: bubble(isMine: line.isMine))
         }
     }
 
@@ -262,30 +279,31 @@ private struct ChatHead: View {
     }
 
     private func head(_ url: URL?) -> some View {
-        Button {
-            isUnopened = false
-            if let url { openURL(url) { isUnopened = !$0 } }
-        } label: {
-            HStack(spacing: Metrics.Spacing.s) {
-                NetworkMark(network: draft.channel)
-                Text(name).font(.rowTitle).foregroundStyle(Palette.fg).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let people = draft.people, people > 1 {
-                    Text("\(people) people").font(.line).foregroundStyle(Palette.muted)
-                }
-                if url != nil {
-                    HStack(spacing: Metrics.Spacing.xs) {
-                        Text("Open \(look.app ?? network)")
-                        Glyph(.open, size: 14)
-                    }
-                    .font(.heading)
-                    .foregroundStyle(look.bar).padding(.horizontal, Metrics.Spacing.m).frame(minHeight: 32)
-                    .background(look.bar.opacity(Metrics.Opacity.wash), in: .capsule)
-                }
+        HStack(spacing: Metrics.Spacing.m) {
+            if !check.isRecipientGuessed, let party = check.networkIdentity?.party {
+                Face(party: party, size: Metrics.disc)
+            } else {
+                Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased())
+                    .font(.rowTitle).frame(width: Metrics.disc, height: Metrics.disc).background(
+                        Palette.tint, in: .circle)
             }
-            .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                Text(name).font(.rowTitle).foregroundStyle(Palette.fg)
+                Text(look.app ?? network).font(.line).foregroundStyle(Palette.muted)
+            }
+            Spacer(minLength: 0)
+            if let url {
+                Button {
+                    isUnopened = false
+                    openURL(url) { isUnopened = !$0 }
+                } label: {
+                    Glyph(.open, size: 18).foregroundStyle(look.bar)
+                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                        .background(look.bar.opacity(Metrics.Opacity.wash), in: .circle)
+                }
+                .buttonStyle(.plain).accessibilityLabel(UICopy.openChat(look.app ?? network))
+            }
         }
-        .buttonStyle(.plain).disabled(url == nil)
     }
 
     private var network: String { check.head?.network ?? Channel.name(draft.channel) }

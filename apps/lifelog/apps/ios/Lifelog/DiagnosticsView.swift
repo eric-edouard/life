@@ -66,7 +66,7 @@ struct DiagnosticsView: View {
                 NavigationLink {
                     CaptureDump()
                 } label: {
-                    TextLink.label("Capture dump", to: .page)
+                    TextLink.label("Capture dump")
                 }
             #endif
         }

@@ -42,7 +42,7 @@
     const quiet = (label) => QuestionBlock({answers:[label]});
     const choice = (label,values,selected) => '<section><b>'+label+'</b>'+QuestionBlock({answers:values,recommended:selected})+'</section>';
     const sending = LiveSettingsBlock({keys:["faceid","appear"]}) + choice("Thread",["Threaded","Pager","Mix"],"Pager");
-    const pendant = LiveSettingsBlock({keys:["Transcribe what it hears"]}) +
+    const pendant = LiveSettingsBlock({keys:["pendant"]}) +
       choice("Remind me to open the app",["Off","10 min","15 min","30 min","60 min"],"Off") +
       choice("Warn me at low battery",["Off","10%","20%","30%"],"20%") +
       choice("Warn me when storage fills",["Off","70%","80%","90%"],"80%");

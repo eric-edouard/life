@@ -218,7 +218,7 @@ import SwiftUI
                 ("Book the dentist", .calendar, .settled, "Done"),
                 ("Tell Lena I'm late", .bubble, .undone("Deleted for both of you"), nil),
                 ("Old plan for Friday", .calendar, .outdated, "Sara wrote since"),
-                ("Send the invoice", .bubble, .queued, "Goes when you're back"),
+                ("Send the invoice", .bubble, .queued, "Goes when you’re back"),
                 ("Look for a flat", .search, .stopped, nil),
             ]
             return section("Thread item: every state; the first one unfolded") {
@@ -283,7 +283,7 @@ import SwiftUI
                 section("Answer blocks: document, table, phrase, place") {
                     DocumentBlock(title: "Invoice 214", lines: ["Physio, 3 sessions"], total: "180 €")
                     TableBlock(columns: ["Bags", "Seed"], rows: [["#420", "3"], ["#455", "4"]], total: "7")
-                    PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?")
+                    PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
                     PlaceBlock(name: "Café Lune", address: "12 Rue Neuve, Lille")
                 }
             }

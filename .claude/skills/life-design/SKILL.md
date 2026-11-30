@@ -43,7 +43,7 @@ description: >
 - Opening (launch/after five minutes): big "Hi" + first name, all broken things, ≤3 blocking asks plus rest pill (`docs/product.md`, rule 7; 29 Nov pick).
 - Fixed count/pendant: iPhone left/right; Duo both right, every posture. Field bottom, answers above (`philosophy.md`, 28 Nov).
 - Count instantly opens full list; pendant page has Pause. Neither needs model (`ThreadTurns`, `OutsideThread`).
-- Type/hold mic; dictation inks in, no timer. Busy field editable; Stop only when working and empty (`AskField.swift`).
+- Type/hold mic; dictation inks in, no timer. Busy field editable; Stop only when working and empty (`Field/AskField.swift`).
 - Two or three useful follow-ups only under latest answer; no rotating empty-field suggestions (30 Nov pick).
 - Tell Life on opened item only: worded pill, cream armed; joined bar/field, placeholder names item. New turn "About <title>: …"; processing on pill only (`2026-11-30-tell-life-about-this-v2.html`, join B).
 - Phone setup: thread list, per-row Allow; Why? expands in place; microphone during setup, explain both iOS location asks (`2026-11-29-setup-permissions/index.html`).
@@ -96,7 +96,7 @@ description: >
 - Circular faces, picture else initials; generated profile/matter overviews (`philosophy.md`, 26/30 Nov).
 - Mic starts voice; moving bars only during speech. Recorded voice read-along, no waveform/duration (`docs/brand.md`, 23 Nov).
 - Animate continuity, measure before unfolding; Reduce Motion cross-fade. Only edge, pendant, redraft ink, thinking shimmer animate themselves (`docs/brand.md`, 26/30 Nov).
-- Glow off by default, on in demos; distinct idle/speaking/working/unreachable. Pendant coral only when needs him (`AuraKnobs.swift`, `EdgeView`, 28 Nov).
+- Glow off by default, on in demos; distinct idle/speaking/working/unreachable. Pendant coral only when needs him (`Edge/AuraKnobs.swift`, `EdgeView`, 28 Nov).
 
 ## Deliver and verify
 
@@ -114,9 +114,9 @@ Paths below are repo-relative; Swift views are under `apps/lifelog/apps/ios/Life
 |---|---|
 | Product, names, policy | `docs/product.md`, `docs/glossary.md`, `SECURITY.md`, `.claude/rules/acts-and-sends.md` |
 | Library and brand | `docs/design/system/index.js`, `docs/design/system/system.css`, `assets/brand/tokens.css`, `docs/brand.md` |
-| Answers | `BLOCKS`: `apps/server/src/records/answer-blocks.ts`; `MAIN_BRIEF`: `apps/server/src/desk/main-session.ts`; Swift `Thread/BlockViews.swift` |
-| Cards | `Ask`, `Option`, `PlanStep`, `CARD`, `CARD_SELF_CHECK`: `apps/server/src/memory/card-request.ts`; `KINDS`: `needs.ts`; `CheckKind`: `life-checks.ts`; `BUILDERS`: `checks.ts` (same folder) |
-| Draft/chat | `MessageDraft`, `StoredDraft`, `isBatchOf`: `apps/server/src/memory/draft.ts`; `ChatTakes`: `apps/server/src/sources/contract.ts`; `DesignSystem/DraftBlock.swift` |
+| Answers | `apps/server/src/records/answer-blocks.ts` → `BLOCKS`; `apps/server/src/desk/main-session.ts` → `MAIN_BRIEF`, `BLOCK_GUIDE`; `Thread/BlockViews.swift` |
+| Cards | `apps/server/src/memory/card-request.ts` → `Ask`, `Option`, `PlanStep`, `CARD`, `CARD_SELF_CHECK`; `apps/server/src/memory/needs.ts` → `KINDS`; `apps/server/src/memory/life-checks.ts` → `CheckKind`; `apps/server/src/memory/checks.ts` → `BUILDERS` |
+| Draft/chat | `apps/server/src/memory/draft.ts` → `MessageDraft`, `StoredDraft`, `isBatchOf`; `apps/server/src/sources/contract.ts` → `ChatTakes`; `DesignSystem/DraftBlock.swift` |
 | Turns, Duo, field | `apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Thread/ThreadTurns.swift`; `Thread/ThreadView.swift`, `Thread/Pager.swift`, `Field/AskField.swift`, `DesignSystem/AskComponents.swift`; `docs/design/2026-11-28-turn-by-turn-v3/shell.js` |
 | Motion and edge | `docs/brand.md#motion`, `Edge/EdgeView.swift`, `Edge/AuraKnobs.swift`, `Root/OutsideThread.swift`; Glow in designs app |
 | Flow and timing | `apps/server/src/records/main-session-wire.ts`, `docs/design/2026-11-28-turn-by-turn-v3/2026-11-28-real-flow.md` |
