@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../core/clock";
@@ -23,10 +24,12 @@ import {
 } from "./deletions";
 import { findMessage, findTurn } from "./find-refs";
 import { gather } from "./gather";
+import { dropFromIndex, reindexUnits } from "./index-writer";
 import { instructionsHolding } from "./instructions";
 import { mattersNow, readMatters } from "./matters";
 import {
   HISTORIES,
+  INDEX,
   PERSONAS,
   readEpisodes,
   readIndex,
@@ -515,23 +518,39 @@ const previewOf = (plan: DeletionPlan) => ({
   withSources: plan.withSources,
 });
 
-/** The days a deletion touched read again, under memory's lock. `null`: another run held it. */
-async function readDaysAgain(days: readonly string[]) {
+/**
+ * The days a deletion touched read again, then the index's own rows for it, under memory's lock: what it reached is
+ * dropped and the units those days published take their new text, never a whole rebuild (the watcher's `settle` and the
+ * night do that). `null`: another run held the lock.
+ */
+async function readDaysAgain(days: readonly string[], reaches: Dependents) {
   return await locked(async () => {
     let published: string[] = [];
+    let republished: Unit[] = [];
     try {
       if (days.length > 0) {
-        await publishUnits(
-          await gather(
-            { from: days[0] as string, to: days.at(-1) as string },
-            await readPeople()
-          )
+        const evidence = await gather(
+          { from: days[0] as string, to: days.at(-1) as string },
+          await readPeople()
         );
+        await publishUnits(evidence);
+        republished = evidence.built.map((b) => b.unit);
         published = [...days];
       }
     } catch (e) {
       // The deletion stands: a day that could not be read again is the next night's.
       log("run.error", { ...errorOf(e), step: "delete.publish" });
+    }
+    try {
+      if (existsSync(INDEX)) {
+        dropFromIndex([...reaches.units, ...reaches.facts]);
+        if (republished.length > 0) {
+          await reindexUnits(republished);
+        }
+      }
+    } catch (e) {
+      // The reads hide them all the same: a rebuild the watcher or the night runs drops them too.
+      log("run.error", { ...errorOf(e), step: "delete.index" });
     }
     return published;
   });
@@ -540,8 +559,9 @@ async function readDaysAgain(days: readonly string[]) {
 /**
  * His refs deleted: the preview, or, with its `confirm`, the one write: the record (refs, the instruction lines holding
  * the words, cuts' places and digests, the units' hashes before it, `withSources`), the open cards it reaches withdrawn,
- * then its days read again; the index is the watcher's to rebuild (`watch.ts` `settle`). Anything but the preview's exact
- * written. The thread entries it reaches (found by the host's `threadEntriesHolding`) go in the record too.
+ * then its days read again and the index's rows for it dropped (`readDaysAgain`). Anything but the preview's exact set
+ * is previewed again, never written. The thread entries it reaches (found by the host's `threadEntriesHolding`) go in
+ * the record too.
  */
 export async function deleteFromMemory(
   ask: unknown,
@@ -573,7 +593,7 @@ export async function deleteFromMemory(
     withSources: plan.withSources,
   });
   const withdrawn = withdrawDeletedCards(plan.reaches.cards);
-  const published = await readDaysAgain(plan.days);
+  const published = await readDaysAgain(plan.days, plan.reaches);
   log("memory.deleted", {
     cards: withdrawn.length,
     days: plan.days.length,

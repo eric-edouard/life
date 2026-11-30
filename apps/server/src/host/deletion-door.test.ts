@@ -326,9 +326,8 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
     // What was read from them is gone, never replaced: his fact was read under the hash the cut changed.
     const status = await readObservationStatusInputs(readCorrections());
     expect(observationStatusOf(beforeFact, status).state).toBe("deleted");
-    // The index keeps the row it had: the door rebuilds nothing (the watcher's `settle` does, within the minute), and
-    // every read of the facts hides a deleted one (`isGone`, the `deleted` above), never showing its words.
-    expect(texts().join("\n")).toContain("pier");
+    // The index lost it at once, rows alone (`dropFromIndex`): the fact reached goes, never a whole rebuild in the door.
+    expect(texts().join("\n")).not.toContain("pier");
 
     // A message gone whole: dropped by every read of the source, and still there for a draft that must send it.
     appendJsonl(CORRECTIONS, CorrectionSchema, [
