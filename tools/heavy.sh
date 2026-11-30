@@ -11,93 +11,18 @@
 # build-and-swap wrapped in heavy.sh waited 35 minutes on the release lock it held, and every push queued behind it).
 [ -n "${HEAVY_HELD:-}" ] && exec "$@"
 D=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
-Q="$D/queue"; mkdir -p "$Q" || exit 1
+Q="$D/queue"; mkdir -p "$Q"
 # Swift and Xcode compile on every core, so they are never light, even with a test filter.
 case "${HEAVY_LANE:-} $*" in "light swift "*|light*"swift test"*|light*"swift build"*|light*xcodebuild*) HEAVY_LANE="" ;; esac
 L=""
-# Legacy wrappers still honor the directory and pid file. Drain old wrappers before recovering an abandoned lock:
-# they can unlink a marker after reading a stale pid, without taking the acquisition guard.
-# A UTC-specific stamp distinguishes this protocol from the preview that wrote local-time stamps.
-G="$D/lane.acquire"
-started() { LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1"; }
-laneError() { printf 'heavy: %s\n' "$*" >&2; return 1; }
-available() {
-  local lock=$1 pid stamp current
-  [ -d "$lock" ] || return 0
-  pid=$(cat "$lock/pid" 2>/dev/null)
-  case "$pid" in
-    ""|0*|*[!0-9]*)
-      [ -d "$lock" ] || return 0
-      laneError "no published pid for $lock; drain older jobs before clearing this marker"
-      return 1 ;;
-  esac
-  if [ ! -f "$lock/start-utc" ]; then
-    kill -0 "$pid" 2>/dev/null && return 75
-    laneError "stale legacy marker $lock; drain older jobs before clearing this marker"
-    return 1
-  fi
-  stamp=$(cat "$lock/start-utc") && [ -n "$stamp" ] ||
-    { laneError "cannot read process start from $lock"; return 1; }
-  if kill -0 "$pid" 2>/dev/null; then
-    current=$(started "$pid") && [ -n "$current" ] ||
-      { laneError "cannot read start of lane holder $pid"; return 1; }
-    [ "$stamp" = "$current" ] && return 75
-  fi
-  if [ "${2:-}" = reap ]; then
-    rm -rf "$lock" || return 1
-  fi
-  return 0
-}
-claim() {
-  local lock=$1 pid=$2 stamp
-  [ -z "$3" ] || { available "$3" || return "$?"; }
-  stamp=$(started "$pid") && [ -n "$stamp" ] ||
-    { laneError "cannot read start of wrapper $pid"; return 1; }
-  # Claim first. A legacy wrapper can create its marker without taking the guard.
-  if ! mkdir "$lock" 2>/dev/null; then
-    available "$lock" reap || return "$?"
-    if ! mkdir "$lock"; then
-      [ -d "$lock" ] && return 75
-      return 1
-    fi
-  fi
-  if ! { printf '%s\n' "$stamp" >"$lock/start-utc" && printf '%s\n' "$pid" >"$lock/pid"; }; then
-    rm -rf "$lock"
-    laneError "cannot publish owner of $lock"
-    return 1
-  fi
-}
-drop() {
-  [ "$(cat "$1/pid" 2>/dev/null)" = "$2" ] ||
-    { laneError "lost ownership of $1"; return 1; }
-  rm -rf "$1"
-}
-guarded() (
-  export -f started laneError available claim drop
-  # File-and-command syntax is supported on macOS 14. Keep the guard inode linked, even when idle.
-  exec /usr/bin/lockf -k -s -t 5 "$G" "$BASH" -c '"$@"' lane-marker "$@"
-)
-take() {
-  local release=""
-  [ -n "${HEAVY_LANE:-}" ] || release="$D/check.lock.release"
-  guarded claim "$1" "$$" "$release"
-  case $? in
-    0) L="$1" ;;
-    75) return 1 ;;
-    *) laneError "cannot acquire $1"; exit 1 ;;
-  esac
-}
-release() {
-  local status=$?
-  if ! guarded drop "$L" "$$"; then
-    laneError "cannot release $L"
-    [ "$status" -ne 0 ] || exit 1
-  fi
-}
+# Take a lock folder; one whose holder died (killed, crashed) is taken over. Every lock holds its holder's pid.
+take() { local p; p=$(cat "$1/pid" 2>/dev/null); [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null && rm -rf "$1"
+  mkdir "$1" 2>/dev/null && echo $$ >"$1/pid"; }
 if [ -n "${HEAVY_LANE:-}" ]; then
   until take "$D/check.lock.${HEAVY_LANE}"; do sleep 5; done
+  L="$D/check.lock.${HEAVY_LANE}"
 else
-  me="$Q/$(date +%s).$$"; : >"$me" || exit 1
+  me="$Q/$(date +%s).$$"; : >"$me"
   trap 'rm -f "$me"' EXIT
   until [ -n "$L" ]; do
     first=""
@@ -109,15 +34,17 @@ else
       # Crash guard (his ask, 21 Nov): no new heavy job while memory is short or swap is large; treat it as full load.
       memf=$(memory_pressure | awk -F': ' '/free percentage/{print int($2)}'); swapm=$(sysctl -n vm.swapusage | awk '{print int($6)}')
       { [ "${memf:-100}" -lt 10 ] || [ "${swapm:-0}" -gt 20000 ]; } && load=999
-      [ "$load" -lt 60 ] && take "$D/check.lock"
+      # An owner-facing build (release lane) running goes first: no queued job starts a slot until it ends.
+      kill -0 "$(cat "$D/check.lock.release/pid" 2>/dev/null)" 2>/dev/null && load=999
+      [ "$load" -lt 60 ] && take "$D/check.lock" && L="$D/check.lock"
       # second slot while the Mac is idle enough (velocity tick, 21 Nov evening)
-      [ -z "$L" ] && [ "$load" -lt 30 ] && take "$D/check.lock.2"
+      [ -z "$L" ] && [ "$load" -lt 30 ] && take "$D/check.lock.2" && L="$D/check.lock.2"
     fi
     [ -n "$L" ] || sleep 10
   done
   rm -f "$me"
 fi
-trap release EXIT
+trap 'rm -rf "$L"' EXIT
 # Xcode's compile cache is keyed by content, so it is shared safely (his "do build cache now", 21 Nov). Never a shared
 # .build folder: a reused test build reads another worktree's files through #filePath. HEAVY_NO_CACHE=1 skips it.
 [ -n "${HEAVY_NO_CACHE:-}" ] || export XCODE_XCCONFIG_FILE="$(cd "$(dirname "$0")" && pwd)/compile-cache.xcconfig"
