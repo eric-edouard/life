@@ -52,6 +52,8 @@ The page carries more for the phone (`edits`, `quietRanges`, `mac`, `switches`, 
 ## Words on demand
 
 - `GET /transcription-jobs/{id}/transcript`: a job's turns; a turn's index in `turns` is its `turnIndex`.
+  `captureTiming=true` adds each turn's full visible word timings in capture time, with `at` as their origin.
+  `null` means the turn has no capture placement. Empty text with no words means it is hidden by the feed's filters.
 - `GET /conversations/{id}`: one conversation with its range, titles, latest valid run and jobs.
 
 ## Optional parts

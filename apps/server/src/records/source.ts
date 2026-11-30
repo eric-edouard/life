@@ -67,7 +67,14 @@ export const SourceEvent = z
     // A phone call event of its chat (including call-only chats): its length once it ended (0: not picked up),
     // none when no end was seen. Its text is the line Life writes for it (`callLine`, units.ts).
     phoneCall: z
-      .object({ seconds: z.int().min(0).optional(), video: z.boolean() })
+      .object({
+        history: z
+          .object({ at: isoDateTime, seconds: z.number().nonnegative() })
+          .nullable()
+          .optional(),
+        seconds: z.int().min(0).optional(),
+        video: z.boolean(),
+      })
       .strict()
       .optional(),
     // Photos only.

@@ -5,7 +5,7 @@ import { OWNER, projectPeopleAndChatsOf, type Truth } from "./read-truth";
 import { sourceOf } from "./sources";
 import {
   callLine,
-  callSpanOf,
+  callWindowsOf,
   chatPerson,
   clip,
   holdsName,
@@ -56,7 +56,9 @@ export function overlappingPhoneCallsOf(
     }
     return e.phoneCall.seconds === undefined
       ? began >= start && began < end
-      : began < end && Date.parse(callSpanOf(e).until) > start;
+      : callWindowsOf(e).some(
+          (span) => Date.parse(span.at) < end && Date.parse(span.until) > start
+        );
   };
   const found = [...chatGroups(events).values()].flatMap((chat) => {
     const calls = chat.filter(overlaps);

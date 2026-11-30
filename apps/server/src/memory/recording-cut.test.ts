@@ -71,10 +71,51 @@ const TURNS: [string, string, string, number[][]?, string?][] = [
   ],
 ];
 
+const TIMED_TURNS = [
+  {
+    endAt: "2026-10-14T10:00:45.000Z",
+    startAt: "2026-10-14T09:59:00.000Z",
+    text: "Before welcome",
+    words: [
+      [0, 4000, 6],
+      [65_000, 66_000, 8],
+    ],
+  },
+  {
+    endAt: "2026-10-14T10:00:01.000Z",
+    startAt: "2026-10-14T09:59:40.000Z",
+    text: "Hidden phrase",
+    words: [],
+  },
+  {
+    endAt: "2026-10-14T10:10:05.000Z",
+    startAt: "2026-10-14T10:09:45.000Z",
+    text: "Unplaced phrase",
+    words: null,
+  },
+];
+const timingRequests: boolean[] = [];
 const server = voiceServer({
   "/transcription-jobs/job-call/transcript": () => ({
     turns: TURNS.map(([, , text]) => ({ speakerId: null, text })),
   }),
+  "/transcription-jobs/job-timed/transcript": (_, query) => {
+    const timed = query.get("captureTiming") === "true";
+    timingRequests.push(timed);
+    return {
+      turns: TIMED_TURNS.map(({ startAt, text, words }, index) => ({
+        speakerId: null,
+        text,
+        ...(timed && {
+          captureTiming: words && {
+            at: startAt,
+            text: index === 1 ? "" : text,
+            words,
+          },
+        }),
+      })),
+    };
+  },
   // A turn's clip, its words' timings in ms from its start; the untimed turn gives none.
   "/turns/clip": (_, q) => {
     const [at, , text, words, until] = TURNS[Number(q.get("turnIndex"))] ?? [];
@@ -132,6 +173,37 @@ test("a crossing turn whose clip holds no word timings is said to be left out", 
   ).toBe(NOT_TIMED);
 });
 
+test("a cut reads beyond the playback preview and gives hidden turns no fallback", async () => {
+  const openTimed = () => {
+    const store = voiceStore();
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c-timed")],
+        turns: TIMED_TURNS.map(({ startAt, endAt }, n) => ({
+          ...turnFixture(n, startAt, null, null, "c-timed"),
+          endAt,
+          jobId: "job-timed",
+        })),
+      })
+    );
+    return store;
+  };
+  const cut = await fetchOf("c-timed", undefined, 200, openTimed, CALL);
+  expect(cut).toContain("unknown:speaker: welcome");
+  expect(cut).not.toContain("Before");
+  expect(cut).not.toContain("Hidden phrase");
+  expect(cut).not.toContain("Unplaced phrase");
+  expect(cut.split(NOT_TIMED)).toHaveLength(2);
+  expect(cut).not.toContain(GOES_ON);
+  await fetchOf("c-timed", undefined, 200, openTimed);
+  await fetchOf("c-timed", undefined, 200, openTimed, {
+    at: "2026-10-14T09:58:00.000Z",
+    until: "2026-10-14T10:11:00.000Z",
+  });
+  expect(timingRequests).toEqual([true, false, false]);
+});
+
 test("cut to a call: a turn ref opens at the span's first turn, and a page on keeps the span", async () => {
   const first = await fetchOf(
     "job-call:2@2026-10-14T10:05:00.000Z",
@@ -186,10 +258,11 @@ test("only a recording takes a span", async () => {
 test("a clip's words wholly inside a span, as spelled; an open side holds all; none without timings", () => {
   const timed = {
     at: CALL.at,
-    text: "one two three",
+    text: "one two edge three",
     words: [
       [0, 1000, 3],
       [59_000, 61_000, 4],
+      [60_000, 60_000, 5],
       [61_000, 62_000, 6],
     ],
   };
@@ -197,7 +270,7 @@ test("a clip's words wholly inside a span, as spelled; an open side holds all; n
   expect(wordsWithin(timed, span)).toBe("one");
   expect(wordsWithin(timed, { until: span.until })).toBe("one");
   expect(wordsWithin(timed, { at: "2026-10-14T10:00:59.000Z" })).toBe(
-    "two three"
+    "two edge three"
   );
   expect(wordsWithin({ ...timed, at: null }, span)).toBe("");
   expect(wordsWithin(null, span)).toBe("");

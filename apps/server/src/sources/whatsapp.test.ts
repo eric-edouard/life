@@ -67,7 +67,21 @@ test("a call is a message of its chat: its details copied as they change, read a
   copyWhatsapp(source, dir, now + 5000);
 
   const [call] = readWhatsapp(new Date(now - HOUR), dir, source);
-  expect(call?.phoneCall).toEqual({ seconds: 412, video: true });
+  expect(call?.phoneCall).toEqual({ history: null, seconds: 412, video: true });
+  const history = new Database(join(source, "CallHistory.sqlite"));
+  history.run(
+    "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
+  );
+  history.run("insert into ZWACDCALLEVENT values ('C1', 0, 412)");
+  const readCall = () =>
+    readWhatsapp(new Date(now - HOUR), dir, source)[0]?.phoneCall;
+  expect(readCall()?.history).toEqual({
+    at: "2001-01-01T00:00:00.000Z",
+    seconds: 412,
+  });
+  history.run("insert into ZWACDCALLEVENT values ('C1', 1, 412)");
+  expect(readCall()?.history).toBeNull();
+  history.close();
   expect(phoneCallOf(details(0, 0))).toEqual({ seconds: 0, video: false });
   // An archive the new code has not opened yet (Life just updated) has no `phone_calls`: its calls read with no details.
   const old = new Database(join(dir, "whatsapp.sqlite"));

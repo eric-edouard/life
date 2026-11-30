@@ -11,13 +11,13 @@ import {
   authorOf,
   openStore,
   parseTurnRef,
-  readTranscript,
   turnRef,
   turnsBetween,
   turnsOverlapping,
   type VoiceTurn,
   withStore,
 } from "../sources/voice-server";
+import { readTranscript } from "../sources/voice-server-transcript";
 import {
   readVoiceKinds,
   type VoiceKind,
@@ -35,6 +35,7 @@ import type { SourceLine } from "./quote-check";
 import { OWNER, type Truth } from "./read-truth";
 import {
   clipEdges,
+  crossesCut,
   headOf,
   isEmptySpan,
   moreOf,
@@ -122,15 +123,18 @@ export async function readEach<T>(
  * wants); any other failure throws, so a fetch that failed never reads as silence.
  */
 export async function transcripts(
-  turns: { jobId: string }[],
+  turns: { jobId: string; captureTiming?: boolean }[],
   /** A recording the voice server no longer has (404) throws instead of reading as no words: the hearing hears it again. */
   missingThrows = false
 ) {
   const deletions = deletionsNow();
+  const timed = new Set(
+    turns.filter((t) => t.captureTiming).map((t) => t.jobId)
+  );
   const jobs = await readEach(
     turns.map((t) => t.jobId),
     (job) =>
-      readTranscript(job).catch((e: { status?: number }) => {
+      readTranscript(job, timed.has(job)).catch((e: { status?: number }) => {
         if (e.status === 404 && !missingThrows) {
           return [];
         }
@@ -540,7 +544,14 @@ async function spokenPage(
           open
         );
   const shown = turns.slice(from, from + limit);
-  const said = await transcripts(shown);
+  const said = await transcripts(
+    span
+      ? shown.map((t) => ({
+          captureTiming: crossesCut(t, span),
+          jobId: t.jobId,
+        }))
+      : shown
+  );
   if (span) {
     await clipEdges(shown, said, span, deletionsNow());
   }
@@ -804,7 +815,7 @@ function chatLinesOf(
           redact(textOf(e)),
           e.deleted
         );
-        // A picked-up call's exact span: what `fetch` cuts its recording to (`at`, `until`).
+        // A picked-up call's supported recording window: what `fetch` cuts its recording to (`at`, `until`).
         const call = e.phoneCall?.seconds ? callSpanOf(e) : null;
         return isChat
           ? `${line} [id ${e.id}${e.fromMe || e.sender === who ? "" : `; sender ${e.sender}`}${call ? `; call at ${call.at} until ${call.until}` : ""}]`

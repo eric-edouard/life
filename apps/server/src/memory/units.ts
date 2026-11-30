@@ -61,6 +61,8 @@ export interface Message {
   at: string;
   bulk?: boolean;
   fromMe: boolean;
+  /** Original call line for incremental unit hashes when native evidence changes its rendering. */
+  hashText?: string;
   id: string;
   sender: string;
   text: string;
@@ -91,13 +93,13 @@ export interface Built {
 
 const contentHash = (s: string) => digest("sha256", s, 16);
 
-type Hashed = Pick<Message, "fromMe" | "id" | "text">;
+type Hashed = Pick<Message, "fromMe" | "id" | "text" | "hashText">;
 const messagesHash = (messages: Hashed[], marked: string[]) =>
   contentHash(
     messages
       .map(
         (e) =>
-          `${e.fromMe ? 1 : 0}${marked.includes(e.id) ? "|kept" : ""}|${e.text}`
+          `${e.fromMe ? 1 : 0}${marked.includes(e.id) ? "|kept" : ""}|${e.hashText ?? e.text}`
       )
       .join("\n")
   );
@@ -417,7 +419,7 @@ const lengthOf = (seconds: number) => {
  * The line Life writes for a phone call (`SourceEvent.phoneCall`), its text in its chat: its kind and span, so a model
  * reads what was said in the room against it, or that no one picked up. Its times make two calls' lines differ.
  */
-export function callLine(e: SourceEvent) {
+function storedCallLine(e: SourceEvent) {
   const kind = e.phoneCall?.video ? "video call" : "audio call";
   const seconds = e.phoneCall?.seconds;
   if (seconds === undefined) {
@@ -426,15 +428,50 @@ export function callLine(e: SourceEvent) {
   if (seconds === 0) {
     return `(${kind} at ${time(e.at)}, not picked up)`;
   }
-  const span = callSpanOf(e);
+  const span = spanFrom(e.at, seconds);
   return `(${kind} ${time(span.at)}–${time(span.until)}, ${lengthOf(seconds)})`;
 }
 
-/** A call's exact span, to the second, as ISO instants: its start and its start plus its length (none when unseen). */
-export const callSpanOf = ({ at, phoneCall }: SourceEvent) => ({
+const spanFrom = (at: string, seconds: number) => ({
   at: iso(Date.parse(at)),
-  until: iso(Date.parse(at) + (phoneCall?.seconds ?? 0) * SECOND),
+  until: iso(Date.parse(at) + seconds * SECOND),
 });
+
+/** Source windows used to exclude potential remote speech, even when the clocks disagree. */
+export function callWindowsOf({ at, phoneCall }: SourceEvent) {
+  if (!phoneCall) {
+    return [];
+  }
+  const chat = spanFrom(at, phoneCall.seconds ?? 0);
+  const { history } = phoneCall;
+  return history ? [chat, spanFrom(history.at, history.seconds)] : [chat];
+}
+
+/** Both WhatsApp records must agree to the resolution of its whole-second chat duration. */
+export function callSpanOf(e: SourceEvent) {
+  const windows = callWindowsOf(e);
+  const chat = windows.at(0);
+  const history = windows.at(1);
+  if (!chat || e.phoneCall?.history === null) {
+    return;
+  }
+  if (
+    history &&
+    (["at", "until"] as const).some(
+      (k) => Math.abs(Date.parse(chat[k]) - Date.parse(history[k])) >= SECOND
+    )
+  ) {
+    return;
+  }
+  return chat;
+}
+
+export function callLine(e: SourceEvent) {
+  if (!e.phoneCall?.seconds || callSpanOf(e)) {
+    return storedCallLine(e);
+  }
+  return `(${e.phoneCall.video ? "video" : "audio"} call, ${lengthOf(e.phoneCall.seconds)}, timing ${e.phoneCall.history ? "differs between WhatsApp records" : "unverified"})`;
+}
 
 /** A message's text as every reader shows it: a phone call is its call line. */
 export const textOf = (e: SourceEvent) => (e.phoneCall ? callLine(e) : e.text);
@@ -492,7 +529,11 @@ export function oneToOnePersonOf(
  */
 function chatDay(list: SourceEvent[], resolve: Resolve): Built {
   const sorted = list
-    .map((e) => ({ ...e, text: textOf(e) }))
+    .map((e) => ({
+      ...e,
+      hashText: e.phoneCall ? storedCallLine(e) : undefined,
+      text: textOf(e),
+    }))
     .sort((a, b) => a.at.localeCompare(b.at));
   const first = sorted[0] as SourceEvent;
   const last = sorted.at(-1) as SourceEvent;
@@ -511,6 +552,7 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
       at: e.at,
       bulk: e.bulk,
       fromMe: e.fromMe,
+      ...(e.hashText && { hashText: e.hashText }),
       id: e.id,
       sender: e.sender,
       text: e.text,
@@ -519,7 +561,12 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
     text: `${title}\n${lines.join("\n")}`,
     unit: {
       date: localDate(first.at),
-      end: last.at,
+      end: sorted.every((e) => e.phoneCall)
+        ? sorted.reduce((end, e) => {
+            const until = callSpanOf(e)?.until;
+            return until && until > end ? until : end;
+          }, last.at)
+        : last.at,
       // Content only, not ids or times: the same chat seen through two sources hashes the same. A mark is content (a
       // line becomes his to keep when whose the chat is resolves later), added only to a marked line.
       hash: messagesHash(sorted, marked),

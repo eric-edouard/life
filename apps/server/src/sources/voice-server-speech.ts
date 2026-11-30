@@ -67,7 +67,7 @@ interface InsideRow {
  * ponytail: only the last turn's phone source is judged when two record one call (rare). A `failed` recording is
  * terminal in the voice server, so its hole never fills: the words are then in with what there is. A hole between the source's
  * last turn before the call and the call's end that never fills (a recording stuck queued, a withdrawn page never sent
- * again) holds that call back until its 12 hours of looking end (`CALLS_BACK`), never a later call.
+ * again) holds that call back until its recovery window ends (`CALLS_BACK`), never a later call.
  */
 export function recordingsOf(store: Store, from: string, to: string) {
   const { db } = store;

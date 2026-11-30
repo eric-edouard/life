@@ -232,7 +232,7 @@ export function readWhatsapp(
   before?: Date
 ): SourceEvent[] {
   const phones = phonesOfLids(whatsapp);
-  return readArchived<
+  const events = readArchived<
     Row & { call: Uint8Array | null; media: string; name: string; type: number }
   >(
     "whatsapp",
@@ -257,6 +257,50 @@ export function readWhatsapp(
     }),
     before
   );
+  const calls = Map.groupBy(
+    events.flatMap((e) => {
+      if (!e.phoneCall) {
+        return [];
+      }
+      e.phoneCall.history = null;
+      return [
+        { call: e.phoneCall, id: e.id.slice(`whatsapp:${e.chat}/`.length) },
+      ];
+    }),
+    (entry) => entry.id
+  );
+  const file = join(whatsapp, "CallHistory.sqlite");
+  if (!(calls.size && existsSync(file))) {
+    return events;
+  }
+  let db: Database | undefined;
+  try {
+    db = openReadOnly(file);
+    const rows = db
+      .query<{ id: string; date: number; seconds: number }, [string]>(
+        `select ZCALLIDSTRING id, ZDATE date, ZDURATION seconds from ZWACDCALLEVENT
+       where ZCALLIDSTRING in (select value from json_each(?))
+       group by ZCALLIDSTRING having count(*) = 1`
+      )
+      .all(JSON.stringify([...calls.keys()]));
+    for (const { id, date, seconds } of rows) {
+      const entries = calls.get(id);
+      const call = entries?.length === 1 ? entries[0]?.call : undefined;
+      if (
+        call &&
+        Number.isFinite(date) &&
+        Number.isFinite(seconds) &&
+        seconds >= 0
+      ) {
+        call.history = { at: fromAppleS(date).toISOString(), seconds };
+      }
+    }
+  } catch {
+    // An unavailable or changed native database leaves timing unverified.
+  } finally {
+    db?.close();
+  }
+  return events;
 }
 
 /** The newest message the archive holds, and when it last copied one (the status snapshot). */

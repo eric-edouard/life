@@ -141,6 +141,24 @@ test("a call with no recording inside, or whose words are not in, queues nothing
   expect(queued()).toHaveLength(1);
 });
 
+test("late recordings recover a ready call beside an older call without speech", async () => {
+  const { calls, heard, poll, queued } = await calling();
+  calls.push(call(5), call(30));
+  advance(DAY);
+  await poll();
+  expect(queued()).toHaveLength(0);
+  heard({
+    conversations: [conversation("c1"), conversation("c2")],
+    jobs: [job("j1", 1), job("j2", 5)],
+    turns: [turn("j1", 0, 35), turn("j2", 0, 50, "c2")],
+  });
+  await poll();
+  await poll();
+  expect(queued().map((event) => event.event_id)).toEqual([
+    "whatsapp:call30.ended",
+  ]);
+});
+
 test("a message and the call that ended make one turn that says both", async () => {
   const { agent, calls, desk, fake, heard, poll, queued, turns } =
     await calling();
@@ -182,8 +200,8 @@ test("two calls that ended make one wake that carries both", async () => {
   advance(50 * MIN); // before its deadline (60 minutes), so the wake is the calls'
   await poll();
   expect(queued().map((e) => e.event_id)).toEqual([
-    "whatsapp:call5.ended",
     "whatsapp:call20.ended",
+    "whatsapp:call5.ended",
   ]);
   await wakeDue(desk);
   expect(turns(agent)).toHaveLength(1);

@@ -1195,6 +1195,23 @@
             "items": {
               "type": "object",
               "properties": {
+                "captureTiming": {
+                  "type": ["object", "null"],
+                  "properties": {
+                    "at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "words": {
+                      "$ref": "#/components/schemas/TimedWords"
+                    }
+                  },
+                  "required": ["at", "text", "words"],
+                  "description": "With captureTiming=true: full visible words in capture time, or null when the turn wasn't placed. Empty text is hidden."
+                },
                 "end": {
                   "type": "number"
                 },
@@ -1254,6 +1271,24 @@
           "turns",
           "words"
         ]
+      },
+      "TimedWords": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "description": "Each word: start and end in ms from the passage's start, and its UTF-16 length in the text with the spacing before it (none before the first)"
       },
       "SourceBlocks": {
         "type": "object",
@@ -1716,24 +1751,6 @@
           "until",
           "words"
         ]
-      },
-      "TimedWords": {
-        "type": "array",
-        "items": {
-          "type": "array",
-          "prefixItems": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "integer"
-            },
-            {
-              "type": "integer"
-            }
-          ]
-        },
-        "description": "Each word: start and end in ms from the passage's start, and its UTF-16 length in the text with the spacing before it (none before the first)"
       },
       "Person": {
         "type": "object",
@@ -4103,6 +4120,15 @@
             "required": true,
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["true"]
+            },
+            "required": false,
+            "name": "captureTiming",
+            "in": "query"
           }
         ],
         "responses": {

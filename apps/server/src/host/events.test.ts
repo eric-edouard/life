@@ -440,12 +440,18 @@ test("only a picked-up call that ended is a call: a missed one and one with no e
     new Date(Date.parse(first.at) + 600_000).toISOString(),
     true,
   ]);
-  // Nothing past the look-back: a call 13 hours old is not looked at.
+  const readAt = (instant: number) =>
+    readEndedCalls(people, [fake("whatsapp", list)], instant);
+  const people = await readPeople();
+  expect(readAt(Date.parse(first.at) + 599_999)).toEqual([]);
+  expect(readAt(Date.parse(first.at) + 600_000)).toHaveLength(1);
+  expect(readAt(soon(first) + 12 * HOUR)).toHaveLength(1);
+  // No recovery after seven days from the recorded end.
   expect(
     readEndedCalls(
       await readPeople(),
       [fake("whatsapp", list)],
-      soon(first) + 12 * HOUR
+      soon(first) + 7 * 24 * HOUR
     )
   ).toEqual([]);
 });
@@ -459,7 +465,7 @@ test("a call matches by chat, app and person against who was on it, whoever plac
     placed,
     joined,
   ];
-  const [one, group] = readEndedCalls(
+  const [group, one] = readEndedCalls(
     people,
     [fake("whatsapp", list)],
     soon(joined)

@@ -1,6 +1,7 @@
 import { iso } from "../core/clock";
 import type { Unit } from "../records/unit";
 import { turnRef, type VoiceTurn } from "../sources/voice-server";
+import type { TranscriptTurn } from "../sources/voice-server-transcript";
 import { readTurnClip } from "../sources/voice-speakers";
 import { type Deletions, isCut, isGone } from "./deletions";
 
@@ -59,42 +60,52 @@ export const isEmptySpan = ({ at, until }: Within) =>
   Boolean(at && until && at >= until);
 
 /** Whether a turn crosses an edge of the span: begun before it, or ending after it or at an end the voice server never gave. */
-const isCrossing = (t: VoiceTurn, { at, until }: Within) =>
+export const crossesCut = (t: VoiceTurn, { at, until }: Within) =>
   Boolean((at && t.at < at) || (until && (!t.end || t.end > until)));
 
 /**
- * A recording cut to a span keeps, of a turn that crosses an edge, only its words wholly inside, by the voice server's word timings
- * (`readTurnClip`, a turn's first seconds as its cards play them): a turn with no timings is said to be left out, and one
- * whose timings stop before the span's part of it is said to go on unread (life#884). A read that failed throws, so it
- * never reads as silence. A clipped turn's words are the voice server's, cut at places of its own, so a line he deleted or cut in
- * keeps no text at all. Rewrites `said` in place.
+ * A recording cut keeps only words wholly inside the span from a crossing turn. Older voice servers only give its
+ * playback clip. The voice server's text can have different offsets after its filters, so a turn he deleted or cut keeps
+ * no text at all. Rewrites `said` in place.
  */
 export async function clipEdges(
   shown: VoiceTurn[],
-  said: Map<string, { speakerId: string | null; text: string }[]>,
+  said: Map<string, TranscriptTurn[]>,
   span: Within,
   deletions: Deletions
 ) {
   await Promise.all(
     shown
-      .filter((t) => isCrossing(t, span))
+      .filter((t) => crossesCut(t, span))
       .map(async (t) => {
         const recording = said.get(t.jobId);
         const words = recording?.[t.turnIndex];
         if (recording && words) {
-          const timed = await readTurnClip(t.jobId, t.turnIndex);
           const ref = turnRef(t.jobId, t.turnIndex, t.at);
           recording[t.turnIndex] = {
             ...words,
-            // The clip's words are the voice server's as they were, at places of its own: one of a line he deleted or cut keeps none.
             text:
               isGone(ref, deletions) || isCut(ref, deletions)
                 ? ""
-                : clippedOf(t, timed, span),
+                : await crossingText(t, words.captureTiming, span),
           };
         }
       })
   );
+}
+
+async function crossingText(
+  t: VoiceTurn,
+  timing: TranscriptTurn["captureTiming"],
+  span: Within
+) {
+  if (timing === undefined) {
+    return clippedOf(t, await readTurnClip(t.jobId, t.turnIndex), span);
+  }
+  if (timing?.text === "") {
+    return "";
+  }
+  return timing?.words.length ? wordsWithin(timing, span) : NOT_TIMED;
 }
 
 interface Timed {
@@ -139,7 +150,11 @@ export function wordsWithin(
   for (const [begins = 0, ends = 0, length = 0] of timed.words) {
     const word = timed.text.slice(offset, offset + length);
     offset += length;
-    if (start + begins >= from && start + ends <= until) {
+    if (
+      start + begins >= from &&
+      start + begins < until &&
+      start + ends <= until
+    ) {
       kept += word;
     }
   }

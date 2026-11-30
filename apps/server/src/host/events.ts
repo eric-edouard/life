@@ -1,6 +1,6 @@
 import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { clock, HOUR } from "../core/clock";
+import { clock, DAY } from "../core/clock";
 import { DEFAULT_RADIUS_M, distanceM } from "../core/distance";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -52,8 +52,8 @@ export const COMPLAINT_RECEIVED = "complaint.received";
 export const IMPORT_PAUSED = "import.paused";
 /** His words the main session told one agent (`tell_agent`): the desk's event alone, facts only (where his words are, never them; `desk/spoken-ask-intake.ts`). */
 export const ASK_SPOKEN = "ask.spoken";
-/** How far back a call that began is looked at: the desk asks again each poll, so a late pendant sync still wakes. */
-export const CALLS_BACK = 12 * HOUR;
+/** How far back an ended call can be recovered: the desk asks again each poll, so a late pendant sync still wakes. */
+export const CALLS_BACK = 7 * DAY;
 /** Each decision event: the state it reports and what it tells its asker. */
 const DECISION_EVENT_OF: Record<
   string,
@@ -640,51 +640,61 @@ const chatSources = () =>
   );
 
 /**
- * The picked-up calls that began in the `CALLS_BACK` before `now` and have ended (a call's end is `at` plus its length,
- * which lands after the call: WhatsApp rewrites the call's message, a bridge's end notice gives it), from every chat
- * app's own read; `people` on each are who the chat's messages and calls say were on it (`overlappingPhoneCallsOf`).
- * A source that cannot be read gives none this time.
- * ponytail: reads 12 h of every chat source on each poll; gate it by the archives' change stamp if a poll passes 1 s.
+ * Calls with a known window that ended in the past week, newest first. Read an extra day
+ * of starts for calls crossing the recovery boundary. Chat records give possible participants.
  */
 export function readEndedCalls(
   people: People,
   sources: Pick<Messaging, "name" | "read">[] = chatSources(),
   now = clock().getTime()
 ): CallPayload[] {
-  return sources.flatMap((s) => {
-    let events: SourceEvent[];
-    try {
-      events = deletedReadOf(s.name, s.read)(new Date(now - CALLS_BACK));
-    } catch (error) {
-      log("source.read", {
-        ...errorOf(error),
-        ok: false,
-        source: s.name,
-        what: "calls",
-      });
-      return [];
-    }
-    // One source's read: its events' chats are keyed by `chat` alone.
-    const chats = Map.groupBy(events, (e) => e.chat);
-    return events.flatMap((e) => {
-      if (!e.phoneCall?.seconds) {
+  return sources
+    .flatMap((s) => {
+      let events: SourceEvent[];
+      try {
+        events = deletedReadOf(
+          s.name,
+          s.read
+        )(new Date(now - CALLS_BACK - DAY));
+      } catch (error) {
+        log("source.read", {
+          ...errorOf(error),
+          ok: false,
+          source: s.name,
+          what: "calls",
+        });
         return [];
       }
-      const { at, until } = callSpanOf(e);
-      return [
-        {
-          ...messagePayloadOf(e, people),
-          at,
-          people: overlappingPhoneCallsOf(
-            chats.get(e.chat) ?? [],
+      // One source's read: its events' chats are keyed by `chat` alone.
+      const chats = Map.groupBy(events, (e) => e.chat);
+      return events.flatMap((e) => {
+        if (!e.phoneCall?.seconds) {
+          return [];
+        }
+        const span = callSpanOf(e);
+        if (
+          !span ||
+          Date.parse(span.until) > now ||
+          Date.parse(span.until) < now - CALLS_BACK
+        ) {
+          return [];
+        }
+        const { at, until } = span;
+        return [
+          {
+            ...messagePayloadOf(e, people),
             at,
+            people: overlappingPhoneCallsOf(
+              chats.get(e.chat) ?? [],
+              at,
+              until,
+              people
+            ).people.map((p) => people.refOf(p)),
             until,
-            people
-          ).people.map((p) => people.refOf(p)),
-          until,
-          video: e.phoneCall.video,
-        },
-      ];
-    });
-  });
+            video: e.phoneCall.video,
+          },
+        ];
+      });
+    })
+    .sort((a, b) => b.until.localeCompare(a.until));
 }

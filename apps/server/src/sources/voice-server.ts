@@ -609,22 +609,6 @@ export const voiceTurnOf = (t: VoiceTurnRow, byId: Map<string, string>) => ({
   turnIndex: t.turn_index,
 });
 
-export const Transcript = z.object({
-  turns: z.array(
-    z.object({
-      speakerId: z.string().nullable().default(null),
-      text: z.string(),
-    })
-  ),
-});
-
-/** One recording's transcript turns, in order (a turn ref's `turnIndex` indexes this list). Read-only. */
-export async function readTranscript(jobId: string) {
-  return Transcript.parse(
-    await call(`/transcription-jobs/${encodeURIComponent(jobId)}/transcript`)
-  ).turns;
-}
-
 /**
  * Where one turn is now: its conversation (the voice server may have moved it since it was cited) and how many turns come
  * before it there, for `fetch --from-turn`; null once the voice server dropped it.

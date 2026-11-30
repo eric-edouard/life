@@ -29,7 +29,7 @@ paths:
     for none once he wrote in its chat after another person's lines.
 - His spoken ask (`wakeOf` high, `host/hear.ts`) wakes no agent: it is an ask of the main session, like Ask Life
   (`desk/spoken-ask-intake.ts`; 27 Nov 2026), which hands work on with `tell_agent` (`ask.spoken`: facts only).
-- An ended call (`call.ended`, 19 Nov 2026) is queued once the voice server says its words are in, with refs, never a word.
+- An ended call (`call.ended`, 19 Nov 2026) is queued when its recorded window has ended and overlapping Voice turns have settled. The desk checks the past seven days of ends. Conflicting or unverified WhatsApp timing supplies no window. The wake carries turn refs.
 - A mark only keeps a unit read. Apple Notes and imported assistant chats are never his words for actions.
 - One fact of a message acts: his writing in an open draft card's chat withdraws the card
   (`withdrawDraftsAnsweredInChat`, life#731).

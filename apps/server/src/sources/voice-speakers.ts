@@ -131,13 +131,14 @@ export function speakerTurns(store: Store, since: Date) {
       {
         at: string;
         conversation: string;
+        until: string | null;
         id: string;
         job: string;
         name: string | null;
       },
       [string]
     >(
-      `select t.person_id as id, t.person_name as name, t.start_at as at, t.job_id as job, t.conversation_id as conversation from turns t
+      `select t.person_id as id, t.person_name as name, t.start_at as at, t.end_at as until, t.job_id as job, t.conversation_id as conversation from turns t
         join conversations c on c.id = t.conversation_id
         where ${LIVE} and t.person_id is not null and t.is_owner = 0 and t.start_at >= ?`
     )
