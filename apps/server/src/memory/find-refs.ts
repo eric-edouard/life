@@ -117,7 +117,7 @@ export async function findRef(
     case "message":
       return findMessage(ref);
     case "appointment":
-      return findAppointment(ref.id, reads);
+      return await findAppointment(ref.id, reads);
     case "payments":
       return payments()
         ? hit({ from: ref.from, kind: "payments", to: ref.to })
