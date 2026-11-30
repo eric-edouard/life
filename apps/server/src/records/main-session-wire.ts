@@ -21,8 +21,8 @@ export type MainSessionScreen = z.infer<typeof MainSessionScreen>;
  * layout, appearance, Face ID before Send, the halo, the pendant's warnings) or the voice server's switches the phone
  * sets (dictation, transcription, the reminder to open the app). One closed list: his phone reports a change to one
  * (`phoneChanges`), and the main session asks his phone to set one on his words (`change_setting`'s `phone`, carried
- * by its answer's `setting` act, applied by the phone on receipt; Face ID before Send turns off only after his Face ID
- * there).
+ * by its answer's `setting` act, which the phone applies on receipt; Face ID before Send turns off only after his
+ * Face ID there).
  */
 export const PHONE_SETTINGS = {
   appearance: ["auto", "dark", "light"],
@@ -35,8 +35,9 @@ export const PHONE_SETTINGS = {
   thread_layout: ["threaded", "pager", "mix"],
   transcription: ["on", "off"],
 } as const;
-export type PhoneSettingKey = keyof typeof PHONE_SETTINGS;
-const PHONE_SETTING_KEYS = Object.keys(PHONE_SETTINGS) as PhoneSettingKey[];
+const PHONE_SETTING_KEYS = Object.keys(
+  PHONE_SETTINGS
+) as (keyof typeof PHONE_SETTINGS)[];
 const PHONE_SETTING_VALUES = Object.values(PHONE_SETTINGS).flat();
 
 /** The phone settings and their values, as a tool's description names them. */
@@ -140,8 +141,8 @@ export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
  * What the main session did on a turn, by its door's acts, recorded by the door from what each act wrote (never declared
  * by the session): `done` (a correction, on matter `matter` when it named one), `agent` (his word about an agent, or his
  * words to it: its name and his words), `card` (a card asked as his: its id), `fix` (his complaint, received by the
- * caretaker), `setting` (a phone setting his phone sets on receipt), `aura` (the edge's look, kept on the Mac, which his
- * phone draws on receipt).
+ * caretaker), `setting` (a phone setting his phone applies on receipt), `aura` (the edge's look, kept on the Mac, which
+ * his phone applies on receipt).
  */
 export type MainSessionAct =
   | { aura: z.infer<typeof Aura>; kind: "aura" }

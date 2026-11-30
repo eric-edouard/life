@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
+import { AURA } from "../core/aura-fixture";
 import { clock } from "../core/clock";
 import { readSettings, setSettings } from "../core/settings";
 import { agentInRole } from "../host/desk-read";
@@ -133,4 +134,36 @@ test("his words set one of his phone's settings: `change_setting`'s `phone`, fro
     })
   );
   expect(JSON.stringify(readSettings())).toBe(before);
+});
+
+test("one `change_setting` reports each part it changed: the Mac's settings as `done`, the edge's look as `aura` for his phone to draw, a phone setting as `setting`", async () => {
+  const before = readSettings();
+  try {
+    const words = "Use my halo look and spend 40 a month, and dark mode";
+    const both = await askedOf(t, words, async (r) => {
+      await callDoorOf(t, main()?.id ?? "", "change_setting", {
+        aura: AURA,
+        said: words,
+      });
+      await callDoorOf(t, main()?.id ?? "", "change_setting", {
+        monthlyUsd: 40,
+        phone: { key: "appearance", value: "dark" },
+        said: words,
+      });
+      t.fake.hear(r, { kind: "words", text: "Done." });
+    });
+    expect(both.answer).toEqual(
+      reply("Done.", {
+        acts: [
+          { kind: "done" },
+          { aura: AURA, kind: "aura" },
+          { kind: "done" },
+          { key: "appearance", kind: "setting", value: "dark" },
+        ],
+      })
+    );
+    expect(readSettings().budget?.monthlyUsd).toBe(40);
+  } finally {
+    setSettings({ aura: before.aura ?? null, budget: before.budget ?? null });
+  }
 });

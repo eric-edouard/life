@@ -284,7 +284,7 @@ struct LiveSettingsBlock: View {
                 let minutes = serverValue(.openAppAfterMinutes, feed: sync.feed.switches, pending: sync.pending)
                 if let shown = minutes.shown {
                     Hairline()
-                    values("Remind me to open the app", [0, 10, 15, 30, 60], shown) {
+                    values("Remind me to open the app", PhoneChange.Key.openAppReminder.numbers, shown) {
                         $0 == 0 ? "Off" : "\($0) min"
                     } set: {
                         minutes in
@@ -294,24 +294,28 @@ struct LiveSettingsBlock: View {
                     .accessibilityIdentifier("settings.openAppAfter")
                 }
                 Hairline()
-                values("Warn me at low battery", [0, 10, 20, 30], lowBattery) {
+                values(
+                    "Warn me at low battery", PhoneChange.Key.pendantBatteryWarning.numbers,
+                    settings.alerts.lowBatteryWarning
+                ) {
                     $0 == 0 ? "Off" : "\($0)%"
                 } set: {
                     percent in
-                    settings.alerts.lowBattery = percent > 0
-                    if percent > 0 { settings.alerts.lowBatteryPercent = percent }
+                    settings.alerts.lowBatteryWarning = percent
                     if let value = PhoneChange.Value.percent(percent) {
                         life.thread.note(.pendantBatteryWarning, value)
                     }
                 }
                 .accessibilityIdentifier("pendant.settings.lowBattery")
                 Hairline()
-                values("Warn me when storage fills", [0, 70, 80, 90], lowStorage) {
+                values(
+                    "Warn me when storage fills", PhoneChange.Key.pendantStorageWarning.numbers,
+                    settings.alerts.storageFullWarning
+                ) {
                     $0 == 0 ? "Off" : "\($0)%"
                 } set: {
                     used in
-                    settings.alerts.lowPendantStorage = used > 0
-                    if used > 0 { settings.alerts.lowPendantStoragePercent = 100 - used }
+                    settings.alerts.storageFullWarning = used
                     if let value = PhoneChange.Value.percent(used) { life.thread.note(.pendantStorageWarning, value) }
                 }
                 .accessibilityIdentifier("pendant.settings.lowStorage")
@@ -328,12 +332,6 @@ struct LiveSettingsBlock: View {
         return SettingValueRow(title: title, choices: choices.map(name), selection: name(stored)) { picked in
             if let value = choices.first(where: { name($0) == picked }) { set(value) }
         }
-    }
-
-    /// The alert's value: off, or its threshold.
-    private var lowBattery: Int { settings.alerts.lowBattery ? settings.alerts.lowBatteryPercent : 0 }
-    private var lowStorage: Int {
-        settings.alerts.lowPendantStorage ? 100 - settings.alerts.lowPendantStoragePercent : 0
     }
 
     // MARK: Help

@@ -4,7 +4,7 @@ import OwnerSettings
 import ServerAPI
 import SwiftUI
 
-/// A setting Life set on his words, from the answer to his ask (`MainSessionAct`, `PHONE_SETTINGS` on the server): kept
+/// A setting Life changed on his words, from the answer to his ask (`MainSessionAct`, `PHONE_SETTINGS` on the server): kept
 /// where his settings block's own rows keep it, never noted back to Life (it knows). Face ID before Send turns off only
 /// after his Face ID, as a send asks it; on, at once.
 @MainActor enum PhoneSettings {
@@ -43,12 +43,10 @@ import SwiftUI
             await sync.perform(.switches(openAppAfterMinutes: minutes))
         case .pendantBatteryWarning:
             guard let percent = value.number else { return }
-            Settings.shared.alerts.lowBattery = percent > 0
-            if percent > 0 { Settings.shared.alerts.lowBatteryPercent = percent }
+            Settings.shared.alerts.lowBatteryWarning = percent
         case .pendantStorageWarning:
             guard let used = value.number else { return }
-            Settings.shared.alerts.lowPendantStorage = used > 0
-            if used > 0 { Settings.shared.alerts.lowPendantStoragePercent = 100 - used }
+            Settings.shared.alerts.storageFullWarning = used
         case .location, .notifications, .microphone, .bluetooth, .appleHealth, .opened: return
         }
     }

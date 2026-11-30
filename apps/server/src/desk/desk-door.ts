@@ -455,7 +455,7 @@ function doorServer(desk: Desk, id: string) {
   }
   door(
     "change_setting",
-    `The main session only, on his words (\`said\`, his own words of this ask, verbatim): the monthly amount Life may spend, in billed dollars (\`monthlyUsd\`; his subscriptions don't count; past it, background work slows; one piece of work stops and asks at 2% of it), or the edge's look (\`aura\`, every value whole, as his halo settings save it), or the apps he pays with (\`payWith\`, the whole list, his current ones kept unless he changed them: each \`{currency, app: {name, url}, payer?}\`, \`url\` an https link into the app, \`payer\` a \`project:\` or \`person:\` ref of his directory when he pays as it, absent for himself), or one setting of his phone (\`phone\`, \`{key, value}\`: ${PHONE_SETTINGS_LINE}), which his phone sets when your answer reaches it (Face ID before Send turns off only once he confirms with his Face ID there); never on words spoken to Life. Returns the settings as they now stand.`,
+    `The main session only, on his words (\`said\`, his own words of this ask, verbatim): the monthly amount Life may spend, in billed dollars (\`monthlyUsd\`; his subscriptions don't count; past it, background work slows; one piece of work stops and asks at 2% of it), or the edge's look (\`aura\`, every value whole, as his halo settings save it), or the apps he pays with (\`payWith\`, the whole list, his current ones kept unless he changed them: each \`{currency, app: {name, url}, payer?}\`, \`url\` an https link into the app, \`payer\` a \`project:\` or \`person:\` ref of his directory when he pays as it, absent for himself), or one setting of his phone (\`phone\`, \`{key, value}\`: ${PHONE_SETTINGS_LINE}), which his phone applies when your answer reaches it (Face ID before Send turns off only once he confirms with his Face ID there); never on words spoken to Life. Returns the Mac's settings as they now stand, when it changed one, and with \`phone\`, what his phone does.`,
     SettingChange.extend({
       phone: PhoneSetting.optional(),
       said: z.string().min(1).max(2000),
@@ -484,7 +484,7 @@ function doorServer(desk: Desk, id: string) {
         phone:
           phone.key === "face_id_before_send" && phone.value === "off"
             ? "Goes to his phone with your answer: it turns off once he confirms with his Face ID there. Say so."
-            : "Goes to his phone with your answer, which sets it.",
+            : "Goes to his phone with your answer, which applies it.",
       };
     }
   );

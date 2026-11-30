@@ -68,14 +68,14 @@ public struct LiveAnswer: Equatable, Sendable {
 
 /// His one conversation with Life's main session (`ask_main_session`). He sends words; the session streams its steps and
 /// its answer, and the call ends on the answer. An ask sent while another runs waits its turn on the Mac. Nothing here
-/// acts for him: his words are only words, and a reaction starts no turn; a setting Life set on his words reaches
-/// `setsOnReceipt`, once, from the answer to his ask alone.
+/// acts for him: his words are only words, and a reaction starts no turn; a setting Life changed on his words is
+/// applied by `appliesOnReceipt`, once, from the live answer to his ask alone.
 @MainActor @Observable
 public final class LifeThread {
     /// By entry: what the session is doing for each ask under way.
     public private(set) var live: [UUID: LiveAnswer] = [:]
-    /// What applies a `setting` or `aura` act of an answer on this phone (the app's `PhoneSettings.apply`).
-    @ObservationIgnored public var setsOnReceipt: (MainSessionAct) -> Void = { _ in }
+    /// What applies a `setting` or `aura` act of a live answer on this phone (the app's `PhoneSettings.apply`).
+    @ObservationIgnored public var appliesOnReceipt: (MainSessionAct) -> Void = { _ in }
 
     private let api: any LifeAPI
     private let cache: ReadCache?
@@ -320,7 +320,7 @@ public final class LifeThread {
         let wasStopped = stopped.remove(id) != nil
         switch outcome {
         case .success(.reply(let number, let text, let refs, let reaction, let acts)):
-            acts.forEach(setsOnReceipt)
+            acts.forEach(appliesOnReceipt)
             // Life has the changes this ask carried; one noted while it ran goes with the next.
             changes.removeAll(where: sent.contains)
             update(id) { e in

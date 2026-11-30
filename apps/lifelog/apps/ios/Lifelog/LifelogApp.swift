@@ -71,7 +71,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         #else
             let life = LifeStore(path: path)
         #endif
-        life.thread.setsOnReceipt = { [weak self] act in
+        life.thread.appliesOnReceipt = { [weak self] act in
             guard let self else { return }
             PhoneSettings.apply(act, sync: self.sync)
         }

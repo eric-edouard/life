@@ -26,6 +26,16 @@ public struct PhoneChange: Codable, Sendable, Equatable {
         case pendantStorageWarning = "pendant_storage_warning", threadLayout = "thread_layout"
         case transcription = "transcription"
         case opened = "opened"
+
+        /// A setting's numbers as its row offers them, 0 for off (`Value.minutes`, `Value.percent`): none for the rest.
+        public var numbers: [Int] {
+            switch self {
+            case .openAppReminder: [0, 10, 15, 30, 60]
+            case .pendantBatteryWarning: [0, 10, 20, 30]
+            case .pendantStorageWarning: [0, 70, 80, 90]
+            default: []
+            }
+        }
     }
     public enum Value: String, Codable, Sendable {
         case allowed = "allowed", asked = "asked", notAsked = "not asked", half = "half", quiet = "quiet"
@@ -100,9 +110,9 @@ public enum MainSessionAct: Equatable, Sendable {
     case card(String)
     /// His complaint, received by the caretaker.
     case fix
-    /// A phone setting Life set on his words: the phone applies it on receipt (`PhoneSettings.apply`).
+    /// A phone setting Life changed on his words: the phone applies it on receipt (`PhoneSettings.apply`).
     case setting(PhoneChange.Key, PhoneChange.Value)
-    /// The edge's look Life kept on his words: the phone draws it on receipt.
+    /// The edge's look Life kept on his words: the phone applies it on receipt.
     case aura(AuraSetting)
 
     init?(_ o: [String: Any]) {
