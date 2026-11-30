@@ -36,7 +36,7 @@ table.how td:first-child{color:var(--muted);white-space:nowrap}
 ul.stay{margin:8px 0 0;padding-left:20px;font-size:var(--text-body);line-height:1.55;max-width:880px}
 ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--text-line)}
 :root{--z:.74}
-@media (max-width:500px){body{padding:16px 0 60px}main>*:not(.grid):not([data-g]){margin-left:16px;margin-right:16px}
+@media (max-width:500px){body{padding:16px 0 60px}main>*:not(.grid){margin-left:16px;margin-right:16px}.grid{gap:28px}.el>h3,.el>p{padding:0 16px}}
 /* the phone: App v4's frame, zoomed to fit; a still edge (the live one is the glow page's) */
 .fr{width:calc(390px * var(--z));height:calc(844px * var(--z));position:relative;flex:none}
 .fr .ph{zoom:var(--z);position:relative}
@@ -54,15 +54,15 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 .t{display:flex;flex-direction:column}
 .his{margin:0 0 18px;text-align:center;font-size:16px;font-weight:650;line-height:1.3;opacity:.6;text-wrap:balance}
 .his small{display:block;font-size:var(--text-meta);font-weight:600;color:var(--faint);margin-bottom:2px}
-.m-thread .t .his,.m-mix .t.old .his{align-self:flex-end;max-width:80%;margin:14px 0 12px;padding:10px 14px;border-radius:20px;background:var(--tint);text-align:left;font-size:var(--text-body);font-weight:600;opacity:1}
-.m-thread .his small,.m-mix .old .his small{display:none}
+.m-threaded .t .his,.m-mix .t.old .his{align-self:flex-end;max-width:80%;margin:14px 0 12px;padding:10px 14px;border-radius:20px;background:var(--tint);text-align:left;font-size:var(--text-body);font-weight:600;opacity:1}
+.m-threaded .his small,.m-mix .old .his small{display:none}
 .old{display:none}
-.m-thread .old,.m-mix .old{display:flex}
+.m-threaded .old,.m-mix .old{display:flex}
 .m-mix .t.now{min-height:100%;padding-top:16px}
 .m-mix .t.old{opacity:.55}
 /* the pull-down hint: in pager and mix, the turn before peeks as one faded line; threaded just scrolls */
 .peek{display:block;margin:-6px 0 14px;text-align:center;font-size:var(--text-meta);font-weight:600;color:var(--faint)}
-.m-thread .peek,.m-mix .peek{display:none}
+.m-threaded .peek,.m-mix .peek{display:none}
 
 /* Life's answer (turn by turn v3): left, a large headline, then blocks */
 .hl{margin:0 0 6px;font-size:var(--text-profile);font-weight:650;letter-spacing:-.015em;line-height:1.18;text-wrap:balance}
@@ -97,16 +97,15 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 .chk i svg{width:16px;height:16px}
 .chk .no i{color:var(--flag)}
 .chk .run i{border-radius:10px;box-shadow:inset 0 0 0 2px var(--tint);border-top:2px solid var(--fg);animation:spin 1s linear infinite;color:transparent}
-.chk .wait{color:var(--muted)}
 @keyframes spin{to{transform:rotate(360deg)}}
 .box{border-radius:var(--block-radius);background:var(--tile);padding:4px 14px}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;font-size:var(--text-body)}
 .kv span{color:var(--muted)}
 .kv b{font-weight:600;text-align:right}
 .kv .mono{font-family:var(--font-mono);font-size:13px;font-weight:450}
-.kv .ok{color:var(--ok)}.kv .flag{color:var(--flag)}
 .s-setb{padding:2px 16px}
 .s-setr b{font-weight:600}
+.s-setr>svg{flex:none;width:16px;height:16px;color:var(--muted)}
 .s-setr.tick::after{content:"";width:16px;height:16px;flex:none;background:var(--ok);-webkit-mask:var(--tickm) center/contain no-repeat;mask:var(--tickm) center/contain no-repeat}
 :root{--tickm:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")}
 .opts{display:flex;flex-direction:column;gap:8px}
@@ -161,7 +160,7 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 </table>
 
 <div class="modes" role="group" aria-label="Thread layout"><span>Show in</span>
-<button data-m="pager" aria-pressed="true">Pager</button><button data-m="mix" aria-pressed="false">Mix</button><button data-m="thread" aria-pressed="false">Threaded</button></div>
+<button data-m="pager" aria-pressed="true">Pager</button><button data-m="mix" aria-pressed="false">Mix</button><button data-m="threaded" aria-pressed="false">Threaded</button></div>
 
 <h2>Screens</h2>
 <div class="grid" data-g="screens"></div>
@@ -174,7 +173,7 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 <ul class="stay">
 <li><b>The Pendant page</b>, its Pair and Replace sheets and "Are you sure?": his call. The pendant dot stays as its door; its long press goes (no hidden gestures).</li>
 <li><b>The edge</b>: it is the frame, not a screen. Its halo settings are already a block in the thread.</li>
-<li><b>iOS's own views, which an app can't draw in its thread</b>: the camera that scans the pairing code; the share sheet for a backup; the Files picker for a restore; a network's own sign-in web page (WhatsApp's code and QR fit in the card, a web page doesn't); iOS Settings behind "Open Settings"; the permission prompts (<a href="../2026-11-29-setup-permissions/index.html" style="color:var(--fg)">setup's permissions</a>, designed there).</li>
+<li><b>iOS's own views, which an app can't draw in its thread</b>: the camera that scans the pairing code; the share sheet for a backup; the Files picker for a restore; a network's own sign-in web page (WhatsApp's code and QR fit in the card, a web page doesn't); iOS Settings behind "Open Settings"; the permission prompts (designed in setup's permissions, its own PR).</li>
 <li><b>Other apps</b> a card opens: WhatsApp, Maps, the bank, Safari. Unchanged.</li>
 </ul>
 
@@ -211,8 +210,8 @@ const I={
  mail:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>',
  chev:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
  mic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
- send:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
- wave:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12h3l2-6 4 12 3-9 2 3h4"/></svg>',
+
+
  box:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 7.5L12 3.5l8 4v9l-8 4-8-4z"/><path d="M4 7.5l8 4 8-4M12 11.5v9"/></svg>',
 };
 const card=(disc,title,line,body,cls='')=>`<div class="s-card ${cls}"><div class="s-hd"><div class="s-disc ${disc[1]||''}">${disc[0]}</div><div class="s-tx"><b>${title}</b>${line?`<small>${line}</small>`:''}</div></div>${body}</div>`;
@@ -251,6 +250,7 @@ screens:[
   `<div class="next"><span class="pl">Restore from a backup</span></div>`},
 ],
 sheets:[
+ {h:'Settings',was:'SettingsView, the sheet',note:'"settings" typed: every real setting, live, in one turn (pick 4A). A switch or a value changes in place; Diagnostics and Backup are rows whose tap asks.',his:'settings',a:`<h2 class="hl">Your settings.</h2><p class="lbl">Sending</p><div class="s-setb">${setr('Face ID before Send','',sw(true))}${setr('Thread','Pager','')}</div><p class="lbl">Dictation</p><div class="s-setb">${setr('Heard on your Mac','Instant sends audio to ElevenLabs','')}</div><p class="lbl">Pendant</p><div class="s-setb">${setr('Transcribe what it hears','',sw(true))}${setr('Low battery warning','Below 20%','')}</div><p class="lbl">Help</p><div class="s-setb">${setr('Diagnostics','',I.chev)}${setr('Backup','',I.chev)}</div>`},
  {h:'Settings: a change in words',was:'SettingsView, Sending',note:'His words add the turn; the answer is the switch itself, so a tap undoes it in place (decided 26 Nov). Appearance and thread layout answer the same way, as value pills.',his:'Ask Face ID before I send anything',a:
   `<h2 class="hl">Face ID before every send: on.</h2><div class="s-setb">${setr('Face ID before Send','',sw(true),false)}</div>`},
  {h:'Dictation',was:'SettingsView, Dictation',note:'A choice with a consequence is option cards, Life’s pick in blue. Picking updates the card; no new turn.',his:'How is my voice heard?',a:
@@ -259,7 +259,7 @@ sheets:[
   <div class="opt"><i class="rad"></i><div><b>Instant</b><small>Words appear as you speak. Your audio goes to ElevenLabs.</small></div></div></div>`},
  {h:'Pendant settings',was:'SettingsView, Pendant, its drop-down menus',note:'Each drop-down becomes a value: equal round pills, the chosen one cream. Also on the Pendant page, which stays.',his:'Warn me when the pendant battery is low',a:
   `<h2 class="hl">I’ll warn you below 20%.</h2><p class="sub">Change it any time:</p><div class="vals"><span class="pl">Off</span><span class="pl">10%</span><span class="pl on">20%</span><span class="pl">30%</span></div>`},
- {h:'This phone allows',was:'SettingsView, This phone allows',note:'One row per permission and its state. "Allow" brings iOS’s prompt (<a href="../2026-11-29-setup-permissions/index.html" style="color:var(--fg)">setup’s permissions</a>); "Settings ↗" opens iOS Settings, outside.',his:'What does this phone allow?',a:
+ {h:'This phone allows',was:'SettingsView, This phone allows',note:'One row per permission and its state. "Allow" brings iOS’s prompt (designed in setup’s permissions, its own PR); "Settings ↗" opens iOS Settings, outside.',his:'What does this phone allow?',a:
   `<h2 class="hl">Everything but Health.</h2><p class="sub">Location is on while you use Life only.</p>
   ${row(I.bell,'Notifications','Asks reach you','<span class="st ok">'+I.tick+'On</span>')}${row(I.bt,'Bluetooth','The pendant','<span class="st ok">'+I.tick+'On</span>')}${row(I.pin,'Location','Where things were said','<span class="pl">Settings '+I.out+'</span>')}${row(I.heart,'Apple Health','Sleep and workouts','<span class="pl">Allow</span>')}`},
  {h:'Needs you',was:'SettingsView, Needs you',note:'Each "Needs you" row is a fix ask Life starts, as App v4 draws it: why, steps, one main button. ElevenLabs’ page opens in Safari.',count:'n',his:null,a:
@@ -270,6 +270,7 @@ sheets:[
   `<div class="code"><b>K7QD-29XM</b><small>WhatsApp › Linked devices › Link with phone number</small></div><div class="s-act"><button class="s-later">Later</button><button class="s-go">Open WhatsApp ${I.out}</button></div>`)},
 ],
 over:[
+ {h:'The count',was:'the "Waiting on you: N · urgent" capsule',note:'Back to the round number top left (pick 3A); coral "!" when Life is out of reach. Its tap plays "What’s waiting on me?" and the answer at once.',count:'n',his:'What’s waiting on me?',a:`<h2 class="hl">4 things, one today.</h2>${row('<span>NL</span>','Pay the March rent','840 € · <em>today</em>',I.chev)}${row('<span>SB</span>','Answer Sam about Saturday','WhatsApp · Fri',I.chev)}${row(I.bolt,'Add ElevenLabs credits','Since 14:05',I.chev)}`},
  {h:'Offline, Mac not answering, back online',was:'Notices.swift',note:'Aligned with the notice moving into the thread: a turn Life starts, the notice an ask’s header only, no answers. It settles in place: "Back online · 2 sent". The count turns coral; the edge goes still.',count:'flag',edge:'still',his:null,a:
   `<div class="notice"><div class="s-disc flag">${I.wifi}</div><div><b>You’re offline</b><small>2 waiting to go · nothing is lost</small></div></div>`},
  {h:'Link sheet (life: links)',was:'LinkSheet',note:'A link unfolds what it names in place, under its sentence (decided 23 Nov); no sheet.',his:'What’s left on the flat move?',a:
@@ -279,28 +280,25 @@ over:[
   `<div class="phrase">Um bilhete para a cidade velha, por favor.</div>`},
  {h:'Pull down for earlier turns',was:'the hint over the thread',note:'In pager, the turn before peeks as one faded line at the top, saying the same thing with no words of its own. In mix and threaded the thread is simply above.',his:'Book the dentist for next week',peek:true,a:
   `<h2 class="hl">Tuesday at 9:30 is free.</h2><p class="sub">Dr Ferreira, as last time.</p><div class="duo"><span class="pl">Other times</span><button class="go">Book it</button></div>`},
+ {h:'A decision’s follow-up',was:'new',note:'He taps "Send to Sam": the card says Sent in place, and the follow-up lands under it, on the same page (pick 1A). App-made turns look like Life’s (pick 2A): they differ only in being instant, offline, with no working line.',his:'Tell Sam I’ll be late',a:card(['<span>SB</span>'],'Send to Sam','WhatsApp',`<div class="s-act"><button class="go ok">${I.tick} Sent</button></div>`)+`<p class="why" style="margin-top:18px">Sent. Want the dinner moved to 20:30 in your calendar?</p><div class="duo"><span class="pl">No</span><button class="go">Move it</button></div>`},
 ],
 };
-/* his picks of 30 Nov (1A 2A 3A 4A), each now the design */
-S.sheets.unshift({h:'Settings',was:'SettingsView, the sheet',note:'"settings" typed: every real setting, live, in one turn (pick 4A). A switch or a value changes in place; Diagnostics and Backup are rows whose tap asks.',his:'settings',a:`<h2 class="hl">Your settings.</h2><p class="lbl">Sending</p><div class="s-setb">${setr('Face ID before Send','',sw(true))}${setr('Thread','Pager','')}</div><p class="lbl">Dictation</p><div class="s-setb">${setr('Heard on your Mac','Instant sends audio to ElevenLabs','')}</div><p class="lbl">Pendant</p><div class="s-setb">${setr('Transcribe what it hears','',sw(true))}${setr('Low battery warning','Below 20%','')}</div><p class="lbl">Help</p><div class="s-setb">${setr('Diagnostics','',I.chev.replace('<svg','<svg width="16" height="16"'))}${setr('Backup','',I.chev.replace('<svg','<svg width="16" height="16"'))}</div>`});
-S.over.unshift({h:'The count',was:'the "Waiting on you: N · urgent" capsule',note:'Back to the round number top left (pick 3A); coral "!" when Life is out of reach. Its tap plays "What’s waiting on me?" and the answer at once.',count:'n',his:'What’s waiting on me?',a:`<h2 class="hl">4 things, one today.</h2>${row('<span>NL</span>','Pay the March rent','840 € · <em>today</em>',I.chev)}${row('<span>SB</span>','Answer Sam about Saturday','WhatsApp · Fri',I.chev)}${row(I.bolt,'Add ElevenLabs credits','Since 14:05',I.chev)}`});
-S.over.push({h:'A decision’s follow-up',was:'new',note:'He taps "Send to Sam": the card says Sent in place, and the follow-up lands under it, on the same page (pick 1A). App-made turns look like Life’s (pick 2A): they differ only in being instant, offline, with no working line.',his:'Tell Sam I’ll be late',a:card(['<span>SB</span>'],'Send to Sam','WhatsApp',`<div class="s-act"><button class="go ok">${I.tick} Sent</button></div>`)+`<p class="why" style="margin-top:18px">Sent. Want the dinner moved to 20:30 in your calendar?</p><div class="duo"><span class="pl">No</span><button class="go">Move it</button></div>`});
 
 const topBar=(c)=>`<div class="s-top"><button class="gl s-count ${c==='flag'?'flag':''}" style="${c===''?'visibility:hidden':''}">${c==='flag'?'!':'4'}</button><button class="gl s-pend"><i></i></button></div>`;
 function phone(s){
   const now=`<div class="t now">${s.peek?`<span class="peek">⌃ What’s on today?</span>`:''}${s.his?`<p class="his"><small>9:41</small>${s.his}</p>`:''}${s.a}</div>`;
   const prev=`<div class="t old"><p class="his">${old.his}</p>${old.a}</div>`;
   const field='<span>Ask Life</span>';
-  return `<div class="fr"><div class="ph ${s.edge||''} ${s.away?'away':''} ${s.cls||''}"><div class="sbar"><span>9:41</span><span>●●●●</span></div>${topBar(s.count??'n')}
+  return `<div class="fr"><div class="ph ${s.edge||''} ${s.away?'away':''}"><div class="sbar"><span>9:41</span><span>●●●●</span></div>${topBar(s.count??'n')}
   <div class="stage">${prev}${now}</div><div class="field gl">${field}<i class="k mic">${I.mic}</i></div><div class="home"></div></div></div>`;
 }
 for(const g in S)document.querySelector(`[data-g="${g}"]`).innerHTML=S[g].map(s=>`<div class="el"><h3>${s.h} <i>· was ${s.was}</i></h3>${phone(s)}<p>${s.note}</p></div>`).join('');
 
 /* the layout switch changes only the outer class; no component knows it */
-function mode(m){document.body.classList.remove('m-pager','m-mix','m-thread');document.body.classList.add('m-'+m);
+function mode(m){document.body.classList.remove('m-pager','m-mix','m-threaded');document.body.classList.add('m-'+m);
   document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));
   /* threaded opens at its bottom; mix shows the last turn as its page, the one before just peeking above it */
-  document.querySelectorAll('.stage').forEach(st=>{const n=st.querySelector('.now');st.scrollTop=m==='thread'?st.scrollHeight:m==='mix'?n.offsetTop-40:0;});}
+  document.querySelectorAll('.stage').forEach(st=>{const n=st.querySelector('.now');st.scrollTop=m==='threaded'?st.scrollHeight:m==='mix'?n.offsetTop-40:0;});}
 document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>mode(b.dataset.m));mode('pager');
 /* at iPhone width the phone fills the screen's width */
 function fit(){document.documentElement.style.setProperty('--z',innerWidth<=500?(innerWidth/390).toFixed(3):'.74')}
