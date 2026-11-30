@@ -32,7 +32,6 @@ export const DESIGN_TESTS = [
   "./scripts/brand.test.ts",
   "./scripts/ask-coverage.test.ts",
   "./scripts/design-system.test.ts",
-  "./scripts/component-style.test.ts",
   "./scripts/shown-kinds.test.ts",
   "./scripts/thread-covers.test.ts",
   "./scripts/check-scope.test.ts",

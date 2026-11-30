@@ -96,7 +96,6 @@ test("each design/app contract runs when either of its inputs changes", () => {
   const contracts = [
     "ask-coverage",
     "brand",
-    "component-style",
     "design-components",
     "design-html",
     "design-props",
@@ -113,7 +112,6 @@ test("each design/app contract runs when either of its inputs changes", () => {
     "apps/lifelog/fixtures/wire/life/example.json",
     "apps/lifelog/apps/ios/Shared/Metrics.swift",
     "apps/lifelog/apps/ios/Lifelog/DesignSystem/Typography.swift",
-    "scripts/component-style.test.ts",
   ]) {
     const paths = testsOfAll([input]);
     for (const name of contracts) {

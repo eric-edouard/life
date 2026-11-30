@@ -15,6 +15,8 @@ const COMPUTED = /^[^=]*\{/;
 const EDGE_STATES = /const CLASS = \{([^}]+)\}/;
 const PHASE_STATES = /const small = \{([\s\S]*?)\}\[phase\]/;
 const COMPONENT = /^[A-Z]/;
+const OBJECT_HELPER =
+  /^export const (\w+) = \((\w+)\) => (?:\{\n[\s\S]*?^\};|[^\n]*)/gm;
 const HEADER = /^(?:\/\/[^\n]*\n)+/;
 const INPUTS = /^\/\/ Inputs: (.+)$/m;
 const STATES = /^\/\/ States: (.+)$/m;
@@ -36,7 +38,7 @@ const fields = (source: string) =>
 
 // shortcut: these components use flat destructuring or a named wire object; a different
 // render signature must extend this extractor rather than silently returning no inputs.
-function designInputs(source: string) {
+function designInputs(source: string, shared = "") {
   const parameter = RENDER.exec(source);
   if (!parameter) {
     throw new Error("Unknown render signature");
@@ -45,19 +47,24 @@ function designInputs(source: string) {
     return fields(parameter[1]);
   }
   const object = parameter[2] ?? "";
-  const accesses = [
-    ...source.matchAll(new RegExp(`\\b${object}\\??\\.(\\w+)`, "g")),
-  ].map((m) => m[1] ?? "");
+  const accessesOf = (code: string, name: string) =>
+    [...code.matchAll(new RegExp(`\\b${name}\\s*\\??\\.(\\w+)`, "g"))].map(
+      (m) => m[1] ?? ""
+    );
+  const accesses = accessesOf(source, object);
   const destructures = [
     ...source.matchAll(new RegExp(`\\{([^{}]+)\\}\\s*=\\s*${object}\\b`, "g")),
   ].flatMap((m) => fields(m[1] ?? ""));
   const helpers = [...source.matchAll(/const (\w+) = \(\{([^}]+)\}\) =>/g)]
     .filter((m) => source.includes(`${m[1]}(${object})`))
     .flatMap((m) => fields(m[2] ?? ""));
+  const forwarded = [...shared.matchAll(OBJECT_HELPER)]
+    .filter((m) => source.includes(`${m[1]}(${object})`))
+    .flatMap((m) => accessesOf(m[0], m[2] ?? ""));
   // A flat wire array (ItemsBlock) is the input itself.
   return accesses.includes("map")
     ? [object]
-    : [...accesses, ...destructures, ...helpers];
+    : [...accesses, ...destructures, ...helpers, ...forwarded];
 }
 
 function viewOf(source: string, type: string) {
@@ -78,19 +85,19 @@ function swiftInputs(view: string) {
       /^ {4}(?:(?:@State|@Binding|@ViewBuilder) )?(?:(private) )?(?:let|var) (\w+)\s*([^\n]*)/gm
     ),
   ]
-    .filter(
-      (m) =>
-        (!m[1] || m[0].startsWith("    @State ")) && !COMPUTED.test(m[3] ?? "")
-    )
+    .filter((m) => !(m[1] || COMPUTED.test(m[3] ?? "")))
     .map((m) => m[2] ?? "");
   const initializers = [
     ...view.matchAll(/^ {4}init[?!]?\(([\s\S]*?)\)\s*(?:throws\s*)?\{/gm),
-  ].flatMap((m) =>
-    [...(m[1] ?? "").matchAll(/(?:^|,)\s*(?:\w+\s+)?(\w+)\s*:/g)].map(
-      (p) => p[1] ?? ""
-    )
-  );
-  return [...stored, ...initializers];
+  ];
+  // An explicit initializer defines the caller contract, not its backing storage.
+  return initializers.length
+    ? initializers.flatMap((m) =>
+        [...(m[1] ?? "").matchAll(/(?:^|,)\s*(?:\w+\s+)?(\w+)\s*:/g)].map(
+          (p) => p[1] ?? ""
+        )
+      )
+    : stored;
 }
 
 // State enums may live with the view or in a shared type. A computed state (ItemRow) still draws a state.
@@ -112,6 +119,8 @@ function enumBody(source: string, name: string) {
 }
 
 function swiftStates(source: string, view: string, states: string[]) {
+  // A drawn state can be derived; only a caller-supplied enum contributes input payloads.
+  const inputs = new Set(swiftInputs(view));
   return [...view.matchAll(STATE_FIELD)].flatMap((m) => {
     const property = m[1] ?? "";
     const name = m[2] ?? m[3] ?? "";
@@ -134,19 +143,16 @@ function swiftStates(source: string, view: string, states: string[]) {
       }).toEqual({ known: true, name, property });
       return [];
     }
-    return [
-      property,
-      ...[...body.matchAll(ENUM_CASE)].flatMap((entry) => {
-        const declaration = entry[1] ?? "";
-        const payload = [...declaration.matchAll(/\b(\w+)\s*:/g)].map(
-          (p) => p[1] ?? ""
-        );
-        const cases = names(declaration.replace(/\([^)]*\)/g, "")).map(
-          (state) => `${property}.${state.trim()}`
-        );
-        return [...cases, ...payload];
-      }),
-    ];
+    return [...body.matchAll(ENUM_CASE)].flatMap((entry) => {
+      const declaration = entry[1] ?? "";
+      const payload = [...declaration.matchAll(/\b(\w+)\s*:/g)].map(
+        (p) => p[1] ?? ""
+      );
+      const cases = names(declaration.replace(/\([^)]*\)/g, "")).map(
+        (state) => `${property}.${state.trim()}`
+      );
+      return inputs.has(property) ? [...cases, ...payload] : cases;
+    });
   });
 }
 
@@ -187,6 +193,7 @@ test("extracts new fields, initializers and state cases without reading nested v
       viewOf(
         `struct Example: View {
     let title: String
+    let backing: String
     @State private var isOpen = false
     @Environment(Thing.self) private var thing
     init(title: String, extra: Bool) {
@@ -200,7 +207,32 @@ struct Other: View {
         "Example"
       )
     )
-  ).toEqual(["title", "isOpen", "title", "extra"]);
+  ).toEqual(["title", "extra"]);
+  expect(
+    swiftInputs(`
+    let title: String
+    @Binding var choice: String
+    @State private var isOpen = false
+    private var words = ""
+    var computed: String { title }
+    @Environment(Thing.self) private var thing
+`)
+  ).toEqual(["title", "choice"]);
+  expect(
+    designInputs(
+      "export function render(card) { return whoOf(card) + card.title; }",
+      "export const whoOf = (value) => value?.head?.name;\nexport const other = (value) => value.unused;"
+    )
+  ).toEqual(["title", "head"]);
+  const stateView = `
+    enum Phase { case ready, active(progress: Double) }
+    private var phase: Phase { .ready }
+`;
+  expect(swiftInputs(stateView)).toEqual([]);
+  expect(swiftStates(stateView, stateView, ["phase.ready"])).toEqual([
+    "phase.ready",
+    "phase.active",
+  ]);
   expect(
     designStates('switch (state) { case "new_state": return ""; }', "ItemRow")
   ).toEqual(["state.new_state"]);
@@ -214,6 +246,7 @@ struct Other: View {
 });
 
 test("library and Swift inputs and named states match, except the exact known differences", () => {
+  const shared = read(`${SYSTEM}/parts.js`);
   const differences = repoFiles(LIFE_CODE_DIR, [SYSTEM], [".js"])
     .filter((f) => COMPONENT.test(basename(f)))
     .flatMap((file) => {
@@ -227,12 +260,8 @@ test("library and Swift inputs and named states match, except the exact known di
       const source = read(file);
       const header = source.match(HEADER)?.[0] ?? "";
       const documented = names(header.match(INPUTS)?.[1] ?? "");
-      expect({
-        type,
-        undocumented: designInputs(source).filter(
-          (n) => !documented.includes(n)
-        ),
-      }).toEqual({ type, undocumented: [] });
+      const inputs = [...new Set(designInputs(source, shared))].sort();
+      expect({ inputs, type }).toEqual({ inputs: documented.sort(), type });
       const states = names(header.match(STATES)?.[1] ?? "");
       expect({
         type,
@@ -244,7 +273,7 @@ test("library and Swift inputs and named states match, except the exact known di
       const view = viewOf(swiftSource, type);
       return differencesOf(
         type,
-        [...documented, ...states],
+        [...inputs, ...states],
         [...swiftInputs(view), ...swiftStates(swiftSource, view, states)]
       ).map((difference) => `${relative}:${difference}`);
     })
