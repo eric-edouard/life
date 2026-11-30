@@ -215,7 +215,7 @@ function settingsHtml(r){return '<div class="ios"><div class="top"><span>‹ Set
  '</div><p style="margin-top:16px">Drawn only to show the way back: tap the highlighted row.</p></div>';}
 
 /* one setup list on a phone: Why? unfolds under its row (his pick, 4A) */
-function Setup(slot,o){var s={state:{},open:null,pick:{notify:0,pendant:0,location:0},over:null,thanks:false};
+function Setup(slot){var s={state:{},open:null,pick:{notify:0,pendant:0,location:0},over:null};
  function preset(p){s.state={};for(var k in PRESETS[p])s.state[k]=PRESETS[p][k];s.open=null;s.over=null;draw();}
  function st(r){return s.state[r.id]||'fresh';}
  function row(r){var v=st(r),cls=v==='on'||v==='none'?'on':v==='off'?'off':'',lineTxt=(v==='on'?'✓ ':'')+r.line[v];
@@ -224,15 +224,15 @@ function Setup(slot,o){var s={state:{},open:null,pick:{notify:0,pendant:0,locati
   return '<div class="a-dec"><span class="s-disc">'+icon(r.icon)+'</span><span><b>'+r.title+'<span class="why" data-why="'+r.id+'" aria-expanded="'+open+'">Why?'+CHEV+'</span></b><small class="'+cls+'">'+lineTxt+'</small></span>'+right+'</div>'+
    (open?'<div class="a-unf">'+useCases(r)+'</div>':'');}
  function useCases(r){var v=st(r);
-  return '<p class="u-line">'+r.why+'</p>'+(r.id==='location'&&v!=='on'&&!(v==='limited'||v==='off')?r.ex:r.id==='location'&&v!=='on'?CONV(true):r.ex)+
+  return '<p class="u-line">'+r.why+'</p>'+(r.id==='location'&&ISSUE[v]?CONV(true):r.ex)+
    (r.twice&&(v==='fresh'||v==='half')?'<p class="u-h">The iPhone asks twice</p>'+r.twice:'')+
    (r.opts&&v==='fresh'?'<p class="u-h">'+(r.id==='pendant'?'Which one?':'Your choice')+'</p><div class="opts">'+r.opts.map(function(x,i){var on=s.pick[r.id]===i;
      return '<button class="opt" role="radio" data-opt="'+r.id+':'+i+'" aria-checked="'+on+'"><i></i><span><b>'+x[0]+(i===0?'<em>Life’s pick</em>':'')+'</b><small>'+x[1]+'</small></span></button>';}).join('')+'</div>':'')+
    (ISSUE[v]?'<p class="u-h">To change it</p>'+steps(['Tap <b>Settings</b> on the row'].concat(r.fix)):'')+
    (r.note&&v==='fresh'?'<div class="priv">'+r.note+'</div>':'');}
  function draw(){var done=ROWS.filter(function(r){var v=st(r);return v!=='fresh'&&v!=='half';}).length;
-  var stage='<div class="t-life">Hi Sam. Five things so I can help; leave any of them.</div><div class="s-card"><div class="s-hd"><span class="s-disc">'+icon('list')+'</span><span class="s-tx"><b>Set up your phone</b><small>'+done+' of 5 done</small></span></div><div>'+ROWS.map(row).join('')+'</div></div>'+
-   (done===5?'<div class="t-life">That’s all I need on your phone.</div>':'');
+  var stage='<div class="t-life">Hi Sam. Five things so I can help; leave any of them.</div><div class="s-card"><div class="s-hd"><span class="s-disc">'+icon('list')+'</span><span class="s-tx"><b>Set up your phone</b><small>'+done+' of '+ROWS.length+' done</small></span></div><div>'+ROWS.map(row).join('')+'</div></div>'+
+   (done===ROWS.length?'<div class="t-life">That’s all I need on your phone.</div>':'');
   slot.innerHTML='<div class="fit"><div class="ph"><div class="sbar"><span>9:41</span><span>●●● 100</span></div><div class="stage">'+stage+'</div><div class="field gl"><input placeholder="Ask Life" tabindex="-1"><span class="k mic">'+icon('mic',18)+'</span></div><div class="home"></div>'+(s.over||'')+'</div></div>';
   fit();var stg=slot.querySelector('.stage');if(s.scroll!=null){stg.scrollTop=s.scroll;}
   slot.querySelectorAll('[data-why]').forEach(function(b){b.onclick=function(){s.open=s.open===b.dataset.why?null:b.dataset.why;s.scroll=stg.scrollTop;draw();};});
@@ -243,7 +243,7 @@ function Setup(slot,o){var s={state:{},open:null,pick:{notify:0,pendant:0,locati
    s.over=settingsHtml(r);draw();slot.querySelector('.ios .hi').onclick=function(){s.over=null;s.state[r.id]='on';draw();};};});
   slot.querySelectorAll('.sys [data-a],.ios [data-a]').forEach(function(b){if(s.onA)b.onclick=function(){s.onA(+b.dataset.a);};});}
  function ask(id){var p=PROMPTS[id](s);s.over=p[0];s.onA=function(a){var next=p[1](a);s.over=null;s.onA=null;
-   if(next==='focus'){draw();setTimeout(function(){ask('focus');},350);s.state.notify='on';return;}
+   if(next==='focus'){s.state.notify='on';draw();setTimeout(function(){ask('focus');},350);return;}
    var key=id==='focus'?'notify':id==='location2'?'location':id;s.state[key]=next;
    if(next==='half'){draw();setTimeout(function(){ask('location2');},1400);return;}
    draw();};draw();}
