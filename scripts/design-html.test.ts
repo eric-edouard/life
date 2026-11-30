@@ -181,6 +181,12 @@ const CAPS: Record<string, Record<string, number>> = {
     styleBlocks: 1,
     styleLines: 83,
   },
+  "docs/design/2026-11-30-tell-life-about-this-v2.html": {
+    overrides: 4,
+    px: 60,
+    styleBlocks: 1,
+    styleLines: 34,
+  },
   "docs/design/2026-11-30-tell-life-about-this.html": {
     overrides: 5,
     px: 119,
