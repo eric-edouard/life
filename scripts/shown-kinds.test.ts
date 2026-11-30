@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { BoardRow } from "./parity";
-import { SHOWN_KINDS, syncStatusOf } from "./shown-kinds";
+import { type StatusRow, syncStatusOf } from "../apps/design/src/shown-kind";
+import { SHOWN_KINDS } from "./shown-kinds";
 
 test("the Swift-only kinds are read from the Swift source", () => {
   expect(SHOWN_KINDS["edge state"]).toEqual([
@@ -13,7 +13,7 @@ test("the Swift-only kinds are read from the Swift source", () => {
   expect(SHOWN_KINDS["phone turn"]).toContain("settings");
 });
 
-type Row = Pick<BoardRow, "green" | "status">;
+type Row = StatusRow;
 const filled = (green: boolean): Row => ({ green, status: "filled" });
 const notBuilt: Row = { green: false, status: "not built" };
 

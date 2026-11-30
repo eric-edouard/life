@@ -1,81 +1,21 @@
 {
-  "about": "Each shown kind's entry: its design states (an App v4 scene and the part it draws, or another page), each with its parity board row; `leftOut`, the side-panel scenes no state draws, with why. docs/design/README.md says how the designs app reads it.",
-  "entries": [
-    {
+  "about": "Each shown kind's entry, by its name (`SHOWN_KINDS`, scripts/shown-kinds.ts): the design component that draws it (its Swift name), and its design states, each an App v4 scene and the part it draws, or another page, with its parity board row and what it waits on (`planned`); `scenes`, the states that draw the whole screen rather than one kind; `leftOut`, the side-panel scenes no state draws, with why. The designs app's In code and Sync pages read it.",
+  "entries": {
+    "answer block: document": {
+      "component": "DocumentBlock",
       "states": [
         {
-          "name": "Idle",
-          "page": "2026-11-28-edge-states.html#rest",
-          "parityRow": "data-s-rest"
-        },
-        {
-          "name": "You speak",
-          "page": "2026-11-28-edge-states.html#listen",
-          "parityRow": "data-s-listen"
-        },
-        {
-          "name": "Life works",
-          "page": "2026-11-28-edge-states.html#work",
-          "parityRow": "data-s-work"
-        },
-        {
-          "name": "An answer lands",
-          "page": "2026-11-28-edge-states.html#landed",
-          "parityRow": null
-        },
-        {
-          "name": "Still: no Mac answers",
-          "page": "2026-11-28-edge-states.html#still",
-          "parityRow": null
-        },
-        {
-          "name": "Each in turn",
-          "page": "2026-11-28-edge-states.html#cycle",
-          "parityRow": null
+          "name": "A document",
+          "scene": [
+            "[data-try=\"order\"]"
+          ],
+          "parityRow": "data-try-order"
         }
-      ],
-      "title": "The edge"
+      ]
     },
-    {
+    "answer block: items": {
+      "component": "ItemsBlock",
       "states": [
-        {
-          "name": "After 5 minutes: a clean screen",
-          "scene": [
-            "[data-v4=\"openlong\"]"
-          ],
-          "parityRow": "open-clean",
-          "planned": "next"
-        },
-        {
-          "name": "Sooner: as you left it",
-          "scene": [
-            "[data-v4=\"openshort\"]"
-          ],
-          "parityRow": "data-v4-openshort"
-        },
-        {
-          "name": "Something is broken",
-          "scene": [
-            "[data-v4=\"broken\"]"
-          ],
-          "parityRow": "open-broken",
-          "planned": "next"
-        }
-      ],
-      "title": "Opening the app"
-    },
-    {
-      "states": [
-        {
-          "name": "What waits on you",
-          "scene": [
-            "[data-v4=\"openlong\"]",
-            "#ph [aria-label$=\"waiting on you\"]"
-          ],
-          "part": ".bt.wide",
-          "parityRow": "waiting",
-          "planned": "next"
-        },
         {
           "name": "Three",
           "scene": [
@@ -109,407 +49,33 @@
           "parityRow": "data-v4-rowstoday"
         },
         {
-          "name": "Settled",
+          "name": "A day",
           "scene": [
-            "[data-v4=\"rate\"]"
+            "[data-try=\"today\"]"
           ],
-          "part": ".bt.wide",
-          "parityRow": "rate",
-          "planned": "next"
-        },
-        {
-          "name": "Replied outside Life",
-          "scene": [
-            "#o2"
-          ],
-          "part": ".bt.wide",
-          "parityRow": "o2"
+          "parityRow": "data-try-today"
         }
-      ],
-      "title": "The item row"
+      ]
     },
-    {
+    "answer block: phrase": {
+      "component": "PhraseBlock",
       "states": [
-        {
-          "name": "More",
-          "scene": [
-            "[data-v4=\"openlong\"]"
-          ],
-          "part": ".more",
-          "parityRow": "open-clean",
-          "planned": "next"
-        },
-        {
-          "name": "Held while you were busy",
-          "scene": [
-            "[data-v4=\"meetend\"]"
-          ],
-          "part": ".sep.held",
-          "parityRow": "data-v4-meetend"
-        },
-        {
-          "name": "Held while you slept",
-          "scene": [
-            "[data-v4=\"sleep\"]"
-          ],
-          "part": ".sep.held",
-          "parityRow": "data-v4-sleep"
-        }
-      ],
-      "title": "Earlier turns and more"
-    },
-    {
-      "states": [
-        {
-          "name": "A draft",
-          "scene": [
-            "[data-v4=\"draft\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "draft",
-          "planned": "next"
-        },
-        {
-          "name": "Redrafted in your words",
-          "scene": [
-            "[data-v4=\"redraft\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-redraft"
-        },
-        {
-          "name": "Out of date",
-          "scene": [
-            "[data-v4=\"draft\"]",
-            "#o1"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "outdated",
-          "planned": "waiting on design"
-        },
-        {
-          "name": "WhatsApp: Undo after",
-          "scene": [
-            "[data-v4=\"wa\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "undo-whatsapp",
-          "planned": "next"
-        },
-        {
-          "name": "iMessage: no Undo",
-          "scene": [
-            "[data-v4=\"im\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "imessage-no-undo",
-          "planned": "next"
-        }
-      ],
-      "title": "A reply to send"
-    },
-    {
-      "states": [
-        {
-          "name": "An event",
-          "scene": [
-            "[data-v4=\"event\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-event"
-        },
-        {
-          "name": "A paid search",
-          "scene": [
-            "[data-v4=\"paidsearch\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-paidsearch"
-        },
-        {
-          "name": "A new matter",
-          "scene": [
-            "[data-v4=\"newmatter\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-newmatter"
-        },
-        {
-          "name": "Is this done?",
-          "scene": [
-            "[data-v4=\"isdone\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-isdone"
-        },
-        {
-          "name": "Same person?",
-          "scene": [
-            "[data-v4=\"sameperson\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-sameperson"
-        },
-        {
-          "name": "A Contacts card",
-          "scene": [
-            "[data-v4=\"contactcard\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-contactcard"
-        },
-        {
-          "name": "At an organization",
-          "scene": [
-            "[data-v4=\"atorg\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-atorg"
-        },
-        {
-          "name": "A payment code",
-          "scene": [
-            "[data-v4=\"paycode\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-paycode"
-        },
-        {
-          "name": "A link",
-          "scene": [
-            "[data-v4=\"link\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-link"
-        },
-        {
-          "name": "Planned steps",
-          "scene": [
-            "[data-v4=\"plan\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-plan"
-        },
-        {
-          "name": "A clip",
-          "scene": [
-            "[data-v4=\"clip\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-clip"
-        },
-        {
-          "name": "Life sees it done",
-          "scene": [
-            "[data-v4=\"seesdone\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-seesdone"
-        },
-        {
-          "name": "Life looks for it",
-          "scene": [
-            "[data-v4=\"looksdone\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-looksdone"
-        },
-        {
-          "name": "Couldn't wait for your meeting",
-          "scene": [
-            "[data-v4=\"meet\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-meet"
-        }
-      ],
-      "title": "An ask"
-    },
-    {
-      "states": [
-        {
-          "name": "Sign back in",
-          "scene": [
-            "[data-k=\"login\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "signed-out",
-          "planned": "waiting on server"
-        },
-        {
-          "name": "The pendant",
-          "scene": [
-            "[data-k=\"pendant\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-k-pendant"
-        },
-        {
-          "name": "The budget",
-          "scene": [
-            "[data-k=\"budget\"]"
-          ],
-          "part": ".pg.expanded",
-          "parityRow": "data-k-budget"
-        }
-      ],
-      "title": "A fix"
-    },
-    {
-      "states": [
-        {
-          "name": "Offline",
-          "scene": [
-            "[data-k=\"offline\"]"
-          ],
-          "part": ".sys",
-          "parityRow": "offline",
-          "planned": "next"
-        },
-        {
-          "name": "No Mac",
-          "scene": [
-            "[data-k=\"mac\"]"
-          ],
-          "part": ".sys",
-          "parityRow": "mac-out",
-          "planned": "next"
-        },
-        {
-          "name": "Offline: the phone's settings",
-          "scene": [
-            "[data-v4=\"setoff\"]"
-          ],
-          "part": ".sys",
-          "parityRow": "data-v4-setoff"
-        }
-      ],
-      "title": "The notice"
-    },
-    {
-      "states": [
-        {
-          "name": "His words",
-          "scene": [
-            "[data-v4=\"peek\"]"
-          ],
-          "part": ".bm",
-          "parityRow": "data-v4-peek"
-        },
-        {
-          "name": "With a reaction",
-          "scene": [
-            "[data-v4=\"thanks\"]"
-          ],
-          "part": ".bm",
-          "parityRow": "data-v4-thanks"
-        }
-      ],
-      "title": "His bubble"
-    },
-    {
-      "states": [
-        {
-          "name": "Remind me",
-          "scene": [
-            "[data-v4=\"remind\"]"
-          ],
-          "parityRow": "data-v4-remind"
-        },
-        {
-          "name": "He reacts to Life's line",
-          "scene": [
-            "[data-v4=\"hold\"]"
-          ],
-          "parityRow": "data-v4-hold"
-        }
-      ],
-      "title": "Reactions"
-    },
-    {
-      "states": [
-        {
-          "name": "Life asks",
-          "scene": [
-            "[data-v4=\"rate\"]"
-          ],
-          "part": ".hd",
-          "parityRow": "rate",
-          "planned": "next"
-        }
-      ],
-      "title": "The rating"
-    },
-    {
-      "states": [
-        {
-          "name": "Long work, handed off",
-          "scene": [
-            "[data-v4=\"async\"]"
-          ],
-          "parityRow": "data-v4-async"
-        },
-        {
-          "name": "The result lands",
-          "scene": [
-            "[data-v4=\"asyncdone\"]"
-          ],
-          "parityRow": "data-v4-asyncdone"
-        },
-        {
-          "name": "Ask how it's going",
-          "scene": [
-            "[data-v4=\"peek\"]"
-          ],
-          "parityRow": "data-v4-peek"
-        },
-        {
-          "name": "What it may spend",
-          "scene": [
-            "[data-v4=\"budget\"]"
-          ],
-          "parityRow": "data-v4-budget"
-        }
-      ],
-      "title": "Life at work"
-    },
-    {
-      "states": [
-        {
-          "name": "The kinds",
-          "page": "2026-11-23-chat-first/2026-11-25-answer-components.html",
-          "wide": true,
-          "parityRow": null
-        },
-        {
-          "name": "The house, as it is written",
-          "scene": [
-            "[data-try=\"house\"]"
-          ],
-          "parityRow": "slow-answer",
-          "planned": "waiting on server"
-        },
-        {
-          "name": "A document",
-          "scene": [
-            "[data-try=\"order\"]"
-          ],
-          "parityRow": "data-try-order"
-        },
         {
           "name": "A phrase",
           "scene": [
             "[data-try=\"shop\"]"
           ],
           "parityRow": "data-try-shop"
-        },
-        {
-          "name": "What keeps coming up",
-          "scene": [
-            "[data-try=\"nora\"]"
-          ],
-          "parityRow": "data-try-nora"
-        },
+        }
+      ]
+    },
+    "answer block: pictures": {},
+    "answer block: place": {
+      "component": "PlaceBlock"
+    },
+    "answer block: question": {
+      "component": "QuestionBlock",
+      "states": [
         {
           "name": "An offer",
           "scene": [
@@ -518,114 +84,16 @@
           "parityRow": "data-try-bill"
         },
         {
-          "name": "An option that starts work",
-          "scene": [
-            "[data-try=\"hugo\"]"
-          ],
-          "parityRow": "data-try-hugo"
-        },
-        {
-          "name": "A yes before an act",
-          "scene": [
-            "[data-try=\"lawyer\"]"
-          ],
-          "parityRow": "data-try-lawyer"
-        },
-        {
           "name": "Which one",
           "scene": [
             "[data-try=\"which\"]"
           ],
           "parityRow": "data-try-which"
-        },
-        {
-          "name": "Which person",
-          "scene": [
-            "[data-try=\"person\"]"
-          ],
-          "parityRow": "which-person",
-          "planned": "next"
-        },
-        {
-          "name": "A value",
-          "scene": [
-            "[data-try=\"value\"]"
-          ],
-          "parityRow": "data-try-value"
-        },
-        {
-          "name": "Your words",
-          "scene": [
-            "[data-try=\"words\"]"
-          ],
-          "parityRow": "data-try-words"
-        },
-        {
-          "name": "A read fails",
-          "scene": [
-            "[data-try=\"unread\"]"
-          ],
-          "parityRow": "data-try-unread"
-        },
-        {
-          "name": "A day",
-          "scene": [
-            "[data-try=\"today\"]"
-          ],
-          "parityRow": "data-try-today"
-        },
-        {
-          "name": "An answer that brings its draft",
-          "scene": [
-            "[data-try=\"jadeanswer\"]"
-          ],
-          "parityRow": "data-try-jadeanswer"
         }
-      ],
-      "title": "Answers"
+      ]
     },
-    {
-      "states": [
-        {
-          "name": "N more",
-          "scene": [
-            "[data-v4=\"vlist\"]"
-          ],
-          "parityRow": "data-v4-vlist"
-        },
-        {
-          "name": "Life suggests someone",
-          "scene": [
-            "[data-v4=\"vguess\"]"
-          ],
-          "parityRow": "voice-guess",
-          "planned": "next"
-        },
-        {
-          "name": "It may be you",
-          "scene": [
-            "[data-v4=\"vme\"]"
-          ],
-          "parityRow": "data-v4-vme"
-        },
-        {
-          "name": "No guess",
-          "scene": [
-            "[data-v4=\"vnone\"]"
-          ],
-          "parityRow": "data-v4-vnone"
-        },
-        {
-          "name": "He names someone else",
-          "scene": [
-            "[data-v4=\"vtyped\"]"
-          ],
-          "parityRow": "data-v4-vtyped"
-        }
-      ],
-      "title": "Voices"
-    },
-    {
+    "answer block: settings": {
+      "component": "LiveSettingsBlock",
       "states": [
         {
           "name": "Said in words",
@@ -651,10 +119,733 @@
           "part": ".bt.wide",
           "parityRow": "data-v4-setoffer"
         }
-      ],
-      "title": "Settings in the thread"
+      ]
     },
-    {
+    "answer block: table": {
+      "component": "TableBlock",
+      "states": [
+        {
+          "name": "A value",
+          "scene": [
+            "[data-try=\"value\"]"
+          ],
+          "parityRow": "data-try-value"
+        }
+      ]
+    },
+    "answer block: which_person": {
+      "component": "WhichPersonBlock",
+      "states": [
+        {
+          "name": "Which person",
+          "scene": [
+            "[data-try=\"person\"]"
+          ],
+          "parityRow": "which-person",
+          "planned": "next"
+        }
+      ]
+    },
+    "card change: deadline": {},
+    "card change: condition": {},
+    "card change: option": {},
+    "card change: message": {},
+    "card change: edit:tap": {},
+    "card change: edit:words": {
+      "states": [
+        {
+          "name": "Redrafted in your words",
+          "scene": [
+            "[data-v4=\"redraft\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-redraft"
+        }
+      ]
+    },
+    "check group: fix": {
+      "component": "AskCard",
+      "states": [
+        {
+          "name": "The pendant",
+          "scene": [
+            "[data-k=\"pendant\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-k-pendant"
+        },
+        {
+          "name": "The budget",
+          "scene": [
+            "[data-k=\"budget\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-k-budget"
+        }
+      ]
+    },
+    "check group: decision": {
+      "component": "AskCard",
+      "states": [
+        {
+          "name": "Planned steps",
+          "scene": [
+            "[data-v4=\"plan\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-plan"
+        },
+        {
+          "name": "Couldn't wait for your meeting",
+          "scene": [
+            "[data-v4=\"meet\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-meet"
+        }
+      ]
+    },
+    "check group: ending": {
+      "component": "AskCard",
+      "states": [
+        {
+          "name": "Is this done?",
+          "scene": [
+            "[data-v4=\"isdone\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-isdone"
+        }
+      ]
+    },
+    "check group: new matter": {
+      "component": "AskCard",
+      "states": [
+        {
+          "name": "A new matter",
+          "scene": [
+            "[data-v4=\"newmatter\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-newmatter"
+        }
+      ]
+    },
+    "check group: guessed person": {
+      "component": "AskCard",
+      "states": [
+        {
+          "name": "Life suggests someone",
+          "scene": [
+            "[data-v4=\"vguess\"]"
+          ],
+          "parityRow": "voice-guess",
+          "planned": "next"
+        }
+      ]
+    },
+    "check group: contacts card": {
+      "component": "AskCard",
+      "states": [
+        {
+          "name": "A Contacts card",
+          "scene": [
+            "[data-v4=\"contactcard\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-contactcard"
+        }
+      ]
+    },
+    "check group: name": {
+      "component": "AskCard"
+    },
+    "check group: voice": {
+      "component": "AskCard",
+      "states": [
+        {
+          "name": "A clip",
+          "scene": [
+            "[data-v4=\"clip\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-clip"
+        },
+        {
+          "name": "N more",
+          "scene": [
+            "[data-v4=\"vlist\"]"
+          ],
+          "parityRow": "data-v4-vlist"
+        },
+        {
+          "name": "It may be you",
+          "scene": [
+            "[data-v4=\"vme\"]"
+          ],
+          "parityRow": "data-v4-vme"
+        },
+        {
+          "name": "No guess",
+          "scene": [
+            "[data-v4=\"vnone\"]"
+          ],
+          "parityRow": "data-v4-vnone"
+        },
+        {
+          "name": "He names someone else",
+          "scene": [
+            "[data-v4=\"vtyped\"]"
+          ],
+          "parityRow": "data-v4-vtyped"
+        }
+      ]
+    },
+    "check group: same person": {
+      "component": "AskCard",
+      "states": [
+        {
+          "name": "Same person?",
+          "scene": [
+            "[data-v4=\"sameperson\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-sameperson"
+        }
+      ]
+    },
+    "check group: your move": {
+      "component": "AskCard"
+    },
+    "check group: at organization": {
+      "component": "AskCard",
+      "states": [
+        {
+          "name": "At an organization",
+          "scene": [
+            "[data-v4=\"atorg\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-atorg"
+        }
+      ]
+    },
+    "decision line: asked": {},
+    "decision line: answered": {},
+    "decision line: withdrawn": {},
+    "decision line: kept": {},
+    "decision line: sent": {
+      "component": "SentLine",
+      "states": [
+        {
+          "name": "WhatsApp: Undo after",
+          "scene": [
+            "[data-v4=\"wa\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "undo-whatsapp",
+          "planned": "next"
+        },
+        {
+          "name": "iMessage: no Undo",
+          "scene": [
+            "[data-v4=\"im\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "imessage-no-undo",
+          "planned": "next"
+        }
+      ]
+    },
+    "decision line: send-failed": {},
+    "decision line: ended": {},
+    "decision line: added": {},
+    "decision line: ran": {},
+    "decision line: done-seen": {
+      "states": [
+        {
+          "name": "Life sees it done",
+          "scene": [
+            "[data-v4=\"seesdone\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-seesdone"
+        }
+      ]
+    },
+    "decision line: delivered": {},
+    "decision line: answer-withdrawn": {},
+    "decision line: rated": {
+      "states": [
+        {
+          "name": "Life asks",
+          "scene": [
+            "[data-v4=\"rate\"]"
+          ],
+          "part": ".hd",
+          "parityRow": "rate",
+          "planned": "next"
+        }
+      ]
+    },
+    "draft field: cc": {},
+    "draft field: channel": {},
+    "draft field: file": {},
+    "draft field: from": {},
+    "draft field: mentions": {},
+    "draft field: onMessage": {},
+    "draft field: reaction": {},
+    "draft field: subject": {},
+    "draft field: text": {
+      "states": [
+        {
+          "name": "A draft",
+          "scene": [
+            "[data-v4=\"draft\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "draft",
+          "planned": "next"
+        },
+        {
+          "name": "An answer that brings its draft",
+          "scene": [
+            "[data-try=\"jadeanswer\"]"
+          ],
+          "parityRow": "data-try-jadeanswer"
+        }
+      ]
+    },
+    "draft field: to": {},
+    "item state: later": {
+      "component": "ItemRow"
+    },
+    "item state: needs_you": {
+      "component": "ItemRow",
+      "states": [
+        {
+          "name": "What waits on you",
+          "scene": [
+            "[data-v4=\"openlong\"]",
+            "#ph [aria-label$=\"waiting on you\"]"
+          ],
+          "part": ".bt.wide",
+          "parityRow": "waiting",
+          "planned": "next"
+        }
+      ]
+    },
+    "item state: outdated": {
+      "component": "ItemRow",
+      "states": [
+        {
+          "name": "Out of date",
+          "scene": [
+            "[data-v4=\"draft\"]",
+            "#o1"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "outdated",
+          "planned": "waiting on design"
+        }
+      ]
+    },
+    "item state: settled": {
+      "component": "ItemRow",
+      "states": [
+        {
+          "name": "Settled",
+          "scene": [
+            "[data-v4=\"rate\"]"
+          ],
+          "part": ".bt.wide",
+          "parityRow": "rate",
+          "planned": "next"
+        },
+        {
+          "name": "Replied outside Life",
+          "scene": [
+            "#o2"
+          ],
+          "part": ".bt.wide",
+          "parityRow": "o2"
+        }
+      ]
+    },
+    "item state: under_way": {
+      "component": "ItemRow"
+    },
+    "item state: waiting_on_someone": {
+      "component": "ItemRow"
+    },
+    "main-session act: agent": {
+      "states": [
+        {
+          "name": "Long work, handed off",
+          "scene": [
+            "[data-v4=\"async\"]"
+          ],
+          "parityRow": "data-v4-async"
+        },
+        {
+          "name": "The result lands",
+          "scene": [
+            "[data-v4=\"asyncdone\"]"
+          ],
+          "parityRow": "data-v4-asyncdone"
+        }
+      ]
+    },
+    "main-session act: card": {},
+    "main-session act: done": {},
+    "main-session act: fix": {},
+    "main-session line: answer": {
+      "states": [
+        {
+          "name": "A read fails",
+          "scene": [
+            "[data-try=\"unread\"]"
+          ],
+          "parityRow": "data-try-unread"
+        }
+      ]
+    },
+    "main-session line: block": {},
+    "main-session line: reaction": {
+      "states": [
+        {
+          "name": "With a reaction",
+          "scene": [
+            "[data-v4=\"thanks\"]"
+          ],
+          "part": ".bm",
+          "parityRow": "data-v4-thanks"
+        },
+        {
+          "name": "Remind me",
+          "scene": [
+            "[data-v4=\"remind\"]"
+          ],
+          "parityRow": "data-v4-remind"
+        },
+        {
+          "name": "He reacts to Life's line",
+          "scene": [
+            "[data-v4=\"hold\"]"
+          ],
+          "parityRow": "data-v4-hold"
+        }
+      ]
+    },
+    "main-session line: step": {
+      "component": "StepsLine",
+      "states": [
+        {
+          "name": "Ask how it's going",
+          "scene": [
+            "[data-v4=\"peek\"]"
+          ],
+          "parityRow": "data-v4-peek"
+        }
+      ]
+    },
+    "main-session line: thinking": {
+      "component": "StepsLine"
+    },
+    "main-session line: words": {
+      "states": [
+        {
+          "name": "The house, as it is written",
+          "scene": [
+            "[data-try=\"house\"]"
+          ],
+          "parityRow": "slow-answer",
+          "planned": "waiting on server"
+        },
+        {
+          "name": "What keeps coming up",
+          "scene": [
+            "[data-try=\"nora\"]"
+          ],
+          "parityRow": "data-try-nora"
+        },
+        {
+          "name": "Your words",
+          "scene": [
+            "[data-try=\"words\"]"
+          ],
+          "parityRow": "data-try-words"
+        }
+      ]
+    },
+    "need kind: access": {
+      "component": "AskCard"
+    },
+    "need kind: account": {
+      "component": "AskCard"
+    },
+    "need kind: amount": {
+      "component": "AskCard"
+    },
+    "need kind: apify": {
+      "component": "AskCard",
+      "states": [
+        {
+          "name": "A paid search",
+          "scene": [
+            "[data-v4=\"paidsearch\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-paidsearch"
+        }
+      ]
+    },
+    "need kind: app": {
+      "component": "AskCard"
+    },
+    "need kind: event": {
+      "component": "AskCard",
+      "states": [
+        {
+          "name": "An event",
+          "scene": [
+            "[data-v4=\"event\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-event"
+        }
+      ]
+    },
+    "need kind: link": {
+      "component": "AskCard",
+      "states": [
+        {
+          "name": "A link",
+          "scene": [
+            "[data-v4=\"link\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-link"
+        }
+      ]
+    },
+    "need kind: place": {
+      "component": "AskCard"
+    },
+    "need kind: qr": {
+      "component": "AskCard",
+      "states": [
+        {
+          "name": "A payment code",
+          "scene": [
+            "[data-v4=\"paycode\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-paycode"
+        }
+      ]
+    },
+    "need kind: text": {
+      "component": "AskCard"
+    },
+    "option flag: adds": {},
+    "option flag: ends": {},
+    "option flag: icon": {},
+    "option flag: id": {},
+    "option flag: label": {},
+    "option flag: looks": {
+      "states": [
+        {
+          "name": "Life looks for it",
+          "scene": [
+            "[data-v4=\"looksdone\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "data-v4-looksdone"
+        }
+      ]
+    },
+    "option flag: outgoing": {
+      "states": [
+        {
+          "name": "A yes before an act",
+          "scene": [
+            "[data-try=\"lawyer\"]"
+          ],
+          "parityRow": "data-try-lawyer"
+        }
+      ]
+    },
+    "option flag: runs": {
+      "states": [
+        {
+          "name": "An option that starts work",
+          "scene": [
+            "[data-try=\"hugo\"]"
+          ],
+          "parityRow": "data-try-hugo"
+        }
+      ]
+    },
+    "option flag: takes": {},
+    "rating mark: bad": {},
+    "rating mark: okay": {},
+    "rating mark: good": {},
+    "capture condition: protectedDataUnavailable": {},
+    "capture condition: archiveUnavailable": {},
+    "capture condition: bluetoothPermissionNotDetermined": {},
+    "capture condition: bluetoothDenied": {},
+    "capture condition: bluetoothRestricted": {},
+    "capture condition: bluetoothUnsupported": {},
+    "capture condition: bluetoothOff": {},
+    "capture condition: neverConfigured": {},
+    "capture condition: noPendantFound": {},
+    "capture condition: pairingPending": {},
+    "capture condition: busyElsewhere": {},
+    "capture condition: checking": {},
+    "capture condition: notReady": {},
+    "capture condition: outOfReach": {},
+    "capture condition: staleTelemetry": {},
+    "capture condition: transferIncomplete": {},
+    "capture condition: noReply": {},
+    "capture condition: storageWriteFailed": {},
+    "capture condition: phoneStorageLow": {},
+    "capture condition: pendantStorageLow": {},
+    "capture condition: pendantStorageFull": {},
+    "capture condition: recordingStopped": {},
+    "capture condition: recordingControlFailed": {},
+    "edge state: rest": {
+      "component": "EdgeView",
+      "states": [
+        {
+          "name": "Idle",
+          "page": "2026-11-28-edge-states.html#rest",
+          "parityRow": "data-s-rest"
+        },
+        {
+          "name": "Each in turn",
+          "page": "2026-11-28-edge-states.html#cycle",
+          "parityRow": null
+        }
+      ]
+    },
+    "edge state: speaking": {
+      "component": "EdgeView",
+      "states": [
+        {
+          "name": "You speak",
+          "page": "2026-11-28-edge-states.html#listen",
+          "parityRow": "data-s-listen"
+        }
+      ]
+    },
+    "edge state: working": {
+      "component": "EdgeView",
+      "states": [
+        {
+          "name": "Life works",
+          "page": "2026-11-28-edge-states.html#work",
+          "parityRow": "data-s-work"
+        },
+        {
+          "name": "An answer lands",
+          "page": "2026-11-28-edge-states.html#landed",
+          "parityRow": null
+        }
+      ]
+    },
+    "edge state: still": {
+      "component": "EdgeView",
+      "states": [
+        {
+          "name": "Still: no Mac answers",
+          "page": "2026-11-28-edge-states.html#still",
+          "parityRow": null
+        },
+        {
+          "name": "No Mac",
+          "scene": [
+            "[data-k=\"mac\"]"
+          ],
+          "part": ".sys",
+          "parityRow": "mac-out",
+          "planned": "next"
+        }
+      ]
+    },
+    "network sign-in step: cookies": {},
+    "network sign-in step: display_and_wait": {},
+    "network sign-in step: user_input": {
+      "states": [
+        {
+          "name": "Sign back in",
+          "scene": [
+            "[data-k=\"login\"]"
+          ],
+          "part": ".pg.expanded",
+          "parityRow": "signed-out",
+          "planned": "waiting on server"
+        }
+      ]
+    },
+    "phone change: location": {},
+    "phone change: notifications": {},
+    "phone change: microphone": {},
+    "phone change: bluetooth": {},
+    "phone change: apple_health": {},
+    "phone change: thread_layout": {
+      "states": [
+        {
+          "name": "More",
+          "scene": [
+            "[data-v4=\"openlong\"]"
+          ],
+          "part": ".more",
+          "parityRow": "open-clean",
+          "planned": "next"
+        }
+      ]
+    },
+    "phone change: appearance": {},
+    "phone change: face_id_before_send": {},
+    "phone change: opened": {},
+    "phone turn: settings": {
+      "states": [
+        {
+          "name": "Offline: the phone's settings",
+          "scene": [
+            "[data-v4=\"setoff\"]"
+          ],
+          "part": ".sys",
+          "parityRow": "data-v4-setoff"
+        }
+      ]
+    },
+    "phone turn: connection": {
+      "states": [
+        {
+          "name": "Offline",
+          "scene": [
+            "[data-k=\"offline\"]"
+          ],
+          "part": ".sys",
+          "parityRow": "offline",
+          "planned": "next"
+        }
+      ]
+    },
+    "phone turn: diagnostics": {},
+    "phone turn: backup": {},
+    "phone turn: pair": {},
+    "push kind: card.new": {},
+    "push kind: calendar.added": {},
+    "push kind: thread.heard": {},
+    "push kind: thread.answered": {},
+    "push kind: thread.failed": {},
+    "push kind: voice.waiting": {},
+    "push kind: cards.removed": {},
+    "push kind: voice.ready": {},
+    "setting change: aura": {
       "states": [
         {
           "name": "The knobs",
@@ -704,36 +895,93 @@
           "part": ".bt.wide",
           "parityRow": "data-v4-aurapal"
         }
-      ],
-      "title": "The aura"
+      ]
     },
-    {
+    "setting change: backfillFrom": {},
+    "setting change: monthlyUsd": {
       "states": [
         {
-          "name": "Ask Life",
+          "name": "What it may spend",
           "scene": [
-            "[data-v4=\"openlong\"]"
+            "[data-v4=\"budget\"]"
           ],
-          "part": "#cmp",
-          "parityRow": "open-clean",
-          "planned": "next"
+          "parityRow": "data-v4-budget"
         }
+      ]
+    },
+    "setting change: payWith": {}
+  },
+  "scenes": [
+    {
+      "name": "After 5 minutes: a clean screen",
+      "scene": [
+        "[data-v4=\"openlong\"]"
       ],
-      "title": "The field"
+      "parityRow": "open-clean",
+      "planned": "next"
     },
     {
-      "states": [
-        {
-          "name": "At rest",
-          "scene": [
-            "[data-v4=\"openlong\"]"
-          ],
-          "part": ".pills",
-          "parityRow": "open-clean",
-          "planned": "next"
-        }
+      "name": "Sooner: as you left it",
+      "scene": [
+        "[data-v4=\"openshort\"]"
       ],
-      "title": "The count and the pendant"
+      "parityRow": "data-v4-openshort"
+    },
+    {
+      "name": "Something is broken",
+      "scene": [
+        "[data-v4=\"broken\"]"
+      ],
+      "parityRow": "open-broken",
+      "planned": "next"
+    },
+    {
+      "name": "Held while you were busy",
+      "scene": [
+        "[data-v4=\"meetend\"]"
+      ],
+      "part": ".sep.held",
+      "parityRow": "data-v4-meetend"
+    },
+    {
+      "name": "Held while you slept",
+      "scene": [
+        "[data-v4=\"sleep\"]"
+      ],
+      "part": ".sep.held",
+      "parityRow": "data-v4-sleep"
+    },
+    {
+      "name": "His words",
+      "scene": [
+        "[data-v4=\"peek\"]"
+      ],
+      "part": ".bm",
+      "parityRow": "data-v4-peek"
+    },
+    {
+      "name": "The kinds",
+      "page": "2026-11-23-chat-first/2026-11-25-answer-components.html",
+      "wide": true,
+      "parityRow": null
+    },
+    {
+      "name": "Ask Life",
+      "scene": [
+        "[data-v4=\"openlong\"]"
+      ],
+      "part": "#cmp",
+      "parityRow": "open-clean",
+      "planned": "next"
+    },
+    {
+      "name": "At rest",
+      "scene": [
+        "[data-v4=\"openlong\"]"
+      ],
+      "part": ".pills",
+      "parityRow": "open-clean",
+      "planned": "next"
     }
   ],
   "leftOut": {

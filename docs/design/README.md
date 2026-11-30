@@ -42,12 +42,15 @@ Three pages the designs app draws itself, never copies:
 - **Brand:** every value of [`tokens.css`](../../assets/brand/tokens.css) and the mark, with the rules of
   [`docs/brand.md`](../brand.md) and the [app v4 notes](2026-11-23-chat-first/2026-11-25-app-v4-design-system.md).
 - **Glow:** the edge round every screen, live in each of its states.
-- **Components:** every component of the approved prototype, live, its variations side by side, the
-  [Answers](2026-11-23-chat-first/2026-11-25-answer-components.html) among them. The list is
-  [`shown-kinds.json`](shown-kinds.json): each entry's states, each with its scene, the part it draws, its parity row
-  and what it waits on (`planned`). "In the app" is never typed: it shows while that row is green. Every side-panel scene
-  is a state's or in its `leftOut` with why, so the board and the list cover the same scenes
-  (`design-components.test.ts` checks).
+- **Components:** the HTML library, [`system/`](system/index.js): each component by its Swift name, what it takes and
+  the shown kinds it draws, drawn by the library itself.
+
+The app's In code pages list every shown kind (`SHOWN_KINDS`, `scripts/shown-kinds.ts`) with its parameters, a form of
+them checked against its real zod schema, its library drawing and its design states; Sync gives each its sync status,
+never typed. Each kind's entry is in [`shown-kinds.json`](shown-kinds.json): the component that draws it and its design
+states, each with its scene, the part it draws, its parity row and what it waits on (`planned`). Every side-panel scene
+is a state's or in its `leftOut` with why, so the board and the list cover the same scenes
+(`design-components.test.ts` checks).
 
 ## Philosophy and guidelines
 

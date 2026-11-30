@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
-import { shownKindsOf } from "./migrate-components";
+import type { ShownKinds } from "../apps/design/src/catalog";
+import shownKinds from "../docs/design/shown-kinds.json";
 
-// components.json as it stood when it was migrated: every field of every variation and every leftOut reason must come
-// back from shown-kinds.json's states, unchanged.
+// docs/design/components.json became docs/design/shown-kinds.json (30 Nov 2026): each variation a design state, placed
+// under the shown kind it draws or in `scenes`; a typed status became a `planned` note ("next", "waiting on <who>"),
+// "designed" none. Every field of every variation and every leftOut reason must still be there, unchanged.
 const LAST = "7b063af8a";
 const components = JSON.parse(
   Bun.spawnSync(["git", "show", `${LAST}:docs/design/components.json`], {
@@ -10,19 +12,46 @@ const components = JSON.parse(
   }).stdout.toString()
 );
 
+const plannedOf = (status: string, on?: string) => {
+  if (status === "waiting") {
+    return `waiting on ${on}`;
+  }
+  return status === "designed" ? undefined : status;
+};
+/** An object as sorted JSON, its undefined fields dropped. */
+const keyOf = (o: object) =>
+  JSON.stringify(
+    Object.fromEntries(
+      Object.entries(o)
+        .filter(([, v]) => v !== undefined)
+        .sort(([a], [b]) => a.localeCompare(b))
+    )
+  );
+
 test("every variation field and every leftOut reason survives the migration", () => {
-  const shown = shownKindsOf(components);
-  const back = shown.entries.map((e) => ({
-    name: e.title,
-    variations: e.states.map(({ parityRow, planned, ...s }) => ({
-      ...s,
-      row: parityRow,
-      ...(planned?.startsWith("waiting on ")
-        ? { on: planned.slice("waiting on ".length), status: "waiting" }
-        : { status: planned ?? "designed" }),
-    })),
-  }));
-  expect(components.groups.length).toBe(18);
-  expect(back).toEqual(components.groups);
+  const shown = shownKinds as ShownKinds;
+  const before = components.groups
+    .flatMap((g: { variations: object[] }) => g.variations)
+    .map(
+      ({
+        on,
+        row,
+        status,
+        ...v
+      }: {
+        on?: string;
+        row: string | null;
+        status: string;
+      }) => keyOf({ ...v, parityRow: row, planned: plannedOf(status, on) })
+    )
+    .sort();
+  const after = [
+    ...Object.values(shown.entries).flatMap((e) => e.states ?? []),
+    ...shown.scenes,
+  ]
+    .map(keyOf)
+    .sort();
+  expect(before.length).toBe(84);
+  expect(after).toEqual(before);
   expect(shown.leftOut).toEqual(components.leftOut);
 });

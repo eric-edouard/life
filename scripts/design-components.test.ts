@@ -4,9 +4,11 @@ import { join } from "node:path";
 import type { ShownKindState, ShownKinds } from "../apps/design/src/catalog";
 import shownKinds from "../docs/design/shown-kinds.json";
 import { notBuiltIdOf, ROWS } from "./parity";
+import { SHOWN_KINDS, shownKindOf } from "./shown-kinds";
 
-// docs/design/shown-kinds.json maps each design state of app v4 to the parity board row of its scene: the board's rows
-// are the side panel's buttons (`panelOf`), so every button must be a state's scene or left out with why.
+// docs/design/shown-kinds.json holds one entry per shown kind, and maps each design state of app v4 to the parity board
+// row of its scene: the board's rows are the side panel's buttons (`panelOf`), so every button must be a state's scene
+// or left out with why.
 const PROTO = readFileSync(
   join(
     import.meta.dir,
@@ -36,10 +38,24 @@ const panel = [...side.matchAll(BUTTON)]
 const shown = shownKinds as ShownKinds;
 /** What a state waits on, when it is not yet in the app. */
 const PLANNED = /^(next|waiting on \w+)$/;
-const states: ShownKindState[] = shown.entries.flatMap((e) => e.states);
+const states: ShownKindState[] = [
+  ...Object.values(shown.entries).flatMap((e) => e.states ?? []),
+  ...shown.scenes,
+];
 const rowOf = (scene: string[]) =>
   ROWS.find((r) => r.proto.join() === scene.join())?.id ??
   (scene.length === 1 ? notBuiltIdOf(scene[0] as string) : undefined);
+
+test("every shown kind has an entry, and every entry is a shown kind", () => {
+  const kinds = Object.entries(SHOWN_KINDS).flatMap(([list, ks]) =>
+    ks.map((k) => shownKindOf(list, k))
+  );
+  const entries = Object.keys(shown.entries);
+  expect({
+    missing: kinds.filter((k) => !entries.includes(k)),
+    stale: entries.filter((k) => !kinds.includes(k)),
+  }).toEqual({ missing: [], stale: [] });
+});
 
 test("every side-panel scene is a state's or left out with why", () => {
   const rows = new Set(states.map((s) => s.parityRow));

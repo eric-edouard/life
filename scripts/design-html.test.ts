@@ -241,19 +241,13 @@ test("the designs app draws no colour of its own", () => {
       .map((f) => [f, read(f).match(COLOUR)?.length ?? 0] as const)
       .filter(([, n]) => n > 0)
   );
-  // The phone screen's black on the home-screen app; Bundle 3's rewrite takes them to 0.
-  expect(colours).toEqual({
-    "apps/design/src/main.tsx": 1,
-    "apps/design/src/styles.css": 1,
-  });
+  expect(colours).toEqual({});
 });
 
 test("each component is named as its Swift type, or listed as new", async () => {
   const swift = new Set(
     repoFiles(LIFE_CODE_DIR, [APP], [".swift"]).flatMap((f) =>
-      [...read(f).matchAll(SWIFT_TYPE)].map(
-        (m) => m[1]
-      )
+      [...read(f).matchAll(SWIFT_TYPE)].map((m) => m[1])
     )
   );
   const components = repoFiles(LIFE_CODE_DIR, [SYSTEM], [".js"])

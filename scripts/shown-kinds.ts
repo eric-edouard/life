@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CheckGroup } from "@life/server/src/core/names";
 import { Push } from "@life/server/src/core/push";
@@ -6,16 +6,25 @@ import { SettingChange } from "@life/server/src/core/settings";
 import { ITEM_STATES } from "@life/server/src/host/life-thread";
 import { NetworkSignIn } from "@life/server/src/host/network-sign-in";
 import { CHANGES, Option } from "@life/server/src/memory/card-request";
-import { LINE_KINDS, MARKS } from "@life/server/src/memory/decision-lines";
+import {
+  LINE_KINDS,
+  Line,
+  MARKS,
+} from "@life/server/src/memory/decision-lines";
 import { MessageDraft } from "@life/server/src/memory/draft";
-import { NEED_KINDS } from "@life/server/src/memory/needs";
+import { NEED_KINDS, Need } from "@life/server/src/memory/needs";
 import { BLOCKS } from "@life/server/src/records/answer-blocks";
 import {
   MAIN_SESSION_ACT_KINDS,
   MAIN_SESSION_LINE_KINDS,
   PHONE_CHANGE_KEYS,
 } from "@life/server/src/records/main-session-wire";
-import type { BoardRow } from "./parity";
+import { z } from "zod";
+import type { ShownKindEntry, ShownKinds } from "../apps/design/src/catalog";
+import shownKindsFile from "../docs/design/shown-kinds.json";
+
+// biome-ignore lint/performance/noBarrelFile: scripts/parity.ts still imports it from here; it moved where the designs app runs it too
+export { componentLinkOf } from "../apps/design/src/shown-kind";
 
 // The shown kinds (docs/glossary.md): everything Life's host or agent can make the phone show, from the server's and the
 // app's own lists, never copied. `ASK_KINDS` are what the server sends as asks and answers, each with a fixture, a decode
@@ -134,66 +143,183 @@ export const drawnAs: Record<string, RegExp> = {
   "rating mark: okay": /\bRatingMark\.of\b/,
 };
 
-export type SyncStatus =
-  | "designed, not built"
-  | "can't show"
-  | "no design"
-  | "not compared"
-  | "differs"
-  | "matches";
+const LIFELOG = join(import.meta.dir, "../apps/lifelog");
+const filesUnder = (root: string, ext: string) =>
+  (readdirSync(root, { recursive: true }) as string[])
+    .filter((f) => f.endsWith(ext))
+    .map((f) => join(root, f));
 
-/**
- * A shown kind's sync status (docs/glossary.md), never typed: `designed`, a design state draws it; `drawn`, the app has a
- * view for it; `rows`, its parity board rows. Its worst row decides. A kind the app can't draw is "designed, not built"
- * once a design exists, else "can't show".
- */
-export const syncStatusOf = ({
-  designed,
-  drawn,
-  rows,
-}: {
-  designed: boolean;
-  drawn: boolean;
-  rows: Pick<BoardRow, "green" | "status">[];
-}): SyncStatus => {
-  if (!drawn) {
-    return designed ? "designed, not built" : "can't show";
-  }
-  if (!designed) {
-    return "no design";
-  }
-  if (rows.some((r) => r.status === "not built")) {
-    return "designed, not built";
-  }
-  if (rows.length === 0) {
-    return "not compared";
-  }
-  return rows.every((r) => r.green) ? "matches" : "differs";
+/** The app's views as one text, read for `drawnAs`: the Debug catalog's labels never count. */
+export const readAppViews = () =>
+  filesUnder(join(LIFELOG, "apps/ios/Lifelog"), ".swift")
+    .filter((f) => !f.endsWith("Catalog.swift"))
+    .map((f) => readFileSync(f, "utf8"))
+    .join("\n");
+
+/** The lists read from Swift: the app draws each of their kinds by definition. */
+const SWIFT_ONLY = new Set(["capture condition", "edge state", "phone turn"]);
+
+/** Each list's group in the designs app's In code section, in the section's order. */
+export const GROUP_OF: Record<string, string> = {
+  "answer block": "Answers",
+  "capture condition": "Connection",
+  "card change": "Asks & cards",
+  "check group": "Asks & cards",
+  "decision line": "The thread",
+  "draft field": "Asks & cards",
+  "edge state": "The edge",
+  "item state": "Items",
+  "main-session act": "The thread",
+  "main-session line": "The thread",
+  "need kind": "Asks & cards",
+  "network sign-in step": "Connection",
+  "option flag": "Asks & cards",
+  "phone change": "Settings",
+  "phone turn": "The thread",
+  "push kind": "Notifications",
+  "rating mark": "Asks & cards",
+  "setting change": "Settings",
 };
 
-/**
- * A component link (docs/glossary.md): opens the Debug app on one shown kind, drawn from `props` in `state`, in the thread
- * `layout` (`ComponentLink`, Kit). Each value is percent-encoded on its own: a `+` stays a `+`, as the app reads it.
- */
-export const componentLinkOf = (
-  kind: string,
-  {
-    layout,
-    props,
-    state,
-  }: {
-    layout?: "threaded" | "pager" | "mix";
-    props?: unknown;
-    state?: string;
-  } = {}
-) => {
-  const query = Object.entries({
-    layout,
-    props: props === undefined ? undefined : JSON.stringify(props),
-    state,
-  })
-    .filter(([, value]) => value !== undefined)
-    .map(([key, value]) => `${key}=${encodeURIComponent(value as string)}`)
-    .join("&");
-  return `lifelog://component/${encodeURIComponent(kind)}${query ? `?${query}` : ""}`;
+const kindOf = (o: z.ZodObject) => (o.shape.kind as z.ZodLiteral).value;
+/** The kinds whose value is a field of a parent object: their example is that field of a fixture the parent parses. */
+const PARENT: Record<string, z.ZodObject> = {
+  "draft field": MessageDraft,
+  "option flag": Option,
+  "setting change": SettingChange,
+};
+/** A kind's real zod schema, where the server has one: its value's, never a copy. */
+const SCHEMA_OF: Record<string, (kind: string) => z.ZodType | undefined> = {
+  ...Object.fromEntries(
+    Object.entries(PARENT).map(([list, parent]) => [
+      list,
+      (k: string) => parent.shape[k] as z.ZodType | undefined,
+    ])
+  ),
+  "answer block": (k) => BLOCKS[k as keyof typeof BLOCKS]?.body,
+  "decision line": (k) => Line.options.find((o) => kindOf(o) === k),
+  "need kind": (k) => Need.options.find((o) => kindOf(o) === k),
+  "network sign-in step": () => NetworkSignIn,
+  "push kind": (k) => Push.options.find((o) => kindOf(o) === k),
+};
+/** The field of a fixture's object that names its kind, by list (else `kind`). */
+const KEY_OF: Record<string, string> = {
+  "card change": "changed",
+  "check group": "group",
+  "item state": "state",
+  "network sign-in step": "type",
+  "rating mark": "mark",
+};
+
+/** A shown kind's name split into its list and its kind (`shownKindOf`, backwards). */
+const KIND_NAME = /: (.*)/;
+const schemaOf = (kind: string) => {
+  const [list = "", k = ""] = kind.split(KIND_NAME);
+  return SCHEMA_OF[list]?.(k);
+};
+
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+/** Every object in a JSON value, itself and nested. */
+const objectsIn = (v: unknown): Json[] => {
+  if (Array.isArray(v)) {
+    return v.flatMap(objectsIn);
+  }
+  return isObject(v) ? [v, ...Object.values(v).flatMap(objectsIn)] : [];
+};
+
+/** A wire value as its kind's input: the fields the schema doesn't know dropped (the wire adds its own, as `line`). */
+const fitOf = (schema: z.ZodType, value: unknown) =>
+  (schema instanceof z.ZodObject ? z.object(schema.shape) : schema).safeParse(
+    value
+  ).data;
+
+/** A kind's default example: the first object of the wire fixtures that carries it, as its schema takes it; else none. */
+const exampleOf = (list: string, k: string, objects: Json[]) => {
+  const parent = PARENT[list];
+  if (parent) {
+    const fit = (o: Json) => (k in o ? (fitOf(parent, o) as Json) : undefined);
+    return objects.map(fit).find(Boolean)?.[k];
+  }
+  if (list === "edge state") {
+    return { state: k };
+  }
+  if (SWIFT_ONLY.has(list)) {
+    return;
+  }
+  const schema = SCHEMA_OF[list]?.(k);
+  const fit = (v: unknown) => (schema ? fitOf(schema, v) : v);
+  if (list === "answer block") {
+    return objects
+      .filter((o) => o.kind === k)
+      .map((o) => fit(o.body))
+      .find(Boolean);
+  }
+  const key = KEY_OF[list] ?? "kind";
+  return objects
+    .filter(
+      (o) =>
+        (o[key] === k || (Array.isArray(o[key]) && o[key].includes(k))) &&
+        (list !== "item state" || "card" in o)
+    )
+    .map(fit)
+    .find(Boolean);
+};
+
+/** One shown kind as the designs app shows it (the `virtual:shown-kinds` module). */
+export interface ShownKindPage {
+  drawn: boolean;
+  entry: ShownKindEntry;
+  example: unknown;
+  group: string;
+  kind: string;
+  /** Its value's JSON schema, from its zod schema; none when the server has none. */
+  schema: unknown;
+}
+
+/** Every shown kind with its group, schema, example, whether the app draws it and its entry: read at the designs app's start. */
+export const readShownKindPages = (): ShownKindPage[] => {
+  const objects = filesUnder(
+    join(LIFELOG, "fixtures/wire/life"),
+    ".json"
+  ).flatMap((f) => objectsIn(JSON.parse(readFileSync(f, "utf8"))));
+  const views = readAppViews();
+  const { entries } = shownKindsFile as ShownKinds;
+  const order = Object.values(GROUP_OF);
+  return Object.entries(SHOWN_KINDS)
+    .toSorted(
+      ([a], [b]) =>
+        order.indexOf(GROUP_OF[a] ?? "") - order.indexOf(GROUP_OF[b] ?? "")
+    )
+    .flatMap(([list, kinds]) =>
+      kinds.map((k) => {
+        const kind = shownKindOf(list, k);
+        const schema = schemaOf(kind);
+        return {
+          drawn: SWIFT_ONLY.has(list) || Boolean(drawnAs[kind]?.test(views)),
+          entry: entries[kind] ?? {},
+          example: exampleOf(list, k, objects),
+          group: GROUP_OF[list] ?? list,
+          kind,
+          schema: schema
+            ? z.toJSONSchema(schema, { io: "input", unrepresentable: "any" })
+            : null,
+        };
+      })
+    );
+};
+
+/** A value checked against its kind's real zod schema: ok, or its issues with their paths. */
+export const checkShownKind = (kind: string, value: unknown) => {
+  const result = schemaOf(kind)?.safeParse(value);
+  return !result || result.success
+    ? { issues: [], ok: true }
+    : {
+        issues: result.error.issues.map((i) => ({
+          message: i.message,
+          path: i.path.map(String),
+        })),
+        ok: false,
+      };
 };

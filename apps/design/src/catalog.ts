@@ -7,12 +7,16 @@ import { lexer, type Tokens } from "marked";
 export const ROOT = "docs/design/";
 /** Where the designs app asks when each design file last changed (`readChangeStamps` in vite.config.ts). */
 export const STAMPS_URL = "/__design-stamps";
+/** Where an In code page checks a value against its kind's zod schema (`checkShownKind`, scripts/shown-kinds.ts). */
+export const CHECK_URL = "/__shown-kinds/check";
 
 export interface Entry {
   about: string;
   date?: string;
   /** Its path under docs/design. */
   path: string;
+  /** Where a proposal stands, when its table says (a third column). */
+  stands?: string;
   title: string;
 }
 
@@ -62,6 +66,7 @@ export const tabsOf = (markdown: string): Tab[] => {
           about: row[1]?.text ?? "",
           date: dateOf(link.href),
           path: link.href,
+          stands: row[2]?.text || undefined,
           title: link.text,
         });
       }
@@ -92,11 +97,19 @@ export interface ShownKindState {
   wide?: boolean;
 }
 
-/** docs/design/shown-kinds.json: each entry's design states, and the side-panel scenes no state draws with why. */
+/** A shown kind's entry: the design component that draws it (its Swift name) and its design states. */
+export interface ShownKindEntry {
+  component?: string;
+  states?: ShownKindState[];
+}
+
+/** docs/design/shown-kinds.json: each shown kind's entry by its name, the states that draw a whole screen, and the
+ *  side-panel scenes no state draws with why. */
 export interface ShownKinds {
   about: string;
-  entries: { states: ShownKindState[]; title: string }[];
+  entries: Record<string, ShownKindEntry>;
   leftOut: Record<string, string>;
+  scenes: ShownKindState[];
 }
 
 /** Each file's newest commit, from `git log --format=%x00%ct --name-only`: [repo path, unix seconds], newest first. */
