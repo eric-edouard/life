@@ -1,5 +1,7 @@
 # App v4 prototype: what it adds, where it drifts, what to decide
 
+> **History: Nov 25 prototype audit.** Preserved as a dated snapshot, not current design instructions. See the [current brief](../../../.claude/skills/life-design/SKILL.md) and [decision history](../philosophy.md).
+
 Reference: the nine pieces the app v4 prototype adds, the drifts between the prototype, the decided docs and the brand,
 and the decisions the owner takes before the phone bundles (P2, P3) build from it. The prototype is
 [`2026-11-25-app-v4.html`](2026-11-25-app-v4.html), published as the owner's private artifact
