@@ -206,15 +206,12 @@ public final class LifeThread {
     }
 
     /// "Tell Life about this": his words about the item `ref` called `title`, one of his normal turns whose text is
-    /// `aboutWords`, with that item as the screen's open one. False when his words are empty.
-    @discardableResult public func tell(about ref: String, titled title: String, _ words: String) -> Bool {
-        guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        return ask(Self.aboutWords(title, words), screen: MainSessionScreen(open: ref, tab: "thread"))
-    }
-
-    /// The text of a turn about an item: "About <title>: <his words>".
-    public static func aboutWords(_ title: String, _ words: String) -> String {
-        "About \(title): \(words.trimmingCharacters(in: .whitespacesAndNewlines))"
+    /// "About <title>: <his words>", with that item as the screen's open one. Returns the text sent, nil when his words
+    /// are empty.
+    @discardableResult public func tell(about ref: String, titled title: String, _ words: String) -> String? {
+        let said = "About \(title): \(words.trimmingCharacters(in: .whitespacesAndNewlines))"
+        let isEmpty = words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !isEmpty && ask(said, screen: MainSessionScreen(open: ref, tab: "thread")) ? said : nil
     }
 
     /// A change he made on his phone (a setting, a screen opened), kept for his next words: one per key, the latest.

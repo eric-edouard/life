@@ -201,8 +201,10 @@ struct RootView: View {
         life.clearFocus()
         // "Tell Life about this": his turn about the armed item, nothing on the thread moves until Life answers.
         if let telling = life.telling, telling.sent == nil {
-            life.telling?.sent = LifeThread.aboutWords(telling.title, text)
-            if thread.tell(about: telling.ref, titled: telling.title, text) { isAsking = false } else { life.telling = telling }
+            if let said = thread.tell(about: telling.ref, titled: telling.title, text) {
+                life.telling?.sent = said
+                isAsking = false
+            }
             text = ""
             return
         }

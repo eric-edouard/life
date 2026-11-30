@@ -31,12 +31,10 @@ struct AnswerPills: View {
     var say: (String) -> Void = { _ in }
     var tell: Tell?
     @Environment(\.dynamicTypeSize) private var size
-    private static let tellWords = "Tell Life"
 
     var body: some View {
         let rest =
             (hasLater ? ["Later"] : []) + answers.filter { $0 != recommended && !(hasLater && $0 == "Later") }
-            + (tell == nil ? [] : [Self.tellWords])
         // At the largest sizes each answer gets the full width: a word is never broken to fit two.
         let per = size.isAccessibilitySize ? 1 : 2
         VStack(spacing: Metrics.Spacing.s) {
@@ -55,28 +53,25 @@ struct AnswerPills: View {
                     ForEach(rest[i..<min(i + per, rest.count)], id: \.self) { pill($0, .quiet) }
                 }
             }
+            if let tell { TellLifePill(tell: tell) }
         }
         .allowsHitTesting(busy == nil)
     }
 
-    @ViewBuilder private func pill(_ answer: String, _ kind: PillStyle.Kind) -> some View {
-        if answer == Self.tellWords, let tell {
-            TellLifePill(tell: tell)
-        } else {
-            // A pill's words stay on one line, never broken across two.
-            Button {
-                say(answer)
-            } label: {
-                HStack(spacing: Metrics.Spacing.s) {
-                    Text(answer)
-                    if answer == sends { Glyph(.send, size: 14).accessibilityHidden(true) }
-                }
+    private func pill(_ answer: String, _ kind: PillStyle.Kind) -> some View {
+        // A pill's words stay on one line, never broken across two.
+        Button {
+            say(answer)
+        } label: {
+            HStack(spacing: Metrics.Spacing.s) {
+                Text(answer)
+                if answer == sends { Glyph(.send, size: 14).accessibilityHidden(true) }
             }
-            .lineLimit(1)
-            .buttonStyle(.pill(kind, size: .row, isBusy: answer == busy)).identified(identify(answer))
-            .disabled(disabled.contains(answer))
-            .opacity(busy == nil || answer == busy ? 1 : Metrics.Opacity.dim)
         }
+        .lineLimit(1)
+        .buttonStyle(.pill(kind, size: .row, isBusy: answer == busy)).identified(identify(answer))
+        .disabled(disabled.contains(answer))
+        .opacity(busy == nil || answer == busy ? 1 : Metrics.Opacity.dim)
     }
 }
 

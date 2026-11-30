@@ -101,11 +101,11 @@ import Testing
     let life = FakeLife()
     life.asked = { _ in #"{"kind":"reply","entry":5,"text":"Noted.","refs":[],"acts":[]}"# }
     let thread = LifeThread(api: life)
-    #expect(!thread.tell(about: "card/a", titled: "Dentist", "  "))
+    #expect(thread.tell(about: "card/a", titled: "Dentist", "  ") == nil)
     #expect(thread.entries.isEmpty)
-    #expect(thread.tell(about: "card/a", titled: "Dentist", " I moved it "))
+    #expect(thread.tell(about: "card/a", titled: "Dentist", " I moved it ") == "About Dentist: I moved it")
     let e = try #require(thread.entries.first)
-    #expect(e.words == "About Dentist: I moved it" && e.words == LifeThread.aboutWords("Dentist", "I moved it"))
+    #expect(e.words == "About Dentist: I moved it")
     #expect(e.screen == MainSessionScreen(open: "card/a", tab: "thread"))
 }
 
