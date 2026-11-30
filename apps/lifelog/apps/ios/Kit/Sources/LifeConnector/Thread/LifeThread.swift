@@ -68,11 +68,14 @@ public struct LiveAnswer: Equatable, Sendable {
 
 /// His one conversation with Life's main session (`ask_main_session`). He sends words; the session streams its steps and
 /// its answer, and the call ends on the answer. An ask sent while another runs waits its turn on the Mac. Nothing here
-/// acts for him: his words are only words, and a reaction starts no turn.
+/// acts for him: his words are only words, and a reaction starts no turn; a setting Life changed on his words is
+/// applied by `appliesOnReceipt`, once, from the live answer to his ask alone.
 @MainActor @Observable
 public final class LifeThread {
     /// By entry: what the session is doing for each ask under way.
     public private(set) var live: [UUID: LiveAnswer] = [:]
+    /// What applies a `setting` or `aura` act of a live answer on this phone (the app's `PhoneSettings.apply`).
+    @ObservationIgnored public var appliesOnReceipt: (MainSessionAct) -> Void = { _ in }
 
     private let api: any LifeAPI
     private let cache: ReadCache?
@@ -224,6 +227,12 @@ public final class LifeThread {
         answerOnPhone("What's waiting on me?", refs.isEmpty ? "Nothing waits on you." : "```life:items\n\(list)\n```")
     }
 
+    /// A face's or a person link's tap: their name as his words, their profile as the phone's answer, at once.
+    public func showProfile(_ ref: String, name: String) {
+        let json = (try? JSONEncoder().encode(ref)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        answerOnPhone(name, "```life:profile\n\(json)\n```", opened: .profile)
+    }
+
     /// His typed words when they are one the phone answers itself (`ThreadTurns.phoneAnswer`): their phone turn, at once;
     /// whether they were. Only typed words: a tap's words always go to Life.
     public func answerOnPhone(_ words: String) -> Bool {
@@ -316,7 +325,8 @@ public final class LifeThread {
         live[id] = nil
         let wasStopped = stopped.remove(id) != nil
         switch outcome {
-        case .success(.reply(let number, let text, let refs, let reaction, _)):
+        case .success(.reply(let number, let text, let refs, let reaction, let acts)):
+            acts.forEach(appliesOnReceipt)
             // Life has the changes this ask carried; one noted while it ran goes with the next.
             changes.removeAll(where: sent.contains)
             update(id) { e in

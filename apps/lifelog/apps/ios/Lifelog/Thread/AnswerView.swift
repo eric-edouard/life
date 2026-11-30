@@ -12,6 +12,10 @@ struct AnswerView: View {
     var arrives = false
 
     @Environment(\.answerHeadline) private var smallerHeadline
+    @Environment(\.openURL) private var openURL
+    @Environment(LifeStore.self) private var life: LifeStore?
+    /// A `life:` link tapped in a part, by the part's place: what it names unfolds under it.
+    @State private var unfolded: [Int: String] = [:]
 
     /// An answer of one idea: its words alone.
     static func isOneIdea(_ parts: [AnswerPart]) -> Bool {
@@ -28,7 +32,10 @@ struct AnswerView: View {
                     case .markdown(let text):
                         MarkdownView(
                             text: text, headline: i == 0 ? smallerHeadline ?? (isOneIdea ? .idea : .profileName) : nil,
-                            paragraph: isOneIdea ? .header : nil)
+                            paragraph: isOneIdea ? .header : nil
+                        )
+                        .environment(\.openURL, OpenURLAction { unfold($0, in: i) })
+                        if let ref = unfolded[i] { LinkUnfold(ref: ref).transition(Motion.appears) }
                     case .block(let block): BlockView(block: block, actions: actions)
                     }
                 }
@@ -36,6 +43,17 @@ struct AnswerView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A `life:` link naming neither an ask nor a person unfolds under its part (a second tap folds it); the rest
+    /// open as `RootView` opens them.
+    private func unfold(_ url: URL, in part: Int) -> OpenURLAction.Result {
+        guard let ref = URL.lifeRef(url), !ref.hasPrefix("person:"), life?.ask(ref) == nil else {
+            openURL(url)
+            return .handled
+        }
+        Motion.animate { unfolded[part] = unfolded[part] == ref ? nil : ref }
+        return .handled
     }
 }
 
@@ -56,15 +74,15 @@ struct SituationView: View {
     }
 }
 
-/// What a `life:` link names that is neither a person nor an ask, a sheet (the one exception to "nothing of Life's opens a
-/// screen", beside a picture or a phrase): a matter's page, else Life's own text of it.
-struct LinkSheet: View {
+/// What a `life:` link names that is neither a person nor an ask, unfolded under its sentence: a matter's page, else
+/// Life's own text of it.
+struct LinkUnfold: View {
     let ref: String
     @Environment(LifeStore.self) private var life
     @State private var read = ReadState<LifeLinkRead>()
 
     var body: some View {
-        ScrollView {
+        Group {
             if ref.hasPrefix(MatterPage.prefix) {
                 MatterPage(id: ref)
             } else {
@@ -75,11 +93,9 @@ struct LinkSheet: View {
                 }
             }
         }
-        .padding(Metrics.Spacing.l)
         .task {
             if !ref.hasPrefix(MatterPage.prefix) { await life.fetch(ref) { read.apply($0) } }
         }
-        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
     }
 }
 

@@ -8,6 +8,7 @@ import {
   test,
 } from "bun:test";
 import { rmSync } from "node:fs";
+import { AURA } from "../core/aura-fixture";
 import { DAY } from "../core/clock";
 import { setSettings } from "../core/settings";
 import { decisionCardOf } from "../memory/checks";
@@ -209,6 +210,8 @@ test("every kind of line the main session streams, and the acts its answer repor
           { agent: "Planner", kind: "agent", told: "Ask Kit about Friday" },
           { card: "dec_000000000001", kind: "card" },
           { kind: "fix" },
+          { key: "thread_layout", kind: "setting", value: "threaded" },
+          { aura: AURA, kind: "aura" },
         ],
         entry: 1,
         kind: "reply",

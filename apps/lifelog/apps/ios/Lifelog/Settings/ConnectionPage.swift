@@ -132,7 +132,12 @@ struct ConnectionPage: View {
                         .accessibilityIdentifier("connection.check")
                 }
             }
-            RowGroup(surface: .sheet) { PairRow(isPaired: address != nil) }
+            // Pairing is its own turn (`PairingCard`).
+            RowGroup(surface: .sheet) {
+                Row(title: address != nil ? "Pair again" : "Pair") {
+                    RowButton(title: "Pair") { _ = life.thread.answerOnPhone("pair") }
+                }
+            }
         }
     }
 

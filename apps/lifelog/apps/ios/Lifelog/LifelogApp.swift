@@ -67,10 +67,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// Life's reads (the thread's asks) and its pairing: the phone is one more app of Life's connector.
     lazy var life: LifeStore = {
         #if DEBUG
-            return LifeStore(now: E2E.now, path: path)
+            let life = LifeStore(now: E2E.now, path: path)
         #else
-            return LifeStore(path: path)
+            let life = LifeStore(path: path)
         #endif
+        life.thread.appliesOnReceipt = { [weak self] act in
+            guard let self else { return }
+            PhoneSettings.apply(act, sync: self.sync)
+        }
+        return life
     }()
     /// Plays recorded audio and marks it quiet for the Pendant.
     lazy var playback = PlaybackStore(library: library, sync: sync)

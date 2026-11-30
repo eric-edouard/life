@@ -73,14 +73,25 @@ private struct ListView: View {
 }
 
 extension URL {
-    /// A `life:` ref as a link `RootView` opens (`life-open:`), the one way to open a profile, an ask or a page.
-    static func lifeOpen(_ ref: String) -> URL? {
-        URL(string: "life-open:" + (ref.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ref))
+    /// A `life:` ref as a link `RootView` opens (`life-open:`), the one way to open a profile, an ask or a page; `name`,
+    /// the words it was written under (a profile turn's words), after `#`.
+    static func lifeOpen(_ ref: String, name: String? = nil) -> URL? {
+        let encoded = { (s: String) in s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s }
+        return URL(string: "life-open:" + encoded(ref) + (name.map { "#" + encoded($0) } ?? ""))
     }
+
+    /// The `life:` ref a `lifeOpen` link names; nil for any other link.
+    static func lifeRef(_ url: URL) -> String? {
+        guard url.scheme == "life-open" else { return nil }
+        return url.absoluteString.dropFirst("life-open:".count).prefix { $0 != "#" }.removingPercentEncoding
+    }
+
+    /// The name a `lifeOpen` link was written under.
+    static func lifeName(_ url: URL) -> String? { url.fragment?.removingPercentEncoding }
 }
 
 extension [Inline] {
-    /// The runs as one styled text. A web or system link opens; a `life:` name is bold and opens (`life-open:`, handled by `AnswerView`).
+    /// The runs as one styled text. A web or system link opens; a `life:` name is bold and opens (`life-open:`): `AnswerView` unfolds it, else `RootView` opens it.
     var attributed: AttributedString { attributed(bold: nil) }
 
     /// `bold`: the font of a bold run, where the text's own font is a fixed weight of the one variable face, which the
@@ -100,7 +111,7 @@ extension [Inline] {
             case .web(let url), .system(let url): piece.link = url
             case .life(let ref, _):
                 piece.inlinePresentationIntent = .stronglyEmphasized
-                piece.link = .lifeOpen(ref)
+                piece.link = .lifeOpen(ref, name: run.text)
             case nil: break
             }
             text += piece

@@ -5,6 +5,7 @@ import { DESK_AGENT } from "../core/names";
 import { PUSH_ID } from "../core/push";
 import { setSettings } from "../core/settings";
 import { ask, asksFor } from "../host/asks";
+import { agentInRole } from "../host/desk-read";
 import { ASK_SPOKEN } from "../host/events";
 import { LEDGER } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -21,7 +22,7 @@ import {
   receiveSpokenAsks,
   TOO_OLD,
 } from "./spoken-ask-intake";
-import { asgOf, setup } from "./test-desk";
+import { asgOf, callDoorOf, setup } from "./test-desk";
 
 // His spoken asks ("hey Life") from the ledger: each one ask of the main session, which always ends with something he
 // sees (his decisions of 27 Nov 2026: "The main session", "Yes, always reply"); his words the main session told one
@@ -318,4 +319,25 @@ test("his words told to one agent go there; its agent ended, to the Personal age
   expect(readSpokenAsksCursor(d.s.desk.db).waiting).toEqual([]);
   // No thread entry: the main session wrote his.
   expect(d.entryOf(kept)).toBeNull();
+});
+
+test("a phone setting is never set on spoken words: their answer never reaches his phone's ask", async () => {
+  const d = deskOf();
+  const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+  try {
+    spoken("switch to threaded view");
+    await d.receive();
+    const ref = await d.toldMain(1);
+    const main = agentInRole(d.s.desk.db, "main")?.id ?? "";
+    expect(
+      await callDoorOf(d.s, main, "change_setting", {
+        phone: { key: "thread_layout", value: "threaded" },
+        said: "switch to threaded view",
+      })
+    ).toContain("only from an answer in Ask Life");
+    d.s.fake.exit(ref, true);
+    await settle();
+  } finally {
+    pushes.mockRestore();
+  }
 });
