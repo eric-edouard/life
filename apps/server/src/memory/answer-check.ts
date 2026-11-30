@@ -23,7 +23,7 @@ import {
 import { recordFactCheckAnswer } from "./fact-checks";
 import { instructionsFor } from "./instructions";
 import type { Check, LIFE_CHECKS } from "./life-checks";
-import { isAwaitingHisWord, matterOfSteps, openStepsOf } from "./matter-read";
+import { matterOfSteps } from "./matter-read";
 import { readMatterBook } from "./matters";
 import { recordCorrection } from "./memory-files";
 import { OWNER } from "./read-truth";
@@ -66,7 +66,7 @@ export type AddOrganizationPerson = (
   role: string
 ) => Promise<string>;
 
-/** Closes by his word the steps a your move card's Mark as done, or Drop, closes (`yourMoveClosingOf`, read by host before the plan with the option he picked: host's `endByHisWord`); gives the lines written. */
+/** Closes by his word every open step of a your move card's matter, on its Mark as done or Drop (read by host before the plan: host's `closingOf` and `endByHisWord`); gives the lines written. */
 export type EndYourMove = () => Promise<unknown[]>;
 
 /** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the desk's start and a your move's end (his own token's `answer_check` only). */
@@ -365,31 +365,6 @@ const deferOf = (c: Check, a: CheckAnswer) => {
     a
   );
 };
-
-/** The open matter a your move card is on, as it reads now: the one it named (`matter`), else the one holding its step. */
-async function yourMoveMatterOf(c: Pick<Check, "matter" | "ref" | "subject">) {
-  const open = (await readMatterBook(await readPeople(), dayNow())).filter(
-    isAwaitingHisWord
-  );
-  const v =
-    open.find((m) => m.id === c.matter?.id) ??
-    matterOfSteps(open, [c.subject ?? ""], c.matter?.id);
-  if (!v) {
-    throw new Error(`Not done: no open matter holds ${c.ref} now.`);
-  }
-  return v;
-}
-
-/** What a your move card's Mark as done, or Drop, closes: its step, while it is still open on its matter (`openStepsOf`). */
-export async function yourMoveClosingOf(
-  c: Pick<Check, "matter" | "ref" | "subject">
-) {
-  const closing = openStepsOf(await yourMoveMatterOf(c), c.subject ?? "");
-  if (closing.length === 0) {
-    throw new Error(`Not done: ${c.subject} is no longer open.`);
-  }
-  return closing;
-}
 
 /** Mark as done or Drop on a your move card: only through his own answer_check, which gives `endYourMove`. */
 function endYourMoveOf(x: WriterExtras) {

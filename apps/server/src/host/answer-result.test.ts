@@ -10,7 +10,7 @@ import { notSentOf } from "../memory/decision-after-answer";
 import type { Decision } from "../memory/decision-lines";
 import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow, requestDecision } from "../memory/decisions";
-import type { Check } from "../memory/life-checks";
+import { type Check, LIFE_CHECKS } from "../memory/life-checks";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 import { voiceCardRefOf } from "../memory/who";
 import type { NamingQueueItem } from "../sources/voice-speakers";
@@ -733,34 +733,38 @@ test("a voice card's tap: refused with no write once its group grew, accepted wh
   }
 });
 
-test("your move: Mark as done closes only its step, never a sibling; Drop closes the same way, recorded as dropped; each fresh Not now press is its own answer, the same press retried writes once", async () => {
-  const step = (ref: string) => ({
+// Regression case mark-done-closes-matter (his data, docs/evals/cases): a your move card is titled by its matter, so his
+// Mark as done is about the matter; closing only the card's step drew the same matter's card again for the next step.
+test("your move: Mark as done closes its matter, every open step; Drop closes another the same way, recorded as dropped; each fresh Not now press is its own answer, the same press retried writes once", async () => {
+  const step = (ref: string, text: string) => ({
     at: "2026-11-01T09:00:00.000Z",
     day: "2026-11-01",
     kind: "to_do",
     quote: "it",
     ref,
-    text: "Paint the gate",
+    text,
   });
-  const [mine, sibling] = [step("obs_000000000071"), step("obs_000000000072")];
-  // His Drop (21 Nov 2026) on the sibling's card: closed as Mark as done closes, recorded as dropped.
-  const [move, drop] = [mine, sibling].map((s) =>
+  const [paint, oil, clear, sell] = [
+    step("obs_000000000071", "Paint the gate"),
+    step("obs_000000000072", "Oil the gate's hinges"),
+    step("obs_000000000073", "Clear the shed"),
+    step("obs_000000000074", "Sell the old mower"),
+  ];
+  const moveCard = (matter: string, name: string, subject: string) =>
     asCheck({
       group: "your move",
-      matter: { id: "matter_000000000007", name: "Garden gate" },
-      options: [
-        { ends: "step", id: "done", label: "Mark as done", takes: null },
-        { id: "not-now", label: "Not now", takes: null },
-        { ends: "step", id: "drop", label: "Drop", takes: null },
-      ],
-      ref: `move:matter_000000000007/${s.ref}`,
-      subject: s.ref,
-      title: "Garden gate",
-    })
-  ) as [InboxCheck, InboxCheck];
+      matter: { id: matter, name },
+      options: LIFE_CHECKS["your move"].options.filter((o) => o.id !== "start"),
+      ref: `move:${matter}/${subject}`,
+      subject,
+      title: name,
+    });
+  const move = moveCard("matter_000000000007", "Garden gate", paint.ref);
+  const drop = moveCard("matter_000000000008", "Garden shed", sell.ref);
   guesses = [move, drop];
   const restoreBook = await withBook([
-    { id: "matter_000000000007", open: true, steps: [mine, sibling] },
+    { id: "matter_000000000007", open: true, steps: [paint, oil] },
+    { id: "matter_000000000008", open: true, steps: [clear, sell] },
   ]);
   try {
     const nn = "deferred";
@@ -773,7 +777,12 @@ test("your move: Mark as done closes only its step, never a sibling; Drop closes
       readCorrections().map((c) =>
         c.kind === "outdated" ? [...c.observations, c.outcome] : c.kind
       )
-    ).toEqual([[mine.ref, undefined], [sibling.ref, "dropped"], nn, nn]);
+    ).toEqual([
+      [paint.ref, oil.ref, undefined],
+      [clear.ref, sell.ref, "dropped"],
+      nn,
+      nn,
+    ]);
   } finally {
     restoreBook();
   }

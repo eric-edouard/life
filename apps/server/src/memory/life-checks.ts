@@ -161,14 +161,15 @@ export const LIFE_CHECKS = {
     ],
     title: "Name a voice",
   },
-  // A matter's step that is his: "Hand over" only while an agent could take it (`checks.ts` drops it otherwise).
+  // A matter's step that is his, on a card titled by its matter: Mark as done and Drop close the matter (his word on what
+  // he saw, 30 Nov 2026). "Hand over" only while an agent could take it (`checks.ts` drops it otherwise).
   "your move": {
     context: "Still yours to do? Life sees no sign it is done.",
     options: [
-      { ends: "step", id: "done", label: "Mark as done", takes: null },
+      { ends: "matter", id: "done", label: "Mark as done", takes: null },
       { icon: "agent", id: "start", label: "Hand over", takes: null },
       { icon: "later", id: "not-now", label: "Not now", takes: null },
-      { ends: "step", icon: "drop", id: "drop", label: "Drop", takes: null },
+      { ends: "matter", icon: "drop", id: "drop", label: "Drop", takes: null },
     ],
     title: "Your move",
   },

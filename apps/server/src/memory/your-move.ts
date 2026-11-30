@@ -229,7 +229,7 @@ const amountNeedOf = (
  * (`offered`: that card asks first, until its offer ends) or his Not now hides it; a hidden one (`isMoveHidden`) shows on
  * its matter's page only, with no Start; its step
  * as the question and `subject`, the matter's next step and what it waits on in its context, a `place` need from an
- * appointment read from its step, its `when` as the deadline; Mark as done ends that step, Hand over starts one
+ * appointment read from its step, its `when` as the deadline; Mark as done ends its matter, Hand over starts one
  * on the matter (only while the desk is readable, no agent holds it, he did not dismiss its offer and the hand-out does
  * not take it), Not now hides it. Ranked by the matter's place in his ranking (`matterRank`), then `since`. Pure.
  */

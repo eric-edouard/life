@@ -6,7 +6,6 @@ import {
   type CheckAnswer,
   LATER,
   type StartAgent,
-  yourMoveClosingOf,
 } from "../memory/answer-check";
 import { atOrganizationPairOf } from "../memory/at-organization";
 import { ADD_LIMIT_MS, RUN_LIMIT_MS } from "../memory/decision-add";
@@ -360,12 +359,21 @@ function planOf(
 }
 
 /**
- * What his pick of `d`'s `ends` option `option` closes (`openStepsOf`): the open steps of the matter it was asked on
- * (`matter`; none once that matter ended), else of the open matter its subject rides on (`matterOfSteps`), or the
- * subject alone for a step's card. Read before the plan, so its limit counts the ticks. `problem`: a step's card whose step is neither open nor ended (no
- * open matter holds it), so closing would close nothing; a step already ended by another route is no problem.
+ * What his pick of card `d`'s `ends` option `option` closes (`openStepsOf`): the open steps of the matter it was asked on
+ * (`matter`; none once that matter ended), else of the open matter its subject rides on (`matterOfSteps`); only the
+ * subject when the option ends a `step`. An agent's decision and a your move card alike (his Mark as done or Drop
+ * closes the matter its title names). Read before the plan, so its limit counts the ticks.
+ * `problem`: a step's card whose step is neither open nor ended (no open matter holds it), so closing would close
+ * nothing; a step already ended by another route is no problem.
  */
-async function closingOf(d: Decision, option: string) {
+async function closingOf(
+  d: {
+    matter?: string;
+    options: readonly { ends?: "matter" | "step"; id: string }[];
+    subject?: string;
+  },
+  option: string
+) {
   const book = await readMatterBook(await readPeople(), dayNow());
   const step = d.options.find((o) => o.id === option)?.ends === "step";
   // The matter it was asked on, found in the whole book first: one with no step left for his word closes nothing, never
@@ -394,6 +402,19 @@ async function closingOf(d: Decision, option: string) {
         : undefined,
   };
 }
+
+/** What a your move card's Mark as done or Drop closes: its matter, every open step (`closingOf`). Its own function keeps `answer` under fallow's complexity limit. */
+const moveClosingOf = async (c: Check, option: string | undefined) =>
+  (
+    await closingOf(
+      {
+        matter: c.matter?.id,
+        options: c.options,
+        subject: c.subject ?? undefined,
+      },
+      option ?? ""
+    )
+  ).closing;
 
 /**
  * What his answer to the decision `known` does besides being recorded (`actOf`), and the most it may take: a send's
@@ -478,11 +499,11 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
   const starts =
     (open.group === "new matter" || open.group === "your move") &&
     a.options[0] === "start";
-  // A your move's Mark as done or Drop closes its step, read before the plan so its limit counts the tick.
+  // A your move's Mark as done or Drop closes its matter, read before the plan so its limit counts the ticks.
   const isDropped = open.group === "your move" && a.options[0] === "drop";
   const moveClosing =
     open.group === "your move" && (a.options[0] === "done" || isDropped)
-      ? await yourMoveClosingOf(open)
+      ? await moveClosingOf(open, a.options[0])
       : [];
   report({
     limitSeconds: Math.ceil(
