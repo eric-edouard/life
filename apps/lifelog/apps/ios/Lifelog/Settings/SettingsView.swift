@@ -359,11 +359,15 @@ extension SyncStore {
 struct SettingsPage: View {
     @State private var permissions = PermissionsStore()
     @Environment(OnboardingStore.self) private var onboarding
+    @Environment(LifeStore.self) private var life
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         SettingsView(permissions: permissions, hasNoPendant: onboarding.record.hasNoPendant).task(id: scenePhase) {
-            if scenePhase == .active { await permissions.refresh() }
+            guard scenePhase == .active else { return }
+            await permissions.refresh()
+            permissions.note(on: life.thread)
         }
+        .notesOpening(.settings)
     }
 }

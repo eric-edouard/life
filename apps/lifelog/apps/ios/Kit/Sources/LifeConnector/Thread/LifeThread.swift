@@ -36,9 +36,12 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     /// His words were a tap on a quick edit (a draft's chip): `edit:tap`, not `edit:words`.
     public var tap: Bool?
     public var why: String?
-    /// The screen's tab it was asked on (the setup interview's words keep theirs on a retry); nil in an entry saved
-    /// before this was kept.
-    public var tab: String?
+    /// His screen when he wrote it: a late send or a retry carries it, and the setup interview's words keep its tab; nil in
+    /// an entry saved before this was kept.
+    public var screen: MainSessionScreen?
+    /// A phone turn (docs/glossary.md): the phone answered it itself from what it holds, never sent to Life, never in
+    /// `read_thread`. A read never removes it (`adopt` removes only answers with Life's number).
+    public var isPhoneTurn: Bool?
     /// Why it failed, in plain words: the server's own line names settings and ports, so the ones it is known to send
     /// are said as he would.
     public var failure: String {
@@ -86,6 +89,10 @@ public final class LifeThread {
     private var reacted: [Int: String] = [:]
     /// Failed entries of Life's record asked again as new asks: the old one is no longer shown.
     private var retried: Set<Int> = []
+    /// What changed on his phone since his last ask answered: one per key, the latest, sent with his next words.
+    private var changes: [PhoneChange]
+    /// The last state seen of each permission: a change is noted only when it differs; never shown.
+    private var known: [PhoneChange.Key: PhoneChange.Value]
     private static let key = "thread"
     private static let kept = 300
     /// How long an ask Life's record holds with no answer is taken to be under way.
@@ -95,6 +102,8 @@ public final class LifeThread {
     private struct Kept: Codable {
         var pending: [ThreadEntry]
         var wire: [ThreadWireEntry]
+        var changes: [PhoneChange]?
+        var known: [PhoneChange.Key: PhoneChange.Value]?
     }
 
     public init(api: any LifeAPI, cache: ReadCache? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -107,11 +116,13 @@ public final class LifeThread {
                 var e = $0; if e.phase == .sending { e.phase = .waiting }; return e
             }
         wire = saved?.wire ?? []
+        changes = saved?.changes ?? []
+        known = saved?.known ?? [:]
     }
 
     /// Another Life: nothing of the last one's conversation stays.
     public func startOver() {
-        (pending, wire, reacted, live, stopped, retried) = ([], [], [:], [:], [], [])
+        (pending, wire, reacted, live, stopped, retried, changes, known) = ([], [], [:], [:], [], [], [], [:])
         cache?.clear()
     }
 
@@ -184,11 +195,26 @@ public final class LifeThread {
         guard !text.isEmpty else { return false }
         var entry = ThreadEntry(id: UUID(), at: now(), words: text, key: UUID().uuidString, phase: .sending)
         entry.tap = tap ? true : nil
-        entry.tab = screen.tab
+        entry.screen = screen
         pending.append(entry)
         save()
         Task { await deliver(entry.id, screen: screen) }
         return true
+    }
+
+    /// A change he made on his phone (a setting, a screen opened), kept for his next words: one per key, the latest.
+    public func note(_ key: PhoneChange.Key, _ value: PhoneChange.Value) {
+        changes.removeAll { $0.key == key }
+        changes.append(PhoneChange(at: now(), key: key, value: value))
+        save()
+    }
+
+    /// A permission's state as the phone read it: noted only when it differs from the last one seen; its first sight is
+    /// only remembered.
+    public func noteState(_ key: PhoneChange.Key, _ value: PhoneChange.Value) {
+        guard known[key] != value else { return }
+        if known.updateValue(value, forKey: key) == nil { return save() }
+        note(key, value)
     }
 
     /// The round button's tap: his question and its answer at once, from the asks the phone holds (`refs`, in Life's
@@ -197,6 +223,7 @@ public final class LifeThread {
         let list = (try? JSONEncoder().encode(refs)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         var entry = ThreadEntry(
             id: UUID(), at: now(), words: "What's waiting on me?", key: UUID().uuidString, phase: .answered)
+        entry.isPhoneTurn = true
         entry.answer = refs.isEmpty ? "Nothing waits on you." : "```life:items\n\(list)\n```"
         entry.checked = AnswerPart.blockKeys(of: entry.answer ?? "")
         pending.append(entry)
@@ -260,12 +287,13 @@ public final class LifeThread {
         let (lines, feed) = AsyncStream.makeStream(of: Data.self)
         // Lines are drawn in order, here, never from the call's own thread.
         let drawing = Task { for await data in lines { if let line = MainSessionLine(data) { apply(line, to: id) } } }
-        // The tab it was asked on: the setup interview's words stay the interview's, whatever screen sends them again.
-        let asked = MainSessionScreen(open: screen.open, tab: e.tab ?? screen.tab, visible: screen.visible)
+        // His screen when he wrote them: the setup interview's words stay the interview's, whatever screen sends them.
+        let sent = changes
         let outcome: Result<MainSessionResult, Error>
         do {
             let text = try await api.askMainSession(
-                .ask(e.words, screen: asked, tap: e.tap == true), answerKey: e.key, onProgress: { feed.yield($0) })
+                .ask(e.words, screen: e.screen ?? screen, tap: e.tap == true, wroteAt: e.at, phoneChanges: sent),
+                answerKey: e.key, onProgress: { feed.yield($0) })
             outcome = .success(MainSessionResult(text))
         } catch {
             outcome = .failure(error)
@@ -276,6 +304,8 @@ public final class LifeThread {
         let wasStopped = stopped.remove(id) != nil
         switch outcome {
         case .success(.reply(let number, let text, let refs, let reaction, _)):
+            // Life has the changes this ask carried; one noted while it ran goes with the next.
+            changes.removeAll(where: sent.contains)
             update(id) { e in
                 (e.phase, e.entry, e.answer, e.refs) = (.answered, number, text, refs)
                 e.lifeReaction = reaction ?? e.lifeReaction
@@ -321,7 +351,7 @@ public final class LifeThread {
     private func save() {
         pending = Array(pending.suffix(Self.kept))
         wire = Array(wire.suffix(Self.kept))
-        if let data = try? JSONEncoder().encode(Kept(pending: pending, wire: wire)) {
+        if let data = try? JSONEncoder().encode(Kept(pending: pending, wire: wire, changes: changes, known: known)) {
             cache?.store(String(decoding: data, as: UTF8.self), key: Self.key)
         }
     }

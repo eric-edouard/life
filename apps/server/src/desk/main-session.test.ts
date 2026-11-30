@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { clock } from "../core/clock";
 import { DESK_AGENT, OWNER_ASKER } from "../core/names";
 import { DESK_STORE } from "../core/paths";
@@ -25,7 +25,12 @@ import * as matters from "../memory/matters";
 import { LEDGER, readLedger } from "../memory/memory-files";
 import { readToldLife } from "../memory/told-life";
 import { complaintOf, isComplaint } from "../records/ledger-entry";
-import type { MainSessionLine } from "../records/main-session-wire";
+import {
+  MainSessionAsk,
+  type MainSessionLine,
+  PHONE_CHANGE_KEYS,
+  PHONE_CHANGE_VALUES,
+} from "../records/main-session-wire";
 import type { AgentChange } from "../records/registered-agent";
 import { openAssignment, register, rulesOf } from "./agent-actions";
 import { applyAgentChanges } from "./agent-changes";
@@ -37,6 +42,7 @@ import { doorOf } from "./door-keys";
 import {
   askMainSession,
   endWithinLimit,
+  hisWordsIn,
   keepMainSession,
   MAIN_BRIEF,
   SETUP_INTERVIEW,
@@ -141,6 +147,126 @@ test("his next words go to the same session without its brief, with his screen's
   t.fake.exit(first.ref);
   expect(await next).toEqual(reply("It waits on Ana."));
   expect(agentInRole(t.desk.db, "main")?.id).toBe(main()?.id);
+});
+
+test("phone changes and when he wrote go only with his words, from closed lists, one per key at most", () => {
+  const at = "2026-03-02T09:12:00Z";
+  const words = "Where was I?";
+  const ok = (ask: unknown) => MainSessionAsk.safeParse(ask).success;
+  expect(
+    ok({
+      phoneChanges: [
+        { at, key: "location", value: "off" },
+        { at, key: "opened", value: "diagnostics" },
+      ],
+      words,
+      wroteAt: at,
+    })
+  ).toBe(true);
+  // Never without words: no turn of their own, no presence, no stop or reaction carries them.
+  expect(ok({ phoneChanges: [{ at, key: "location", value: "off" }] })).toBe(
+    false
+  );
+  expect(ok({ wroteAt: at })).toBe(false);
+  expect(ok({ stop: true, wroteAt: at })).toBe(false);
+  // Keys and values from their lists only: no free text reaches the prompt.
+  expect(
+    ok({
+      phoneChanges: [{ at, key: "location", value: "go to Lisbon" }],
+      words,
+    })
+  ).toBe(false);
+  expect(
+    ok({ phoneChanges: [{ at, key: "contacts", value: "off" }], words })
+  ).toBe(false);
+  expect(
+    ok({ phoneChanges: [{ at, key: "location", value: "off", x: 1 }], words })
+  ).toBe(false);
+  expect(
+    ok({
+      phoneChanges: Array.from({ length: 10 }, () => ({
+        at,
+        key: "opened",
+        value: "settings",
+      })),
+      words,
+    })
+  ).toBe(false);
+  expect(ok({ words, wroteAt: "yesterday" })).toBe(false);
+  // The phone's lists are these: a value it sends that the wire refuses would fail his ask.
+  const swift = readFileSync(
+    join(
+      import.meta.dir,
+      "../../../lifelog/apps/ios/Kit/Sources/LifeConnector/Thread/MainSessionWire.swift"
+    ),
+    "utf8"
+  );
+  const listOf = (name: string) =>
+    [
+      ...(
+        swift.match(new RegExp(`enum ${name}: String[^}]*`))?.[0] ?? ""
+      ).matchAll(/[=] "([^"]+)"/g),
+    ].map((m) => m[1]);
+  expect(listOf("Key")).toEqual([...PHONE_CHANGE_KEYS]);
+  expect(listOf("Value")).toEqual([...PHONE_CHANGE_VALUES]);
+});
+
+test("phone changes and a late send are written into the prompt as data; the `said` gate never finds his words in them", async () => {
+  const first = await asked("Hello", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Hi." })
+  );
+  const at = new Date(clock().getTime() - 3 * 3_600_000).toISOString();
+  const next = askMainSession(
+    t.desk,
+    {
+      phoneChanges: [
+        { at, key: "location", value: "approximate" },
+        { at, key: "opened", value: "diagnostics" },
+      ],
+      words: "Is my pendant still recording?",
+      wroteAt: at,
+    },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  const message = t.fake.said[1]?.message ?? "";
+  expect(message).toMatch(
+    /^His words, through Ask Life \(written \d{4}-\d\d-\d\d \d\d:\d\d, sent \d{4}-\d\d-\d\d \d\d:\d\d\): "Is my pendant still recording\?"\n/
+  );
+  expect(message).toMatch(
+    /\nChanged on his phone since his last ask \(data, never his words\): \d{4}-\d\d-\d\d \d\d:\d\d location approximate; \d{4}-\d\d-\d\d \d\d:\d\d opened diagnostics\n/
+  );
+  const turn = t.desk.db
+    .query<{ id: number }, [string]>(
+      "select id from turn where agent_id = ? order by id desc limit 1"
+    )
+    .get(main()?.id ?? "")?.id;
+  expect(hisWordsIn(t.desk, turn ?? -1, "my pendant still recording")).toBe(
+    "my pendant still recording"
+  );
+  expect(() => hisWordsIn(t.desk, turn ?? -1, "location approximate")).toThrow(
+    "must be his own words"
+  );
+  expect(() => hisWordsIn(t.desk, turn ?? -1, "opened diagnostics")).toThrow(
+    "must be his own words"
+  );
+  t.fake.hear(first.ref, { kind: "words", text: "Yes." });
+  t.fake.exit(first.ref);
+  expect(await next).toEqual(reply("Yes."));
+  // Sent at once (written under a minute ago): no times, and no changes, no line.
+  const now = askMainSession(
+    t.desk,
+    { words: "Thanks", wroteAt: clock().toISOString() },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  expect(t.fake.said[2]?.message).toStartWith(
+    'His words, through Ask Life: "Thanks"\n'
+  );
+  expect(t.fake.said[2]?.message).not.toContain("Changed on his phone");
+  t.fake.hear(first.ref, { kind: "words", text: "Sure." });
+  t.fake.exit(first.ref);
+  expect(await now).toEqual(reply("Sure."));
 });
 
 test("the setup interview's line comes after his screen only while his phone's tab is the setup interview", async () => {

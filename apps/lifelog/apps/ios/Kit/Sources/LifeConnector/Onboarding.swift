@@ -46,6 +46,20 @@ public enum PhoneAccess: String, CaseIterable, Sendable {
     /// What a limited access lacks, each with its one fix.
     public enum Limit: Sendable { case quiet, whileOpen, approximate }
 
+    /// A status as a phone change says it (`LifeThread.noteState`); skipped is the pendant's alone, read as not asked.
+    public static func phoneChangeOf(_ status: Status) -> PhoneChange.Value {
+        switch status {
+        case .notAsked, .skipped: .notAsked
+        case .half: .half
+        case .allowed: .allowed
+        case .asked: .asked
+        case .off: .off
+        case .limited(.quiet): .quiet
+        case .limited(.whileOpen): .whileOpen
+        case .limited(.approximate): .approximate
+        }
+    }
+
     public var title: String {
         switch self {
         case .notifications: "Notifications"

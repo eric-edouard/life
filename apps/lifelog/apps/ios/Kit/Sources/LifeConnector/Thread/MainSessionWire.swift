@@ -3,13 +3,41 @@ import Foundation
 // The main session's wire (`records/main-session-wire.ts`): what the phone sends it and the lines and answer it gets back.
 
 /// What is on his screen, as refs only: never text or pixels.
-public struct MainSessionScreen: Encodable, Sendable, Equatable {
+public struct MainSessionScreen: Codable, Sendable, Equatable {
     public var open: String?
     public var tab: String?
     public var visible: [String]?
 
     public init(open: String? = nil, tab: String? = nil, visible: [String]? = nil) {
         (self.open, self.tab, self.visible) = (open, tab, visible)
+    }
+}
+
+/// What changed on his phone since his last ask, from the server's closed lists (`PHONE_CHANGE_KEYS`,
+/// `PHONE_CHANGE_VALUES`, `records/main-session-wire.ts`): a permission's state, a phone-only setting, a screen he
+/// opened. The thread keeps one per key, the latest (`LifeThread.note`); it goes with his next words, as data for Life's
+/// prompt, never his words.
+public struct PhoneChange: Codable, Sendable, Equatable {
+    public enum Key: String, Codable, Sendable {
+        case location = "location", notifications = "notifications", microphone = "microphone"
+        case bluetooth = "bluetooth", appleHealth = "apple_health"
+        case threadLayout = "thread_layout", appearance = "appearance", faceIDBeforeSend = "face_id_before_send"
+        case opened = "opened"
+    }
+    public enum Value: String, Codable, Sendable {
+        case allowed = "allowed", asked = "asked", notAsked = "not asked", half = "half", quiet = "quiet"
+        case whileOpen = "while open", approximate = "approximate", off = "off", on = "on"
+        case threaded = "threaded", pager = "pager", mix = "mix", auto = "auto", dark = "dark", light = "light"
+        case settings = "settings", connection = "connection", diagnostics = "diagnostics", profile = "profile"
+        case pendant = "pendant"
+    }
+    /// When, as an ISO instant.
+    public let at: String
+    public let key: Key
+    public let value: Value
+
+    public init(at: Date, key: Key, value: Value) {
+        (self.at, self.key, self.value) = (at.formatted(.iso8601), key, value)
     }
 }
 
@@ -22,15 +50,23 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     }
     /// The version of Life's blocks this phone draws (`BLOCK_KINDS` in `AnswerBlocks.swift`).
     public var catalog: Int?
+    /// What changed on his phone since his last ask: only with his words.
+    public var phoneChanges: [PhoneChange]?
     public var react: Reaction?
     public var screen: MainSessionScreen?
     public var stop: Bool?
     /// His words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`.
     public var tap: Bool?
     public var words: String?
+    /// When he wrote his words (ISO): words written offline go later, and Life's prompt says both times.
+    public var wroteAt: String?
 
-    public static func ask(_ words: String, screen: MainSessionScreen, tap: Bool = false) -> Self {
-        Self(catalog: LifeBlock.catalog, screen: screen, tap: tap ? true : nil, words: words)
+    public static func ask(
+        _ words: String, screen: MainSessionScreen, tap: Bool = false, wroteAt: Date, phoneChanges: [PhoneChange] = []
+    ) -> Self {
+        Self(
+            catalog: LifeBlock.catalog, phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges, screen: screen,
+            tap: tap ? true : nil, words: words, wroteAt: wroteAt.formatted(.iso8601))
     }
     public static let stop = Self(stop: true)
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }

@@ -27,6 +27,7 @@ struct PendantView: View {
             guard scenePhase == .active else { return }
             await capture.watchLive()
         }
+        .notesOpening(.pendant)
     }
 }
 

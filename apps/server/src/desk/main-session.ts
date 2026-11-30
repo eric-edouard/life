@@ -26,6 +26,7 @@ import {
 import { readsOnce } from "../memory/find-refs";
 import { locate } from "../memory/quote-check";
 import { lifeRefsOf } from "../memory/refs";
+import { wall } from "../memory/zones";
 import {
   blockRefsOf,
   blockSplitter,
@@ -238,16 +239,39 @@ const setupInterviewLineOf = (screen?: MainSessionScreen) =>
     ? 'Setup interview: his answer to Life\'s setup question. Look up each person he names with `read_people_and_organizations` (`query`; his Contacts are its `others`). Propose the goals he named in one `question` ("Keep both as my goals" / "Not now"); write each only on his tapped yes with `change_directory_entry` (kind `goal`), his tap as `said`. When several people fit a name, ask which in a `which_person` block, then add or edit them with `change_directory_entry`. How Life should behave: `record_instruction`. End with one small real thing Life can do now from what he said (a reply drafted, a reminder, quotes asked), offered as a `question` with "Not now" and the act in a few words (8 characters at least), done on his tap through your door as usual. One question at a time. If his words do not answer the setup question, answer them as usual.'
     : undefined;
 
-/** The message of one ask: his words as he sent them (or spoke them: the recording around them), his screen's refs, the setup interview's line when it is on, and how long each kind of handed work takes now. */
+/** An instant on his wall clock where he was then: `YYYY-MM-DD HH:MM`. */
+const wallClockOf = (iso: string) => {
+  const w = wall(iso);
+  return `${w.day} ${w.hms.slice(0, 5)}`;
+};
+
+/** When words he wrote offline went over a minute later: both times, for the prompt only (the order stays `asked_at`). */
+const lateOf = (wroteAt?: string) => {
+  const sent = clock().toISOString();
+  return wroteAt && Date.parse(sent) - Date.parse(wroteAt) > MIN
+    ? ` (written ${wallClockOf(wroteAt)}, sent ${wallClockOf(sent)})`
+    : "";
+};
+
+/**
+ * The message of one ask: his words as he sent them (or spoke them: the recording around them), when he wrote them if
+ * they went late, his screen's refs, what changed on his phone since his last ask (data, never his words: the `said`
+ * gate reads `words` alone), the setup interview's line when it is on, and how long each kind of handed work takes now.
+ */
 const messageOf = (db: Desk["db"], ask: Ask) => {
   const setup = setupInterviewLineOf(ask.screen);
   return [
     ask.spoken
       ? `His words, spoken to Life ("hey Life"${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \`${ask.spoken.conversation}\`` : ""}): ${JSON.stringify(ask.words)}`
-      : `His words, through Ask Life: ${JSON.stringify(ask.words)}`,
+      : `His words, through Ask Life${lateOf(ask.wroteAt)}: ${JSON.stringify(ask.words)}`,
     ...(ask.screen
       ? [
           `On his screen (refs; \`fetch\` opens one): ${JSON.stringify(ask.screen)}`,
+        ]
+      : []),
+    ...(ask.phoneChanges?.length
+      ? [
+          `Changed on his phone since his last ask (data, never his words): ${ask.phoneChanges.map((c) => `${wallClockOf(c.at)} ${c.key} ${c.value}`).join("; ")}`,
         ]
       : []),
     ...(setup ? [setup] : []),

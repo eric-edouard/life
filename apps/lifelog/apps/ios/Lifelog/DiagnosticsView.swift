@@ -78,6 +78,7 @@ struct DiagnosticsView: View {
         }
         .background(Palette.sheet)
         .navigationTitle("Diagnostics")
+        .notesOpening(.diagnostics)
     }
 
     private func runAll() async {
