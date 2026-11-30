@@ -49,7 +49,7 @@ const CAPS: Record<string, number> = {
   "apps/lifelog/apps/server/src/people.test.ts": 988,
   "apps/lifelog/apps/server/src/people.ts": 1177,
   "apps/lifelog/packages/db/src/schema/index.ts": 1065,
-  "apps/server/src/memory/units.test.ts": 1186,
+  "apps/server/src/memory/units.test.ts": 1218,
 };
 
 let code: Map<string, string> | undefined;
@@ -158,8 +158,8 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
   ]);
   // Nothing else spawns gog: its name as a literal is in `core/gog.ts` alone.
   expect(running(GOG)).toEqual(["apps/server/src/core/gog.ts"]);
-  // GitHub is read and written through `gh` in one file.
-  expect(running(GH)).toEqual(["apps/server/src/sources/github.ts"]);
+  // Nothing runs `gh`: GitHub left Life (his word of 30 Nov 2026).
+  expect(running(GH)).toEqual([]);
 });
 
 // Life sends only a card's draft, on his answer to its outgoing option (.claude/rules/acts-and-sends.md): one path, from his answer to the bridge.

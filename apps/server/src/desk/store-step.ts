@@ -28,6 +28,7 @@ import {
   isBeforeTurnSearchCost,
 } from "../host/desk-shape";
 import { copyDb } from "../host/export";
+import type { EventFilter } from "../records/registered-agent";
 import {
   AGENT_INDEXES,
   AGENT_TABLE,
@@ -313,6 +314,9 @@ export const stepFollowsAndStops = (
     }
   );
 
+/** A stored filter, as an older store holds it: `EventFilter`, and the `repo` GitHub left. */
+type StoredFilter = EventFilter & { repo?: string };
+
 /**
  * Strips GitHub from every stored wait (`stepOnce`, his word of 30 Nov 2026): `github_activity` leaves each filter's
  * channels and `repo` goes; a filter left with no channel goes, the wait's other filters stay.
@@ -332,15 +336,18 @@ export const stepGithubWaits = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
       for (const row of rows) {
         db.run("update assignment set wait_events = ? where id = ?", [
           JSON.stringify(
-            filtersOf(row).flatMap(({ repo: _repo, ...filter }) => {
-              const channels = filter.channels?.filter(
-                (channel) => channel !== "github_activity"
-              );
-              if (channels?.length === 0) {
-                return [];
+            // The stored filter may still hold `repo`; `EventFilter` no longer does.
+            filtersOf(row).flatMap(
+              ({ repo: _repo, ...filter }: StoredFilter) => {
+                const channels = filter.channels?.filter(
+                  (channel) => channel !== "github_activity"
+                );
+                if (channels?.length === 0) {
+                  return [];
+                }
+                return [{ ...filter, ...(channels && { channels }) }];
               }
-              return [{ ...filter, ...(channels && { channels }) }];
-            })
+            )
           ),
           row.id,
         ]);
