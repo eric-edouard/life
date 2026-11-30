@@ -102,10 +102,16 @@ test("hangup recovery reads one archived call and bounded participant context in
   add(3, "old", 0, "older body", (9 * DAY) / 1000);
   add(4, "future", 0, "future body", -60);
   add(5, "unrelated", 0, "another chat");
+  add(7, "incoming-call", 59, null, 90);
   wa.run("update ZWAMESSAGE set ZCHATSESSION = 2 where Z_PK = 5");
+  wa.run("update ZWAMESSAGE set ZISFROMME = 1 where Z_PK in (1, 2)");
   const details = proto([87, proto([1, proto([3, 30])])]);
   wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (1, ?)", [details]);
   wa.run("update ZWAMESSAGE set ZMEDIAITEM = 1 where Z_PK = 1");
+  wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (7, ?)", [
+    proto([87, proto([1, proto([3, 0])])]),
+  ]);
+  wa.run("update ZWAMESSAGE set ZMEDIAITEM = 7 where Z_PK = 7");
   copyWhatsapp(source, dir, now);
   const history = new Database(join(source, "CallHistory.sqlite"));
   history.run(
@@ -123,7 +129,11 @@ test("hangup recovery reads one archived call and bounded participant context in
       .sort()
   ).toEqual([
     ["whatsapp:120@g.us/call", ""],
+    ["whatsapp:120@g.us/incoming-call", ""],
     ["whatsapp:120@g.us/recent", ""],
+  ]);
+  expect(read().filter((e) => !e.fromMe)).toMatchObject([
+    { id: "whatsapp:120@g.us/incoming-call", sender: "+66600000001" },
   ]);
 
   // A copy in a second chat makes the native id ambiguous even when that call is years older.

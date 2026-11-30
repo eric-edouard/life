@@ -372,7 +372,8 @@ export function readEndedWhatsappCalls(
          order by x.seenAt desc, x.rowid desc limit 1)
        union all
        select ${identity}, null as call from (select distinct chat from candidates) c
-       join messages m on m.chat = c.chat where m.type not in (6, 14, 59) and m.at >= ?1
+       join messages m on m.chat = c.chat where m.type not in (6, 14) and m.at >= ?1
+         and not exists (select 1 from candidates call where call.chat = m.chat and call.id = m.id)
      )
      select distinct id, chat, chatName, sender, fromMe, at, '' as text, 0 as deleted, call from rows
      where chat not like '%@newsletter' and chat not like '%@broadcast'`,

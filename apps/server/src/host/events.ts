@@ -27,6 +27,7 @@ import { meant, nameRefusalOf, type People, readPeople } from "../memory/who";
 import { EventFilter } from "../records/registered-agent";
 import { eventKey, type SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
+import { readEndedLineCalls } from "../sources/line-calls";
 import { readEndedPhoneCalls } from "../sources/phone";
 import { readEndedWhatsappCalls } from "../sources/whatsapp";
 import { EVENT_CHANNELS, type Matchable } from "./event-channels";
@@ -648,11 +649,12 @@ type CallSource = Pick<Messaging, "name" | "read"> & {
 const endedReaders: Partial<
   Record<CallSource["name"], CallSource["readEnded"]>
 > = {
+  line: readEndedLineCalls,
   phone: readEndedPhoneCalls,
   whatsapp: readEndedWhatsappCalls,
 };
 
-/** Calls ending in the past week, newest first. Phone and WhatsApp read hangups; other chats have start windows. */
+/** Calls ending in the past week, newest first. Sources with an end reader recover them regardless of when they started. */
 export function readEndedCalls(
   people: People,
   sources: CallSource[] = chatSources().map((s) => ({

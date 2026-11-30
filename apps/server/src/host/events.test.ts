@@ -1,6 +1,7 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { DAY, HOUR } from "../core/clock";
+import { DAY, HOUR, iso } from "../core/clock";
+import { setSettings, settings } from "../core/settings";
 import { DECISIONS } from "../memory/decision-lines";
 import {
   answerDecision,
@@ -9,6 +10,9 @@ import {
 } from "../memory/decisions";
 import { readPeople } from "../memory/who";
 import type { SourceEvent } from "../records/source";
+import { ARCHIVE, archiveDb } from "../sources/archived";
+import { openBridged } from "../sources/bridged";
+import { readEndedLineCalls } from "../sources/line-calls";
 import {
   callMatchableOf,
   DECISION_ANSWERED,
@@ -468,21 +472,81 @@ test("the Phone recovery horizon starts at hangup even after a long FaceTime cal
   expect(poll(hangup + 7 * DAY + 1)).toEqual([]);
 });
 
-test("LINE notices use the bounded start reader", async () => {
-  const now = Date.parse("2026-11-18T12:00:00Z");
-  const firstStart = now - 8 * DAY;
-  const callAt = (start: number) =>
-    message("line", {
-      at: new Date(start).toISOString(),
-      phoneCall: { seconds: (26 * HOUR) / 1000, video: false },
-    });
-  const eligible = callAt(firstStart);
-  const found = readEndedCalls(
-    await readPeople(),
-    [fake("line", [callAt(firstStart - 1), eligible])],
-    now
-  );
-  expect(found.map((e) => e.at)).toEqual([eligible.at]);
+test("default LINE poll recovers a long call by hangup and keeps its chat participants", async () => {
+  const end = Date.parse("2026-11-18T12:00:00.250Z");
+  const start = end - 26 * HOUR;
+  const pollAt = end + 7 * DAY - HOUR;
+  const on = settings().sources;
+  const db = openBridged("line", ARCHIVE);
+  try {
+    setSettings({ sources: ["line"] });
+    const add = (
+      id: number,
+      instant: number,
+      type: string,
+      text: string,
+      fromMe = false,
+      chat = "!team"
+    ) =>
+      db.run(
+        "insert into messages values (?, ?, ?, 'Team', 'Test Ana', null, ?, ?, ?, ?, 0, ?)",
+        [id, String(id), chat, +fromMe, iso(instant), type, text, iso(instant)]
+      );
+    add(1, start, "m.notice", "Video call (26h0s)", true);
+    add(2, end, "m.text", "identity context");
+    add(3, end, "m.notice", "Missed voice call", true);
+    add(4, end, "m.notice", "Voice call", true);
+    add(5, end, "m.text", "Voice call (1s)", true);
+    add(6, start, "m.notice", "Voice call (26h0s)");
+    add(6, start, "m.notice", "corrected notice");
+    add(7, start, "m.notice", "Voice call (26h0s)", false, "!incoming");
+    add(8, start, "m.text", "old ordinary message");
+    add(9, end, "m.text", "unrelated chat", false, "!elsewhere");
+    add(10, pollAt + 1, "m.text", "after the poll");
+    const rows = readEndedLineCalls(
+      new Date(pollAt - 7 * DAY),
+      new Date(pollAt)
+    );
+    expect(
+      rows
+        .filter((e) => e.phoneCall?.seconds)
+        .map((e) => [e.id, e.fromMe])
+        .sort()
+    ).toEqual([
+      ["line:!incoming/7", false],
+      ["line:!team/1", true],
+    ]);
+    expect(rows.filter((e) => e.id === "line:!team/2")).toMatchObject([
+      { sender: "Test Ana", text: "" },
+    ]);
+    expect(
+      rows.some((e) =>
+        ["line:!team/8", "line:!elsewhere/9", "line:!team/10"].includes(e.id)
+      )
+    ).toBe(false);
+    const people = await readPeople();
+    const poll = (now: number) => readEndedCalls(people, undefined, now);
+    expect(poll(end - 1)).toEqual([]);
+    const calls = poll(pollAt).sort((a, b) => a.id.localeCompare(b.id));
+    expect(calls).toMatchObject([
+      { id: "line:!incoming/7", person: "person:test-ana", video: false },
+      { id: "line:!team/1", person: null, video: true },
+    ]);
+    for (const c of calls) {
+      expect([c.at, c.until, c.people]).toEqual([
+        iso(start),
+        iso(end),
+        ["person:test-ana"],
+      ]);
+    }
+    expect(poll(end)).toHaveLength(2);
+    expect(poll(end + 7 * DAY)).toHaveLength(2);
+    expect(poll(end + 7 * DAY + 1)).toEqual([]);
+  } finally {
+    db.close();
+    rmSync(archiveDb("line"), { force: true });
+    setSettings({ sources: on });
+  }
 });
 
 test("only a picked-up call that ended is a call: a missed one and one with no end seen are not", async () => {
