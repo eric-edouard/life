@@ -43,3 +43,12 @@ export function carriedOf(db: Desk["db"], entry: number) {
     ? `Your last exchanges with him, before this session (data, never his words): ${last.map((e) => JSON.stringify({ he: e.words, you: e.answer.slice(0, CARRIED_CHARS) })).join(" ")}`
     : undefined;
 }
+
+/** Whether the main session's ask starts a fresh one: its session gone (none yet included) or outgrown. */
+export const isReplacedOf = (
+  db: Desk["db"],
+  a: { id: string; session: string | null },
+  sessionState: string | null
+) =>
+  sessionState === "gone" ||
+  (a.session !== null && isOutgrown(db, a.id, a.session));

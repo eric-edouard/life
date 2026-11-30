@@ -43,7 +43,7 @@ import type {
 import { pendingCardOf } from "./agent-actions";
 import { askAssignment, QUESTION_WAIT } from "./agent-questions";
 import { type Desk, recordToldWork } from "./desk-store";
-import { carriedOf, isOutgrown } from "./main-session-fresh";
+import { carriedOf, isOutgrown, isReplacedOf } from "./main-session-fresh";
 import { blockProblemOf, stepOf } from "./main-session-lines";
 import {
   ownAssignmentOf,
@@ -420,9 +420,7 @@ async function answerNow(
   const sessionState = a.session
     ? await runtime.state(a.session).catch(() => null)
     : "gone";
-  const isFresh =
-    sessionState === "gone" ||
-    (a.session !== null && isOutgrown(db, a.id, a.session));
+  const isFresh = isReplacedOf(db, a, sessionState);
   if (isFresh && a.session && sessionState !== "gone") {
     await runtime.stop(a.session).catch(() => undefined);
   }
