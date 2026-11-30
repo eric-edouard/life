@@ -50,9 +50,13 @@ struct LifelogApp: App {
         @ViewBuilder private var catalogOrRoot: some View {
             if let at = CommandLine.arguments.firstIndex(of: "-catalog") {
                 let rest = CommandLine.arguments.dropFirst(at + 1)
-                CatalogView(
-                    page: rest.first ?? "",
-                    scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0)
+                if let page = rest.first, !page.hasPrefix("-") {
+                    CatalogView(
+                        page: page,
+                        scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0)
+                } else {
+                    CatalogGallery().stores(of: appDelegate)
+                }
             } else {
                 root
             }

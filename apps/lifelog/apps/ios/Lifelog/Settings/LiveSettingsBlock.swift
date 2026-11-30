@@ -19,6 +19,9 @@ struct LiveSettingsBlock: View {
     @State private var isOffered = false
     @State private var permissions = PermissionsStore()
 
+    #if DEBUG
+        @Environment(OutsideThreadDoor.self) private var door
+    #endif
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
     @Environment(AppleHealthReader.self) private var appleHealth
@@ -344,6 +347,13 @@ struct LiveSettingsBlock: View {
                     Text(Bundle.main.buildWords).font(.line).foregroundStyle(Palette.muted)
                 }
             }
+            #if DEBUG
+                rows {
+                    Row(title: "Component gallery", icon: "square.grid.2x2") {
+                        RowButton(title: "Open") { door.open(.catalog) }
+                    }
+                }
+            #endif
             PillRow {
                 ForEach(["Diagnostics", "Backup"], id: \.self) { word in
                     Button(word) { _ = life.thread.answerOnPhone(word.lowercased()) }.buttonStyle(

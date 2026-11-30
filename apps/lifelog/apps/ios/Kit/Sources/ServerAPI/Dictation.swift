@@ -281,3 +281,17 @@ public final class Dictation {
         }
     }
 }
+
+#if DEBUG
+    extension Dictation {
+        /// Inert runs for the component catalog's listening and progress controls.
+        public static func catalogSample(_ phase: Phase, sends: Bool = false) -> Dictation {
+            let sample = Dictation(
+                begin: { _ in throw StartFailure.notStarted }, words: { _ in "" }, refused: { false })
+            sample.phase = phase
+            sample.isSending = sends
+            sample.levels = [0.15, 0.4, 0.65, 0.8, 0.5, 0.3, 0.6, 0.2]
+            return sample
+        }
+    }
+#endif

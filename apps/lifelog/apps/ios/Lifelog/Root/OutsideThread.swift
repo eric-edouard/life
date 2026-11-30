@@ -11,6 +11,10 @@ import UniformTypeIdentifiers
 
 /// What may open over the thread: the closed list.
 enum OutsideThread {
+    #if DEBUG
+        case catalog
+    #endif
+
     /// The Pendant's sheet, from the top control.
     case pendant
     /// Over the Pendant: pairing a pendant, and replacing it (which then pairs).
@@ -123,6 +127,9 @@ private struct DoorLevel: ViewModifier {
 
     @ViewBuilder private func page(_ what: OutsideThread) -> some View {
         switch what {
+        #if DEBUG
+            case .catalog: CatalogGallery { door.close(from: level) }
+        #endif
         case .pendant: PendantView().sheetStack()
         case .pendantPair: PairPendantSheet().sheetStack()
         case .pendantReplace:
