@@ -1,6 +1,6 @@
 // A chat voice note heard for Life: its words by the speech service, Thai turns by Scribe, as a
-// recording's block is (route-turns.ts). Nothing of the audio is kept; one row per note
-// (`voice_note_hearings`) makes its Scribe send happen once.
+// recording's block is (route-turns.ts); with no speech service set, all of it by Scribe. Nothing of
+// the audio is kept; one row per note (`voice_note_hearings`) makes its Scribe send happen once.
 import { randomUUID } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
@@ -9,7 +9,7 @@ import { eq } from "drizzle-orm";
 import { oggOpusSeconds } from "../audio";
 import { Sha256 } from "../config";
 import { record } from "../events";
-import { hearOnTheMac, hearRouted, textFrom } from "../hear-routed";
+import { hearFirst, hearRouted, textFrom } from "../hear-routed";
 import type { Services } from "../services";
 import { blockKeyterms } from "../vocabulary";
 import { ApiError, json, router, sizeLimit } from "./common";
@@ -67,9 +67,9 @@ export function voiceNoteRoutes({
   };
 
   /**
-   * A new note: the speech service, then Scribe for its routed turns, claimed first. Its answer is
-   * stored (or a claim Scribe surely did not bill dropped) while it holds its Scribe slot. `signal`:
-   * the caller left, so nothing more is sent for it.
+   * A new note: heard first (`hearFirst`), then Scribe for its routed turns, claimed first. Its
+   * answer is stored (or a claim Scribe surely did not bill dropped) while it holds its Scribe slot.
+   * `signal`: the caller left, so nothing more is sent for it.
    */
   async function hearNote(
     bytes: Uint8Array,
@@ -80,7 +80,7 @@ export function voiceNoteRoutes({
       signal,
     }: { at: string; key: string; seconds: number; signal: AbortSignal }
   ): Promise<Said> {
-    const said = await hearOnTheMac({ config, db }, bytes, {
+    const said = await hearFirst({ config, db }, bytes, seconds, {
       at: new Date(at),
       priority: "ordinary",
       signal,
@@ -90,12 +90,12 @@ export function voiceNoteRoutes({
         ? { invalid: true, message: said.message }
         : busy("the speech service is busy or off");
     }
-    const { heard: macHeard, route, routed, text: localText } = said;
+    const { heard: firstHeard, route, routed, text: localText } = said;
     if (routed.length === 0) {
       record(db, "voice_note.heard", { route: "local", seconds });
       return { text: localText };
     }
-    const heard = await hearRouted({ config, db }, bytes, macHeard, routed, {
+    const heard = await hearRouted({ config, db }, bytes, firstHeard, routed, {
       keyterms: blockKeyterms(db),
       ref: { voiceNote: key.slice(0, 12) },
       send: (post) =>
@@ -144,10 +144,11 @@ export function voiceNoteRoutes({
       description:
         "A chat voice note's words (Ogg Opus, at most 10 minutes), heard like a recording's block: " +
         "the speech service, and Scribe for the turns it routes as Thai by where the owner was at " +
-        "`at`. `key` is the sha256 of the note's original file: a note sent to Scribe is sent once, " +
-        "and asked again its words come back. Nothing of the audio is kept. 503 when the speech " +
-        "service or transcription is off or busy, or the note needs Scribe while its credits are out " +
-        "or Scribe takes nothing now: send it again later.",
+        "`at`; with no speech service set (Windows, or speaker recognition off) all of it goes to " +
+        "Scribe. `key` is the sha256 of the note's original file: a note sent to Scribe is sent once, " +
+        "and asked again its words come back. Nothing of the audio is kept. 503 when the speech service " +
+        "is busy or transcription is off, or the note needs Scribe while its credits are out or Scribe " +
+        "takes nothing now: send it again later.",
       method: "post",
       middleware: [sizeLimit(MAX_BYTES)] as const,
       path: "/voice-notes/transcript",

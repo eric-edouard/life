@@ -2418,7 +2418,7 @@
           "transcriber": {
             "type": "string",
             "enum": ["scribe", "speech", "local"],
-            "description": "The language mode: ElevenLabs Scribe whole, the speech service with Scribe for the Thai turns, or the speech service alone (`local`: nothing goes to Scribe; docs/processing.md). Speech without the speech service set up (IDENTITY_URL) still goes to Scribe"
+            "description": "The language mode: ElevenLabs Scribe whole, the speech service with Scribe for the Thai turns, or the speech service alone (`local`: nothing goes to Scribe; docs/processing.md). With no speech service set up (IDENTITY_URL: Windows, or speaker recognition off) every hearing goes to Scribe whatever this says, and only `transcription` stops it"
           },
           "transcription": {
             "type": "boolean",
@@ -4291,7 +4291,7 @@
     },
     "/voice-notes/transcript": {
       "post": {
-        "description": "A chat voice note's words (Ogg Opus, at most 10 minutes), heard like a recording's block: the speech service, and Scribe for the turns it routes as Thai by where the owner was at `at`. `key` is the sha256 of the note's original file: a note sent to Scribe is sent once, and asked again its words come back. Nothing of the audio is kept. 503 when the speech service or transcription is off or busy, or the note needs Scribe while its credits are out or Scribe takes nothing now: send it again later.",
+        "description": "A chat voice note's words (Ogg Opus, at most 10 minutes), heard like a recording's block: the speech service, and Scribe for the turns it routes as Thai by where the owner was at `at`; with no speech service set (Windows, or speaker recognition off) all of it goes to Scribe. `key` is the sha256 of the note's original file: a note sent to Scribe is sent once, and asked again its words come back. Nothing of the audio is kept. 503 when the speech service is busy or transcription is off, or the note needs Scribe while its credits are out or Scribe takes nothing now: send it again later.",
         "parameters": [
           {
             "schema": {
@@ -4369,7 +4369,7 @@
     },
     "/dictation/transcript": {
       "post": {
-        "description": "A field's dictation from the phone (Ogg Opus, at most 10 minutes): its words, heard ahead of all other work, by the speech service and Scribe for the turns it routes as Thai by where the owner is now. lifelog keeps no audio and no words, only operational events (its length, route, billable seconds, turns left unheard and Scribe's outcome). ElevenLabs keeps what Scribe is sent (the Thai turns, or all of it when mostly Thai, with vocabulary hints that can name people) under its ordinary retention; zero retention is enterprise-only. The words are whole or not given. 503 when the speech service or transcription is off or busy, or the words need Scribe while its credits are out or no slot frees: nothing was billed. 502 when Scribe left any routed turn without words: the owner says it again. The device token only.",
+        "description": "A field's dictation from the phone (Ogg Opus, at most 10 minutes): its words, heard ahead of all other work. Where a speech service is set it hears the dictation, and Scribe the turns it routes as Thai by where the owner is now; with no speech service set (Windows, or speaker recognition off) all of it goes to Scribe. lifelog keeps no audio and no words, only operational events (its length, route, billable seconds, turns left unheard and Scribe's outcome). ElevenLabs keeps what Scribe is sent (all of it, or the Thai turns, with vocabulary hints that can name people) under its ordinary retention; zero retention is enterprise-only. The words are whole or not given. 503 when the speech service is busy, or transcription is off, or the words need Scribe while its credits are out or no slot frees: nothing was billed. 502 when Scribe failed or left any routed turn without words: the owner says it again. The device token only.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5877,7 +5877,7 @@
                   "transcriber": {
                     "type": "string",
                     "enum": ["scribe", "speech", "local"],
-                    "description": "The language mode: ElevenLabs Scribe whole, the speech service with Scribe for the Thai turns, or the speech service alone (`local`: nothing goes to Scribe; docs/processing.md). Speech without the speech service set up (IDENTITY_URL) still goes to Scribe"
+                    "description": "The language mode: ElevenLabs Scribe whole, the speech service with Scribe for the Thai turns, or the speech service alone (`local`: nothing goes to Scribe; docs/processing.md). With no speech service set up (IDENTITY_URL: Windows, or speaker recognition off) every hearing goes to Scribe whatever this says, and only `transcription` stops it"
                   },
                   "transcription": {
                     "type": "boolean",

@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { voiceNoteHearings } from "@lifelog/db/schema/voice-note-hearings";
 import { createApp } from "../app";
 import { sha256Hex } from "../config";
+import { setSwitches } from "../switches";
 import {
   fakeElevenLabs,
   fakeSpeechService,
@@ -39,6 +40,7 @@ beforeEach(() => {
   env.reset();
   scribe.calls.length = 0;
   speech.busy = false;
+  speech.blocks = 0;
   heardInBangkok(env.db);
 });
 
@@ -225,6 +227,62 @@ test("a note whose caller left while the speech service heard it is never sent t
   } finally {
     speech.meanwhile = () => undefined;
   }
+  expect(sends()).toHaveLength(0);
+  expect(env.db.select().from(voiceNoteHearings).all()).toHaveLength(0);
+});
+
+// No speech service to ask: Windows, or a Mac with speaker recognition off.
+const NO_SPEECH_SERVICE = {
+  IDENTITY_SECRET: undefined,
+  IDENTITY_URL: undefined,
+};
+const withoutSpeechService = () =>
+  createApp(speechServices(scribe, speech, env.db, NO_SPEECH_SERVICE));
+
+test("with no speech service, all of the note goes to Scribe once", async () => {
+  scribe.respond = scribeThai;
+  const key = sha256Hex(randomUUID());
+  const res = await ask(withoutSpeechService(), pendantOgg(60), key);
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ text: "สวัสดี" });
+  expect(speech.blocks).toBe(0);
+  expect(sends()).toHaveLength(1);
+  const heard = env.db
+    .select()
+    .from(voiceNoteHearings)
+    .all()
+    .find((h) => h.key === key);
+  expect(heard).toMatchObject({ route: "scribe", seconds: 60 });
+});
+
+test("with no speech service, Scribe failing after it may have billed: no words, never sent again", async () => {
+  scribe.respond = () => new Response("boom", { status: 500 });
+  const a = withoutSpeechService();
+  const key = sha256Hex(randomUUID());
+  expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual({
+    text: "",
+  });
+  expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual({
+    text: "",
+  });
+  expect(speech.blocks).toBe(0);
+  expect(sends()).toHaveLength(1);
+});
+
+test("with no speech service, transcription off: 503, nothing sent or claimed", async () => {
+  scribe.respond = scribeThai;
+  setSwitches(env.db, { transcription: false });
+  try {
+    const res = await ask(
+      withoutSpeechService(),
+      pendantOgg(60),
+      sha256Hex(randomUUID())
+    );
+    expect(res.status).toBe(503);
+  } finally {
+    setSwitches(env.db, { transcription: true });
+  }
+  expect(speech.blocks).toBe(0);
   expect(sends()).toHaveLength(0);
   expect(env.db.select().from(voiceNoteHearings).all()).toHaveLength(0);
 });

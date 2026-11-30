@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { createApp } from "../app";
+import { setSwitches } from "../switches";
 import {
   fakeElevenLabs,
   fakeSpeechService,
@@ -29,11 +30,12 @@ beforeEach(() => {
   env.reset();
   scribe.calls.length = 0;
   speech.priorities.length = 0;
+  speech.blocks = 0;
   heardInBangkok(env.db);
 });
 
 const LONG = 60_000;
-const servicesWith = (overrides: Record<string, string> = {}) =>
+const servicesWith = (overrides: Record<string, string | undefined> = {}) =>
   speechServices(scribe, speech, env.db, overrides);
 const dictate = (a = createApp(servicesWith()), audio = pendantOgg(60)) =>
   a.request("/dictation/transcript", {
@@ -216,5 +218,59 @@ test("the speech service busy or its answer cut off: 503; not Ogg Opus: 400", as
   expect((await dictate(undefined, new Uint8Array([1, 2, 3]))).status).toBe(
     400
   );
+  expect(sends()).toHaveLength(0);
+});
+
+// No speech service to ask: Windows, or a Mac with speaker recognition off.
+const NO_SPEECH_SERVICE = {
+  IDENTITY_SECRET: undefined,
+  IDENTITY_URL: undefined,
+};
+const heardEvents = () =>
+  env.db.$client
+    .query(`select fields from events where name = 'dictation.heard'`)
+    .all()
+    .map((row) => JSON.parse((row as { fields: string }).fields));
+
+test("with no speech service, all of the dictation goes to Scribe once", async () => {
+  scribe.respond = scribeThai;
+  const audio = pendantOgg(5);
+  const res = await dictate(createApp(servicesWith(NO_SPEECH_SERVICE)), audio);
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ text: "สวัสดี" });
+  expect(speech.blocks).toBe(0);
+  expect(sends()).toHaveLength(1);
+  // One excerpt, all of it: the file Scribe was sent is the whole recording.
+  const sent = sends()[0]?.form?.get("file");
+  expect((sent as File).size).toBe(audio.byteLength);
+  expect(heardEvents().at(-1)).toMatchObject({ route: "scribe", seconds: 5 });
+});
+
+test("with no speech service, Scribe failing after it may have billed: 502", async () => {
+  scribe.respond = () => new Response("boom", { status: 500 });
+  const res = await dictate(
+    createApp(servicesWith(NO_SPEECH_SERVICE)),
+    pendantOgg(5)
+  );
+  expect(res.status).toBe(502);
+  expect((await res.json()).error).toBe("transcription_failed");
+  expect(speech.blocks).toBe(0);
+  expect(sends()).toHaveLength(1);
+});
+
+test("with no speech service, transcription off: 503 and nothing sent", async () => {
+  scribe.respond = scribeThai;
+  setSwitches(env.db, { transcription: false });
+  try {
+    const res = await dictate(
+      createApp(servicesWith(NO_SPEECH_SERVICE)),
+      pendantOgg(5)
+    );
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe("identity_busy");
+  } finally {
+    setSwitches(env.db, { transcription: true });
+  }
+  expect(speech.blocks).toBe(0);
   expect(sends()).toHaveLength(0);
 });

@@ -44,7 +44,8 @@ export const SwitchesView = z
       .describe(
         "The language mode: ElevenLabs Scribe whole, the speech service with Scribe for the Thai " +
           "turns, or the speech service alone (`local`: nothing goes to Scribe; docs/processing.md). " +
-          "Speech without the speech service set up (IDENTITY_URL) still goes to Scribe"
+          "With no speech service set up (IDENTITY_URL: Windows, or speaker recognition off) every " +
+          "hearing goes to Scribe whatever this says, and only `transcription` stops it"
       ),
     transcription: z
       .boolean()

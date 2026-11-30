@@ -202,13 +202,17 @@ service, a conversation with a block waiting for credits (`waitsForCredits`). Th
 Life sends a chat voice note's audio (Ogg Opus, at most 10 minutes and 16 MB) to `POST /voice-notes/transcript`, with
 the instant it was sent and its original file's sha256. It is heard like a block, by the same steps: the speech
 service, then `routeTurns` by the zone the owner was in at that instant, and Scribe for the routed turns
-(`hearRouted`, `hear-routed.ts`, which the worker's blocks use too); a note mostly Thai is cut whole into one excerpt
-rather than sent as a job. The answer is its words, nothing is stored of the audio, and no job, conversation or
-turn comes of it. Before the Scribe send the note's key is claimed in `voice_note_hearings` with the Mac's words: done,
+(`hearFirst` and `hearRouted`, `hear-routed.ts`, which the worker's blocks use too); a note mostly Thai is cut whole into
+one excerpt rather than sent as a job. With no speech service set (Windows; a Mac with speaker recognition off) there is
+nothing to route: `hearFirst` makes the whole note one turn, route `scribe`, and Scribe hears all of it. The answer is
+its words, nothing is stored of the audio, and no job, conversation or
+turn comes of it. Before the Scribe send the note's key is claimed in `voice_note_hearings` with the speech service's
+words (`localText`; empty with no speech service): done,
 it answers its words again; a send under way (5 minutes) answers 503; a claim older than that (a lost answer, a
-restart) answers the Mac's words and is never sent again; Scribe taking nothing now (`later`) drops the claim. The
+restart) answers those words and is never sent again; Scribe taking nothing now (`later`) drops the claim. The
 switch off, the speech service busy or down, the credits used up for a note that needs Scribe, or no Scribe slot free
-at once (Life waits 180 s, mostly for the speech service): 503, nothing claimed, and Life asks again later. The note keeps
+at once (Life waits 180 s, mostly for the speech service): 503, nothing claimed, and Life asks again later. A note whose
+Scribe send failed otherwise keeps the speech service's words (none with no speech service), never sent again. The note keeps
 its slot until its words are stored or its claim dropped; Life hanging up stops it at the speech service and before Scribe. Its token is Life's corrections token.
 
 ### Instant dictation
@@ -224,14 +228,16 @@ socket sits outside `scribe-slots.ts`'s count and `GET /spending`.
 ### A field's dictation
 
 The phone sends what the owner dictated into a field (Ogg Opus, at most 10 minutes and 16 MB) to
-`POST /dictation/transcript`, device token only. It is heard like a voice note (`hearOnTheMac`, then `hearRouted`),
+`POST /dictation/transcript`, device token only. It is heard like a voice note (`hearFirst`, then `hearRouted`),
 routed by where the owner is now, and ahead of everything else: the speech service's interactive place
-(`X-Priority: interactive`) and Scribe's (`interactive`, waiting up to 60 s for a slot). lifelog keeps no audio and no
+(`X-Priority: interactive`) and Scribe's (`interactive`, waiting up to 60 s for a slot). With no speech service set
+(Windows; a Mac with speaker recognition off) there is nothing to route: `hearFirst` makes the whole dictation one
+turn, route `scribe`, and Scribe hears all of it. lifelog keeps no audio and no
 words, only operational events (`dictation.heard`: its length, route, billable seconds, turns left unheard and, when heard on the Mac alone, `speechMs` and `totalMs`, where its wait went;
 `elevenlabs.done` or `.failed`); the answer is `no-store`. Words come back only whole:
 any routed turn Scribe had to hear (one the router judged, or one whose speech-service words the merge drops) left
-without Scribe's words (Scribe failed, answered nothing for it, or its audio could not be cut)
-answers 502, and the owner says it again; busy, off or out of credits answers 503 with nothing billed. A lost answer is
+without Scribe's words (Scribe failed, answered nothing for it, or its audio could not be cut), or any failed Scribe
+send, answers 502, and the owner says it again; busy, off or out of credits answers 503 with nothing billed. A lost answer is
 never asked of Scribe again: the phone shows "Not written. Please say it again." ElevenLabs keeps what Scribe is sent
 (the Thai turns, or all of it when mostly Thai, with vocabulary hints that can name people) under its policy (zero
 retention, `enable_logging=false`, is for enterprise accounts only, so it is not asked).
