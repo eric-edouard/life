@@ -1,7 +1,10 @@
+import { existsSync } from "node:fs";
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { digest } from "@life/server/src/core/hash";
 import {
-  download,
+  cachedDownload,
   GIT_SOURCE,
   GIT_VERSION,
   GOG_VERSION,
@@ -17,51 +20,66 @@ import { NETWORKS } from "@life/server/src/sources/networks";
 // Each is for the build machine's chip. A bridge's release tag is in `NETWORKS` (`tag`): bump one there to ship a newer
 // bridge. A checkout builds the bridges alone: `bun scripts/bundled-tools.ts <folder>`, then `LIFE_BRIDGES_DIR=<folder>`.
 
+/** What Life.app's build keeps from one build to the next, for every checkout: outside any output folder, which a build may wipe. */
+export const BUILD_CACHE = join(
+  homedir(),
+  "Library",
+  "Caches",
+  "app.life.build"
+);
+
 /** Programs git runs as separate files that we keep: the rest of its install is scripts, extra tools and the manual. */
 const GIT_KEPT = ["git", "git-remote-http", "git-http-fetch"];
 
 /** `file` is the program of this name in `dir`, signed by `sign`. */
 type Sign = (file: string) => Promise<unknown>;
 
-/** git, built from its pinned source into `tools` (bin/git, libexec/git-core/…: it finds its helpers beside itself; no templates, which a signed app cannot hold: the helper's `GIT_TEMPLATE_DIR` is empty). */
-export async function bundleGit(tools: string, cache: string, sign: Sign) {
-  const src = join(cache, `git-${GIT_VERSION}`);
-  const stage = join(cache, "git-stage");
-  await rm(src, { force: true, recursive: true });
-  await rm(stage, { force: true, recursive: true });
+/**
+ * No Rust, gettext, Perl, Python, expat or OpenSSL: Life needs none of what they add. RUNTIME_PREFIX makes the
+ * install relocatable; symlinks, not hard links, for the 150 programs that are the one binary.
+ */
+const GIT_MAKE = [
+  ...["make", "-j", "6", "prefix=/usr", "RUNTIME_PREFIX=1", "NO_RUST=1"],
+  ...["NO_GETTEXT=1", "NO_TCLTK=1", "NO_PERL=1", "NO_PYTHON=1", "NO_EXPAT=1"],
+  ...["NO_OPENSSL=1", "NO_PCRE2=1", "NO_INSTALL_HARDLINKS=1"],
+];
+
+/**
+ * git's install, built from its pinned source once per source, make line, chip and compiler, and kept in `cache`
+ * (unsigned: a build signs its own copy). It lands whole or not at all.
+ */
+async function builtGit(cache: string) {
+  const compiler = await execOk(["cc", "--version"]);
+  const key = digest(
+    "sha256",
+    JSON.stringify([GIT_SOURCE.sha256, GIT_MAKE, process.arch, compiler]),
+    16
+  );
+  const built = join(cache, `git-${GIT_VERSION}-${key}`);
+  if (existsSync(built)) {
+    return built;
+  }
+  const partial = `${built}.partial`;
+  const src = join(partial, "src");
+  const stage = join(partial, "stage");
+  await rm(partial, { force: true, recursive: true });
   await mkdir(src, { recursive: true });
   await execOk([
-    ...[
-      "tar",
-      "-xJf",
-      await download(GIT_SOURCE, join(cache, basename(GIT_SOURCE.url))),
-    ],
+    ...["tar", "-xJf", await cachedDownload(GIT_SOURCE, cache)],
     ...["-C", src, "--strip-components", "1"],
   ]);
-  // No Rust, gettext, Perl, Python, expat or OpenSSL: Life needs none of what they add. RUNTIME_PREFIX makes the
-  // install relocatable; symlinks, not hard links, for the 150 programs that are the one binary.
-  await execOk(
-    [
-      ...["make", "-j", "6", "prefix=/usr", "RUNTIME_PREFIX=1", "NO_RUST=1"],
-      ...[
-        "NO_GETTEXT=1",
-        "NO_TCLTK=1",
-        "NO_PERL=1",
-        "NO_PYTHON=1",
-        "NO_EXPAT=1",
-      ],
-      ...["NO_OPENSSL=1", "NO_PCRE2=1", "NO_INSTALL_HARDLINKS=1"],
-      ...[`DESTDIR=${stage}`, "install"],
-    ],
-    { cwd: src, timeout: 900_000 }
-  );
-  const gitCore = join(stage, "usr", "libexec", "git-core");
-  for (const f of await readdir(gitCore, { withFileTypes: true })) {
-    if (!(f.isSymbolicLink() || GIT_KEPT.includes(f.name))) {
-      // biome-ignore lint/performance/noAwaitInLoops: one small removal each
-      await rm(join(gitCore, f.name), { force: true, recursive: true });
-    }
-  }
+  await execOk([...GIT_MAKE, `DESTDIR=${stage}`, "install"], {
+    cwd: src,
+    timeout: 900_000,
+  });
+  await rename(stage, built);
+  await rm(partial, { force: true, recursive: true });
+  return built;
+}
+
+/** git, from its pinned source, into `tools` (bin/git, libexec/git-core/…: it finds its helpers beside itself; no templates, which a signed app cannot hold: the helper's `GIT_TEMPLATE_DIR` is empty). */
+export async function bundleGit(tools: string, cache: string, sign: Sign) {
+  const stage = await builtGit(cache);
   await mkdir(join(tools, "bin"), { recursive: true });
   await execOk([
     "ditto",
@@ -74,6 +92,12 @@ export async function bundleGit(tools: string, cache: string, sign: Sign) {
     join(tools, "bin", "git"),
   ]);
   const kept = join(tools, "libexec", "git-core");
+  for (const f of await readdir(kept, { withFileTypes: true })) {
+    if (!(f.isSymbolicLink() || GIT_KEPT.includes(f.name))) {
+      // biome-ignore lint/performance/noAwaitInLoops: one small removal each
+      await rm(join(kept, f.name), { force: true, recursive: true });
+    }
+  }
   for (const f of [
     join(tools, "bin", "git"),
     ...GIT_KEPT.map((k) => join(kept, k)),
@@ -88,7 +112,7 @@ export async function bundleGog(tools: string, cache: string, sign: Sign) {
   const pin = gogRelease(process.arch === "arm64" ? "arm64" : "amd64");
   await mkdir(join(tools, "bin"), { recursive: true });
   await execOk([
-    ...["tar", "-xzf", await download(pin, join(cache, basename(pin.url)))],
+    ...["tar", "-xzf", await cachedDownload(pin, cache)],
     ...["-C", join(tools, "bin"), "gog"],
   ]);
   await sign(join(tools, "bin", "gog"));

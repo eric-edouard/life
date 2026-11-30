@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { EMBEDDER_FILE } from "@life/server/src/core/embedder";
 import {
   bundleLlama,
-  download,
+  cachedDownload,
   type Pin,
   resticRelease,
   uvRelease,
@@ -12,6 +12,7 @@ import {
 import { execOk } from "@life/server/src/core/proc";
 import { buildServer } from "../apps/lifelog/apps/server/scripts/build-server";
 import {
+  BUILD_CACHE,
   bundleBridges,
   bundledNotice,
   bundleGit,
@@ -26,6 +27,7 @@ import {
 // certificate, Apple Development or Developer ID, by hash or name, from `.env`) under the hardened runtime, which
 // loads Sparkle only from the same team (so no self-signed one), else ad hoc. An ad hoc app is a new app to macOS at each build, so
 // it loses its Keychain items and Full Disk Access; one certificate keeps them (a Developer ID for a release).
+// What it downloads, and the git it builds, are kept in `BUILD_CACHE`: a second build downloads nothing.
 // Usage: `bun scripts/app.ts [out]`; `--sparkle` only fetches Sparkle (the gate's Swift build needs it).
 
 const ROOT = join(import.meta.dir, "..");
@@ -74,14 +76,22 @@ const SPARKLE = {
 const MAC = join(ROOT, "apps", "mac");
 const FRAMEWORKS = join(MAC, "Frameworks");
 
-/** Sparkle's xcframework in apps/mac/Frameworks, once. */
+const fetched = (pin: Pin) => cachedDownload(pin, BUILD_CACHE);
+
+/** Sparkle's xcframework in apps/mac/Frameworks, unpacked once per pin: the unpacked one's checksum is written last. */
 async function sparkle() {
-  if (existsSync(join(FRAMEWORKS, "Sparkle.xcframework"))) {
+  const unpacked = join(FRAMEWORKS, ".sha256");
+  if (
+    existsSync(unpacked) &&
+    (await readFile(unpacked, "utf8")) === SPARKLE.sha256
+  ) {
     return;
   }
-  const zip = await download(SPARKLE, join(out, "sparkle.zip"));
+  const zip = await fetched(SPARKLE);
+  await rm(FRAMEWORKS, { force: true, recursive: true });
   await mkdir(FRAMEWORKS, { recursive: true });
   await run(["ditto", "-x", "-k", zip, FRAMEWORKS]);
+  await writeFile(unpacked, SPARKLE.sha256);
 }
 
 /** What macOS shows when Life asks for a permission, and what keeps it a menu-bar app. */
@@ -159,18 +169,16 @@ for (const helper of ["life-eventkit", "life-foundation-model"]) {
 await bundleLlama(
   join(contents, "Helpers", "llama"),
   join(contents, "Resources", "llama.cpp-LICENSE"),
-  out,
+  BUILD_CACHE,
   sign
 );
 
 // Voice: its server (one Bun binary, its licenses to Resources: Helpers holds only code), the Mac helper (Swift),
 // restic and uv from their releases, speaker recognition's files (installed by `voice run identity`) and the
-// embedder's model. Downloads are kept in lifelog's own cache.
+// embedder's model.
 const LIFELOG = join(ROOT, "apps", "lifelog");
 const helpers = join(contents, "Helpers");
 const resources = join(contents, "Resources");
-const fetched = (pin: Pin) =>
-  download(pin, join(LIFELOG, ".build", "host-downloads", basename(pin.url)));
 const quiet = ["--package-path", join(LIFELOG, "apps", "mac-quiet")];
 const scratch = [
   "--scratch-path",
@@ -234,12 +242,11 @@ for (const f of ["app.py", "pyproject.toml", "uv.lock"]) {
 
 // git and gog on one PATH folder, the bridges built for this chip, and where their sources are.
 const tools = join(helpers, "tools");
-const toolsCache = join(LIFELOG, ".build", "host-downloads");
-await bundleGit(tools, toolsCache, sign);
-await bundleGog(tools, toolsCache, sign);
+await bundleGit(tools, BUILD_CACHE, sign);
+await bundleGog(tools, BUILD_CACHE, sign);
 await bundleBridges(
   join(helpers, "bridges"),
-  join(toolsCache, "bridges-src"),
+  join(BUILD_CACHE, "bridges-src"),
   sign
 );
 await writeFile(join(resources, "bundled-tools-NOTICE"), bundledNotice());
