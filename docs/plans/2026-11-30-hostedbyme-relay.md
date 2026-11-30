@@ -166,14 +166,14 @@ Nothing in `memory/`, the archive or `truth/` is touched. Before the cutover, `s
 - [ ] **Bundle C, iPhone app:** App Attest after the pairing proof, handed to the Mac. Proof: the real phone, once.
 - [ ] **Bundle D, migration:** the owner's cutover; delete `apps/edge`, `tailscale.ts` and Funnel's docs; close #137, #1545 and #1610; send the Public Suffix List request.
 
-## Open questions for the owner
+## The owner's decisions (30 Nov 2026)
 
-1. **About $5 a month on Fly for the relay?** Recommended: yes.
-2. **Proof of install by the iPhone's App Attest at pairing?** Recommended: yes. An install with no iPhone gets no address for now.
-3. **Keep `life.ericedouard.com` as your own domain on the relay, so nothing reconnects?** Recommended: yes. The alternative moves your issuer to your hostedbyme name: every connector reconnects and the phone pairs again.
-4. **Delete the Tailscale Funnel path once the relay is proven?** Recommended: yes, so there is one public path.
-5. **Submit to the Public Suffix List now rather than after launch?** Recommended: yes.
-6. **If Porkbun can't sign the zone, move hostedbyme.app's DNS to Cloudflare (DNS only, DNSSEC in one click)?** Recommended: yes.
+1. About $5 a month on Fly for the relay: yes.
+2. Proof of install by the iPhone app's App Attest at pairing: yes. No App Store needed: his own builds (`install:phone`) attest in Apple's development environment, TestFlight builds by private invite in production; the relay takes both, signed by his team. The App ID needs the App Attest capability.
+3. `life.ericedouard.com` stays his address, served through the relay as his own domain: nothing reconnects.
+4. Delete the Tailscale Funnel path once the relay is proven: one public path.
+5. Submit hostedbyme.app to the Public Suffix List now.
+6. If Porkbun can't sign the zone, move hostedbyme.app's DNS to Cloudflare, DNS only.
 
 ## Debt plan
 
