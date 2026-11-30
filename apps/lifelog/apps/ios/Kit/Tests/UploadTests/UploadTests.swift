@@ -851,6 +851,20 @@ private func status(at seconds: Double) -> CaptureStatus {
     #expect(try await driver.run(run) == false)
 }
 
+@Test func thePushTokenGoesEvenWhenThePullFails() async throws {
+    let host = "token-\(UUID().uuidString).test"
+    let defaults = try #require(UserDefaults(suiteName: host))
+    PushToken.keep(Data([0xAB, 0xCD, 0xEF, 0x01]), in: defaults)
+    let fixture = try ScannerFixture()
+    let driver = Driver(
+        library: fixture.library, client: RebuildServer.client(host),
+        capture: .init(worker: fixture.worker, uploader: try makeUploader(fixture, host: host)), tokenSuite: host)
+    // The feed answers 500 every time, as a whole-feed pull did past SQLite's expression depth.
+    RebuildServer.hosts.withLock { $0[host, default: .init()].failures["/changes"] = [500, 500] }
+    await #expect(throws: (any Error).self) { try await driver.run(status(at: 400)) }
+    #expect(RebuildServer.requests(host, "PUT", "/notifications/push-token").count == 1)
+}
+
 @Test func aRestoredPhoneSendsNoSpeechUntilOnePullReachesTheFeedsEnd() async throws {
     let host = "restored-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()

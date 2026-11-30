@@ -1,7 +1,7 @@
 # Connect your assistant
 
 How-to: let Claude or ChatGPT read your Life. You need Life running and [Tailscale](https://tailscale.com) installed
-and signed in on the same Mac.
+and signed in on the same Mac. The iPhone app needs none of this: it reaches your Mac directly, encrypted end to end.
 
 Your assistant reaches Life at an address on your Mac's Tailscale name, like
 `https://your-mac.your-tailnet.ts.net/mcp`. Claude.ai, the Claude apps and ChatGPT call from their makers' servers, so
@@ -11,7 +11,7 @@ your tailnet.
 
 ## Put Life on your tailnet
 
-Life.app has no button for this until Life reaches your assistants through its relay (life#1573). From a checkout,
+Life.app has no button for this yet. From a checkout,
 pointed at Life.app's settings:
 
 1. Run `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state" bun life connect --public`, or without
