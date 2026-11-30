@@ -246,6 +246,18 @@ test("with no speech service, all of the dictation goes to Scribe once", async (
   expect(heardEvents().at(-1)).toMatchObject({ route: "scribe", seconds: 5 });
 });
 
+test("with no speech service, silence: Scribe answers no words, and so does the field", async () => {
+  scribe.respond = () =>
+    Response.json({ language_code: "eng", language_probability: 1, words: [] });
+  const res = await dictate(
+    createApp(servicesWith(NO_SPEECH_SERVICE)),
+    pendantOgg(5)
+  );
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ text: "" });
+  expect(sends()).toHaveLength(1);
+});
+
 test("with no speech service, Scribe failing after it may have billed: 502", async () => {
   scribe.respond = () => new Response("boom", { status: 500 });
   const res = await dictate(

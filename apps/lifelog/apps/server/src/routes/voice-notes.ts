@@ -147,7 +147,7 @@ export function voiceNoteRoutes({
         "`at`; with no speech service set (Windows, or speaker recognition off) all of it goes to " +
         "Scribe. `key` is the sha256 of the note's original file: a note sent to Scribe is sent once, " +
         "and asked again its words come back. Nothing of the audio is kept. 503 when the speech service " +
-        "is busy or transcription is off, or the note needs Scribe while its credits are out or Scribe " +
+        "is busy or down or transcription is off, or the note needs Scribe while its credits are out or Scribe " +
         "takes nothing now: send it again later.",
       method: "post",
       middleware: [sizeLimit(MAX_BYTES)] as const,

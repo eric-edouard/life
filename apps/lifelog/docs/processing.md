@@ -188,8 +188,7 @@ claim, its audio's read included, less a minute, so reconcile never takes a live
 queued again, not an attempt. At the slot the switch, the credits and the quiet ranges are checked again, and the POST
 restarts the block's clock (`request_sent_at`). One cut off by a restart goes again after 10 minutes, unless its routed turns had left for Scribe: those may
 be billed, so it fails, holding its slot until then. Its `billableSeconds` are Scribe's price of the seconds it heard. Without `IDENTITY_URL` set,
-`speech` still sends to Scribe; and with "Recognize speakers by their voice" off, the whole speech service still
-runs, transcription included. ElevenLabs credits used up, Scribe's jobs wait queued, but the speech service
+`speech` still sends to Scribe, and so does Life's `voice.speakers` setting off, which leaves it unset. ElevenLabs credits used up, Scribe's jobs wait queued, but the speech service
 still hears every block: one with only English and French completes; one that needs Scribe waits for the credits,
 queued and never due, until a read of them finds them back, and is then heard again (on the Mac, free) before its
 Thai turns go. The blocks waiting when the rule became Thai only were made due once by a migration (24 Oct 2026), so they

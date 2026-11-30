@@ -163,12 +163,14 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   language it routes, cut from the audio, to ElevenLabs Scribe (`api.elevenlabs.io`), as the pendant's (his yes of 20 Nov 2026;
   [apps/lifelog/SECURITY.md](apps/lifelog/SECURITY.md)). Once per note: its file's sha256 is the claim. On a host with no
   speech service (Windows; a Mac with speaker recognition off) the whole note goes to Scribe instead, with vocabulary hints
-  that can name people, billed per use; the transcription switch off stops it, and every other Scribe send.
+  that can name people, billed per use, past notes a backfill reads included (his pick of 30 Nov 2026, #1708); the
+  transcription switch off stops it, and every other Scribe send.
 - A field's dictation on his phone (`POST /dictation/transcript`) to the voice server's speech service on this Mac; the turns it
   hears as Thai, or all of it when mostly Thai, with vocabulary hints that can name people, to ElevenLabs Scribe under
   its ordinary retention (his decision, 21 Nov 2026; [apps/lifelog/SECURITY.md](apps/lifelog/SECURITY.md)). Once per
   dictation; the voice server keeps no audio and no words. On a host with no speech service (Windows; a Mac with speaker
-  recognition off) all of it goes to Scribe, the same hints, billed per use; the transcription switch off stops it.
+  recognition off) all of it goes to Scribe, the same hints, billed per use (his pick of 30 Nov 2026, #1708); the
+  transcription switch off stops it.
 - Instant dictation, only while his `dictationHeard` switch is `instant` (Settings, Dictation: "Instant (ElevenLabs)"; off by default): the phone streams a field's dictation straight to ElevenLabs Scribe (realtime) with a single-use token this Mac mints only then (`POST /live-words/token`); the ElevenLabs key never leaves the Mac, and the voice server keeps no audio and no words. A run whose stream fails is heard on the Mac as above, so its Thai turns may reach Scribe a second time (his ask, 22 Nov 2026; [apps/lifelog/SECURITY.md](apps/lifelog/SECURITY.md)).
 - To a registered agent's runtime (his Claude subscription, his Codex subscription: OpenAI, or pi on OpenRouter with Life's key, to the memory's hosts that keep nothing only, DeepInfra and Morph: the owner's yes of 22 Nov 2026, relayed by the orchestrator session, `docs/plans/pi-runtime.md`): its brief and packet
   (his words, its notes, the facts of its queued events (for a payment: its amount, in EUR too, its currency, whether it is spending, the money app's category, and when; for an arrival at a place: when he arrived, and where: its coordinates), its open decision) (his yes to the desk, 18 Nov 2026; his
