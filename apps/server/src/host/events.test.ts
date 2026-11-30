@@ -1,5 +1,7 @@
+import { Database } from "bun:sqlite";
 import { expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { DAY, HOUR, iso } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import { DECISIONS } from "../memory/decision-lines";
@@ -12,7 +14,10 @@ import { readPeople } from "../memory/who";
 import type { SourceEvent } from "../records/source";
 import { ARCHIVE, archiveDb } from "../sources/archived";
 import { openBridged } from "../sources/bridged";
+import { toAppleS } from "../sources/imessage";
 import { readEndedLineCalls } from "../sources/line-calls";
+import { proto, whatsappFixture } from "../sources/store-fixtures";
+import { copyWhatsapp, readEndedWhatsappCalls } from "../sources/whatsapp";
 import {
   callMatchableOf,
   DECISION_ANSWERED,
@@ -546,6 +551,91 @@ test("default LINE poll recovers a long call by hangup and keeps its chat partic
     db.close();
     rmSync(archiveDb("line"), { force: true });
     setSettings({ sources: on });
+  }
+});
+
+test("a LINE call recovered outside the chat window cannot name people on a recent call", async () => {
+  const now = Date.parse("2026-11-25T12:00:00Z");
+  const on = settings().sources;
+  const db = openBridged("line", ARCHIVE);
+  try {
+    setSettings({ sources: ["line"] });
+    const add = (
+      id: number,
+      instant: number,
+      sender: string,
+      type: string,
+      text: string,
+      fromMe = 0
+    ) =>
+      db.run(
+        "insert into messages values (?, ?, '!team', 'Team', ?, null, ?, ?, ?, ?, 0, ?)",
+        [id, String(id), sender, fromMe, iso(instant), type, text, iso(instant)]
+      );
+    add(1, now - 8 * DAY - HOUR, "Test Ana", "m.notice", "Voice call (26h0s)");
+    add(2, now - DAY, "unknown", "m.text", "identity context");
+    add(3, now - HOUR, "me", "m.notice", "Voice call (1m0s)", 1);
+    expect(
+      readEndedCalls(await readPeople(), undefined, now).map((c) => [
+        c.id,
+        c.people,
+      ])
+    ).toEqual([
+      ["line:!team/3", []],
+      ["line:!team/1", ["person:test-ana"]],
+    ]);
+  } finally {
+    db.close();
+    rmSync(archiveDb("line"), { force: true });
+    setSettings({ sources: on });
+  }
+});
+
+test("WhatsApp call-only context cannot infer a person from the display name", async () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  try {
+    wa.run(
+      "update ZWACHATSESSION set ZCONTACTJID = '888@lid', ZPARTNERNAME = 'Test Ana'"
+    );
+    add(1, "answered", 59, null);
+    add(2, "missed", 59, null, 90);
+    for (const [id, seconds] of [
+      [1, 30],
+      [2, 0],
+    ] as const) {
+      wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (?, ?)", [
+        id,
+        proto([87, proto([1, proto([3, seconds])])]),
+      ]);
+    }
+    wa.run(
+      "update ZWAMESSAGE set ZMEDIAITEM = Z_PK, ZISFROMME = Z_PK = 1, ZGROUPMEMBER = null, ZFROMJID = '888@lid'"
+    );
+    copyWhatsapp(source, dir, now);
+    const history = new Database(join(source, "CallHistory.sqlite"));
+    history.run(
+      "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
+    );
+    history.run("insert into ZWACDCALLEVENT values ('answered', ?, 30)", [
+      toAppleS(now) - 60,
+    ]);
+    history.close();
+    const readers = [
+      {
+        name: "whatsapp" as const,
+        read: () => [],
+        readEnded: (since: Date, through: Date) =>
+          readEndedWhatsappCalls(since, through, dir, source),
+      },
+    ];
+    expect(
+      readEndedCalls(await readPeople(), readers, now).map((c) => [
+        c.id,
+        c.people,
+      ])
+    ).toEqual([["whatsapp:888@lid/answered", []]]);
+  } finally {
+    wa.close();
   }
 });
 

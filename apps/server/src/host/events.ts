@@ -663,6 +663,8 @@ export function readEndedCalls(
   })),
   now = clock().getTime()
 ): CallPayload[] {
+  const contextSince = new Date(now - CALLS_BACK - DAY);
+  const contextStart = contextSince.toISOString();
   return sources
     .flatMap((s) => {
       let events: SourceEvent[];
@@ -672,10 +674,7 @@ export function readEndedCalls(
           ? deletedReadOf(s.name, (since) => readEnded(since, new Date(now)))(
               new Date(now - CALLS_BACK)
             )
-          : deletedReadOf(s.name, s.read)(
-              new Date(now - CALLS_BACK - DAY),
-              new Date(now + 1)
-            );
+          : deletedReadOf(s.name, s.read)(contextSince, new Date(now + 1));
       } catch (error) {
         log("source.read", {
           ...errorOf(error),
@@ -705,10 +704,13 @@ export function readEndedCalls(
             ...messagePayloadOf(e, people),
             at,
             people: overlappingPhoneCallsOf(
-              chats.get(e.chat) ?? [],
+              (chats.get(e.chat) ?? []).filter(
+                (other) => other === e || other.at >= contextStart
+              ),
               at,
               until,
-              people
+              people,
+              e
             ).people.map((p) => people.refOf(p)),
             until,
             video: e.phoneCall.video,

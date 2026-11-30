@@ -358,32 +358,44 @@ export function readEndedWhatsappCalls(
   }
   // phone_calls has versions and keys on (chat, id); a native id shared by two archived chats is ambiguous.
   // Read the call itself by that key regardless of age. Context carries identities only, never message bodies.
-  const identity = "m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at";
-  return readArchived<Row & { call: Uint8Array | null; id: string }>(
+  const identity = "m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type";
+  return readArchived<
+    Row & {
+      call: Uint8Array | null;
+      candidate: number;
+      id: string;
+      type: number;
+    }
+  >(
     "whatsapp",
     `with candidates as materialized (
        select min(chat) as chat, id from phone_calls where id in (select value from json_each(?2))
        group by id having min(chat) = max(chat) and count(chat) = count(*)
      ), rows as (
-       select ${identity}, (select details from phone_calls d where d.chat = c.chat and d.id = c.id
-                    order by seenAt desc, rowid desc limit 1) as call
+       select ${identity}, 1 as candidate
        from candidates c join messages m on m.rowid = (
          select x.rowid from messages x where x.chat = c.chat and x.id = c.id and x.type = 59
          order by x.seenAt desc, x.rowid desc limit 1)
        union all
-       select ${identity}, null as call from (select distinct chat from candidates) c
+       select ${identity}, 0 as candidate from (select distinct chat from candidates) c
        join messages m on m.chat = c.chat where m.type not in (6, 14) and m.at >= ?1
          and not exists (select 1 from candidates call where call.chat = m.chat and call.id = m.id)
      )
-     select distinct id, chat, chatName, sender, fromMe, at, '' as text, 0 as deleted, call from rows
+     select distinct id, chat, chatName, sender, fromMe, at, type, candidate, '' as text, 0 as deleted,
+       case when type = 59 then (select details from phone_calls d where d.chat = r.chat and d.id = r.id
+         order by seenAt desc, rowid desc limit 1) end as call
+     from rows r
      where chat not like '%@newsletter' and chat not like '%@broadcast'`,
     new Date(since.getTime() - DAY),
     archive,
     senderOf(phonesOfLids(whatsapp)),
     (r) => ({
       files: [],
-      ...(r.call && {
-        phoneCall: { ...phoneCallOf(r.call), history: history.get(r.id) },
+      ...(r.type === CALL && {
+        phoneCall: {
+          ...(r.call ? phoneCallOf(r.call) : { video: false }),
+          history: r.candidate ? history.get(r.id) : null,
+        },
       }),
     }),
     new Date(through.getTime() + 1),
