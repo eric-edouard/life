@@ -1,4 +1,5 @@
 import { SECOND } from "../core/clock";
+import { payments } from "../payments/backend";
 import type { Correction } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import type { FileEntry, Unit } from "../records/unit";
@@ -49,7 +50,7 @@ export function readsOnce(): SharedReads {
   };
 }
 
-/** What a hit holds, by its kind (a person's and a conversation's nothing: their readers open them). */
+/** What a hit holds, by its kind (a person's, a conversation's nothing: their readers open them). */
 export type Hit =
   | { appointment: AppointmentSheet; kind: "appointment" }
   | { kind: "ask"; page: string }
@@ -61,6 +62,7 @@ export type Hit =
       kind: "observation";
       observation: { date: string; id: string; text: string };
     }
+  | { from: string; kind: "payments"; to: string }
   | { kind: "person" }
   | { kind: "turn"; place: { conversation: string; offset: number } }
   | { kind: "unit"; unit: Unit };
@@ -120,6 +122,10 @@ export async function findRef(
         ? hit({ appointment, kind: "appointment" })
         : miss(`no appointment ${ref.id}`);
     }
+    case "payments":
+      return payments()
+        ? hit({ from: ref.from, kind: "payments", to: ref.to })
+        : miss("payments are off");
     case "card":
       return miss(`a card (${ref.id}) is his to answer in Life, not to fetch`);
     case "episode":

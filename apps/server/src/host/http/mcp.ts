@@ -650,7 +650,7 @@ export function buildServer(readsOnly = false) {
     tool(
       server,
       "read_payments",
-      "His payments (bank and wallet, as his money app counts them) from `from` to `to`, each placed in his day: when, how much, to whom, its category, where he was and the episode it happened in (a bank that gives only the day: no time, place or episode). Then what each episode cost him, and, per person, the whole of what was paid in the episodes they were in. `who` or `episode` narrows it. To know what an unrecognised payment was, read where he was and the episode.",
+      "His payments (bank and wallet, as his money app counts them) from `from` to `to`, each placed in his day: when, how much, to whom, its category, where he was and the episode it happened in (a bank that gives only the day: no time, place or episode). Then what was paid per category, what each episode cost him, and, per person, the whole of what was paid in the episodes they were in. `who` or `episode` narrows it. To know what an unrecognised payment was, read where he was and the episode.",
       z.object({
         episode: z.string().optional().describe("An ep_ id"),
         from: Day.describe("Earliest day"),

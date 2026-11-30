@@ -23,6 +23,20 @@ test("parseRef: one grammar, each kind from its ref", () => {
   expect(kind("person:test-ana")).toContain("not a read part ref");
   expect(kind("msg:nowhere|x")).toContain("not a message ref");
   expect(kind("msg:whatsapp|")).toContain("not a message ref");
+  // His payments of some days, as `read_payments` shows them: a table's `from`.
+  expect(parseRef("payments-days:2026-11-01/2026-11-30")).toMatchObject({
+    from: "2026-11-01",
+    kind: "payments",
+    to: "2026-11-30",
+  });
+  for (const bad of [
+    "2026-11-01",
+    "2026-11-30/2026-11-01",
+    "2026-11/2026-12",
+    "a/b/c",
+  ]) {
+    expect(kind(`payments-days:${bad}`)).toContain("not a payments ref");
+  }
 });
 
 test("a matter's thread: a matter's or a step's id, then /thread, `before` a day", () => {

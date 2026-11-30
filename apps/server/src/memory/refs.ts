@@ -24,6 +24,7 @@ export type Ref = { id: string } & (
   | { kind: "matter"; thread?: { before?: string; matter: string } }
   | { kind: "message"; message: string; source: SourceName }
   | { kind: "observation" }
+  | { from: string; kind: "payments"; to: string }
   | { kind: "person"; read: ReadPartRef }
   | { jobId: string; kind: "turn"; turnIndex: number }
   | { kind: "unit" }
@@ -35,6 +36,8 @@ const LIFE = "life:";
 const THREAD = /^([^/]+)\/thread(?:\/before\/([^/]+))?$/;
 const MESSAGE = "msg:";
 const FILE = "file:";
+/** His payments of some days, as `read_payments` shows them: `payments-days:<from>/<to>`, days, `to` included. */
+const PAYMENTS = "payments-days:";
 
 /** The kinds told by their id's form alone. */
 const BY_FORM: {
@@ -75,6 +78,14 @@ export function parseRef(id: string): Ref | { error: string } {
     return id.length > FILE.length
       ? { file: id.slice(FILE.length), id, kind: "file" }
       : { error: `"${id}" is not a file ref (file:<ref>)` };
+  }
+  if (id.startsWith(PAYMENTS)) {
+    const [from = "", to = "", ...rest] = id.slice(PAYMENTS.length).split("/");
+    return rest.length === 0 && isDay(from) && isDay(to) && from <= to
+      ? { from, id, kind: "payments", to }
+      : {
+          error: `"${id}" is not a payments ref (payments-days:<from>/<to>, days, from first)`,
+        };
   }
   const form = BY_FORM.find((f) => f.is(id));
   if (form) {

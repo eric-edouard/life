@@ -145,7 +145,10 @@ async function staysOn(from: string, to: string) {
   return each.flatMap((s) => s ?? []);
 }
 
-/** `read_payments`: his payments placed in his days, what each episode cost him, and the people he was with then. */
+/**
+ * `read_payments`: his payments placed in his days, what was paid per category, what each episode cost him, and the
+ * people he was with then. Unnarrowed, it names its ref (`payments-days:<from>/<to>`), which `fetch` opens as the same.
+ */
 export async function paymentsOf(q: {
   episode?: string;
   from: string;
@@ -187,7 +190,15 @@ export async function paymentsOf(q: {
   }
   return asData([
     `Payments ${q.from}${to === q.from ? "" : ` to ${to}`}: ${list.length}, ${euros(paid(list))} paid (EUR at today's rate; money decides what counts):`,
+    ...(q.who || q.episode ? [] : [`(its ref: payments-days:${q.from}/${to})`]),
     ...list.toSorted(byTime).map((p) => `${p.day} ${paymentLine(p).slice(2)}`),
+    "",
+    "Paid per category (most first):",
+    ...[...Map.groupBy(list, (p) => p.payment.category ?? "no category yet")]
+      .map(([c, l]) => ({ c, spent: paid(l) }))
+      .filter(({ spent }) => spent !== 0)
+      .sort((a, b) => b.spent - a.spent)
+      .map(({ c, spent }) => `- ${c}: ${euros(spent)}`),
     "",
     "Paid per episode (most first):",
     ...byEpisode.map(
