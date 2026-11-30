@@ -10,9 +10,8 @@ leak to Life's developer?", and the answer, read from the code alone, is no.
 
 The iPhone app reaches the Mac over iroh, the Mac link (verified on cellular, 29 Nov 2026), with nothing to set up.
 Claude.ai and ChatGPT still need a public address: Tailscale Funnel ([connect](../use/connect.md)). The owner's own
-install keeps a Cloudflare Worker in front of Funnel (`apps/edge/`, #137) until his Mac's Tailscale reaches its
-coordination server again: on 30 Nov the move to his Funnel name was tried and rolled back, the name not resolving
-publicly.
+install keeps a Cloudflare Worker in front of Funnel (`apps/edge/`) until the owner's Mac reaches Tailscale's
+coordination server, so its Funnel name resolves publicly (#137).
 
 ## The design: iroh in both apps (chosen 28 Nov 2026)
 
@@ -54,7 +53,7 @@ while neither exists. #1610 holds the design, what was built, its caveats, the c
 - [x] Choice: iroh (28 Nov 2026).
 - [x] Mac side: keypair, iroh endpoint, the pairing QR with key and relay, discovery off (#1632, #1649, #1686).
 - [x] iPhone app: iroh endpoint, dial the paired key, the voice and connector traffic over it (#1641).
-- [x] SECURITY.md, architecture.md and the glossary updated.
+- [x] SECURITY.md, architecture.md, the glossary and use/connect.md updated.
 - [ ] The owner's connector origin moves to Funnel and `apps/edge` goes (#137), once his Tailscale is online.
 - [ ] Our own iroh relay before launch.
 
