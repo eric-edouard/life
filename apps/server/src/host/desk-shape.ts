@@ -55,17 +55,18 @@ export const isBeforeMoves = (db: Database) =>
       .get() && hasColumn(db, "turn", "move")
   );
 
-/**
- * Whether the store holds a `github_activity` wait (`stepGithubWaits` drops them, his word of 30 Nov 2026): the one
- * step that changes rows, not shape, so its proof is the rows themselves.
- */
+/** Only rows whose filters actually name GitHub, not whose text mentions GitHub. */
+export const GITHUB_WAIT_ROWS = `select id, wait_events from assignment
+  where exists (
+    select 1 from json_each(assignment.wait_events) f
+    where json_type(f.value, '$.repo') is not null
+      or exists (select 1 from json_each(f.value, '$.channels') c where c.value = 'github_activity')
+  )`;
+
+/** Whether the store holds a GitHub wait (`stepGithubWaits` drops it, his word of 30 Nov 2026). */
 export const isBeforeGithubWaits = (db: Database) =>
   hasColumn(db, "assignment", "wait_events") &&
-  db
-    .query(
-      "select 1 from assignment where wait_events like '%github_activity%' or wait_events like '%\"repo\"%'"
-    )
-    .get() !== null;
+  db.query(GITHUB_WAIT_ROWS).get() !== null;
 /** Whether the store at `db` is of an old shape: only the desk helper's store steps (`desk/store-step.ts`) change it. */
 export const isOldShape = (db: Database) =>
   isBeforeAssignments(db) ||

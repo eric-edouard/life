@@ -1,6 +1,5 @@
 import { daysBefore, iso, SECOND } from "../core/clock";
 import { digest } from "../core/hash";
-import { count } from "../core/lists";
 import type { SourceName } from "../core/names";
 import { redact } from "../core/redact";
 import { settings } from "../core/settings";
@@ -344,9 +343,6 @@ const byDay = (events: SourceEvent[]) => [
 /** A chat-day, thread-day, note-day, repo-day, device-day, measurement-day or photo-day, cut by its source's kind. */
 function cut(list: SourceEvent[], resolve: Resolve) {
   const kind = kindOf((list[0] as SourceEvent).source);
-  if (kind === "repo") {
-    return repoDay(list);
-  }
   if (kind === "screen") {
     return activityDay(list, deviceDayText(list));
   }
@@ -556,45 +552,6 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
         items: sorted.length,
       },
       title,
-    },
-  };
-}
-
-/** "+4,673 −199": the lines of some repo-days. */
-export function lineCounts(stats: Unit["stats"][]) {
-  const n = (k: "added" | "removed") =>
-    stats.reduce((t, s) => t + (s[k] ?? 0), 0).toLocaleString("en");
-  return `+${n("added")} −${n("removed")}`;
-}
-
-/**
- * The unit of one repo's commits on a local day (a repo-day), made like a chat-day. The summary is the day's commit
- * subjects, which makes them searchable; the title counts commits and lines.
- */
-function repoDay(list: SourceEvent[]): Built {
-  const byId = new Map(list.map((e) => [e.id, e]));
-  const { messages, text, unit } = chatDay(list, () => null);
-  const sum = (k: "added" | "removed") =>
-    messages.reduce((n, m) => n + (byId.get(m.id)?.[k] ?? 0), 0);
-  const others: Record<string, number> = {};
-  for (const m of messages.filter((x) => !x.fromMe)) {
-    others[m.sender] = (others[m.sender] ?? 0) + 1;
-  }
-  const by = unit.stats.items - unit.stats.fromMe;
-  const stats = {
-    ...unit.stats,
-    added: sum("added"),
-    ...(by > 0 ? { others } : {}),
-    removed: sum("removed"),
-  };
-  return {
-    messages,
-    text,
-    unit: {
-      ...unit,
-      stats,
-      summary: clip(messages.map((m) => redact(m.text)).join("; ")),
-      title: `${unit.key}: ${count(unit.stats.items, "commit")}${by > 0 ? ` (${by} by others)` : ""}, ${lineCounts([stats])}`,
     },
   };
 }

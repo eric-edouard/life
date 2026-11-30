@@ -7,7 +7,12 @@ import {
   type Store,
   withStore,
 } from "../sources/voice-server";
-import { deletionsNow, keptConversations, readUnits } from "./memory-files";
+import {
+  deletionsNow,
+  keptConversations,
+  readUnits,
+  readUnitsOf,
+} from "./memory-files";
 import {
   asChatOrNot,
   describeFiles,
@@ -19,6 +24,7 @@ import type { Truth } from "./read-truth";
 import {
   enabledSources,
   hasReader,
+  isStoredOnly,
   kindOf,
   quietly,
   readySources,
@@ -36,7 +42,7 @@ import {
   voiceNames,
   voiceUnitsOf,
 } from "./units";
-import { dayStart, lastDays, localDate, type Window } from "./zones";
+import { dayStart, lastDays, localDate, unitDays, type Window } from "./zones";
 
 /**
  * The default look-back of every step: yesterday, plus what a sleeping Mac or a late transcript left behind, and the
@@ -73,9 +79,11 @@ export async function gather(
   // The voice units come from the watcher's store, cut first as the registry lists it (a chapter unit as stored); every
   // other source's from its events, in the registry's order. Only the sources he turned on that can be read now; the others' units are kept.
   const sources = readySources().filter(
-    (s) => options.voice !== false || s.kind !== "voice"
+    (s) => !isStoredOnly(s) && (options.voice !== false || s.kind !== "voice")
   );
-  const skipped = enabledSources().filter((s) => !sources.includes(s));
+  const skipped = enabledSources().filter(
+    (s) => !(isStoredOnly(s) || sources.includes(s))
+  );
   for (const s of options.log === quietly ? [] : skipped) {
     log("source.read", { ok: true, skipped: s.missing?.(), source: s.name });
   }
@@ -113,7 +121,15 @@ export async function gather(
     events: showFiles(events, known),
     s,
   }));
+  const stored = new Set(
+    enabledSources()
+      .filter(isStoredOnly)
+      .map((s) => s.name)
+  );
   const built = [
+    ...(stored.size ? readUnitsOf(unitDays(window)) : [])
+      .filter((u) => stored.has(u.source))
+      .map(frozenBuilt),
     ...chapters.map(frozenBuilt),
     ...applyRules(voice, keptConversations()),
     ...sourceUnitsOf(
@@ -145,7 +161,7 @@ export async function gather(
     read: counts,
     /** Sources he turned on that can't be read now: their units stay as they were. */
     skipped: (options.voice === false
-      ? SOURCES.filter((s) => !sources.includes(s))
+      ? SOURCES.filter((s) => !(isStoredOnly(s) || sources.includes(s)))
       : skipped
     ).map((s) => s.name),
     truth,

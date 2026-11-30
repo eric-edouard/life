@@ -19,14 +19,13 @@ import { dayStart } from "../memory/zones";
 
 // This release's steps (.claude/rules/memory.md, "A rename or a new field backfills"), run on every start before any command reads
 // the settings or the corrections (`cli.ts`): the settings lose `agents` (spoken asks PR 3, Direction's OK of 21 Nov
-// 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18) and `githubRepos`
-// (GitHub leaves Life, his word of 30 Nov 2026); his Not now on a your
+// 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18); his Not now on a your
 // move card (`your-move-not-now`) becomes his Later on any check (`deferred`, question 12); the voice source's stored
 // name `lifelog` becomes `voice` (his "Yes, rewrite it" of 28 Nov 2026, below). Delete each once it has run on his
 // install.
 
 /** The settings' keys this release drops. */
-const GONE = ["agents", "githubRepos", "notifications"];
+const GONE = ["agents", "notifications"];
 
 /** The voice source's old stored name and its new one. */
 const OLD_VOICE = "lifelog";

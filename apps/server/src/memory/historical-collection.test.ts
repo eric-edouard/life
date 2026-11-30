@@ -17,8 +17,8 @@ import {
 import { readPassages } from "./passages";
 import { loadTruth } from "./read-truth";
 import { SOURCES } from "./sources";
-import { publishUnits, unitDays, writeUnits } from "./unit-writer";
-import { dayNow, dayStart, monthsOf } from "./zones";
+import { publishUnits, writeUnits } from "./unit-writer";
+import { dayNow, dayStart, monthsOf, unitDays } from "./zones";
 
 const window = { from: "2024-01-31", to: "2024-03-02" };
 

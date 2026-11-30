@@ -478,8 +478,13 @@ export type Archived = Descriptor & { store: AppStore };
  */
 export const ARCHIVED = SOURCES.filter((s): s is Archived => Boolean(s.store));
 /** The archived sources he turned on that this system copies: no other app is opened, and a Mac-only one only on the Mac. */
+type CopyingStore = Archived & {
+  store: AppStore & { copy: NonNullable<AppStore["copy"]> };
+};
 export const keptStores = (on = settings().sources) =>
-  enabledSources(ARCHIVED, on).filter(appHere);
+  enabledSources(ARCHIVED, on).filter(
+    (s): s is CopyingStore => Boolean(s.store.copy) && appHere(s)
+  );
 
 /**
  * The sources he turned on that can be read now. One that can't (`missing`: not set up, or its access gone) is left out,
@@ -558,6 +563,10 @@ export type Readable = Descriptor & {
 /** Whether a source has a reader, so a table can read it. */
 export const hasReader = (s: Descriptor): s is Readable =>
   s.kind !== "voice" && Boolean(s.read);
+
+/** A retired source has only its stored units, never new events. */
+export const isStoredOnly = (s: Descriptor) =>
+  s.kind !== "voice" && !hasReader(s);
 
 export function tablesOf(sources: Descriptor[]) {
   const messages = sources.filter(hasReader);

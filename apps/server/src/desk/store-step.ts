@@ -16,6 +16,7 @@ import { settings } from "../core/settings";
 import { openWritable } from "../core/sqlite";
 import { agentHomeOf, filtersOf } from "../host/desk-read";
 import {
+  GITHUB_WAIT_ROWS,
   hasColumn,
   isBeforeAssignments,
   isBeforeFollowsAndStops,
@@ -319,7 +320,7 @@ type StoredFilter = EventFilter & { repo?: string };
 
 /**
  * Strips GitHub from every stored wait (`stepOnce`, his word of 30 Nov 2026): `github_activity` leaves each filter's
- * channels and `repo` goes; a filter left with no channel goes, the wait's other filters stay.
+ * channels; repo-specific filters and filters left with no channel go. If none remain, the open wait is due now.
  */
 export const stepGithubWaits = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
   stepOnce(
@@ -329,28 +330,24 @@ export const stepGithubWaits = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
     "desk-before-github-waits-",
     (db) => {
       const rows = db
-        .query<{ id: string; wait_events: string }, []>(
-          "select id, wait_events from assignment where wait_events like '%github_activity%' or wait_events like '%\"repo\"%'"
-        )
+        .query<{ id: string; wait_events: string }, []>(GITHUB_WAIT_ROWS)
         .all();
       for (const row of rows) {
-        db.run("update assignment set wait_events = ? where id = ?", [
-          JSON.stringify(
-            // The stored filter may still hold `repo`; `EventFilter` no longer does.
-            filtersOf(row).flatMap(
-              ({ repo: _repo, ...filter }: StoredFilter) => {
-                const channels = filter.channels?.filter(
-                  (channel) => channel !== "github_activity"
-                );
-                if (channels?.length === 0) {
-                  return [];
-                }
-                return [{ ...filter, ...(channels && { channels }) }];
-              }
-            )
-          ),
-          row.id,
-        ]);
+        // A repo-specific filter only ever matched GitHub, even with other channels.
+        const filters = filtersOf(row).flatMap(
+          ({ repo, ...filter }: StoredFilter) => {
+            const channels = filter.channels?.filter(
+              (channel) => channel !== "github_activity"
+            );
+            return repo !== undefined || channels?.length === 0
+              ? []
+              : [{ ...filter, ...(channels && { channels }) }];
+          }
+        );
+        db.run(
+          "update assignment set wait_events = ?, wait_until = case when ? = 0 and closed_at is null then min(wait_until, opened_at) else wait_until end where id = ?",
+          [JSON.stringify(filters), filters.length, row.id]
+        );
       }
     }
   );

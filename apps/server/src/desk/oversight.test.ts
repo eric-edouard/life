@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { clock, DAY, MIN } from "../core/clock";
 import { DESK_AGENT } from "../core/names";
 import { DESK_AGENT_FOLDERS, DESK_STORE } from "../core/paths";
-import { setSettings } from "../core/settings";
+import { readSettings, setSettings } from "../core/settings";
 import { agentsNow, agentsOnProjects } from "../host/agents-now";
 import { ask, asksFor } from "../host/asks";
 import {
@@ -510,6 +510,7 @@ test("change_registered_agent records his word and answers with what the desk di
   // His repo folder holds the project's repo, so a start naming no folder begins there.
   const repo = join(folder, "test-shop-site");
   mkdirSync(join(repo, ".git"), { recursive: true });
+  const { reposFolder } = readSettings();
   setSettings({ reposFolder: folder });
   try {
     await expect(
@@ -582,6 +583,7 @@ test("change_registered_agent records his word and answers with what the desk di
     await stopTicking?.();
     book.mockRestore();
     truth.mockRestore();
+    setSettings({ reposFolder: reposFolder ?? null });
   }
 }, 30_000);
 

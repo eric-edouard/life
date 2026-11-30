@@ -309,11 +309,7 @@ export async function resolveDraft(
       `Not done: a draft's \`channel\` is the source it goes through: one of ${sending.map((x) => x.name).join(", ") || "none on this Mac"}.`
     );
   }
-  const problem = draftProblemOf(
-    draft,
-    s.kind === "mail" ? "mail" : "chat",
-    Boolean(s.send.opensWithSubject)
-  );
+  const problem = draftProblemOf(draft, s.kind === "mail" ? "mail" : "chat");
   if (problem) {
     throw new Error(`Not done: ${problem}.`);
   }
