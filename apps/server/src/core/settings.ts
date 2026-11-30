@@ -285,7 +285,7 @@ export const Settings = z
       })
       .strict()
       .optional(),
-    /** The folder holding his code repos, `~/` allowed: the git source reads nothing without it. */
+    /** The folder holding his code repos, `~/` allowed: where a project's agent starts, in the repo it names (`change-registered-agent.ts`); never read into memory. */
     reposFolder: z.string().optional(),
     /** The sources he turned on, by name: no other is read, searched or shown. */
     sources: z.array(SourceName).default([]),

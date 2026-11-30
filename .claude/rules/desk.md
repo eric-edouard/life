@@ -14,14 +14,12 @@ paths:
 
 - Recorded text never makes Life's code act. Model calls see no tools and no instruction files (`models/llm.ts`).
 - An agent reads what it pulls through the connector as data.
-- A wake hands the event's facts (who, where, when; a payment's, arrival's or GitHub activity's fields), never its
+- A wake hands the event's facts (who, where, when; a payment's or an arrival's fields), never its
   words. One assignment of each agent per event (`routeOf`). On a matter it opens with Life's own record
   (`matterRecordOf`), never the event's text (20 Nov 2026).
 - Words choose a wake in three ways only; code only tests the text and queues the wake, never runs or hands it over:
   - the wait's pattern (`text_matches`; `EventFilter`, `matcherOf`, shared with the connector's poll) on a message as
-    its readers see it, a payment's merchant, category and note, an arrival's line, or a GitHub activity's title and
-    body (20 Nov 2026). A GitHub wait names `owner/name` or `owner/*`; only repos open waits name are read, through
-    `gh`, never stored (life#774).
+    its readers see it, a payment's merchant, category and note, or an arrival's line (20 Nov 2026).
   - closeness in meaning to its matter (`desk/matter-net.ts`, the Mac's embedder; 18 Nov 2026).
   - the arrival reader's confirmed ask, promise or wait for him, or his word that he will do something
     (`memory/arrival-reader.ts`, `confirmedArrivalsOf`; 20 Nov 2026). Apple's on-device yes alone never wakes; a low
