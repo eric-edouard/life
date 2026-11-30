@@ -15,6 +15,8 @@ import {
   voiceStore,
 } from "../sources/store-fixtures";
 import { apply } from "../sources/voice-server";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as backend from "../todo-list/backend";
 import type { Health } from "./health";
 import { hear } from "./hear";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -169,8 +171,14 @@ test("a restart hears again every turn first seen in the 10 minutes before the n
   }
 });
 
-test("lifelog down, the to-do minute still runs (1 Nov: 20 h of failed polls ran none)", async () => {
+test("lifelog down, the to-do pull still runs, on its own 5-minute timer (1 Nov: 20 h of failed polls ran none)", async () => {
   const server = voiceServer({});
+  const pull = spyOn(backend, "pull").mockResolvedValue({
+    deleted: [],
+    live: [],
+    prefix: "reminders",
+    shared: [],
+  });
   const spies = [
     // The code it runs at start, then twice unchanged (two failed polls), then new: it exits.
     spyOn(proc, "readRunning")
@@ -182,13 +190,19 @@ test("lifelog down, the to-do minute still runs (1 Nov: 20 h of failed polls ran
   ];
   const timer = spyOn(globalThis, "setInterval");
   const cleared = spyOn(globalThis, "clearInterval");
+  const every = (ms: number) =>
+    timer.mock.calls.find((c) => c[1] === ms)?.[0] as (() => void) | undefined;
   try {
     expect(await watch()).toBe(0);
-    // Every minute on its own, until new code stops the watcher.
-    expect(timer).toHaveBeenCalledWith(expect.any(Function), MIN);
+    // The first read at start, then one every 5 minutes, never the minute's.
+    expect(pull).toHaveBeenCalledTimes(1);
+    every(5 * MIN)?.();
+    expect(pull).toHaveBeenCalledTimes(2);
+    every(MIN)?.();
+    expect(pull).toHaveBeenCalledTimes(2);
     expect(cleared).toHaveBeenCalledWith(timer.mock.results[0]?.value);
   } finally {
-    for (const s of [...spies, timer, cleared]) {
+    for (const s of [pull, ...spies, timer, cleared]) {
       s.mockRestore();
     }
     server.close();

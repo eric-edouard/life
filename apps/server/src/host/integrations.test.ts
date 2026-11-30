@@ -9,6 +9,7 @@ import { integrationHealthOf } from "./integration-health";
 import {
   aiFactsOf,
   backfillLineOf,
+  grantsKeyOf,
   holdsLineOf,
   howFarBackOf,
   type IntegrationReads,
@@ -167,6 +168,14 @@ test("Google's sign-in is done only once one of his accounts still works", () =>
       })
     )
   ).toBe(true);
+});
+
+test("Google's grant probes are cached under his accounts and their validity: signing one in again, or a token going bad, asks at once", () => {
+  const ana = { address: "ana@example.test", scopes: [], valid: true };
+  const bo = { address: "bo@example.test", scopes: [], valid: true };
+  expect(grantsKeyOf([ana, bo])).toBe(grantsKeyOf([ana, bo]));
+  expect(grantsKeyOf([ana])).not.toBe(grantsKeyOf([ana, bo]));
+  expect(grantsKeyOf([{ ...ana, valid: false }])).not.toBe(grantsKeyOf([ana]));
 });
 
 /** A made-up holding, as a source's own read gives it. */

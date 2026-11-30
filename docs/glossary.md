@@ -393,7 +393,7 @@ their formats are in [SCHEMA.md](SCHEMA.md).
 | reported | Whether a spend's amount is known: false for a billed one whose router did not send its cost on every try (its reported dollars a floor), or an equivalent one whose model has no price or usage. Never guessed. | |
 | source use | What each source costs a day: its items and units, what reads it with and without a model, model reads per unit, tokens and billed dollars (`bun life memory source-use`, `memory/source-use.ts`), from the run log and the index. | |
 | gateway | The phone's path in, on a process of its own (`bun life gateway`, `host/gateway.ts`): the connector, the Mac link, the voice server's `/voice` routes and the status reads the app makes on loopback, all served by `serve` (`host/http/server.ts`), so a batch step in the watcher never freezes the phone's reads. Not voice's server, not the desk's door. | |
-| watcher | The always-on service: every minute it folds in the voice server, hears asks and syncs the to-do list; every 5 minutes it builds today's units from the other sources and describes their new files; no episodes or facts until the night. | |
+| watcher | The always-on service: every minute it folds in the voice server and hears asks; every 5 minutes it syncs the to-do list and builds today's units from the other sources, and describes their new files; no episodes or facts until the night. | |
 | tick | The watcher's minute. Only that. | |
 | online | Life can reach his model provider (`isOnline`). Offline, nothing scheduled runs or alerts. | |
 | status | Whether Life works and how fresh it is. | |

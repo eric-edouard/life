@@ -1,5 +1,7 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { log } from "../core/log";
-import { TEST } from "../core/paths";
+import { DESK_AGENT_PIDS, TEST } from "../core/paths";
 import { WINDOWS } from "../core/platform";
 import { exec } from "../core/proc";
 import { NETWORKS } from "../sources/networks";
@@ -16,7 +18,7 @@ interface Proc {
 }
 
 const PS_LINE = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)\s+(.*)$/;
-/** `ps -Eaxww -o pid=,ppid=,pcpu=,rss=,command=`'s lines: each process's arguments, then its environment. */
+/** `ps -axww -o pid=,ppid=,pcpu=,rss=,command=`'s lines: each process's command line (never its environment: 1.8 MB against 0.7). */
 export const parsePs = (out: string): Proc[] =>
   out.split("\n").flatMap((line) => {
     const m = line.match(PS_LINE);
@@ -62,16 +64,33 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
   [new RegExp(`${AT}/identity/venv/bin/python3? `), () => "voice.identity"],
   [/^\.venv\/bin\/python -m synapse\.app\.homeserver /, () => "homeserver"],
 ];
-/** A bridge, run as `./bridge` in its folder, named at launch (`LIFE_BRIDGE`, `RUN_BRIDGES`). */
-const BRIDGE = /^\.\/bridge -c config\.yaml .*\bLIFE_BRIDGE=([a-z]+)\b/;
+/** A bridge, run as `./bridge` in its folder, named by the config's own path in its command line (`RUN_BRIDGES`). */
+const BRIDGE = /^\.\/bridge -c (.*)\/config\.yaml$/;
 const BRIDGES = new Set<string>(NETWORKS.map((n) => n.name));
-/** A desk agent's runtime and its tools (`LIFE_DESK_AGENT`, set at spawn, inherited): taken only under the desk. */
-const AGENT = /\bLIFE_DESK_AGENT=(agt_[0-9a-f]{12})\b/;
+
+/** The agent each runtime the desk has running belongs to, by pid: its record at spawn (`spawnFor`), never its environment. */
+export function agentPidsOf(dir = DESK_AGENT_PIDS) {
+  const byPid = new Map<number, string>();
+  let names: string[] = [];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return byPid;
+  }
+  for (const name of names) {
+    try {
+      byPid.set(Number(name), readFileSync(join(dir, name), "utf8").trim());
+    } catch {
+      // Gone, or being written: its process is not in this sample.
+    }
+  }
+  return byPid;
+}
 
 const ruleOf = (cmd: string) => {
-  const bridge = cmd.match(BRIDGE)?.[1];
-  if (bridge && BRIDGES.has(bridge)) {
-    return `bridge.${bridge}`;
+  const network = cmd.match(BRIDGE)?.[1]?.split("/").at(-1) ?? "";
+  if (BRIDGES.has(network)) {
+    return `bridge.${network}`;
   }
   for (const [re, name] of RULES) {
     const m = cmd.match(re);
@@ -83,9 +102,9 @@ const ruleOf = (cmd: string) => {
 
 /**
  * CPU % and RSS (MB) summed per group: a process counts under the nearest of itself and its ancestors that a rule
- * names, so a helper's children add to it; the desk's child tagged with an agent, and all under it, count as that agent.
+ * names, so a helper's children add to it; the desk's child recorded for an agent, and all under it, count as that agent.
  */
-export function groupsOf(procs: Proc[]) {
+export function groupsOf(procs: Proc[], agentPids: Map<number, string>) {
   const byPid = new Map(procs.map((p) => [p.pid, p]));
   const named = new Map<number, string | undefined>();
   const groupOf = (pid: number, depth = 0): string | undefined => {
@@ -95,8 +114,8 @@ export function groupsOf(procs: Proc[]) {
     const p = byPid.get(pid);
     const above =
       p && p.ppid > 1 && depth < 64 ? groupOf(p.ppid, depth + 1) : undefined;
-    // An agent's runtime is the desk's child that names it; everything under it is that agent's, whatever it says.
-    const agent = above === "life.desk" && p?.cmd.match(AGENT)?.[1];
+    // An agent's runtime is the desk's child the desk recorded for it; everything under it is that agent's, whatever it says.
+    const agent = above === "life.desk" && p ? agentPids.get(p.pid) : undefined;
     const group = above?.startsWith("agent.")
       ? above
       : ((agent ? `agent.${agent}` : undefined) ??
@@ -177,7 +196,7 @@ export async function sampleResources() {
   isSampling = true;
   try {
     const [ps, load, pressure, swap, df, batt, therm] = await Promise.all([
-      read(["ps", "-Eaxww", "-o", "pid=,ppid=,pcpu=,rss=,command="]),
+      read(["ps", "-axww", "-o", "pid=,ppid=,pcpu=,rss=,command="]),
       read(["sysctl", "-n", "vm.loadavg"]),
       read(["memory_pressure", "-Q"]),
       read(["sysctl", "-n", "vm.swapusage"]),
@@ -186,7 +205,7 @@ export async function sampleResources() {
       read(["pmset", "-g", "therm"]),
     ]);
     log("resource.sample", {
-      procs: ps === null ? null : groupsOf(parsePs(ps)),
+      procs: ps === null ? null : groupsOf(parsePs(ps), agentPidsOf()),
       ...systemOf({ batt, df, load, pressure, swap, therm }),
     });
   } finally {

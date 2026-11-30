@@ -61,7 +61,7 @@ import { sampleResources } from "./resource-sample";
 // derived/watch/health.json (`bun life status`). An outage (the Mac offline, mostly) delays, never loses: the cursor
 // is gap-free and speech up to a week old is still heard, so nothing alerts on it (decided 20 Oct).
 // It also hears "hey Life": once a conversation's speech is complete (`speechIn`, `SPEECH_WAIT_MS`), `hear` records its asks
-// (a wake with no speaker waits for one, up to `NAMING_MS`). Each minute, on its own timer, `tick` reads his to-do list: the voice server
+// (a wake with no speaker waits for one, up to `NAMING_MS`). Every 5 minutes, on its own timer, `tick` reads his to-do list: the voice server
 // down never stops it (1 Nov: 20 h without one). Every 30 minutes his calendar follows the appointments. Every 10 minutes, on another, what search ranks by meaning is embedded, and on a third the photos with no description are described.
 
 let ticking = false;
@@ -82,9 +82,9 @@ async function syncMeasurements() {
   }
 }
 /**
- * Each minute, one at a time, beside the loop (reading his lists takes about 10 s): his changes in his to-do list
- * (apps/server/src/todo-list) recorded as state. `at` is taken before the read: what Life writes during it falls in the
- * lag window.
+ * Every 5 minutes, on its own timer, one at a time, beside the loop (reading his lists takes about 10 s): his changes in
+ * his to-do list (apps/server/src/todo-list) recorded as state. `at` is taken before the read: what Life writes during
+ * it falls in the lag window.
  */
 async function tick() {
   if (ticking || !isOn("todoList")) {
@@ -103,6 +103,14 @@ async function tick() {
   } finally {
     ticking = false;
   }
+}
+
+/** How often his to-do list is read: his own tick reaches Life's ledger within this, and the list is read 12 times an hour rather than 60. */
+const TODO_EVERY = 5 * MIN;
+function todoEvery() {
+  tick().catch((e: Error) =>
+    log("run.error", { ...errorOf(e), step: "todo.tick" })
+  );
 }
 
 let embedding = false;
@@ -487,12 +495,14 @@ export async function watch(): Promise<number> {
   await hold("watch");
   const started = clock();
   minute();
+  todoEvery();
   embedEvery();
   describeEvery();
   picturesEvery();
   appointmentsEvery();
   const timers = [
     setInterval(minute, MIN),
+    setInterval(todoEvery, TODO_EVERY),
     setInterval(pushNewDecisionsAtOnce, DECISIONS_EVERY),
     setInterval(withdrawAnsweredEvery, WITHDRAW_EVERY),
     setInterval(embedEvery, EMBED_EVERY),
@@ -601,9 +611,6 @@ async function quiet(running: string) {
 function minute() {
   syncMeasurements().catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.apple-health" })
-  );
-  tick().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "todo.tick" })
   );
   mailStuckLock().catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.lock" })

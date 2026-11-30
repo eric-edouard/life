@@ -92,7 +92,7 @@ to his agents through the desk, which starts and wakes them.
 ### Reading the backend back
 
 The owner's changes in the backend (tick, untick, edit, priority, urgent, add, delete) come back through `inbound.ts`
-each minute as state only: one `via: "todo_list"` line each, with no `instruction` (they are not the owner's quoted words).
+every 5 minutes as state only: one `via: "todo_list"` line each, with no `instruction` (they are not the owner's quoted words).
 
 - They may close, reopen, reschedule, re-rank, rename, drop or add an item, and nothing else (no ask, send, approval
   or auto-add permission).

@@ -6,8 +6,12 @@
 // reads hold under the same keys.
 
 import { cached, safe } from "../core/cached";
-import { clock, daysBefore, MIN } from "../core/clock";
-import { readGoogleAccounts, readRefusedScopes } from "../core/gog";
+import { clock, daysBefore, HOUR, MIN } from "../core/clock";
+import {
+  type GoogleAccount,
+  readGoogleAccounts,
+  readRefusedScopes,
+} from "../core/gog";
 import type { Engine } from "../core/names";
 import { systemZone } from "../core/platform";
 import { settings } from "../core/settings";
@@ -86,9 +90,10 @@ export async function readIntegrationReads(now: Date) {
       readGoogleAccounts(),
     ]);
   // Only while Google is set: one cheap read per service per working account proves Google granted what gog asked for
-  // (his consent screen lets him untick any, #1667); its answers are dropped.
+  // (his consent screen lets him untick any, #1667); its answers are dropped. A grant changes only when he signs in
+  // again, so they are kept 6 hours, under the accounts and their validity: either changing asks at once.
   const accountsShortOfGrant = isGoogleSet(mac.on)
-    ? await cached("google grants", 5 * MIN, async () =>
+    ? await cached(grantsKeyOf(google), 6 * HOUR, async () =>
         (
           await Promise.all(
             google
@@ -327,6 +332,10 @@ function isGoogleSet(on: ReadonlySet<string>) {
     s.todoList?.backend === "google"
   );
 }
+
+/** The cache key of Google's grant probes: the accounts and their validity, so signing one in again (or its token going bad) asks at once. */
+export const grantsKeyOf = (accounts: readonly GoogleAccount[]) =>
+  `google grants:${accounts.map((a) => `${a.address}:${a.valid}`).join(",")}`;
 
 /** A source's holding, read once an hour: its "holds" line and "How far back" both use it. */
 const holdingOf = (d: Descriptor) =>

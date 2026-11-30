@@ -1,6 +1,9 @@
 import { spawn } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { MIN } from "../../core/clock";
 import { log } from "../../core/log";
+import { DESK_AGENT_PIDS } from "../../core/paths";
 import { cliEnv } from "../../core/platform";
 import {
   type Agent,
@@ -15,9 +18,26 @@ import type { Row } from "./runtime-rows";
 // on one session (`Connection`), opened by the runtime's own protocol (`Open`: ACP's in `acp-runtime.ts`, pi's RPC in
 // `pi-runtime.ts`). One process per turn, closed when the run ends: a turn is one run, his app may open the session
 // between turns. The one exception is `talk` (the main session, Ask Life): its process is kept open across prompts, so
-// his next words pay no start, and closed after `KEEP_WARM_MS` without one. Nothing is written to disk: `live` holds the
-// runs this process drives, and a desk restart ends a running turn (its process dies with its pipe), which the desk's
-// retry covers. This file names no runtime and no protocol.
+// his next words pay no start, and closed after `KEEP_WARM_MS` without one. Nothing else is written to disk: `live` holds
+// the runs this process drives, and a desk restart ends a running turn (its process dies with its pipe), which the desk's
+// retry covers. Each spawn records its pid for the resource sample (`DESK_AGENT_PIDS`). This file names no runtime and no
+// protocol.
+
+/** Records pid `pid` as agent `agent`'s runtime, clearing its file when the process ends: what the resource sample sums an agent's processes by (`agentPidsOf`). */
+function recordAgentPid(pid: number | undefined, agent: string) {
+  if (!pid) {
+    return;
+  }
+  mkdirSync(DESK_AGENT_PIDS, { recursive: true });
+  writeFileSync(join(DESK_AGENT_PIDS, String(pid)), agent);
+}
+
+/** Drops that record. `shortcut:` a record outliving a SIGKILLed desk stays (its pid is no longer a process of the desk's, so nothing reads it); prune the folder at spawn if crashes ever leave many. */
+const forgetAgentPid = (pid: number | undefined) => {
+  if (pid) {
+    rmSync(join(DESK_AGENT_PIDS, String(pid)), { force: true });
+  }
+};
 
 /** Everything from the spawn to the prompt being sent must finish within this, else the process is killed and the launch fails. */
 export const LAUNCH_WITHIN_MS = 30_000;
@@ -87,11 +107,11 @@ export function spawnFor(
 ) {
   const child = spawn(command[0] ?? "", command.slice(1), {
     cwd: a.folder,
-    // `LIFE_DESK_AGENT`: the resource sample sums the runtime and every tool it runs under its agent (`agentPidsOf`).
-    env: { ...cliEnv(), ...env, LIFE_DESK_AGENT: a.id },
+    env: { ...cliEnv(), ...env },
     // Its stderr goes to the desk's own process log (~/Library/Logs), never the event log: it quotes the agent.
     stdio: ["pipe", "pipe", "inherit"],
   });
+  recordAgentPid(child.pid, a.id);
   opening.kill = () => {
     opening.isKilled = true;
     child.kill("SIGKILL");
@@ -103,8 +123,12 @@ export function spawnFor(
   child.stdin.on("error", () => undefined);
   // Bun fires `error` and never `exit` for a spawn that fails (a missing folder).
   const exited = new Promise<void>((resolve) => {
-    child.once("exit", () => resolve());
-    child.once("error", () => resolve());
+    const end = () => {
+      forgetAgentPid(child.pid);
+      resolve();
+    };
+    child.once("exit", end);
+    child.once("error", end);
   });
   const close = async () => {
     child.stdin.end();
