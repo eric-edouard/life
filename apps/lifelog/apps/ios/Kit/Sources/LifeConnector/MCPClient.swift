@@ -28,6 +28,22 @@ public struct MCPClient: Sendable {
         _ tool: String, _ arguments: some Encodable & Sendable = [String: String](), answerKey: String? = nil,
         at origin: URL? = nil, onProgress: (@Sendable (Data) -> Void)? = nil
     ) async throws -> String {
+        do {
+            return try await attempt(tool, arguments, answerKey: answerKey, at: origin, onProgress: onProgress)
+        } catch {
+            // A read that failed is the phone's own outage, recorded here; an action's failure is its `life.action`'s.
+            let failure = MCPError.of(error)
+            if onProgress == nil, failure != .cancelled {
+                AppEvents.record("life.read.failed", ["tool": tool, "reason": failure.name])
+            }
+            throw error
+        }
+    }
+
+    private func attempt(
+        _ tool: String, _ arguments: some Encodable & Sendable, answerKey: String?, at origin: URL?,
+        onProgress: (@Sendable (Data) -> Void)?
+    ) async throws -> String {
         let token = onProgress == nil ? nil : UUID().uuidString
         let body = try JSONEncoder().encode(
             Envelope(tool: tool, arguments: arguments, progressToken: token, answerKey: answerKey))

@@ -35,6 +35,21 @@ public enum MCPError: Error, Equatable, Sendable {
         }
     }
 
+    /// The error as an event names it: its case, never its words (which may be Life's own text).
+    var name: String {
+        switch self {
+        case .unreachable: "unreachable"
+        case .notPaired: "notPaired"
+        case .wrongCode: "wrongCode"
+        case .refused: "refused"
+        case .failed: "failed"
+        case .offline: "offline"
+        case .timedOut: "timedOut"
+        case .streamDropped: "streamDropped"
+        case .cancelled: "cancelled"
+        }
+    }
+
     /// The error as this module names it: a `URLError` that means "cannot reach", else the error in words.
     public static func of(_ error: any Error) -> MCPError {
         if let known = error as? MCPError { return known }

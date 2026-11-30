@@ -251,6 +251,8 @@ public actor MacLinkDialer {
     /// The dial each Mac's next request goes over. Behind a lock, not the actor: a request given up on lets its
     /// connection go from its cancellation handler, which cannot wait for the actor.
     private let connections = Mutex<[String: Dial]>([:])
+    /// Every Mac this process dialed: a dial for one of them again is a redial (`maclink.redialed`).
+    private let dialed = Mutex<Set<String>>([])
 
     init(dial: (@Sendable (MacLinkAddress) async throws -> any MacLinkConnection)? = nil) {
         dialer = dial
@@ -273,6 +275,7 @@ public actor MacLinkDialer {
             }
         } catch let error as URLError where error.code == .networkConnectionLost {
             letGo(dial, of: address)
+            AppEvents.record("maclink.dropped", ["mac": String(address.mac.prefix(8))])
             let refused = Self.isClosedAsNotPaired(connection, error)
             try? connection.close(errorCode: 0, reason: Data())
             throw refused ? URLError(.userAuthenticationRequired) : error
@@ -302,6 +305,9 @@ public actor MacLinkDialer {
         }
         let dial = Dial { try await connect(to: address) }
         connections.withLock { $0[address.mac] = dial }
+        if dialed.withLock({ !$0.insert(address.mac).inserted }) {
+            AppEvents.record("maclink.redialed", ["mac": String(address.mac.prefix(8))])
+        }
         do {
             let connection = try await dial.value
             return (dial, connection, try await connection.openStream())

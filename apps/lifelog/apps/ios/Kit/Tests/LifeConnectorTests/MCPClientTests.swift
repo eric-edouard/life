@@ -1,4 +1,5 @@
 import Foundation
+import MacLink
 import Synchronization
 import Testing
 
@@ -223,4 +224,25 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     }
     #expect(bearers.withLock { $0 } == ["Bearer access-1"])
     #expect(store.load()?.tokens.access == "access-new")
+}
+
+/// A read Life did not answer is the phone's own outage: `life.read.failed` names the tool and why, never Life's words.
+/// A call that acts has its `life.action` for that, so it records nothing here.
+@Test func aFailedReadIsAnEvent() async throws {
+    let recorded = Mutex<[(name: String, tool: String, reason: String)]>([])
+    AppEvents.sink = { name, fields in
+        recorded.withLock { $0.append((name, fields["tool"] ?? "", fields["reason"] ?? "")) }
+    }
+    defer { AppEvents.sink = { _, _ in } }
+    let refused = client(host: newHost()) { _ in Reply(status: 500) }
+    await #expect(throws: MCPError.failed("Life answered 500.")) {
+        try await refused.call("read_matter", ["id": "matter_a"])
+    }
+    let mine = recorded.withLock { $0.filter { $0.tool == "read_matter" } }
+    #expect(mine.map(\.name) == ["life.read.failed"])
+    #expect(mine.first?.reason == "failed")
+    await #expect(throws: MCPError.failed("Life answered 500.")) {
+        _ = try await refused.call("change_matter", ["id": "matter_a"]) { _ in }
+    }
+    #expect(recorded.withLock { $0.filter { $0.tool == "change_matter" } }.isEmpty)
 }
