@@ -27,16 +27,12 @@ create table if not exists passages (id text primary key, unit text, source text
 create index if not exists passages_dates on passages(source, start, end);
 create table if not exists coverage (source text, start text, end text, primary key(source,start));`;
 
-/** Native call history is live evidence. Cached search can still show the reported chat event. */
+/** Cache a WhatsApp call as text. An observed outcome conflict survives without its exact window. */
 function passageEvent(e: SourceEvent): SourceEvent {
-  const event =
-    e.source === "whatsapp" && e.phoneCall
-      ? {
-          ...e,
-          phoneCall: { seconds: e.phoneCall.seconds, video: e.phoneCall.video },
-        }
-      : e;
-  return { ...event, text: textOf(event) };
+  const { phoneCall, ...message } = e;
+  return e.source === "whatsapp" && phoneCall
+    ? { ...message, text: textOf(e, false) }
+    : { ...e, text: textOf(e) };
 }
 
 /** A chat's consecutive messages, anchored after a natural silence; writing a neighboring day keeps the same cuts. */
@@ -458,19 +454,21 @@ export function readPassages(
   }
   const db = openReadOnly(path);
   const f = filterOf(range, mail);
+  let rows: Passage[];
   try {
-    return db
+    rows = db
       .query<Stored, string[]>(
         `select id, unit, source, start, end, hash, text, events from passages where ${f.sql}${ids ? " and id in (select value from json_each(?))" : ""} order by end desc`
       )
       .all(...f.args, ...(ids ? [JSON.stringify(ids)] : []))
-      .map((p) => ({
-        ...p,
-        events: (JSON.parse(p.events) as SourceEvent[]).map(passageEvent),
-      }));
+      .map((p) => ({ ...p, events: JSON.parse(p.events) as SourceEvent[] }));
   } finally {
     db.close();
   }
+  for (const row of rows) {
+    row.events = row.events.map(passageEvent);
+  }
+  return rows;
 }
 
 /** The collected windows must span every source without a gap before absent hashes can safely be pruned. */

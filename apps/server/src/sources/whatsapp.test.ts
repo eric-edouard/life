@@ -10,11 +10,13 @@ import {
 import { join } from "node:path";
 import { DAY, HOUR } from "../core/clock";
 import { incomingArchived, readArchivedMessageAt } from "./archived";
+import { toAppleS } from "./imessage";
 import { BRIDGES } from "./matrix";
 import { proto, whatsappFixture } from "./store-fixtures";
 import {
   copyWhatsapp,
   phoneCallOf,
+  readEndedWhatsappCalls,
   readWhatsapp,
   WHATSAPP,
   whatsappEventOf,
@@ -90,6 +92,48 @@ test("a call is a message of its chat: its details copied as they change, read a
   expect(
     readWhatsapp(new Date(now - HOUR), dir, source)[0]?.phoneCall
   ).toBeUndefined();
+});
+
+test("hangup recovery reads one archived call and bounded participant context in its chat", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  wa.run("insert into ZWACHATSESSION values (2, '130@g.us', 'Other team')");
+  add(1, "call", 59, null);
+  add(2, "recent", 0, "body");
+  add(3, "old", 0, "older body", (9 * DAY) / 1000);
+  add(4, "future", 0, "future body", -60);
+  add(5, "unrelated", 0, "another chat");
+  wa.run("update ZWAMESSAGE set ZCHATSESSION = 2 where Z_PK = 5");
+  const details = proto([87, proto([1, proto([3, 30])])]);
+  wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (1, ?)", [details]);
+  wa.run("update ZWAMESSAGE set ZMEDIAITEM = 1 where Z_PK = 1");
+  copyWhatsapp(source, dir, now);
+  const history = new Database(join(source, "CallHistory.sqlite"));
+  history.run(
+    "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
+  );
+  history.run("insert into ZWACDCALLEVENT values ('call', ?, 30)", [
+    toAppleS(now) - 60,
+  ]);
+  history.close();
+  const read = () =>
+    readEndedWhatsappCalls(new Date(now - 7 * DAY), new Date(now), dir, source);
+  expect(
+    read()
+      .map((e) => [e.id, e.text])
+      .sort()
+  ).toEqual([
+    ["whatsapp:120@g.us/call", ""],
+    ["whatsapp:120@g.us/recent", ""],
+  ]);
+
+  // A copy in a second chat makes the native id ambiguous even when that call is years older.
+  add(6, "call", 59, null, (2 * 365 * DAY) / 1000);
+  wa.run(
+    "update ZWAMESSAGE set ZMEDIAITEM = 1, ZCHATSESSION = 2 where Z_PK = 6"
+  );
+  copyWhatsapp(source, dir, now, true);
+  expect(read()).toEqual([]);
+  wa.close();
 });
 
 test("incoming: an edit or a delete is a later row of the same message, never a new one", () => {

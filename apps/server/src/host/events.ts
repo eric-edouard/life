@@ -28,6 +28,7 @@ import { EventFilter } from "../records/registered-agent";
 import { eventKey, type SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
 import { readEndedPhoneCalls } from "../sources/phone";
+import { readEndedWhatsappCalls } from "../sources/whatsapp";
 import { EVENT_CHANNELS, type Matchable } from "./event-channels";
 
 // Events: what an agent can wait for, MCP's Events extension (SEP-3415, a draft; `io.modelcontextprotocol/events`),
@@ -640,17 +641,24 @@ const chatSources = () =>
       s.kind === "chat"
   );
 
-/**
- * Calls ending in the past week, newest first. Phone reads hangups. Start-only chat readers
- * can recover calls starting in the past eight days; their chat records also give possible participants.
- */
+type CallSource = Pick<Messaging, "name" | "read"> & {
+  readEnded?: (since: Date, through: Date) => SourceEvent[];
+};
+
+const endedReaders: Partial<
+  Record<CallSource["name"], CallSource["readEnded"]>
+> = {
+  phone: readEndedPhoneCalls,
+  whatsapp: readEndedWhatsappCalls,
+};
+
+/** Calls ending in the past week, newest first. Phone and WhatsApp read hangups; other chats have start windows. */
 export function readEndedCalls(
   people: People,
-  sources: (Pick<Messaging, "name" | "read"> & {
-    readEnded?: (since: Date, through: Date) => SourceEvent[];
-  })[] = chatSources().map((s) =>
-    s.name === "phone" ? { ...s, readEnded: readEndedPhoneCalls } : s
-  ),
+  sources: CallSource[] = chatSources().map((s) => ({
+    ...s,
+    readEnded: endedReaders[s.name],
+  })),
   now = clock().getTime()
 ): CallPayload[] {
   return sources

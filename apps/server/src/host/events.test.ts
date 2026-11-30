@@ -23,7 +23,10 @@ import {
 } from "./events";
 
 /** A source whose store holds `list`, row by row from 1, as `incoming` and `read` see it. */
-function fake(name: "mail" | "telegram" | "whatsapp", list: SourceEvent[]) {
+function fake(
+  name: "line" | "mail" | "telegram" | "whatsapp",
+  list: SourceEvent[]
+) {
   return {
     incoming: (from: number) => ({
       end: list.length + 1,
@@ -465,15 +468,18 @@ test("the Phone recovery horizon starts at hangup even after a long FaceTime cal
   expect(poll(hangup + 7 * DAY + 1)).toEqual([]);
 });
 
-test("a chat with only a start reader recovers calls starting in its eight-day window", async () => {
+test("LINE notices use the bounded start reader", async () => {
   const now = Date.parse("2026-11-18T12:00:00Z");
   const firstStart = now - 8 * DAY;
   const callAt = (start: number) =>
-    call({ at: new Date(start).toISOString() }, (26 * HOUR) / 1000);
+    message("line", {
+      at: new Date(start).toISOString(),
+      phoneCall: { seconds: (26 * HOUR) / 1000, video: false },
+    });
   const eligible = callAt(firstStart);
   const found = readEndedCalls(
     await readPeople(),
-    [fake("whatsapp", [callAt(firstStart - 1), eligible])],
+    [fake("line", [callAt(firstStart - 1), eligible])],
     now
   );
   expect(found.map((e) => e.at)).toEqual([eligible.at]);

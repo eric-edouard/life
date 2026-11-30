@@ -11,23 +11,17 @@ import { apply, openStore } from "../sources/voice-server";
 import { cutOf } from "./deletions";
 import { CORRECTIONS } from "./memory-files";
 import { openById } from "./open-by-id";
-import {
-  clippedOf,
-  GOES_ON,
-  NOT_TIMED,
-  WITHIN_REFUSED,
-  wordsWithin,
-} from "./recording-cut";
+import { NOT_TIMED, WITHIN_REFUSED, wordsWithin } from "./recording-cut";
 import { fetchOf } from "./words";
 
 // A recording read cut to a call's exact span (life#875): nothing said before or after the call comes back.
-// Made-up call and recording: 10:00:00 to 10:10:00, each turn its start, end, words and their timings (none: no clip).
+// Made-up call and recording: 10:00:00 to 10:10:00, each turn its start, end, words and their timings.
 
 const CALL = {
   at: "2026-10-14T10:00:00.000Z",
   until: "2026-10-14T10:10:00.000Z",
 };
-const TURNS: [string, string, string, number[][]?, string?][] = [
+const TURNS: [string, string, string, number[][]?][] = [
   ["2026-10-14T09:59:30.000Z", "2026-10-14T09:59:40.000Z", "Room before"],
   [
     "2026-10-14T09:59:50.000Z",
@@ -38,7 +32,12 @@ const TURNS: [string, string, string, number[][]?, string?][] = [
       [15_000, 25_000, 6],
     ],
   ],
-  ["2026-10-14T10:05:00.000Z", "2026-10-14T10:05:10.000Z", "Call middle"],
+  [
+    "2026-10-14T10:05:00.000Z",
+    "2026-10-14T10:05:10.000Z",
+    "Call middle",
+    [[0, 1000, 11]],
+  ],
   [
     "2026-10-14T10:09:50.000Z",
     "2026-10-14T10:10:20.000Z",
@@ -61,14 +60,8 @@ const TURNS: [string, string, string, number[][]?, string?][] = [
       [2000, 3000, 7],
     ],
   ],
-  // A long turn into the call whose timings stop at its preview's end, before the call: none of it is read.
-  [
-    "2026-10-14T09:59:00.000Z",
-    "2026-10-14T10:01:00.000Z",
-    "Long room talk",
-    [[0, 4000, 4]],
-    "2026-10-14T09:59:20.000Z",
-  ],
+  // A long turn into the call with no capture map: none of its words are read.
+  ["2026-10-14T09:59:00.000Z", "2026-10-14T10:01:00.000Z", "Long room talk"],
 ];
 
 const TIMED_TURNS = [
@@ -97,6 +90,13 @@ const TIMED_TURNS = [
 const timingRequests: boolean[] = [];
 const server = voiceServer({
   "/transcription-jobs/job-call/transcript": () => ({
+    turns: TURNS.map(([at, , text, words]) => ({
+      captureTiming: words ? { at, text, words } : null,
+      speakerId: null,
+      text,
+    })),
+  }),
+  "/transcription-jobs/job-legacy/transcript": () => ({
     turns: TURNS.map(([, , text]) => ({ speakerId: null, text })),
   }),
   "/transcription-jobs/job-timed/transcript": (_, query) => {
@@ -116,17 +116,15 @@ const server = voiceServer({
       })),
     };
   },
-  // A turn's clip, its words' timings in ms from its start; the untimed turn gives none.
+  // The older playback clip can carry the same unfiltered text.
   "/turns/clip": (_, q) => {
-    const [at, , text, words, until] = TURNS[Number(q.get("turnIndex"))] ?? [];
-    return words
-      ? { at, audio: null, text, until: until ?? null, words }
-      : null;
+    const [at, , text, words] = TURNS[Number(q.get("turnIndex"))] ?? [];
+    return words ? { at, audio: null, text, until: null, words } : null;
   },
 });
 afterAll(() => server.close());
 
-const open = () => {
+const open = (jobId = "job-call") => {
   const store = voiceStore();
   apply(
     store,
@@ -135,7 +133,7 @@ const open = () => {
       turns: TURNS.map(([startAt, endAt], n) => ({
         ...turnFixture(n, startAt, null, null, "c-call"),
         endAt: endAt || startAt,
-        jobId: "job-call",
+        jobId,
       })),
     })
   );
@@ -156,21 +154,23 @@ test("cut to a call: 30 s before and after left out, inside kept, a crossing tur
   // A turn with no end stored is clipped too: its word after hang-up is not read.
   expect(read).toContain("unknown:speaker: Bye");
   expect(read).not.toContain("secret");
-  // A crossing turn with no timings is said to be left out; one whose timings stop early is said to go on unread.
+  // Untimed turns are left out even when they overlap the interval.
   expect(read).not.toContain("Untimed");
   expect(read).toContain(NOT_TIMED);
   expect(read).not.toContain("Long");
-  expect(read).toContain(GOES_ON);
+  expect(read.split(NOT_TIMED)).toHaveLength(3);
 });
 
-test("a crossing turn whose clip holds no word timings is said to be left out", () => {
-  const turn = {
-    at: "2026-10-14T10:09:50.000Z",
-    end: "2026-10-14T10:10:20.000Z",
-  } as Parameters<typeof clippedOf>[0];
-  expect(
-    clippedOf(turn, { at: turn.at, text: "", until: null, words: [] }, CALL)
-  ).toBe(NOT_TIMED);
+test("an older Voice server's unfiltered text stays out even when the turn is wholly inside", async () => {
+  const before = server.seen.length;
+  const old = () => open("job-legacy");
+  const read = await fetchOf("c-call", undefined, 200, old, CALL);
+  expect(read).not.toContain("Call middle");
+  expect(read).not.toContain("hello");
+  expect(read).toContain(NOT_TIMED);
+  expect(server.seen.slice(before).map((r) => r.path)).toEqual([
+    "/transcription-jobs/job-legacy/transcript",
+  ]);
 });
 
 const openTimed = () => {
@@ -201,7 +201,6 @@ test("a cut reads beyond the playback preview and gives hidden turns no fallback
   expect(cut).not.toContain("Hidden phrase");
   expect(cut).not.toContain("Unplaced phrase");
   expect(cut.split(NOT_TIMED)).toHaveLength(2);
-  expect(cut).not.toContain(GOES_ON);
   await fetchOf("c-timed", undefined, 3, openTimed);
   const requestsBefore = server.seen.length;
   const broad = await fetchOf("c-timed", undefined, 3, openTimed, {
@@ -227,7 +226,7 @@ test("cut to a call: a turn ref opens at the span's first turn, and a page on ke
     CALL
   );
   expect(first).toContain("1–1 of 6");
-  expect(first).toContain(GOES_ON);
+  expect(first).toContain(NOT_TIMED);
   expect(first).toContain(
     `(more: fetch c-call --at ${CALL.at} --until ${CALL.until} --from-turn 1)`
   );
@@ -290,7 +289,7 @@ test("a clip's words wholly inside a span, as spelled; an open side holds all; n
   expect(wordsWithin(null, span)).toBe("");
 });
 
-test("neither a legacy clip nor capture timing restores deleted words", async () => {
+test("capture timing never restores deleted words", async () => {
   const correction = {
     at: "2026-11-24T09:00:00.000Z",
     cuts: [
@@ -308,7 +307,7 @@ test("neither a legacy clip nor capture timing restores deleted words", async ()
       flag: "a",
     });
     const read = await fetchOf("c-call", undefined, 200, open, CALL);
-    // Its timed words inside the span ("hello") are the clip's, cut at places of the turn's own: the turn shows none.
+    // The saved deletion is measured against the original turn, so the cut never projects the word again.
     expect(read).not.toContain("hello");
     expect(read).not.toContain("Ringing");
     // The turns wholly inside the call are read as they were.

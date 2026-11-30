@@ -2,11 +2,10 @@ import { iso } from "../core/clock";
 import type { Unit } from "../records/unit";
 import { turnRef, type VoiceTurn } from "../sources/voice-server";
 import type { TranscriptTurn } from "../sources/voice-server-transcript";
-import { readTurnClip } from "../sources/voice-speakers";
 import { type Deletions, isCut, isGone } from "./deletions";
 
 // A recording read cut to a span of instants, such as a call's exact one (`fetch`'s `at` and `until`, life#875): the
-// turns that overlap it (`turnsOverlapping`), a turn crossing an edge kept to its words wholly inside.
+// turns that overlap it (`turnsOverlapping`), kept to visible capture words wholly inside.
 
 /** A span of instants (ISO, `until` exclusive) a recording is cut to: a call's `at` and `until`. */
 export interface Within {
@@ -59,80 +58,48 @@ export function spanOf(within: Within, unit?: Unit): Within {
 export const isEmptySpan = ({ at, until }: Within) =>
   Boolean(at && until && at >= until);
 
-/** Whether a turn crosses an edge of the span: begun before it, or ending after it or at an end the voice server never gave. */
-const crossesCut = (t: VoiceTurn, { at, until }: Within) =>
-  Boolean((at && t.at < at) || (until && (!t.end || t.end > until)));
-
 /**
- * Keep visible words wholly inside the span, even if the cached turn bounds have moved. Older servers only give a
- * playback clip for crossing turns. Filtered text can have different offsets, so never project a turn he deleted or cut.
+ * Keep visible words wholly inside the span, even if cached turn bounds have moved. The playback clip cannot prove
+ * which words are visible. Filtered text can have different offsets, so never project a turn he deleted or cut.
  */
-export async function clipTurns(
+export function clipTurns(
   shown: VoiceTurn[],
   said: Map<string, TranscriptTurn[]>,
   span: Within,
   deletions: Deletions
 ) {
-  await Promise.all(
-    shown.map(async (t) => {
-      const turn = said.get(t.jobId)?.[t.turnIndex];
-      if (!turn || (turn.captureTiming === undefined && !crossesCut(t, span))) {
-        return;
-      }
-      const ref = turnRef(t.jobId, t.turnIndex, t.at);
+  for (const t of shown) {
+    const turn = said.get(t.jobId)?.[t.turnIndex];
+    if (!turn) {
+      continue;
+    }
+    const ref = turnRef(t.jobId, t.turnIndex, t.at);
+    const timing = turn.captureTiming;
+    if (
+      timing?.text === "" ||
+      isGone(ref, deletions) ||
+      isCut(ref, deletions)
+    ) {
+      turn.text = "";
+    } else {
       turn.text =
-        isGone(ref, deletions) || isCut(ref, deletions)
-          ? ""
-          : await textWithin(t, turn.captureTiming, span);
-    })
-  );
-}
-
-async function textWithin(
-  t: VoiceTurn,
-  timing: TranscriptTurn["captureTiming"],
-  span: Within
-) {
-  if (timing === undefined) {
-    return clippedOf(t, await readTurnClip(t.jobId, t.turnIndex), span);
+        timing?.at && timing.words.length
+          ? wordsWithin(timing, span)
+          : NOT_TIMED;
+    }
   }
-  if (timing?.text === "") {
-    return "";
-  }
-  return timing?.words.length ? wordsWithin(timing, span) : NOT_TIMED;
 }
 
 interface Timed {
   at: string | null;
   text: string;
-  until: string | null;
   words: number[][];
 }
 
-/** A crossing turn's text: its words inside the span, and what of it was not read. */
-export function clippedOf(t: VoiceTurn, timed: Timed | null, span: Within) {
-  if (!timed?.at || timed.words.length === 0) {
-    return NOT_TIMED;
-  }
-  const kept = wordsWithin(timed, span);
-  const stops = timed.until;
-  const goesOn =
-    stops !== null &&
-    (!t.end || stops < t.end) &&
-    (!span.until || stops < span.until);
-  return goesOn ? `${kept} ${GOES_ON}`.trim() : kept;
-}
-
-export const NOT_TIMED =
-  "(a turn crossing the span's edge, left out: the voice server gives no times for its words)";
-export const GOES_ON =
-  "(…this turn goes on inside the span unread: the voice server times only its first seconds)";
+export const NOT_TIMED = "(turn omitted because capture timing is unavailable)";
 
 /** A clip's words that lie wholly inside `span`, as its text spells them; "" with no timings. */
-export function wordsWithin(
-  timed: Pick<Timed, "at" | "text" | "words"> | null,
-  span: Within
-) {
+export function wordsWithin(timed: Timed | null, span: Within) {
   if (!timed?.at) {
     return "";
   }

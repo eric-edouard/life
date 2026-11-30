@@ -466,7 +466,7 @@ export function callSpanOf(e: SourceEvent) {
   return at < until ? { at, until } : undefined;
 }
 
-export function callLine(e: SourceEvent) {
+export function callLine(e: SourceEvent, showWindow = true) {
   const call = e.phoneCall;
   if (e.source !== "whatsapp" || !call) {
     return storedCallLine(e);
@@ -474,21 +474,23 @@ export function callLine(e: SourceEvent) {
   const kind = call.video ? "video call" : "audio call";
   const seconds = call.seconds ?? 0;
   const nativeSeconds = call.history?.seconds;
-  const span = callSpanOf(e);
+  const span = showWindow ? callSpanOf(e) : undefined;
   if (span || (call.seconds === 0 && nativeSeconds === 0)) {
     return storedCallLine(e, span);
   }
   if (nativeSeconds !== undefined && seconds > 0 !== nativeSeconds > 0) {
     return `(${kind}, outcome differs between WhatsApp records)`;
   }
-  const timing = call.history
-    ? "differs between WhatsApp records"
-    : "unverified";
+  const timing =
+    showWindow && call.history
+      ? "differs between WhatsApp records"
+      : "unverified";
   return `(${kind}${seconds > 0 ? `, ${lengthOf(seconds)}` : ""}, timing ${timing})`;
 }
 
 /** A message's text as every reader shows it: a phone call is its call line. */
-export const textOf = (e: SourceEvent) => (e.phoneCall ? callLine(e) : e.text);
+export const textOf = (e: SourceEvent, showCallWindow = true) =>
+  e.phoneCall ? callLine(e, showCallWindow) : e.text;
 
 /**
  * A 1:1 chat's person: its other senders, else its key, else its name (never a mail subject or a call-only display name).

@@ -543,7 +543,7 @@ async function spokenPage(
   const shown = turns.slice(from, from + limit);
   const said = await transcripts(shown, false, span !== null);
   if (span) {
-    await clipTurns(shown, said, span, deletionsNow());
+    clipTurns(shown, said, span, deletionsNow());
   }
   // A voice guess is shown here, in the display alone: the lines extraction and the episodes read never carry it.
   // Each line keeps its turn's place, so a page on starts after the last turn shown, not the last line.

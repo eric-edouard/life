@@ -180,7 +180,7 @@ interface Span {
  * first), else, for a quote too short for `locate`, the cited line whole when the quote is in it.
  */
 function quoted(m: Listed, span: Span) {
-  const texts = span.messages.map(textOf);
+  const texts = span.messages.map((e) => textOf(e));
   const at = m.line - span.start;
   const found = locate(m.quote, texts, at);
   if (found) {

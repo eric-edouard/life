@@ -352,7 +352,7 @@ test("a phone call in a chat is searched by its line, in the passage of the mess
     said("m3", 4, { text: "thanks" }),
   ]);
   expect(rest).toEqual([]);
-  expect(passage?.[1]?.phoneCall?.history).toBeUndefined();
+  expect(passage?.[1]?.phoneCall).toBeUndefined();
   expect(passage?.map((e) => e.text)).toEqual([
     "calling you",
     expect.stringMatching(CALL_LINE),
@@ -360,31 +360,39 @@ test("a phone call in a chat is searched by its line, in the passage of the mess
   ]);
 });
 
-test("cached WhatsApp passages cannot retain formerly supported call cuts", () => {
-  const day = "2026-11-10";
-  const at = iso(dayStart(day).getTime() + MIN);
-  const call: SourceEvent = {
-    at,
-    chat: "c1",
-    fromMe: false,
-    id: "whatsapp:c1/cached-call",
-    phoneCall: { history: { at, seconds: 90 }, seconds: 90, video: false },
-    sender: "ana",
-    source: "whatsapp",
-    text: "",
-  };
-  const path = pathOf();
-  writePassages(
-    [call],
-    { from: day, to: day },
-    [],
-    { whatsapp: readerOf([call]) },
-    path
-  );
-  const db = new Database(path);
-  db.run("update passages set events = ?", [JSON.stringify([call])]);
-  db.close();
-  const event = readPassages({}, false, path)[0]?.events[0];
-  expect(event?.phoneCall?.history).toBeUndefined();
-  expect(event?.text).toMatch(CALL_LINE);
-});
+test.each([
+  [90, CALL_LINE],
+  [0, /^\(audio call, outcome differs between WhatsApp records\)$/],
+] as const)(
+  "cached WhatsApp passages omit call cuts and retain outcome conflicts with native seconds %s",
+  (seconds, label) => {
+    const day = "2026-11-10";
+    const at = iso(dayStart(day).getTime() + MIN);
+    const call: SourceEvent = {
+      at,
+      chat: "c1",
+      fromMe: false,
+      id: "whatsapp:c1/cached-call",
+      phoneCall: { history: { at, seconds }, seconds: 90, video: false },
+      sender: "ana",
+      source: "whatsapp",
+      text: "",
+    };
+    const path = pathOf();
+    writePassages(
+      [call],
+      { from: day, to: day },
+      [],
+      { whatsapp: readerOf([call]) },
+      path
+    );
+    const read = () => readPassages({}, false, path)[0]?.events[0];
+    expect(read()?.phoneCall).toBeUndefined();
+    expect(read()?.text).toMatch(label);
+    const db = new Database(path);
+    db.run("update passages set events = ?", [JSON.stringify([call])]);
+    db.close();
+    expect(read()?.phoneCall).toBeUndefined();
+    expect(read()?.text).toMatch(label);
+  }
+);

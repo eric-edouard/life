@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { constants, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { clock } from "../core/clock";
+import { clock, DAY, SECOND } from "../core/clock";
 import { HOME } from "../core/platform";
 import { fieldsOf } from "../core/protobuf";
 import { openReadOnly } from "../core/sqlite";
@@ -225,14 +225,14 @@ export function readWhatsappPictures(whatsapp = WHATSAPP) {
 }
 
 /** Messages since `since` as events, oldest first. The sender is `+<phone>` when known, else the WhatsApp id. */
-export function readWhatsapp(
+function readWhatsappMessages(
   since: Date,
   archive = ARCHIVE,
   whatsapp = WHATSAPP,
   before?: Date
 ): SourceEvent[] {
   const phones = phonesOfLids(whatsapp);
-  const events = readArchived<
+  return readArchived<
     Row & { call: Uint8Array | null; media: string; name: string; type: number }
   >(
     "whatsapp",
@@ -257,6 +257,16 @@ export function readWhatsapp(
     }),
     before
   );
+}
+
+/** Live call history adds timing evidence after the archive resolves the messages. */
+export function readWhatsapp(
+  since: Date,
+  archive = ARCHIVE,
+  whatsapp = WHATSAPP,
+  before?: Date
+): SourceEvent[] {
+  const events = readWhatsappMessages(since, archive, whatsapp, before);
   const calls = Map.groupBy(
     events.flatMap((e) => {
       if (!e.phoneCall) {
@@ -269,30 +279,62 @@ export function readWhatsapp(
     }),
     (entry) => entry.id
   );
+  if (calls.size) {
+    for (const [id, history] of readCallHistory(whatsapp, [...calls.keys()])) {
+      const entries = calls.get(id);
+      if (entries?.length === 1 && entries[0]) {
+        entries[0].call.history = history;
+      }
+    }
+  }
+  return events;
+}
+
+/** One native record per call id. Check uniqueness across history, including duplicates outside an end window. */
+function readCallHistory(
+  whatsapp: string,
+  selection: string[] | { since: Date; through: Date }
+) {
+  const history = new Map<string, { at: string; seconds: number }>();
   const file = join(whatsapp, "CallHistory.sqlite");
-  if (!(calls.size && existsSync(file))) {
-    return events;
+  if (!existsSync(file)) {
+    return history;
   }
   let db: Database | undefined;
   try {
     db = openReadOnly(file);
-    const rows = db
-      .query<{ id: string; date: number; seconds: number }, [string]>(
+    // The exact shared end can precede the native end by less than a second (callSpanOf).
+    // Each source clock is converted to millisecond precision before the final host check.
+    const byId = Array.isArray(selection);
+    const ids = byId
+      ? "select value from json_each(?)"
+      : `select ZCALLIDSTRING from ZWACDCALLEVENT where ZDURATION > 0
+         and ZDATE + ZDURATION between ? and ?`;
+    const bounds = byId
+      ? [JSON.stringify(selection)]
+      : [
+          toAppleS(selection.since.getTime() - 1),
+          toAppleS(selection.through.getTime() + SECOND + 1),
+        ];
+    for (const { id, date, seconds } of db
+      .query<
+        { id: string; date: number; seconds: number },
+        (string | number)[]
+      >(
         `select ZCALLIDSTRING id, ZDATE date, ZDURATION seconds from ZWACDCALLEVENT
-       where ZCALLIDSTRING in (select value from json_each(?))
-       group by ZCALLIDSTRING having count(*) = 1`
+         where ZCALLIDSTRING in (${ids}) group by ZCALLIDSTRING having count(*) = 1`
       )
-      .all(JSON.stringify([...calls.keys()]));
-    for (const { id, date, seconds } of rows) {
-      const entries = calls.get(id);
-      const call = entries?.length === 1 ? entries[0]?.call : undefined;
+      .all(...bounds)) {
+      const at = fromAppleS(date);
       if (
-        call &&
+        typeof id === "string" &&
+        id &&
         Number.isFinite(date) &&
+        Number.isFinite(at.getTime()) &&
         Number.isFinite(seconds) &&
         seconds >= 0
       ) {
-        call.history = { at: fromAppleS(date).toISOString(), seconds };
+        history.set(id, { at: at.toISOString(), seconds });
       }
     }
   } catch {
@@ -300,7 +342,52 @@ export function readWhatsapp(
   } finally {
     db?.close();
   }
-  return events;
+  return history;
+}
+
+/** Native hangups identify calls in the archive. Only recent rows in those chats supply participant context. */
+export function readEndedWhatsappCalls(
+  since: Date,
+  through: Date,
+  archive = ARCHIVE,
+  whatsapp = WHATSAPP
+) {
+  const history = readCallHistory(whatsapp, { since, through });
+  if (!history.size) {
+    return [];
+  }
+  // phone_calls has versions and keys on (chat, id); a native id shared by two archived chats is ambiguous.
+  // Read the call itself by that key regardless of age. Context carries identities only, never message bodies.
+  const identity = "m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at";
+  return readArchived<Row & { call: Uint8Array | null; id: string }>(
+    "whatsapp",
+    `with candidates as materialized (
+       select min(chat) as chat, id from phone_calls where id in (select value from json_each(?2))
+       group by id having min(chat) = max(chat) and count(chat) = count(*)
+     ), rows as (
+       select ${identity}, (select details from phone_calls d where d.chat = c.chat and d.id = c.id
+                    order by seenAt desc, rowid desc limit 1) as call
+       from candidates c join messages m on m.rowid = (
+         select x.rowid from messages x where x.chat = c.chat and x.id = c.id and x.type = 59
+         order by x.seenAt desc, x.rowid desc limit 1)
+       union all
+       select ${identity}, null as call from (select distinct chat from candidates) c
+       join messages m on m.chat = c.chat where m.type not in (6, 14, 59) and m.at >= ?1
+     )
+     select distinct id, chat, chatName, sender, fromMe, at, '' as text, 0 as deleted, call from rows
+     where chat not like '%@newsletter' and chat not like '%@broadcast'`,
+    new Date(since.getTime() - DAY),
+    archive,
+    senderOf(phonesOfLids(whatsapp)),
+    (r) => ({
+      files: [],
+      ...(r.call && {
+        phoneCall: { ...phoneCallOf(r.call), history: history.get(r.id) },
+      }),
+    }),
+    new Date(through.getTime() + 1),
+    [JSON.stringify([...history.keys()])]
+  );
 }
 
 /** The newest message the archive holds, and when it last copied one (the status snapshot). */
