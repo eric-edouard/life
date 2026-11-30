@@ -385,19 +385,11 @@ function loadTurns(
     const [jobId = "", index = ""] = r.split(":");
     return [sql`(${jobId}, ${Number(index)})`];
   });
-  const ranges =
-    conversationIds.length > 0
-      ? db
-          .select({
-            end: conversations.captureEndedAt,
-            start: conversations.captureStartedAt,
-          })
-          .from(conversations)
-          .where(inArray(conversations.id, conversationIds))
-          .all()
-      : [];
+  // One EXISTS over the conversations, never an OR per range: a whole-feed pull names thousands, past SQLite's
+  // expression depth (1,000).
+  const inConversations = sql`exists (select 1 from ${conversations} where ${inArray(conversations.id, conversationIds)} and ${turns.startAt} >= ${conversations.captureStartedAt} and ${turns.startAt} < ${conversations.captureEndedAt})`;
   const rows =
-    asked.length > 0 || ranges.length > 0
+    asked.length > 0 || conversationIds.length > 0
       ? db
           .select()
           .from(turns)
@@ -406,9 +398,7 @@ function loadTurns(
               asked.length > 0
                 ? sql`(${turns.jobId}, ${turns.turnIndex}) in (values ${sql.join(asked, sql`, `)})`
                 : undefined,
-              ...ranges.map((r) =>
-                and(gte(turns.startAt, r.start), lt(turns.startAt, r.end))
-              )
+              conversationIds.length > 0 ? inConversations : undefined
             )
           )
           .all()

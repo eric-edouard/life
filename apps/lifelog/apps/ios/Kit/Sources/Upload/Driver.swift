@@ -92,6 +92,10 @@ public struct Driver: Sendable {
             unsent = error
         }
         done("outbox")
+        // Never behind the feed: a pull that keeps failing would keep his notifications on a token Apple refuses.
+        if let fields = await PushToken.send(with: client) {
+            event("push.device_token", fields)
+        }
         // Read before the store is scanned: what the status vouches for is already saved.
         let savedThrough = FactsBuilder.savedThrough(status)
         if let capture {
@@ -112,9 +116,6 @@ public struct Driver: Sendable {
             done("feed")
         } catch {
             unpulled = error
-        }
-        if unpulled == nil, let fields = await PushToken.send(with: client) {
-            event("push.device_token", fields)
         }
         let mayUpload = unpulled == nil ? true : try await library.hasPulledWholeFeed()
         if let capture, mayUpload {
