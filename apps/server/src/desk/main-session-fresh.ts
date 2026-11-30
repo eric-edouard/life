@@ -3,7 +3,7 @@ import type { Desk } from "./desk-store";
 import type { Runtime } from "./runtimes/contract";
 
 // When the main session starts a fresh session, and what it carries over: a session past its size or quiet past its
-// time is replaced on the next ask (never compacted), his last exchanges its first message's head (the brief is its
+// time starts fresh on the next ask (never compacted), his last exchanges its first message's head (the brief is its
 // system prompt, `mainAgentOf`).
 
 /** How big a main session grows (its last turn's context, in tokens) before the next ask starts a fresh one. */
@@ -46,10 +46,10 @@ export function carriedOf(db: Desk["db"], entry: number) {
 }
 
 /**
- * Whether the main session's ask starts a fresh session: its session gone (none yet included) or outgrown; an outgrown
- * one still kept is closed first, so the new one starts clean.
+ * Whether the main session's ask starts a fresh session, ending an outgrown one first (`Runtime.stop`): its session
+ * gone (none yet included) or outgrown.
  */
-export async function isReplaced(
+export async function freshenSession(
   db: Desk["db"],
   runtime: Pick<Runtime, "state" | "stop">,
   a: { id: string; session: string | null }

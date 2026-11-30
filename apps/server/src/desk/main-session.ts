@@ -43,7 +43,7 @@ import type {
 import { pendingCardOf } from "./agent-actions";
 import { askAssignment, QUESTION_WAIT } from "./agent-questions";
 import { type Desk, recordToldWork } from "./desk-store";
-import { carriedOf, isOutgrown, isReplaced } from "./main-session-fresh";
+import { carriedOf, freshenSession, isOutgrown } from "./main-session-fresh";
 import { blockProblemOf, stepOf } from "./main-session-lines";
 import {
   ownAssignmentOf,
@@ -416,7 +416,7 @@ async function answerNow(
   };
   turnsIn(db).set(turn, state);
   // A session gone or outgrown is made again, with his last exchanges; a brief changed in code reaches the same one.
-  const isFresh = await isReplaced(db, runtime, a);
+  const isFresh = await freshenSession(db, runtime, a);
   const heard = hearAnswer(desk, entry, ask.catalog, say);
   try {
     const run = await runtime.talk(

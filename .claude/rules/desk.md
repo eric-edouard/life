@@ -79,7 +79,7 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
 - The main session (`desk/main-session.ts`, one at most, 21 Nov 2026) wakes only on his words, never the clock, an
   event or the hand-out; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
   session's opens with his last exchanges, as data). It stays small and quick (glossary, "main session"): on Claude,
-  never give it his connectors or skills back; a session that outgrows itself is replaced, never compacted.
+  never give it his connectors or skills back; a session that outgrows itself starts fresh, never compacted.
   Its door's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`, `record_instruction`) are no other
   agent's, but the caretaker's `correct_memory`.
 - Each such act takes `said` from his words of that ask (`hisWordsIn`): proof the words are his, not that the act

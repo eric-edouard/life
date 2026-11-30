@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { clock } from "../core/clock";
 import { setSettings } from "../core/settings";
-import { askMainSession } from "./main-session";
+import { askMainSession, keepMainSession } from "./main-session";
 import { askedOf, setup } from "./test-desk";
 
 // The main session's fresh sessions (`main-session-fresh.ts`): past its size or quiet over an hour, the next ask starts
@@ -38,7 +38,7 @@ test("a main session past its size, or quiet over an hour, is stopped and the ne
   expect((await next("And now?")())?.ref).toBe(first.ref);
   // An entry he deleted is never carried.
   t.desk.db.run(
-    "insert into thread_entry (asked_at, words, answer, deleted_at) values (?1, '', '', ?1)",
+    "insert into thread_entry (asked_at, words, answer, deleted_at) values (?1, 'Forget this', 'Gone', ?1)",
     [clock().toISOString()]
   );
   // Past its size: a fresh one, given what was said before.
@@ -56,4 +56,15 @@ test("a main session past its size, or quiet over an hour, is stopped and the ne
   const quiet = await next("Still there?")();
   expect(quiet?.ref).not.toBe(grown?.ref);
   expect(quiet?.message).toStartWith("Your last exchanges with him");
+});
+
+test("presence keeps a session warm, but never an outgrown one: the next ask starts fresh", async () => {
+  const first = await asked("Hello", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Hi." })
+  );
+  await keepMainSession(t.desk);
+  expect(t.fake.kept).toEqual([first.ref]);
+  t.desk.db.run("update turn set context_used = 70000");
+  await keepMainSession(t.desk);
+  expect(t.fake.kept).toEqual([first.ref]);
 });
