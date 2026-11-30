@@ -169,5 +169,5 @@ html.standalone body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  background: #000;
+  background: var(--bg);
 }

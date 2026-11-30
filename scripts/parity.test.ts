@@ -8,6 +8,7 @@ import {
   greenOf,
   ROWS,
   regressedOf,
+  resultKeyOf,
 } from "./parity";
 
 // Each parity fixture (the prototype's own made-up data) keeps the shape of the fixture it was copied from:
@@ -159,7 +160,7 @@ test("the gate names a green row whose flow fails or takes more taps than the pr
   // Rows whose task takes taps: the first holds, the second's flow fails, the third takes one more tap, the fourth counted none.
   const rows = ROWS.filter((r) => r.taps > 0).slice(0, 4);
   const ids = rows.map((r) => r.id);
-  const results = new Map(rows.map((r, i) => [r.flow, i !== 1]));
+  const results = new Map(rows.map((r, i) => [resultKeyOf(r), i !== 1]));
   const taps = (id: string) => {
     const i = ids.indexOf(id);
     return i === 3 ? null : (rows[i]?.taps ?? 0) + (i === 2 ? 1 : 0);

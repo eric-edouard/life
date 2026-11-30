@@ -1,5 +1,5 @@
 /* Turn by turn's parts (a proposal of 27 Nov 2026, the direction the owner chose): the phone, the owner's turn, Life working, the answer,
-   the field. Pages link ../components.css, then this file, then keep only their own layout. Dark only: the colours are tokens.css's dark values. */
+   the field. Pages link ../system/system.css, then this file, then keep only their own layout. Dark only: the colours are tokens.css's dark values. */
 :root{color-scheme:dark}
 *{box-sizing:border-box}html,body{margin:0;background:#121316;color:var(--fg);font-family:Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}

@@ -10,7 +10,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Into the chat: every screen and sheet as a turn</title>
-<link rel="stylesheet" href="../../../assets/brand/tokens.css">
+<link rel="stylesheet" href="../system/system.css">
 <link rel="stylesheet" href="../2026-11-28-turn-by-turn-v3/shell.css">
 <style>
 body{padding:28px 20px 80px}
@@ -38,8 +38,8 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 :root{--z:.74}
 @media (max-width:500px){body{padding:16px 0 60px}main>*:not(.grid){margin-left:16px;margin-right:16px}.grid{gap:28px}.el>h3,.el>p{padding:0 16px}}
 /* the phone: App v4's frame, zoomed to fit; a still edge (the live one is the glow page's) */
-.fr{width:calc(390px * var(--z));height:calc(844px * var(--z));position:relative;flex:none}
-.fr .ph{zoom:var(--z);position:relative}
+.frame{width:calc(390px * var(--z));height:calc(844px * var(--z));position:relative;flex:none}
+.frame .ph{zoom:var(--z);position:relative}
 .ph::after{content:"";position:absolute;inset:0;border-radius:var(--r);pointer-events:none;z-index:9;box-shadow:inset 0 0 0 2px rgba(255,248,234,.28),inset 0 0 12px rgba(255,248,234,.12)}
 .ph.still::after{box-shadow:inset 0 0 0 2px rgba(255,248,234,.12)}
 .stage{top:110px;bottom:100px;padding:0 20px;gap:0}
@@ -68,29 +68,20 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 .hl{margin:0 0 6px;font-size:var(--text-profile);font-weight:650;letter-spacing:-.015em;line-height:1.18;text-wrap:balance}
 .hl.flag{color:var(--flag)}
 .sub{margin:0 0 16px;color:var(--muted);font-size:var(--text-body);line-height:1.45}
-.why{margin:0 4px 12px;font-size:var(--text-title);font-weight:600;line-height:1.4}
 .blk{margin-top:12px}
+.say{margin:0 4px 12px;font-size:var(--text-title);font-weight:600;line-height:1.4}
 .lbl{margin:18px 0 6px;font-size:var(--text-heading);font-weight:600;color:var(--muted)}
 
 /* parts copied from App v4 and card shapes */
-.s-card{gap:12px;flex:none}
 .s-disc svg{width:20px;height:20px}
 .s-disc.flag{color:var(--flag)}
-.s-disc.ok{color:var(--ok)}
-.s-act{margin-top:4px}
 .go{width:100%;height:46px;border-radius:23px;background:var(--fg);color:var(--on);font-size:var(--text-body);font-weight:650;display:flex;align-items:center;justify-content:center;gap:8px}
-.go.busy{background:var(--tint);color:var(--fg)}
-.go.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
-.go svg{width:16px;height:16px}
 .pills{display:flex;justify-content:flex-start;flex-wrap:wrap;gap:6px}
 .pl{height:32px;padding:0 13px;border-radius:16px;background:var(--tint);font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:5px}
 .pl.on{background:var(--fg);color:var(--on)}
 .pl svg{width:13px;height:13px}
 .duo{display:flex;gap:8px}.duo .pl{flex:1;height:44px;border-radius:22px;justify-content:center;font-size:15px}
 .duo .go{flex:1;width:auto;height:44px}
-.steps{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px;counter-reset:s}
-.steps li{display:flex;gap:12px;font-size:var(--text-body);line-height:1.4;counter-increment:s}
-.steps li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:13px;background:var(--tint);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:650}
 .chk{display:flex;flex-direction:column;gap:10px}
 .chk div{display:flex;align-items:center;gap:10px;font-size:var(--text-body)}
 .chk i{flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;color:var(--ok)}
@@ -98,11 +89,6 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 .chk .no i{color:var(--flag)}
 .chk .run i{border-radius:10px;box-shadow:inset 0 0 0 2px var(--tint);border-top:2px solid var(--fg);animation:spin 1s linear infinite;color:transparent}
 @keyframes spin{to{transform:rotate(360deg)}}
-.box{border-radius:var(--block-radius);background:var(--tile);padding:4px 14px}
-.kv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;font-size:var(--text-body)}
-.kv span{color:var(--muted)}
-.kv b{font-weight:600;text-align:right}
-.kv .mono{font-family:var(--font-mono);font-size:13px;font-weight:450}
 .s-setb{padding:2px 16px}
 .s-setr b{font-weight:600}
 .s-setr>svg{flex:none;width:16px;height:16px;color:var(--muted)}
@@ -116,7 +102,7 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 .opt b{display:block;font-size:var(--text-body);font-weight:650}
 .opt small{display:block;font-size:var(--text-line);color:var(--muted);margin-top:2px;line-height:1.35}
 .opt .tag{display:inline-block;margin-top:6px;font-size:12px;font-weight:650;color:var(--ai)}
-.vals{display:flex;gap:8px}.vals .pl{flex:1;height:44px;border-radius:22px;justify-content:center;font-size:14px}
+.pick{display:flex;gap:8px}.pick .pl{flex:1;height:44px;border-radius:22px;justify-content:center;font-size:14px}
 .code{display:flex;flex-direction:column;align-items:center;gap:6px;border-radius:var(--block-radius);background:var(--tile);padding:16px}
 .code b{font-family:var(--font-mono);font-size:26px;font-weight:600;letter-spacing:3px}
 .code small{font-size:var(--text-line);color:var(--muted)}
@@ -141,7 +127,6 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 .notice b{display:block;font-size:var(--text-title);font-weight:650}
 .notice small{display:block;font-size:var(--text-line);color:var(--muted)}
 .notice .s-disc{background:none}
-.phrase{flex:1;display:flex;align-items:center;font-size:44px;font-weight:650;letter-spacing:-.03em;line-height:1.12}
 .ring{width:22px;height:22px;border-radius:11px;background:conic-gradient(var(--fg) 0 40%,var(--tint) 40% 100%);-webkit-mask:radial-gradient(circle,transparent 7px,#000 8px);mask:radial-gradient(circle,transparent 7px,#000 8px)}
 .next{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:16px}
 .next .pl{height:34px;border-radius:17px;font-size:13.5px}
@@ -192,7 +177,8 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 </ol>
 </main>
 
-<script>
+<script type="module">
+import { AskCard, PhraseBlock } from "../system/index.js";
 const I={
  tick:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>',
@@ -214,7 +200,7 @@ const I={
 
  box:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 7.5L12 3.5l8 4v9l-8 4-8-4z"/><path d="M4 7.5l8 4 8-4M12 11.5v9"/></svg>',
 };
-const card=(disc,title,line,body,cls='')=>`<div class="s-card ${cls}"><div class="s-hd"><div class="s-disc ${disc[1]||''}">${disc[0]}</div><div class="s-tx"><b>${title}</b>${line?`<small>${line}</small>`:''}</div></div>${body}</div>`;
+const ask=(p)=>`<div class="ask">${AskCard(p)}</div>`;
 const sw=(on)=>`<i class="s-sw" role="switch" aria-checked="${on}"></i>`;
 const setr=(t,s,ctl,tick)=>`<div class="s-setr${tick?' tick':''}"><span><b>${t}</b>${s?`<small>${s}</small>`:''}</span>${ctl||''}</div>`;
 const kv=(k,v,c='')=>`<div class="kv"><span>${k}</span><b class="${c}">${v}</b></div>`;
@@ -225,11 +211,9 @@ const old={his:'What’s on today?',a:'<p class="sub" style="margin:0">Two thing
 const S={
 screens:[
  {h:'Pairing screen',was:'"Scan the code on your computer"',note:'Before pairing there is no Life to answer, so the app makes the turn. <b>The camera is iOS’s</b> (a scanner over the thread); the rest is the card.',count:'',edge:'still',his:null,a:
-  `<p class="why">Let’s connect this phone to Life on your Mac.</p>`+card([I.mac],'Pair with your Mac','Once, takes a minute',
-  `<ol class="steps"><li>Open Life on your Mac.</li><li>Scan the code on its last step.</li></ol><div class="s-act"><button class="go">Scan the code</button></div><div class="pills"><span class="pl">Paste the link</span></div>`)},
+  ask({title:'Pair with your Mac',context:'Let’s connect this phone to Life on your Mac. Once, takes a minute.',plan:[{text:'Open Life on your Mac.'},{text:'Scan the code on its last step.'}],options:[{id:'scan',label:'Scan the code'}],recommended:'scan'})+`<div class="blk pills"><span class="pl">Paste the link</span></div>`},
  {h:'Pair sheet',was:'PairSheet',note:'Opening the link makes this turn. The three checks are plan steps that tick in place; replacing a pairing says so in the why.',count:'',edge:'still',his:null,a:
-  `<p class="why">This replaces the Mac this phone is paired with now.</p>`+card([I.mac],'Pair with Life on the studio Mac','studio-mac.local',
-  `<div class="chk"><div><i>${I.tick}</i>The link is valid</div><div><i>${I.tick}</i>The Mac accepts this phone</div><div class="run"><i></i>Your thread reads</div></div><div class="s-act"><button class="go busy">Pairing…</button></div>`)},
+  ask({title:'Pair with Life on the studio Mac',context:'This replaces the Mac this phone is paired with now. studio-mac.local',options:[{id:'pairing',label:'Pairing…'}],recommended:'pairing'})+`<div class="blk chk"><div><i>${I.tick}</i>The link is valid</div><div><i>${I.tick}</i>The Mac accepts this phone</div><div class="run"><i></i>Your thread reads</div></div>`},
  {h:'Person profile',was:'ProfileView',note:'A face’s tap plays the name as his words; the profile is the answer, its sections as blocks. An item on it unfolds in place. Replaces 23 Nov’s profile over the thread.',his:'Nora Lindqvist',a:
   `<div class="face"><div class="big">NL</div></div><h2 class="hl">Nora Lindqvist</h2><p class="sub" style="margin:0">Your landlord in Halden, since March.</p>
   <div class="apps"><i>${I.msg}</i><i>${I.call}</i><i>${I.mail}</i></div>
@@ -246,7 +230,7 @@ screens:[
   <div class="blk pills"><span class="pl">Run all checks</span><span class="pl">Sync now</span><span class="pl">Reconnect</span></div>`},
  {h:'Backup & restore',was:'BackupView, nothing opens it today',note:'"backup" typed. Making it is a still ring, then <b>"Share backup" opens iOS’s share sheet</b>; "Restore" opens iOS’s Files picker, its report a card with the confirm’s two choices.',his:'Back up this phone',a:
   `<h2 class="hl">Your backup is ready.</h2><p class="sub">Recordings, the library and the edits not yet sent, in one file of 1.2 GB. Keep it somewhere other than this phone.</p>`+
-  card([I.box],'Life backup, 29 Nov','1.2 GB',`<div class="s-act"><button class="go">Share backup ${I.out}</button></div>`)+
+  ask({title:'Life backup, 29 Nov',context:'1.2 GB',options:[{id:'share',label:'Share backup'}],recommended:'share'})+
   `<div class="next"><span class="pl">Restore from a backup</span></div>`},
 ],
 sheets:[
@@ -258,16 +242,14 @@ sheets:[
   <div class="opts"><div class="opt sel"><i class="rad"></i><div><b>On your Mac</b><small>Words appear when you pause. Nothing leaves your Mac.</small><span class="tag">Life’s pick</span></div></div>
   <div class="opt"><i class="rad"></i><div><b>Instant</b><small>Words appear as you speak. Your audio goes to ElevenLabs.</small></div></div></div>`},
  {h:'Pendant settings',was:'SettingsView, Pendant, its drop-down menus',note:'Each drop-down becomes a value: equal round pills, the chosen one cream. Also on the Pendant page, which stays.',his:'Warn me when the pendant battery is low',a:
-  `<h2 class="hl">I’ll warn you below 20%.</h2><p class="sub">Change it any time:</p><div class="vals"><span class="pl">Off</span><span class="pl">10%</span><span class="pl on">20%</span><span class="pl">30%</span></div>`},
+  `<h2 class="hl">I’ll warn you below 20%.</h2><p class="sub">Change it any time:</p><div class="pick"><span class="pl">Off</span><span class="pl">10%</span><span class="pl on">20%</span><span class="pl">30%</span></div>`},
  {h:'This phone allows',was:'SettingsView, This phone allows',note:'One row per permission and its state. "Allow" brings iOS’s prompt (designed in setup’s permissions, its own PR); "Settings ↗" opens iOS Settings, outside.',his:'What does this phone allow?',a:
   `<h2 class="hl">Everything but Health.</h2><p class="sub">Location is on while you use Life only.</p>
   ${row(I.bell,'Notifications','Asks reach you','<span class="st ok">'+I.tick+'On</span>')}${row(I.bt,'Bluetooth','The pendant','<span class="st ok">'+I.tick+'On</span>')}${row(I.pin,'Location','Where things were said','<span class="pl">Settings '+I.out+'</span>')}${row(I.heart,'Apple Health','Sleep and workouts','<span class="pl">Allow</span>')}`},
  {h:'Needs you',was:'SettingsView, Needs you',note:'Each "Needs you" row is a fix ask Life starts, as App v4 draws it: why, steps, one main button. ElevenLabs’ page opens in Safari.',count:'n',his:null,a:
-  `<p class="why">Dictation stopped working at 14:05: your ElevenLabs credits ran out.</p>`+card([I.bolt,'flag'],'Add ElevenLabs credits','Since 14:05 · dictation is on your Mac meanwhile',
-  `<ol class="steps"><li>Open ElevenLabs and sign in.</li><li>Add credits, or turn on top-ups.</li></ol><div class="s-act"><button class="s-later">Later</button><button class="s-go">Open ElevenLabs ${I.out}</button></div>`)},
+  ask({title:'Add ElevenLabs credits',context:'Dictation stopped working at 14:05: your ElevenLabs credits ran out. Since 14:05 · dictation is on your Mac meanwhile.',plan:[{text:'Open ElevenLabs and sign in.'},{text:'Add credits, or turn on top-ups.'}],options:[{id:'open',label:'Open ElevenLabs'}],recommended:'open'})},
  {h:'Network sign-in',was:'NetworkSignInSheet',note:'The code step fits in the card; the card watches and settles by itself. <span class="out">When a network only offers its own web page, that page still opens as a sheet</span>: an app can’t put a web sign-in in its thread.',count:'n',his:null,a:
-  `<p class="why">WhatsApp signed Life out this morning, so replies can’t go from your Mac.</p>`+card(['<span style="color:#25d366">W</span>'],'Sign in to WhatsApp again','Since 7:20 · 2 replies waiting',
-  `<div class="code"><b>K7QD-29XM</b><small>WhatsApp › Linked devices › Link with phone number</small></div><div class="s-act"><button class="s-later">Later</button><button class="s-go">Open WhatsApp ${I.out}</button></div>`)},
+  ask({title:'Sign in to WhatsApp again',context:'WhatsApp signed Life out this morning, so replies can’t go from your Mac. Since 7:20 · 2 replies waiting.',options:[{id:'open',label:'Open WhatsApp'}],recommended:'open'})+`<div class="blk code"><b>K7QD-29XM</b><small>WhatsApp › Linked devices › Link with phone number</small></div>`},
 ],
 over:[
  {h:'The count',was:'the "Waiting on you: N · urgent" capsule',note:'Back to the round number top left (pick 3A); coral "!" when Life is out of reach. Its tap plays "What’s waiting on me?" and the answer at once.',count:'n',his:'What’s waiting on me?',a:`<h2 class="hl">4 things, one today.</h2>${row('<span>NL</span>','Pay the March rent','840 € · <em>today</em>',I.chev)}${row('<span>SB</span>','Answer Sam about Saturday','WhatsApp · Fri',I.chev)}${row(I.bolt,'Add ElevenLabs credits','Since 14:05',I.chev)}`},
@@ -277,10 +259,10 @@ over:[
   `<h2 class="hl">Two things, both this week.</h2><p class="p">The movers are booked; what’s open is in <a>the flat move</a>.</p>
   <div class="unf">${row('<span>FM</span>','Sign the inventory','Halden flat · <em>Thu</em>','')}${row('<span>FM</span>','Send the new address to the bank','Your move · Fri','')}</div>`},
  {h:'Show someone',was:'PhraseScreen, a full-screen cover',note:'The phrase is its turn, as large as it fits; the field and top controls fade while it’s shown, a tap brings them back. The same turn, no cover.',away:true,his:'How do I say "one ticket to the old town" in Portuguese?',a:
-  `<div class="phrase">Um bilhete para a cidade velha, por favor.</div>`},
+  PhraseBlock({text:'Um bilhete para a cidade velha, por favor.',lang:'pt',mine:'One ticket to the old town, please.'})},
  {h:'Pull down for earlier turns',was:'the hint over the thread',note:'In pager, the turn before peeks as one faded line at the top, saying the same thing with no words of its own. In mix and threaded the thread is simply above.',his:'Book the dentist for next week',peek:true,a:
   `<h2 class="hl">Tuesday at 9:30 is free.</h2><p class="sub">Dr Ferreira, as last time.</p><div class="duo"><span class="pl">Other times</span><button class="go">Book it</button></div>`},
- {h:'A decision’s follow-up',was:'new',note:'He taps "Send to Sam": the card says Sent in place, and the follow-up lands under it, on the same page (pick 1A). App-made turns look like Life’s (pick 2A): they differ only in being instant, offline, with no working line.',his:'Tell Sam I’ll be late',a:card(['<span>SB</span>'],'Send to Sam','WhatsApp',`<div class="s-act"><button class="go ok">${I.tick} Sent</button></div>`)+`<p class="why" style="margin-top:18px">Sent. Want the dinner moved to 20:30 in your calendar?</p><div class="duo"><span class="pl">No</span><button class="go">Move it</button></div>`},
+ {h:'A decision’s follow-up',was:'new',note:'He taps "Send to Sam": the card says Sent in place, and the follow-up lands under it, on the same page (pick 1A). App-made turns look like Life’s (pick 2A): they differ only in being instant, offline, with no working line.',his:'Tell Sam I’ll be late',a:ask({title:'Send to Sam',head:{name:'Sam'},state:'answered',options:[{id:'send',label:'Sent'}],recommended:'send'})+`<p class="say" style="margin-top:18px">Sent. Want the dinner moved to 20:30 in your calendar?</p><div class="duo"><span class="pl">No</span><button class="go">Move it</button></div>`},
 ],
 };
 
@@ -289,8 +271,8 @@ function phone(s){
   const now=`<div class="t now">${s.peek?`<span class="peek">⌃ What’s on today?</span>`:''}${s.his?`<p class="his"><small>9:41</small>${s.his}</p>`:''}${s.a}</div>`;
   const prev=`<div class="t old"><p class="his">${old.his}</p>${old.a}</div>`;
   const field='<span>Ask Life</span>';
-  return `<div class="fr"><div class="ph ${s.edge||''} ${s.away?'away':''}"><div class="sbar"><span>9:41</span><span>●●●●</span></div>${topBar(s.count??'n')}
-  <div class="stage">${prev}${now}</div><div class="field gl">${field}<i class="k mic">${I.mic}</i></div><div class="home"></div></div></div>`;
+  return `<div class="frame"><div class="ph ${s.edge||''} ${s.away?'away':''}"><div class="sbar"><span>9:41</span><span>●●●●</span></div>${topBar(s.count??'n')}
+  <div class="stage life-system">${prev}${now}</div><div class="field gl">${field}<i class="k mic">${I.mic}</i></div><div class="home"></div></div></div>`;
 }
 for(const g in S)document.querySelector(`[data-g="${g}"]`).innerHTML=S[g].map(s=>`<div class="el"><h3>${s.h} <i>· was ${s.was}</i></h3>${phone(s)}<p>${s.note}</p></div>`).join('');
 

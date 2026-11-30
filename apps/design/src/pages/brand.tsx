@@ -1,7 +1,7 @@
 // The brand guide, drawn from tokens.css itself: every variable it declares shows here, so a new token appears
 // without a line of this file changing. The mark is assets/brand's own drawing; the rules in words are docs/brand.md,
 // linked, never copied.
-import tokens from "../../../assets/brand/tokens.css?raw";
+import tokens from "../../../../assets/brand/tokens.css?raw";
 
 const declared = [...tokens.matchAll(/^\s*--([a-z0-9-]+):\s*([^;]+);/gm)].map(
   ([, name = "", value = ""]) => ({
