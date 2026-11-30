@@ -93,6 +93,7 @@ export let calendar: ReturnType<typeof spyOn<typeof google, "googleCalendar">>;
 let listing: ReturnType<
   typeof spyOn<typeof sourceCalendar, "readCalendarEvents">
 >;
+let byId: ReturnType<typeof spyOn<typeof sourceCalendar, "readCalendarEvent">>;
 export let pushed: ReturnType<typeof spyOn<typeof push, "notifyPhone">>;
 export const agreed = (
   start: string,
@@ -161,17 +162,25 @@ export function useAppointmentCalendar() {
       fake as unknown as google.GoogleCalendar
     );
     listing = spyOn(sourceCalendar, "readCalendarEvents").mockImplementation(
-      async (_calendar, _account, from) =>
+      async (_calendar, _account, from, to) =>
         [...events].flatMap(([id, e]) => {
           const event = fakeEvent(id);
-          return event && (e.allDay || !e.to || e.to > from) ? [event] : [];
+          return event &&
+            (!e.from || Date.parse(e.from) < Date.parse(to)) &&
+            (!e.to || Date.parse(e.to) > Date.parse(from))
+            ? [event]
+            : [];
         })
+    );
+    byId = spyOn(sourceCalendar, "readCalendarEvent").mockImplementation(
+      (_calendar, _account, id) => fake.read(id)
     );
     pushed = spyOn(push, "notifyPhone").mockResolvedValue(true);
   });
   afterEach(() => {
     calendar.mockRestore();
     listing.mockRestore();
+    byId.mockRestore();
     pushed.mockRestore();
     setSettings({ appointmentsCalendar: was });
     clean();

@@ -3,10 +3,11 @@ import { type Appointment, Appointments } from "../records/appointment";
 import type { Observation } from "../records/observation";
 import type { ReadReply } from "../records/read-reply";
 import {
+  appointmentReadingsOf,
   arrivalsCitedBy,
-  checkedAppointments,
   heldIdsOf,
   observationsAheadOf,
+  checkedAppointments as projectAppointments,
 } from "./appointments";
 import {
   arrivalAppointmentsOf,
@@ -16,6 +17,11 @@ import {
 } from "./arrival-appointments";
 import type { ObservationStatusInputs } from "./memory-files";
 import { READS } from "./read-replies";
+
+const checkedAppointments = (
+  answer: unknown,
+  inputs: Parameters<typeof projectAppointments>[1]
+) => projectAppointments(appointmentReadingsOf(answer, inputs), inputs);
 
 const UNIT = "unit_000000000001";
 const NEW_ID = /^apt_[0-9a-f]{12}$/;

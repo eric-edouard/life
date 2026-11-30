@@ -1,5 +1,5 @@
 import { gogCall } from "../core/gog";
-import { execOk } from "../core/proc";
+import { exec, execOk } from "../core/proc";
 
 /** One event of a Google calendar as gog lists it: what Life reads of it. */
 export interface CalendarEvent {
@@ -51,4 +51,28 @@ export async function readCalendarEvents(
     page = r.nextPageToken ?? "";
   } while (page);
   return events;
+}
+
+/** Google says an event is gone: not found, or deleted. */
+export const GONE = /\b(404|410)\b/;
+
+/** Event `id`, including its bounds and private properties; null only when Google says it is gone; any other failure throws. */
+export async function readCalendarEvent(
+  calendar: string,
+  account: string,
+  id: string
+) {
+  const r = await exec(
+    ...gogCall("calendar", account, ["event", calendar, id])
+  );
+  if (r.code !== 0) {
+    if (GONE.test(r.stderr)) {
+      return null;
+    }
+    throw new Error(`gog calendar event: ${r.stderr.trim().slice(-400)}`);
+  }
+  const { event } = JSON.parse(r.stdout) as {
+    event?: CalendarEvent;
+  };
+  return event?.status === "cancelled" ? null : event;
 }

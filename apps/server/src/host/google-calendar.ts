@@ -4,7 +4,8 @@ import { redact } from "../core/redact";
 import { publishedMeetingOf } from "../memory/arrival-appointments";
 import type { Draft } from "../memory/calendar-events";
 import {
-  type CalendarEvent,
+  GONE,
+  readCalendarEvent,
   readCalendarEvents,
 } from "../sources/google-calendar-events";
 
@@ -29,9 +30,6 @@ type EventFields = Pick<Draft, "allDay" | "from" | "summary" | "to"> & {
   /** Its own reminders (`method:duration`) in place of the calendar's defaults. */
   reminders?: string[];
 };
-
-/** Google says an event is gone: not found, or deleted. */
-const GONE = /\b(404|410)\b/;
 
 /**
  * `gog` takes values as `--flag=value`: a model-written title starting with "-" must not read as a flag. An update
@@ -92,22 +90,7 @@ export function googleCalendar(calendar: string, account: string) {
           : [];
       });
     },
-    /** Event `id`, including its bounds and private properties; null only when Google says it is gone; any other failure throws. */
-    async read(id: string) {
-      const r = await exec(
-        ...gogCall("calendar", account, ["event", calendar, id])
-      );
-      if (r.code !== 0) {
-        if (GONE.test(r.stderr)) {
-          return null;
-        }
-        throw new Error(`gog calendar event: ${r.stderr.trim().slice(-400)}`);
-      }
-      const { event } = JSON.parse(r.stdout) as {
-        event?: CalendarEvent;
-      };
-      return event?.status === "cancelled" ? null : event;
-    },
+    read: (id: string) => readCalendarEvent(calendar, account, id),
     /** Deletes event `id`; one Google says is gone already counts as deleted. */
     async remove(id: string) {
       const r = await exec(
