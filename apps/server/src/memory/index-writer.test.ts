@@ -10,12 +10,12 @@ import { setSettings, settings } from "../core/settings";
 import type { Episode } from "../records/episode";
 import { episodeTextNow, UNIT_TEXT } from "./index-rows";
 import { buildIndex, readSearchedTexts, readStaleness } from "./index-writer";
-import { INDEX, MEMORY, UNITS } from "./memory-files";
+import { FILES, INDEX, MEMORY, UNITS } from "./memory-files";
 import { TRUTH } from "./read-truth";
 import { madeBy, unit, verdict } from "./record-fixtures";
 import { localDate } from "./zones";
 
-test("the index is stale when memory/ (units/ and files.jsonl aside) or truth/ changed after its reads began; truth/ says so", async () => {
+test("the index is stale when memory/ (units/ and the file ledger aside) or truth/ changed after its reads began; truth/ says so", async () => {
   const path = join(await mkdtemp(join(tmpdir(), "life-stale-")), "i.sqlite");
   expect(readStaleness(path)).toBe("index");
   const statusInputs = {
@@ -35,13 +35,12 @@ test("the index is stale when memory/ (units/ and files.jsonl aside) or truth/ c
   };
   const unitFile = join(UNITS, "2026-10-20.jsonl");
   const correction = join(MEMORY, "stale-test.jsonl");
-  const files = join(MEMORY, "files.jsonl");
   const edit = join(TRUTH, "stale-test.md");
   try {
     touch(unitFile);
     expect(readStaleness(path)).toBeNull();
-    // A message carrying a file appends to `files.jsonl` on arrival, which no rebuild reads: it owes none.
-    touch(files);
+    // Case index-1-files-self-trigger.
+    touch(FILES);
     expect(readStaleness(path)).toBeNull();
     touch(correction);
     expect(readStaleness(path)).toBe("index");
@@ -50,7 +49,7 @@ test("the index is stale when memory/ (units/ and files.jsonl aside) or truth/ c
   } finally {
     rmSync(UNITS, { force: true, recursive: true });
     rmSync(correction, { force: true });
-    rmSync(files, { force: true });
+    rmSync(FILES, { force: true });
     rmSync(edit, { force: true });
   }
 });
