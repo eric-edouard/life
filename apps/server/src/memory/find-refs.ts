@@ -1,7 +1,7 @@
-import { SECOND } from "../core/clock";
+import { MIN, SECOND } from "../core/clock";
 import { payments } from "../payments/backend";
 import type { Correction } from "../records/observation";
-import type { SourceEvent } from "../records/source";
+import { EXPORT_CITATION, type SourceEvent } from "../records/source";
 import type { FileEntry, Unit } from "../records/unit";
 import { readImportedConversation } from "../sources/assistants";
 import type { Descriptor } from "../sources/contract";
@@ -247,13 +247,17 @@ export function findMessageIn(
   }
   try {
     const at = d.messageAt(id);
-    // A second past its last version: a store may keep instants without milliseconds, compared as text.
+    // A WhatsApp export citation may now belong to a precise stanza later in its written minute.
+    const precision =
+      d.name === "whatsapp" && id.includes("/export:") ? MIN : SECOND;
     const event =
       at &&
       deletedReadOf(d.name ?? "", d.read)(
         new Date(at.first),
-        new Date(Date.parse(at.last) + SECOND)
-      ).find((e) => e.id === id && !isLifeOutput(e));
+        new Date(Date.parse(at.last) + precision)
+      ).find(
+        (e) => (e.id === id || e[EXPORT_CITATION] === id) && !isLifeOutput(e)
+      );
     return event
       ? hit({ event, kind: "message" })
       : miss(`no ${d.label} message ${id}`);

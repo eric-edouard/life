@@ -1,6 +1,6 @@
 import { digest } from "../core/hash";
 import type { Correction, Cut } from "../records/observation";
-import type { SourceEvent } from "../records/source";
+import { EXPORT_CITATION, type SourceEvent } from "../records/source";
 import { parseTurnRef } from "../sources/voice-server";
 
 // A deletion (docs/glossary.md): his word that something goes from memory, kept as one line of corrections.jsonl (kind
@@ -142,13 +142,17 @@ export const deletedEventsOf = (
   d: Deletions
 ) =>
   events.flatMap((e) => {
-    const ref = messageRefOf(name, e.id);
-    return isGone(ref, d) || isGone(e.id, d)
+    const ids = e[EXPORT_CITATION] ? [e.id, e[EXPORT_CITATION]] : [e.id];
+    const refs = ids.flatMap((id) => [messageRefOf(name, id), id]);
+    return refs.some((ref) => isGone(ref, d))
       ? []
       : [
           {
             ...e,
-            text: blankCuts(e.text, [...cutsOn(ref, d), ...cutsOn(e.id, d)]),
+            text: blankCuts(
+              e.text,
+              refs.flatMap((ref) => cutsOn(ref, d))
+            ),
           },
         ];
   });

@@ -5,9 +5,10 @@ import { clock } from "../core/clock";
 import { HOME } from "../core/platform";
 import { fieldsOf } from "../core/protobuf";
 import { openReadOnly } from "../core/sqlite";
-import type { SourceEvent } from "../records/source";
+import { EXPORT_CITATION, type SourceEvent } from "../records/source";
 import {
   ARCHIVE,
+  archiveDb,
   archivedMessageId,
   insertAll,
   newestArchived,
@@ -28,6 +29,8 @@ import {
   withBridgeDb,
 } from "./matrix";
 
+import { whatsappCopiesDir, whatsappWrittenLine } from "./whatsapp-copy";
+
 // The Mac app's own store, opened read-only by its copy into the archive.
 export const WHATSAPP = join(
   HOME,
@@ -40,14 +43,17 @@ export const WHATSAPP = join(
 // 14 the "deleted" placeholder, 59 a call (its details in `phone_calls`, the latest copy). Channels and status posts are not conversations.
 // The placeholder can have a new stanza ID. Attribute it to a single live identity, preferring its ID or blanked version.
 // A rounded export time cannot identify the deleted stanza. Both archive reads use these same targets.
-const DELETED_MESSAGES = `with placeholders as materialized (
-    select rowid as placeholder, chat, id, at, fromMe, sender, senderName, seenAt from messages where type = 14
+const deletedMessages = (since = false) => `with placeholders as materialized (
+    select rowid as placeholder, chat, id, at, fromMe, sender, senderName, seenAt from messages
+    where type = 14 ${since ? "and at >= ?1" : ""}
   ), candidates as (
     select d.placeholder, d.seenAt, m.chat, m.id,
       max(case when m.id = d.id then 2
         when m.seenAt = d.seenAt and m.type = 0 and m.text = '' and m.media = '' then 1 else 0 end) as evidence
-    -- Scan the archive once. SQLite can index the materialized placeholders by time, chat and side.
-    from messages m cross join placeholders d on d.chat is m.chat and d.at = m.at and d.fromMe = m.fromMe
+    -- Visit each affected chat once. SQLite can index the placeholders by time, chat and side.
+    from (select distinct chat from placeholders) affected
+    cross join messages m on m.chat is affected.chat
+    cross join placeholders d on d.chat is m.chat and d.at = m.at and d.fromMe = m.fromMe
       and (m.id = d.id or (m.sender is d.sender or m.sender is null or d.sender is null)
         and (m.senderName is d.senderName or m.senderName is null or d.senderName is null))
     where m.type <> 14 and m.id not glob 'export:*'
@@ -58,9 +64,10 @@ const DELETED_MESSAGES = `with placeholders as materialized (
 
 // Of a message's versions, the latest with a text or a file, else the latest. A store the archive has not opened since
 // it learned calls (Life just updated) has no `phone_calls` yet: its calls read with no details until it does.
-const sqlOf = (db: Database) => `with gone as materialized (${DELETED_MESSAGES})
+const sqlOf = (
+  db: Database
+) => `with gone as materialized (${deletedMessages(true)})
   select m.id, m.chat, m.chatName, m.sender, m.senderName, m.fromMe, m.at, m.type,
-    original.rowid as firstRow, original.text as firstText,
     iif(m.type = 8, '', m.text) as text, iif(m.type = 8, m.text, '') as name, iif(m.type = 7, '', m.media) as media,
     exists (select 1 from gone g where g.chat is m.chat and g.id = m.id) as deleted,
     ${
@@ -69,9 +76,8 @@ const sqlOf = (db: Database) => `with gone as materialized (${DELETED_MESSAGES})
       order by c.seenAt desc limit 1))`
         : "null"
     } as call
-  from messages m join messages original on original.rowid = (
-    select min(v.rowid) from messages v where v.chat is m.chat and v.id = m.id and v.type not in (6, 14))
-  where m.at >= ? and m.type not in (6, 14)
+  from messages m
+  where m.at >= ?1 and m.type not in (6, 14)
     and m.chat not like '%@newsletter' and m.chat not like '%@broadcast'
     and m.rowid = (select x.rowid from messages x
       where x.chat is m.chat and x.id = m.id and x.type not in (6, 14)
@@ -279,58 +285,146 @@ export const WHATSAPP_OMISSION =
 
 type WhatsappRow = Row & {
   call: Uint8Array | null;
-  firstRow: number;
-  firstText: string;
   media: string;
   name: string;
   senderName: string | null;
   type: number;
 };
 
-/** Only a later live ID can repeat an already visible export. Earlier live IDs already counted when the copy was placed. */
-function lateLiveRows(rows: WhatsappRow[]) {
-  const repeats = new Map<string, { at: string; id: string }>();
-  const pending = new Map<string, { exports: WhatsappRow[]; next: number }>();
-  for (const r of rows.sort((a, b) => a.firstRow - b.firstRow)) {
-    if (r.type !== 0 || !r.firstText || WHATSAPP_OMISSION.test(r.firstText)) {
+type Occurrence = Pick<Row, "at" | "chat" | "fromMe" | "sender" | "text"> & {
+  id: string;
+  rowid: number;
+  senderName: string | null;
+};
+
+/** One speaker's numbered repetitions consume later stanzas in source order. Different tied seconds cannot identify a spare stanza. */
+function* lateStanzasOf(
+  olds: Occurrence[],
+  remaining: Set<Occurrence>,
+  second: string | undefined
+) {
+  const first = olds[0] as Occurrence;
+  const later = [...remaining].filter(
+    (r) =>
+      r.rowid > first.rowid &&
+      (!second || r.at.startsWith(second)) &&
+      (whatsappSenderMatch(first, r) ?? !!whatsappHandleOf(r.chat))
+  );
+  // A stanza can only cover lines already archived when it arrived. Within that set, the source orders repetitions.
+  let written = 0;
+  const batches = Map.groupBy(later, (stanza) => {
+    while (
+      written < olds.length &&
+      (olds[written] as Occurrence).rowid < stanza.rowid
+    ) {
+      written += 1;
+    }
+    return written;
+  });
+  let next = 0;
+  for (const [count, stanzas] of batches) {
+    const slots = count - next;
+    if (
+      !second &&
+      stanzas.length > slots &&
+      new Set(stanzas.map((r) => r.at.slice(0, 19))).size > 1
+    ) {
+      next = count;
       continue;
     }
-    const name = r.senderName || r.sender;
-    const speaker =
-      r.fromMe ||
-      whatsappHandleOf(r.chat) ||
-      whatsappPhoneDigits(name) ||
-      name?.trim().toLowerCase();
-    if (!speaker) {
-      continue;
-    }
-    const key = JSON.stringify([
-      r.chat,
-      r.fromMe,
-      speaker,
-      whatsappSecondOf(Date.parse(r.at)),
-      r.firstText,
-    ]);
-    let group = pending.get(key);
-    if (String(r.id).startsWith("export:")) {
-      if (!group) {
-        group = { exports: [], next: 0 };
-        pending.set(key, group);
-      }
-      group.exports.push(r);
-    } else if (group && group.next < group.exports.length) {
-      const old = group.exports[group.next] as WhatsappRow;
-      if (whatsappSenderMatch(old, r) === false) {
-        continue;
-      }
-      group.next += 1;
-      repeats.set(archivedMessageId("whatsapp", r.chat, r.id), {
-        at: old.at,
-        id: archivedMessageId("whatsapp", old.chat, old.id),
-      });
+    for (const stanza of stanzas
+      .sort((a, b) => a.at.localeCompare(b.at))
+      .slice(0, slots)) {
+      yield [olds[next] as Occurrence, stanza] as const;
+      next += 1;
     }
   }
-  return repeats;
+}
+
+/** An export and a later live stanza can describe one occurrence. Decide over complete minutes, using first versions. */
+export function readWhatsappLinks(
+  db: Database,
+  since: Date,
+  before: Date | undefined,
+  lineOf: (
+    copy: string,
+    index: number
+  ) => { minuteOnly: boolean; text: string; senderName: string } | undefined
+) {
+  const links = new Map<string, string>();
+  // The archive's unique index can rule this out without reading message bodies.
+  if (
+    !db
+      .query(
+        "select 1 from messages where id glob 'export:*' and chat not glob 'export:*' limit 1"
+      )
+      .get()
+  ) {
+    return links;
+  }
+  const start = Temporal.Instant.fromEpochMilliseconds(since.getTime())
+    .round({ roundingMode: "floor", smallestUnit: "minute" })
+    .toString({ fractionalSecondDigits: 3 });
+  const end =
+    before &&
+    Temporal.Instant.fromEpochMilliseconds(before.getTime())
+      .round({ roundingMode: "ceil", smallestUnit: "minute" })
+      .toString({ fractionalSecondDigits: 3 });
+  const rows = db
+    .query<Occurrence, [string, string | null]>(`
+    select rowid, chat, id, at, fromMe, sender, senderName, text from messages m
+    where m.at >= ?1 and (?2 is null or m.at < ?2) and m.type = 0 and m.text <> '' and m.chat is not null
+      and (chat, substr(at, 1, 16), fromMe, text) in (
+        select chat, substr(at, 1, 16), fromMe, text from messages
+        where id glob 'export:*' and type = 0 and at >= ?1 and (?2 is null or at < ?2))
+      and m.rowid = (select min(v.rowid) from messages v where v.chat = m.chat and v.id = m.id and v.type not in (6, 14))
+    order by m.rowid`)
+    .all(start, end ?? null);
+
+  for (const group of Map.groupBy(rows, (r) =>
+    JSON.stringify([r.chat, r.fromMe, r.text, r.at.slice(0, 16)])
+  ).values()) {
+    const live = group.filter((r) => !r.id.startsWith("export:"));
+    if (!live.length || WHATSAPP_OMISSION.test(live[0]?.text ?? "")) {
+      continue;
+    }
+    const exports = group.filter((r) => r.id.startsWith("export:"));
+    const remaining = new Set(live);
+    const precision = (e: Occurrence) => {
+      if (e.at.endsWith(":00.000Z")) {
+        const [id, , number] = e.id.slice(7).split("/");
+        const line = id ? lineOf(id, Number(number) - 1) : undefined;
+        if (
+          line?.minuteOnly &&
+          line.text === e.text &&
+          line.senderName === e.senderName
+        ) {
+          return;
+        }
+      }
+      return e.at.slice(0, 19);
+    };
+    const bySecond = Map.groupBy(exports, precision);
+    // Give written seconds their own stanzas before a rounded line can claim one.
+    for (const second of [
+      ...Array.from(bySecond.keys()).filter((s) => s !== undefined),
+      undefined,
+    ]) {
+      const authors = Map.groupBy(bySecond.get(second) ?? [], (e) =>
+        e.fromMe ? "me" : JSON.stringify([e.senderName, e.sender])
+      );
+      for (const olds of authors.values()) {
+        for (const [old, stanza] of lateStanzasOf(olds, remaining, second)) {
+          links.set(
+            archivedMessageId("whatsapp", old.chat, old.id),
+            archivedMessageId("whatsapp", stanza.chat, stanza.id)
+          );
+          remaining.delete(stanza);
+        }
+      }
+    }
+  }
+  return links;
 }
 
 /** Messages since `since` as events, oldest first. The sender is `+<phone>` when known, else the WhatsApp id. */
@@ -338,45 +432,50 @@ export function readWhatsapp(
   since: Date,
   archive = ARCHIVE,
   whatsapp = WHATSAPP,
-  before?: Date
+  before?: Date,
+  copies = whatsappCopiesDir()
 ): SourceEvent[] {
-  const phones = phonesOfLids(whatsapp);
-  const rows: WhatsappRow[] = [];
-  const events = readArchived<WhatsappRow>(
-    "whatsapp",
-    sqlOf,
-    new Date(whatsappSecondOf(since.getTime()) * 1000),
-    archive,
-    senderOf(phones),
-    // The archive keeps a copy of each file under media/.
-    (r) => {
-      rows.push(r);
-      return {
-        ...(r.call && { phoneCall: phoneCallOf(r.call) }),
-        files:
-          r.media || r.name || SENT_AS[r.type]
-            ? [
-                sourceFile({
-                  mime: r.media ? Bun.file(r.media).type : SENT_AS[r.type],
-                  name: r.name,
-                  path: r.media && join(archive, "media", r.media),
-                  ref: `whatsapp:${r.chat}/${r.id}`,
-                }),
-              ]
-            : [],
-      };
-    },
-    before && new Date(Math.ceil(before.getTime() / 1000) * 1000)
-  );
-  const repeats = lateLiveRows(rows);
-  const start = since.toISOString();
-  const end = before?.toISOString();
-  const originals = new Set([...repeats.values()].map((old) => old.id));
-  return events
-    .filter((e) => !originals.has(e.id))
-    .map((e) => (repeats.has(e.id) ? { ...e, ...repeats.get(e.id) } : e))
-    .filter((e) => e.at >= start && (!end || e.at < end))
-    .sort((a, b) => a.at.localeCompare(b.at));
+  const db = openReadOnly(archiveDb("whatsapp", archive));
+  try {
+    return db.transaction(() => {
+      const links = readWhatsappLinks(
+        db,
+        since,
+        before,
+        whatsappWrittenLine(copies)
+      );
+      const citations = new Map([...links].map(([old, live]) => [live, old]));
+      return readArchived<WhatsappRow>(
+        "whatsapp",
+        sqlOf,
+        since,
+        db,
+        senderOf(phonesOfLids(whatsapp)),
+        (r) => ({
+          ...(r.call && { phoneCall: phoneCallOf(r.call) }),
+          files:
+            r.media || r.name || SENT_AS[r.type]
+              ? [
+                  sourceFile({
+                    mime: r.media ? Bun.file(r.media).type : SENT_AS[r.type],
+                    name: r.name,
+                    path: r.media && join(archive, "media", r.media),
+                    ref: `whatsapp:${r.chat}/${r.id}`,
+                  }),
+                ]
+              : [],
+        }),
+        before
+      )
+        .filter((e) => !links.has(e.id))
+        .map((e) => {
+          const citation = citations.get(e.id);
+          return citation ? { ...e, [EXPORT_CITATION]: citation } : e;
+        });
+    })();
+  } finally {
+    db.close();
+  }
 }
 
 /** The newest message the archive holds, and when it last copied one (the status snapshot). */
@@ -415,7 +514,7 @@ export const openWhatsapp = (dir: string) =>
     unique (chat, id, type, text, media));
   drop view if exists deleted;
   create view deleted as
-    with gone as (${DELETED_MESSAGES})
+    with gone as (${deletedMessages()})
     select m.*, d.seenAt as deletedSeenAt from messages m
       join gone d on d.chat is m.chat and d.id = m.id
      where m.type <> 14 and (m.text <> '' or m.media <> '');

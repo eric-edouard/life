@@ -16,11 +16,8 @@ import {
   exportsDir,
   unreadableCopiesOf,
 } from "../sources/assistants";
-import {
-  parseWhatsappExport,
-  whatsappCopiesDir,
-  whatsappCopyOf,
-} from "../sources/whatsapp-export";
+import { whatsappCopiesDir, whatsappCopyOf } from "../sources/whatsapp-copy";
+import { parseWhatsappExport } from "../sources/whatsapp-export";
 
 /** One export copy that cannot be read now: its source, its shape report, the report's digest, and when it was copied. */
 export interface PausedImport {

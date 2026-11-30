@@ -9,27 +9,32 @@ import { basename, extname, join } from "node:path";
 import { clock } from "../core/clock";
 import { writeWhole } from "../core/files";
 import { digest } from "../core/hash";
-import { OWNER_DATA_DIR } from "../core/paths";
 import { ShapeReport, shapeOf } from "../core/shape-report";
-import { ARCHIVE } from "./archived";
+import { ARCHIVE, archivedMessageId } from "./archived";
 import { SAME_WITHIN } from "./instagram-export";
 import {
   openWhatsapp,
   phoneOf,
+  readWhatsappLinks,
   WHATSAPP_OMISSION,
   whatsappPhoneDigits,
   whatsappSecondOf,
   whatsappSenderMatch,
 } from "./whatsapp";
 
+import {
+  type AtWall,
+  parseWhatsappLines,
+  whatsappCopiesDir,
+  whatsappCopyFiles,
+  whatsappCopyOf,
+} from "./whatsapp-copy";
+
 // WhatsApp's own export of a chat ("Export chat", from the phone): a `.txt` of lines, without or with media. A line
 // is a message (`[DD/MM/YYYY, HH:MM:SS] Name: text` on an iPhone, `DD/MM/YYYY, HH:MM - Name: text` on Android, a 12h
 // clock too), a system line (no name), or a continuation of the message above. Its wall times are in the phone's zone
 // when it exported, read as Life's zone when the copy was made. The copy is kept as it came in `imports/whatsapp/`, and its messages land in the WhatsApp archive as export
 // rows (`docs/glossary.md`), like Instagram's: the archiver reads them as messages, never as arrivals.
-
-/** The instant a wall clock in one zone reaches (`wallClockAt`, passed in: sources read no memory). */
-export type AtWall = (day: string, hm: string) => string;
 
 /** One message of an export, as the archive's row says it. */
 export interface ExportedMessage {
@@ -49,18 +54,6 @@ export interface WhatsappExport {
   owner: string | null;
 }
 
-/** Where a WhatsApp export's copies are kept: `imports/whatsapp/`, beside the assistants' copies. */
-export const whatsappCopiesDir = (data = OWNER_DATA_DIR) =>
-  join(data, "imports", "whatsapp");
-
-/** A copy's file name: the first 12 hex of its sha256 (the same bytes are kept once), then the chat's name if known. */
-const COPY = /^([0-9a-f]{12})(?: (.+))?\.txt$/;
-
-/** A copy's file name as `copyWhatsappExport` writes it: its hex and the chat's name, or none for another file. */
-export const whatsappCopyOf = (file: string) => {
-  const [, id, name] = COPY.exec(file) ?? [];
-  return id ? { id, name } : undefined;
-};
 /** A chat's text as the phone zips it, or as it exports a chat (its name is not a word of any line). */
 const CHAT_FILE = /^(?:_chat|WhatsApp Chat with .+)\.txt$/i;
 /** The chat's name in an export's file name, or in the folder an iPhone's zip unzips to. */
@@ -100,47 +93,6 @@ function chatFileOf(path: string) {
 export const chatNameOf = (path: string) =>
   NAMED_CHAT.exec(basename(path))?.[1]?.trim();
 
-/** The lines as WhatsApp writes them: without its invisible marks, its BOM and its narrow no-break spaces. */
-const MARKS = /[\u200e\u200f\ufeff]/g;
-const NARROW = /[\u202f\u00a0]/g;
-const LINES = /\r?\n/;
-const linesOf = (text: string) =>
-  text.replaceAll(MARKS, "").replaceAll(NARROW, " ").split(LINES);
-
-const CLOCK = String.raw`(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp]\.?[Mm]\.?)?`;
-/** An iPhone's line: `[10/03/2025, 09:05:03] Name: text`, its clock 12h or 24h. */
-const IOS = new RegExp(
-  String.raw`^\[(\d{1,2})([./])(\d{1,2})\2(\d{2,4}),\s*${CLOCK}\]\s?(.*)$`
-);
-/** Android's: `10/03/2025, 09:05 - Name: text`. */
-const ANDROID = new RegExp(
-  String.raw`^(\d{1,2})([./])(\d{1,2})\2(\d{2,4}),\s*${CLOCK}\s*[-–]\s?(.*)$`
-);
-/** An afternoon in a 12h clock. */
-const PM = /p/i;
-/** The rest of a line: the sender, then the words. A system line has no `Name: ` and is skipped. */
-const SPOKEN = /^([^:\n]{1,120}): ?([\s\S]*)$/;
-
-/** A line's stamp as both phones write it, with the rest of the line after it. */
-function stampedOf(line: string) {
-  const match = IOS.exec(line) ?? ANDROID.exec(line);
-  if (!match) {
-    return;
-  }
-  const [, a, , b, year, hh, mm, ss, ampm, rest] = match;
-  return {
-    a: Number(a),
-    ampm,
-    b: Number(b),
-    hh: Number(hh),
-    mm: Number(mm),
-    rest: rest ?? "",
-    ss: ss === undefined ? undefined : Number(ss),
-    year: Number(year),
-  };
-}
-
-const two = (n: number) => `${n}`.padStart(2, "0");
 const sameName = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -153,63 +105,10 @@ export function parseWhatsappExport(
   text: string,
   o: { atWall: AtWall; name?: string; ownerNames: string[] }
 ): WhatsappExport {
-  const lines = linesOf(text);
-  // WhatsApp ends its file with a line break: the empty line after the last message is no part of it.
-  if (lines.at(-1) === "") {
-    lines.pop();
-  }
-  const stamped: NonNullable<ReturnType<typeof stampedOf>>[] = [];
-  for (const line of lines) {
-    const stamp = stampedOf(line);
-    if (stamp) {
-      stamped.push(stamp);
-      continue;
-    }
-    const last = stamped.at(-1);
-    if (!last) {
-      if (line.trim()) {
-        throw shapeOf("whatsapp-txt", { counts: { lines: lines.length } });
-      }
-      continue;
-    }
-    // A line with no stamp continues the message above it (its own blank lines too).
-    last.rest += `\n${line}`;
-  }
-  if (stamped.length === 0) {
-    throw shapeOf("whatsapp-txt", { counts: { lines: lines.length } });
-  }
-  const dayFirst =
-    stamped.some((s) => s.a > 12) || !stamped.some((s) => s.b > 12);
-  const at = (s: (typeof stamped)[number]) => {
-    const [day, month] = dayFirst ? [s.a, s.b] : [s.b, s.a];
-    if (month < 1 || month > 12 || day < 1 || day > 31) {
-      return;
-    }
-    const hour = s.ampm ? (s.hh % 12) + (PM.test(s.ampm) ? 12 : 0) : s.hh;
-    const year = s.year < 100 ? (s.year < 70 ? 2000 : 1900) + s.year : s.year;
-    // The seconds the export writes too: two messages of one minute keep their order.
-    const start = Date.parse(
-      o.atWall(`${year}-${two(month)}-${two(day)}`, `${two(hour)}:${two(s.mm)}`)
-    );
-    return new Date(start + (s.ss ?? 0) * 1000).toISOString();
-  };
-  const said = stamped.flatMap((s) => {
-    const when = at(s);
-    const spoken = SPOKEN.exec(s.rest);
-    return when && spoken
-      ? [
-          {
-            at: when,
-            minuteOnly: s.ss === undefined,
-            name: (spoken[1] as string).trim(),
-            text: spoken[2] ?? "",
-          },
-        ]
-      : [];
-  });
+  const said = parseWhatsappLines(text, o.atWall);
   const count = new Map<string, number>();
   for (const s of said) {
-    count.set(s.name, (count.get(s.name) ?? 0) + 1);
+    count.set(s.senderName, (count.get(s.senderName) ?? 0) + 1);
   }
   const senders = [...count].sort((a, b) => b[1] - a[1]).map(([name]) => name);
   // ponytail: with no name of his in the export (another phone's, or truth renamed since), the commonest sender is
@@ -223,12 +122,9 @@ export function parseWhatsappExport(
   return {
     chatName: o.name ?? others[0] ?? null,
     messages: said.map((s) => ({
-      at: s.at,
-      fromMe: s.name === owner,
-      minuteOnly: s.minuteOnly,
-      sender: s.name === owner ? "me" : s.name,
-      senderName: s.name,
-      text: s.text,
+      ...s,
+      fromMe: s.senderName === owner,
+      sender: s.senderName === owner ? "me" : s.senderName,
     })),
     owner,
   };
@@ -491,15 +387,13 @@ function coveredLines(claims: Pair[]) {
 }
 
 /** Three assigned pairs must differ on both clocks. An earlier choice may need to move to free a time. */
-function hasThreeAnchors(covered: Map<Line, Candidate>[]) {
+function hasThreeAnchors(pairs: Iterable<readonly [Line, Candidate]>) {
   const times = new Map<number, Set<number>>();
-  for (const origin of covered) {
-    for (const [line, row] of origin) {
-      if (!WHATSAPP_OMISSION.test(row.text)) {
-        const options = times.get(line.ms) ?? new Set<number>();
-        options.add(row.ms);
-        times.set(line.ms, options);
-      }
+  for (const [line, row] of pairs) {
+    if (!WHATSAPP_OMISSION.test(row.text)) {
+      const options = times.get(line.ms) ?? new Set<number>();
+      options.add(row.ms);
+      times.set(line.ms, options);
     }
   }
   const assigned = new Map<number, number>();
@@ -547,7 +441,7 @@ function matchingChat(
   if (!hasIdentifyingTimes(pairs.map((p) => p.lines[0] as Line))) {
     return;
   }
-  let pendingPrefix = false;
+  let needsCopy = false;
   // Old importers stored each cumulative tail under its own copy ID. Only full, nested prefixes prove that link.
   const prefixes = [...byChat]
     .flatMap(([chat, matches]) => {
@@ -565,7 +459,7 @@ function matchingChat(
             .map((p) => p.row.id)
         );
         if (own.every((p) => possible.has(p.row.id))) {
-          pendingPrefix = true;
+          needsCopy = true;
         }
       }
       if (
@@ -584,13 +478,21 @@ function matchingChat(
     root && family.has(p.row.chat) ? root : p.row.chat
   );
   const winners = [...chats].flatMap(([chat, matches]) => {
+    // A missing line number can split one rounded anchor across two seconds. Check its possible placement before choosing claims.
+    if (
+      matches.some((p) => p.row.unreadable) &&
+      hasThreeAnchors(matches.map((p) => [p.lines[0] as Line, p.row]))
+    ) {
+      needsCopy = true;
+      return [];
+    }
     const claims = [...Map.groupBy(matches, (p) => p.row.id).values()].flatMap(
       bestClaim
     );
     // A live ID has no export line number. Copies can also describe the same occurrence as one another.
     const origins = Map.groupBy(claims, ({ row }) => row.copy ?? "live");
     const covered = [...origins.values()].map(coveredLines);
-    if (!hasThreeAnchors(covered)) {
+    if (!hasThreeAnchors(covered.flatMap((origin) => [...origin]))) {
       return [];
     }
     return [
@@ -598,11 +500,10 @@ function matchingChat(
         chat,
         chatName: matches.find((p) => p.row.chatName)?.row.chatName,
         covered: new Set(covered.flatMap((origin) => [...origin.keys()])),
-        pending: matches.some((p) => p.row.unreadable),
       },
     ];
   });
-  if (pendingPrefix || winners.some((w) => w.pending)) {
+  if (needsCopy) {
     return "retry";
   }
   return winners.length === 1 ? winners[0] : undefined;
@@ -622,12 +523,7 @@ export function importWhatsappExports(
   if (!existsSync(copies)) {
     return { added: 0, failed: [] };
   }
-  const files = readdirSync(copies)
-    .flatMap((f) => {
-      const copy = whatsappCopyOf(f);
-      return copy ? [{ ...copy, path: join(copies, f) }] : [];
-    })
-    .sort((a, b) => a.id.localeCompare(b.id));
+  const files = whatsappCopyFiles(copies);
   const fresh = files.filter((c) => !tried.has(c.id));
   if (fresh.length === 0) {
     return { added: 0, failed: [] };
@@ -716,6 +612,12 @@ export function importWhatsappExports(
           (hi, m) => Math.max(hi, m.last),
           Number.NEGATIVE_INFINITY
         );
+        const links = readWhatsappLinks(
+          db,
+          new Date(first),
+          new Date(last + 1),
+          (id, index) => readCopy(id)?.lines[index]
+        );
         const destination = whatsappPhoneDigits(copy.name);
         const evidence = held
           .all(
@@ -725,6 +627,9 @@ export function importWhatsappExports(
             JSON.stringify([...new Set(lines.map((m) => m.text))])
           )
           .filter((row) => {
+            if (links.has(archivedMessageId("whatsapp", row.chat, row.id))) {
+              return false;
+            }
             if (!destination) {
               return true;
             }

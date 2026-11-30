@@ -85,7 +85,11 @@ export const SourceEvent = z
   })
   .strict();
 
-export type SourceEvent = z.infer<typeof SourceEvent>;
+/** The earlier export reference of a proven live message, carried only between in-process readers. */
+export const EXPORT_CITATION = Symbol("export citation");
+export type SourceEvent = z.infer<typeof SourceEvent> & {
+  [EXPORT_CITATION]?: string;
+};
 /** An event's key across sources: its source and its id (`source|id`). */
 export const eventKey = (e: { id: string; source: string }) =>
   `${e.source}|${e.id}`;
