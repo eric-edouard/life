@@ -744,11 +744,9 @@ test("your move: Mark as done closes its matter, every open step; Drop closes an
     ref,
     text,
   });
-  const gate = [
+  const [paint, oil, clear, sell] = [
     step("obs_000000000071", "Paint the gate"),
     step("obs_000000000072", "Oil the gate's hinges"),
-  ];
-  const shed = [
     step("obs_000000000073", "Clear the shed"),
     step("obs_000000000074", "Sell the old mower"),
   ];
@@ -761,12 +759,12 @@ test("your move: Mark as done closes its matter, every open step; Drop closes an
       subject,
       title: name,
     });
-  const move = moveCard("matter_000000000007", "Garden gate", gate[0].ref);
-  const drop = moveCard("matter_000000000008", "Garden shed", shed[1].ref);
+  const move = moveCard("matter_000000000007", "Garden gate", paint.ref);
+  const drop = moveCard("matter_000000000008", "Garden shed", sell.ref);
   guesses = [move, drop];
   const restoreBook = await withBook([
-    { id: "matter_000000000007", open: true, steps: gate },
-    { id: "matter_000000000008", open: true, steps: shed },
+    { id: "matter_000000000007", open: true, steps: [paint, oil] },
+    { id: "matter_000000000008", open: true, steps: [clear, sell] },
   ]);
   try {
     const nn = "deferred";
@@ -780,8 +778,8 @@ test("your move: Mark as done closes its matter, every open step; Drop closes an
         c.kind === "outdated" ? [...c.observations, c.outcome] : c.kind
       )
     ).toEqual([
-      [gate[0].ref, gate[1].ref, undefined],
-      [shed[0].ref, shed[1].ref, "dropped"],
+      [paint.ref, oil.ref, undefined],
+      [clear.ref, sell.ref, "dropped"],
       nn,
       nn,
     ]);

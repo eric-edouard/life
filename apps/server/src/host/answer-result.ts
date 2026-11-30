@@ -367,9 +367,9 @@ function planOf(
  */
 async function closingOf(
   d: {
-    matter?: string | null;
+    matter?: string;
     options: readonly { ends?: "matter" | "step"; id: string }[];
-    subject?: string | null;
+    subject?: string;
   },
   option: string
 ) {
@@ -491,7 +491,11 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
     open.group === "your move" && (a.options[0] === "done" || isDropped)
       ? (
           await closingOf(
-            { ...open, matter: open.matter?.id },
+            {
+              matter: open.matter?.id,
+              options: open.options,
+              subject: open.subject ?? undefined,
+            },
             a.options[0] ?? ""
           )
         ).closing
