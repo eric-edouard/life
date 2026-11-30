@@ -29,17 +29,27 @@ const untilGone = (pid: number) =>
   );
 
 // Fire the real watchdog callback when the fixture signals readiness. A broken fixture still has a deadline.
-const LIMIT = 60_000;
-async function runToLimit(cmd: string[], dir: string) {
+const LIMIT = 8000;
+async function runToLimit(cmd: string[], dir: string, limitMs = LIMIT) {
   const watcher = watch(dir);
   try {
-    return await startStep(cmd, LIMIT, dir, (fire, ms) => {
-      watcher.on("change", (_, name) => {
-        if (name === "ready") {
+    return await startStep(cmd, limitMs, dir, (fire, ms) => {
+      let isPending = true;
+      const trigger = () => {
+        if (isPending) {
+          isPending = false;
+          clearTimeout(timer);
+          watcher.close();
           fire();
         }
+      };
+      const timer = setTimeout(trigger, ms);
+      watcher.on("change", (_, name) => {
+        if (name === "ready") {
+          trigger();
+        }
       });
-      return setTimeout(fire, ms);
+      return timer;
     }).result;
   } finally {
     watcher.close();
@@ -111,19 +121,34 @@ test("a process in a group of its own dies with the step", async () => {
     [
       process.execPath,
       "-e",
-      `const child = Bun.spawn(["sleep", "60"], { detached: true });
+      `import { renameSync } from "node:fs";
+const child = Bun.spawn(["sleep", "60"], { detached: true });
 const dir = process.env.LIFE_CHECK_TEST_FILES;
 await Bun.write(dir + "/pid", String(child.pid));
-await Bun.write(dir + "/ready", "");
+renameSync(dir + "/pid", dir + "/ready");
 await child.exited;`,
     ],
     dir.path
   );
   expect(
-    await untilGone(Number(readFileSync(join(dir.path, "pid"), "utf8")))
+    await untilGone(Number(readFileSync(join(dir.path, "ready"), "utf8")))
   ).toBe(true);
   expect(output).not.toContain("sleep 60");
 }, 20_000);
+
+test("a worker that never signals readiness is killed at the fallback deadline", async () => {
+  using dir = testWorkspace();
+  const spawn = spyOn(Bun, "spawn");
+  try {
+    expect((await runToLimit(["sleep", "60"], dir.path, 200)).code).toBe(
+      TIMED_OUT
+    );
+    const step = spawn.mock.results[0]?.value as Bun.Subprocess;
+    expect(await untilGone(step.pid)).toBe(true);
+  } finally {
+    spawn.mockRestore();
+  }
+}, 15_000);
 
 test("without `ps` a step past its limit is still killed", async () => {
   const ps = spyOn(Bun, "spawnSync").mockImplementation(() => {
