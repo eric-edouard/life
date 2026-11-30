@@ -14,6 +14,11 @@ struct LifelogApp: App {
     @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @Environment(\.scenePhase) private var scenePhase
     #if DEBUG
+        fileprivate static var isSettingsRowsGallery: Bool {
+            let args = CommandLine.arguments
+            return args.drop { $0 != "-catalog" }.dropFirst().first == "settings-rows"
+        }
+
         /// A component link's one component, instead of the app: `-component <link>` on launch, or the link opened.
         @State private var componentLink = CommandLine.arguments.drop { $0 != "-component" }.dropFirst().first
             .flatMap { URL(string: $0) }.flatMap { ComponentLink(url: $0, isDebugBuild: true) }
@@ -23,18 +28,27 @@ struct LifelogApp: App {
         WindowGroup {
             #if DEBUG
                 Group {
-                    if let componentLink {
+                    if Self.isSettingsRowsGallery {
+                        CatalogView.settingsRowsGallery
+                    } else if let componentLink {
                         ComponentLinkView(link: componentLink).id(componentLink).stores(of: appDelegate)
                     } else {
                         catalogOrRoot
                     }
                 }
-                .onOpenURL { componentLink = ComponentLink(url: $0, isDebugBuild: true) ?? componentLink }
+                .onOpenURL {
+                    if !Self.isSettingsRowsGallery {
+                        componentLink = ComponentLink(url: $0, isDebugBuild: true) ?? componentLink
+                    }
+                }
             #else
                 root
             #endif
         }
         .onChange(of: scenePhase) { _, phase in
+            #if DEBUG
+                if Self.isSettingsRowsGallery { return }
+            #endif
             switch phase {
             case .active:
                 Task { await appDelegate.capture.becameActive() }
@@ -103,6 +117,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     override init() {
         #if DEBUG
+            if LifelogApp.isSettingsRowsGallery {
+                library = nil
+                capture = CaptureStore(live: false)
+                super.init()
+                return
+            }
             E2E.install()
         #endif
         _ = ScreenTiming.launched
@@ -155,6 +175,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
+        #if DEBUG
+            if LifelogApp.isSettingsRowsGallery { return true }
+        #endif
         // How iOS launched this process, read before capture starts and sends a heartbeat. No content. launchOptions
         // is left out: it came empty on every launch, Bluetooth relaunches included (Oct 15–20). A new boot time means
         // the phone restarted.
@@ -209,6 +232,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) {
+        #if DEBUG
+            if LifelogApp.isSettingsRowsGallery { return }
+        #endif
         Task { await appleHealth.sync() }
     }
 

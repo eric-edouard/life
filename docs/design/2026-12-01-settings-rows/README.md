@@ -1,6 +1,12 @@
 # Settings rows · 1 December 2026
 
-[Open the comparison](index.html). Static full-turn previews: [dark](preview-dark.png) · [light](preview-light.png). Proposal, not a pick or an app port. All examples are fictional. The state and theme selectors are outside the phone; inside, settings stay in a single scrollable thread turn, with the count, pendant and Ask Life field in place.
+[Open the comparison](index.html). Static full-turn previews: [dark](preview-dark.png) · [light](preview-light.png). Proposal, not a pick or a shipped app change. All examples are fictional. The state and theme selectors are outside the phone; inside, settings stay in a single scrollable thread turn, with the count, pendant and Ask Life field in place.
+
+## SwiftUI comparison (Debug only)
+
+Launch the simulator app with `-catalog settings-rows`. The gallery's A/B/C buttons keep the same fictional values and scene as you switch layouts. The scene menu and theme control cover the same 18 states in dark and light; the controls only change the fixture. The shipped settings turn is unchanged.
+
+For a reproducible capture, add `-settings-layout A -settings-scene normal -settings-theme dark` (or B/C, a scene ID from `scenes.js`, and light). `-settings-scroll <points>` starts lower in the turn.
 
 ## Three layouts
 
