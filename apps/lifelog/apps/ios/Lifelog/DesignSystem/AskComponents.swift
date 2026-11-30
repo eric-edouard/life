@@ -8,6 +8,14 @@ import SwiftUI
 /// An ask's answers: the recommended one filled and full width, the rest two to a row, "Later" first and once. An
 /// answer is never cut off: a long one wraps. While one is busy, it keeps its fill and its spinner and the others dim.
 struct AnswerPills: View {
+    /// "Tell Life about this" (v2, 30 Nov): the last of an open item's pills, worded, never on a list row.
+    struct Tell {
+        enum Phase { case idle, armed, telling }
+        let phase: Phase
+        var id: String?
+        let tap: () -> Void
+    }
+
     let answers: [String]
     var recommended: String?
     /// The answer that sends a draft: its words, then the send arrow.
@@ -21,10 +29,14 @@ struct AnswerPills: View {
     /// The id of an answer's button, for the end-to-end tests.
     var identify: (String) -> String? = { _ in nil }
     var say: (String) -> Void = { _ in }
+    var tell: Tell?
     @Environment(\.dynamicTypeSize) private var size
+    private static let tellWords = "Tell Life"
 
     var body: some View {
-        let rest = (hasLater ? ["Later"] : []) + answers.filter { $0 != recommended && !(hasLater && $0 == "Later") }
+        let rest =
+            (hasLater ? ["Later"] : []) + answers.filter { $0 != recommended && !(hasLater && $0 == "Later") }
+            + (tell == nil ? [] : [Self.tellWords])
         // At the largest sizes each answer gets the full width: a word is never broken to fit two.
         let per = size.isAccessibilitySize ? 1 : 2
         VStack(spacing: Metrics.Spacing.s) {
@@ -47,20 +59,36 @@ struct AnswerPills: View {
         .allowsHitTesting(busy == nil)
     }
 
-    private func pill(_ answer: String, _ kind: PillStyle.Kind) -> some View {
-        // A pill's words stay on one line, never broken across two.
-        Button {
-            say(answer)
-        } label: {
-            HStack(spacing: Metrics.Spacing.s) {
-                Text(answer)
-                if answer == sends { Glyph(.send, size: 14).accessibilityHidden(true) }
+    @ViewBuilder private func pill(_ answer: String, _ kind: PillStyle.Kind) -> some View {
+        if answer == Self.tellWords, let tell {
+            TellLifePill(tell: tell)
+        } else {
+            // A pill's words stay on one line, never broken across two.
+            Button {
+                say(answer)
+            } label: {
+                HStack(spacing: Metrics.Spacing.s) {
+                    Text(answer)
+                    if answer == sends { Glyph(.send, size: 14).accessibilityHidden(true) }
+                }
             }
+            .lineLimit(1)
+            .buttonStyle(.pill(kind, size: .row, isBusy: answer == busy)).identified(identify(answer))
+            .disabled(disabled.contains(answer))
+            .opacity(busy == nil || answer == busy ? 1 : Metrics.Opacity.dim)
         }
-        .lineLimit(1)
-        .buttonStyle(.pill(kind, size: .row, isBusy: answer == busy)).identified(identify(answer))
-        .disabled(disabled.contains(answer))
-        .opacity(busy == nil || answer == busy ? 1 : Metrics.Opacity.dim)
+    }
+}
+
+/// "Tell Life" on an open item: cream once armed, then a spinner and "Telling Life…" while Life answers.
+struct TellLifePill: View {
+    let tell: AnswerPills.Tell
+
+    var body: some View {
+        Button(tell.phase == .telling ? "Telling Life…" : "Tell Life", action: tell.tap)
+            .lineLimit(1)
+            .buttonStyle(.pill(tell.phase == .armed ? .filled : .quiet, size: .row, isBusy: tell.phase == .telling))
+            .identified(tell.id)
     }
 }
 
@@ -193,6 +221,7 @@ struct AskCard: View {
     /// A card of Life's own by kind (`AskLook`): its words to read along, its people, its needs.
     var look: AskLook?
     var pick: (Party) -> Void = { _ in }
+    var tell: AnswerPills.Tell?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -226,7 +255,7 @@ struct AskCard: View {
                 answers: answers, recommended: recommended,
                 sends: check?.options.first { $0.outgoing == true }.map { look?.label($0) ?? $0.label },
                 isOneRow: look?.isYesNo == true, busy: busy,
-                disabled: disabled, identify: identify, say: say
+                disabled: disabled, identify: identify, say: say, tell: tell
             )
         }
         .padding(.vertical, isInItem ? 0 : Metrics.Spacing.l).padding(.horizontal, isInItem ? 0 : Metrics.Spacing.l)

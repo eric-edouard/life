@@ -254,7 +254,8 @@ struct ThreadView: View {
 
     private var latestTurn: (id: String, turn: Turn)? {
         let at = opening.at ?? .distantPast
-        let row = rows.last { !($0.entry.at < at) }
+        // His turn about an item waits for Life's answer: until then the item stays on the screen.
+        let row = rows.last { !($0.entry.at < at) && $0.id != life.toldTurn?.id }
         let brought = opening.brought.last
         if let brought, row.map({ brought.at >= $0.entry.at }) ?? true { return (brought.ref, .brought(brought.ref)) }
         return row.map { ($0.id.uuidString, .row($0)) }
@@ -288,6 +289,8 @@ struct ThreadView: View {
         .padding(.top, topHeight).padding(.bottom, fieldHeight)
         // A new turn closes earlier turns, and so does Life going out of reach (its turn).
         .onChange(of: currentTurn?.id) { isPagerOpen = false }
+        // Life answered his turn about an item: the screen has moved to it.
+        .onChange(of: life.toldTurn == nil) { if life.toldTurn == nil { life.telling = nil } }
         .onChange(of: life.isOutOfReach) { if life.isOutOfReach { isPagerOpen = false } }
     }
 
@@ -436,6 +439,8 @@ struct ThreadView: View {
             }
             // His own ask goes to the end whatever he was reading; a late reply or a new card only when he is there.
             .onChange(of: thread.entries.count) {
+                // His turn about an item: the thread stays where it is until Life answers.
+                if life.toldTurn != nil { return }
                 if let ask = thread.entries.last, ask.phase == .sending {
                     // His ask opens its turn at the top, once the keyboard has gone: the answer comes in under it.
                     followsEnd = false
@@ -445,6 +450,14 @@ struct ThreadView: View {
                     }
                 } else if followsEnd, isScrollable {
                     proxy.scrollTo("end", anchor: .bottom)
+                }
+            }
+            // Life answered his turn about an item: the thread goes down to his turn and the answer.
+            .onChange(of: life.toldTurn == nil) {
+                guard life.toldTurn == nil, let words = life.telling?.sent else { return }
+                life.telling = nil
+                if let turn = thread.entries.last(where: { $0.words == words }) {
+                    Motion.animate { proxy.scrollTo(turn.id, anchor: .top) }
                 }
             }
             // The keyboard or the field growing shrinks the view from below: at the end, it stays at the end.

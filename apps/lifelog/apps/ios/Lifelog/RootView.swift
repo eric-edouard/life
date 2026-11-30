@@ -93,10 +93,10 @@ struct RootView: View {
         .onPreferenceChange(PhraseShown.self) { shown in Motion.animate { isPhraseShown = shown } }
         .safeAreaInset(edge: .bottom) {
             AskField(
-                text: $text, isWorking: thread.isWorking, isSpeaking: $isSpeaking, isFocused: $isAsking, send: send
-            ) {
-                Task { await thread.stop() }
-            }
+                text: $text, isWorking: thread.isWorking, isSpeaking: $isSpeaking, isFocused: $isAsking,
+                telling: life.telling?.sent == nil ? life.telling : nil, send: send,
+                stop: { Task { await thread.stop() } }, cancelTelling: { life.telling = nil }
+            )
             .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.s)
             .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
             .onGeometryChange(for: CGFloat.self) {
@@ -199,6 +199,13 @@ struct RootView: View {
             return
         }
         life.clearFocus()
+        // "Tell Life about this": his turn about the armed item, nothing on the thread moves until Life answers.
+        if let telling = life.telling, telling.sent == nil {
+            life.telling?.sent = LifeThread.aboutWords(telling.title, text)
+            if thread.tell(about: telling.ref, titled: telling.title, text) { isAsking = false } else { life.telling = telling }
+            text = ""
+            return
+        }
         // Sent: the keyboard goes. The field is disabled while Life writes and would take the focus back after it.
         isAsking = false
         // His words answer the setup question only while it shows (`ThreadView`'s opening screen, with no sheet over
