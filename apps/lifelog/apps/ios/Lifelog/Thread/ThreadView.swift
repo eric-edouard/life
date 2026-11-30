@@ -355,8 +355,8 @@ struct ThreadView: View {
     private func earlierPage(_ row: Row) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Text("\(dayName(row.entry.at)) \(row.entry.at.clock)").font(.meta).foregroundStyle(Palette.faint)
-            if row.hasQuestion { question(of: row.entry, step: .profileName) }
-            turnAnswer(row) { _ in }.environment(\.answerHeadline, .threadStrong)
+            if row.hasQuestion { question(of: row.entry) }
+            turnAnswer(row) { _ in }
                 .padding(.top, row.hasQuestion ? Metrics.Spacing.threadSpeakerGap - Metrics.Spacing.m : 0)
         }
     }
