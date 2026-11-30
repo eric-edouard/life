@@ -42,3 +42,9 @@ Earlier rough design: [30 November](../2026-11-30-undesigned-areas/connection.ht
 | Long mixed failure, scrolled to the end | [Dark](previews/dark-mixed-bottom.png) | [Light](previews/light-mixed-bottom.png) |
 
 Rendered all 342 combinations (57 states × three directions × two themes) in a local desktop browser, viewed the comparisons in contact sheets, and re-rendered after fixing wrapping of check labels and conversation counts, misplaced pending work, and the rejected-pairing action. Inspected long turns at the bottom in both themes. All 342 combinations at a 375-point viewport passed horizontal-overflow and enabled-button minimum-size checks. Clicked through retry, pair consent/cancel/complete and refused-edit acknowledgment in each direction. No live Life, phone or personal data was used. Native Dynamic Type and physical-device parity remain unverified.
+
+## Native comparison (Debug)
+
+Launch the simulator's Life debug build with `-catalog connection`. The gallery has a direction picker, all 57 fictional states, and a light/dark switch. Controls play the local samples, never the connector, clipboard, Camera or pairing stores. Changing the direction or state starts that example afresh. The released connection and pairing turns are unchanged.
+
+For a full-phone capture without the gallery toolbar, add `-connectionScreenshot -connectionVariant a -connectionScene healthy -connectionTheme dark`. The direction accepts `a`, `b` or `c`; scene ids are in [states.js](states.js). Add `-connectionScrollBottom` to capture the bottom of a long turn. Screenshots are kept under the requested local Git metadata directory, not committed.

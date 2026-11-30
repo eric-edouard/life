@@ -412,6 +412,7 @@ struct CheckLine: Identifiable, Equatable {
 
 struct CheckLines: View {
     let lines: [CheckLine]
+    var showsWords = false
     /// The design draws a failure in the flag colour and the rest quiet.
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
@@ -423,6 +424,10 @@ struct CheckLines: View {
                         .foregroundStyle(color(line.mark))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
+                    if showsWords {
+                        Text(word(line.mark)).font(.line).foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(Text("\(line.text), \(spoken(line.mark))"))
@@ -444,6 +449,15 @@ struct CheckLines: View {
         case .passed, .running: Palette.fg
         case .waiting: Palette.muted
         case .failed: Palette.flag
+        }
+    }
+
+    private func word(_ mark: CheckLine.Mark) -> String {
+        switch mark {
+        case .passed: "Passed"
+        case .running: "Checking"
+        case .failed: "Failed"
+        case .waiting: "Not checked"
         }
     }
 
