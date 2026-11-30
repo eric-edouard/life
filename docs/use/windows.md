@@ -17,6 +17,9 @@ again, and **Quit Life**. While something needs you, the **L** carries a flag.
 Life keeps itself up to date: it looks for a new version when it starts and every six hours, and installs it while
 nothing else of Life is running.
 
+On Windows, what you dictate on your phone and the voice notes in your chats are transcribed by ElevenLabs Scribe,
+billed per use. Turning off **Transcribe what it hears** in the phone's Settings stops it,
+with every other transcription.
 What leaves your PC, and to whom, is listed in [SECURITY.md](../../SECURITY.md#what-leaves-the-mac).
 
 ## When something does not work

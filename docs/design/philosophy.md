@@ -134,6 +134,22 @@ line links there.
   down or a wheel up. A turn Life starts has no title: one line of why, then its card rising from below. Every answer
   from Life is aligned left and opens with a large headline (owner, 29 Nov 2026; replaces 28 Nov's pinned question and
   23 Nov's word-by-word reveal and following).
+- Words for Life add a turn; decisions update in place. A new turn: anything that gives Life words to reply to (typed
+  or spoken text, a pill that says words, a draft's quick-edit chip). In place, no new turn: an option, Yes or No, Later,
+  Send this draft, picking a person, a rating, a name or note typed into the ask. No follow-up at all: Later, a rating,
+  skipping an ask, an ask already answered; a failed send stays on its button. An ask answered away from the current
+  turn (an earlier turn, a notification) updates where it is, and Life adds one short line at the bottom ("You sent the
+  note to Sam"). A decision's follow-up ("Sent.", or a next ask that comes from it) appears under the ask, in the same
+  turn or page (owner, 29 Nov 2026; his pick 1A of 30 Nov).
+- The thread layout is his setting, three modes: threaded; pager, each turn a page, a new turn a new page; mix, every
+  turn but the last threaded and the last paged (his ask at the top, the answer at least a screen tall, scrolling when
+  longer), a new turn sending the previous one up into the thread. An update changes a turn where it is. Components
+  never know the mode (owner, 29 Nov 2026).
+- Into the chat ([design][into-chat]): everything the phone showed outside the thread is a turn, the Pendant page and
+  what only iOS can draw excepted. The app answers a few words itself ("settings", "connection", "diagnostics",
+  "backup", "pair"), at once and offline, its turns looking like Life's; "settings" shows every real setting, live, in
+  one turn; the count stays the round number; a face's tap plays the name and the profile is the answer, replacing the
+  profile over the thread (owner, 30 Nov 2026, picks 1A 2A 3A 4A).
 - His picks of 29 Nov: the opening screen is a big "Hi" on the left, no date, then Life saying "Here's what's waiting on
   you" and the rows, with room between them, centred in the height; items in a list are rows that unfold their card
   under the row; a thing alone is one dark card; a replaced draft stays faded with why; a place is a tile with "Maps";
@@ -452,8 +468,14 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 30 Nov 2026
+
+- Into the chat: his picks 1A 2A 3A 4A ([The thread](#the-thread)).
+
 ### 29 Nov 2026
 
+- Words for Life add a turn, decisions update in place; the thread's three layout modes, components never knowing the
+  mode ([The thread](#the-thread)).
 - App v4's Ask Life is rebuilt from turn by turn v3 (the title card, the caption, one answer that scrolls, the pager of
   earlier turns), and his seven picks on the decision page are in ([The thread](#the-thread)).
 
@@ -660,3 +682,4 @@ Reversed later:
 [integrate-2]: https://github.com/eric-edouard/life/blob/10979cf229a0d8b4495b9b32911e8c93290fa529/docs/design/2026-11-23-chat-first/2026-11-26-integrate-2-review.md
 [layout]: https://github.com/eric-edouard/life/blob/10979cf229a0d8b4495b9b32911e8c93290fa529/docs/design/2026-11-23-chat-first/2026-11-26-layout-review.md
 [nav]: https://github.com/eric-edouard/life/blob/10979cf229a0d8b4495b9b32911e8c93290fa529/docs/design/2026-11-23-chat-first/2026-11-26-nav-review.md
+[into-chat]: 2026-11-29-into-the-chat/index.html
