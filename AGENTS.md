@@ -120,6 +120,7 @@ doc named.
   owner's ruling of 28 Nov 2026).
 - **He is the center, not one more person:** his page and situation are projections like anyone's; his goals live only
   in `truth/me.md`; no separate record about him.
+- **Nothing draws over the thread except `OutsideThread`'s cases; the check enforces it.** `.claude/rules/surfaces.md`.
 - **Prompts name the owner (`{{owner}}`), never a pronoun.** Model calls go only through the provider he chose.
   `models-and-prompts.md`.
 - **Dependencies point one way** between the server's layers (`docs/architecture.md`, "The code"); fallow and
@@ -169,6 +170,7 @@ merges, without asking him).
 
 - A branch and a PR per change, small commits. Prefer deleting code to adding it; one way to do each thing
   (`.claude/rules/one-way.md`); docs stay short and written for humans.
+- Design-only PRs need no debt verdict (owner's ruling, 30 Nov): `.work-on-code.json` lists the design paths that skip it.
 - Every PR follows the `work-on-code` skill where available: a debt plan before code, the debt verdict before merge.
   Builders read `docs/builders.md` first.
 - Design lane (owner's ruling, 30 Nov): a designs-only PR (`docs/design/`, brand tokens and images; not `apps/design`)

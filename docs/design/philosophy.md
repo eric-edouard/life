@@ -119,6 +119,10 @@ line links there.
 
 - One endless conversation, opening at its bottom, with "Pull down for earlier turns" and day separators; it grows only with what he
   and Life say (owner, 23 Nov 2026).
+- The thread is continuous: nothing draws over it but the Pendant sheet (with its Pair and Replace sheets), "Are you
+  sure?", the edge glow, a network's own sign-in page, and what only iOS draws (share sheet, Files picker, camera); Life
+  out of reach and back online are turns in it in every layout, only the coral "!" stays fixed (owner, 30 Nov 2026).
+  In code, those are `OutsideThread`'s cases, the one door; the check fails on any other.
 - What Life says comes in progressively: text word by word, blocks one after another, each from blurred to sharp; his
   own words appear at once; under Reduce Motion everything appears whole (owner, 23 Nov 2026; the answer now lands
   whole, its blocks one after another, 29 Nov).
@@ -150,6 +154,9 @@ line links there.
   "backup", "pair"), at once and offline, its turns looking like Life's; "settings" shows every real setting, live, in
   one turn; the count stays the round number; a face's tap plays the name and the profile is the answer, replacing the
   profile over the thread (owner, 30 Nov 2026, picks 1A 2A 3A 4A).
+- A block names a kind of content (a place, a paper, values in rows, things that wait), never a look; how it looks is
+  the app's. A new need first extends an existing block or a new ref type that `items` draws; a new block only when no
+  existing kind fits. Block-choice question cases check the main session picks the right one (owner, 30 Nov 2026).
 - His picks of 29 Nov: the opening screen is a big "Hi" on the left, no date, then Life saying "Here's what's waiting on
   you" and the rows, with room between them, centred in the height; items in a list are rows that unfold their card
   under the row; a thing alone is one dark card; a replaced draft stays faded with why; a place is a tile with "Maps";

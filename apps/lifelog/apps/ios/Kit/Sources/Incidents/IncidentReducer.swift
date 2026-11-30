@@ -35,6 +35,23 @@ public struct AlertSettings: Sendable, Codable, Equatable {
     public var lowPendantStoragePercent = Int(IncidentReducer.pendantLowBelow * 100)
 
     public init() {}
+
+    /// The low battery warning as his settings show it: its threshold, 0 when off.
+    public var lowBatteryWarning: Int {
+        get { lowBattery ? lowBatteryPercent : 0 }
+        set {
+            lowBattery = newValue > 0
+            if newValue > 0 { lowBatteryPercent = newValue }
+        }
+    }
+    /// The storage warning as his settings show it: the Pendant's storage used, 0 when off.
+    public var storageFullWarning: Int {
+        get { lowPendantStorage ? 100 - lowPendantStoragePercent : 0 }
+        set {
+            lowPendantStorage = newValue > 0
+            if newValue > 0 { lowPendantStoragePercent = 100 - newValue }
+        }
+    }
 }
 
 public enum IncidentEffect: Sendable, Equatable {

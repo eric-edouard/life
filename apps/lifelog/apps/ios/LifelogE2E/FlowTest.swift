@@ -35,9 +35,10 @@ class FlowTest: XCTestCase {
     }
 
     /// Starts the app on `scenario` (a file of `scenarios/`). `paired`: the fake Life it starts paired to. `reset: false`
-    /// is a relaunch: what the app kept stays.
+    /// is a relaunch: what the app kept stays. `layout`: the thread layout (`ThreadLayout`), else the default.
     func launch(
-        _ scenario: String, paired: String? = "a", reset: Bool = true, open: String? = nil, asksFaceID: Bool = false
+        _ scenario: String, paired: String? = "a", reset: Bool = true, open: String? = nil, asksFaceID: Bool = false,
+        layout: String? = nil
     ) {
         let fixtures = Self.ios.deletingLastPathComponent().deletingLastPathComponent().appending(path: "fixtures")
         var arguments = [
@@ -48,6 +49,7 @@ class FlowTest: XCTestCase {
         if asksFaceID { arguments += ["-asksFaceIDToSend", "YES"] }
         if reset { arguments += ["-e2eReset", "YES"] }
         if let open { arguments += ["-e2eOpenURL", open] }
+        if let layout { arguments += ["-threadLayout", layout] }
         if Self.isWatched { arguments += ["-e2eKeepAnimations", "YES"] }
         app.launchArguments = arguments
         app.launchEnvironment["TZ"] = "UTC"  // the made-up times read the same on every Mac

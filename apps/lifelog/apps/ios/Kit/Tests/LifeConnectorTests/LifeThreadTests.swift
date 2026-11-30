@@ -365,3 +365,38 @@ extension JSONDecoder {
     #expect(thread.entries.first?.isPhoneTurn == true)
     #expect(life.askedKeys.withLock { $0.isEmpty })
 }
+
+@MainActor @Test func aSettingLifeChangedIsAppliedOnceFromItsLiveAnswerAndNeverFromAnError() async throws {
+    let life = FakeLife()
+    life.asked = { _ in
+        #"{"kind":"reply","entry":4,"text":"Switched to threaded.","refs":[],"acts":[{"kind":"setting","key":"thread_layout","value":"threaded"},{"kind":"done"}]}"#
+    }
+    let thread = LifeThread(api: life)
+    var applied: [MainSessionAct] = []
+    thread.appliesOnReceipt = { applied.append($0) }
+    thread.ask("Change to threaded view", screen: MainSessionScreen())
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(applied == [.setting(.threadLayout, .threaded), .done(matter: nil)])
+    life.asked = { _ in #"{"kind":"error","what":"Life gave no answer.","entry":5}"# }
+    thread.ask("Dark mode please", screen: MainSessionScreen())
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(applied.count == 2)
+}
+
+@Test func aSettingsNumbersAreItsValuesOnTheWire() {
+    typealias Value = PhoneChange.Value
+    #expect(
+        PhoneChange.Key.openAppReminder.numbers.compactMap(Value.minutes) == [
+            .off, .minutes10, .minutes15, .minutes30, .minutes60,
+        ])
+    #expect(
+        PhoneChange.Key.pendantBatteryWarning.numbers.compactMap(Value.percent) == [
+            .off, .percent10, .percent20, .percent30,
+        ])
+    #expect(
+        PhoneChange.Key.pendantStorageWarning.numbers.compactMap(Value.percent) == [
+            .off, .percent70, .percent80, .percent90,
+        ])
+    #expect(Value.percent10.number == 10 && Value.minutes15.number == 15 && Value.off.number == 0)
+    #expect(Value.dark.number == nil)
+}
