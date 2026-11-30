@@ -72,6 +72,50 @@ export function testsOfAll(changed: string[]): string[] | null {
   return [...all];
 }
 
+const TS = /\.tsx?$/;
+
+/**
+ * The steps a run scoped to `files` keeps of the whole check's `steps`: `tests` (from `testsOfAll`), biome on the changed
+ * files still there, types and fallow when TypeScript changed, and the `live` steps (reading his data outside the tree)
+ * unless only designs changed (the design lane: scrub and the design tests alone). The rest runs at landing.
+ */
+export function scopedSteps(
+  steps: Record<string, string[]>,
+  files: string[],
+  tests: string[],
+  {
+    live,
+    isPresent,
+    testStep,
+  }: {
+    live: string[];
+    isPresent: (f: string) => boolean;
+    testStep: (paths: string[]) => string[];
+  }
+) {
+  const isDesignOnly = files.length > 0 && files.every(isDesignFile);
+  const code = files.filter((f) => TS.test(f));
+  const present = files.filter(isPresent);
+  const { biome = [] } = steps;
+  const kept: Record<string, string[] | false | undefined> = {
+    biome: present.length > 0 && [...biome, ...present],
+    "design types":
+      code.some((f) => f.startsWith("apps/design/")) && steps["design types"],
+    fallow: code.length > 0 && steps.fallow,
+    test: tests.length > 0 && testStep(tests),
+    types: code.some((f) => !f.startsWith("apps/design/")) && steps.types,
+  };
+  for (const name of live) {
+    kept[name] = steps[name];
+  }
+  return Object.fromEntries(
+    Object.entries(kept).filter(
+      (e): e is [string, string[]] =>
+        !!e[1] && (!isDesignOnly || ["scrub", "test"].includes(e[0]))
+    )
+  );
+}
+
 /** Whether `branch` holds work-on-code's landing lock (`land.ts` writes `<tmp>/work-on-code-land-*\/branch`). */
 export const isLandingBranch = (branch: string, tmp: string) =>
   branch !== "" &&

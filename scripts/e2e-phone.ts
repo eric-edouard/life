@@ -113,10 +113,19 @@ for (const d of udids) {
 // killed mid-test left its clones behind, and one run reached 633 simulator processes and a load of about 1,000 (30 Nov).
 // A killed run's leftover clones go first.
 for (const name of CLONES) {
-  const left = JSON.parse(
-    run(["xcrun", "simctl", "--set", "testing", "list", "devices", "-j"]).out ||
-      "{}"
-  ).devices as Record<string, { name: string; udid: string }[]> | undefined;
+  // simctl names the testing set on a line before its JSON.
+  const listed = run([
+    "xcrun",
+    "simctl",
+    "--set",
+    "testing",
+    "list",
+    "devices",
+    "-j",
+  ]).out;
+  const left = JSON.parse(listed.slice(listed.indexOf("{")) || "{}").devices as
+    | Record<string, { name: string; udid: string }[]>
+    | undefined;
   for (const d of Object.values(left ?? {}).flat()) {
     if (d.name.endsWith(` of ${name}`)) {
       run(["xcrun", "simctl", "--set", "testing", "shutdown", d.udid]);

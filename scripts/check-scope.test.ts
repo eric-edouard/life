@@ -2,7 +2,12 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DESIGN_TESTS, isLandingBranch, testsOfAll } from "./check-scope";
+import {
+  DESIGN_TESTS,
+  isLandingBranch,
+  scopedSteps,
+  testsOfAll,
+} from "./check-scope";
 
 test("a push runs the tests of what it touches, and more when unsure", () => {
   expect(
@@ -40,4 +45,48 @@ test("a landing is the branch holding land.ts's landing lock", () => {
   expect(isLandingBranch("feature", tmp)).toBe(true);
   expect(isLandingBranch("other", tmp)).toBe(false);
   expect(isLandingBranch("", tmp)).toBe(false);
+});
+
+test("a scoped run keeps what the diff needs; designs alone keep scrub and their tests", () => {
+  const steps = Object.fromEntries(
+    [
+      "biome",
+      "cases",
+      "design types",
+      "fallow",
+      "lifelog test",
+      "openapi",
+      "scrub",
+      "test",
+      "types",
+      "voice eval",
+    ].map((name) => [name, [name]])
+  );
+  const run = (files: string[]) =>
+    scopedSteps(steps, files, testsOfAll(files) ?? [], {
+      isPresent: (f) => !f.includes("gone"),
+      live: ["cases", "scrub", "voice eval"],
+      testStep: (paths) => ["test", ...paths],
+    });
+  expect(run(["docs/design/a.html"])).toEqual({
+    scrub: ["scrub"],
+    test: ["test", ...DESIGN_TESTS],
+  });
+  const server = run([
+    "apps/server/src/desk/a.ts",
+    "apps/server/src/desk/gone.ts",
+  ]);
+  expect(Object.keys(server).sort()).toEqual([
+    "biome",
+    "cases",
+    "fallow",
+    "scrub",
+    "test",
+    "types",
+    "voice eval",
+  ]);
+  expect(server.biome).toEqual(["biome", "apps/server/src/desk/a.ts"]);
+  expect(run(["apps/design/src/a.tsx"])["design types"]).toEqual([
+    "design types",
+  ]);
 });

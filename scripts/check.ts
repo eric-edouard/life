@@ -4,7 +4,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import process from "node:process";
 import { hold } from "@life/server/src/core/lock";
-import { isDesignFile, isLandingBranch, testsOfAll } from "./check-scope";
+import { isLandingBranch, scopedSteps, testsOfAll } from "./check-scope";
 import { hasPassed, readCleanTree, recordPassed } from "./check-trees";
 import { GATE_SKIPPED } from "./e2e-dirs";
 import { inHeavyLane } from "./heavy-lane";
@@ -58,7 +58,7 @@ const testStep = (paths: string[]) => [
 ];
 
 const BIOME = ["bun", "x", "--bun", "ultracite", "check"];
-const steps: Record<string, string[]> = {
+let steps: Record<string, string[]> = {
   biome: BIOME,
   cases: ["bun", "scripts/cases-check.ts"],
   "design types": ["bun", "x", "--bun", "tsc", "--noEmit", "-p", "apps/design"],
@@ -176,8 +176,8 @@ const testReads = new Set(
 );
 const isSwiftRead = (f: string) =>
   SWIFT.test(f) || [...testReads].some((r) => f.endsWith(`/${r}`));
-// A clean tree that passed (as fully as this run would) runs again only the steps that read his data outside the tree
-// (`--unless-passed`, the pre-push hook). Read under the lock, so a second push waits for the first.
+// The steps that read his data outside the tree: a clean tree that passed (as fully as this run would) runs only these
+// again (`--unless-passed`, below).
 const LIVE = ["cases", "scrub", "voice eval"];
 // Without main to compare with (a clone with no origin), every step runs.
 const base = await Bun.$`git merge-base origin/main HEAD`.nothrow().quiet();
@@ -187,36 +187,17 @@ const changed =
         await Bun.$`git diff --name-only ${base.text().trim()}; git ls-files --others --exclude-standard`.text()
       ).split("\n")
     : null;
-// A scoped run: the tests of the areas the diff touches, lint and types on what changed, scrub always (`cases` and
-// `voice eval` too, unless only designs changed: the design lane, owner's ruling of 30 Nov).
-const TS = /\.tsx?$/;
+// A scoped run: the tests of the areas the diff touches, lint and types on what changed, the live steps (check-scope.ts).
 const files = (changed ?? []).filter(Boolean);
 const tests = full || !changed ? null : testsOfAll(files);
 if (tests) {
-  const isDesignOnly = files.every(isDesignFile);
-  const code = files.filter((f) => TS.test(f));
-  const present = files.filter((f) => existsSync(f));
-  const scoped: Record<string, string[] | false | undefined> = {
-    biome: present.length > 0 && [...BIOME, ...present],
-    "design types":
-      code.some((f) => f.startsWith("apps/design/")) && steps["design types"],
-    fallow: code.length > 0 && steps.fallow,
-    test: tests.length > 0 && testStep(tests),
-    types: code.some((f) => !f.startsWith("apps/design/")) && steps.types,
-  };
-  for (const name of Object.keys(steps)) {
-    const keep = isDesignOnly
-      ? ["scrub", "test"]
-      : [...LIVE, ...Object.keys(scoped)];
-    const cmd = name in scoped ? scoped[name] : steps[name];
-    if (keep.includes(name) && cmd) {
-      steps[name] = cmd;
-    } else {
-      delete steps[name];
-    }
-  }
+  steps = scopedSteps(steps, files, tests, {
+    isPresent: existsSync,
+    live: LIVE,
+    testStep,
+  });
   console.log(
-    `- scoped to the diff${isDesignOnly ? " (designs only)" : ""}: ${Object.keys(steps).join(", ")}; tests ${tests.join(" ") || "none"}`
+    `- scoped to the diff: ${Object.keys(steps).join(", ")}; tests ${tests.join(" ") || "none"}`
   );
 }
 let why: string | null = null;
