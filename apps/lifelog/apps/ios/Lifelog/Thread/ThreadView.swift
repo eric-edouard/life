@@ -170,20 +170,23 @@ struct ThreadView: View {
         if !row.hasQuestion {
             turnAnswer(row) { id in Motion.animate { proxy.scrollTo(id, anchor: .top) } }.appears(Motion.arrives)
         } else {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                question(of: entry)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.threadSpeakerGap) {
+                question(of: entry, isBubble: layout == .threaded)
+                    .padding(.top, layout == .mix ? Metrics.Spacing.threadSpeakerGap - Metrics.Spacing.m : 0)
                 turnAnswer(row) { id in Motion.animate { proxy.scrollTo(id, anchor: .top) } }
             }
             .appears(Motion.arrives)
         }
     }
 
-    /// His words heading a turn (`step`: their size, else stepped down by length); a failed one is tapped to ask again.
-    private func question(of entry: ThreadEntry, step: TypeStep? = nil) -> ThreadTurnQuestion {
+    /// His words heading a turn at the layout’s type step; a failed one is tapped to ask again.
+    private func question(of entry: ThreadEntry, step: TypeStep = .threadStrong, isBubble: Bool = false)
+        -> ThreadTurnQuestion
+    {
         ThreadTurnQuestion(
             words: entry.words,
             state: entry.phase == .waiting ? .waiting : entry.phase == .failed ? .failed : .sent,
-            reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:)), step: step
+            reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:)), step: step, isBubble: isBubble
         ) { thread.askAgain(entry.id, screen: screen) }
     }
 
@@ -341,7 +344,7 @@ struct ThreadView: View {
                         == true,
                 pullDown: openPager
             ) {
-                question(of: entry, step: .question)
+                question(of: entry, step: .profileName)
             } answer: {
                 turnAnswer(row) { _ in openPager() }
             }
@@ -353,7 +356,8 @@ struct ThreadView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Text("\(dayName(row.entry.at)) \(row.entry.at.clock)").font(.meta).foregroundStyle(Palette.faint)
             if row.hasQuestion { question(of: row.entry, step: .profileName) }
-            turnAnswer(row) { _ in }.environment(\.answerHeadline, .header)
+            turnAnswer(row) { _ in }.environment(\.answerHeadline, .threadStrong)
+                .padding(.top, row.hasQuestion ? Metrics.Spacing.threadSpeakerGap - Metrics.Spacing.m : 0)
         }
     }
 

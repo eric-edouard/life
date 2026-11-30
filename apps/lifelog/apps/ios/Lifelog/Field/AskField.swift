@@ -28,7 +28,7 @@ struct AskField: View {
             .background(telling == nil ? .clear : Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
             .padding(.horizontal, telling == nil ? 0 : Metrics.Spacing.xs)
         }
-        .glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.sheet))
+        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.sheet))
         .motion(Motion.standard, value: telling)
     }
 

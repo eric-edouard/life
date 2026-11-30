@@ -3,8 +3,7 @@ import LifeConnector
 import SwiftUI
 
 /// What Life says: its Markdown (headings, lists, quotes, code, tables) and, between, its own blocks. What it can't
-/// show (an image, HTML) shows as its words. It opens with a headline: an answer of one idea (its words alone) at
-/// `idea` and the rest at `header`, else its first paragraph at `profileName` (docs/design/philosophy.md, "The thread").
+/// show (an image, HTML) shows as its words. It opens with a headline, followed by conversation-sized copy.
 struct AnswerView: View {
     let parts: [AnswerPart]
     let actions: BlockActions
@@ -22,8 +21,6 @@ struct AnswerView: View {
         if parts.count == 1, case .markdown = parts[0] { true } else { false }
     }
 
-    private var isOneIdea: Bool { Self.isOneIdea(parts) }
-
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
@@ -31,8 +28,8 @@ struct AnswerView: View {
                     switch part {
                     case .markdown(let text):
                         MarkdownView(
-                            text: text, headline: i == 0 ? smallerHeadline ?? (isOneIdea ? .idea : .profileName) : nil,
-                            paragraph: isOneIdea ? .header : nil
+                            text: text, headline: i == 0 ? smallerHeadline ?? .profileName : nil,
+                            paragraph: .threadBody
                         )
                         .environment(\.openURL, OpenURLAction { unfold($0, in: i) })
                         if let ref = unfolded[i] { LinkUnfold(ref: ref).transition(Motion.appears) }

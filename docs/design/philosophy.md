@@ -516,6 +516,14 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 1 Dec 2026
+
+- Leave clearly more space between the owner's words and Life's reply in turn by turn and mix.
+- In threaded, put the owner's words in a right-aligned bubble. Life's answer starts at the leading edge.
+- Use fewer text sizes across the conversation. Make paragraphs, lists and section labels large enough to read
+  alongside the owner's message. The thread uses a 22-point reading size and a 26-point headline, both scaled
+  with Dynamic Type. This supersedes the length-based sizing of 28 Nov and the 44-point one-idea headline.
+
 ### 30 Nov 2026
 
 - The phone keeps light mode: Auto, Dark or Light, as the app ships it; designs cover both themes (owner, 30 Nov 2026).
