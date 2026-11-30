@@ -158,7 +158,7 @@ const commands: Record<string, () => number | Promise<number>> = {
   },
   /**
    * What the app shows, as JSON, so it reads none of Life's files: whether Life is set up, whether a phone is paired, the
-   * status page the watcher serves on this Mac with the key that opens it (`localKey`), and the helper commands a host
+   * status page the gateway serves on this Mac with the key that opens it (`localKey`), and the helper commands a host
    * keeps running with how often it runs the nightly and restarts a stopped command (`appAnswer`, host/app-answer.ts).
    */
   app() {
