@@ -68,7 +68,9 @@ struct RootView: View {
             }
             // An overlay, not an inset: an inset that fills the height (as this one did) leaves the thread only what is
             // left under it, and the thread then starts in the wrong place.
-            .threadTop {
+            // The thread's fixed frame, its only layers (`scripts/thread-covers.test.ts`): the top controls, the field,
+            // the edge glow.
+            .overlay(alignment: .top) {
                 if !hasControlsInSystemBar && !isPhraseShown {
                     buttons.onGeometryChange(for: CGFloat.self) {
                         $0.size.height
@@ -89,7 +91,7 @@ struct RootView: View {
             }
         }
         .onPreferenceChange(PhraseShown.self) { shown in Motion.animate { isPhraseShown = shown } }
-        .threadField {
+        .safeAreaInset(edge: .bottom) {
             AskField(
                 text: $text, isWorking: thread.isWorking, isSpeaking: $isSpeaking, isFocused: $isAsking, send: send
             ) {
@@ -107,7 +109,7 @@ struct RootView: View {
         .onChange(of: text) { if life.naming != nil { life.namingWords = text } }
         .onChange(of: life.naming) { if life.naming != nil { isAsking = true } else { text = "" } }
         // The ring is round the whole screen; a sheet covers it. Off until he turns it on.
-        .threadEdge { if aura.isOn { EdgeView(state: aura.state ?? edge, aura: aura.shown) } }
+        .overlay { if aura.isOn { EdgeView(state: aura.state ?? edge, aura: aura.shown) } }
         .outsideThreadDoor(door)
         .environment(\.windowSizeClass, sizeClass)
         .preferredColorScheme(appearance.scheme)

@@ -164,10 +164,11 @@ struct PendantScreen: View {
                 Button("Pair a pendant") { door?.open(.pendantPair) }.buttonStyle(.pill(.filled))
                     .accessibilityIdentifier("pendant.pair")
             } else {
-                QuietChip("Replace this pendant", symbol: "arrow.left.arrow.right") { door?.open(.pendantReplace) }.frame(
-                    maxWidth: .infinity, minHeight: Metrics.tapTarget
-                )
-                .accessibilityIdentifier("pendant.replace")
+                QuietChip("Replace this pendant", symbol: "arrow.left.arrow.right") { door?.open(.pendantReplace) }
+                    .frame(
+                        maxWidth: .infinity, minHeight: Metrics.tapTarget
+                    )
+                    .accessibilityIdentifier("pendant.replace")
             }
         }
         .padding(.horizontal, Metrics.gutter)

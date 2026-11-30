@@ -68,15 +68,6 @@ enum OutsideThread {
 }
 
 extension View {
-    /// The thread's fixed frame, its only layers besides the door's cases: the round count (the coral "!" the one fixed
-    /// mark of Life out of reach) and the pendant on top, the field at the bottom (the thread keeps clear of both), the
-    /// edge glow round it.
-    func threadTop(@ViewBuilder _ top: () -> some View) -> some View { overlay(alignment: .top, content: top) }
-    func threadField(@ViewBuilder _ field: () -> some View) -> some View {
-        safeAreaInset(edge: .bottom, content: field)
-    }
-    func threadEdge(@ViewBuilder _ edge: () -> some View) -> some View { overlay(content: edge) }
-
     /// The one place anything is presented over the thread: on the root, holding the door.
     func outsideThreadDoor(_ door: OutsideThreadDoor) -> some View {
         modifier(DoorLevel(level: 0)).environment(door)
@@ -110,18 +101,24 @@ private struct DoorLevel: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content
+        // Taken now: the picker closes its level before it calls back.
+        let picked = picked
+        return
+            content
             .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.close(from: level) } })) { shown in
                 // Type-erased: a level holds the next one.
                 AnyView(page(shown.what).modifier(DoorLevel(level: level + 1)))
             }
-            .alert(confirmation?.title ?? "", isPresented: isShown(confirmation != nil), presenting: confirmation) { c in
+            .alert(confirmation?.title ?? "", isPresented: isShown(confirmation != nil), presenting: confirmation) {
+                c in
                 Button("Cancel", role: .cancel) {}.accessibilityIdentifier("confirm.cancel")
                 Button(c.action) { c.act() }.accessibilityIdentifier("confirm.act")
             } message: { c in
                 Text(c.message)
             }
-            .fileImporter(isPresented: isShown(picked != nil), allowedContentTypes: [.folder]) { picked?($0) }
+            .fileImporter(isPresented: isShown(picked != nil), allowedContentTypes: [.folder]) { result in
+                picked?(result)
+            }
     }
 
     @ViewBuilder private func page(_ what: OutsideThread) -> some View {

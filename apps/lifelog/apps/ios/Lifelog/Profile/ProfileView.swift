@@ -56,7 +56,7 @@ struct ProfileView: View {
             }
         }
         if let unfolded, open.contains(where: { $0.id == unfolded }) {
-            MatterPage(id: unfolded).transition(Motion.appears)
+            LinkUnfold(ref: unfolded).transition(Motion.appears)
         }
     }
 

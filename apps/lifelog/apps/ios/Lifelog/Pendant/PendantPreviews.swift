@@ -57,7 +57,8 @@
                 ]),
                 // Learned while recording; paused not seen enough yet.
                 batteryLife: BatteryLife(recording: 6), pairedKind: pairedKind, uploads: uploads),
-            actions: actions)
+            actions: actions
+        )
         .previewSync()
         .environment(CaptureStore.preview())
         .preferredColorScheme(.dark)

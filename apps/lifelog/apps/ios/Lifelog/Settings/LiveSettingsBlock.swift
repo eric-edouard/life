@@ -351,21 +351,6 @@ struct LiveSettingsBlock: View {
     }
 }
 
-/// "Pair" or "Pair again": the link Life shows on the Mac, opened with the Camera or pasted here.
-struct PairRow: View {
-    let isPaired: Bool
-    @State private var refusal: String?
-
-    var body: some View {
-        Row(
-            title: isPaired ? "Pair again" : "Pair",
-            detail: refusal ?? "Open the link Life shows on your Mac with the Camera, or paste it."
-        ) {
-            PairLinkPaste(refusal: $refusal)
-        }
-    }
-}
-
 /// Paste: only a pairing link goes on, to `RootView`, which asks before it applies (the pairing turn); the token it
 /// carries is never drawn. Anything else says so in `refusal`.
 struct PairLinkPaste: View {
