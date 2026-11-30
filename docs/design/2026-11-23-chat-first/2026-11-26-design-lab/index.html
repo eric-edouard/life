@@ -108,7 +108,7 @@ button:focus-visible,textarea:focus-visible,summary:focus-visible,label:focus-wi
  <div class="r1"><div class="ttl"><b id="iname">Loading…</b><span class="st" id="istat"></span></div><button type="button" class="nav" id="prev" aria-label="Previous item">‹</button><button type="button" class="nav" id="next" aria-label="Next item">›</button></div>
  <div class="sit"><p id="isit"></p><button type="button" id="sitmore" hidden>more</button></div>
  <div class="ver" id="ver"><div class="r2"><div class="dots" id="dots" role="group" aria-label="Version"></div><button type="button" id="pick"></button></div><p id="vw"></p></div>
- <details id="refine"><summary>Refine</summary><div id="more"><div class="tg" id="views" role="group" aria-label="View"></div><div class="vnote" id="vnote"></div><div class="parts" id="parts"></div><textarea id="note" aria-label="Note" placeholder="Anything to change?"></textarea><div id="save">Saved on this device until Life’s store answers.</div></div></details>
+ <details id="refine"><summary>Refine</summary><div id="more"><div class="tg" id="views" role="group" aria-label="View"></div><div class="vnote" id="vnote"></div><div class="parts" id="parts"></div><textarea id="note" aria-label="Note" placeholder="Anything to change?"></textarea><div id="save">Saved on this device.</div></div></details>
 </header>
 <main class="stage" id="stage"><div class="dev" id="dev"><div class="scr" id="scr"><div class="track" id="track"></div></div></div></main>
 <div class="sheetbg" id="sheetbg"></div>
@@ -205,14 +205,13 @@ function fit(){var d=$('dev'),s=$('scr');if(PHONE.matches){d.style.width=d.style
  var L=letters&&ITEMS.length?letters():[];if(mode==='choose'&&L.length)$('track').scrollLeft=L.indexOf(cur.k)*$('track').clientWidth;}
 addEventListener('resize',function(){fit();if(ITEMS.length&&mode==='choose')sitMore();});
 function sheet(on){$('side').classList.toggle('open',on);$('sheetbg').classList.toggle('open',on);$('listb').setAttribute('aria-expanded',String(on));var c=on&&$('list').querySelector('[aria-current="true"]');if(c){var sd=$('side');sd.scrollTop=c.offsetTop-sd.clientHeight/2;}}
-/* ---- his choices: one doc per item {pick, mix, note}; Life's store wins over this device's copy ---- */
-var col=null,LS='life-card-variants';
+/* ---- his choices: one doc per item {pick, mix, note} ---- */
+var LS='life-card-variants';
 try{CH=JSON.parse(localStorage.getItem(LS)||'{}')||{};}catch(e){CH={};}
-/* his picks, kept in the repo (choices.json, from claude.ai's store on 27 Nov); a pick made on this device wins */
+/* his picks, kept in the repo (choices.json); a pick made on this device wins */
 fetch('choices.json').then(function(r){return r.ok?r.json():{};}).then(function(o){Object.keys(o).forEach(function(k){if(!CH[k])CH[k]={pick:o[k].pick||null,mix:o[k].mix||{},note:o[k].note||''};});if(ITEMS.length){head();list();}feed();},function(){});
 function get(id){return CH[id]||(CH[id]={pick:null,mix:{},note:''});}
-function save(id){try{localStorage.setItem(LS,JSON.stringify(CH));}catch(e){}feed();head();list();if(!col)return;var c=get(id);$('save').textContent='Saving…';
- col.doc(id).set({pick:c.pick,mix:c.mix,note:c.note||'',at:new Date().toISOString()}).then(function(){$('save').textContent='Saved to Life’s store.';},function(){$('save').textContent='Couldn’t save to Life’s store; kept on this device. Try again in a moment.';});}
+function save(id){try{localStorage.setItem(LS,JSON.stringify(CH));}catch(e){}feed();head();list();}
 /* ---- input ---- */
 $('track').addEventListener('scroll',function(){clearTimeout(fit.t);fit.t=setTimeout(function(){var x=$('track').scrollLeft/$('track').clientWidth;if(mode!=='choose'||Math.abs(x-Math.round(x))>.02)return;var L=letters(),k=L[Math.round(x)];if(cur.lock){if(k===cur.lock)cur.lock=null;return;}if(k&&k!==cur.k){cur.k=k;head();}},90);});
 ['pointerdown','wheel','touchstart'].forEach(function(t){$('track').addEventListener(t,function(){cur.lock=null;},{passive:true});});
@@ -243,10 +242,6 @@ var SHELL_URL=new URL('../2026-11-25-app-v4.html',location.href).href;
 fetch(SHELL_URL).then(function(r){if(!r.ok)throw 0;return r.text();}).then(function(t){SHELL=t.replace(/<head>/i,'<head><base href="'+SHELL_URL+'">');return sceneItems(panelOf(new DOMParser().parseFromString(t,'text/html')));},function(){return [];}).then(function(sc){
  ITEMS=[];AREAS.forEach(function(a){CARDS.concat(PAGES,LP.ITEMS.map(withV2),window.EXTRA_ITEMS||[],sc).forEach(function(x){if(x.area===a[0])ITEMS.push(x);});});
  var last=null;try{last=localStorage.getItem('life-lab-item');}catch(e){}var i=ITEMS.map(function(x){return x.id;}).indexOf(last);fit();open(i<0?ITEMS.map(function(x){return x.id;}).indexOf('anatomy'):i);});
-if(window.claude&&claude.use)claude.use('db').then(function(d){if(!d)return;col=d.collection('choices');
- var tm=setTimeout(function(){$('save').textContent='Life’s store is slow; your choices stay on this device meanwhile.';},10000);
- col.onSnapshot(function(s){clearTimeout(tm);s.docs.forEach(function(doc){var x=doc.data()||{};CH[doc.id]={pick:x.pick||null,mix:x.mix||{},note:x.note||''};});$('save').textContent='Saved to Life’s store as you go.';if(ITEMS.length){head();list();}feed();},
-  function(){clearTimeout(tm);$('save').textContent='Couldn’t reach Life’s store; your choices stay on this device.';});});
 })();
 </script>
 

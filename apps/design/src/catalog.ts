@@ -15,7 +15,7 @@ export interface Entry {
   date?: string;
   /** Its path under docs/design. */
   path: string;
-  /** Where a proposal stands, when its table says (a third column). */
+  /** Where a proposal stands, from the Proposals table's third column (`STANDS`). */
   stands?: string;
   title: string;
 }
@@ -26,6 +26,8 @@ export interface Tab {
 }
 
 const DATED = /^(\d{4}-\d{2}-\d{2})-/;
+/** The values of a proposal's "Where it stands" column. */
+export const STANDS = ["Open", "Picked", "In App v4", "Set aside"];
 export const SHOWN = /\.(html|md)$/;
 
 /** Repo paths of docs/design's files, made relative to it. */
@@ -66,7 +68,10 @@ export const tabsOf = (markdown: string): Tab[] => {
           about: row[1]?.text ?? "",
           date: dateOf(link.href),
           path: link.href,
-          stands: row[2]?.text || undefined,
+          stands:
+            row[2]?.tokens.find((t): t is Tokens.Link => t.type === "link")
+              ?.text ??
+            (row[2]?.text || undefined),
           title: link.text,
         });
       }
