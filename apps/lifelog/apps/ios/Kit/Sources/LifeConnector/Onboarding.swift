@@ -140,6 +140,7 @@ public enum PhoneAccess: String, CaseIterable, Sendable {
 
     /// The pendant's last choice: no pendant, so no Bluetooth.
     public static let noPendant = "I don’t have one"
+    public static let noPendantIndex = pendant.choices?.options.firstIndex { $0.title == noPendant } ?? 0
 
     /// Location's two iPhone prompts, what to tap on each.
     public static let twice = [
@@ -274,7 +275,14 @@ public struct Onboarding: Codable, Equatable, Sendable {
         return "I’m on your Mac now, reading your \(joined)."
     }
 
-    public static let leaveAny = "Five things so I can help; leave any of them."
+    /// "Five things so I can help; leave any of them.": the setup list's count, spelled.
+    public static func leaveAny(_ count: Int) -> String {
+        let spell = NumberFormatter()
+        spell.numberStyle = .spellOut
+        spell.locale = Locale(identifier: "en")
+        let word = (spell.string(from: count as NSNumber) ?? "\(count)").capitalized
+        return "\(word) things so I can help; leave any of them."
+    }
     public static let setUpPhone = "Set up your phone"
     public static let allOnPhone = "That’s all I need on your phone."
     public static let waits = "Sure. It waits with the rest, never a reminder."

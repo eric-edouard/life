@@ -12,6 +12,8 @@ import SwiftUI
 /// stack. Drawn only with `Row` and `RowGroup`.
 struct SettingsView: View {
     let permissions: PermissionsStore
+    /// He said he has no pendant at setup (the onboarding record's).
+    var hasNoPendant = false
 
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
@@ -126,33 +128,10 @@ struct SettingsView: View {
         }
     }
 
-    private func status(_ access: PhoneAccess) -> PhoneAccess.Status {
-        switch access {
-        case .notifications: permissions.notifications
-        case .pendant:
-            PhoneAccess.pendant(
-                hasPendant: capture.hasKnownPendant, bluetooth: permissions.bluetooth,
-                hasNone: Onboarding.read(.standard).hasNoPendant)
-        case .location: permissions.location
-        case .microphone: permissions.microphone
-        case .health: permissions.appleHealth
-        }
-    }
-
-    private func kind(_ access: PhoneAccess) -> PermissionsStore.Kind? {
-        switch access {
-        case .notifications: .notifications
-        case .location: .location
-        case .microphone: .microphone
-        case .health: .appleHealth
-        case .pendant: nil
-        }
-    }
-
     /// One access: its line, and its one button. Notifications' trouble is already in "Needs you", so its row has none.
     private func permission(_ access: PhoneAccess) -> some View {
-        let status = status(access)
-        let kind = kind(access)
+        let status = permissions.status(access, hasPendant: capture.hasKnownPendant, hasNoPendant: hasNoPendant)
+        let kind = PermissionsStore.kind(access)
         let listed = access == .notifications && notificationsListed
         return Row(
             title: access.title, icon: access.symbol, detail: access.line(status),
@@ -379,10 +358,11 @@ extension SyncStore {
 /// Settings as a page: the permissions it reads, refreshed when it opens and when the app comes back from iOS Settings.
 struct SettingsPage: View {
     @State private var permissions = PermissionsStore()
+    @Environment(OnboardingStore.self) private var onboarding
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        SettingsView(permissions: permissions).task(id: scenePhase) {
+        SettingsView(permissions: permissions, hasNoPendant: onboarding.record.hasNoPendant).task(id: scenePhase) {
             if scenePhase == .active { await permissions.refresh() }
         }
     }

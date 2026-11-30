@@ -34,6 +34,28 @@ final class PermissionsStore {
         self.location = location
     }
 
+    /// A row's status: the pendant's from its pairing (`PhoneAccess.pendant`), the rest as iOS answered.
+    func status(_ access: PhoneAccess, hasPendant: Bool, hasNoPendant: Bool) -> Status {
+        switch access {
+        case .notifications: notifications
+        case .pendant: PhoneAccess.pendant(hasPendant: hasPendant, bluetooth: bluetooth, hasNone: hasNoPendant)
+        case .location: location
+        case .microphone: microphone
+        case .health: appleHealth
+        }
+    }
+
+    /// What iOS is asked for a row; the pendant's Bluetooth is asked by `CaptureStore`.
+    static func kind(_ access: PhoneAccess) -> Kind? {
+        switch access {
+        case .notifications: .notifications
+        case .location: .location
+        case .microphone: .microphone
+        case .health: .appleHealth
+        case .pendant: nil
+        }
+    }
+
     func refresh() async {
         if AppleHealthReader.isAvailable {
             do { appleHealth = try await AppleHealthReader.hasAsked() ? .asked : .notAsked } catch { _ = report(error) }

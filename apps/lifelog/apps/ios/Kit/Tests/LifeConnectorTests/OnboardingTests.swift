@@ -80,7 +80,8 @@ private func freshDefaults() -> UserDefaults {
     #expect(PhoneAccess.pendant(hasPendant: true, bluetooth: .off, hasNone: true) == .allowed)
     #expect(PhoneAccess.pendant(hasPendant: false, bluetooth: .off, hasNone: true) == .off)
     #expect(PhoneAccess.pendant(hasPendant: false, bluetooth: .notAsked, hasNone: true) == .skipped)
-    #expect(PhoneAccess.pendant.choices?.options.last?.title == PhoneAccess.noPendant)
+    #expect(PhoneAccess.pendant.choices?.options[PhoneAccess.noPendantIndex].title == PhoneAccess.noPendant)
+    #expect(Onboarding.leaveAny(PhoneAccess.allCases.count) == "Five things so I can help; leave any of them.")
     #expect(OnboardingStep.messaging.leftTitle == "Connect your messaging apps")
     #expect(OnboardingStep.setupInterview.question == "Just talk.")
 }

@@ -127,7 +127,7 @@ struct OnboardingView: View {
         if turns.isEmpty, onboarding.record.answered.isEmpty || isWaiting {
             let sources =
                 life.integrations.value?.all.filter { $0.group == .sources && $0.isOn }.map(\.name) ?? []
-            say(Onboarding.introduction(reading: sources) + " " + Onboarding.leaveAny)
+            say(Onboarding.introduction(reading: sources) + " " + Onboarding.leaveAny(PhoneAccess.allCases.count))
             turns.append(.setup)
         }
         isOpen = true
@@ -250,23 +250,18 @@ struct OnboardingView: View {
 
     /// His pick under a row's Why?: the pendant's last is "I don't have one", kept, so its row reads skipped.
     private func pick(_ access: PhoneAccess) -> Int {
-        access == .pendant && onboarding.record.hasNoPendant ? 2 : picks[access] ?? 0
+        access == .pendant && onboarding.record.hasNoPendant ? PhoneAccess.noPendantIndex : picks[access] ?? 0
     }
 
     private func choose(_ access: PhoneAccess, _ index: Int) {
         picks[access] = index
-        if access == .pendant { onboarding.setNoPendant(index == 2) }
+        if access == .pendant { onboarding.setNoPendant(index == PhoneAccess.noPendantIndex) }
     }
 
     private func isBusy(_ access: PhoneAccess) -> Bool {
-        switch access {
-        case .pendant:
-            if case .failed = pendantPairing { false } else { pairingSince != nil }
-        case .notifications: onboarding.permissions.asks[.notifications] == .saving
-        case .location: onboarding.permissions.asks[.location] == .saving
-        case .microphone: onboarding.permissions.asks[.microphone] == .saving
-        case .health: onboarding.permissions.asks[.appleHealth] == .saving
-        }
+        if let kind = PermissionsStore.kind(access) { return onboarding.permissions.asks[kind] == .saving }
+        if case .failed = pendantPairing { return false }
+        return pairingSince != nil
     }
 
     /// His Allow: iOS asks, with his pick; the pendant's Pair makes iOS ask for Bluetooth, then pairs.
@@ -283,7 +278,7 @@ struct OnboardingView: View {
 
     // MARK: The pendant
 
-    private var pendantName: String { pick(.pendant) == 1 ? "Limitless Pendant" : "Omi" }
+    private var pendantName: String { PhoneAccess.pendant.choices?.options[pick(.pendant)].title ?? "pendant" }
 
     private var pendantPairing: PendantPairing {
         let caughtUp = pairingSince.map { since in capture.lastCaughtUp.map { !($0 < since) } ?? false } ?? false

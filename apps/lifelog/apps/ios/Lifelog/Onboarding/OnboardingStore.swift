@@ -18,15 +18,7 @@ final class OnboardingStore {
 
     /// Where each row of "Set up your phone" stands, read from what the phone really has.
     func status(_ access: PhoneAccess) -> PhoneAccess.Status {
-        switch access {
-        case .notifications: permissions.notifications
-        case .pendant:
-            PhoneAccess.pendant(
-                hasPendant: capture.hasKnownPendant, bluetooth: permissions.bluetooth, hasNone: record.hasNoPendant)
-        case .location: permissions.location
-        case .microphone: permissions.microphone
-        case .health: permissions.appleHealth
-        }
+        permissions.status(access, hasPendant: capture.hasKnownPendant, hasNoPendant: record.hasNoPendant)
     }
 
     /// The step to ask now: none until Life's integrations came back, so no step is skipped by a read still coming.
@@ -77,12 +69,10 @@ final class OnboardingStore {
     /// His Allow on a row: the permission iOS prompts for, with his pick under Why?; the pendant's is its pairing
     /// (`OnboardingView`), whose central makes iOS ask for Bluetooth.
     func allow(_ access: PhoneAccess, pick: Int) async {
-        switch access {
-        case .notifications: await permissions.ask(.notifications, pick: pick)
-        case .location: await permissions.ask(.location, pick: pick)
-        case .health: await permissions.ask(.appleHealth)
-        case .microphone: await permissions.ask(.microphone)
-        case .pendant: await capture.askBluetooth()
+        if let kind = PermissionsStore.kind(access) {
+            await permissions.ask(kind, pick: pick)
+        } else {
+            await capture.askBluetooth()
         }
         await permissions.refresh()
     }
