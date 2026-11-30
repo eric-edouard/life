@@ -2,10 +2,10 @@
 // the home screen).
 import files from "virtual:design-files";
 import readme from "../../../docs/design/README.md?raw";
-import { filesIn as filesUnder, pathsOf, type Tab, tabsOf } from "./catalog";
+import { filesIn, pathsOf, type Tab, tabsOf } from "./catalog";
 
 const PATHS = pathsOf(files);
-export const filesIn = (folder: string) => filesUnder(PATHS, folder);
+export const servedFilesIn = (folder: string) => filesIn(PATHS, folder);
 export const TABS: Tab[] = tabsOf(readme);
 /** Every README entry and the design system's pages, which the app draws itself. */
 export const ENTRIES = [

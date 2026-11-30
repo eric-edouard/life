@@ -10,7 +10,7 @@ import {
   SHOWN,
   urlOf,
 } from "../catalog";
-import { ENTRIES, filesIn, hrefOf } from "../site";
+import { ENTRIES, hrefOf, servedFilesIn } from "../site";
 
 const SOURCE = "https://github.com/eric-edouard/life/blob/main/";
 const MEDIA = /\.(png|jpe?g|gif|svg|mp4|webm)$/;
@@ -169,7 +169,7 @@ function Note({ markdown, path }: { markdown?: string; path: string }) {
 
 /** A folder: its pages and notes as rows, its screenshots and recordings as a grid. */
 function Folder({ path }: { path: string }) {
-  const inside = filesIn(path).map((p) => p.slice(path.length));
+  const inside = servedFilesIn(path).map((p) => p.slice(path.length));
   const pages = inside.filter((p) => SHOWN.test(p));
   const media = inside.filter((p) => MEDIA.test(p));
   return (
@@ -226,7 +226,7 @@ function Folder({ path }: { path: string }) {
 
 /** What a path shows: a page live, a note, a folder, or why nothing is there. */
 function Body({ path }: { path: string }) {
-  if (filesIn(path).length === 0) {
+  if (servedFilesIn(path).length === 0) {
     return (
       <p className="text-muted">
         No file at {path}. It may have moved: find it in the list.

@@ -29,10 +29,10 @@ import { dragOf, isClosingDrag } from "./sheet";
 import {
   ENTRIES,
   entriesOf,
-  filesIn,
   hrefOf,
   PROTOTYPE,
   STANDALONE,
+  servedFilesIn,
   TABS,
 } from "./site";
 
@@ -265,7 +265,11 @@ function Page({
   onScenes: (scenes: HTMLButtonElement[]) => void;
   route: string;
 }) {
-  if (STANDALONE && route.endsWith(".html") && filesIn(route).length > 0) {
+  if (
+    STANDALONE &&
+    route.endsWith(".html") &&
+    servedFilesIn(route).length > 0
+  ) {
     return <AppScreen onScenes={onScenes} path={route} />;
   }
   const [first, group, kind] = route.split("/");
