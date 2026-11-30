@@ -163,10 +163,10 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "docs/design/2026-11-28-turn-by-turn-v3/turn.html": {
     colour: 4,
-    overrides: 27,
-    px: 135,
-    styleBlocks: 2,
-    styleLines: 123,
+    overrides: 13,
+    px: 128,
+    styleBlocks: 1,
+    styleLines: 108,
   },
   "docs/design/2026-11-29-into-the-chat/index.html": {
     colour: 8,
