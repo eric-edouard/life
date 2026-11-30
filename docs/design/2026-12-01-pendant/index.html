@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pendant — Three finished directions</title>
+  <link rel="stylesheet" href="../system/system.css">
+  <style>
+    body { margin:0; }
+    .catalog { box-sizing:border-box; max-width:78rem; margin:auto; padding:1.5rem 1rem; }
+    .selector { display:flex; flex-wrap:wrap; align-items:center; gap:1rem; margin-block:1.5rem; }
+    .selector select { max-width:100%; min-height:2.75rem; }
+    .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),24.375rem)); justify-content:center; gap:1rem; }
+    .sample { min-width:0; display:flex; flex-direction:column; gap:.75rem; }
+    .device { box-sizing:border-box; display:flex; flex-direction:column; height:47rem; width:100%; padding:1.25rem; gap:1.25rem; }
+    .chrome { display:flex; justify-content:space-between; align-items:center; min-height:2.75rem; }
+    .close-target { display:grid; place-items:center; width:2.75rem; height:2.75rem; }
+    .content { display:flex; flex:1; min-height:0; flex-direction:column; gap:1rem; }
+    .identity { display:flex; flex-direction:column; gap:.75rem; }
+    .centered { text-align:center; align-items:center; margin-block:2rem .5rem; }
+    .compact { flex-direction:row; align-items:center; }
+    .body-stack { display:flex; flex-direction:column; gap:.75rem; }
+    .scroll-region { display:flex; flex:1; min-height:0; overflow:auto; flex-direction:column; gap:1rem; }
+    .device p,.device h2,.device h3 { margin:0; }
+    .step-row { display:flex; gap:.75rem; align-items:center; min-height:2rem; }
+    .caption { min-height:4.5rem; } .quiet-action { align-self:center; min-width:11rem; }
+    .scene-heading { margin-block:2rem 1rem; } .confirm-frame { position:relative; }
+    .confirmation { position:absolute; inset:0; display:grid; place-items:center; padding:2rem; }
+  </style>
+</head>
+<body style="background:var(--paper);color:var(--fg);font-family:var(--sans)">
+  <main class="catalog">
+    <header>
+      <h1>Pendant</h1>
+      <p>Three complete directions for the same local page. Choose a state and compare the layouts in either theme.</p>
+      <p><strong>Recommended: A — At a glance.</strong> The recording status and immediate switch sit together. When something goes wrong, the fix takes their place.</p>
+    </header>
+    <div class="selector" aria-label="Design controls">
+      <label for="state">State</label><select id="state"></select>
+      <label for="theme">Theme</label><select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select>
+      <label for="direction">Direction</label><select id="direction"><option value="all">Compare all</option><option value="a">A · At a glance</option><option value="b">B · In context</option><option value="c">C · Within reach</option></select>
+    </div>
+    <div id="display"></div>
+    <p>Made-up states only. Taps demonstrate local transitions; no recordings, settings or devices are accessed. Select any state to compare it directly.</p>
+  </main>
+  <script type="module" src="./pendant.js"></script>
+</body>
+</html>

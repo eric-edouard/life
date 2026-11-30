@@ -2,10 +2,13 @@ import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import {
   agoOf,
+  BRIEF,
+  BRIEF_FILE,
   dateOf,
   filesIn,
   latestOf,
   newestCommitsOf,
+  pathOf,
   pathsOf,
   ROOT,
   STANDS,
@@ -101,6 +104,17 @@ test("the files of a folder", () => {
     "docs/design/b.md",
   ]);
   expect(filesIn(paths, "a/")).toEqual(["a/1.png", "a/2.png"]);
+});
+
+test("the canonical brief is the only instruction file routed by the viewer", async () => {
+  const tabs = tabsOf(await Bun.file(`${ROOT}README.md`).text());
+  expect(tabs.find((t) => t.title === "Start here")?.entries[0]?.path).toBe(
+    BRIEF
+  );
+  expect(
+    pathsOf([BRIEF_FILE, ".claude/rules/surfaces.md", `${BRIEF_FILE}.bak`])
+  ).toEqual([BRIEF]);
+  expect(pathOf(BRIEF_FILE)).toBe(BRIEF);
 });
 
 test("the real README opens on a prototype, and every entry it lists exists", async () => {
