@@ -170,6 +170,7 @@ merges, without asking him).
 
 - A branch and a PR per change, small commits. Prefer deleting code to adding it; one way to do each thing
   (`.claude/rules/one-way.md`); docs stay short and written for humans.
+- Design-only PRs need no debt verdict (owner's ruling, 30 Nov): `.work-on-code.json` lists the design paths that skip it.
 - Every PR follows the `work-on-code` skill where available: a debt plan before code, the debt verdict before merge.
 - **Strict paths** (never fast, always plan review and a confirming round): `apps/server/src/desk/`,
   `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/decisions.ts`, each source's `send`,
