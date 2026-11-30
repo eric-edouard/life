@@ -27,7 +27,6 @@ const Cell = z.union([z.string().trim().min(1).max(200), z.number()]);
  * `block` checks the main session picks the right one (docs/operations.md, "Measuring").
  */
 export const BLOCKS = {
-  /** A paper as it was sent: its key lines as written, checked against `from`. */
   document: {
     body: z
       .object({
@@ -38,6 +37,8 @@ export const BLOCKS = {
         total: Cell.optional(),
       })
       .strict(),
+    description:
+      "A paper as it was sent: its key lines as written, checked against `from`.",
     example: {
       from: "life:msg:whatsapp|1",
       kind: "receipt",
@@ -49,15 +50,15 @@ export const BLOCKS = {
       "a paper as it was sent, when he asks to see one: `from` the unit or message holding it, `kind` receipt, booking, ticket, invoice or other, `title`, `lines` (1 to 8) and optional `total`, each copied from it word for word, the title too",
     since: 1,
   },
-  /** Things that wait: asks, matters, their steps, drawn live in their states. */
   items: {
     body: z.array(LifeRef).min(1).max(8),
+    description:
+      "Things that wait: asks, matters, their steps, drawn live in their states.",
     example: ["life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"],
     guide:
       "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_inbox` gives it (its order is already the most pressing first: a small `limit` is enough), a card, a matter or a step; a unit or a message never. Each row shows its title, question and date: never list them again in words",
     since: 1,
   },
-  /** Words for someone in front of him, in their language (`lang`), with his own (`mine`). */
   phrase: {
     body: z
       .object({
@@ -67,6 +68,8 @@ export const BLOCKS = {
         to: z.string().trim().min(1).max(80).optional(),
       })
       .strict(),
+    description:
+      "Words for someone in front of him, in their language (`lang`), with his own (`mine`).",
     example: {
       lang: "th",
       mine: "Thank you",
@@ -77,15 +80,14 @@ export const BLOCKS = {
       "words for him to say to someone: `lang`, `text` in that language, `mine` in his, optional `to`",
     since: 1,
   },
-  /** Photos Life holds, as file refs. */
   pictures: {
     body: z.array(LifeRef).min(1).max(20),
+    description: "Photos Life holds, as file refs.",
     example: ["life:file:whatsapp:1"],
     guide:
       "photos Life holds, when he asks to see one: 1 to 20 file refs (`life:file:…`)",
     since: 1,
   },
-  /** Somewhere to go: its name and address, from Life or the web (the phone opens the maps). */
   place: {
     body: z
       .object({
@@ -93,12 +95,13 @@ export const BLOCKS = {
         name: z.string().trim().min(1).max(120),
       })
       .strict(),
+    description:
+      "Somewhere to go: its name and address, from Life or the web (the phone opens the maps).",
     example: { address: "1 Made Up Road, Testville", name: "Made Up Clinic" },
     guide:
       "whenever he asks where somewhere is or how to get there (his dentist, a shop, a hotel), the likeliest one (the one he goes to, else the nearest to where he is), never words alone: its `name` and `address`, from Life or, when Life has no address, the web; the phone opens the maps",
     since: 1,
   },
-  /** Life's question's likely answers, each sent as his words on a tap; `recommended`, one of them, drawn first. */
   question: {
     body: z
       .object({
@@ -109,16 +112,13 @@ export const BLOCKS = {
       .refine((q) => !q.recommended || q.answers.includes(q.recommended), {
         message: "`recommended` is one of `answers`",
       }),
+    description:
+      "Life's question's likely answers, each sent as his words on a tap; `recommended`, one of them, drawn first.",
     example: { answers: ["Yes", "No"], recommended: "Yes" },
     guide:
       "2 to 4 short `answers` he may tap, each sent as his words, optional `recommended`, one of them",
     since: 1,
   },
-  /**
-   * Life's settings, drawn by the phone (`keys`: only those; none: all but `aura`, the halo settings, drawn only when named); `offer`, one setting offered at the moment it
-   * helps, drawn as a single switch: `key` the setting, `label` the question ("Keep Sam quiet until Monday?"), sent as
-   * his words on a tap. Each setting is offered once (`desk/main-session.ts`).
-   */
   settings: {
     body: z
       .object({
@@ -132,12 +132,13 @@ export const BLOCKS = {
           .optional(),
       })
       .strict(),
+    description:
+      'Life\'s settings, drawn by the phone (`keys`: only those; none: all but `aura`, the halo settings, drawn only when named); `offer`, one setting offered at the moment it helps, drawn as a single switch: `key` the setting, `label` the question ("Keep Sam quiet until Monday?"), sent as his words on a tap. Each setting is offered once (`desk/main-session.ts`).',
     example: { keys: ["faceid"] },
     guide:
       'Life\'s settings: optional `keys`: `faceid`, `pair`, or `aura`, the halo settings, every value of the edge as sliders he saves, when he asks for the halo or aura settings; optional `offer`, `{key, label}`: one setting offered as a switch, only at the moment it helps, like after his third Later for one person "Keep Sam quiet until Monday?"; each setting is offered once',
     since: 1,
   },
-  /** Values in rows, each checked against `from`; `total`, the sum of the last column. */
   table: {
     body: z
       .object({
@@ -150,6 +151,8 @@ export const BLOCKS = {
       .refine((t) => t.rows.every((r) => r.length === t.columns.length), {
         message: "every row has one cell per column",
       }),
+    description:
+      "Values in rows, each checked against `from`; `total`, the sum of the last column.",
     example: {
       columns: ["Category", "Paid"],
       from: "life:payments-days:2026-11-01/2026-11-30",
@@ -163,10 +166,6 @@ export const BLOCKS = {
       "values in rows, never a Markdown table (what he spent, amounts, times): `from` the ref whose text holds every cell word for word, names as it writes them (`cafes-coffee`), never renamed or regrouped (his payments of some days: `payments-days:<from>/<to>`, as `read_payments` shows them, its per-category lines included; a unit, a message), `columns` (1 to 4), `rows` (1 to 40, one cell per column, numbers as numbers), optional `total`, the sum of the last column",
     since: 1,
   },
-  /**
-   * People he may mean, drawn as faces he taps; a tap sends `<name> (<line>)` as his words, and the same person is
-   * named once.
-   */
   which_person: {
     body: z
       .object({
@@ -190,6 +189,8 @@ export const BLOCKS = {
           ),
       })
       .strict(),
+    description:
+      "People he may mean, drawn as faces he taps; a tap sends `<name> (<line>)` as his words, and the same person is named once.",
     example: {
       people: [
         { line: "Google contact", name: "Kit Moreau" },
@@ -201,6 +202,12 @@ export const BLOCKS = {
     since: 2,
   },
 } as const;
+/** The verbatim entry in the main session's brief, including its compact JSON example. */
+export const blockGuideOf = (
+  kind: string,
+  block: { guide: string; example: unknown }
+) => `\`${kind}\` (${block.guide}; e.g. \`${JSON.stringify(block.example)}\`)`;
+
 export type BlockKind = keyof typeof BLOCKS;
 
 /** One block as checked: its kind and body. */

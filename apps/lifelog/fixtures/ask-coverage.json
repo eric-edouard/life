@@ -61,12 +61,6 @@
       "issue": 1411
     },
     {
-      "kind": "answer block: pictures",
-      "lacks": ["view"],
-      "reason": "the prototype shows photos with captions; the wire's pictures block names files (life:file) the phone draws as faces: awaiting the owner's design approval (design lab, PR #1410)",
-      "issue": 1411
-    },
-    {
       "kind": "rating mark: bad",
       "lacks": ["fixture"],
       "reason": "no server test writes a fixture with it yet",

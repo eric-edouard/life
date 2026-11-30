@@ -256,9 +256,13 @@ export const needsShownOf = (
 /** Every kind's name. */
 export const NEED_KINDS = Object.keys(KINDS) as Kind[];
 
+/** A need's short description in the card rules and the shown-kind catalog. */
+export const needDescriptionOf = (kind: string) =>
+  Object.hasOwn(KINDS, kind) ? KINDS[kind as Kind].about : undefined;
+
 /** The kinds in the card's rules, one line each. */
 export const NEED_KINDS_LINE = NEED_KINDS.map(
-  (k) => `\`${k}\` ${KINDS[k].about}`
+  (k) => `\`${k}\` ${needDescriptionOf(k)}`
 ).join(", ");
 
 /** A kind's page (`fetch("ask/<kind>")`), or undefined for a name that is no kind. */

@@ -5,7 +5,7 @@
 import pages from "virtual:shown-kinds";
 import { useEffect, useRef, useState } from "react";
 import { type ShownKindState, urlOf } from "../catalog";
-import { Header } from "./parts";
+import { Header, IPhoneFrame } from "./parts";
 
 const PROTOTYPE = "2026-11-23-chat-first/2026-11-25-app-v4.html";
 const RULEBOOK = "#/2026-11-23-chat-first/2026-11-26-original-components.md";
@@ -14,8 +14,6 @@ const PAGE_WIDTH = 1180;
 const PAGE_HEIGHT = 960;
 /** How long the prototype takes to draw a click's lines (its own scenes ink in over about this). */
 const STEP_MS = 1500;
-/** The share of the screen's height a drawing may take. */
-const FIT = 0.7;
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 interface Box {
@@ -136,44 +134,43 @@ export function Live({ v }: { v: ShownKindState }) {
       clearInterval(tick);
     };
   }, [near, v, src]);
-  // At most its own size, the card's width, and most of the screen's height: a whole phone shows whole.
-  const scale = crop
-    ? Math.min(1, width / crop.width, (innerHeight * FIT) / crop.height)
-    : 0;
+  const scale = crop ? Math.min(1, width / crop.width) : 0;
   return (
-    <div
-      className="relative overflow-clip rounded-block bg-card"
-      ref={box}
-      style={{ height: crop ? crop.height * scale : 240 }}
-    >
-      {near ? (
-        // The drawing's own window, centred: the page around the part never shows beside it. Clipped, never hidden: a
-        // scene that focuses a field would scroll a hidden box.
-        <div
-          className="absolute inset-y-0 overflow-clip"
-          style={{
-            left: crop ? (width - crop.width * scale) / 2 : 0,
-            width: crop ? crop.width * scale : "100%",
-          }}
-        >
-          <iframe
-            className="absolute top-0 left-0 origin-top-left transition-opacity duration-300"
-            ref={frame}
-            src={src}
+    <IPhoneFrame wholeScreen={!v.part}>
+      <div
+        className="relative overflow-clip"
+        ref={box}
+        style={{ height: crop ? crop.height * scale : 240 }}
+      >
+        {near ? (
+          // The drawing's own window, centred: the page around the part never shows beside it. Clipped, never hidden: a
+          // scene that focuses a field would scroll a hidden box.
+          <div
+            className="absolute inset-y-0 overflow-clip"
             style={{
-              height: PAGE_HEIGHT,
-              opacity: isDrawn ? 1 : 0,
-              transform: crop
-                ? `scale(${scale}) translate(${-crop.x}px, ${-crop.y}px)`
-                : undefined,
-              width: PAGE_WIDTH,
+              left: crop ? (width - crop.width * scale) / 2 : 0,
+              width: crop ? crop.width * scale : "100%",
             }}
-            tabIndex={-1}
-            title={v.name}
-          />
-        </div>
-      ) : null}
-    </div>
+          >
+            <iframe
+              className="absolute top-0 left-0 origin-top-left transition-opacity duration-300"
+              ref={frame}
+              src={src}
+              style={{
+                height: PAGE_HEIGHT,
+                opacity: isDrawn ? 1 : 0,
+                transform: crop
+                  ? `scale(${scale}) translate(${-crop.x}px, ${-crop.y}px)`
+                  : undefined,
+                width: PAGE_WIDTH,
+              }}
+              tabIndex={-1}
+              title={v.name}
+            />
+          </div>
+        ) : null}
+      </div>
+    </IPhoneFrame>
   );
 }
 

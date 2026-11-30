@@ -95,8 +95,8 @@ export function StatusChip({
 
 export const slugOf = (group: string) =>
   group.toLowerCase().replace(/\W+/g, "-");
-export const kindHrefOf = (page: ShownKindPage) =>
-  `#/in-code/${slugOf(page.group)}/${encodeURIComponent(page.kind)}`;
+export const kindHrefOf = (page: ShownKindPage, group = slugOf(page.group)) =>
+  `#/in-code/${group}/${encodeURIComponent(page.kind)}`;
 
 export type Stamps = [string, number][];
 
@@ -129,6 +129,24 @@ export const useLibrary = () => {
   return components;
 };
 
+/** A whole prototype brings its own screen controls. Fragments use the frame's island and home indicator. */
+export function IPhoneFrame({
+  children,
+  wholeScreen,
+}: {
+  children: ReactNode;
+  wholeScreen?: boolean;
+}) {
+  return (
+    <div
+      className="iphone-frame"
+      data-fragment={wholeScreen ? undefined : true}
+    >
+      <div className="iphone-screen">{children}</div>
+    </div>
+  );
+}
+
 /** One library component drawn from its props, in a shadow root with system.css, inside `.life-system`: the designs
  *  app's own styles never reach it. A render that throws shows why. */
 export function Drawing({
@@ -157,5 +175,9 @@ export function Drawing({
       box.textContent = `${component} can't draw these props: ${error}`;
     }
   }, [components, component, props]);
-  return <div className="overflow-hidden rounded-block" ref={host} />;
+  return (
+    <IPhoneFrame>
+      <div ref={host} />
+    </IPhoneFrame>
+  );
 }

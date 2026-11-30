@@ -1,37 +1,17 @@
-// In code (`#/in-code/<group>[/<kind>]`): what Life's host can make the phone show. A group lists its shown kinds; a
-// kind's page has its parameters (from its zod schema's JSON schema), a form of them starting from its example (a wire
-// fixture), each change checked by the server against the real zod schema, the library component drawing them live, its
-// design states in App v4, its sync status, and the component link that opens it in the Debug app.
-import pages from "virtual:shown-kinds";
+// The shown kind’s editable example, live design component and App v4 states.
 import { useEffect, useRef, useState } from "react";
 import type { ShownKindPage } from "../../../../scripts/shown-kinds";
 import { CHECK_URL } from "../catalog";
 import { componentLinkOf } from "../shown-kind";
 import { Live } from "./glow";
-import {
-  type Board,
-  Drawing,
-  Header,
-  kindHrefOf,
-  rowsOf,
-  rowWordsOf,
-  StatusChip,
-  slugOf,
-  statusOf,
-  useBoard,
-} from "./parts";
+import { type Board, Drawing, rowsOf, rowWordsOf } from "./parts";
 
 /** The JSON schema `z.toJSONSchema` writes, as far as the form reads it. */
 interface Schema {
   anyOf?: Schema[];
   const?: unknown;
-  description?: string;
   enum?: unknown[];
   items?: Schema;
-  maximum?: number;
-  maxLength?: number;
-  minimum?: number;
-  minLength?: number;
   oneOf?: Schema[];
   properties?: Record<string, Schema>;
   required?: string[];
@@ -104,30 +84,6 @@ const defaultOf = (s: Schema): unknown => {
     default:
       return null;
   }
-};
-
-/** A schema in words: its type, its choices or its bounds. */
-const wordsOf = (s: Schema): string => {
-  if (s.enum) {
-    return s.enum.map((v) => JSON.stringify(v)).join(" | ");
-  }
-  if (s.const !== undefined) {
-    return JSON.stringify(s.const);
-  }
-  const branches = branchesOf(s);
-  if (branches) {
-    return branches.map(wordsOf).join(" or ");
-  }
-  if (s.type === "array") {
-    return `list of ${wordsOf(s.items ?? {})}`;
-  }
-  const low = s.minLength ?? s.minimum;
-  const high = s.maxLength ?? s.maximum;
-  const bounds =
-    low === undefined && high === undefined
-      ? ""
-      : ` (${low ?? ""}–${high ?? ""})`;
-  return `${s.type ?? "any"}${bounds}`;
 };
 
 const inputClass =
@@ -411,7 +367,7 @@ const DISCLOSURE: Record<string, Record<string, unknown>[]> = {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeOfValue(v) === "object";
 
-function Section({
+export function Section({
   children,
   title,
 }: {
@@ -489,60 +445,56 @@ function States({ board, page }: { board: Board; page: ShownKindPage }) {
   );
 }
 
-function KindPage({ page }: { page: ShownKindPage }) {
-  const board = useBoard();
+export function KindPreview({
+  page,
+  board,
+}: {
+  page: ShownKindPage;
+  board: Board;
+}) {
+  const [variant, setVariant] = useState("");
   const schema = (page.schema as Schema | null) ?? inferOf(page.example);
   const [value, setValue] = useState(() => page.example ?? defaultOf(schema));
   const issues = useIssues(page.kind, value);
-  const params = schema.properties
-    ? Object.entries(schema.properties).map(([name, s]) => ({
-        name,
-        required: schema.required?.includes(name),
-        s,
-      }))
-    : [{ name: "(the value)", required: true, s: schema }];
   const { component } = page.entry;
   const props = propsOf(page, value);
+  const variants =
+    component && isObject(props) ? (DISCLOSURE[component] ?? []) : [];
+  const override = variants.find((d) => JSON.stringify(d) === variant);
   return (
-    <div className="flex max-w-4xl flex-col gap-10">
-      <div className="flex flex-col gap-3">
-        <a
-          className="text-faint text-meta no-underline"
-          href={`#/in-code/${slugOf(page.group)}`}
-        >
-          {page.group}
-        </a>
-        <Header title={page.kind} />
-        <div className="flex flex-wrap items-baseline gap-2 text-meta text-muted">
-          <StatusChip at={board.at} status={statusOf(page, board)} />
-          <span>
-            {component ? `Drawn by ${component}` : "No design component"} ·{" "}
-            {page.drawn ? "the app has a view for it" : "no view in the app"}
-            {page.schema
-              ? ""
-              : " · no zod schema: its form follows its example"}
-          </span>
-        </div>
-      </div>
-      <Section title="Parameters">
-        <table className="w-full border-collapse text-row-line">
-          <tbody>
-            {params.map((p) => (
-              <tr className="shadow-[inset_0_-1px_var(--line)]" key={p.name}>
-                <td className="py-2 pr-4 align-top font-mono">{p.name}</td>
-                <td className="py-2 pr-4 align-top text-muted">
-                  {wordsOf(p.s)}
-                  {p.required ? "" : " · optional"}
-                </td>
-                <td className="py-2 align-top text-faint">
-                  {p.s.description ?? ""}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <>
+      <Section title="Live preview">
+        {component ? (
+          <>
+            {variants.length ? (
+              <select
+                aria-label="Preview state"
+                className={`self-start ${inputClass}`}
+                onChange={(e) => setVariant(e.target.value)}
+                value={variant}
+              >
+                <option value="">Example</option>
+                {variants.map((d) => (
+                  <option key={JSON.stringify(d)} value={JSON.stringify(d)}>
+                    {Object.entries(d)
+                      .map(([k, v]) => `${k}: ${v}`)
+                      .join(", ")}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            <Drawing
+              component={component}
+              props={
+                override && isObject(props) ? { ...props, ...override } : props
+              }
+            />
+          </>
+        ) : (
+          <p className="m-0 text-muted">No library component draws it yet.</p>
+        )}
       </Section>
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="order-3 @3xl:col-start-1 flex min-w-0 flex-col gap-8">
         <Section
           title={
             issues.length
@@ -566,74 +518,18 @@ function KindPage({ page }: { page: ShownKindPage }) {
             Back to the example
           </button>
         </Section>
-        <Section title="Drawn by the library">
-          {component ? (
-            <>
-              <Drawing component={component} props={props} />
-              {isObject(props)
-                ? DISCLOSURE[component]?.map((d) => (
-                    <figure
-                      className="m-0 flex flex-col gap-1"
-                      key={JSON.stringify(d)}
-                    >
-                      <Drawing
-                        component={component}
-                        props={{ ...props, ...d }}
-                      />
-                      <figcaption className="text-faint text-meta">
-                        {Object.entries(d).map(([k, v]) => `${k}: ${v}`)}
-                      </figcaption>
-                    </figure>
-                  ))
-                : null}
-            </>
-          ) : (
-            <p className="m-0 text-muted">No library component draws it yet.</p>
-          )}
+        <Section title="Open in app">
+          <p className="m-0 text-meta text-muted">
+            Opens the Debug app on this kind, drawn from the values above.
+          </p>
+          <ComponentLink kind={page.kind} value={value} />
         </Section>
+        {page.entry.states?.length ? (
+          <Section title="Design states">
+            <States board={board} page={page} />
+          </Section>
+        ) : null}
       </div>
-      <Section title="Open in app">
-        <p className="m-0 text-meta text-muted">
-          Opens the Debug app on this kind, drawn from the values above.
-        </p>
-        <ComponentLink kind={page.kind} value={value} />
-      </Section>
-      {page.entry.states?.length ? (
-        <Section title="Design states">
-          <States board={board} page={page} />
-        </Section>
-      ) : null}
-    </div>
-  );
-}
-
-export function InCode({ group, kind }: { group: string; kind?: string }) {
-  const board = useBoard();
-  if (kind) {
-    const page = pages.find((p) => p.kind === kind);
-    return page ? (
-      <KindPage key={kind} page={page} />
-    ) : (
-      <p className="text-muted">No shown kind is named {kind}.</p>
-    );
-  }
-  const inGroup = pages.filter((p) => slugOf(p.group) === group);
-  return (
-    <div className="flex max-w-3xl flex-col gap-8">
-      <Header title={inGroup[0]?.group ?? group} />
-      <ul className="m-0 flex list-none flex-col p-0">
-        {inGroup.map((p) => (
-          <li key={p.kind}>
-            <a
-              className="flex items-baseline justify-between gap-3 py-2.5 text-fg no-underline shadow-[inset_0_-1px_var(--line)] hover:text-muted"
-              href={kindHrefOf(p)}
-            >
-              <span>{p.kind}</span>
-              <StatusChip status={statusOf(p, board)} />
-            </a>
-          </li>
-        ))}
-      </ul>
-    </div>
+    </>
   );
 }
