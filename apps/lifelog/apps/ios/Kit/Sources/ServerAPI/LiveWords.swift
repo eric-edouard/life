@@ -54,12 +54,15 @@ public final class LiveWords {
     private let settleAfter: Duration
     /// How long the last words may take after the pause before the Mac hears the run instead (a commit takes ~0.3 s).
     private let finishWithin: Duration
+    /// How long the Mac may take to give the run its token before the line says the Mac hears it (a mint takes ~2 s).
+    private let tokenWithin: Duration
 
     init(
         socket: @escaping (URL) -> LiveWordsSocket = LiveWords.webSocket, settleAfter: Duration = .milliseconds(300),
-        finishWithin: Duration = .seconds(3)
+        finishWithin: Duration = .seconds(3), tokenWithin: Duration = .seconds(6)
     ) {
-        (makeSocket, self.settleAfter, self.finishWithin) = (socket, settleAfter, finishWithin)
+        (makeSocket, self.settleAfter, self.finishWithin, self.tokenWithin) =
+            (socket, settleAfter, finishWithin, tokenWithin)
     }
 
     /// `URLSession`'s socket; a binary frame is skipped.
@@ -161,6 +164,13 @@ public final class LiveWords {
             } catch {
                 if self?.generation == mine { self?.hasFailed = true }
             }
+        }
+        // A stalled Mac never leaves the field silent: no token in time, and the line says the Mac hears this run.
+        Task { [weak self, tokenWithin] in
+            try? await Task.sleep(for: tokenWithin)
+            guard let self, generation == mine, !isOpen else { return }
+            session?.cancel()
+            hasFailed = true
         }
     }
 

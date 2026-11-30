@@ -30,7 +30,8 @@ public final class Dictation {
 
     /// Why the last press brought no words, said on the field's top line, with what fixes it.
     public enum Problem: Equatable {
-        /// Nothing reached the paid step: the same recording may go again.
+        /// Nothing reached the paid step, or its answer was lost on the way: the same recording may go again
+        /// (`DictationFailure`).
         case notReached(Data)
         case notWritten, refused, busy, notStarted
 
@@ -52,8 +53,8 @@ public final class Dictation {
             }
         }
 
-        /// The quiet link after the line, when one fixes it: "Try again" sends the same recording, which never reached
-        /// the paid step; "Speak again" opens the microphone, since those bytes may have been heard and never go twice.
+        /// The quiet link after the line, when one fixes it: "Try again" sends the same recording, which is never heard
+        /// twice (`DictationFailure`); "Speak again" opens the microphone, since those words aren't whole.
         public var fix: (title: String, symbol: String)? {
             switch self {
             case .notReached: ("Try again", "mic")
@@ -76,8 +77,8 @@ public final class Dictation {
 
     /// The stream draws one bar per sample.
     public static let sampleEvery = Duration.milliseconds(60)
-    /// How long the spinner may last: the Mac's answer, or the recording's close, past this is a failure (`notWritten`
-    /// for the answer: it may have been heard, so it is said again). Under the request's 300 s, over a normal hearing.
+    /// How long the spinner may last: the Mac's answer, or the recording's close, past this is a failure (`notReached`
+    /// for the answer, its recording kept for Try again). Under the request's 300 s, over a normal hearing.
     var answerWithin = Duration.seconds(120)
     static let samplesKept = 120
 
@@ -239,19 +240,17 @@ public final class Dictation {
         (phase, landed, isSending) = (.rest, Landed(words: words, sends: isSending), false)
     }
 
-    private struct TimedOut: Error {}
-
-    /// `work`'s result, or `TimedOut` once `answerWithin` has passed (the work is cancelled).
+    /// `work`'s result, or a timeout once `answerWithin` has passed (the work is cancelled).
     private func bounded<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
         let limit = answerWithin
         return try await withThrowingTaskGroup(of: T.self) { group in
             group.addTask { try await work() }
             group.addTask {
                 try await Task.sleep(for: limit)
-                throw TimedOut()
+                throw URLError(.timedOut)
             }
             defer { group.cancelAll() }
-            guard let first = try await group.next() else { throw TimedOut() }
+            guard let first = try await group.next() else { throw URLError(.timedOut) }
             return first
         }
     }
