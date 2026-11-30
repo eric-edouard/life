@@ -65,6 +65,7 @@ Catalog of proposals and picks. A pick governs its scope immediately; "In App v4
 
 | Design | What it is | Where it stands |
 |---|---|---|
+| [Diagnostics — three directions](2026-12-01-diagnostics/index.html) | Local diagnostics turn, every public reading and action state plus developer-only capture dump in three layouts and both themes; A recommended | Open |
 | [Pendant — three directions](2026-12-01-pendant/index.html) | Every pendant page, recovery, pairing, replacement and audio decision in three finished layouts and both themes; A recommended | Open |
 | [Pendant](2026-11-30-undesigned-areas/pendant.html) | Two ways to arrange status, the immediate recording switch, recovery, pairing and replacement on its existing page | Open |
 | [Phone onboarding — three variants](2026-12-01-onboarding/index.html) | First pairing, permissions, pendant, messaging and interview in both themes; one quiet list recommended | Open |
