@@ -257,10 +257,10 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   const open = new Map(
     (await openChecksNow()).filter(isInboxCheck).map((c) => [c.ref, c])
   );
-  // The first page also holds every card still open, however old: what waits on him is never a page away.
+  // Every card still open belongs to the first page, however old: what waits on him is never a page away.
   const cards = all.filter(
     (d) =>
-      (d.at >= from || (!o.before && open.has(d.id))) &&
+      (open.has(d.id) ? !o.before : d.at >= from) &&
       d.at < to &&
       deliveryOf(d, now).state === "delivered" &&
       !gone.has(d.id)
