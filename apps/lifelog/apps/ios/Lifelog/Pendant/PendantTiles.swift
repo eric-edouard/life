@@ -3,7 +3,7 @@ import SwiftUI
 /// The Pendant sheet's pieces (`VisPendant*` frames): a tile holds one fact drawn as a picture, never a row.
 
 /// A ring that fills clockwise from the top: how much of something is used.
-struct RingMeter: View {
+private struct RingMeter: View {
     let fraction: Double
     var tone: Color = Palette.fg
 
@@ -22,7 +22,7 @@ struct RingMeter: View {
 
 /// A tile with a picture at one top corner and, bottom left, a figure and what it counts. Read as one sentence
 /// ("Battery 82%, about 3 days"), the figure never hidden by the label.
-struct StatTile<Visual: View>: View {
+private struct StatTile<Visual: View>: View {
     let name: String
     let figure: String
     var caption: String?
@@ -65,7 +65,7 @@ struct StatTile<Visual: View>: View {
 }
 
 /// The pendant's light as a tile: the lens is lit and breathing while it records, a quiet dot when it does not.
-struct LightTile: View {
+private struct LightTile: View {
     var isOn: Bool
 
     var body: some View {
@@ -79,7 +79,7 @@ struct LightTile: View {
 }
 
 /// A full-width tile for one line of standing: "All on your Mac", "Last seen 13:20", or what is catching up.
-struct TileCard<Content: View>: View {
+private struct TileCard<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
