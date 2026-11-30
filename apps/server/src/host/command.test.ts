@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { locked } from "../memory/memory-lock";
 import { memoryCommand } from "./command";
 
 test("the memory verbs renamed in the names pass are gone under their old names", async () => {
@@ -56,4 +57,11 @@ test("an unknown flag is a usage mistake, never a crash in the run log", () => {
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+test("memory index refuses to rebuild while a deletion holds the memory lock", async () => {
+  await locked(async () => {
+    expect(await memoryCommand(["index"])).toBe(1);
+  });
+  expect(await memoryCommand(["index"])).toBe(0);
 });

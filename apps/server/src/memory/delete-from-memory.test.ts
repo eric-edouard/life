@@ -1,12 +1,7 @@
+import { Database } from "bun:sqlite";
 import { expect, spyOn, test } from "bun:test";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { writeJson } from "../core/files";
 import { setSettings, settings } from "../core/settings";
 import {
@@ -18,7 +13,7 @@ import {
   readShownSituations,
 } from "./delete-from-memory";
 import { cutOf, dependentsOf, shownKeyOf } from "./deletions";
-import { buildIndex } from "./index-writer";
+import { reindex } from "./index-writer";
 import { CORRECTIONS, INDEX, PUBLICATIONS, UNITS } from "./memory-files";
 import { locked } from "./memory-lock";
 import { search } from "./search";
@@ -136,7 +131,12 @@ test("a matter's situation is hidden by a deleted fact its call was shown, even 
   }
 });
 
-test("a deleted unit is gone from search at once: the door drops its index rows, no rebuild", async () => {
+const deletionCases = ["unit", "message", "legacy index"];
+test.each(deletionCases)(
+  "only the deleted chat leaves search (%s)",
+  checkChatDeletion
+);
+async function checkChatDeletion(kind: string) {
   const message = {
     at: "2026-10-09T10:00:00.000Z",
     chat: "120@g.us",
@@ -147,37 +147,54 @@ test("a deleted unit is gone from search at once: the door drops its index rows,
     source: "whatsapp" as const,
     text: "The plans are ready.",
   };
+  const twin = {
+    ...message,
+    chat: "121@g.us",
+    chatName: "Green drawings",
+    id: "S2",
+  };
   const [built] = sourceUnitsOf([message], () => null);
+  const [other] = sourceUnitsOf([twin], () => null);
   const whatsapp = sourceOf("whatsapp");
-  if (!built || whatsapp.kind !== "chat" || !whatsapp.missing) {
+  if (
+    !(built && other) ||
+    whatsapp.kind !== "chat" ||
+    !whatsapp.missing ||
+    !whatsapp.messageAt
+  ) {
     throw new Error("expected a WhatsApp chat-day");
   }
   const u = built.unit;
   const { sources } = settings();
   const ready = spyOn(whatsapp, "missing").mockReturnValue(undefined);
-  const messages = spyOn(whatsapp, "read").mockReturnValue([message]);
+  const messages = spyOn(whatsapp, "read").mockReturnValue([message, twin]);
+  const times = spyOn(whatsapp, "messageAt").mockReturnValue({
+    first: message.at,
+    last: message.at,
+  });
   setSettings({ sources: ["whatsapp"] });
   const corrections = existsSync(CORRECTIONS)
     ? readFileSync(CORRECTIONS)
     : null;
   try {
-    await writeUnits([u.date], [u]);
-    mkdirSync(dirname(INDEX), { recursive: true });
-    buildIndex(
-      [],
-      INDEX,
-      {
-        corrections: [],
-        live: new Set([u.id]),
-        retired: new Map(),
-        standing: new Map(),
-      },
-      [{ unit: u }],
-      new Date("2099-01-01")
-    );
-    expect(await search("drawings")).toContain("Blue drawings");
-    const ask = { refs: [u.id], said: "that goes" };
+    expect(other.unit.hash).toBe(u.hash);
+    expect(u.refs).toEqual(["S1"]);
+    await writeUnits([u.date], [u, other.unit]);
+    await locked(reindex);
+    const before = await search("drawings");
+    expect(before).toContain(u.id);
+    expect(before).toContain(other.unit.id);
+    if (kind === "legacy index") {
+      const db = new Database(INDEX);
+      db.run("drop table observation_subjects");
+      db.close();
+    }
+    const ask = {
+      refs: [kind === "message" ? "msg:whatsapp|S1" : u.id],
+      said: "that goes",
+    };
     const preview = await deleteFromMemory(ask);
+    expect("reaches" in preview && preview.reaches.units).toEqual([u.id]);
     const confirm = "askAgain" in preview ? preview.confirm : "";
     await locked(async () => {
       await expect(deleteFromMemory({ ...ask, confirm })).rejects.toThrow(
@@ -189,11 +206,21 @@ test("a deleted unit is gone from search at once: the door drops its index rows,
     });
     const done = await deleteFromMemory({ ...ask, confirm });
     expect("published" in done && done.published).toEqual([u.date]);
-    expect(readFileSync(join(UNITS, `${u.date}.jsonl`), "utf8")).toContain(
-      u.id
-    );
-    expect(await search("drawings")).not.toContain(u.id);
+    if (kind !== "message") {
+      expect(readFileSync(join(UNITS, `${u.date}.jsonl`), "utf8")).toContain(
+        u.id
+      );
+    }
+    const checkSearch = async () => {
+      const hits = await search("drawings");
+      expect(hits).not.toContain(u.id);
+      expect(hits).toContain(other.unit.id);
+    };
+    await checkSearch();
+    await reindex();
+    await checkSearch();
   } finally {
+    times.mockRestore();
     messages.mockRestore();
     ready.mockRestore();
     setSettings({ sources });
@@ -206,4 +233,4 @@ test("a deleted unit is gone from search at once: the door drops its index rows,
       rmSync(CORRECTIONS, { force: true });
     }
   }
-});
+}

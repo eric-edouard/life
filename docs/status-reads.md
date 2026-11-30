@@ -158,7 +158,7 @@ filter narrows the items, never the cursor's reach: every match is still returne
 - **Reflected**, for a correction: has it reached the index and the pages yet? Exact for `wrong` and `not-important`
   (the observations are gone from the index and from the pages) and `keep-mine` (the line is on its page). `null`: does
   not apply, no index, or a correction of a person's name or handle (not tracked). A correction is recorded at once; it shows after the
-  next index (within the minute: the watcher rebuilds it when a correction is newer than it) and the next pages run (the night).
+  next index rebuild (the listening watcher checks for newer corrections, the quiet watcher does not) and the next pages run (the night).
 
 **Cursor.** Opaque; it counts the complete lines read from each source (corrections, supersessions, inferred, actions,
 fact-check-answers, each month of observations, then page commits). The ledgers are append-only, so a line never moves: a page ends

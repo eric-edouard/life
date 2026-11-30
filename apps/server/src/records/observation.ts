@@ -373,8 +373,15 @@ export const Correction = z
         ...Correcting,
         cuts: z.array(Cut).default([]),
         kind: z.literal("deleted"),
-        /** The hashes of the units it changed, as they stood before it. */
-        oldHashes: z.array(ContentHash).default([]),
+        /** Each changed unit and its previous content hash. Older corrections recorded the hash alone. */
+        oldHashes: z
+          .array(
+            z.union([
+              z.object({ hash: ContentHash, unit: UnitId }).strict(),
+              ContentHash,
+            ])
+          )
+          .default([]),
         refs: z.array(z.string().min(1)).default([]),
         /** A digest of his words (`deleteFromMemory`): they could quote what he deleted, so they are never stored. */
         said: z.string().trim().min(1).max(300),

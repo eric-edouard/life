@@ -41,7 +41,7 @@ removed), `appointments.json` (whole), and a migration's backfill.
 
 - A deletion is one `deleted` line in `corrections.jsonl`, never a rewrite of `memory/`.
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read
-  from deleted words is gone, never replaced (`isDeleted`).
+  from deleted words is gone, never replaced (`isObservationDeleted`).
 - A send path reads the source raw, as he approved it (`draft-send.ts`).
 - Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`): a preview,
   then the write only on its digest.

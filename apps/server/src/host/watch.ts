@@ -266,7 +266,7 @@ const earliest = (a: Date | null, b: Date | null) =>
 
 /**
  * Pays what is owed holding the lock: the voice units from `from` on (null: none) and the index (`reindexFor`),
- * with what the index's staleness adds (`readStaleness`: a correction is searchable within the minute; a `truth/` edit
+ * with what the index's staleness adds (`readStaleness`: while listening, newer corrections owe an index rebuild; a `truth/` edit
  * builds every voice unit again); returns the instant still owed (all of it when another run held the lock).
  */
 async function settle(

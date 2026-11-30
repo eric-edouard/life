@@ -134,6 +134,9 @@ export const Unit = z
 
 export type Unit = z.infer<typeof Unit>;
 
+/** A unit's identity at a particular version of its content. */
+export const unitVersionKey = (unit: string, hash: string) => `${unit}|${hash}`;
+
 /**
  * memory/zones.jsonl: the owner's IANA time zone from `from` on. `source` marks a run the history collection derived,
  * from his sent mail's Date headers or his photos' offsets; absent, it is a record of where he was.

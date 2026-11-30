@@ -14,10 +14,9 @@ import {
 } from "./conversation-summaries";
 import {
   type Deletions,
-  type Dependents,
   isCut,
+  isDeletedUnitVersion,
   isGone,
-  isObservationDeleted,
 } from "./deletions";
 import {
   CURRENT,
@@ -35,7 +34,6 @@ import {
   type ObservationStatusInputs,
   observationStatusOf,
   readEpisodeFiles,
-  readObservations,
   readUnits,
   readVerdicts,
   type Verdicts,
@@ -144,7 +142,7 @@ function indexUnits(db: Database, units: IndexedUnit[], deleted: Deletions) {
   for (const { unit: u, verdict: v } of units) {
     if (
       isGone(u.id, deleted) ||
-      deleted.oldHashes.has(u.hash) ||
+      isDeletedUnitVersion(u.id, u.hash, deleted) ||
       (isFrozen(u) &&
         u.refs.some((ref) => isGone(ref, deleted) || isCut(ref, deleted)))
     ) {
@@ -328,62 +326,33 @@ export async function reindex() {
 }
 
 /**
- * Every table keyed by a unit's or an observation's id: the rows themselves, their search tables, and their hashes.
+ * Rewrites the rows of `units` alone, units the watcher wrote (`syncVoiceUnits`): the observations on them stand as
+ * they did, so the full rebuild's rows hold. A unit that went, or that a code rule dropped or took back, takes the full
+ * `reindex`.
  */
-const ID_TABLES: (readonly [table: string, column: string])[] = [
-  ["units", "id"],
-  ["unit_search", "id"],
-  ["unit_topics", "unit"],
-  ["unit_people", "unit"],
-  ["observations", "id"],
-  ["search", "id"],
-  ["observation_subjects", "observation"],
-  ["search_hashes", "id"],
-];
-
-/** Drops `db`'s rows for `ids`, matched as one JSON array. */
-function dropRows(db: Database, ids: readonly string[]) {
-  const json = JSON.stringify(ids);
-  for (const [table, column] of ID_TABLES) {
-    db.run(
-      `delete from ${table} where ${column} in (select value from json_each(?))`,
-      [json]
-    );
-  }
-}
-
-/**
- * Refreshes the written units and removes stale rows a deletion reached. Recheck candidate facts against the
- * correction: a frozen chapter keeps its hash, so facts from its other turns keep their indexed words.
- */
-export async function reindexUnits(
-  units: Unit[],
-  path = INDEX,
-  reaches?: Pick<Dependents, "units" | "facts">
-) {
+export async function reindexUnits(units: Unit[], path = INDEX) {
   const [people, verdicts] = await Promise.all([readPeople(), readVerdicts()]);
-  const facts = new Set(reaches?.facts);
-  const observations = facts.size ? await readObservations() : [];
+  const ids = JSON.stringify(units.map((u) => u.id));
   writeIndex(path, (db) => {
-    const deleted = deletionsNow();
-    dropRows(db, [
-      ...units.map((u) => u.id),
-      ...(reaches?.units ?? []),
-      ...observations
-        .filter((o) => facts.has(o.id) && isObservationDeleted(o, deleted))
-        .map((o) => o.id),
-    ]);
-    indexUnits(db, indexedOf(units, people, verdicts), deleted);
+    for (const [table, id] of [
+      ["units", "id"],
+      ["unit_search", "id"],
+      ["unit_topics", "unit"],
+      ["unit_people", "unit"],
+      ["search_hashes", "id"],
+    ]) {
+      db.run(
+        `delete from ${table} where ${id} in (select value from json_each(?))`,
+        [ids]
+      );
+    }
+    indexUnits(db, indexedOf(units, people, verdicts), deletionsNow());
   });
 }
 
 /**
- * What changed since the full rebuild's reads began (its `rebuilt` row), so a correction is searchable within the
- * minute: `truth` (a file under truth/ newer: the voice units carry its names, so they are built again too), `index`
- * (any other file under memory/ newer: `units/`, `episodes/` and `files.jsonl` aside; or no index, or one from before
- * the row), or null. A superset of what the rebuild reads: a list of its inputs would drift. `units/` and `episodes/`
- * are the watcher's own writes; `files.jsonl` is the one input left out because it arrives with every message carrying
- * a file and no rebuild opens it, so it alone would owe whole rebuilds all day.
+ * Inputs newer than the start of the last rebuild: a truth edit also requires fresh voice units.
+ * The watcher writes units and episodes itself. File arrivals append to files.jsonl, which the index never reads.
  */
 export function readStaleness(path = INDEX): "truth" | "index" | null {
   let rebuilt: string | undefined;
@@ -414,7 +383,6 @@ export function readStaleness(path = INDEX): "truth" | "index" | null {
   if (newestIn(TRUTH) > at) {
     return "truth";
   }
-  // `files.jsonl`: it grows on every message carrying a file, and no rebuild reads it, so it never owes one.
   return !rebuilt || newestIn(MEMORY, ["units", "episodes", "files.jsonl"]) > at
     ? "index"
     : null;

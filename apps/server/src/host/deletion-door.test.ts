@@ -303,7 +303,9 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
       (c): c is Extract<Correction, { kind: "deleted" }> => c.kind === "deleted"
     );
     expect(line?.refs).toEqual([]);
-    expect(line?.oldHashes).toEqual([OLD_HASH]);
+    expect(line?.oldHashes).toEqual([
+      { hash: OLD_HASH, unit: beforeFact.unit },
+    ]);
     expect(line?.cuts.map((c) => [c.from, c.to])).toEqual([[11, 19]]);
     expect(line?.shown).toEqual([
       `history:${KIT}:2026-10`,
@@ -326,7 +328,7 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
     // What was read from them is gone, never replaced: his fact was read under the hash the cut changed.
     const status = await readObservationStatusInputs(readCorrections());
     expect(observationStatusOf(beforeFact, status).state).toBe("deleted");
-    // The index lost it at once: the fact reached goes, never a whole rebuild in the door.
+    // Confirmation returns only once the refreshed index excludes the fact.
     expect(texts().join("\n")).not.toContain("pier");
 
     // A message gone whole: dropped by every read of the source, and still there for a draft that must send it.
@@ -418,7 +420,11 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
   }
 });
 
-test("a chapter unit is never read again: a deletion names its turn, never its hash", async () => {
+test.each(["whole turn", "partial cut"])(
+  "a chapter keeps facts from untouched turns after a %s",
+  checkChapter
+);
+async function checkChapter(kind: string) {
   const before = settings().sources;
   const server = fakeVoiceServer();
   setSettings({ sources: ["voice"] });
@@ -461,7 +467,10 @@ test("a chapter unit is never read again: a deletion names its turn, never its h
     expect(beforeDeletion).toContain(removed.id);
     expect(beforeDeletion).toContain(chapter);
     expect(await search("drawings")).toContain(kept.id);
-    const ask = { refs: [TURN], said: "that turn goes" };
+    const ask =
+      kind === "partial cut"
+        ? { cuts: [{ quote: "the pier", ref: TURN }], said: "those words go" }
+        : { refs: [TURN], said: "that turn goes" };
     const preview = await deleteFromMemoryAndTodoItems(ask);
     const confirm = "reaches" in preview ? preview.confirm : "";
     await deleteFromMemoryAndTodoItems({ ...ask, confirm });
@@ -472,14 +481,19 @@ test("a chapter unit is never read again: a deletion names its turn, never its h
           c.kind === "deleted"
       )
       .at(-1);
-    const afterDeletion = await search("pier");
-    expect(afterDeletion).not.toContain(removed.id);
-    expect(afterDeletion).not.toContain(chapter);
-    expect(await search("drawings")).toContain(kept.id);
+    const checkSearch = async () => {
+      const pier = await search("pier");
+      expect(pier).not.toContain(removed.id);
+      expect(pier).not.toContain(chapter);
+      expect(await search("drawings")).toContain(kept.id);
+    };
+    await checkSearch();
+    await reindex();
+    await checkSearch();
     // The chapter's hash is never hidden: chapters are never read again, so every fact of it would be gone for good.
     expect(line?.oldHashes).toEqual([]);
   } finally {
     server.close();
     setSettings({ sources: before });
   }
-});
+}

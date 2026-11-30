@@ -32,7 +32,7 @@ import {
   Supersession,
   Unresolved,
 } from "../records/observation";
-import { MemoryLabel, Unit, Verdict } from "../records/unit";
+import { MemoryLabel, Unit, unitVersionKey, Verdict } from "../records/unit";
 import {
   type Deletions,
   deletionsOf,
@@ -768,7 +768,6 @@ export const readLabels = () => [
 
 /** Verdicts by unit and content: the latest line for each (unit, hash) wins. */
 export type Verdicts = ReadonlyMap<string, Verdict>;
-export const verdictKey = (unit: string, hash: string) => `${unit}|${hash}`;
 
 export const readVerdicts = (): Verdicts =>
   readAppended<Verdict, Map<string, Verdict>>(
@@ -776,7 +775,7 @@ export const readVerdicts = (): Verdicts =>
     Verdict,
     (last) => new Map(last),
     (all, v) => {
-      all.set(verdictKey(v.unit, v.hash), v);
+      all.set(unitVersionKey(v.unit, v.hash), v);
     }
   );
 
@@ -788,7 +787,7 @@ export const appendVerdicts = (list: Verdict[]) =>
  * (not judged yet, judged on older content, or dropped by a code rule).
  */
 export const verdictOf = (verdicts: Verdicts, u: Unit) =>
-  u.drop ? undefined : verdicts.get(verdictKey(u.id, u.hash));
+  u.drop ? undefined : verdicts.get(unitVersionKey(u.id, u.hash));
 
 /** The episodes as they stand now that `keep` keeps, by when they happen. */
 // ponytail: every episode line is held (≈25 MB at 10 years, parsed once per changed day, `readEpisodes`) and every day

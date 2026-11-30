@@ -1,11 +1,12 @@
 import { digest } from "../core/hash";
 import type { Correction, Cut, Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
+import { unitVersionKey } from "../records/unit";
 import { parseTurnRef } from "../sources/voice-server";
 
 // A deletion (docs/glossary.md): his word that something goes from memory, kept as one line of corrections.jsonl (kind
 // `deleted`) and applied by every read of the words it removed: a ref's line is gone whole, a cut's words are blanked, and
-// what was read from them is gone too (`isDeleted`). Nothing of the deleted text is ever stored: a cut keeps its places and
+// what was read from them is gone too (`isObservationDeleted`). Nothing of the deleted text is ever stored: a cut keeps its places and
 // the digest of what was there. `dependentsOf` is the one resolver of what a deletion reaches in the stored layers; the
 // steps that write it (the door) hand it what it is shown, so this file reads nothing and nothing imports it back.
 
@@ -15,7 +16,7 @@ export interface Deletions {
   cuts: ReadonlyMap<string, Cut[]>;
   /** Each derived read shown the deleted words (`shownKeyOf`), with the instant of that deletion. */
   hidden: ReadonlyMap<string, string>;
-  /** A unit's hash as it stood before a deletion of its words: what was read under it is gone, never history. */
+  /** Deleted unit versions (unit and hash). Older deletions supply only a hash. */
   oldHashes: ReadonlySet<string>;
   /** The refs whose line is gone whole (a unit, a fact, an episode, a message, a turn, a file, a matter, a card). */
   refs: ReadonlySet<string>;
@@ -29,25 +30,29 @@ export const NO_DELETIONS: Deletions = {
   refs: new Set(),
 };
 
-/**
- * A ref as a deletion knows it: a turn by its recording and index alone (`job:turn`), never its instant, so the same turn
- * is found whatever `at` a reader or his card spelled it with.
- */
-export const refKeyOf = (ref: string) => {
+/** The same source line in a correction, unit or fact: a message includes its source, a turn its job and index. */
+export const refKeyOf = (ref: string, source?: string) => {
+  if (source && source !== "voice") {
+    const prefix = `msg:${source}|`;
+    return ref.startsWith(prefix) ? ref : prefix + ref;
+  }
   const t = parseTurnRef(ref);
   return t ? `${t.jobId}:${t.turnIndex}` : ref;
 };
 
-/** Whether he deleted `ref`'s line whole (a turn matched by `refKeyOf`, however either side spelled it). */
-export const isGone = (ref: string, d: Deletions) =>
-  d.refs.has(ref) || d.refs.has(refKeyOf(ref));
+export const isGone = (ref: string, d: Deletions, source?: string) =>
+  d.refs.has(ref) || d.refs.has(refKeyOf(ref, source));
 
-/** The cuts he made on `ref`, in the order he recorded them (a turn matched as `isGone` matches it). */
-export const cutsOn = (ref: string, d: Deletions) =>
-  d.cuts.get(ref) ?? d.cuts.get(refKeyOf(ref)) ?? [];
+export function cutsOn(ref: string, d: Deletions, source?: string) {
+  const key = refKeyOf(ref, source);
+  const cuts = d.cuts.get(key) ?? [];
+  const raw = key !== ref && d.cuts.get(ref);
+  return raw ? [...cuts, ...raw] : cuts;
+}
 
 /** Whether he cut words inside `ref` (its line stays, some of its words gone): a text built beside it, a clip of it, shows none. */
-export const isCut = (ref: string, d: Deletions) => cutsOn(ref, d).length > 0;
+export const isCut = (ref: string, d: Deletions, source?: string) =>
+  cutsOn(ref, d, source).length > 0;
 
 /** Every deletion among his corrections, as the reads apply them. Pure. */
 export function deletionsOf(corrections: readonly Correction[]): Deletions {
@@ -63,7 +68,9 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
       refs.add(refKeyOf(ref));
     }
     for (const hash of c.oldHashes) {
-      oldHashes.add(hash);
+      oldHashes.add(
+        typeof hash === "string" ? hash : unitVersionKey(hash.unit, hash.hash)
+      );
     }
     for (const cut of c.cuts) {
       const ref = refKeyOf(cut.ref);
@@ -115,10 +122,6 @@ export function blankCuts(text: string, cuts: readonly Cut[] = []): string {
   return blanked;
 }
 
-/** A message's ref as a deletion names it (`msg:<source>|<id>`, `refs.ts`). */
-export const messageRefOf = (source: string, id: string) =>
-  `msg:${source}|${id}`;
-
 /** A file's ref as a deletion names it (`file:<ref>`, `refs.ts`). */
 export const fileRefOf = (ref: string) => `file:${ref}`;
 
@@ -141,17 +144,12 @@ export const deletedEventsOf = (
   events: SourceEvent[],
   d: Deletions
 ) =>
-  events.flatMap((e) => {
-    const ref = messageRefOf(name, e.id);
-    return isGone(ref, d) || isGone(e.id, d)
+  events.flatMap((e) =>
+    isGone(e.id, d, name)
       ? []
-      : [
-          {
-            ...e,
-            text: blankCuts(e.text, [...cutsOn(ref, d), ...cutsOn(e.id, d)]),
-          },
-        ];
-  });
+      : [{ ...e, text: blankCuts(e.text, cutsOn(e.id, d, name)) }]
+  );
+
 /** The key a derived read is known by in a deletion's `shown`: a persona, a history's month or story, a situation (a person's, a project's, a matter's). */
 export const shownKeyOf = {
   history: (ref: string, month: string) => `history:${ref}:${month}`,
@@ -174,35 +172,25 @@ export const isHiddenUntilRedone = (
   return at !== undefined && built < at;
 };
 
-/** What a record read from words rests on: its own id, the line it cites, its unit and the unit's hash then. */
-export interface ReadFrom {
-  id: string;
-  ref: string;
-  unit?: string;
-  unitHash?: string;
-}
+/** Older corrections recorded only the hash, so they still hide the content they removed. */
+export const isDeletedUnitVersion = (
+  unit: string,
+  hash: string,
+  d: Deletions
+) => d.oldHashes.has(hash) || d.oldHashes.has(unitVersionKey(unit, hash));
 
-/**
- * Whether a record read from those words is gone: he deleted it, the line it cites or its unit, or it was read under a
- * unit hash a deletion changed (its words went, so what was read from them is gone, never history).
- */
-export const isDeleted = (r: ReadFrom, d: Deletions) =>
-  isGone(r.id, d) ||
-  isGone(r.ref, d) ||
-  (r.unit !== undefined && isGone(r.unit, d)) ||
-  (r.unitHash !== undefined && d.oldHashes.has(r.unitHash));
-
-/** Whether the observation or the words it was read from were deleted. */
-export const isObservationDeleted = (o: Observation, deleted: Deletions) =>
-  isDeleted(
-    {
-      id: o.id,
-      ref: o.source?.ref ?? "",
-      unit: o.unit,
-      unitHash: o.madeBy?.unitHash,
-    },
-    deleted
+/** A fact read from a removed or cut line, or from a deleted version of its unit, is gone even from history. */
+export function isObservationDeleted(o: Observation, d: Deletions) {
+  const { channel, ref } = o.source ?? {};
+  return (
+    isGone(o.id, d) ||
+    isGone(o.unit, d) ||
+    (ref !== undefined &&
+      (isGone(ref, d, channel) || isCut(ref, d, channel))) ||
+    (o.madeBy !== undefined &&
+      isDeletedUnitVersion(o.unit, o.madeBy.unitHash, d))
   );
+}
 
 /**
  * The stored layers a deletion is worked out over, as the door reads them: ids and refs only, never a text, so nothing of
@@ -249,7 +237,7 @@ export function dependentsOf(
   refs: readonly string[],
   layers: DeletionLayers
 ): Dependents {
-  const asked = new Set(refs);
+  const asked = new Set(refs.map((ref) => refKeyOf(ref)));
   const units = layers.units.filter(
     (u) => asked.has(u.id) || u.refs.some((r) => asked.has(r))
   );
@@ -273,7 +261,7 @@ export function dependentsOf(
         (c) =>
           asked.has(c.id) ||
           (c.subject !== undefined && steps.has(c.subject)) ||
-          (c.refs ?? []).some((r) => steps.has(r))
+          (c.refs ?? []).some((r) => steps.has(refKeyOf(r)))
       )
       .map((c) => c.id),
     facts: facts.map((o) => o.id),

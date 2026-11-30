@@ -1,8 +1,8 @@
 import type { LedgerEntry } from "../records/ledger-entry";
 import type { Correction, InferredPerson } from "../records/observation";
 import { Person } from "../records/truth";
-import type { Unit, Verdict } from "../records/unit";
-import { type Verdicts, verdictKey } from "./memory-files";
+import { type Unit, unitVersionKey, type Verdict } from "../records/unit";
+import type { Verdicts } from "./memory-files";
 
 // Records to test the memory steps and the actions with.
 
@@ -50,7 +50,7 @@ export const verdict = (
 
 /** Verdicts as the ledger holds them. */
 export const ledger = (list: Verdict[]): Verdicts =>
-  new Map(list.map((v) => [verdictKey(v.unit, v.hash), v]));
+  new Map(list.map((v) => [unitVersionKey(v.unit, v.hash), v]));
 
 /** An add Life made on his words "write that down in the to-dos", unless `over` says otherwise. */
 export const action = (over: Partial<LedgerEntry> = {}): LedgerEntry => ({

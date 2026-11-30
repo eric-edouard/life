@@ -341,8 +341,7 @@ const HANDLERS: Record<string, Handler> = {
     return v.force ? histories(pending) : { ...pending.counts, failed: 0 };
   }),
   async index() {
-    await reindex();
-    return 0;
+    return (await locked(reindex)) === null ? 1 : 0;
   },
   /**
    * `links [--force]`: what the links step would judge (matters, open steps, calls, a token ceiling), with

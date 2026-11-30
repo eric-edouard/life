@@ -24,7 +24,7 @@ import {
 } from "./deletions";
 import { findMessage, findTurn } from "./find-refs";
 import { gather } from "./gather";
-import { reindexUnits } from "./index-writer";
+import { reindex } from "./index-writer";
 import { instructionsHolding } from "./instructions";
 import { mattersNow, readMatters } from "./matters";
 import {
@@ -46,6 +46,7 @@ import { locate } from "./quote-check";
 import { deletionRefusalOf, lifeRefsOf, parseRef } from "./refs";
 import { search } from "./search";
 import { MATTER_SITUATIONS, PROJECT_SITUATIONS } from "./situation-parts";
+import { dayUnitId } from "./unit-ids";
 import { publishUnits } from "./unit-writer";
 import { clip, isFrozen } from "./units";
 import { readPeople } from "./who";
@@ -62,6 +63,8 @@ export interface DeletionNamed {
   id: string;
   kind: string;
   line: string;
+  /** A message's chat-day, including when the message is between its stored endpoint refs. */
+  unit?: string;
 }
 
 /** A copy of his words a deletion blanks (a thread entry, an instruction line): its id and kind, never its words. */
@@ -78,7 +81,10 @@ export function copyMatchOf(
   words: readonly string[],
   refs: readonly string[]
 ): HoldsDeleted {
-  const gone = { ...NO_DELETIONS, refs: new Set(refs.map(refKeyOf)) };
+  const gone = {
+    ...NO_DELETIONS,
+    refs: new Set(refs.map((ref) => refKeyOf(ref))),
+  };
   return (texts, cited) =>
     cited.some((r) => isGone(r, gone)) ||
     texts.some(
@@ -96,7 +102,7 @@ export interface DeletionPlan {
   days: string[];
   named: DeletionNamed[];
   /** The hashes of the units holding the deleted words, as they stand before it: what was read under them is gone, not replaced. */
-  oldHashes: string[];
+  oldHashes: { unit: string; hash: string }[];
   reaches: Dependents;
   withSources: boolean;
 }
@@ -249,7 +255,10 @@ async function namedOf(id: string): Promise<DeletionNamed> {
       if (!found.found) {
         throw new Error(`Not done: ${found.why}.`);
       }
-      return named("message", found.event.text, localDate(found.event.at));
+      return {
+        ...named("message", found.event.text, localDate(found.event.at)),
+        unit: dayUnitId(found.event),
+      };
     }
     case "turn":
       return await namedTurn(id, ref);
@@ -428,6 +437,11 @@ export async function planDeletion(
     ...new Set(named.flatMap((n) => (n.day ? [n.day] : []))),
   ].sort();
   const asked = new Set([...ask.refs, ...cuts.map((c) => c.ref)]);
+  for (const n of named) {
+    if (n.unit && asked.has(n.id)) {
+      asked.add(n.unit);
+    }
+  }
   // The layers the cascade is worked out over: the days' units, every fact (the ones he names or whose unit he does, it
   // picks), the matters' steps, the cards' subjects and his open to-do items. The stored reads and the derived ones are
   // filtered where they are read, so they are no layer of it.
@@ -444,12 +458,15 @@ export async function planDeletion(
     })),
     observations: (await readObservations()).map((o) => ({
       id: o.id,
-      source: o.source?.ref ?? "",
+      source: refKeyOf(o.source?.ref ?? "", o.source?.channel),
       unit: o.unit,
     })),
     shown: [],
     todoItems: openTodoItemKeysOf(await readLedger()),
-    units: units.map((u) => ({ id: u.id, refs: u.refs })),
+    units: units.map((u) => ({
+      id: u.id,
+      refs: u.refs.map((ref) => refKeyOf(ref, u.source)),
+    })),
   };
   // The derived reads are settled over the units it reaches, in a second pass: those are the only ones whose words go.
   const first = dependentsOf([...asked], layers);
@@ -499,7 +516,7 @@ export async function planDeletion(
     // A chapter unit is never read again (.claude/rules/memory.md): its hash in `oldHashes` would hide every fact of it for good.
     oldHashes: units
       .filter((u) => !isFrozen(u) && reaches.units.includes(u.id))
-      .map((u) => u.hash),
+      .map((u) => ({ hash: u.hash, unit: u.id })),
     reaches,
     withSources: ask.withSources,
   };
@@ -518,14 +535,9 @@ const previewOf = (plan: DeletionPlan) => ({
   withSources: plan.withSources,
 });
 
-/**
- * The days a deletion touched read again, then the index's own rows for it, under memory's lock: what it reached is
- * dropped and the units those days published take their new text, never a whole rebuild (the watcher's `settle` and the
- * night do that).
- */
-async function readDaysAgain(days: readonly string[], reaches: Dependents) {
+/** Republishes the affected days and rebuilds the search index before confirmation releases the memory lock. */
+async function readDaysAgain(days: readonly string[]) {
   let published: string[] = [];
-  let republished: Unit[] = [];
   try {
     if (days.length > 0) {
       const evidence = await gather(
@@ -533,7 +545,6 @@ async function readDaysAgain(days: readonly string[], reaches: Dependents) {
         await readPeople()
       );
       await publishUnits(evidence);
-      republished = evidence.built.map((b) => b.unit);
       published = [...days];
     }
   } catch (e) {
@@ -541,7 +552,7 @@ async function readDaysAgain(days: readonly string[], reaches: Dependents) {
     log("run.error", { ...errorOf(e), step: "delete.publish" });
   }
   if (existsSync(INDEX)) {
-    await reindexUnits(republished, INDEX, reaches);
+    await reindex();
   }
   return published;
 }
@@ -549,7 +560,7 @@ async function readDaysAgain(days: readonly string[], reaches: Dependents) {
 /**
  * His refs deleted: the preview, or, with its `confirm`, the one write: the record (refs, the instruction lines holding
  * the words, cuts' places and digests, the units' hashes before it, `withSources`), the open cards it reaches withdrawn,
- * then its days read again and the index's rows for it dropped (`readDaysAgain`). Anything but the preview's exact set
+ * then its days read again and the index rebuilt (`readDaysAgain`). Anything but the preview's exact set
  * is previewed again, never written. The thread entries it reaches (found by the host's `threadEntriesHolding`) go in
  * the record too.
  */
@@ -597,7 +608,7 @@ async function previewOrDelete(
     withSources: plan.withSources,
   });
   const withdrawn = withdrawDeletedCards(plan.reaches.cards);
-  const published = await readDaysAgain(plan.days, plan.reaches);
+  const published = await readDaysAgain(plan.days);
   log("memory.deleted", {
     cards: withdrawn.length,
     days: plan.days.length,

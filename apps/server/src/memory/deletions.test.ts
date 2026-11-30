@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Correction } from "../records/observation";
+import { Correction, type Observation } from "../records/observation";
 import {
   blankCuts,
   cutOf,
@@ -8,8 +8,8 @@ import {
   deletedWordsOf,
   deletionsOf,
   dependentsOf,
-  isDeleted,
   isHiddenUntilRedone,
+  isObservationDeleted,
   NO_DELETIONS,
   shownKeyOf,
 } from "./deletions";
@@ -83,17 +83,29 @@ test("a deleted line has no words at all; a cut line keeps everything else; noth
 });
 
 test("a record read from deleted words is gone: by its id, the line it cites, its unit or the hash it was read under", () => {
-  const d: Deletions = {
-    ...NO_DELETIONS,
-    oldHashes: new Set(["old"]),
-    refs: new Set(["obs_1", "m2", "unit_1"]),
-  };
-  const read = (over = {}) => ({ id: "obs_9", ref: "m9", ...over });
-  expect(isDeleted(read({ id: "obs_1" }), d)).toBe(true);
-  expect(isDeleted(read({ ref: "m2" }), d)).toBe(true);
-  expect(isDeleted(read({ unit: "unit_1" }), d)).toBe(true);
-  expect(isDeleted(read({ unitHash: "old" }), d)).toBe(true);
-  expect(isDeleted(read({ unit: "unit_2", unitHash: "new" }), d)).toBe(false);
+  const d = deletionsOf([
+    deleted({
+      oldHashes: ["old", { hash: "shared", unit: "unit_3" }],
+      refs: ["obs_1", "msg:whatsapp|m2", "unit_1"],
+    }),
+  ]);
+  const gone = (id: string, ref: string, unit: string, hash: string) =>
+    isObservationDeleted(
+      {
+        id,
+        madeBy: { unitHash: hash },
+        source: { channel: "whatsapp", ref },
+        unit,
+      } as Observation,
+      d
+    );
+  expect(gone("obs_1", "m9", "unit_2", "new")).toBe(true);
+  expect(gone("obs_9", "m2", "unit_2", "new")).toBe(true);
+  expect(gone("obs_9", "m9", "unit_1", "new")).toBe(true);
+  expect(gone("obs_9", "m9", "unit_2", "old")).toBe(true);
+  expect(gone("obs_9", "m9", "unit_2", "new")).toBe(false);
+  expect(gone("obs_9", "m9", "unit_3", "shared")).toBe(true);
+  expect(gone("obs_9", "m9", "unit_2", "shared")).toBe(false);
 });
 
 test("a derived read shown deleted words shows again only once it is redone after that deletion", () => {
