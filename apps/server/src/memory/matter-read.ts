@@ -429,7 +429,10 @@ export function matterOf(
     ]),
     ...followups,
     hasOwnOpenStep: [...openSteps, ...pending].some(
-      (s) => s.kind === "todo_item" || ix.byId.get(s.ref)?.speaker === OWNER
+      (s) =>
+        s.kind === "todo_item" ||
+        ix.byId.get(s.ref)?.speaker === OWNER ||
+        (s.earlier !== undefined && ix.byId.get(s.earlier)?.speaker === OWNER)
     ),
     id: line.id,
     // Only the book reads his marks (`matterBookOf`).

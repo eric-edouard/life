@@ -200,6 +200,23 @@ test("a meeting without follow-ups can stay open, move or end", () => {
   ).toBe(false);
 });
 
+test("episode follow-ups retain the original speaker’s ownership on a meeting with nobody named", () => {
+  for (const [speaker, own] of [
+    ["person:me", true],
+    ["unknown:sender", false],
+  ] as const) {
+    const view = meetingView({
+      observations: [{ ...meeting, speaker, subjects: [] }],
+    });
+    expect(view).toMatchObject({
+      hasOwnOpenStep: own,
+      open: true,
+      openSteps: [],
+      with: own ? [] : [speaker],
+    });
+  }
+});
+
 test("follow-up evidence names only tasks quoted in the meeting's evidence", () => {
   const shown = {
     later: [call],
