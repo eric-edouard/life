@@ -68,3 +68,11 @@ The longest combination (Omi custody plus copy decision) scrolls its evidence wi
 still reachable; both ends were checked in each theme. All 444 views had no horizontal overflow at 375 points;
 representative 430-point and landscape frames were viewed as well. Local transitions were clicked through in all three
 directions. No physical device, native Dynamic Type or live parity check was run.
+
+## Native comparison (Debug only)
+
+Launch the iOS simulator app with `-catalog pendant` to open the gallery. The direction menu,
+scene menu and theme button compare all 74 examples; `-catalog pendant b pair-sync light`
+opens one particular combination. Advance example plays the next fictional report.
+The confirmation uses the real system confirmation presenter; Open Settings is a demo, not a handoff.
+Capture and sync are not started in this gallery. The shipped Pendant page is unchanged.

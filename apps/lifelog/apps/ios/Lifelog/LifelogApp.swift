@@ -35,6 +35,9 @@ struct LifelogApp: App {
             #endif
         }
         .onChange(of: scenePhase) { _, phase in
+            #if DEBUG
+                guard !CatalogView.isPendantComparisonLaunch else { return }
+            #endif
             switch phase {
             case .active:
                 Task { await appDelegate.capture.becameActive() }
@@ -50,9 +53,13 @@ struct LifelogApp: App {
         @ViewBuilder private var catalogOrRoot: some View {
             if let at = CommandLine.arguments.firstIndex(of: "-catalog") {
                 let rest = CommandLine.arguments.dropFirst(at + 1)
-                CatalogView(
-                    page: rest.first ?? "",
-                    scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0)
+                if rest.first == "pendant" {
+                    CatalogView.pendantComparison(Array(rest.dropFirst()))
+                } else {
+                    CatalogView(
+                        page: rest.first ?? "",
+                        scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0)
+                }
             } else {
                 root
             }
@@ -103,6 +110,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     override init() {
         #if DEBUG
+            if CatalogView.isPendantComparisonLaunch {
+                library = nil
+                capture = CaptureStore(live: false)
+                super.init()
+                return
+            }
             E2E.install()
         #endif
         _ = ScreenTiming.launched
@@ -155,6 +168,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
+        #if DEBUG
+            if CatalogView.isPendantComparisonLaunch { return true }
+        #endif
         // How iOS launched this process, read before capture starts and sends a heartbeat. No content. launchOptions
         // is left out: it came empty on every launch, Bluetooth relaunches included (Oct 15–20). A new boot time means
         // the phone restarted.
