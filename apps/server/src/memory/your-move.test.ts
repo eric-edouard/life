@@ -1,5 +1,4 @@
-import { expect, setSystemTime, spyOn, test } from "bun:test";
-import { yourMoveClosingOf } from "./answer-check";
+import { expect, setSystemTime, test } from "bun:test";
 import type { CheckInputs } from "./check-context";
 import {
   blockingCountOf,
@@ -9,7 +8,7 @@ import {
   isInboxCheck,
   urgencyOf,
 } from "./check-urgency";
-import { checksOf, checksOnMatterOf, type InboxCheck } from "./checks";
+import { checksOf, checksOnMatterOf } from "./checks";
 import { holdOn, inputs } from "./checks-test-inputs";
 import type { Check } from "./life-checks";
 import { Need, needsShownOf, parseAmount } from "./needs";
@@ -85,7 +84,7 @@ test("a dormant matter whose open step is his shows one your move card: his step
   expect(card?.context).toContain("Next step: Buy the paint.");
   expect(card?.options).toEqual([
     {
-      ends: "step",
+      ends: "matter",
       icon: "done",
       id: "done",
       label: "Mark as done",
@@ -93,7 +92,7 @@ test("a dormant matter whose open step is his shows one your move card: his step
     },
     { icon: "agent", id: "start", label: "Hand over", takes: null },
     { icon: "later", id: "not-now", label: "Not now", takes: null },
-    { ends: "step", icon: "drop", id: "drop", label: "Drop", takes: null },
+    { ends: "matter", icon: "drop", id: "drop", label: "Drop", takes: null },
   ]);
   // One card per matter: while it is offered as a new matter, that card asks first; once the offer ends, his move.
   const running = { matters: [{ ...MATTER, status: "moving" as const }] };
@@ -374,32 +373,6 @@ test("your move takes its place among every ask by deadline, then importance, th
   ]);
   expect(blockingCountOf(list)).toBe(3);
   setSystemTime();
-});
-
-test("Mark as done closes only the card's step, never its siblings", async () => {
-  const people = spyOn(await import("./who"), "readPeople").mockResolvedValue(
-    {} as never
-  );
-  const book = spyOn(
-    await import("./matters"),
-    "readMatterBook"
-  ).mockResolvedValue([MATTER] as never);
-  try {
-    const card = {
-      matter: { id: MATTER.id },
-      ref: `move:${MATTER.id}/${OWN.ref}`,
-      subject: OWN.ref,
-    } as InboxCheck;
-    expect((await yourMoveClosingOf(card)).map((s) => s.ref)).toEqual([
-      OWN.ref,
-    ]);
-    await expect(
-      yourMoveClosingOf({ ...card, subject: "obs_000000000099" })
-    ).rejects.toThrow("no longer open");
-  } finally {
-    book.mockRestore();
-    people.mockRestore();
-  }
 });
 
 // Regression cases stack-2-admin-cover-ranked and stack-3-low-paperwork-ranked (his data, docs/evals/cases): his moves

@@ -434,7 +434,7 @@
       "onSilence": null,
       "options": [
         {
-          "ends": "step",
+          "ends": "matter",
           "id": "done",
           "label": "Mark as done",
           "takes": null,
@@ -453,7 +453,7 @@
           "takes": null
         },
         {
-          "ends": "step",
+          "ends": "matter",
           "icon": "drop",
           "id": "drop",
           "label": "Drop",
@@ -1035,5 +1035,5 @@
   },
   "deadlinesToday": 0,
   "total": 11,
-  "version": "829ae0c79439ba17"
+  "version": "f2acbc47f7bcdbb1"
 }

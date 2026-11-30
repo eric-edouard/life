@@ -174,3 +174,26 @@ func aLinkComesBackFromTheURLItsTextCarries(link: ContextLink) throws {
     guard case .quote(let quote, _) = blocks[0] else { Issue.record("a quote"); return }
     #expect(words(quote) == "Item · Amount\nRent · 900 €")
 }
+
+// Regression case brought-ask-lead-markdown (his data, docs/evals/cases): a brought ask leads with its card's context,
+// which was drawn as plain text, so escaped stars and links showed raw. Drawn as Markdown, as here.
+@Test func aBroughtAskLeadReadsAsMarkdownNeverItsSource() throws {
+    let blocks = ContextMarkdown.blocks(
+        """
+        Still yours to do? **Life** sees no sign it is done. Next step: call [Mina](life:person:p_1).
+
+        > The gate code \\*\\*does not work\\*\\* \\[ \\] since 3 Nov
+
+        *mail, 4 Nov*
+        """)
+    guard case .paragraph(let lead) = blocks.first, case .quote(let quote, let source) = blocks.last else {
+        Issue.record("expected a paragraph then a quote, got \(blocks)")
+        return
+    }
+    #expect(blocks.count == 2)
+    #expect(lead.first { $0.isBold }?.text == "Life")
+    #expect(lead.first { $0.link != nil }?.link == .life(ref: "person:p_1", words: "Mina"))
+    #expect(words(quote) == "The gate code **does not work** [ ] since 3 Nov")
+    #expect(!quote.contains { $0.isBold })
+    #expect(source.map(words) == "mail, 4 Nov")
+}
