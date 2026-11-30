@@ -93,7 +93,6 @@ test("phrase and chat arrows have named actions on both surfaces", () => {
   const phrase = native("PhraseBlock");
   for (const part of [
     "control(.speak, UICopy.say)",
-    "voice.speak(phrase)",
     "control(.full, UICopy.show)",
     ".accessibilityLabel(label)",
   ]) {

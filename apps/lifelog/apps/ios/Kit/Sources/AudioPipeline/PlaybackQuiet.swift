@@ -36,10 +36,10 @@ public struct PlaybackQuiet: Sendable, Equatable {
 
     /// Follows the player at `now`; returns the padded span to store (it replaces the one stored with its start) when
     /// it opens, every `refreshMillis` while open, and when it closes.
-    public mutating func update(outLoud: Bool, at now: CaptureInstant) -> (
+    public mutating func update(outLoud: Bool, isPlaying: Bool, isSpeaking: Bool, at now: CaptureInstant) -> (
         change: Change, span: Range<CaptureInstant>
     )? {
-        switch (openedAt, outLoud) {
+        switch (openedAt, outLoud && (isPlaying || isSpeaking)) {
         case (nil, false):
             return nil
         case (nil, true):

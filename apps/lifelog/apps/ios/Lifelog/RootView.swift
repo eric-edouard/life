@@ -35,7 +35,7 @@ struct RootView: View {
 
     private var thread: LifeThread { life.thread }
     /// What he sees now, as refs only: the thread and what is open on it.
-    private var screen: MainSessionScreen { MainSessionScreen(open: life.opened, tab: "thread") }
+    private var screen: MainSessionScreen { life.queued.threadScreen(open: life.opened) }
     /// The edge's look, and the state the halo settings show while open.
     private let aura = AuraPreview.shared
     private var edge: EdgeState {

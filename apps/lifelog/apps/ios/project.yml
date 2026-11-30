@@ -220,6 +220,7 @@ targets:
     # A draft drawn whole, as on the card's screen: its view and the pieces it is drawn with.
     sources:
       - NotificationContent
+      - Lifelog/DesignSystem/LifeWords.swift
       - Lifelog/DesignSystem/DraftBlock.swift
       - Lifelog/DesignSystem/Glyphs.swift
       - Lifelog/DesignSystem/Motion.swift
@@ -232,6 +233,8 @@ targets:
       # His Face ID setting (`AppGroup.asksFaceIDToSend`).
       - Shared/AppGroup.swift
     dependencies:
+      - package: LifelogKit
+        product: ContextMarkdown
       - package: LifelogKit
         product: LifeConnector
       - package: LifelogKit

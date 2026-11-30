@@ -206,9 +206,10 @@ struct ItemRow: View {
             detail.transition(Motion.appears)
         }
         // Whatever opens it (his tap, a notification, Life bringing it) is what his next words are about.
-        .onChange(of: isOpen) {
-            if isOpen { life.opened = ask.ref } else if life.opened == ask.ref { life.opened = nil }
+        .onChange(of: canOpen && isOpen) { _, expanded in
+            if expanded { life.opened = ask.ref } else if life.opened == ask.ref { life.opened = nil }
         }
+        .onChange(of: canOpen) { if !canOpen { isOpen = false } }
         .onAppear { isOpen = canOpen && (startsOpen || life.focused == ask.ref) }
         // A newer ask Life brings folds the one before it.
         .onChange(of: startsOpen) { if !startsOpen { Motion.animate { isOpen = false } } }

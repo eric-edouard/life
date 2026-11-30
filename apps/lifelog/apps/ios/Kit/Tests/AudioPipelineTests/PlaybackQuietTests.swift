@@ -20,25 +20,35 @@ private func at(_ seconds: Int64) -> CaptureInstant { CaptureInstant(millis: 1_7
 
 @Test func aSpanOpensOutLoudGrowsWhilePlayingAndClosesPadded() throws {
     var quiet = PlaybackQuiet()
-    let idle = quiet.update(outLoud: false, at: at(0))
+    let idle = quiet.update(outLoud: false, isPlaying: true, isSpeaking: false, at: at(0))
     #expect(idle == nil, "paused or in headphones: nothing")
-    let openedUpdate = quiet.update(outLoud: true, at: at(10))
+    let openedUpdate = quiet.update(outLoud: true, isPlaying: true, isSpeaking: false, at: at(10))
     let opened = try #require(openedUpdate)
     #expect(opened.change == .opened)
     #expect(opened.span == at(8)..<at(40), "padded before, stored ahead until the next refresh")
-    let early = quiet.update(outLoud: true, at: at(20))
+    let early = quiet.update(outLoud: true, isPlaying: true, isSpeaking: false, at: at(20))
     #expect(early == nil, "too soon to store again")
-    let extendedUpdate = quiet.update(outLoud: true, at: at(40))
+    let extendedUpdate = quiet.update(outLoud: true, isPlaying: true, isSpeaking: false, at: at(40))
     let extended = try #require(extendedUpdate)
     #expect(extended.change == .extended)
     #expect(extended.span == at(8)..<at(70), "same start, so it replaces the stored one")
-    let closedUpdate = quiet.update(outLoud: false, at: at(50))
+    let closedUpdate = quiet.update(outLoud: false, isPlaying: true, isSpeaking: false, at: at(50))
     let closed = try #require(closedUpdate)
     #expect(closed.change == .closed)
     #expect(closed.span == at(8)..<at(52))
-    let after = quiet.update(outLoud: false, at: at(60))
+    let after = quiet.update(outLoud: false, isPlaying: true, isSpeaking: false, at: at(60))
     #expect(after == nil)
     // Out loud again: a new span.
-    let reopened = quiet.update(outLoud: true, at: at(90))
+    let reopened = quiet.update(outLoud: true, isPlaying: true, isSpeaking: false, at: at(90))
     #expect(reopened?.span.lowerBound == at(88))
+}
+
+@Test func aSpokenPhraseMutesTheSpeakerUntilCancellationButLeavesHeadphonesAlone() {
+    var quiet = PlaybackQuiet()
+    #expect(quiet.update(outLoud: false, isPlaying: false, isSpeaking: true, at: at(0)) == nil)
+    let start = quiet.update(outLoud: true, isPlaying: false, isSpeaking: true, at: at(1))
+    #expect(start?.change == .opened)
+    let end = quiet.update(outLoud: true, isPlaying: false, isSpeaking: false, at: at(4))
+    #expect(end?.change == .closed)
+    #expect(end?.span == at(-1)..<at(6))
 }

@@ -1,4 +1,3 @@
-import AVFAudio
 import SwiftUI
 
 /// His tap says the phrase in its language or shows it to someone in the current turn.
@@ -7,7 +6,8 @@ struct PhraseBlock: View {
     let mine: String
     let lang: String
     @State private var isShown = false
-    @State private var speech: AVSpeechSynthesizer?
+    @Environment(PlaybackStore.self) private var playback
+    @State private var phraseID = UUID()
 
     var body: some View {
         Group {
@@ -29,12 +29,7 @@ struct PhraseBlock: View {
                     .contentShape(.rect).onTapGesture { Motion.animate { isShown = true } }
                     HStack(spacing: Metrics.Spacing.s) {
                         control(.speak, UICopy.say) {
-                            let voice = speech ?? AVSpeechSynthesizer()
-                            speech = voice
-                            voice.stopSpeaking(at: .immediate)
-                            let phrase = AVSpeechUtterance(string: text)
-                            phrase.voice = AVSpeechSynthesisVoice(language: lang)
-                            voice.speak(phrase)
+                            playback.speak(text, language: lang, id: phraseID)
                         }
                         control(.full, UICopy.show) { Motion.animate { isShown = true } }
                     }
@@ -43,7 +38,7 @@ struct PhraseBlock: View {
             }
         }
         .preference(key: PhraseShown.self, value: isShown)
-        .onDisappear { speech?.stopSpeaking(at: .immediate) }
+        .onDisappear { playback.stopPhrase(phraseID) }
     }
 
     private func control(_ mark: Glyph.Mark, _ label: String, action: @escaping () -> Void) -> some View {

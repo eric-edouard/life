@@ -233,7 +233,7 @@ test("every dated entry since 30 November registers its picks or explains what i
   const seen = new Set<string>();
   for (let i = 1; i < sections.length; i += 2) {
     const date = Date.parse(sections[i] ?? "");
-    if (!(date >= Date.UTC(2026, 10, 30))) {
+    if (!(date >= new Date(2026, 10, 30).getTime())) {
       continue;
     }
     const entries = (sections[i + 1] ?? "").split(LIST_ENTRY).slice(1);

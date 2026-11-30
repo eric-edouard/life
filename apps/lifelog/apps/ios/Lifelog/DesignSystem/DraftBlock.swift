@@ -35,7 +35,7 @@ struct DraftBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             ChatHead(check: check, draft: draft, look: look).padding(.bottom, Metrics.Spacing.s)
-            if let why { Text(.init(why)).font(.line).foregroundStyle(Palette.muted) }
+            if let why { MarkdownView(text: why, paragraph: .line).foregroundStyle(Palette.muted) }
             if check.replaces != nil {
                 // ponytail: the plain muted line until the final design pass draws it.
                 Text("Replaces an older draft").font(.line).foregroundStyle(Palette.muted)
