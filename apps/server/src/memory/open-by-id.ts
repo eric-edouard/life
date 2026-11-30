@@ -10,9 +10,9 @@ import { asData, fetchOf } from "./words";
 /**
  * `fetch`'s one entry, over the one ref grammar (`parseRef`): a malformed ref says why; a person's read part opens by
  * its reader (someone only heard has evidence and no part); any other ref is looked for first (`findRef`), a miss says
- * why, and a hit is shown: his payments of some days as `read_payments` shows them, an ask page (how to ask a card's part), a matter, an observation, a message or a file's
- * reading; a matter's thread is `readMatterThread`'s; a conversation, unit or turn is `fetchOf`'s. `fromTurn` and `limit` page a conversation only, and `within`
- * (`at`, `until`) cuts a recording only.
+ * why, and a hit is shown: an ask page (how to ask a card's part), a matter, an observation, a message or a file's
+ * reading; his payments of some days are `paymentsOf`'s, a matter's thread `readMatterThread`'s, a conversation, unit or
+ * turn `fetchOf`'s. `fromTurn` and `limit` page a conversation only, and `within` (`at`, `until`) cuts a recording only.
  */
 export async function openById(
   id: string,

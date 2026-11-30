@@ -1,3 +1,4 @@
+import { DAY } from "../core/clock";
 import { SourceName } from "../core/names";
 import { AppointmentId } from "../records/appointment";
 import { EpisodeId, SUBJECT_PREFIX, UnitId } from "../records/fields";
@@ -36,8 +37,16 @@ const LIFE = "life:";
 const THREAD = /^([^/]+)\/thread(?:\/before\/([^/]+))?$/;
 const MESSAGE = "msg:";
 const FILE = "file:";
-/** His payments of some days, as `read_payments` shows them: `payments-days:<from>/<to>`, days, `to` included. */
+/** His payments of some days, as `read_payments` shows them: `payments-days:<from>/<to>`, real days, `to` included, a year at most. */
 const PAYMENTS = "payments-days:";
+const PAYMENT_DAYS_MAX = 366;
+/** A day that is on the calendar (`2026-02-30` is not). */
+const isRealDay = (d: string) => {
+  const at = Date.parse(`${d}T00:00:00Z`);
+  return (
+    isDay(d) && !Number.isNaN(at) && new Date(at).toISOString().startsWith(d)
+  );
+};
 
 /** The kinds told by their id's form alone. */
 const BY_FORM: {
@@ -81,10 +90,14 @@ export function parseRef(id: string): Ref | { error: string } {
   }
   if (id.startsWith(PAYMENTS)) {
     const [from = "", to = "", ...rest] = id.slice(PAYMENTS.length).split("/");
-    return rest.length === 0 && isDay(from) && isDay(to) && from <= to
+    return rest.length === 0 &&
+      isRealDay(from) &&
+      isRealDay(to) &&
+      from <= to &&
+      Date.parse(to) - Date.parse(from) < PAYMENT_DAYS_MAX * DAY
       ? { from, id, kind: "payments", to }
       : {
-          error: `"${id}" is not a payments ref (payments-days:<from>/<to>, days, from first)`,
+          error: `"${id}" is not a payments ref (payments-days:<from>/<to>, real days, from first, a year at most)`,
         };
   }
   const form = BY_FORM.find((f) => f.is(id));

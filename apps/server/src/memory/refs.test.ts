@@ -34,6 +34,8 @@ test("parseRef: one grammar, each kind from its ref", () => {
     "2026-11-30/2026-11-01",
     "2026-11/2026-12",
     "a/b/c",
+    "2026-02-30/2026-03-01",
+    "2025-01-01/2026-02-01",
   ]) {
     expect(kind(`payments-days:${bad}`)).toContain("not a payments ref");
   }
