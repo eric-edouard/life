@@ -466,3 +466,26 @@ test("a new conversation has no title, no TLDR and no chapter", () => {
   });
   expect(page.chapters).toEqual([]);
 });
+
+test("a person in more conversations than SQLite's expression depth still pulls their turns", () => {
+  // One person's change names every conversation they speak in: one OR per conversation broke at 1,000.
+  const seeded = Array.from({ length: 1100 }, (_, i) =>
+    conversation(start + i * 120_000)
+  );
+  const personId = randomUUID();
+  for (const [i, { jobId }] of seeded.entries()) {
+    assign(env.db, {
+      jobId,
+      speakerLabel: "speaker_0",
+      target:
+        i === 0
+          ? { id: personId, kind: "new", name: "Ada" }
+          : { kind: "person", personId },
+      turnIndex: null,
+    });
+  }
+  const before = latestSeq(env.db);
+  env.db.transaction((tx) => logChange(tx, "person", personId));
+  const pulled = feed(env.db, before);
+  expect(new Set(pulled.turns.map((t) => t.conversationId)).size).toBe(1100);
+});
