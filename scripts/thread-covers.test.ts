@@ -16,6 +16,10 @@ const PRESENTS =
   /\.(sheet|fullScreenCover|popover|alert|confirmationDialog|inspector|fileImporter|fileExporter)\s*\(/;
 const LAYERS = /\.(overlay|safeAreaInset|safeAreaBar)\s*[({]/;
 const NOTICES = /\bNotices\(\)/;
+/** A line that only closes, continues or binds: no child of the block. */
+const NOT_A_CHILD = /^[}.]|^let /;
+const OPENS = /{/g;
+const CLOSES = /}/g;
 const HOLD_THE_THREAD = ["RootView.swift", "Thread/ThreadView.swift"];
 
 const files = [...new Glob("**/*.swift").scanSync(APP)].sort();
@@ -63,10 +67,11 @@ const children = (file: string, after: string, start: string) => {
   let depth = 0;
   for (const line of lines.slice(from)) {
     const text = line.trim();
-    if (depth === 1 && text && !/^[}.]|^let /.test(text)) {
+    if (depth === 1 && text && !NOT_A_CHILD.test(text)) {
       found.push(text);
     }
-    depth += (line.match(/{/g) ?? []).length - (line.match(/}/g) ?? []).length;
+    depth +=
+      (line.match(OPENS) ?? []).length - (line.match(CLOSES) ?? []).length;
     if (depth === 0) {
       break;
     }
