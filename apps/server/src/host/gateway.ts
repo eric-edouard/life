@@ -6,7 +6,7 @@ import { readRunning, untilNewCode } from "../core/proc";
 import { checks } from "../todo-list/backend";
 import { serve } from "./http/server";
 
-// `bun life gateway` (kept running by the app): the phone's path in — the connector, the Mac link, the voice server's
+// `bun life gateway` (kept running by the app): Life's path in for the phone, Claude, ChatGPT and the app — the connector, the Mac link, the voice server's
 // routes and the status reads the app makes on loopback (`serve`) — on a process of its own, so a batch step in the
 // watcher never freezes the phone's reads (measured 30 Nov: 8 stalls in 7 min on the watcher's thread).
 

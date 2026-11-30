@@ -218,8 +218,8 @@ export const codeAt = (root: string) =>
   ]).stdout.toString();
 
 /**
- * What a kept process runs: its code and the sources he turned on, read afresh. The archive and the watcher end when it
- * changes, and the app starts them again: a network linked from his phone or the CLI is copied with no Restart.
+ * What a kept process runs: its code and the sources he turned on, read afresh. The archive, the gateway and the watcher end
+ * when it changes, and the app starts them again: a network linked from his phone or the CLI is copied with no Restart.
  */
 export const readRunning = (root: string) =>
   `${codeAt(root)}${readSettings().sources.join(",")}`;
