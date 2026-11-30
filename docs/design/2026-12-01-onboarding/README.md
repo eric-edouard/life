@@ -46,3 +46,9 @@ The following local compositions correspond to **missing library components** (p
 - `Settings/PairingCard` and `Life/NetworkSignInSteps`: existing Swift views, composed with the generic card/steps for this proposal. Their matching library ports remain future work. Native sheets are illustrative only, not pixel claims.
 
 Shared library, state registry, Swift and product decisions were not edited. The mock does not take real permissions, scan a code, sign in, submit a credential, or send a message. The code/QR/credential examples are intentionally fake. The proposal is not proof of parity on a physical phone.
+
+## SwiftUI comparison (Debug build only)
+
+Launch the app in a simulator with `-onboardingGallery`. The gallery's two pickers select any of the 78 states and A/B/C; the theme button switches light and dark. The simulated controls work only on the fictional state, never on permissions, pairing, a sign-in or Life's memory.
+
+For screenshots without the gallery toolbar, add `-onboardingCapture -onboardingScene welcome -onboardingVariant A -onboardingTheme dark`. The scene IDs are the same as in this design. These are comparison builds, not changes to the shipped onboarding or a new owner pick.
