@@ -22,8 +22,7 @@ own hand-over, `2026-11-27-turn-by-turn.md`, and is design only so far.
   - it has no clipped text;
   - he has not said "not right" about it (his verdicts, told in chat, are `docs/design/parity-verdicts.json`).
 - **His rule (27 Nov):** contrast and text size never block a row. Only clipped text, or an issue the prototype doesn't share, does.
-- **The gate:** `AGENTS.md`'s parity gate rule; it skips on battery or with no green row, never recorded as a pass.
-- The scheduled task "parity-board-evening" runs every day at 19:00 and emails him only when rows change.
+- **30 Nov decision:** the board is a manual comparison tool, not a gate or a daily run. Done means ran live.
 
 ## What landed (26–27 Nov)
 

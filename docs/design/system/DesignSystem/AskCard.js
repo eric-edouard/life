@@ -2,6 +2,8 @@
 // larger (a draft's header is its chat's head instead); then why Life asks, what he needs in hand, the plan, and its
 // answers: the recommended one wide and cream, the rest and Later small under it. Props: the card as `read_inbox`
 // sends it, plus `state`: `ask` (default), `answered`, `skipped` (folded back to its row) or `later`.
+// Inputs: context, deadline, draft, edits, head, needs, options, plan, recommended, state, title
+// States: state.ask, state.answered, state.skipped, state.later
 import { render as draftBlock } from "./DraftBlock.js";
 import { dayOf, esc, face, MARK, markOf, tick, whoOf } from "../parts.js";
 

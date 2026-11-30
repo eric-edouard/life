@@ -1,6 +1,7 @@
 // LiveSettingsBlock (Settings/LiveSettingsBlock.swift): Life's settings in the thread, each acting in place: a switch,
 // or a value as pills. Props: the `settings` block (`keys`: only those, none: all; `offer`: one more switch, off, whose
 // tap says its question to Life).
+// Inputs: keys, offer
 import { esc } from "../parts.js";
 
 // The settings the prototype draws, by key: a title, then on/off or its values (the first chosen).

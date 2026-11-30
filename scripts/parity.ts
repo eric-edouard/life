@@ -7,7 +7,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { chromium, type Page } from "playwright";
 import { componentLinkOf } from "../apps/design/src/shown-kind";
@@ -17,7 +17,7 @@ import {
   placementOf,
   type ScreenNode,
 } from "./design-compare";
-import { GATE_SKIPPED, RESULT, SHOTS } from "./e2e-dirs";
+import { RESULT, SHOTS } from "./e2e-dirs";
 
 // The parity board (docs/plans/2026-11-26-app-matches-prototype.md): each state of the approved prototype
 // (`2026-11-25-app-v4.html`, one side-panel button) beside the app reaching it in a flow test over the same made-up data.
@@ -26,8 +26,7 @@ import { GATE_SKIPPED, RESULT, SHOTS } from "./e2e-dirs";
 // A row is green when every column it has passes: Looks (the reviewer's score of the pair, 8 or more; the words-and-boxes
 // gaps are its evidence), Works (the flow test, which checks the calls the app made), Taps (no more than the
 // prototype's), Accessibility (Apple's audit, blocking only as `blockingA11yOf` says), Owner (his "not right" is a failing note until the next batch fixes it).
-// `bun run parity --gate` (the check's "parity gate", after the Swift builds): runs the flows of the rows green on the Mac's
-// last board and fails naming each whose flow now fails or takes more taps; it writes nothing, and skips on battery.
+// A manual comparison tool, never a landing gate.
 
 const REPO = join(import.meta.dir, "..");
 const PROTO = join(
@@ -55,7 +54,7 @@ type Row = ({ flow: string } | { link: string }) & {
 };
 
 /** A row's result in `flowResults`: its flow test's, or for a link row whether its shot was taken (`shootLinks`). */
-export const resultKeyOf = (r: Row) => ("flow" in r ? r.flow : r.link);
+const resultKeyOf = (r: Row) => ("flow" in r ? r.flow : r.link);
 
 export const ROWS: Row[] = [
   {
@@ -452,16 +451,6 @@ const tapsOf = (id: string) => {
 const isTapsOk = (app: number | null, proto: number) =>
   proto === 0 || (app !== null && app <= proto);
 
-/** The gate's failures: of rows green before, those whose flow failed or took more taps than the prototype. */
-export const regressedOf = (
-  rows: Row[],
-  results: Map<string, boolean>,
-  taps: (id: string) => number | null
-) =>
-  rows.filter(
-    (r) => results.get(resultKeyOf(r)) !== true || !isTapsOk(taps(r.id), r.taps)
-  );
-
 const read = <T>(file: string): T | null =>
   existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : null;
 /**
@@ -582,54 +571,6 @@ export function withReviews(
   });
 }
 
-/** The gate's rows: those green on a board (the Mac's last), or why it runs none. */
-export function gateRowsOf(board: string): Row[] | string {
-  const baseline = read<{ rows: BoardRow[] }>(board);
-  const green = new Set(baseline?.rows.filter((r) => r.green).map((r) => r.id));
-  const rows = ROWS.filter((r) => green.has(r.id));
-  if (rows.length) {
-    return rows;
-  }
-  return baseline
-    ? "no green row on the Mac's last board"
-    : "no board from the Mac yet";
-}
-
-/** `--gate`: the rows green on the Mac's last board (the main checkout's, from any worktree), their flows run again. */
-function gate() {
-  const power = Bun.spawnSync(["pmset", "-g", "batt"]).stdout.toString();
-  const common = Bun.spawnSync(
-    ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-    { cwd: REPO }
-  )
-    .stdout.toString()
-    .trim();
-  const rows = power.includes("Battery Power")
-    ? "on battery"
-    : gateRowsOf(join(dirname(common), BOARD_DIR, "board.json"));
-  if (typeof rows === "string") {
-    console.log(`skipped: ${rows}`);
-    return GATE_SKIPPED;
-  }
-  runFlows(rows);
-  const ran = existsSync(RESULT);
-  const results = flowResults();
-  const regressed = regressedOf(rows, results, tapsOf);
-  for (const r of regressed) {
-    let why = "its flow fails";
-    if (!ran) {
-      why = "the flows didn't run (build failed?)";
-    } else if (results.get(resultKeyOf(r))) {
-      why = `takes ${tapsOf(r.id) ?? "?"} taps, the prototype ${r.taps}`;
-    }
-    console.error(`✗ ${r.id} (${r.title}): ${why}`);
-  }
-  console.log(
-    `${rows.length - regressed.length} of ${rows.length} green rows hold`
-  );
-  return regressed.length ? 1 : 0;
-}
-
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const flag = (name: string) => {
@@ -642,8 +583,11 @@ if (import.meta.main) {
     read<Record<string, Verdict>>(flag("--verdicts") ?? VERDICTS) ?? {};
   const boardUrl = flag("--digest");
   const reviewsFile = flag("--reviews");
-  if (args.includes("--gate")) {
-    process.exit(gate());
+  const unknownFlags = args.filter(
+    (a) => a.startsWith("--") && a !== "--no-app"
+  );
+  if (unknownFlags.length) {
+    throw new Error(`Unknown parity option: ${unknownFlags.join(", ")}`);
   }
   const ids = args.filter((a) => !a.startsWith("--"));
   const rows = ids.length ? ROWS.filter((r) => ids.includes(r.id)) : ROWS;
@@ -752,7 +696,7 @@ if (import.meta.main) {
     `${green} of ${board.length} green (was ${was}); ${filled.length} filled; ${board.filter((r) => r.changed).length} changed`
   );
 
-  // The evening mail's parts, only when a row changed: the count, each changed row's pair inline, a link to answer it.
+  // The optional digest's parts, only when a row changed: the count, each changed row's pair inline, a link to answer it.
   const changed = board.filter((r) => r.changed && r.status === "filled");
   rmSync(join(OUT, "digest"), { force: true, recursive: true }); // a day with nothing changed sends nothing
   if (boardUrl && changed.length) {

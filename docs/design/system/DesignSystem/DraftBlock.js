@@ -2,6 +2,7 @@
 // opens the chat), the chat's last messages, then the draft in the app's sent colour, dashed until sent, with the file
 // it sends. Props: the card's `MessageDraft` (`to`, `text`, `channel`, `file`) with its `recent` messages (an
 // `{unrelated: n}` among them is one quiet count), plus `why`, one line under the head, and `face`, their picture. Only the chat strip takes its network's own colour (ChatLook).
+// Inputs: channel, face, file, recent, text, to, why
 import { esc, MARK } from "../parts.js";
 
 const APPS = {

@@ -6,7 +6,7 @@ import { APP_ID } from "./simulator";
 
 // The iPhone app's end-to-end flows (apps/lifelog/apps/ios/LifelogE2E): build once when Swift changed, boot one cloned
 // simulator, run the flows on it one after another, print failures only. In the heavy lane, like every simulator job.
-// Usage: `bun run e2e:phone [TestClass …]`. The check runs the green parity rows' flows (`bun run parity --gate`).
+// Usage: `bun run e2e:phone [TestClass …]`.
 await inHeavyLane();
 
 const IOS = join(import.meta.dir, "..", "apps/lifelog/apps/ios");

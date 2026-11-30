@@ -25,8 +25,7 @@ Moved from the root `AGENTS.md`, whose "Anything a person sees" section sends ev
   https://designs.ericedouard.com: the designs app (`apps/design`), served by the Mac from `~/Work/life`, which
   fast-forwards to `origin/main` every minute, so a merged design is live within a minute. Give him that link, at the
   design's path (`https://designs.ericedouard.com/#/<path under docs/design>`). Never a claude.ai artifact or any other copy.
-- An iPhone app change can't land if a row green on the Mac's last parity board stops matching: the check's parity gate
-  (`bun run parity --gate`, after the Swift builds) runs those rows' flows (`docs/handoff/2026-11-27-app-parity.md`).
+- Parity is a manual comparison tool (`bun run parity`), never a gate; App v4 composes the library, folder and input mirroring are checked, and a short brief guides each change.
 
 - **Done means ran live** (his yes of 26 Nov 2026): a change to what he sees (the iPhone app, Ask Life's answers, cards) is done only after it ran on his real Life: the real ask through the main session, no `block.miss` or `block.trim` in the log, its blocks drawn, and an app screenshot compared element by element with `docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html`; the PR says what was checked and links the screenshots.
 

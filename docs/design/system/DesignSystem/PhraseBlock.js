@@ -1,5 +1,6 @@
 // PhraseBlock (DesignSystem/PhraseBlock.swift): words for someone in front of him, large in their language, his own under
 // them, to say aloud or show full screen. Props: the `phrase` block (`text`, `lang`, `mine`, `to`).
+// Inputs: lang, mine, text, to
 import { esc, MARK } from "../parts.js";
 
 export function render({ lang, mine, text }) {

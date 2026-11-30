@@ -1,4 +1,5 @@
 // PlaceBlock (DesignSystem/PlaceBlock.swift): somewhere to go, a tile whose tap opens Maps. Props: the `place` block.
+// Inputs: address, name
 import { esc } from "../parts.js";
 
 export function render({ address, name }) {

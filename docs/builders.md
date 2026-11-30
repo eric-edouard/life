@@ -23,7 +23,7 @@ then hands it to the Lander. Your brief adds the task; these hold unless it says
 
 - A push runs `bun run check` scoped to your diff against `origin/main` (`scripts/check-scope.ts`): the tests of the
   areas it touches, lint and types on what changed, scrub, cases and voice eval. The landing push runs it whole, Swift
-  builds and the parity gate included (`--full` does the same by hand). A clean tree that passed is not checked again.
+  builds included (`--full` does the same by hand). Parity is manual. A clean tree that passed is not checked again.
 - While iterating, run only the changed test files: `bun test <file>`.
 - A test that hangs fails at 30 s (the voice server's at 60 s) with its name, and a step past its limit names its stuck file
   (`derived/check/<step>.log`). Fix the cause (a fixed sleep, a real clock, a shared temp path or port, a wait with no
@@ -32,7 +32,7 @@ then hands it to the Lander. Your brief adds the task; these hold unless it says
 ## Design lane (owner's ruling, 30 Nov)
 
 A PR touching only `docs/design/**` and `assets/brand/` tokens and images runs only the design checks (the designs
-app's tests, `design-components`, `brand`, scrub), needs no debt verdict, and you merge it yourself with `gh pr merge`
+app's tests, `design-components`, `design-html`, `design-props`, `brand`, scrub), needs no debt verdict, and you merge it yourself with `gh pr merge`
 once its push passes, without the Lander. `apps/design` (the designs app's code) is not in the lane.
 
 ## Waiting

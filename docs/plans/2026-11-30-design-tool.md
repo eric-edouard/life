@@ -5,7 +5,7 @@ Owner's picks: 1A (six sync states), 2B (Storybook-like controls: one form field
 ## What exists (evidence)
 - **Designs app:** `apps/design`. Vite and React; routes are `#/<path>` plus `brand`, `components` and `glow` (main.tsx:40-42,80). Tabs come from the README's `##` sections (catalog.ts:46). main.tsx is 764 lines.
 - **Components page:** crops an iframe of App v4 (components.tsx). Its list is `docs/design/components.json`: 18 groups, 84 variations, 10 leftOut. `scripts/design-components.test.ts:43-85` ties variations to scenes and parity rows.
-- **Parity:** `scripts/parity.ts`. A row is a prototype scene plus an XCUITest flow; green is defined at :450-458; status is `filled | not built` (:178). `board.json` is not committed. 0 of 82 rows were green on 27 Nov. Runs daily at 19:00; the gate re-runs green rows.
+- **Parity:** `scripts/parity.ts`. A row is a prototype scene plus an XCUITest flow; green is defined at :450-458; status is `filled | not built` (:178). `board.json` is not committed. 0 of 82 rows were green on 27 Nov. Manual comparison only (30 Nov decision).
 - **What the host makes the phone show:**
   - the 11 server lists in `scripts/ask-coverage.test.ts:96-108`, the Swift views that draw them (:36), and `fixtures/ask-coverage.json`;
   - wire fixtures in `apps/lifelog/fixtures/wire/life/`;

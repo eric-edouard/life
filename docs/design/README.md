@@ -9,7 +9,7 @@ screen as the app would, the list a tap away. These files are the only source: n
 published as a copy (no claude.ai artifacts). A new design goes here, dated, and a row below lists it.
 
 The pages share their parts instead of copying them. Life's brand is [`assets/brand/tokens.css`](../../assets/brand/tokens.css).
-[`system/`](system/system.css) is Life's HTML design system: `system.css` imports it, holds the rules the app v4 pages share, and App v4's components under `.life-system`; one ES module per component, named as its Swift type, draws its markup from the shown kind's JSON (`system/index.js`). Pages compose and never restyle (`scripts/design-html.test.ts` caps each page's own colours, sizes and styles).
+[`system/`](system/system.css) is Life's HTML design system: `system.css` imports it, holds the rules the app v4 pages share, and App v4's components under `.life-system`; one ES module per component, named as its Swift type, draws its markup from the shown kind's JSON (`system/index.js`). Pages compose and never restyle (`scripts/design-html.test.ts` caps each page's own colours, sizes and styles); `scripts/design-props.test.ts` checks the inputs and named states against Swift, with existing gaps in [prop-differences.json](prop-differences.json) (only shrinks).
 The turn by turn pages share [`2026-11-27-turns.css`](2026-11-23-chat-first/2026-11-27-turns.css). A rule only one page uses stays in that page.
 
 ## Start here
@@ -32,7 +32,7 @@ is baked into it.
 
 | Design | What it is |
 |---|---|
-| [Parity board](2026-11-23-chat-first/2026-11-26-parity-board.html) | Each prototype state beside the app's screen of it, and whether it is green. `bun run parity` writes it to `parity/` (never committed); the owner's verdicts are [`parity-verdicts.json`](parity-verdicts.json), told in chat |
+| [Parity board](2026-11-23-chat-first/2026-11-26-parity-board.html) | Each prototype state beside the app's screen of it, and whether it is green. Manual comparison only: `bun run parity` writes it to `parity/` (never committed); the owner's verdicts are [`parity-verdicts.json`](parity-verdicts.json), told in chat |
 | [Reviewer prompt](2026-11-23-chat-first/2026-11-26-parity-review.md) | What the fresh reviewer is asked of each pair |
 
 ## Design system
