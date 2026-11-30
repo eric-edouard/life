@@ -2,12 +2,16 @@ import { join } from "node:path";
 import { buildNumber } from "@life/server/src/core/clock";
 import { $ } from "bun";
 import project from "../apps/lifelog/apps/ios/project.yml";
+import { inHeavyLane } from "./heavy-lane";
 
 // The iPhone app on TestFlight: archived, uploaded and added to the app's internal group with `asc`, one command:
 //   bun scripts/testflight.ts [--notes "what to test"]
 // It adds no one. A pilot becomes a tester when the owner makes them an App Store Connect user with the least role
 // (docs/plans/2026-11-28-packaging/spec.md); an internal group holds those users, and a build added to it needs no
 // beta review. The app's record must exist in App Store Connect (the bundle id in `project.yml`); `asc auth` is set up.
+
+// An owner-facing build: the release lane.
+await inHeavyLane("release");
 
 const ROOT = join(import.meta.dir, "..");
 const IOS = join(ROOT, "apps", "lifelog", "apps", "ios");

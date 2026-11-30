@@ -1,16 +1,17 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DERIVED, RESULT, SHOTS } from "./e2e-dirs";
+import { inHeavyLane } from "./heavy-lane";
 import { APP_ID } from "./simulator";
 
-// The iPhone app's end-to-end flows (apps/lifelog/apps/ios/LifelogE2E): build once when Swift changed, keep three
-// cloned simulators warm, run one flow per test class over them, print failures only.
+// The iPhone app's end-to-end flows (apps/lifelog/apps/ios/LifelogE2E): build once when Swift changed, boot one cloned
+// simulator, run the flows on it one after another, print failures only. In the heavy lane, like every simulator job.
 // Usage: `bun run e2e:phone [TestClass …]`. The check runs the green parity rows' flows (`bun run parity --gate`).
+await inHeavyLane();
 
 const IOS = join(import.meta.dir, "..", "apps/lifelog/apps/ios");
 const SOURCE = "iPhone 18 Pro";
 const CLONES = ["e2e-1"];
-const WORKERS = 3;
 const STAMP = join(DERIVED, "built");
 
 /** The test class of a flow id (`O7` is `O7QueueTiedToItsLifeTests`), or the name as given. */
@@ -82,7 +83,8 @@ if (stale()) {
   lap("built");
 }
 
-// The clones, made once from the stock simulator and kept (booted) between runs.
+// The clones, made once from the stock simulator and kept between runs, booted only during one: a booted simulator is
+// about 300 processes (30 Nov).
 const devices = JSON.parse(
   run(["xcrun", "simctl", "list", "devices", "-j"]).out
 ).devices as Record<string, { name: string; udid: string; state: string }[]>;
@@ -107,6 +109,29 @@ for (const d of udids) {
   run(["xcrun", "simctl", "privacy", d.udid, "grant", "all", APP_ID]);
   // The prototype is drawn dark; the app's Appearance is Auto, so the simulators are dark like it.
   run(["xcrun", "simctl", "ui", d.udid, "appearance", "dark"]);
+}
+// One simulator, never xcodebuild's parallel clones: three workers booted three more simulators beside e2e-1, a run
+// killed mid-test left its clones behind, and one run reached 633 simulator processes and a load of about 1,000 (30 Nov).
+// A killed run's leftover clones go first.
+for (const name of CLONES) {
+  // stdout alone: simctl also writes its JSON to stderr, after a line naming the testing set.
+  const left = JSON.parse(
+    Bun.spawnSync([
+      "xcrun",
+      "simctl",
+      "--set",
+      "testing",
+      "list",
+      "devices",
+      "-j",
+    ]).stdout.toString() || "{}"
+  ).devices as Record<string, { name: string; udid: string }[]> | undefined;
+  for (const d of Object.values(left ?? {}).flat()) {
+    if (d.name.endsWith(` of ${name}`)) {
+      run(["xcrun", "simctl", "--set", "testing", "shutdown", d.udid]);
+      run(["xcrun", "simctl", "--set", "testing", "delete", d.udid]);
+    }
+  }
 }
 const visible = udids[0]?.udid ?? "";
 run(["xcrun", "simctl", "bootstatus", visible]);
@@ -154,9 +179,7 @@ const test = run([
   "-resultBundlePath",
   RESULT,
   "-parallel-testing-enabled",
-  flow ? "NO" : "YES",
-  "-parallel-testing-worker-count",
-  String(WORKERS),
+  "NO",
   "-collect-test-diagnostics",
   "never",
   "-test-timeouts-enabled",
@@ -167,6 +190,9 @@ const test = run([
 ]);
 await Bun.write(join(DERIVED, "last.log"), test.out);
 recording?.kill("SIGINT");
+for (const d of udids) {
+  run(["xcrun", "simctl", "shutdown", d.udid]);
+}
 const lines = test.out.split("\n");
 if (!test.ok) {
   const summary = JSON.parse(
