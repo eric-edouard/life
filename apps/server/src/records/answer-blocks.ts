@@ -46,7 +46,7 @@ export const BLOCKS = {
       total: 90,
     },
     guide:
-      "a paper as it was sent, when he asks to see one: `from` the unit or message holding it, `kind` receipt, booking, ticket, invoice or other, `title`, `lines` (1 to 8) copied as written, optional `total`",
+      "a paper as it was sent, when he asks to see one: `from` the unit or message holding it, `kind` receipt, booking, ticket, invoice or other, `title`, `lines` (1 to 8) and optional `total`, each copied from it word for word, the title too",
     since: 1,
   },
   /** Things that wait: asks, matters, their steps, drawn live in their states. */
@@ -95,7 +95,7 @@ export const BLOCKS = {
       .strict(),
     example: { address: "1 Made Up Road, Testville", name: "Made Up Clinic" },
     guide:
-      "somewhere he asks about or is going (where a place is, his dentist, a shop): its `name` and `address`, from Life or, when Life has no address, the web; the phone opens the maps",
+      "whenever he asks where somewhere is or how to get there (his dentist, a shop, a hotel), the likeliest one (the one he goes to, else the nearest to where he is), never words alone: its `name` and `address`, from Life or, when Life has no address, the web; the phone opens the maps",
     since: 1,
   },
   /** Life's question's likely answers, each sent as his words on a tap; `recommended`, one of them, drawn first. */
