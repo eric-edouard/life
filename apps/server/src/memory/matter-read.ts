@@ -6,14 +6,14 @@ import {
   type LedgerEntry,
   stands,
 } from "../records/ledger-entry";
-import {
-  type DirectionPin,
-  type IconPin,
-  type ImportantPin,
-  LATER_SHOWN,
-  type Matter,
-  type NextStep,
-  type ProjectPin,
+import type { Link } from "../records/link";
+import type {
+  DirectionPin,
+  IconPin,
+  ImportantPin,
+  Matter,
+  NextStep,
+  ProjectPin,
 } from "../records/matter";
 import type { MatterIconKey } from "../records/matter-icon";
 import type { Observation } from "../records/observation";
@@ -100,8 +100,9 @@ export interface MatterRecords {
   /** The links' endings not yet his word (`endingsRead`), by the observation they end: it ends "probably". `at`: the later record's instant. */
   linkEndings: ReadonlyMap<
     string,
-    { at: string; later: string; quote: string }
+    { at: string; later: string; quote: string; relation?: Link["relation"] }
   >;
+  moves?: ReadonlyMap<string, { at: string; when?: string }>;
   observations: readonly StepObservation[];
   /** His word of which project a matter is of, pinned to its steps (`matter-project`). */
   projects: readonly ProjectPin[];
@@ -132,6 +133,7 @@ export interface MatterStepNow {
   /** How it ended; none while it is open (or for an episode or a list entry, which never end). */
   ending?: StepEnding;
   kind: "episode" | "ledger" | "todo_item" | Observation["type"];
+  movedAt?: string;
   priority?: string;
   quote: string;
   ref: string;
@@ -144,8 +146,12 @@ export interface MatterStepNow {
 
 export interface MatterView {
   areas: string[];
+  /** The newest evidence that the matter still has work, until later evidence resolves it. */
+  continuedAt?: string;
   /** The records its latest direction cites as showing it over (a "looks over" draft has no `nextStep`); within the links step's reach (`isOutOfReach`). */
   endingRecords?: readonly string[];
+  /** Quoted records of follow-ups waiting for extraction or a later resolution. */
+  followupEvidence?: MatterStepNow[];
   /** Where it is going (`directionsOf`); none until Life drafts one or he says it. */
   goal?: ByWhom<{ text: string }>;
   /** An open step he said himself: his to-do item, or an observation he spoke (`isOneOfHis`). */
@@ -336,8 +342,9 @@ function stepsOf(
         with: m.people.find((p) => p.role !== "told" && isSomeone(p.ref))?.ref,
       })
     ),
-    ...observations.map(
-      (o): MatterStepNow => ({
+    ...observations.map((o): MatterStepNow => {
+      const move = rec.moves?.get(o.id);
+      return {
         at: o.at,
         day: o.date,
         ending: endingOf(o.id, rec),
@@ -345,10 +352,11 @@ function stepsOf(
         quote: o.quote,
         ref: o.id,
         text: o.text,
-        when: o.when ?? undefined,
+        when: move ? move.when : (o.when ?? undefined),
+        ...(move ? { movedAt: move.at } : {}),
         with: person(o),
-      })
-    ),
+      };
+    }),
     ...items.map(({ at, closedAt, fields: f, key }): MatterStepNow => {
       const title = String(f.title ?? "");
       return {
@@ -420,7 +428,45 @@ export function matterOf(
   }
   const openSteps = steps.filter(isOpenStep);
   const hasAction = steps.some((s) => ACTIONABLE.includes(s.kind));
-  const open = hasAction ? openSteps.length > 0 : isGoingOn(steps, today);
+  // Before extraction places actions from the cited conversation, the quote itself keeps the matter open.
+  const followupEvidence = steps.flatMap((s): MatterStepNow[] => {
+    const link = rec.linkEndings.get(s.ref);
+    if (
+      link?.relation !== "ended_with_followups" ||
+      rec.retired.get(s.ref)?.dropped
+    ) {
+      return [];
+    }
+    const later = ix.byId.get(ix.successors.get(link.later)?.[0] ?? link.later);
+    const placed = records.observations.some(
+      (o) =>
+        o.id !== s.ref &&
+        ACTIONABLE.includes(o.type) &&
+        (o.unit === later?.unit || rec.episodeOf.get(o.unit)?.id === link.later)
+    );
+    return placed
+      ? []
+      : [
+          {
+            at: link.at,
+            day: localDate(link.at),
+            kind: later?.type ?? "episode",
+            quote: link.quote,
+            ref: link.later,
+            text: link.quote,
+            with: s.with,
+          },
+        ];
+  });
+  const continuedAt = [
+    ...openSteps.flatMap((s) => s.movedAt ?? []),
+    ...followupEvidence.map((e) => e.at),
+  ]
+    .toSorted()
+    .at(-1);
+  const open = hasAction
+    ? openSteps.length > 0 || !!continuedAt
+    : isGoingOn(steps, today);
   const newestOpenStep = openSteps.at(-1);
   // Its people are where it stands now: the people its open steps are with (every step's, for one with nothing to do,
   // by the rule of `open`). History stays on the steps; an episode's cast (a sitting, on any subject) never counts.
@@ -441,6 +487,8 @@ export function matterOf(
       ...line.areas,
       ...records.observations.flatMap((o) => (o.area ? [o.area] : [])),
     ]),
+    ...(continuedAt ? { continuedAt } : {}),
+    ...(followupEvidence.length ? { followupEvidence } : {}),
     hasOwnOpenStep: openSteps.some(
       (s) => s.kind === "todo_item" || ix.byId.get(s.ref)?.speaker === OWNER
     ),
@@ -483,7 +531,7 @@ export function endedStepsOf(
     today,
     true
   );
-  return v?.steps.every(isEnded) ? v : undefined;
+  return v && !v.open && v.steps.every(isEnded) ? v : undefined;
 }
 
 /** Everyone a matter involves, by role: whom he owes, whom he waits on, who else is with it. */
@@ -569,6 +617,7 @@ export const isNewerThan = (
   v.steps.some(
     (s) =>
       !pin.steps.includes(s.ref) ||
+      (s.movedAt && s.movedAt > pin.at) ||
       (s.ending && s.ending.at > pin.at) ||
       // An open step's date passed since the pin: his rule of 21 Nov 2026, a dated thing past is looked into again.
       (isOpenStep(s) &&
@@ -583,58 +632,6 @@ export const offerEndOf = (v: { steps: readonly { day: string }[] }) => {
   const [first] = v.steps;
   return first && daysBefore(first.day, 1 - NEW_MATTER_DAYS);
 };
-
-type LaterObservation = Pick<
-  Observation,
-  "at" | "date" | "id" | "modality" | "speaker" | "subjects" | "type"
->;
-
-/**
- * A matter's later records beyond its own steps: its people's observations (speaker or a subject, as `refOf` reads
- * them now) from its oldest open step's day on, however late (a wait is answered when it is), that are not `isHeld`,
- * never a plan, a condition or a promise, wait or to-do. The one selection of "what happened since": the links step
- * (`isHeld`: `isOutOfReach`), the directions and the new matter check (`isHeld`: its own steps). No cap: each links pair
- * is asked once per prompt, so a night asks only what is new.
- */
-export function laterRecordsOf<T extends LaterObservation>(
-  open: readonly MatterStepNow[],
-  people: ReadonlySet<string>,
-  observations: readonly T[],
-  isHeld: (id: string) => boolean,
-  refOf: (ref: string) => string
-) {
-  const [from] = open.map((s) => s.day).toSorted();
-  if (!from) {
-    return [];
-  }
-  return observations.filter(
-    (o) =>
-      o.date >= from &&
-      !isHeld(o.id) &&
-      !ACTIONABLE.includes(o.type) &&
-      o.modality !== "plan" &&
-      o.modality !== "conditional" &&
-      [o.speaker, ...o.subjects].some((r) => people.has(refOf(r)))
-  );
-}
-
-/** The newest `LATER_SHOWN` of `v`'s later records from outside it (`laterRecordsOf`: all but its own steps), oldest first: what its direction is drafted against. Pure. */
-export function laterShownOf<T extends LaterObservation>(
-  v: Pick<MatterView, "openSteps" | "owedTo" | "steps" | "waitingOn" | "with">,
-  observations: readonly T[],
-  refOf: (ref: string) => string
-) {
-  const own = new Set(v.steps.map((s) => s.ref));
-  return laterRecordsOf(
-    v.openSteps,
-    new Set(matterPeopleOf(v)),
-    observations,
-    (id) => own.has(id),
-    refOf
-  )
-    .toSorted((a, b) => a.at.localeCompare(b.at))
-    .slice(-LATER_SHOWN);
-}
 
 /**
  * Each matter's goal and next step from the pins as written (`directionsOf`): a pin belongs to the matter its steps find
@@ -730,6 +727,13 @@ export function matterBookOf(
 ) {
   const ix = indexOf(rec, offered);
   const views = lines.flatMap((l) => matterOf(l, ix, today) ?? []);
+  const episodesById = new Map(
+    [...rec.episodeOf.values()].map((e) => [e.id, e])
+  );
+  const evidenceAt = (ref: string) => {
+    const episode = rec.episodeOf.get(ref) ?? episodesById.get(ref);
+    return episode ? episodeAt(episode) : ix.byId.get(ref)?.at;
+  };
   const held = new Set(views.flatMap((v) => v.steps.map((s) => s.ref)));
   const lone = (id: string, name: string) => {
     const view = matterOf(
@@ -750,7 +754,7 @@ export function matterBookOf(
     return view?.open ? [view] : [];
   };
   const loneObservations = rec.observations
-    .filter((o) => isOpenKind(o) && !held.has(o.id) && !rec.retired.has(o.id))
+    .filter((o) => isOpenKind(o) && !held.has(o.id))
     .flatMap((o) => lone(o.id, o.text));
   const loneItems = rec.todoItems
     .filter((t) => isOpenTodoItem(t) && !held.has(t.key))
@@ -769,6 +773,12 @@ export function matterBookOf(
       const over =
         d?.latest?.by === "life" &&
         hasProof &&
+        (!v.continuedAt ||
+          d.latest.endingRecords?.some(
+            (ref) =>
+              Date.parse(evidenceAt(ref) ?? "") >
+              Date.parse(v.continuedAt ?? "")
+          )) &&
         !isNewerThan(v, d.latest, today);
       const ownerIcon = icons.get(v.id);
       const project = projects.get(v.id);

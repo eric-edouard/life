@@ -8,10 +8,11 @@ import {
   MatterDirectionFields,
   ONE_OF,
 } from "../records/matter";
-import { type Observation, ObservationId } from "../records/observation";
+import { ObservationId } from "../records/observation";
 import { DIRECTIONS_PROMPT, directionDueOf } from "./matter-direction-due";
 import { type Evidence, readEvidence } from "./matter-evidence";
-import { laterShownOf, type MatterView, matterPeopleOf } from "./matter-read";
+import { laterShownOf } from "./matter-later-records";
+import { type MatterView, matterPeopleOf } from "./matter-read";
 import {
   matterBookAgain,
   readMatterBookAndRecords,
@@ -100,10 +101,7 @@ export const matterShownOf = (
   id: string,
   today: string,
   nameOf: (ref: string) => string,
-  later: readonly Pick<
-    Observation,
-    "date" | "id" | "speaker" | "text" | "type"
-  >[],
+  later: ReturnType<typeof laterShownOf>,
   idOf: (ref: string) => { id?: string } = linkOf
 ) => ({
   id,
@@ -120,7 +118,7 @@ export const matterShownOf = (
     day: o.date,
     id: o.id,
     kind: o.type,
-    said_by: o.speaker === OWNER ? "me" : nameOf(o.speaker),
+    said_by: o.speaker === OWNER ? "me" : o.speaker && nameOf(o.speaker),
     text: clip(o.text, SHOWN_CHARS),
   })),
   open: v.openSteps.map((s) => ({
@@ -227,7 +225,11 @@ export async function matterDirections(
         }
         const laterShown = m.later.map((o) => o.id);
         // A payment cited is read, never stored: it has no ref to open.
-        const citable = [...laterShown, ...m.shown.units.map((u) => u.id)];
+        const followups = new Set(m.v.followupEvidence?.map((s) => s.ref));
+        const citable = [
+          ...laterShown,
+          ...m.shown.units.map((u) => u.id),
+        ].filter((id) => !followups.has(id));
         const context = nextStep?.context;
         return {
           ...d,

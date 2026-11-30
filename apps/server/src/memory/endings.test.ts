@@ -4,7 +4,7 @@ import { appendJsonl } from "../core/files";
 import { FactCheck } from "../records/fact-check";
 import { LinkBatch } from "../records/link";
 import { checksNow } from "./checks";
-import { endingsNow, endingsRead } from "./endings";
+import { endingsRead } from "./endings";
 import { recordFactCheckAnswer } from "./fact-checks";
 import {
   answeredFactChecks,
@@ -55,6 +55,7 @@ async function ended(n: number, hisLater = false) {
   const matters = await import("./matters");
   const records = spyOn(matters, "readMatterRecords").mockResolvedValue({
     directions: [],
+    episodeOf: new Map(),
     episodes: [],
     icons: [],
     important: [],
@@ -169,10 +170,17 @@ test("wrong removes those two ids' link for good and ends the step no more; righ
   undo();
   // A later batch ties the same ids again: still refused, and ends the step no more.
   linked(1);
-  const { endings, refused } = endingsNow(everything);
-  expect(endings.has(promise(1))).toBe(false);
-  expect([...refused]).toEqual([promise(1)]);
-  expect([...endingsRead(everything).linkEndings.keys()]).toEqual([promise(2)]);
+  const { linkEndings, moves } = endingsRead(
+    everything,
+    new Map([
+      [later(101), "2026-11-10T00:00:00Z"],
+      [later(102), "2026-11-10T00:00:00Z"],
+    ]),
+    new Map()
+  );
+  expect(linkEndings.has(promise(1))).toBe(false);
+  expect(moves.has(promise(1))).toBe(false);
+  expect([...linkEndings.keys()]).toEqual([promise(2)]);
   // His right is the existing outdated word on the open step; his wrong corrects nothing.
   expect(
     readCorrections().map((c) => [

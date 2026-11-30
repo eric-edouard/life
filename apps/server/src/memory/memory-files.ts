@@ -387,7 +387,7 @@ const ANSWERS: Record<
   true: { correction: null, fact: true },
 };
 
-/** What his answer to an ending check reads as: right (or outdated) is his word the open step is done; wrong only removes the link (`endingsNow`); partly and skip say nothing. */
+/** What his answer to an ending check reads as: right (or outdated) is his word the open step is done; wrong refuses the ending (`endingsRead`); partly and skip say nothing. */
 const ENDING_ANSWERS: Record<
   NonNullable<FactCheckAnswer["answer"]>,
   "outdated" | null

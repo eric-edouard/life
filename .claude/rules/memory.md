@@ -22,8 +22,7 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `publications.jsonl`: `publishUnits`.
 - `matter-icons.jsonl`: `pickMatterIcons`; `matter-directions.jsonl`: `memory/matter-directions.ts`. His
   `matter-icon` or `matter-direction` correction wins. `step-readings.jsonl`: `stepReadings`.
-- `links.jsonl`: `memory/links.ts`, read through `endingsRead` (`memory/endings.ts`): a link ends its step "probably"
-  until his word.
+- `links.jsonl`: `memory/links.ts`, read through `endingsRead` (`memory/endings.ts`): a move keeps the step open. A terminal link ends it "probably" until his word.
 - `matters.jsonl`: `memory/matters.ts`. Only the current prompt's lines are read, so a prompt bump changes every matter
   id: ask first. A line holds steps, never a status (`matterOf` works it out at read).
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, the

@@ -7,12 +7,15 @@ import {
   isLater,
   isOutOfReach,
   keptLinks,
+  LINKS_PROMPT,
   nightOf,
   splitSteps,
   subjectWorkOf,
 } from "./links";
+import { DIRECTIONS_PROMPT, isDirectionDue } from "./matter-direction-due";
+import { laterRecordsOf, laterShownOf } from "./matter-later-records";
 import {
-  laterRecordsOf,
+  type MatterRecords,
   type MatterStepNow,
   matterBookOf,
 } from "./matter-read";
@@ -45,61 +48,60 @@ const unrelated = step(
   "idea"
 );
 // The day's call, an episode as `matterOf` makes it a step of the matter (same shape as any other).
-const callStep = matterBookOf(
-  {
-    matters: [
+const placed = {
+  matters: [
+    {
+      areas: [],
+      id: matter.id,
+      name: matter.name,
+      projects: [],
+      steps: [{ ref: "unit_000000000009" }, { ref: promise.id }],
+    },
+  ],
+  offered: new Set<string>(),
+};
+const original = {
+  at: promise.at,
+  date: promise.day,
+  id: promise.id,
+  importance: 3,
+  quote: promise.quote,
+  speaker: "person:me",
+  subjects: [],
+  text: promise.text,
+  type: "promise",
+  unit: "unit_000000000001",
+} as unknown as Observation;
+const records: MatterRecords = {
+  current: new Set(),
+  directions: [],
+  episodeOf: new Map([
+    [
+      "unit_000000000009",
       {
-        areas: [],
-        id: matter.id,
-        name: matter.name,
-        projects: [],
-        steps: [{ ref: "unit_000000000009" }, { ref: promise.id }],
-      },
+        day: "2026-10-02",
+        id: "ep_0123456789ab",
+        people: [],
+        start: "2026-10-02",
+        title: "Call with Ann",
+        what: "Ann confirmed the contract arrived and is signed",
+      } as unknown as Episode,
     ],
-    offered: new Set(),
-  },
-  {
-    current: new Set(),
-    directions: [],
-    episodeOf: new Map([
-      [
-        "unit_000000000009",
-        {
-          day: "2026-10-02",
-          id: "ep_0123456789ab",
-          people: [],
-          start: "2026-10-02",
-          title: "Call with Ann",
-          what: "Ann confirmed the contract arrived and is signed",
-        } as unknown as Episode,
-      ],
-    ]),
-    icons: [],
-    important: [],
-    isMailer: () => false,
-    ledger: [],
-    linkEndings: new Map(),
-    observations: [
-      {
-        at: promise.at,
-        date: promise.day,
-        id: promise.id,
-        importance: 3,
-        quote: promise.quote,
-        speaker: "person:me",
-        subjects: [],
-        text: promise.text,
-        type: "promise",
-        unit: "unit_000000000001",
-      } as unknown as Observation,
-    ],
-    projects: [],
-    refOf: (r) => r,
-    retired: new Map(),
-    todoItems: [],
-  },
-  "2026-10-10"
-)[0]?.steps.find((x) => x.kind === "episode");
+  ]),
+  icons: [],
+  important: [],
+  isMailer: () => false,
+  ledger: [],
+  linkEndings: new Map(),
+  observations: [original],
+  projects: [],
+  refOf: (r) => r,
+  retired: new Map(),
+  todoItems: [],
+};
+const callStep = matterBookOf(placed, records, "2026-10-10")[0]?.steps.find(
+  (x) => x.kind === "episode"
+);
 const call = {
   at: callStep?.at ?? "",
   day: callStep?.day ?? "",
@@ -108,13 +110,11 @@ const call = {
   text: callStep?.text ?? "",
   type: "episode",
 };
-/** The links prompt the code uses now: a bump changes it here too. */
-const PROMPT_NOW = "memory-links.v4";
 const batch = (
   open: { id: string }[],
   offered: { id: string }[],
   links: LinkBatch["links"] = [],
-  prompt = PROMPT_NOW
+  prompt = LINKS_PROMPT
 ): LinkBatch => ({
   at: "2026-10-05T22:00:00.000Z",
   links,
@@ -131,6 +131,7 @@ test("a link is kept only when both ends were shown, the later one is later, and
     earlier,
     later,
     quote,
+    relation: "ends",
   });
   expect(
     keptLinks(
@@ -209,15 +210,15 @@ test("what ends a thing is its first link whose two ends are both current", () =
     batch([promise], [unrelated], [first]),
     batch([promise], [sent], [then]),
   ];
-  expect(endingsOf(batches, () => true).get(promise.id)?.later).toBe(
-    unrelated.id
-  );
-  // Its later end was re-read away: the link counts for nothing, the next one stands.
-  expect(
-    endingsOf(batches, (id) => id !== unrelated.id).get(promise.id)?.later
-  ).toBe(sent.id);
-  // The open thing itself re-read away: no ending under its old id.
-  expect(endingsOf(batches, (id) => id !== promise.id).size).toBe(0);
+  const times = new Map([
+    [sent.id, sent.at],
+    [unrelated.id, unrelated.at],
+  ]);
+  const ends = (missing?: string) =>
+    endingsOf(batches, (id) => id !== missing, times).linkEndings;
+  expect(ends().get(promise.id)?.later).toBe(unrelated.id);
+  expect(ends(unrelated.id).get(promise.id)?.later).toBe(sent.id);
+  expect(ends(promise.id).size).toBe(0);
 });
 
 test("a night takes the newest due work first and caps each person, so a long backlog neither starves nor is starved", () => {
@@ -269,6 +270,7 @@ test("the call's episode ends the promise, a record never shown is never linked,
     earlier,
     later,
     quote,
+    relation: "ends",
   });
   // An episode is a later step like any other; its id is kept as the link's later end.
   expect(
@@ -381,7 +383,7 @@ test("a matter's later records: its people's unplaced notes since its oldest ope
 });
 
 test("a pair is judged once per prompt: a new prompt asks a still-open step again (case links-1-made-unneeded)", () => {
-  const judgedBefore = batch([promise], [sent], [], "memory-links.v3");
+  const judgedBefore = batch([promise], [sent], [], "memory-links.v4");
   expect(
     subjectWorkOf(matter, [promise], [sent], [judgedBefore])?.chunks
   ).toEqual([[sent]]);
@@ -449,7 +451,12 @@ test("a dated plan whose event is recorded in another matter ends once the matte
     keptLinks(
       {
         links: [
-          { earlier: plan.id, later: met.id, quote: "signed at the notary" },
+          {
+            earlier: plan.id,
+            later: met.id,
+            quote: "signed at the notary",
+            relation: "ends",
+          },
         ],
       },
       { later: [met], open: [plan] }
@@ -462,4 +469,207 @@ test("a dated plan whose event is recorded in another matter ends once the matte
       relation: "ends",
     },
   ]);
+});
+
+test("moves use evidence chronology even when judged out of order, and a later end supersedes the move", () => {
+  const move = {
+    earlier: promise.id,
+    later: sent.id,
+    quote: sent.quote,
+    relation: "moved" as const,
+    when: "2026-10-08",
+  };
+  const end = {
+    earlier: promise.id,
+    later: unrelated.id,
+    quote: unrelated.quote,
+    relation: "ends" as const,
+  };
+  const times = new Map([
+    [sent.id, sent.at],
+    [unrelated.id, unrelated.at],
+  ]);
+  const batches = [
+    batch([promise], [unrelated], [end]),
+    batch([promise], [sent], [move]),
+  ];
+  const folded = endingsOf(batches, () => true, times);
+  expect(folded.linkEndings.get(promise.id)?.later).toBe(unrelated.id);
+  // A step re-read under a new id can be moved after the old reading appeared complete.
+  const successor = step(11, promise.at, promise.quote);
+  const laterMove = { ...move, earlier: successor.id, later: unrelated.id };
+  const originallyEnded = { ...end, later: sent.id };
+  const reread = endingsOf(
+    [
+      batch([promise], [sent], [originallyEnded], "memory-links.v4"),
+      batch([successor], [unrelated], [laterMove]),
+    ],
+    () => true,
+    times,
+    new Map(),
+    new Set(),
+    new Map([[promise.id, [successor.id]]])
+  );
+  expect(reread.linkEndings.has(successor.id)).toBe(false);
+  expect(reread.moves.get(successor.id)?.later).toBe(unrelated.id);
+  const moved = endingsOf(
+    [batch([promise], [sent], [move])],
+    () => true,
+    times
+  );
+  expect(moved.linkEndings.size).toBe(0);
+  expect(moved.moves.get(promise.id)?.when).toBe("2026-10-08");
+  expect(
+    endingsOf(
+      batches,
+      () => true,
+      times,
+      new Map([[promise.id, "2026-10-05T00:00:00.000Z"]])
+    ).linkEndings.size
+  ).toBe(0);
+});
+
+test("only open steps are re-judged after v4, and planned evidence can move a dated meeting", () => {
+  const open = {
+    ...promise,
+    ended: false,
+    kind: "promise",
+    ref: promise.id,
+    when: "2026-10-03",
+  } as MatterStepNow;
+  const ended = {
+    ...open,
+    ending: { at: unrelated.at, by: "link", quote: "complete" },
+    ref: unrelated.id,
+  } as MatterStepNow;
+  const split = splitSteps(
+    [open, ended],
+    new Map([
+      [promise.id, {}],
+      [unrelated.id, {}],
+    ])
+  );
+  expect(split.open.map((s) => s.ref)).toEqual([promise.id]);
+  const planned = {
+    ...sent,
+    modality: "plan",
+    quote: "Our 1pm meeting with Iona has moved to 8 October",
+  };
+  const link = {
+    earlier: promise.id,
+    later: sent.id,
+    quote: planned.quote,
+    relation: "moved" as const,
+    when: "2026-10-08",
+  };
+  expect(
+    keptLinks({ links: [link] }, { later: [planned], open: [promise] })
+  ).toEqual([link]);
+  expect(
+    keptLinks(
+      { links: [{ ...link, relation: "ends" }] },
+      { later: [planned], open: [promise] }
+    )
+  ).toEqual([]);
+});
+
+test("a meeting can end or move; its reported follow-ups stay open through confirmation until the placed tasks end", () => {
+  const meeting = {
+    ...original,
+    text: "Meet Iona at one",
+    when: promise.day,
+  };
+  const tasks = ["Send the minutes", "Request the figures"].map((text, i) => ({
+    ...meeting,
+    id: step(i + 8, sent.at, text).id,
+    text,
+    type: "to_do" as const,
+    unit: "unit_000000000009",
+  }));
+  const evidence = { at: call.at, later: call.id, quote: call.quote };
+  const view = (extra: Partial<MatterRecords>, placedTasks = false) =>
+    matterBookOf(
+      {
+        matters: [
+          {
+            ...matter,
+            areas: [],
+            projects: [],
+            steps: [
+              { ref: meeting.id },
+              ...(placedTasks ? tasks.map((t) => ({ ref: t.id })) : []),
+            ],
+          },
+        ],
+        offered: new Set(tasks.map((t) => t.id)),
+      },
+      { ...records, observations: [meeting, ...tasks], ...extra },
+      "2026-10-20"
+    ).find((m) => m.id === matter.id);
+  expect(view({})?.open).toBe(true);
+  expect(
+    view({
+      moves: new Map([[meeting.id, { at: call.at, when: "2026-10-25" }]]),
+    })?.openSteps[0]?.when
+  ).toBe("2026-10-25");
+  expect(
+    view({
+      linkEndings: new Map([[meeting.id, { ...evidence, relation: "ends" }]]),
+    })?.open
+  ).toBe(false);
+  const linkEndings: MatterRecords["linkEndings"] = new Map([
+    [meeting.id, { ...evidence, relation: "ended_with_followups" }],
+  ]);
+  const retire = (ids: string[]) =>
+    new Map(ids.map((id) => [id, { at: sent.at, why: "outdated" }]));
+  expect(view({ linkEndings, retired: retire([meeting.id]) })).toMatchObject({
+    open: true,
+    openSteps: [],
+  });
+  const pending = view({ linkEndings });
+  if (!pending) {
+    throw new Error("missing matter with follow-ups");
+  }
+  const lone = {
+    ...pending,
+    goal: { at: sent.at, by: "life" as const, text: "Finish the review" },
+    lone: true,
+  };
+  const arrived = {
+    ...meeting,
+    at: sent.at,
+    date: sent.day,
+    id: sent.id,
+    text: "The minutes were sent and the figures requested.",
+    type: "news" as const,
+  };
+  const due = (observations: Observation[], laterShown: string[]) =>
+    isDirectionDue(
+      lone,
+      {
+        at: unrelated.at,
+        by: "life",
+        goal: "Finish the review",
+        laterShown,
+        prompt: DIRECTIONS_PROMPT,
+        steps: [meeting.id],
+      },
+      () => laterShownOf(lone, observations, (r) => r).map((o) => o.id),
+      "2026-10-20"
+    );
+  expect(due([], [call.id])).toBe(false);
+  expect(due([arrived], [call.id])).toBe(true);
+  expect(due([arrived], [call.id, arrived.id])).toBe(false);
+  expect(view({ linkEndings }, true)?.openSteps.map((s) => s.ref)).toEqual(
+    tasks.map((t) => t.id)
+  );
+  expect(
+    view(
+      { linkEndings, retired: retire(tasks.slice(0, 1).map((t) => t.id)) },
+      true
+    )?.open
+  ).toBe(true);
+  expect(
+    view({ linkEndings, retired: retire(tasks.map((t) => t.id)) }, true)?.open
+  ).toBe(false);
 });

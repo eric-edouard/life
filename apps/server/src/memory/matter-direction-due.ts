@@ -1,10 +1,10 @@
 import { isPromptVersion } from "../models/prompt-parts";
 import type { DirectionPin } from "../records/matter";
+import { laterShownOf } from "./matter-later-records";
 import {
   directionsOf,
   isNewerThan,
   isRunning,
-  laterShownOf,
   type MatterRecords,
   type MatterView,
   matterFinderOf,
@@ -24,7 +24,8 @@ export const DIRECTIONS_PROMPT = "memory-matter-directions.v5";
  * Life's drafted by an older prompt (`DIRECTIONS_PROMPT`); or, when
  * that pin is Life's, a blind one (no `laterShown`: drafted before it saw later records) or, while `v` is in its offer
  * window (`offerEndOf`), one of its newest later records (`later`, read only then) that the draft was not shown. His own
- * pin is never redrafted over an outside record. Pure.
+ * pin is never redrafted over an outside record. Follow-up evidence also qualifies lone or dormant matters; each
+ * anchor and its newer later records are read once, even outside the offer window. Pure.
  */
 export const isDirectionDue = (
   v: MatterView,
@@ -33,7 +34,11 @@ export const isDirectionDue = (
   today: string
 ) => {
   const owesStep = v.openSteps.some((s) => OWED_BY_HIM.includes(s.kind));
-  if (v.lone || !(isRunning(v) || (v.open && owesStep))) {
+  const followups = !!v.followupEvidence?.length;
+  if (
+    (v.lone && !followups) ||
+    !(isRunning(v) || (v.open && (owesStep || followups)))
+  ) {
     return false;
   }
   if (
@@ -50,15 +55,16 @@ export const isDirectionDue = (
     latest.by === "life" &&
     (!laterShown ||
       Boolean(
-        end && today <= end && later().some((id) => !laterShown.includes(id))
+        (followups || (end && today <= end)) &&
+          later().some((id) => !laterShown.includes(id))
       ))
   );
 };
 
 /**
  * The test of "which matters of `book` are due a direction" (`isDirectionDue`), by matter id: for the night's step and
- * the new matter check. The later records are read (`laterShownOf`) only for a matter in its offer window whose latest
- * pin is Life's. Pure.
+ * the new matter check. Later records are read (`laterShownOf`) for Life's pins within the offer window or while
+ * follow-up evidence still holds the matter open. Pure.
  */
 export function directionDueOf(
   book: readonly MatterView[],

@@ -4,10 +4,11 @@ import { appendJsonl } from "../core/files";
 import { isPromptVersion } from "../models/prompt-parts";
 import { Link, LinkBatch } from "../records/link";
 import { readBatches } from "./endings";
+import { isLaterCandidate, laterRecordsOf } from "./matter-later-records";
 import {
   ACTIONABLE,
+  episodeAt,
   isEnded,
-  laterRecordsOf,
   type MatterStepNow,
   type MatterView,
   matterPeopleOf,
@@ -20,18 +21,9 @@ import { begin, chunks, inBatches, readsOf } from "./run";
 import type { People } from "./who";
 import { dayNow } from "./zones";
 
-// Links (docs/glossary.md): two records tied. The one relation read so far is "ends": a later record (an observation,
-// or an episode) shows that an open step of a matter (a promise, a wait, a to-do of his) happened or was dropped. One
-// model call per matter is shown its open steps and its later records (`laterRecordsOf`: its own later steps, and since
-// v3 its people's records since its oldest open step that no matter holds, so an ending never ties two matters, except
-// for a full matter, whose story goes on in other matters: `isOutOfReach`); code keeps a
-// link only when both ends were shown, the later one is later (`isLater`), and the words given are found in the later
-// one's own quote. Each judged batch is one appended line of memory/links.jsonl: the result, and the
-// record of which pairs that prompt judged, so what is due is derived and no prompt pays for a pair twice (a new prompt
-// asks every still-open step again; one already ended is never open). A link never
-// deletes: what it ends is worked out when read (`endingsOf`).
-
-export const LINKS_PROMPT = "memory-links.v4";
+// A link ties an open step to a later record's checked words. The batch remembers even an empty
+// verdict. Each new prompt sees only still-open steps and a night takes its usual bounded share.
+export const LINKS_PROMPT = "memory-links.v5";
 /** The most open steps, and later steps, one call is shown. */
 const OPEN_MAX = 40;
 const LATER_MAX = 40;
@@ -45,7 +37,9 @@ const REPLY_TOKENS = 400;
 interface Shown {
   at: string;
   day: string;
+  due?: string;
   id: string;
+  modality?: string | null;
   quote: string;
   said_by?: string;
   text: string;
@@ -124,12 +118,17 @@ export function nightOf(work: SubjectWork[]) {
 
 /** Whether `l` can end `o`: said after it; an episode from the same day on (a call that settles it the same day counts, the words decide). */
 export const isLater = (o: Shown, l: Shown) =>
-  l.type === "episode" ? l.day >= o.day : l.at > o.at;
+  o.id !== l.id && (l.type === "episode" ? l.day >= o.day : l.at > o.at);
 
 const Reply = z.object({
   links: z
     .array(
-      z.object({ earlier: z.string(), later: z.string(), quote: z.string() })
+      z.object({
+        ...Link.shape,
+        earlier: z.string(),
+        later: z.string(),
+        quote: z.string(),
+      })
     )
     .default([]),
 });
@@ -145,13 +144,18 @@ export function keptLinks(reply: unknown, call: Call): Link[] {
   return Reply.parse(reply).links.flatMap((l) => {
     const [a, b] = [open.get(l.earlier), later.get(l.later)];
     const [found] = b ? foundQuotes([l.quote], [{ text: b.quote }]) : [];
-    return a && b && isLater(a, b) && found
+    return a &&
+      b &&
+      isLater(a, b) &&
+      found &&
+      (b.modality !== "plan" || l.relation === "moved")
       ? [
           Link.parse({
             earlier: a.id,
             later: b.id,
             quote: found.text.slice(0, 300),
-            relation: "ends",
+            relation: l.relation,
+            ...(l.relation === "moved" && l.when ? { when: l.when } : {}),
           }),
         ]
       : [];
@@ -160,8 +164,7 @@ export function keptLinks(reply: unknown, call: Call): Link[] {
 
 /**
  * A matter's steps split for a call: the open ones (promises, waits and to-dos of his that are observations no link
- * ended) and the later ones (the other observations and the episodes; never a plan or a condition, never another
- * open step, so a step repeating a promise is no ending).
+ * ended) and later evidence. A dated step may also be rescheduled by a settled plan.
  */
 export function splitSteps(
   steps: MatterStepNow[],
@@ -169,16 +172,17 @@ export function splitSteps(
 ) {
   const isOpen = (s: MatterStepNow) =>
     byId.has(s.ref) && ACTIONABLE.includes(s.kind) && !isEnded(s);
+  const open = steps.filter(isOpen);
+  const dated = open.some((s) => s.when || s.movedAt);
   return {
     later: steps.filter((s) => {
       const o = byId.get(s.ref);
       return (
-        !isOpen(s) &&
-        (s.kind === "episode" ||
-          (o && o.modality !== "plan" && o.modality !== "conditional"))
+        s.kind === "episode" ||
+        (o && isLaterCandidate(o.modality, isOpen(s), dated))
       );
     }),
-    open: steps.filter(isOpen),
+    open,
   };
 }
 
@@ -201,7 +205,7 @@ export const isOutOfReach = (
 /**
  * The open matters, each with its open steps (promises, waits and to-dos of his with no ending: a step a link already
  * ended is not judged again) and its later records (`splitSteps`, then `laterRecordsOf`), as a call is shown them. A
- * matter of one has no work. The records are read once, the book built from them.
+ * dated matter of one also sees episodes on its scheduled day. The records are read once, the book built from them.
  */
 async function readOpenMatters(people: People) {
   const { book, records } = await readMatterBookAndRecords(people, dayNow());
@@ -209,6 +213,7 @@ async function readOpenMatters(people: People) {
   const held = new Set(
     book.flatMap((m) => (m.lone ? [] : m.steps.map((s) => s.ref)))
   );
+  const episodesByDay = Map.groupBy(records.episodes, (e) => e.day);
   const said = (speaker: string) =>
     speaker === OWNER ? "me" : people.nameOf(speaker);
   const shown = (s: MatterStepNow): Shown => {
@@ -216,7 +221,9 @@ async function readOpenMatters(people: People) {
     return {
       at: s.at,
       day: s.day,
+      due: s.when,
       id: s.ref,
+      modality: o?.modality,
       quote: s.quote,
       said_by: o && said(o.speaker),
       text: s.text,
@@ -225,38 +232,59 @@ async function readOpenMatters(people: People) {
   };
   return book.flatMap((m) => {
     // A matter Life reads over (`endingRecords`) is closed as probably done, and still judged: a link ends its steps for good.
-    if (!(m.open || m.endingRecords) || m.lone) {
+    if (
+      !(m.open || m.endingRecords) ||
+      (m.lone && !m.openSteps.some((s) => s.when || s.movedAt))
+    ) {
       return [];
     }
     const { later, open } = splitSteps(m.steps, byId);
+    if (!open.length) {
+      return [];
+    }
     const matterPeople = new Set(matterPeopleOf(m));
     const others = laterRecordsOf(
       open,
       matterPeople,
       records.observations,
       (id) => isOutOfReach(m, held, id),
-      records.refOf
+      records.refOf,
+      open.some((s) => s.when || s.movedAt)
     ).map(
       (o): Shown => ({
         at: o.at,
         day: o.date,
         id: o.id,
+        modality: o.modality,
         quote: o.quote,
         said_by: said(o.speaker),
         text: o.text,
         type: o.type,
       })
     );
-    return open.length > 0
-      ? [
-          {
-            id: m.id,
-            later: [...later.map(shown), ...others],
-            name: m.name,
-            open: open.map(shown),
-          },
-        ]
+    // A dated matter of one has no placed episode, and may have no named person.
+    const episodes = m.lone
+      ? (episodesByDay.get(open[0]?.when ?? "") ?? [])
       : [];
+    return [
+      {
+        id: m.id,
+        later: [
+          ...later.map(shown),
+          ...others,
+          ...episodes.map((e) => ({
+            at: episodeAt(e),
+            day: e.day,
+            id: e.id,
+            quote: e.what,
+            text: e.title,
+            type: "episode",
+          })),
+        ],
+        name: m.name,
+        open: open.map(shown),
+      },
+    ];
   });
 }
 
@@ -293,6 +321,17 @@ export async function readLinkWork(people: People) {
 }
 export type LinkWork = NonNullable<Awaited<ReturnType<typeof readLinkWork>>>;
 
+/** The same evidence envelope for a nightly call and its prompt regression cases. */
+export function linkInputOf(call: Call, matter: string, today: string) {
+  const shown = ({ at: _at, ...s }: Shown) => s;
+  return {
+    later: call.later.map(shown),
+    matter,
+    open: call.open.map(shown),
+    today,
+  };
+}
+
 /**
  * Judges the night's work (`readLinkWork`), a few matters at a time: each chunk of later steps against the matter's
  * open steps, one appended line per chunk once all its calls returned (a failed call leaves the chunk due). A failure
@@ -300,7 +339,6 @@ export type LinkWork = NonNullable<Awaited<ReturnType<typeof readLinkWork>>>;
  */
 export async function links(pending: LinkWork) {
   const step = await begin("links", "main", { prompt: LINKS_PROMPT });
-  const shown = ({ at: _at, ...s }: Shown) => s;
   let found = 0;
   await inBatches(pending.work, step, async (w, dir) => {
     for (const [i, later] of w.chunks.entries()) {
@@ -312,11 +350,7 @@ export async function links(pending: LinkWork) {
             // biome-ignore lint/performance/noAwaitInLoops: a chunk's calls in order, a failed one leaves it due
             const reply = await step.ask({
               dir: join(dir, `${i + 1}-${j + 1}`),
-              input: {
-                later: later.map(shown),
-                matter: w.name,
-                open: open.map(shown),
-              },
+              input: linkInputOf({ later, open }, w.name, dayNow(step.now)),
               prompt: LINKS_PROMPT,
               reads: readsOf(
                 [...later, ...open].map((s) => ({

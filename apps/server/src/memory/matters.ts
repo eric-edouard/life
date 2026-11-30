@@ -326,12 +326,10 @@ export async function readMatterRecords(people: People) {
     observationsNow(people),
   ]);
   const { statusInputs } = now;
-  const observations = succeedsOf(
-    now.observations,
-    now.all.filter((o) =>
-      READ_AGAIN.includes(observationStatusOf(o, statusInputs).state)
-    )
+  const earlier = now.all.filter((o) =>
+    READ_AGAIN.includes(observationStatusOf(o, statusInputs).state)
   );
+  const observations = succeedsOf(now.observations, earlier);
   const ledger = readLedger();
   // The one rule for "current": the records as they stand now (an end re-read away counts for nothing).
   const current = new Set([
@@ -341,28 +339,23 @@ export async function readMatterRecords(people: People) {
   // Each ending at the instant of its evidence, never of the run that found it (a re-read or a re-judge stamps nothing).
   const atOf = new Map<string, string>([
     ...episodes.map((e): [string, string] => [e.id, episodeAt(e)]),
+    ...earlier.map((o): [string, string] => [o.id, o.at]),
     ...observations.map((o): [string, string] => [o.id, o.at]),
   ]);
   const reopenedAt = reopenedAtOf(people.corrections);
   // An earlier reading's ending (his word, a link) is its successor's too: a re-read never reopens a step.
-  const succeeded = new Set(observations.flatMap((o) => o.succeeds ?? []));
+  const successors = successorsOf(observations);
   // A link whose evidence came before his Reopen of its step ends nothing: the latest of his words wins.
-  const linkEndings = new Map(
-    [
-      ...endingsRead((ref) => current.has(ref) || succeeded.has(ref))
-        .linkEndings,
-    ].flatMap(([ref, l]) => {
-      const at = atOf.get(l.later) ?? l.at;
-      const reopened = reopenedAt.get(ref);
-      return reopened && Date.parse(reopened) >= Date.parse(at)
-        ? []
-        : [[ref, { ...l, at }] as const];
-    })
+  const { linkEndings, moves } = endingsRead(
+    (ref) => current.has(ref) || successors.has(ref),
+    atOf,
+    reopenedAt,
+    successors
   );
   const retired = new Map(
     [
       ...outdatedBy(people.corrections).filter((r) =>
-        succeeded.has(r.observation)
+        successors.has(r.observation)
       ),
       ...statusInputs.retired.values(),
     ].map((r) => [
@@ -373,16 +366,16 @@ export async function readMatterRecords(people: People) {
     ])
   );
   inheritEndings(retired, observations, reopenedAt);
-  inheritEndings(linkEndings, observations, reopenedAt);
   return {
     current,
-    ...readMatterPins(successorsOf(observations)),
+    ...readMatterPins(successors),
     episodeOf: readBy(episodes),
     episodes,
     isMailer: (ref: string) =>
       ref.startsWith(UNKNOWN) && isMailerHandle(ref.slice(UNKNOWN.length)),
     ledger,
     linkEndings,
+    moves,
     observations,
     refOf: people.refOf,
     retired,

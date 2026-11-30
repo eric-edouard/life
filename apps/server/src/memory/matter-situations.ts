@@ -4,7 +4,8 @@ import type { Situation } from "../records/situation";
 import { shownKeyOf } from "./deletions";
 import { matterShownOf, NIGHT_CHARS, NO_EVIDENCE } from "./matter-directions";
 import { readEvidence } from "./matter-evidence";
-import { laterShownOf, type MatterView } from "./matter-read";
+import { laterShownOf } from "./matter-later-records";
+import type { MatterView } from "./matter-read";
 import {
   matterBookAgain,
   readMatterBookAndRecords,

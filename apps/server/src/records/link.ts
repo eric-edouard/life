@@ -1,18 +1,19 @@
 import { z } from "zod";
-import { EpisodeId, isoDateTime, MadeBy, SubjectRef } from "./fields";
+import { EpisodeId, isoDate, isoDateTime, MadeBy, SubjectRef } from "./fields";
 import { MatterId } from "./matter";
 import { ObservationId } from "./observation";
 
 // Memory's links (memory/links.jsonl, docs/SCHEMA.md): two records tied, found by the links step.
 
-/** Two records tied: the step `later` (an observation or an episode) ends the observation `earlier` (the one relation read so far), shown by `later`'s own words. */
+/** What the later record says happened to the earlier step, in its own words. */
 export const Link = z
   .object({
     earlier: ObservationId,
     later: z.union([ObservationId, EpisodeId]),
     /** Words of the later step's quote that show it, found there by code. */
     quote: z.string().min(1).max(300),
-    relation: z.literal("ends"),
+    relation: z.enum(["ends", "moved", "ended_with_followups"]),
+    when: isoDate.optional(),
   })
   .strict();
 export type Link = z.infer<typeof Link>;
@@ -29,7 +30,7 @@ export const LinkBatch = z
     offered: z.array(z.union([ObservationId, EpisodeId])),
     open: z.array(ObservationId),
     schemaVersion: z.literal(1),
-    subject: z.union([MatterId, SubjectRef]),
+    subject: z.union([MatterId, ObservationId, SubjectRef]),
   })
   .strict();
 export type LinkBatch = z.infer<typeof LinkBatch>;

@@ -338,13 +338,12 @@ titles (schemaVersion 2, with `recommended` and `why`; none in his data on 18 No
 
 ## links.jsonl
 
-The links step's judged batches (`memory/links.ts`), one line each, append-only:
-`subject` (a matter's id, `matter_<12 hex>`, since v2; the first lines hold a `person:<id>` from v1, still read), `open` (the ids
-of the matter's open steps shown: promises, waits and his to-dos), `offered` (the ids of its later records judged (`laterRecordsOf`, `memory/matter-read.ts`; since v3 also its people's notes no matter holds; a full matter's wherever held, `isOutOfReach`)
-against those), `links` (each `earlier`, `later` (an observation id, or an episode id), `relation` `ends`, and `quote`,
-words found in the later step's own quote), `at`, `madeBy`,
-`schemaVersion`. A pair in a line is not judged again by the same prompt, whatever the subject (`madeBy.prompt`; a new prompt asks every still-open step again). A link deletes nothing: what it ends is worked out when read
-(`endingsOf`, `memory/endings.ts`: the first link whose two ends are both current and that he did not call wrong in a fact check). The readers read it (a link ends its step "probably" until his word).
+The links step appends one judged batch per line. `subject` is a matter id, a dated lone observation id, or a person ref on v1 lines.
+`open` and `offered` identify the open observations and later observations or episodes shown. `madeBy`, `at` and `schemaVersion` record the run.
+Each link has `earlier`, `later`, `relation` and a checked `quote` from the later record. `moved` keeps the step open, with optional `when` (its new local day).
+`ends` and `ended_with_followups` end the original step probably. The latter keeps the matter open for the work reported in the quote. Until actions are placed, its direction sees the quote and later records from the participants (the owner’s later records if nobody was named).
+`endingsOf` applies current evidence, his Reopen and his ending-check answers. Among endings after the latest move the first accepted ending stands.
+A new prompt judges only still-open steps with later records. Within a version the stored batch tracks the pairs already offered.
 
 ## matters.jsonl
 

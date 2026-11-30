@@ -3,12 +3,9 @@ import { isEndingCheck } from "../records/fact-check";
 import { type Link, LinkBatch } from "../records/link";
 import { LINKS, readFactCheckAnswers, readFactChecks } from "./memory-files";
 
-// What the links found, and what he said of it: the one place readers learn of links. A link never deletes: it ends
-// its step "probably" at once (a matter it closes reads probably done), and is an ending check `checksNow` lists until
-// his word (`fact-checks.ts` writes it with his answer): right is his `outdated` word (`answeredFactCheckCorrections`),
-// wrong removes that link for good and the step is open again.
-
-export type Ending = Link & { at: string };
+// The read boundary for links. A move changes the schedule. A terminal link closes its step
+// probably until his word, and only those terminal links can produce an ending check.
+type LinkEvidence = Link & { at: string };
 
 export const readBatches = () =>
   readAppended(
@@ -20,58 +17,93 @@ export const readBatches = () =>
     }
   );
 
-/**
- * What each open thing is ended by: its first link, in the order judged, whose two ends are both current (`isCurrent`:
- * an end re-read away counts for nothing, as a replacement re-read away retires nothing; the pair is judged again
- * under its new ids) and that he did not call wrong (`refused`: "<earlier> <later>"). The one place that decides what
- * a link ends.
- */
-export function endingsOf(
+/** Resolve re-read steps before comparing outcomes, so a successor's new move supersedes the old ending. */
+function* currentLinks(
   batches: LinkBatch[],
   isCurrent: (id: string) => boolean,
-  refused: ReadonlySet<string> = new Set()
+  atOf: ReadonlyMap<string, string>,
+  reopenedAt: ReadonlyMap<string, string>,
+  refused: ReadonlySet<string>,
+  successors: ReadonlyMap<string, readonly string[]>
 ) {
-  const endings = new Map<string, Ending>();
-  for (const b of batches) {
-    for (const l of b.links) {
-      if (
-        !endings.has(l.earlier) &&
-        isCurrent(l.earlier) &&
-        isCurrent(l.later) &&
-        !refused.has(`${l.earlier} ${l.later}`)
-      ) {
-        endings.set(l.earlier, { ...l, at: b.at });
+  const reopened = (ref: string, at: string) =>
+    Date.parse(reopenedAt.get(ref) ?? "") >= Date.parse(at);
+  for (const link of batches.flatMap((b) => b.links)) {
+    const at = atOf.get(link.later);
+    if (!(at && isCurrent(link.later)) || reopened(link.earlier, at)) {
+      continue;
+    }
+    const blocked = (ref: string) =>
+      link.relation !== "moved" && refused.has(ref);
+    if (blocked(link.earlier)) {
+      continue;
+    }
+    for (const ref of successors.get(link.earlier) ?? [link.earlier]) {
+      if (isCurrent(ref) && !blocked(ref) && !reopened(ref, at)) {
+        yield { ...link, at, earlier: ref };
       }
     }
   }
-  return endings;
 }
 
-/**
- * Every ending (`endingsOf`, wrong ones removed) given which records are current, and the open steps he called wrong
- * (`refused`: a link is not shown for them again). His right is not here: it is
- * an `outdated` correction, which retires the step (`readCorrections`).
- */
-export function endingsNow(isCurrent: (id: string) => boolean) {
+/** A move supersedes earlier evidence. After the latest move, the first accepted ending stands. */
+export function endingsOf(
+  batches: LinkBatch[],
+  isCurrent: (id: string) => boolean,
+  atOf: ReadonlyMap<string, string>,
+  reopenedAt: ReadonlyMap<string, string> = new Map(),
+  refused: ReadonlySet<string> = new Set(),
+  successors: ReadonlyMap<string, readonly string[]> = new Map()
+) {
+  const moves = new Map<string, LinkEvidence>();
+  const terminal: LinkEvidence[] = [];
+  for (const link of currentLinks(
+    batches,
+    isCurrent,
+    atOf,
+    reopenedAt,
+    refused,
+    successors
+  )) {
+    if (link.relation === "moved") {
+      const previous = moves.get(link.earlier);
+      if (!previous || Date.parse(previous.at) < Date.parse(link.at)) {
+        moves.set(link.earlier, link);
+      }
+    } else {
+      terminal.push(link);
+    }
+  }
+  const linkEndings = new Map<string, LinkEvidence>();
+  for (const link of terminal) {
+    const move = moves.get(link.earlier);
+    if (
+      !linkEndings.has(link.earlier) &&
+      (!move || Date.parse(link.at) > Date.parse(move.at))
+    ) {
+      linkEndings.set(link.earlier, link);
+    }
+  }
+  return { linkEndings, moves };
+}
+
+/** His rejection of an ending keeps the step open even if another record seems to end it. */
+export function endingsRead(
+  isCurrent: (id: string) => boolean,
+  atOf: ReadonlyMap<string, string>,
+  reopenedAt: ReadonlyMap<string, string>,
+  successors: ReadonlyMap<string, readonly string[]> = new Map()
+) {
   const answers = readFactCheckAnswers();
-  const wrong = readFactChecks().filter(
+  const refused = readFactChecks().filter(
     (s) => isEndingCheck(s) && answers.get(s.ref)?.answer === "false"
   );
-  const pairs = new Set(wrong.map((s) => `${s.ref} ${s.endedBy}`));
-  return {
-    endings: endingsOf(readBatches(), isCurrent, pairs),
-    refused: new Set(wrong.map((s) => s.ref)),
-  };
-}
-
-/**
- * What the readers learn of links (`read_matters`, `read_matter`, `read_day`, a person's page, the checks): each step a
- * link ends, not his word yet, which then reads probably ended. Once he called a step's ending wrong, no further one
- * ends it (a stopgap).
- */
-export function endingsRead(isCurrent: (id: string) => boolean) {
-  const { endings, refused } = endingsNow(isCurrent);
-  return {
-    linkEndings: new Map([...endings].filter(([ref]) => !refused.has(ref))),
-  };
+  return endingsOf(
+    readBatches(),
+    isCurrent,
+    atOf,
+    reopenedAt,
+    new Set(refused.map((s) => s.ref)),
+    successors
+  );
 }
