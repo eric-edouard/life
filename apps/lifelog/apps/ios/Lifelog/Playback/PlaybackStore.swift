@@ -78,7 +78,7 @@ final class PlaybackStore {
     }
 
     func speak(_ text: String, language: String, id: UUID) {
-        guard takePlayback() else { return }
+        guard library != nil, takePlayback() else { return }
         let speech = SpokenPhrase { [weak self] finished in
             if self?.speech === finished { self?.stop() }
         }
@@ -86,16 +86,12 @@ final class PlaybackStore {
         phraseID = id
         outLoud = Self.routeIsOutLoud()
         updateQuiet()
-        guard outLoud else {
-            speech.say(text, language: language)
-            return
-        }
         let openedAt = quiet.openedAt
         let save = quietSaves
         Task {
             let saved = await save?.value
             guard self.speech === speech else { return }
-            guard saved == true, library != nil, quiet.openedAt == openedAt else {
+            guard saved == true, quiet.openedAt == openedAt else {
                 stop()
                 return
             }

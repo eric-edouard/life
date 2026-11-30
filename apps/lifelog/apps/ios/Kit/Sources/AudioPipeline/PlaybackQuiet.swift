@@ -39,7 +39,8 @@ public struct PlaybackQuiet: Sendable, Equatable {
     public mutating func update(outLoud: Bool, isPlaying: Bool, isSpeaking: Bool, at now: CaptureInstant) -> (
         change: Change, span: Range<CaptureInstant>
     )? {
-        switch (openedAt, outLoud && (isPlaying || isSpeaking)) {
+        // A phrase may move from headphones to the speaker at any instant.
+        switch (openedAt, isSpeaking || (outLoud && isPlaying)) {
         case (nil, false):
             return nil
         case (nil, true):

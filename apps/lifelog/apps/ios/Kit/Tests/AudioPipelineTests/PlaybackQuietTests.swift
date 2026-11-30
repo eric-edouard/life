@@ -43,11 +43,13 @@ private func at(_ seconds: Int64) -> CaptureInstant { CaptureInstant(millis: 1_7
     #expect(reopened?.span.lowerBound == at(88))
 }
 
-@Test func aSpokenPhraseMutesTheSpeakerUntilCancellationButLeavesHeadphonesAlone() {
+@Test func aSpokenPhraseKeepsOneQuietSpanAcrossRouteChanges() {
     var quiet = PlaybackQuiet()
-    #expect(quiet.update(outLoud: false, isPlaying: false, isSpeaking: true, at: at(0)) == nil)
-    let start = quiet.update(outLoud: true, isPlaying: false, isSpeaking: true, at: at(1))
+    let start = quiet.update(outLoud: false, isPlaying: false, isSpeaking: true, at: at(1))
     #expect(start?.change == .opened)
+    #expect(start?.span == at(-1)..<at(31))
+    #expect(quiet.update(outLoud: true, isPlaying: false, isSpeaking: true, at: at(2)) == nil)
+    #expect(quiet.update(outLoud: false, isPlaying: false, isSpeaking: true, at: at(3)) == nil)
     let end = quiet.update(outLoud: true, isPlaying: false, isSpeaking: false, at: at(4))
     #expect(end?.change == .closed)
     #expect(end?.span == at(-1)..<at(6))
