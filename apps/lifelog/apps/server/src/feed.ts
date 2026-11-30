@@ -20,18 +20,7 @@ import {
   speakerAssignments,
   turns,
 } from "@lifelog/db/schema";
-import {
-  and,
-  asc,
-  gt,
-  gte,
-  inArray,
-  isNull,
-  lt,
-  lte,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { type ChangeKind, latestSeq, turnRef } from "./change-log";
 import { processedQuiet } from "./dictation";
