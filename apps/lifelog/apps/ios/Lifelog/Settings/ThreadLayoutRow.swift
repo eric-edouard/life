@@ -20,7 +20,9 @@ struct ThreadLayoutRow: View {
             title: "Thread", choices: ThreadLayout.allCases.map(\.rawValue), selection: layout.rawValue
         ) {
             layout = ThreadLayout(rawValue: $0) ?? .pager
-            if let value = PhoneChange.Value(rawValue: layout.rawValue.lowercased()) { life.thread.note(.threadLayout, value) }
+            if let value = PhoneChange.Value(rawValue: layout.rawValue.lowercased()) {
+                life.thread.note(.threadLayout, value)
+            }
         }
     }
 }

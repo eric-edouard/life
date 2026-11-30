@@ -11,6 +11,6 @@ struct FaceIDRow: View {
             asksFaceID = $0
             life.thread.note(.faceIDBeforeSend, $0 ? .on : .off)
         }
-            .accessibilityIdentifier("settings.switch.faceIDToSend")
+        .accessibilityIdentifier("settings.switch.faceIDToSend")
     }
 }

@@ -26,7 +26,9 @@ struct AppearanceRow: View {
             title: "Appearance", choices: Appearance.allCases.map(\.rawValue), selection: appearance.rawValue
         ) {
             appearance = Appearance(rawValue: $0) ?? .auto
-            if let value = PhoneChange.Value(rawValue: appearance.rawValue.lowercased()) { life.thread.note(.appearance, value) }
+            if let value = PhoneChange.Value(rawValue: appearance.rawValue.lowercased()) {
+                life.thread.note(.appearance, value)
+            }
         }
     }
 }
