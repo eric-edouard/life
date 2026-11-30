@@ -37,13 +37,13 @@ Shape 2 wins. Shape 1 keeps the certificate power on the relay plus a fork to ma
 **Web relay.** It routes each visitor by the TLS name (SNI) and never holds a key for a user's address.
 - One Fly machine in `sin` with a dedicated IPv4. Records `*` and `relay` point at it. The main domain stays on GitHub Pages.
 - Port 443: reads SNI, dials the Mac's iroh id on the ALPN `life/web/1`, and pipes the bytes unopened.
-- No port 80: certificates are proved over TLS-ALPN-01 on 443, so the relay has one route.
+- Port 80: passes only `/.well-known/acme-challenge/*` (HTTP-01), on its own `life/acme/1` protocol, to the Mac, which answers from memory inside `mac-link.ts`: no port of the Mac serves plain HTTP. Everything else redirects to HTTPS. (TLS-ALPN-01 is out: Bun's TLS server negotiates no ALPN, M0.)
 - It stores name → Mac id, ACME account URL, created, last seen, own domain, retired. One SQLite file on a volume.
 - No IP address is written to disk. Rate limits live in memory only.
 
 **Mac side (all on the Mac).**
 - After the first pairing, the Mac makes an ACME account and a TLS key. Both are new entries in `SECRETS`, never sent anywhere.
-- It signs up (below), then gets its certificate over TLS-ALPN-01 through the relay (answered on `acme-tls/1` by its TLS port, or in memory inside `mac-link.ts` on a `life/acme/1` protocol if Bun can't; never through a plain-HTTP port) and renews every 60 days.
+- It signs up (below), then gets its certificate over HTTP-01 through the relay's `life/acme/1` stream, and renews every 60 days. Its TLS end is `node:tls` with an SNI callback, so a renewed certificate takes effect on the next connection (Bun.serve's `reload` keeps the old one, M0).
 - It serves TLS with `Bun.serve` on a new loopback port (`PUBLIC_PORT + 3`; `portOf`'s upper bound moves down by one), with the same handler as the public port.
 - `mac-link.ts` lets the pinned relay id in on `life/web/1` only, and only to that TLS port. Paired phones stay the only ids allowed on `life/1`.
 - With a web address, `connector.origin` is set to it, as `tailscale.ts:58-61` does today.
@@ -57,7 +57,7 @@ Shape 2 wins. Shape 1 keeps the certificate power on the relay plus a fork to ma
    - the nonce;
    - the iroh connection's key equals `macId`;
    - the limits: 3 new names per IP per day, and 40 per week in total until the Public Suffix List entry (Let's Encrypt allows 50 new certificates per week per registered domain; renewals don't count against that).
-4. The relay writes a per-name CAA record: `0 issue "letsencrypt.org; accounturi=<the Mac's account>; validationmethods=tls-alpn-01"`.
+4. The relay writes a per-name CAA record: `0 issue "letsencrypt.org; accounturi=<the Mac's account>; validationmethods=http-01"`.
 
 How the options compare:
 
@@ -137,18 +137,15 @@ Nothing in `memory/`, the archive or `truth/` is touched. Before the cutover, `s
 
 ## Milestones
 
-- [ ] **M0 Spikes** (throwaway, no PR):
-  - `@number0/iroh` under Bun on linux-x64;
-  - `Bun.serve` TLS with a certificate swapped live;
-  - App Attest on a TestFlight build;
-  - macOS App Attest from a Developer ID Life.app;
-  - DNSSEC at Porkbun;
-  - Let's Encrypt honoring a CAA `accounturi`;
-  - `Bun.serve` answering `acme-tls/1` (TLS-ALPN-01), else the in-memory `life/acme/1` answer.
+- [x] **M0 Spikes** (30 Nov 2026, throwaway):
+  - `@number0/iroh` 1.2.0 under Bun on linux-x64 (a Fly machine in sin) dialed this Mac and echoed 64 KB in 1.3 s, dial included. Keep a live reference to the endpoint for the process's life: one the engine collected mid-read failed with "endpoint driver future was dropped".
+  - TLS on the Mac: `Bun.serve`'s `reload` keeps the old certificate, and its TLS negotiates no ALPN. `node:tls` with an `SNICallback` serves a renewed certificate on the next connection. So HTTP-01 over `life/acme/1`, not TLS-ALPN-01.
+  - Let's Encrypt enforces CAA `accounturi` and `validationmethods` (RFC 8657).
+  - DNSSEC: hostedbyme.app has no DS record today; Porkbun signs zones on its own nameservers (its "Cloudflare DNSSEC"), so the DNS likely stays at Porkbun. Turned on at Bundle A's deploy, with the owner's OK.
+  - App Attest: the iPhone App ID lacks the App Attest capability; added in Bundle C, with the owner's OK, and tried on his phone then. macOS App Attest isn't needed (the iPhone proves the install).
 
-  Each answered in minutes on the smallest sample.
 - [ ] **Bundle A, `apps/web-relay` (new, run as a strict path):**
-  - SNI routing (TLS-ALPN-01 included);
+  - SNI routing, and HTTP-01 challenges on `life/acme/1`;
   - iroh dial;
   - sign-up with the App Attest check;
   - CAA writes;
