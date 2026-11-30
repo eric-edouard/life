@@ -23,6 +23,7 @@ import {
   ARRIVAL_AT,
   agreed,
   events,
+  fake,
   LATER_AT,
   NOW,
   noReads,
@@ -94,6 +95,22 @@ test.each([
         from,
         props: { lifeConfirmed: "yes" },
       });
+      const projected = await readNightAppointments(now, [
+        {
+          allDay: false,
+          end: `${day} 02:30`,
+          observations: ["obs_000000000012"],
+          start: `${day} 02:30`,
+          title: "Night reading",
+          zone,
+        },
+      ]);
+      expect(projected.map((a) => a.id)).toEqual([id]);
+      expect(await syncAppointments(now)).toMatchObject({
+        created: 0,
+        removed: 0,
+      });
+      expect(events.get("old")?.from).toBe(from);
       expect(await removeAppointment(id, now)).toEqual({ result: "removed" });
       expect(await syncAppointments(now)).toMatchObject({
         appointments: 0,
@@ -422,5 +439,157 @@ test.each([
       })
     );
     expect(pushed).toHaveBeenCalledTimes(2);
+  }
+);
+
+test.each(["unlisted", "refused", "recent refusal"] as const)(
+  "the night and watcher keep the %s Paris occurrence when one message also names a Lagos meeting",
+  async (state) => {
+    const saved = readFileSync(ZONES, "utf8");
+    const day = "2033-07-01";
+    const later = new Date(
+      state === "recent refusal"
+        ? "2031-03-14T09:00:00Z"
+        : "2031-04-15T09:00:00Z"
+    );
+    const lookup = spyOn(fake, "read");
+    try {
+      noteZones([{ from: ARRIVAL_AT, tz: "Europe/Paris" }]);
+      agreed(`${day} 09:00`, ["whatsapp|m1"]);
+      await syncAppointments(NOW);
+      const original = events.get("ev1");
+      if (!original?.props.lifeAppointment) {
+        throw new Error("missing Paris event");
+      }
+      const id = original.props.lifeAppointment;
+      original.props.lifeConfirmed = "yes";
+      if (state !== "unlisted") {
+        expect(await removeAppointment(id, NOW)).toEqual({ result: "removed" });
+      }
+      noteZones([{ from: "2031-03-11T00:00:00Z", tz: "Africa/Lagos" }]);
+      const readings = [null, "Europe/Paris"].map((zone, i) => ({
+        allDay: false,
+        end: `${day} 10:00`,
+        observations: [`obs_00000000000${i}`],
+        start: `${day} 09:00`,
+        title: zone ?? "Lagos",
+        zone,
+      }));
+      if (state === "unlisted") {
+        // Neither a transient read nor a provider ID carrying a different Life id proves an occurrence.
+        await writeNightAppointments([]);
+        lookup.mockRejectedValueOnce(new Error("temporarily offline"));
+        expect(await readNightAppointments(later, readings)).toEqual([]);
+        original.props.lifeAppointment = "apt_0000000000ff";
+        expect(await readNightAppointments(later, readings)).toEqual([]);
+        original.props.lifeAppointment = id;
+        expect(readAppointments()?.inputs).toBe("i");
+        expect(events.size).toBe(1);
+      }
+      lookup.mockClear();
+      const night = await readNightAppointments(later, readings);
+      const sync = await syncAppointments(later);
+      expect({
+        created: sync?.created,
+        starts: [...events.values()].map((e) => e.from),
+      }).toEqual({
+        created: 1,
+        starts: [
+          ...(state === "unlisted" ? [`${day}T07:00:00.000Z`] : []),
+          `${day}T08:00:00.000Z`,
+        ],
+      });
+      expect(night).toHaveLength(2);
+      expect(night[0]?.id).not.toBe(id);
+      expect(night[1]?.id).toBe(id);
+      expect(lookup.mock.calls.map(([event]) => event)).toEqual(
+        state === "unlisted" ? ["ev1", "ev1"] : []
+      );
+      expect(pushed).toHaveBeenCalledTimes(2);
+      expect(await syncAppointments(later)).toMatchObject({
+        created: 0,
+        removed: 0,
+        updated: 0,
+      });
+      if (state === "unlisted") {
+        expect(events.get("ev1")).toMatchObject({
+          props: { lifeAppointment: id, lifeConfirmed: "yes" },
+          summary: "Europe/Paris",
+        });
+      }
+    } finally {
+      lookup.mockRestore();
+      writeWhole(ZONES, saved);
+    }
+  }
+);
+
+test("the expired Paris arrival keeps its provider event when the cited instant is read in UTC", async () => {
+  const saved = readFileSync(ZONES, "utf8");
+  const day = "2033-07-01";
+  const later = new Date("2031-04-15T09:00:00Z");
+  const lookup = spyOn(fake, "read");
+  try {
+    noteZones([{ from: ARRIVAL_AT, tz: "Europe/Paris" }]);
+    agreed(`${day} 09:00`, ["whatsapp|m1"]);
+    for (let d = 1; d <= 24; d += 1) {
+      agreed(`2033-08-${String(d).padStart(2, "0")}`, ["whatsapp|m1"]);
+    }
+    await syncAppointments(NOW);
+    const before = [...events.keys()];
+    expect(before).toHaveLength(25);
+    lookup.mockClear();
+    const id = events.get("ev1")?.props.lifeAppointment;
+    const night = await readNightAppointments(later, [
+      {
+        allDay: false,
+        end: `${day} 08:00`,
+        observations: ["obs_000000000013"],
+        start: `${day} 07:00`,
+        title: "Call",
+        zone: "UTC",
+      },
+    ]);
+    expect(await syncAppointments(later)).toMatchObject({
+      created: 0,
+      updated: 1,
+    });
+    expect(night[0]?.id).toBe(id);
+    expect([...events.keys()]).toEqual(before);
+    expect(lookup.mock.calls.map(([event]) => event)).toEqual(["ev1", "ev1"]);
+  } finally {
+    lookup.mockRestore();
+    writeWhole(ZONES, saved);
+  }
+});
+
+test.each([
+  ["America/New_York", "2027-03-14", "07:30", "apt_f0f0f7fa933b"],
+  ["Europe/Berlin", "2027-10-31", "00:30", "apt_94e3086c479a"],
+])(
+  "a new %s appointment uses compatible civil bounds on the calendar and sheet",
+  async (zone, day, utc, id) => {
+    const at = `${day}T00:00:00.000Z`;
+    const now = new Date(at);
+    try {
+      agreed(`${day} 02:30`, ["whatsapp|m1"], at, zone);
+      await syncAppointments(now);
+      const from = `${day}T${utc}:00.000Z`;
+      const to = new Date(Date.parse(from) + 3_600_000).toISOString();
+      expect(events.get("ev1")).toMatchObject({
+        from,
+        props: { lifeAppointment: id },
+        to,
+      });
+      expect(
+        await readAppointmentSheet(
+          { appointment: id },
+          { ...noReads, published: readPublishedMeeting },
+          now
+        )
+      ).toMatchObject({ endsAt: to, startsAt: from });
+    } finally {
+      rmSync(readReplyPath(at), { force: true });
+    }
   }
 );

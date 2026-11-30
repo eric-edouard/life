@@ -10,6 +10,7 @@ import {
 } from "./appointments";
 import {
   ARRIVAL_APPOINTMENT_DAYS,
+  historicalMeetingTimeOf,
   meetingTimeOf,
   type PublishedMeeting,
   readArrivalAppointments,
@@ -84,12 +85,15 @@ async function writtenAppointmentOf(
   const id =
     q.appointment ??
     [...byAppointment.keys()].find((k) => pushIdOf(k) === q.pushId);
-  const last = id === undefined ? undefined : byAppointment.get(id);
-  if (!(id && last)) {
+  if (!id) {
+    return null;
+  }
+  const last = byAppointment.get(id);
+  if (!last) {
     return null;
   }
   const published = await readPublished?.(last);
-  const firstAt = created.get(id);
+  const firstAt = created.get(id)?.first;
   // Every arrival the sync could have read when it first wrote it: its whole window before that.
   const arrivals = readArrivalAppointments(
     now,
@@ -151,7 +155,9 @@ export async function readAppointmentSheet(
     return null;
   }
   const { a, arrival, firstAt, id, last, observations } = held;
-  const when = held.published ?? meetingTimeOf(a);
+  const when =
+    held.published ??
+    (last.op === "refused" ? historicalMeetingTimeOf(a) : meetingTimeOf(a));
   const e = sourceMessageOf(arrival, observations, reads);
   const people = await reads.people();
   const matter = matterOfSteps(await reads.book(), [

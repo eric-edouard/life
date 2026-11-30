@@ -13,7 +13,7 @@ import { span } from "./episode-span";
 import { READ_REPLIES } from "./memory-files";
 import { locate } from "./quote-check";
 import { READS, readRepliesSince } from "./read-replies";
-import { dayStart, legacyWallStart, zoneNow } from "./zones";
+import { legacyWallStart, zoneNow } from "./zones";
 
 // The appointments agreed in new lines (the arrival reader's `arrival_appointment` read, his word of 21 Nov 2026):
 // worked out when read from its stored replies, never stored apart. The calendar sync (`host/appointments-calendar.ts`)
@@ -42,7 +42,7 @@ export type Meeting = Pick<Appointment, "allDay" | "end" | "start" | "zone">;
 /** Calendar bounds: whole civil dates (exclusive end) or instants, with the source timing last written. */
 export interface PublishedMeeting {
   allDay?: boolean;
-  /** An all-day arrival's original ID encodes its venue even after its reply expires. */
+  /** The ledger's arrival ID identifies its original clock even after its reply expires. */
   arrivalId?: string;
   from: string;
   timing?: string;
@@ -67,6 +67,7 @@ export function publishedMeetingOf(
   const to = Date.parse(e?.end?.dateTime ?? "");
   return Number.isFinite(from) && to > from
     ? {
+        arrivalId,
         from: new Date(from).toISOString(),
         timing,
         to: new Date(to).toISOString(),
@@ -78,13 +79,9 @@ export const meetingTimingOf = (a: Meeting) =>
   digest("sha1", JSON.stringify([a.start, a.end, a.allDay, a.zone]), 12);
 
 /** The original civil conversion is part of every persisted arrival ID that names a zone. */
-const civilInstant = (
-  local: string,
-  zone: string | undefined,
-  convert = legacyWallStart
-) => {
+const legacyInstant = (local: string, zone: string | undefined) => {
   const [day = "", hm] = local.split(" ");
-  return convert(day, zone, hm).toISOString();
+  return legacyWallStart(day, zone, hm).toISOString();
 };
 
 /** A published zone-less time survives travel until the source changes its local time. Without an event (including Undo), resolve it in the owner's zone. */
@@ -93,17 +90,33 @@ export function meetingTimeOf(a: Meeting, published?: PublishedMeeting) {
     published &&
     a.allDay === Boolean(published.allDay) &&
     (published.timing === meetingTimingOf(a) ||
-      !(published.timing || a.zone || a.allDay))
+      !(published.timing || a.allDay || a.zone))
   ) {
     return { allDay: a.allDay, from: published.from, to: published.to };
   }
-  if (a.allDay) {
-    return span({ day: a.start, end: a.end, start: a.start });
+  const civil = span({ ...a, day: a.start }, a.zone ?? zoneNow());
+  // An existing event in the legacy gap or fold keeps its start when only its end changes.
+  if (
+    published &&
+    !published.allDay &&
+    !a.allDay &&
+    a.zone &&
+    (!published.timing ||
+      (civil.from !== published.from &&
+        legacyInstant(a.start, a.zone) === published.from))
+  ) {
+    return historicalMeetingTimeOf(a);
   }
-  const zone = a.zone ?? zoneNow();
-  const convert = a.zone ? legacyWallStart : dayStart;
-  const from = civilInstant(a.start, zone, convert);
-  const end = a.end.includes(" ") ? civilInstant(a.end, zone, convert) : "";
+  return civil;
+}
+
+/** A removed event has no provider bounds. Its original explicit civil clock is the surviving historical evidence. */
+export function historicalMeetingTimeOf(a: Meeting) {
+  if (a.allDay || !a.zone) {
+    return span({ ...a, day: a.start }, a.zone ?? zoneNow());
+  }
+  const from = legacyInstant(a.start, a.zone);
+  const end = legacyInstant(a.end, a.zone);
   return {
     allDay: false,
     from,
@@ -113,7 +126,7 @@ export function meetingTimeOf(a: Meeting, published?: PublishedMeeting) {
 
 /** A whole day's start where it is: its zone's midnight (two names of one zone are one). */
 const dayAtOf = (a: Meeting) =>
-  civilInstant(a.start.slice(0, 10), a.zone ?? undefined);
+  legacyInstant(a.start.slice(0, 10), a.zone ?? undefined);
 
 /**
  * One meeting's key, for its id: when its zone is named, its start instant, or its day's midnight there when whole (two
@@ -124,11 +137,11 @@ export const meetingKeyOf = (a: Meeting) => {
   if (!a.zone) {
     return `${a.start} `;
   }
-  const start = civilInstant(a.start, a.zone);
+  const start = legacyInstant(a.start, a.zone);
   return a.allDay ? `day ${start}` : start;
 };
 
-const arrivalIdOf = (a: Meeting) =>
+export const arrivalIdOf = (a: Meeting) =>
   `apt_${digest("sha1", `arrival ${meetingKeyOf(a)}`, 12)}`;
 
 /**
@@ -143,7 +156,12 @@ export const isSameMeeting = (
   if ("from" in a) {
     if (
       Boolean(a.allDay) !== b.allDay ||
-      a.from !== meetingTimeOf(b, publishedB).from
+      a.from !==
+        meetingTimeOf(
+          b,
+          publishedB ??
+            (b.zone && a.arrivalId === arrivalIdOf(b) ? a : undefined)
+        ).from
     ) {
       return false;
     }

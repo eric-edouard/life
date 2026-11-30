@@ -9,16 +9,18 @@ import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { settings } from "../core/settings";
 import {
+  isAppointmentEvent,
   readAppointmentCalendar,
   readAppointmentEvents,
   readAppointments,
+  readCalendarArrivals,
 } from "../memory/appointments";
 import {
+  isSameMeeting,
   meetingTimeOf,
   meetingTimingOf,
   type PublishedMeeting,
   publishedMeetingOf,
-  readArrivalAppointments,
 } from "../memory/arrival-appointments";
 import {
   DESCRIPTION_MAX,
@@ -137,7 +139,34 @@ const appendEvent = (
   log("calendar.write", { appointment: e.appointment, event: e.event, op });
 };
 
-/** Look up only current candidates missing from the listing. A definite extension of an expired event can still update it. */
+/** A listed candidate can take over its existing event or extend one that already ended. */
+function canReuseUnlistedAppointment(
+  published: PublishedMeeting,
+  readings: Planned[],
+  now: Date,
+  hasArrivalReceipt: boolean
+) {
+  const at = now.toISOString();
+  if (published.from > at) {
+    return (
+      hasArrivalReceipt &&
+      readings.some(
+        (a) => !isArrival(a) && isSameMeeting(published, a, published)
+      )
+    );
+  }
+  return (
+    !!published.timing &&
+    !published.allDay &&
+    published.to <= at &&
+    readings.some(
+      (a) =>
+        meetingTimingOf(a) !== published.timing && isAhead(a, now, published)
+    )
+  );
+}
+
+/** Look up only current candidates missing from the listing. */
 async function readUnlistedAppointments(
   candidates: Planned[],
   listed: readonly CalendarEvent[],
@@ -170,23 +199,13 @@ async function readUnlistedAppointments(
       }
       continue;
     }
-    const props = event?.extendedProperties?.private;
-    if (
-      event?.id !== last.event ||
-      props?.lifeOutput !== "appointments" ||
-      props.lifeAppointment !== id
-    ) {
+    if (!isAppointmentEvent(event, last)) {
       continue;
     }
-    const published = publishedMeetingOf(event);
+    const published = publishedMeetingOf(event, last.messages ? id : undefined);
     if (
-      published?.timing &&
-      !published.allDay &&
-      published.to <= now.toISOString() &&
-      readings.some(
-        (a) =>
-          meetingTimingOf(a) !== published.timing && isAhead(a, now, published)
-      )
+      published &&
+      canReuseUnlistedAppointment(published, readings, now, !!last.messages)
     ) {
       found.push(event);
     }
@@ -218,8 +237,9 @@ async function sync(now: Date) {
     return null;
   }
   const cal = googleCalendar(appointments.calendar, appointments.account);
-  const known = readAppointmentEvents().byAppointment;
-  const arrivals = readArrivalAppointments(now);
+  const ledger = readAppointmentEvents();
+  const known = ledger.byAppointment;
+  const arrivals = readCalendarArrivals(now, ledger);
   const night = file?.appointments ?? [];
   const { listed, agreedOn, published } = await readAppointmentCalendar(
     now,
