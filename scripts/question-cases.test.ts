@@ -93,6 +93,46 @@ test("a case passes when the reply states every point it must hold and none it m
   ]);
 });
 
+test("a block case passes when the reply shows its one kind of block, its closing question aside, with no judge asked", async () => {
+  const fence = (kind: string, body: unknown) =>
+    `\`\`\`life:${kind}\n${JSON.stringify(body)}\n\`\`\`\n`;
+  const place = fence("place", { address: "12 Rue Neuve", name: "Dr Lemaire" });
+  const question = fence("question", { answers: ["Call them", "Not now"] });
+  const [c] = casesOf({
+    about: "made-up",
+    cases: [
+      {
+        asker: "owner",
+        block: "place",
+        id: "B9",
+        question: "Where's the dentist?",
+      },
+    ],
+  });
+  expect(() =>
+    casesOf({ ...file, cases: [{ ...file.cases[0], block: "map" }] })
+  ).toThrow();
+  const run = (reply: string) =>
+    runCase(c as NonNullable<typeof c>, {
+      ask: () => Promise.resolve(reply),
+      dir: "/nowhere",
+      grade: () => Promise.reject(new Error("no judge for a block")),
+      run: "r1",
+      today: "2026-11-30",
+    });
+  const good = await run(`It's on Rue Neuve.\n${place}${question}`);
+  expect([good.passed, good.points]).toEqual([
+    true,
+    [{ fact: "shows place, shown place", id: "b0", mark: "ok", true: true }],
+  ]);
+  const both = await run(`${place}${fence("items", ["life:ask/1"])}`);
+  expect([both.passed, both.points[0]?.fact]).toEqual([
+    false,
+    "shows place, shown place items",
+  ]);
+  expect((await run(`Rue Neuve.\n${question}`)).passed).toBe(false);
+});
+
 test("an ask that fails is the case's error; the report is counts by kind and asker", async () => {
   const [c] = casesOf(file);
   await expect(

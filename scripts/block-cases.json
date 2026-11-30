@@ -1,0 +1,47 @@
+{
+  "about": "Block-choice cases (docs/operations.md, \"Question cases\"): generic questions, no one's real names, each with the one kind of Life's blocks a right reply shows. Asked with his question cases, against the same frozen copy.",
+  "cases": [
+    {
+      "asker": "made-up",
+      "block": "place",
+      "id": "B-block-place",
+      "question": "Where's the dentist?"
+    },
+    {
+      "asker": "made-up",
+      "block": "table",
+      "id": "B-block-table",
+      "question": "What did I spend on food this month?"
+    },
+    {
+      "asker": "made-up",
+      "block": "items",
+      "id": "B-block-items",
+      "question": "What's waiting on me?"
+    },
+    {
+      "asker": "made-up",
+      "block": "phrase",
+      "id": "B-block-phrase",
+      "question": "Say thank you in Thai to the driver"
+    },
+    {
+      "asker": "made-up",
+      "block": "document",
+      "id": "B-block-document",
+      "question": "Show me the receipt from the hotel"
+    },
+    {
+      "asker": "made-up",
+      "block": "pictures",
+      "id": "B-block-pictures",
+      "question": "Show me the last photo someone sent me"
+    },
+    {
+      "asker": "made-up",
+      "block": "none",
+      "id": "B-block-none",
+      "question": "How many days are there from March 3 to April 14?"
+    }
+  ]
+}

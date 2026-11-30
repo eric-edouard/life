@@ -432,7 +432,9 @@ first.
   conversation's words are opened (`fetch`) and nowhere else; absent means off, like `voiceNaming`.
 - **Question cases:** `bun scripts/question-cases.ts [--only id,…] [--run [--from <snapshot>] [--mode replay|record|fresh]]`
   asks his question cases (`docs/evals/question-cases.json` in his data: his question as he asked it, the points a
-  right reply holds, those it must not say) as his words in the app: `askDesk`, the desk's door, the main session on
+  right reply holds, those it must not say; or `block`, the one kind of Life's blocks a right reply shows, its closing `question`
+  aside, `none` for plain words, checked with no judge: the block cases, `B-block-…`, generic questions asked again with
+  `--mode record --only` when `BLOCKS` or the main session's block guide change) as his words in the app: `askDesk`, the desk's door, the main session on
   its runtime as he runs it (Claude Code), reading through the connector's reads. Not of his live Life: of a snapshot,
   `--snapshot <name>` (one safe path component, at most 40 characters), built under `question-cases/.staging/` and renamed to `question-cases/<name>/` in Life's folder on this Mac (`MACHINE_DIR`, never a checkout): `stage()`'s copy, with
   the index, passages and vectors copied with his data under memory's lock, named once whole, no desk, and no writer outward (his to-do list, calendars, mail, backup and hand-out

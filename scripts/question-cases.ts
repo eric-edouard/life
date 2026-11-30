@@ -50,6 +50,11 @@ import { parseReadPartRef } from "@life/server/src/memory/read-part";
 import { ended, metered } from "@life/server/src/memory/run";
 import { judge, judgedBy, tally } from "@life/server/src/memory/tally";
 import { dayNow } from "@life/server/src/memory/zones";
+import {
+  BLOCKS,
+  type BlockKind,
+  blockSplitter,
+} from "@life/server/src/records/answer-blocks";
 import type { MainSessionAnswer } from "@life/server/src/records/main-session-wire";
 import { readVoiceServerConfig } from "@life/server/src/sources/voice-server-call";
 import { z } from "zod";
@@ -60,7 +65,11 @@ import {
 import { type ReplayMode, replayProxy } from "./model-replay";
 
 /** His question cases, and where each run's results go: his data, never this repo. */
-const CASES = join(OWNER_DATA_DIR, "docs/evals/question-cases.json");
+/** His cases, then the block-choice cases, made up and kept with the code they check. */
+const CASE_FILES = [
+  join(OWNER_DATA_DIR, "docs/evals/question-cases.json"),
+  join(import.meta.dir, "block-cases.json"),
+];
 const RESULTS = join(OWNER_DATA_DIR, "docs/evals/question-cases");
 /** His frozen copies, in Life's folder on this Mac: never in a checkout, nor inside a tree `stage()` copies. */
 const SNAPSHOTS = join(MACHINE_DIR, "question-cases");
@@ -74,12 +83,15 @@ const CASE_LIMIT_MS = 15 * 60_000;
 /**
  * A question case: one of his questions, as he asked it, with what a right reply holds and what it must not say. Its
  * id starts with the letter of its kind in his question set (A where things stand, B practical, C a relationship, D
- * an arc, E a prediction, F himself). `asker`: his own question, or one mined from his chats.
+ * an arc, E a prediction, F himself). `asker`: his own question, one mined from his chats, or one made up. `block`: the one kind of
+ * Life's blocks the reply must show (`BLOCKS`; `none`: plain words), its closing `question` aside; checked without a
+ * judge. A case has points to hold, a `block`, or both.
  */
 const Case = z
   .object({
-    asker: z.enum(["owner", "mined"]),
-    contain: z.array(z.string().min(1)).min(1),
+    asker: z.enum(["owner", "mined", "made-up"]),
+    block: z.enum([...(Object.keys(BLOCKS) as BlockKind[]), "none"]).optional(),
+    contain: z.array(z.string().min(1)).default([]),
     id: z.string().regex(/^[A-F][\w-]*$/),
     not: z
       .object({ contain: z.array(z.string().min(1)).default([]) })
@@ -87,7 +99,10 @@ const Case = z
       .default({ contain: [] }),
     question: z.string().min(1),
   })
-  .strict();
+  .strict()
+  .refine((c) => c.contain.length > 0 || c.block, {
+    message: "a case holds points or a `block`",
+  });
 type Case = z.infer<typeof Case>;
 const Cases = z.object({ about: z.string(), cases: z.array(Case) }).strict();
 /**
@@ -141,10 +156,28 @@ export function casesOf(file: unknown, only: string[] = []) {
   return only.length > 0 ? cases.filter((c) => only.includes(c.id)) : cases;
 }
 
+/** The cases of every case file, those of `only` when given. */
+const readCases = (only?: string[]) =>
+  CASE_FILES.flatMap((f) => casesOf(readJson(f), only));
+
+/** The kinds of Life's blocks a reply shows, its closing `question` aside, each once: `none` when it shows none. */
+export function shownBlockOf(reply: string) {
+  const kinds = new Set<string>();
+  const splitter = blockSplitter({
+    block: (f) => kinds.add(f.kind),
+    words: () => undefined,
+  });
+  splitter.push(reply);
+  splitter.end();
+  kinds.delete("question");
+  return [...kinds].join(" ") || "none";
+}
+
 /**
  * One case asked and checked: the main session's reply, then the judge on what it holds (`contain`, true facts) and must
- * not say (`not.contain`, false ones), the reply as the one claim. It passes when every point's mark is ok; a reply
- * the judge could not grade is its error, with the reply and its points `ungraded`.
+ * not say (`not.contain`, false ones), the reply as the one claim, and its `block` (point `b0`, no judge: ok when the
+ * reply shows that kind alone). It passes when every point's mark is ok; a reply the judge could not grade is its
+ * error, with the reply and its points `ungraded`.
  */
 export async function runCase(
   c: Case,
@@ -162,24 +195,44 @@ export async function runCase(
     ...c.contain.map((fact, i) => ({ fact, id: `c${i}`, true: true })),
     ...c.not.contain.map((fact, i) => ({ fact, id: `n${i}`, true: false })),
   ];
-  const grades = await o
-    .grade(facts, [{ date: o.today, id: "reply", text: reply }], {
-      dir: join(o.dir, "judge"),
-      run: o.run,
-    })
-    .catch((e: Error) => e);
+  const shown = c.block && shownBlockOf(reply);
+  const blockPoints = c.block
+    ? [
+        {
+          fact: `shows ${c.block}, shown ${shown}`,
+          id: "b0",
+          mark: shown === c.block ? ("ok" as const) : ("WRONG" as const),
+          true: true,
+        },
+      ]
+    : [];
+  const grades =
+    facts.length === 0
+      ? []
+      : await o
+          .grade(facts, [{ date: o.today, id: "reply", text: reply }], {
+            dir: join(o.dir, "judge"),
+            run: o.run,
+          })
+          .catch((e: Error) => e);
   if (grades instanceof Error) {
     // Not graded (no recorded grade in replay, a judge's error): the reply kept, each point `ungraded`.
     return {
       error: grades.message,
       id: c.id,
       ms: Math.round(performance.now() - started),
-      points: facts.map((f) => ({ ...f, mark: "ungraded" as const })),
+      points: [
+        ...facts.map((f) => ({ ...f, mark: "ungraded" as const })),
+        ...blockPoints,
+      ],
       reply,
     };
   }
   const { marks } = tally(facts, grades);
-  const points = facts.map((f) => ({ ...f, mark: marks.get(f.id) }));
+  const points = [
+    ...facts.map((f) => ({ ...f, mark: marks.get(f.id) })),
+    ...blockPoints,
+  ];
   return {
     id: c.id,
     ms: Math.round(performance.now() - started),
@@ -727,12 +780,12 @@ if (import.meta.main) {
     const name = values.snapshot;
     console.log(await alone(() => makeSnapshot(name)));
   } else if (values.run) {
-    const cases = casesOf(readJson(CASES), values.only?.split(","));
+    const cases = readCases(values.only?.split(","));
     if (cases.length === 0) {
       throw new Error("no question case matches --only");
     }
     await alone(() => runCases(cases, mode, values.from));
   } else {
-    console.table(countsOf(casesOf(readJson(CASES), values.only?.split(","))));
+    console.table(countsOf(readCases(values.only?.split(","))));
   }
 }
