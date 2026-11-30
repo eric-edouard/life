@@ -316,7 +316,10 @@ function hasSmallHitsOf(page: Page) {
 
 /** Shoots each row's prototype state, all at once, each on its own page: the picture and its elements. */
 async function shootPrototype(rows: Row[]) {
-  const browser = await chromium.launch();
+  // App v4 imports the design system as ES modules, which Chrome refuses from file:// unless told otherwise.
+  const browser = await chromium.launch({
+    args: ["--allow-file-access-from-files"],
+  });
   const open = async () => {
     const page = await browser.newPage({
       deviceScaleFactor: 2,

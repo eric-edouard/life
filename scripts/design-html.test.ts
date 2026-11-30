@@ -72,8 +72,8 @@ const CAPS: Record<string, Record<string, number>> = {
     colour: 174,
     overrides: 107,
     px: 746,
-    styleBlocks: 2,
-    styleLines: 517,
+    styleBlocks: 1,
+    styleLines: 516,
   },
   "docs/design/2026-11-23-chat-first/2026-11-25-settings-board.html": {
     colour: 73,
@@ -169,11 +169,10 @@ const CAPS: Record<string, Record<string, number>> = {
     styleLines: 108,
   },
   "docs/design/2026-11-29-into-the-chat/index.html": {
-    colour: 8,
-    overrides: 11,
-    px: 179,
+    colour: 7,
+    px: 163,
     styleBlocks: 1,
-    styleLines: 132,
+    styleLines: 117,
   },
   "docs/design/2026-11-29-setup-permissions/index.html": {
     colour: 31,

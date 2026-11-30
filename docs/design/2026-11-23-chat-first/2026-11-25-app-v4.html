@@ -9,8 +9,6 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@200..800&display=swap">
 <link rel="stylesheet" href="../system/system.css">
-<script src="2026-11-26-design-lab/card-blocks.js" charset="utf-8"></script>
-<script>document.head.insertAdjacentHTML("beforeend","<style>"+CB.css.cards+"</style>");</script>
 <style>
 :root{--bg:#121316;--fg:#fff8ea;--muted:#b9b4aa;--chip:#1d1e23;--on:#000;color-scheme:dark}
 body{background:var(--bg);color:var(--fg);font-family:'Manrope',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
@@ -537,7 +535,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 <div class="pills"><button class="pill gl dot num" type="button" data-act="waiting" aria-label="5 waiting on you">5</button><button class="pill gl pd dot" type="button" data-act="pendant" aria-label="Pendant, recording"><i class="rec"></i></button></div>
 <div class="thread" id="thread"></div><div class="deck" id="deck"></div>
 <div class="cmp gl" id="cmp"></div>
-<div class="edge s-rest" aria-hidden="true"><div class="gw"><i class="base"></i><i class="ai"></i><i class="t1"></i><i class="t2"></i><i class="up"></i><i class="down"></i><i class="arc"></i><i class="pool"></i></div><div class="cr"><i class="base"></i><i class="ai"></i><i class="t1"></i><i class="t2"></i><i class="up"></i><i class="down"></i><i class="arc"></i><i class="pool"></i></div></div>
+<div id="edge"></div>
 </div></div>
 <aside class="side"><div class="lbl">A list of matters: rows or tiles (comparison)</div><div class="seg v4b"><button type="button" data-v4="ltlist3">Rows, 3 items</button><button type="button" data-v4="lttiles3">Tiles, 3 items</button><button type="button" data-v4="ltlist8">Rows, 8 items</button><button type="button" data-v4="lttiles8">Tiles, 8 items</button><button type="button" data-v4="ltlist20">Rows, 20 items</button><button type="button" data-v4="lttiles20">Tiles, 20 items</button><button type="button" data-v4="ltcap20">Proposal: rows, 20 items, the first 8 then “12 more”</button></div><p class="v4h">The same asks as approved rows (tap one to unfold it) or as the lab’s tiles (swipe sideways). Only the rows are approved.</p>
 <div class="lbl">Voices to name (proposal)</div><div class="seg v4b"><button type="button" data-v4="vlist">“N more”: voices fold into one row</button><button type="button" data-v4="vguess">A voice: Life suggests someone</button><button type="button" data-v4="vme">A voice: it may be you</button><button type="button" data-v4="vnone">A voice: no guess</button><button type="button" data-v4="vtyped">A wrong guess: he names Clara</button></div><p class="v4h">Play the moment: its words light up as they play. Someone else: type the name in the Ask Life field, then tap the row or Send.</p>
@@ -552,10 +550,13 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 <div class="lbl">Asks held while you’re busy</div><div class="seg v4b"><button type="button" data-v4="meet" aria-pressed="false">You go into a meeting</button><button type="button" data-v4="meetend">The meeting ends</button><button type="button" data-v4="sleep">Morning, after you slept</button></div>
 <div class="lbl">The aura (how Life looks)</div><div class="seg v4b"><button type="button" data-v4="auraknobs">“Show me my aura’s knobs”</button><button type="button" data-v4="auraset">“Make it teal”</button><button type="button" data-v4="aurared">“Make it more red” (one step at a time)</button><button type="button" data-v4="auraactive">“Make it more active”</button><button type="button" data-v4="auracrazy">“Make idle crazier” (held at its limit)</button><button type="button" data-v4="aurapal">“Which colours can it be?”</button></div><p class="v4h">In the knobs, pick Idle, You speak or Working: the edge shows that state while you drag.</p>
 <div class="lbl">Ask Life (from v3)</div><div class="seg tryb"><button type="button" data-try="today">What’s on today?</button><button type="button" data-try="house">Where are we regarding the house?</button><button type="button" data-try="order">What was the order for Maya’s beads?</button><button type="button" data-try="shop">What do I say at the bead shop?</button><button type="button" data-try="nora">What keeps coming up between Nora and me?</button><button type="button" data-try="bill">Did I pay the electricity bill? (an offer)</button><button type="button" data-try="hugo">What does Hugo need from me? (an option, starts work)</button><button type="button" data-try="lawyer">Has the lawyer answered? (a yes before an act)</button><button type="button" data-try="which">What did Ben say today? (which one)</button><button type="button" data-try="person">Text Ben I’m running late (which person)</button><button type="button" data-try="value">Jade asked about Saturday (a value)</button><button type="button" data-try="words">Tomas still hasn’t answered (your words)</button><button type="button" data-try="unread">Did Kit write about the deposit? (a read fails)</button><button type="button" data-try="jadeanswer">Did Jade answer? (her chat and the draft)</button></div><div class="lbl">State</div><div class="seg" role="group" aria-label="Force a state"><button type="button" data-s="rest" aria-pressed="true">Idle</button><button type="button" data-s="listen" aria-pressed="false">Listening</button><button type="button" data-s="work" aria-pressed="false">Working</button></div>
-<div class="lbl">Where you are</div><div class="seg locb"><button type="button" data-loc="home" aria-pressed="true">At home, by your Mac</button><button type="button" data-loc="away" aria-pressed="false">Away</button></div><div class="lbl">Something goes wrong (tap again: it fixes itself)</div><div class="seg sysb"><button type="button" data-k="offline" aria-pressed="false">You go offline</button><button type="button" data-k="mac" aria-pressed="false">Your Mac stops answering</button><button type="button" data-k="login" aria-pressed="false">WhatsApp signs you out</button><button type="button" data-k="pendant" aria-pressed="false">The pendant stops recording</button><button type="button" data-k="budget" aria-pressed="false">The budget reaches 90%</button></div><div class="lbl">Outside Life</div><div class="seg nseg"><button type="button" id="o1">Jade writes again</button><button type="button" id="o2">You reply to Ben in WhatsApp</button></div><div class="lbl">A notification (answer it, or tap it to open)</div><div class="nbox" id="nbox"></div>
+<div class="lbl">Where you are</div><div class="seg locb"><button type="button" data-loc="home" aria-pressed="true">At home, by your Mac</button><button type="button" data-loc="away" aria-pressed="false">Away</button></div><div class="lbl">Something goes wrong (tap again: it fixes itself)</div><div class="seg sysb"><button type="button" data-k="offline" aria-pressed="false">You go offline</button><button type="button" data-k="mac" aria-pressed="false">Your Mac stops answering</button><button type="button" data-k="login" aria-pressed="false">WhatsApp signs you out</button><button type="button" data-k="pendant" aria-pressed="false">The pendant stops recording</button><button type="button" data-k="budget" aria-pressed="false">The budget reaches 90%</button></div><div class="lbl">Outside Life</div><div class="seg nseg"><button type="button" id="o1">Jade writes again</button><button type="button" id="o2">You reply to Ben in WhatsApp</button></div><div class="lbl">A notification (answer it, or tap it to open)</div><div class="life-system"><div class="nbox" id="nbox"></div></div>
 <p class="hint">Tap a face (Ben in the asks, then a row on his profile: it closes and asks it in the thread; Tomas in the house answer, Maya under the beads order, the shop’s pin at the bead shop, Ben in “Text Ben”) to open their profile; back, or drag it away in any direction. Tap the count: two real asks from your Life (Ben’s recap with its file, the clinic to pick), then a reply, a payment and a call. Open each: same page shape, its own body, one wide action. Every action shows doing, then done, for a second. "Later" works on the row and on the page. Ask for "the boiler" to see a matter that waits on someone else.</p>
 </aside></main>
-<script>
+<script type="module">
+import * as L from "../system/index.js";
+import { pie } from "../system/parts.js";
+document.getElementById("edge").outerHTML = L.EdgeView({ state: "rest" });
 (function(){
 var PHRASE='Show me the dentist matter', MIC='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>', UP='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 6-6 6 6"/><path d="M12 8v10"/></svg>', X='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>', STOP='<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>';
 var ph=document.getElementById('ph'), edgeEl=ph.querySelector('.edge'), cmp=document.getElementById('cmp'), thread=document.getElementById('thread');
@@ -640,9 +641,11 @@ function previewHTML(id){return '<div class="fr pvc'+(isInert(id)?' settled':'')
 /* the page opens with exactly the row: the same face, name and line, in the same roles, only larger */
 function heroHTML(id){var m=M[id];
   return '<div class="hero">'+disc(id)+'<div><div class="htitle">'+m.ask+'</div><div class="hline">'+(m.done?'<span class="okt">Done</span> · '+m.ended:lineHTML(id))+'</div></div></div>';}
-/* a chat is the one global chat (CB.chat): its head (initials, name, app, the arrow that opens it), the messages that
-   matter, the rest one quiet count, then the draft in the app's sent colour, dashed, with the file it sends; a draft's why goes under its head */
-function chatHTML(c,file,why){return CB.chat({to:c.name,app:c.app||'wa',why:why,chat:c.items.map(function(it){return it.u?{unrelated:it.u}:{me:it.me,who:c.name,t:it.t,at:it.at};}),draft:c.draft,file:file});}
+/* a chat is the library's DraftBlock: its head, the messages that matter, the rest one quiet count, then the draft */
+var CHANNEL={wa:'whatsapp',im:'imessage'};
+function chatHTML(c,file,why){return L.DraftBlock({to:c.name,channel:CHANNEL[c.app||'wa']||c.app,why:why,recent:c.items.map(function(it){return it.u?{unrelated:it.u}:{text:it.t,at:it.at,sender:{ref:it.me?'me':c.name}};}),text:c.draft,file:file});}
+/* the library's markup with App v4's hooks: f(element, i) on each match of sel */
+function hook(html,sel,f){var t=document.createElement('template');t.innerHTML=html;t.content.querySelectorAll(sel).forEach(f);var d=document.createElement('div');d.appendChild(t.content);return d.innerHTML;}
 function bodyHTML(id){var m=M[id];
   if(m.done)return '';
   if(m.state==='waiting')return '<div class="nx">'+m.next+'</div><div class="sec">Last from '+m.sub+'</div>'+chatHTML({name:m.sub,items:[m.last]});
@@ -908,9 +911,10 @@ function nowHM(){return '9:41';}
 function notifyAsk(){var box=document.getElementById('nbox');if(!box)return;
   var id=ASKS.filter(function(x){return M[x].kind==='message';})[0]||ASKS[0];
   if(!id){box.innerHTML='<div class="nnone">No notification: nothing waits on you.</div>';return;}var m=M[id];
-  var body=m.kind==='message'?m.chat.draft.replace(/\n/g,' ')+(m.chat.file?' + '+m.chat.file:''):esc(m.why||'');
-  box.innerHTML='<div class="nban" data-nopen="'+id+'" role="button" tabindex="0" aria-label="Open the notification"><div class="nh"><span class="nai">L</span><span>Life</span>now</div><b>'+esc(m.ask)+'</b><small>'+m.sub+(m.when?' · '+m.when:'')+'</small><p>'+body+'</p></div>'+
-    '<div class="nacts"><button type="button" data-nact="'+id+'">'+esc(m.act)+'</button><button type="button" data-nlater="'+id+'">'+esc(m.defer||'Later')+'</button></div>';}
+  var body=m.kind==='message'?m.chat.draft.replace(/\n/g,' ')+(m.chat.file?' + '+m.chat.file:''):m.why||'';
+  box.innerHTML=hook(L.CardNotification({title:m.ask,head:{name:m.sub+(m.when?' · '+m.when:'')},question:body,options:[{id:'act',label:m.act}]}),'.nban,.nacts button',function(e,i){
+    if(i===0){e.dataset.nopen=id;e.setAttribute('aria-label','Open the notification');}else if(i===1)e.dataset.nact=id;else{e.dataset.nlater=id;e.textContent=m.defer||'Later';}});
+  box.innerHTML=box.firstChild.innerHTML;}
 function closeNotif(){}
 document.addEventListener('click',function(e){var t=e.target.closest('#nbox [data-nopen],#nbox [data-nact],#nbox [data-nlater]');if(!t)return;
   var nid=t.dataset.nopen||t.dataset.nact||t.dataset.nlater;document.getElementById('nbox').innerHTML='';
@@ -1069,16 +1073,14 @@ var GOALS={still:{spd:0.02,bo:.05,tide:.2,blue:0,pool:0,blur:15},rest:{spd:1,bo:
    whose answers can start real work */
 var XPIN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg>';
 var XDOC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></svg>';
-var XSPK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
-var XFULL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 function xrow(face,title,line,pid){return '<div class="fr"><span class="disc"'+(pid?' data-person="'+pid+'"':'')+'>'+face+'</span><span class="tx"><b>'+title+'</b><small>'+line+'</small></span></div>';}
 var XB={
  text:function(v){return '<div class="xmd">'+v+'</div>';},
  items:function(v){return '<div class="fc">'+v.map(function(r){return xrow(r[0],r[1],r[2],r[3]);}).join('')+'</div>';},
  pictures:function(v){var cls=['xp1','xp2','xp3'];return '<div class="xpics">'+v.shown.map(function(c,i){return '<button type="button" class="xpic '+cls[i]+'" data-xfull="pic" aria-label="Photo">'+(i===2&&v.more?'<span class="xmore">+'+v.more+'</span>':'<span class="xcap">'+c+'</span>')+'</button>';}).join('')+'</div>';},
  table:function(v){var h='<table class="xtable">';v.groups.forEach(function(g,gi){h+='<tr><th'+(gi?' class="xg"':'')+'>'+g.label+'</th><th>'+(gi?'':v.unit)+'</th></tr>';g.rows.forEach(function(r){h+='<tr><td>'+r[0]+(r[2]?' <span class="xnote">· '+r[2]+'</span>':'')+'</td><td>'+r[1]+'</td></tr>';});});return h+'<tr class="xtot"><td>Total</td><td>'+v.total+'</td></tr></table>';},
- phrase:function(v){return '<div class="xsay"><div class="xsay-t" lang="'+v.lang+'">'+v.text+'</div><div class="xsay-m">'+v.mine+'</div><div class="xsay-k"><button type="button" class="xib" aria-label="Say it">'+XSPK+'</button><button type="button" class="xib" data-xfull="say" aria-label="Show it">'+XFULL+'</button></div></div>';},
- document:function(v){return '<div class="xrc"><span class="xsrc">'+v.src+'</span><b>'+v.title+'</b><br>'+v.lines.join('<br>')+'<br><b>'+v.total+'</b></div>';},
+ phrase:function(v){return hook(L.PhraseBlock(v),'.xib:last-child',function(b){b.dataset.xfull='say';});},
+ document:function(v){return L.DocumentBlock({kind:v.src,title:v.title,lines:v.lines,total:v.total});},
  day:function(v){return dayTL(v);},
  card:function(id){return cardHTML(id);},
  can:function(v){return '<div class="a-can">'+v.map(function(t){return '<button type="button" data-can>'+t+'</button>';}).join('')+'</div>';},
@@ -1094,7 +1096,7 @@ function xq(d){var q=d.q,a=q.answers;function b(i,inner,cls){return '<button typ
   if(q.kind==='options')return '<div class="answers xopts">'+a.map(function(x,i){return b(i,'<span class="xrd"></span><span><b>'+mv(x)+x.t+(x.best?'<span class="xbest">Life’s pick</span>':'')+'</b><small>'+x.s+'</small></span>');}).join('')+'</div>';
   return '';}
 /* a place: v3's tile, a tap opening Maps (his pick, 29 Nov) */
-function placeHTML(name,address){return '<a class="a-place" href="https://maps.apple.com/?q='+encodeURIComponent(name+', '+address)+'" target="_blank" rel="noopener"><b>'+name+'</b><small>'+address+'</small><em>Maps</em></a>';}
+function placeHTML(name,address){return L.PlaceBlock({name:name,address:address});}
 /* a day as a timeline (v3's): each event its time, a dot on the day's line, what and where; a new slot lit */
 function dayTL(evs){return '<div class="a-day">'+evs.map(function(e){return '<div class="a-ev'+(e.isNew?' new':'')+'"><span class="at">'+e.at+'</span><i></i><span><b>'+e.t+'</b><small>'+(e.where||'')+'</small></span></div>';}).join('')+'</div>';}
 var TRY=[
@@ -1201,11 +1203,11 @@ var STEPS={
 /* Life works (v3's subtitle): one quiet line under his words, "Thinking…" first; each new line inks in where the
    last blurred away, its verb quiet; a long turn adds a second, quieter line. It never says what a read found. */
 function lfLine(){var s=part(deck,'a-sub',''),t=TURN.ttl;s.id='lf';s.style.top=t?(+t.dataset.top+t.offsetHeight+22)+'px':'40%';s.setAttribute('aria-live','polite');TURN.sub=s;return s;}
-function inkLine(l,cls,html,delay){var x=part(l,'a-line'+cls,html);move(x,{opacity:0,transform:'translateY(8px)',filter:'blur(6px)'},SHARP,480,SOFT,delay);return x;}
+function inkLine(l,html,delay){var t=document.createElement('template');t.innerHTML=html;var x=t.content.firstChild;l.appendChild(x);move(x,{opacity:0,transform:'translateY(8px)',filter:'blur(6px)'},SHARP,480,SOFT,delay);return x;}
 function lfStep(l,s){
-  if(s[0]==='s'){if(!l.querySelector('.note'))inkLine(l,' note','Taking a little longer',0).style.top='34px';return;}
+  if(s[0]==='s'){if(!l.querySelector('.note'))inkLine(l,'<div class="a-line note">Taking a little longer</div>',0).style.top='34px';return;}
   var cur=l.querySelector('.a-line:not(.note):not(.out)');if(cur){cur.classList.add('out');goneAway(cur);}
-  inkLine(l,'',s[0]==='t'?'<span class="v">Thinking…</span>':'<span class="v">'+esc(s[2])+'</span> '+esc(s[3]||''),cur?140:0);}
+  inkLine(l,L.StepsLine(s[0]==='t'?{}:{verb:s[2],what:s[3]}),cur?140:0);}
 function lfEnd(l,then){goneAway(l,300);then();}
 function lfRun(l,id,then){var list=STEPS[id]||[['t',1200]],i=0;if(list[0][0]!=='t')list=[['t',1500]].concat(list);
   function next(){if(i>=list.length){lfEnd(l,then);return;}var s=list[i++];lfStep(l,s);timers.push(setTimeout(next,s[1]));}
@@ -1345,7 +1347,7 @@ document.addEventListener('click',function(e){var it=e.target.closest('.pov [dat
    Markdown (settings), or a mark on a message (reactions). */
 var UNDOI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
 var CHEV='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>';
-function pieSVG(p){var c=37.7;return '<svg class="pie" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-opacity=".28" stroke-width="2.2"/><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="'+(c*p).toFixed(1)+' '+c+'" transform="rotate(-90 8 8)" stroke-linecap="round"/></svg>';}
+function pieSVG(p){return pie(p);}
 function emo(e){return '<span>'+e+'</span>';}
 
 /* the asks the new scenarios use (made up) */
