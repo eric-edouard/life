@@ -86,7 +86,7 @@ struct LiveSettingsBlock: View {
             }
         case "diagnostics": DiagnosticsView()
         case "backup": BackupView()
-        default: rows { PairRow(isPaired: life.isPaired) }
+        default: PairingCard()
         }
     }
 
@@ -351,11 +351,9 @@ struct LiveSettingsBlock: View {
     }
 }
 
-/// "Pair" or "Pair again": the link Life shows on the Mac, opened with the Camera or pasted here. Only a pairing link
-/// goes on (`RootView` asks before it applies); the token it carries is never drawn.
+/// "Pair" or "Pair again": the link Life shows on the Mac, opened with the Camera or pasted here.
 struct PairRow: View {
     let isPaired: Bool
-    @Environment(\.openURL) private var openURL
     @State private var refusal: String?
 
     var body: some View {
@@ -363,16 +361,27 @@ struct PairRow: View {
             title: isPaired ? "Pair again" : "Pair",
             detail: refusal ?? "Open the link Life shows on your Mac with the Camera, or paste it."
         ) {
-            PasteButton(payloadType: String.self) { pasted in
-                guard let text = pasted.first?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-                if let url = URL(string: text), PairOffer(link: url) != nil {
-                    refusal = nil
-                    openURL(url)
-                } else {
-                    refusal = "That isn't a pairing link."
-                }
-            }
-            .labelStyle(.titleOnly).buttonBorderShape(.capsule)
+            PairLinkPaste(refusal: $refusal)
         }
+    }
+}
+
+/// Paste: only a pairing link goes on, to `RootView`, which asks before it applies (the pairing turn); the token it
+/// carries is never drawn. Anything else says so in `refusal`.
+struct PairLinkPaste: View {
+    @Binding var refusal: String?
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        PasteButton(payloadType: String.self) { pasted in
+            guard let text = pasted.first?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+            if let url = URL(string: text), PairOffer(link: url) != nil {
+                refusal = nil
+                openURL(url)
+            } else {
+                refusal = "That isn't a pairing link."
+            }
+        }
+        .labelStyle(.titleOnly).buttonBorderShape(.capsule)
     }
 }

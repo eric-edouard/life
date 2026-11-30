@@ -7,6 +7,8 @@ import XCTest
 @MainActor final class S1PairByLinkTests: FlowTest {
     func testPairByLink() {
         launch("S1", paired: nil, open: Self.link("a", code: "ABC234"))
+        appears(element(AID.pairConfirm), "the pairing turn")
+        shoot("pairing-turn")
         tap(AID.pairConfirm)
         tap(AID.pairDone)
         appears(field, "the thread")
@@ -236,8 +238,9 @@ import XCTest
     }
 }
 
-/// P1: a person's link opens their page, the ask about them live above Life's reading of them; a matter's link opens its
-/// page, its ask by its question (never the matter's name again) above Life's reading of it. One read each, no model.
+/// P1: a person's link is their profile as a turn, the ask about them live above Life's reading of them; a matter's link
+/// unfolds its page in place, its ask by its question (never the matter's name again) above Life's reading of it. One
+/// read each, no model.
 @MainActor final class P1PersonAndMatterPagesTests: FlowTest {
     func testPersonAndMatterPages() {
         launch("P1")
@@ -247,12 +250,15 @@ import XCTest
         ana.tap()
         appears(text("you have known her since 2019"), "Life's reading of her")
         appears(element(AID.askRow(Self.ask)), "the ask about her")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        shoot("profile-turn")
+        // The answer naming the matter is the turn before: pulled down into view.
+        app.swipeDown()
         let watch = app.links["the watch"]
         appears(watch, "the link to the matter")
         watch.tap()
         appears(text("Getting the watch repaired"), "Life's reading of the matter")
         appears(text("Send Kit the message?"), "its ask, by its question")
+        shoot("link-unfolded")
         let tools = calls().compactMap { $0["tool"] as? String }
         XCTAssertEqual(tools.filter { $0 == "read_matter" }.count, 1)
         XCTAssertEqual(tools.filter { $0 == "ask_main_session" }.count, 1)
@@ -260,5 +266,21 @@ import XCTest
 
     private func text(_ words: String) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+}
+
+/// H1: a phrase to show someone fills its turn when tapped, the field faded; a tap brings the field back.
+@MainActor final class H1PhraseFillsItsTurnTests: FlowTest {
+    func testPhraseFillsItsTurn() {
+        launch("H1")
+        askLife()
+        let phrase = app.staticTexts["Um bilhete para a cidade velha, por favor."]
+        appears(phrase, "the phrase")
+        phrase.tap()
+        let pendant = app.buttons["Pendant, not recording"]
+        vanishes(pendant, "the top controls, faded")
+        shoot("phrase-shown")
+        phrase.tap()
+        appears(pendant, "the top controls again")
     }
 }

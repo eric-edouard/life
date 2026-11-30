@@ -3,20 +3,25 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
 
-/// A fix card's sign-in (`Check.Option.signsIn`): the network, and the card's title the sheet keeps as its own.
+/// A sign-in to a network: a fix card's (`Check.Option.signsIn`, `ref` its ask) or onboarding's; `title` heads the
+/// network's own web page.
 struct SignInAsk: Identifiable, Equatable {
     let network: String
     let title: String
+    var ref: String?
     var id: String { network }
 }
 
-/// His sign-in to a messaging network, one bridge step at a time (`NetworkSignIn`, Kit): a form, the network's own page
-/// in a web view, or a code to enter in its app. One cream button, doing then done or failed in plain words; done reads
-/// the asks again (the card leaves) and closes the sheet. What he types or the page gives is held in memory only.
-struct NetworkSignInSheet: View {
+/// His sign-in to a messaging network, one bridge step at a time (`NetworkSignIn`, Kit), in place in its fix card: a
+/// form, or a code to enter in its app; the card watches and settles by itself. Only the network's own web page opens
+/// as a sheet: an app can't put a web sign-in in its thread. One cream button, doing then done or failed in plain words;
+/// done reads the asks again, then `done`. What he types or the page gives is held in memory only.
+struct NetworkSignInSteps: View {
     let ask: SignInAsk
+    let done: () -> Void
+    /// The fix card's Later: the ask waits, the sign-in stops.
+    var later: (() -> Void)?
     @Environment(LifeStore.self) private var life
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var flow: NetworkSignIn?
     /// The form's values, by field id: in memory, sent once.
@@ -24,23 +29,37 @@ struct NetworkSignInSheet: View {
 
     private var phase: NetworkSignIn.Phase { flow?.phase ?? .starting }
 
+    /// The network's own page, while the step is one.
+    private var webStep: SignInStep.Cookies? {
+        if case .step(let step) = phase { step.cookies } else { nil }
+    }
+
     var body: some View {
-        Group {
-            if case .step(let step) = phase, let cookies = step.cookies {
-                // The network's own page fills the sheet: it scrolls itself.
-                SignInWebView(step: cookies) { answers in go { await $0.submit(answers) } }
-                    .sheetBars(head: head)
-            } else {
-                content.sheetScroll(head: head) { button }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            content
+            HStack(spacing: Metrics.Spacing.s) {
+                if let later { Button("Later", action: later).buttonStyle(.pill(.quiet)) }
+                button
             }
         }
         .motion(Motion.standard, value: phase)
-        .presentationBackground(Palette.sheet)
+        .sheet(
+            isPresented: Binding(
+                get: { webStep != nil },
+                // Closed by him before it caught anything: the sign-in stops.
+                set: { if !$0, webStep != nil { done() } })
+        ) {
+            if let webStep {
+                SignInWebView(step: webStep) { answers in go { await $0.submit(answers) } }
+                    .sheetBars { SheetHeader(title: ask.title) { done() } }
+                    .presentationBackground(Palette.sheet)
+            }
+        }
         .onAppear {
             flow = life.signIn(ask.network)
             go { await $0.start() }
         }
-        // Closed, no held wait goes on asking.
+        // Gone, no held wait goes on asking.
         .onDisappear { flow?.stop() }
         .onChange(of: scenePhase) { _, now in go { await $0.setAway(now != .active) } }
         .onChange(of: phase == .done) { _, isDone in
@@ -48,7 +67,7 @@ struct NetworkSignInSheet: View {
             Task {
                 await life.refreshItems()
                 try? await Task.sleep(for: .seconds(1))
-                dismiss()
+                done()
             }
         }
     }
@@ -57,8 +76,6 @@ struct NetworkSignInSheet: View {
         guard let flow else { return }
         Task { await step(flow) }
     }
-
-    private func head() -> some View { SheetHeader(title: ask.title) { dismiss() } }
 
     @ViewBuilder private var content: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -90,6 +107,8 @@ struct NetworkSignInSheet: View {
         switch phase {
         case .starting:
             Button("Signing in…") {}.buttonStyle(.pill(.filled, isBusy: true))
+        case .step(let step) where step.cookies != nil:
+            Button("Waiting for you…") {}.buttonStyle(.pill(.filled, isBusy: true))
         case .step(let step):
             let isFilled = (step.fields ?? []).allSatisfy { !(values[$0.id] ?? "").isEmpty }
             Button("Continue") {
@@ -136,6 +155,18 @@ struct NetworkSignInSheet: View {
             .padding(Metrics.Spacing.l).frame(maxWidth: .infinity)
             .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
         }
+    }
+}
+
+/// Onboarding's sign-in, one network after another: the same steps in a sheet.
+struct NetworkSignInSheet: View {
+    let ask: SignInAsk
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NetworkSignInSteps(ask: ask) { dismiss() }
+            .sheetScroll { SheetHeader(title: ask.title) { dismiss() } }
+            .presentationBackground(Palette.sheet)
     }
 }
 

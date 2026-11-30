@@ -5,8 +5,8 @@ import UIKit
 
 /// The whole app: the thread, the field at the bottom, the edge, and two round buttons at the top (what waits on him,
 /// the pendant), which the iPhone Duo puts in its system bar instead. No tab bar and no other screen: settings,
-/// connection, diagnostics and backup are turns (`ThreadTurns.phoneAnswer`); the Pendant, a pairing and what only iOS
-/// draws open over it.
+/// connection, diagnostics, backup, a pairing and a profile are turns (`ThreadTurns.phoneAnswer`, `PairingCard`,
+/// `LifeThread.showProfile`); the Pendant and what only iOS draws open over it.
 struct RootView: View {
     @Environment(SyncStore.self) private var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
@@ -16,36 +16,15 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var heightClass
-    /// The one sheet that may be up: opening another replaces it, a pairing link included.
-    @State private var sheet: Sheet?
-    /// What is pushed over the thread: a profile, one level deep.
-    @State private var profiles: [Profile] = []
+    /// The Pendant's sheet, the one screen over the thread.
+    @State private var isPendantShown = false
+    /// A phrase is shown to someone (`PhraseShown`): the field and the top controls fade.
+    @State private var isPhraseShown = false
     @State private var text = ""
     @State private var isSpeaking = false
     @FocusState private var isAsking: Bool
-    /// A pairing is being checked (`PairSheet`): another pairing link waits for it.
-    @State private var isPairing = false
-    /// A pairing link that came while a sheet was up: asked once that sheet has gone.
-    @State private var pendingPair: PairOffer?
     /// Whether the thread shows the opening screen, where the setup question is drawn: his words answer it only then.
     @State private var isOpeningShown = true
-
-    private enum Sheet: Identifiable {
-        case pendant, link(String)
-        /// A network's sign-in, from a fix card's tap.
-        case signIn(SignInAsk)
-        /// A pairing link the owner is asked to confirm: the lifelog server, Life, or both.
-        case pair(PairOffer)
-
-        var id: String {
-            switch self {
-            case .pendant: "pendant"
-            case .link(let ref): "link:" + ref
-            case .signIn(let ask): "sign-in:" + ask.network
-            case .pair(let offer): "pair:\(offer.id)"
-            }
-        }
-    }
 
     /// The field, as tall as it is now: the thread keeps its last row clear of it.
     @State private var fieldHeight: CGFloat = 0
@@ -54,12 +33,9 @@ struct RootView: View {
     /// The system bar stands on this side (the iPhone Duo folded, or unfolded on its side): the buttons go in it.
     @State private var sideBar: HorizontalEdge?
 
-    private struct Profile: Hashable { let ref: String }
-    @Namespace private var profileZoom
-
     private var thread: LifeThread { life.thread }
-    /// What he sees now, as refs only: the thread, or the profile pushed over it.
-    private var screen: MainSessionScreen { MainSessionScreen(open: profiles.last?.ref ?? life.opened, tab: "thread") }
+    /// What he sees now, as refs only: the thread and what is open on it.
+    private var screen: MainSessionScreen { MainSessionScreen(open: life.opened, tab: "thread") }
     /// The edge's look, and the state the halo settings show while open.
     private let aura = AuraPreview.shared
     private var edge: EdgeState {
@@ -67,32 +43,33 @@ struct RootView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $profiles) {
+        NavigationStack {
             ZStack {
                 Palette.bg.ignoresSafeArea()
-                if life.isPaired {
+                // A first pairing's turn stays until he is done with it.
+                if life.isPaired && life.pairOffer?.isFirst != true {
                     ThreadView(
                         thread: thread, screen: screen, actions: actions,
                         topHeight: hasControlsInSystemBar ? 0 : topHeight, fieldHeight: fieldHeight,
                         isOpeningShown: $isOpeningShown
                     )
                 } else {
-                    VStack(spacing: Metrics.Spacing.l) {
-                        VStack(spacing: Metrics.Spacing.s) {
-                            Text("Scan the code on your computer").font(.header)
-                            Text("Open the Camera and point it at the Life window, at its last step.")
-                                .font(.line).foregroundStyle(Palette.muted)
+                    // Before pairing there is no Life to answer: the app makes the turn, its why then its card.
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                            Text("Let’s connect this phone to Life on your Mac.").font(.rowTitle)
+                            PairingCard()
                         }
-                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                        PairRow(isPaired: false).card()
+                        .padding(.horizontal, Metrics.gutter).padding(.top, topHeight + Metrics.Spacing.l)
+                        .padding(.bottom, fieldHeight + Metrics.Spacing.l)
                     }
-                    .padding(Metrics.Spacing.xxl)
+                    .defaultScrollAnchor(.bottom)
                 }
             }
             // An overlay, not an inset: an inset that fills the height (as this one did) leaves the thread only what is
             // left under it, and the thread then starts in the wrong place.
             .overlay(alignment: .top) {
-                if !hasControlsInSystemBar {
+                if !hasControlsInSystemBar && !isPhraseShown {
                     buttons.onGeometryChange(for: CGFloat.self) {
                         $0.size.height
                     } action: {
@@ -110,11 +87,8 @@ struct RootView: View {
                     if #available(iOS 27.1, *) { rightControls.axisBehavior(.verticalPreferred) } else { rightControls }
                 }
             }
-            .navigationDestination(for: Profile.self) {
-                ProfileView(ref: $0.ref).zooms(from: $0.ref, in: profileZoom)
-            }
         }
-        // The field is on every screen, a pushed profile too: it asks with that screen's refs.
+        .onPreferenceChange(PhraseShown.self) { shown in Motion.animate { isPhraseShown = shown } }
         .safeAreaInset(edge: .bottom) {
             AskField(
                 text: $text, isWorking: thread.isWorking, isSpeaking: $isSpeaking, isFocused: $isAsking, send: send
@@ -122,6 +96,7 @@ struct RootView: View {
                 Task { await thread.stop() }
             }
             .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.s)
+            .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.height
             } action: {
@@ -131,25 +106,10 @@ struct RootView: View {
         // A voice being named takes the field's words; the field opens for them.
         .onChange(of: text) { if life.naming != nil { life.namingWords = text } }
         .onChange(of: life.naming) { if life.naming != nil { isAsking = true } else { text = "" } }
-        // The ring is round the whole screen, a pushed profile too; a sheet covers it. Off until he turns it on.
+        // The ring is round the whole screen; a sheet covers it. Off until he turns it on.
         .overlay { if aura.isOn { EdgeView(state: aura.state ?? edge, aura: aura.shown) } }
-        .sheet(
-            item: $sheet,
-            onDismiss: {
-                if let offer = pendingPair {
-                    pendingPair = nil
-                    sheet = .pair(offer)
-                }
-            }
-        ) { sheet in
-            switch sheet {
-            case .pendant: PendantView().sheetStack()
-            case .link(let ref): LinkSheet(ref: ref)
-            case .signIn(let ask): NetworkSignInSheet(ask: ask)
-            case .pair(let offer): PairSheet(offer: offer, isPairing: $isPairing).sheetStack()
-            }
-        }
-        .environment(\.windowSizeClass, sizeClass).environment(\.profileZoom, profileZoom)
+        .sheet(isPresented: $isPendantShown) { PendantView().sheetStack() }
+        .environment(\.windowSizeClass, sizeClass)
         .preferredColorScheme(appearance.scheme)
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
@@ -180,26 +140,18 @@ struct RootView: View {
         .onChange(of: life.focused.flatMap(life.ask)?.state) { old, new in
             if old != nil, let new, [.underWay, .settled, .outdated].contains(new) { life.clearFocus() }
         }
-        .onChange(of: life.signingIn) {
-            guard let ask = life.signingIn else { return }
-            life.signingIn = nil
-            sheet = .signIn(ask)
-        }
         .onChange(of: life.isOutOfReach) { if !life.isOutOfReach { Task { await life.flushQueued() } } }
-        // `lifelog://pair?...` (from the Camera or pasted in Settings) is asked here, never applied alone;
+        // `lifelog://pair?...` (from the Camera or pasted) is the pairing turn, asked there, never applied alone;
         // `lifelog://open?ref=...` opens a `life:` ref (`LinkAction`).
         .onOpenURL { url in
             let offer = PairOffer(link: url)
-            switch LinkAction(url: url, isPairLink: offer != nil, isPairing: isPairing) {
+            switch LinkAction(url: url, isPairLink: offer != nil, isPairing: life.isPairing) {
             case .pair:
-                guard let offer else { return }
-                // Over an open sheet: it goes first, and the pairing is presented when it has gone.
-                if sheet == nil {
-                    sheet = .pair(offer)
-                } else {
-                    pendingPair = offer
-                    sheet = nil
-                }
+                guard var offer else { return }
+                offer.isFirst = !life.isPaired
+                toThread()
+                life.pairOffer = offer
+                if life.isPaired { _ = thread.answerOnPhone("pair") }
             case .open(let ref): open(ref)
             case .ignore: break
             }
@@ -208,10 +160,8 @@ struct RootView: View {
         .environment(
             \.openURL,
             OpenURLAction { url in
-                guard url.scheme == "life-open",
-                    let ref = url.absoluteString.dropFirst("life-open:".count).removingPercentEncoding
-                else { return .systemAction }
-                open(ref)
+                guard let ref = URL.lifeRef(url) else { return .systemAction }
+                open(ref, name: URL.lifeName(url))
                 return .handled
             }
         )
@@ -220,22 +170,16 @@ struct RootView: View {
     }
 
     /// Back to the thread, nothing open over it.
-    private func toThread() {
-        sheet = nil
-        profiles = []
-    }
+    private func toThread() { isPendantShown = false }
 
-    /// A `life:` ref: a person's profile is pushed (a sheet closes first); an ask unfolds in its row; the rest is Life's
-    /// own page in a sheet.
-    private func open(_ ref: String) {
+    /// A `life:` ref: an ask unfolds in its row; a person's profile is the phone's answer to their name; the rest
+    /// unfolds under the sentence that names it (`AnswerView`), so from elsewhere it lands on the thread.
+    private func open(_ ref: String, name: String? = nil) {
+        toThread()
         if life.ask(ref) != nil {
-            toThread()
             life.focus(ref: ref)
         } else if ref.hasPrefix("person:") {
-            sheet = nil
-            profiles = [Profile(ref: ref)]
-        } else {
-            sheet = .link(ref)
+            thread.showProfile(ref, name: name ?? life.parties.byRef[ref]?.name ?? "Their profile")
         }
     }
 
@@ -255,11 +199,11 @@ struct RootView: View {
         life.clearFocus()
         // Sent: the keyboard goes. The field is disabled while Life writes and would take the focus back after it.
         isAsking = false
-        // His words answer the setup question only while it shows (`ThreadView`'s opening screen, with no profile pushed
-        // and no sheet over it): they then go on its own tab (`SETUP_INTERVIEW`), and the step is done. With a turn on
+        // His words answer the setup question only while it shows (`ThreadView`'s opening screen, with no sheet over
+        // it): they then go on its own tab (`SETUP_INTERVIEW`), and the step is done. With a turn on
         // the screen they answer that turn.
         let ask = Onboarding.screen(
-            screen, asking: onboarding.next, isOpeningShown: isOpeningShown && profiles.isEmpty && sheet == nil)
+            screen, asking: onboarding.next, isOpeningShown: isOpeningShown && !isPendantShown)
         let isInterview = ask.tab == Onboarding.setupInterviewTab
         // The few words the phone answers itself are a phone turn, never the interview's answer.
         if !thread.answerOnPhone(text), thread.ask(text, screen: ask), isInterview {
@@ -336,7 +280,7 @@ struct RootView: View {
     /// The pendant: its dot; a tap opens it.
     private var pendantButton: some View {
         Button {
-            sheet = .pendant
+            isPendantShown = true
         } label: {
             // The prototype's dot: lit and breathing while it records, a hollow ring otherwise.
             Group {
