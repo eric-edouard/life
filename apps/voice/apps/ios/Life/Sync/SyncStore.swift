@@ -427,8 +427,8 @@ final class SyncStore {
             if let pinned {
                 ServerClient.pinnedProduction(
                     pinned,
-                    isCurrent: { [pairingGeneration, gen = pairingGeneration.withLock { $0 }] in
-                        pairingGeneration.withLock { $0 } == gen
+                    isCurrent: { [weak self, gen = pairingGeneration.withLock { $0 }] in
+                        self?.pairingGeneration.withLock { $0 } == gen
                     })
             } else {
                 ServerClient.production

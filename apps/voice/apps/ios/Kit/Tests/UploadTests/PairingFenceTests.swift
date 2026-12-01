@@ -55,8 +55,13 @@ private final class PairingStubProtocol: URLProtocol, @unchecked Sendable {
                 } else {
                     "{}"
                 }
-            let response = HTTPURLResponse(
-                url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+            guard
+                let response = HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])
+            else {
+                self.client?.urlProtocol(self, didFailWithError: URLError(.unknown))
+                return
+            }
             self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             self.client?.urlProtocol(self, didLoad: Data(body.utf8))
             self.client?.urlProtocolDidFinishLoading(self)
@@ -99,8 +104,8 @@ private final class PairingStubProtocol: URLProtocol, @unchecked Sendable {
     let session = URLSession(configuration: config)
 
     let pairingGen = Mutex(0)
-    let macA = ServerClient.PinnedPairing(server: URL(string: "https://mac-a.test")!, token: "token-a")
-    let macB = ServerClient.PinnedPairing(server: URL(string: "https://mac-b.test")!, token: "token-b")
+    let macA = ServerClient.PinnedPairing(server: try #require(URL(string: "https://mac-a.test")), token: "token-a")
+    let macB = ServerClient.PinnedPairing(server: try #require(URL(string: "https://mac-b.test")), token: "token-b")
     #expect(macA.serverID != macB.serverID)
 
     let clientA = ServerClient.pinned(macA, session: session) { pairingGen.withLock { $0 } == 0 }
@@ -136,9 +141,14 @@ private final class PairingStubProtocol: URLProtocol, @unchecked Sendable {
     await #expect(throws: CancellationError.self) { _ = try await inFlightA.value }
     #expect(try await library.feedCursor() == nil)
 
-    // Any further call on Mac A's pinned client fails immediately without hitting the network.
+    // Any further call (including raw backup uploads) on Mac A's pinned client fails immediately without hitting the network.
+    let packFile = dir.appending(path: "pack.bin")
+    try Data("pack".utf8).write(to: packFile)
     let beforeCount = PairingStubProtocol.records.withLock { $0.count }
     await #expect(throws: CancellationError.self) { _ = try await clientA.feed(since: nil, wait: 0) }
+    await #expect(throws: CancellationError.self) {
+        try await clientA.putPack(source: "dev1", name: "p1", file: packFile, sha256: "abc")
+    }
     #expect(PairingStubProtocol.records.withLock { $0.count } == beforeCount)
 
     // Mac B's pinned driver pulls cleanly from cursor nil with Mac B's token.
@@ -148,9 +158,26 @@ private final class PairingStubProtocol: URLProtocol, @unchecked Sendable {
     #expect(try await library.feedCursor() == "1")
     #expect(try await library.hasPulledWholeFeed())
 
+    // An in-flight raw backup upload also throws CancellationError if pairing flips before completion.
+    let (rawStartedStream, rawStartedCont) = AsyncStream<Void>.makeStream()
+    let (rawReleaseStream, rawReleaseCont) = AsyncStream<Void>.makeStream()
+    defer { rawReleaseCont.finish() }
+    PairingStubProtocol.heldStarted.withLock { $0 = rawStartedCont }
+    PairingStubProtocol.heldStream.withLock { $0 = rawReleaseStream }
+    PairingStubProtocol.holdHost.withLock { $0 = "mac-b.test" }
+    let inFlightRaw = Task {
+        try await clientB.putPack(source: "dev1", name: "p2", file: packFile, sha256: "def")
+    }
+    for await _ in rawStartedStream { break }
+    pairingGen.withLock { $0 += 1 }
+    PairingStubProtocol.holdHost.withLock { $0 = nil }
+    rawReleaseCont.finish()
+    await #expect(throws: CancellationError.self) { try await inFlightRaw.value }
+
     let records = PairingStubProtocol.records.withLock { $0 }
-    #expect(records.count == 2)
+    #expect(records.count == 3)
     #expect(records[0].host == "mac-a.test" && records[0].auth == "Bearer token-a")
     #expect(records[1].host == "mac-b.test" && records[1].auth == "Bearer token-b")
     #expect(records[1].query?.contains("since=42") != true)
+    #expect(records[2].host == "mac-b.test" && records[2].path.hasSuffix("/backup/packs/dev1/p2"))
 }

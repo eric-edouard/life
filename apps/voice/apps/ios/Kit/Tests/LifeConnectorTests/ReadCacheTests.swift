@@ -59,6 +59,8 @@ private struct BlockingRead: ParsedRead, Equatable {
             generation: generation, pairing: pairingA)
     }
     for await _ in startedStream { break }
+    var released = false
+    defer { if !released { BlockingRead.gate.signal() } }
     // Switch to pairing B: clear cache, advance generation, and store B's fresh read.
     cache.clear()
     generation.next()
@@ -68,6 +70,7 @@ private struct BlockingRead: ParsedRead, Equatable {
         generation: generation, pairing: pairingB)
     #expect(fromB == BlockingRead(value: "fresh-b"))
     // Release pairing A's off-main-actor decode: it must return nil and leave B's disk cache untouched.
+    released = true
     BlockingRead.gate.signal()
     let staleResult = try await inFlightA.value
     #expect(staleResult == nil)
