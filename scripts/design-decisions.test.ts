@@ -180,7 +180,7 @@ const checks: Record<string, () => void> = {
     const field = app("Field/AskField");
     expect(field).toMatch(JOINED_FIELD);
     expect(field).toContain(
-      ".background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.sheet))"
+      ".glassEffect(.regular.interactive(), in: .rect(cornerRadius: Metrics.Radius.pill))"
     );
     expect(field).toContain(
       'prompt: telling.map { "Tell Life about \\($0.title)…" }'

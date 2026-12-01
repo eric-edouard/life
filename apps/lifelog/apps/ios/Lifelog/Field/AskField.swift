@@ -23,12 +23,14 @@ struct AskField: View {
                 axis: .vertical, focused: isFocused, send: send, isCard: true, listening: $isSpeaking,
                 stop: isWorking && text.isEmpty ? stop : nil
             )
-            .font(.body15).foregroundStyle(Palette.fg)
-            .padding(.horizontal, Metrics.Spacing.m).padding(.bottom, Metrics.Spacing.xs)
-            .background(telling == nil ? .clear : Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
+            .font(.ownerMessage).foregroundStyle(Palette.fg)
+            .padding(.leading, telling == nil ? Metrics.gutter : Metrics.Spacing.l)
+            .padding(.trailing, Metrics.Spacing.s)
+            .background(telling == nil ? .clear : Palette.tint, in: .rect(cornerRadius: Metrics.Radius.sheet))
             .padding(.horizontal, telling == nil ? 0 : Metrics.Spacing.xs)
+            .padding(.bottom, telling == nil ? 0 : Metrics.Spacing.xs)
         }
-        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.sheet))
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Metrics.Radius.pill))
         .motion(Motion.standard, value: telling)
     }
 

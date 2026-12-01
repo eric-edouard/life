@@ -28,6 +28,8 @@ struct RootView: View {
 
     /// The system bar stands on this side (the iPhone Duo folded, or unfolded on its side): the buttons go in it.
     @State private var sideBar: HorizontalEdge?
+    /// Send-to-bubble launch motion shared between the input pill and the thread.
+    @State private var sendFlight = SendFlight()
 
     private var thread: LifeThread { life.thread }
     /// What he sees now, as refs only: the thread and what is open on it.
@@ -66,6 +68,7 @@ struct RootView: View {
                     .defaultScrollAnchor(.bottom)
                     .safeAreaBar(edge: .top) { topControls }
                     .safeAreaBar(edge: .bottom) { askField }
+                    .scrollEdgeEffectStyle(.soft, for: .vertical)
                     .scrollDismissesKeyboard(.interactively)
                 }
             }
@@ -88,6 +91,7 @@ struct RootView: View {
         .overlay { if aura.isOn { halo } }
         .outsideThreadDoor(door)
         .environment(\.designCatalog, life.designCatalog)
+        .environment(\.sendFlight, sendFlight)
         .onChange(of: thread.latestLandedAnswer) {
             Task { await life.refreshDesignCatalog() }
         }
@@ -156,7 +160,8 @@ struct RootView: View {
             telling: life.telling, send: send,
             stop: { Task { await thread.stop() } }, cancelTelling: { life.telling = nil }
         )
-        .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.s)
+        .sendFlightSource(sendFlight)
+        .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.s)
         .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
     }
 
@@ -187,9 +192,11 @@ struct RootView: View {
             text = ""
             return
         }
+        let previousLast = thread.entries.last?.id
         // "Tell Life about this" sends a normal turn about the armed item.
         if let telling = life.telling {
             if thread.tell(about: telling.ref, titled: telling.title, text) != nil {
+                if let sent = thread.entries.last?.id, sent != previousLast { sendFlight.launch(entryID: sent) }
                 life.telling = nil
                 isAsking = false
             }
@@ -206,6 +213,7 @@ struct RootView: View {
         {
             onboarding.answer(.setupInterview, isLeft: false)
         }
+        if let sent = thread.entries.last?.id, sent != previousLast { sendFlight.launch(entryID: sent) }
         text = ""
     }
 
