@@ -517,19 +517,28 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
     const row = macRow(db);
     const canAdvance =
       message.lastSeq === undefined || message.lastSeq <= (row?.lastSeq ?? 0);
+    if (!canAdvance) {
+      // Unapplied event claimed by hello: fail closed so even a fresh DB never persists epoch 0 (which would fail open).
+      logged(db, "mac block not stored", () => {
+        blockMac(db);
+      });
+      ws.data.heardAt = macRow(db)?.heardAt ?? clock();
+      logged(db, "mac watch not stored", () =>
+        stored(storeMacHeard(db, ws.data.heardAt, { awake: true }))
+      );
+      if (!wasAble && able()) {
+        onAble?.();
+      }
+      onState?.();
+      return;
+    }
     const helloAt =
       message.at === undefined
         ? clock().getTime()
         : Math.min(Date.parse(message.at), clock().getTime());
-    ws.data.heardAt = canAdvance
-      ? new Date(
-          Math.max(
-            helloAt,
-            ws.data.heardAt.getTime(),
-            row?.heardAt.getTime() ?? 0
-          )
-        )
-      : (row?.heardAt ?? ws.data.heardAt);
+    ws.data.heardAt = new Date(
+      Math.max(helloAt, ws.data.heardAt.getTime(), row?.heardAt.getTime() ?? 0)
+    );
     // A hello means the Mac is awake: it opens a socket only then.
     logged(db, "mac watch not stored", () =>
       stored(storeMacHeard(db, ws.data.heardAt, { awake: true }))

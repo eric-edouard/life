@@ -305,6 +305,38 @@ test("open, the watermark advances only on ordered helper proof and freezes with
   expect(await macInFeed()).toEqual(frozen);
 });
 
+test("fresh DB receiving an unapplied hello fails closed in vouchedThrough and unblocks once the event applies", async () => {
+  const ws = await open();
+  const got = frames(ws);
+  const unappliedSeq = nextSeq();
+  const beforeHello = Date.now();
+  ws.send(
+    JSON.stringify({
+      at: new Date().toISOString(),
+      engines: ["claude"],
+      lastSeq: unappliedSeq,
+      type: "hello",
+    })
+  );
+  const blocked = await feedWhen((m) => m !== null);
+  expect(blocked?.asleep).toBe(false);
+  expect(through(blocked)).toBeLessThan(Date.parse(String(blocked?.heardAt)));
+  expect(mac.stuckSince()).not.toBeNull();
+  // Even hours later (past MAC_SILENCE_MS), vouchedThrough must never fail open to `now`.
+  const hoursLater = new Date(beforeHello + 3 * 3_600_000);
+  expect(mac.vouchedThrough(hoursLater).getTime()).toBeLessThan(beforeHello);
+  // Once that event applies, the block clears and an ordered heartbeat advances the watermark.
+  const eventAt = new Date().toISOString();
+  send(ws, { at: eventAt, capturing: [], seq: unappliedSeq, type: "mic" });
+  expect(await acked(got, unappliedSeq)).toBe(true);
+  await feedWhen(() => mac.stuckSince() === null);
+  const proofAt = new Date().toISOString();
+  send(ws, { at: proofAt, lastSeq: unappliedSeq, type: "heartbeat" });
+  const unblocked = await feedWhen((m) => through(m) >= Date.parse(proofAt));
+  expect(unblocked?.watchedThrough).toBe(unblocked?.heardAt);
+  await closed(ws);
+});
+
 test("a Mac clock running ahead never vouches for, holds or stores in the future", async () => {
   const ws = await open();
   const got = frames(ws);

@@ -107,6 +107,8 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     private var watched: [AudioObjectID: (name: String, listener: AudioObjectPropertyListenerBlock)] = [:]
     /// Events the server hasn't acked yet, oldest first, mirrored in `outboxFile`.
     private var outbox = Outbox()
+    /// Highest event seq confirmed by the server's `welcome` or `ack` on this connection.
+    private var ackedSeq = 0
     /// The processes capturing as last reported; nil until the first report, which always goes.
     private var reported: [String]?
     private var fence = SocketFence()
@@ -319,7 +321,8 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             queue.async { [self] in
                 switch result {
                 case let .success(.string(message)):
-                    if outbox.ack(message: message) {
+                    if let seq = outbox.ackSeq(message: message) {
+                        ackedSeq = max(ackedSeq, seq)
                         save()
                     } else if let applied = Outbox.welcome(message: message) {
                         welcomed(task, generation: generation, applied: applied)
@@ -350,9 +353,10 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     /// Until then nothing is sent.
     private func welcomed(_ task: URLSessionWebSocketTask, generation: Int, applied: Int) {
         guard task === socket, fence.markOpen(generation) else { return }
+        ackedSeq = applied
         outbox.rebase(above: applied)
         save()
-        let seq = outbox.lastSeq
+        let seq = outbox.proofSeq(acked: ackedSeq)
         let at = Date.now
         sendEvents { [self] in
             guard task === socket, fence.isCurrent(generation), fence.isOpen else { return }
@@ -374,7 +378,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         let generation = fence.generation
         if awaitingPong { return drop(task, generation: generation, "no pong in 30 s") }
         refresh()
-        let seq = outbox.lastSeq
+        let seq = outbox.proofSeq(acked: ackedSeq)
         let at = Date.now
         // Drain unacked events first, then send an ordered heartbeat proving progress through (at, seq).
         sendEvents { [self] in

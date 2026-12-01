@@ -176,6 +176,23 @@ private let decoder = {
     #expect(!staleDrop)
 }
 
+@Test func proofSeqUsesAckedSeqWhenOutboxEmptyAndLastQueuedWhenPending() {
+    // Empty outbox whose lastSeq is far ahead of a restored/fresh server DB (welcome.applied = 0).
+    var outbox = Outbox([], lastSeq: 1_790_000_000_000, known: true)
+    let welcomeApplied = 0
+    outbox.rebase(above: welcomeApplied)
+    #expect(outbox.lastSeq == 1_790_000_000_000)
+    #expect(outbox.proofSeq(acked: welcomeApplied) == welcomeApplied)
+    // Once a new event is queued, proofSeq vouches through that queued event's seq.
+    let queued = outbox.add(capturing: ["com.FluidApp.app"], at: Date(timeIntervalSince1970: 1_790_000_001))
+    #expect(outbox.proofSeq(acked: welcomeApplied) == queued.seq)
+    // After the server acks it, ackSeq returns its seq and empty-outbox proofs advance to it.
+    let acked = outbox.ackSeq(message: #"{"type":"ack","seq":\#(queued.seq)}"#)
+    #expect(acked == queued.seq)
+    #expect(outbox.events.isEmpty)
+    #expect(outbox.proofSeq(acked: acked ?? 0) == queued.seq)
+}
+
 @Test func reconnectsBackOffAndAnOpenSocketResetsThem() {
     var backoff = Backoff()
     #expect((0..<8).map { _ in backoff.next() } == [1, 2, 4, 8, 16, 32, 60, 60])

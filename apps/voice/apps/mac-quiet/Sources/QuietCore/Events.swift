@@ -109,14 +109,27 @@ public struct Outbox: Codable, Equatable, Sendable {
     /// Every unacked event as a frame, for a socket that just opened or pinged.
     public func frames(using encoder: JSONEncoder) -> [String] { events.compactMap { $0.frame(using: encoder) } }
 
+    /// The seq a `hello` or `heartbeat` sent right after `frames()` vouches through: the last queued event when any
+    /// remain unacked, else `acked` (the highest seq confirmed by the server's `welcome` or `ack`). Keeps `lastSeq`
+    /// monotonic for new events without wedging heartbeats after a server database restore/reset.
+    public func proofSeq(acked: Int) -> Int {
+        events.last?.seq ?? acked
+    }
+
+    /// Forgets the events an `ack` message covers (its seq and before: they apply in order) and returns that seq;
+    /// `nil` for any other message.
+    @discardableResult public mutating func ackSeq(message: String) -> Int? {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any],
+            object["type"] as? String == "ack", let seq = object["seq"] as? Int
+        else { return nil }
+        events.removeAll { $0.seq <= seq }
+        return seq
+    }
+
     /// Forgets the events an `ack` message covers (its seq and before: they apply in order); `false` for any other
     /// message.
     @discardableResult public mutating func ack(message: String) -> Bool {
-        guard let object = try? JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any],
-            object["type"] as? String == "ack", let seq = object["seq"] as? Int
-        else { return false }
-        events.removeAll { $0.seq <= seq }
-        return true
+        ackSeq(message: message) != nil
     }
 
     /// The outbox file: this one's, or protocol 1's list of ranges not yet acked, sent as the events that make the
