@@ -1,6 +1,5 @@
 import { DAY, iso } from "../core/clock";
 import { newestWithin } from "../core/lists";
-import { redact } from "../core/redact";
 import { NamedVoice, VOICE_NAMING_READ } from "../records/read-reply";
 import type { SourceEvent } from "../records/source";
 import { openStore, parseTurnRef, withStore } from "../sources/voice-server";
@@ -27,19 +26,22 @@ import {
   type Brief,
   CALL_SLACK,
   calendarGuestsOf,
+  companyMessagesOf,
   type DayEvent,
   expectedCompanyOf,
-  expectedWindowOf,
   HEARD_WITHIN,
   isHeardAround,
   isNameSaid,
   isPlannedBefore,
+  messagesAroundOf,
   namingBriefOf,
   namingConfidenceOf,
+  otherEvidenceOf,
   overlappingPhoneCallsOf,
   plannedBeforeOf,
   possibleSpeakersOf,
   SOUNDS_LIKE,
+  topSoundMatchesOf,
   voiceGroupsOf,
   whyOf,
 } from "./naming-context";
@@ -59,16 +61,15 @@ import {
 } from "./spoken-conversations";
 import {
   callWindowsOf,
-  clip,
   isAnsweredCall,
   turnRefOf,
   unnamedTurnKey,
   voiceTokensOf,
 } from "./units";
+import { shownClipsOf } from "./voice-checks";
 import type { People } from "./who";
 import { voicePersonOf } from "./who";
-import { messageLine } from "./words";
-import { localDate, time } from "./zones";
+import { localDate } from "./zones";
 
 // The voice naming (docs/glossary.md): one read of each part of a conversation recorded in person (a long one, or a
 // short one near a call or a plan: `isWorthNaming`), saying for each voice group no one named the person it probably is,
@@ -94,8 +95,9 @@ export interface NamingInput {
   messages: string[];
   /** The people offered: who could be there (`possibleSpeakersOf`), each with a short brief and the titles of a chat of theirs in the window. */
   people: { brief: string; chats?: string[]; name: string; ref: string }[];
-  /** For a voice group: the name Voice heard for it, and whom it sounds like among the people offered, from its sound alone. */
+  /** For a voice group: the name Voice heard for it, quotes from its other conversations when recurring, and whom it sounds like among the people offered. */
   voices: {
+    evidence?: string[];
     heard?: string;
     likeness: { person: string; score: number }[];
     voice: string;
@@ -205,6 +207,8 @@ interface Context {
   calendar: DayEvent[];
   /** The local days each person spoke on a call he picked up, by person ref, sorted. */
   callDays: Map<string, string[]>;
+  /** The messages of each person's one-to-one and group chats (`companyMessagesOf`). */
+  company: Map<string, SourceEvent[]>;
   detailsFor: ReturnType<typeof readDetailsOf>;
   /** The messages of each person's one-to-one chats and mail threads. */
   direct: Map<string, SourceEvent[]>;
@@ -291,7 +295,10 @@ async function readContext(
     parts[0]?.at ?? ""
   );
   const since = new Date(Date.parse(first) - HEARD_WITHIN);
-  const events = chats ?? (await readWithPeople(since)).events;
+  const sinceIso = since.toISOString();
+  const events = chats
+    ? chats.filter((e) => e.at >= sinceIso)
+    : (await readWithPeople(since)).events;
   const direct = directChats(events, people.resolve);
   const turns = await withStore(
     (store) => heardTurnsOf(store, people.resolve, since),
@@ -313,6 +320,7 @@ async function readContext(
   );
   return {
     callDays,
+    company: companyMessagesOf(events, people.resolve),
     ...(await readNamingDays([...new Set(parts.map((p) => p.day))], people)),
     detailsFor: readDetailsOf(people),
     direct,
@@ -378,51 +386,6 @@ function briefOf(
   return namingBriefOf(brief);
 }
 
-/**
- * The one-to-one messages of the people offered, from `EXPECTED_BEFORE` before the conversation (`began`) to its end,
- * nearest the part first up to `MESSAGES_CHARS`, then in time order.
- */
-function messagesAround(
-  offered: string[],
-  part: SpokenPart,
-  [began, ended]: [string, string],
-  c: Context
-) {
-  const [from, to] = expectedWindowOf(began, ended);
-  const near = offered
-    .flatMap((ref) =>
-      (c.direct.get(ref) ?? []).flatMap((e) => {
-        const at = Date.parse(e.at);
-        return !e.phoneCall && at >= from && at <= to
-          ? [
-              {
-                at: e.at,
-                away: Math.max(
-                  0,
-                  Date.parse(part.at) - at,
-                  at - Date.parse(part.until)
-                ),
-                line: messageLine(
-                  time(e.at),
-                  e.fromMe ? "me" : c.people.nameOf(ref),
-                  clip(redact(e.text), 300)
-                ),
-              },
-            ]
-          : [];
-      })
-    )
-    .toSorted((a, b) => a.away - b.away);
-  let chars = 0;
-  return near
-    .filter((m) => {
-      chars += m.line.length;
-      return chars <= MESSAGES_CHARS;
-    })
-    .toSorted((a, b) => a.at.localeCompare(b.at))
-    .map((m) => m.line);
-}
-
 /** When a turn began, from its key (`turnRef`'s instant). */
 const turnAtOf = (key: string) =>
   Date.parse(turnRefOf(key).split("@")[1] ?? "");
@@ -440,19 +403,26 @@ const callsNear = (
     c.people
   );
 
-/**
- * Whether a spoken conversation is worth a naming read: a long one (`isSummarised`) always; a short one only when a call
- * is near it (`callsNear`) or a one-to-one message came in the `PLANNED_WITHIN` before it began (someone on the way).
- */
+/** Whether a part holds a voice belonging to an active naming-queue card. */
+const isQueuedPart = (part: SpokenPart, queue?: Context["queue"]) =>
+  Boolean(
+    queue &&
+      part.voices.some((v, n) =>
+        queue.has(voiceKey(jobOf(part.keys[n] ?? ""), v.label))
+      )
+  );
+
+/** Worth a naming read: queued card, long (`isSummarised`), near a call (`callsNear`), or message in `PLANNED_WITHIN`. */
 export function isWorthNaming(
   parts: SpokenPart[],
-  c: Pick<Context, "direct" | "events" | "people">
+  c: Pick<Context, "company" | "events" | "people" | "queue">
 ) {
   const [began, ended] = [parts[0]?.at ?? "", parts.at(-1)?.until ?? ""];
   return (
+    parts.some((p) => isQueuedPart(p, c.queue)) ||
     isSummarised(parts) ||
     callsNear(c, began, ended).lines.length > 0 ||
-    [...c.direct.values()].some((list) =>
+    [...c.company.values()].some((list) =>
       isPlannedBefore(list, Date.parse(began))
     )
   );
@@ -501,7 +471,7 @@ function evidenceOf(
       )
     );
     for (const person of o.possible) {
-      const planned = plannedBeforeOf(c.direct.get(person) ?? [], first);
+      const planned = plannedBeforeOf(c.company.get(person) ?? [], first);
       const plan = c.scheduled.get(part.day)?.get(person);
       const calendar = o.calendar.get(person);
       const named = isNameSaid(others, [
@@ -558,49 +528,52 @@ export function namingOf(
     voices.map((v) => [voiceKey(v.jobId, v.speakerLabel), v])
   );
   const calls = callsNear(c, part.at, part.until);
-  const expected = expectedCompanyOf(c.direct, began, ended);
+  const expected = expectedCompanyOf(c.company, began, ended);
   const chats = new Map(expected.map((e) => [e.ref, e.chats]));
   const calendar = calendarGuestsOf(c.calendar, part.at, part.until, c.people);
-  const possible = possibleSpeakersOf(
-    {
-      answered: voices.flatMap((v) => {
-        const own = ownAnswerOf(v);
-        return own?.kind === "person" &&
-          !hidden?.has(voiceKey(v.jobId, v.speakerLabel))
-          ? (voicePersonOf(
-              c.people.resolve,
-              own.personId,
-              c.names.get(own.personId)
-            ) ?? [])
-          : [];
-      }),
-      calendar: [...calendar.keys()],
-      expected: expected.map((e) => e.ref),
-      facts: [...(c.facts.get(part.day) ?? [])],
-      heard: c.heard,
-      onCall: calls.people,
-      pictured: [...(c.pictured.get(part.day) ?? [])],
-      scheduled: [...(c.scheduled.get(part.day)?.keys() ?? [])],
-    },
-    part.at,
-    began,
-    ended,
-    c.people.isOrganization
-  );
-  const could = new Set(possible);
+  const refOf = (id: string) =>
+    voicePersonOf(c.people.resolve, id, c.names.get(id));
+  const baseSigns = {
+    answered: voices.flatMap((v) => {
+      const own = ownAnswerOf(v);
+      return own?.kind === "person" &&
+        !hidden?.has(voiceKey(v.jobId, v.speakerLabel))
+        ? (refOf(own.personId) ?? [])
+        : [];
+    }),
+    calendar: [...calendar.keys()],
+    expected: expected.map((e) => e.ref),
+    facts: [...(c.facts.get(part.day) ?? [])],
+    heard: c.heard,
+    onCall: calls.people,
+    pictured: [...(c.pictured.get(part.day) ?? [])],
+    scheduled: [...(c.scheduled.get(part.day)?.keys() ?? [])],
+  };
+  const speakersOf = (signs: Parameters<typeof possibleSpeakersOf>[0]) =>
+    possibleSpeakersOf(signs, part.at, began, ended, c.people.isOrganization);
+  const lifeCould = new Set(speakersOf(baseSigns));
   const unnamed = part.voices.map((v, n) => {
+    const key = voiceKey(jobAt(n), v.label);
     if (v.owner) {
       return false;
     }
-    if (!v.name || hidden?.has(voiceKey(jobAt(n), v.label))) {
+    if (!v.name || hidden?.has(key)) {
       return true;
     }
     const ref = voicePersonOf(c.people.resolve, v.from, v.name);
     return (
-      rows.get(voiceKey(jobAt(n), v.label))?.basis === "recognized" &&
-      !(ref && could.has(ref))
+      rows.get(key)?.basis === "recognized" && !(ref && lifeCould.has(ref))
     );
   });
+  const likely = topSoundMatchesOf(
+    part.voices.flatMap((v, n) =>
+      unnamed[n] ? [rows.get(voiceKey(jobAt(n), v.label))?.likeness ?? []] : []
+    ),
+    refOf,
+    c.people.isOrganization
+  );
+  const possible = speakersOf({ ...baseSigns, likely });
+  const could = new Set(possible);
   const keys = part.keys.map((k, n) =>
     unnamed[n] ? unnamedTurnKey(turnRefOf(k), part.voices[n]?.label ?? "") : k
   );
@@ -642,7 +615,14 @@ export function namingOf(
     lines: part.voices.map((v, n) =>
       partLine(n, v, groups.lineTokens[n] ?? v.name ?? "me")
     ),
-    messages: messagesAround(possible, part, [began, ended], c),
+    messages: messagesAroundOf(
+      possible,
+      [part.at, part.until],
+      [began, ended],
+      c.company,
+      c.people,
+      MESSAGES_CHARS
+    ),
     people: possible.map((ref) => ({
       brief: briefOf(ref, part, [began, ended], c, calendar.get(ref)),
       ...(chats.get(ref)?.length ? { chats: chats.get(ref) } : {}),
@@ -650,9 +630,18 @@ export function namingOf(
       ref,
     })),
     voices: [...groups.members].map(([token, recorded]) => {
-      const heard = c.queue.get([...recorded.keys()][0] ?? "")?.name;
+      const item = c.queue.get([...recorded.keys()][0] ?? "");
+      const evidence = item
+        ? otherEvidenceOf(
+            item.conversations,
+            item.voices,
+            shownClipsOf(item).evidence,
+            new Set(part.keys.map((k) => jobOf(k)))
+          )
+        : [];
       return {
-        ...(heard ? { heard } : {}),
+        ...(evidence.length > 0 ? { evidence } : {}),
+        ...(item?.name ? { heard: item.name } : {}),
         likeness: likenessOf([...recorded.keys()]),
         voice: token,
       };
@@ -722,6 +711,8 @@ function isStored(part: SpokenPart, index: ReturnType<typeof readReplyIndex>) {
   return Boolean(replyOf(keys, VOICE_NAMING_READ, index));
 }
 
+type NamingAsked = Asked & { queued?: boolean };
+
 /** The parts of one conversation with a voice to name, and the calls due among them (those with no stored reply under their keys now). */
 function namingsOf(
   parts: SpokenPart[],
@@ -742,7 +733,7 @@ function namingsOf(
     );
     return n ? [{ n, part }] : [];
   });
-  const asked: Asked[] = namings
+  const asked: NamingAsked[] = namings
     .filter(({ n }) => again || !replyOf(n.keys, VOICE_NAMING_READ, index))
     .map(({ n, part }) => ({
       at: part.at,
@@ -754,6 +745,7 @@ function namingsOf(
         reads: readsOf(part.units.map((unit) => ({ source: "voice", unit }))),
         starts: [0],
       },
+      queued: isQueuedPart(part, c.queue),
       read: VOICE_NAMING_READ,
     }));
   return { asked, named: namings.length };
@@ -782,7 +774,7 @@ export async function readVoiceNamingWork(
     hiding?: boolean;
   } = {}
 ) {
-  const asked: Asked[] = [];
+  const asked: NamingAsked[] = [];
   let named = 0;
   const index = readReplyIndex(where);
   // Due only if a voice could be named and nothing is stored for the part: decided before any read of the voice server.
@@ -822,8 +814,8 @@ export async function readVoiceNamingWork(
 }
 
 /**
- * The night's voice namings: the newest of what is due up to `cap` calls, each reply checked (`checkedVoices`) and
- * stored. A call that fails costs that call only.
+ * The night's voice namings: queued naming-card parts first, then the newest of the rest, up to `cap` calls, each
+ * reply checked (`checkedVoices`) and stored. A call that fails costs that call only.
  */
 export async function voiceNaming(
   work: Pick<VoiceNamingWork, "asked">,
@@ -833,10 +825,18 @@ export async function voiceNaming(
 ) {
   const run =
     step ?? (await begin("voice-naming", "main", { prompts: [PROMPT] }));
-  const asked = newestWithin(work.asked, cap, {
-    at: (a) => a.at,
-    size: () => 1,
-  });
+  const byTime = { at: (a: NamingAsked) => a.at, size: () => 1 };
+  const queued = newestWithin(
+    work.asked.filter((a) => a.queued),
+    cap,
+    byTime
+  );
+  const rest = newestWithin(
+    work.asked.filter((a) => !a.queued),
+    Math.max(0, cap - queued.length),
+    byTime
+  );
+  const asked = [...queued, ...rest];
   const made = await makeReplies(asked, run, where);
   return run.end({ calls: asked.length, stored: made.stored });
 }

@@ -5,14 +5,17 @@ import {
   BRIEF_CHARS,
   CALLS_CHARS,
   calendarGuestsOf,
+  companyMessagesOf,
   expectedCompanyOf,
   isNameSaid,
+  messagesAroundOf,
   namingBriefOf,
   namingConfidenceOf,
   overlappingPhoneCallsOf,
   POSSIBLE_SPEAKERS,
   plannedPeopleOf,
   possibleSpeakersOf,
+  topSoundMatchesOf,
   voiceGroupsOf,
   whyOf,
 } from "./naming-context";
@@ -461,4 +464,155 @@ test("a guess's why is its most telling signal: his calendar, the plan, then the
     "On a call at that time"
   );
   expect(whyOf(quiet)).toBeNull();
+});
+
+test("companyMessagesOf includes group-chat senders and owner messages in those groups, and likely seeds possibleSpeakersOf before 90-day heard", () => {
+  const known: Record<string, string> = {
+    ana: "person:ana",
+    ben: "person:ben",
+  };
+  const resolve = (s: string) => known[s] ?? null;
+  const group: SourceEvent[] = [
+    {
+      ...callAt(minute(-30), undefined),
+      chat: "120363000000000001@g.us",
+      chatName: "Dinner crew",
+      fromMe: false,
+      phoneCall: undefined,
+      sender: "ana",
+      source: "whatsapp",
+      text: "See you at 7",
+    },
+    {
+      ...callAt(minute(-20), undefined),
+      chat: "120363000000000001@g.us",
+      chatName: "Dinner crew",
+      fromMe: false,
+      phoneCall: undefined,
+      sender: "ben",
+      source: "whatsapp",
+      text: "Omw",
+    },
+    {
+      ...callAt(minute(-10), undefined),
+      chat: "120363000000000001@g.us",
+      chatName: "Dinner crew",
+      fromMe: true,
+      phoneCall: undefined,
+      sender: "me",
+      source: "whatsapp",
+      text: "Almost there",
+    },
+  ];
+  const company = companyMessagesOf(group, resolve);
+  expect(company.get("person:ana")).toHaveLength(2);
+  expect(company.get("person:ben")).toHaveLength(2);
+  expect(expectedCompanyOf(company, FROM, TO).map((e) => e.ref)).toEqual([
+    "person:ana",
+    "person:ben",
+  ]);
+  const heard = Array.from({ length: 12 }, (_, i) => ({
+    at: `2026-10-25T${String(10 + i).padStart(2, "0")}:00:00.000Z`,
+    ref: `person:h${i}`,
+  }));
+  const offered = possibleSpeakersOf(
+    {
+      answered: [],
+      calendar: [],
+      expected: [],
+      facts: [],
+      heard,
+      likely: ["person:sound-match"],
+      onCall: [],
+      pictured: [],
+      scheduled: ["person:planned"],
+    },
+    FROM,
+    FROM,
+    TO,
+    () => false
+  );
+  expect(offered.slice(0, 2)).toEqual(["person:planned", "person:sound-match"]);
+  expect(offered).toHaveLength(12);
+
+  // Bulk events are skipped; an inactive group member (>6h ago) does not receive a recent owner message.
+  const withOldAndBulk: SourceEvent[] = [
+    ...group,
+    {
+      ...callAt(minute(-8 * 60), undefined),
+      chat: "120363000000000001@g.us",
+      chatName: "Dinner crew",
+      fromMe: false,
+      phoneCall: undefined,
+      sender: "old",
+      source: "whatsapp",
+      text: "Yesterday",
+    },
+    {
+      ...callAt(minute(-5), undefined),
+      bulk: true,
+      chat: "ana",
+      fromMe: false,
+      phoneCall: undefined,
+      sender: "ana",
+      source: "mail",
+      text: "Newsletter",
+    },
+  ];
+  const resolveWithOld = (s: string) =>
+    s === "old" ? "person:old" : (known[s] ?? null);
+  const filtered = companyMessagesOf(withOldAndBulk, resolveWithOld);
+  expect(filtered.get("person:old")).toHaveLength(1);
+  expect(filtered.get("person:ana")).toHaveLength(2);
+
+  // messagesAroundOf deduplicates group messages across offered participants, formats [chatName], and enforces maxChars.
+  const lines = messagesAroundOf(
+    ["person:ana", "person:ben"],
+    [FROM, TO],
+    [FROM, TO],
+    company,
+    { nameOf: (r) => r.replace("person:", ""), resolve },
+    4000
+  );
+  expect(lines).toHaveLength(3);
+  expect(lines[0]).toContain("[Dinner crew] ana: See you at 7");
+  expect(lines[2]).toContain("[Dinner crew] me: Almost there");
+  const capped = messagesAroundOf(
+    ["person:ana", "person:ben"],
+    [FROM, TO],
+    [FROM, TO],
+    company,
+    { nameOf: (r) => r.replace("person:", ""), resolve },
+    45
+  );
+  expect(capped).toHaveLength(1);
+  expect(capped[0]).toContain("Almost there");
+
+  // topSoundMatchesOf filters < SOUNDS_LIKE, excludes OWNER and organizations before slicing, and keeps max score per person.
+  const ids: Record<string, string> = {
+    a: "person:a",
+    b: "person:b",
+    c: "person:c",
+    d: "person:d",
+    me: "person:me",
+    org: "person:org",
+  };
+  expect(
+    topSoundMatchesOf(
+      [
+        [
+          { personId: "me", score: 0.99 },
+          { personId: "org", score: 0.98 },
+          { personId: "a", score: 0.7 },
+          { personId: "b", score: 0.64 },
+          { personId: "c", score: 0.8 },
+          { personId: "d", score: 0.75 },
+        ],
+        [{ personId: "a", score: 0.9 }],
+      ],
+      (id) => ids[id] ?? null,
+      (ref) => ref === "person:org",
+      2
+    )
+  ).toEqual(["person:a", "person:c"]);
 });

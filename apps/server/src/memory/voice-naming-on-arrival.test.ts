@@ -132,9 +132,6 @@ function pass(
   const outside: Partial<Outside> = {
     callsToday: () => Promise.resolve(today),
     isOnline: () => Promise.resolve(true),
-    isWorthNaming: () => true,
-    near: () =>
-      Promise.resolve({ events: [], failed: [], since: new Date(AT) }),
     queue: () => Promise.resolve([itemOf([["job-1", "speaker_1"]])]),
     spoken: () =>
       Promise.resolve([partOf("job-1", [["speaker_1", words(count)]])]),

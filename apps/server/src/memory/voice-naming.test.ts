@@ -337,7 +337,8 @@ test("a voice named later by his answer asks its part again, and the old guess n
 test("the hidden run shows a voice he answered as an unnamed V with no likeness, and asks only parts holding one", async () => {
   const answered = {
     basis: "owner",
-    likeness: [{ personId: "p1", score: 0.9 }],
+    // Below SOUNDS_LIKE so sound seeding does not offer Dana; tests that the hidden answer itself does not offer her.
+    likeness: [{ personId: "p1", score: 0.4 }],
     personId: "p1",
     status: "person",
   };
@@ -665,4 +666,106 @@ test("a short conversation is read only near a call or a plan; the people he wro
     { chats: ["Dana / Dee"], name: "dana", ref: "person:dana" },
   ]);
   expect(shown.messages.join("\n")).toContain("on my way");
+});
+
+test("queued short conversations are always worth naming, carry recurring evidence, seed strong sound matches, and take cap priority", async () => {
+  const s = sceneOf({
+    count: 4,
+    queue: (job) => [
+      {
+        clips: [],
+        conversations: 3,
+        evidence: [
+          {
+            at: "2026-10-08T10:00:00.000Z",
+            conversationId: "c0",
+            text: "Hey Dana",
+          },
+          {
+            at: "2026-10-10T10:00:00.000Z",
+            conversationId: "c1",
+            text: "Same conversation quote",
+          },
+        ],
+        exchanges: 2,
+        id: "g-short",
+        isLikely: false,
+        kind: "new_person",
+        likely: [],
+        name: "Dana",
+        personId: null,
+        seconds: 12,
+        voices: [
+          { conversationId: "c1", jobId: job, speakerLabel: "speaker_1" },
+        ],
+        words: 350,
+      },
+    ],
+    voices: (job) => [row(job, { likeness: [{ personId: "p1", score: 0.8 }] })],
+  });
+  const work = await workOf(s);
+  expect(work.counts.calls).toBe(1);
+  expect(work.asked[0]?.queued).toBe(true);
+  const shown = work.asked[0]?.call.input as NamingInput;
+  expect(shown.people.map((p) => p.ref)).toContain("person:dana");
+  expect(shown.voices).toEqual([
+    {
+      evidence: ["Hey Dana"],
+      heard: "Dana",
+      likeness: [{ person: "person:dana", score: 0.8 }],
+      voice: "V1",
+    },
+  ]);
+
+  // Cap priority: an older queued part runs ahead of a newer non-queued part when cap is 1.
+  const seen: string[] = [];
+  const [base] = work.asked;
+  if (!base) {
+    throw new Error("missing asked item");
+  }
+  await voiceNaming(
+    {
+      asked: [
+        {
+          ...base,
+          at: "2026-10-12T10:00:00.000Z",
+          call: { ...base.call, input: { ...shown, day: "2026-10-12" } },
+          queued: false,
+        },
+        {
+          ...base,
+          at: "2026-10-10T10:00:00.000Z",
+          call: { ...base.call, input: { ...shown, day: "2026-10-10" } },
+          queued: true,
+        },
+      ],
+    },
+    1,
+    s.where,
+    stepOf((arg) => {
+      seen.push((arg as NamingInput).day);
+      return { voices: [] };
+    })
+  );
+  expect(seen).toEqual(["2026-10-10"]);
+
+  // A basis: "recognized" voice with strong likeness (>= SOUNDS_LIKE) and no other Life sign is still seeded into possible.
+  const rec = sceneOf({
+    name: "Dana",
+    voices: (job) => [
+      row(job, {
+        basis: "recognized",
+        likeness: [{ personId: "p1", score: 0.85 }],
+        personId: "p1",
+        status: "person",
+      }),
+    ],
+  });
+  const recWork = await workOf(rec);
+  expect(recWork.counts.calls).toBe(1);
+  const recInput = recWork.asked[0]?.call.input as NamingInput;
+  expect(recInput.people.map((p) => p.ref)).toContain("person:dana");
+  expect(recInput.voices).toEqual([
+    { likeness: [{ person: "person:dana", score: 0.85 }], voice: "V1" },
+  ]);
 });
