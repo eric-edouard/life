@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
@@ -63,6 +63,13 @@ const countsOf = (html: string) => {
 const dayOf = (path: string) =>
   basename(path).match(DATE)?.[0] ?? path.match(DATE)?.at(-1) ?? "";
 
+const APP_V4 = "docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html";
+/** Components the approved design does not call: each with the reason, so a new one cannot slip in unexamined. */
+const notInAppV4: Record<string, string> = {
+  WhichPersonBlock:
+    "an ask's person question is QuestionBlock's (`kind: person`), which draws it",
+};
+
 const CAPS: Record<string, Record<string, number>> = {
   "docs/design/2026-11-23-chat-first/2026-11-25-answer-components.html": {
     colour: 72,
@@ -72,11 +79,11 @@ const CAPS: Record<string, Record<string, number>> = {
     styleLines: 98,
   },
   "docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html": {
-    colour: 174,
-    overrides: 107,
-    px: 746,
+    colour: 167,
+    overrides: 85,
+    px: 679,
     styleBlocks: 1,
-    styleLines: 516,
+    styleLines: 477,
   },
   "docs/design/2026-11-23-chat-first/2026-11-25-settings-board.html": {
     colour: 73,
@@ -244,6 +251,25 @@ test("a page made on or after the cutover restyles nothing: one layout-only <sty
   }
 });
 
+test("the approved design composes the library: every component called, not redrawn", () => {
+  const appV4 = read(APP_V4);
+  const components = repoFiles(LIFE_CODE_DIR, [SYSTEM], [".js"])
+    .filter((f) => COMPONENT.test(basename(f)))
+    .map((f) => basename(f, ".js"))
+    .sort();
+  const notCalled = components.filter(
+    (name) => !(appV4.includes(`L.${name}(`) || notInAppV4[name])
+  );
+  expect(notCalled).toEqual([]);
+  // A reason that no longer applies is stale: written out only while its component is still left out.
+  expect(
+    Object.keys(notInAppV4).filter((name) => appV4.includes(`L.${name}(`))
+  ).toEqual([]);
+  expect(
+    Object.keys(notInAppV4).every((name) => components.includes(name))
+  ).toBe(true);
+});
+
 test("the designs app draws no colour of its own", () => {
   const files = repoFiles(
     LIFE_CODE_DIR,
@@ -287,4 +313,47 @@ test("each component's file mirrors its Swift view's folder and type", async () 
   expect(Object.keys(index).sort()).toEqual(
     components.map((f) => basename(f, ".js")).sort()
   );
+});
+
+// The rule's other direction: no app view lands without its design. A top-level `struct <Name>: View` (no `private`,
+// so a file's own helper pieces are free) needs `docs/design/system/<Folder>/<Name>.js` beside its file, unless it is
+// listed in NOT_DESIGNED; that list only shrinks, so its paths must stay exact.
+const NOT_DESIGNED = "docs/design/not-designed-yet.json";
+const APP_VIEW = /^struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\bView\b/gm;
+
+test("every app view has its library component, or is listed as not designed yet", () => {
+  // Entries keep the file's order, so a key out of place in the list fails too.
+  const listed = Object.entries(
+    JSON.parse(read(NOT_DESIGNED)) as Record<string, string>
+  );
+  const undesigned = repoFiles(LIFE_CODE_DIR, [APP], [".swift"])
+    .flatMap((file) => {
+      const path = file.slice(APP.length + 1);
+      const folder = path.split("/")[0] ?? "";
+      return [...read(file).matchAll(APP_VIEW)]
+        .map((m) => m[1] ?? "")
+        .filter(
+          (name) =>
+            !existsSync(join(LIFE_CODE_DIR, SYSTEM, folder, `${name}.js`))
+        )
+        .map((name) => [name, path] as const);
+    })
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+  expect(undesigned).toEqual(listed);
+});
+
+test("the not-designed-yet list only shrinks", () => {
+  // Against the default branch's list: an entry may leave, never arrive (a new view gets its component instead).
+  const main = Bun.spawnSync(["git", "show", `origin/main:${NOT_DESIGNED}`], {
+    cwd: LIFE_CODE_DIR,
+  });
+  // The list's first landing.
+  if (!main.success) {
+    return;
+  }
+  const before = new Set(Object.keys(JSON.parse(main.stdout.toString())));
+  const added = Object.keys(JSON.parse(read(NOT_DESIGNED))).filter(
+    (name) => !before.has(name)
+  );
+  expect(added).toEqual([]);
 });

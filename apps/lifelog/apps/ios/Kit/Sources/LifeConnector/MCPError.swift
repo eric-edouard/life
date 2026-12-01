@@ -35,6 +35,19 @@ public enum MCPError: Error, Equatable, Sendable {
         }
     }
 
+    /// The error as the phone's log names it (`ActionFailure.kind`, the one vocabulary for `life.action` and
+    /// `life.call.failed`): its kind, never its words (which may be Life's own text).
+    var kind: String {
+        switch self {
+        case .refused, .notPaired, .wrongCode: "refused"
+        case .timedOut: "timedOut"
+        case .streamDropped: "dropped"
+        case .unreachable: "unreachable"
+        case .offline: "offline"
+        case .failed, .cancelled: "failed"
+        }
+    }
+
     /// The error as this module names it: a `URLError` that means "cannot reach", else the error in words.
     public static func of(_ error: any Error) -> MCPError {
         if let known = error as? MCPError { return known }

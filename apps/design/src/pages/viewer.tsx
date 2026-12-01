@@ -6,7 +6,7 @@ import {
   dateLabelOf,
   dateOf,
   type Entry,
-  ROOT,
+  pathOf,
   SHOWN,
   urlOf,
 } from "../catalog";
@@ -155,9 +155,7 @@ function Note({ markdown, path }: { markdown?: string; path: string }) {
         a.target = "_blank";
         continue;
       }
-      const inside = target.pathname.startsWith(`/${ROOT}`)
-        ? decodeURIComponent(target.pathname.slice(ROOT.length + 1))
-        : undefined;
+      const inside = pathOf(decodeURIComponent(target.pathname.slice(1)));
       a.href =
         inside && (inside.endsWith("/") || SHOWN.test(inside))
           ? hrefOf(inside) + target.hash

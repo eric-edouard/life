@@ -72,9 +72,8 @@ step with its regression case, never a `correct` line, even when he confirms it.
 
 Anything a person sees (the iPhone app, the Mac app, notifications, mail, Ask Life's answers, cards) starts from the
 life-design skill (`.claude/skills/life-design/SKILL.md`, the rules in force; every design brief names it), then
-`docs/design/sources-of-truth.md` when it needs more, in its order: product rules, philosophy and guidelines, App v4
-and its rulebook, the brand, the glossary; then what the system really does; then what is built. Decisions in
-`docs/design/philosophy.md` are never asked again or designed away. Designs and "done means ran live":
+`docs/design/sources-of-truth.md` for lookup as needed. The newest explicit pick wins within its scope;
+`docs/design/philosophy.md` preserves the dated decisions, never to be asked again or designed away. Designs and "done means ran live":
 `.claude/rules/surfaces.md`.
 
 ## Invariants
