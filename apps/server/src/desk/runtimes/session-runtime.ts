@@ -23,19 +23,27 @@ import type { Row } from "./runtime-rows";
 // retry covers. Each spawn records its pid for the resource sample (`DESK_AGENT_PIDS`). This file names no runtime and no
 // protocol.
 
-/** Records pid `pid` as agent `agent`'s runtime, clearing its file when the process ends: what the resource sample sums an agent's processes by (`agentPidsOf`). */
+/** Records pid `pid` as agent `agent`'s runtime, clearing its file when the process ends: what the resource sample sums an agent's processes by (`readAgentPids`). */
 function recordAgentPid(pid: number | undefined, agent: string) {
   if (!pid) {
     return;
   }
-  mkdirSync(DESK_AGENT_PIDS, { recursive: true });
-  writeFileSync(join(DESK_AGENT_PIDS, String(pid)), agent);
+  try {
+    mkdirSync(DESK_AGENT_PIDS, { recursive: true });
+    writeFileSync(join(DESK_AGENT_PIDS, String(pid)), agent);
+  } catch {
+    // Telemetry must never prevent a turn.
+  }
 }
 
 /** Drops that record. `shortcut:` a record outliving a SIGKILLed desk stays (its pid is no longer a process of the desk's, so nothing reads it); prune the folder at spawn if crashes ever leave many. */
 const forgetAgentPid = (pid: number | undefined) => {
   if (pid) {
-    rmSync(join(DESK_AGENT_PIDS, String(pid)), { force: true });
+    try {
+      rmSync(join(DESK_AGENT_PIDS, String(pid)), { force: true });
+    } catch {
+      // Telemetry must never prevent settlement.
+    }
   }
 };
 

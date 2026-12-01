@@ -5,6 +5,8 @@ import { writeWhole } from "../core/files";
 import { setSettings, settings } from "../core/settings";
 import { LEDGER } from "../memory/memory-files";
 import type { LedgerEntry } from "../records/ledger-entry";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as backend from "../todo-list/backend";
 import { reminders, unshared } from "../todo-list/remctl";
 import {
   AutoAdded,
@@ -277,6 +279,37 @@ test("a tick the list app refused is no tick: the ticks throw with its error, so
   } finally {
     refused.mockRestore();
     reported.mockRestore();
+    writeWhole(LEDGER, before);
+  }
+});
+
+test("an add checks for an item he created since the last pull, not just the ledger", async () => {
+  const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "";
+  const pull = spyOn(backend, "pull").mockResolvedValue({
+    deleted: [],
+    live: [{ completed: false, id: "5432", title: "Buy a blue lamp" }],
+    prefix: "reminder",
+    shared: [],
+  });
+  const write = spyOn(backend, "write");
+  try {
+    const result = await changeAskedTodoItem(
+      {
+        kind: "add",
+        said: "add buy a blue lamp",
+        title: "Buy a blue lamp",
+        why: "a test",
+      },
+      "session"
+    );
+    expect(result).toMatchObject({
+      result: "duplicate",
+      target: "reminder:5432",
+    });
+    expect(write).not.toHaveBeenCalled();
+  } finally {
+    pull.mockRestore();
+    write.mockRestore();
     writeWhole(LEDGER, before);
   }
 });

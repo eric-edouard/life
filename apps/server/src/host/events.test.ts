@@ -1,12 +1,13 @@
-import { expect, setSystemTime, test } from "bun:test";
+import { expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { HOUR } from "../core/clock";
+import { HOUR, MIN } from "../core/clock";
 import { DECISIONS } from "../memory/decision-lines";
 import {
   answerDecision,
   requestDecision,
   withdrawDraftsAnsweredInChat,
 } from "../memory/decisions";
+import { sourceOf } from "../memory/sources";
 import { readPeople } from "../memory/who";
 import type { SourceEvent } from "../records/source";
 import {
@@ -499,4 +500,63 @@ test("a call matches by chat, app and person against who was on it, whoever plac
     "until",
     "video",
   ]);
+});
+
+test("a reply before the deadline is withdrawn once even when the next poll is after the deadline", async () => {
+  rmSync(DECISIONS, { force: true });
+  const start = new Date("2026-11-18T11:00:00.000Z");
+  const minuteAt = (min: number) => new Date(start.getTime() + min * MIN);
+  const chat = "155@s.whatsapp.net";
+  const source = sourceOf("whatsapp");
+  if (source.kind !== "chat") {
+    throw new Error("expected a chat source");
+  }
+  const read = spyOn(source, "read").mockReturnValue([]);
+  setSystemTime(start);
+  try {
+    const draft = { channel: "whatsapp", text: "Friday works", to: "Kit" };
+    const { id } = await requestDecision(
+      "planner",
+      {
+        context: "A made-up reason to ask.",
+        deadline: minuteAt(63).toISOString(),
+        draft,
+        onSilence: "wait",
+        options: [
+          { id: "send", label: "Send", outgoing: true },
+          { id: "wait", label: "Wait" },
+        ],
+        question: "Send Kit this?",
+        title: "Confirm Friday",
+      },
+      start,
+      () => Promise.resolve({ ...draft, chat })
+    );
+    const poll = (name: string, cursor: string | null) =>
+      pollEvents({ arguments: {}, cursor, name }, "planner");
+    setSystemTime(minuteAt(60));
+    const first = await poll(DECISION_LAPSED, null);
+    expect(first.events).toEqual([]);
+    read.mockReturnValue([
+      message("whatsapp", {
+        at: minuteAt(61).toISOString(),
+        chat,
+        fromMe: true,
+      }),
+    ]);
+    setSystemTime(minuteAt(65));
+    expect((await poll(DECISION_LAPSED, first.cursor)).events).toEqual([]);
+    setSystemTime(minuteAt(66));
+    const withdrawn = await poll(DECISION_WITHDRAWN, first.cursor);
+    expect(withdrawn.events).toMatchObject([
+      { data: { id }, name: DECISION_WITHDRAWN },
+    ]);
+    expect((await poll(DECISION_WITHDRAWN, withdrawn.cursor)).events).toEqual(
+      []
+    );
+  } finally {
+    read.mockRestore();
+    setSystemTime();
+    rmSync(DECISIONS, { force: true });
+  }
 });

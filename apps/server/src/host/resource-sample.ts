@@ -69,7 +69,7 @@ const BRIDGE = /^\.\/bridge -c (.*)\/config\.yaml$/;
 const BRIDGES = new Set<string>(NETWORKS.map((n) => n.name));
 
 /** The agent each runtime the desk has running belongs to, by pid: its record at spawn (`spawnFor`), never its environment. */
-export function agentPidsOf(dir = DESK_AGENT_PIDS) {
+export function readAgentPids(dir = DESK_AGENT_PIDS) {
   const byPid = new Map<number, string>();
   let names: string[] = [];
   try {
@@ -205,7 +205,7 @@ export async function sampleResources() {
       read(["pmset", "-g", "therm"]),
     ]);
     log("resource.sample", {
-      procs: ps === null ? null : groupsOf(parsePs(ps), agentPidsOf()),
+      procs: ps === null ? null : groupsOf(parsePs(ps), readAgentPids()),
       ...systemOf({ batt, df, load, pressure, swap, therm }),
     });
   } finally {

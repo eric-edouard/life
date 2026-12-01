@@ -16,7 +16,12 @@ import {
 import { directChats } from "../memory/closeness";
 import { sendOf } from "../memory/decision-fold";
 import type { Decision } from "../memory/decision-lines";
-import { decisionsNow, settledAtOf, settledBetween } from "../memory/decisions";
+import {
+  decisionsNow,
+  settledAtOf,
+  settledBetween,
+  withdrawDraftsAnsweredInChat,
+} from "../memory/decisions";
 import { isBatchOf } from "../memory/draft";
 import { cardsHearingOf } from "../memory/draft-contest";
 import { hearVoiceNotes, readFiles, showFiles } from "../memory/message-files";
@@ -296,9 +301,15 @@ export function pollDecisions(
       states.includes(d.state) &&
       cardsHearingOf(d, all).some((c) => c.asker === agent)
   );
+  // Before reporting silence, check for his reply through each due draft's deadline.
+  const withdrawn =
+    name === DECISION_LAPSED
+      ? withdrawDraftsAnsweredInChat(now, undefined, settled)
+      : [];
+  const remaining = settled.filter((d) => !withdrawn.includes(d.id));
   return {
     cursor: decisionCursorOf(now),
-    events: settled.map((d) => {
+    events: remaining.map((d) => {
       const at = d.answer?.at ?? settledAtOf(d) ?? d.deadline;
       // A merged card's asker hears his answer, never the holder's words or its `onSilence`.
       const isOwn = d.asker === agent;

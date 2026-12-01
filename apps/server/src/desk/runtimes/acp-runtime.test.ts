@@ -1,4 +1,6 @@
-import { expect, setDefaultTimeout, test } from "bun:test";
+import { expect, setDefaultTimeout, spyOn, test } from "bun:test";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as fs from "node:fs";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +15,7 @@ import { advance, setup } from "../test-desk";
 import { acpRuntime } from "./acp-runtime";
 import type { Agent } from "./contract";
 import type { Row } from "./runtime-rows";
-import { LAUNCH_WITHIN_MS } from "./session-runtime";
+import { LAUNCH_WITHIN_MS, openingOf, spawnFor } from "./session-runtime";
 
 // The ACP runtime against a made-up ACP agent (`fake-acp-agent.ts`), one case per rule the wait contract leans on.
 // Nothing runs a real adapter.
@@ -652,4 +654,29 @@ test("a stop while a send launches kills its adapter at once: the launch fails",
     20_000,
     50
   );
+});
+
+test("PID telemetry write and removal failures do not prevent a process from starting or settling", async () => {
+  const write = spyOn(fs, "writeFileSync").mockImplementationOnce(() => {
+    throw new Error("disk full");
+  });
+  const remove = spyOn(fs, "rmSync").mockImplementationOnce(() => {
+    throw new Error("unlink failed");
+  });
+  try {
+    const child = spawnFor(
+      agentIn(),
+      [process.execPath, "-e", "process.exit(0)"],
+      {},
+      openingOf()
+    );
+    await child.close();
+    await child.exited;
+    expect(child.child.exitCode).toBe(0);
+    expect(write).toHaveBeenCalled();
+    expect(remove).toHaveBeenCalled();
+  } finally {
+    write.mockRestore();
+    remove.mockRestore();
+  }
 });

@@ -117,7 +117,8 @@ function linesOf(
 export function inbound(
   s: Snapshot,
   ledger: readonly LedgerEntry[],
-  at: string
+  at: string,
+  lastCompleted?: ReadonlySet<string>
 ) {
   // Only this backend's lines: another backend's items (before a switch) are never read here, never marked lost.
   const actions = ledger.filter((a) => a.target.startsWith(`${s.prefix}:`));
@@ -147,11 +148,13 @@ export function inbound(
   }
   // Left, linked to nothing: his new to-do item, or Life's add whose answer was lost (or is still coming: it waits).
   const lost = lostAdds(actions);
-  for (const r of byId.values()) {
+  // A new item may already be ticked by the next pull. Do not import old completed history.
+  const newItems = [...byId.values()].filter(
+    (r) => !r.completed || lastCompleted?.has(r.id) === false
+  );
+  for (const r of newItems) {
     const tried = lost.get(normalize(r.title));
-    if (
-      !(r.completed || (tried && Date.parse(at) - Date.parse(tried) < LAG_MS))
-    ) {
+    if (!tried || Date.parse(at) - Date.parse(tried) >= LAG_MS) {
       const after = {
         ...fieldsNow(r),
         created: r.createdDate,

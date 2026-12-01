@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readResourceSamples } from "../memory/run-log";
-import { agentPidsOf, groupsOf, parsePs, systemOf } from "./resource-sample";
+import { groupsOf, parsePs, readAgentPids, systemOf } from "./resource-sample";
 
 // As `ps -axww` shows them: the command line alone.
 const PS = `
@@ -52,13 +52,13 @@ test("the agent pids are the desk's records at spawn, one file a runtime; none w
   const dir = mkdtempSync(join(tmpdir(), "life-agent-pids-"));
   writeFileSync(join(dir, "104"), "agt_0a0a0a0a0a0a");
   writeFileSync(join(dir, "105"), "agt_0b0b0b0b0b0b\n");
-  expect(agentPidsOf(dir)).toEqual(
+  expect(readAgentPids(dir)).toEqual(
     new Map([
       [104, "agt_0a0a0a0a0a0a"],
       [105, "agt_0b0b0b0b0b0b"],
     ])
   );
-  expect(agentPidsOf(join(dir, "gone"))).toEqual(new Map());
+  expect(readAgentPids(join(dir, "gone"))).toEqual(new Map());
 });
 
 test("the system's side of a sample, from its tools' own words; a tool that failed is null, a true 0 stays", () => {

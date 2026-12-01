@@ -198,15 +198,21 @@ test("lifelog down, the to-do pull still runs, on its own 5-minute timer (1 Nov:
   ];
   const timer = spyOn(globalThis, "setInterval");
   const cleared = spyOn(globalThis, "clearInterval");
-  const every = (ms: number) =>
-    timer.mock.calls.find((c) => c[1] === ms)?.[0] as (() => void) | undefined;
+  const every = (name: string, ms: number) => {
+    const calls = timer.mock.calls.filter(
+      (c) => (c[0] as () => void).name === name
+    );
+    expect(calls.map((c) => c[1])).toEqual([ms]);
+    return calls[0]?.[0] as (() => void | Promise<void>) | undefined;
+  };
   try {
     expect(await watch()).toBe(0);
     // The first read at start, then one every 5 minutes, never the minute's.
     expect(pull).toHaveBeenCalledTimes(1);
-    every(5 * MIN)?.();
+    await every("pullTodoList", 5 * MIN)?.();
+    every("withdrawAnsweredEvery", 5 * MIN);
     expect(pull).toHaveBeenCalledTimes(2);
-    every(MIN)?.();
+    await every("minute", MIN)?.();
     expect(pull).toHaveBeenCalledTimes(2);
     expect(cleared).toHaveBeenCalledWith(timer.mock.results[0]?.value);
   } finally {

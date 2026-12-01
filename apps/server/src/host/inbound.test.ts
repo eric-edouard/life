@@ -395,3 +395,22 @@ test("Life's move whose answer was lost is no change of his: an import under the
 test("after a switch of backend, the other backend's items are never read: a Google pass over a Reminders ledger writes nothing", () => {
   expect(inbound(snap([], { prefix: "gtask" }), base, AT)).toEqual([]);
 });
+
+test("an item created and completed between pulls is recorded once, not old completed history", () => {
+  const old = rem({ completed: true, id: "old" });
+  const fresh = rem({ completed: true, id: "new" });
+  const previous = new Set(["old"]);
+  const now = snap([rem(), old, fresh]);
+  const lines = inbound(now, base, "2026-10-21T12:05:00.000Z", previous);
+  expect(lines).toMatchObject([
+    { after: { completed: true }, target: "reminder:new" },
+  ]);
+  expect(
+    inbound(
+      now,
+      [...base, ...lines],
+      "2026-10-21T12:10:00.000Z",
+      new Set(["old", "new"])
+    )
+  ).toEqual([]);
+});
