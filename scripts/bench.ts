@@ -174,13 +174,9 @@ async function run(
 }
 
 /** The main checkout (this repo's first worktree): its .env. */
-const mainCheckout = () =>
+const mainCheckout = (repo: string) =>
   dirname(
-    gitOut(LIFE_CODE_DIR, [
-      "rev-parse",
-      "--path-format=absolute",
-      "--git-common-dir",
-    ])
+    gitOut(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
   );
 
 /**
@@ -189,12 +185,16 @@ const mainCheckout = () =>
  * git config every worktree shares, which parallel checkouts would race on), the main checkout's .env, and `state` from
  * this process's state dir (`LIFE_STATE_DIR`: production's when run from the main checkout) in its own derived/.
  */
-export async function checkout(dir: string, state: string[]) {
-  gitOut(LIFE_CODE_DIR, ["worktree", "add", "--detach", dir, "HEAD"]);
+export async function checkout(
+  dir: string,
+  state: string[],
+  repo = LIFE_CODE_DIR
+) {
+  gitOut(repo, ["worktree", "add", "--detach", dir, "HEAD"]);
   await execOk(["bun", "install", "--frozen-lockfile", "--ignore-scripts"], {
     cwd: dir,
   });
-  await symlink(join(mainCheckout(), ".env"), join(dir, ".env"));
+  await symlink(join(mainCheckout(repo), ".env"), join(dir, ".env"));
   await linkState(join(dir, "derived"), state);
 }
 

@@ -3,8 +3,8 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "@life/server/src/core/paths";
-import { git } from "@life/server/src/core/proc";
+import { LIFE_STATE_DIR } from "@life/server/src/core/paths";
+import { execOk, gitOut } from "@life/server/src/core/proc";
 import { checkout, factTable, linkState } from "./bench";
 
 const counts = (held: number) => ({
@@ -76,15 +76,40 @@ test("a bench worktree runs its own code: its workspace packages resolve inside 
   const tmp = mkdtempSync(join(tmpdir(), "life-checkout-"));
   const dir = join(tmp, "code");
   try {
-    await checkout(dir, []);
+    const repo = join(tmp, "repo");
+    gitOut(tmp, ["init", "-q", repo]);
+    await mkdir(join(repo, "apps/server"), { recursive: true });
+    await writeFile(
+      join(repo, "package.json"),
+      JSON.stringify({
+        dependencies: { "@life/server": "workspace:*" },
+        private: true,
+        workspaces: ["apps/*"],
+      })
+    );
+    await writeFile(
+      join(repo, "apps/server/package.json"),
+      JSON.stringify({ name: "@life/server", version: "1.0.0" })
+    );
+    await execOk(["bun", "install", "--ignore-scripts"], { cwd: repo });
+    gitOut(repo, ["add", "package.json", "apps", "bun.lock"]);
+    gitOut(repo, [
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.test",
+      "commit",
+      "-qm",
+      "fixture",
+    ]);
+    await checkout(dir, [], repo);
     expect(realpathSync(join(dir, "node_modules/@life/server"))).toBe(
       join(realpathSync(dir), "apps/server")
     );
   } finally {
-    git(LIFE_CODE_DIR, ["worktree", "remove", "--force", dir]);
     rmSync(tmp, { force: true, recursive: true });
   }
-}, 60_000);
+});
 
 test("a linked state dir is the live state's by links: removing it leaves the live files and folders whole", async () => {
   await mkdir(join(LIFE_STATE_DIR, "kept"), { recursive: true });
