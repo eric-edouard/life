@@ -92,6 +92,8 @@
   ],
   "jobs": [
     {
+      "captureEnd": "2026-10-14T10:01:00.000Z",
+      "captureStart": "2026-10-14T10:00:00.000Z",
       "durationSeconds": 60,
       "endedOnSilence": null,
       "id": "00000000-0000-4000-8000-000000000003",
