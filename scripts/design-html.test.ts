@@ -181,9 +181,9 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "docs/design/2026-11-29-into-the-chat/index.html": {
     colour: 7,
-    px: 163,
+    px: 147,
     styleBlocks: 1,
-    styleLines: 117,
+    styleLines: 101,
   },
   "docs/design/2026-11-29-setup-permissions/index.html": {
     colour: 31,

@@ -20,8 +20,8 @@ struct TurnStage<Title: View, Answer: View>: View {
     @ViewBuilder let answer: Answer
     @State private var titleHeight: CGFloat = 0
     @State private var hasRisen = false
-    /// The prototype's caption: its title at 46 %, faded.
-    private let caption = 0.46
+    /// The landed title settles at the conversation’s reading size.
+    private let caption = TypeStep.threadBody.size / TypeStep.profileName.size
 
     var body: some View {
         GeometryReader { geo in
@@ -29,7 +29,7 @@ struct TurnStage<Title: View, Answer: View>: View {
             let answerTop =
                 !hasTitle
                 ? 0
-                : hasLanded ? titleHeight * caption + Metrics.Spacing.l : titleTop + titleHeight + Metrics.Spacing.m
+                : (hasLanded ? titleHeight * caption : titleTop + titleHeight) + Metrics.Spacing.threadSpeakerGap
             ZStack(alignment: .top) {
                 ScrollView {
                     answer.padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.m)
@@ -50,7 +50,10 @@ struct TurnStage<Title: View, Answer: View>: View {
                             titleHeight = $0
                         }
                         // Typed, it rises from the field at the field's size; landed, it shrinks to the caption.
-                        .scaleEffect(hasLanded ? caption : hasRisen ? 1 : 16 / 34, anchor: .top)
+                        .scaleEffect(
+                            hasLanded ? caption : hasRisen ? 1 : TypeStep.body15.size / TypeStep.profileName.size,
+                            anchor: .top
+                        )
                         .opacity(hasLanded ? 0.6 : hasRisen ? 1 : 0.5)
                         .offset(y: hasLanded ? Metrics.Spacing.xs : hasRisen ? titleTop : geo.size.height)
                 }
