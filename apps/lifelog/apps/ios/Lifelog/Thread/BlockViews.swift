@@ -23,14 +23,14 @@ struct BlockView: View {
         case .phrase(let phrase):
             PhraseBlock(text: phrase.text, mine: phrase.mine, lang: phrase.lang)
         case .place(let place):
-            Button {
-                var c = URLComponents(string: "https://maps.apple.com/")
-                c?.queryItems = [URLQueryItem(name: "q", value: "\(place.name), \(place.address)")]
-                if let url = c?.url { openURL(url) }
-            } label: {
-                PlaceBlock(name: place.name, address: place.address)
-            }
-            .buttonStyle(.plain)
+            PlaceBlock(
+                name: place.name, address: place.address,
+                tap: { action in
+                    guard action == .openMaps else { return }
+                    var c = URLComponents(string: "https://maps.apple.com/")
+                    c?.queryItems = [URLQueryItem(name: "q", value: "\(place.name), \(place.address)")]
+                    if let url = c?.url { openURL(url) }
+                })
         case .question(let q):
             QuestionBlock(answers: q.answers, recommended: q.recommended, say: { _ = actions.say($0) })
         case .whichPerson(let people):

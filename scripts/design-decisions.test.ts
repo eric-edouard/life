@@ -73,7 +73,15 @@ const checks: Record<string, () => void> = {
       'href="https://maps.apple.com/?q=Example%2C%20Test%20village"'
     );
     expect(html).toContain(">Maps<");
-    expect(app("DesignSystem/PlaceBlock")).toContain('Text("Maps")');
+    // The look is the catalog's now: "Maps" is its data, and the block only names the component.
+    expect(app("DesignSystem/PlaceBlock")).toContain(
+      'CatalogComponent(name: "place"'
+    );
+    expect(
+      read(
+        "apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json"
+      )
+    ).toContain('"text": "Maps"');
     const place = app("Thread/BlockViews")
       .split("case .place(let place):")[1]
       ?.split("case .question")[0];

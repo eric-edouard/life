@@ -48,7 +48,7 @@ import {
 import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";
 import { connectGoogle } from "./connect-google";
-import { designCommand } from "./design-catalog";
+import { designCommand } from "./design-catalog-store";
 import { stage } from "./export";
 import { gateway } from "./gateway";
 import { connector } from "./http/http";

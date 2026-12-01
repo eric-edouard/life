@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { setSettings } from "../core/settings";
-import { designCatalogAt } from "../host/design-catalog";
+import { designCatalogAt } from "../host/design-catalog-store";
 import { agentInRole } from "../host/desk-read";
 import { MAIN_BRIEF } from "./main-session";
 import { askedOf, callDoorOf, setup } from "./test-desk";

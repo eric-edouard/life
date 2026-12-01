@@ -33,6 +33,7 @@ import {
   verify,
 } from "./mcp-test-harness";
 import { isHisRead, NOT_HIS, withinBudgetOf } from "./mcp-tool";
+import { expectWire } from "./wire-fixture";
 
 const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="life:read offline_access"`;
 const HIS_ONLY = [
@@ -780,8 +781,14 @@ test("read_design_catalog is conditional and has no write arguments", async () =
   const first = await read({});
   expect(first.basics["greeting.size"]).toBe("64");
   expect(first.basics["owner.alignment"]).toBe("right");
+  // The phone draws components from the same read: the live ones, the draft ones, and the blocks they need.
+  expect(first.blocks).toBe(1);
+  expect(first.components.place.tree.block).toBe("card");
+  expect(first.draft).toEqual(first.components);
   expect(await read({ ifNot: first.version })).toEqual({
     unchanged: true,
     version: first.version,
   });
+  // The shape Kit decodes: one wire fixture, which drifts on either side first.
+  expectWire("design-catalog", first);
 });

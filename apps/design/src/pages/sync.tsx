@@ -1,22 +1,12 @@
-// Sync (`#/sync[/<status>]`): every shown kind with its sync status, worst first, and its parity rows; one status alone
-// when the route names it.
+// Sync (`#/sync[/<status>]`): every shown kind with its sync status, worst first; one status alone when the route names it.
 import pages from "virtual:shown-kinds";
 import { SYNC_STATUSES } from "../shown-kind";
 import { hrefOf } from "../site";
-import {
-  Header,
-  kindHrefOf,
-  rowsOf,
-  rowWordsOf,
-  StatusChip,
-  statusOf,
-  useBoard,
-} from "./parts";
+import { Header, kindHrefOf, StatusChip, statusOf } from "./parts";
 
 export function Sync({ status }: { status?: string }) {
-  const board = useBoard();
   const rows = pages
-    .map((p) => ({ p, status: statusOf(p, board) }))
+    .map((p) => ({ p, status: statusOf(p) }))
     .filter((r) => !status || r.status === status)
     .toSorted(
       (a, b) =>
@@ -25,7 +15,7 @@ export function Sync({ status }: { status?: string }) {
   return (
     <div className="flex flex-col gap-8">
       <Header
-        about="Computed, never typed: from each kind's design states, whether the app has a view for it, and its rows on the parity board's last run. A kind takes its worst row."
+        about="Computed, never typed: from each kind's design states and whether the app has a view for it."
         title="Sync"
       />
       <nav className="flex flex-wrap gap-2">
@@ -54,12 +44,7 @@ export function Sync({ status }: { status?: string }) {
             </a>
             <span className="text-faint text-meta">{p.group}</span>
             <span className="ml-auto flex flex-wrap items-baseline gap-2">
-              {rowsOf(p, board).map((r) => (
-                <span className="text-faint text-meta" key={r.id}>
-                  {r.id} {rowWordsOf(r)}
-                </span>
-              ))}
-              <StatusChip at={board.at} status={s} />
+              <StatusChip status={s} />
             </span>
           </li>
         ))}

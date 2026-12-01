@@ -1,7 +1,12 @@
 import Foundation
 
-/// The served thread basics. Both the server and this decoder read the same bundled definitions.
-public struct DesignCatalog: Codable, Equatable, Sendable, ParsedRead, NamesParties, VersionedRead {
+/// The served design catalog: the thread's basics and the components the phone draws, as data. Both the server and this
+/// decoder read the same bundled files, and `records/design-catalog.test.ts` checks the components one.
+public struct DesignCatalog: Decodable, Equatable, Sendable, ParsedRead, NamesParties, VersionedRead {
+    /// The building blocks this build draws (`records/design-catalog.ts`, `BLOCKS`): a catalog that needs newer ones is
+    /// refused whole, and the phone keeps its last good catalog.
+    public static let blocks = 1
+
     private struct Basic: Decodable, Sendable {
         let description: String
         let `default`: String
@@ -22,6 +27,21 @@ public struct DesignCatalog: Codable, Equatable, Sendable, ParsedRead, NamesPart
         }
     }
 
+    /// The bundled catalog: the fallback every phone ships, refreshed from the live one whenever a Swift building-block
+    /// PR or a release is built.
+    private struct Bundled: Decodable, Sendable {
+        let blocks: Int
+        let components: [String: CatalogEntry]
+    }
+
+    private static let bundled: Bundled = {
+        guard let url = Bundle.module.url(forResource: "design-catalog", withExtension: "json"),
+            let data = try? Data(contentsOf: url),
+            let bundled = try? JSONDecoder().decode(Bundled.self, from: data)
+        else { preconditionFailure("design-catalog.json is not in this build") }
+        return bundled
+    }()
+
     private static let definitions: [String: Basic] = {
         guard let url = Bundle.module.url(forResource: "design-basics", withExtension: "json"),
             let data = try? Data(contentsOf: url),
@@ -32,19 +52,53 @@ public struct DesignCatalog: Codable, Equatable, Sendable, ParsedRead, NamesPart
 
     public static func cacheKey(clientID: String) -> String { "read_design_catalog-\(clientID)" }
 
-    public static let builtIn = DesignCatalog(version: nil, basics: definitions.mapValues(\.`default`))
+    public static let builtIn = DesignCatalog(
+        version: nil, basics: definitions.mapValues(\.`default`), blocks: blocks,
+        components: bundled.components, draft: bundled.components)
 
     public let version: String?
     public let basics: [String: String]
+    public let blocks: Int
+    /// The live components: what every screen but the design page draws.
+    public let components: [String: CatalogEntry]
+    /// The draft components: what a design change is shown as before it is published.
+    public let draft: [String: CatalogEntry]
     public var parties: [Party] { [] }
 
+    init(
+        version: String?, basics: [String: String], blocks: Int = DesignCatalog.blocks,
+        components: [String: CatalogEntry] = [:], draft: [String: CatalogEntry] = [:]
+    ) {
+        (self.version, self.basics, self.blocks, self.components, self.draft) =
+            (version, basics, blocks, components, draft)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case basics, blocks, components, draft, version
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // An older reader draws what this build knows: a catalog with no components is the basics alone.
+        (version, basics, blocks) = (
+            try c.decodeIfPresent(String.self, forKey: .version),
+            try c.decode([String: String].self, forKey: .basics),
+            try c.decodeIfPresent(Int.self, forKey: .blocks) ?? DesignCatalog.blocks
+        )
+        components = try c.decodeIfPresent([String: CatalogEntry].self, forKey: .components) ?? [:]
+        draft = try c.decodeIfPresent([String: CatalogEntry].self, forKey: .draft) ?? components
+    }
+
     public static func parsed(_ text: String) throws -> Self {
-        let catalog = try JSONDecoder().decode(Self.self, from: Data(text.utf8))
+        guard let catalog = try? JSONDecoder().decode(Self.self, from: Data(text.utf8)) else {
+            throw MCPError.failed("Life's design catalog is not what this app reads.")
+        }
         guard let version = catalog.version, !version.isEmpty,
             catalog.basics.count == definitions.count,
             definitions.allSatisfy({ name, definition in
                 catalog.basics[name].map(definition.allows) == true
-            })
+            }),
+            catalog.blocks <= Self.blocks
         else {
             throw MCPError.failed("Life's design catalog is not supported by this build.")
         }
@@ -60,5 +114,12 @@ public struct DesignCatalog: Codable, Equatable, Sendable, ParsedRead, NamesPart
     public func number(_ name: String) -> Double {
         guard let number = Double(value(name)) else { preconditionFailure("\(name) is not a number") }
         return number
+    }
+
+    /// The entry a screen draws `name` with: the served one when this build can draw it, else the bundled one. One bad
+    /// edit falls back for that component alone, never the whole screen.
+    public func component(_ name: String) -> CatalogEntry? {
+        if let served = components[name], served.isSupported, served.isBound { return served }
+        return Self.builtIn.components[name]
     }
 }

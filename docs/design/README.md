@@ -30,7 +30,7 @@ App v4 is a picked scenario from 26 Nov; later explicit picks govern their scope
 
 | Design | What it is |
 |---|---|
-| [Parity board](2026-11-23-chat-first/2026-11-26-parity-board.html) | Each prototype state beside the app's screen of it, and whether it is green. `bun run parity` writes it to `parity/` (never committed); the owner's verdicts are [`parity-verdicts.json`](parity-verdicts.json), told in chat |
+| [Parity board](2026-11-23-chat-first/2026-11-26-parity-board.html) | History: each prototype state beside the app's screen of it, and whether it was green (the board and its runs were removed on 1 Dec) |
 | [Reviewer prompt](2026-11-23-chat-first/2026-11-26-parity-review.md) | What the fresh reviewer is asked of each pair |
 | [Library against the iPhone app](2026-11-30-library-vs-app.md) | Read-only comparison of the 15 HTML components with Swift and App v4, by difference and source line |
 
@@ -47,9 +47,8 @@ Three pages the designs app draws itself, never copies:
 The app's In code pages list every shown kind (`SHOWN_KINDS`, `scripts/shown-kinds.ts`) with its parameters, a form of
 them checked against its real zod schema, its library drawing and its design states; Sync gives each its sync status,
 never typed. Each kind's entry is in [`shown-kinds.json`](shown-kinds.json): the component that draws it and its design
-states, each with its scene, the part it draws, its parity row and what it waits on (`planned`). Every side-panel scene
-is a state's or in its `leftOut` with why, so the board and the list cover the same scenes
-(`design-components.test.ts` checks).
+states, each with its scene, the part it draws and what it waits on (`planned`). Every side-panel scene is a state's or
+in its `leftOut` with why, so the prototype and the list cover the same scenes (`design-components.test.ts` checks).
 
 ## History
 
