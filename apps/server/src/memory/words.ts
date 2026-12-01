@@ -28,7 +28,11 @@ import { chatTakesLinesOf } from "./draft-send";
 import { findTurn, findUnit } from "./find-refs";
 import { deletionsNow, readJudgments } from "./memory-files";
 import { type Candidate, owed } from "./open-items";
-import { readPassageCandidates, readPassages } from "./passages";
+import {
+  boundedPassagesOf,
+  readPassageCandidates,
+  readPassages,
+} from "./passages";
 import type { SourceLine } from "./quote-check";
 import { OWNER, type Truth } from "./read-truth";
 import {
@@ -70,7 +74,7 @@ import {
 import { readNearest } from "./vectors";
 import { withGuessesShown } from "./voice-guesses";
 import { meant, nameRefusalOf, type People, readPeople } from "./who";
-import { type DayRange, dayRange, localDate, localTime, time } from "./zones";
+import { type DayRange, localDate, localTime, time } from "./zones";
 
 // The words of units: for the memory steps (`voiceLines`, `chatLines`), and on demand for `bun life memory fetch|chats` and the Chats section of `search`: Life stores no transcript text, so the spoken words are fetched
 // from the voice server when asked for and printed, never written to disk; chats are read from the archives (WhatsApp and
@@ -169,6 +173,13 @@ export async function turnLines(
   );
 }
 
+/** Conversation-day records are selected by each turn's start date. Older frozen chapters keep their stored bounds. */
+function turnsOnUnitDay(turns: VoiceTurn[], unit?: Unit) {
+  return unit && !isFrozen(unit)
+    ? turns.filter((t) => localDate(t.at) === unit.date)
+    : turns;
+}
+
 /**
  * The lines of each voice unit among `units`, by unit id: who spoke and when from the watcher's store, the words from
  * the voice server (`turnLines`). The one way the memory steps read a recording's words.
@@ -183,12 +194,13 @@ export async function spokenLines(
   if (voice.length === 0) {
     return new Map<string, SourceLine[]>();
   }
+  const names = voiceNames(truth);
   const turns = await withStore(
     (store) =>
       new Map(
         voice.map((u) => [
           u.id,
-          turnsBetween(store, u.key, u.start, u.end, voiceNames(truth)),
+          turnsOnUnitDay(turnsBetween(store, u.key, u.start, u.end, names), u),
         ])
       ),
     open
@@ -520,19 +532,24 @@ async function spokenPage(
   const turns =
     span && isEmptySpan(span)
       ? []
-      : await withStore(
-          (store) =>
-            span
-              ? turnsOverlapping(
-                  store,
-                  key,
-                  span.at ?? "",
-                  span.until ?? "9999",
-                  names
-                )
-              : turnsBetween(store, key, unit?.start, unit?.end, names),
-          open
-        );
+      : await withStore((store) => {
+          if (span) {
+            return turnsOnUnitDay(
+              turnsOverlapping(
+                store,
+                key,
+                span.at ?? "",
+                span.until ?? "9999",
+                names
+              ),
+              unit
+            );
+          }
+          return turnsOnUnitDay(
+            turnsBetween(store, key, unit?.start, unit?.end, names),
+            unit
+          );
+        }, open);
   const shown = turns.slice(from, from + limit);
   const said = await transcripts(shown);
   if (span) {
@@ -595,7 +612,12 @@ export async function chatHits(
   const best = fuse([near, held])
     .slice(0, 10)
     .map(([id]) => id);
-  const rows = readPassages(range, false, undefined, best);
+  const rows = boundedPassagesOf(
+    readPassages(range, false, undefined, best),
+    words,
+    range,
+    near
+  );
   const byId = new Map(rows.map((p) => [p.id, p]));
   const found = best
     .flatMap((id) => byId.get(id)?.events ?? [])
@@ -626,9 +648,12 @@ export async function mailHits(
     readPassageCandidates(words, range, true, undefined, !!vector);
   const { held } = candidates;
   const near = ranking?.near ?? readNearest(vector, () => candidates.hashes);
-  const rows = readPassages(range, true, undefined, [
-    ...new Set([...near, ...held]),
-  ]);
+  const rows = boundedPassagesOf(
+    readPassages(range, true, undefined, [...new Set([...near, ...held])]),
+    words,
+    range,
+    near
+  );
   const byId = new Map(rows.map((p) => [p.id, p]));
   const shown = new Map<string, (typeof rows)[number]>();
   const unitsOf = (ids: string[]) => [
@@ -691,10 +716,6 @@ export async function chatsOf(
   }
   const people = await readPeople();
   const before = o.before ? new Date(o.before).toISOString() : undefined;
-  const range = dayRange(o.from, o.to);
-  if (before && before < range.to) {
-    range.to = before;
-  }
   const known = o.who ? meant(o.who, people).known : undefined;
   const ref = known ? `person:${known}` : `${UNKNOWN}${o.who}`;
   const {
@@ -703,7 +724,7 @@ export async function chatsOf(
     failed,
     person,
     start,
-  } = readWhoChats(o, known, ref, range, before, sources, people);
+  } = readWhoChats(o, known, ref, o, before, sources, people);
   if (person && !known && shown.length === 0) {
     return asData([`(${nameRefusalOf(o.who as string, people)})`]);
   }

@@ -2,6 +2,7 @@ import { DAY, iso, MIN, minutes } from "../core/clock";
 import { digest } from "../core/hash";
 import type { SourceEvent } from "../records/source";
 import { readScreen, WEB } from "../sources/screen";
+import { screenDayStintRuns, screenDayStints } from "./activity-days";
 import type { Draft } from "./calendar-events";
 import { dayStart, localDate, time } from "./zones";
 
@@ -44,13 +45,17 @@ const appNameOf = (bundle: string) =>
 const length = (e: SourceEvent) =>
   Date.parse(e.until ?? e.at) - Date.parse(e.at);
 
-/** One device's stints of one local day, each list in time order. */
-const deviceDays = (events: SourceEvent[]) => [
-  ...Map.groupBy(
-    events.toSorted((a, b) => a.at.localeCompare(b.at)),
-    (e) => `${e.chat}|${localDate(e.at)}`
-  ).values(),
-];
+/** One device's stints in a continuous interval of a local day. */
+function deviceDays(events: SourceEvent[]) {
+  return [
+    ...Map.groupBy(
+      screenDayStintRuns(events).sort((a, b) =>
+        a.event.at.localeCompare(b.event.at)
+      ),
+      (r) => `${r.event.chat}|${r.day ?? ""}|${r.start ?? r.event.at}`
+    ).values(),
+  ].map((group) => group.map((r) => r.event));
+}
 
 /** The apps of `list` by time in front, most first (websites are inside Safari's or Chrome's time). */
 const appsOf = (list: SourceEvent[]) =>
@@ -138,7 +143,7 @@ const hm = (ms: number) => {
 
 /** The nightly's line for a day's stints: "Mac 6 h 10 (09:05–23:40), iOS device 2 h 20"; empty with none. */
 export const screenLine = (events: SourceEvent[]) =>
-  [...Map.groupBy(events, (e) => e.chat).values()]
+  [...Map.groupBy(screenDayStints(events), (e) => e.chat).values()]
     .map((list) => {
       const apps = list.filter((e) => !e.text.startsWith(WEB));
       return {

@@ -147,10 +147,10 @@ struct ThreadView<Top: View, Field: View>: View {
     }
 
     /// A row of the thread, after its day's name when it starts a day (`previous`: the row before it, if any).
-    @ViewBuilder private func rowView(_ row: Row, after previous: Date?) -> some View {
+    @ViewBuilder private func rowView(_ row: Row, after previousDay: DateComponents?) -> some View {
         let entry = row.entry
-        if previous.map({ !calendar.isDate($0, inSameDayAs: entry.at) }) ?? true {
-            mark(dayName(entry.at)).padding(.top, previous == nil ? 0 : Metrics.Spacing.s)
+        if previousDay != calendar.dayOf(entry.at, zone: entry.timeZone) {
+            mark(dayName(entry.at, zone: entry.timeZone)).padding(.top, previousDay == nil ? 0 : Metrics.Spacing.s)
         }
         measure(
             VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
@@ -183,10 +183,15 @@ struct ThreadView<Top: View, Field: View>: View {
     }
 
     /// Today and yesterday by name, else the weekday and date.
-    private func dayName(_ day: Date) -> String {
-        if calendar.isDateInToday(day) { return String(localized: "Today") }
-        if calendar.isDateInYesterday(day) { return String(localized: "Yesterday") }
-        return day.formatted(.dateTime.weekday(.wide).day().month())
+    private func dayName(_ date: Date, zone: String? = nil) -> String {
+        let day = calendar.dayOf(date, zone: zone)
+        let now = life.now()
+        if day == calendar.dayOf(now) { return String(localized: "Today") }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), day == calendar.dayOf(yesterday) {
+            return String(localized: "Yesterday")
+        }
+        return date.formatted(
+            Date.FormatStyle(calendar: calendar, timeZone: calendar.atZone(zone).timeZone).weekday(.wide).day().month())
     }
 
     var body: some View {
@@ -234,7 +239,7 @@ struct ThreadView<Top: View, Field: View>: View {
                 let all = rows
                 let at = opening.at ?? .distantPast
                 let resumed = all.last { $0.entry.at < at }
-                let dates = all.filter { $0.id != resumed?.id }.map(\.entry.at)
+                let dates = all.filter { $0.id != resumed?.id }.map { ($0.entry.at, $0.entry.timeZone) }
                 if opening.earlierDay(of: dates, calendar: calendar) != nil {
                     Button {
                         let top = rows.first(where: { opening.isShown($0.entry.at) })?.id
@@ -249,9 +254,10 @@ struct ThreadView<Top: View, Field: View>: View {
                     opening.isShown($0.entry.at) && $0.entry.at < at && $0.id != resumed?.id
                 }
                 ForEach(Array(history.enumerated()), id: \.element.id) { i, row in
-                    let previous = i == 0 ? nil : history[i - 1].entry.at
-                    ForEach(greetings(after: previous, upTo: row.entry.at), id: \.self) { mark($0.clock) }
-                    rowView(row, after: previous)
+                    let previous = i == 0 ? nil : history[i - 1].entry
+                    let previousDay = previous.map { calendar.dayOf($0.at, zone: $0.timeZone) }
+                    ForEach(greetings(after: previous?.at, upTo: row.entry.at), id: \.self) { mark($0.clock) }
+                    rowView(row, after: previousDay)
                         .padding(
                             .top,
                             i == 0 ? 0 : catalog.number("thread.turnGap") - catalog.number("thread.itemGap"))
@@ -259,8 +265,8 @@ struct ThreadView<Top: View, Field: View>: View {
                 if opening.at != nil {
                     ForEach(greetings(after: history.last?.entry.at, upTo: at), id: \.self) { mark($0.clock) }
                     // Under what Show earlier brought back, this sitting starts at its day and time.
-                    if let last = history.last?.entry.at {
-                        if !calendar.isDate(last, inSameDayAs: at) { mark(dayName(at)) }
+                    if let last = history.last?.entry {
+                        if calendar.dayOf(last.at, zone: last.timeZone) != calendar.dayOf(at) { mark(dayName(at)) }
                         mark(at.clock)
                     }
                     openingRows
@@ -268,8 +274,14 @@ struct ThreadView<Top: View, Field: View>: View {
                 let sitting = all.filter { $0.id == resumed?.id || !($0.entry.at < at) }
                 ForEach(Array(sitting.enumerated()), id: \.element.id) { i, row in
                     let previous = i == 0 ? opening.at : sitting[i - 1].entry.at
+                    let previousDay =
+                        i == 0
+                        ? opening.at.map { calendar.dayOf($0) }
+                        : calendar.dayOf(
+                            sitting[i - 1].entry.at,
+                            zone: sitting[i - 1].entry.timeZone)
                     broughtRows(after: previous, upTo: row.entry.at)
-                    rowView(row, after: previous)
+                    rowView(row, after: previousDay)
                         .padding(
                             .top,
                             i == 0 ? 0 : catalog.number("thread.turnGap") - catalog.number("thread.itemGap"))

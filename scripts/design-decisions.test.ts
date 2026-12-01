@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ANSWERED_ENTRY =
-  /ThreadEntry\([^\n]+phase: \.answered\)[\s\S]{0,240}pending.append\(entry\)/;
+  /ThreadEntry\([\s\S]{0,240}phase: \.answered\)[\s\S]{0,240}pending\.append\(entry\)/;
 const CHAT_HEIGHT =
   /\.defaultScrollAnchor\(\.bottom\)\s*\}\s*\.frame\(maxHeight: (?!\.infinity)/;
 const WHY_DETAIL = /if isOpen\s*\{\s*VStack[^}]+\{ detail \}/;

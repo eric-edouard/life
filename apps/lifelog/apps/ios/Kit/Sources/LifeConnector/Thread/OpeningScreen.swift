@@ -1,5 +1,18 @@
 import Foundation
 
+extension Calendar {
+    public func atZone(_ identifier: String?) -> Calendar {
+        guard let identifier, let zone = TimeZone(identifier: identifier) else { return self }
+        var calendar = self
+        calendar.timeZone = zone
+        return calendar
+    }
+
+    public func dayOf(_ date: Date, zone: String? = nil) -> DateComponents {
+        atZone(zone).dateComponents([.era, .year, .month, .day], from: date)
+    }
+}
+
 /// The opening screen (the app v4 prototype, his yes of 26 Nov 2026). At launch, or back after `cleanAfter` or more in the
 /// background, the thread opens clean: his greeting, what is broken (never capped), then at most `cap` asks that block
 /// him (Life's `openingAsks`, in his inbox's order) and a pill for the rest; his badge counts those and what is broken (`ThreadRead.blocking`). What came
@@ -68,9 +81,12 @@ public struct OpeningScreen: Equatable, Sendable {
 
     public func isShown(_ date: Date) -> Bool { shownFrom.map { !(date < $0) } ?? true }
 
-    /// The start of the latest day before what is shown that holds any of `dates`; nil: nothing earlier.
-    public func earlierDay(of dates: [Date], calendar: Calendar) -> Date? {
-        dates.filter { !isShown($0) }.max().map { calendar.startOfDay(for: $0) }
+    /// The first of the previous local day’s turns. The thread supplies instants oldest first, including late replies.
+    public func earlierDay(of dates: [(at: Date, zone: String?)], calendar: Calendar) -> Date? {
+        let earlier = dates.reversed().drop(while: { isShown($0.at) })
+        guard let last = earlier.first else { return nil }
+        let day = calendar.dayOf(last.at, zone: last.zone)
+        return earlier.prefix { calendar.dayOf($0.at, zone: $0.zone) == day }.last?.at
     }
 
     /// A quoted question can name a day behind Show earlier.
@@ -79,7 +95,7 @@ public struct OpeningScreen: Equatable, Sendable {
     }
 
     /// Show earlier: one more day of `dates` shows.
-    public mutating func showEarlier(of dates: [Date], calendar: Calendar) {
+    public mutating func showEarlier(of dates: [(at: Date, zone: String?)], calendar: Calendar) {
         if let day = earlierDay(of: dates, calendar: calendar) { shownFrom = day }
     }
 }
