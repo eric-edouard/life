@@ -27,18 +27,13 @@ class FlowTest: XCTestCase {
     }
 
     override func tearDown() async throws {
-        // The board's Taps: every tap of the flow, the task's included, written once it ended.
-        if let shot {
-            try? String(taps).write(to: Self.parity.appending(path: "\(shot).taps"), atomically: true, encoding: .utf8)
-        }
         app.terminate()
     }
 
     /// Starts the app on `scenario` (a file of `scenarios/`). `paired`: the fake Life it starts paired to. `reset: false`
-    /// is a relaunch: what the app kept stays. `layout`: the thread layout (`ThreadLayout`), else the default.
+    /// is a relaunch: what the app kept stays.
     func launch(
-        _ scenario: String, paired: String? = "a", reset: Bool = true, open: String? = nil, asksFaceID: Bool = false,
-        layout: String? = nil
+        _ scenario: String, paired: String? = "a", reset: Bool = true, open: String? = nil, asksFaceID: Bool = false
     ) {
         let fixtures = Self.ios.deletingLastPathComponent().deletingLastPathComponent().appending(path: "fixtures")
         var arguments = [
@@ -49,7 +44,6 @@ class FlowTest: XCTestCase {
         if asksFaceID { arguments += ["-asksFaceIDToSend", "YES"] }
         if reset { arguments += ["-e2eReset", "YES"] }
         if let open { arguments += ["-e2eOpenURL", open] }
-        if let layout { arguments += ["-threadLayout", layout] }
         if Self.isWatched { arguments += ["-e2eKeepAnimations", "YES"] }
         app.launchArguments = arguments
         app.launchEnvironment["TZ"] = "UTC"  // the made-up times read the same on every Mac
@@ -97,7 +91,6 @@ class FlowTest: XCTestCase {
         let send = app.buttons["Send"]
         appears(send, "Send")
         send.tap()
-        taps += 2
         // The keyboard stays up after Send; a person swipes the thread down to read it (the thread dismisses it).
         // A drag from the thread down past the keyboard's top: a short swipe never reached it. It starts in the right
         // margin, where no row (a button that takes the touch) reaches.
@@ -114,7 +107,6 @@ class FlowTest: XCTestCase {
         let count = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Waiting on you")).firstMatch
         appears(count, "the count of what waits")
         count.tap()
-        taps += 1
     }
 
     /// His ask of Life, then the ask it brings back unfolded.
@@ -123,33 +115,27 @@ class FlowTest: XCTestCase {
         let row = element(AID.askRow(Self.ask))
         appears(row, "the ask in the thread")
         row.tap()
-        taps += 1
     }
 
     /// Taps `row` until `shown` is there and stays: a row the thread redraws while its answer lands folds again.
-    /// One tap counts.
     func unfold(_ row: XCUIElement, until shown: XCUIElement) {
-        var isFirst = true
         for _ in 0..<6 {
             if shown.waitForExistence(timeout: 2) {
                 Thread.sleep(forTimeInterval: 1.5)
                 if shown.exists { return }
             } else {
                 row.tap()
-                if isFirst { taps += 1 }
-                isFirst = false
             }
         }
     }
 
     /// The draft Life brings once the screen is open (the scenario's step 1 adds it): it lands at the bottom unfolded,
-    /// shot at the draft, then sent in one tap and settled.
-    func sendTheBroughtDraft(shooting row: String) {
+    /// then sent in one tap and settled.
+    func sendTheBroughtDraft() {
         appears(field, "the thread")
         step(1)
         let send = element(AID.askAnswer(Self.ask, "send"))
         appears(send, "the draft Life brought, unfolded")
-        shoot(row)
         tap(AID.askAnswer(Self.ask, "send"))
         appears(element(AID.askSettled(Self.ask)), "Settled")
     }
@@ -158,56 +144,7 @@ class FlowTest: XCTestCase {
         let target = element(id)
         appears(target, id)
         target.tap()
-        taps += 1
         watchPause()
-    }
-
-    /// His taps since launch (`tap`, `askLife`'s field and Send, a row unfolded): the parity board's Taps column.
-    var taps = 0
-    private var shot: String?
-    /// The checkout's own folder (`scripts/e2e-dirs.ts`, as `TEST_RUNNER_PARITY_SHOTS`).
-    private static let parity = URL(
-        filePath: ProcessInfo.processInfo.environment["PARITY_SHOTS"] ?? "/tmp/lifelog-parity")
-
-    /// The parity board's app side (`bun run parity`): the screen as a picture, the accessibility tree as text (each
-    /// element's label, value, type and frame) and Apple's accessibility audit, in `PARITY_SHOTS/<row>.*`.
-    func shoot(_ row: String) {
-        shot = row
-        let out = Self.parity
-        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        // SwiftUI's motion runs in the tests too: the picture waits until two in a row match (3 s at most), so a row
-        // fading out never overlaps the one replacing it.
-        var picture = app.screenshot().pngRepresentation
-        for _ in 0..<10 {
-            Thread.sleep(forTimeInterval: 0.3)
-            let next = app.screenshot().pngRepresentation
-            if next == picture { break }
-            picture = next
-        }
-        try? picture.write(to: out.appending(path: "\(row).png"))
-        var nodes: [[String: Any]] = []
-        func walk(_ node: XCUIElementSnapshot) {
-            let f = node.frame
-            nodes.append([
-                "label": node.label, "value": (node.value as? String) ?? "", "type": "\(node.elementType.rawValue)",
-                "rect": ["x": f.minX, "y": f.minY, "width": f.width, "height": f.height],
-            ])
-            node.children.forEach(walk)
-        }
-        if let root = try? app.snapshot() { walk(root) }
-        var audit: [String] = []
-        try? app.performAccessibilityAudit { issue in
-            // The element it is about, by its words, so the board says which text.
-            let on = issue.element.map { " (\($0.label.isEmpty ? $0.identifier : $0.label))" } ?? ""
-            audit.append("\(issue.auditType): \(issue.compactDescription)\(on)")
-            return true  // recorded on the board, never a failed flow
-        }
-        let window = app.windows.firstMatch.frame
-        let written: [String: Any] = [
-            "nodes": nodes, "audit": audit,
-            "window": ["x": window.minX, "y": window.minY, "width": window.width, "height": window.height],
-        ]
-        try? JSONSerialization.data(withJSONObject: written).write(to: out.appending(path: "\(row).json"))
     }
 
     /// Every call the app made to a fake Life, in order.

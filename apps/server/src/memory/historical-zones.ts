@@ -10,11 +10,11 @@ import { readSentMailDates } from "../sources/mail";
 import { readPhotoOffsets } from "../sources/photos";
 import { EPISODES, MEMORY, UNITS } from "./memory-files";
 import { readySources } from "./sources";
-import { unitDays } from "./unit-writer";
 import {
   dayStart,
   localDate,
   noteZones,
+  unitDays,
   type Window,
   wall,
   type ZoneLine,
@@ -268,7 +268,7 @@ export async function settledDays(
   deferred: string[],
   holding: ReadonlySet<string>
 ) {
-  const [first] = (await filesIn(EPISODES)).map((f) => f.slice(0, 10));
+  const first = (await filesIn(EPISODES)).at(0)?.slice(0, 10);
   const days = unitDays(window);
   const cited = citedUnitDays(days.filter((d) => holding.has(d)));
   const settled = new Set<string>();

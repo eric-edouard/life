@@ -42,7 +42,7 @@
     import { LiveSettingsBlock, QuestionBlock, TableBlock } from "../system/index.js";
     const into = (id, html) => { document.getElementById(id).innerHTML = html; };
 
-    const pause = LiveSettingsBlock({keys:["pendant"]});
+    const pause = LiveSettingsBlock({rows:[{key:"pendant",title:"Pendant records",value:true}]});
     const action = (label) => QuestionBlock({answers:[label],recommended:label});
     const quiet = (label) => QuestionBlock({answers:[label]});
     const replace = quiet("Replace this pendant");

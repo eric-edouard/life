@@ -40,6 +40,7 @@ extension AuraSetting {
 struct EdgeView: View {
     let state: EdgeState
     var aura = AuraSetting.standard
+    var landedAnswer: UUID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -55,7 +56,8 @@ struct EdgeView: View {
         // The calm ring keeps idle's colour while Life works; the working ring and arc take Working's.
         AuraLook(
             aura: aura, now: aura[state], calm: ink(state == .working ? .rest : state), work: ink(.working),
-            pool: ink(state), blue: state == .working ? 1 : 0, running: !reduceMotion && scenePhase == .active)
+            pool: ink(state), speaking: state == .speaking, landedAnswer: landedAnswer, blue: state == .working ? 1 : 0,
+            running: !reduceMotion && scenePhase == .active)
     }
 }
 
@@ -64,6 +66,8 @@ struct AuraLook: Equatable {
     var aura: AuraSetting
     var now: AuraSetting.State
     var calm, work, pool: UIColor
+    var speaking: Bool
+    var landedAnswer: UUID?
     var blue: Double
     var running: Bool
 }
@@ -74,18 +78,19 @@ private struct AuraLayers: UIViewRepresentable {
     func updateUIView(_ view: AuraLayerView, context: Context) { view.apply(look) }
 }
 
-/// One ring (the line, or the glow): a still calm ring, two lights turning opposite ways, a still working ring and the
+/// One ring (the line, or the glow): a still calm ring, two lights turning opposite ways, a swelling working ring and the
 /// working arc, all under one ring mask. Rest shows the first three, Working the last two (`blue`).
 private final class AuraBand {
     let holder = CALayer(), calm = CALayer(), work = CALayer()
     let light1 = CAGradientLayer(), light2 = CAGradientLayer(), arc = CAGradientLayer()
+    private let swells = [CAGradientLayer(), CAGradientLayer()]
     var spins: [CAGradientLayer] { [light1, light2, arc] }
     private var spinSpeed: Float?
     private var turns: [AuraSetting.Light] = []
 
     init(bounds: CGRect) {
         holder.frame = bounds
-        for spin in spins {
+        for spin in spins + swells {
             let side = hypot(bounds.width, bounds.height)
             spin.type = .conic
             spin.bounds = CGRect(x: 0, y: 0, width: side, height: side)
@@ -93,7 +98,24 @@ private final class AuraBand {
             spin.startPoint = CGPoint(x: 0.5, y: 0.5)
             spin.endPoint = CGPoint(x: 0.5, y: 0)
         }
-        for layer in [calm, light1, light2, work, arc] { holder.addSublayer(layer) }
+        for layer in [calm, light1, light2, work] { holder.addSublayer(layer) }
+        for (index, swell) in swells.enumerated() {
+            holder.addSublayer(swell)
+            swell.setAffineTransform(CGAffineTransform(rotationAngle: index == 0 ? 0 : .pi))
+            let narrow = [0.0, 0.46, 0.5, 0.54, 1.0]
+            let wide = [0.0, 0.01, 0.5, 0.99, 1.0]
+            let grow = CABasicAnimation(keyPath: "locations")
+            grow.fromValue = index == 0 ? narrow : wide
+            grow.toValue = index == 0 ? wide : narrow
+            grow.duration = 7.6  // App v4's 3.8 s at the standard working speed of 2.
+            grow.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            grow.autoreverses = true
+            grow.repeatCount = .infinity
+            grow.isRemovedOnCompletion = false
+            swell.locations = (index == 0 ? narrow : wide).map { NSNumber(value: $0) }
+            swell.add(grow, forKey: "working swell")
+        }
+        holder.addSublayer(arc)
         calm.frame = bounds
         work.frame = bounds
     }
@@ -134,13 +156,17 @@ private final class AuraBand {
         calm.opacity = Float(1 - look.blue)
         fill(light1, look.calm.withAlphaComponent(min(bright * first.gain, 1)), first)
         fill(light2, look.calm.withAlphaComponent(min(bright * second.gain, 1)), second)
-        // The line is a thin border; only the glow carries the moving lights, softly.
-        light1.opacity = glowLayer ? Float((1 - look.blue) * look.now.lights * first.opacity) : 0
-        light2.opacity = glowLayer ? Float((1 - look.blue) * look.now.lights * second.opacity) : 0
+        light1.opacity = Float((1 - look.blue) * look.now.lights * first.opacity)
+        light2.opacity = Float((1 - look.blue) * look.now.lights * second.opacity)
+        let clear = look.work.withAlphaComponent(0).cgColor
+        for swell in swells {
+            swell.colors = [clear, clear, look.work.cgColor, clear, clear]
+            swell.opacity = Float(look.blue * bright)
+        }
         work.backgroundColor = look.work.withAlphaComponent(aura.rings.work).cgColor
         work.opacity = Float(look.blue)
         fill(arc, look.work.withAlphaComponent(min(bright * aura.arc.gain, 1)), aura.arc)
-        arc.opacity = glowLayer ? Float(look.blue * aura.arc.opacity) : 0
+        arc.opacity = Float(look.blue * aura.arc.opacity)
         holder.opacity = Float(glowLayer ? aura.glowOpacity : aura.line.opacity)
     }
 
@@ -149,7 +175,7 @@ private final class AuraBand {
         guard speed != spinSpeed else { return }
         spinSpeed = speed
         let now = CACurrentMediaTime()
-        for layer in spins {
+        for layer in spins + swells {
             let at = layer.convertTime(now, from: nil)
             layer.speed = speed
             layer.timeOffset = at
@@ -199,11 +225,36 @@ private final class AuraLayerView: UIView {
         CATransaction.begin()
         // The lights and colours glide over about a second, as the old clock did; the first look just appears.
         CATransaction.setAnimationDuration(1)
-        CATransaction.setDisableActions(first)
+        CATransaction.setDisableActions(first || !look.running)
         line.band.apply(look, glowLayer: false)
         glow.band.apply(look, glowLayer: true)
         pool.colors = [look.pool.withAlphaComponent(look.now.pool), look.pool.withAlphaComponent(0)].map(\.cgColor)
+        if look.speaking && look.running && look.now.speed > 0 && look.now.pool > 0 {
+            if pool.animation(forKey: "speaking") == nil {
+                let flicker = CAKeyframeAnimation(keyPath: "opacity")
+                flicker.values = [0.55, 1, 0.7, 0.55]
+                flicker.keyTimes = [0, 0.15, 0.35, 1]
+                flicker.duration = 1.1
+                flicker.repeatCount = .infinity
+                pool.add(flicker, forKey: "speaking")
+            }
+        } else {
+            pool.removeAnimation(forKey: "speaking")
+        }
         CATransaction.commit()
+        if !first, look.running, look.landedAnswer != nil, look.landedAnswer != before?.landedAnswer {
+            for band in [line.band, glow.band] {
+                let pulse = CABasicAnimation(keyPath: "backgroundColor")
+                pulse.fromValue = look.calm.cgColor
+                pulse.toValue = band.calm.backgroundColor
+                pulse.duration = 1.6
+                pulse.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                band.calm.add(pulse, forKey: "landed")
+            }
+        }
+        if !look.running {
+            for band in [line.band, glow.band] { band.calm.removeAnimation(forKey: "landed") }
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let radius = look.aura.poolRadius

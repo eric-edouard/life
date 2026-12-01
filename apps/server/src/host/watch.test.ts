@@ -18,8 +18,6 @@ import { apply } from "../sources/voice-server";
 import type { Health } from "./health";
 import { hear } from "./hear";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as http from "./http/server";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as report from "./report";
 import {
   afterPoll,
@@ -181,7 +179,6 @@ test("lifelog down, the to-do minute still runs (1 Nov: 20 h of failed polls ran
       .mockReturnValueOnce("same")
       .mockReturnValueOnce("same"),
     spyOn(Bun, "sleep").mockResolvedValue(undefined),
-    spyOn(http, "serve").mockImplementation(() => undefined),
   ];
   const timer = spyOn(globalThis, "setInterval");
   const cleared = spyOn(globalThis, "clearInterval");

@@ -7,8 +7,8 @@ export const NIGHTLY_EVERY_MINUTES = 30;
 export const RESTART_AFTER_SECONDS = 5;
 
 /**
- * The helper commands a host keeps running: the archive and the watcher always, the desk when it is on, and voice's
- * server on Windows when its ElevenLabs key is set (on the Mac, voice runs under launchd).
+ * The helper commands a host keeps running: the archive, the gateway and the watcher always, the desk when it is on, and voice's server on Windows when its
+ * ElevenLabs key is set (on the Mac, voice runs under launchd).
  */
 export const supervisedOf = (host: {
   desk: boolean;
@@ -16,6 +16,7 @@ export const supervisedOf = (host: {
   windows: boolean;
 }) => [
   ["archive"],
+  ["gateway"],
   ["watch"],
   ...(host.desk ? [["desk"]] : []),
   ...(host.windows && host.hasVoiceKey ? [["voice", "run", "server"]] : []),

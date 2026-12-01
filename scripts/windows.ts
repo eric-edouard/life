@@ -125,6 +125,7 @@ async function build(version: string) {
       "--compile",
       "--minify",
       join(ROOT, "apps", "server", "src", "desk", "life-entry.ts"),
+      join(ROOT, "apps", "server", "src", "memory", "search-worker.ts"),
       "--outfile",
       join(APP, "life.exe"),
       "--target=bun-windows-x64",

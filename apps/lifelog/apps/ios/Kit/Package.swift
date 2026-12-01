@@ -96,7 +96,10 @@ let package = Package(
         .testTarget(
             name: "HealthTests", dependencies: ["Health", "Capture", "PendantProtocol"], swiftSettings: settings),
         // Library for `UnknownTolerant`; MacLink for the pairing link and the one session maker.
-        .target(name: "LifeConnector", dependencies: ["Library", "MacLink"], swiftSettings: settings),
+        .target(
+            name: "LifeConnector", dependencies: ["Library", "MacLink"],
+            resources: [.copy("Resources/design-basics.json"), .copy("Resources/design-catalog.json")],
+            swiftSettings: settings),
         .testTarget(
             name: "LifeConnectorTests", dependencies: ["LifeConnector", "Library", "MacLink", "ServerAPI"],
             swiftSettings: settings),

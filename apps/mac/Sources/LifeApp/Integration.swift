@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// An integration as the watcher reads it (`apps/server/src/host/integrations.ts`, `/status/integrations`): what he
+/// An integration as the gateway reads it (`apps/server/src/host/integrations.ts`, `/status/integrations`): what he
 /// turned on, what it takes of him, and where it stands now. Every screen shows this one list.
 struct Integration: Decodable, Identifiable {
   /// The backfill's line for a source: "reading 2019, about 3 hours left", or its paused import's.
@@ -68,7 +68,7 @@ struct Integration: Decodable, Identifiable {
     "claude": "/Applications/Claude.app",
   ]
 
-  /// Where an integration stands, as the watcher names it: off, waiting on him, connecting, working or broken.
+  /// Where an integration stands, as the gateway names it: off, waiting on him, connecting, working or broken.
   enum State: String, Decodable {
     case off
     case waitingOnUser = "waiting_on_user"

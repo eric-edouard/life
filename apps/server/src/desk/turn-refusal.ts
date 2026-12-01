@@ -51,6 +51,7 @@ export const isCaretakerFix = (name: string, a: AgentRow | null) =>
 /** The door's tools only the main session has, on a turn of his words: its reads of the desk and its acts. */
 const MAIN_TOOLS = new Set([
   "change_appointment",
+  "change_design",
   "change_directory_entry",
   "change_registered_agent",
   "change_setting",

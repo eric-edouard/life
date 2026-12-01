@@ -34,8 +34,9 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   versions' lines stay, skipped.
 
 Code rewrites only `units/`, `episodes/<day>.jsonl`, `situations/`, `project-situations/`, `matter-situations/`,
-`personas/`, `communication-styles/`, `histories/` (a month or story only by its re-read; no file in these two is
-removed), `appointments.json` (whole), and a migration's backfill.
+`personas/`, `communication-styles/`, `histories/` (a month or story only by its re-read), `appointments.json` (whole),
+and a migration's backfill. The three situation folders and `personas/` prune stale files; `communication-styles/`
+and `histories/` never remove a file.
 
 ## What he deletes is one correction, applied at read
 

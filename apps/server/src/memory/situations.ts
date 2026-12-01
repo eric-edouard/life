@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { hasAddOn } from "../core/add-ons";
-import { readJson, removeAllBut } from "../core/files";
+import { readJson } from "../core/files";
 import { digest } from "../core/hash";
 import { endingAtNewest } from "../core/lists";
 import type { Episode } from "../records/episode";
@@ -26,7 +26,13 @@ import {
 } from "./memory-files";
 import { refContext } from "./model-context";
 import { OWNER, readMayKeep } from "./read-truth";
-import { begin, inBatches, inputsOf, readsOf } from "./run";
+import {
+  begin,
+  derivedRecordWriter,
+  inBatches,
+  inputsOf,
+  readsOf,
+} from "./run";
 import {
   partsOf,
   promptNameNow,
@@ -241,7 +247,7 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
     personallyClose(levels),
     contextPeopleBy(levels)
   );
-  let written = 0;
+  const writer = derivedRecordWriter();
   await inBatches(targets, step, (t, dir) =>
     step.attempt(
       async () => {
@@ -293,23 +299,18 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
           shown: [...shown],
           subject: t.ref,
         };
-        await Bun.write(
-          situationPath(t.ref),
-          `${JSON.stringify(situation, null, 1)}\n`
-        );
-        written += 1;
+        await writer.write(situationPath(t.ref), situation);
       },
       { page: t.ref }
     )
   );
   // A situation whose person has no page any more, or whose organization left his directory, goes.
-  const gone = await removeAllBut(
+  const counts = await writer.prune(
     SITUATIONS,
     new Set(kept.map((ref) => situationPath(ref)))
   );
   return step.end({
-    gone,
+    ...counts,
     situations: targets.length,
-    written,
   });
 }

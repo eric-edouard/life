@@ -1,11 +1,9 @@
-// What the designs app's own pages share: a page's header, the parity board's last run, a shown kind's sync status and
-// its chip, and where a kind's page is.
+// What the designs app's own pages share: a page's header, a shown kind's sync status and its chip, and where a kind's
+// page is.
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { ShownKindPage } from "../../../../scripts/shown-kinds";
-import { agoOf, STAMPS_URL, urlOf } from "../catalog";
-import { type StatusRow, type SyncStatus, syncStatusOf } from "../shown-kind";
-
-const BOARD = "2026-11-23-chat-first/parity/board.json";
+import { STAMPS_URL, urlOf } from "../catalog";
+import { type SyncStatus, syncStatusOf } from "../shown-kind";
 
 export function Header({ about, title }: { about?: ReactNode; title: string }) {
   return (
@@ -18,77 +16,23 @@ export function Header({ about, title }: { about?: ReactNode; title: string }) {
   );
 }
 
-export interface Board {
-  /** When it ran (unix seconds); null when it never ran here. */
-  at: number | null;
-  rows: Map<string, StatusRow>;
-}
-
-/** The parity board's last run on the Mac (`bun run parity`, never committed): none when it never ran here. */
-export function useBoard(): Board {
-  const [board, setBoard] = useState<Board>({ at: null, rows: new Map() });
-  useEffect(() => {
-    let current = true;
-    fetch(urlOf(BOARD), { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then(
-        (b: { at: string; rows: (StatusRow & { id: string })[] } | null) =>
-          current &&
-          b &&
-          setBoard({
-            at: Date.parse(b.at) / 1000,
-            rows: new Map(b.rows.map((r) => [r.id, r])),
-          })
-      )
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
-  }, []);
-  return board;
-}
-
-/** A kind's parity rows: its states' rows on the board. */
-export const rowsOf = (page: ShownKindPage, board: Board) =>
-  (page.entry.states ?? []).flatMap((s) => {
-    const row = s.parityRow ? board.rows.get(s.parityRow) : undefined;
-    return row && s.parityRow ? [{ id: s.parityRow, ...row }] : [];
-  });
-
-/** A parity row in words. */
-export const rowWordsOf = (row: StatusRow) => {
-  if (row.status === "not built") {
-    return "not built";
-  }
-  return row.green ? "green" : "not green";
-};
-
-export const statusOf = (page: ShownKindPage, board: Board) =>
+export const statusOf = (page: ShownKindPage) =>
   syncStatusOf({
     designed: (page.entry.states?.length ?? 0) > 0,
     drawn: page.drawn,
-    rows: rowsOf(page, board),
   });
 
 const TONE: Partial<Record<SyncStatus, string>> = {
   "can't show": "text-flag",
-  differs: "text-flag",
   matches: "text-ok",
 };
 
-export function StatusChip({
-  at,
-  status,
-}: {
-  at?: number | null;
-  status: SyncStatus;
-}) {
+export function StatusChip({ status }: { status: SyncStatus }) {
   return (
     <span
       className={`shrink-0 rounded-full bg-tint px-2.5 py-0.5 text-meta ${TONE[status] ?? "text-muted"}`}
     >
       {status.charAt(0).toUpperCase() + status.slice(1)}
-      {at ? ` · checked ${agoOf(at)}` : ""}
     </span>
   );
 }

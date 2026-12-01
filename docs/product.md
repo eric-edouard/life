@@ -65,10 +65,7 @@ that safe.
    what is broken. These few are the only fixed points; everything else Life brings up. The phone opens on them (his yes
    of 26 Nov 2026): at launch, or back after 5 minutes away, a clean screen greets him, then what is broken (never
    capped, each opening in place), then at most 3 asks that block him and a pill for the rest; the count stays the full
-   total. The past is one pull away: in pager, earlier turns as a pager; in threaded and mix, Show earlier, a day at a
-   time. His thread layout (Settings, "Thread": Threaded, Pager, the default, or Mix, threaded with the last turn a
-   page at least the screen tall, his ask at its top) picks which (his decisions of 29 Nov 2026). Back sooner, nothing changes; unsent words in the field
-   stay either way.
+   total. Show earlier brings back a day at a time. Back sooner, the sitting continues. Unsent words stay in the field.
 8. Life's insides never show; what it did always can. No agents, roles, models or prompts on screen (agent health
    lives only in Settings' diagnostics); while Life works, one quiet step line that changes with each read ("Reading
    your chats") (his decision of 28 Nov 2026). What was done is always findable, and undoable where it can be.

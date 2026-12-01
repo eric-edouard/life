@@ -1,13 +1,10 @@
 import { daysBefore, iso, SECOND } from "../core/clock";
 import { digest } from "../core/hash";
-import { count } from "../core/lists";
 import type { SourceName } from "../core/names";
 import { redact } from "../core/redact";
 import { settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
-import type { Person } from "../records/truth";
 import type { Unit } from "../records/unit";
-import type { Descriptor, RepoMap } from "../sources/contract";
 import {
   authorOf,
   liveConversations,
@@ -30,9 +27,11 @@ import { readFiles, showFiles } from "./message-files";
 import { OWNER, type Truth } from "./read-truth";
 import {
   deletedReadOf,
+  hasReader,
   isDirect,
   isWithPeople,
   kindOf,
+  type Readable,
   sourceOf,
 } from "./sources";
 import { dayUnitId, voiceUnitId } from "./unit-ids";
@@ -344,9 +343,6 @@ const byDay = (events: SourceEvent[]) => [
 /** A chat-day, thread-day, note-day, repo-day, device-day, measurement-day or photo-day, cut by its source's kind. */
 function cut(list: SourceEvent[], resolve: Resolve) {
   const kind = kindOf((list[0] as SourceEvent).source);
-  if (kind === "repo") {
-    return repoDay(list);
-  }
   if (kind === "screen") {
     return activityDay(list, deviceDayText(list));
   }
@@ -560,45 +556,6 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
   };
 }
 
-/** "+4,673 −199": the lines of some repo-days. */
-export function lineCounts(stats: Unit["stats"][]) {
-  const n = (k: "added" | "removed") =>
-    stats.reduce((t, s) => t + (s[k] ?? 0), 0).toLocaleString("en");
-  return `+${n("added")} −${n("removed")}`;
-}
-
-/**
- * The unit of one repo's commits on a local day (a repo-day), made like a chat-day. The summary is the day's commit
- * subjects, which makes them searchable; the title counts commits and lines.
- */
-function repoDay(list: SourceEvent[]): Built {
-  const byId = new Map(list.map((e) => [e.id, e]));
-  const { messages, text, unit } = chatDay(list, () => null);
-  const sum = (k: "added" | "removed") =>
-    messages.reduce((n, m) => n + (byId.get(m.id)?.[k] ?? 0), 0);
-  const others: Record<string, number> = {};
-  for (const m of messages.filter((x) => !x.fromMe)) {
-    others[m.sender] = (others[m.sender] ?? 0) + 1;
-  }
-  const by = unit.stats.items - unit.stats.fromMe;
-  const stats = {
-    ...unit.stats,
-    added: sum("added"),
-    ...(by > 0 ? { others } : {}),
-    removed: sum("removed"),
-  };
-  return {
-    messages,
-    text,
-    unit: {
-      ...unit,
-      stats,
-      summary: clip(messages.map((m) => redact(m.text)).join("; ")),
-      title: `${unit.key}: ${count(unit.stats.items, "commit")}${by > 0 ? ` (${by} by others)` : ""}, ${lineCounts([stats])}`,
-    },
-  };
-}
-
 /** A device-day, measurement-day or photo-day, made like a chat-day of its lines; its text is their body (a device-day's its totals), its title their headline. */
 function activityDay(
   list: SourceEvent[],
@@ -743,44 +700,50 @@ export function applyRules(built: Built[], kept = new Set<string>()) {
   return built;
 }
 
-type Read = Exclude<Descriptor, { kind: "voice" }>;
+/**
+ * A source's events since `since`, its words as a deletion leaves them: none for a source Life no longer reads (`git`).
+ */
+export const readEventsOf = (s: Readable, since: Date, before?: Date) =>
+  deletedReadOf(s.name, s.read)(since, before);
 
 /**
- * A source's events since `since`: a repo's are read with his directory (whose repos are whose, who he is) and carry no
- * files (a commit without a subject is dropped, like any empty message), and every source's words as a deletion leaves them.
+ * A stored unit of a source Life no longer reads (`git`), as the unit kept it: its `summary` (a repo-day's commit subjects)
+ * under its first ref, and its title above. A live re-read is gone, so this is all its text now is.
  */
-export const readEventsOf = (
-  s: Read,
-  since: Date,
-  map: { me: Person; repos: RepoMap },
-  before?: Date
-) =>
-  deletedReadOf(
-    s.name,
-    s.kind === "repo"
-      ? (at: Date, until?: Date) => s.read(at, map, until)
-      : s.read
-  )(since, before);
+function storedDay(unit: Unit): Built {
+  const text = unit.summary ?? unit.title;
+  return {
+    messages: [
+      {
+        at: unit.start,
+        fromMe: true,
+        id: unit.refs[0] ?? unit.id,
+        sender: OWNER,
+        text,
+      },
+    ],
+    text: `${unit.title}\n${text}`,
+    unit,
+  };
+}
 
 /**
  * The chat-day, mail thread-day, note-day or repo-day behind a unit, read from its source again: its chat's messages from its
- * `start` to its `end`, whatever zone it was cut in. Nothing for a voice unit, or when they are all gone.
+ * `start` to its `end`, whatever zone it was cut in. Nothing for a voice unit, or when they are all gone; a source Life no
+ * longer reads gives the text its unit kept (`storedDay`).
  */
-export function builtFor(
-  unit: Unit,
-  resolve: Resolve,
-  repos: RepoMap,
-  me: Person
-) {
+export function builtFor(unit: Unit, resolve: Resolve) {
   const source = sourceOf(unit.source);
   if (source.kind === "voice") {
     return;
+  }
+  if (!hasReader(source)) {
+    return storedDay(unit);
   }
   const events = showFiles(
     readEventsOf(
       source,
       new Date(unit.start),
-      { me, repos },
       new Date(Date.parse(unit.end) + 1)
     ).filter((e) => e.chat === unit.key && e.at <= unit.end),
     readFiles()

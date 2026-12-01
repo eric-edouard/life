@@ -223,7 +223,7 @@ db.run("update assignment set wait_until = '2099-01-01T00:00:00.000Z' where agen
     ],
     { env }
   );
-  for (const service of ["watch", "desk"]) {
+  for (const service of ["gateway", "watch", "desk"]) {
     const log = openSync(join(root, `${service}.log`), "w");
     services.push(
       Bun.spawn(

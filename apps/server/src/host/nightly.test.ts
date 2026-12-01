@@ -141,7 +141,6 @@ test("the night places matters after extraction, with the evidence's failed sour
     matters: await import("../memory/matters"),
     models: await import("../models/llm"),
     recorded: await import("../memory/recorded-days"),
-    repos: await import("../memory/repos"),
     settings: await import("../core/settings"),
     who: await import("../memory/who"),
     writer: await import("../memory/unit-writer"),
@@ -162,7 +161,6 @@ test("the night places matters after extraction, with the evidence's failed sour
     spyOn(mods.episodes, "episodes").mockResolvedValue(none),
     spyOn(mods.extract, "extract").mockResolvedValue(none),
     spyOn(mods.index, "reindex").mockResolvedValue(undefined as never),
-    spyOn(mods.repos, "mapRepos").mockResolvedValue({ failed: 0 } as never),
     spyOn(mods.contacts, "writeContactPeople").mockReturnValue(
       undefined as never
     ),

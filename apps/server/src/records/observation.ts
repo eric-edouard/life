@@ -466,27 +466,6 @@ export const contactIdOf = (card: string) =>
   `${CONTACT_PREFIX}${digest("sha1", card, 12)}`;
 
 /**
- * memory/repos-inferred.jsonl: which project a code repo belongs to, as Life guesses (folder name under ~/Work, or
- * owner/name for a repo only on GitHub). Model-owned and append-only (the latest record for a repo wins); used at once
- * below truth/ (`Project.repos`) and never written into it. A repo that fits no project may carry the name and purpose
- * of a project the owner might want (`newProject`: "Cove: macOS call recorder"); it becomes one only when he says so.
- */
-export const InferredRepo = z
-  .object({
-    area: slug.nullable(),
-    at: isoDateTime,
-    madeBy: MadeBy,
-    newProject: z.string().min(1).nullable(),
-    project: slug.nullable(),
-    repo: z.string().min(1),
-    schemaVersion: z.literal(1),
-    why: z.string().min(1).max(300),
-  })
-  .strict();
-
-export type InferredRepo = z.infer<typeof InferredRepo>;
-
-/**
  * memory/imported.jsonl: whether a conversation of his claude.ai or ChatGPT export is about his life (people, plans,
  * decisions, himself) or only work with the assistant, as the fast model judged it from his pruned messages
  * (`memory/imports.ts`). Model-owned and append-only, the latest line per conversation wins; only kept ones are read

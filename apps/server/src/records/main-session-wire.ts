@@ -17,8 +17,8 @@ export const MainSessionScreen = z
 export type MainSessionScreen = z.infer<typeof MainSessionScreen>;
 
 /**
- * The settings he changes from his phone's settings block, each with every value it takes: kept on the phone (thread
- * layout, appearance, Face ID before Send, the halo, the pendant's warnings) or the voice server's switches the phone
+ * The settings he changes from his phone's settings block, each with every value it takes: kept on the phone
+ * (appearance, Face ID before Send, the halo, the pendant's warnings) or the voice server's switches the phone
  * sets (dictation, transcription, the reminder to open the app). One closed list: his phone reports a change to one
  * (`phoneChanges`), and the main session asks his phone to set one on his words (`change_setting`'s `phone`, carried
  * by its answer's `setting` act, which the phone applies on receipt; Face ID before Send turns off only after his
@@ -32,7 +32,6 @@ export const PHONE_SETTINGS = {
   open_app_reminder: ["off", "10 min", "15 min", "30 min", "60 min"],
   pendant_battery_warning: ["off", "10%", "20%", "30%"],
   pendant_storage_warning: ["off", "70%", "80%", "90%"],
-  thread_layout: ["threaded", "pager", "mix"],
   transcription: ["on", "off"],
 } as const;
 const PHONE_SETTING_KEYS = Object.keys(
@@ -74,6 +73,7 @@ export const PHONE_CHANGE_KEYS = [
   "bluetooth",
   "apple_health",
   ...PHONE_SETTING_KEYS,
+  "thread_layout", // Older phones still report their layout.
   "opened",
 ] as const;
 /** Every value a phone change can take, for any key: a permission's state, a setting's value, a screen's name. */
@@ -87,6 +87,9 @@ export const PHONE_CHANGE_VALUES = [
     "while open",
     "approximate",
     ...PHONE_SETTING_VALUES,
+    "threaded",
+    "pager",
+    "mix",
     "settings",
     "connection",
     "diagnostics",

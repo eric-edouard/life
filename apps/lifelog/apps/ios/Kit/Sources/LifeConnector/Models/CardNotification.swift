@@ -41,13 +41,15 @@ public struct CardNotification: Sendable, Equatable {
 
     static func of(_ check: Check, card: String, asksFaceID: Bool) -> CardNotification {
         let who = check.agentName(runtime: nil) ?? "Life"
+        let subtitle = [who, check.matter?.name, check.deadline.map { DeadlineWords.when($0) }].compactMap { $0 }
+            .joined(separator: " · ")
         return CardNotification(
             title: clipped(check.title, to: titleLimit),
-            subtitle: clipped(check.matter.map { "\(who) · \($0.name)" } ?? who, to: subtitleLimit),
+            subtitle: clipped(subtitle, to: subtitleLimit),
             body: check.draft.map(drafted) ?? clipped(check.question, to: bodyLimit),
             thread: check.matter?.id ?? "life-cards",
             card: card,
-            category: sendOption(check) != nil && !asksFaceID ? sendCategory : category)
+            category: mainButton(check)?.id == send && !asksFaceID ? sendCategory : category)
     }
 
     // MARK: Answering from the notification
@@ -169,13 +171,23 @@ public struct CardNotification: Sendable, Equatable {
             textInputPlaceholder: "Your words")
     }
 
-    /// The expanded notification's buttons: `buttons`, then Reply… when the card takes his own words. Every answer asks
-    /// for the phone to be unlocked; Send also asks Face ID at the tap when his setting says so (`isAnswerAllowed`).
+    /// Use the same main option as the open card. If it needs input, never promote a different action to its place.
+    private static func mainButton(_ check: Check) -> (id: String, label: String)? {
+        let option = check.recommended.map { id in check.options.first { $0.id == id } } ?? check.filled
+        guard let option, option.label != laterAction.title else { return nil }
+        let id = isSend(option, of: check) ? send : optionPrefix + option.id
+        return buttons(check).first { $0.id == id }
+    }
+
+    /// The main answer when eligible, then Later. Only a card that takes his words offers Reply instead.
     public static func actions(_ check: Check) -> [UNNotificationAction] {
-        buttons(check).map {
-            UNNotificationAction(identifier: $0.id, title: $0.label, options: [.authenticationRequired])
+        if let pick = mainButton(check) {
+            return [
+                UNNotificationAction(identifier: pick.id, title: pick.label, options: [.authenticationRequired]),
+                laterAction,
+            ]
         }
-            + (check.takesOwnWords ? [replyAction] : []) + [laterAction]
+        return check.takesOwnWords ? [replyAction, laterAction] : [laterAction]
     }
 
     /// The answer a tapped action gives: one of `buttons`, or his words through `reply`; nil when the card can't be
@@ -224,5 +236,27 @@ public struct CardNotification: Sendable, Equatable {
         let head = line.prefix(limit - 1)
         let cut = head.lastIndex(of: " ").map { head[..<$0] } ?? head
         return "\(cut.trimmingCharacters(in: .whitespaces))…"
+    }
+}
+
+/// Asks opened from notifications, retained independently until a whole thread read asked after their tap.
+public struct PushedCards {
+    private var held: [(ask: ThreadAsk, at: Date)] = []
+
+    public init() {}
+    public var asks: [ThreadAsk] { held.map(\.ask) }
+
+    public mutating func hold(_ ask: ThreadAsk, at: Date) {
+        held.removeAll { $0.ask.ref == ask.ref }
+        held.append((ask, at))
+    }
+
+    public mutating func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
+        if case .focus(let ref) = scroll.target,
+            held.contains(where: { $0.ask.ref == ref && !(asked < $0.at) }), read.ask(ref) == nil
+        {
+            scroll.go(.resumeFollowing)
+        }
+        held.removeAll { !(asked < $0.at) }
     }
 }

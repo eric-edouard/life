@@ -61,9 +61,9 @@ Models return JSON that zod validates; every quote is checked against its source
 
 His decision of 18 Nov 2026: exactly as shown, on his answer to its outgoing option, into the one chat named, once.
 
-- Through Life's own bridges (a new 1:1 WhatsApp chat by its number), Messages.app for iMessage (no reply, reaction or mention), `gog gmail send` for
-  mail (`sources/gmail.ts`; never reply-all, a quote, a signature or tracking), or `gh` on a repo in `githubRepos`
-  (text only; 19 Nov 2026).
+- Through Life's own bridges (a new 1:1 WhatsApp chat by its number), Messages.app for iMessage (no reply, reaction or
+  mention), or `gog gmail send` for mail (`sources/gmail.ts`; never reply-all, a quote, a signature or tracking).
+  GitHub left: no card's draft goes there.
 - A draft is text, one file or a reaction, with its reply target and mentions (`memory/draft.ts`). The chat is resolved
   when the card is asked (refused unless exactly one) and what he sees is stamped; the send reads only that stored
   line, and a file must hash to its digest or nothing goes.
@@ -131,3 +131,5 @@ the Mac. The voice server signs nothing for Life (24 Oct 2026).
 
 The actions backend is an interface: what is read back can take authority away or reorder, never add it. What is open
 is derived (`matterOf`), never stored (`docs/tasks.md`).
+
+`read_design_catalog` is a conditional read of the live design catalog (its basics and live components) and its draft components; the local `life design` CLI also reads them (`list`, `show`). Only the main session’s `change_design` door changes a basic, on his words of the current ask; `life design save <file>` writes the one draft and `publish` makes it live (`records/design-catalog.ts`, the schema both sides read).

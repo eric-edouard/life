@@ -14,11 +14,13 @@ import { isAppState } from "../core/platform";
 import { commitPaths } from "../core/proc";
 import { settings } from "../core/settings";
 import { openWritable } from "../core/sqlite";
-import { agentHomeOf } from "../host/desk-read";
+import { agentHomeOf, filtersOf } from "../host/desk-read";
 import {
+  GITHUB_WAIT_ROWS,
   hasColumn,
   isBeforeAssignments,
   isBeforeFollowsAndStops,
+  isBeforeGithubWaits,
   isBeforeMatterIds,
   isBeforeMoves,
   isBeforeRoleCheck,
@@ -27,6 +29,7 @@ import {
   isBeforeTurnSearchCost,
 } from "../host/desk-shape";
 import { copyDb } from "../host/export";
+import type { EventFilter } from "../records/registered-agent";
 import {
   AGENT_INDEXES,
   AGENT_TABLE,
@@ -41,7 +44,7 @@ import {
 // caretaker: the Personal agent's flag becomes a role (`personal`, `caretaker`). `stepTurnModel`, of model spending: a
 // turn keeps the model it ran on (`turn.model`; older turns null). `stepMatterIds` (life#826): an assignment keeps the
 // matter he chose. `stepMoves`, of decision 78: a move's tables and `turn.move`. `stepRoleCheck`, of the main session: the
-// agents' role check goes, so a new role needs no step. `stepTurnSearchCost`, of spending: a turn keeps what its web searches cost, apart. `stepFollowsAndStops`, of v4.1: a thread entry keeps the ask a late reply follows, and a turn whether the spending stop ended it inside. Only the desk helper runs them, at its
+// agents' role check goes, so a new role needs no step. `stepTurnSearchCost`, of spending: a turn keeps what its web searches cost, apart. `stepFollowsAndStops`, of v4.1: a thread entry keeps the ask a late reply follows, and a turn whether the spending stop ended it inside. `stepGithubWaits`, of GitHub leaving: an assignment's wait keeps every filter but `github_activity`. Only the desk helper runs them, at its
 // start, in that order (any order ends in one shape); `openDesk` never migrates. Delete each once it has run on his store.
 
 /** The tables rebuilt: renamed aside, made again in the new shape (`SCHEMA`), filled, then dropped. */
@@ -308,6 +311,43 @@ export const stepFollowsAndStops = (
       }
       if (!hasColumn(db, "turn", "stopped_spending")) {
         db.run("alter table turn add column stopped_spending integer");
+      }
+    }
+  );
+
+/** A stored filter, as an older store holds it: `EventFilter`, and the `repo` GitHub left. */
+type StoredFilter = EventFilter & { repo?: string };
+
+/**
+ * Strips GitHub from every stored wait (`stepOnce`, his word of 30 Nov 2026): `github_activity` leaves each filter's
+ * channels; repo-specific filters and filters left with no channel go. If none remain, the open wait is due now.
+ */
+export const stepGithubWaits = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
+  stepOnce(
+    path,
+    state,
+    isBeforeGithubWaits,
+    "desk-before-github-waits-",
+    (db) => {
+      const rows = db
+        .query<{ id: string; wait_events: string }, []>(GITHUB_WAIT_ROWS)
+        .all();
+      for (const row of rows) {
+        // A repo-specific filter only ever matched GitHub, even with other channels.
+        const filters = filtersOf(row).flatMap(
+          ({ repo, ...filter }: StoredFilter) => {
+            const channels = filter.channels?.filter(
+              (channel) => channel !== "github_activity"
+            );
+            return repo !== undefined || channels?.length === 0
+              ? []
+              : [{ ...filter, ...(channels && { channels }) }];
+          }
+        );
+        db.run(
+          "update assignment set wait_events = ?, wait_until = case when ? = 0 and closed_at is null then min(wait_until, opened_at) else wait_until end where id = ?",
+          [JSON.stringify(filters), filters.length, row.id]
+        );
       }
     }
   );

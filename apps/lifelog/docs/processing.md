@@ -85,7 +85,8 @@ What never reaches ElevenLabs:
 - **Recordings the app plays out loud** (speaker, AirPlay, a car or a Bluetooth speaker; not headphones, told from
   Bluetooth speakers by name only): the phone stores the span, padded 2 seconds and stored again every 30 s while it
   plays, as a quiet range of its own, and cuts it out of fragments. Once closed, the span goes to the server through the
-  outbox, in pieces, so words already bought inside it are hidden there too.
+  outbox, in pieces, so words already bought inside it are hidden there too. Spoken phrases require a saved quiet
+  range before speaking on any route, because headphones may disconnect mid-phrase.
 
 ## On the server
 

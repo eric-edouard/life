@@ -320,7 +320,7 @@ test("How am I doing? shows on the first card he answered in the app that day, w
   });
 });
 
-test("a card still open shows on the first page however old, and is one of the opening asks", async () => {
+test("an old open card shows only on the first page; after it closes it belongs to its dated page", async () => {
   const asked = new Date(Date.now() - 10 * 86_400_000);
   const { id } = await requestDecision(
     "desk",
@@ -339,7 +339,10 @@ test("a card still open shows on the first page however old, and is one of the o
     asked
   );
   recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
-  spyOn(await import("./inbox"), "openChecksNow").mockResolvedValue([
+  const checks = spyOn(
+    await import("./inbox"),
+    "openChecksNow"
+  ).mockResolvedValue([
     {
       at: asked.toISOString(),
       group: "decision",
@@ -355,6 +358,13 @@ test("a card still open shows on the first page however old, and is one of the o
   };
   expect(first.items.map((i) => i.ref)).toContain(id);
   expect(first.openingAsks).toEqual([id]);
+  const before = new Date(asked.getTime() + 86_400_000).toISOString();
+  const older = (await readThread({ before })) as typeof first;
+  expect(older.items.map((i) => i.ref)).not.toContain(id);
+  await answerDecision(id, ["yes"], undefined, { via: "connector" });
+  checks.mockResolvedValue([]);
+  const closed = (await readThread({ before })) as typeof first;
+  expect(closed.items.map((i) => i.ref)).toContain(id);
 });
 
 const check = (ref: string, group: string, at: string | null) =>

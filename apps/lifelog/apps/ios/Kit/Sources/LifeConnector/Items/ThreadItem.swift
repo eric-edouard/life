@@ -63,6 +63,11 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey { case ref, at, state, later, card }
 
+    /// A notification's open card, until the next whole thread read.
+    public init(check: Check) {
+        (ref, at, state, later, self.check, closed) = (check.ref, check.at, .needsYou, nil, check, nil)
+    }
+
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         ref = try c.decode(String.self, forKey: .ref)
@@ -189,6 +194,11 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
     public init() {}
 
     public func holds(_ ref: String) -> Bool { entries.contains { $0.request.ref == ref } }
+
+    /// A queued answer folds its card immediately, even before the row observes the change.
+    public func threadScreen(open: String?) -> MainSessionScreen {
+        MainSessionScreen(open: open.flatMap { holds($0) ? nil : $0 }, tab: "thread")
+    }
 
     /// One answer per ask: a later one replaces the earlier.
     public mutating func add(_ request: AnswerRequest, key: String, origin: URL, at: Date) {

@@ -26,13 +26,7 @@ import {
 } from "../sources/assistants";
 import { bridgedSource } from "../sources/bridged";
 import type { AppStore, Descriptor } from "../sources/contract";
-import { newestCommit, readCommitHolding, readGit } from "../sources/git";
-import {
-  copyGithub,
-  githubSend,
-  newestGithub,
-  readGithub,
-} from "../sources/github";
+import { newestGithub, readGithub } from "../sources/github";
 import { gmailSend } from "../sources/gmail";
 import { copyGmail, newestGmail, readGmail } from "../sources/gmail-archive";
 import {
@@ -213,14 +207,13 @@ const LISTED: Descriptor[] = [
   },
   ...NETWORKS.filter((n: Network) => !n.readByItsApp).map(bridgedSource),
   {
-    capturesOnItsOwn: true,
     chatDays: 30,
     // Every issue is a thread of many: never a 1:1 chat.
     group: () => true,
     incoming: (from?: number) => incomingArchived("github", "eventId", from),
     integration: {
       privacy:
-        "Read through your own gh sign-in from the repos you list; what Life reads goes to the AI you chose, and turning the source off stops it.",
+        "Read from the archive of your GitHub issues; what Life read went to the AI you chose.",
       requirements: [],
       value: {
         answer: "Three pull requests on two repos, the last one on Friday.",
@@ -231,14 +224,12 @@ const LISTED: Descriptor[] = [
     kind: "chat",
     label: "GitHub",
     messageAt: (id) => readArchivedMessageAt("github", id),
-    missing: () =>
-      settings().githubRepos ? undefined : "no repos listed (`githubRepos`)",
     name: "github",
     newest: newestGithub,
     read: (since, before) => readGithub(since, undefined, before),
-    send: githubSend(),
     silentAfter: Number.POSITIVE_INFINITY,
-    store: { copies: "messages", copy: copyGithub },
+    // Copied no more (github.ts): the archive keeps what it holds, and its exports carry it.
+    store: { copies: "messages" },
   },
   {
     capturesOnItsOwn: true,
@@ -368,11 +359,12 @@ const LISTED: Descriptor[] = [
     read: readAgent,
     silentAfter: Number.POSITIVE_INFINITY,
   },
+  // Git and GitHub left Life (his word of 30 Nov 2026) and are not read again: their stored units stay, read from what
+  // each kept (`units.ts` `builtFor`).
   {
-    holding: readCommitHolding,
     integration: {
       privacy:
-        "Read on this computer from the repos in your folder; what Life reads of their commits goes to the AI you chose, and turning the source off stops it.",
+        "Read on this computer from the repos in your folder; what Life read of their commits went to the AI you chose.",
       requirements: [],
       value: {
         answer:
@@ -382,11 +374,7 @@ const LISTED: Descriptor[] = [
     },
     kind: "repo",
     label: "Git",
-    missing: () => (settings().reposFolder ? undefined : "no repos folder set"),
     name: "git",
-    newest: newestCommit,
-    read: (since, { me, repos }, before) =>
-      readGit(since, repos, me, undefined, before),
     silentAfter: 72 * HOUR,
   },
   // His time in each app and website (Biome), on the Mac and the iOS devices that sync to it. The system writes it, so
@@ -491,8 +479,13 @@ export type Archived = Descriptor & { store: AppStore };
  */
 export const ARCHIVED = SOURCES.filter((s): s is Archived => Boolean(s.store));
 /** The archived sources he turned on that this system copies: no other app is opened, and a Mac-only one only on the Mac. */
+type CopyingStore = Archived & {
+  store: AppStore & { copy: NonNullable<AppStore["copy"]> };
+};
 export const keptStores = (on = settings().sources) =>
-  enabledSources(ARCHIVED, on).filter(appHere);
+  enabledSources(ARCHIVED, on).filter(
+    (s): s is CopyingStore => Boolean(s.store.copy) && appHere(s)
+  );
 
 /**
  * The sources he turned on that can be read now. One that can't (`missing`: not set up, or its access gone) is left out,
@@ -564,10 +557,20 @@ export const isSearched = (s: Pick<Descriptor, "kind">) =>
  * The tables of sources the steps outside `gather` read, derived from a registry (`SOURCES`; another in a test): each
  * a source's name to its reader (its events showing their files), in cut order.
  */
+/** A source with a reader, which a table can read (not the voice server's, not one Life no longer reads). */
+export type Readable = Descriptor & {
+  read: (since: Date, before?: Date) => SourceEvent[];
+};
+/** Whether a source has a reader, so a table can read it. */
+export const hasReader = (s: Descriptor): s is Readable =>
+  s.kind !== "voice" && Boolean(s.read);
+
+/** A retired source has only its stored units, never new events. */
+export const isStoredOnly = (s: Descriptor) =>
+  s.kind !== "voice" && !hasReader(s);
+
 export function tablesOf(sources: Descriptor[]) {
-  const messages = sources.flatMap((s) =>
-    s.kind === "repo" || s.kind === "voice" ? [] : [s]
-  );
+  const messages = sources.filter(hasReader);
   const readers = (
     keep: (s: (typeof messages)[number]) => boolean,
     show = withFiles

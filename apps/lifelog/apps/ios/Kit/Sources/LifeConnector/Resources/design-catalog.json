@@ -1,0 +1,53 @@
+{
+  "blocks": 1,
+  "components": {
+    "place": {
+      "description": "A place he asked about, from the `place` answer block. One tap opens Maps.",
+      "params": {
+        "address": { "required": true, "type": "text" },
+        "name": { "required": true, "type": "text" }
+      },
+      "example": {
+        "address": "1 Made Up Road, Testville",
+        "name": "Made Up Clinic"
+      },
+      "tree": {
+        "block": "card",
+        "children": [
+          {
+            "block": "list_item",
+            "icon": { "round": true, "symbol": "pin" },
+            "subtitle": "$address",
+            "title": "$name",
+            "trailing": { "text": "Maps" }
+          }
+        ],
+        "tap": "open_maps"
+      }
+    },
+    "phrase": {
+      "description": "Words for him to say, from the `phrase` answer block: the phrase in its language, his own words under it.",
+      "params": {
+        "mine": { "required": true, "type": "text" },
+        "text": { "required": true, "type": "text" }
+      },
+      "example": {
+        "mine": "Where is the station?",
+        "text": "Où est la gare ?"
+      },
+      "tree": {
+        "block": "card",
+        "children": [
+          {
+            "block": "stack",
+            "children": [
+              { "block": "text", "style": "title", "text": "$text" },
+              { "block": "text", "style": "secondary", "text": "$mine" }
+            ],
+            "gap": "xs"
+          }
+        ]
+      }
+    }
+  }
+}

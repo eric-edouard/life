@@ -22,7 +22,7 @@ side blindly to the other.
   simulator, device or parity run: Mac load was above 15 during inspection. CSS px and Swift pt are compared at nominal
   size; dynamic type and actual device geometry may change measured sizes. This is not a screenshot parity verdict.
 
-## Differences, one row per component and finding
+## Historical comparison at 092902a7f
 
 File references use these roots to keep the table readable: `H = docs/design/system/`,
 `S = apps/lifelog/apps/ios/Lifelog/`, `K = apps/lifelog/apps/ios/Kit/Sources/LifeConnector/`,
@@ -70,16 +70,28 @@ File references use these roots to keep the table readable: `H = docs/design/sys
 | **LiveSettingsBlock** · panel/rows | One `card` 22-radius, 2×16 pad; 12 vertical/12 gap, 15/600 titles, optional 12.5 lines styled but not emitted; border-top `line`; 50×30 switch with 24 knob; selected 38 pills. | Multiple groups separated 24, one boxed 18-radius card with 16 sides, group labels, switch row min 52, 16/600 title, 51×31 track and 27 knob with 44 target; value pills 48, fit/stack; 1pt `tint` Hairline. | HTML matches v4 literal panel/title dimensions; Swift for touch target and grouped layout. Both violate explicit no hairlines. | H/Settings/LiveSettingsBlock.js:16–23; CSS:164–175; S/Settings/LiveSettingsBlock.swift:38–76,93–108; S/DesignSystem/AskComponents.swift:167–230; S/DesignSystem/Pieces.swift:669–670,694–716; R:502,676 |
 | LiveSettingsBlock · value/keys | Hard-coded Face ID on, first appearance choice, fake Notify me for and quiet switch, unknown keys shown as false; no `layout`, `aura`, connection, permissions or grouped help. Offer only label, off; no feedback. | Reads actual settings, Face ID default off, stored appearance/layout, filters supported keys, groups by real needs/connection/etc and aura when named; offer action can tick for one second. Actual Face ID/Appearance row doesn't pass `isTicked`, so not every live change shows a tick. | Swift for real settings, new layout and aura; neither universally gives v4's saved-tick feedback; HTML's default 'Notify me for' is not approved as a setting. | H/Settings/LiveSettingsBlock.js:6–23; S/Settings/LiveSettingsBlock.swift:13–36,59–90,119–125; S/Settings/FaceIDRow.swift:5–14; S/Settings/AppearanceRow.swift:30–40; R:502,509; P:403–409 |
 
-## Fix order (not implemented)
+## Reconciled against the decisions
 
-1. Correct the misleading library states and props first: item/card answerability, duplicate header/Later, raw refs,
-   notification eligibility/full draft, and settings values. The preview must not claim an available answer the app
-   cannot show or an answer on an already-closed item.
-2. Reconcile the chat against the 28 Nov decision as one component: preserve native delivery, reply/mention/reaction/file
-   support while restoring the face, app name, context compression and recent-message treatment. Add the missing preview
-   cases for chat and notification to the Components page.
-3. Restore the explicit document and phrase designs and StepsLine marks; remove all settings/table/plan hairlines;
-   agree the row/ask heading and pill geometry against the newer rules, then use shared tokens on both sides.
-4. Make EdgeView's library accept the same aura values and preview its four states; compare the glow, swell, still state
-   and landing on-device when load permits. On a quiet Mac, run the Debug catalog at nominal and large text sizes and
-   verify the above source-derived findings against the same synthetic examples. No fix or parity stamp is claimed here.
+The historical table above records the initial comparison. The Components overview reads the outstanding differences below.
+
+- Item rows share one growing header with their open card. Only needs-you rows offer answers. A settled row is inert, a single resolved answerable item starts open, and unresolved refs produce no text. A missing or invalid recommendation cannot turn a lone arbitrary answer cream. Later appears once.
+- Chat heads show the resolved party picture when available, otherwise initials, the chat and app names, and an arrow only for a real destination. Chat history opens at the bottom within a bounded strip. The design accepts recent attachments, quotes, reactions and handed/sent delivery. The document keeps its light paper treatment and monospaced lines. The table has no hairlines and supports a one-column total.
+- A settled send exposes its capability-gated Undo inline. The send confirmation puts Keep first and Delete second. Successful deletion gets the green tick. The notification preserves the draft, filters ineligible answers and gives at most the main action plus Later.
+- Settings no longer introduces a switch for an unknown key or “Notify me for”. The native and library table, plan and settings treatments omit separator hairlines. The full Maps tile already follows the latest place decision.
+- The working line shows its spinner or thinking dots. A picked person remains lit in the design while other choices fade.
+
+## Open differences
+
+- AskCard · All ten need kinds expose their supplied facts. The static QR shows its source, while the phone can encode its payload and save to Photos. The static renderer accepts busy/failed/input and spending feedback, but has no input session or Markdown engine. The full proposed kind-by-kind anatomy on the 1 December ask-cards board awaits a pick.
+- DocumentBlock · The wire supplies a source reference. The approved source/day label needs resolved human-readable provenance on both sides.
+- DraftBlock · File-size treatment, theme-specific colors and exact chat spacing still differ. The preview uses native network radii, tails and dark sent fills. Both surfaces show mail fields, mentions, group sender runs, quotes and delivery. The native recent-message wire does not distinguish unrelated messages, so no reliable unrelated count can be inferred.
+- PhraseBlock · Nominal point sizes and the expanded phrase's fit still require a visual comparison across text sizes.
+- QuestionBlock · The question's answered-to-faded transition depends on its containing turn. A standalone static control cannot establish that transition.
+- StepsLine · The read step cannot show a person’s picture or retry without that information from its caller. Shimmer and motion have no visual comparison.
+- TableBlock · Group labels, row notes and source labels require richer data than the native table block carries.
+- WhichPersonBlock · Face diameter, sizing at large text and the rendered pictures still need a device comparison.
+- EdgeView · Both surfaces use saved aura inputs, working swells, a flickering speaking pool and landing feedback. Actual device brightness and motion timing have not been compared.
+- ItemRow · Folded task Later, settled send Undo, queued clock, progress/estimate and two-line title are covered. Live rating, failure, sign-in, draft replacement and cancellation require action history. A deferred open card carries an until date but no server-provided Undo capability; the closed-card Undo contract only covers a recorded answer.
+- ItemsBlock · The library expects resolved synthetic rows. The app additionally groups voice refs and adapts titles on their matter page.
+- CardNotification · Native banner geometry and collapsed/expanded presentation belong to iOS. The design preview omits notification-category and authentication state.
+- LiveSettingsBlock · Machine-dependent permission, connection and diagnostic groups need explicit synthetic states to preview. The newer settings layout proposal is awaiting a pick.

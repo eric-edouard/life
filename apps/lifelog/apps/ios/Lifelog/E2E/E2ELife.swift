@@ -291,14 +291,14 @@
             return data
         }
 
-        /// A fixture of `wire/`. A parity `read_thread_*` holds only what differs from `parity/opening.json`: its `items`
+        /// A fixture of `wire/`. A `read_thread_*` holds only what differs from `wire/thread/opening.json`: its `items`
         /// replace the opening's of the same id (the others follow), and its `without` ids leave the opening's items out.
         private func fixture(_ path: String, in held: Held) -> String {
             func text(_ path: String) -> String? {
                 try? String(contentsOf: held.fixtures.appending(path: "wire/\(path)"), encoding: .utf8)
             }
-            let base = "parity/opening.json"
-            guard path.hasPrefix("parity/read_thread_"), var read = text(path).flatMap(Self.object),
+            let base = "thread/opening.json"
+            guard path.hasPrefix("thread/read_thread_"), var read = text(path).flatMap(Self.object),
                 let opening = text(base).flatMap(Self.object)
             else { return text(path) ?? "{}" }
             let own = read["items"] as? [[String: Any]] ?? []

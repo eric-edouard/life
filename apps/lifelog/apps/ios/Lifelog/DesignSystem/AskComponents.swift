@@ -35,7 +35,8 @@ struct AnswerPills: View {
 
     var body: some View {
         let rest =
-            (hasLater ? ["Later"] : []) + answers.filter { $0 != recommended && !(hasLater && $0 == "Later") }
+            (hasLater && recommended != UICopy.later ? [UICopy.later] : [])
+            + answers.filter { $0 != recommended && !(hasLater && $0 == UICopy.later) }
         // At the largest sizes each answer gets the full width: a word is never broken to fit two.
         let per = size.isAccessibilitySize ? 1 : 2
         let oneRow = isOneRow && !size.isAccessibilitySize
@@ -74,7 +75,7 @@ struct AnswerPills: View {
         } label: {
             HStack(spacing: Metrics.Spacing.s) {
                 // Answer labels wrap even in compact pills.
-                Text(answer).lineLimit(3)
+                Text(answer).lineLimit(size == .compact ? 3 : nil)
                 if answer == sends { Glyph(.send, size: 14).accessibilityHidden(true) }
             }
         }
@@ -90,7 +91,7 @@ struct TellLifePill: View {
     var size: PillStyle.Size = .row
 
     var body: some View {
-        Button(tell.phase == .telling ? "Telling Life…" : "Tell Life", action: tell.tap)
+        Button(tell.phase == .telling ? "Telling Life…" : UICopy.tell, action: tell.tap)
             .lineLimit(1)
             .buttonStyle(.pill(tell.phase == .armed ? .filled : .quiet, size: size, isBusy: tell.phase == .telling))
             .identified(tell.id)
@@ -172,19 +173,40 @@ struct SettingsBlock<Rows: View>: View {
     }
 }
 
+/// A stored setting changed. Restart the tick on another change and clear it when this row disappears.
+private struct SettingTitle<Value: Equatable>: View {
+    let title: String
+    let value: Value
+    var confirmed: Bool?
+    @State private var previous: Value?
+    @State private var saved = false
+
+    var body: some View {
+        HStack {
+            Text(title).font(.rowTitle)
+            Spacer(minLength: 0)
+            if confirmed ?? saved { Glyph(.tick, size: 13).foregroundStyle(Palette.ok).accessibilityLabel("Changed") }
+        }
+        .task(id: value) {
+            saved = previous != nil && previous != value
+            previous = value
+            if saved {
+                try? await Task.sleep(for: .milliseconds(1400))
+                if !Task.isCancelled { saved = false }
+            }
+        }
+    }
+}
+
 struct SettingSwitchRow: View {
     let title: String
     let isOn: Bool
-    var isTicked = false
+    var isTicked: Bool?
     var set: (Bool) -> Void = { _ in }
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.m) {
-            Text(title).font(.rowTitle)
-            Spacer(minLength: 0)
-            if isTicked {
-                Glyph(.tick, size: 13).foregroundStyle(Palette.ok).accessibilityLabel("Changed")
-            }
+            SettingTitle(title: title, value: isOn, confirmed: isTicked)
             RowSwitch(title: title, isOn: isOn, set: set)
         }
         .frame(minHeight: Metrics.tapTarget + Metrics.Spacing.s)
@@ -208,16 +230,12 @@ struct SettingValueRow: View {
     let title: String
     let choices: [String]
     let selection: String
-    var isTicked = false
+    var isTicked: Bool?
     var set: (String) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            HStack {
-                Text(title).font(.rowTitle)
-                Spacer(minLength: 0)
-                if isTicked { Glyph(.tick, size: 13).foregroundStyle(Palette.ok) }
-            }
+            SettingTitle(title: title, value: selection, confirmed: isTicked)
             PillRow { pills }
         }
         .padding(.vertical, Metrics.Spacing.m)
@@ -227,6 +245,7 @@ struct SettingValueRow: View {
         ForEach(choices, id: \.self) { choice in
             Button(choice) { set(choice) }
                 .buttonStyle(.pill(choice == selection ? .filled : .quiet, size: .row))
+                .accessibilityAddTraits(choice == selection ? .isSelected : [])
                 .frame(maxWidth: .infinity)
         }
     }

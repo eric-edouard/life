@@ -5,7 +5,7 @@ import SwiftUI
 struct Glyph: View {
     enum Mark {
         case search, mic, send, close, fold, offline, mac, open, tick, bubble, calendar, pin, doc, person, undo, back,
-            stop, clock, card, wave, life, bank
+            stop, clock, card, wave, life, bank, speak, full, paintbrush
 
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
@@ -18,6 +18,10 @@ struct Glyph: View {
                 ("M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M12 19h0M3 3l18 18", 1.8)
             case .mac:
                 ("M5 4.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM8 20h8M12 16.5V20", 1.8)
+            case .paintbrush: ("M9 14 18 4c2-2 5 0 3 2L11 16M11 16c0 4-4 5-8 5 2-1 2-2 2-4 0-3 2-4 4-3Z", 1.8)
+            case .full: ("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", 1.8)
+            case .speak:
+                ("M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11", 1.8)
             case .open: ("M8 16 16 8M9.5 8H16v6.5", 1.8)
             case .tick: ("m5 12.5 4.5 4.5L19 7.5", 2.2)
             case .bubble: ("M4 5.5h16v10H9l-5 4z", 1.8)

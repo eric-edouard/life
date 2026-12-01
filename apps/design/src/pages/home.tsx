@@ -4,7 +4,7 @@ import pages from "virtual:shown-kinds";
 import { agoOf, latestOf } from "../catalog";
 import { SYNC_STATUSES } from "../shown-kind";
 import { ENTRIES, entriesOf, hrefOf } from "../site";
-import { Header, StatusChip, statusOf, useBoard, useStamps } from "./parts";
+import { Header, StatusChip, statusOf, useStamps } from "./parts";
 
 /** A proposal waits on a pick while its row says Open. */
 const WAITING = entriesOf("Proposals").filter((e) => e.stands === "Open");
@@ -14,9 +14,8 @@ const rowClass =
   "flex items-baseline justify-between gap-3 py-2.5 text-fg no-underline shadow-[inset_0_-1px_var(--line)] hover:text-muted";
 
 export function Home() {
-  const board = useBoard();
   const stamps = useStamps("home");
-  const statuses = pages.map((p) => statusOf(p, board));
+  const statuses = pages.map((p) => statusOf(p));
   return (
     <div className="flex max-w-3xl flex-col gap-12">
       <Header
@@ -39,11 +38,6 @@ export function Home() {
             </a>
           ))}
         </div>
-        <p className="m-0 text-faint text-meta">
-          {board.at
-            ? `Parity board checked ${agoOf(board.at)}.`
-            : "The parity board never ran here."}
-        </p>
       </section>
       <section className="flex flex-col gap-1">
         <h2 className="m-0 font-semibold text-heading text-muted">

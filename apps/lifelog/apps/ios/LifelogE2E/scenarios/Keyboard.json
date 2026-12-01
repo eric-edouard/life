@@ -1,0 +1,16 @@
+{
+  "name": "A short opening and a long reply",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_thread": "life/read_thread.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "# Weekend plans\n\nHere is the plan for the weekend.\n\n## Friday\n\n- Book the train.\n- Bring **water and a jacket**.\n- Meet Morgan by the station.\n\nLeave some time to look around the town before heading home.\n\n## Saturday\n\n- Book the train.\n- Bring **water and a jacket**.\n- Meet Morgan by the station.\n\nLeave some time to look around the town before heading home.\n\n## Sunday\n\n- Book the train.\n- Bring **water and a jacket**.\n- Meet Morgan by the station.\n\nLeave some time to look around the town before heading home.\n\n## Next week\n\n- Book the train.\n- Bring **water and a jacket**.\n- Meet Morgan by the station.\n\nLeave some time to look around the town before heading home."
+}

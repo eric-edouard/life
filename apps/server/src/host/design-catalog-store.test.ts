@@ -1,0 +1,216 @@
+import { expect, test } from "bun:test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { LIFE_STATE_DIR } from "../core/paths";
+import { defaultBasics } from "../records/design-basics";
+import {
+  BLOCKS_VERSION,
+  bundledCatalog,
+  type CatalogEntry,
+  type Components,
+} from "../records/design-catalog";
+import { designCatalogAt, designCommand } from "./design-catalog-store";
+
+const defaultCatalog = (): { components: Components } => bundledCatalog;
+
+/** The bundled `place` entry: the test's own, so a missing one fails as a test, not a `!`. */
+function placeEntry(): CatalogEntry {
+  const entry = bundledCatalog.components.place;
+  if (!entry) {
+    throw new Error("the bundled catalog has no place");
+  }
+  return entry;
+}
+
+test("design basics have one default, serialized revisions, and undo survives reopening", async () => {
+  const custom = ["ABCDEF", "123456"].map((hex) => `#${hex}`).join("/");
+  const state = mkdtempSync(join(tmpdir(), "design-basics-"));
+  try {
+    const store = designCatalogAt(state);
+    const initial = store.read();
+    expect(initial.basics).toEqual(defaultBasics);
+    await expect(
+      store.change({ kind: "set", name: "unknown", value: "20" })
+    ).rejects.toThrow("Unknown");
+    await expect(
+      store.change({ kind: "set", name: "answer.body.size", value: "999" })
+    ).rejects.toThrow("between");
+    await expect(
+      store.change({
+        kind: "set",
+        name: "owner.background",
+        value: custom.split("/")[1] ?? "",
+      })
+    ).rejects.toThrow("light/dark");
+    await expect(
+      store.change({ kind: "set", name: "owner.alignment", value: "left" })
+    ).rejects.toThrow("right, center");
+    await Promise.all([
+      store.change({ kind: "set", name: "answer.body.size", value: "23" }),
+      designCatalogAt(state).change({
+        kind: "set",
+        name: "owner.background",
+        value: custom,
+      }),
+    ]);
+    const next = designCatalogAt(state).read();
+    expect(next.basics["answer.body.size"]).toBe("23");
+    expect(next.basics["owner.background"]).toBe(custom);
+    expect(next.version).not.toBe(initial.version);
+    await store.change({ kind: "undo" });
+    await store.change({ kind: "undo" });
+    const undone = store.read();
+    expect(undone.basics).toEqual(initial.basics);
+    expect(undone.version).not.toBe(initial.version);
+    expect(
+      readFileSync(join(state, "design-history.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+    ).toHaveLength(4);
+    await expect(store.change({ kind: "undo" })).rejects.toThrow(
+      "No design change"
+    );
+  } finally {
+    rmSync(state, { force: true, recursive: true });
+  }
+});
+
+test("undo restores the exact former value after a bundled fallback refresh", async () => {
+  const state = mkdtempSync(join(tmpdir(), "design-basics-"));
+  const key = "answer.body.size";
+  const before = defaultBasics[key];
+  try {
+    const store = designCatalogAt(state);
+    await store.change({ kind: "set", name: key, value: "23" });
+    defaultBasics[key] = "23";
+    await store.change({ kind: "undo" });
+    expect(store.read().basics[key]).toBe(before);
+  } finally {
+    if (before !== undefined) {
+      defaultBasics[key] = before;
+    }
+    rmSync(state, { force: true, recursive: true });
+  }
+});
+
+test("a saved catalog is only a draft until it is published, and the publication history keeps every publish", async () => {
+  const state = mkdtempSync(join(tmpdir(), "design-basics-"));
+  try {
+    const store = designCatalogAt(state);
+    const bundled = defaultCatalog();
+    const before = store.read();
+    expect(before.components).toEqual(bundled.components);
+    expect(before.draft).toEqual(bundled.components);
+    // The schema refuses a tree that binds a param it does not declare.
+    await expect(
+      store.save({
+        place: {
+          ...placeEntry(),
+          tree: { block: "text", text: "$nowhere" },
+        },
+      })
+    ).rejects.toThrow("does not declare");
+    const moved = {
+      place: {
+        ...placeEntry(),
+        tree: {
+          block: "card" as const,
+          children: [
+            { block: "text" as const, style: "title" as const, text: "$name" },
+          ],
+          tap: "open_maps" as const,
+        },
+      },
+    };
+    // A param the tree no longer binds is refused too, so the example always fills what is drawn.
+    await expect(store.save(moved)).rejects.toThrow("never binds");
+    const simpler = {
+      place: {
+        ...placeEntry(),
+        example: { name: "Made Up Clinic" },
+        params: { name: { required: true, type: "text" as const } },
+        tree: moved.place.tree,
+      },
+    };
+    const saved = await store.save(simpler);
+    expect(saved.draft).toEqual(simpler);
+    expect(saved.components).toEqual(bundled.components);
+    expect(saved.version).not.toBe(before.version);
+    // A failed history write must leave the previous live revision in place.
+    const history = join(state, "design", "publications.jsonl");
+    mkdirSync(`${history}.${process.pid}.tmp`);
+    await expect(store.publish()).rejects.toThrow();
+    expect(store.read().components).toEqual(bundled.components);
+    rmSync(`${history}.${process.pid}.tmp`, { recursive: true });
+
+    const published = await designCatalogAt(state).publish();
+    expect(published.components).toEqual(simpler);
+    expect(published.draft).toEqual(simpler);
+    await store.publish();
+    expect(
+      readFileSync(join(state, "design", "publications.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+    ).toHaveLength(2);
+    // A stored catalog this build cannot draw is never served: the bundled one is.
+    writeFileSync(
+      history,
+      `${JSON.stringify({ blocks: 99, components: simpler })}\n`
+    );
+    expect(store.read().components).toEqual(bundled.components);
+  } finally {
+    rmSync(state, { force: true, recursive: true });
+  }
+});
+
+test("save rejects invalid nested options without replacing the draft", async () => {
+  const state = mkdtempSync(join(tmpdir(), "design-catalog-"));
+  try {
+    const store = designCatalogAt(state);
+    const previous = await store.save(bundledCatalog.components);
+    const invalid = structuredClone(bundledCatalog.components);
+    const tree = invalid.place?.tree;
+    if (tree?.block !== "card") {
+      throw new Error("expected the bundled place card");
+    }
+    tree.children.push({ block: "text", style: "huge", text: "Directions" });
+    await expect(store.save(invalid)).rejects.toThrow();
+    expect(store.read()).toEqual(previous);
+    // A damaged draft is not served or published.
+    writeFileSync(
+      join(state, "design", "draft.json"),
+      JSON.stringify({
+        blocks: BLOCKS_VERSION,
+        components: invalid,
+      })
+    );
+    expect(store.read().draft).toEqual(bundledCatalog.components);
+    await expect(store.publish()).rejects.toThrow();
+    expect(store.read().components).toEqual(previous.components);
+  } finally {
+    rmSync(state, { force: true, recursive: true });
+  }
+});
+
+test("design save refuses an unsupported building-block version", async () => {
+  const path = join(LIFE_STATE_DIR, "catalog-input.json");
+  mkdirSync(LIFE_STATE_DIR, { recursive: true });
+  try {
+    writeFileSync(
+      path,
+      JSON.stringify({ ...bundledCatalog, blocks: BLOCKS_VERSION + 1 })
+    );
+    const before = designCatalogAt().read();
+    expect(await designCommand(["save", path])).toBe(2);
+    expect(designCatalogAt().read()).toEqual(before);
+  } finally {
+    rmSync(path, { force: true });
+  }
+});
