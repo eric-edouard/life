@@ -229,12 +229,12 @@ async function findMatterOrObservation(
     db
       .query<
         {
-          channel: string;
+          channel: string | null;
           date: string;
           id: string;
-          ref: string;
+          ref: string | null;
           text: string;
-          unit: string;
+          unit: string | null;
         },
         [string]
       >(
@@ -245,10 +245,10 @@ async function findMatterOrObservation(
   return observation &&
     !isDeleted(
       {
-        channel: observation.channel,
+        channel: observation.channel ?? undefined,
         id: observation.id,
-        ref: observation.ref,
-        unit: observation.unit,
+        ref: observation.ref ?? "",
+        unit: observation.unit ?? undefined,
       },
       deletionsNow()
     )

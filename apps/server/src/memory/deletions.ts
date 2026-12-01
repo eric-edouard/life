@@ -213,7 +213,7 @@ export const isHiddenUntilRedone = (
 export interface ReadFrom {
   channel?: string;
   id: string;
-  ref: string;
+  ref?: string;
   unit?: string;
   unitHash?: string;
 }
@@ -224,17 +224,15 @@ export interface ReadFrom {
  * history).
  */
 export const isDeleted = (r: ReadFrom, d: Deletions) => {
+  const ref = r.ref ?? "";
   const qualified =
-    r.channel !== undefined && r.ref !== ""
-      ? sourceRefOf(r.channel, r.ref)
-      : undefined;
+    r.channel && ref !== "" ? sourceRefOf(r.channel, ref) : undefined;
   return (
     isGone(r.id, d) ||
-    isGone(r.ref, d) ||
-    isCut(r.ref, d) ||
+    (ref !== "" && (isGone(ref, d) || isCut(ref, d))) ||
     (qualified !== undefined &&
       (isGone(qualified, d) || isCut(qualified, d))) ||
-    (r.unit !== undefined && isGone(r.unit, d)) ||
+    (r.unit !== undefined && r.unit !== "" && isGone(r.unit, d)) ||
     (r.unitHash !== undefined && d.oldHashes.has(r.unitHash))
   );
 };
