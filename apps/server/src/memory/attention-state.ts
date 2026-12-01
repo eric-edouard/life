@@ -78,14 +78,14 @@ function canReopen(current: AttentionMatter, upsert: AttentionUpsert): boolean {
   if (!allowedChange) {
     return false;
   }
-  const closedAt = current.closedAt ?? current.at;
+  const closedMs = Date.parse(current.closedAt ?? current.at);
   const knownRefs = new Set([
     ...current.sources.map((s) => `${s.sourceRef}\0${s.at}`),
     ...(current.closingRefs ?? []),
   ]);
   return upsert.sources.some(
     (s) =>
-      s.at > closedAt &&
+      Date.parse(s.at) > closedMs &&
       !knownRefs.has(`${s.sourceRef}\0${s.at}`) &&
       !knownRefs.has(s.sourceRef)
   );
@@ -222,7 +222,11 @@ function carriedMatterOf(
   const id = current?.id ?? upsert.id ?? attentionMatterIdOf(upsert.matterKey);
   const rev = (current?.rev ?? 0) + 1;
   const feedback = current?.feedback ?? null;
-  const steps = mergeSteps(current?.steps ?? [], upsert.steps);
+  const isReopening = isClosed || current?.state === "probably_done";
+  const baseSteps = isReopening
+    ? (current?.steps ?? []).map(({ ending: _e, ...s }) => s)
+    : (current?.steps ?? []);
+  const steps = mergeSteps(baseSteps, upsert.steps);
   if (!current || isClosed) {
     return {
       feedback,

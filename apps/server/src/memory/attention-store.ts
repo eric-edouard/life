@@ -32,7 +32,7 @@ const readAllRevisions = (file = ATTENTION_MATTERS) =>
 
 /**
  * Whether revision `m` cites any deleted or cut ref under `d`:
- * checks the matter's own id, every `sources[].eventKey` (raw and channel-qualified),
+ * checks the matter's own id, every `sources[].sourceRef` (raw and channel-qualified),
  * and every `steps[].ref`.
  */
 export function isAttentionRevisionDeleted(
@@ -89,7 +89,7 @@ export function readAttentionMatters(
 
 /**
  * Attention matters as `DeletionLayers["matters"]` for `planDeletion`:
- * lists each live matter's `steps[].ref` and `sources[].eventKey` (channel-qualified too)
+ * lists each live matter's `steps[].ref` and `sources[].sourceRef` (channel-qualified too)
  * so deleting a message, voice turn, observation, or matter previews every reached attention matter.
  */
 export function attentionDeletionLayers(

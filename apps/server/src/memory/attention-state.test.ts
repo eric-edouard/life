@@ -334,7 +334,26 @@ test("safe reopen blocks done/dismissed without strictly newer source and allowe
     })
   ).toEqual({ ok: false, reason: "reopen_blocked" });
 
-  // condition_changed + strictly newer source -> reopens done.
+  // Offset-bearing timestamp earlier in UTC (15:00+07:00 == 08:00Z < 12:00Z) must NOT reopen.
+  expect(
+    applyUpsert(
+      done,
+      baseUpsert({
+        materialChange: "condition_changed",
+        sources: [
+          {
+            at: "2026-12-01T15:00:00+07:00",
+            channel: "gmail",
+            quote: "Earlier message in local offset",
+            sourceRef: "msg:gmail|m_offset_old",
+          },
+        ],
+      }),
+      { at: T2, policyHash: POLICY }
+    )
+  ).toEqual({ ok: false, reason: "reopen_blocked" });
+
+  // condition_changed + strictly newer source -> reopens done and strips stale step endings.
   const reopenedDone = applyUpsert(
     done,
     baseUpsert({
@@ -347,10 +366,14 @@ test("safe reopen blocks done/dismissed without strictly newer source and allowe
           sourceRef: "msg:gmail|m_bounced",
         },
       ],
+      steps: [],
     }),
     { at: T2, policyHash: POLICY }
   );
   expect(reopenedDone.ok && reopenedDone.matter.state).toBe("open");
+  expect(
+    reopenedDone.ok && reopenedDone.matter.steps[0]?.ending
+  ).toBeUndefined();
 
   // dismissed allows new_option + strictly newer source.
   const reopenedDismissed = applyUpsert(
