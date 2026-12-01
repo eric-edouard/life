@@ -16,8 +16,13 @@ import {
   speakerAssignments,
   voiceSamples,
 } from "@voice/db/schema";
-import { eq } from "drizzle-orm";
-import { latestSeq, logChange } from "./change-log";
+import { eq, sql } from "drizzle-orm";
+import {
+  latestSeq,
+  latestSeqOf,
+  logChange,
+  VOICE_CHANGE_KINDS,
+} from "./change-log";
 import { MAP_RETRY_DELAY, queueCache } from "./naming-cache";
 import { namingQueue } from "./naming-queue";
 import { assign, keepServerSamples, readVoices, recognize } from "./people";
@@ -370,6 +375,23 @@ test("unrelated change-log writes (mac, switches) do not invalidate cached items
   } finally {
     globalThis.Worker = originalWorker;
   }
+});
+
+test("latestSeqOf walks change_log backwards by PK instead of scanning change_log_kind_ref", () => {
+  logChange(env.db, "person", "p1");
+  const voiceSeq = latestSeq(env.db);
+  logChange(env.db, "mac", "mac");
+  expect(latestSeqOf(env.db, VOICE_CHANGE_KINDS)).toBe(voiceSeq);
+  const plan = env.db
+    .all<{ detail: string }>(
+      sql`explain query plan select seq from change_log where +kind in (${sql.join(
+        VOICE_CHANGE_KINDS.map((k) => sql`${k}`),
+        sql`, `
+      )}) order by seq desc limit 1`
+    )
+    .map((r) => r.detail)
+    .join(" ");
+  expect(plan).not.toContain("change_log_kind_ref");
 });
 
 // 11 Nov: 41 of the owner's 57 cards had no samples, so no names to offer first, and they came

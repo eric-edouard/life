@@ -90,11 +90,13 @@ export function latestSeq(db: Pick<Db, "all">) {
 }
 
 export function latestSeqOf(db: Pick<Db, "all">, kinds: readonly ChangeKind[]) {
-  const [row] = db.all<{ seq: number | null }>(
-    sql`select max(seq) as seq from change_log where kind in (${sql.join(
+  // Unary `+kind` disables `change_log_kind_ref(kind, ref)` so SQLite walks the PK `seq`
+  // backwards and stops at the first matching row instead of scanning all historical rows.
+  const [row] = db.all<{ seq: number }>(
+    sql`select seq from change_log where +kind in (${sql.join(
       kinds.map((k) => sql`${k}`),
       sql`, `
-    )})`
+    )}) order by seq desc limit 1`
   );
   return row?.seq ?? 0;
 }

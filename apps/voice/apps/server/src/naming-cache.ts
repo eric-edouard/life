@@ -57,7 +57,7 @@ function workerSlot<T>(db: Db, kind: "items" | "projection", label: string) {
         const file = db.all<{ file: string }>(sql`pragma database_list`)[0]
           ?.file;
         if (!file) {
-          throw new Error("Voice map requires a file-backed archive");
+          throw new Error(`${label} requires a file-backed archive`);
         }
         const w = new Worker(WORKER_URL);
         (w as unknown as { unref: () => void }).unref();
@@ -77,7 +77,7 @@ function workerSlot<T>(db: Db, kind: "items" | "projection", label: string) {
         };
         w.addEventListener("close", () => {
           if (worker === w) {
-            failed(new Error("Voice map worker exited"));
+            failed(new Error(`${label} worker exited`));
           }
         });
         worker = w;
@@ -100,7 +100,7 @@ function workerSlot<T>(db: Db, kind: "items" | "projection", label: string) {
       }
     }
     if (value === null || seen === null || seen < requested) {
-      throw new Error("Voice map worker could not build the naming queue");
+      throw new Error(`${label} worker could not build the snapshot`);
     }
     return value;
   };
