@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a link opened in the app does: a pairing link is asked, `lifelog://open?ref=` opens a `life:` ref, anything
+/// What a link opened in the app does: a pairing link is asked, `life://open?ref=` opens a `life:` ref, anything
 /// else, or a pairing link while one is in flight (one pairing at a time), does nothing.
 public enum LinkAction: Equatable, Sendable {
     case pair

@@ -331,7 +331,7 @@ export const buildOf = async () =>
   (await sha256Of(process.execPath)).slice(0, 12);
 
 /**
- * The link the phone opens (`lifelog://pair?life=<origin>&code=<code>`), with voice's address and the phone's device
+ * The link the phone opens (`life://pair?life=<origin>&code=<code>`), with voice's address and the phone's device
  * token (`url`, `token`) when given: one QR pairs both. With the Mac link's address (`mac`, `relay`), the phone
  * reaches the Mac through it from anywhere.
  */
@@ -341,7 +341,7 @@ export const pairLinkOf = (
   token?: string,
   macLink?: MacLinkAddress
 ) =>
-  `lifelog://pair?${new URLSearchParams({
+  `life://pair?${new URLSearchParams({
     code,
     life: origin,
     ...(token && { token, url: `${origin}/voice` }),

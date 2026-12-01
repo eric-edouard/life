@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/icon-dark.png" />
-  <img src="docs/assets/icon-light.png" alt="lifelog" width="112" height="112" />
+  <img src="docs/assets/icon-light.png" alt="Life" width="112" height="112" />
 </picture>
 
 # lifelog

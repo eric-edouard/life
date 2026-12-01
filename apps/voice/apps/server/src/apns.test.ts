@@ -265,7 +265,7 @@ test("a ready transcript is a silent push to the app, which the phone recognizes
   });
   expect(JSON.parse(push?.request.body ?? "")).toEqual({
     aps: { "content-available": 1 },
-    lifelog: "processing",
+    voice: "processing",
   });
 });
 
@@ -355,7 +355,7 @@ test("every kind's push: the words, the category, and no id or word of ours besi
   });
   expect(payload({ kind: "voice.ready" })).toEqual({
     aps: { "content-available": 1 },
-    lifelog: "processing",
+    voice: "processing",
   });
   for (const background of [
     { kind: "cards.removed", removed: [PUSH_ID] },

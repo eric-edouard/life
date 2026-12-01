@@ -34,7 +34,7 @@ searchable within minutes; its episodes and facts come after the night's run.
 
 ```sh
 bun life settings set '{"voice":{"url":"https://voice.your-tailnet.ts.net"},"sources":["voice","imessage","mail","notes"]}'
-echo 'LIFELOG_TOKEN=<the token>' >> .env
+echo 'VOICE_TOKEN=<the token>' >> .env
 ```
 
 `bun life settings` shows the current list. Restart the watcher afterwards.

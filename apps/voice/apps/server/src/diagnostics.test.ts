@@ -273,7 +273,7 @@ const appError = (id: string, count: number) => ({
     code: 1,
     count,
     domain: "Processing.TranscriptionClient.ClientError",
-    file: "Lifelog/Library/LibraryListStore.swift",
+    file: "Life/Library/LibraryListStore.swift",
     httpStatus: 503,
     line: 127,
     message: 'server(status: 503, code: "search_unavailable")',
@@ -292,7 +292,7 @@ test("an app error's repeats replace it with a higher count", async () => {
   expect(listed).toHaveLength(1);
   expect(listed[0].error.count).toBe(4);
   expect(listed[0].signature).toBe(
-    "app_error | Lifelog/Library/LibraryListStore.swift:127 | " +
+    "app_error | Life/Library/LibraryListStore.swift:127 | " +
       "Processing.TranscriptionClient.ClientError | code 1 | 503 | search_unavailable"
   );
 });
@@ -303,7 +303,7 @@ test("problem lines name the cause and an error's detail; app binaries are lifel
   expect(appBinaryUUIDs(c)).toEqual(["8A0F7C3E-1B2D-3C4E-5F60-718293A4B5C6"]);
   const e = DiagnosticUpload.parse(appError(randomUUID(), 3));
   expect(problemLines(e)).toEqual([
-    "Lifelog/Library/LibraryListStore.swift:127  Processing.TranscriptionClient.ClientError  3x since 2026-10-08T05:00:00.000Z",
+    "Life/Library/LibraryListStore.swift:127  Processing.TranscriptionClient.ClientError  3x since 2026-10-08T05:00:00.000Z",
     "Processing.TranscriptionClient.ClientError 1, HTTP 503, search_unavailable",
     'server(status: 503, code: "search_unavailable")',
   ]);

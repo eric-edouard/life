@@ -21,7 +21,7 @@ const root = join(import.meta.dir, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const ios = "apps/voice/apps/ios/";
 const phone = (path: string) => read(ios + path).replace(/^\s*\/\/.*$/gm, "");
-const app = (path: string) => phone(`Lifelog/${path}.swift`);
+const app = (path: string) => phone(`Life/${path}.swift`);
 const thread = (path: string) =>
   phone(`Kit/Sources/LifeConnector/Thread/${path}.swift`);
 

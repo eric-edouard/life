@@ -393,7 +393,7 @@ test("only his own Life's helper reads voice's secrets: a checkout or a second L
     }
     expect(seen).toEqual(["Bearer env-token", "Bearer device"]);
     expect(pairLinkOf("https://life.example", "ABC234")).toBe(
-      "lifelog://pair?code=ABC234&life=https%3A%2F%2Flife.example"
+      "life://pair?code=ABC234&life=https%3A%2F%2Flife.example"
     );
     expect(pairLinkOf("https://life.example", "ABC234", "tok")).toContain(
       "token=tok&url=https%3A%2F%2Flife.example%2Fvoice"

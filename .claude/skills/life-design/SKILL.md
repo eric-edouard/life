@@ -26,7 +26,7 @@ Use the [thirteen selected phone scenes](../../../docs/design/2026-12-01-picked-
 - Reuse/extend first; propose a missing general part and data shape, marked "new component" (28/30 Nov decisions).
 - Swap examples (photo cleanup/party invites); if it breaks, it is bespoke (`docs/design/2026-11-28-mini-projects/index.html`).
 - New pages compose library parts: no raw colours/class overrides; from 1 Dec one layout-only style block, ≤20 lines; legacy caps only decrease (`scripts/design-html.test.ts`).
-- Mirror Swift: `docs/design/system/<Folder>/<Type>.js` matches `Lifelog/<Folder>/<Type>.swift`; export via `system/index.js` (`scripts/design-html.test.ts`).
+- Mirror Swift: `docs/design/system/<Folder>/<Type>.js` matches `Life/<Folder>/<Type>.swift`; export via `system/index.js` (`scripts/design-html.test.ts`).
 - No Swift counterpart yet: list in `newComponents` with planned folder; new top-level non-private Swift View needs its library counterpart first (`scripts/design-html.test.ts`).
 - `docs/design/not-designed-yet.json` is legacy debt: only shrink it, never exempt a new view (`scripts/design-html.test.ts`).
 - Register shown kinds: scene, part or explicit left-out reason; unbuilt = planned (`docs/design/shown-kinds.json`, `scripts/design-components.test.ts`).
@@ -112,12 +112,12 @@ Use the [thirteen selected phone scenes](../../../docs/design/2026-12-01-picked-
 
 ## Lookup (only the part needed)
 
-Paths below are repo-relative; Swift views are under `apps/voice/apps/ios/Lifelog/`.
+Paths below are repo-relative; Swift views are under `apps/voice/apps/ios/Life/`.
 
 | Need | Symbols and paths |
 |---|---|
 | Product, names, policy | `docs/product.md`, `docs/glossary.md`, `SECURITY.md`, `.claude/rules/acts-and-sends.md` |
-| What the phone draws | `apps/server/src/records/design-catalog.ts`, `apps/voice/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json`, `Lifelog/DesignSystem/Blocks/` |
+| What the phone draws | `apps/server/src/records/design-catalog.ts`, `apps/voice/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json`, `Life/DesignSystem/Blocks/` |
 | Library and brand | `docs/design/system/index.js`, `docs/design/system/system.css`, `assets/brand/tokens.css`, `docs/brand.md` |
 | Answers | `apps/server/src/records/answer-blocks.ts` → `BLOCKS`; `apps/server/src/desk/main-session.ts` → `MAIN_BRIEF`, `BLOCK_GUIDE`; `Thread/BlockViews.swift` |
 | Cards | `apps/server/src/memory/card-request.ts` → `Ask`, `Option`, `PlanStep`, `CARD`, `CARD_SELF_CHECK`; `apps/server/src/memory/needs.ts` → `KINDS`; `apps/server/src/memory/life-checks.ts` → `CheckKind`; `apps/server/src/memory/checks.ts` → `BUILDERS` |

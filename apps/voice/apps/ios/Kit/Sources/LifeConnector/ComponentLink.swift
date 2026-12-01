@@ -1,6 +1,6 @@
 import Foundation
 
-/// A component link (docs/glossary.md), Debug builds only: `lifelog://component/<shown kind>?state=&props=`
+/// A component link (docs/glossary.md), Debug builds only: `life://component/<shown kind>?state=&props=`
 /// opens the app on one shown kind, drawn from `props` (its JSON) in `state`. Nil in a release
 /// build and for anything malformed: a link from outside never reaches a view half-read.
 public struct ComponentLink: Hashable, Sendable {
@@ -14,7 +14,7 @@ public struct ComponentLink: Hashable, Sendable {
     public let props: Data?
 
     public init?(url: URL, isDebugBuild: Bool) {
-        guard isDebugBuild, url.scheme == "lifelog", url.host == "component",
+        guard isDebugBuild, url.scheme == "life" || url.scheme == "lifelog", url.host == "component",
             let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
             let shown = c.percentEncodedPath.dropFirst().removingPercentEncoding,
             let split = shown.range(of: ": ")

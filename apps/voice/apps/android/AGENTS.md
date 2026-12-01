@@ -44,7 +44,7 @@ The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`; the gate 
 ## Hand check on a real phone
 
 1. Enable USB debugging on the phone, plug it in, then `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
-2. Open lifelog, tap "Scan the pairing code", scan the QR code Life shows, confirm "Pair".
+2. Open Life, tap "Scan the pairing code", scan the QR code Life shows, confirm "Pair".
 3. Tap "Start syncing" and grant Nearby devices and Notifications. Keep the Omi near the phone and away from any other
    phone's Omi app.
 4. Record a minute on the Omi, wait for a cycle (up to 5 minutes): Recorder says "Drained N records", Queue goes to 0

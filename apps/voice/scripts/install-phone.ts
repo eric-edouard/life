@@ -50,7 +50,7 @@ const products = `${derived}/Build/Products`;
 // The build number, the UTC build time (`buildNumber`): computed once, so the phone's and the watch's builds carry the same one.
 const stamp = buildNumber();
 const build = (scheme: string, udid: string, ...extra: string[]) =>
-  $`xcodebuild -project Lifelog.xcodeproj -scheme ${scheme} -configuration Release -destination ${`id=${udid}`} -derivedDataPath ${derived} -allowProvisioningUpdates ${extra} ${`CURRENT_PROJECT_VERSION=${stamp}`} -quiet build`.cwd(
+  $`xcodebuild -project Life.xcodeproj -scheme ${scheme} -configuration Release -destination ${`id=${udid}`} -derivedDataPath ${derived} -allowProvisioningUpdates ${extra} ${`CURRENT_PROJECT_VERSION=${stamp}`} -quiet build`.cwd(
     ios
   );
 const step = async <T>(name: string, run: () => Promise<T>) => {
@@ -83,7 +83,7 @@ const isBuilt =
     .text()
     .catch(() => "")) === key &&
   (await Bun.file(
-    `${products}/Release-iphoneos/lifelog.app/Info.plist`
+    `${products}/Release-iphoneos/Life.app/Info.plist`
   ).exists());
 if (isBuilt) {
   console.log(
@@ -92,10 +92,10 @@ if (isBuilt) {
 } else {
   await $`rm -f ${keyFile}`;
   await step("xcodegen", () => $`xcodegen generate --quiet`.cwd(ios));
-  await step("build phone", () => build("Lifelog", phone));
+  await step("build phone", () => build("Life", phone));
   if (watch) {
     await step("build watch", () =>
-      build("LifelogWatch", watchUdid, "-allowProvisioningDeviceRegistration")
+      build("LifeWatch", watchUdid, "-allowProvisioningDeviceRegistration")
     );
   }
   const kept = await archive(products, "*/*.dSYM", sha);
@@ -104,14 +104,14 @@ if (isBuilt) {
 }
 if (install) {
   await step("install", async () => {
-    await $`xcrun devicectl device install app --device ${phone} ${products}/Release-iphoneos/lifelog.app`;
+    await $`xcrun devicectl device install app --device ${phone} ${products}/Release-iphoneos/Life.app`;
     if (watch) {
-      await $`xcrun devicectl device install app --device ${watchUdid} ${products}/Release-watchos/LifelogWatch.app`;
+      await $`xcrun devicectl device install app --device ${watchUdid} ${products}/Release-watchos/LifeWatch.app`;
     }
   });
-  // The bundle id as built (LIFELOG_BUNDLE_ID in project.yml).
+  // The bundle id as built (PHONE_BUNDLE_ID in project.yml).
   const id = (
-    await $`plutil -extract CFBundleIdentifier raw ${products}/Release-iphoneos/lifelog.app/Info.plist`.text()
+    await $`plutil -extract CFBundleIdentifier raw ${products}/Release-iphoneos/Life.app/Info.plist`.text()
   ).trim();
   await step(
     "launch",

@@ -1,18 +1,18 @@
-name: Lifelog
+name: Life
 options:
   deploymentTarget:
     iOS: "27.0"
     watchOS: "27.0"
   createIntermediateGroups: true
 packages:
-  LifelogKit:
+  LifeKit:
     path: Kit
 settings:
   base:
     # The two settings to change to build under another team: every bundle id, the app group and the background
-    # task derive from LIFELOG_BUNDLE_ID.
+    # task derive from PHONE_BUNDLE_ID.
     DEVELOPMENT_TEAM: FA22AU429R
-    LIFELOG_BUNDLE_ID: com.ericedouard.life
+    PHONE_BUNDLE_ID: com.ericedouard.life
     CODE_SIGN_STYLE: Automatic
     # The build number every target's Info.plist reads, so the extensions and the watch match the app. "1" only where
     # nothing passes one: install-phone.ts passes the UTC build time (YYYYMMDD.HHMM), the one place it is computed.
@@ -28,50 +28,50 @@ settings:
     STRING_CATALOG_GENERATE_SYMBOLS: NO
     SWIFT_EMIT_LOC_STRINGS: NO
 targets:
-  Lifelog:
+  Life:
     type: application
     platform: iOS
     # The end-to-end flows run from this scheme (`bun run e2e:phone`), in Debug.
-    scheme: {testTargets: [LifelogE2E]}
+    scheme: {testTargets: [LifeE2E]}
     # Shared: the app group, snapshot copy and the control's intent, compiled into the widget extension too.
-    sources: [Lifelog, Shared]
+    sources: [Life, Shared]
     dependencies:
-      - target: LifelogWidgets
-      - target: LifelogWatch
-      - target: LifelogNotificationService
-      - target: LifelogNotificationContent
-      - package: LifelogKit
+      - target: LifeWidgets
+      - target: LifeWatch
+      - target: LifeNotificationService
+      - target: LifeNotificationContent
+      - package: LifeKit
         product: Capture
-      - package: LifelogKit
+      - package: LifeKit
         product: SourceStore
-      - package: LifelogKit
+      - package: LifeKit
         product: PendantProtocol
-      - package: LifelogKit
+      - package: LifeKit
         product: Incidents
-      - package: LifelogKit
+      - package: LifeKit
         product: OwnerSettings
-      - package: LifelogKit
+      - package: LifeKit
         product: Upload
-      - package: LifelogKit
+      - package: LifeKit
         product: ServerAPI
-      - package: LifelogKit
+      - package: LifeKit
         product: AudioPipeline
-      - package: LifelogKit
+      - package: LifeKit
         product: Library
-      - package: LifelogKit
+      - package: LifeKit
         product: Export
-      - package: LifelogKit
+      - package: LifeKit
         product: Timeline
-      - package: LifelogKit
+      - package: LifeKit
         product: Glance
-      - package: LifelogKit
+      - package: LifeKit
         product: Health
-      - package: LifelogKit
+      - package: LifeKit
         product: LifeConnector
-      - package: LifelogKit
+      - package: LifeKit
         product: ContextMarkdown
       # IrohLib inside: embedded once here, linked by the notification extensions.
-      - package: LifelogKit
+      - package: LifeKit
         product: MacLinkFramework
         embed: true
     # The build's commit (a `+` when the tree is dirty), written to `build-stamp.txt` in the app's resources, which
@@ -86,10 +86,10 @@ targets:
           echo "$(git -C "$SRCROOT" rev-parse --short HEAD 2>/dev/null || echo nogit)$dirty" > "$SCRIPT_OUTPUT_FILE_0"
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(LIFELOG_BUNDLE_ID)
-        PRODUCT_NAME: lifelog
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID)
+        PRODUCT_NAME: Life
         ENABLE_USER_SCRIPT_SANDBOXING: NO
-        # Lifelog/AppIcon.icon, the Icon Composer document (Liquid Glass layers, light/dark/tinted).
+        # Life/AppIcon.icon, the Icon Composer document (Liquid Glass layers, light/dark/tinted).
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
@@ -107,15 +107,15 @@ targets:
         # The Mac link tries a direct path to the Mac on this network first (iroh). The app dials before its extensions.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Life reaches your Mac directly when it is on the same network.
     info:
-      path: Lifelog/Info.plist
+      path: Life/Info.plist
       properties:
         # The app group, read at run time (Shared/AppGroup.swift).
-        LifelogAppGroup: group.$(LIFELOG_BUNDLE_ID)
+        LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         # The app's own bundle id, which names its Keychain service in every target that reads it (Keychain.swift).
-        LifelogBundleID: $(LIFELOG_BUNDLE_ID)
+        LifeBundleID: $(PHONE_BUNDLE_ID)
         # remote-notification: the server's silent push when a transcript or summary is ready.
         UIBackgroundModes: [bluetooth-central, processing, audio, remote-notification]
-        BGTaskSchedulerPermittedIdentifiers: [$(LIFELOG_BUNDLE_ID).processing]
+        BGTaskSchedulerPermittedIdentifiers: [$(PHONE_BUNDLE_ID).processing]
         UILaunchScreen: {}
         # Lets the aura's turning (and any animation) run at the ProMotion screen's 120 Hz, not 60.
         CADisableMinimumFrameDurationOnPhone: true
@@ -125,34 +125,34 @@ targets:
         CFBundleDevelopmentRegion: en
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        # Pairing links from the server's Mac (`lifelog://pair?url=…&token=…`), opened from a QR code.
+        # Pairing links from the server's Mac (`life://pair?url=…&token=…`), opened from a QR code.
         CFBundleURLTypes:
           - CFBundleURLName: pairing
-            CFBundleURLSchemes: [lifelog]
+            CFBundleURLSchemes: [life, lifelog]
     entitlements:
-      path: Lifelog/Lifelog.entitlements
+      path: Life/Life.entitlements
       properties:
-        com.apple.security.application-groups: [group.$(LIFELOG_BUNDLE_ID)]
+        com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
         # The server's silent push. Builds are development-signed, so APNs is the sandbox (APNS_ENVIRONMENT).
         aps-environment: development
         # Life's pushes at the level urgent (`levelOf`, card-push.ts): without it iOS lowers them to active.
         com.apple.developer.usernotifications.time-sensitive: true
         com.apple.developer.healthkit: true
-  LifelogWidgets:
+  LifeWidgets:
     type: app-extension
     platform: iOS
     sources: [Widgets, Shared]
     dependencies:
-      - package: LifelogKit
+      - package: LifeKit
         product: Capture
-      - package: LifelogKit
+      - package: LifeKit
         product: Incidents
-      - package: LifelogKit
+      - package: LifeKit
         product: Glance
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(LIFELOG_BUNDLE_ID).widgets
-        PRODUCT_NAME: LifelogWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID).widgets
+        PRODUCT_NAME: LifeWidgets
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Life
@@ -161,7 +161,7 @@ targets:
       path: Widgets/Info.plist
       properties:
         # The app group, read at run time (Shared/AppGroup.swift).
-        LifelogAppGroup: group.$(LIFELOG_BUNDLE_ID)
+        LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         CFBundleDevelopmentRegion: en
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -170,28 +170,28 @@ targets:
     entitlements:
       path: Widgets/Widgets.entitlements
       properties:
-        com.apple.security.application-groups: [group.$(LIFELOG_BUNDLE_ID)]
+        com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
   # Writes a card's push with the card's own words (`NotificationService`): Life's pairing, read with the app's tokens.
-  LifelogNotificationService:
+  LifeNotificationService:
     type: app-extension
     platform: iOS
     sources:
       - NotificationService
       - Shared/AppGroup.swift
-      - Lifelog/Life/Keychain.swift
+      - Life/Life/Keychain.swift
       # The secret its Mac link key is derived from, shared with the app (`MacLinkSecret`).
-      - Lifelog/Life/MacLinkSecret.swift
-      - Lifelog/Life/LifeToken.swift
+      - Life/Life/MacLinkSecret.swift
+      - Life/Life/LifeToken.swift
     dependencies:
-      - package: LifelogKit
+      - package: LifeKit
         product: LifeConnector
-      - package: LifelogKit
+      - package: LifeKit
         product: MacLinkFramework
         embed: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(LIFELOG_BUNDLE_ID).notification-service
-        PRODUCT_NAME: LifelogNotificationService
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID).notification-service
+        PRODUCT_NAME: LifeNotificationService
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Life
@@ -199,8 +199,8 @@ targets:
       path: NotificationService/Info.plist
       properties:
         # The app group and the app's id, read at run time (Shared/AppGroup.swift, Keychain.swift).
-        LifelogAppGroup: group.$(LIFELOG_BUNDLE_ID)
-        LifelogBundleID: $(LIFELOG_BUNDLE_ID)
+        LifeAppGroup: group.$(PHONE_BUNDLE_ID)
+        LifeBundleID: $(PHONE_BUNDLE_ID)
         CFBundleDevelopmentRegion: en
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -210,40 +210,40 @@ targets:
     entitlements:
       path: NotificationService/NotificationService.entitlements
       properties:
-        com.apple.security.application-groups: [group.$(LIFELOG_BUNDLE_ID)]
+        com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
         # The app's own Keychain group, first: the app's tokens are there, and a new item goes to the first listed.
-        keychain-access-groups: [$(AppIdentifierPrefix)$(LIFELOG_BUNDLE_ID)]
+        keychain-access-groups: [$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID)]
   # A card's expanded notification: its own answers as buttons (`NotificationViewController`), from the card it carries.
-  LifelogNotificationContent:
+  LifeNotificationContent:
     type: app-extension
     platform: iOS
     # A draft drawn whole, as on the card's screen: its view and the pieces it is drawn with.
     sources:
       - NotificationContent
-      - Lifelog/DesignSystem/LifeWords.swift
-      - Lifelog/DesignSystem/DraftBlock.swift
-      - Lifelog/DesignSystem/Glyphs.swift
-      - Lifelog/DesignSystem/Motion.swift
-      - Lifelog/DesignSystem/Typography.swift
-      - Lifelog/DesignSystem/UICopy.swift
-      - Lifelog/Items/Face.swift
-      - Lifelog/DesignSystem/Fonts/Manrope.ttf
+      - Life/DesignSystem/LifeWords.swift
+      - Life/DesignSystem/DraftBlock.swift
+      - Life/DesignSystem/Glyphs.swift
+      - Life/DesignSystem/Motion.swift
+      - Life/DesignSystem/Typography.swift
+      - Life/DesignSystem/UICopy.swift
+      - Life/Items/Face.swift
+      - Life/DesignSystem/Fonts/Manrope.ttf
       - Shared/Palette.swift
       - Shared/Metrics.swift
       # His Face ID setting (`AppGroup.asksFaceIDToSend`).
       - Shared/AppGroup.swift
     dependencies:
-      - package: LifelogKit
+      - package: LifeKit
         product: ContextMarkdown
-      - package: LifelogKit
+      - package: LifeKit
         product: LifeConnector
-      - package: LifelogKit
+      - package: LifeKit
         product: MacLinkFramework
         embed: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(LIFELOG_BUNDLE_ID).notification-content
-        PRODUCT_NAME: LifelogNotificationContent
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID).notification-content
+        PRODUCT_NAME: LifeNotificationContent
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Life
@@ -251,7 +251,7 @@ targets:
     info:
       path: NotificationContent/Info.plist
       properties:
-        LifelogAppGroup: group.$(LIFELOG_BUNDLE_ID)
+        LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         CFBundleDevelopmentRegion: en
         UIAppFonts: [Manrope.ttf]
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
@@ -267,9 +267,9 @@ targets:
     entitlements:
       path: NotificationContent/NotificationContent.entitlements
       properties:
-        com.apple.security.application-groups: [group.$(LIFELOG_BUNDLE_ID)]
+        com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
   # The Watch: the glance the iPhone relays (`WatchRelay`), as complications and a remote (Record/Pause, Split).
-  LifelogWatch:
+  LifeWatch:
     type: application
     platform: watchOS
     sources:
@@ -280,26 +280,26 @@ targets:
       - Shared/GlanceCopy.swift
       - Shared/Palette.swift
       - Shared/WatchMessage.swift
-      - Lifelog/AppIcon.icon
+      - Life/AppIcon.icon
     dependencies:
-      - target: LifelogWatchWidgets
-      - package: LifelogKit
+      - target: LifeWatchWidgets
+      - package: LifeKit
         product: Glance
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(LIFELOG_BUNDLE_ID).watchkitapp
-        PRODUCT_NAME: LifelogWatch
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID).watchkitapp
+        PRODUCT_NAME: LifeWatch
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "4"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Life
-        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: $(LIFELOG_BUNDLE_ID)
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: $(PHONE_BUNDLE_ID)
         INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: NO
     info:
       path: Watch/App/Info.plist
       properties:
         # The app group, read at run time (Shared/AppGroup.swift).
-        LifelogAppGroup: group.$(LIFELOG_BUNDLE_ID)
+        LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         CFBundleDevelopmentRegion: en
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -307,8 +307,8 @@ targets:
     entitlements:
       path: Watch/App/Watch.entitlements
       properties:
-        com.apple.security.application-groups: [group.$(LIFELOG_BUNDLE_ID)]
-  LifelogWatchWidgets:
+        com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
+  LifeWatchWidgets:
     type: app-extension
     platform: watchOS
     sources:
@@ -319,12 +319,12 @@ targets:
       - Shared/Palette.swift
       - Shared/WatchMessage.swift
     dependencies:
-      - package: LifelogKit
+      - package: LifeKit
         product: Glance
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(LIFELOG_BUNDLE_ID).watchkitapp.widgets
-        PRODUCT_NAME: LifelogWatchWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID).watchkitapp.widgets
+        PRODUCT_NAME: LifeWatchWidgets
         TARGETED_DEVICE_FAMILY: "4"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Life
@@ -333,7 +333,7 @@ targets:
       path: Watch/Widgets/Info.plist
       properties:
         # The app group, read at run time (Shared/AppGroup.swift).
-        LifelogAppGroup: group.$(LIFELOG_BUNDLE_ID)
+        LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         CFBundleDevelopmentRegion: en
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -342,20 +342,20 @@ targets:
     entitlements:
       path: Watch/Widgets/Widgets.entitlements
       properties:
-        com.apple.security.application-groups: [group.$(LIFELOG_BUNDLE_ID)]
-  # The end-to-end flows (`LifelogE2E/`): the app launched in the simulator against a fake Life inside it
-  # (`Lifelog/E2E`), run by `bun run e2e:phone`. Finds elements by `Lifelog/AccessibilityIDs.swift`.
-  LifelogE2E:
+        com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
+  # The end-to-end flows (`LifeE2E/`): the app launched in the simulator against a fake Life inside it
+  # (`Life/E2E`), run by `bun run e2e:phone`. Finds elements by `Life/AccessibilityIDs.swift`.
+  LifeE2E:
     type: bundle.ui-testing
     platform: iOS
     sources:
-      - LifelogE2E
-      - Lifelog/AccessibilityIDs.swift
+      - LifeE2E
+      - Life/AccessibilityIDs.swift
     dependencies:
-      - target: Lifelog
+      - target: Life
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(LIFELOG_BUNDLE_ID).e2e
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID).e2e
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
         GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "1"

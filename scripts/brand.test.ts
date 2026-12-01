@@ -125,7 +125,7 @@ test("the phone's tint, glass, wash, aura colours, type scale and block radius a
   expect(aura.length).toBe(8);
   expect(copies).toEqual(aura);
   const type = await asset(
-    "apps/voice/apps/ios/Lifelog/DesignSystem/Typography.swift"
+    "apps/voice/apps/ios/Life/DesignSystem/Typography.swift"
   );
   const sizes = [...tokens.matchAll(/--text-[a-z-]+:\s*([\d.]+)px/g)].map((m) =>
     Number(m[1])
@@ -244,14 +244,14 @@ test("the L is one outline: the icons', the wordmark's and the menu bar's are th
     await outline("assets/brand/life.svg"),
     await outline("assets/icon/icon.svg"),
     await outline(
-      "apps/voice/apps/ios/Lifelog/AppIcon.icon/Assets/glyph.svg"
+      "apps/voice/apps/ios/Life/AppIcon.icon/Assets/glyph.svg"
     ),
   ]).toEqual([l, l, l]);
 });
 
 test("the ask field floats in native Liquid Glass (1 Dec 2026 pick)", async () => {
   const field = await asset(
-    "apps/voice/apps/ios/Lifelog/Field/AskField.swift"
+    "apps/voice/apps/ios/Life/Field/AskField.swift"
   );
   expect(field).toContain(".glassEffect(.regular.interactive(),");
   expect(field).not.toContain(".background(Palette.tile,");

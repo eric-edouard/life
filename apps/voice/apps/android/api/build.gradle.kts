@@ -13,7 +13,7 @@ openApiGenerate {
     library.set("jvm-okhttp4")
     inputSpec.set(rootDir.resolve("../server/openapi.json").path)
     outputDir.set(generated.get().asFile.path)
-    packageName.set("com.ericedouard.lifelog.api")
+    packageName.set("com.ericedouard.life.api")
     configOptions.set(mapOf("serializationLibrary" to "kotlinx_serialization", "omitGradleWrapper" to "true"))
     // Page indices reach 2^40 (the flash life band); tuples (`prefixItems`) are read as JSON.
     typeMappings.set(mapOf("integer" to "kotlin.Long", "number" to "kotlin.Double", "AnyType" to "JsonElement"))

@@ -63,7 +63,7 @@ export const SHOWN_KINDS: Record<string, readonly string[]> = {
     "Kit/Sources/Incidents/CaptureCondition.swift",
     "CaptureCondition"
   ),
-  "edge state": swiftCasesOf("Lifelog/Edge/EdgeView.swift", "EdgeState"),
+  "edge state": swiftCasesOf("Life/Edge/EdgeView.swift", "EdgeState"),
   "network sign-in step": NetworkSignIn.shape.type.unwrap().options,
   "phone change": PHONE_CHANGE_KEYS,
   "phone turn": [
@@ -150,7 +150,7 @@ const filesUnder = (root: string, ext: string) =>
 
 /** The app's views as one text, read for `drawnAs`: the Debug catalog's labels never count. */
 export const readAppViews = () =>
-  filesUnder(join(VOICE, "apps/ios/Lifelog"), ".swift")
+  filesUnder(join(VOICE, "apps/ios/Life"), ".swift")
     .filter((f) => !f.endsWith("Catalog.swift"))
     .map((f) => readFileSync(f, "utf8"))
     .join("\n");

@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.ericedouard.lifelog"
+    namespace = "com.ericedouard.life"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.ericedouard.lifelog"
+        applicationId = "com.ericedouard.life"
         // Android 13: the Bluetooth, notification and foreground-service rules this app follows, without older branches.
         minSdk = 33
         targetSdk = 36

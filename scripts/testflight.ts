@@ -15,7 +15,7 @@ await inHeavyLane("release");
 
 const ROOT = join(import.meta.dir, "..");
 const IOS = join(ROOT, "apps", "voice", "apps", "ios");
-const bundleId: string = project.settings.base.LIFELOG_BUNDLE_ID;
+const bundleId: string = project.settings.base.PHONE_BUNDLE_ID;
 const notesAt = process.argv.indexOf("--notes");
 const notes = notesAt > 0 ? process.argv[notesAt + 1] : undefined;
 
@@ -41,7 +41,7 @@ const build = buildNumber();
 await $`bun run ios:project`.cwd(ROOT);
 await $`asc publish testflight ${[
   ...["--app", app.id, "--group", group.id, "--wait"],
-  ...["--project", join(IOS, "Lifelog.xcodeproj"), "--scheme", "Lifelog"],
+  ...["--project", join(IOS, "Life.xcodeproj"), "--scheme", "Life"],
   ...["--archive-xcodebuild-flag", "-allowProvisioningUpdates"],
   ...["--archive-xcodebuild-flag", `CURRENT_PROJECT_VERSION=${build}`],
   ...["--build-number", build],

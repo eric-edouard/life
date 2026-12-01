@@ -1,7 +1,7 @@
 import Foundation
 
 /// The pairing link the Mac shows as a QR code (`pairLinkOf`, voice.ts), read once:
-/// `lifelog://pair?life=<origin>&code=<code>&url=<origin>/voice&token=<token>&mac=<key>&relay=<url>`. Each half (Life,
+/// `life://pair?life=<origin>&code=<code>&url=<origin>/voice&token=<token>&mac=<key>&relay=<url>`. Each half (Life,
 /// the voice server) is read on its own, and each carries the Mac link's address, which its requests go over. Over the Mac link any address is
 /// valid (a loopback one too): iroh carries the words, encrypted to the Mac's key. Without it, HTTPS only, but for a
 /// Life on this device's own loopback (a demo Life on the Mac, read by the simulator), whose words never leave the
@@ -13,7 +13,7 @@ public struct PairLink: Equatable, Sendable {
     private static let loopback: Set<String?> = ["127.0.0.1", "localhost"]
 
     public init?(link: URL) {
-        guard link.scheme == "lifelog", link.host() == "pair",
+        guard link.scheme == "life" || link.scheme == "lifelog", link.host() == "pair",
             let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems
         else { return nil }
         let value = { (name: String) in items.first(where: { $0.name == name })?.value }

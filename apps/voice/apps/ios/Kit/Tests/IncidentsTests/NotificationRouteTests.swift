@@ -5,10 +5,11 @@ import Testing
 
 @Test func otherPayloadsOpenNothing() {
     #expect(NotificationRoute(userInfo: [:]) == nil)
+    #expect(NotificationRoute(userInfo: ["voice": "processing"]) == nil)
     #expect(NotificationRoute(userInfo: ["lifelog": "processing"]) == nil)
     // An alert about nothing to name (`voice.waiting`): the Pendant's audio waits, nothing to open.
     #expect(
-        NotificationRoute(userInfo: ["aps": ["alert": ["title": "Open lifelog", "body": "Audio waiting."]]]) == nil)
+        NotificationRoute(userInfo: ["aps": ["alert": ["title": "Open Life", "body": "Audio waiting."]]]) == nil)
 }
 
 @Test func aNewCardOpensItsCardAndSeveralOpenTheInbox() {
@@ -36,7 +37,7 @@ import Testing
 }
 
 @Test func anAppointmentLifeAddedOpensItsEventSheet() {
-    // As lifelog's `apnsRequestOf` sends it: `kind` and `pushId` beside `aps`, category `life.calendar`, no count.
+    // As voice's `apnsRequestOf` sends it: `kind` and `pushId` beside `aps`, category `life.calendar`, no count.
     let added: [AnyHashable: Any] = [
         "aps": ["alert": ["title": "Life", "body": "Added to your calendar"], "category": "life.calendar"],
         "kind": "calendar.added", "pushId": "0123456789abcdef",

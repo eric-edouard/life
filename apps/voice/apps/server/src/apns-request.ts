@@ -10,7 +10,7 @@ import type { Push } from "@life/server/src/core/push";
 import project from "../../ios/project.yml";
 
 /** The app's bundle id (`apps/ios/project.yml`): APNs' topic, and the server's default (`APNS_TOPIC`). */
-export const APP_TOPIC: string = project.settings.base.LIFELOG_BUNDLE_ID;
+export const APP_TOPIC: string = project.settings.base.PHONE_BUNDLE_ID;
 /** The phone's push token, hex: what the app uploads (`routes/health.ts`) and what the relay accepts on the wire. */
 export const PUSH_TOKEN = /^[0-9a-f]{16,512}$/;
 
@@ -215,7 +215,7 @@ export const apnsRequestOf = (
     return backgroundOf(topic, { removed: push.removed });
   }
   if (push.kind === "voice.ready") {
-    return backgroundOf(topic, { lifelog: "processing" });
+    return backgroundOf(topic, { voice: "processing" });
   }
   const { body, category, thread, title } = ALERTS[push.kind];
   const pushId = "pushId" in push ? push.pushId : undefined;

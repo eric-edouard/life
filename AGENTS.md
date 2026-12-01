@@ -145,7 +145,7 @@ same in docs, app, email, connector and code. A new concept gets its glossary li
 - Never add a Keychain item for Life from the command line: macOS prompts, the app blocks on it and starts no helper.
 - Every worktree reads and writes the same live data and lock. Point `LIFE_OWNER_DATA_DIR` at a copy to experiment;
   copy `derived/settings.json` into a worktree before model runs, and a copy of the live voice store
-  (`watch/lifelog.sqlite`, `sqlite3 .backup`) before a bench. `bun test` uses its own made-up copy.
+  (`watch/voice.sqlite`, `sqlite3 .backup`) before a bench. `bun test` uses its own made-up copy.
 - A worktree installs its own dependencies (`bun install --ignore-scripts`); never link another checkout's
   `node_modules`: its workspace links resolve back into that checkout.
 - The formatter sorts object keys: never let a key order carry meaning (use an array).

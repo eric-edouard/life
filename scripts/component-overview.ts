@@ -13,7 +13,7 @@ interface ControlException {
 }
 
 export const SYSTEM = "docs/design/system";
-export const APP = "apps/voice/apps/ios/Lifelog";
+export const APP = "apps/voice/apps/ios/Life";
 const read = (path: string) => readFileSync(join(LIFE_CODE_DIR, path), "utf8");
 const COMPONENT = /^[A-Z]/;
 const APP_VIEW = /^struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\bView\b/gm;

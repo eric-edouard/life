@@ -4,11 +4,11 @@
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.$(LIFELOG_BUNDLE_ID)</string>
+		<string>group.$(PHONE_BUNDLE_ID)</string>
 	</array>
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)$(LIFELOG_BUNDLE_ID)</string>
+		<string>$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID)</string>
 	</array>
 </dict>
 </plist>

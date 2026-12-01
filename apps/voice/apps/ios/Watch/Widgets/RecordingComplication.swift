@@ -3,7 +3,7 @@ import SwiftUI
 import WidgetKit
 
 @main
-struct LifelogWatchWidgets: WidgetBundle {
+struct LifeWatchWidgets: WidgetBundle {
     var body: some Widget {
         RecordingComplication()
     }

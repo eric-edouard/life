@@ -28,7 +28,7 @@ const native = (file: string) =>
   readFileSync(
     join(
       LIFE_CODE_DIR,
-      "apps/voice/apps/ios/Lifelog/DesignSystem",
+      "apps/voice/apps/ios/Life/DesignSystem",
       `${file}.swift`
     ),
     "utf8"

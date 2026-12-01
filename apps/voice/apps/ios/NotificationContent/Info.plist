@@ -18,8 +18,8 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>LifelogAppGroup</key>
-	<string>group.$(LIFELOG_BUNDLE_ID)</string>
+	<key>LifeAppGroup</key>
+	<string>group.$(PHONE_BUNDLE_ID)</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>

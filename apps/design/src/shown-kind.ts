@@ -47,5 +47,5 @@ export const componentLinkOf = (
     .filter(([, value]) => value !== undefined)
     .map(([key, value]) => `${key}=${encodeURIComponent(value as string)}`)
     .join("&");
-  return `lifelog://component/${encodeURIComponent(kind)}${query ? `?${query}` : ""}`;
+  return `life://component/${encodeURIComponent(kind)}${query ? `?${query}` : ""}`;
 };

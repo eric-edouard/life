@@ -1,4 +1,4 @@
-# lifelog
+# voice
 
 An iPhone app (and a thin Android one) that keeps everything a wearable recorder (a Limitless Pendant or an Omi)
 records and turns it into searchable, listenable conversations, with a server that runs on the owner's Mac. One owner per install.
@@ -14,7 +14,7 @@ records and turns it into searchable, listenable conversations, with a server th
 Folded into Life's repo on 24 Oct 2026 (Life's root `AGENTS.md`): one Bun workspace, one TypeScript config and one gate,
 `bun run check` at Life's root, which runs every step below (the Swift ones on a Mac when a branch touches the phone, the
 helper or what they read). The Android app is parked, outside the gate. Its TypeScript follows Life's base, which
-adds the unused-code rules and drops lifelog's `exactOptionalPropertyTypes`. Commands run from Life's root; file paths in lifelog's docs are relative to this folder.
+adds the unused-code rules and drops voice's `exactOptionalPropertyTypes`. Commands run from Life's root; file paths in voice's docs are relative to this folder.
 
 Each app has its own `AGENTS.md`. Read `docs/architecture.md` before a change that crosses apps, and
 `docs/decisions.md` before reversing a choice. The other docs go by topic: `docs/sync.md`, `docs/processing.md`,
@@ -51,7 +51,7 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
 - **Model calls run on the owner's ChatGPT or Claude subscription, through the Mac helper, or they wait.** No paid
   API credits, no paid fallback, no button for one.
 - **Search by meaning runs on the Mac.** Life.app's voice runs the embedder (`embedder` job, llama.cpp on 127.0.0.1);
-  lifelog's search and Life's memory both use it through `core/embedder.ts`. No text goes out for embeddings.
+  voice's search and Life's memory both use it through `core/embedder.ts`. No text goes out for embeddings.
 - **Paid work happens once.** A Pendant page is in at most one speech fragment and one job that isn't failed
   (`cutter.ts` `holderOf`); a send that may have been billed is never sent again. A new prompt or policy version
   reaches new conversations, failed runs and the owner's Generate, never the whole archive. `holdsPages` seeks by the
@@ -83,7 +83,7 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
   alias, phone, email, handle or chat id from the owner's `truth/` (Life's `scripts/scrub-check.ts`; it skips
   without his data); first
   names, places and git history are on you.
-- lifelog serves one local page, the voice map (9 Nov, `docs/decisions.md`), behind its scoped map token; its map routes are also reachable through its own public tunnel and Life's origin (`/voice`) with that token; the page itself never through Life's origin.
+- voice serves one local page, the voice map (9 Nov, `docs/decisions.md`), behind its scoped map token; its map routes are also reachable through its own public tunnel and Life's origin (`/voice`) with that token; the page itself never through Life's origin.
 - **Apple Health is read-only on the phone.** Settings alone asks for sleep and workouts; uploads go to `/apple-health`,
   device-token only, with their own sequence cursor, never `change_log` (`docs/decisions.md`).
 - **One process writes the archive.** The server holds `<file>.lock`; scripts open it read-only. Read production

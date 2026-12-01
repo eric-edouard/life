@@ -4,7 +4,7 @@ import { DERIVED, RESULT } from "./e2e-dirs";
 import { inHeavyLane } from "./heavy-lane";
 import { APP_ID } from "./simulator";
 
-// The iPhone app's end-to-end flows (apps/voice/apps/ios/LifelogE2E): build once when Swift changed, boot one cloned
+// The iPhone app's end-to-end flows (apps/voice/apps/ios/LifeE2E): build once when Swift changed, boot one cloned
 // simulator, run the flows on it one after another, print failures only. In the heavy lane, like every simulator job.
 // Usage: `bun run e2e:phone [TestClass …]`.
 await inHeavyLane();
@@ -17,7 +17,7 @@ const STAMP = join(DERIVED, "built");
 /** The test class of a flow id (`O7` is `O7QueueTiedToItsLifeTests`), or the name as given. */
 const flowClass = (id: string) =>
   new RegExp(`class (${id}\\w*Tests)\\b`).exec(
-    readFileSync(join(IOS, "LifelogE2E/Flows.swift"), "utf8")
+    readFileSync(join(IOS, "LifeE2E/Flows.swift"), "utf8")
   )?.[1] ?? id;
 const run = (cmd: string[], cwd = IOS) => {
   const { stdout, stderr, exitCode } = Bun.spawnSync(cmd, { cwd });
@@ -59,9 +59,9 @@ if (stale()) {
   const build = run([
     "xcodebuild",
     "-project",
-    "Lifelog.xcodeproj",
+    "Life.xcodeproj",
     "-scheme",
-    "Lifelog",
+    "Life",
     "-configuration",
     "Debug",
     "-destination",
@@ -162,15 +162,15 @@ if (flow) {
   ]);
   process.env.TEST_RUNNER_E2E_WATCH = "1";
 }
-const only = classes.flatMap((c) => ["-only-testing", `LifelogE2E/${c}`]);
+const only = classes.flatMap((c) => ["-only-testing", `LifeE2E/${c}`]);
 run(["rm", "-rf", RESULT]);
 const test = run([
   "xcodebuild",
   "test-without-building",
   "-project",
-  "Lifelog.xcodeproj",
+  "Life.xcodeproj",
   "-scheme",
-  "Lifelog",
+  "Life",
   "-derivedDataPath",
   DERIVED,
   "-destination",

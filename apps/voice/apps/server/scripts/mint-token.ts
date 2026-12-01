@@ -37,7 +37,7 @@ if (import.meta.main) {
       "no pairing link: the phone pairs only with an https:// PUBLIC_BASE_URL"
     );
   } else if (kind === "device" && server) {
-    const link = new URL("lifelog://pair");
+    const link = new URL("life://pair");
     link.search = new URLSearchParams({ token, url: server }).toString();
     console.log(
       `pairing link (open it on the iPhone, or as a QR code): ${link}`

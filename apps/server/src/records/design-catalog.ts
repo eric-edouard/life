@@ -3,7 +3,7 @@ import bundled from "../../../voice/apps/ios/Kit/Sources/LifeConnector/Resources
 import { BLOCKS } from "./answer-blocks";
 
 // The design catalog: what the phone draws, as data (`docs/glossary.md`, "design catalog"). The building blocks are
-// fixed Swift (`Lifelog/DesignSystem/Blocks/`); this schema only arranges them and picks from each block's closed
+// fixed Swift (`Life/DesignSystem/Blocks/`); this schema only arranges them and picks from each block's closed
 // options. No free sizes or colours, no styling payload, no code. One copy of it: the bundled
 // `design-catalog.json` in Kit's resources is what the phone ships and what this file checks (`bun run check`), so the
 // two sides cannot drift.
