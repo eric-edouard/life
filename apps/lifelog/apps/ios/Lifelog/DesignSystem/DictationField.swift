@@ -597,3 +597,22 @@ private struct WordFade: TextRenderer {
         }
     }
 }
+
+#if DEBUG
+    extension DictationField {
+        @ViewBuilder static var catalogStates: some View {
+            ForEach(Array([Dictation.Phase.starting, .listening, .writing].enumerated()), id: \.offset) { _, phase in
+                let sample = Dictation.catalogSample(phase)
+                ListeningLine(dictation: sample, live: nil)
+                DictationKeys(dictation: sample, hasWords: false, send: {}, start: {}).disabled(true)
+            }
+            ListeningLine(dictation: .catalogSample(.writing, sends: true), live: nil)
+            ForEach(
+                Array([Dictation.Problem.refused, .busy, .notStarted, .notWritten, .notReached(Data())].enumerated()),
+                id: \.offset
+            ) { _, problem in
+                ProblemLine(problem: problem) {}
+            }
+        }
+    }
+#endif

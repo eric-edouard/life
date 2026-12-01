@@ -3,42 +3,76 @@ import Library
 import SwiftUI
 
 #if DEBUG
-    /// Every component in every state, on the dark page (Debug only: `-catalog` on launch, or the previews). Screens
-    /// are built from what is shown here, and a component not here is not in the design system.
+    /// The gallery and the named screenshot fixtures share these made-up samples.
     struct CatalogView: View {
         @State private var state = CatalogView.launchState
         @State private var aura = AuraSetting.standard
         @State private var opened: Set<Int> = [0]
         @State private var position: ScrollPosition
-        private let page: String
+        var close: (() -> Void)?
+        private let page: String?
 
         /// `scrolled` is where the page starts, for screenshots of a long page in screen-sized steps.
-        init(page: String = "", scrolled: CGFloat = 0) {
+        init(page: String? = nil, scrolled: CGFloat = 0, close: (() -> Void)? = nil) {
             self.page = page
+            self.close = close
             _position = State(initialValue: ScrollPosition(y: scrolled))
         }
 
-        var body: some View {
-            ZStack {
-                Palette.bg.ignoresSafeArea()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                        if show("values") { values }
-                        if show("blocks") { blocks }
-                        if show("thread") { thread }
-                        if show("items") { items }
-                        if show("asks") { asks }
-                        if show("settings") { settings }
-                        if show("aura") { auraPage }
-                    }
-                    .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.xl)
-                    // A standard iPhone's width, so the catalog reads the same on the Duo's wider screen.
-                    .frame(maxWidth: Metrics.phoneWidth).frame(maxWidth: .infinity)
-                }
-                .scrollPosition($position)
-                if show("aura") { EdgeView(state: state, aura: aura) }
+        struct Sample: Identifiable {
+            let id: String
+            let route: (name: String, order: Int)?
+            let model: CatalogMetadata?
+            let render: () -> AnyView
+
+            init<V: View>(
+                _ name: String, route: (String, Int)? = nil, model: CatalogMetadata? = nil,
+                @ViewBuilder _ build: @escaping () -> V
+            ) {
+                id = name
+                self.route = route
+                self.model = model
+                render = { AnyView(VStack(alignment: .leading, spacing: Metrics.Spacing.m) { build() }) }
             }
-            .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(.dark)
+        }
+
+        typealias SectionSamples = (name: String, components: [Sample])
+
+        private var groups: [SectionSamples] {
+            [
+                ("Answer blocks", answerBlockSamples),
+                ("Values", valueSamples),
+                ("Building blocks", buildingBlockSamples),
+                ("Thread", threadSamples),
+                ("Asks", askSamples),
+                ("Settings", settingsSamples),
+                ("Aura", auraSamples),
+                ("Ask parts", askPartSamples),
+                ("Controls", controlSamples),
+                ("Setup", setupSamples),
+            ]
+        }
+
+        var body: some View {
+            if let page {
+                let samples = groups.flatMap(\.components).filter { $0.route?.name == page }
+                    .sorted { ($0.route?.order ?? 0) < ($1.route?.order ?? 0) }
+                ZStack {
+                    Palette.bg.ignoresSafeArea()
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                            ForEach(samples) { $0.render() }
+                        }
+                        .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.xl)
+                        .frame(maxWidth: Metrics.phoneWidth).frame(maxWidth: .infinity)
+                    }
+                    .scrollPosition($position)
+                    if page == "aura" { EdgeView(state: state, aura: aura) }
+                }
+                .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(.dark)
+            } else {
+                CatalogGallery(groups: groups, close: close)
+            }
         }
 
         /// `-auraState still` starts the aura page on that state, for screenshots.
@@ -50,8 +84,6 @@ import SwiftUI
 
         private static let sample: CGFloat = 64
 
-        private func show(_ name: String) -> Bool { page.isEmpty || page == name }
-
         private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 Text(title).font(.heading).foregroundStyle(Palette.muted)
@@ -59,37 +91,398 @@ import SwiftUI
             }
         }
 
-        // MARK: Values
-
-        private var values: some View {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                section("Colour") {
-                    swatches([
-                        ("bg", Palette.bg), ("card", Palette.card), ("tile", Palette.tile), ("paper", Palette.paper),
-                        ("line", Palette.line), ("fg", Palette.fg), ("muted", Palette.muted), ("faint", Palette.faint),
-                        ("flag", Palette.flag), ("ai", Palette.ai), ("ok", Palette.ok), ("on", Palette.on),
-                        ("tint", Palette.tint), ("glass", Palette.glass), ("wash", Palette.wash),
-                    ])
-                }
-                section("The aura's ten colours") { swatches(AuraSetting.choices.map { ($0.name, $0.color) }) }
-                section("Type") {
-                    Text("Sara Lindqvist").font(.profileName)
-                    Text("Reservation for four").font(.header)
-                    Text("Lunch with Julien").font(.rowTitle)
-                    Text("Sunday at 10:00, if that still works for you.").font(.body15)
-                    Text("Two replies since Friday").font(.line).foregroundStyle(Palette.muted)
-                    Text("Earlier").font(.heading).foregroundStyle(Palette.muted)
-                    Text("14:18 · WhatsApp").font(.meta).foregroundStyle(Palette.faint)
-                }
-                section("Radius: control 12, block 18, sheet 22, button a full pill") {
-                    HStack(spacing: Metrics.Spacing.m) {
-                        ForEach([Metrics.Radius.control, Metrics.Radius.block, Metrics.Radius.sheet], id: \.self) { r in
-                            RoundedRectangle(cornerRadius: r).fill(Palette.card).frame(height: Self.sample)
-                        }
-                        Capsule().fill(Palette.card).frame(height: Self.sample)
-                    }
-                }
+        private static func fixture<T: Decodable>(_ json: String) -> T {
+            do { return try LibraryStore.feedDecoder.decode(T.self, from: Data(json.utf8)) } catch {
+                preconditionFailure("Invalid catalog fixture: \(error)")
             }
+        }
+
+        private static let people: [Party] = fixture(
+            #"[{"ref":"person:lena","kind":"person","name":"Lena Moreau","line":"From climbing"},{"ref":"person:sara","kind":"person","name":"Sara","line":"Next door"}]"#
+        )
+
+        var valueSamples: [Sample] {
+            [
+                Sample("Palette", route: ("values", 0)) {
+                    section("Colour") {
+                        swatches([
+                            ("bg", Palette.bg), ("card", Palette.card), ("tile", Palette.tile),
+                            ("paper", Palette.paper),
+                            ("line", Palette.line), ("fg", Palette.fg), ("muted", Palette.muted),
+                            ("faint", Palette.faint),
+                            ("flag", Palette.flag), ("ai", Palette.ai), ("ok", Palette.ok), ("on", Palette.on),
+                            ("tint", Palette.tint), ("glass", Palette.glass), ("wash", Palette.wash),
+                        ])
+                    }
+                },
+                Sample("AuraSetting", route: ("values", 1)) {
+                    section("The aura's ten colours") { swatches(AuraSetting.choices.map { ($0.name, $0.color) }) }
+                },
+                Sample("Typography", route: ("values", 2)) {
+                    section("Type") {
+                        Text("Sara Lindqvist").font(.profileName)
+                        Text("Reservation for four").font(.header)
+                        Text("Lunch with Julien").font(.rowTitle)
+                        Text("Sunday at 10:00, if that still works for you.").font(.body15)
+                        Text("Two replies since Friday").font(.line).foregroundStyle(Palette.muted)
+                        Text("Earlier").font(.heading).foregroundStyle(Palette.muted)
+                        Text("14:18 · WhatsApp").font(.meta).foregroundStyle(Palette.faint)
+                    }
+                },
+                Sample("Metrics", route: ("values", 3)) {
+                    section("Radius: control 12, block 18, sheet 22, button a full pill") {
+                        HStack(spacing: Metrics.Spacing.m) {
+                            ForEach([Metrics.Radius.control, Metrics.Radius.block, Metrics.Radius.sheet], id: \.self) {
+                                r in
+                                RoundedRectangle(cornerRadius: r).fill(Palette.card).frame(height: Self.sample)
+                            }
+                            Capsule().fill(Palette.card).frame(height: Self.sample)
+                        }
+                    }
+                },
+            ]
+        }
+
+        var buildingBlockSamples: [Sample] {
+            [
+                Sample("PillStyle", route: ("blocks", 0)) {
+                    section("Buttons: filled, quiet, done, busy, disabled") {
+                        Button("Full width") {}.buttonStyle(.pill(.filled, size: .large))
+                        Button("Row") {}.buttonStyle(.pill(.quiet, size: .row))
+                        Button("Tile") {}.buttonStyle(.pill(.filled, size: .tile))
+                        HStack {
+                            Button("Yes") {}.buttonStyle(.pill(.filled, size: .compact))
+                            Button("No") {}.buttonStyle(.pill(.quiet, size: .compact))
+                            Button {
+                            } label: {
+                                Image(systemName: "checkmark")
+                            }.buttonStyle(.pill(.done, size: .compact))
+                        }
+                        HStack {
+                            Button("Sending") {}.buttonStyle(.pill(.filled, size: .compact, isBusy: true))
+                            Button("Later") {}.buttonStyle(.pill(.quiet, size: .compact)).disabled(true)
+                        }
+                    }
+                },
+                Sample("QuietChip", route: ("blocks", 1)) {
+                    section("Chips") {
+                        HStack {
+                            QuietChip("Warmer") {}; QuietChip("Shorter", isMuted: true) {};
+                            QuietChip("In French", isBusy: true) {}
+                        }
+                    }
+                },
+                Sample("StillRing", route: ("blocks", 2)) {
+                    HStack {
+                        StillRing(progress: 0.25); StillRing(progress: 0.5); StillRing(progress: 1)
+                    }
+                },
+                Sample("NetworkMark") {
+                    FlowLayout(spacing: Metrics.Spacing.m) {
+                        ForEach(
+                            [
+                                "whatsapp", "imessage", "messenger", "instagram", "linkedin", "telegram", "line",
+                                "mail",
+                                "contacts", "phone", "unknown",
+                            ], id: \.self
+                        ) {
+                            NetworkMark(network: $0)
+                        }
+                    }
+                },
+                Sample("Glyph") {
+                    let marks: [Glyph.Mark] = [
+                        .search, .mic, .send, .close, .fold, .offline, .mac, .open, .tick, .bubble, .calendar, .pin,
+                        .doc,
+                        .person, .undo, .back, .stop, .clock, .card, .wave, .life, .bank,
+                    ]
+                    FlowLayout(spacing: Metrics.Spacing.m) {
+                        ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in Glyph(mark, size: 24) }
+                    }
+                },
+                Sample("ShimmerText") { ShimmerText(text: Text("Looking at your calendar")) },
+                Sample("FlowLayout") {
+                    FlowLayout(spacing: Metrics.Spacing.s) {
+                        ForEach(["Sunday", "Saturday", "Neither"], id: \.self) { Text($0) }
+                    }
+                },
+                Sample("CredentialField") {
+                    ForEach(["email", "password", "phone_number", "2fa_code", "token", "username", "text"], id: \.self)
+                    {
+                        kind in
+                        CredentialField(label: kind, kind: kind, text: .constant("")).disabled(true)
+                    }
+                },
+                Sample("DictationField") {
+                    DictationField.catalogStates
+                    DictationField(prompt: "Ask Life", text: .constant("")).disabled(true)
+                    DictationField(prompt: "Ask Life", text: .constant("Sunday at 10:00"), send: {}, isCard: true)
+                        .disabled(
+                            true)
+                    DictationField(prompt: "Ask Life", text: .constant("Sunday at 10:00"), isCard: true, stop: {})
+                        .disabled(
+                            true)
+                },
+                Sample("LinkCard") {
+                    ForEach(["maps.apple.com", "doctolib.fr", "example.test"], id: \.self) { host in
+                        if let url = URL(string: "https://" + host) {
+                            LinkCard(url: url, line: "Sunday", keyFact: "10:00").disabled(true)
+                        }
+                    }
+                },
+            ]
+        }
+
+        var threadSamples: [Sample] {
+            [
+                Sample("ThreadTurnQuestion", route: ("thread", 0)) {
+                    section("His question: short, with a reaction, long, waiting, not sent") {
+                        VStack(spacing: Metrics.Spacing.s) {
+                            ThreadTurnQuestion(words: "Book a physio near home", reaction: .handedOn)
+                            ThreadTurnQuestion(words: "Lunch on Sunday at 10:00", reaction: .up)
+                            ThreadTurnQuestion(
+                                words:
+                                    "Can you look at what Jade and Ben said about the flat this week and tell me who still waits on me?"
+                            )
+                            ThreadTurnQuestion(words: "Tell Lena I'm late", state: .waiting)
+                            ThreadTurnQuestion(words: "Tell Lena I'm late", state: .failed)
+                        }
+                    }
+                },
+                Sample("EarlierDraftRow", route: ("thread", 1)) {
+                    section("Earlier draft") { EarlierDraftRow(words: "Hi Lena, I'll be late, sorry!") }
+                },
+                Sample("ReactionMark", route: ("thread", 3)) {
+                    section("Reactions: handed on, and the rating's three") {
+                        HStack(spacing: Metrics.Spacing.l) {
+                            ForEach(Reaction.allCases, id: \.self) { ReactionMark(reaction: $0).font(.header) }
+                        }
+                    }
+                },
+                Sample("RatingRow", route: ("thread", 4)) {
+                    section("How am I doing? Marks: bad, okay, good (one \"rated\" line); a tap on one closes the row")
+                    {
+                        RatingRow()
+                    }
+                    ForEach(Reaction.rating, id: \.self) { RatingRow(picked: $0) }
+                },
+                Sample("SentLine", route: ("thread", 6)) {
+                    section("Sent line: Undo, confirm, undoing, deleted") {
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                            SentLine(to: "Lena", phase: .sent(canUndo: true, until: "Fri"))
+                            SentLine(
+                                to: "Lena",
+                                phase: .confirming(
+                                    "Lena will see “This message was deleted”, and may already have read it."))
+                            SentLine(to: "Lena", phase: .undoing)
+                            SentLine(to: "Lena", phase: .undone)
+                            SentLine(to: "Lena", phase: .sent(canUndo: false))
+                        }
+                    }
+                },
+                Sample("HeldSeparator", route: ("thread", 7)) {
+                    section("Held asks") { HeldSeparator(text: "While you were in your meeting · 14:00 to 15:00") }
+                },
+                Sample("NoticeBlock", route: ("thread", 8)) {
+                    section("Notice, and back") {
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                            NoticeBlock(title: "Your Mac isn't answering · since 10:42", mark: .mac)
+                            NoticeBlock(title: "You're offline · since 15:40", mark: .offline)
+                            Text("Back · 2 sent").font(.line).foregroundStyle(Palette.muted)
+                        }
+                    }
+                    NoticeBlock(title: "Back online", isSettled: true, mark: .tick)
+                },
+                Sample("StepsLine", route: ("thread", 5)) {
+                    StepsLine(verb: "Looking at", what: "your calendar")
+                    StepsLine()
+                },
+                Sample("ThreadItemRow", route: ("items", 0)) { items },
+                Sample("ThinkingMark") { ThinkingMark() },
+                Sample("ItemDisc") {
+                    HStack {
+                        ItemDisc(face: nil)
+                        ItemDisc(face: .party(Self.people[0]))
+                        ItemDisc(face: .initial("L"))
+                        ItemDisc(face: .network("mail"))
+                        ItemDisc(face: .symbol("house"))
+                        ItemDisc(face: .mark(.pin))
+                    }
+                },
+                Sample("MarkdownView", route: ("thread", 2)) {
+                    MarkdownView(text: "Sunday at **10:00**.\n\n- Bring a coat\n- Meet outside")
+                },
+            ]
+        }
+
+        var answerBlockSamples: [Sample] {
+            [
+                Sample("ItemsBlock", model: .items) { items },
+                Sample("QuestionBlock", route: ("asks", 2), model: .question) {
+                    QuestionBlock(answers: ["Sunday", "Saturday"])
+                    QuestionBlock(answers: ["Sunday", "Saturday", "Neither"], recommended: "Sunday")
+                },
+                Sample("DocumentBlock", route: ("asks", 5), model: .document) {
+                    DocumentBlock(title: "Reservation", lines: ["Sunday at 10:00"])
+                    DocumentBlock(title: "Invoice 214", lines: ["Physio, 3 sessions"], total: "180 €")
+                },
+                Sample("TableBlock", route: ("asks", 6), model: .table) {
+                    TableBlock(columns: ["Day", "Time"], rows: [["Sunday", "10:00"]])
+                    TableBlock(columns: ["Bags", "Seed"], rows: [["#420", "3"], ["#455", "4"]], total: "7")
+                },
+                Sample("PhraseBlock", route: ("asks", 7), model: .phrase) {
+                    PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?")
+                },
+                Sample("PlaceBlock", route: ("asks", 8), model: .place) {
+                    PlaceBlock(name: "Café Lune", address: "12 Rue Neuve, Lille")
+                },
+                Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
+                Sample("LiveSettingsBlock", model: .settings) { settings },
+                Sample("PicturesBlock", model: .pictures) { PicturesBlock.catalogSample },
+            ]
+        }
+
+        var askSamples: [Sample] {
+            [
+                Sample("AskCard", route: ("asks", 0)) {
+                    section("Ask card: plain, a spending stop, busy (on a wash, full bleed)") {
+                        VStack(spacing: Metrics.Spacing.m) {
+                            AskCard(
+                                question: "Move lunch to Sunday?", why: "Julien can't do Saturday.",
+                                answers: ["Yes", "No"], recommended: "Yes")
+                            AskCard(
+                                question: "Keep looking for a physio?", why: "Two places are still booked up.",
+                                amounts: "About 1 € more · 1 € so far", answers: ["Keep looking", "Stop here"],
+                                recommended: "Keep looking")
+                            AskCard(
+                                question: "Reply to Lena?", answers: ["Send", "Edit"], recommended: "Send", busy: "Send"
+                            )
+                        }
+                        .padding(.horizontal, -Metrics.Spacing.l)
+                    }
+                    section("Ask card with its draft, in each app: WhatsApp, Messages, mail, sent") {
+                        VStack(spacing: Metrics.Spacing.m) {
+                            AskCard(
+                                question: "Reply to Lena?", check: Self.draft("whatsapp"),
+                                edits: ["Warmer", "Shorter", "In French"], answers: ["Send"], recommended: "Send"
+                            )
+                            AskCard(
+                                question: "Reply to Lena?", check: Self.draft("imessage"), answers: ["Send"],
+                                recommended: "Send")
+                            AskCard(
+                                question: "Send this to Helene?", check: Self.draft("mail", isMail: true),
+                                answers: ["Send"], recommended: "Send")
+                            if let sent = DraftBlock(check: Self.draft("whatsapp"), delivery: .sent, isBoxed: false) {
+                                sent.padding(.horizontal, Metrics.Spacing.l)
+                            }
+                        }
+                        .padding(.horizontal, -Metrics.Spacing.l)
+                    }
+                },
+                Sample("DraftBlock", route: ("asks", 1)) {
+                    ForEach(["whatsapp", "imessage", "mail"], id: \.self) { channel in
+                        let check = Self.draft(channel, isMail: channel == "mail")
+                        ForEach(
+                            Array([DraftDelivery.notSent, .handed, .sent, .mayHaveGone].enumerated()), id: \.offset
+                        ) {
+                            _, phase in
+                            DraftBlock(check: check, delivery: phase)
+                        }
+                    }
+                },
+                Sample("OfferBlock", route: ("asks", 3)) {
+                    OfferBlock(question: "Stop telling you about newsletters?")
+                },
+                Sample("EditChips", route: ("asks", 4)) {
+                    section(#"A draft's quick edits: a tap ("edit:tap"), or his words ("edit:words")"#) {
+                        EditChips(edits: ["Warmer", "Shorter", "In French"])
+                    }
+                    EditChips(edits: ["Warmer", "Shorter"], busy: "Shorter")
+                },
+                Sample("AnswerPills") {
+                    AnswerPills(answers: ["Yes", "No"], recommended: "Yes")
+                    AnswerPills(answers: ["Send", "Edit"], recommended: "Send", sends: "Send", busy: "Send")
+                    AnswerPills(
+                        answers: ["Yes", "No"], recommended: "Yes", hasLater: false, isOneRow: true, disabled: ["No"])
+                },
+                Sample("TellLifePill") {
+                    ForEach(Array([AnswerPills.Tell.Phase.idle, .armed, .telling].enumerated()), id: \.offset) {
+                        _, phase in
+                        TellLifePill(tell: .init(phase: phase, tap: {}))
+                    }
+                },
+            ]
+        }
+
+        var settingsSamples: [Sample] {
+            [
+                Sample("SettingsBlock", route: ("settings", 0)) { settings },
+                Sample("SettingSwitchRow") { switchRows },
+                Sample("SettingValueRow") { valueRows },
+                Sample("PillRow") {
+                    PillRow {
+                        Button("Later") {}.buttonStyle(.pill(.quiet)); Button("Yes") {}.buttonStyle(.pill(.filled))
+                    }
+                },
+            ]
+        }
+
+        var auraSamples: [Sample] {
+            [
+                Sample("AuraKnobs", route: ("aura", 0)) { AuraKnobs(aura: $aura, state: $state) },
+                Sample("EdgeView") {
+                    EdgeView(state: state, aura: aura).frame(height: 200)
+                    AuraKnobs(aura: $aura, state: $state)
+                },
+            ]
+        }
+
+        var askPartSamples: [Sample] {
+            [
+                Sample("AskSentence") {
+                    AskSentence(markdown: "Move lunch to **Sunday**?")
+                    AskSentence(markdown: "She asked on Friday.", isMuted: true)
+                },
+                Sample("AskFoot") { AskFoot(text: "Yes: I move the booking to Sunday.") },
+                Sample("PersonCards") { PersonCards(people: Self.people) },
+                Sample("PersonChips") { PersonChips(people: Self.people + [.owner]) },
+                Sample("NeedRows") {
+                    NeedRows(rows: [
+                        .init(glyph: .amount, text: "180 €", isFigure: true),
+                        .init(glyph: .note, text: "Invoice 214", action: .copy("214", label: "Copy")),
+                    ])
+                },
+                Sample("AmountBox") { AmountBox(text: "180 €") },
+                Sample("SpendLine") { SpendLine(line: "About 1 € more · 1 € so far") },
+                Sample("QRImage") { QRImage(text: "catalog sample").frame(width: 168, height: 168) },
+                Sample("PayCodeBox") {
+                    let check: Check = Self.fixture(
+                        String(Self.cardJSON("whatsapp").dropLast())
+                            + #","needs":[{"kind":"qr","line":"Payment code","source":"Invoice 214","payload":"catalog sample"}]}"#
+                    )
+                    if let code = check.payCode { PayCodeBox(code: code) }
+                },
+                Sample("EventBox") {
+                    EventBox(rows: [
+                        .init(glyph: .note, text: "Lunch on Sunday"), .init(glyph: .note, text: "10:00 · Café Lune"),
+                        .init(glyph: .note, text: "Reminders: 1 h before, 10 min before"),
+                    ])
+                },
+                Sample("PlanSentence") {
+                    PlanSentence(
+                        steps: Self.fixture(
+                            #"[{"by":"agent","text":"Find a table"},{"by":"owner","text":"Confirm the booking","when":"today"}]"#
+                        ))
+                },
+                Sample("ReadAlong") {
+                    ReadAlong(clip: Self.fixture(#"{"text":"Sunday at ten, if that still works."}"#))
+                    ReadAlong(
+                        clip: Self.fixture(
+                            #"{"text":"Say hi to Kit","words":[[0,300,3],[400,600,3],[700,800,3],[900,1200,4]],"audio":{"jobId":"00000000-0000-4000-8000-000000000001","start":0,"end":1.2}}"#
+                        )
+                    ).allowsHitTesting(false).disabled(true)
+                },
+            ]
         }
 
         private func swatches(_ list: [(String, Color)]) -> some View {
@@ -107,105 +500,6 @@ import SwiftUI
             }
         }
 
-        // MARK: Building blocks
-
-        private var blocks: some View {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                section("Buttons: filled, quiet, done, busy, disabled") {
-                    HStack {
-                        Button("Yes") {}.buttonStyle(.pill(.filled, size: .compact))
-                        Button("No") {}.buttonStyle(.pill(.quiet, size: .compact))
-                        Button {
-                        } label: {
-                            Image(systemName: "checkmark")
-                        }.buttonStyle(.pill(.done, size: .compact))
-                    }
-                    HStack {
-                        Button("Sending") {}.buttonStyle(.pill(.filled, size: .compact, isBusy: true))
-                        Button("Later") {}.buttonStyle(.pill(.quiet, size: .compact)).disabled(true)
-                    }
-                }
-                section("Chips") {
-                    HStack {
-                        QuietChip("Warmer") {}; QuietChip("Shorter", isMuted: true) {};
-                        QuietChip("In French", isBusy: true) {}
-                    }
-                }
-                section("Block surface, wash, still pie") {
-                    HStack(spacing: Metrics.Spacing.l) {
-                        Text("A block").padding().card()
-                        Text("A wash").padding().background(Palette.wash)
-                        StillRing(progress: 0.25); StillRing(progress: 0.5); StillRing(progress: 1)
-                    }
-                }
-            }
-        }
-
-        // MARK: Thread
-
-        private var thread: some View {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                section("His question: short, with a reaction, long, waiting, not sent") {
-                    VStack(spacing: Metrics.Spacing.s) {
-                        ThreadTurnQuestion(words: "Book a physio near home", reaction: .handedOn)
-                        ThreadTurnQuestion(words: "Lunch on Sunday at 10:00", reaction: .up)
-                        ThreadTurnQuestion(
-                            words:
-                                "Can you look at what Jade and Ben said about the flat this week and tell me who still waits on me?"
-                        )
-                        ThreadTurnQuestion(words: "Tell Lena I'm late", state: .waiting)
-                        ThreadTurnQuestion(words: "Tell Lena I'm late", state: .failed)
-                    }
-                }
-                section("Earlier draft") { EarlierDraftRow(words: "Hi Lena, I'll be late, sorry!") }
-                section("Life's line, then the answer") {
-                    Text("I'm on it. About 20 min.")
-                    Text("Sunday at 10:00.")
-                }
-                section("Reactions: handed on, and the rating's three") {
-                    HStack(spacing: Metrics.Spacing.l) {
-                        ForEach(Reaction.allCases, id: \.self) { ReactionMark(reaction: $0).font(.header) }
-                    }
-                }
-                section("How am I doing? Marks: bad, okay, good (one \"rated\" line); a tap on one closes the row") {
-                    RatingRow()
-                }
-                section("Work handed on: the pie and the time left; Life at work: a step, or thinking") {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                        ThreadItemRow(
-                            title: "Find a physio for this week",
-                            state: .underWay(progress: 0.4, estimate: "About 10 min left"), icon: .search,
-                            canFold: false, toggle: {}
-                        ) { EmptyView() }
-                        StepsLine(verb: "Looking at", what: "your calendar")
-                        StepsLine()
-                    }
-                }
-                section("Sent line: Undo, confirm, undoing, deleted") {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                        SentLine(to: "Lena", phase: .sent(canUndo: true, until: "Fri"))
-                        SentLine(
-                            to: "Lena",
-                            phase: .confirming(
-                                "Lena will see “This message was deleted”, and may already have read it."))
-                        SentLine(to: "Lena", phase: .undoing)
-                        SentLine(to: "Lena", phase: .undone)
-                        SentLine(to: "Lena", phase: .sent(canUndo: false))
-                    }
-                }
-                section("Held asks") { HeldSeparator(text: "While you were in your meeting · 14:00 to 15:00") }
-                section("Notice, and back") {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                        NoticeBlock(title: "Your Mac isn't answering · since 10:42", mark: .mac)
-                        NoticeBlock(title: "You're offline · since 15:40", mark: .offline)
-                        Text("Back · 2 sent").font(.line).foregroundStyle(Palette.muted)
-                    }
-                }
-            }
-        }
-
-        // MARK: Items
-
         private var items: some View {
             let states: [(String, Glyph.Mark, ItemState, String?)] = [
                 ("Reply to Sara about Sunday", .bubble, .needsYou, "Sara · today"),
@@ -217,6 +511,7 @@ import SwiftUI
                 ("Waiting for the landlord", .pin, .waitingOnSomeone, "Waiting on the landlord · Thu"),
                 ("Book the dentist", .calendar, .settled, "Done"),
                 ("Tell Lena I'm late", .bubble, .undone("Deleted for both of you"), nil),
+                ("Check the receipt", .search, .looking, nil),
                 ("Old plan for Friday", .calendar, .outdated, "Sara wrote since"),
                 ("Send the invoice", .bubble, .queued, "Goes when you're back"),
                 ("Look for a flat", .search, .stopped, nil),
@@ -233,58 +528,6 @@ import SwiftUI
                                 recommended: "Yes", isInItem: true)
                         }
                     }
-                }
-            }
-        }
-
-        // MARK: Asks
-
-        private var asks: some View {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                section("Ask card: plain, a spending stop, busy (on a wash, full bleed)") {
-                    VStack(spacing: Metrics.Spacing.m) {
-                        AskCard(
-                            question: "Move lunch to Sunday?", why: "Julien can't do Saturday.",
-                            answers: ["Yes", "No"], recommended: "Yes")
-                        AskCard(
-                            question: "Keep looking for a physio?", why: "Two places are still booked up.",
-                            amounts: "About 1 € more · 1 € so far", answers: ["Keep looking", "Stop here"],
-                            recommended: "Keep looking")
-                        AskCard(
-                            question: "Reply to Lena?", answers: ["Send", "Edit"], recommended: "Send", busy: "Send")
-                    }
-                    .padding(.horizontal, -Metrics.Spacing.l)
-                }
-                section("Ask card with its draft, in each app: WhatsApp, Messages, mail, sent") {
-                    VStack(spacing: Metrics.Spacing.m) {
-                        AskCard(
-                            question: "Reply to Lena?", check: Self.draft("whatsapp"),
-                            edits: ["Warmer", "Shorter", "In French"], answers: ["Send"], recommended: "Send"
-                        )
-                        AskCard(
-                            question: "Reply to Lena?", check: Self.draft("imessage"), answers: ["Send"],
-                            recommended: "Send")
-                        AskCard(
-                            question: "Send this to Helene?", check: Self.draft("mail", isMail: true),
-                            answers: ["Send"], recommended: "Send")
-                        if let sent = DraftBlock(check: Self.draft("whatsapp"), delivery: .sent, isBoxed: false) {
-                            sent.padding(.horizontal, Metrics.Spacing.l)
-                        }
-                    }
-                    .padding(.horizontal, -Metrics.Spacing.l)
-                }
-                section("Question in an answer, and an offer") {
-                    QuestionBlock(answers: ["Sunday", "Saturday", "Neither"], recommended: "Sunday")
-                    OfferBlock(question: "Stop telling you about newsletters?")
-                }
-                section(#"A draft's quick edits: a tap ("edit:tap"), or his words ("edit:words")"#) {
-                    EditChips(edits: ["Warmer", "Shorter", "In French"])
-                }
-                section("Answer blocks: document, table, phrase, place") {
-                    DocumentBlock(title: "Invoice 214", lines: ["Physio, 3 sessions"], total: "180 €")
-                    TableBlock(columns: ["Bags", "Seed"], rows: [["#420", "3"], ["#455", "4"]], total: "7")
-                    PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?")
-                    PlaceBlock(name: "Café Lune", address: "12 Rue Neuve, Lille")
                 }
             }
         }
@@ -314,28 +557,28 @@ import SwiftUI
                 + #""options":[],"clips":[],"likelyPeople":[],"links":[],"draft":\#(draft)}"#
         }
 
-        // MARK: Settings
-
         private var settings: some View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                 section("Settings block: switches, value pills, a tick after a change") {
                     SettingsBlock {
-                        SettingSwitchRow(title: "Face ID before Send", isOn: true)
-                        SettingSwitchRow(title: "Newsletters", isOn: false, isTicked: true)
-                        SettingValueRow(
-                            title: "Monthly spend", choices: ["10 €", "25 €", "50 €"], selection: "25 €", isTicked: true
-                        )
+                        switchRows
+                        valueRows
                     }
                 }
             }
         }
 
-        // MARK: Aura
+        @ViewBuilder private var switchRows: some View {
+            SettingSwitchRow(title: "Face ID before Send", isOn: true)
+            SettingSwitchRow(title: "Newsletters", isOn: false, isTicked: true)
+        }
 
-        private var auraPage: some View {
-            section("The aura: the halo settings; the edge shows them") { AuraKnobs(aura: $aura, state: $state) }
+        @ViewBuilder private var valueRows: some View {
+            SettingValueRow(title: "Monthly spend", choices: ["10 €", "25 €", "50 €"], selection: "25 €")
+            SettingValueRow(
+                title: "Monthly spend", choices: ["10 €", "25 €", "50 €"], selection: "50 €", isTicked: true)
         }
     }
 
-    #Preview("Catalog") { CatalogView() }
+    #Preview("Catalog") { CatalogView(page: "blocks") }
 #endif

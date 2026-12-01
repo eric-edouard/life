@@ -6,19 +6,7 @@ import SwiftUI
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 RowGroup(label: "Asking, known, saving, saved, not changed", surface: .sheet) {
-                    Row(title: "Transcription", state: .asking) {
-                        RowSwitch(title: "Transcription", isOn: true) { _ in }
-                    }
-                    Row(title: "Transcription") { RowSwitch(title: "Transcription", isOn: true) { _ in } }
-                    Row(title: "Transcription", state: .saving) {
-                        RowSwitch(title: "Transcription", isOn: false) { _ in }
-                    }
-                    Row(title: "Transcription", state: .saved) {
-                        RowSwitch(title: "Transcription", isOn: false) { _ in }
-                    }
-                    Row(title: "Transcription", state: .refused("Not changed: the server did not answer")) {
-                        RowSwitch(title: "Transcription", isOn: true) { _ in }
-                    }
+                    CatalogView.rowSamples
                 }
                 RowGroup(label: "A value and a menu", surface: .sheet) {
                     Row(title: "Low battery") {
@@ -35,12 +23,7 @@ import SwiftUI
     #Preview("Rows: a permission, three states") {
         ScrollView {
             RowGroup(label: "Allowed, not asked, refused", surface: .sheet) {
-                Row(title: "Location", detail: "Where things were said") { StateMark(glyph: .ok, word: "On") }
-                Row(title: "Location", detail: "Where things were said") { RowButton(title: "Allow") {} }
-                Row(title: "Location", detail: "Change it in iOS Settings") {
-                    StateMark(glyph: .flag, word: "Off")
-                    RowButton(title: "Open") {}
-                }
+                CatalogView.permissionSamples
             }
             .padding(Metrics.gutter)
         }
