@@ -8,14 +8,24 @@ import { DAY, MIN } from "../core/clock";
 import { EMBEDDER_MODEL, textHashOf } from "../core/embedder";
 import { setSettings, settings } from "../core/settings";
 import type { Episode } from "../records/episode";
+import { DECISIONS } from "./decision-lines";
 import { episodeTextNow, UNIT_TEXT } from "./index-rows";
 import { buildIndex, readSearchedTexts, readStaleness } from "./index-writer";
-import { FILES, INDEX, MEMORY, UNITS } from "./memory-files";
+import { MATTER_ICON_PICKS } from "./matter-icons";
+import {
+  APPOINTMENTS,
+  CORRECTIONS,
+  FILES,
+  INDEX,
+  OBSERVATIONS,
+  PUBLICATIONS,
+  UNITS,
+} from "./memory-files";
 import { TRUTH } from "./read-truth";
 import { madeBy, unit, verdict } from "./record-fixtures";
 import { localDate } from "./zones";
 
-test("the index is stale when memory/ (units/ and the file ledger aside) or truth/ changed after its reads began; truth/ says so", async () => {
+test("the index is stale when indexed memory/ inputs or truth/ change, and ignores non-indexed ledgers like decisions.jsonl", async () => {
   const path = join(await mkdtemp(join(tmpdir(), "life-stale-")), "i.sqlite");
   expect(readStaleness(path)).toBe("index");
   const statusInputs = {
@@ -34,7 +44,7 @@ test("the index is stale when memory/ (units/ and the file ledger aside) or trut
     utimesSync(file, at, at);
   };
   const unitFile = join(UNITS, "2026-10-20.jsonl");
-  const correction = join(MEMORY, "stale-test.jsonl");
+  const observationFile = join(OBSERVATIONS, "2026-10-20.jsonl");
   const edit = join(TRUTH, "stale-test.md");
   try {
     touch(unitFile);
@@ -42,13 +52,33 @@ test("the index is stale when memory/ (units/ and the file ledger aside) or trut
     // Case index-1-files-self-trigger.
     touch(FILES);
     expect(readStaleness(path)).toBeNull();
-    touch(correction);
+    // Card asks/answers and daytime non-indexed ledgers never trigger a full rebuild.
+    for (const nonIndexed of [
+      DECISIONS,
+      PUBLICATIONS,
+      APPOINTMENTS,
+      MATTER_ICON_PICKS,
+    ]) {
+      touch(nonIndexed);
+      expect(readStaleness(path)).toBeNull();
+    }
+    // Indexed inputs still trigger `"index"`.
+    touch(observationFile);
+    expect(readStaleness(path)).toBe("index");
+    rmSync(OBSERVATIONS, { force: true, recursive: true });
+    expect(readStaleness(path)).toBeNull();
+    touch(CORRECTIONS);
     expect(readStaleness(path)).toBe("index");
     touch(edit);
     expect(readStaleness(path)).toBe("truth");
   } finally {
     rmSync(UNITS, { force: true, recursive: true });
-    rmSync(correction, { force: true });
+    rmSync(OBSERVATIONS, { force: true, recursive: true });
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(DECISIONS, { force: true });
+    rmSync(PUBLICATIONS, { force: true });
+    rmSync(APPOINTMENTS, { force: true });
+    rmSync(MATTER_ICON_PICKS, { force: true });
     rmSync(FILES, { force: true });
     rmSync(edit, { force: true });
   }

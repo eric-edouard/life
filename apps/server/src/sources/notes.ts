@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { unzipSync } from "node:zlib";
 import { clock } from "../core/clock";
 import { HOME } from "../core/platform";
+import { eachField, fieldsOf } from "../core/protobuf";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
@@ -59,51 +60,8 @@ export const listNotes = (db: Database) =>
       at: fromAppleS(modified ?? 0).toISOString(),
     }));
 
-function varint(buf: Uint8Array, at: number): [number, number] {
-  let value = 0;
-  let shift = 0;
-  let i = at;
-  for (;;) {
-    const byte = buf[i] ?? 0;
-    i += 1;
-    value += (byte % 128) * 2 ** shift;
-    if (byte < 0x80) {
-      return [value, i];
-    }
-    shift += 7;
-  }
-}
-
-/** A protobuf message's fields in order: a number (varint) or bytes (length-delimited). Fixed-width ones are skipped. */
-function* fields(buf: Uint8Array): Generator<[number, number | Uint8Array]> {
-  let i = 0;
-  while (i < buf.length) {
-    const [key, next] = varint(buf, i);
-    const wire = key % 8;
-    const num = Math.floor(key / 8);
-    if (wire === 0) {
-      const [value, after] = varint(buf, next);
-      i = after;
-      yield [num, value];
-    } else if (wire === 2) {
-      const [len, start] = varint(buf, next);
-      i = start + len;
-      yield [num, buf.subarray(start, i)];
-    } else if (wire === 1 || wire === 5) {
-      i = next + (wire === 1 ? 8 : 4);
-    } else {
-      return;
-    }
-  }
-}
-
-function field(buf: Uint8Array | undefined, n: number) {
-  for (const [num, value] of buf ? fields(buf) : []) {
-    if (num === n) {
-      return value;
-    }
-  }
-}
+const field = (buf: Uint8Array | undefined, n: number) =>
+  buf ? fieldsOf(buf).get(n) : undefined;
 const sub = (buf: Uint8Array | undefined, n: number) => {
   const v = field(buf, n);
   return v instanceof Uint8Array ? v : undefined;
@@ -123,7 +81,7 @@ export function noteBody(data: Uint8Array) {
   const attachments: string[] = [];
   let at = 0;
   let line = 0;
-  for (const [num, run] of note ? fields(note) : []) {
+  for (const [num, run] of note ? eachField(note) : []) {
     if (num !== 5 || !(run instanceof Uint8Array)) {
       continue;
     }

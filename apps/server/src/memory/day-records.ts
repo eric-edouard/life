@@ -1,4 +1,5 @@
 import { daysBefore } from "../core/clock";
+import type { Episode } from "../records/episode";
 import { DAY_RECORD_READ, DayRecord } from "../records/read-reply";
 import type { MatterView } from "./matter-read";
 import { readMatterBook } from "./matters";
@@ -32,12 +33,26 @@ const weekdayOf = (day: string) =>
 /** The most steps of one matter a day's input shows: the rest of the day is in its lines. */
 const STEPS_SHOWN = 6;
 
+/** What of an episode's stored state invalidates a day record: never resolved person display names. */
+const episodeRevisionOf = (e: Episode) => ({
+  day: e.day,
+  end: e.end ?? null,
+  id: e.id,
+  importance: e.importance ?? null,
+  place: e.place ?? null,
+  start: e.start ?? null,
+  title: e.title,
+  units: e.units.toSorted(),
+  what: e.what ?? null,
+  within: e.within ?? null,
+});
+
 /**
  * What one day's record call is shown and the digest of what it rests on: the day's lines (its episodes, its
  * conversation summaries, the facts in no episode and its payments), the matters the day moved grouped by their
- * project's name, and `earlier` (the records of the days before, added by the caller). The digest holds ids only —
- * the episodes, the facts, the summaries, the payments, and each moved matter with its day's step refs — so a rename
- * re-reads nothing.
+ * project's name, and `earlier` (the records of the days before, added by the caller). The digest holds each episode's
+ * stored revision (never resolved display names), the fact, summary and payment ids, and each moved matter with its
+ * day's step refs — so a rename re-reads nothing, while a revised episode under the same id does.
  */
 export function dayRecordInputOf(
   day: string,
@@ -64,7 +79,7 @@ export function dayRecordInputOf(
   }
   return {
     digest: inputsOf(PROMPT, {
-      episodes: parts.refs.episodes,
+      episodes: parts.episodes.map(({ episode }) => episodeRevisionOf(episode)),
       facts: parts.refs.facts,
       matters: moved.map(({ matter, steps }) => ({
         id: matter.id,

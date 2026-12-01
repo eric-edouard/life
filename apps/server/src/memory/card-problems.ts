@@ -82,8 +82,10 @@ export function cardProblemOf(ask: z.infer<typeof Ask>, now: Date) {
     draftRulesProblemOf(ask) ||
     silenceProblemOf(ask, silence) ||
     lookProblemOf(ask, silence) ||
-    addsProblemOf(ask, silence) ||
-    runsProblemOf(ask, silence) ||
+    optionNeedProblemOf(ask, silence, "adds", "event", "is added") ||
+    eventProblemOf(ask) ||
+    optionNeedProblemOf(ask, silence, "runs", "apify", "runs") ||
+    apifyProblemOf(ask) ||
     planProblemOf(ask) ||
     (!ask.question.trim().endsWith("?") && "`question` must end in a ?") ||
     ((ahead < HOUR || ahead > 14 * DAY) &&
@@ -204,46 +206,39 @@ function eventProblemOf(ask: z.infer<typeof Ask>) {
   );
 }
 
-/** What breaks the rules of an `adds` option and the `event` need it writes, in words the agent can fix; false when nothing does. */
-function addsProblemOf(
+/** How many action marks an option carries (`adds`, `ends`, `looks`, `outgoing`, `runs`, `takes`). */
+const markCountOf = (o: z.infer<typeof Option>) =>
+  [o.adds, o.ends, o.looks, o.outgoing, o.runs, o.takes].filter(Boolean).length;
+
+/** Shared rule for a 1:1 option mark (`adds`/`runs`) paired with one need (`event`/`apify`). */
+function optionNeedProblemOf(
   ask: z.infer<typeof Ask>,
-  silence: z.infer<typeof Option> | undefined
+  silence: z.infer<typeof Option> | undefined,
+  mark: "adds" | "runs",
+  need: "apify" | "event",
+  onSilenceNothing: string
 ) {
-  const adds = ask.options.filter((o) => o.adds);
-  const events = ask.needs?.filter((n) => n.kind === "event") ?? [];
+  const a = mark === "adds" ? "an" : "a";
+  const marked = ask.options.filter((o) => o[mark]);
+  const needs = ask.needs?.filter((n) => n.kind === need) ?? [];
   return (
-    (adds.length !== (events.length > 0 ? 1 : 0) &&
-      'one `event` need goes with exactly one `adds` option, and neither without the other (fetch("ask/event"))') ||
-    (events.length > 1 && "at most one `event` need") ||
-    (silence?.adds &&
-      "`onSilence` never takes an `adds` option: on silence nothing is added") ||
-    (adds.some((o) => o.outgoing || o.ends || o.looks || o.takes) &&
-      'an `adds` option has no other mark (fetch("ask/event"))') ||
+    (marked.length !== (needs.length > 0 ? 1 : 0) &&
+      `one \`${need}\` need goes with exactly one \`${mark}\` option, and neither without the other (fetch("ask/${need}"))`) ||
+    (needs.length > 1 && `at most one \`${need}\` need`) ||
+    (silence?.[mark] &&
+      `\`onSilence\` never takes ${a} \`${mark}\` option: on silence nothing ${onSilenceNothing}`) ||
+    (marked.some((o) => markCountOf(o) > 1) &&
+      `${a} \`${mark}\` option has no other mark (fetch("ask/${need}"))`) ||
     (draftsOf(ask).length > 0 &&
-      adds.length > 0 &&
-      "an `adds` card has no `draft`") ||
-    eventProblemOf(ask)
+      marked.length > 0 &&
+      `${a} \`${mark}\` card has no \`draft\``)
   );
 }
 
-/** What breaks the rules of a `runs` option and the `apify` need it starts, in words the agent can fix; false when nothing does. */
-function runsProblemOf(
-  ask: z.infer<typeof Ask>,
-  silence: z.infer<typeof Option> | undefined
-) {
-  const runs = ask.options.filter((o) => o.runs);
+/** What breaks the rules of an `apify` need's cap and token; false when nothing does. */
+function apifyProblemOf(ask: z.infer<typeof Ask>) {
   const apify = ask.needs?.filter((n) => n.kind === "apify") ?? [];
   return (
-    (runs.length !== (apify.length > 0 ? 1 : 0) &&
-      'one `apify` need goes with exactly one `runs` option, and neither without the other (fetch("ask/apify"))') ||
-    (apify.length > 1 && "at most one `apify` need") ||
-    (silence?.runs &&
-      "`onSilence` never takes a `runs` option: on silence nothing runs") ||
-    (runs.some((o) => o.outgoing || o.adds || o.ends || o.looks || o.takes) &&
-      'a `runs` option has no other mark (fetch("ask/apify"))') ||
-    (draftsOf(ask).length > 0 &&
-      runs.length > 0 &&
-      "a `runs` card has no `draft`") ||
     (apify.some((n) => n.estimateUsd > n.maxUsd) &&
       "an `apify` need's `estimateUsd` is at most its `maxUsd`") ||
     (apify.length > 0 &&
@@ -258,13 +253,10 @@ function lookProblemOf(
   silence?: z.infer<typeof Option>
 ) {
   const looks = ask.options.filter((o) => o.looks);
-  const marks = (o: z.infer<typeof Option>) =>
-    [o.adds, o.ends, o.looks, o.outgoing, o.runs, o.takes].filter(Boolean)
-      .length;
   return (
     ((silence?.looks || silence?.takes) &&
       "`onSilence` never takes a `looks` or `takes` option: on silence he did nothing and said nothing") ||
-    (ask.options.some((o) => (o.looks || o.takes) && marks(o) > 1) &&
+    (ask.options.some((o) => (o.looks || o.takes) && markCountOf(o) > 1) &&
       'an option that `looks` or `takes` his words has no other mark (fetch("ask/options"))') ||
     (looks.length > 1 && "at most one option `looks`") ||
     (looks.length > 0 &&

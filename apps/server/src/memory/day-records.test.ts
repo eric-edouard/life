@@ -84,39 +84,49 @@ test("a day record can be filed in the adjacent UTC month", () => {
   expect(readDayRecord(day, where)?.reply.summary).toBe("Newest.");
 });
 
-/** A day's parts with one episode and one fact, both naming `name`. */
-const partsOf = (name: string, episode = "ep_000000000001"): DayParts => ({
-  actions: [],
-  born: [],
-  done: [],
-  due: [],
-  episodes: [
-    {
-      episode: {
-        day: DAY,
-        id: episode,
-        people: [{ ref: `unknown:${name}`, role: "with" }],
-        title: `Dinner with ${name}`,
-        units: [],
-        what: null,
-      } as unknown as Episode,
-      facts: [],
-    },
-  ],
-  facts: [`- obs_000000000001 ${DAY} todo: Dinner with ${name} "come at 8"`],
-  payments: [],
-  refs: {
-    episodes: [episode],
-    facts: ["obs_000000000001"],
+/** A day's parts with one episode and one fact, resolving a person's display name to `name`. */
+const partsOf = (name: string, episode: Partial<Episode> = {}): DayParts => {
+  const id = episode.id ?? "ep_000000000001";
+  return {
+    actions: [],
+    born: [],
+    done: [],
+    due: [],
+    episodes: [
+      {
+        episode: {
+          day: DAY,
+          end: null,
+          id,
+          importance: 2,
+          people: [{ ref: `unknown:${name}`, role: "with" }],
+          place: null,
+          start: null,
+          title: "Dinner visit",
+          units: ["imessage:2026-10-14:chat-1"],
+          what: "Planned to meet at 8.",
+          within: null,
+          ...episode,
+        } as unknown as Episode,
+        facts: [],
+        talkedAbout: [name],
+      },
+    ],
+    facts: [`- obs_000000000001 ${DAY} todo: Dinner with ${name} "come at 8"`],
     payments: [],
+    refs: {
+      episodes: [id],
+      facts: ["obs_000000000001"],
+      payments: [],
+      summaries: [],
+    },
     summaries: [],
-  },
-  summaries: [],
-  units: [],
-  whereUnknown: false,
-});
+    units: [],
+    whereUnknown: false,
+  };
+};
 
-test("a day record's digest rests on ids: a person's name changing moves it not, an episode id does", () => {
+test("a day record's digest ignores person display-name renames, and detects revised episodes under the same id", () => {
   const truth = { projects: [] };
   const before = dayRecordInputOf(DAY, partsOf("Alma"), [], truth);
   const renamed = dayRecordInputOf(DAY, partsOf("Hugo"), [], truth);
@@ -124,11 +134,29 @@ test("a day record's digest rests on ids: a person's name changing moves it not,
   expect(renamed.input.day_lines).not.toBe(before.input.day_lines);
   const other = dayRecordInputOf(
     DAY,
-    partsOf("Alma", "ep_000000000002"),
+    partsOf("Alma", { id: "ep_000000000002" }),
     [],
     truth
   );
   expect(other.digest).not.toBe(before.digest);
+  const revisedSummary = dayRecordInputOf(
+    DAY,
+    partsOf("Alma", { what: "Visit was canceled." }),
+    [],
+    truth
+  );
+  expect(revisedSummary.digest).not.toBe(before.digest);
+  const revisedLaterDay = dayRecordInputOf(
+    DAY,
+    partsOf("Alma", {
+      day: "2026-10-15",
+      title: "Dinner visit (canceled)",
+      units: ["imessage:2026-10-14:chat-1", "imessage:2026-10-15:chat-1"],
+    }),
+    [],
+    truth
+  );
+  expect(revisedLaterDay.digest).not.toBe(before.digest);
   expect(before.input).not.toHaveProperty("earlier");
 });
 

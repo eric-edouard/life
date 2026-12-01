@@ -1,9 +1,9 @@
-// Reading the protobuf messages that apps keep in their stores (Screen Time's records, WhatsApp's call details).
+// Reading the protobuf messages that apps keep in their stores (Apple Notes, Screen Time's records, WhatsApp's call details).
 
 export type Field = number | Uint8Array;
-/** A protobuf message's fields by number (the last one wins): varints and doubles as numbers, the rest as bytes. */
-export function fieldsOf(buf: Uint8Array) {
-  const fields = new Map<number, Field>();
+
+/** A protobuf message's fields in wire order: varints and doubles as numbers, length-delimited as bytes; fixed32 skipped. */
+export function* eachField(buf: Uint8Array): Generator<[number, Field]> {
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   let i = 0;
   const varint = () => {
@@ -22,13 +22,13 @@ export function fieldsOf(buf: Uint8Array) {
     const wire = key % 8;
     const field = Math.floor(key / 8);
     if (wire === 0) {
-      fields.set(field, varint());
+      yield [field, varint()];
     } else if (wire === 1) {
-      fields.set(field, view.getFloat64(i, true));
+      yield [field, view.getFloat64(i, true)];
       i += 8;
     } else if (wire === 2) {
       const n = varint();
-      fields.set(field, buf.subarray(i, i + n));
+      yield [field, buf.subarray(i, i + n)];
       i += n;
     } else if (wire === 5) {
       i += 4;
@@ -36,5 +36,7 @@ export function fieldsOf(buf: Uint8Array) {
       break;
     }
   }
-  return fields;
 }
+
+/** A protobuf message's fields by number (the last one wins): varints and doubles as numbers, the rest as bytes. */
+export const fieldsOf = (buf: Uint8Array) => new Map(eachField(buf));

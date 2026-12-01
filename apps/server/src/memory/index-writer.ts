@@ -8,26 +8,36 @@ import { openReadOnly, openWritable } from "../core/sqlite";
 import type { Episode } from "../records/episode";
 import type { Observation } from "../records/observation";
 import type { Unit, Verdict } from "../records/unit";
+import { COMPLAINTS } from "./complaint-record";
 import {
   currentSummaries,
   type HeldSummary,
   summaryTextOf,
 } from "./conversation-summaries";
+import { DECISIONS } from "./decision-lines";
 import {
   CURRENT,
   episodeTextNow,
   OBSERVATION_TEXT,
   UNIT_TEXT,
 } from "./index-rows";
+import { INSTRUCTIONS } from "./instructions";
+import { MATTER_ICON_PICKS } from "./matter-icons";
 import {
+  APPOINTMENT_EVENTS,
+  APPOINTMENTS,
   daysOf,
   episodesWhere,
+  FACT_CHECK_ANSWERS,
+  FACT_CHECKS,
   FILES,
   INDEX,
   isCitedOnlyByFrozen,
+  LEDGER,
   MEMORY,
   type ObservationStatusInputs,
   observationStatusOf,
+  PUBLICATIONS,
   readEpisodeFiles,
   readUnits,
   readVerdicts,
@@ -39,6 +49,8 @@ import { onlyHisWithOf } from "./person-units";
 import { OWNER, TRUTH } from "./read-truth";
 import { kindOf } from "./sources";
 import { forReaders } from "./status-inputs";
+import { STEP_READINGS } from "./step-readings";
+import { TOLD_LIFE } from "./told-life";
 import { observationsNow, type People, readPeople, unitNow } from "./who";
 import { localDate } from "./zones";
 
@@ -339,11 +351,33 @@ export async function reindexUnits(units: Unit[], path = INDEX) {
 }
 
 /**
+ * Entries under `memory/` that `reindex()` never reads (or that the watcher maintains itself): writing them must not
+ * trigger a full rebuild under the lock. Kept as a skip list rather than an allowlist so a new indexed file under
+ * `memory/` cannot be missed.
+ */
+const NOT_INDEXED = [
+  "units",
+  "episodes",
+  basename(APPOINTMENTS),
+  basename(APPOINTMENT_EVENTS),
+  basename(COMPLAINTS),
+  basename(DECISIONS),
+  basename(FACT_CHECKS),
+  basename(FACT_CHECK_ANSWERS),
+  basename(FILES),
+  basename(INSTRUCTIONS),
+  basename(LEDGER),
+  basename(MATTER_ICON_PICKS),
+  basename(PUBLICATIONS),
+  basename(STEP_READINGS),
+  basename(TOLD_LIFE),
+];
+
+/**
  * What changed since the full rebuild's reads began (its `rebuilt` row), so a correction is searchable within the
  * minute: `truth` (a file under truth/ newer: the voice units carry its names, so they are built again too), `index`
- * (any other file under memory/ newer: `units/` and `episodes/` aside, which the watcher writes itself, and
- * `files.jsonl`, which no rebuild reads; or no index, or one from before the row), or null. A superset of what the
- * rebuild reads: a list of its inputs would drift.
+ * (any other file under memory/ newer, `NOT_INDEXED` aside; or no index, or one from before the row), or null. A
+ * superset of what the rebuild reads: a list of its inputs would drift.
  */
 export function readStaleness(path = INDEX): "truth" | "index" | null {
   let rebuilt: string | undefined;
@@ -374,8 +408,5 @@ export function readStaleness(path = INDEX): "truth" | "index" | null {
   if (newestIn(TRUTH) > at) {
     return "truth";
   }
-  return !rebuilt ||
-    newestIn(MEMORY, ["units", "episodes", basename(FILES)]) > at
-    ? "index"
-    : null;
+  return !rebuilt || newestIn(MEMORY, NOT_INDEXED) > at ? "index" : null;
 }
