@@ -43,44 +43,39 @@
     "owner.background": "tint",
     "owner.alignment": "right"
   },
-  "blocks": 1,
+  "blocks": 2,
   "components": {
-    "place": {
-      "description": "A place he asked about, from the `place` answer block. One tap opens Maps.",
-      "example": {
-        "address": "1 Made Up Road, Testville",
-        "name": "Made Up Clinic"
-      },
-      "params": {
-        "address": {
-          "required": true,
-          "type": "text"
-        },
-        "name": {
-          "required": true,
-          "type": "text"
-        }
-      },
-      "tree": {
-        "block": "card",
-        "children": [
-          {
-            "block": "list_item",
-            "icon": {
-              "round": true,
-              "symbol": "pin"
-            },
-            "subtitle": "$address",
-            "title": "$name",
-            "trailing": {
-              "text": "Maps"
-            }
-          }
-        ],
-        "tap": "open_maps"
-      }
-    },
     "phrase": {
+      "a2ui": [
+        {
+          "child": "stack",
+          "component": "Card",
+          "id": "root"
+        },
+        {
+          "component": "Column",
+          "align": "start",
+          "children": ["phrase", "translation"],
+          "gap": "xs",
+          "id": "stack"
+        },
+        {
+          "component": "Text",
+          "id": "phrase",
+          "role": "title",
+          "text": {
+            "@path": "/text"
+          }
+        },
+        {
+          "component": "Text",
+          "id": "translation",
+          "role": "muted",
+          "text": {
+            "@path": "/mine"
+          }
+        }
+      ],
       "description": "Words for him to say, from the `phrase` answer block: the phrase in its language, his own words under it.",
       "example": {
         "mine": "Where is the station?",
@@ -95,67 +90,118 @@
           "required": true,
           "type": "text"
         }
-      },
-      "tree": {
-        "block": "card",
-        "children": [
-          {
-            "block": "stack",
-            "children": [
-              {
-                "block": "text",
-                "style": "title",
-                "text": "$text"
-              },
-              {
-                "block": "text",
-                "style": "secondary",
-                "text": "$mine"
-              }
-            ],
-            "gap": "xs"
+      }
+    },
+    "place": {
+      "a2ui": [
+        {
+          "child": "tap",
+          "component": "Card",
+          "id": "root"
+        },
+        {
+          "action": {
+            "event": {
+              "name": "open_maps"
+            }
+          },
+          "child": "row",
+          "component": "Button",
+          "id": "tap",
+          "variant": "borderless"
+        },
+        {
+          "component": "Row",
+          "align": "center",
+          "children": ["pin", "body", "trailing"],
+          "gap": "m",
+          "id": "row"
+        },
+        {
+          "component": "Icon",
+          "id": "pin",
+          "name": "locationOn"
+        },
+        {
+          "component": "Column",
+          "align": "start",
+          "children": ["title", "subtitle"],
+          "gap": "xs",
+          "id": "body",
+          "weight": 1
+        },
+        {
+          "component": "Text",
+          "id": "title",
+          "role": "title",
+          "text": {
+            "@path": "/name"
           }
-        ]
+        },
+        {
+          "component": "Text",
+          "id": "subtitle",
+          "role": "muted",
+          "text": {
+            "@path": "/address"
+          }
+        },
+        {
+          "component": "Text",
+          "id": "trailing",
+          "role": "caption",
+          "text": "Maps"
+        }
+      ],
+      "description": "A place he asked about, from the `place` answer block. One tap opens Maps.",
+      "example": {
+        "address": "1 Made Up Road, Testville",
+        "name": "Made Up Clinic"
+      },
+      "params": {
+        "address": {
+          "required": true,
+          "type": "text"
+        },
+        "name": {
+          "required": true,
+          "type": "text"
+        }
       }
     }
   },
   "draft": {
-    "place": {
-      "description": "A place he asked about, from the `place` answer block. One tap opens Maps.",
-      "example": {
-        "address": "1 Made Up Road, Testville",
-        "name": "Made Up Clinic"
-      },
-      "params": {
-        "address": {
-          "required": true,
-          "type": "text"
-        },
-        "name": {
-          "required": true,
-          "type": "text"
-        }
-      },
-      "tree": {
-        "block": "card",
-        "children": [
-          {
-            "block": "list_item",
-            "icon": {
-              "round": true,
-              "symbol": "pin"
-            },
-            "subtitle": "$address",
-            "title": "$name",
-            "trailing": {
-              "text": "Maps"
-            }
-          }
-        ],
-        "tap": "open_maps"
-      }
-    },
     "phrase": {
+      "a2ui": [
+        {
+          "child": "stack",
+          "component": "Card",
+          "id": "root"
+        },
+        {
+          "component": "Column",
+          "align": "start",
+          "children": ["phrase", "translation"],
+          "gap": "xs",
+          "id": "stack"
+        },
+        {
+          "component": "Text",
+          "id": "phrase",
+          "role": "title",
+          "text": {
+            "@path": "/text"
+          }
+        },
+        {
+          "component": "Text",
+          "id": "translation",
+          "role": "muted",
+          "text": {
+            "@path": "/mine"
+          }
+        }
+      ],
       "description": "Words for him to say, from the `phrase` answer block: the phrase in its language, his own words under it.",
       "example": {
         "mine": "Where is the station?",
@@ -170,29 +216,85 @@
           "required": true,
           "type": "text"
         }
-      },
-      "tree": {
-        "block": "card",
-        "children": [
-          {
-            "block": "stack",
-            "children": [
-              {
-                "block": "text",
-                "style": "title",
-                "text": "$text"
-              },
-              {
-                "block": "text",
-                "style": "secondary",
-                "text": "$mine"
-              }
-            ],
-            "gap": "xs"
+      }
+    },
+    "place": {
+      "a2ui": [
+        {
+          "child": "tap",
+          "component": "Card",
+          "id": "root"
+        },
+        {
+          "action": {
+            "event": {
+              "name": "open_maps"
+            }
+          },
+          "child": "row",
+          "component": "Button",
+          "id": "tap",
+          "variant": "borderless"
+        },
+        {
+          "component": "Row",
+          "align": "center",
+          "children": ["pin", "body", "trailing"],
+          "gap": "m",
+          "id": "row"
+        },
+        {
+          "component": "Icon",
+          "id": "pin",
+          "name": "locationOn"
+        },
+        {
+          "component": "Column",
+          "align": "start",
+          "children": ["title", "subtitle"],
+          "gap": "xs",
+          "id": "body",
+          "weight": 1
+        },
+        {
+          "component": "Text",
+          "id": "title",
+          "role": "title",
+          "text": {
+            "@path": "/name"
           }
-        ]
+        },
+        {
+          "component": "Text",
+          "id": "subtitle",
+          "role": "muted",
+          "text": {
+            "@path": "/address"
+          }
+        },
+        {
+          "component": "Text",
+          "id": "trailing",
+          "role": "caption",
+          "text": "Maps"
+        }
+      ],
+      "description": "A place he asked about, from the `place` answer block. One tap opens Maps.",
+      "example": {
+        "address": "1 Made Up Road, Testville",
+        "name": "Made Up Clinic"
+      },
+      "params": {
+        "address": {
+          "required": true,
+          "type": "text"
+        },
+        "name": {
+          "required": true,
+          "type": "text"
+        }
       }
     }
   },
-  "version": "881dffe34dad43baf0a3064818e0b1f666c40d9e45637857b3ec1ce6dd2ee03b"
+  "version": "c2076956e3599bec9dbd9024d1ea155f049f6939cd1dee2ac1b308eed0843250"
 }

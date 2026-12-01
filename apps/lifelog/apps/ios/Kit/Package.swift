@@ -98,7 +98,10 @@ let package = Package(
         // Library for `UnknownTolerant`; MacLink for the pairing link and the one session maker.
         .target(
             name: "LifeConnector", dependencies: ["Library", "MacLink"],
-            resources: [.copy("Resources/design-basics.json"), .copy("Resources/design-catalog.json")],
+            resources: [
+                .copy("Resources/design-basics.json"), .copy("Resources/design-catalog.json"),
+                .copy("Resources/life-catalog.json"),
+            ],
             swiftSettings: settings),
         .testTarget(
             name: "LifeConnectorTests", dependencies: ["LifeConnector", "Library", "MacLink", "ServerAPI"],

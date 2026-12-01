@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "actions": ["open_maps", "answer", "open_ref", "copy_text"],
+  "blocks": 2,
+  "catalogId": "urn:life:catalog:v1",
+  "components": {
+    "Badge": {
+      "description": "Compact status or category pill using Life's semantic tone tokens.",
+      "properties": {
+        "component": { "const": "Badge" },
+        "text": { "$ref": "common_types.json#/$defs/DynamicString" },
+        "tone": { "enum": ["neutral", "flag", "ai", "ok"] },
+        "weight": { "type": "number" }
+      },
+      "required": ["component", "text"],
+      "type": "object"
+    },
+    "Button": { "basic": true },
+    "Card": { "basic": true },
+    "CheckBox": { "basic": true },
+    "ChoicePicker": { "basic": true },
+    "Column": {
+      "description": "Vertical stack with Life's Metrics.Spacing gap token.",
+      "properties": {
+        "align": { "enum": ["start", "center", "end", "stretch"] },
+        "children": { "$ref": "common_types.json#/$defs/ChildList" },
+        "component": { "const": "Column" },
+        "gap": { "enum": ["xs", "s", "m", "l"] },
+        "justify": { "enum": ["start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly", "stretch"] },
+        "weight": { "type": "number" }
+      },
+      "required": ["component", "children"],
+      "type": "object"
+    },
+    "Divider": { "basic": true },
+    "Face": {
+      "description": "Circular avatar disc showing initials (or a future photo) in Life's palette.",
+      "properties": {
+        "component": { "const": "Face" },
+        "initials": { "$ref": "common_types.json#/$defs/DynamicString" },
+        "size": { "enum": ["row", "profile"] },
+        "weight": { "type": "number" }
+      },
+      "required": ["component", "initials"],
+      "type": "object"
+    },
+    "Icon": { "basic": true },
+    "Image": { "basic": true },
+    "List": { "basic": true },
+    "Progress": {
+      "description": "Milestone or budget progress bar using Life's semantic tone tokens.",
+      "properties": {
+        "component": { "const": "Progress" },
+        "tone": { "enum": ["neutral", "flag", "ai", "ok"] },
+        "value": { "$ref": "common_types.json#/$defs/DynamicNumber" },
+        "weight": { "type": "number" }
+      },
+      "required": ["component", "value"],
+      "type": "object"
+    },
+    "Row": {
+      "description": "Horizontal stack with Life's Metrics.Spacing gap token.",
+      "properties": {
+        "align": { "enum": ["start", "center", "end", "stretch"] },
+        "children": { "$ref": "common_types.json#/$defs/ChildList" },
+        "component": { "const": "Row" },
+        "gap": { "enum": ["xs", "s", "m", "l"] },
+        "justify": { "enum": ["start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly", "stretch"] },
+        "weight": { "type": "number" }
+      },
+      "required": ["component", "children"],
+      "type": "object"
+    },
+    "Tabs": { "basic": true },
+    "Text": {
+      "description": "Life typography text using semantic TypeStep roles (never raw sizes or hex colors).",
+      "properties": {
+        "component": { "const": "Text" },
+        "role": { "enum": ["title", "body", "strong", "muted", "caption", "mono"] },
+        "text": { "$ref": "common_types.json#/$defs/DynamicString" },
+        "variant": { "enum": ["body", "caption"] },
+        "weight": { "type": "number" }
+      },
+      "required": ["component", "text"],
+      "type": "object"
+    },
+    "TextField": { "basic": true }
+  },
+  "icons": [
+    "arrowBack",
+    "calendarToday",
+    "check",
+    "close",
+    "event",
+    "locationOn",
+    "mail",
+    "mic",
+    "person",
+    "search",
+    "send"
+  ],
+  "protocolVersion": "1.0",
+  "tokens": {
+    "gaps": ["xs", "s", "m", "l"],
+    "textRoles": ["title", "body", "strong", "muted", "caption", "mono"],
+    "tones": ["neutral", "flag", "ai", "ok"]
+  }
+}
