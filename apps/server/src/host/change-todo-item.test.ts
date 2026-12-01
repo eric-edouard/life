@@ -1,7 +1,9 @@
 import { expect, spyOn, test } from "bun:test";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { writeWhole } from "../core/files";
+import { releasePath, takeOwned } from "../core/lock";
+import { LIFE_STATE_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
 import { LEDGER } from "../memory/memory-files";
 import type { LedgerEntry } from "../records/ledger-entry";
@@ -12,6 +14,7 @@ import {
   autoAddRefusal,
   changeAskedTodoItem,
   changeMatterTodoItems,
+  changeTodoItem,
   duplicateOf,
   entryId,
   requested,
@@ -277,6 +280,115 @@ test("a tick the list app refused is no tick: the ticks throw with its error, so
   } finally {
     refused.mockRestore();
     reported.mockRestore();
+    writeWhole(LEDGER, before);
+  }
+});
+
+test("Google Tasks refuses edit with subtasks via changeTodoItem before touching gog or recording anything", async () => {
+  const on = settings().todoList;
+  const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "";
+  setSettings({
+    todoList: { account: "owner@example.test", backend: "google" },
+  });
+  try {
+    await expect(
+      changeAskedTodoItem(
+        {
+          kind: "edit",
+          said: "add a step to the lamp task",
+          subtasks: [{ title: "Measure shade" }],
+          target: "list1/task1",
+          title: "Buy a lamp",
+          why: "a test",
+        },
+        "session"
+      )
+    ).rejects.toThrow("Google Tasks cannot do this (no subtasksOnEdit)");
+    expect(existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "").toBe(before);
+  } finally {
+    setSettings({ todoList: on });
+    writeWhole(LEDGER, before);
+  }
+});
+
+test("concurrent changeTodoItem adds with the same title serialize to one backend write and one duplicate", async () => {
+  const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "";
+  let writes = 0;
+  const added = spyOn(reminders, "add").mockImplementation(async () => {
+    writes += 1;
+    await Bun.sleep(40);
+    return { id: String(800 + writes) };
+  });
+  try {
+    const title = "Buy paint for hallway";
+    const [first, second] = await Promise.all([
+      changeTodoItem({
+        change: { kind: "add", title },
+        instruction: requested("session", "buy paint", "2026-11-20T10:00:00Z"),
+        via: "session",
+        why: "first request",
+      }),
+      changeTodoItem({
+        change: { kind: "add", title },
+        instruction: requested(
+          "connector",
+          "buy paint",
+          "2026-11-20T10:00:01Z"
+        ),
+        via: "connector",
+        why: "second request",
+      }),
+    ]);
+    expect(writes).toBe(1);
+    expect([first.result, second.result].toSorted()).toEqual([
+      "duplicate",
+      "ok",
+    ]);
+    const dup = first.result === "duplicate" ? first : second;
+    expect(dup.target).toBe("reminder:801");
+
+    // Holding todo-change.lock externally blocks a third add until released, so cross-process writes see the ledger.
+    const lockPath = join(LIFE_STATE_DIR, "todo-change.lock");
+    mkdirSync(dirname(lockPath), { recursive: true });
+    const owner = takeOwned(lockPath);
+    if (!owner) {
+      throw new Error("could not take todo-change.lock");
+    }
+    let settled = false;
+    const third = changeTodoItem({
+      change: { kind: "add", title: "Order new hinges" },
+      instruction: requested("session", "order hinges", "2026-11-20T10:05:00Z"),
+      via: "session",
+      why: "blocked while external lock held",
+    }).then((res) => {
+      settled = true;
+      return res;
+    });
+    await Bun.sleep(70);
+    expect(settled).toBe(false);
+    // Simulate another process having added the same item to LEDGER before releasing the lock.
+    mkdirSync(dirname(LEDGER), { recursive: true });
+    appendFileSync(
+      LEDGER,
+      `${JSON.stringify({
+        after: { id: "901", title: "Order new hinges" },
+        at: "2026-11-20T10:05:00.500Z",
+        id: "entry_00000000c0de",
+        kind: "add",
+        result: "ok",
+        schemaVersion: 1,
+        target: "reminder:901",
+        via: "connector",
+        why: "other process",
+      })}\n`
+    );
+    releasePath(lockPath, owner);
+    const thirdResult = await third;
+    expect(writes).toBe(1);
+    expect(thirdResult.result).toBe("duplicate");
+    expect(thirdResult.target).toBe("reminder:901");
+  } finally {
+    added.mockRestore();
     writeWhole(LEDGER, before);
   }
 });

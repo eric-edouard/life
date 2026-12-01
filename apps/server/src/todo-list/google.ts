@@ -4,7 +4,7 @@ import type { List, TodoItem, TodoListBackend } from "./contract";
 
 // The Google Tasks backend: his tasks through `gog tasks … --json` as `account`. Only `backend.ts` uses it. A task's
 // id in the contract is `<list id>/<task id>`: Google names a task within its list. It has notes, a day (no time),
-// subtasks (a parent), and none of Reminders' sections, urgent, priority, alarms, `listMoves`, restore, recurrence or sharing.
+// subtasks on add (a parent), and none of Reminders' sections, urgent, priority, alarms, `listMoves`, `subtasksOnEdit`, restore, recurrence or sharing.
 
 /** A task as gog gives it (the Tasks API's resource). */
 export interface GoogleTask {
@@ -141,6 +141,9 @@ export function google(
     },
     done: (id) => gog(["done", ...split(id)]),
     async edit(id, f) {
+      if (f.subtasks?.length) {
+        throw new Error("Google Tasks cannot edit subtasks");
+      }
       await gog(["update", ...split(id), ...taskArgs(f)]);
       return { id };
     },

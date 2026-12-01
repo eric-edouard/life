@@ -1,8 +1,10 @@
+import { join } from "node:path";
 import { z } from "zod";
 import { clock, MIN } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { digest } from "../core/hash";
-import { oneAtATime } from "../core/lock";
+import { oneAtATime, oneAtATimeAcross } from "../core/lock";
+import { LIFE_STATE_DIR } from "../core/paths";
 import { LEDGER, readLedger } from "../memory/memory-files";
 import { kindOf } from "../memory/sources";
 import { normalize } from "../memory/units";
@@ -61,6 +63,12 @@ export function duplicateOf(
 export const recorded = async (id: string) =>
   (await readLedger()).find((x) => x.id === id && stands(x));
 
+/** One to-do write at a time across every process (CLI, gateway, watcher): dedupe and write never race. */
+const todoChanging = oneAtATimeAcross(
+  join(LIFE_STATE_DIR, "todo-change.lock"),
+  50
+);
+
 /**
  * Does one change and records it in memory/ledger.jsonl; a failure is recorded too, and emailed at once with his words
  * so he can do it by hand. The same words asking for the same thing change it once (the old record comes back), unless that
@@ -82,41 +90,48 @@ export async function changeTodoItem(
     );
   }
   const id = entryId(instruction.ref, c.kind, c.title);
-  const old = await recorded(id);
-  if (old) {
-    return old;
-  }
-  // Read from the ledger (apps/server/src/todo-list/todo-items-from-ledger.ts), never from Reminders: his hand-made ones are there once sync read them.
-  const open =
-    c.kind === "add"
-      ? openTodoItemsOf(await readLedger(), b.prefix).map((it) => ({
-          target: it.target,
-          title: String(it.fields.title ?? ""),
-        }))
-      : [];
-  const same = duplicateOf(c, open);
-  const ref = (item: string | number) => `${b.prefix}:${item}`;
-  const line = (done: Done, result: LedgerEntry["result"]): LedgerEntry => ({
-    ...done,
-    at: clock().toISOString(),
-    id,
-    instruction,
-    kind: c.kind,
-    result,
-    schemaVersion: 1,
-    via: a.via,
-    why: a.why,
-  });
-  const tried = { after: intended(c), target: ref(c.target ?? "new") };
-  let action: LedgerEntry;
-  if (same) {
-    action = line({ after: { title: c.title }, target: same }, "duplicate");
-    appendJsonl(LEDGER, LedgerEntry, [action]);
-  } else {
+  const { action, isNew } = await todoChanging(async () => {
+    const old = await recorded(id);
+    if (old) {
+      return { action: old, isNew: false };
+    }
+    // Read from the ledger (apps/server/src/todo-list/todo-items-from-ledger.ts), never from Reminders: his hand-made ones are there once sync read them.
+    const open =
+      c.kind === "add"
+        ? openTodoItemsOf(await readLedger(), b.prefix).map((it) => ({
+            target: it.target,
+            title: String(it.fields.title ?? ""),
+          }))
+        : [];
+    const same = duplicateOf(c, open);
+    const ref = (item: string | number) => `${b.prefix}:${item}`;
+    const line = (done: Done, result: LedgerEntry["result"]): LedgerEntry => ({
+      ...done,
+      at: clock().toISOString(),
+      id,
+      instruction,
+      kind: c.kind,
+      result,
+      schemaVersion: 1,
+      via: a.via,
+      why: a.why,
+    });
+    const tried = { after: intended(c), target: ref(c.target ?? "new") };
+    if (same) {
+      const dup = line(
+        { after: { title: c.title }, target: same },
+        "duplicate"
+      );
+      appendJsonl(LEDGER, LedgerEntry, [dup]);
+      return { action: dup, isNew: true };
+    }
     // Recorded before the write: whatever happens next, Reminders showing this value is Life's doing, never his (#69).
-    action = await attempt(line(tried, "intent"), () => write(c));
-  }
-  if (action.result === "failed") {
+    return {
+      action: await attempt(line(tried, "intent"), () => write(c)),
+      isNew: true,
+    };
+  });
+  if (isNew && action.result === "failed") {
     await sendReport(`action/${id}`, actFailedReport(action));
   }
   return action;

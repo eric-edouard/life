@@ -3,11 +3,17 @@ import { changedFields, lacks, openOf } from "./backend";
 import { Change } from "./contract";
 import { reminders } from "./remctl";
 
-test("what a backend cannot write is refused by capability: Google Tasks takes a day, notes and subtasks, nothing of Reminders' own", () => {
+test("what a backend cannot write is refused by capability: Google Tasks takes a day, notes and subtasks on add, nothing of Reminders' own", () => {
   const google = { can: new Set(["subtasks"] as const) };
   const add = { kind: "add", title: "Call the plumber" } as const;
   expect(lacks({ ...add, due: "2026-10-22", notes: "n" }, google)).toEqual([]);
   expect(lacks({ ...add, subtasks: [{ title: "Ask" }] }, google)).toEqual([]);
+  expect(
+    lacks(
+      { ...add, kind: "edit", subtasks: [{ title: "Ask" }], target: "l/t" },
+      google
+    )
+  ).toEqual(["subtasksOnEdit"]);
   expect(
     lacks(
       { ...add, due: "2026-10-22 09:00", section: "Later", urgent: true },
@@ -20,6 +26,12 @@ test("what a backend cannot write is refused by capability: Google Tasks takes a
   expect(lacks({ ...add, kind: "restore" }, google)).toEqual(["restore"]);
   expect(
     lacks({ ...add, priority: "high", prompt: "p", section: "S" }, reminders)
+  ).toEqual([]);
+  expect(
+    lacks(
+      { ...add, kind: "edit", subtasks: [{ title: "Ask" }], target: 1 },
+      reminders
+    )
   ).toEqual([]);
 });
 

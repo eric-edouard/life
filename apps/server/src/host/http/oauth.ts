@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { Hono } from "hono";
 import {
   createLocalJWKSet,
@@ -11,6 +12,7 @@ import {
 } from "jose";
 import { z } from "zod";
 import { clock, DAY, MIN } from "../../core/clock";
+import { withSyncLock } from "../../core/lock";
 import { SECRETS, same, writeSecret } from "../../core/secret";
 import { SCOPE } from "./auth";
 import { HEADERS, TOKENS, text } from "./http";
@@ -79,10 +81,25 @@ const read = (): Stored =>
   existsSync(SECRETS.oauth)
     ? Stored.parse(JSON.parse(readFileSync(SECRETS.oauth, "utf8")))
     : { clients: {}, refresh: {} };
-/** Changes the state as it is on disk now (read and written with nothing awaited between), for its owner only. */
-function update(change: (s: Stored) => Stored) {
-  writeSecret("oauth", `${JSON.stringify(change(read()), null, 2)}\n`);
+
+/**
+ * Runs `change` against the live on-disk OAuth state under a sibling cross-process lock, writing only when `next` is
+ * returned. Every mutation to `SECRETS.oauth` goes here, so CLI (`pair`) and gateway never overwrite each other.
+ */
+function withState<T>(change: (s: Stored) => { next?: Stored; result: T }): T {
+  mkdirSync(dirname(SECRETS.oauth), { mode: 0o700, recursive: true });
+  return withSyncLock(`${SECRETS.oauth}.lock`, () => {
+    const { next, result } = change(read());
+    if (next) {
+      writeSecret("oauth", `${JSON.stringify(next, null, 2)}\n`);
+    }
+    return result;
+  });
 }
+
+/** Changes the state as it is on disk now (under the cross-process lock), for its owner only. */
+const update = (change: (s: Stored) => Stored) =>
+  withState((s) => ({ next: change(s), result: undefined }));
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const allowed = (uri: string) => REDIRECTS.some((r) => r.test(uri));
 const LOOPBACK_PORT = /^(http:\/\/(?:localhost|127\.0\.0\.1)):\d+\//;
@@ -112,29 +129,38 @@ export function pair(agent?: string, now = clock().getTime()) {
 }
 
 /**
- * The live pairing when `code` is its code; none when there is none, it expired, its tries ran out or the code is wrong
- * (a wrong code spends a try).
+ * Checks `code` against `s.pairing`: returns `pairing` when live and matching, or `next` with `tries` incremented on a
+ * wrong code (empty when absent, expired, or out of tries). Pure; callers run it inside `withState`.
  */
-function livePairing(code: string, now: number) {
-  const p = read().pairing;
+function checkPairing(s: Stored, code: string, now: number) {
+  const p = s.pairing;
   if (!p || p.expires < now || p.tries >= PAIRING_TRIES) {
-    return;
+    return {};
   }
   if (!same(hash(code.trim().toUpperCase()), p.hash)) {
-    update((s) => ({ ...s, pairing: { ...p, tries: p.tries + 1 } }));
-    return;
+    return { next: { ...s, pairing: { ...p, tries: p.tries + 1 } } };
   }
-  return p;
+  return { pairing: p };
 }
 
-/** The pairing `code` is the live one of, or none; a right one is spent, and the sign-in it approves reads only its agent. */
-function spendPairing(code: string, now: number) {
-  const p = livePairing(code, now);
-  if (!p) {
-    return;
-  }
-  update((s) => ({ ...s, pairing: undefined }));
-  return { agent: p.agent };
+/** The pairing `code` is the live one of, or none; a right one is spent (and `client`, if any, persisted) atomically. */
+function spendPairing(code: string, now: number, client?: [string, Client]) {
+  return withState((s) => {
+    const { next, pairing: p } = checkPairing(s, code, now);
+    if (!p) {
+      return { next, result: undefined };
+    }
+    return {
+      next: {
+        ...s,
+        ...(client
+          ? { clients: { ...s.clients, [client[0]]: client[1] } }
+          : {}),
+        pairing: undefined,
+      },
+      result: { agent: p.agent },
+    };
+  });
 }
 
 /**
@@ -150,24 +176,30 @@ export function provePairing(
   ids: string[],
   now = clock().getTime()
 ) {
-  // The code is checked first, so a wrong one spends a try however many ids the proof names.
-  const p = livePairing(code, now);
-  const [prover] = ids;
-  if (!(p && prover) || p.agent || new Set(ids).size > BOUND_PHONE_IDS) {
-    return false;
-  }
-  if (p.prover) {
-    return prover === p.prover;
-  }
-  update((s) => {
+  return withState((s) => {
+    // The code is checked first, so a wrong one spends a try however many ids the proof names.
+    const { next, pairing: p } = checkPairing(s, code, now);
+    const [prover] = ids;
+    if (!(p && prover) || p.agent || new Set(ids).size > BOUND_PHONE_IDS) {
+      return { next, result: false };
+    }
+    if (p.prover) {
+      return { result: prover === p.prover };
+    }
     const kept = s.phoneIds ?? [];
     // A phone names its own id among its siblings: each one is bound once.
     const fresh = ids.filter(
       (id, at) => ids.indexOf(id) === at && !kept.includes(id)
     );
-    return { ...s, pairing: { ...p, prover }, phoneIds: [...kept, ...fresh] };
+    return {
+      next: {
+        ...s,
+        pairing: { ...p, prover },
+        phoneIds: [...kept, ...fresh],
+      },
+      result: true,
+    };
   });
-  return true;
 }
 
 /** Whether `id` is a phone that proved a pairing code: no other endpoint id is piped a byte (mac-link.ts). */
@@ -191,8 +223,14 @@ async function loadKey() {
   });
   const kid = randomBytes(8).toString("hex");
   const priv = { ...(await exportJWK(privateKey)), alg: "EdDSA", kid };
-  update((s) => ({ ...s, key: priv }));
-  return { key: privateKey, pub: priv };
+  // Re-check under the lock: if another process created the key first, keep theirs.
+  const winner = withState((s) =>
+    s.key ? { result: s.key } : { next: { ...s, key: priv }, result: priv }
+  );
+  return {
+    key: winner === priv ? privateKey : await importJWK(winner as JWK, "EdDSA"),
+    pub: winner,
+  };
 }
 let keyed: ReturnType<typeof loadKey> | undefined;
 const signingKey = () => {
@@ -277,6 +315,23 @@ const escapeHtml = (s: string) =>
     HTML_SPECIAL,
     (c) => ({ '"': "&quot;", "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] ?? c
   );
+
+function approvalPage(
+  client: Client,
+  data: z.infer<typeof Authorize>,
+  isRetry: boolean
+) {
+  const hidden = Object.entries(data)
+    .map(
+      ([k, v]) =>
+        `<input type="hidden" name="${escapeHtml(k)}" value="${escapeHtml(String(v))}">`
+    )
+    .join("");
+  const back = new URL(data.redirect_uri).host;
+  return page(
+    `<h1>Connect ${escapeHtml(client.name)} to Life?</h1><p>It will read your memory, and it goes back to <span class="host">${escapeHtml(back)}</span>. Type the pairing code your Mac shows (Life's menu, Open Life on your phone), only if you started this.</p>${isRetry ? '<p class="bad">That code did not match, or it expired.</p>' : ""}<form method="post">${hidden}<input name="pairing" autocomplete="one-time-code" autofocus> <button>Connect</button></form>`
+  );
+}
 
 /**
  * The issuer at `<origin>/auth` for `resource` (the connector's /mcp): its routes (`app`)
@@ -365,28 +420,21 @@ export function createIssuer(
       return text("Unknown app or return address.", 400);
     }
     const typed = String(form.get("pairing") ?? "");
-    const pairing =
-      req.method === "POST" ? spendPairing(typed, now()) : undefined;
-    if (!pairing) {
-      const hidden = Object.entries(a.data)
-        .map(
-          ([k, v]) =>
-            `<input type="hidden" name="${escapeHtml(k)}" value="${escapeHtml(String(v))}">`
-        )
-        .join("");
-      const back = new URL(a.data.redirect_uri).host;
-      return page(
-        `<h1>Connect ${escapeHtml(client.name)} to Life?</h1><p>It will read your memory, and it goes back to <span class="host">${escapeHtml(back)}</span>. Type the pairing code your Mac shows (Life's menu, Open Life on your phone), only if you started this.</p>${req.method === "POST" ? '<p class="bad">That code did not match, or it expired.</p>' : ""}<form method="post">${hidden}<input name="pairing" autocomplete="one-time-code" autofocus> <button>Connect</button></form>`
-      );
-    }
-    // Paired: a registered client is kept from now on.
     const registered = pending.get(a.data.client_id);
+    const pairing =
+      req.method === "POST"
+        ? spendPairing(
+            typed,
+            now(),
+            registered ? [a.data.client_id, registered] : undefined
+          )
+        : undefined;
+    if (!pairing) {
+      return approvalPage(client, a.data, req.method === "POST");
+    }
+    // Paired: a registered client was persisted atomically with spending the pairing.
     if (registered) {
       pending.delete(a.data.client_id);
-      update((s) => ({
-        ...s,
-        clients: { ...s.clients, [a.data.client_id]: registered },
-      }));
     }
     const code = randomBytes(24).toString("base64url");
     codes.set(code, {
@@ -429,26 +477,36 @@ export function createIssuer(
     }
     if (f.grant_type === "refresh_token") {
       const key = hash(f.refresh_token ?? "");
-      const r = read().refresh[key];
-      // Used, it lives on for a minute and serves once more: an app that missed the answer (a dropped connection) asks again and still has its pairing.
-      const uses = (r?.uses ?? 0) + 1;
-      update((s) => ({
-        ...s,
-        refresh: r
-          ? {
+      const at = now();
+      const matched = withState((s) => {
+        const r = s.refresh[key];
+        if (!r || r.client !== f.client_id) {
+          return { result: null };
+        }
+        // Used, it lives on for a minute and serves once more: an app that missed the answer (a dropped connection) asks again and still has its pairing.
+        const uses = (r.uses ?? 0) + 1;
+        if (uses > 2 || r.expires < at) {
+          return { result: null };
+        }
+        return {
+          next: {
+            ...s,
+            refresh: {
               ...s.refresh,
               [key]: {
                 ...r,
-                expires: Math.min(r.expires, now() + GRACE_MS),
+                expires: Math.min(r.expires, at + GRACE_MS),
                 uses,
               },
-            }
-          : s.refresh,
-      }));
-      if (!r || uses > 2 || r.expires < now() || r.client !== f.client_id) {
+            },
+          },
+          result: r,
+        };
+      });
+      if (!matched) {
         return Response.json({ error: "invalid_grant" }, { status: 400 });
       }
-      return tokens(r.client, r.agent);
+      return tokens(matched.client, matched.agent);
     }
     return Response.json({ error: "unsupported_grant_type" }, { status: 400 });
   }

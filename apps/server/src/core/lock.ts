@@ -271,6 +271,26 @@ export function oneAtATime() {
   };
 }
 
+const SYNC_WAIT = new Int32Array(new SharedArrayBuffer(4));
+
+/**
+ * Synchronous cross-process lock over `path` (`takeOwned` / `releasePath`): waits until this process holds `path`,
+ * runs `run`, and releases it. For short file read-modify-write critical sections (`oauth.ts`).
+ */
+export function withSyncLock<T>(path: string, run: () => T, every = 10): T {
+  mkdirSync(dirname(path), { recursive: true });
+  let owner = takeOwned(path);
+  while (!owner) {
+    Atomics.wait(SYNC_WAIT, 0, 0, every);
+    owner = takeOwned(path);
+  }
+  try {
+    return run();
+  } finally {
+    releasePath(path, owner);
+  }
+}
+
 /**
  * `oneAtATime` across processes too: each call also holds the lock file `path` (waited for, never refused; a dead
  * holder's cleared by `take`), so calls from every process sharing `path` never overlap.
