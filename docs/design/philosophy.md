@@ -522,7 +522,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 
 ### 1 Dec 2026
 
-- 1 Dec 2026: Tell Life sends a visible turn like any other send; a later answer never takes focus from a newer send or link. The field and controls use native scroll-view safe-area bars. <!-- picks: thread-keyboard -->
+- 1 Dec 2026: Tell Life sends a visible turn like any other send; a later answer never takes focus from a newer send or link. Setup turns follow the same scroll and respect a hand scroll; a notification without a matching ask leaves the viewport in place and resumes following. The field and controls use native scroll-view safe-area bars. <!-- picks: thread-keyboard -->
 
 - The owner picked variant A for ask cards, the ask field, halo controls, backup, connection, diagnostics, onboarding, pendant, profile, settings rows, answer blocks, shared components and thread items. <!-- picks: first-design-variants -->
 

@@ -183,6 +183,9 @@ const checks: Record<string, () => void> = {
     expect(view).toContain(".safeAreaBar(edge: .bottom");
     expect(view).toContain(".scrollPosition($position)");
     expect(view).not.toContain("ScrollViewReader");
+    const setup = app("Onboarding/OnboardingView");
+    expect(setup).not.toContain("ScrollViewReader");
+    expect(setup).not.toContain("scrollTo(");
     expect(app("RootView")).not.toContain("fieldHeight");
   },
   "thread-question-bubble": () => {

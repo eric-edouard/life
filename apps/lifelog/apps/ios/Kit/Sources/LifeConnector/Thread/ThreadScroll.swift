@@ -3,7 +3,7 @@ import Foundation
 /// The latest navigation intent, independent of when answers or notification reads finish.
 public struct ThreadScroll: Equatable, Sendable {
     public enum Target: Equatable, Sendable {
-        case follow(UUID?), focus(String?), row(UUID)
+        case follow(UUID?), pendingFocus, focus(String), row(UUID), resumeFollowing
     }
     public enum Destination: Equatable, Sendable {
         case bottom, offset(Double)
@@ -33,25 +33,30 @@ public struct ThreadScroll: Equatable, Sendable {
 
     /// A notification read may resolve only the request that started it.
     public mutating func resolve(_ ref: String?, request: UUID) {
-        guard self.request == request, target == .focus(nil) else { return }
-        target = .focus(ref)
+        guard self.request == request, target == .pendingFocus else { return }
+        target = ref.map(Target.focus) ?? .resumeFollowing
     }
 
     mutating func retargetAnswer(_ id: UUID) { target = .follow(id) }
 
     public func answerID(latest: UUID?) -> UUID? {
-        if case .follow(let id) = target { return id ?? latest }
-        return nil
+        switch target {
+        case .follow(let id): id ?? latest
+        case .pendingFocus, .resumeFollowing: latest
+        default: nil
+        }
     }
 
     public func move(latest: UUID?, frame: Frame?, viewport: Double) -> Move? {
         guard !paused else { return nil }
         let destination: Destination
         switch target {
+        case .pendingFocus: return nil
         case .focus, .row:
             guard let frame else { return nil }
             destination = .offset(frame.top)
-        case .follow(let id):
+        case .follow, .resumeFollowing:
+            let id = answerID(latest: latest)
             if let frame, viewport > 0, frame.height >= viewport {
                 destination = .offset(frame.top)
             } else if let id, id != latest {
@@ -62,5 +67,11 @@ public struct ThreadScroll: Equatable, Sendable {
             }
         }
         return Move(request: request, destination: destination)
+    }
+
+    /// A missed notification leaves the viewport in place; following resumes on subsequent content changes.
+    public func destination(of move: Move?, after previous: Move?) -> Destination? {
+        guard let move, target != .resumeFollowing || previous?.request == move.request else { return nil }
+        return move.destination
     }
 }

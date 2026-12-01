@@ -275,9 +275,9 @@ struct ThreadView<Top: View, Field: View>: View {
         .onScrollPhaseChange { _, phase in
             if phase == .interacting { thread.scroll.paused = true }
         }
-        .onChange(of: move, initial: true) { _, move in
-            guard let move else { return }
-            switch move.destination {
+        .onChange(of: move, initial: true) { previous, move in
+            guard let destination = thread.scroll.destination(of: move, after: previous) else { return }
+            switch destination {
             case .bottom: position.scrollTo(edge: .bottom)
             case .offset(let y): position.scrollTo(y: y)
             }

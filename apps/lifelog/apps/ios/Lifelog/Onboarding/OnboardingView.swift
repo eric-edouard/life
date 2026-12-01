@@ -51,18 +51,12 @@ struct OnboardingView: View {
     @State private var signInQueue: [Integration] = []
 
     var body: some View {
-        // Inside the thread's scroll: the opening keeps the greeting at the top, so the newest turn is brought into view
-        // here, above the field, rather than by the thread's own end.
-        ScrollViewReader { proxy in
-            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                ForEach(Array(turns.enumerated()), id: \.offset) { _, turn in
-                    turnView(turn).appears(Motion.arrives)
-                }
-                if let step = onboarding.next, put.contains(step) { controls(step).appears(Motion.arrives) }
-                Color.clear.frame(height: .zero).id(Self.now)
-                ForEach(onboarding.left, id: \.self) { step in leftRow(step) }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            ForEach(Array(turns.enumerated()), id: \.offset) { _, turn in
+                turnView(turn).appears(Motion.arrives)
             }
-            .onChange(of: turns.count) { Motion.animate { proxy.scrollTo(Self.now, anchor: .bottom) } }
+            if let step = onboarding.next, put.contains(step) { controls(step).appears(Motion.arrives) }
+            ForEach(onboarding.left, id: \.self) { step in leftRow(step) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task { await open() }
@@ -99,9 +93,6 @@ struct OnboardingView: View {
             // Life's words land whole, from blur (the word-by-word ink is gone, 29 Nov).
             .arrives(after: 0)
     }
-
-    /// Where the newest turn ends: scrolled to as each turn lands.
-    private static let now = "onboarding-now"
 
     private func say(_ words: String) { turns.append(.life(words)) }
     private func mine(_ words: String) { turns.append(.me(words)) }

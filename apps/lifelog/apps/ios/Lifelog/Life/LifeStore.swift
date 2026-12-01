@@ -44,7 +44,7 @@ final class LifeStore {
     }
 
     var focused: FocusRequest? {
-        guard case .focus(let ref?) = thread.scroll.target else { return nil }
+        guard case .focus(let ref) = thread.scroll.target else { return nil }
         return FocusRequest(id: thread.scroll.request, ref: ref)
     }
     var opened: String?
@@ -380,7 +380,7 @@ final class LifeStore {
 
     /// Reserve the focus at the tap, before an asynchronous notification read.
     func focus(pushId: String) {
-        thread.scroll.go(.focus(nil))
+        thread.scroll.go(.pendingFocus)
         let request = thread.scroll.request
         Task {
             await refreshItems()

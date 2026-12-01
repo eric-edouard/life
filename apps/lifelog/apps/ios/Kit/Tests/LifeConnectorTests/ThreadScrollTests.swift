@@ -19,7 +19,7 @@ import Testing
     #expect(scroll.move(latest: a, frame: ThreadScroll.Frame(top: 100, height: 800), viewport: 600) == nil)
     scroll.go(.focus("card/b"))
     #expect(scroll.move(latest: a, frame: ThreadScroll.Frame(top: 100, height: 800), viewport: 600) != focus)
-    scroll.go(.focus(nil))
+    scroll.go(.pendingFocus)
     let pending = scroll.request
     scroll.go(.follow(b))
     scroll.resolve("card/b", request: pending)
@@ -33,4 +33,30 @@ import Testing
     #expect(scroll.move(latest: nil, frame: nil, viewport: 600) == nil)
     let frame = ThreadScroll.Frame(top: 900, height: 300)
     #expect(scroll.move(latest: nil, frame: frame, viewport: 600)?.destination == .offset(900))
+}
+
+@Test func setupAppendsAfterHandScrollWithoutTakingFocus() {
+    var scroll = ThreadScroll()
+    let before = scroll.move(latest: nil, frame: nil, viewport: 600)
+    #expect(before?.destination == .bottom)
+    scroll.paused = true
+    // Setup adds its turn to the thread's content, not a new navigation intent.
+    #expect(scroll.move(latest: nil, frame: nil, viewport: 600) == nil)
+    scroll.go(.focus("card/new"))
+    let frame = ThreadScroll.Frame(top: 800, height: 100)
+    #expect(scroll.move(latest: nil, frame: frame, viewport: 600)?.destination == .offset(800))
+}
+
+@Test func missedNotificationResumesFollowingWithoutJumping() {
+    var scroll = ThreadScroll()
+    scroll.go(.pendingFocus)
+    let pending = scroll.request
+    #expect(scroll.move(latest: nil, frame: nil, viewport: 600) == nil)
+    scroll.resolve(nil, request: pending)
+    let resumed = scroll.move(latest: nil, frame: nil, viewport: 600)
+    #expect(resumed?.destination == .bottom)
+    #expect(scroll.destination(of: resumed, after: nil) == nil)
+    let latest = UUID()
+    let next = scroll.move(latest: latest, frame: .init(top: 300, height: 800), viewport: 600)
+    #expect(scroll.destination(of: next, after: resumed) == .offset(300))
 }

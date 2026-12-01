@@ -26,6 +26,11 @@ test("phone changes and when he wrote go only with his words, from closed lists,
       wroteAt: at,
     })
   ).toBe(true);
+  for (const value of ["threaded", "mix"]) {
+    expect(
+      ok({ phoneChanges: [{ at, key: "thread_layout", value }], words })
+    ).toBe(true);
+  }
   // Never without words: no turn of their own, no presence, no stop or reaction carries them.
   expect(ok({ phoneChanges: [{ at, key: "location", value: "off" }] })).toBe(
     false
