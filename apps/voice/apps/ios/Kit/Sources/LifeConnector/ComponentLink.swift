@@ -14,7 +14,8 @@ public struct ComponentLink: Hashable, Sendable {
     public let props: Data?
 
     public init?(url: URL, isDebugBuild: Bool) {
-        guard isDebugBuild, url.scheme == "life" || url.scheme == "lifelog", url.host == "component",
+        guard isDebugBuild, url.scheme == "life" || url.scheme == "life-dev" || url.scheme == "lifelog",
+            url.host == "component",
             let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
             let shown = c.percentEncodedPath.dropFirst().removingPercentEncoding,
             let split = shown.range(of: ": ")

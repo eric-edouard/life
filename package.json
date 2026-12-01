@@ -27,6 +27,7 @@
     "events": "bun apps/voice/scripts/events.ts",
     "fix": "bun x --bun ultracite fix && swift format --in-place --recursive apps/voice/apps/ios apps/voice/apps/mac-quiet",
     "install:phone": "bun apps/voice/scripts/install-phone.ts",
+    "install:phone:dev": "bun scripts/install-phone-dev.ts",
     "ios:project": "cd apps/voice/apps/ios && xcodegen generate --quiet",
     "life": "bun apps/server/src/desk/life-entry.ts",
     "prepare": "git config core.hooksPath .githooks",

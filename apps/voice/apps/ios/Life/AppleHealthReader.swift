@@ -15,7 +15,13 @@ final class AppleHealthReader {
         (.sleep, HKCategoryType(.sleepAnalysis)), (.workout, HKWorkoutType.workoutType()),
     ]
 
-    static var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
+    static var isAvailable: Bool {
+        #if DEV_VARIANT
+            false
+        #else
+            HKHealthStore.isHealthDataAvailable()
+        #endif
+    }
     private static var readTypes: Set<HKObjectType> { Set(types.map { $0.1 }) }
 
     /// Called only from Settings while the app is open. Read authorization is never reported as "allowed".
