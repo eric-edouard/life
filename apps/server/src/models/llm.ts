@@ -131,8 +131,7 @@ const ALLMODELS_MODELS: Record<Tier, string> = {
 /** OpenRouter zero-retention hosts, cheapest first: for background memory steps and background agent sessions. */
 const OPENROUTER_CHEAP_HOSTS = "deepinfra/fp8,morph/fp8";
 /** OpenRouter zero-retention priority hosts, falling back to the cheap ones: for interactive agent sessions (Ask Life and user-initiated work). */
-const OPENROUTER_FAST_HOSTS =
-  "morph/fast,together/fast,baseten/fast,deepinfra/fp8,morph/fp8";
+const OPENROUTER_FAST_HOSTS = `morph/fast,together/fast,baseten/fast,${OPENROUTER_CHEAP_HOSTS}`;
 
 /** OpenRouter routing speed for pi sessions: `fast` (interactive and its follow-throughs) or `cheap` (background). */
 export type RouteSpeed = "cheap" | "fast";
