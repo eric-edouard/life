@@ -19,6 +19,9 @@ const branch = (
 const landing =
   process.env.HEAVY_LANE === "land" || isLandingBranch(branch, tmpdir());
 await inHeavyLane(landing ? "land" : "");
+// One check at a time on a machine: several worktrees' gates at once load it until time-limited tests fail.
+await hold("check", process.cwd(), 5000);
+
 const commonDir = (
   await Bun.$`git rev-parse --path-format=absolute --git-common-dir`.text()
 ).trim();
@@ -167,7 +170,7 @@ const macSteps: Record<string, string[]> = {
   xcodebuild: [
     "sh",
     "-c",
-    `cd '${ios}' && xcodegen generate --quiet && lockf -k /tmp/life-night-xcode.lock xcodebuild -project Lifelog.xcodeproj -scheme Lifelog -destination 'generic/platform=iOS Simulator' -derivedDataPath '${process.cwd()}/.build/DerivedData' -quiet build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO`,
+    `cd '${ios}' && xcodegen generate --quiet && xcodebuild -project Lifelog.xcodeproj -scheme Lifelog -destination 'generic/platform=iOS Simulator' -derivedDataPath '${process.cwd()}/.build/DerivedData' -quiet build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO`,
   ],
 };
 // The phone's, the helper's and Life.app's Swift, and what they read from the server (its wire fixtures and openapi.json).
@@ -192,7 +195,6 @@ const isSwiftRead = (f: string) =>
 // again (`--unless-passed`, below).
 const SELECTION_ERROR = /^error: --changed:.*$/m;
 const LIVE = ["cases", "scrub", "voice eval"];
-await hold("check", process.cwd(), 5000);
 mkdirSync(".build", { recursive: true });
 const scope = readCheckScope();
 const needsFull = landing || process.argv.includes("--full") || !scope;

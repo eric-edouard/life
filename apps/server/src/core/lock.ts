@@ -9,7 +9,7 @@ import { uptime } from "node:os";
 import { dirname, join } from "node:path";
 import { clock, MIN } from "./clock";
 import { LIFE_STATE_DIR, real } from "./paths";
-import { APP_MACHINE_DIR, MACHINE_DIR } from "./platform";
+import { MACHINE_DIR } from "./platform";
 
 // Lock files: one process holds each, its pid on the first line and a note after. Memory's lock (`locked`, memory-lock.ts)
 // and the services' (`hold`): one Life per Mac.
@@ -53,9 +53,7 @@ export function take(path: string, note?: string, retry = true): boolean {
 type Service = "archive" | "gateway" | "watch" | "check" | "desk";
 /** A service's lock: one per Mac, so two installs never run the same service at once (two archivers, two gateways, two
  * watchers, two desks, two `bun run check`s, whose tests time out when several load the Mac). */
-// A second Life isolates its services, but its checks still compete for the same CPU and shared Git pass file.
-const serviceLock = (name: Service) =>
-  join(name === "check" ? APP_MACHINE_DIR : MACHINE_DIR, `${name}.lock`);
+const serviceLock = (name: Service) => join(MACHINE_DIR, `${name}.lock`);
 
 /** Who runs a service now: its pid, since when, and the state dir it runs on as its note; null when none does. */
 export const holder = (name: Service) => held(serviceLock(name));

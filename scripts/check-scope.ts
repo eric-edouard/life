@@ -122,7 +122,6 @@ const PATH_TESTS: [RegExp, string[]][] = [
     ],
   ],
   [/^tools\/heavy\.sh$|^scripts\/heavy-lane\.ts$/, scriptTests("heavy-lane")],
-  [/^tools\/sweep-bench-worktrees\.sh$/, scriptTests("sweep-bench-worktrees")],
   [/^scripts\/note-test-file\.ts$/, scriptTests("run-step")],
   [
     /^(?:scripts\/demo\.ts|apps\/server\/src\/desk\/life-entry\.ts|README\.md|docs\/examples\.md|assets\/readme\/diagrams\.html)$/,
