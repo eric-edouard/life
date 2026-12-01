@@ -1,6 +1,6 @@
 import Foundation
 
-/// A thread turn's parts: his question's size by its length, where a release settles in earlier turns' pager, and the
+/// A thread turn's parts: where a release settles in earlier turns' pager, and the
 /// words the phone answers itself.
 public enum ThreadTurns {
     /// A phone turn's answer (docs/glossary.md): a headline, then the phone's live settings block with the keys it shows;
@@ -21,17 +21,6 @@ public enum ThreadTurns {
         case "backup": PhoneAnswer(answer: "Back up this phone.\n\n" + block(#""backup""#), opened: nil)
         case "pair": PhoneAnswer(answer: "Pair with your Mac.\n\n" + block(#""pair""#), opened: nil)
         default: nil
-        }
-    }
-
-    /// His question's size, stepped down by its length.
-    public enum QuestionSize: Equatable, Sendable { case short, medium, long }
-
-    public static func size(of question: String) -> QuestionSize {
-        switch question.count {
-        case ..<48: .short
-        case ..<120: .medium
-        default: .long
         }
     }
 

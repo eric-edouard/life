@@ -36,6 +36,7 @@ description: >
 - Only `OutsideThread`'s named cases may cover it: pendant (Pair/Replace), confirmation, glow, network sign-in, iOS share/Files/camera; a new case needs his yes (`scripts/thread-covers.test.ts`).
 - Settings/profile/connection/diagnostics/backup/pair/reachability are turns. Local commands work offline; all real settings in one turn; face tap plays name then profile (`2026-11-29-into-the-chat/index.html`).
 - One turn list and layout-independent components: pager (default, one page per turn), threaded, mix (last turn paged) (`ThreadTurns`, `ThreadView`, `Pager`).
+- Thread copy (1 Dec pick): paragraphs, lists, section labels and owner messages share one reading size; headlines use the larger step. Both follow Dynamic Type. Threaded puts his words in a trailing bubble; pager and mix leave a clear gap before Life replies. The ask field is opaque.
 - Pager: words rise to title then become caption; whole answer scrolls underneath; earlier turns snap. No word-by-word answer or batch following (`philosophy.md`, 29 Nov).
 - Life-started turn: why, then card. Left-aligned headline answers (`2026-11-28-turn-by-turn-v3/index.html`).
 - Words create turns (typed/spoken, word pill, quick-edit); choices update in place (Yes, Send, person, note/name in ask, rating) (29/30 Nov decisions).
