@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -17,7 +17,7 @@ import { inHeavyLane } from "./heavy-lane";
 
 const DEFAULT_PORT = 8444;
 const LOCAL_PORT = 46_244;
-const LAUNCH_LABEL = "com.ericedouard.life.ota-dev";
+const LAUNCH_LABEL = `${project.settings.base.PHONE_BUNDLE_ID}.ota-dev`;
 const PROFILE_NAME = "Life Dev AdHoc";
 const SIGNING_CERT = "Apple Distribution";
 const OTA_DIR = join(
@@ -206,7 +206,7 @@ const IPA = /^\\/LifeDev-[0-9.]+\\.ipa$/;
 Bun.serve({
   hostname: "127.0.0.1",
   port: ${port},
-  fetch(req) {
+  fetch: async (req) => {
     const path = new URL(req.url).pathname;
     if (path === "/health") return new Response("ok\\n");
     if (path === "/" || path === "/index.html") {
@@ -221,9 +221,11 @@ Bun.serve({
     }
     if (IPA.test(path)) {
       const file = Bun.file(join(DIR, path.slice(1)));
-      return new Response(file, {
-        headers: { "cache-control": "no-store", "content-type": "application/octet-stream" },
-      });
+      if (await file.exists()) {
+        return new Response(file, {
+          headers: { "cache-control": "no-store", "content-type": "application/octet-stream" },
+        });
+      }
     }
     return new Response("not found\\n", { status: 404 });
   },
@@ -387,13 +389,13 @@ async function findLocalDistributionSerial(
       .nothrow()
       .text();
   const match = identities.match(
-    new RegExp(`"${SIGNING_CERT}: [^"]*\\(${teamId}\\)"`)
+    new RegExp(`"(${SIGNING_CERT}: [^"]*\\(${teamId}\\))"`)
   );
-  if (!match) {
+  if (!match?.[1]) {
     return null;
   }
   const pem =
-    await $`security find-certificate -c ${`${SIGNING_CERT}:`} -p ${SIGNING_KEYCHAIN}`
+    await $`security find-certificate -c ${match[1]} -p ${SIGNING_KEYCHAIN}`
       .quiet()
       .text();
   const serialOut =
@@ -587,14 +589,6 @@ async function ensureAdHocSigning(opts: {
   });
 }
 
-function projectNeedsGenerate(): boolean {
-  const pbx = join(IOS, "Life.xcodeproj/project.pbxproj");
-  if (!existsSync(pbx)) {
-    return true;
-  }
-  return statSync(join(IOS, "project.yml")).mtimeMs > statSync(pbx).mtimeMs;
-}
-
 async function main() {
   await inHeavyLane("release");
 
@@ -631,9 +625,9 @@ async function main() {
     await $`git rev-parse --abbrev-ref HEAD`.cwd(ROOT).text()
   ).trim();
 
-  if (projectNeedsGenerate()) {
-    await step("xcodegen", () => $`xcodegen generate --quiet`.cwd(IOS));
-  }
+  await step("xcodegen", () =>
+    $`xcodegen generate --use-cache --quiet`.cwd(IOS)
+  );
 
   await mkdir(derived, { recursive: true });
   await rm(archivePath, { force: true, recursive: true });
@@ -686,26 +680,20 @@ async function main() {
     throw new Error(`expected ${exportedIpa} after exportArchive`);
   }
 
-  await mkdir(PUBLIC_DIR, { recursive: true });
-  const oldIpas = (await readdir(PUBLIC_DIR)).filter(
-    (name) => name.startsWith("LifeDev-") && name.endsWith(".ipa")
-  );
-  await Promise.all(
-    oldIpas.map((name) => rm(join(PUBLIC_DIR, name), { force: true }))
-  );
-  const ipaName = `LifeDev-${build}.ipa`;
-  const otaIpa = join(PUBLIC_DIR, ipaName);
-  await cp(exportedIpa, otaIpa);
-  const ipaBytes = (await stat(otaIpa)).size;
-
   const host = opts.serve
     ? parseTailscaleHost(await $`tailscale status --json`.quiet().text())
     : "localhost";
   const baseUrl =
     opts.port === 443 ? `https://${host}` : `https://${host}:${opts.port}`;
+  const ipaName = `LifeDev-${build}.ipa`;
   const ipaUrl = `${baseUrl}/${ipaName}`;
   const manifestUrl = `${baseUrl}/manifest.plist?v=${build}`;
   const installUrl = otaInstallLink(manifestUrl);
+
+  await mkdir(PUBLIC_DIR, { recursive: true });
+  const otaIpa = join(PUBLIC_DIR, ipaName);
+  await cp(exportedIpa, otaIpa);
+  const ipaBytes = (await stat(otaIpa)).size;
 
   await Bun.write(
     join(PUBLIC_DIR, "manifest.plist"),
@@ -728,6 +716,14 @@ async function main() {
       notes: opts.notes,
       title,
     })
+  );
+
+  const oldIpas = (await readdir(PUBLIC_DIR)).filter(
+    (name) =>
+      name !== ipaName && name.startsWith("LifeDev-") && name.endsWith(".ipa")
+  );
+  await Promise.all(
+    oldIpas.map((name) => rm(join(PUBLIC_DIR, name), { force: true }))
   );
 
   if (opts.serve) {
