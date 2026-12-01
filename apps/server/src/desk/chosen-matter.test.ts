@@ -1,6 +1,7 @@
 import { afterAll, expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
+import { clock, DAY } from "../core/clock";
 import { DESK_AGENT } from "../core/names";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
@@ -81,6 +82,10 @@ test("a Start on a matter sharing its step with another reaches its own project'
     project: "test-bakery",
     runtime: "claude",
   });
+  // The standing project assignments are waiting. Only the requested matter needs a turn.
+  desk.db.run("update assignment set wait_until = ?", [
+    new Date(clock().getTime() + DAY).toISOString(),
+  ]);
   const shared = "obs_00000000b826";
   const views = [
     {
@@ -99,16 +104,11 @@ test("a Start on a matter sharing its step with another reaches its own project'
         action: "start",
         said: "Test: the bakery's oven",
         step: "matter_00000000b826",
-      });
-      await stopTicking();
-      expect(done.agent).toBe(bakery);
+      }).finally(stopTicking);
+      expect(done).toMatchObject({ agent: bakery, state: "started" });
       const s = openAssignmentOfMatter(desk.db, "matter_00000000b826");
       expect(s?.agent_id).toBe(bakery);
       // His agent list, while it works on that assignment, shows the matter he chose, not the other holder of its step.
-      desk.db.run(
-        "update turn set assignment_id = ? where agent_id = ? and ended_at is null",
-        [s?.id ?? "", bakery]
-      );
       expect(
         (await readRegisteredAgents()).agents.find((a) => a.id === bakery)
           ?.matter?.id
@@ -136,4 +136,4 @@ test("a Start on a matter sharing its step with another reaches its own project'
   } finally {
     truth.mockRestore();
   }
-}, 30_000);
+});

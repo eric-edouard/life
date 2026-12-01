@@ -1,0 +1,62 @@
+import { afterAll, beforeAll } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Agent } from "./contract";
+import { fakePiProvider } from "./fake-pi-provider";
+import { compactAtOf, piRowOf } from "./pi-runtime";
+
+// The pi runtime over a real pi (the pinned one, run as the helper runs it) and a made-up provider that answers by the
+// prompt's words: `[hang]` streams nothing until aborted, `[sep]` an answer holding U+2028, anything else "hello". One case per rule the desk leans on.
+
+export function setupPiRuntime() {
+  /** Where a turn's end compacts on the made-up model's window. */
+  const COMPACT_AT = compactAtOf(1_048_576);
+
+  const provider = fakePiProvider((_n, a) => {
+    const last = JSON.stringify(a.body.messages.at(-1));
+    if (last.includes("[hang]")) {
+      return "hang";
+    }
+    return {
+      text: last.includes("[sep]") ? "one\u2028two" : "hello",
+      // A turn past its compaction point; its summary's request is a short one.
+      ...(last.includes("[big]") ? { tokens: COMPACT_AT + 1 } : {}),
+    };
+  });
+  const KEY = "OPENROUTER_API_KEY";
+  const kept = process.env[KEY];
+  beforeAll(() => {
+    process.env[KEY] = "test-key";
+  });
+  afterAll(() => {
+    provider.stop();
+    if (kept === undefined) {
+      delete process.env[KEY];
+    } else {
+      process.env[KEY] = kept;
+    }
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), "life-pi-runtime-"));
+  const row = piRowOf(false, {
+    claude: dir,
+    dir,
+    provider: provider.providerOf({ only: ["host/fp8"], zdr: true }),
+  });
+  const agent: Agent = {
+    door: { key: "door-key", url: `http://127.0.0.1:${provider.port}/door` },
+    effort: null,
+    folder: dir,
+    id: "agt_made",
+    model: null,
+    title: "Made-up agent",
+  };
+
+  /** Whether a `[hang]` prompt asked since request `from` reached the provider: the turn is running. */
+  const isHung = (from: number) =>
+    provider.asked
+      .slice(from)
+      .some((a) => JSON.stringify(a.body.messages.at(-1)).includes("[hang]"));
+  return { agent, compactAt: COMPACT_AT, dir, isHung, provider, row };
+}
