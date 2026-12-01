@@ -1,8 +1,12 @@
-import { existsSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cached } from "./cached";
 import { MIN } from "./clock";
+import { writeWhole } from "./files";
 import { log } from "./log";
 import { errorOf } from "./log-line";
+import { LIFE_STATE_DIR } from "./paths";
 import { exec } from "./proc";
 import { SECRETS } from "./secret";
 
@@ -175,6 +179,17 @@ export function googleAccountsOf(answer: AccountsAnswer): GoogleAccount[] {
   );
 }
 
+// A consent revision contains no account or token; the sign-in and status processes share it.
+const GOOGLE_CONSENT = join(LIFE_STATE_DIR, "google-consent");
+
+export function recordGoogleConsent() {
+  mkdirSync(LIFE_STATE_DIR, { recursive: true });
+  writeWhole(GOOGLE_CONSENT, randomUUID());
+}
+
+export const readGoogleConsent = () =>
+  existsSync(GOOGLE_CONSENT) ? readFileSync(GOOGLE_CONSENT, "utf8") : "";
+
 const ACCOUNTS_MS = 5 * MIN;
 let accounts: GoogleAccount[] = [];
 
@@ -184,7 +199,7 @@ let accounts: GoogleAccount[] = [];
  * fails is logged and reads as no accounts: a status read never throws.
  */
 export const readGoogleAccounts = (): Promise<GoogleAccount[]> =>
-  cached("gog accounts", ACCOUNTS_MS, async () => {
+  cached(`gog accounts:${readGoogleConsent()}`, ACCOUNTS_MS, async () => {
     accounts = await readAccountsNow();
     return accounts;
   });

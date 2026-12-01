@@ -122,7 +122,7 @@ export interface Snapshot {
   shared: string[];
 }
 
-/** One read for the to-do pull (`inbound.ts`): every list but a shared one, ticked items too, then the deleted ones. */
+/** One read for the minute pass (`inbound.ts`): every list but a shared one, ticked items too, then the deleted ones. */
 export async function pull(): Promise<Snapshot> {
   const b = backend();
   const mine = await b.lists();

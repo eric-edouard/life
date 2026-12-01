@@ -249,6 +249,14 @@ test("tests read made-up data, and it is a consistent map", async () => {
   ]);
   try {
     await expect(commitMemory(["memory"], "t")).rejects.toThrow("never pushed");
+    git(OWNER_DATA_DIR, ["remote", "remove", "origin"]);
+    git(OWNER_DATA_DIR, ["config", "user.name", "Test"]);
+    git(OWNER_DATA_DIR, ["config", "user.email", "test@example.test"]);
+    expect(await commitMemory(["truth"], "Test commit")).toBe(true);
+    expect(await commitMemory(["truth"], "Unchanged")).toBe(false);
+    expect(
+      git(OWNER_DATA_DIR, ["log", "-1", "--format=%s"]).stdout.toString().trim()
+    ).toBe("Test commit");
   } finally {
     rmSync(join(OWNER_DATA_DIR, ".git"), { force: true, recursive: true });
   }

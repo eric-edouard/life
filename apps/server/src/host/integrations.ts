@@ -10,6 +10,7 @@ import { clock, daysBefore, HOUR, MIN } from "../core/clock";
 import {
   type GoogleAccount,
   readGoogleAccounts,
+  readGoogleConsent,
   readRefusedScopes,
 } from "../core/gog";
 import type { Engine } from "../core/names";
@@ -70,6 +71,7 @@ const newestOf = async () =>
 
 /** What the integration facts read, each cached (the snapshot's reads hold the same, under the same cache keys). */
 export async function readIntegrationReads(now: Date) {
+  const consent = readGoogleConsent();
   const [failingStores, bridgeChecks, life, newest, turn, mac, google] =
     await Promise.all([
       cached("failing", 15_000, async () => new Map(await archiveFailing())),
@@ -87,10 +89,10 @@ export async function readIntegrationReads(now: Date) {
       readGoogleAccounts(),
     ]);
   // Only while Google is set: one cheap read per service per working account proves Google granted what gog asked for
-  // (his consent screen lets him untick any, #1667); its answers are dropped. A grant changes only when he signs in
-  // again, so they are kept 6 hours, under the accounts and their validity: either changing asks at once.
+  // (his consent screen lets him untick any, #1667); its answers are dropped. Keep them 6 hours, unless the
+  // accounts, validity or consent revision change.
   const accountsShortOfGrant = isGoogleSet(mac.on)
-    ? await cached(grantsKeyOf(google), 6 * HOUR, async () =>
+    ? await cached(grantsKeyOf(google, consent), 6 * HOUR, async () =>
         (
           await Promise.all(
             google
@@ -330,9 +332,12 @@ function isGoogleSet(on: ReadonlySet<string>) {
   );
 }
 
-/** The cache key of Google's grant probes: the accounts and their validity, so signing one in again (or its token going bad) asks at once. */
-export const grantsKeyOf = (accounts: readonly GoogleAccount[]) =>
-  `google grants:${accounts.map((a) => `${a.address}:${a.valid}`).join(",")}`;
+/** The grant probes' key: consent changes even when the account and token validity stay the same. */
+export const grantsKeyOf = (
+  accounts: readonly GoogleAccount[],
+  consent: string
+) =>
+  `google grants:${consent}:${accounts.map((a) => `${a.address}:${a.valid}`).join(",")}`;
 
 /** A source's holding, read once an hour: its "holds" line and "How far back" both use it. */
 const holdingOf = (d: Descriptor) =>

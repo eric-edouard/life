@@ -115,20 +115,18 @@ export function readArchived<R extends Row>(
   > & {
     files: SourceFile[];
   },
-  before?: Date,
-  chats?: string[]
+  before?: Date
 ): SourceEvent[] {
   const db = openReadOnly(archiveDb(source, archive));
   try {
     return db
-      .query<R, SQLQueryBindings[]>(
-        `select * from (${typeof sql === "string" ? sql : sql(db)}) where (? is null or at < ?)${chats ? " and chat in (select value from json_each(?))" : ""}`
+      .query<R, [string, string | null, string | null]>(
+        `select * from (${typeof sql === "string" ? sql : sql(db)}) where (? is null or at < ?)`
       )
       .all(
         since.toISOString(),
         before?.toISOString() ?? null,
-        before?.toISOString() ?? null,
-        ...(chats ? [JSON.stringify(chats)] : [])
+        before?.toISOString() ?? null
       )
       .map(
         (r): SourceEvent => ({
@@ -145,26 +143,6 @@ export function readArchived<R extends Row>(
         })
       )
       .sort((a, b) => a.at.localeCompare(b.at));
-  } finally {
-    db.close();
-  }
-}
-
-/** Check only the appended rows, including late copies and edits, without loading a message body. */
-export function hasArchivedChatRows(
-  source: string,
-  chat: string,
-  from: number
-) {
-  const db = openReadOnly(archiveDb(source));
-  try {
-    return Boolean(
-      db
-        .query(
-          "select 1 from messages not indexed where rowid >= ? and chat = ? limit 1"
-        )
-        .get(from, chat)
-    );
   } finally {
     db.close();
   }

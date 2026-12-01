@@ -129,8 +129,6 @@ export type Descriptor = {
    * message. Without it, the source has no events.
    */
   incoming?: (from?: number) => { end: number; rows: NewRow[] };
-  /** Whether this chat has a stored message at or past an `incoming` row cursor, including late copies and edits. */
-  hasChatRows?: (chat: string, from: number) => boolean;
   /** For a chat or mail source whose store finds a message by its id (as `read` gives it), whatever its age: when it was written. */
   messageAt?: (id: string) => MessageAt | undefined;
   /**
@@ -190,10 +188,10 @@ export type Descriptor = {
         | "photos"
         | "repo";
       /**
-       * Read the time window; chat sources can limit it to the given chats. None for a source Life no longer
+       * Called with `since` alone, so a reader may take its own optional arguments. None for a source Life no longer
        * reads (`git`): its stored units stay, and their text is what the unit kept (`units.ts` `builtFor`).
        */
-      read?: (since: Date, before?: Date, chats?: string[]) => SourceEvent[];
+      read?: (since: Date, before?: Date) => SourceEvent[];
     }
   /** Recorded conversations: their units come from the watcher's store, their words from the voice server. */
   | { kind: "voice" }

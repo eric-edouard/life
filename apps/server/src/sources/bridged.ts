@@ -9,7 +9,6 @@ import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
   EXPORT_ROW,
-  hasArchivedChatRows,
   incomingArchived,
   insertAll,
   LATEST_VERSIONS,
@@ -435,8 +434,7 @@ export function readBridged(
   since: Date,
   archive = ARCHIVE,
   before?: Date,
-  synapse = SYNAPSE,
-  chats?: string[]
+  synapse = SYNAPSE
 ): SourceEvent[] {
   const notices = new Map<string, CallNotice>();
   const events = readArchived<Row & { files: string | null; type: string }>(
@@ -472,8 +470,7 @@ export function readBridged(
         ),
       };
     },
-    before,
-    chats
+    before
   );
   return notices.size ? withCalls(events, notices) : events;
 }
@@ -669,7 +666,6 @@ export const bridgedSource = (network: Network): Descriptor => {
     capturesOnItsOwn: true,
     chatDays: 7,
     chatLinkOf,
-    hasChatRows: (chat, from) => hasArchivedChatRows(name, chat, from),
     incoming: (from?: number) => incomingArchived(name, "eventId", from),
     kind: "chat",
     label,
@@ -678,8 +674,7 @@ export const bridgedSource = (network: Network): Descriptor => {
     newest: () =>
       newestArchived(name, "select at from messages order by at desc limit 1"),
     pictures: () => (isBridgeAdded(name) ? ghostPicturesOf(name) : []),
-    read: (since, before, chats) =>
-      readBridged(network, since, undefined, before, undefined, chats),
+    read: (since, before) => readBridged(network, since, undefined, before),
     // A chat the bridge copied is its room; one Beeper or an export copied is not the bridge's.
     send: matrixSend(name, {
       roomsOf: () => {

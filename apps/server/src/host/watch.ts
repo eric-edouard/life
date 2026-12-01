@@ -61,11 +61,10 @@ import { sampleResources } from "./resource-sample";
 // derived/watch/health.json (`bun life status`). An outage (the Mac offline, mostly) delays, never loses: the cursor
 // is gap-free and speech up to a week old is still heard, so nothing alerts on it (decided 20 Oct).
 // It also hears "hey Life": once a conversation's speech is complete (`speechIn`, `SPEECH_WAIT_MS`), `hear` records its asks
-// (a wake with no speaker waits for one, up to `NAMING_MS`). Every 5 minutes, on its own timer, `pullTodoList` reads his to-do list: the voice server
+// (a wake with no speaker waits for one, up to `NAMING_MS`). Each minute, on its own timer, `tick` reads his to-do list: the voice server
 // down never stops it (1 Nov: 20 h without one). Every 30 minutes his calendar follows the appointments. Every 10 minutes, on another, what search ranks by meaning is embedded, and on a third the photos with no description are described.
 
-let pullingTodoList = false;
-let lastCompleted: Set<string> | undefined;
+let ticking = false;
 let syncingMeasurements = false;
 /** One copy sync at a time; a failed page waits for the next minute. */
 async function syncMeasurements() {
@@ -83,34 +82,28 @@ async function syncMeasurements() {
   }
 }
 /**
- * Every 5 minutes, on its own timer, one at a time, beside the loop (reading his lists takes about 10 s): his changes in
- * his to-do list (apps/server/src/todo-list) recorded as state. `at` is taken before the read: what Life writes during
- * it falls in the lag window.
+ * Each minute, one at a time, beside the loop (reading his lists takes about 10 s): his changes in his to-do list
+ * (apps/server/src/todo-list) recorded as state. `at` is taken before the read: what Life writes during it falls in the
+ * lag window.
  */
-async function pullTodoList() {
-  if (pullingTodoList || !isOn("todoList")) {
+async function tick() {
+  if (ticking || !isOn("todoList")) {
     return;
   }
-  pullingTodoList = true;
+  ticking = true;
   try {
     const at = clock().toISOString();
     const read = performance.now();
     const s = await pull();
     log("sync.pull", { ms: Math.round(performance.now() - read) });
-    const lines = inbound(s, readLedger(), at, lastCompleted);
+    const lines = inbound(s, readLedger(), at);
     if (lines.length > 0) {
       appendJsonl(LEDGER, LedgerEntry, lines);
     }
-    lastCompleted = new Set(s.live.filter((r) => r.completed).map((r) => r.id));
-  } catch (e) {
-    log("run.error", { ...errorOf(e), step: "todo.pull" });
   } finally {
-    pullingTodoList = false;
+    ticking = false;
   }
 }
-
-/** How often his to-do list is read: his own tick reaches Life's ledger within this, and the list is read 12 times an hour rather than 60. */
-const TODO_EVERY = 5 * MIN;
 
 let embedding = false;
 /** How often the texts search ranks by meaning are embedded: what is new waits at most this for search by meaning. */
@@ -328,9 +321,14 @@ let syncing = false;
 const TODAY_EVERY = 5 * MIN;
 /** How soon a new decision reaches his phone: a stat of its file, cheap. */
 const DECISIONS_EVERY = 3000;
-/** How often the watcher checks whether he answered an open draft in its chat. */
-const WITHDRAW_EVERY = 5 * MIN;
+/** How soon a draft card he answered in its chat himself is withdrawn: as fast as the desk sees messages. */
+const WITHDRAW_EVERY = 30_000;
 
+/**
+ * Withdraws the draft cards he answered in their chat himself (`withdrawDraftsAnsweredInChat`); the seconds' look then
+ * takes them off his phone. ponytail: reads each channel holding an open draft card from its earliest card's asking,
+ * every 30 s, 14 days at most (a card's deadline); a cursor per channel if a busy one ever costs.
+ */
 function withdrawAnsweredEvery() {
   try {
     withdrawDraftsAnsweredInChat();
@@ -489,14 +487,12 @@ export async function watch(): Promise<number> {
   await hold("watch");
   const started = clock();
   minute();
-  pullTodoList();
   embedEvery();
   describeEvery();
   picturesEvery();
   appointmentsEvery();
   const timers = [
     setInterval(minute, MIN),
-    setInterval(pullTodoList, TODO_EVERY),
     setInterval(pushNewDecisionsAtOnce, DECISIONS_EVERY),
     setInterval(withdrawAnsweredEvery, WITHDRAW_EVERY),
     setInterval(embedEvery, EMBED_EVERY),
@@ -593,7 +589,7 @@ async function listen(running: string, started: Date): Promise<number> {
   return 0;
 }
 
-/** No voice source: nothing to hear or fold; the to-do pull runs on its timer until new code. */
+/** No voice source: nothing to hear or fold; the to-do minute runs on its timer until new code. */
 async function quiet(running: string) {
   console.log(
     `${clock().toISOString()} watcher: no voice source, not listening`
@@ -605,6 +601,9 @@ async function quiet(running: string) {
 function minute() {
   syncMeasurements().catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.apple-health" })
+  );
+  tick().catch((e: Error) =>
+    log("run.error", { ...errorOf(e), step: "todo.tick" })
   );
   mailStuckLock().catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.lock" })

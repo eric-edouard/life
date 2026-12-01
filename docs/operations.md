@@ -260,7 +260,7 @@ enabled source is available and the passages' collected windows are complete.
   (`closed`); never a timing rule of Life's. Only an ask whose wake has no speaker yet waits longer (`NAMING_MS`,
   40 s) for the voice server to name the owner; a `low` ask stays low. A turn with no speaker yet that holds the misheard wake
   becomes an ask only once the voice server names the owner.
-- The to-do pull (`pullTodoList`, `watch.ts`) runs on its own five-minute timer beside the hearing loop, never awaited by it
+- The minute pass (`tick`, `watch.ts`) runs on its own one-minute timer beside the hearing loop, never awaited by it
   (a voice server outage never stops it): Reminders read back (the read takes about 10 s, `sync.pull` in the
   log). The report's Actions section lists every ask.
 - When `apple-health` is ready, the minute timer syncs the voice server's measurements into `watch/apple-health.sqlite`, one pass at a time. It is derived: a lost copy is fetched again from sequence zero; a failed page waits for the next minute.

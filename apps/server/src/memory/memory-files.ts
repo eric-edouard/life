@@ -810,7 +810,8 @@ export async function commitMemory(all: string[], message: string) {
   if (!existsSync(join(dir, ".git"))) {
     throw new Error(`${dir} is not a repo of its own: nothing is committed`);
   }
-  const options = { cwd: dir };
+  // Like the old synchronous git calls, commits have no deadline.
+  const options = { cwd: dir, timeout: 0 };
   if ((await execOk(["git", "remote"], options)).trim()) {
     throw new Error(`${dir}'s repo has a remote: his data is never pushed`);
   }
@@ -820,8 +821,12 @@ export async function commitMemory(all: string[], message: string) {
   }
   await execOk(["git", "add", "--", ...paths], options);
   const diff = ["git", "diff", "--cached", "--quiet", "--", ...paths];
-  if ((await exec(diff, options)).code === 0) {
+  const result = await exec(diff, options);
+  if (result.code === 0) {
     return false;
+  }
+  if (result.code !== 1 || result.killed) {
+    throw new Error(`git diff failed: ${result.stderr.trim()}`);
   }
   await execOk(["git", "commit", "-q", "-m", message, "--", ...paths], options);
   return true;

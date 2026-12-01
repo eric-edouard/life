@@ -16,7 +16,6 @@ import {
   type Done,
   intended,
   lacks,
-  pull,
   write,
 } from "../todo-list/backend";
 import { Change } from "../todo-list/contract";
@@ -24,7 +23,6 @@ import {
   openTodoItemsOf,
   todoItemsOf,
 } from "../todo-list/todo-items-from-ledger";
-import { inbound } from "./inbound";
 import { actFailedReport, sendReport } from "./report";
 
 // What Life does outside itself on the owner's clear request: each change to his items in the actions backend (Apple
@@ -88,19 +86,14 @@ export async function changeTodoItem(
   if (old) {
     return old;
   }
-  // Refresh the ledger view before an add: his new items may not have reached the watcher yet.
-  const at = clock().toISOString();
-  const snapshot = c.kind === "add" ? await pull() : undefined;
-  const ledger = snapshot ? readLedger() : [];
-  const open = snapshot
-    ? openTodoItemsOf(
-        [...ledger, ...inbound(snapshot, ledger, at)],
-        b.prefix
-      ).map((it) => ({
-        target: it.target,
-        title: String(it.fields.title ?? ""),
-      }))
-    : [];
+  // Read from the ledger (apps/server/src/todo-list/todo-items-from-ledger.ts), never from Reminders: his hand-made ones are there once sync read them.
+  const open =
+    c.kind === "add"
+      ? openTodoItemsOf(await readLedger(), b.prefix).map((it) => ({
+          target: it.target,
+          title: String(it.fields.title ?? ""),
+        }))
+      : [];
   const same = duplicateOf(c, open);
   const ref = (item: string | number) => `${b.prefix}:${item}`;
   const line = (done: Done, result: LedgerEntry["result"]): LedgerEntry => ({

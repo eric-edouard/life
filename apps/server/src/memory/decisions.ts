@@ -285,34 +285,28 @@ const isWithdrawnForIt = (w?: Withdrawn) =>
 /** Why Life withdraws a card whose chat he answered himself, as its asker reads it. */
 const ANSWERED_IN_CHAT = "he answered in the chat himself";
 
-let checkedDraftRows = new Map<string, number>();
-
 /**
  * Withdraws each open card whose draft's chat he wrote in since it was asked (`sinceOf`), by code: only that he wrote
  * acts (`fromMe`), never what; anyone else's message leaves it open (its send is refused). Its asker hears
- * `decision.withdrawn`. The watcher checks open cards; the lapse poll supplies expired candidates. Returns the ids withdrawn.
+ * `decision.withdrawn`. Run by the watcher every 30 s. Returns the ids withdrawn.
  * ponytail: a mail draft, or a new 1:1 chat by its number, has no chat key, so it is never withdrawn.
  */
 export function withdrawDraftsAnsweredInChat(
   now = clock(),
-  wrote = wroteSince,
-  lapsing?: Decision[]
+  wrote = wroteSince
 ) {
   // Each draft's chat: his message in any one of a batch's withdraws the whole card.
-  const open = (lapsing ?? decisionsNow(now)).flatMap((d) =>
-    (lapsing ? d.state === "lapsed" : d.state === "open")
+  const open = decisionsNow(now).flatMap((d) =>
+    d.state === "open"
       ? d.drafts.flatMap((draft) => (draft.chat ? [{ d, draft }] : []))
       : []
   );
-  const next = new Map<string, number>();
   const found = wrote(
-    open.map(({ d, draft }) => ({ draft, id: d.id, since: sinceOf(d) })),
-    undefined,
-    lapsing ? undefined : { checked: checkedDraftRows, next }
+    open.map(({ d, draft }) => ({ draft, since: sinceOf(d) }))
   );
   const his = new Map<string, string>();
   open.forEach(({ d }, i) => {
-    const at = found[i]?.find((e) => e.fromMe && e.at <= d.deadline)?.at;
+    const at = found[i]?.find((e) => e.fromMe)?.at;
     if (at && !his.has(d.id)) {
       his.set(d.id, at);
     }
@@ -321,9 +315,6 @@ export function withdrawDraftsAnsweredInChat(
     withdrawnOf(id, now, ANSWERED_IN_CHAT, { answeredInChatAt: at })
   );
   appendWithdrawals(lines, "life");
-  if (!lapsing) {
-    checkedDraftRows = next;
-  }
   return lines.map((l) => l.id);
 }
 

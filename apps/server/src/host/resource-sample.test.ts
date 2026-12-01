@@ -3,62 +3,48 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readResourceSamples } from "../memory/run-log";
-import { groupsOf, parsePs, readAgentPids, systemOf } from "./resource-sample";
+import { groupsOf, parsePs, systemOf } from "./resource-sample";
 
-// As `ps -axww` shows them: the command line alone.
+// As `ps -Eaxww` shows them: the arguments, then the environment.
 const PS = `
     1     0   0.0   1000 /sbin/launchd
-  100     1   2.0  51200 /Applications/Life.app/Contents/MacOS/Life
-  101   100  10.5 102400 /Applications/Life.app/Contents/Helpers/life watch
-  102   101   4.5  20480 /usr/bin/git status
-  103   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life desk
-  104   103  30.0 204800 node claude-agent-acp
-  105   104   5.0  10240 /bin/zsh -c ls
-  108   103   5.0  10240 /bin/zsh -c pwd
-  107   104   1.0  10240 /usr/bin/grep agt_0c0c0c0c0c0c x
-  106   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life-foundation-model
-  203     1   6.0  81920 /Users/x/Library/Application Support/lifelog/identity/venv/bin/python3 /Applications/Life.app/Contents/Resources/identity/app.py
-  300     1   0.5  40960 .venv/bin/python -m synapse.app.homeserver -c homeserver.yaml
-  301     1   0.2  20480 ./bridge -c /Users/x/Library/Application Support/lifelog/bridges/whatsapp/config.yaml
-  400     1  50.0 999999 /Applications/Safari.app/Contents/MacOS/Safari
-  401     1   9.0  10240 /opt/bin/rg life-entry.ts docs /Applications/Life.app/Contents/Helpers/life watch
-  402     1   9.0  10240 /usr/bin/grep agt_0b0b0b0b0b0b ./bridge -c /x/whatsapp/config.yaml
-  403     1   9.0  10240 /usr/bin/grep Life.app/Contents/Helpers/life watch LIFE_BRIDGE=whatsapp
-  404     1   9.0  10240 /usr/bin/grep build/Life.app/Contents/Helpers/life example
-  405   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life example
-  500     1   2.0  20480 /Applications/Life.app/Contents/Helpers/lifelog-server
-  501     1   1.0  10240 /Applications/Life.app/Contents/Helpers/lifelog-quiet
-  502     1  10.0 102400 /Applications/Life.app/Contents/Helpers/llama/llama-server --embedding --port 47615
+  100     1   2.0  51200 /Applications/Life.app/Contents/MacOS/Life HOME=/x
+  101   100  10.5 102400 /Applications/Life.app/Contents/Helpers/life watch HOME=/x
+  102   101   4.5  20480 /usr/bin/git status HOME=/x
+  103   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life desk HOME=/x
+  104   103  30.0 204800 node claude-agent-acp HOME=/x LIFE_DESK_AGENT=agt_0a0a0a0a0a0a
+  105   104   5.0  10240 /bin/zsh -c ls HOME=/x LIFE_DESK_AGENT=agt_0a0a0a0a0a0a
+  107   104   1.0  10240 /usr/bin/grep LIFE_DESK_AGENT=agt_0c0c0c0c0c0c x HOME=/x LIFE_DESK_AGENT=agt_0a0a0a0a0a0a
+  106   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life-foundation-model HOME=/x
+  203     1   6.0  81920 /Users/x/Library/Application Support/lifelog/identity/venv/bin/python3 /Applications/Life.app/Contents/Resources/identity/app.py HOME=/x
+  300     1   0.5  40960 .venv/bin/python -m synapse.app.homeserver -c homeserver.yaml LIFE_BRIDGE=synapse
+  301     1   0.2  20480 ./bridge -c config.yaml LIFE_BRIDGE=whatsapp
+  400     1  50.0 999999 /Applications/Safari.app/Contents/MacOS/Safari HOME=/x
+  401     1   9.0  10240 /opt/bin/rg life-entry.ts docs /Applications/Life.app/Contents/Helpers/life watch HOME=/x
+  402     1   9.0  10240 /usr/bin/grep LIFE_DESK_AGENT=agt_0b0b0b0b0b0b ./bridge -c config.yaml HOME=/x
+  403     1   9.0  10240 /usr/bin/grep Life.app/Contents/Helpers/life watch LIFE_BRIDGE=whatsapp HOME=/x
+  404     1   9.0  10240 /usr/bin/grep build/Life.app/Contents/Helpers/life example HOME=/x
+  405   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life example HOME=/x
+  500     1   2.0  20480 /Applications/Life.app/Contents/Helpers/lifelog-server HOME=/x
+  501     1   1.0  10240 /Applications/Life.app/Contents/Helpers/lifelog-quiet HOME=/x
+  502     1  10.0 102400 /Applications/Life.app/Contents/Helpers/llama/llama-server --embedding --port 47615 HOME=/x
 `;
 
 test("a process counts under its nearest named program, an agent's tools under the agent; a program that only names one of Life's is left out", () => {
-  expect(groupsOf(parsePs(PS), new Map([[104, "agt_0a0a0a0a0a0a"]]))).toEqual({
+  expect(groupsOf(parsePs(PS))).toEqual({
     "agent.agt_0a0a0a0a0a0a": [36, 220],
     "bridge.whatsapp": [0.2, 20],
     embedder: [10, 100],
     foundation: [1, 10],
     homeserver: [0.5, 40],
     "life.app": [2, 50],
-    "life.desk": [6, 20],
+    "life.desk": [1, 10],
     "life.other": [1, 10],
     "life.watch": [15, 120],
     "voice.identity": [6, 80],
     "voice.lifelog-quiet": [1, 10],
     "voice.lifelog-server": [2, 20],
   });
-});
-
-test("the agent pids are the desk's records at spawn, one file a runtime; none without a record", () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-agent-pids-"));
-  writeFileSync(join(dir, "104"), "agt_0a0a0a0a0a0a");
-  writeFileSync(join(dir, "105"), "agt_0b0b0b0b0b0b\n");
-  expect(readAgentPids(dir)).toEqual(
-    new Map([
-      [104, "agt_0a0a0a0a0a0a"],
-      [105, "agt_0b0b0b0b0b0b"],
-    ])
-  );
-  expect(readAgentPids(join(dir, "gone"))).toEqual(new Map());
 });
 
 test("the system's side of a sample, from its tools' own words; a tool that failed is null, a true 0 stays", () => {

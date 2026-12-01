@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gogKeyringPassword } from "../core/gog";
+import { gogKeyringPassword, readGoogleConsent } from "../core/gog";
 import { SECRETS } from "../core/secret";
 import { connectGoogle } from "./connect-google";
 
@@ -110,6 +110,19 @@ test("a client gog already holds under Life's name, or his own name, stays as it
   process.env.GOG_CLIENT = "his-own";
   await connectGoogle(ANA, { run: own.run });
   expect(own.calls.map(did)).toEqual(["list", "add"]);
+});
+
+test("signing the same account in again invalidates grant probes, even if consent is partial", async () => {
+  const g = gog(["life"]);
+  await connectGoogle(ANA, { run: g.run });
+  const first = readGoogleConsent();
+  await connectGoogle(ANA, { run: g.run });
+  const second = readGoogleConsent();
+  expect(second).not.toBe(first);
+  await expect(
+    connectGoogle(ANA, { run: gog(["life"], ["calendar"]).run })
+  ).rejects.toThrow("Google didn't grant everything");
+  expect(readGoogleConsent()).not.toBe(second);
 });
 
 test("a sign-in Google granted less than Life reads is refused, naming what's missing (#1667)", async () => {

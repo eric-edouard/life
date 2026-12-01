@@ -362,46 +362,21 @@ type OnStep = (step: string, detail?: Record<string, unknown>) => void;
  * What was written in each card's draft chat (or any chat or mail thread, by its channel and id) after its `since`,
  * oldest first, his own messages too: the one test of "someone wrote since" (the send's refusal, `withdrawDraftsAnsweredInChat`, and an
  * arrival he answered before its wake). None for a draft with no chat (a mail draft has none). Each channel is read
- * once, from its earliest `since`. The watcher keeps each open draft chat's row cursor after its withdrawals succeed.
+ * once, from its earliest `since`.
  * ponytail: the archive's copy can trail the network by its copier's interval, so a message written seconds ago may be missed.
  */
 export function wroteSince(
-  cards: {
-    draft: Pick<StoredDraft, "channel" | "chat">;
-    id?: string;
-    since: Date;
-  }[],
-  sources = enabledSources(),
-  rows?: { checked: Map<string, number>; next: Map<string, number> }
+  cards: { draft: Pick<StoredDraft, "channel" | "chat">; since: Date }[],
+  sources = enabledSources()
 ) {
   const read = new Map<string | undefined, SourceEvent[]>(
     sources.filter(isSending).flatMap((s) => {
-      let end: number | undefined;
-      const there = cards.flatMap(({ draft, id, since }) => {
-        const { chat } = draft;
-        if (draft.channel !== s.name || !chat) {
-          return [];
-        }
-        if (rows && s.incoming && s.hasChatRows) {
-          const key = JSON.stringify([id, s.name, chat, since.getTime()]);
-          const from = rows.checked.get(key);
-          end ??= s.incoming().end;
-          rows.next.set(key, end);
-          if (
-            from === end ||
-            (from !== undefined && from < end && !s.hasChatRows(chat, from))
-          ) {
-            return [];
-          }
-        }
-        return [{ chat, since: since.getTime() }];
-      });
-      if (!there.length) {
-        return [];
-      }
-      const earliest = new Date(Math.min(...there.map((c) => c.since)));
-      const chats = rows && there.map((c) => c.chat);
-      return [[s.name, s.read(earliest, undefined, chats)] as const];
+      const since = cards
+        .filter((c) => c.draft.channel === s.name && c.draft.chat)
+        .map((c) => c.since.getTime());
+      return since.length > 0
+        ? [[s.name, s.read(new Date(Math.min(...since)))] as const]
+        : [];
     })
   );
   return cards.map(({ draft, since }) =>

@@ -78,7 +78,7 @@ to his agents through the desk, which starts and wakes them.
   `inbound` (`host/inbound.ts`) reads the owner's changes back.
 - **The to-do list output** is on only with the `todoList` setting, which names the backend: `{"backend": "reminders"}` or
   `{"backend": "google", "account": "<his Google account>"}` (`isOn("todoList")`). Off: `backend()`, the one gate, refuses every
-  call, the to-do pull skips it, the connector offers no `change_todo_item` or `read_open_todo_items` tool, `changeTodoItem` refuses, and the
+  call, the minute pass skips it, the connector offers no `change_todo_item` or `read_open_todo_items` tool, `changeTodoItem` refuses, and the
   rest of Life runs the same. The read-back and the auto-add permission exist only while
   it is on. Settings are read once per process: turning it on or off takes a restart of the watcher and the gateway. The connector's
   tools keep their names and arguments whatever the backend.
@@ -92,7 +92,7 @@ to his agents through the desk, which starts and wakes them.
 ### Reading the backend back
 
 The owner's changes in the backend (tick, untick, edit, priority, urgent, add, delete) come back through `inbound.ts`
-every 5 minutes as state only: one `via: "todo_list"` line each, with no `instruction` (they are not the owner's quoted words).
+each minute as state only: one `via: "todo_list"` line each, with no `instruction` (they are not the owner's quoted words).
 
 - They may close, reopen, reschedule, re-rank, rename, drop or add an item, and nothing else (no ask, send, approval
   or auto-add permission).
@@ -107,7 +107,7 @@ What is open is a matter (`matterOf`, `apps/server/src/memory/matter-read.ts`): 
 what sync read back) and the chats; an open observation or to-do item no matter holds is a matter of one, and a to-do item made from an observation joins it. `openItems` (`apps/server/src/memory/open-items.ts`) times them and code ranks them (the owner's urgent flag and priority, what is overdue first, who owes whom, the owner's goals' order,
 closeness, age); each is shown to an agent's review at most twice (counted from the ids its `read_day` calls were logged
 with). `read_day`'s Due and `changeTodoItem`'s duplicate check read the ledger, never Reminders; a to-do item made by hand counts once sync read
-it, within five minutes. Adds refresh the ledger view from the backend before checking duplicates; `read_open_todo_items` reads the sections the ledger does not hold. A 1:1 chat is
+it, within a minute. `read_open_todo_items` alone reads Reminders, for the sections the ledger does not hold. A 1:1 chat is
 `isDirect` (`apps/server/src/memory/sources.ts`), for replies owed and closeness alike.
 
 `read_matters` (the running matters, open and not dormant, of a person, project or area, in the rank `read_day`'s Due uses (`rankedMattersOf`: a matter ranks as its most pressing open step: his urgent flag and priority, what is overdue first, promises before to-dos before waits, his goals, closeness, then the oldest), those with no open step last: id, name, matter status, goal, next step, people by role, areas, projects, newest open step, last step, the agent on it or on its project) and `read_matter` (one matter, by its id or the id of one of its steps, so an agent anchored on a record finds its matter again after a re-group: the same fields, its steps in time order with dates, quotes and endings, and the agents on it, then the registered agents active on its projects) are the connector's reads of them, in JSON (`memory/read-matters.ts`, the same for his apps and the models); they read only. Each card of `read_inbox` names the matter it belongs to (the one holding its subject, else its ref).
@@ -250,7 +250,7 @@ permission.
   `events/poll` returns what matched past the agent's cursor: who, where and when, never the text (`events.ts`). Any
   paired app may poll. `decision.answered`, `decision.lapsed` and `decision.withdrawn`: a paired agent's own decisions settled since its cursor (an
   instant; `request_decision` returns one), with his answer, its `onSilence`, or why Life withdrew it (another card took its place, `replacedBy`, or he answered in its
-  draft's chat himself: the watcher checks open drafts every 5 minutes, reading only changed chats; a lapse poll checks for replies through the deadline first, `withdrawDraftsAnsweredInChat`), all in one page (`settledBetween`). A card with a draft into a chat another asker's open card holds waits on it (`waits` in the result: `on`, `until`, `why`; state `waiting`, not in his inbox): the holder hears `draft.contested` (a registered agent, at once, facts only), reads it (`read_card` at its door) and yields (withdraws its own), merges (`merges`: one card for both) or keeps (`keep` with `why`; the waiting card's agent hears `draft.kept`); silent 10 minutes, it is asked with `replaces` (the card shows "replaces an older draft"), and his Send of a card withdraws every other card into its chat (`replacedBy`, heard as `decision.withdrawn`); a send that runs holds the chat. The same asker's second card into its own card's chat, or a card into a chat where one waits, is refused. A paired agent or his own app's session is not woken: it reads the result's `waits`. A source has events when its descriptor has `incoming`. `read_new_events` is the same poll as a
+  draft's chat himself: the watcher reads each open draft card's chat every 30 s, `withdrawDraftsAnsweredInChat`), all in one page (`settledBetween`). A card with a draft into a chat another asker's open card holds waits on it (`waits` in the result: `on`, `until`, `why`; state `waiting`, not in his inbox): the holder hears `draft.contested` (a registered agent, at once, facts only), reads it (`read_card` at its door) and yields (withdraws its own), merges (`merges`: one card for both) or keeps (`keep` with `why`; the waiting card's agent hears `draft.kept`); silent 10 minutes, it is asked with `replaces` (the card shows "replaces an older draft"), and his Send of a card withdraws every other card into its chat (`replacedBy`, heard as `decision.withdrawn`); a send that runs holds the chat. The same asker's second card into its own card's chat, or a card into a chat where one waits, is refused. A paired agent or his own app's session is not woken: it reads the result's `waits`. A source has events when its descriptor has `incoming`. `read_new_events` is the same poll as a
   tool, for a client that can't send `events/poll` (a Claude app's mod, ChatGPT).
 - **Auth:** every request needs a JWT for this resource with `life:read`, from Life's own issuer, the only one
   (`apps/server/src/host/http/oauth.ts`, at `<origin>/auth`: an app is approved with a pairing code

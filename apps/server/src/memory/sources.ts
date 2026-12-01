@@ -13,7 +13,6 @@ import {
 } from "../sources/apple-health";
 import {
   archiveDb,
-  hasArchivedChatRows,
   incomingArchived,
   readArchivedHolding,
   readArchivedMessageAt,
@@ -33,7 +32,6 @@ import { copyGmail, newestGmail, readGmail } from "../sources/gmail-archive";
 import {
   DB,
   handleOf,
-  hasImessageChatRows,
   imessageLinkOf,
   incomingImessage,
   isImessageGroup,
@@ -124,7 +122,6 @@ const LISTED: Descriptor[] = [
     chatLinkOf: imessageLinkOf,
     group: isImessageGroup,
     handleOf,
-    hasChatRows: hasImessageChatRows,
     hasPhoneHandles: true,
     holding: readImessageHolding,
     incoming: incomingImessage,
@@ -145,8 +142,7 @@ const LISTED: Descriptor[] = [
     name: "imessage",
     newest: newestImessage,
     pictures: () => readSharedPictures(),
-    read: (since, before, chats) =>
-      readImessage(since, undefined, undefined, before, chats),
+    read: (since, before) => readImessage(since, undefined, undefined, before),
     send: messagesAppSend(),
     silentAfter: 24 * HOUR,
   },
@@ -157,7 +153,6 @@ const LISTED: Descriptor[] = [
     group: isWhatsappGroup,
     // A 1:1 chat's handle: its phone, else its `@lid` (read as its phone where the bridge knows it).
     handleOf: (key: string) => phoneOf(key) ?? whatsappHandleOf(key),
-    hasChatRows: (chat, from) => hasArchivedChatRows("whatsapp", chat, from),
     incoming: (from?: number) => incomingArchived("whatsapp", "id", from),
     kind: "chat",
     label: "WhatsApp",
@@ -166,8 +161,7 @@ const LISTED: Descriptor[] = [
     name: "whatsapp",
     newest: newestWhatsapp,
     pictures: () => readWhatsappPictures(),
-    read: (since, before, chats) =>
-      readWhatsapp(since, undefined, undefined, before, chats),
+    read: (since, before) => readWhatsapp(since, undefined, undefined, before),
     send: {
       ...matrixSend("whatsapp", {
         eventOf: whatsappEventOf,
@@ -421,7 +415,7 @@ const LISTED: Descriptor[] = [
     missing: voiceServerMissing,
     name: "apple-health",
     newest: newestAppleHealth,
-    read: (since, before) => readAppleHealth(since, before),
+    read: readAppleHealth,
     silentAfter: 48 * HOUR,
   },
   // His photo library, read in place from Photos' own store: Photos keeps its history, so nothing is copied.
@@ -444,7 +438,7 @@ const LISTED: Descriptor[] = [
     missing: () => unreadable(PHOTOS_DB, FULL_DISK),
     name: "photos",
     newest: newestPhoto,
-    read: (since, before) => readPhotos(since, before),
+    read: readPhotos,
     silentAfter: 7 * 24 * HOUR,
   },
 ];
