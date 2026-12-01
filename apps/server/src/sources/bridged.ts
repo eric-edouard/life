@@ -515,46 +515,73 @@ export function readEndedBridgedCalls(
     return [];
   }
   const chats = new Set<string>();
+  const sinceIso = since.toISOString();
+  const throughIso = through.toISOString();
   const db = openReadOnly(file);
   try {
-    const rows = db.query<{ chat: string; text: string }, [string, string]>(
-      `select distinct chat, text from messages
-       where type like '%notice%' and at between ?1 and ?2`
-    );
-    for (const row of rows.iterate(
-      since.toISOString(),
-      through.toISOString()
-    )) {
-      if (callOf(row.text)?.ends) {
-        chats.add(row.chat);
+    return db.transaction(() => {
+      const candidates = db.query<
+        { chat: string; text: string },
+        [string, string]
+      >(
+        `select distinct chat, text from messages
+         where type like '%notice%' and at between ?1 and ?2`
+      );
+      for (const row of candidates.iterate(sinceIso, throughIso)) {
+        if (callOf(row.text)?.ends) {
+          chats.add(row.chat);
+        }
       }
-    }
+      if (!chats.size) {
+        return [];
+      }
+      const notices = new Map<string, CallNotice>();
+      const history = asReadOf(readHomeserverRooms(synapse));
+      const scanStart = since.getTime() - DAY;
+      const readWindow = (
+        from: Date,
+        to: Date | undefined,
+        chatList: readonly string[],
+        noticesOnly: boolean
+      ) => {
+        const rows = `${LATEST_VERSIONS}
+          and m.chat in (select value from json_each(?2))
+          ${noticesOnly ? "and m.type like '%notice%'" : ""}
+          and m.at <= ?3
+          and ${history}`;
+        return readArchived<Row & { type: string }>(
+          bridge,
+          `select id, chat, chatName, sender, fromMe, at, type, deleted,
+             case when type like '%notice%' then text else '' end as text from (${rows})`,
+          from,
+          db,
+          (s) => s,
+          collectNotice(bridge, callOf, notices, false),
+          to,
+          [JSON.stringify(chatList), throughIso]
+        );
+      };
+      const events = readWindow(
+        new Date(scanStart),
+        undefined,
+        [...chats],
+        false
+      );
+      if (!notices.size) {
+        return [];
+      }
+      const earlier = earlierCallNotices(
+        events,
+        notices,
+        (e) => e.at >= sinceIso && e.at <= throughIso,
+        scanStart,
+        (from, to, chatList) => readWindow(from, to, chatList, true)
+      );
+      return withCalls([...earlier, ...events], notices);
+    })();
   } finally {
     db.close();
   }
-  if (!chats.size) {
-    return [];
-  }
-  const notices = new Map<string, CallNotice>();
-  const contextStart = new Date(since.getTime() - DAY).toISOString();
-  const scanStart = new Date(since.getTime() - CALL_CONTEXT);
-  const rows = `${LATEST_VERSIONS}
-    and m.chat in (select value from json_each(?2))
-    and (m.type like '%notice%' or m.at >= ?3)
-    and m.at <= ?4
-    and ${asReadOf(readHomeserverRooms(synapse))}`;
-  const events = readArchived<Row & { type: string }>(
-    bridge,
-    `select id, chat, chatName, sender, fromMe, at, type, deleted,
-       case when type like '%notice%' then text else '' end as text from (${rows})`,
-    scanStart,
-    archive,
-    (s) => s,
-    collectNotice(bridge, callOf, notices, false),
-    undefined,
-    [JSON.stringify([...chats]), contextStart, through.toISOString()]
-  );
-  return notices.size ? withCalls(events, notices) : [];
 }
 
 /** Beeper Desktop's folder: its store (`index.db`) and its cached media, both only read. */
