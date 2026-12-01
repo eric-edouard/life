@@ -58,7 +58,12 @@ enum LifeA2UICatalog {
         {
             return AnyComponentAPI(name: name, schema: schema)
         }
-        return fallback ?? AnyComponentAPI(name: name, schema: try! Schema(instance: "{}"))
+        if let fallback { return fallback }
+        do {
+            return AnyComponentAPI(name: name, schema: try Schema(instance: "{}"))
+        } catch {
+            preconditionFailure("Empty JSON schema failed to parse: \(error)")
+        }
     }
 
     static let catalog: Catalog<ComponentImplementation> = {
