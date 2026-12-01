@@ -1,9 +1,7 @@
 import { clock, daysBefore } from "../core/clock";
 import { log } from "../core/log";
 import type { Engine, SourceName } from "../core/names";
-import { ownerIn } from "../records/truth";
 import type { Unit } from "../records/unit";
-import { repoMap } from "../sources/git";
 import {
   readConversations,
   type Store,
@@ -12,8 +10,8 @@ import {
 import {
   deletionsNow,
   keptConversations,
-  readInferredRepos,
   readUnits,
+  readUnitsOf,
 } from "./memory-files";
 import {
   asChatOrNot,
@@ -25,6 +23,8 @@ import {
 import type { Truth } from "./read-truth";
 import {
   enabledSources,
+  hasReader,
+  isStoredOnly,
   kindOf,
   quietly,
   readySources,
@@ -42,8 +42,7 @@ import {
   voiceNames,
   voiceUnitsOf,
 } from "./units";
-import { readPeople } from "./who";
-import { dayStart, lastDays, localDate, type Window } from "./zones";
+import { dayStart, lastDays, localDate, unitDays, type Window } from "./zones";
 
 /**
  * The default look-back of every step: yesterday, plus what a sleeping Mac or a late transcript left behind, and the
@@ -76,18 +75,15 @@ export async function gather(
 ) {
   const since = dayStart(window.from);
   const before = dayStart(daysBefore(window.to, -1));
-  const { failed, read, repos } = await readSourceEvents(
-    since,
-    before,
-    truth,
-    options.log
-  );
+  const { failed, read } = await readSourceEvents(since, before, options.log);
   // The voice units come from the watcher's store, cut first as the registry lists it (a chapter unit as stored); every
   // other source's from its events, in the registry's order. Only the sources he turned on that can be read now; the others' units are kept.
   const sources = readySources().filter(
-    (s) => options.voice !== false || s.kind !== "voice"
+    (s) => !isStoredOnly(s) && (options.voice !== false || s.kind !== "voice")
   );
-  const skipped = enabledSources().filter((s) => !sources.includes(s));
+  const skipped = enabledSources().filter(
+    (s) => !(isStoredOnly(s) || sources.includes(s))
+  );
   for (const s of options.log === quietly ? [] : skipped) {
     log("source.read", { ok: true, skipped: s.missing?.(), source: s.name });
   }
@@ -125,7 +121,15 @@ export async function gather(
     events: showFiles(events, known),
     s,
   }));
+  const stored = new Set(
+    enabledSources()
+      .filter(isStoredOnly)
+      .map((s) => s.name)
+  );
   const built = [
+    ...(stored.size ? readUnitsOf(unitDays(window)) : [])
+      .filter((u) => stored.has(u.source))
+      .map(frozenBuilt),
     ...chapters.map(frozenBuilt),
     ...applyRules(voice, keptConversations()),
     ...sourceUnitsOf(
@@ -155,10 +159,9 @@ export async function gather(
     fileLines: known,
     files,
     read: counts,
-    repos,
     /** Sources he turned on that can't be read now: their units stay as they were. */
     skipped: (options.voice === false
-      ? SOURCES.filter((s) => !sources.includes(s))
+      ? SOURCES.filter((s) => !(isStoredOnly(s) || sources.includes(s)))
       : skipped
     ).map((s) => s.name),
     truth,
@@ -175,25 +178,22 @@ export type Evidence = Awaited<ReturnType<typeof gather>>;
 export async function readSourceEvents(
   since: Date,
   before: Date | undefined,
-  truth: Truth,
   guard: typeof safely = safely
 ) {
   const failed: string[] = [];
-  const repos = repoMap(truth, await readInferredRepos());
-  const ctx = { me: ownerIn(truth.people), repos };
   const read = await Promise.all(
     readySources()
-      .flatMap((s) => (s.kind === "voice" ? [] : [s]))
+      .filter(hasReader)
       .map(async (s) => ({
         events: await guard(
           s.name,
-          () => readEventsOf(s, since, ctx, before),
+          () => readEventsOf(s, since, before),
           failed
         ),
         s,
       }))
   );
-  return { failed, read, repos };
+  return { failed, read };
 }
 
 /**
@@ -203,8 +203,7 @@ export async function readSourceEvents(
 export async function hearChatVoiceNotes(window: Window) {
   const { read } = await readSourceEvents(
     dayStart(window.from),
-    dayStart(daysBefore(window.to, -1)),
-    (await readPeople()).truth
+    dayStart(daysBefore(window.to, -1))
   );
   const heard = await hearVoiceNotes(
     read.flatMap(({ events, s }) => (s.kind === "chat" ? events : []))

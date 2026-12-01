@@ -41,6 +41,7 @@ import { unitId } from "./unit-ids";
 import { syncVoiceUnits, writeUnits } from "./unit-writer";
 import {
   applyRules,
+  builtFor,
   conversationLabel,
   isFrozen,
   lifeChat,
@@ -574,43 +575,35 @@ test("a date range is whole local days, the last one included; instants stay as 
   );
 });
 
-test("a repo-day is a unit: commits and lines in the title, the subjects as summary, other authors by name", () => {
-  const commit = (n: number, over: Partial<SourceEvent>): SourceEvent => ({
-    added: 100,
-    at: `2026-10-09T1${n}:00:00.000Z`,
-    chat: "photo-app",
-    chatName: "photo-app",
-    fromMe: true,
-    id: `git:photo-app/${n}`,
-    removed: 20,
-    sender: "owner@example.com",
-    source: "git",
-    text: `Change ${n}`,
-    ...over,
-  });
-  const [b] = messageUnits(
-    [
-      commit(1, {}),
-      commit(2, { fromMe: false, sender: "Jérôme" }),
-      commit(3, { fromMe: false, sender: "Jérôme" }),
-    ],
-    () => null
-  );
-  expect(b?.unit).toMatchObject({
+test("a stored repo-day is read from what it kept: its subjects under its first commit", () => {
+  const unit = {
+    date: "2026-10-09",
+    end: "2026-10-09T12:00:00.000Z",
+    hash: "0",
     id: unitId("git", "photo-app", "2026-10-09"),
     key: "photo-app",
-    source: "git",
-    stats: {
-      added: 300,
-      fromMe: 1,
-      items: 3,
-      others: { Jérôme: 2 },
-      removed: 60,
-    },
+    people: [],
+    refs: ["git:photo-app/1", "git:photo-app/3"],
+    schemaVersion: 1 as const,
+    source: "git" as const,
+    start: "2026-10-09T11:00:00.000Z",
+    stats: { added: 300, chars: 0, fromMe: 1, items: 3, removed: 60 },
     summary: "Change 1; Change 2; Change 3",
     title: "photo-app: 3 commits (2 by others), +300 −60",
-  });
-  expect(b?.unit.refs).toEqual(["git:photo-app/1", "git:photo-app/3"]);
+  };
+  const built = builtFor(unit, () => null);
+  expect(built?.text).toBe(
+    "photo-app: 3 commits (2 by others), +300 −60\nChange 1; Change 2; Change 3"
+  );
+  expect(built?.messages).toEqual([
+    {
+      at: "2026-10-09T11:00:00.000Z",
+      fromMe: true,
+      id: "git:photo-app/1",
+      sender: "person:me",
+      text: "Change 1; Change 2; Change 3",
+    },
+  ]);
 });
 
 test("a day read again in another country keeps its local dates, times and unit ids", () => {

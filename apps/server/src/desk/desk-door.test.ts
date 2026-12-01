@@ -282,7 +282,6 @@ test("the contract: his own Life's agent is told the Mac is its own; a second Li
     );
     expect(text).toContain("name the matter before you act");
     expect(text).toContain("never with a Monitor");
-    expect(text).toContain("`github` is a wait channel");
     expect(text).toContain("he is here, so answer and ask him in the chat");
     expect(text).toContain("never by his yes in the chat");
     expect(text).toContain(
@@ -295,9 +294,6 @@ test("the contract: his own Life's agent is told the Mac is its own; a second Li
       "Write a card's `context` in Markdown: why you ask, why this draft, what you tried"
     );
     expect(text).toContain("a dead link refuses the card");
-    expect(text).toContain(
-      'A wait can watch GitHub: `channels: ["github_activity"]` with `repo: "owner/name"`'
-    );
   }
 });
 

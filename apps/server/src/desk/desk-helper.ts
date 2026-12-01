@@ -16,6 +16,7 @@ import { piRuntime } from "./runtimes/pi-runtime";
 import { runtimeRowsOf } from "./runtimes/runtime-rows";
 import {
   stepFollowsAndStops,
+  stepGithubWaits,
   stepMatterIds,
   stepMoves,
   stepRoleCheck,
@@ -94,6 +95,10 @@ export async function desk() {
     log("desk.store_step", {
       done: stepFollowsAndStops(),
       step: "follows and stops",
+    });
+    log("desk.store_step", {
+      done: stepGithubWaits(),
+      step: "github waits",
     });
   } catch (error) {
     log("desk.store_step", { ...errorOf(error), ok: false });
