@@ -326,23 +326,18 @@ import XCTest
 
 /// The Debug gallery covers Settings, rather than rendering inside its turn.
 @MainActor final class GallerySheetTests: FlowTest {
-    func testGalleryReturnsToSettings() throws {
+    func testGalleryReturnsToSettings() {
         launch("H1")
         askLife("settings")
-        let diagnostics = element("pendant.settings.diagnostics")
-        for _ in 0..<8 where !diagnostics.isHittable { app.swipeUp() }
-        poll("the Settings help rows") { diagnostics.isHittable }
-        let row = app.staticTexts["Component gallery"]
-        let open = try XCTUnwrap(
-            app.buttons.matching(identifier: "Open").allElementsBoundByIndex.first {
-                $0.isHittable && abs($0.frame.midY - row.frame.midY) < 22
-            })
+        let open = app.buttons["settings.gallery"]
+        for _ in 0..<8 where !open.isHittable { app.swipeUp() }
+        poll("the gallery button") { open.isHittable }
         open.tap()
         let gallery = app.navigationBars["Component gallery"]
         appears(gallery, "the gallery")
         poll("the gallery covers the thread") { !self.field.isHittable }
         app.buttons["Close"].tap()
         vanishes(gallery, "the gallery dismissed")
-        poll("the same Settings help rows") { diagnostics.isHittable && self.field.isHittable }
+        poll("the same Settings gallery button") { open.isHittable && self.field.isHittable }
     }
 }

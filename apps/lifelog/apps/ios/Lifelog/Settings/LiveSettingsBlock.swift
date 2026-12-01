@@ -341,6 +341,7 @@ struct LiveSettingsBlock: View {
                 rows {
                     Row(title: "Component gallery", icon: "square.grid.2x2") {
                         RowButton(title: "Open") { door.open(.gallery) }
+                            .accessibilityIdentifier("settings.gallery")
                     }
                 }
             #endif
