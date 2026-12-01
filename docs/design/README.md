@@ -65,22 +65,13 @@ Catalog of proposals and picks. A pick governs its scope immediately; "In App v4
 
 | Design | What it is | Where it stands |
 |---|---|---|
-| [Thread items — three directions](2026-12-01-thread-items/index.html) | A print workshop across live rows, voices, notices and decisions in both themes. Next move recommended. | Open |
-| [Halo controls — three directions](2026-12-01-aura-controls/index.html) | Every edge state, colour, tuning control, save outcome and spoken change, in three layouts and both themes; Just enough recommended | Open |
-| [Ask cards — three directions](2026-12-01-ask-cards/index.html) | Every card kind, list, arrival, draft and decision lifecycle in both themes; Decision first recommended | Open |
-| [Shared components — three directions](2026-12-01-shared-components/index.html) | Shared controls, row feedback, checks, fields, clips, links and small states in both themes; In line recommended | Open |
-| [Ask Life field — three directions](2026-12-01-ask-field/index.html) | Every composer, dictation, recovery, working and Tell Life state in both themes; Compact recommended | Open |
-| [Pendant — three directions](2026-12-01-pendant/index.html) | Every pendant page, recovery, pairing, replacement and audio decision in three finished layouts and both themes; A recommended | Open |
+| [Thread items · Next move](2026-12-01-thread-items/index.html) | A print workshop across live rows, voices, notices and decisions. Design only. | Picked |
+| [Shared components · In line](2026-12-01-shared-components/index.html) | Controls, row feedback, checks, fields, clips and links. Design only. | Picked |
 | [Pendant](2026-11-30-undesigned-areas/pendant.html) | Two ways to arrange status, the immediate recording switch, recovery, pairing and replacement on its existing page | Open |
-| [Phone onboarding — three variants](2026-12-01-onboarding/index.html) | First pairing, permissions, pendant, messaging and interview in both themes; one quiet list recommended | Open |
 | [Phone onboarding](2026-11-30-undesigned-areas/onboarding.html) | Two row layouts for the picked permission list, its in-place Why?, messaging apps and the setup question | Open |
-| [Settings rows · three layouts](2026-12-01-settings-rows/index.html) | Three complete in-thread layouts, all settings and permission states, focused switch and offer; dark and light. Grouped controls recommended | Open |
 | [Settings rows](2026-11-30-undesigned-areas/settings-rows.html) | Compact groups or groups with context; every real setting acts in place in one turn | Open |
-| [Connection — three directions](2026-12-01-connection/index.html) | Both connections, every check, pending work, pairing and reachability in three layouts and both themes; A recommended | Open |
 | [Connection](2026-11-30-undesigned-areas/connection.html) | Next action first or check results first, for Life and the pendant server | Open |
-| [Profile — three directions](2026-12-01-profile/index.html) | People and organizations as in-thread answers, every profile and unfolded matter read state, three layouts and both themes; A recommended | Open |
 | [Profile](2026-11-30-undesigned-areas/profile.html) | Open asks and matters first, then situation; details or ways to reach the person next | Open |
-| [Backup — three directions](2026-12-01-backup/index.html) | Create, share, restore, confirmation, switch and failures in three complete in-thread layouts and both themes; A recommended | Open |
 | [Backup and restore](2026-11-30-undesigned-areas/backup.html) | One action group or separate create and restore sections, including the restored-library confirmation | Open |
 | [Tell Life about this, v2](2026-11-30-tell-life-about-this-v2.html) | Proposal, revises v1 on the owner's verdict: only on an opened item, never on a list row. A worded "Tell Life" pill arms a bar above the ask field (two joins with the rounded field to choose from), the placeholder names the item, sending is his own turn "About <title>: …", processing shows only on the pill, then the thread scrolls to his turn and Life's answer | [Picked](philosophy.md#30-nov-2026) |
 | [Tell Life about this](2026-11-30-tell-life-about-this.html) | Set aside in favour of [v2](2026-11-30-tell-life-about-this-v2.html). Proposal, three variations: tell Life one thing about one item, the way a messaging app replies to a message. An action on rows and cards, a bar pinned on the field naming the item, the placeholder, "Telling Life…" until Life has it, Life's answer as a normal turn, cancel. A quiet mark and joined bar; a press menu and floating chip; the item itself rising into the bar | Set aside |

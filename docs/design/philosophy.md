@@ -518,6 +518,8 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 
 ### 1 Dec 2026
 
+- The owner picked variant A for ask cards, the ask field, halo controls, backup, connection, diagnostics, onboarding, pendant, profile, settings rows, answer blocks, shared components and thread items. <!-- picks: first-design-variants -->
+
 - Leave clearly more space between the owner's words and Life's reply in turn by turn and mix. <!-- picks: thread-speaker-gap -->
 - In threaded, put the owner's words in a right-aligned bubble. Life's answer starts at the leading edge. <!-- picks: thread-question-bubble -->
 - Use fewer text sizes across the conversation. Make paragraphs, lists and section labels large enough to read
@@ -545,11 +547,12 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
+| `first-design-variants` | approved | Each area keeps its first design. Thread items and shared components retain a single design example. | [Design index](README.md#proposals) |
 | `thread-speaker-gap` | approved | More space between question and answer. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `thread-question-bubble` | approved | Threaded questions align right in a bubble. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `thread-reading-size` | approved | A 22-point reading size and 26-point headline. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `dark-only` | superseded by `phone-appearance` | The earlier dark-only phone | [App v4][v4] |
-| `phone-appearance` | approved | The phone applies Auto, Dark and Light. The design tokens support both themes. | [Appearance](2026-12-01-settings-rows/index.html#theme) |
+| `phone-appearance` | approved | The phone applies Auto, Dark and Light. The design tokens support both themes. | [Appearance](2026-12-01-shared-components/index.html) |
 | `decision-follow-up` | approved | 1A · The outcome of a decision stays on the item. | [Decision follow-up][into-chat] |
 | `phone-turn` | approved | 2A · A local command adds an already answered turn without calling Life. | [Phone turns][into-chat] |
 | `waiting-count` | approved | 3A · The round number opens the list locally. The broken connection mark opens connection. | [The count][into-chat] |

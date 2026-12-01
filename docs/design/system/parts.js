@@ -19,6 +19,7 @@ export const MARK = {
   clock: svg("M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2"),
   doc: svg("M7 3h7l5 5v13H7zM14 3v5h5"),
   fold: svg("m6 15 6-6 6 6", 2, true),
+  paintbrush: svg("M9 14 18 4c2-2 5 0 3 2L11 16M11 16c0 4-4 5-8 5 2-1 2-2 2-4 0-3 2-4 4-3Z"),
   full: svg("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"),
   open: svg("M8 16 16 8M9.5 8H16v6.5"),
   person: svg("M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM5 20a7 7 0 0 1 14 0"),

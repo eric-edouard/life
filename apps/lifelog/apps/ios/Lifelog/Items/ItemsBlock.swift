@@ -49,13 +49,13 @@ struct PicturesBlock: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Metrics.Spacing.m) {
-                ForEach(refs, id: \.self) { ref in
+                ForEach(Array(refs.enumerated()), id: \.element) { index, ref in
                     if let party = party(for: ref) {
                         Button {
                             if let url = URL.lifeOpen(ref, name: party.name) { openURL(url) }
                         } label: {
                             VStack(spacing: Metrics.Spacing.xs) {
-                                Face(party: party, size: 56)
+                                Face(party: party, size: index == 0 ? 72 : 56)
                                 Text(party.name).font(.line).foregroundStyle(Palette.muted).lineLimit(1)
                             }
                             .frame(minWidth: Metrics.tapTarget)

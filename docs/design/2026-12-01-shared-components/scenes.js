@@ -86,22 +86,15 @@ const cases = [
   ]}
 ];
 
-const variants = [
-  ["A · In line (recommended)","A compact reading row; action immediately below only when needed."],
-  ["B · Grouped","One contained object per state, with controls next to its meaning."],
-  ["C · Read first","A generous reading hierarchy, then an independent full-width control."]
-];
 const family = document.querySelector("#family");
 const theme = document.querySelector("#theme");
 const focus = document.querySelector("#focus");
 family.innerHTML = cases.map((c,i)=>'<option value="'+i+'">'+esc(c.name)+'</option>').join("");
 const board = document.querySelector("#board");
-function specimen(item, direction) {
+function specimen(item) {
   const [state, label, control, icon] = item;
   const words = stack(title(label), muted(state));
-  if(direction===0) return control.startsWith("<span") || control.startsWith("<small") ? row(words,control) : stack(row(words,mark(icon,state)),control);
-  if(direction===1) return box(stack('<div data-row style="justify-content:flex-start">'+mark(icon,state)+words+'</div>',control));
-  return stack('<h3 style="font-size:var(--text-header)">'+esc(label)+'</h3>',muted(state),control);
+  return control.startsWith("<span") || control.startsWith("<small") ? row(words,control) : stack(row(words,mark(icon,state)),control);
 }
 function fillFocus(){
  focus.innerHTML = '<option value="all">All states</option>'+cases[Number(family.value)].items.map(([name],i)=>'<option value="'+i+'">'+esc(name)+'</option>').join("");
@@ -109,7 +102,7 @@ function fillFocus(){
 function render(){
   const c = cases[Number(family.value)];
   document.documentElement.dataset.theme=theme.value;
-  board.innerHTML=variants.map(([name,desc],i)=>'<article><header><h2>'+name+'</h2><p>'+desc+'</p></header><div data-phone class="life-system" style="color-scheme:'+theme.value+';background:var(--sheet);border-radius:var(--panel-radius);outline:1px solid var(--line)"><div data-top><b>9:41</b><span>•••</span></div><div data-top>'+ (c.sheet?title(c.name):row(mark("doc","3 waiting"),title("3"))) +(c.sheet?'<button data-icon aria-label="Close" style="background:var(--tint);border-radius:50%">×</button>':mark("bubble","Pendant"))+'</div><div data-scroll><h2 style="font-size:var(--text-question);line-height:1.15">'+esc(c.question)+'</h2><p>'+esc(c.intro)+'</p>'+c.items.filter((_,n)=>focus.value==="all"||Number(focus.value)===n).map(item=>'<section data-case>'+specimen(item,i)+'</section>').join("")+'</div><div data-field style="background:var(--tint);border-radius:2rem">'+(c.sheet?muted("Close returns to the thread"):muted("Ask Life"))+(c.sheet?'<span data-icon>'+MARK.check+'</span>':'<span data-icon>'+MARK.speak+'</span>')+'</div></div></article>').join("");
+  board.innerHTML='<article><div data-phone class="life-system" style="color-scheme:'+theme.value+';background:var(--sheet);border-radius:var(--panel-radius);outline:1px solid var(--line)"><div data-top><b>9:41</b><span>•••</span></div><div data-top>'+ (c.sheet?title(c.name):row(mark("doc","3 waiting"),title("3"))) +(c.sheet?'<button data-icon aria-label="Close" style="background:var(--tint);border-radius:50%">×</button>':mark("bubble","Pendant"))+'</div><div data-scroll><h2 style="font-size:var(--text-question);line-height:1.15">'+esc(c.question)+'</h2><p>'+esc(c.intro)+'</p>'+c.items.filter((_,n)=>focus.value==="all"||Number(focus.value)===n).map(item=>'<section data-case>'+specimen(item)+'</section>').join("")+'</div><div data-field style="background:var(--tint);border-radius:2rem">'+(c.sheet?muted("Close returns to the thread"):muted("Ask Life"))+(c.sheet?'<span data-icon>'+MARK.check+'</span>':'<span data-icon>'+MARK.speak+'</span>')+'</div></div></article>';
 }
 family.addEventListener("change",()=>{fillFocus();render()});
 focus.addEventListener("change",render);

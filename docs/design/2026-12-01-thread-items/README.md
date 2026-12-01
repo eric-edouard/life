@@ -1,14 +1,8 @@
 # Thread items · 1 December 2026
 
-[Open the comparison](index.html). Choose a moment to see it in three layouts. Select a single layout on a small screen. Each phone keeps its own local choices.
+[Open Next move](index.html). Choose a moment to see its headline, then unfold a row for its reason and action.
 
-| Layout | When it helps |
-| --- | --- |
-| **Next move · recommended** | A short headline leads straight to the bare rows. The reason and action unfold together. Two open decisions fit above the field with room for the next row. |
-| From the conversation | The written source comes first, so someone returning to the thread can recall why the choice exists. It takes more vertical space. |
-| As it happened | An arrival time stays beside each item, making several updates from one afternoon easier to distinguish. Each expanded item gets a narrower text column. |
-
-[Dark comparison](dark.jpg) · [Light comparison](light.jpg). Both show the same two open items. Notices, the stationary composer and the opening greeting keep their existing roles in every layout.
+[Dark preview](dark.jpg) · [Light preview](light.jpg)
 
 ## What to try
 
@@ -18,6 +12,6 @@
 - Compare a queued choice with a dropped choice after reconnecting. The latter says why the room reservation did not go through.
 - Open the linked workshop, read its situation or goal, and unfold the source. Earlier and latest turns, a partial read, a failed read, and a retry have separate examples.
 
-The [moment list](moments.js) contains 93 directly selectable states spanning arrivals, turns, linked items, work milestones, sends, voice naming, rating, notices and contextual replies. The comparison uses the shared row, items, document, draft, face-choice, steps and edge renderers. The timeline gutter and source-first order are proposed compositions of existing pieces.
+The [moment list](moments.js) contains 93 directly selectable states spanning arrivals, turns, linked items, work milestones, sends, voice naming, rating, notices and contextual replies. The design uses the shared row, items, document, draft, face-choice, steps and edge renderers.
 
 The print workshop, names, quotes, audio and message outcomes are fictional. The clips are synthesized locally. Timing illustrates the transition between states. This is a browser prototype. Native layout, VoiceOver, device audio and live delivery remain unverified.

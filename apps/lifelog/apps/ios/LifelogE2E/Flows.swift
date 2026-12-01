@@ -323,3 +323,19 @@ import XCTest
         app.scrollViews.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 }
+
+@MainActor final class ComponentGalleryTests: FlowTest {
+    func testOpenAndCloseFromPaintbrush() {
+        launch("P1")
+        app.buttons["Design tools"].tap()
+        app.buttons["Component gallery"].tap()
+        appears(app.navigationBars["Component gallery"], "the component gallery")
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "ItemsBlock")).firstMatch.tap()
+        appears(app.buttons["Next"], "a component page")
+        app.buttons["Next"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        appears(app.navigationBars["Component gallery"], "back on the list")
+        app.buttons["Close"].firstMatch.tap()
+        appears(app.buttons["Design tools"], "the thread again")
+    }
+}
