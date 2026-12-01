@@ -1,5 +1,7 @@
 # Designs
 
+> **Archived / Historical (1 Dec 2026):** The HTML prototype library (`docs/design/system/`) and its Swift-to-HTML mirror checks are retired and kept here for decision history only. Live UI components are now defined in the canonical A2UI v1.0 catalog (`apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Resources/life-catalog.json` + `design-catalog.json`) and previewed directly in the iPhone app's Component Gallery.
+
 Every design of Life's app, by date, each named `YYYY-MM-DD-<name>` by the day it was first made. Open them in the
 designs app (`apps/design`): https://designs.ericedouard.com from any device, served by the Mac from its live checkout
 (`bun run design`, kept up by launchd), so it always shows what the checkout holds. Its tabs are this file's sections

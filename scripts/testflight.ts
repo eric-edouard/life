@@ -43,6 +43,7 @@ await $`asc publish testflight ${[
   ...["--app", app.id, "--group", group.id, "--wait"],
   ...["--project", join(IOS, "Lifelog.xcodeproj"), "--scheme", "Lifelog"],
   ...["--archive-xcodebuild-flag", "-allowProvisioningUpdates"],
+  ...["--archive-xcodebuild-flag", "-skipPackagePluginValidation"],
   ...["--archive-xcodebuild-flag", `CURRENT_PROJECT_VERSION=${build}`],
   ...["--build-number", build],
   ...(notes ? ["--test-notes", notes, "--locale", "en-US"] : []),

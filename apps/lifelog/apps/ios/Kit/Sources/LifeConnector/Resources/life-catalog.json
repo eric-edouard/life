@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "actions": ["open_maps", "answer", "open_ref", "copy_text"],
+  "blocks": 2,
+  "catalogId": "urn:life:catalog:v1",
+  "components": {
+    "Badge": {
+      "additionalProperties": false,
+      "description": "Compact status or category pill using Life's semantic tone tokens.",
+      "properties": {
+        "component": { "const": "Badge" },
+        "id": { "type": "string" },
+        "text": { "oneOf": [{ "type": "string" }, { "properties": { "@path": { "type": "string" } }, "required": ["@path"], "type": "object" }] },
+        "tone": { "enum": ["neutral", "flag", "ai", "ok"] },
+        "weight": { "type": "number" }
+      },
+      "required": ["id", "component", "text"],
+      "type": "object"
+    },
+    "Button": { "basic": true },
+    "Card": { "basic": true },
+    "CheckBox": { "basic": true },
+    "ChoicePicker": { "basic": true },
+    "Column": {
+      "additionalProperties": false,
+      "description": "Vertical stack with Life's Metrics.Spacing gap token.",
+      "properties": {
+        "align": { "enum": ["start", "center", "end", "stretch"] },
+        "children": { "items": { "type": "string" }, "type": "array" },
+        "component": { "const": "Column" },
+        "gap": { "enum": ["xs", "s", "m", "l"] },
+        "id": { "type": "string" },
+        "justify": { "enum": ["start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly", "stretch"] },
+        "weight": { "type": "number" }
+      },
+      "required": ["id", "component", "children"],
+      "type": "object"
+    },
+    "Divider": { "basic": true },
+    "Face": {
+      "additionalProperties": false,
+      "description": "Circular avatar disc showing initials (or a future photo) in Life's palette.",
+      "properties": {
+        "component": { "const": "Face" },
+        "id": { "type": "string" },
+        "initials": { "oneOf": [{ "type": "string" }, { "properties": { "@path": { "type": "string" } }, "required": ["@path"], "type": "object" }] },
+        "size": { "enum": ["row", "profile"] },
+        "weight": { "type": "number" }
+      },
+      "required": ["id", "component", "initials"],
+      "type": "object"
+    },
+    "Icon": { "basic": true },
+    "Image": { "basic": true },
+    "List": { "basic": true },
+    "Progress": {
+      "additionalProperties": false,
+      "description": "Milestone or budget progress bar using Life's semantic tone tokens.",
+      "properties": {
+        "component": { "const": "Progress" },
+        "id": { "type": "string" },
+        "tone": { "enum": ["neutral", "flag", "ai", "ok"] },
+        "value": { "oneOf": [{ "maximum": 1, "minimum": 0, "type": "number" }, { "properties": { "@path": { "type": "string" } }, "required": ["@path"], "type": "object" }] },
+        "weight": { "type": "number" }
+      },
+      "required": ["id", "component", "value"],
+      "type": "object"
+    },
+    "Row": {
+      "additionalProperties": false,
+      "description": "Horizontal stack with Life's Metrics.Spacing gap token.",
+      "properties": {
+        "align": { "enum": ["start", "center", "end", "stretch"] },
+        "children": { "items": { "type": "string" }, "type": "array" },
+        "component": { "const": "Row" },
+        "gap": { "enum": ["xs", "s", "m", "l"] },
+        "id": { "type": "string" },
+        "justify": { "enum": ["start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly", "stretch"] },
+        "weight": { "type": "number" }
+      },
+      "required": ["id", "component", "children"],
+      "type": "object"
+    },
+    "Tabs": { "basic": true },
+    "Text": {
+      "additionalProperties": false,
+      "description": "Life typography text using semantic TypeStep roles (never raw sizes or hex colors).",
+      "properties": {
+        "component": { "const": "Text" },
+        "id": { "type": "string" },
+        "role": { "enum": ["title", "body", "strong", "muted", "caption", "mono"] },
+        "text": { "oneOf": [{ "type": "string" }, { "properties": { "@path": { "type": "string" } }, "required": ["@path"], "type": "object" }] },
+        "variant": { "enum": ["body", "caption"] },
+        "weight": { "type": "number" }
+      },
+      "required": ["id", "component", "text"],
+      "type": "object"
+    },
+    "TextField": { "basic": true }
+  },
+  "icons": [
+    "arrowBack",
+    "calendarToday",
+    "check",
+    "close",
+    "event",
+    "locationOn",
+    "mail",
+    "mic",
+    "person",
+    "search",
+    "send"
+  ],
+  "protocolVersion": "1.0",
+  "tokens": {
+    "gaps": ["xs", "s", "m", "l"],
+    "textRoles": ["title", "body", "strong", "muted", "caption", "mono"],
+    "tones": ["neutral", "flag", "ai", "ok"]
+  }
+}

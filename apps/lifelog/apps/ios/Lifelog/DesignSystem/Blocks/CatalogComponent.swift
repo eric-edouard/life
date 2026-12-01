@@ -1,158 +1,449 @@
+import A2UICore
+import A2UIJSON
+import A2UISwiftUI
+import BasicCatalog
+import BasicCatalogSwiftUI
+import JSONSchema
 import LifeConnector
 import SwiftUI
+import UIKit
 
-/// One component of the design catalog, drawn from its tree (`DesignCatalog.component`): the look lives in
-/// `design-catalog.json`, the blocks here in Swift. A screen names the component and hands it its data.
+/// One component of the design catalog, drawn through Google's A2UI v1.0 SwiftUI renderer (`LifeA2UICatalog`):
+/// `life-catalog.json` defines the canonical closed schema (semantic tokens only — no raw sizes or hex colors),
+/// `design-catalog.json` (served live from `<state>/design/`) holds the templates, and every visual element renders
+/// natively with Life's tokens (`Palette`, `Metrics`, `Typography`, `Glyph`, and pill buttons).
 ///
 /// The served entry wins when this build can draw it; else the bundled one (`DesignCatalog.component`), so one bad edit
-/// falls back for that component alone. No block draws a size, a colour or a number of its own: a type step, a `Metrics`
-/// value, a `Palette` colour.
+/// falls back for that component alone. Every surface runs under `MessageProcessor(validationConfig: .strict)`.
 struct CatalogComponent: View {
     /// The answer block kind it draws (`place`, `phrase`).
     let name: String
-    /// Its data: each param's value by name, as its tree's `$name` slots read them.
+    /// Its data: each param's value by name, bound into the A2UI `dataModel`.
     let data: [String: String]
-    /// The action its data offers, when a node names one (`CatalogAction`).
+    /// The action its data offers, when a button fires a `CatalogAction`.
     var tap: (CatalogAction) -> Void = { _ in }
     @Environment(\.designCatalog) private var catalog
 
     var body: some View {
         if let entry = catalog.component(name), entry.isSupported {
-            CatalogNodeView(node: entry.tree, data: data, tap: tap)
-        }
-    }
-}
-
-/// A node of a component's tree, and the place each building block's look lives.
-private struct CatalogNodeView: View {
-    let node: CatalogNode
-    let data: [String: String]
-    var tap: (CatalogAction) -> Void = { _ in }
-
-    var body: some View {
-        switch node {
-        case .card(let children, let action): card(children, action)
-        case .text(let text, let style, let weight):
-            Text(value(text)).font(Self.step(style, weight)).foregroundStyle(Self.colour(style))
-        case .icon(let mark, let isRound): CatalogMark(name: mark, isRound: isRound)
-        case .listItem(let title, let subtitle, let icon, let trailing, let children):
-            listRow(title, subtitle, icon, trailing, children)
-        case .row(let children, let gap):
-            HStack(spacing: Self.spacing(gap)) { nodes(children) }
-        case .stack(let children, let gap):
-            VStack(alignment: .leading, spacing: Self.spacing(gap)) { nodes(children) }
-        // The locked draft draws with the one Swift view that owns a draft and its Send control, from the card's own
-        // data: no component arranges it, and it is wired when cards move onto the catalog (M4).
-        case .draft, .unknown: EmptyView()
-        }
-    }
-
-    private func card(_ children: [CatalogNode], _ action: CatalogAction?) -> some View {
-        let content = VStack(alignment: .leading, spacing: Metrics.Spacing.m) { nodes(children) }
-            .padding(.vertical, Metrics.Spacing.m).padding(.horizontal, Metrics.Spacing.l)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
-        return Button {
-            if let action { tap(action) }
-        } label: {
-            content
-        }
-        .buttonStyle(.plain).disabled(action == nil)
-    }
-
-    private func listRow(
-        _ title: String, _ subtitle: String?, _ icon: CatalogNode.Icon?,
-        _ trailing: CatalogNode.Trailing?, _ children: [CatalogNode]
-    ) -> some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            if let icon { CatalogMark(name: icon.mark, isRound: icon.isRound) }
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                Text(value(title)).font(.rowTitle)
-                if let subtitle { Text(value(subtitle)).font(.line).foregroundStyle(Palette.muted) }
-                nodes(children)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let trailing {
-                if let text = trailing.text {
-                    Text(value(text)).font(.lineStrong).foregroundStyle(Palette.muted)
+            let payload = entry.envelopeJSON(surfaceID: name, catalogID: LifeA2UICatalog.id, data: data)
+            LifeA2UISurface(surfaceID: name, payload: payload) { eventName, context in
+                if eventName == CatalogAction.copyText.rawValue, let text = context["text"] {
+                    UIPasteboard.general.string = text
                 }
-                if let symbol = trailing.symbol { CatalogMark(name: symbol, isRound: false) }
+                if let action = CatalogAction(rawValue: eventName) { tap(action) }
             }
         }
     }
 
-    private func nodes(_ list: [CatalogNode]) -> some View {
-        ForEach(Array(list.enumerated()), id: \.offset) { _, child in
-            CatalogNodeView(node: child, data: data, tap: tap)
+    /// Renders a dynamic A2UI v1.0 `createSurface` payload (for blocks whose shape varies at runtime, like `QuestionBlock`).
+    @ViewBuilder static func surface(
+        id: String,
+        payload: String,
+        onEvent: @escaping @MainActor @Sendable (String, [String: String]) -> Void = { _, _ in }
+    ) -> some View {
+        LifeA2UISurface(surfaceID: id, payload: payload, onEvent: onEvent)
+    }
+}
+
+/// Life's derived A2UI v1.0 catalog: inherits standard layout, bindings, accessibility, and strict JSON Schema
+/// validation from `BasicCatalog` while extending `Text`, `Row`, `Column`, `Icon`, `Badge`, and `Face` with
+/// Life's canonical semantic tokens from `life-catalog.json`.
+enum LifeA2UICatalog {
+    static let id = LifeCatalogSpec.current.catalogId
+
+    private static func customAPI(name: String, fallback: AnyComponentAPI? = nil) -> AnyComponentAPI {
+        if let json = LifeCatalogSpec.current.schemaJSON(for: name),
+            let schema = try? Schema(instance: json, context: A2UISchemaRegistry.makeContext())
+        {
+            return AnyComponentAPI(name: name, schema: schema)
+        }
+        return fallback ?? AnyComponentAPI(name: name, schema: try! Schema(instance: "{}"))
+    }
+
+    static let catalog: Catalog<ComponentImplementation> = {
+        let base = BasicCatalogImplementation.makeCatalog(version: .v10, locale: .current)
+        let componentsByName = base.components
+
+        let lifeText = ComponentImplementation(
+            api: customAPI(
+                name: "Text",
+                fallback: componentsByName["Text"].map { AnyComponentAPI(name: $0.name, schema: $0.schema) })
+        ) { node in LifeA2UIText(node: node) }
+
+        let lifeRow = ComponentImplementation(
+            api: customAPI(
+                name: "Row", fallback: componentsByName["Row"].map { AnyComponentAPI(name: $0.name, schema: $0.schema) }
+            )
+        ) { node in LifeA2UIRow(node: node) }
+
+        let lifeColumn = ComponentImplementation(
+            api: customAPI(
+                name: "Column",
+                fallback: componentsByName["Column"].map { AnyComponentAPI(name: $0.name, schema: $0.schema) })
+        ) { node in LifeA2UIColumn(node: node) }
+
+        let lifeIcon: ComponentImplementation =
+            componentsByName["Icon"].map { api in
+                ComponentImplementation(api: api) { node in LifeA2UIIcon(node: node) }
+            } ?? BasicCatalogImplementation.icon
+
+        let lifeBadge = ComponentImplementation(api: customAPI(name: "Badge")) { node in LifeA2UIBadge(node: node) }
+        let lifeFace = ComponentImplementation(api: customAPI(name: "Face")) { node in LifeA2UIFace(node: node) }
+        let lifeProgress = ComponentImplementation(api: customAPI(name: "Progress")) { node in
+            LifeA2UIProgress(node: node)
+        }
+
+        let derived = try? base.derive(
+            id: id,
+            components: [
+                .keep("Card"),
+                .keep("Image"),
+                .keep("List"),
+                .keep("Button"),
+                .keep("Divider"),
+                .keep("CheckBox"),
+                .keep("ChoicePicker"),
+                .keep("TextField"),
+                .keep("Tabs"),
+                .add(lifeText),
+                .add(lifeRow),
+                .add(lifeColumn),
+                .add(lifeIcon),
+                .add(lifeBadge),
+                .add(lifeFace),
+                .add(lifeProgress),
+            ]
+        )
+        return derived ?? base
+    }()
+}
+
+// MARK: - Life semantic A2UI v1.0 components
+
+private func lifeSpacing(_ token: String?) -> CGFloat {
+    switch token {
+    case "xs": Metrics.Spacing.xs
+    case "s": Metrics.Spacing.s
+    case "l": Metrics.Spacing.l
+    default: Metrics.Spacing.m
+    }
+}
+
+private struct LifeA2UIText: View {
+    let node: Node
+
+    private var text: String { node.string(for: "text") ?? "" }
+    private var role: String {
+        node.string(for: "role") ?? (node.string(for: "variant") == "caption" ? "caption" : "body")
+    }
+
+    var body: some View {
+        let rendered = (try? AttributedString(markdown: text)) ?? AttributedString(text)
+        let base = Text(rendered).font(step).fixedSize(horizontal: false, vertical: true)
+        if let colour { base.foregroundStyle(colour) } else { base }
+    }
+
+    private var step: TypeStep {
+        switch role {
+        case "title": .rowTitle
+        case "strong": .bodyStrong
+        case "muted": .line
+        case "caption": .meta
+        case "mono": .monoDetail
+        default: .body15
         }
     }
 
-    /// A slot's value, or its literal text.
-    private func value(_ text: String) -> String {
-        guard text.hasPrefix("$") else { return text }
-        return data[String(text.dropFirst())] ?? ""
-    }
-
-    private static func spacing(_ gap: CatalogGap) -> CGFloat {
-        switch gap {
-        case .xs: Metrics.Spacing.xs
-        case .s: Metrics.Spacing.s
-        case .m: Metrics.Spacing.m
-        case .l: Metrics.Spacing.l
-        case .xl: Metrics.Spacing.xl
-        }
-    }
-
-    /// A style and a weight, each an existing step of the scale (`Typography`): no size of its own.
-    private static func step(_ style: CatalogStyle, _ weight: CatalogWeight) -> TypeStep {
-        switch (style, weight) {
-        case (.title, .strong): .rowTitle
-        case (.title, .regular): .titleLight
-        case (.body, .strong): .bodyStrong
-        case (.body, .regular): .body15
-        case (.secondary, .strong): .lineStrong
-        case (.secondary, .regular): .line
-        case (.caption, .strong): .metaStrong
-        case (.caption, .regular): .meta
-        }
-    }
-
-    private static func colour(_ style: CatalogStyle) -> Color {
-        switch style {
-        case .title, .body: Palette.fg
-        case .secondary: Palette.muted
-        case .caption: Palette.faint
+    private var colour: Color? {
+        switch role {
+        case "muted": Palette.muted
+        case "caption": Palette.faint
+        default: nil
         }
     }
 }
 
-/// One of Life's own marks, by the name the catalog writes (`records/design-catalog.ts`, `Mark`), on a faded round disc
-/// when the catalog asks for one.
-private struct CatalogMark: View {
-    let name: String
-    var isRound = false
+private struct LifeA2UIRow: View {
+    let node: Node
+    @Environment(\.a2uiCatalogs) private var catalogs
+    @Environment(\.a2uiDefaultCatalogID) private var defaultCatalogID
+
+    private var children: [Node] {
+        node.renderedChildren(for: "children", in: catalogs, defaultCatalogID: defaultCatalogID)
+    }
+
+    private var align: VerticalAlignment {
+        switch node.string(for: "align") {
+        case "center": .center
+        case "end": .bottom
+        default: .top
+        }
+    }
+
+    private var justify: String { node.string(for: "justify") ?? "start" }
+    private var isDistributed: Bool {
+        justify == "spaceBetween" || justify == "spaceAround" || justify == "spaceEvenly"
+    }
 
     var body: some View {
-        Glyph(Glyph.Mark(name) ?? .pin)
+        let items = children
+        HStack(alignment: align, spacing: isDistributed ? 0 : lifeSpacing(node.string(for: "gap"))) {
+            if justify == "end" || justify == "center" || justify == "spaceAround" || justify == "spaceEvenly" {
+                Spacer(minLength: 0)
+            }
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, child in
+                let isWeighted = child.double(for: "weight") != nil || child.int(for: "weight") != nil
+                ComponentNodeView(node: child)
+                    .frame(maxWidth: (isWeighted || justify == "stretch") ? .infinity : nil)
+                if isDistributed, index < items.count - 1 { Spacer(minLength: 0) }
+            }
+            if justify == "center" || justify == "spaceAround" || justify == "spaceEvenly" {
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxWidth: (isDistributed || justify == "stretch") ? .infinity : nil)
+    }
+}
+
+private struct LifeA2UIColumn: View {
+    let node: Node
+    @Environment(\.a2uiCatalogs) private var catalogs
+    @Environment(\.a2uiDefaultCatalogID) private var defaultCatalogID
+
+    private var children: [Node] {
+        node.renderedChildren(for: "children", in: catalogs, defaultCatalogID: defaultCatalogID)
+    }
+
+    private var align: HorizontalAlignment {
+        switch node.string(for: "align") {
+        case "center": .center
+        case "end": .trailing
+        default: .leading
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: align, spacing: lifeSpacing(node.string(for: "gap"))) {
+            ForEach(children, id: \.id) { child in
+                ComponentNodeView(node: child)
+            }
+        }
+        .frame(
+            maxWidth: node.string(for: "align") == "stretch" ? .infinity : nil,
+            alignment: Alignment(horizontal: align, vertical: .center))
+    }
+}
+
+private struct LifeA2UIIcon: View {
+    let node: Node
+
+    private var mark: Glyph.Mark {
+        switch node.string(for: "name") ?? "" {
+        case "locationOn", "location_on": .pin
+        case "calendarToday", "calendar_today", "event": .calendar
+        case "mail": .bubble
+        case "search": .search
+        case "person": .person
+        case "check": .tick
+        case "close": .close
+        case "arrowBack", "arrow_back": .back
+        case "mic": .mic
+        case "send": .send
+        default: .pin
+        }
+    }
+
+    var body: some View {
+        Glyph(mark)
             .foregroundStyle(Palette.muted)
             .frame(width: Metrics.disc, height: Metrics.disc)
-            .background(isRound ? Palette.tint : Color.clear, in: .circle)
+            .background(Palette.tint, in: .circle)
             .accessibilityHidden(true)
     }
 }
 
-extension Glyph.Mark {
-    /// Life's marks by the name the catalog writes: a mark added there without its case here draws the pin, so both
-    /// change together, and a new mark comes with a new building-block version (`DesignCatalog.blocks`).
-    init?(_ name: String) {
-        let marks: [String: Glyph.Mark] = [
-            "search": .search, "mic": .mic, "send": .send, "close": .close, "fold": .fold, "offline": .offline,
-            "mac": .mac, "open": .open, "tick": .tick, "bubble": .bubble, "calendar": .calendar, "pin": .pin,
-            "doc": .doc, "person": .person, "undo": .undo, "back": .back, "stop": .stop, "clock": .clock,
-            "card": .card, "wave": .wave, "life": .life, "bank": .bank, "speak": .speak, "full": .full,
-            "paintbrush": .paintbrush,
-        ]
-        guard let mark = marks[name] else { return nil }
-        self = mark
+private struct LifeA2UIBadge: View {
+    let node: Node
+
+    private var text: String { node.string(for: "text") ?? "" }
+    private var tone: Color {
+        switch node.string(for: "tone") {
+        case "flag": Palette.flag
+        case "ai": Palette.ai
+        case "ok": Palette.ok
+        default: Palette.muted
+        }
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.metaStrong)
+            .foregroundStyle(tone)
+            .padding(.horizontal, Metrics.Spacing.s)
+            .padding(.vertical, Metrics.Spacing.xs)
+            .background(tone.opacity(Metrics.Opacity.wash), in: .capsule)
+    }
+}
+
+private struct LifeA2UIFace: View {
+    let node: Node
+
+    private var initials: String { String((node.string(for: "initials") ?? "").prefix(2)) }
+    private var diameter: CGFloat {
+        node.string(for: "size") == "profile" ? Metrics.profileFace : Metrics.disc
+    }
+
+    var body: some View {
+        Text(initials)
+            .font(node.string(for: "size") == "profile" ? .profileName : .lineStrong)
+            .foregroundStyle(Palette.fg)
+            .frame(width: diameter, height: diameter)
+            .background(Palette.tint, in: .circle)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct LifeA2UIProgress: View {
+    let node: Node
+
+    private var value: Double { min(max(node.double(for: "value") ?? 0, 0), 1) }
+    private var tone: Color {
+        switch node.string(for: "tone") {
+        case "flag": Palette.flag
+        case "ai": Palette.ai
+        case "ok": Palette.ok
+        default: Palette.fg
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Palette.tint)
+                Capsule().fill(tone).frame(width: geo.size.width * value)
+            }
+        }
+        .frame(height: Metrics.Spacing.s)
+        .accessibilityValue("\(Int((value * 100).rounded())) percent")
+    }
+}
+
+private struct LifeA2UICardStyle: A2UICardStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.content
+            .padding(.vertical, Metrics.Spacing.m)
+            .padding(.horizontal, Metrics.Spacing.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+    }
+}
+
+private struct LifeA2UIButtonStyle: A2UIButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        switch configuration.variant {
+        case .borderless:
+            configuration.label
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+                .opacity(configuration.isPressed ? 0.7 : 1)
+        case .primary, .standard:
+            let isFilled = configuration.variant == .primary
+            configuration.label
+                .multilineTextAlignment(.center)
+                .font(.bodyStrong)
+                .foregroundStyle(isFilled ? Palette.on : Palette.fg)
+                .padding(.horizontal, Metrics.Spacing.l)
+                .padding(.vertical, Metrics.Spacing.s)
+                .frame(maxWidth: .infinity, minHeight: PillStyle.Size.row.rawValue)
+                .background(isFilled ? Palette.fg : Palette.tint, in: .capsule)
+                .opacity(configuration.isDisabled ? Metrics.Opacity.faded : configuration.isPressed ? 0.7 : 1)
+                .contentShape(.capsule)
+        }
+    }
+}
+
+// MARK: - Surface host & action bridge
+
+private final class LifeA2UIActionBridge: ActionHandling, @unchecked Sendable {
+    let onEvent: @MainActor @Sendable (String, [String: String]) -> Void
+
+    init(onEvent: @escaping @MainActor @Sendable (String, [String: String]) -> Void) {
+        self.onEvent = onEvent
+    }
+
+    nonisolated func handle(action: ResolvedAction, from surfaceID: String) {
+        guard case .event(let name, let context, _) = action.identity else { return }
+        var strings: [String: String] = [:]
+        if let context {
+            for (key, value) in context {
+                if let text = value.stringValue { strings[key] = text }
+            }
+        }
+        let callback = onEvent
+        Task { @MainActor in callback(name, strings) }
+    }
+
+    nonisolated func handle(error: RendererError, from surfaceID: String) {}
+}
+
+private struct LifeA2UISurface: View {
+    let surfaceID: String
+    let payload: String
+    let onEvent: @MainActor @Sendable (String, [String: String]) -> Void
+    @State private var model: LifeA2UISurfaceHost
+
+    init(
+        surfaceID: String,
+        payload: String,
+        onEvent: @escaping @MainActor @Sendable (String, [String: String]) -> Void
+    ) {
+        self.surfaceID = surfaceID
+        self.payload = payload
+        self.onEvent = onEvent
+        _model = State(initialValue: LifeA2UISurfaceHost(surfaceID: surfaceID, payload: payload, onEvent: onEvent))
+    }
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            if let surface = model.surface {
+                A2UISwiftUI.Surface(viewModel: surface, catalog: LifeA2UICatalog.catalog)
+                    .foregroundStyle(Palette.fg)
+                    .a2uiCardStyle(LifeA2UICardStyle())
+                    .a2uiButtonStyle(LifeA2UIButtonStyle())
+            }
+        }
+        .onChange(of: payload) { _, newPayload in
+            model = LifeA2UISurfaceHost(surfaceID: surfaceID, payload: newPayload, onEvent: onEvent)
+        }
+    }
+}
+
+@MainActor
+private final class LifeA2UISurfaceHost {
+    let processor: MessageProcessor
+    private let bridge: LifeA2UIActionBridge
+    let surfaceID: String
+
+    var surface: SurfaceViewModel? {
+        processor.surfaceGroupModel.surfacesMap[surfaceID]
+    }
+
+    init(
+        surfaceID: String,
+        payload: String,
+        onEvent: @escaping @MainActor @Sendable (String, [String: String]) -> Void
+    ) {
+        self.surfaceID = surfaceID
+        let bridge = LifeA2UIActionBridge(onEvent: onEvent)
+        self.bridge = bridge
+        self.processor = MessageProcessor(
+            catalogs: [LifeA2UICatalog.catalog],
+            actionHandler: bridge,
+            validationConfig: .strict
+        )
+        if let message = try? MessageParser().parse(jsonString: payload) {
+            processor.process(message: message)
+        }
     }
 }

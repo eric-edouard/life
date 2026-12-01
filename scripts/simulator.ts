@@ -97,6 +97,7 @@ export async function buildApp(udid: string, derivedData: string) {
       ...["-project", "apps/lifelog/apps/ios/Lifelog.xcodeproj"],
       ...["-scheme", "Lifelog", "-configuration", "Debug"],
       ...["-destination", `id=${udid}`, "-derivedDataPath", derivedData],
+      "-skipPackagePluginValidation",
       "build",
       "-quiet",
     ],
