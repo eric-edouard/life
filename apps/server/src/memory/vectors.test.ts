@@ -6,12 +6,17 @@ import {
   bytesOf,
   EMBEDDER_MODEL,
   embedderAt,
-  nearest,
+  nearestGroups,
   textHashOf,
   vectorOf,
 } from "../core/embedder";
 import { VECTORS } from "./memory-files";
-import { embedNew, embedQuery, readNearest } from "./vectors";
+import {
+  embedNew,
+  embedQuery,
+  readNearest,
+  readNearestGroups,
+} from "./vectors";
 
 const searched =
   (texts: { at: string; hash?: string; text: string }[], whole = false) =>
@@ -157,10 +162,16 @@ test("nearest merges only bounded top scores across partitions and preserves the
     .sort((a, b) => b[1] - a[1])
     .slice(0, 200)
     .map(([id]) => id);
-  expect(nearest([1, 0], items)).toEqual(wanted);
-  expect(nearest([1, 0], [["opposite", new Float32Array([-1, 0])]])).toEqual(
-    []
-  );
+  expect(
+    nearestGroups(
+      [1, 0],
+      items.map(([id, v]) => [[[0, id]], v]),
+      1
+    )
+  ).toEqual([wanted]);
+  expect(
+    nearestGroups([1, 0], [[[[0, "opposite"]], new Float32Array([-1, 0])]], 1)
+  ).toEqual([[]]);
 });
 
 test("an embedded backlog loads only the newly arrived text, once for duplicate hashes", async () => {
@@ -208,4 +219,38 @@ test("an embedded backlog loads only the newly arrived text, once for duplicate 
   expect(asked[0]).toBe("arrival");
   expect(asked.filter((t) => t === "arrival")).toHaveLength(1);
   expect(asked).not.toContain("backlog");
+});
+
+test("one scan ranks each section independently, including shared hashes", async () => {
+  const vectors = [
+    [1, 0],
+    [0.8, 0.6],
+    [-1, 0],
+  ];
+  await embedNew(
+    { embed: () => Promise.resolve(vectors), model: EMBEDDER_MODEL },
+    searched(
+      vectors.map((_, i) => ({ at: `2026-01-0${3 - i}`, text: String(i) }))
+    )
+  );
+  const groups = [
+    [
+      { id: "episode", text: "0" },
+      { id: "unit", text: "1" },
+    ],
+    [
+      { id: "chat", text: "1" },
+      { id: "mail", text: "0" },
+      { id: "opposite", text: "2" },
+    ],
+    [],
+  ];
+  expect(readNearestGroups([1, 0], groups)).toEqual(
+    groups.map((group) => readNearest([1, 0], () => group))
+  );
+  expect(readNearestGroups([1, 0], groups)).toEqual([
+    ["episode", "unit"],
+    ["mail", "chat"],
+    [],
+  ]);
 });

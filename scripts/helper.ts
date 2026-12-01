@@ -98,6 +98,7 @@ if (import.meta.main) {
       "--compile",
       "--minify",
       join(ROOT, "apps", "server", "src", "desk", "life-entry.ts"),
+      join(ROOT, "apps", "server", "src", "memory", "search-worker.ts"),
       "--outfile",
       join(out, "life"),
     ],
