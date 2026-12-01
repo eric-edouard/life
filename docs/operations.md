@@ -531,7 +531,7 @@ Everything is in the CLI (`bun life memory …`), and the connector's tools are 
   when Life reads no voice source (the embedder is voice's, `EMBEDDER_URL`) or the embedder is down. The watcher embeds what is new every 10 minutes
   (`embedNew`, into `derived/memory/vectors.sqlite`, safe to delete). Each pass takes at most 256 missing texts, newest
   first; hash progress survives restarts. Normalized float32 partitions hold at most 4,096 rows, and exact search
-  merges bounded best candidates without loading or sorting every vector.
+  merges bounded best candidates for every section in one scan without loading or sorting every vector. The connector runs search on its own worker so these reads do not stop the gateway.
 - `fetch <id> [--from-turn n] [--at instant] [--until instant]`: a conversation's or a unit's lines, 200 at a time. A
   turn ref (an ask's `ref`) opens its conversation as it is now, 5 turns before it. `--at`/`--until` cut a recording to
   a span, such as a call's (a recording cut): its turns that overlap it, a turn crossing an edge kept to its words

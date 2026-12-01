@@ -575,21 +575,23 @@ export function focus(text: string, query: string, max: number) {
   return clip(held.join("\n") || text, max);
 }
 
+interface PassageRanking {
+  candidates: ReturnType<typeof readPassageCandidates>;
+  near: string[];
+}
+
 /** Stored source-backed passages, ranked by the same text hashes for words and meaning. */
 export async function chatHits(
   words: string,
   range: DayRange = {},
-  vector?: number[]
+  vector?: number[],
+  ranking?: PassageRanking
 ) {
-  const candidates = readPassageCandidates(
-    words,
-    range,
-    false,
-    undefined,
-    !!vector
-  );
+  const candidates =
+    ranking?.candidates ??
+    readPassageCandidates(words, range, false, undefined, !!vector);
   const { held } = candidates;
-  const near = readNearest(vector, () => candidates.hashes);
+  const near = ranking?.near ?? readNearest(vector, () => candidates.hashes);
   const best = fuse([near, held])
     .slice(0, 10)
     .map(([id]) => id);
@@ -616,17 +618,14 @@ export async function chatHits(
 export async function mailHits(
   words: string,
   range: DayRange = {},
-  vector?: number[]
+  vector?: number[],
+  ranking?: PassageRanking
 ) {
-  const candidates = readPassageCandidates(
-    words,
-    range,
-    true,
-    undefined,
-    !!vector
-  );
-  const near = readNearest(vector, () => candidates.hashes);
+  const candidates =
+    ranking?.candidates ??
+    readPassageCandidates(words, range, true, undefined, !!vector);
   const { held } = candidates;
+  const near = ranking?.near ?? readNearest(vector, () => candidates.hashes);
   const rows = readPassages(range, true, undefined, [
     ...new Set([...near, ...held]),
   ]);

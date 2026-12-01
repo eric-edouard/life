@@ -8,7 +8,7 @@ import {
   type Embedder,
   embedAll,
   embedderAt,
-  nearest,
+  nearestGroups,
   textHashOf,
   vectorOf,
 } from "../core/embedder";
@@ -183,21 +183,28 @@ function pruneVectors(db: Database) {
   );
 }
 
-/** The nearest ids, scanning hash-addressed partitions while retaining only the best candidates. */
-export function readNearest(
+type Candidate = { id: string; hash: string } | { id: string; text: string };
+
+/** One hash-addressed scan for all sections; each keeps its own bounded best candidates. */
+export function readNearestGroups(
   vector: number[] | undefined,
-  items: () => ({ id: string; hash: string } | { id: string; text: string })[]
+  groups: readonly (readonly Candidate[])[]
 ) {
   if (!(vector && existsSync(VECTORS))) {
-    return [];
+    return groups.map(() => [] as string[]);
   }
-  const idsOf = new Map<string, string[]>();
-  for (const item of items()) {
-    const hash =
-      "hash" in item ? item.hash : textHashOf(EMBEDDER_MODEL, item.text);
-    const ids = idsOf.get(hash) ?? [];
-    ids.push(item.id);
-    idsOf.set(hash, ids);
+  const idsOf = new Map<string, [number, string][]>();
+  for (const [group, items] of groups.entries()) {
+    for (const item of items) {
+      const hash =
+        "hash" in item ? item.hash : textHashOf(EMBEDDER_MODEL, item.text);
+      const ids = idsOf.get(hash) ?? [];
+      ids.push([group, item.id]);
+      idsOf.set(hash, ids);
+    }
+  }
+  if (!idsOf.size) {
+    return groups.map(() => [] as string[]);
   }
   const db = openReadOnly(VECTORS);
   try {
@@ -234,14 +241,22 @@ export function readNearest(
         );
         for (const row of part) {
           const value = vectorOf(row.vector);
-          for (const id of idsOf.get(row.hash) ?? []) {
-            yield [id, value] as const;
-          }
+          yield [idsOf.get(row.hash) ?? [], value] as const;
         }
       }
     }
-    return nearest(vector, rows());
+    return nearestGroups(vector, rows(), groups.length);
   } finally {
     db.close();
   }
+}
+
+/** The single-section read, for matter evidence and callers ranking one kind of passage. */
+export function readNearest(
+  vector: number[] | undefined,
+  items: () => Candidate[]
+) {
+  return vector && existsSync(VECTORS)
+    ? (readNearestGroups(vector, [items()])[0] ?? [])
+    : [];
 }

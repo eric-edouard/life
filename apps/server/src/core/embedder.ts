@@ -141,9 +141,12 @@ const MIN_SIMILARITY = 0.25;
 
 /** How close two texts are in meaning: the cosine of their vectors, from -1 to 1. */
 export function similarityOf(a: ArrayLike<number>, b: ArrayLike<number>) {
-  let [dot, aa, bb] = [0, 0, 0];
+  let dot = 0;
+  let aa = 0;
+  let bb = 0;
   for (let i = 0; i < a.length; i += 1) {
-    const [x, y] = [a[i] ?? 0, b[i] ?? 0];
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
     dot += x * y;
     aa += x * x;
     bb += y * y;
@@ -157,28 +160,55 @@ export const closestOf = (
   vector: ArrayLike<number>
 ) => Math.max(-1, ...vectors.map((x) => similarityOf(x, vector)));
 
-/** The ids nearest `query`: at least `MIN_SIMILARITY`, keeping only `CANDIDATES` scores in memory. */
-export function nearest(
+/** Nearest ids per section: score a shared vector once, retaining at most CANDIDATES per section. */
+export function nearestGroups(
   query: readonly number[],
-  items: Iterable<readonly [string, Float32Array]>
+  items: Iterable<
+    readonly [readonly (readonly [number, string])[], Float32Array]
+  >,
+  count: number
 ) {
-  const best: { id: string; similarity: number }[] = [];
-  for (const [id, vector] of items) {
+  const groups = Array.from(
+    { length: count },
+    () => [] as { id: string; similarity: number }[]
+  );
+  for (const [ids, vector] of items) {
     const similarity = similarityOf(query, vector);
     if (!(similarity >= MIN_SIMILARITY)) {
       continue;
     }
-    const before = best.findIndex((b) => b.similarity < similarity);
-    if (before < 0) {
-      if (best.length < CANDIDATES) {
-        best.push({ id, similarity });
+    for (const [group, id] of ids) {
+      const best = groups[group];
+      if (
+        !best ||
+        (best.length === CANDIDATES &&
+          (best.at(-1)?.similarity ?? 0) >= similarity)
+      ) {
+        continue;
       }
-    } else {
-      best.splice(before, 0, { id, similarity });
-      if (best.length > CANDIDATES) {
-        best.pop();
+      const before = best.findIndex((b) => b.similarity < similarity);
+      if (before < 0) {
+        best.push({ id, similarity });
+      } else {
+        best.splice(before, 0, { id, similarity });
+        if (best.length > CANDIDATES) {
+          best.pop();
+        }
       }
     }
   }
-  return best.map((b) => b.id);
+  return groups.map((best) => best.map((b) => b.id));
+}
+
+/** The ids nearest `query`: at least MIN_SIMILARITY, keeping only CANDIDATES scores in memory. */
+export function nearest(
+  query: readonly number[],
+  items: Iterable<readonly [string, Float32Array]>
+) {
+  function* rows() {
+    for (const [id, value] of items) {
+      yield [[[0, id]] as const, value] as const;
+    }
+  }
+  return nearestGroups(query, rows(), 1)[0] ?? [];
 }
