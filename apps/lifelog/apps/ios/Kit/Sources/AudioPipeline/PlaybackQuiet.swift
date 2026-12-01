@@ -9,9 +9,22 @@ public struct PlaybackQuiet: Sendable, Equatable {
     }
 
     public static let paddingMillis: Int64 = 2_000
-    /// How often an open span is stored again. Stored ahead by as much, so audio a slow drain hands over mid-playback
-    /// is already covered, and a crash leaves at most this much of the room muted.
-    public static let refreshMillis: Int64 = 30_000
+    /// Renew halfway through the reservation, leaving time for the write to finish.
+    public static let refreshMillis: Int64 = 15_000
+    /// A crash leaves at most this much of the room muted.
+    public static let reserveMillis: Int64 = 30_000
+
+    /// Stop before the saved end, leaving the same padding as a normal close.
+    public static func speechMillisRemaining(until end: CaptureInstant, at now: CaptureInstant) -> Int64 {
+        now.distance(to: end) - paddingMillis
+    }
+
+    /// A late save cannot restart speech after the previous reservation's deadline.
+    public static func canSpeak(
+        until deadline: ContinuousClock.Instant?, at now: ContinuousClock.Instant
+    ) -> Bool {
+        deadline.map { now < $0 } ?? false
+    }
 
     public private(set) var openedAt: CaptureInstant?
     private var storedAt: CaptureInstant?
@@ -45,11 +58,11 @@ public struct PlaybackQuiet: Sendable, Equatable {
             return nil
         case (nil, true):
             (openedAt, storedAt) = (now, now)
-            return (.opened, now.advanced(by: -Self.paddingMillis)..<now.advanced(by: Self.refreshMillis))
+            return (.opened, now.advanced(by: -Self.paddingMillis)..<now.advanced(by: Self.reserveMillis))
         case (let start?, true):
             guard let storedAt, storedAt.distance(to: now) >= Self.refreshMillis else { return nil }
             self.storedAt = now
-            return (.extended, start.advanced(by: -Self.paddingMillis)..<now.advanced(by: Self.refreshMillis))
+            return (.extended, start.advanced(by: -Self.paddingMillis)..<now.advanced(by: Self.reserveMillis))
         case (let start?, false):
             (openedAt, storedAt) = (nil, nil)
             return (.closed, start.advanced(by: -Self.paddingMillis)..<now.advanced(by: Self.paddingMillis))

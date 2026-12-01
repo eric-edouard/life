@@ -48,6 +48,8 @@ final class PlaybackStore {
     @ObservationIgnored private var speech: SpokenPhrase?
     @ObservationIgnored private var phraseID: UUID?
     @ObservationIgnored private var quietRefresh: Task<Void, Never>?
+    @ObservationIgnored private var speechDeadline: Task<Void, Never>?
+    @ObservationIgnored private var speechUntil: ContinuousClock.Instant?
 
     init(library: LibraryStore?, sync: SyncStore?) {
         self.library = library
@@ -91,7 +93,9 @@ final class PlaybackStore {
         Task {
             let saved = await save?.value
             guard self.speech === speech else { return }
-            guard saved == true, quiet.openedAt == openedAt else {
+            guard saved == true, quiet.openedAt == openedAt,
+                PlaybackQuiet.canSpeak(until: speechUntil, at: .now)
+            else {
                 stop()
                 return
             }
@@ -165,6 +169,8 @@ final class PlaybackStore {
     func stop() {
         if let speech {
             self.speech = nil
+            speechDeadline?.cancel()
+            speechUntil = nil
             phraseID = nil
             speech.voice.stopSpeaking(at: .immediate)
             updateQuiet()
@@ -199,9 +205,11 @@ final class PlaybackStore {
     /// Opens, extends or closes the quiet span as the player and the route change, and stores it in the library,
     /// where the uploader leaves its audio out; a closed one is posted to the server through the outbox.
     private func updateQuiet() {
+        let now = CaptureInstant(.now)
+        let clockNow = ContinuousClock.now
         guard
             let update = quiet.update(
-                outLoud: outLoud, isPlaying: isPlaying, isSpeaking: speech != nil, at: CaptureInstant(.now))
+                outLoud: outLoud, isPlaying: isPlaying, isSpeaking: speech != nil, at: now)
         else { return }
         let seconds = update.span.lowerBound.distance(to: update.span.upperBound) / 1000
         switch update.change {
@@ -221,12 +229,29 @@ final class PlaybackStore {
         guard let library else { return }
         let previous = quietSaves
         let sync = sync
+        let phrase = speech
+        let deadline =
+            clockNow + .milliseconds(PlaybackQuiet.speechMillisRemaining(until: update.span.upperBound, at: now))
         quietSaves = Task {
             _ = await previous?.value
             let saved: Bool
             do {
                 try await library.setQuiet(.playback, update.span)
                 saved = true
+                if let phrase, self.speech === phrase, update.change != .closed {
+                    if PlaybackQuiet.canSpeak(until: deadline, at: .now),
+                        speechUntil == nil || PlaybackQuiet.canSpeak(until: speechUntil, at: .now)
+                    {
+                        speechUntil = deadline
+                        speechDeadline?.cancel()
+                        speechDeadline = Task { [weak self] in
+                            try? await Task.sleep(until: deadline, clock: .continuous)
+                            if !Task.isCancelled { self?.stop() }
+                        }
+                    } else {
+                        stop()
+                    }
+                }
             } catch {
                 _ = report(error)
                 saved = false
