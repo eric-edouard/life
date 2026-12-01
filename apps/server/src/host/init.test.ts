@@ -9,10 +9,18 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "../core/proc";
-import { integrity, loadTruth } from "../memory/read-truth";
+import { integrity, loadTruth, readOwner } from "../memory/read-truth";
 import { ownerIn } from "../records/truth";
 import { voiceServer } from "../sources/store-fixtures";
-import { engineSettingsOf, init, started } from "./init";
+import {
+  DEFAULT_OPENROUTER_BUDGET_USD,
+  DEFAULT_SOURCES,
+  engineSettingsOf,
+  init,
+  initialSettingsOf,
+  normalizePhone,
+  started,
+} from "./init";
 
 test("init makes a new owner's data that validates, commits it, and never runs twice", async () => {
   const parent = mkdtempSync(join(tmpdir(), "life-init-"));
@@ -85,23 +93,58 @@ test("each engine choice is its own settings: memory on Claude, on OpenRouter, o
     engine: "claude",
   });
   expect(engineSettingsOf("openrouter")).toEqual({
+    budget: { monthlyUsd: DEFAULT_OPENROUTER_BUDGET_USD },
     desk: { defaultRuntime: "pi", runtimes: {} },
     engine: "openrouter",
   });
   expect(engineSettingsOf("both")).toEqual({
+    budget: { monthlyUsd: DEFAULT_OPENROUTER_BUDGET_USD },
     desk: { defaultRuntime: "claude", runtimes: {} },
     engine: "openrouter",
   });
-  // A desk already set keeps its model overrides.
+  // Existing desk overrides and budget are preserved.
   expect(
-    engineSettingsOf("openrouter", {
-      runtimes: { claude: { model: "sonnet" } },
-    })
+    engineSettingsOf(
+      "openrouter",
+      { runtimes: { claude: { model: "sonnet" } } },
+      { monthlyUsd: 50 }
+    )
   ).toEqual({
     desk: { defaultRuntime: "pi", runtimes: { claude: { model: "sonnet" } } },
     engine: "openrouter",
   });
+  // `initialSettingsOf` seeds zero-setup sources (`told-life`, `agent`) without duplicating existing ones.
+  expect(
+    initialSettingsOf(
+      "openrouter",
+      { budget: undefined, desk: undefined, sources: ["told-life"] },
+      "French"
+    )
+  ).toEqual({
+    budget: { monthlyUsd: DEFAULT_OPENROUTER_BUDGET_USD },
+    desk: { defaultRuntime: "pi", runtimes: {} },
+    engine: "openrouter",
+    memoryLanguage: "French",
+    sources: [...DEFAULT_SOURCES],
+  });
+  // Phone normalization strips punctuation and requires E.164.
+  expect(normalizePhone(" +33 6 12-34-56-78 ")).toBe("+33612345678");
+  expect(normalizePhone("0612345678")).toBeUndefined();
 });
+
+test("readOwner reads the owner's persisted name, email and phone synchronously from truth/people.yaml", async () => {
+  const data = join(mkdtempSync(join(tmpdir(), "life-owner-")), "data");
+  expect(readOwner(data)).toBeUndefined();
+  await init(
+    { email: ["sam@example.com"], name: "Sam Doe", phone: ["+33612345678"] },
+    data
+  );
+  expect(readOwner(data)).toEqual({
+    email: "sam@example.com",
+    name: "Sam Doe",
+    phone: "+33612345678",
+  });
+}, 20_000);
 
 test("life ai sets the engine and the desk's runtime by the one mapping; life engine leaves the desk alone", () => {
   const install = mkdtempSync(join(tmpdir(), "life-engine-"));

@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
-import { parseTranscript, textOf, verifySignature } from "./elevenlabs";
+import { loadConfig } from "./config";
+import {
+  credits,
+  fetchTranscript,
+  parseTranscript,
+  submit,
+  textOf,
+  verifySignature,
+} from "./elevenlabs";
+import { isLocalOnly, scribeDisallowed } from "./speech-service";
 import { providerTranscript, signature, WEBHOOK_SECRET } from "./testing";
 
 test("transcript parses into timed words and speaker turns", () => {
@@ -121,4 +130,30 @@ test("webhook signature: valid, tampered, wrong secret, stale, malformed", () =>
   expect(verifySignature(`t=${now},v0=zz`, body, WEBHOOK_SECRET, now)).toBe(
     false
   );
+});
+
+test("ELEVENLABS_API_KEY is optional: local speech runs without it and Scribe calls refuse cleanly", async () => {
+  const config = loadConfig({
+    DATABASE_PATH: ":memory:",
+    DEVICE_TOKEN_HASH: "a".repeat(64),
+    IDENTITY_SECRET: "s".repeat(16),
+    IDENTITY_URL: "http://127.0.0.1:47614",
+    PUBLIC_BASE_URL: "http://127.0.0.1:47613",
+  });
+  expect(config.ELEVENLABS_API_KEY).toBeUndefined();
+  expect(isLocalOnly(config)).toBe(true);
+  expect(scribeDisallowed(config)).toContain("ElevenLabs");
+  expect(await credits(config)).toBeNull();
+  expect(await fetchTranscript(config, "tr_1")).toBeNull();
+  expect(
+    await submit(
+      config,
+      {
+        id: "job-1",
+        requestSentAt: null,
+        settings: { keyterms: [], languageCode: null, numSpeakers: null },
+      },
+      new Blob(["audio"])
+    )
+  ).toEqual({ error: "ElevenLabs API key is not set", kind: "later" });
 });

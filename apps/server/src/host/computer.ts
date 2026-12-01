@@ -1,5 +1,5 @@
 import { statfsSync } from "node:fs";
-import { cpus, totalmem } from "node:os";
+import { cpus, release, totalmem } from "node:os";
 import { parse } from "node:path";
 import { APP_DATA, HOME, WINDOWS } from "../core/platform";
 import { exec } from "../core/proc";
@@ -9,6 +9,15 @@ import { exec } from "../core/proc";
 
 const GB = 1e9;
 const APPLE = /^Apple /;
+/** Languages local speech (Parakeet) hears on a capable Mac without ElevenLabs; the one list setup reads. */
+export const LOCAL_LANGUAGES = [
+  "English",
+  "French",
+  "German",
+  "Spanish",
+  "Italian",
+  "Portuguese",
+] as const;
 
 /** A number of bytes as the Finder writes a free space: in GB, or in TB with one decimal. */
 export const freeSpaceOf = (bytes: number) => {
@@ -39,6 +48,16 @@ export const isCapable = (facts: {
   facts.macosMajor >= 14 &&
   facts.gigabytes >= 16;
 
+/** Fast synchronous check on this machine, using the same `isCapable` rule: Apple Silicon macOS 14+ (Darwin 23+) with at least 16 GB RAM. */
+export const isCapableHere = () =>
+  isCapable({
+    chip:
+      process.platform === "darwin" && process.arch === "arm64" ? "Apple" : "",
+    gigabytes: Math.round(totalmem() / 1024 ** 3),
+    macosMajor:
+      process.platform === "darwin" ? Number.parseInt(release(), 10) - 9 : 0,
+  });
+
 /** The Mac's hardware as `system_profiler` answers it, or empty when it didn't. */
 async function machineOf() {
   const answered = await exec([
@@ -67,6 +86,7 @@ export async function computerOf() {
         free,
         memory: `${Math.round(totalmem() / 1024 ** 3)} GB`,
       }),
+      localLanguages: [] as string[],
     };
   }
   const [machine, version] = await Promise.all([
@@ -74,18 +94,20 @@ export async function computerOf() {
     exec(["/usr/bin/sw_vers", "-productVersion"]),
   ]);
   const chip: string = machine.chip_type ?? "";
+  const capable = isCapable({
+    chip,
+    gigabytes: Number.parseInt(machine.physical_memory ?? "", 10),
+    macosMajor: Number.parseInt(version.stdout.trim(), 10),
+  });
   return {
-    capable: isCapable({
-      chip,
-      gigabytes: Number.parseInt(machine.physical_memory ?? "", 10),
-      macosMajor: Number.parseInt(version.stdout.trim(), 10),
-    }),
+    capable,
     line: computerLineOf({
       chip,
       free,
       memory: machine.physical_memory,
       name: machine.machine_name,
     }),
+    localLanguages: capable ? [...LOCAL_LANGUAGES] : [],
   };
 }
 

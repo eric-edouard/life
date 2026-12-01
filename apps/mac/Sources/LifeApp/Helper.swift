@@ -131,7 +131,15 @@ enum Helper {
 
 /// The helper's `app` answer: what the app knows about this Mac without reading Life's files.
 struct Info: Decodable {
+  struct Owner: Decodable {
+    let name: String
+    let email: String?
+    let phone: String?
+  }
+
   let started: Bool
+  /// The owner's persisted name, email and phone from truth/people.yaml once started.
+  let owner: Owner?
   /// No phone paired means setup never finished: the app opens its window.
   let phonePaired: Bool
   /// How often the nightly's due work runs, and how long a stopped helper command waits before it starts again.
@@ -142,10 +150,11 @@ struct Info: Decodable {
   let status: Status
 }
 
-/// What this computer is (`life computer`): its line for setup's first step, and whether it can hear his voice itself.
+/// What this computer is (`life computer`): its line for setup's first step, whether it can hear his voice itself, and which languages local speech handles.
 struct Computer: Decodable {
   let line: String
   let capable: Bool
+  let localLanguages: [String]?
 }
 
 /// The gateway's status reads on this Mac (`apps/server/src/host/http/status-reads.ts`, the local port) and the key

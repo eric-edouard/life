@@ -18,7 +18,7 @@ public enum ThreadTurns {
         case "connection": PhoneAnswer(answer: "Your connection.\n\n" + block(#""connection""#), opened: .connection)
         case "diagnostics": PhoneAnswer(answer: "Diagnostics.\n\n" + block(#""diagnostics""#), opened: .diagnostics)
         case "backup": PhoneAnswer(answer: "Back up this phone.\n\n" + block(#""backup""#), opened: nil)
-        case "pair": PhoneAnswer(answer: "Pair with your Mac.\n\n" + block(#""pair""#), opened: nil)
+        case "pair": PhoneAnswer(answer: "Pair with your computer.\n\n" + block(#""pair""#), opened: nil)
         default: nil
         }
     }

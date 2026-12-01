@@ -298,6 +298,12 @@ test("how far back: three ranges, priced on what the ready sources hold, the ear
     expect(choice.usd).toBeUndefined();
   }
   expect(howFarBack.picked).toBe("2025-11-28");
+  // The server marks Life's recommended range (`pick: true`) on "The last year".
+  expect(howFarBack.choices.map((c) => c.pick ?? false)).toEqual([
+    false,
+    true,
+    false,
+  ]);
   // Nothing picked: no picked field.
   expect(
     howFarBackOf({
@@ -358,4 +364,10 @@ test("the AI on OpenRouter alone is working: allmodels' key is an optional fallb
     })
   );
   expect(integrationHealthOf(facts).state).toBe("working");
+});
+
+test("retired sources (git, github) are marked retired so new installs never see them in setup", () => {
+  expect(sourceOf("git").retired).toBe(true);
+  expect(sourceOf("github").retired).toBe(true);
+  expect(sourceOf("imessage").retired).toBeUndefined();
 });

@@ -44,6 +44,11 @@ struct MenuBar: View {
         Spacer(minLength: 0)
       }
       .menuRow()
+      Button("Set up Life…") {
+        SetupWindow.show(supervisor: supervisor, step: supervisor.info?.started == true ? "sources" : nil)
+      }
+      .buttonStyle(.plain)
+      .menuRow()
       Button("Open Life on your phone") { SetupWindow.show(supervisor: supervisor, step: "phone") }
         .buttonStyle(.plain)
         .menuRow()

@@ -51,18 +51,19 @@ private func freshDefaults() -> UserDefaults {
     #expect(read.isBegun && read.answered == [.messaging] && read.left.isEmpty && !read.hasNoPendant)
 }
 
-@Test func theIntroductionNamesWhatLifeReadsOnHisMacAtMostThree() {
-    #expect(Onboarding.introduction(reading: []) == "I’m on your Mac now.")
-    #expect(Onboarding.introduction(reading: ["Mail"]) == "I’m on your Mac now, reading your mail.")
+@Test func theIntroductionNamesWhatLifeReadsOnHisComputerAtMostThree() {
+    #expect(Onboarding.introduction(reading: []) == "I’m on your computer now.")
+    #expect(Onboarding.introduction(reading: ["Mail"]) == "I’m on your computer now, reading your mail.")
     #expect(
-        Onboarding.introduction(reading: ["Mail", "iMessage"]) == "I’m on your Mac now, reading your mail and imessage."
+        Onboarding.introduction(reading: ["Mail", "iMessage"])
+            == "I’m on your computer now, reading your mail and imessage."
     )
     #expect(
         Onboarding.introduction(reading: ["Mail", "iMessage", "Calendar"])
-            == "I’m on your Mac now, reading your mail, imessage and calendar.")
+            == "I’m on your computer now, reading your mail, imessage and calendar.")
     #expect(
         Onboarding.introduction(reading: ["Mail", "iMessage", "Calendar", "Contacts"])
-            == "I’m on your Mac now, reading your mail, imessage and calendar.")
+            == "I’m on your computer now, reading your mail, imessage and calendar.")
 }
 
 @Test func theSetupListAsksInItsOrderAndEachRowSaysWhereItStands() {

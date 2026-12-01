@@ -276,17 +276,17 @@ public struct Onboarding: Codable, Equatable, Sendable {
         messaging?.contains(where: { $0.isSignedInFromPhone && !$0.isOn }) ?? false ? [] : [.messaging]
     }
 
-    /// What he reads first: what Life already reads on his Mac, at most three names in his order.
+    /// What he reads first: what Life already reads on his computer, at most three names in his order.
     public static func introduction(reading sources: [String]) -> String {
         let names = sources.prefix(3).map { $0.lowercased() }
-        guard let first = names.first else { return "I’m on your Mac now." }
+        guard let first = names.first else { return "I’m on your computer now." }
         let joined =
             switch names.count {
             case 1: first
             case 2: "\(first) and \(names[1])"
             default: names.dropLast().joined(separator: ", ") + " and " + (names.last ?? first)
             }
-        return "I’m on your Mac now, reading your \(joined)."
+        return "I’m on your computer now, reading your \(joined)."
     }
 
     /// "Five things so I can help; leave any of them.": the setup list's count, spelled.

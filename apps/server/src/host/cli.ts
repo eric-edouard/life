@@ -56,7 +56,14 @@ import { macLinkAddress } from "./http/mac-link";
 import { buildServer } from "./http/mcp";
 import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
-import { ENGINE_CHOICES, engineSettingsOf, init, started } from "./init";
+import {
+  ENGINE_CHOICES,
+  engineSettingsOf,
+  init,
+  initialSettingsOf,
+  normalizePhone,
+  started,
+} from "./init";
 import { migrateSettings } from "./migrate";
 import { duration } from "./report";
 import { restore } from "./restore";
@@ -153,7 +160,8 @@ const commands: Record<string, () => number | Promise<number>> = {
       console.error(`usage: bun life ai <${ENGINE_CHOICES.join("|")}>`);
       return 2;
     }
-    setSettings(engineSettingsOf(choice, readSettings().desk));
+    const before = readSettings();
+    setSettings(engineSettingsOf(choice, before.desk, before.budget));
     console.log(`ai: ${choice}`);
     return 0;
   },
@@ -467,11 +475,17 @@ const commands: Record<string, () => number | Promise<number>> = {
       return 2;
     }
     const before = readSettings();
-    await init({ email: v.email ?? [], name: v.name, phone: v.phone ?? [] });
-    setSettings({
-      ...engineSettingsOf(choice, before.desk),
-      ...(v.language ? { memoryLanguage: v.language } : {}),
+    const phones = (v.phone ?? []).map((raw) => {
+      const normalized = normalizePhone(raw);
+      if (!normalized) {
+        throw new Error(
+          `invalid phone "${raw}": use international format, like +33612345678`
+        );
+      }
+      return normalized;
     });
+    await init({ email: v.email ?? [], name: v.name, phone: phones });
+    setSettings(initialSettingsOf(choice, before, v.language));
     console.log("Life: data ready");
     return 0;
   },

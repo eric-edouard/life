@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { setSettings, settings } from "../core/settings";
 import { SourceEvent } from "../records/source";
 import {
+  hasAppleHealthCopy,
+  hasUploadedAppleHealth,
   type Measurement,
   newestAppleHealth,
   nightsOf,
@@ -109,10 +111,14 @@ test("sync pages after its copied cursor, replaces a changed id and rebuilds a l
     );
   }) as typeof globalThis.fetch);
   try {
+    expect(hasAppleHealthCopy(dir)).toBe(false);
+    expect(await hasUploadedAppleHealth()).toBe(true);
+    cursors.length = 0;
     expect(readAppleHealthHolding(dir)).toBeNull();
     expect(newestAppleHealth(dir)).toEqual({ at: null });
     expect(readAppleHealth(new Date(0), undefined, dir)).toEqual([]);
     await syncAppleHealth(dir);
+    expect(hasAppleHealthCopy(dir)).toBe(true);
     changed = true;
     await syncAppleHealth(dir);
     expect(cursors).toEqual([0, 1, 1, 3]);
@@ -167,6 +173,37 @@ test("sync pages after its copied cursor, replaces a changed id and rebuilds a l
     hasBadCursor = false;
     await syncAppleHealth(dir);
     expect(cursors.at(-1)).toBe(5);
+  } finally {
+    fetch.mockRestore();
+    setSettings({ voice: old ?? null });
+    if (token === undefined) {
+      delete process.env.VOICE_TOKEN;
+    } else {
+      process.env.VOICE_TOKEN = token;
+    }
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("syncAppleHealth avoids creating an empty copy before the first page succeeds with measurements", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-apple-health-empty-"));
+  const old = settings().voice;
+  const token = process.env.VOICE_TOKEN;
+  setSettings({ voice: { url: "https://voice.example" } });
+  process.env.VOICE_TOKEN = "made-up-device-token";
+  let mode: "down" | "empty" = "down";
+  const fetch = spyOn(globalThis, "fetch").mockImplementation((() =>
+    mode === "down"
+      ? Promise.resolve(new Response("down", { status: 503 }))
+      : Promise.resolve(
+          Response.json({ measurements: [] })
+        )) as unknown as typeof globalThis.fetch);
+  try {
+    await expect(syncAppleHealth(dir)).rejects.toThrow("503");
+    expect(hasAppleHealthCopy(dir)).toBe(false);
+    mode = "empty";
+    await syncAppleHealth(dir);
+    expect(hasAppleHealthCopy(dir)).toBe(false);
   } finally {
     fetch.mockRestore();
     setSettings({ voice: old ?? null });

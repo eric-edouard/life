@@ -38,7 +38,11 @@ export const liveWordsRoutes = ({
     }),
     async (c) => {
       const disallowed = scribeDisallowed(config);
-      if (switches().dictationHeard !== "instant" || disallowed) {
+      if (
+        switches().dictationHeard !== "instant" ||
+        disallowed ||
+        !config.ELEVENLABS_API_KEY
+      ) {
         return c.json(
           {
             error: "transcription_off" as const,

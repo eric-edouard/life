@@ -75,7 +75,8 @@ struct PairingCard: View {
                     if phase == .confirming { confirm(offer) } else { progress(offer) }
                     VStack(spacing: Metrics.Spacing.m) { buttons(offer) }
                 } else {
-                    MarkdownView(text: "1. Open Life on your Mac.\n2. Scan the code on its last step with the Camera.")
+                    MarkdownView(
+                        text: "1. Open Life on your computer.\n2. Scan the code on its last step with the Camera.")
                     PairLinkPaste(refusal: $refusal)
                     if let refusal { Text(refusal).font(.line).foregroundStyle(Palette.muted) }
                 }
@@ -91,7 +92,7 @@ struct PairingCard: View {
 
     private var title: String {
         switch phase {
-        case _ where life.pairOffer == nil, .confirming: "Pair with your Mac"
+        case _ where life.pairOffer == nil, .confirming: "Pair with your computer"
         case .pairing: "Pairing"
         case .done: isAllKept ? "Paired" : "Not paired"
         }
@@ -144,14 +145,14 @@ struct PairingCard: View {
     private func lines(_ connection: Connection) -> [CheckLine] {
         let run = runs[connection] ?? PairOffer.Run()
         // A step that failed says so (its reason is under the lines); one that passed or waits says what it checks.
-        let host = connection == .life ? "Mac" : "server"
+        let host = connection == .life ? "computer" : "server"
         var words =
             connection == .life
-            ? ["The link is valid", "The Mac accepts this phone", "Your thread reads"]
-            : ["The link is valid", "The server accepts this phone"]
+            ? ["The link is valid", "Your computer accepts this phone", "Your thread reads"]
+            : ["The link is valid", "Your server accepts this phone"]
         if let failed = run.failedAt, words.indices.contains(failed) {
             words[failed] =
-                ["The link did not work", "The \(host) did not accept this phone", "Your thread did not read"][
+                ["The link did not work", "Your \(host) did not accept this phone", "Your thread did not read"][
                     failed]
         }
         return CheckLine.lines(

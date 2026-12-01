@@ -56,6 +56,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
   };
   expect(Object.keys(app).toSorted()).toEqual([
     "nightlyEveryMinutes",
+    "owner",
     "phonePairProblem",
     "phonePaired",
     "restartAfterSeconds",
@@ -117,7 +118,17 @@ test("setup runs these commands and no others", () => {
     ["computer"],
     ["settings", "set", '{"backfillFrom":"2025-01-01"}'],
     ["init", "--name", "Sam", "--engine", "claude", "--language", "English"],
-    ["init", "--name", "Sam", "--engine", "both", "--email", "sam@example.com"],
+    [
+      "init",
+      "--name",
+      "Sam",
+      "--engine",
+      "both",
+      "--email",
+      "sam@example.com",
+      "--phone",
+      "+15550000000",
+    ],
     ["ai", "openrouter"],
     ["sign-in", "claude", "install"],
     ["sign-in", "claude"],
@@ -153,7 +164,7 @@ test("setup runs these commands and no others", () => {
     ["import", "a", "b"],
     ["export", "C:\\tmp"],
     ["config", "set"],
-    ["init", "--name", "Sam", "--engine", "claude", "--phone", "+15550000000"],
+    ["init", "--name", "Sam", "--engine", "claude", "--unknown", "value"],
   ]) {
     expect([args, isSetupCommand(args)]).toEqual([args, false]);
   }
@@ -252,4 +263,171 @@ test("setup server invokes onMutate after mutating commands and skips read-only 
   } finally {
     local.close();
   }
+});
+
+test("setup serves setup.js and setup-steps.js as JavaScript modules", async () => {
+  const results = await Promise.all(
+    ["/setup.js", "/setup-steps.js"].map(async (path) => {
+      const res = await fetch(at(path));
+      return {
+        length: (await res.text()).length,
+        status: res.status,
+        type: res.headers.get("content-type"),
+      };
+    })
+  );
+  for (const r of results) {
+    expect(r.status).toBe(200);
+    expect(r.type).toContain("text/javascript");
+    expect(r.length).toBeGreaterThan(0);
+  }
+});
+
+test("Windows setup flow sets flow.done on completion and unlocks AI Continue, voice key field, and step answers", async () => {
+  interface FlowLine {
+    run: () => boolean | Promise<boolean>;
+    why: string;
+  }
+  interface Flow {
+    at: number;
+    done: boolean;
+    lines: FlowLine[];
+    running: boolean;
+    why: string;
+  }
+  const mod = (await import(
+    new URL("./setup/setup-steps.js", import.meta.url).href
+  )) as {
+    cleanPhone: (raw: string) => string;
+    invalidPhone: (raw: string) => boolean;
+    runFlowSteps: (
+      flow: Flow,
+      opts: {
+        before?: () => Promise<string>;
+        draw: () => void;
+        onStartLine?: () => void;
+      }
+    ) => Promise<boolean>;
+    sourcesAnswerOf: (
+      list: { id: string; state: string }[],
+      picked: Record<string, boolean>
+    ) => string | null;
+    stepAnswerOf: (
+      id: string,
+      ctx: {
+        FAR: string[];
+        S: Record<string, unknown>;
+        aiIntegration: () =>
+          | { howFarBack?: { choices: { from: string; pick?: boolean }[] } }
+          | undefined;
+        hasEnabledSources: () => boolean;
+        picked: () => { from: string } | null;
+        sources: () => { id: string; state: string }[];
+      }
+    ) => string | null;
+  };
+
+  expect(mod.cleanPhone(" +33 (6) 12-34-56-78 ")).toBe("+33612345678");
+  expect(mod.invalidPhone("")).toBe(false);
+  expect(mod.invalidPhone("+33 6 12 34 56 78")).toBe(false);
+  expect(mod.invalidPhone("0612345678")).toBe(true);
+
+  let draws = 0;
+  let shouldPass = false;
+  const aiFlow: Flow = {
+    at: 0,
+    done: false,
+    lines: [
+      { run: () => true, why: "first failed" },
+      { run: () => shouldPass, why: "second failed" },
+    ],
+    running: false,
+    why: "",
+  };
+  const ctx = (overrides: Record<string, unknown> = {}) => ({
+    aiIntegration: () => ({
+      howFarBack: {
+        choices: [
+          { from: "2026-09-01" },
+          { from: "2025-12-01", pick: true },
+          { from: "2020-01-01" },
+        ],
+      },
+    }),
+    FAR: ["Read the last 3 months", "Read the last year", "Read everything"],
+    hasEnabledSources: () => false,
+    picked: () => ({ from: "2025-12-01" }),
+    S: {
+      backupKey: null,
+      flows: { ai: aiFlow },
+      folders: [],
+      name: "Sam",
+      phone: "",
+      picked: {},
+      voiceKeySet: false,
+      ...overrides,
+    },
+    sources: () => [{ id: "google", state: "off" }],
+  });
+
+  // Failing line stops the flow with done === false; Step 3 shows no Continue yet.
+  expect(
+    await mod.runFlowSteps(aiFlow, {
+      draw: () => {
+        draws += 1;
+      },
+    })
+  ).toBe(false);
+  expect(aiFlow).toMatchObject({
+    at: 1,
+    done: false,
+    running: false,
+    why: "second failed",
+  });
+  expect(mod.stepAnswerOf("ai", ctx())).toBeNull();
+
+  // Retrying succeeds: flow.done becomes true and Step 3 unlocks "Continue".
+  shouldPass = true;
+  expect(
+    await mod.runFlowSteps(aiFlow, {
+      draw: () => {
+        draws += 1;
+      },
+    })
+  ).toBe(true);
+  expect(aiFlow).toMatchObject({ at: 2, done: true, running: false, why: "" });
+  expect(draws).toBeGreaterThan(0);
+  expect(mod.stepAnswerOf("ai", ctx())).toBe("Continue");
+
+  // Other step transitions: you (phone validation), sources (skip / connect / continue / broken), far (0 sources vs pick), backup.
+  expect(mod.stepAnswerOf("you", ctx({ phone: "bad" }))).toBeNull();
+  expect(mod.stepAnswerOf("you", ctx({ phone: "+1 555 000 0000" }))).toBe(
+    "That’s me"
+  );
+  expect(mod.sourcesAnswerOf([{ id: "google", state: "off" }], {})).toBe(
+    "Skip for now"
+  );
+  expect(
+    mod.sourcesAnswerOf([{ id: "google", state: "off" }], { google: true })
+  ).toBe("Connect 1");
+  expect(
+    mod.sourcesAnswerOf([{ id: "google", state: "working" }], { google: true })
+  ).toBe("Continue");
+  expect(
+    mod.sourcesAnswerOf([{ id: "google", state: "broken" }], { google: true })
+  ).toBe("Continue, fix 1 later");
+  expect(mod.stepAnswerOf("far", ctx())).toBe("Continue");
+  expect(
+    mod.stepAnswerOf("far", { ...ctx(), hasEnabledSources: () => true })
+  ).toBe("Read the last year");
+  expect(mod.stepAnswerOf("backup", ctx())).toBe("Skip for now");
+  expect(
+    mod.stepAnswerOf(
+      "backup",
+      ctx({ folders: [{ name: "OneDrive", path: "C:\\OneDrive" }] })
+    )
+  ).toBe("Back up here");
+  expect(mod.stepAnswerOf("backup", ctx({ backupKey: "secret-key" }))).toBe(
+    "I saved it"
+  );
 });

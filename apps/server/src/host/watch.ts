@@ -8,7 +8,7 @@ import { LIFE_CODE_DIR } from "../core/paths";
 import { isOwnLife } from "../core/platform";
 import { readRunning, untilNewCode } from "../core/proc";
 import { rotateProcessLogs } from "../core/service";
-import { settings } from "../core/settings";
+import { readSettings, setSettings, settings } from "../core/settings";
 import {
   ownerNamesOf,
   type RecentVoice,
@@ -39,8 +39,13 @@ import { isOnline } from "../models/llm";
 import { LedgerEntry } from "../records/ledger-entry";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
-import { syncAppleHealth } from "../sources/apple-health";
+import {
+  hasAppleHealthCopy,
+  hasUploadedAppleHealth,
+  syncAppleHealth,
+} from "../sources/apple-health";
 import { lastSeen, openStore, poll, type Store } from "../sources/voice-server";
+import { voiceServerMissing } from "../sources/voice-server-call";
 import { pull } from "../todo-list/backend";
 import { syncAppointments } from "./appointments-calendar";
 import { pushNewCardsIfChanged, pushNewDecisionsAtOnce } from "./card-push";
@@ -66,17 +71,54 @@ import { sampleResources } from "./resource-sample";
 
 let ticking = false;
 let syncingMeasurements = false;
-/** One copy sync at a time; a failed page waits for the next minute. */
-async function syncMeasurements() {
-  if (
-    syncingMeasurements ||
-    !readySources().some((s) => s.kind === "physical")
-  ) {
+/** One copy sync at a time; a failed page waits for the next minute. Auto-enables `apple-health` once when the phone uploads its first measurements and no local copy exists yet (so turning it off later is respected). */
+export async function syncMeasurements(
+  deps: {
+    hasCopy?: () => boolean;
+    hasUploaded?: () => Promise<boolean>;
+    isEnabled?: () => boolean;
+    sync?: () => Promise<void>;
+    voiceMissing?: () => boolean;
+  } = {}
+) {
+  if (syncingMeasurements) {
+    return;
+  }
+  const hasPhysical =
+    deps.isEnabled?.() ?? readySources().some((s) => s.kind === "physical");
+  const hasCopy = deps.hasCopy ?? hasAppleHealthCopy;
+  const voiceMissing = deps.voiceMissing ?? voiceServerMissing;
+  const hasUploaded = deps.hasUploaded ?? hasUploadedAppleHealth;
+  const sync = deps.sync ?? syncAppleHealth;
+  if (!hasPhysical) {
+    if (hasCopy() || voiceMissing()) {
+      return;
+    }
+    syncingMeasurements = true;
+    try {
+      let uploaded = false;
+      try {
+        uploaded = await hasUploaded();
+      } catch {
+        // Voice server may not be running yet while Apple Health is still off; stay quiet until reachable.
+        return;
+      }
+      if (!uploaded) {
+        return;
+      }
+      const before = readSettings();
+      if (!before.sources.includes("apple-health")) {
+        setSettings({ sources: [...before.sources, "apple-health"] });
+      }
+      await sync();
+    } finally {
+      syncingMeasurements = false;
+    }
     return;
   }
   syncingMeasurements = true;
   try {
-    await syncAppleHealth();
+    await sync();
   } finally {
     syncingMeasurements = false;
   }

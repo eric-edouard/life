@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { Config } from "./config";
 import type { Priority } from "./scribe-slots";
-import { switches } from "./switches";
+import { type Switches, switches } from "./switches";
 
 export const EMBEDDING_DIMENSIONS = 192;
 
@@ -58,14 +58,24 @@ export const speechServiceSet = (
 ): config is Config & { IDENTITY_SECRET: string; IDENTITY_URL: string } =>
   Boolean(config.IDENTITY_URL && config.IDENTITY_SECRET);
 
-/** Whether the owner's switches forbid sending audio to ElevenLabs Scribe (`local` with a speech service configured). */
+/** Whether audio stays on the local speech service (`local` switch, or no ElevenLabs key configured). */
 export const isLocalOnly = (config: Config) =>
-  switches().transcriber === "local" && speechServiceSet(config);
+  speechServiceSet(config) &&
+  (switches().transcriber === "local" || !config.ELEVENLABS_API_KEY);
+
+/** Effective transcriber mode for this config: `"local"` whenever audio must stay local, else the switch value. */
+export const effectiveTranscriber = (
+  config: Config
+): Switches["transcriber"] =>
+  isLocalOnly(config) ? "local" : switches().transcriber;
 
 /** Why ElevenLabs Scribe cannot be called now, or null when allowed. */
 export function scribeDisallowed(config: Config): string | null {
   if (!switches().transcription) {
     return "transcription is switched off";
+  }
+  if (!config.ELEVENLABS_API_KEY) {
+    return "ElevenLabs API key is not set";
   }
   if (isLocalOnly(config)) {
     return "transcriber is local: audio stays on the Mac";

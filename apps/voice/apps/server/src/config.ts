@@ -193,7 +193,8 @@ const Env = z.object({
   // sha256 hex of the owner's device token (`bun run mint-token`); the token itself is only in
   // the iPhone's Keychain.
   DEVICE_TOKEN_HASH: TokenHash,
-  ELEVENLABS_API_KEY: z.string().min(1),
+  // Optional when a local speech service handles all languages; required for ElevenLabs Scribe / realtime dictation.
+  ELEVENLABS_API_KEY: z.string().min(1).optional(),
   ELEVENLABS_BASE_URL: z.url().default("https://api.elevenlabs.io"),
   // How many jobs this server has at ElevenLabs at once (the plan runs 20; a 5-minute block takes
   // one). The rest is headroom.

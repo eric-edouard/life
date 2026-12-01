@@ -1,5 +1,6 @@
 import { isOn } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
+import { readOwner } from "../memory/read-truth";
 import { readVoiceSecrets } from "../sources/voice-server-call";
 import { LOCAL_PORT } from "./http/http";
 import { localKey } from "./http/local-key";
@@ -24,11 +25,21 @@ const hasVoiceKey = () => {
   }
 };
 
+/** The owner's stored name, email and phone from truth/people.yaml; null when unset or unreadable. */
+const ownerInfo = () => {
+  try {
+    return readOwner() ?? null;
+  } catch {
+    return null;
+  }
+};
+
 /** What `life app` answers: whether Life is set up, whether a phone is paired, the status page the gateway serves on this Mac with the key that opens it (`localKey`), and the helper commands a host keeps running with how often it runs the nightly and restarts a stopped command (`supervisedOf`). */
 export function appAnswer() {
   const desk = isOn("desk");
   return {
     nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
+    owner: ownerInfo(),
     phonePaired: hasPairedPhone(),
     restartAfterSeconds: RESTART_AFTER_SECONDS,
     started: started(),

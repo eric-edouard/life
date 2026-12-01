@@ -48,7 +48,7 @@ struct ConnectionPage: View {
             if address == nil {
                 Text(
                     connection == .life
-                        ? "Inbox and Matters need Life on your Mac." : "Recording goes on; nothing is sent."
+                        ? "Inbox and Matters need Life on your computer." : "Recording goes on; nothing is sent."
                 )
                 .font(.line).foregroundStyle(Palette.muted)
             } else if let reason = isChecking ? nil : ConnectionCheck.reason(connection, outcome) {

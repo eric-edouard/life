@@ -82,11 +82,12 @@ struct Integration: Decodable, Identifiable {
     let choices: [Choice]
     let picked: String?
 
-    /// One range: its day, what it would cost in time and tokens, and its own words.
+    /// One range: its day, what it would cost in time and tokens, whether it is Life's pick, and its own words.
     struct Choice: Decodable, Identifiable {
       let from: String
       let hours: Double
       let label: String
+      let pick: Bool?
       let tokens: Double
       let usd: Double?
       var id: String { from }
