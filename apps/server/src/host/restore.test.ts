@@ -19,7 +19,7 @@ import {
   OWNER_DATA_DIR,
   PROJECT_WORK_FOLDERS,
 } from "../core/paths";
-import { designCatalogAt } from "./design-catalog";
+import { designCatalogAt } from "./design-catalog-store";
 import { linesIn, rowsIn, stage } from "./export";
 import { started } from "./init";
 import { putNotes, restore } from "./restore";

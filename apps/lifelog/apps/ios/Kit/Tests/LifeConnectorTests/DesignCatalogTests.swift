@@ -64,3 +64,48 @@ import Testing
         #expect(read.shown().onScreen?.number("answer.body.size") == 26)
     }
 }
+
+@Test func theServedCatalogDrawsItsComponentsAndFallsBackToOneByOne() throws {
+    // The shape Life serves, as its own wire fixture wrote it.
+    let served = try DesignCatalog.parsed(try wireText("life/design-catalog.json"))
+    #expect(served.blocks == 1)
+    let place = try #require(served.component("place"))
+    #expect(place.example["name"] == "Made Up Clinic")
+    #expect(place.params.keys.sorted() == ["address", "name"])
+    #expect(place.tree.isSupported)
+    #expect(place.isBound)
+    #expect(served.draft["place"] != nil)
+
+    // A component this build cannot draw is drawn from the bundled copy, and the rest of the catalog stands.
+    let broken = """
+        {"version":"v","blocks":1,"basics":\(try wireText("life/design-catalog.json").componentsBasics),
+         "components":{"place":{"description":"x","params":{"name":{"required":true,"type":"text"}},
+           "example":{"name":"A"},"tree":{"block":"hologram"}}}}
+        """
+    #expect(
+        try DesignCatalog.parsed(broken).component("place")?.tree == DesignCatalog.builtIn.components["place"]?.tree)
+
+    // A component holding the locked draft is drawn from the bundled copy: the words he approves are never hidden.
+    let drafted = """
+        {"version":"v","blocks":1,"basics":\(try wireText("life/design-catalog.json").componentsBasics),
+         "components":{"place":{"description":"x","params":{"name":{"required":true,"type":"text"}},
+           "example":{"name":"A"},"tree":{"block":"draft"}}}}
+        """
+    #expect(
+        try DesignCatalog.parsed(drafted).component("place")?.tree == DesignCatalog.builtIn.components["place"]?.tree)
+
+    // A newer building-block version is refused whole: the phone keeps its last good catalog.
+    let newer = broken.replacingOccurrences(of: "\"blocks\":1", with: "\"blocks\":99")
+    #expect(throws: (any Error).self) { try DesignCatalog.parsed(newer) }
+}
+
+private extension String {
+    /// The `basics` object of a served catalog, as the tests above reuse it.
+    var componentsBasics: String {
+        guard let data = data(using: .utf8),
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let basics = json["basics"], let out = try? JSONSerialization.data(withJSONObject: basics)
+        else { return "{}" }
+        return String(decoding: out, as: UTF8.self)
+    }
+}

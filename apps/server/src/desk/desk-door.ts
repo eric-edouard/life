@@ -29,7 +29,7 @@ import {
   recordHisCorrection,
 } from "../host/correct-matter";
 import { deleteFromMemoryAndTodoItems } from "../host/deletion-door";
-import { designCatalogAt } from "../host/design-catalog";
+import { designCatalogAt } from "../host/design-catalog-store";
 import {
   type AssignmentRow,
   agentOf,

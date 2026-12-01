@@ -196,20 +196,15 @@ final class LifeStore {
         await flushQueued()
     }
 
-    /// The catalog changes without a push or build. A failed or older read leaves the last good design.
+    /// The catalog changes without a push or build. A failed or older read leaves the last good design, which the cache
+    /// keeps as it came: the phone draws what Life sent, never a copy it re-encoded.
     func refreshDesignCatalog() async {
-        guard pairedOrigin != nil, let endpoint = tokens.load()?.endpoint else { return }
-        let key = DesignCatalog.cacheKey(clientID: endpoint.clientID)
+        guard let endpoint = tokens.load()?.endpoint else { return }
         await load(
             { event in
                 guard self.pairedOrigin != nil else { return }
                 self.designRead.apply(event)
-                if case .succeeded(let value, let asked) = event,
-                    let data = try? JSONEncoder().encode(value)
-                {
-                    self.cache.store(String(decoding: data, as: UTF8.self), key: key, asked: asked)
-                }
-            }, key: key, isKept: false, held: { self.designRead.value }
+            }, key: DesignCatalog.cacheKey(clientID: endpoint.clientID), held: { self.designRead.value }
         ) {
             try await $0.readDesignCatalog(ifNot: $1)
         }

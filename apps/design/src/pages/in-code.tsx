@@ -9,16 +9,12 @@ import { CHECK_URL } from "../catalog";
 import { componentLinkOf } from "../shown-kind";
 import { Live } from "./glow";
 import {
-  type Board,
   Drawing,
   Header,
   kindHrefOf,
-  rowsOf,
-  rowWordsOf,
   StatusChip,
   slugOf,
   statusOf,
-  useBoard,
 } from "./parts";
 
 /** The JSON schema `z.toJSONSchema` writes, as far as the form reads it. */
@@ -452,45 +448,34 @@ function ComponentLink({ kind, value }: { kind: string; value: unknown }) {
   );
 }
 
-function States({ board, page }: { board: Board; page: ShownKindPage }) {
+function States({ page }: { page: ShownKindPage }) {
   const [open, setOpen] = useState<string>();
-  const rows = new Map(rowsOf(page, board).map((r) => [r.id, r]));
   return (
     <ul className="m-0 flex list-none flex-col gap-3 p-0">
-      {(page.entry.states ?? []).map((s) => {
-        const row = s.parityRow ? rows.get(s.parityRow) : undefined;
-        return (
-          <li className="flex flex-col gap-2" key={s.name}>
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="text-row-line">{s.name}</span>
-              <span className="text-faint text-meta">
-                {[
-                  s.parityRow &&
-                    `${s.parityRow}${row ? `: ${rowWordsOf(row)}` : ""}`,
-                  s.planned,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-              <button
-                aria-expanded={open === s.name}
-                className={`ml-auto ${smallButton}`}
-                onClick={() => setOpen(open === s.name ? undefined : s.name)}
-                type="button"
-              >
-                Open in App v4
-              </button>
-            </div>
-            {open === s.name ? <Live v={s} /> : null}
-          </li>
-        );
-      })}
+      {(page.entry.states ?? []).map((s) => (
+        <li className="flex flex-col gap-2" key={s.name}>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="text-row-line">{s.name}</span>
+            {s.planned ? (
+              <span className="text-faint text-meta">{s.planned}</span>
+            ) : null}
+            <button
+              aria-expanded={open === s.name}
+              className={`ml-auto ${smallButton}`}
+              onClick={() => setOpen(open === s.name ? undefined : s.name)}
+              type="button"
+            >
+              Open in App v4
+            </button>
+          </div>
+          {open === s.name ? <Live v={s} /> : null}
+        </li>
+      ))}
     </ul>
   );
 }
 
 function KindPage({ page }: { page: ShownKindPage }) {
-  const board = useBoard();
   const schema = (page.schema as Schema | null) ?? inferOf(page.example);
   const [value, setValue] = useState(() => page.example ?? defaultOf(schema));
   const issues = useIssues(page.kind, value);
@@ -514,7 +499,7 @@ function KindPage({ page }: { page: ShownKindPage }) {
         </a>
         <Header title={page.kind} />
         <div className="flex flex-wrap items-baseline gap-2 text-meta text-muted">
-          <StatusChip at={board.at} status={statusOf(page, board)} />
+          <StatusChip status={statusOf(page)} />
           <span>
             {component ? `Drawn by ${component}` : "No design component"} ·{" "}
             {page.drawn ? "the app has a view for it" : "no view in the app"}
@@ -600,7 +585,7 @@ function KindPage({ page }: { page: ShownKindPage }) {
       </Section>
       {page.entry.states?.length ? (
         <Section title="Design states">
-          <States board={board} page={page} />
+          <States page={page} />
         </Section>
       ) : null}
     </div>
@@ -608,7 +593,6 @@ function KindPage({ page }: { page: ShownKindPage }) {
 }
 
 export function InCode({ group, kind }: { group: string; kind?: string }) {
-  const board = useBoard();
   if (kind) {
     const page = pages.find((p) => p.kind === kind);
     return page ? (
@@ -629,7 +613,7 @@ export function InCode({ group, kind }: { group: string; kind?: string }) {
               href={kindHrefOf(p)}
             >
               <span>{p.kind}</span>
-              <StatusChip status={statusOf(p, board)} />
+              <StatusChip status={statusOf(p)} />
             </a>
           </li>
         ))}

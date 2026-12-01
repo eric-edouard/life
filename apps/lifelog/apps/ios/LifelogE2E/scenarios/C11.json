@@ -6,17 +6,17 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "parity/opening.json"
+        "read_thread": "thread/opening.json"
       }
     },
     {
       "reads": {
-        "read_thread": "parity/read_thread_draft_whatsapp.json"
+        "read_thread": "thread/read_thread_draft_whatsapp.json"
       }
     },
     {
       "reads": {
-        "read_thread": "parity/read_thread_undo_whatsapp.json"
+        "read_thread": "thread/read_thread_undo_whatsapp.json"
       }
     }
   ],

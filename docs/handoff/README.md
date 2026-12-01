@@ -1,6 +1,6 @@
 # Life rework: master handoff (21 Nov 2026)
 
-**27 Nov: [2026-11-27-app-parity.md](2026-11-27-app-parity.md)** (the app matches the prototype: goal, board, what landed, where it stopped, how to continue) and [2026-11-27-turn-by-turn.md](2026-11-27-turn-by-turn.md).
+**27 Nov: [2026-11-27-turn-by-turn.md](2026-11-27-turn-by-turn.md)** (the app in turn by turn v3: what landed, where it stopped).
 
 **Newest first: [next-session-2026-11-21.md](next-session-2026-11-21.md)** (21 Nov afternoon: what landed, the new workflow, the queue, the 7 agents).
 

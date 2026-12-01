@@ -29,7 +29,7 @@ Use the [thirteen selected phone scenes](../../../docs/design/2026-12-01-picked-
 - Mirror Swift: `docs/design/system/<Folder>/<Type>.js` matches `Lifelog/<Folder>/<Type>.swift`; export via `system/index.js` (`scripts/design-html.test.ts`).
 - No Swift counterpart yet: list in `newComponents` with planned folder; new top-level non-private Swift View needs its library counterpart first (`scripts/design-html.test.ts`).
 - `docs/design/not-designed-yet.json` is legacy debt: only shrink it, never exempt a new view (`scripts/design-html.test.ts`).
-- Register shown kinds: scene, part, parity row or explicit left-out reason; unbuilt = planned (`docs/design/shown-kinds.json`, `scripts/design-components.test.ts`).
+- Register shown kinds: scene, part or explicit left-out reason; unbuilt = planned (`docs/design/shown-kinds.json`, `scripts/design-components.test.ts`).
 - Checks prove structure, coverage, token discipline; not visual/behavioral parity (`scripts/design-html.test.ts`, `scripts/design-components.test.ts`).
 
 ## One continuous thread
@@ -106,7 +106,7 @@ Use the [thirteen selected phone scenes](../../../docs/design/2026-12-01-picked-
 
 - Dated repo-only designs, cataloged; shared designs/screenshots use made-up data (`.claude/rules/surfaces.md`, `AGENTS.md`).
 - Fresh-eyes screenshot review of changed cards: swap content, clipping, contrast, labels, touch targets, safe areas, motion, Duo postures (`philosophy.md`, 26/27 Nov; `docs/brand.md`).
-- Design checks; no green parity regression. Implementation done = ran on real Life; valid blocks, screenshot versus latest pick (`.claude/rules/surfaces.md`).
+- Design checks pass. Implementation done = ran on real Life; valid blocks, screenshot versus latest pick (`.claude/rules/surfaces.md`).
 - Live proof: real ask through main session; no `block.miss` or `block.trim` for checked ask; PR links screenshots (`.claude/rules/surfaces.md`).
 - Checklist: current pick, schema, library first, registered states, supported acts, visual proof; label unbuilt/unverified (surface and design checks).
 
@@ -117,6 +117,7 @@ Paths below are repo-relative; Swift views are under `apps/lifelog/apps/ios/Life
 | Need | Symbols and paths |
 |---|---|
 | Product, names, policy | `docs/product.md`, `docs/glossary.md`, `SECURITY.md`, `.claude/rules/acts-and-sends.md` |
+| What the phone draws | `apps/server/src/records/design-catalog.ts`, `apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json`, `Lifelog/DesignSystem/Blocks/` |
 | Library and brand | `docs/design/system/index.js`, `docs/design/system/system.css`, `assets/brand/tokens.css`, `docs/brand.md` |
 | Answers | `apps/server/src/records/answer-blocks.ts` → `BLOCKS`; `apps/server/src/desk/main-session.ts` → `MAIN_BRIEF`, `BLOCK_GUIDE`; `Thread/BlockViews.swift` |
 | Cards | `apps/server/src/memory/card-request.ts` → `Ask`, `Option`, `PlanStep`, `CARD`, `CARD_SELF_CHECK`; `apps/server/src/memory/needs.ts` → `KINDS`; `apps/server/src/memory/life-checks.ts` → `CheckKind`; `apps/server/src/memory/checks.ts` → `BUILDERS` |
@@ -124,4 +125,4 @@ Paths below are repo-relative; Swift views are under `apps/lifelog/apps/ios/Life
 | Turns, Duo, field | `apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Thread/ThreadTurns.swift`; `Thread/ThreadView.swift`, `Field/AskField.swift`, `DesignSystem/AskComponents.swift`; `docs/design/2026-11-28-turn-by-turn-v3/shell.js` |
 | Motion and edge | `docs/brand.md#motion`, `Edge/EdgeView.swift`, `Edge/AuraKnobs.swift`, `Root/OutsideThread.swift`; Glow in designs app |
 | Flow and timing | `apps/server/src/records/main-session-wire.ts`, `docs/design/2026-11-28-turn-by-turn-v3/2026-11-28-real-flow.md` |
-| Decisions, scenes, parity | `docs/design/README.md`, `docs/design/shown-kinds.json`, `docs/design/philosophy.md`, `docs/handoff/2026-11-27-app-parity.md` |
+| Decisions, scenes | `docs/design/README.md`, `docs/design/shown-kinds.json`, `docs/design/philosophy.md` |

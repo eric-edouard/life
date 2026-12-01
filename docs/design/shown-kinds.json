@@ -1,5 +1,5 @@
 {
-  "about": "Each shown kind's entry, by its name (`SHOWN_KINDS`, scripts/shown-kinds.ts): the design component that draws it (its Swift name), and its design states, each an App v4 scene and the part it draws, or another page, with its parity board row and what it waits on (`planned`); `scenes`, the states that draw the whole screen rather than one kind; `leftOut`, the side-panel scenes no state draws, with why. The designs app's In code and Sync pages read it.",
+  "about": "Each shown kind's entry, by its name (`SHOWN_KINDS`, scripts/shown-kinds.ts): the design component that draws it (its Swift name), and its design states, each an App v4 scene and the part it draws, or another page, with what it waits on (`planned`); `scenes`, the states that draw the whole screen rather than one kind; `leftOut`, the side-panel scenes no state draws, with why. The designs app's In code and Sync pages read it.",
   "entries": {
     "answer block: document": {
       "component": "DocumentBlock",
@@ -8,8 +8,7 @@
           "name": "A document",
           "scene": [
             "[data-try=\"order\"]"
-          ],
-          "parityRow": "data-try-order"
+          ]
         }
       ]
     },
@@ -21,39 +20,34 @@
           "scene": [
             "[data-v4=\"ltlist3\"]"
           ],
-          "part": ".bt.wide",
-          "parityRow": "data-v4-ltlist3"
+          "part": ".bt.wide"
         },
         {
           "name": "Eight",
           "scene": [
             "[data-v4=\"ltlist8\"]"
           ],
-          "part": ".bt.wide",
-          "parityRow": "data-v4-ltlist8"
+          "part": ".bt.wide"
         },
         {
           "name": "Twenty",
           "scene": [
             "[data-v4=\"ltlist20\"]"
           ],
-          "part": ".bt.wide",
-          "parityRow": "data-v4-ltlist20"
+          "part": ".bt.wide"
         },
         {
           "name": "Real-length titles",
           "scene": [
             "[data-v4=\"rowstoday\"]"
           ],
-          "part": ".bt.wide",
-          "parityRow": "data-v4-rowstoday"
+          "part": ".bt.wide"
         },
         {
           "name": "A day",
           "scene": [
             "[data-try=\"today\"]"
-          ],
-          "parityRow": "data-try-today"
+          ]
         }
       ]
     },
@@ -64,8 +58,7 @@
           "name": "A phrase",
           "scene": [
             "[data-try=\"shop\"]"
-          ],
-          "parityRow": "data-try-shop"
+          ]
         }
       ]
     },
@@ -80,15 +73,13 @@
           "name": "An offer",
           "scene": [
             "[data-try=\"bill\"]"
-          ],
-          "parityRow": "data-try-bill"
+          ]
         },
         {
           "name": "Which one",
           "scene": [
             "[data-try=\"which\"]"
-          ],
-          "parityRow": "data-try-which"
+          ]
         }
       ]
     },
@@ -100,24 +91,21 @@
           "scene": [
             "[data-v4=\"setnews\"]"
           ],
-          "part": ".bt.wide",
-          "parityRow": "data-v4-setnews"
+          "part": ".bt.wide"
         },
         {
           "name": "What can I change?",
           "scene": [
             "[data-v4=\"setall\"]"
           ],
-          "part": ".bt.wide",
-          "parityRow": "data-v4-setall"
+          "part": ".bt.wide"
         },
         {
           "name": "Life offers one",
           "scene": [
             "[data-v4=\"setoffer\"]"
           ],
-          "part": ".bt.wide",
-          "parityRow": "data-v4-setoffer"
+          "part": ".bt.wide"
         }
       ]
     },
@@ -128,8 +116,7 @@
           "name": "A value",
           "scene": [
             "[data-try=\"value\"]"
-          ],
-          "parityRow": "data-try-value"
+          ]
         }
       ]
     },
@@ -141,7 +128,6 @@
           "scene": [
             "[data-try=\"person\"]"
           ],
-          "parityRow": "which-person",
           "planned": "next"
         }
       ]
@@ -158,8 +144,7 @@
           "scene": [
             "[data-v4=\"redraft\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-redraft"
+          "part": ".pg.expanded"
         }
       ]
     },
@@ -171,16 +156,14 @@
           "scene": [
             "[data-k=\"pendant\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-k-pendant"
+          "part": ".pg.expanded"
         },
         {
           "name": "The budget",
           "scene": [
             "[data-k=\"budget\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-k-budget"
+          "part": ".pg.expanded"
         }
       ]
     },
@@ -192,16 +175,14 @@
           "scene": [
             "[data-v4=\"plan\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-plan"
+          "part": ".pg.expanded"
         },
         {
           "name": "Couldn't wait for your meeting",
           "scene": [
             "[data-v4=\"meet\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-meet"
+          "part": ".pg.expanded"
         }
       ]
     },
@@ -213,8 +194,7 @@
           "scene": [
             "[data-v4=\"isdone\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-isdone"
+          "part": ".pg.expanded"
         }
       ]
     },
@@ -226,8 +206,7 @@
           "scene": [
             "[data-v4=\"newmatter\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-newmatter"
+          "part": ".pg.expanded"
         }
       ]
     },
@@ -239,7 +218,6 @@
           "scene": [
             "[data-v4=\"vguess\"]"
           ],
-          "parityRow": "voice-guess",
           "planned": "next"
         }
       ]
@@ -252,8 +230,7 @@
           "scene": [
             "[data-v4=\"contactcard\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-contactcard"
+          "part": ".pg.expanded"
         }
       ]
     },
@@ -268,36 +245,31 @@
           "scene": [
             "[data-v4=\"clip\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-clip"
+          "part": ".pg.expanded"
         },
         {
           "name": "N more",
           "scene": [
             "[data-v4=\"vlist\"]"
-          ],
-          "parityRow": "data-v4-vlist"
+          ]
         },
         {
           "name": "It may be you",
           "scene": [
             "[data-v4=\"vme\"]"
-          ],
-          "parityRow": "data-v4-vme"
+          ]
         },
         {
           "name": "No guess",
           "scene": [
             "[data-v4=\"vnone\"]"
-          ],
-          "parityRow": "data-v4-vnone"
+          ]
         },
         {
           "name": "He names someone else",
           "scene": [
             "[data-v4=\"vtyped\"]"
-          ],
-          "parityRow": "data-v4-vtyped"
+          ]
         }
       ]
     },
@@ -309,8 +281,7 @@
           "scene": [
             "[data-v4=\"sameperson\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-sameperson"
+          "part": ".pg.expanded"
         }
       ]
     },
@@ -325,8 +296,7 @@
           "scene": [
             "[data-v4=\"atorg\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-atorg"
+          "part": ".pg.expanded"
         }
       ]
     },
@@ -343,7 +313,6 @@
             "[data-v4=\"wa\"]"
           ],
           "part": ".pg.expanded",
-          "parityRow": "undo-whatsapp",
           "planned": "next"
         },
         {
@@ -352,7 +321,6 @@
             "[data-v4=\"im\"]"
           ],
           "part": ".pg.expanded",
-          "parityRow": "imessage-no-undo",
           "planned": "next"
         }
       ]
@@ -368,8 +336,7 @@
           "scene": [
             "[data-v4=\"seesdone\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-seesdone"
+          "part": ".pg.expanded"
         }
       ]
     },
@@ -383,7 +350,6 @@
             "[data-v4=\"rate\"]"
           ],
           "part": ".hd",
-          "parityRow": "rate",
           "planned": "next"
         }
       ]
@@ -404,15 +370,13 @@
             "[data-v4=\"draft\"]"
           ],
           "part": ".pg.expanded",
-          "parityRow": "draft",
           "planned": "next"
         },
         {
           "name": "An answer that brings its draft",
           "scene": [
             "[data-try=\"jadeanswer\"]"
-          ],
-          "parityRow": "data-try-jadeanswer"
+          ]
         }
       ]
     },
@@ -430,7 +394,6 @@
             "#ph [aria-label$=\"waiting on you\"]"
           ],
           "part": ".bt.wide",
-          "parityRow": "waiting",
           "planned": "next"
         }
       ]
@@ -445,7 +408,6 @@
             "#o1"
           ],
           "part": ".pg.expanded",
-          "parityRow": "outdated",
           "planned": "waiting on design"
         }
       ]
@@ -459,7 +421,6 @@
             "[data-v4=\"rate\"]"
           ],
           "part": ".bt.wide",
-          "parityRow": "rate",
           "planned": "next"
         },
         {
@@ -467,8 +428,7 @@
           "scene": [
             "#o2"
           ],
-          "part": ".bt.wide",
-          "parityRow": "o2"
+          "part": ".bt.wide"
         }
       ]
     },
@@ -484,15 +444,13 @@
           "name": "Long work, handed off",
           "scene": [
             "[data-v4=\"async\"]"
-          ],
-          "parityRow": "data-v4-async"
+          ]
         },
         {
           "name": "The result lands",
           "scene": [
             "[data-v4=\"asyncdone\"]"
-          ],
-          "parityRow": "data-v4-asyncdone"
+          ]
         }
       ]
     },
@@ -505,8 +463,7 @@
           "name": "A read fails",
           "scene": [
             "[data-try=\"unread\"]"
-          ],
-          "parityRow": "data-try-unread"
+          ]
         }
       ]
     },
@@ -518,22 +475,19 @@
           "scene": [
             "[data-v4=\"thanks\"]"
           ],
-          "part": ".bm",
-          "parityRow": "data-v4-thanks"
+          "part": ".bm"
         },
         {
           "name": "Remind me",
           "scene": [
             "[data-v4=\"remind\"]"
-          ],
-          "parityRow": "data-v4-remind"
+          ]
         },
         {
           "name": "He reacts to Life's line",
           "scene": [
             "[data-v4=\"hold\"]"
-          ],
-          "parityRow": "data-v4-hold"
+          ]
         }
       ]
     },
@@ -544,8 +498,7 @@
           "name": "Ask how it's going",
           "scene": [
             "[data-v4=\"peek\"]"
-          ],
-          "parityRow": "data-v4-peek"
+          ]
         }
       ]
     },
@@ -559,22 +512,19 @@
           "scene": [
             "[data-try=\"house\"]"
           ],
-          "parityRow": "slow-answer",
           "planned": "waiting on server"
         },
         {
           "name": "What keeps coming up",
           "scene": [
             "[data-try=\"nora\"]"
-          ],
-          "parityRow": "data-try-nora"
+          ]
         },
         {
           "name": "Your words",
           "scene": [
             "[data-try=\"words\"]"
-          ],
-          "parityRow": "data-try-words"
+          ]
         }
       ]
     },
@@ -595,8 +545,7 @@
           "scene": [
             "[data-v4=\"paidsearch\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-paidsearch"
+          "part": ".pg.expanded"
         }
       ]
     },
@@ -611,8 +560,7 @@
           "scene": [
             "[data-v4=\"event\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-event"
+          "part": ".pg.expanded"
         }
       ]
     },
@@ -624,8 +572,7 @@
           "scene": [
             "[data-v4=\"link\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-link"
+          "part": ".pg.expanded"
         }
       ]
     },
@@ -640,8 +587,7 @@
           "scene": [
             "[data-v4=\"paycode\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-paycode"
+          "part": ".pg.expanded"
         }
       ]
     },
@@ -660,8 +606,7 @@
           "scene": [
             "[data-v4=\"looksdone\"]"
           ],
-          "part": ".pg.expanded",
-          "parityRow": "data-v4-looksdone"
+          "part": ".pg.expanded"
         }
       ]
     },
@@ -671,8 +616,7 @@
           "name": "A yes before an act",
           "scene": [
             "[data-try=\"lawyer\"]"
-          ],
-          "parityRow": "data-try-lawyer"
+          ]
         }
       ]
     },
@@ -682,8 +626,7 @@
           "name": "An option that starts work",
           "scene": [
             "[data-try=\"hugo\"]"
-          ],
-          "parityRow": "data-try-hugo"
+          ]
         }
       ]
     },
@@ -719,13 +662,11 @@
       "states": [
         {
           "name": "Idle",
-          "page": "2026-11-28-edge-states.html#rest",
-          "parityRow": "data-s-rest"
+          "page": "2026-11-28-edge-states.html#rest"
         },
         {
           "name": "Each in turn",
-          "page": "2026-11-28-edge-states.html#cycle",
-          "parityRow": null
+          "page": "2026-11-28-edge-states.html#cycle"
         }
       ]
     },
@@ -734,8 +675,7 @@
       "states": [
         {
           "name": "You speak",
-          "page": "2026-11-28-edge-states.html#listen",
-          "parityRow": "data-s-listen"
+          "page": "2026-11-28-edge-states.html#listen"
         }
       ]
     },
@@ -744,13 +684,11 @@
       "states": [
         {
           "name": "Life works",
-          "page": "2026-11-28-edge-states.html#work",
-          "parityRow": "data-s-work"
+          "page": "2026-11-28-edge-states.html#work"
         },
         {
           "name": "An answer lands",
-          "page": "2026-11-28-edge-states.html#landed",
-          "parityRow": null
+          "page": "2026-11-28-edge-states.html#landed"
         }
       ]
     },
@@ -759,8 +697,7 @@
       "states": [
         {
           "name": "Still: no Mac answers",
-          "page": "2026-11-28-edge-states.html#still",
-          "parityRow": null
+          "page": "2026-11-28-edge-states.html#still"
         },
         {
           "name": "No Mac",
@@ -768,7 +705,6 @@
             "[data-k=\"mac\"]"
           ],
           "part": ".sys",
-          "parityRow": "mac-out",
           "planned": "next"
         }
       ]
@@ -783,7 +719,6 @@
             "[data-k=\"login\"]"
           ],
           "part": ".pg.expanded",
-          "parityRow": "signed-out",
           "planned": "waiting on server"
         }
       ]
@@ -801,7 +736,6 @@
             "[data-v4=\"openlong\"]"
           ],
           "part": ".more",
-          "parityRow": "open-clean",
           "planned": "next"
         }
       ]
@@ -816,8 +750,7 @@
           "scene": [
             "[data-v4=\"setoff\"]"
           ],
-          "part": ".sys",
-          "parityRow": "data-v4-setoff"
+          "part": ".sys"
         }
       ]
     },
@@ -829,7 +762,6 @@
             "[data-k=\"offline\"]"
           ],
           "part": ".sys",
-          "parityRow": "offline",
           "planned": "next"
         }
       ]
@@ -852,48 +784,42 @@
           "scene": [
             "[data-v4=\"auraknobs\"]"
           ],
-          "part": ".bt.wide",
-          "parityRow": "data-v4-auraknobs"
+          "part": ".bt.wide"
         },
         {
           "name": "A colour",
           "scene": [
             "[data-v4=\"auraset\"]"
           ],
-          "part": ".bt.wide",
-          "parityRow": "data-v4-auraset"
+          "part": ".bt.wide"
         },
         {
           "name": "One step at a time",
           "scene": [
             "[data-v4=\"aurared\"]"
           ],
-          "part": ".bt.wide",
-          "parityRow": "data-v4-aurared"
+          "part": ".bt.wide"
         },
         {
           "name": "More active",
           "scene": [
             "[data-v4=\"auraactive\"]"
           ],
-          "part": ".bt.wide",
-          "parityRow": "data-v4-auraactive"
+          "part": ".bt.wide"
         },
         {
           "name": "Held at its limit",
           "scene": [
             "[data-v4=\"auracrazy\"]"
           ],
-          "part": ".bt.wide",
-          "parityRow": "data-v4-auracrazy"
+          "part": ".bt.wide"
         },
         {
           "name": "The colours",
           "scene": [
             "[data-v4=\"aurapal\"]"
           ],
-          "part": ".bt.wide",
-          "parityRow": "data-v4-aurapal"
+          "part": ".bt.wide"
         }
       ]
     },
@@ -904,8 +830,7 @@
           "name": "What it may spend",
           "scene": [
             "[data-v4=\"budget\"]"
-          ],
-          "parityRow": "data-v4-budget"
+          ]
         }
       ]
     },
@@ -925,22 +850,19 @@
       "scene": [
         "[data-v4=\"openlong\"]"
       ],
-      "parityRow": "open-clean",
       "planned": "next"
     },
     {
       "name": "Sooner: as you left it",
       "scene": [
         "[data-v4=\"openshort\"]"
-      ],
-      "parityRow": "data-v4-openshort"
+      ]
     },
     {
       "name": "Something is broken",
       "scene": [
         "[data-v4=\"broken\"]"
       ],
-      "parityRow": "open-broken",
       "planned": "next"
     },
     {
@@ -948,30 +870,26 @@
       "scene": [
         "[data-v4=\"meetend\"]"
       ],
-      "part": ".sep.held",
-      "parityRow": "data-v4-meetend"
+      "part": ".sep.held"
     },
     {
       "name": "Held while you slept",
       "scene": [
         "[data-v4=\"sleep\"]"
       ],
-      "part": ".sep.held",
-      "parityRow": "data-v4-sleep"
+      "part": ".sep.held"
     },
     {
       "name": "His words",
       "scene": [
         "[data-v4=\"peek\"]"
       ],
-      "part": ".bm",
-      "parityRow": "data-v4-peek"
+      "part": ".bm"
     },
     {
       "name": "The kinds",
       "page": "2026-11-23-chat-first/2026-11-25-answer-components.html",
-      "wide": true,
-      "parityRow": null
+      "wide": true
     },
     {
       "name": "Ask Life",
@@ -979,7 +897,6 @@
         "[data-v4=\"openlong\"]"
       ],
       "part": "#cmp",
-      "parityRow": "open-clean",
       "planned": "next"
     },
     {
@@ -988,7 +905,6 @@
         "[data-v4=\"openlong\"]"
       ],
       "part": ".pills",
-      "parityRow": "open-clean",
       "planned": "next"
     }
   ],
@@ -1002,6 +918,9 @@
     "[data-loc=\"home\"]": "Where you are: changes what Life offers, draws no component",
     "[data-loc=\"away\"]": "Where you are: changes what Life offers, draws no component",
     "[data-nact=\"ben\"]": "The notification: iOS draws it, outside the app",
-    "[data-nlater=\"ben\"]": "The notification: iOS draws it, outside the app"
+    "[data-nlater=\"ben\"]": "The notification: iOS draws it, outside the app",
+    "[data-s=\"rest\"]": "The edge states page draws it, not a state of the app",
+    "[data-s=\"listen\"]": "The edge states page draws it, not a state of the app",
+    "[data-s=\"work\"]": "The edge states page draws it, not a state of the app"
   }
 }

@@ -8,7 +8,6 @@ import XCTest
     func testPairByLink() {
         launch("S1", paired: nil, open: Self.link("a", code: "ABC234"))
         appears(element(AID.pairConfirm), "the pairing turn")
-        shoot("pairing-turn")
         tap(AID.pairConfirm)
         tap(AID.pairDone)
         appears(field, "the thread")
@@ -35,7 +34,7 @@ import XCTest
 @MainActor final class C1SendADraftTests: FlowTest {
     func testSendADraft() {
         launch("C1")
-        sendTheBroughtDraft(shooting: "draft")
+        sendTheBroughtDraft()
         XCTAssertEqual(answers().count, 1)
         XCTAssertFalse((answers()[0]["key"] as? String ?? "").isEmpty)
     }
@@ -75,7 +74,7 @@ import XCTest
 @MainActor final class C10NoUndoOnAnIMessageTests: FlowTest {
     func testNoUndoOnAnIMessage() {
         launch("C10")
-        sendTheBroughtDraft(shooting: "imessage-no-undo")
+        sendTheBroughtDraft()
         XCTAssertFalse(element(AID.askUndo(Self.ask)).exists)
         XCTAssertEqual(answers().count, 1)
     }
@@ -85,14 +84,12 @@ import XCTest
 @MainActor final class C11UndoThenDeleteTests: FlowTest {
     func testUndoThenDelete() {
         launch("C11")
-        sendTheBroughtDraft(shooting: "undo-whatsapp")
-        // Undo is on the settled row, then Delete for both: the Undo's own taps (the prototype's 2).
-        taps = 0
+        sendTheBroughtDraft()
+        // Undo is on the settled row, then Delete for both.
         tap(AID.askUndo(Self.ask))
         let confirm = app.buttons["Delete for both"]
         appears(confirm, "Delete for both")
         confirm.tap()
-        taps += 1
         poll("the undo reached Life") { !undos().isEmpty }
         XCTAssertEqual(undos().count, 1)
     }
@@ -104,8 +101,6 @@ import XCTest
         launch("C20")
         askLife()
         appears(element(AID.askRate(Self.ask, "good")), "How am I doing?")
-        shoot("rate")
-        taps = 0  // the rating's own taps (the prototype's 1), not the ask before it
         // The thread fills the screen under the buttons: a thread squeezed to the bottom hid every earlier row.
         XCTAssertLessThan(app.scrollViews.firstMatch.frame.minY, app.frame.height / 4)
         tap(AID.askRate(Self.ask, "good"))
@@ -121,7 +116,6 @@ import XCTest
     func testPersonAsTheAnswer() {
         launch("C12")
         askLife("Text Ben that I’m running late")
-        taps = 0  // the answer's own taps (the prototype's 1), not the ask before it
         let row = element(AID.askRow(Self.ask))
         appears(row, "the ask in the thread")
         // The two Bens are cards in the thread: one tap answers.
@@ -132,9 +126,7 @@ import XCTest
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.7)).press(
             forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.2)))
         poll("the people, above the field") { ben.frame.maxY < field.frame.minY }
-        shoot("which-person")
         ben.tap()
-        taps += 1
         poll("the answer reached Life") { !answers().isEmpty }
         XCTAssertEqual(answers().count, 1)
         XCTAssertEqual(answers()[0]["person"] as? String, "person:ben-martin")
@@ -150,12 +142,10 @@ import XCTest
         let row = element(AID.askRow(Self.ask))
         appears(row, "the ask in the opening list")
         row.tap()
-        taps += 1
         appears(element(AID.askAnswer(Self.ask, "send")), "Send")
         step(1)
         vanishes(element(AID.askAnswer(Self.ask, "send")), "Send gone once the ask is outdated")
-        // Life's read now holds the card that replaces it (Jade's new line, a new reply): the board judges whether it shows.
-        shoot("outdated")
+        // Life's read now holds the card that replaces it (Jade's new line, a new reply).
         XCTAssertTrue(answers().isEmpty)
     }
 }
@@ -250,7 +240,6 @@ import XCTest
         ana.tap()
         appears(text("you have known her since 2019"), "Life's reading of her")
         appears(element(AID.askRow(Self.ask)), "the ask about her")
-        shoot("profile-turn")
         // The answer naming the matter is the turn before: pulled down into view.
         app.swipeDown()
         let watch = app.links["the watch"]
@@ -258,7 +247,6 @@ import XCTest
         watch.tap()
         appears(text("Getting the watch repaired"), "Life's reading of the matter")
         appears(text("Send Kit the message?"), "its ask, by its question")
-        shoot("link-unfolded")
         let tools = calls().compactMap { $0["tool"] as? String }
         XCTAssertEqual(tools.filter { $0 == "read_matter" }.count, 1)
         XCTAssertEqual(tools.filter { $0 == "ask_main_session" }.count, 1)
@@ -279,17 +267,14 @@ import XCTest
         phrase.tap()
         let pendant = app.buttons["Pendant, not recording"]
         vanishes(pendant, "the top controls, faded")
-        shoot("phrase-shown")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         appears(pendant, "the top controls again")
         // The Pendant opens through the door, the one sheet over the thread.
         pendant.tap()
         appears(element("pendant.sheet"), "the Pendant sheet")
-        shoot("pendant-sheet")
         // Replace opens over the Pendant: the door's next level.
         app.buttons["Replace this pendant"].tap()
         appears(app.staticTexts["Replace"], "the Replace sheet over the Pendant")
-        shoot("pendant-replace")
     }
 }
 
@@ -303,11 +288,9 @@ import XCTest
         step(1)
         appears(inThread(AID.noticeOutOfReach), "Your Mac isn't answering, in the thread")
         appears(app.buttons["Life is out of reach"], "the coral !")
-        shoot("out-of-reach-threaded")
         tap(AID.askAnswer(Self.ask, "send"))
         step(2)
         appears(inThread(AID.noticeBack), "Back online, in the thread")
-        shoot("back-online-threaded")
     }
 
     /// Inside a scroll view: it scrolls with the thread, never pinned over it.
@@ -344,30 +327,25 @@ import XCTest
         let oneLineHeight = field.frame.height
         let send = app.buttons["Send"]
         XCTAssertEqual(field.frame.midY, send.frame.midY, accuracy: 1)
-        shoot("kb-bottom")
         field.typeText(
             "Could you plan a weekend trip with a few options for each day and some time to explore the town?")
         XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY)
         XCTAssertGreaterThan(field.frame.height, oneLineHeight)
         XCTAssertEqual(field.frame.midY, send.frame.midY, accuracy: 1)
-        shoot("kb-multiline")
         send.tap()
         vanishes(keyboard, "keyboard dismissed")
         appears(app.staticTexts["Weekend plans"], "the long answer")
         poll("the beginning of the long answer is visible") { app.staticTexts["Weekend plans"].isHittable }
         XCTAssertEqual(field.frame.height, oneLineHeight, accuracy: 1)
         XCTAssertEqual(field.frame.midY, send.frame.midY, accuracy: 1)
-        shoot("kb-long-answer")
         app.scrollViews.firstMatch.swipeDown()
         field.tap()
         appears(keyboard, "keyboard while reading earlier")
         XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY)
-        shoot("kb-scrolled-up")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.3)).press(
             forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.97)))
         vanishes(keyboard, "interactive keyboard dismissal")
         XCTAssertEqual(field.frame.height, oneLineHeight, accuracy: 1)
         XCTAssertEqual(field.frame.midY, send.frame.midY, accuracy: 1)
-        shoot("kb-dismissed")
     }
 }
