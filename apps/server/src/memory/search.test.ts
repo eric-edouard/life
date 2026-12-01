@@ -1,9 +1,7 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { expect, spyOn, test } from "bun:test";
+import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { dirname } from "node:path";
 import { writeJson } from "../core/files";
 import { promptNameOf } from "../models/prompt-parts";
 import type { Observation } from "../records/observation";
@@ -15,7 +13,7 @@ import {
   pageFixture,
   turnFixture,
 } from "../sources/store-fixtures";
-import { apply, openStore } from "../sources/voice-server";
+import { apply, openStore, storeFiles } from "../sources/voice-server";
 import { readSpokenTurns } from "../sources/voice-server-conversations";
 import { currentSummaries } from "./conversation-summaries";
 import { cutOf, type Deletions, NO_DELETIONS } from "./deletions";
@@ -25,16 +23,12 @@ import { heldLines } from "./read-person-page";
 import { READS, storeReply } from "./read-replies";
 import { OWNER } from "./read-truth";
 import { madeBy } from "./record-fixtures";
-import {
-  readSituationsOf,
-  search,
-  matches as searchMatches,
-  shownVoiceHitsOf,
-} from "./search";
+import { readSituationsOf, search, shownVoiceHitsOf } from "./search";
 import { turnKey } from "./units";
 
 test("search: an observation hit names the unit it comes from and who is in it", async () => {
-  const path = join(await mkdtemp(join(tmpdir(), "life-search-")), "i.sqlite");
+  const path = INDEX;
+  mkdirSync(dirname(path), { recursive: true });
   const o = {
     at: "2026-10-14T10:01:00.000Z",
     date: "2026-10-14",
@@ -63,67 +57,130 @@ test("search: an observation hit names the unit it comes from and who is in it",
   };
   buildIndex([o], path, statusInputs, [{ unit }]);
   const db = new Database(path, { readonly: true });
-  const [hit] = searchMatches(db, "beautify");
-  expect(hit).toEndWith(
-    '(voice "Improving output prompts before advertising tests"; jerome, Bob)'
-  );
-  // A handle held across a rebuild reads the new index (one held across a file swap failed).
-  buildIndex(
-    [{ ...o, text: "Jean will polish the prompt." }],
-    path,
-    statusInputs
-  );
-  expect(searchMatches(db, "beautify")).toEqual(["(nothing found)"]);
-  expect(searchMatches(db, "polish")[0]).toContain("polish the prompt");
-  // A table no schema has any more goes at the next rebuild.
-  const writer = new Database(path);
-  writer.run("create table stale (x)");
-  writer.close();
-  buildIndex([o], path, statusInputs, [{ unit }]);
-  expect(
-    db.query("select name from sqlite_schema where name = 'stale'").get()
-  ).toBeNull();
-  // A rebuild that fails leaves the last index whole.
-  expect(() =>
+  try {
+    const hitOf = async (words: string, range = {}) =>
+      (await search(words, range))
+        .split("\n")
+        .find((line) => line.startsWith("- obs_1 "));
+    const hit = await hitOf("beautify");
+    expect(hit).toEndWith(
+      '(voice "Improving output prompts before advertising tests"; jerome, Bob)'
+    );
+    // A handle held across a rebuild reads the new index (one held across a file swap failed).
     buildIndex(
-      [{ ...o, source: undefined } as unknown as Observation],
+      [{ ...o, text: "Jean will polish the prompt." }],
       path,
       statusInputs
-    )
-  ).toThrow();
-  expect(searchMatches(db, "beautify")[0]).toBe(hit);
-  // A unit's people are kept once each: the index takes them as reindex maps them today (two refs may fold into one).
-  buildIndex([o], path, statusInputs, [
-    { unit: { ...unit, people: ["person:jerome", "person:jerome"] } },
+    );
+    expect(await hitOf("beautify")).toBeUndefined();
+    expect(await hitOf("polish")).toContain("polish the prompt");
+    expect(db.query("select text from observations").get()).toEqual({
+      text: "Jean will polish the prompt.",
+    });
+    // A table no schema has any more goes at the next rebuild.
+    const writer = new Database(path);
+    writer.run("create table stale (x)");
+    writer.close();
+    buildIndex([o], path, statusInputs, [{ unit }]);
+    expect(
+      db.query("select name from sqlite_schema where name = 'stale'").get()
+    ).toBeNull();
+    // A rebuild that fails leaves the last index whole.
+    expect(() =>
+      buildIndex(
+        [{ ...o, source: undefined } as unknown as Observation],
+        path,
+        statusInputs
+      )
+    ).toThrow();
+    expect(await hitOf("beautify")).toBe(hit);
+    // A unit's people are kept once each: the index takes them as reindex maps them today (two refs may fold into one).
+    buildIndex([o], path, statusInputs, [
+      { unit: { ...unit, people: ["person:jerome", "person:jerome"] } },
+    ]);
+    expect(
+      db.query("select person from unit_people where unit = ?").all(unit.id)
+    ).toEqual([{ person: "person:jerome" }]);
+    buildIndex([o], path, statusInputs, [{ unit }]);
+    // `from`/`to` bound observations and units too, both days included.
+    expect(await hitOf("beautify", { from: "2026-10-14" })).toBe(hit);
+    expect(await hitOf("beautify", { to: "2026-10-14" })).toBe(hit);
+    expect(await hitOf("beautify", { from: "2026-10-15" })).toBeUndefined();
+    expect(await hitOf("beautify", { to: "2026-10-13" })).toBeUndefined();
+    // What Life holds about someone: by source and by month, and what it can't hold.
+    const cover = heldLines(db, "person:jerome", []);
+    expect(cover).toContain(
+      "- voice: 1 units, 2026-10-14 to 2026-10-14 (Life holds it since 2026-10-14)"
+    );
+    // The pendant's other days of the month, from its first day on: the voice server was never asked, so nobody can tell.
+    expect(cover).toContain(
+      "- 2026-10: 1 units (voice 1), 0 observations, 0 episodes; unknown: voice 17 days"
+    );
+    expect(cover.at(-1)).toContain("calls");
+    // A unit rewritten in place takes its rows alone: the observations stay.
+    await reindexUnits([{ ...unit, title: "Plumbing call" }], path);
+    expect(await hitOf("beautify")).toContain('voice "Plumbing call"');
+    expect(db.query("select count(*) as n from units").get()).toEqual({ n: 1 });
+  } finally {
+    db.close();
+    rmSync(path, { force: true });
+  }
+});
+
+test("search survives an absent or broken voice store without creating or modifying it", async () => {
+  const { file } = storeFiles();
+  mkdirSync(dirname(INDEX), { recursive: true });
+  buildIndex([], INDEX, {
+    corrections: [],
+    live: new Set(),
+    retired: new Map(),
+    standing: new Map(),
+  });
+  const listening = spyOn(
+    await import("./sources"),
+    "listening"
+  ).mockReturnValue(true);
+  const embed = spyOn(
+    await import("./vectors"),
+    "embedQuery"
+  ).mockResolvedValue({});
+  const voice = spyOn(
+    await import("../sources/voice-server-search"),
+    "searchVoice"
+  ).mockResolvedValue([
+    {
+      capturedFrom: null,
+      conversationId: "conversation-test",
+      firstTurn: 0,
+      jobId: "job-test",
+      lastTurn: 0,
+      speakers: [],
+      text: "test words",
+    },
   ]);
-  expect(
-    db.query("select person from unit_people where unit = ?").all(unit.id)
-  ).toEqual([{ person: "person:jerome" }]);
-  buildIndex([o], path, statusInputs, [{ unit }]);
-  // `from`/`to` bound observations and units too, both days included.
-  expect(searchMatches(db, "beautify", { from: "2026-10-14" })[0]).toBe(hit);
-  expect(searchMatches(db, "beautify", { to: "2026-10-14" })[0]).toBe(hit);
-  expect(searchMatches(db, "beautify", { from: "2026-10-15" })).toEqual([
-    "(nothing found)",
-  ]);
-  expect(searchMatches(db, "beautify", { to: "2026-10-13" })).toEqual([
-    "(nothing found)",
-  ]);
-  // What Life holds about someone: by source and by month, and what it can't hold.
-  const cover = heldLines(db, "person:jerome", []);
-  expect(cover).toContain(
-    "- voice: 1 units, 2026-10-14 to 2026-10-14 (Life holds it since 2026-10-14)"
-  );
-  // The pendant's other days of the month, from its first day on: the voice server was never asked, so nobody can tell.
-  expect(cover).toContain(
-    "- 2026-10: 1 units (voice 1), 0 observations, 0 episodes; unknown: voice 17 days"
-  );
-  expect(cover.at(-1)).toContain("calls");
-  // A unit rewritten in place takes its rows alone: the observations stay.
-  await reindexUnits([{ ...unit, title: "Plumbing call" }], path);
-  expect(searchMatches(db, "beautify")[0]).toContain('voice "Plumbing call"');
-  expect(db.query("select count(*) as n from units").get()).toEqual({ n: 1 });
-  db.close();
+  try {
+    expect(await search("test words")).toContain("(voice search unavailable:");
+    expect(existsSync(file)).toBe(false);
+    mkdirSync(dirname(file), { recursive: true });
+    const broken = new Database(file);
+    try {
+      broken.run("create table unrelated (id text)");
+      expect(await search("test words")).toContain(
+        "(voice search unavailable:"
+      );
+      expect(broken.query("select name from sqlite_schema").all()).toEqual([
+        { name: "unrelated" },
+      ]);
+    } finally {
+      broken.close();
+    }
+  } finally {
+    voice.mockRestore();
+    embed.mockRestore();
+    listening.mockRestore();
+    rmSync(file, { force: true });
+    rmSync(INDEX, { force: true });
+  }
 });
 
 test("a search opens with his situation when it names no one, then others' lines on the episodes it shows", async () => {
@@ -255,6 +312,15 @@ test("search: a conversation summary is found by a word of it and listed with th
         at +
         "`)"
     );
+    // Summaries left behind before the store arrives must not make search write one.
+    const { file } = storeFiles();
+    renameSync(file, `${file}.held`);
+    try {
+      expect(await search("gutter")).not.toContain("Conversation summaries (");
+      expect(existsSync(file)).toBe(false);
+    } finally {
+      renameSync(`${file}.held`, file);
+    }
   } finally {
     rmSync(readReplyPath(at), { force: true });
     rmSync(INDEX, { force: true });

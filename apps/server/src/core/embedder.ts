@@ -199,16 +199,3 @@ export function nearestGroups(
   }
   return groups.map((best) => best.map((b) => b.id));
 }
-
-/** The ids nearest `query`: at least MIN_SIMILARITY, keeping only CANDIDATES scores in memory. */
-export function nearest(
-  query: readonly number[],
-  items: Iterable<readonly [string, Float32Array]>
-) {
-  function* rows() {
-    for (const [id, value] of items) {
-      yield [[[0, id]] as const, value] as const;
-    }
-  }
-  return nearestGroups(query, rows(), 1)[0] ?? [];
-}

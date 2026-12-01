@@ -3,7 +3,7 @@ import { CANDIDATES } from "../core/embedder";
 import { fuse } from "../core/fusion";
 import { redact } from "../core/redact";
 import { readOwnerName } from "../models/prompt-parts";
-import { turnPlace, withStore } from "../sources/voice-server";
+import { readStore, turnPlace, withStore } from "../sources/voice-server";
 import { searchVoice } from "../sources/voice-server-search";
 import {
   currentSummaries,
@@ -177,26 +177,6 @@ export const unitRowsOf = (db: Database, ids: string[]) =>
     ids
   );
 
-/** The observations and units best for a query, by meaning and by words. */
-export function matches(
-  db: Database,
-  q: string,
-  range: DayRange = {},
-  vector?: number[]
-) {
-  const obs = observationCandidates(db, q, range, !!vector);
-  const units = unitCandidates(db, q, range, !!vector, "AND");
-  const [obsNear = [], unitNear = []] = readNearestGroups(vector, [
-    obs.hashes,
-    units.hashes,
-  ]);
-  return matchedLines(
-    db,
-    rankedIds(obsNear, obs.held),
-    rankedIds(unitNear, units.held)
-  );
-}
-
 function matchedLines(db: Database, obsIds: string[], unitIds: string[]) {
   const observations = rowsFor<Row>(
     db,
@@ -234,19 +214,22 @@ export const shownVoiceHitsOf = <
 
 /** The voice section of `search`: the voice server's best passages for the words, each with its place in its conversation. */
 async function voiceHits(words: string, range: DayRange) {
-  if (!listening()) {
-    return ["(no voice source)"];
-  }
   try {
+    if (!listening()) {
+      return ["(no voice source)"];
+    }
     const hits = shownVoiceHitsOf(await searchVoice(words, range, VOICE_LIMIT));
-    return withStore((store) =>
-      hits.length > 0
-        ? hits.map((h) => {
-            const at = h.capturedFrom ? `${localTime(h.capturedFrom)}` : "?";
-            const p = turnPlace(store, h.jobId, h.firstTurn);
-            return `- ${p?.conversation ?? h.conversationId} ${at} turn ${p?.offset ?? 0}: ${focus(redact(h.text), words, VOICE_MAX).replace(/\s*\n\s*/g, " / ")}`;
-          })
-        : ["(nothing found)"]
+    if (hits.length === 0) {
+      return ["(nothing found)"];
+    }
+    return await withStore(
+      (store) =>
+        hits.map((h) => {
+          const at = h.capturedFrom ? `${localTime(h.capturedFrom)}` : "?";
+          const p = turnPlace(store, h.jobId, h.firstTurn);
+          return `- ${p?.conversation ?? h.conversationId} ${at} turn ${p?.offset ?? 0}: ${focus(redact(h.text), words, VOICE_MAX).replace(/\s*\n\s*/g, " / ")}`;
+        }),
+      readStore
     );
   } catch (e) {
     return [`(voice search unavailable: ${(e as Error).message})`];
@@ -283,7 +266,7 @@ export async function search(words: string, o: DayRange = {}) {
   const voice = voiceHits(words, range);
   const [all, summaries] = await Promise.all([
     episodesWhere(() => true),
-    currentSummaries(),
+    currentSummaries(readStore).catch(() => []),
   ]);
   const inside = all.filter(inDays(o));
   const spoken = summaries.filter((h) => daysMeet(o, localDate(h.at)));

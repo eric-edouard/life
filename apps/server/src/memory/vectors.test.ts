@@ -6,7 +6,7 @@ import {
   bytesOf,
   EMBEDDER_MODEL,
   embedderAt,
-  nearest,
+  nearestGroups,
   textHashOf,
   vectorOf,
 } from "../core/embedder";
@@ -162,10 +162,16 @@ test("nearest merges only bounded top scores across partitions and preserves the
     .sort((a, b) => b[1] - a[1])
     .slice(0, 200)
     .map(([id]) => id);
-  expect(nearest([1, 0], items)).toEqual(wanted);
-  expect(nearest([1, 0], [["opposite", new Float32Array([-1, 0])]])).toEqual(
-    []
-  );
+  expect(
+    nearestGroups(
+      [1, 0],
+      items.map(([id, v]) => [[[0, id]], v]),
+      1
+    )
+  ).toEqual([wanted]);
+  expect(
+    nearestGroups([1, 0], [[[[0, "opposite"]], new Float32Array([-1, 0])]], 1)
+  ).toEqual([[]]);
 });
 
 test("an embedded backlog loads only the newly arrived text, once for duplicate hashes", async () => {
