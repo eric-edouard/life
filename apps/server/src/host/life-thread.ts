@@ -119,11 +119,15 @@ function entriesOf(db: Database, from: string, to: string) {
         // the hand-over (else the kind's estimate).
         const q = h.running ? quietLineOf(db, h.assignment_id) : undefined;
         const line = q && q.at >= h.handed_at ? q : undefined;
+        const etaMs = line?.eta
+          ? Date.parse(line.eta) - Date.parse(h.handed_at)
+          : Number.NaN;
         return {
           doing: line?.doing ?? null,
-          estimateMs: line?.eta
-            ? Date.parse(line.eta) - Date.parse(h.handed_at)
-            : estimateOf(db, h.kind),
+          estimateMs:
+            Number.isFinite(etaMs) && etaMs >= 0
+              ? etaMs
+              : estimateOf(db, h.kind),
           kind: h.kind,
           since: h.handed_at,
           state: itemStateOf({ isOpen: false, running: Boolean(h.running) }),

@@ -78,7 +78,7 @@ import { answerQuestion, readQuestion } from "./agent-questions";
 import { readApifyRun } from "./apify-reads";
 import { complaintWordsIn, readComplaint } from "./complaint-intake";
 import { spendingStopInTurn } from "./desk-clock";
-import { type Desk, writeQuietLine } from "./desk-store";
+import { type Desk, inQuietLineOrder, writeQuietLine } from "./desk-store";
 import { doorOf, keyOf } from "./door-keys";
 import {
   askAgent,
@@ -104,7 +104,11 @@ import {
 import { readSendFacts } from "./runtimes/runtime-rows";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "./send-guard";
 import { readSpokenAsk } from "./spoken-ask-intake";
-import { isCaretakerFix, turnRefusalOf } from "./turn-refusal";
+import {
+  admitAssignmentCall,
+  isCaretakerFix,
+  turnRefusalOf,
+} from "./turn-refusal";
 
 // The door (the desk spec, 5.2): the desk's MCP server for its registered agents, on loopback only, at `/mcp/<agt_…>`.
 // An agent is known by its key alone, `HMAC(deskKey, its id)` (`door-keys.ts`): derived, never stored, given to the
@@ -124,7 +128,7 @@ const NO_TURN =
 
 /** The quiet line, as `set_wait` and `write_notes` offer it (docs/glossary.md). */
 const QUIET_LINE =
-  "On long work, also give your quiet line, the one thing he sees while you work: `doing` (what you do now, a few plain words) and `eta` (when you expect the whole work done); a new `doing` replaces both.";
+  "On long work, also give your quiet line, the one thing he sees while you work: `doing` (what you do now, a few plain words) and `eta` (when you expect the whole work done, at or after now); a new `doing` replaces both.";
 
 /** One open assignment as a line: its id, its matter, its wait and its open card. */
 const assignmentLineOf = (desk: Desk, s: AssignmentRow) =>
@@ -226,29 +230,39 @@ function doorServer(desk: Desk, id: string) {
       },
       name.startsWith("read_") ? READ_ONLY : WRITES
     );
-  // An eta belongs to its line: one given alone is refused before anything is written, never dropped.
-  const refuseEtaAlone = (line: QuietLine) => {
+  // Validate at submission, before writing the wait or notes.
+  const quietLineAt = (line: QuietLine) => {
     if (line.eta && !line.doing) {
       throw new Error(
         "Not done: give `doing` with `eta`, a new line replaces both."
       );
     }
+    const at = clock();
+    if (line.eta && Date.parse(line.eta) < at.getTime()) {
+      throw new Error("Not done: `eta` cannot be in the past.");
+    }
+    return at;
   };
   // The caretaker's work is his complaints: like its notes, it shows no quiet line.
-  const writeQuietLineOf = (s: AssignmentRow, line: QuietLine) =>
+  const writeQuietLineOf = (s: AssignmentRow, line: QuietLine, at: Date) =>
     agentOf(desk.db, s.agent_id)?.role !== "caretaker" &&
-    writeQuietLine(desk.db, s.id, line);
+    writeQuietLine(desk.db, s.id, line, at);
   door(
     "set_wait",
     `Set what you wait for before you stop: \`events\` (filters on new messages, any one matching wakes you: \`person\`, \`channels\`, \`chat\`, \`from_me\`, \`text_matches\`, a regular expression on the text, any case, 200 characters at most: keep it to plain words, such as \`zort|invitation\`; a filter with only \`text_matches\` matches a message from anyone but him), \`until\` (5 minutes to 7 days ahead, ISO), \`reason\`. The desk wakes you at \`until\`, on a matching message, on a call that ended in a chat or with a person a filter names, on his answer to your decision, or on its withdrawal when he answered in its draft's chat himself (read the chat again). A wake names the message, never its text: read it yourself. Other channels wake you only when a filter names them: ${EVENT_CHANNELS.map((c) => `\`${c.name}\` (${c.quantities.length ? `quantities ${c.quantities.map((q) => `\`${q}\``).join(", ")}; ` : ""}${c.about})`).join(", ")}. \`quantity\` with \`above\` and/or \`below\` compares. A channel that is off or unknown is refused. A wake hands facts and quantities, never text. ${QUIET_LINE}`,
     AgentWait.extend(QuietLine.shape),
     async ({ doing, eta, ...w }, s) => {
-      refuseEtaAlone({ doing, eta });
-      const r = await setWait(desk, s, w);
-      if (!("error" in r)) {
-        writeQuietLineOf(s, { doing, eta });
-      }
-      return r;
+      const at = quietLineAt({ doing, eta });
+      return await inQuietLineOrder(desk.db, s.id, () =>
+        setWait(
+          desk,
+          s,
+          w,
+          at,
+          () => admitAssignmentCall(desk, id, "set_wait", s.id),
+          (cur) => writeQuietLineOf(cur, { doing, eta }, at)
+        )
+      );
     }
   );
   door(
@@ -261,10 +275,13 @@ function doorServer(desk: Desk, id: string) {
     "write_notes",
     `Replace your notes on this turn's matter: what you did, what you wait on, why. They open your next packet and every wake on it. ${QUIET_LINE}`,
     z.object({ text: z.string().min(1) }).extend(QuietLine.shape),
-    ({ doing, eta, text: notes }, s) => {
-      refuseEtaAlone({ doing, eta });
-      writeNotes(desk, s, notes);
-      writeQuietLineOf(s, { doing, eta });
+    async ({ doing, eta, text: notes }, s) => {
+      const at = quietLineAt({ doing, eta });
+      await inQuietLineOrder(desk.db, s.id, () => {
+        const cur = admitAssignmentCall(desk, id, "write_notes", s.id);
+        writeNotes(desk, cur, notes);
+        writeQuietLineOf(cur, { doing, eta }, at);
+      });
     }
   );
   door(
