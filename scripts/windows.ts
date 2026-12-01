@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   cachedDownload,
   GOG_WINDOWS,
@@ -9,7 +9,7 @@ import {
   type Pin,
   RESTIC_WINDOWS,
 } from "@life/server/src/core/pinned";
-import { codexPath } from "@life/server/src/core/platform";
+import { codexPath, resticBinaryPath } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 import {
   DEFAULT_VERSION,
@@ -92,7 +92,10 @@ async function unzip(pin: Pin, dest: string) {
 /** restic's zip unpacks `restic_0.19.1_windows_amd64.exe`, but `tools\bin` is on the PATH and the code runs `restic`. */
 const RESTIC_EXE = /^restic_.*\.exe$/;
 
-export async function renameRestic(dir: string) {
+export async function renameRestic(
+  dir: string,
+  target = basename(resticBinaryPath("", "win32"))
+) {
   const [only, ...rest] = (await readdir(dir)).filter((name) =>
     RESTIC_EXE.test(name)
   );
@@ -102,7 +105,7 @@ export async function renameRestic(dir: string) {
       `windows: expected one restic_*.exe in ${dir}, found ${count}`
     );
   }
-  await rename(join(dir, only), join(dir, "restic.exe"));
+  await rename(join(dir, only), join(dir, target));
 }
 
 async function build(version: string) {
@@ -160,10 +163,11 @@ async function build(version: string) {
   // on the PATH its children inherit).
   const codex = codexPath("win32", "x64");
   await buildResources(join(APP, "resources"), codex);
+  const resticDest = resticBinaryPath(APP, "win32");
+  const bin = dirname(resticDest);
   const tools = join(APP, "tools");
-  const bin = join(tools, "bin");
   await unzip(RESTIC_WINDOWS, bin);
-  await renameRestic(bin);
+  await renameRestic(bin, basename(resticDest));
   await unzip(GOG_WINDOWS, bin);
   await unzip(MIN_GIT_WINDOWS, join(tools, "git"));
   await buildServer(APP, "bun-windows-x64");

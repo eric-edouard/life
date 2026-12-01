@@ -10,7 +10,13 @@ import {
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
 } from "../core/paths";
-import { APP_MACHINE_DIR, CODEX, isOwnLife, WINDOWS } from "../core/platform";
+import {
+  APP_MACHINE_DIR,
+  CODEX,
+  isOwnLife,
+  resticBinaryPath,
+  WINDOWS,
+} from "../core/platform";
 import { exec, execOk } from "../core/proc";
 import { SECRETS, writeSecret } from "../core/secret";
 import {
@@ -145,7 +151,9 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
     MAC_TOKEN_HASH: hash("macToken"),
     PORT: new URL(VOICE_URL).port,
     PUBLIC_BASE_URL: v.publicUrl,
-    RESTIC_BINARY: v.backup ? join(v.at.helpers, "restic") : undefined,
+    RESTIC_BINARY: v.backup
+      ? resticBinaryPath(v.at.helpers, v.windows ? "win32" : "darwin")
+      : undefined,
     RESTIC_PASSWORD: v.backup?.password,
     RESTIC_REPOSITORY: v.backup?.repository,
   });
@@ -354,6 +362,30 @@ export const pairTokenOf = (compiled = IS_COMPILED_HELPER) =>
     ? secretOf(readVoiceSecrets(), "deviceToken")
     : undefined;
 
+/** Stable digest of a voice child's launch (binary, args, effective env including backup, origin, and keys). */
+export const voiceLaunchFingerprintOf = (launch: VoiceLaunch) =>
+  digest("sha256", JSON.stringify(launch), 16);
+
+/**
+ * Effective launch fingerprint of the voice server (`serverEnvOf` — backup repo/password/binary, origin, secrets,
+ * server.env) so the Windows supervisor restarts the child whenever backup or voice config changes.
+ */
+export async function readVoiceServerFingerprint(
+  at = voicePathsHere(),
+  readInputs: () => Promise<VoiceInputs> = () =>
+    readVoiceInputs(at, readVoiceSecrets(), () => Promise.resolve(""))
+): Promise<string | undefined> {
+  try {
+    const inputs = await readInputs();
+    const launch = VOICE_LAUNCHES.server(inputs);
+    return typeof launch === "object"
+      ? voiceLaunchFingerprintOf(launch)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const jobOf = (child: VoiceChild) => `voice-${child}`;
 /**
  * What launchd runs for `child`: this helper with Life's paths (no secret), its build and the digest of its launch, so
@@ -373,7 +405,7 @@ export const jobArgsOf = (
   "run",
   child,
   `--build=${build}`,
-  `--launch=${digest("sha256", JSON.stringify(launch), 16)}`,
+  `--launch=${voiceLaunchFingerprintOf(launch)}`,
 ];
 
 /**

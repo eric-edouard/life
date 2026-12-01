@@ -206,3 +206,45 @@ test("the page is asked without the key, and a refused or slow one means this st
     rmSync(dir, { force: true, recursive: true });
   }
 });
+
+test("changing voice server launch fingerprint restarts only the voice child without flapping on transient undefined", async () => {
+  const answer = answerOf({
+    supervised: [["archive"], ["watch"], ["voice", "run", "server"]],
+  });
+  let voiceFp: string | undefined = "fp-initial";
+  const { children, machine, started, stopped } = fakeMachine(answer);
+  machine.fingerprints = () =>
+    Promise.resolve(voiceFp ? { "voice run server": voiceFp } : {});
+  const supervisor = supervisorOf(machine);
+
+  await supervisor.reconcile();
+  expect(started).toEqual([["archive"], ["watch"], ["voice", "run", "server"]]);
+  expect(stopped).toEqual([]);
+
+  // Same fingerprint: no restart.
+  await supervisor.reconcile();
+  expect(stopped).toEqual([]);
+  expect(started.length).toBe(3);
+
+  // Transient undefined fingerprint: keep running child alive (never flap).
+  voiceFp = undefined;
+  await supervisor.reconcile();
+  expect(stopped).toEqual([]);
+  expect(started.length).toBe(3);
+
+  // Backup config edited -> new fingerprint -> stop old voice child (pid 3) and start a fresh one immediately.
+  voiceFp = "fp-with-backup";
+  await supervisor.reconcile();
+  expect(stopped).toEqual([3]);
+  expect(started).toEqual([
+    ["archive"],
+    ["watch"],
+    ["voice", "run", "server"],
+    ["voice", "run", "server"],
+  ]);
+
+  // When the stopped old voice child finishes exiting, it must not spawn a duplicate restart.
+  children[2]?.ended();
+  await later();
+  expect(started.length).toBe(4);
+});

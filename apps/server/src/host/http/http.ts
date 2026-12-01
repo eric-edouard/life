@@ -51,6 +51,49 @@ export function portOf(set = process.env.LIFE_PORT, isOwn = isOwnLife()) {
 export const PUBLIC_PORT = portOf();
 /** The connector's origin when no tunnel set one: this Mac's loopback. */
 const LOOPBACK_ORIGIN = `http://127.0.0.1:${PUBLIC_PORT}`;
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "[::1]", "localhost"]);
+
+/** Whether `origin` points only to this machine's loopback (unreachable from a phone without a Mac link). */
+export function isLoopbackOrigin(origin: string): boolean {
+  try {
+    const host = new URL(origin).hostname.toLowerCase();
+    return (
+      LOOPBACK_HOSTS.has(host) ||
+      host.endsWith(".localhost") ||
+      host.startsWith("127.")
+    );
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Why `origin` cannot be advertised in a phone pairing QR on this host, or null when ready.
+ * Without a Mac link (Windows), the phone reaches Life directly over HTTPS and cannot reach loopback.
+ */
+export function phonePairProblemOf(
+  origin: string | undefined,
+  { hasMacLink, windows }: { hasMacLink: boolean; windows: boolean }
+): string | null {
+  if (!origin) {
+    return "Life's connector is off. Turn it on before pairing your phone.";
+  }
+  if (!windows || hasMacLink) {
+    return null;
+  }
+  if (isLoopbackOrigin(origin)) {
+    return "Your PC needs a reachable HTTPS address (such as a tunnel in settings.connector.origin) before your phone can scan a pairing code.";
+  }
+  try {
+    if (new URL(origin).protocol !== "https:") {
+      return "Your PC's connector origin must use https:// before your phone can pair.";
+    }
+  } catch {
+    return "Your PC's connector origin is not a valid https:// URL.";
+  }
+  return null;
+}
+
 /** The connector's origin, worked out at read: the one a tunnel set, else this Mac's loopback, never written; none when off. */
 export function connectorOrigin() {
   const set = settings().connector;

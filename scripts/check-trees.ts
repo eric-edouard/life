@@ -33,24 +33,151 @@ function readPassed(cwd: string) {
   }
 }
 
-// An entry is a tree, with " full" when the whole check (a landing's, Swift builds included) passed on it, not one scoped
-// to a branch's diff.
-const entryOf = (tree: string, full: boolean) => (full ? `${tree} full` : tree);
+// An entry records a clean tree, whether it was a full check, the platform it ran on, and whether Swift ran:
+// `<tree> full=<0|1> platform=<platform> swift=<0|1>`.
+// Legacy entries (`<tree>` or `<tree> full`) lack platform/swift metadata and never satisfy a macOS `--full` check.
+export interface CheckRun {
+  full: boolean;
+  platform?: NodeJS.Platform;
+  swift?: boolean;
+}
 
-/** Whether `tree` passed, the whole check when `full` says it is due now. */
-export function hasPassed(cwd: string, tree: string, full: boolean) {
-  const kept = readPassed(cwd);
-  return (
-    kept.includes(entryOf(tree, true)) ||
-    (!full && kept.includes(entryOf(tree, false)))
-  );
+interface PassedEntry {
+  full: boolean;
+  platform?: NodeJS.Platform;
+  swift: boolean;
+  tree: string;
+}
+
+const WHITESPACE = /\s+/;
+
+const parseEntry = (line: string): PassedEntry | null => {
+  const [tree, ...rest] = line.trim().split(WHITESPACE);
+  if (!tree) {
+    return null;
+  }
+  if (rest.length === 0) {
+    return { full: false, swift: false, tree };
+  }
+  if (rest.length === 1 && rest[0] === "full") {
+    return { full: true, swift: false, tree };
+  }
+  let full = false;
+  let platform: NodeJS.Platform | undefined;
+  let swift = false;
+  for (const part of rest) {
+    const eq = part.indexOf("=");
+    if (eq === -1) {
+      continue;
+    }
+    const key = part.slice(0, eq);
+    const value = part.slice(eq + 1);
+    if (key === "full") {
+      full = value === "1";
+    } else if (key === "platform" && value) {
+      platform = value as NodeJS.Platform;
+    } else if (key === "swift") {
+      swift = value === "1";
+    }
+  }
+  return { full, platform, swift, tree };
+};
+
+const formatEntry = (entry: PassedEntry) => {
+  if (entry.platform) {
+    return `${entry.tree} full=${entry.full ? 1 : 0} platform=${entry.platform} swift=${entry.swift ? 1 : 0}`;
+  }
+  return entry.full ? `${entry.tree} full` : entry.tree;
+};
+
+const normalizeRun = (
+  run: boolean | CheckRun
+): { full: boolean; platform: NodeJS.Platform; swift: boolean } => {
+  if (typeof run === "boolean") {
+    const { platform } = process;
+    return { full: run, platform, swift: run && platform === "darwin" };
+  }
+  const platform = run.platform ?? process.platform;
+  return {
+    full: run.full,
+    platform,
+    swift: run.swift ?? (run.full && platform === "darwin"),
+  };
+};
+
+/** Why the macOS Swift steps are skipped for this run, or null when they must run. */
+export function swiftSkipReason({
+  changed,
+  full,
+  isSwiftRead,
+  platform = process.platform,
+}: {
+  changed: string[] | null;
+  full: boolean;
+  isSwiftRead: (file: string) => boolean;
+  platform?: NodeJS.Platform;
+}): string | null {
+  if (platform !== "darwin") {
+    return "needs macOS";
+  }
+  if (full) {
+    return null;
+  }
+  if (changed && !changed.some(isSwiftRead)) {
+    return "no change to the phone, the helper or what they read";
+  }
+  // A branch's pushes before it lands (his yes of 21 Nov): the Swift builds run once, on the landing push.
+  return "runs on the landing push (or --full)";
+}
+
+/** Whether `tree` passed with at least the requested scope, platform, and Swift coverage. */
+export function hasPassed(cwd: string, tree: string, run: boolean | CheckRun) {
+  const need = normalizeRun(run);
+  const kept = readPassed(cwd)
+    .map(parseEntry)
+    .filter((e): e is PassedEntry => e !== null);
+  return kept.some((entry) => {
+    if (entry.tree !== tree) {
+      return false;
+    }
+    if (need.full && !entry.full) {
+      return false;
+    }
+    if (need.swift && !entry.swift) {
+      return false;
+    }
+    // Entries from another platform (or legacy entries lacking platform metadata) never satisfy a full/macOS Swift check.
+    if (entry.platform !== need.platform) {
+      return !(need.full || need.swift) && entry.platform === undefined;
+    }
+    return true;
+  });
 }
 
 /** Records a passed tree, keeping the last `KEPT`. The check's Mac-wide lock serializes writers. */
-export function recordPassed(cwd: string, tree: string, full: boolean) {
-  const before = readPassed(cwd);
-  // One entry per tree, the stronger kept.
-  const entry = entryOf(tree, full || before.includes(entryOf(tree, true)));
-  const kept = [...before.filter((e) => e.split(" ")[0] !== tree), entry];
+export function recordPassed(
+  cwd: string,
+  tree: string,
+  run: boolean | CheckRun
+) {
+  const recorded = normalizeRun(run);
+  const before = readPassed(cwd)
+    .map(parseEntry)
+    .filter((e): e is PassedEntry => e !== null);
+  const existing = before.find((e) => e.tree === tree);
+  // One entry per tree; merge stronger flags when the platform matches, otherwise keep the new platform's record.
+  const entry: PassedEntry =
+    existing && existing.platform === recorded.platform
+      ? {
+          full: existing.full || recorded.full,
+          platform: recorded.platform,
+          swift: existing.swift || recorded.swift,
+          tree,
+        }
+      : { ...recorded, tree };
+  const kept = [
+    ...before.filter((e) => e.tree !== tree).map(formatEntry),
+    formatEntry(entry),
+  ];
   writeFileSync(passedFile(cwd), `${kept.slice(-KEPT).join("\n")}\n`);
 }

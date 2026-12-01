@@ -66,6 +66,8 @@ const S = {
   name: "",
   needsAI: false,
   openedUrl: "",
+  origin: "",
+  originWhy: "",
   paired: false,
   pairedAtEntry: false,
   picked: {},
@@ -391,9 +393,12 @@ const STEPS_UI = {
   },
   phone() {
     const { paired } = S;
-    const scan = S.link
-      ? `<div class="num"><i>2</i>Then open Life and scan this</div><div class="qr" id="qr"></div>${S.code ? `<div class="code">Connecting ChatGPT or Claude? Type <b>${esc(S.code)}</b></div>` : ""}<div class="num"><span class="spin"></span>Waiting for your phone…</div>`
-      : `<div class="num"><i>2</i>Then open Life and scan this</div><button type="button" class="chip" data-code>Show the code</button><div class="num"><span class="spin"></span>Waiting for your phone…</div>`;
+    const originWhy = phoneOriginProblem();
+    const scan = originWhy
+      ? `<div class="num"><i>2</i>Set a reachable HTTPS address first</div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(S.origin)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-save-origin>Save address</button></div>${whyLine(S.originWhy)}`
+      : S.link
+        ? `<div class="num"><i>2</i>Then open Life and scan this</div><div class="qr" id="qr"></div>${S.code ? `<div class="code">Connecting ChatGPT or Claude? Type <b>${esc(S.code)}</b></div>` : ""}<div class="num"><span class="spin"></span>Waiting for your phone…</div>`
+        : `<div class="num"><i>2</i>Then open Life and scan this</div><button type="button" class="chip" data-code>Show the code</button>${whyLine(S.saveWhy)}<div class="num"><span class="spin"></span>Waiting for your phone…</div>`;
     const scanOrPaired = paired
       ? '<div class="say ok">✓ Paired with your phone</div>'
       : `<div class="qrw">${scan}</div>`;
@@ -551,7 +556,7 @@ function draw() {
     drawnMark.innerHTML = S.markSvg;
   }
   wire();
-  if (stepNow() === "phone" && S.link) {
+  if (stepNow() === "phone" && S.link && !phoneOriginProblem()) {
     showQR();
   }
 }
@@ -568,7 +573,7 @@ function wire() {
   const body = document.getElementById("body");
   /** @type {NodeListOf<HTMLElement>} */
   const all = body.querySelectorAll(
-    "[data-ai],[data-bk],[data-code],[data-copy],[data-eleven],[data-far],[data-lang],[data-retry],[data-save],[data-src]"
+    "[data-ai],[data-bk],[data-code],[data-copy],[data-eleven],[data-far],[data-lang],[data-retry],[data-save],[data-save-origin],[data-src]"
   );
   for (const el of all) {
     el.onclick = () => tap(el);
@@ -592,6 +597,13 @@ function wire() {
   if (eleven) {
     eleven.oninput = () => {
       S.elevenKey = eleven.value;
+    };
+  }
+  /** @type {HTMLInputElement} */
+  const origin = body.querySelector("#origin");
+  if (origin) {
+    origin.oninput = () => {
+      S.origin = origin.value;
     };
   }
 }
@@ -618,6 +630,8 @@ function tap(el) {
     runFlow(el.dataset.retry);
   } else if (el.dataset.save !== undefined) {
     saveElevenKey();
+  } else if (el.dataset.saveOrigin !== undefined) {
+    saveOrigin();
   } else if (el.dataset.src) {
     toggleSource(el.dataset.src);
   }
@@ -990,16 +1004,94 @@ async function readVoiceKey() {
 
 // MARK: - His phone
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "[::1]", "localhost"]);
+
+/** Whether `origin` is loopback (unreachable from a phone on Windows, where there is no Mac link). */
+function isLoopbackOrigin(origin) {
+  try {
+    const host = new URL(origin).hostname.toLowerCase();
+    return (
+      LOOPBACK_HOSTS.has(host) ||
+      host.endsWith(".localhost") ||
+      host.startsWith("127.")
+    );
+  } catch {
+    return true;
+  }
+}
+
+/** Why Windows cannot show a phone pairing QR yet, or empty string when a non-loopback HTTPS origin is configured. */
+function phoneOriginProblem() {
+  if (S.settings?.connector === false) {
+    return "Life's connector is turned off. Turn it on with a remote HTTPS address to pair your phone.";
+  }
+  const origin = S.settings?.connector?.origin ?? "";
+  if (!origin || isLoopbackOrigin(origin)) {
+    return "Phones cannot reach 127.0.0.1 on Windows. Point a tunnel at this PC and save its https:// address below.";
+  }
+  try {
+    if (new URL(origin).protocol !== "https:") {
+      return "Your remote address must start with https:// before your phone can pair.";
+    }
+  } catch {
+    return "Your remote address is not a valid https:// URL.";
+  }
+  return "";
+}
+
+/** Validates and saves a remote HTTPS connector origin so the phone QR becomes reachable. */
+async function saveOrigin() {
+  const raw = S.origin.trim();
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    S.originWhy =
+      "Enter a full https:// address, like https://life.example.com.";
+    draw();
+    return;
+  }
+  if (parsed.protocol !== "https:" || isLoopbackOrigin(parsed.origin)) {
+    S.originWhy =
+      "Use a reachable non-loopback https:// address (not localhost or 127.0.0.1).";
+    draw();
+    return;
+  }
+  S.originWhy = "";
+  const out = await command([
+    "settings",
+    "set",
+    JSON.stringify({ connector: { origin: parsed.origin } }),
+  ]);
+  if (out.code !== 0) {
+    S.originWhy = out.error || "Life couldn't save that address.";
+    draw();
+    return;
+  }
+  S.origin = parsed.origin;
+  await readState();
+  draw();
+}
+
 function enterPhone() {
   S.pairedAtEntry = S.app?.phonePaired === true;
   S.paired = false;
   S.link = "";
   S.code = "";
+  S.saveWhy = "";
+  S.originWhy = "";
+  S.origin = S.settings?.connector?.origin ?? "";
   draw();
 }
 
 /** A fresh pairing link (`pair --link`) on his tap: its QR, the code in it, and gone after its 5 minutes. */
 async function showCode() {
+  const problem = phoneOriginProblem();
+  if (problem) {
+    S.saveWhy = problem;
+    draw();
+    return;
+  }
   const out = await command(["pair", "--link"]);
   const link = out.out.trim();
   if (out.code !== 0 || !link) {
@@ -1007,6 +1099,7 @@ async function showCode() {
     draw();
     return;
   }
+  S.saveWhy = "";
   S.link = link;
   S.code = new URL(link).searchParams.get("code") ?? "";
   draw();

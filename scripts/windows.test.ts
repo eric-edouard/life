@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resticBinaryPath } from "@life/server/src/core/platform";
 import { renameRestic, vpkArgs } from "./windows";
 
 const args = {
@@ -65,4 +66,13 @@ test("restic's rename fails loudly when the zip gave none or several exes", asyn
   await writeFile(join(dir, "restic_1_windows_amd64.exe"), "");
   await writeFile(join(dir, "restic_2_windows_amd64.exe"), "");
   await expect(renameRestic(dir)).rejects.toThrow("expected one restic_*.exe");
+});
+
+test("resticBinaryPath matches packaging layout on Windows and macOS", () => {
+  expect(resticBinaryPath("/pkg/app", "win32")).toBe(
+    join("/pkg/app", "tools", "bin", "restic.exe")
+  );
+  expect(resticBinaryPath("/pkg/Helpers", "darwin")).toBe(
+    join("/pkg/Helpers", "restic")
+  );
 });

@@ -3,7 +3,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitOut } from "@life/server/src/core/proc";
-import { hasPassed, readCleanTree, recordPassed } from "./check-trees";
+import {
+  hasPassed,
+  readCleanTree,
+  recordPassed,
+  swiftSkipReason,
+} from "./check-trees";
 
 const parent = mkdtempSync(join(tmpdir(), "check-trees-"));
 afterAll(() => rmSync(parent, { force: true, recursive: true }));
@@ -49,4 +54,70 @@ test("a clean tree that passed is known to every worktree; a dirty one never is"
   // Each tree holds one entry: 50 trees, not 50 lines.
   recordPassed(repo, "t10", true);
   expect(hasPassed(repo, "t11", false)).toBe(true);
+});
+
+test("macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / legacy records cannot satisfy a macOS full check", () => {
+  const repo = join(parent, "repo-meta");
+  gitOut(parent, ["init", "-q", repo]);
+  gitOut(repo, ["config", "user.email", "test@example.test"]);
+  gitOut(repo, ["config", "user.name", "Test"]);
+  writeFileSync(join(repo, "a.txt"), "a");
+  gitOut(repo, ["add", "."]);
+  gitOut(repo, ["commit", "-qm", "a"]);
+
+  const tree = readCleanTree(repo) as string;
+  const isSwift = (f: string) => f.startsWith("apps/mac/");
+
+  // On macOS, --full runs Swift even when no Swift files changed.
+  expect(
+    swiftSkipReason({
+      changed: ["apps/server/src/core/lock.ts"],
+      full: true,
+      isSwiftRead: isSwift,
+      platform: "darwin",
+    })
+  ).toBeNull();
+  // On non-macOS, Swift is skipped even with --full.
+  expect(
+    swiftSkipReason({
+      changed: ["apps/mac/Sources/App.swift"],
+      full: true,
+      isSwiftRead: isSwift,
+      platform: "linux",
+    })
+  ).toBe("needs macOS");
+  // Scoped macOS run still skips Swift.
+  expect(
+    swiftSkipReason({
+      changed: ["apps/server/src/core/lock.ts"],
+      full: false,
+      isSwiftRead: isSwift,
+      platform: "darwin",
+    })
+  ).toBe("no change to the phone, the helper or what they read");
+
+  const macFull = { full: true, platform: "darwin" as const, swift: true };
+
+  // Legacy cache entry (`<tree> full` with no platform/swift metadata) cannot satisfy a macOS --full check.
+  const cacheFile = join(
+    gitOut(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
+    "life-check-passed"
+  );
+  writeFileSync(cacheFile, `${tree} full\n`);
+  expect(hasPassed(repo, tree, macFull)).toBe(false);
+
+  // Non-macOS full pass (no Swift) cannot satisfy a macOS --full check.
+  recordPassed(repo, tree, { full: true, platform: "win32", swift: false });
+  expect(hasPassed(repo, tree, macFull)).toBe(false);
+
+  // macOS full pass with Swift skipped cannot satisfy a macOS --full check requiring Swift.
+  recordPassed(repo, tree, { full: true, platform: "darwin", swift: false });
+  expect(hasPassed(repo, tree, macFull)).toBe(false);
+
+  // macOS full pass WITH Swift satisfies subsequent --unless-passed --full (and scoped runs) on macOS.
+  recordPassed(repo, tree, macFull);
+  expect(hasPassed(repo, tree, macFull)).toBe(true);
+  expect(
+    hasPassed(repo, tree, { full: false, platform: "darwin", swift: false })
+  ).toBe(true);
 });
