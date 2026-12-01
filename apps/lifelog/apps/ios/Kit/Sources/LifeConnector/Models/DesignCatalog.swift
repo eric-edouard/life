@@ -23,8 +23,11 @@ public struct DesignCatalog: Codable, Equatable, Sendable, ParsedRead, NamesPart
     }
 
     private static let definitions: [String: Basic] = {
-        let url = Bundle.module.url(forResource: "design-basics", withExtension: "json")!
-        return try! JSONDecoder().decode([String: Basic].self, from: Data(contentsOf: url))
+        guard let url = Bundle.module.url(forResource: "design-basics", withExtension: "json"),
+            let data = try? Data(contentsOf: url),
+            let definitions = try? JSONDecoder().decode([String: Basic].self, from: data)
+        else { preconditionFailure("design-basics.json is not in this build") }
+        return definitions
     }()
 
     public static let builtIn = DesignCatalog(version: nil, basics: definitions.mapValues(\.`default`))
@@ -46,6 +49,14 @@ public struct DesignCatalog: Codable, Equatable, Sendable, ParsedRead, NamesPart
         return catalog
     }
 
-    public func value(_ name: String) -> String { basics[name] ?? Self.builtIn.basics[name]! }
-    public func number(_ name: String) -> Double { Double(value(name))! }
+    public func value(_ name: String) -> String {
+        guard let value = basics[name] ?? Self.builtIn.basics[name] else {
+            preconditionFailure("no design basic named \(name)")
+        }
+        return value
+    }
+    public func number(_ name: String) -> Double {
+        guard let number = Double(value(name)) else { preconditionFailure("\(name) is not a number") }
+        return number
+    }
 }

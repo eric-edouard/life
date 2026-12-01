@@ -88,8 +88,10 @@ struct ThreadTurnQuestion: View {
         ]
         if let color = colors[value] { return color }
         let pair = value.split(separator: "/")
-        return Palette.token(
-            dark: UInt32(pair[1].dropFirst(), radix: 16)!, light: UInt32(pair[0].dropFirst(), radix: 16)!)
+        guard pair.count == 2, let light = UInt32(pair[0].dropFirst(), radix: 16),
+            let dark = UInt32(pair[1].dropFirst(), radix: 16)
+        else { return Palette.card }
+        return Palette.token(dark: dark, light: light)
     }
 
     // Pick black or white by WCAG relative luminance, independently in both appearances.

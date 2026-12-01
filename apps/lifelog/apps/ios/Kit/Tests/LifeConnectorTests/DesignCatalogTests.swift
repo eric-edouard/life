@@ -28,3 +28,37 @@ import Testing
     basics.removeValue(forKey: "owner.alignment")
     #expect(throws: (any Error).self) { try DesignCatalog.parsed(wire(basics)) }
 }
+
+@Test func aFailedOrBadReadOfTheDesignCatalogKeepsTheLastGoodValues() throws {
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "design-\(UUID())"))
+    defer { cache.clear() }
+    let key = "read_design_catalog"
+    var basics = DesignCatalog.builtIn.basics
+    basics["answer.body.size"] = "26"
+    cache.store(
+        String(
+            decoding: try JSONSerialization.data(withJSONObject: ["version": "1", "basics": basics]),
+            as: UTF8.self), key: key)
+
+    // A cold start, and every read that answers: what was kept.
+    let kept = try #require(cache.load(key))
+    var read = ReadState<DesignCatalog>()
+    read.apply(.succeeded(try DesignCatalog.parsed(kept.text), kept.at))
+    #expect(read.value?.number("answer.body.size") == 26)
+
+    // A read that answers values this build cannot use is refused, and what was kept is still the good one.
+    let outOfBounds = String(
+        decoding: try JSONSerialization.data(
+            withJSONObject: ["version": "1", "basics": basics.merging(["answer.body.size": "99"]) { _, new in new }]),
+        as: UTF8.self)
+    #expect(throws: (any Error).self) { try DesignCatalog.parsed(outOfBounds) }
+    #expect(try DesignCatalog.parsed(#require(cache.load(key)).text).number("answer.body.size") == 26)
+
+    // A read that fails, and one out of reach, leave the last good one on screen as stale.
+    for failure in [MCPError.unreachable, .failed("Life's answer was not what this app reads.")] {
+        read.apply(.started)
+        read.apply(.failed(failure))
+        #expect(read.value?.number("answer.body.size") == 26)
+        #expect(read.shown().onScreen?.number("answer.body.size") == 26)
+    }
+}
