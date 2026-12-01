@@ -22,17 +22,17 @@ done
 [ ${#IN[@]} -ge 1 ] || { echo "nothing to land"; exit 1; }
 # Wire fixtures merge as "keep ours" (repo's info/attributes): rewrite them from the merged code, so no PR is ever
 # skipped for a generated file (velocity, 21 Nov evening).
-if ! git diff --quiet origin/main HEAD -- apps/lifelog/fixtures/wire; then
+if ! git diff --quiet origin/main HEAD -- apps/voice/fixtures/wire; then
   bun install --ignore-scripts >/dev/null 2>&1
   F=$(rg -l "expectWire" apps/server/src -g '*.test.ts')
   WRITE_WIRE=1 HEAVY_LANE=light "$SP/heavy.sh" bun test $F >"$ST/wire-$NAME.log" 2>&1
-  bunx biome format --write apps/lifelog/fixtures/wire >/dev/null 2>&1
-  git add apps/lifelog/fixtures/wire && git commit -q -m "Train: wire fixtures rewritten from the merged code" || true
+  bunx biome format --write apps/voice/fixtures/wire >/dev/null 2>&1
+  git add apps/voice/fixtures/wire && git commit -q -m "Train: wire fixtures rewritten from the merged code" || true
 fi
 AREAS=$(git diff --name-only origin/main...HEAD | awk '
-  /^apps\/lifelog\/apps\/ios\// {print "phone"; next}
+  /^apps\/voice\/apps\/ios\// {print "phone"; next}
   /^apps\/server\/src\/desk\// {print "desk"; next}
-  /^apps\/lifelog\// {print "voice"; next}
+  /^apps\/voice\// {print "voice"; next}
   {print "server"}' | sort -u | tr '\n' ' ')
 "$LL" take $AREAS || exit 1
 trap '"$LL" drop $AREAS' EXIT

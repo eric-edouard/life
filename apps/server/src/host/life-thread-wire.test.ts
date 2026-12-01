@@ -12,7 +12,7 @@ import { answerWithResult } from "./answer-result";
 import { expectWire } from "./http/wire-fixture";
 import { readThread } from "./life-thread";
 
-// The thread as the phone's end-to-end tests read it (`apps/lifelog/apps/ios/E2E`): one made-up draft card in each state.
+// The thread as the phone's end-to-end tests read it (`apps/voice/apps/ios/E2E`): one made-up draft card in each state.
 // Made-up people and chats throughout.
 
 const spies: ReturnType<typeof spyOn>[] = [];

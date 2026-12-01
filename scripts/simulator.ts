@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { exec, execOk } from "@life/server/src/core/proc";
-import project from "../apps/lifelog/apps/ios/project.yml";
+import project from "../apps/voice/apps/ios/project.yml";
 
 // The iOS simulator for the scripts that drive the phone app (`e2e-demo.ts`): build the Debug app,
 // find or create a simulator, boot it, install, launch, photograph a display, shut down.
@@ -62,7 +62,7 @@ export async function createSimulator(name: string, deviceType?: string) {
 
 /** What the app is built from: the iOS tree at HEAD, its uncommitted changes and its untracked files' names. */
 export async function sourceStamp() {
-  const dir = "apps/lifelog/apps/ios";
+  const dir = "apps/voice/apps/ios";
   const git = (args: string[]) => execOk(["git", ...args], { cwd: REPO });
   const parts = [
     await git(["rev-parse", `HEAD:${dir}`]),
@@ -94,7 +94,7 @@ export async function buildApp(udid: string, derivedData: string) {
   await execOk(
     [
       "xcodebuild",
-      ...["-project", "apps/lifelog/apps/ios/Lifelog.xcodeproj"],
+      ...["-project", "apps/voice/apps/ios/Lifelog.xcodeproj"],
       ...["-scheme", "Lifelog", "-configuration", "Debug"],
       ...["-destination", `id=${udid}`, "-derivedDataPath", derivedData],
       "build",

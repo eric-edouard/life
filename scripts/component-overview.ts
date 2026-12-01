@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
-import inbox from "../apps/lifelog/fixtures/design/read_inbox.json";
+import inbox from "../apps/voice/fixtures/design/read_inbox.json";
 
 interface ControlException {
   detail: string;
@@ -13,7 +13,7 @@ interface ControlException {
 }
 
 export const SYSTEM = "docs/design/system";
-export const APP = "apps/lifelog/apps/ios/Lifelog";
+export const APP = "apps/voice/apps/ios/Lifelog";
 const read = (path: string) => readFileSync(join(LIFE_CODE_DIR, path), "utf8");
 const COMPONENT = /^[A-Z]/;
 const APP_VIEW = /^struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\bView\b/gm;

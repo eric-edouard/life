@@ -607,7 +607,7 @@ export function recordingsLineOf(verb: string, code: number, stdout: string) {
     : { line: `The ${verb} failed: ${result.error ?? stopped}`, ok: false };
 }
 
-/** Voice's language modes, its `transcriber` switch (`apps/lifelog/apps/server/openapi.json`, `Switches`). */
+/** Voice's language modes, its `transcriber` switch (`apps/voice/apps/server/openapi.json`, `Switches`). */
 const LANGUAGE_MODES = ["scribe", "speech", "local"];
 
 const USAGE = `usage: life voice start [--refresh] | stop | status | key <${OWNER_KEYS.join("|")}> (value on stdin) | language-mode <${LANGUAGE_MODES.join("|")}> | backup-password | sign-in-chatgpt | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;

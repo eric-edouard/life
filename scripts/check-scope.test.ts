@@ -20,12 +20,12 @@ test("a push runs the tests of what it touches, and more when unsure", () => {
     "./scripts/",
   ]);
   expect(
-    testsOfAll(["apps/lifelog/apps/ios/Kit/A.swift", "scripts/check.ts"])
+    testsOfAll(["apps/voice/apps/ios/Kit/A.swift", "scripts/check.ts"])
   ).toEqual(["./scripts/"]);
   // The core, the voice server, prompts, docs and config run everything.
   for (const f of [
     "apps/server/src/core/clock.ts",
-    "apps/lifelog/apps/server/src/a.ts",
+    "apps/voice/apps/server/src/a.ts",
     "prompts/a.md",
     "AGENTS.md",
     "package.json",
@@ -54,12 +54,12 @@ test("a scoped run keeps what the diff needs; designs alone keep scrub and their
       "cases",
       "design types",
       "fallow",
-      "lifelog test",
       "openapi",
       "scrub",
       "test",
       "types",
       "voice eval",
+      "voice test",
     ].map((name) => [name, [name]])
   );
   const run = (files: string[]) =>

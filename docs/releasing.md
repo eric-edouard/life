@@ -49,7 +49,7 @@ Running it by hand (`workflow_dispatch`, a version) is a dry run. It needs, in t
   from the release keychain), `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID` (the App Store Connect API key),
   `SPARKLE_ED_PRIVATE_KEY` (`generate_keys -x <file>` exports it), `LIFE_GOOGLE_CLIENT_JSON` (the OAuth client's JSON).
 
-A release whose voice server contract changed (`apps/lifelog/apps/server/openapi.json`) must say so: Life reads the
+A release whose voice server contract changed (`apps/voice/apps/server/openapi.json`) must say so: Life reads the
 voice server only through that contract, and an older installed server refuses the new calls.
 
 ## A release that migrates stored data

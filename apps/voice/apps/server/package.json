@@ -1,0 +1,31 @@
+{
+  "name": "@voice/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:server": "bun scripts/build-server.ts",
+    "check:archive": "bun scripts/check-archive.ts",
+    "dev": "bun --watch src/index.ts",
+    "diagnostics:recent": "bun scripts/diagnostics-recent.ts",
+    "eval:voices": "bun scripts/eval-voices.ts",
+    "fixture:pages": "bun scripts/page-fixture.ts",
+    "mint-token": "bun scripts/mint-token.ts",
+    "openapi": "bun scripts/openapi.ts && biome format --write openapi.json",
+    "start": "bun src/index.ts",
+    "test": "bun test --timeout 60000",
+    "voices": "bun scripts/voices.ts"
+  },
+  "dependencies": {
+    "@hono/zod-openapi": "1.6.3",
+    "@life/server": "workspace:*",
+    "@voice/db": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "hono": "4.13.13",
+    "onnxruntime-web": "1.30.0",
+    "opus-decoder": "0.7.12",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:"
+  }
+}

@@ -4,10 +4,10 @@
   "files": {
     "includes": [
       "!!.claude",
-      "!!apps/lifelog/apps/server/src/voices/plotly-4.0.0.min.js",
-      "!!apps/lifelog/apps/ios",
-      "!!apps/lifelog/research-fixtures",
-      "!!apps/lifelog/docs/research/*.html",
+      "!!apps/voice/apps/server/src/voices/plotly-4.0.0.min.js",
+      "!!apps/voice/apps/ios",
+      "!!apps/voice/research-fixtures",
+      "!!apps/voice/docs/research/*.html",
       "!!docs/design"
     ]
   },
@@ -65,10 +65,10 @@
     },
     {
       "includes": [
-        "apps/lifelog/apps/server/src/jobs.test.ts",
-        "apps/lifelog/apps/server/src/people.test.ts",
-        "apps/lifelog/apps/server/src/people.ts",
-        "apps/lifelog/packages/db/src/schema/index.ts",
+        "apps/voice/apps/server/src/jobs.test.ts",
+        "apps/voice/apps/server/src/people.test.ts",
+        "apps/voice/apps/server/src/people.ts",
+        "apps/voice/packages/db/src/schema/index.ts",
         "apps/server/src/memory/units.test.ts"
       ],
       "linter": {

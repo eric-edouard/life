@@ -401,7 +401,7 @@ test("a store made before the contract's closed and endedOnSilence opens, drops 
 // The voice server's published contract, in this repo, kept current by the gate's openapi step.
 const CONTRACT = join(
   import.meta.dir,
-  "../../../lifelog/apps/server/openapi.json"
+  "../../../voice/apps/server/openapi.json"
 );
 
 interface Json {

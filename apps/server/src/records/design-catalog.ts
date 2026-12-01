@@ -1,5 +1,5 @@
 import { z } from "zod";
-import bundled from "../../../lifelog/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json";
+import bundled from "../../../voice/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json";
 import { BLOCKS } from "./answer-blocks";
 
 // The design catalog: what the phone draws, as data (`docs/glossary.md`, "design catalog"). The building blocks are

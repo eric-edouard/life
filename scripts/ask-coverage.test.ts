@@ -4,18 +4,18 @@ import { join } from "node:path";
 import { ASK_KINDS, drawnAs, readAppViews, shownKindOf } from "./shown-kinds";
 
 // Every kind of ask and answer the server can send the phone (`ASK_KINDS`, scripts/shown-kinds.ts) has a fixture the server
-// wrote, a Kit decode and a view that draws it: or a line in `apps/lifelog/fixtures/ask-coverage.json` saying why not
+// wrote, a Kit decode and a view that draws it: or a line in `apps/voice/fixtures/ask-coverage.json` saying why not
 // yet and where it is tracked. A kind drawn and decoded leaves the manifest (a stale line fails); a new kind fails
 // until it is in one place or the other (`docs/research/2026-11-26-ask-coverage.md`).
-const LIFELOG = "apps/lifelog";
+const VOICE = "apps/voice";
 const dir = (p: string) => readdirSync(p, { recursive: true }) as string[];
 const text = (root: string, ext: string) =>
   dir(root)
     .filter((f) => f.endsWith(ext))
     .map((f) => readFileSync(join(root, f), "utf8"))
     .join("\n");
-const fixtures = text(`${LIFELOG}/fixtures/wire/life`, ".json");
-const kit = text(`${LIFELOG}/apps/ios/Kit/Sources`, ".swift");
+const fixtures = text(`${VOICE}/fixtures/wire/life`, ".json");
+const kit = text(`${VOICE}/apps/ios/Kit/Sources`, ".swift");
 // A kind is drawn only when a view of the app references it.
 const views = readAppViews();
 const camel = (k: string) =>
@@ -37,7 +37,7 @@ interface Entry {
   reason: string;
 }
 const manifest: Entry[] = JSON.parse(
-  readFileSync(`${LIFELOG}/fixtures/ask-coverage.json`, "utf8")
+  readFileSync(`${VOICE}/fixtures/ask-coverage.json`, "utf8")
 ).notYetDrawn;
 
 test("every ask kind is covered or listed in the manifest with its reason", () => {

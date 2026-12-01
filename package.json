@@ -6,8 +6,8 @@
   "workspaces": {
     "packages": [
       "apps/*",
-      "apps/lifelog/apps/*",
-      "apps/lifelog/packages/*",
+      "apps/voice/apps/*",
+      "apps/voice/packages/*",
       "packages/*"
     ],
     "catalog": {
@@ -24,14 +24,14 @@
     "design": "bun run --cwd apps/design dev",
     "e2e:demo": "bun scripts/e2e-demo.ts",
     "e2e:phone": "bun scripts/e2e-phone.ts",
-    "events": "bun apps/lifelog/scripts/events.ts",
-    "fix": "bun x --bun ultracite fix && swift format --in-place --recursive apps/lifelog/apps/ios apps/lifelog/apps/mac-quiet",
-    "install:phone": "bun apps/lifelog/scripts/install-phone.ts",
-    "ios:project": "cd apps/lifelog/apps/ios && xcodegen generate --quiet",
+    "events": "bun apps/voice/scripts/events.ts",
+    "fix": "bun x --bun ultracite fix && swift format --in-place --recursive apps/voice/apps/ios apps/voice/apps/mac-quiet",
+    "install:phone": "bun apps/voice/scripts/install-phone.ts",
+    "ios:project": "cd apps/voice/apps/ios && xcodegen generate --quiet",
     "life": "bun apps/server/src/desk/life-entry.ts",
     "prepare": "git config core.hooksPath .githooks",
-    "switches": "bun apps/lifelog/scripts/switches.ts",
-    "symbolicate": "bun apps/lifelog/scripts/symbolicate.ts"
+    "switches": "bun apps/voice/scripts/switches.ts",
+    "symbolicate": "bun apps/voice/scripts/symbolicate.ts"
   },
   "dependencies": {
     "@life/server": "workspace:*",

@@ -5,12 +5,12 @@
     "apps/server/src",
     "apps/edge",
     "scripts",
-    "apps/lifelog/apps/server/src",
-    "apps/lifelog/apps/server/scripts",
-    "apps/lifelog/apps/server/fixtures",
-    "apps/lifelog/apps/stt-bench/src",
-    "apps/lifelog/packages/*/src",
-    "apps/lifelog/packages/db/drizzle.config.ts",
-    "apps/lifelog/scripts"
+    "apps/voice/apps/server/src",
+    "apps/voice/apps/server/scripts",
+    "apps/voice/apps/server/fixtures",
+    "apps/voice/apps/stt-bench/src",
+    "apps/voice/packages/*/src",
+    "apps/voice/packages/db/drizzle.config.ts",
+    "apps/voice/scripts"
   ]
 }

@@ -112,17 +112,17 @@ Use the [thirteen selected phone scenes](../../../docs/design/2026-12-01-picked-
 
 ## Lookup (only the part needed)
 
-Paths below are repo-relative; Swift views are under `apps/lifelog/apps/ios/Lifelog/`.
+Paths below are repo-relative; Swift views are under `apps/voice/apps/ios/Lifelog/`.
 
 | Need | Symbols and paths |
 |---|---|
 | Product, names, policy | `docs/product.md`, `docs/glossary.md`, `SECURITY.md`, `.claude/rules/acts-and-sends.md` |
-| What the phone draws | `apps/server/src/records/design-catalog.ts`, `apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json`, `Lifelog/DesignSystem/Blocks/` |
+| What the phone draws | `apps/server/src/records/design-catalog.ts`, `apps/voice/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json`, `Lifelog/DesignSystem/Blocks/` |
 | Library and brand | `docs/design/system/index.js`, `docs/design/system/system.css`, `assets/brand/tokens.css`, `docs/brand.md` |
 | Answers | `apps/server/src/records/answer-blocks.ts` → `BLOCKS`; `apps/server/src/desk/main-session.ts` → `MAIN_BRIEF`, `BLOCK_GUIDE`; `Thread/BlockViews.swift` |
 | Cards | `apps/server/src/memory/card-request.ts` → `Ask`, `Option`, `PlanStep`, `CARD`, `CARD_SELF_CHECK`; `apps/server/src/memory/needs.ts` → `KINDS`; `apps/server/src/memory/life-checks.ts` → `CheckKind`; `apps/server/src/memory/checks.ts` → `BUILDERS` |
 | Draft/chat | `apps/server/src/memory/draft.ts` → `MessageDraft`, `StoredDraft`, `isBatchOf`; `apps/server/src/sources/contract.ts` → `ChatTakes`; `DesignSystem/DraftBlock.swift` |
-| Turns, Duo, field | `apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Thread/ThreadTurns.swift`; `Thread/ThreadView.swift`, `Field/AskField.swift`, `DesignSystem/AskComponents.swift`; `docs/design/2026-11-28-turn-by-turn-v3/shell.js` |
+| Turns, Duo, field | `apps/voice/apps/ios/Kit/Sources/LifeConnector/Thread/ThreadTurns.swift`; `Thread/ThreadView.swift`, `Field/AskField.swift`, `DesignSystem/AskComponents.swift`; `docs/design/2026-11-28-turn-by-turn-v3/shell.js` |
 | Motion and edge | `docs/brand.md#motion`, `Edge/EdgeView.swift`, `Edge/AuraKnobs.swift`, `Root/OutsideThread.swift`; Glow in designs app |
 | Flow and timing | `apps/server/src/records/main-session-wire.ts`, `docs/design/2026-11-28-turn-by-turn-v3/2026-11-28-real-flow.md` |
 | Decisions, scenes | `docs/design/README.md`, `docs/design/shown-kinds.json`, `docs/design/philosophy.md` |

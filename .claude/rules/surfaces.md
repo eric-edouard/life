@@ -1,6 +1,6 @@
 ---
 paths:
-  - "apps/lifelog/apps/ios/**"
+  - "apps/voice/apps/ios/**"
   - "apps/mac/**"
   - "apps/design/**"
   - "docs/design/**"
@@ -23,7 +23,7 @@ Start from `.claude/skills/life-design/SKILL.md`; `docs/design/sources-of-truth.
 - The library, CSS caps and shrinking view backlog in the brief are checked by `scripts/design-html.test.ts`;
   shown kinds and scene coverage by `scripts/design-components.test.ts`.
 - The overlay boundary in the brief is enforced by `scripts/thread-covers.test.ts`, at
-  `apps/lifelog/apps/ios/Lifelog/Root/OutsideThread.swift`.
+  `apps/voice/apps/ios/Lifelog/Root/OutsideThread.swift`.
 - Use the existing live-proof procedure in the brief for implemented changes; the PR records the actual request,
   log and screenshot comparison, never personal data in the repo.
 

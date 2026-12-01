@@ -45,20 +45,20 @@ const MODEL_CALL_FILES = [
 ];
 // Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines).
 const CAPS: Record<string, number> = {
-  "apps/lifelog/apps/server/src/jobs.test.ts": 1104,
-  "apps/lifelog/apps/server/src/people.test.ts": 988,
-  "apps/lifelog/apps/server/src/people.ts": 1177,
-  "apps/lifelog/packages/db/src/schema/index.ts": 1065,
+  "apps/voice/apps/server/src/jobs.test.ts": 1104,
+  "apps/voice/apps/server/src/people.test.ts": 988,
+  "apps/voice/apps/server/src/people.ts": 1177,
+  "apps/voice/packages/db/src/schema/index.ts": 1065,
   "apps/server/src/memory/units.test.ts": 1179,
 };
 
 let code: Map<string, string> | undefined;
-/** Every .ts file of the server, the scripts and lifelog, tests included: listed and read once, inside the first test that needs it. */
+/** Every .ts file of the server, the scripts and voice, tests included: listed and read once, inside the first test that needs it. */
 const codeOf = () => {
   code ??= new Map(
     repoFiles(
       LIFE_CODE_DIR,
-      ["apps/server/src", "scripts", "apps/lifelog"],
+      ["apps/server/src", "scripts", "apps/voice"],
       [".ts"]
     ).map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")])
   );
@@ -208,14 +208,14 @@ test("forward and recordCorrection have only their known importers", () => {
   ]);
 });
 
-/** The `file:line`s of server code (and lifelog's, with `lifelog`) matching `pattern`, outside the files in `except`. */
+/** The `file:line`s of server code (and voice's, with `voice`) matching `pattern`, outside the files in `except`. */
 const linesMatching = (
   pattern: RegExp,
   except: string[],
-  lifelog = false,
+  voice = false,
   among = texts()
 ) =>
-  [...among, ...(lifelog ? codeUnder("apps/lifelog") : [])].flatMap(
+  [...among, ...(voice ? codeUnder("apps/voice") : [])].flatMap(
     ([f, text]) =>
       except.includes(f)
         ? []
@@ -229,7 +229,7 @@ test("no importance is compared with or capped at a bare number: KEEP_AT, SEARCH
   expect(linesMatching(BARE_IMPORTANCE, [])).toEqual([]);
 });
 
-// docs/helpers.md: now is `clock()`, in lifelog too (78 direct reads until 8 Nov 2026).
+// docs/helpers.md: now is `clock()`, in voice too (78 direct reads until 8 Nov 2026).
 test("now is read only through clock()", () => {
   expect(
     linesMatching(DIRECT_CLOCK, ["apps/server/src/core/clock.ts"], true)
@@ -319,7 +319,7 @@ test("every model call is made in a known file, and every memory call goes throu
   ).toEqual([]);
 });
 
-// The push relay deploys alone (`apps/lifelog/apps/server/push-relay/Dockerfile` copies five files), so its two modules
+// The push relay deploys alone (`apps/voice/apps/server/push-relay/Dockerfile` copies five files), so its two modules
 // import nothing of the server but Life's clock and push schema, plus node, zod, and the app's project.yml for the topic.
 test("the push relay's modules import only what its container carries", () => {
   const allowed = [
@@ -333,8 +333,8 @@ test("the push relay's modules import only what its container carries", () => {
   const SPEC = /\bfrom\s+"([^"]+)"/g;
   expect(
     [
-      "apps/lifelog/apps/server/src/apns-request.ts",
-      "apps/lifelog/apps/server/src/push-relay.ts",
+      "apps/voice/apps/server/src/apns-request.ts",
+      "apps/voice/apps/server/src/push-relay.ts",
     ].flatMap((f) =>
       [...readFileSync(join(LIFE_CODE_DIR, f), "utf8").matchAll(SPEC)].flatMap(
         ([, spec = ""]) =>

@@ -21,9 +21,9 @@ await inHeavyLane(landing ? "land" : "");
 // One check at a time on a machine: several worktrees' gates at once load it until time-limited tests fail.
 await hold("check", process.cwd(), 5000);
 
-const lifelog = "apps/lifelog";
-const ios = `${lifelog}/apps/ios`;
-const mac = `${lifelog}/apps/mac-quiet`;
+const voice = "apps/voice";
+const ios = `${voice}/apps/ios`;
+const mac = `${voice}/apps/mac-quiet`;
 const lifeMac = "apps/mac";
 
 // The gate builds Debug only, and install:phone builds Release, so a preview using a DEBUG-only
@@ -69,11 +69,11 @@ let steps: Record<string, string[]> = {
     "unittest",
     "discover",
     "-s",
-    `${lifelog}/apps/identity`,
+    `${voice}/apps/identity`,
     "-p",
     "test_contract.py",
   ],
-  "lifelog test": [
+  "voice test": [
     "bun",
     "test",
     // A fresh global per file, so the preload runs for each (`--parallel` below implies it).
@@ -81,16 +81,16 @@ let steps: Record<string, string[]> = {
     "--timeout",
     "60000",
     ...noteTestFile,
-    `./${lifelog}/apps/server/`,
-    `./${lifelog}/apps/stt-bench/`,
-    `./${lifelog}/packages/`,
+    `./${voice}/apps/server/`,
+    `./${voice}/apps/stt-bench/`,
+    `./${voice}/packages/`,
   ],
-  openapi: ["bun", `${lifelog}/apps/server/scripts/openapi.ts`, "--check"],
+  openapi: ["bun", `${voice}/apps/server/scripts/openapi.ts`, "--check"],
   "py compile": [
     "python3",
     "-m",
     "py_compile",
-    `${lifelog}/apps/identity/test_app.py`,
+    `${voice}/apps/identity/test_app.py`,
   ],
   // Vendored skills are upstream text.
   scrub: ["bun", "scripts/scrub-check.ts", ":!.claude/skills"],
@@ -104,7 +104,7 @@ let steps: Record<string, string[]> = {
   // Replays his answered voices (on his Mac only) against the committed counts.
   "voice eval": [
     "bun",
-    `${lifelog}/apps/server/scripts/eval-voices.ts`,
+    `${voice}/apps/server/scripts/eval-voices.ts`,
     "--check",
   ],
 };
@@ -160,7 +160,7 @@ const macSteps: Record<string, string[]> = {
 };
 // The phone's, the helper's and Life.app's Swift, and what they read from the server (its wire fixtures and openapi.json).
 const SWIFT =
-  /^apps\/(mac\/|lifelog\/(apps\/ios|apps\/mac-quiet|fixtures|apps\/server\/openapi\.json))/;
+  /^apps\/(mac\/|voice\/(apps\/ios|apps\/mac-quiet|fixtures|apps\/server\/openapi\.json))/;
 // And every server file the phone's tests read by path (ContractTests' mirrored enums): a change there can break them.
 const testReads = new Set(
   Array.from(new Bun.Glob(`${ios}/Kit/Tests/**/*.swift`).scanSync())
