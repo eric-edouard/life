@@ -16,7 +16,7 @@ import {
   FEED_FILE,
   PACKAGE_ID,
 } from "@life/server/src/host/windows/update";
-import { buildServer } from "../apps/lifelog/apps/server/scripts/build-server";
+import { buildServer } from "../apps/voice/apps/server/scripts/build-server";
 import { buildResources } from "./helper";
 
 // The Windows package, built from the Mac or Linux (packaging bundle W): `life.exe` (the supervisor, the helper commands

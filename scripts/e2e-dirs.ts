@@ -3,6 +3,6 @@ import { join } from "node:path";
 
 // The phone flows' build and results, one folder per checkout: a worktree never tests another's binary or wipes its run.
 const REPO = join(import.meta.dir, "..");
-export const E2E_DIR = `/tmp/lifelog-e2e-${createHash("sha256").update(REPO).digest("hex").slice(0, 8)}`;
+export const E2E_DIR = `/tmp/voice-e2e-${createHash("sha256").update(REPO).digest("hex").slice(0, 8)}`;
 export const DERIVED = join(E2E_DIR, "dd");
 export const RESULT = join(DERIVED, "result.xcresult");

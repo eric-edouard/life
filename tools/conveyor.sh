@@ -17,7 +17,7 @@ jq -r '.[] | select(.isDraft|not) | select(.title|test("^(Trial|Land train)";"i"
   | (.body|[split("\n")[]|select(startswith("Verdict: "))][0] // "") as $v
   | select($v != "" and ($v|test("^Verdict: (rework needed|debt added)")|not))
   | [.number, .mergeable, .headRefName,
-     (if any(.files[].path; startswith("apps/lifelog/apps/ios/")) then "phone" else "server" end)] | @tsv' \
+     (if any(.files[].path; startswith("apps/voice/apps/ios/")) then "phone" else "server" end)] | @tsv' \
   "$ST/conveyor-prs.json" >"$ST/conveyor-ready.tsv"
 
 SERVER=(); PHONE=()

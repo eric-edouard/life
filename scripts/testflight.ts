@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { buildNumber } from "@life/server/src/core/clock";
 import { $ } from "bun";
-import project from "../apps/lifelog/apps/ios/project.yml";
+import project from "../apps/voice/apps/ios/project.yml";
 import { inHeavyLane } from "./heavy-lane";
 
 // The iPhone app on TestFlight: archived, uploaded and added to the app's internal group with `asc`, one command:
@@ -14,8 +14,8 @@ import { inHeavyLane } from "./heavy-lane";
 await inHeavyLane("release");
 
 const ROOT = join(import.meta.dir, "..");
-const IOS = join(ROOT, "apps", "lifelog", "apps", "ios");
-const bundleId: string = project.settings.base.LIFELOG_BUNDLE_ID;
+const IOS = join(ROOT, "apps", "voice", "apps", "ios");
+const bundleId: string = project.settings.base.PHONE_BUNDLE_ID;
 const notesAt = process.argv.indexOf("--notes");
 const notes = notesAt > 0 ? process.argv[notesAt + 1] : undefined;
 
@@ -41,7 +41,7 @@ const build = buildNumber();
 await $`bun run ios:project`.cwd(ROOT);
 await $`asc publish testflight ${[
   ...["--app", app.id, "--group", group.id, "--wait"],
-  ...["--project", join(IOS, "Lifelog.xcodeproj"), "--scheme", "Lifelog"],
+  ...["--project", join(IOS, "Life.xcodeproj"), "--scheme", "Life"],
   ...["--archive-xcodebuild-flag", "-allowProvisioningUpdates"],
   ...["--archive-xcodebuild-flag", "-skipPackagePluginValidation"],
   ...["--archive-xcodebuild-flag", `CURRENT_PROJECT_VERSION=${build}`],

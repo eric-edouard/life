@@ -123,7 +123,7 @@ function voiceServerCard(r: Reads): Card {
     ),
     group: "sources",
     headline: polledHeadline(r),
-    id: "lifelog",
+    id: "voice-server",
     name: "voice server",
   };
 }

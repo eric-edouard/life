@@ -27,7 +27,7 @@ async function withAppEnv<T>(f: () => Promise<T>) {
   const set = {
     LIFE_CODE_DIR: "/Made Up.app/Contents/Resources",
     LIFE_EVENTKIT: "/Made Up.app/Contents/Helpers/life-eventkit",
-    LIFELOG_TOKEN: "t-made-up",
+    VOICE_TOKEN: "t-made-up",
   };
   const was = Object.fromEntries(
     Object.keys(set).map((k) => [k, process.env[k]])
@@ -87,7 +87,7 @@ test("start: the door goes in as an HTTP MCP server with its header (a frozen co
         env: expect.arrayContaining([
           "LIFE_CODE_DIR",
           "LIFE_EVENTKIT",
-          "LIFELOG_TOKEN",
+          "VOICE_TOKEN",
         ]),
         hasSecret: true,
         name: "life_connector",
@@ -121,7 +121,7 @@ test("a program that puts its MCP servers on its command line (Claude Code) gets
     mcpServers: [
       { name: "desk" },
       {
-        env: expect.not.arrayContaining(["LIFELOG_TOKEN"]),
+        env: expect.not.arrayContaining(["VOICE_TOKEN"]),
         hasSecret: false,
       },
     ],

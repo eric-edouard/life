@@ -47,18 +47,18 @@ import {
 /** One guess on one voice, with what is known of the voice now. `answer`: his person ref, `not_relevant`, `unknown` ("A stranger"), or null when he did not answer the whole voice. */
 export interface Guessed {
   answer: string | null;
-  /** Why an answered voice is left out: lifelog says its sound mixes people, or he answered it turn by turn (no answer on the voice, each turn named). */
+  /** Why an answered voice is left out: the voice server says its sound mixes people, or he answered it turn by turn (no answer on the voice, each turn named). */
   apart?: "mixed" | "turn";
   at: string;
   confidence: "sure" | "likely" | "weak";
   /** The unnamed turn keys it was made for (`unnamedTurnKey`): a card reads the newest guess of each (`voiceGuessedPeopleOf`). */
   keys: string[];
-  /** Whether lifelog had a likeness to offer for it. */
+  /** Whether the voice server had a likeness to offer for it. */
   likeness: boolean;
   /** The stored line (one part of a conversation) it was read from. */
   part: number;
   person: string;
-  /** The person lifelog named it as by sound (`basis: recognized`), for the doubted names. */
+  /** The person the voice server named it as by sound (`basis: recognized`), for the doubted names. */
   recognized: string | null;
   voice: string;
   /** The words of its turns in the part. */
@@ -95,7 +95,7 @@ const newestPerVoice = (list: Guessed[]) => [
 /**
  * By group, as a voice card would ask (who.ts `voiceSuggestionOf`): his answered voices of one part with the same answer,
  * a person or no one, as one card; the name it shows is the one person the card's own reading of their turns names
- * (`voiceGuessedPeopleOf`, over the newest guess of each turn: none when two disagree). Lifelog's own name for a voice since
+ * (`voiceGuessedPeopleOf`, over the newest guess of each turn: none when two disagree). The voice server's own name for a voice since
  * answered is not known.
  */
 function byGroupOf(kept: Guessed[]) {
@@ -187,7 +187,7 @@ export function scoreOf(all: Guessed[]) {
     byVoice: levels(byVoice),
     doubted: {
       asked: doubted.length,
-      sameAsLifelog: doubted.filter((g) => g.person === g.recognized).length,
+      sameAsVoice: doubted.filter((g) => g.person === g.recognized).length,
     },
     leftOut: {
       mixed: newestPerVoice(left.filter((g) => g.apart === "mixed")).length,
@@ -241,7 +241,7 @@ export function reportOf(s: ReturnType<typeof scoreOf>) {
     `talking words named right: ${s.words.right} of ${s.words.all}`,
     `voices answered not relevant: ${s.notRelevant.voices}, guessed as a person: ${s.notRelevant.guessed}`,
     `voices answered "A stranger": ${s.strangers.voices}, guessed as a person or me at sure: ${s.strangers.sure}, at likely: ${s.strangers.likely}`,
-    `doubted names: ${s.doubted.asked}, named again as the same person: ${s.doubted.sameAsLifelog}`,
+    `doubted names: ${s.doubted.asked}, named again as the same person: ${s.doubted.sameAsVoice}`,
     `left out: ${s.leftOut.mixed} mixed, ${s.leftOut.turnByTurn} answered turn by turn`,
   ];
 }
@@ -284,9 +284,9 @@ export const LIMITS =
 const WORD = /\S+/g;
 
 /**
- * Each stored guess of `lines` with what lifelog says of its voice now (`GET /speakers/voices` over the line's span, one
+ * Each stored guess of `lines` with what the voice server says of its voice now (`GET /speakers/voices` over the line's span, one
  * read a line). He answered a voice after a guess when it is his answer now: a guess is made only for a voice no one had
- * answered, so an answer there is since (lifelog gives no date). A failed read throws.
+ * answered, so an answer there is since (the voice server gives no date). A failed read throws.
  */
 async function gather(lines: ReadReply[]) {
   const people = await readPeople();
@@ -454,7 +454,7 @@ if (import.meta.main) {
   console.log(
     [
       ...reportOf(scoreOf(guessed)),
-      `answered voices whose lifelog person Life cannot place: ${unplaced}`,
+      `answered voices whose voice person Life cannot place: ${unplaced}`,
       LIMITS,
     ].join("\n")
   );

@@ -6,7 +6,7 @@ Voice is Life's voice layer: your phone records your conversations through the p
 transcribes them, tells the speakers apart and keeps where you were, and Life turns them into voice units. Life keeps
 short quotes, not transcripts, with one exception: what you ask your agent out loud is kept word for word (up to
 50,000 characters), so the agent gets your exact request.
-The phone app and the voice server are in this repository: [their README](../../apps/lifelog/README.md) sets them up.
+The phone app and the voice server are in this repository: [their README](../../apps/voice/README.md) sets them up.
 This page assumes they run.
 
 With voice on, Life also gets:
@@ -33,8 +33,8 @@ searchable within minutes; its episodes and facts come after the night's run.
 `settings set` replaces the whole `sources` list, so name every source you want on, the ones already on included:
 
 ```sh
-bun life settings set '{"lifelog":{"url":"https://lifelog.your-tailnet.ts.net"},"sources":["voice","imessage","mail","notes"]}'
-echo 'LIFELOG_TOKEN=<the token>' >> .env
+bun life settings set '{"voice":{"url":"https://voice.your-tailnet.ts.net"},"sources":["voice","imessage","mail","notes"]}'
+echo 'VOICE_TOKEN=<the token>' >> .env
 ```
 
 `bun life settings` shows the current list. Restart the watcher afterwards.

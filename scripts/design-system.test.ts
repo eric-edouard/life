@@ -8,7 +8,7 @@ import { repoFiles } from "@life/server/src/core/proc";
 // a type step, a palette colour, a Metrics value, a component. Each rule counts what a screen draws by hand. CAPS holds
 // each file's count per rule; a file not listed may have none. A cap only goes down: lower it as a screen moves onto
 // the system, never raise it.
-const APP = "apps/lifelog/apps/ios/Lifelog";
+const APP = "apps/voice/apps/ios/Life";
 // The system itself and the debug fixtures.
 const EXEMPT_DIRS = [`${APP}/DesignSystem/`, `${APP}/Fixtures/`];
 // The two drawings that paint the pendant (AGENTS.md's colour exception) and the previews.

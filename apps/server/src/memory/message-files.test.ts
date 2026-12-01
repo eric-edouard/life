@@ -446,10 +446,10 @@ test("a voice note is heard by lifelog, offline too: its words, an empty line fo
     [digest("sha256", "OggS noise", 64), new Response("", { status: 400 })],
   ]);
   const asked: string[] = [];
-  const old = settings().lifelog;
-  const token = process.env.LIFELOG_TOKEN;
-  setSettings({ lifelog: { url: "https://lifelog.example" } });
-  process.env.LIFELOG_TOKEN = "made-up-token";
+  const old = settings().voice;
+  const token = process.env.VOICE_TOKEN;
+  setSettings({ voice: { url: "https://voice.example" } });
+  process.env.VOICE_TOKEN = "made-up-token";
   const fetch = spyOn(globalThis, "fetch").mockImplementation(((
     input: string | URL | Request
   ) => {
@@ -485,11 +485,11 @@ test("a voice note is heard by lifelog, offline too: its words, an empty line fo
     setSystemTime();
     fetch.mockRestore();
     online.mockRestore();
-    setSettings({ lifelog: old ?? null });
+    setSettings({ voice: old ?? null });
     if (token === undefined) {
-      delete process.env.LIFELOG_TOKEN;
+      delete process.env.VOICE_TOKEN;
     } else {
-      process.env.LIFELOG_TOKEN = token;
+      process.env.VOICE_TOKEN = token;
     }
     rmSync(dir, { force: true, recursive: true });
   }

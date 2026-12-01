@@ -5,16 +5,20 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clock } from "../core/clock";
-import { logFileOf } from "../core/log";
-import { gitOut } from "../core/proc";
+import { APP_FOLDERS } from "../core/platform";
 import { dayStart } from "../memory/zones";
 import { Correction } from "../records/observation";
-import { migrateSettings, migrateVoiceSource, settingsOf } from "./migrate";
+import {
+  canMoveVoiceFolders,
+  migrateSettings,
+  migrateVoiceDisk,
+  settingsOf,
+} from "./migrate";
 
 test("the settings step drops `agents` and keeps the rest; a file without it is left as it is", async () => {
   const without = { sources: ["git"] };
@@ -55,6 +59,34 @@ test("the settings step drops notifications but keeps the historical GitHub read
   ).toEqual({ githubRepos: ["acme/app"], sources: ["git"] });
 });
 
+test("the settings step folds `lifelog.url` into `voice.url` and drops `lifelog`, keeping existing voice fields", () => {
+  expect(
+    settingsOf({
+      lifelog: { url: "https://voice.example.test" },
+      sources: ["voice", "git"],
+      voice: { backups: true, speakers: false },
+    })
+  ).toEqual({
+    sources: ["voice", "git"],
+    voice: {
+      backups: true,
+      speakers: false,
+      url: "https://voice.example.test",
+    },
+  });
+  // Existing voice.url wins over legacy lifelog.url.
+  expect(
+    settingsOf({
+      lifelog: { url: "https://old.example.test" },
+      voice: { url: "https://new.example.test" },
+    })
+  ).toEqual({
+    voice: { url: "https://new.example.test" },
+  });
+  const done = { sources: ["voice", "git"], voice: { backups: true } };
+  expect(settingsOf(done)).toBe(done);
+});
+
 test("the corrections step: a Not now becomes Later on its card's ref, line for line; every other line stays byte for byte", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
   mkdirSync(join(dir, "memory"));
@@ -89,164 +121,159 @@ test("the corrections step: a Not now becomes Later on its card's ref, line for 
   expect(readFileSync(path, "utf8")).toBe(before);
 });
 
-test("the settings step names the voice source `voice` in `sources`, its `lifelog` key left for its own step", () => {
-  expect(
-    settingsOf({
-      lifelog: { url: "https://voice.example.test" },
-      sources: ["lifelog", "git"],
-    })
-  ).toEqual({
-    lifelog: { url: "https://voice.example.test" },
-    sources: ["voice", "git"],
-  });
-  const done = { sources: ["voice", "git"] };
-  expect(settingsOf(done)).toBe(done);
-});
-
-const VOICE_FILES = {
-  "appointment-events.jsonl": [
-    '{"at":"2026-11-01T09:00:00.000Z","kind":"added","messages":["lifelog|job1:2@2026-11-01T08:00:00.000Z","whatsapp|m1"],"title":"lifelog demo"}',
-  ],
-  "corrections.jsonl": [
-    '{"inConversation":"lifelog|call-bloom","kind":"this-is","nameOrHandle":"David","note":"lifelog said so"}',
-    '{"inConversation":"whatsapp|chat-1","kind":"this-is","nameOrHandle":"Ana"}',
-    '{"inConversation":"lifelog|torn',
-  ],
-  "fact-checks.jsonl": [
-    '{"source":"lifelog","text":"Ana said lifelog works"}',
-    '{"source":null,"text":"lifelog"}',
-  ],
-  "observations/2026-10.jsonl": [
-    '{"about":"project:lifelog","quote":"the lifelog app","source":{"channel":"lifelog","ref":"job1:2@2026-11-01T08:00:00.000Z"},"subjects":["project:lifelog"]}',
-    '{"source":{"channel":"whatsapp","ref":"whatsapp:c/m"},"text":"lifelog"}',
-    "",
-  ],
-  "publications.jsonl": ['{"sources":["lifelog","git"]}'],
-  "read-replies/2026-11.jsonl": [
-    '{"messages":["lifelog|job1:1@x","lifelog|job1:2@x"],"reply":{"projects":[{"project":"lifelog"}],"text":"lifelog|not a key"}}',
-    '{"messages":["voice|job2:1@x"]}',
-  ],
-  "units/2026-10-09.jsonl": [
-    '{"id":"unit_000000000001","key":"conv-1","source":"lifelog","title":"lifelog: a talk"}',
-    '{"id":"unit_000000000002","key":"lifelog","refs":["git:lifelog/abc"],"source":"git","title":"lifelog: 16 commits"}',
-    '{"id":"unit_000000000003","key":"conv-2","source":"voice"}',
-  ],
-} satisfies Record<string, string[]>;
-
-test("the voice source step renames typed fields only, line for line: text, projects and new lines byte for byte; a second run changes nothing", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-migrate-voice-"));
-  const state = mkdtempSync(join(tmpdir(), "life-migrate-voice-state-"));
-  for (const [file, lines] of Object.entries(VOICE_FILES)) {
-    mkdirSync(join(dir, "memory", file, ".."), { recursive: true });
-    writeFileSync(join(dir, "memory", file), `${lines.join("\n")}\n`);
-  }
-  gitOut(dir, ["init", "-q"]);
-  gitOut(dir, ["config", "user.name", "Test"]);
-  gitOut(dir, ["config", "user.email", "test@example.test"]);
-  mkdirSync(join(state, "log"));
-  const reads =
-    '{"kind":"model.run","reads":{"lifelog":12,"mail":3},"title":"lifelog"}';
-  const today = logFileOf(clock().toISOString());
+test("the voice disk step stops voice jobs, atomically moves lifelog folders and watch sqlite, rewrites server.env as 0600, and is idempotent", async () => {
+  const root = mkdtempSync(join(tmpdir(), "life-migrate-disk-"));
+  const appData = join(root, "AppSupport");
+  const machineDir = join(appData, "Life");
+  const state = join(machineDir, "state");
+  const oldVoice = join(appData, "lifelog");
+  const oldQuiet = join(appData, "lifelog-quiet");
+  mkdirSync(join(oldVoice, "audio"), { recursive: true });
+  mkdirSync(oldQuiet, { recursive: true });
+  mkdirSync(join(state, "watch"), { recursive: true });
+  writeFileSync(join(oldVoice, "audio", "clip.opus"), "audio-bytes");
   writeFileSync(
-    join(state, "log", "2026-11-01.jsonl"),
-    `${reads}\nnot json "lifelog":\n`
+    join(oldVoice, "server.env"),
+    `CUSTOM_PATH=${oldVoice}/extra\nKEEP=1\n`,
+    { mode: 0o600 }
   );
-  writeFileSync(join(state, "log", today), `${reads}\n`);
+  writeFileSync(join(oldQuiet, "secrets.json"), '{"deviceToken":"t"}', {
+    mode: 0o600,
+  });
+  writeFileSync(join(state, "watch", "lifelog.sqlite"), "db");
+  writeFileSync(join(state, "watch", "lifelog.sqlite-wal"), "wal");
 
-  expect(await migrateVoiceSource(dir, state)).toEqual({
-    "appointment-events.jsonl": 1,
-    "corrections.jsonl": 1,
-    "fact-checks.jsonl": 1,
-    log: 1,
-    observations: 1,
-    "publications.jsonl": 1,
-    "read-replies": 1,
-    units: 1,
+  const stopped: [string, boolean | undefined][] = [];
+  const moved = await migrateVoiceDisk({
+    appData,
+    canMoveFolders: true,
+    isHostRunning: () => Promise.resolve(false),
+    machineDir,
+    state,
+    stopJob: (name, o) => {
+      stopped.push([name, o?.keepPlist]);
+      return Promise.resolve();
+    },
   });
-  expect(gitOut(dir, ["show", "HEAD~:memory/publications.jsonl"])).toBe(
-    '{"sources":["lifelog","git"]}'
-  );
-  expect(gitOut(dir, ["show", "HEAD:memory/publications.jsonl"])).toBe(
-    '{"sources":["voice","git"]}'
-  );
-  const read = (file: string) =>
-    readFileSync(join(dir, "memory", file), "utf8").split("\n");
-  for (const [file, lines] of Object.entries(VOICE_FILES)) {
-    expect(read(file).length).toBe(lines.length + 1);
-  }
-  const rows = (file: string) =>
-    read(file)
-      .filter((l) => l.endsWith("}"))
-      .map((l) => JSON.parse(l));
+  expect(moved).toEqual({
+    quiet: true,
+    serverEnv: true,
+    voice: true,
+    watch: true,
+  });
+  // Every launchd job is booted out with keepPlist: true so `life voice start --refresh` still sees and restarts them.
+  expect(stopped).toEqual([
+    ["voice-server", true],
+    ["voice-quiet", true],
+    ["voice-identity", true],
+    ["voice-embedder", true],
+  ]);
+  expect(existsSync(oldVoice)).toBe(false);
+  expect(existsSync(oldQuiet)).toBe(false);
+  expect(existsSync(join(state, "watch", "lifelog.sqlite"))).toBe(false);
   expect(
-    rows("units/2026-10-09.jsonl").map((u) => [u.source, u.key, u.title])
-  ).toEqual([
-    ["voice", "conv-1", "lifelog: a talk"],
-    ["git", "lifelog", "lifelog: 16 commits"],
-    ["voice", "conv-2", undefined],
-  ]);
-  // A line already new, and one with no source of the voice, stay byte for byte.
-  expect(read("units/2026-10-09.jsonl").slice(1, 3)).toEqual(
-    VOICE_FILES["units/2026-10-09.jsonl"].slice(1, 3)
+    readFileSync(join(machineDir, "voice", "audio", "clip.opus"), "utf8")
+  ).toBe("audio-bytes");
+  const envPath = join(machineDir, "voice", "server.env");
+  expect(readFileSync(envPath, "utf8")).toBe(
+    `CUSTOM_PATH=${join(machineDir, "voice")}/extra\nKEEP=1\n`
   );
-  expect(rows("observations/2026-10.jsonl")[0]).toEqual({
-    about: "project:lifelog",
-    quote: "the lifelog app",
-    source: { channel: "voice", ref: "job1:2@2026-11-01T08:00:00.000Z" },
-    subjects: ["project:lifelog"],
-  });
-  expect(rows("fact-checks.jsonl").map((c) => [c.source, c.text])).toEqual([
-    ["voice", "Ana said lifelog works"],
-    [null, "lifelog"],
-  ]);
-  expect(rows("publications.jsonl")[0].sources).toEqual(["voice", "git"]);
-  expect(rows("read-replies/2026-11.jsonl")[0]).toEqual({
-    messages: ["voice|job1:1@x", "voice|job1:2@x"],
-    reply: { projects: [{ project: "lifelog" }], text: "lifelog|not a key" },
-  });
-  expect(rows("appointment-events.jsonl")[0].messages).toEqual([
-    "voice|job1:2@2026-11-01T08:00:00.000Z",
-    "whatsapp|m1",
-  ]);
-  // A torn last line stays as it is.
-  expect(read("corrections.jsonl").at(-2)).toBe(
-    '{"inConversation":"lifelog|torn'
-  );
-  expect(rows("corrections.jsonl").map((c) => c.inConversation)).toEqual([
-    "voice|call-bloom",
-    "whatsapp|chat-1",
-  ]);
-  // The past days' logs only: today's is still being appended to.
-  expect(readFileSync(join(state, "log", "2026-11-01.jsonl"), "utf8")).toBe(
-    '{"kind":"model.run","reads":{"mail":3,"voice":12},"title":"lifelog"}\nnot json "lifelog":\n'
-  );
-  expect(readFileSync(join(state, "log", today), "utf8")).toBe(`${reads}\n`);
-
-  const after = Object.keys(VOICE_FILES).map(read);
-  expect(await migrateVoiceSource(dir, state)).toBeNull();
-  expect(Object.keys(VOICE_FILES).map(read)).toEqual(after);
-  // Without its mark, a run again finds nothing to rename.
-  rmSync(join(dir, "memory", "migrations.jsonl"));
+  // biome-ignore lint/suspicious/noBitwiseOperators: POSIX mode bits
+  expect(statSync(envPath).mode & 0o777).toBe(0o600);
   expect(
-    Object.values((await migrateVoiceSource(dir, state)) ?? { none: 1 }).every(
-      (n) => n === 0
-    )
-  ).toBe(true);
-  expect(Object.keys(VOICE_FILES).map(read)).toEqual(after);
-  rmSync(dir, { force: true, recursive: true });
-  rmSync(state, { force: true, recursive: true });
+    readFileSync(join(machineDir, "voice-quiet", "secrets.json"), "utf8")
+  ).toBe('{"deviceToken":"t"}');
+  expect(readFileSync(join(state, "watch", "voice.sqlite"), "utf8")).toBe("db");
+  expect(readFileSync(join(state, "watch", "voice.sqlite-wal"), "utf8")).toBe(
+    "wal"
+  );
+  // Second run finds nothing old left to move.
+  expect(
+    await migrateVoiceDisk({
+      appData,
+      canMoveFolders: true,
+      isHostRunning: () => Promise.resolve(false),
+      machineDir,
+      state,
+    })
+  ).toBeNull();
+  rmSync(root, { force: true, recursive: true });
 });
 
-test("a new memory has nothing to rename: the step only marks itself done", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-migrate-new-"));
-  const state = mkdtempSync(join(tmpdir(), "life-migrate-new-state-"));
-  mkdirSync(join(dir, "memory"));
-  const zones = '{"from":"2026-11-01T00:00:00.000Z","tz":"UTC"}\n';
-  writeFileSync(join(dir, "memory", "zones.jsonl"), zones);
-  expect(await migrateVoiceSource(dir, state)).toEqual({});
+test("canMoveVoiceFolders is true only for an installed app (no .git) on his own Life, never a checkout or a copy/demo", () => {
+  const root = mkdtempSync(join(tmpdir(), "life-migrate-guard-"));
+  const appCode = join(root, "app-resources");
+  const checkoutCode = join(root, "checkout");
+  const copyData = join(root, "copy-data");
+  mkdirSync(appCode, { recursive: true });
+  mkdirSync(join(checkoutCode, ".git"), { recursive: true });
+  mkdirSync(copyData, { recursive: true });
+
+  expect(canMoveVoiceFolders(APP_FOLDERS.data, appCode)).toBe(true);
+  expect(canMoveVoiceFolders(copyData, appCode)).toBe(false);
+  expect(canMoveVoiceFolders(APP_FOLDERS.data, checkoutCode)).toBe(false);
+  expect(canMoveVoiceFolders(copyData, checkoutCode)).toBe(false);
+  rmSync(root, { force: true, recursive: true });
+});
+
+test("the voice disk step refuses when LifelogHost runs or when both old and new paths exist, and skips folders when not allowed", async () => {
+  const root = mkdtempSync(join(tmpdir(), "life-migrate-refuse-"));
+  const appData = join(root, "AppSupport");
+  const machineDir = join(appData, "Life");
+  const state = join(machineDir, "state");
+  mkdirSync(join(appData, "lifelog"), { recursive: true });
+  mkdirSync(state, { recursive: true });
+
+  // Running LifelogHost stops the move before stopping jobs or renaming.
+  let stopped = 0;
+  await expect(
+    migrateVoiceDisk({
+      appData,
+      canMoveFolders: true,
+      isHostRunning: () => Promise.resolve(true),
+      machineDir,
+      state,
+      stopJob: () => {
+        stopped += 1;
+        return Promise.resolve();
+      },
+    })
+  ).rejects.toThrow("LifelogHost is still running");
+  expect(stopped).toBe(0);
+  expect(existsSync(join(appData, "lifelog"))).toBe(true);
+
+  // Dev checkout or copy/demo never moves live folders or stops jobs.
   expect(
-    readFileSync(join(dir, "memory", "migrations.jsonl"), "utf8")
-  ).toContain('"name":"voice-source-2026-12"');
-  expect(readFileSync(join(dir, "memory", "zones.jsonl"), "utf8")).toBe(zones);
-  expect(await migrateVoiceSource(dir, state)).toBeNull();
+    await migrateVoiceDisk({
+      appData,
+      canMoveFolders: false,
+      isHostRunning: () => Promise.resolve(false),
+      machineDir,
+      state,
+      stopJob: () => {
+        stopped += 1;
+        return Promise.resolve();
+      },
+    })
+  ).toBeNull();
+  expect(stopped).toBe(0);
+  expect(existsSync(join(appData, "lifelog"))).toBe(true);
+
+  // Conflict: both old and new exist -> refuse, touch nothing.
+  mkdirSync(join(machineDir, "voice"), { recursive: true });
+  await expect(
+    migrateVoiceDisk({
+      appData,
+      canMoveFolders: true,
+      isHostRunning: () => Promise.resolve(false),
+      machineDir,
+      state,
+      stopJob: () => {
+        stopped += 1;
+        return Promise.resolve();
+      },
+    })
+  ).rejects.toThrow("both old and new voice paths exist");
+  expect(stopped).toBe(0);
+  rmSync(root, { force: true, recursive: true });
 });

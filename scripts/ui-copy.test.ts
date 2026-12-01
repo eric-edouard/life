@@ -5,7 +5,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
 
 const system = "docs/design/system";
-const app = "apps/lifelog/apps/ios/Lifelog";
+const app = "apps/voice/apps/ios/Life";
 const source = (file: string) =>
   readFileSync(join(LIFE_CODE_DIR, file), "utf8");
 const { uiCopy } = await import(join(LIFE_CODE_DIR, system, "ui-copy.js"));

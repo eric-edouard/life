@@ -35,18 +35,18 @@ export const secretOf = (secrets: Record<string, unknown>, key: string) => {
   return typeof v === "string" && v.trim() ? v.trim() : undefined;
 };
 
-/** The voice server (REST API): its address from settings, else voice's; its token voice's device token (his own Life only) (the routes Life calls, apple-health, notifications and the naming queue included), else `LIFELOG_TOKEN`. */
-const voiceServerUrl = () => settings().lifelog?.url ?? VOICE_URL;
+/** The voice server (REST API): its address from settings, else voice's; its token voice's device token (his own Life only) (the routes Life calls, apple-health, notifications and the naming queue included), else `VOICE_TOKEN`. */
+const voiceServerUrl = () => settings().voice?.url ?? VOICE_URL;
 const voiceServerToken = () =>
   (isOwnLife() ? secretOf(readVoiceSecrets(), "deviceToken") : undefined) ??
-  process.env.LIFELOG_TOKEN;
+  process.env.VOICE_TOKEN;
 
 /** What keeps the voice server from being read: its address or its token missing, or its secrets file unsafe; nothing when it is set up. */
 export function voiceServerMissing() {
   try {
     return voiceServerUrl() && voiceServerToken()
       ? undefined
-      : "voice server not set up (settings: lifelog; voice's deviceToken or env LIFELOG_TOKEN)";
+      : "voice server not set up (settings: voice; voice's deviceToken or env VOICE_TOKEN)";
   } catch (e) {
     return (e as Error).message;
   }

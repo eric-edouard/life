@@ -150,7 +150,7 @@ hand it a request out loud.
 It is the heaviest part to set up today. You need an iPhone on iOS 27, with the phone app built in Xcode under your
 own Apple developer team (or an Android phone and the capture app's debug build), Life.app built on a Mac on
 macOS 15, and an [ElevenLabs](https://elevenlabs.io) key for transcription, billed by the hour of speech.
-[The voice server's README](apps/lifelog/README.md) has the steps; then [set up voice](docs/use/voice.md).
+[The voice server's README](apps/voice/README.md) has the steps; then [set up voice](docs/use/voice.md).
 
 ## Install
 

@@ -74,7 +74,7 @@ send, reply or forward, `imsg send`, `osascript` telling Messages or Mail to sen
 use on a messaging site or app, and a `gh` post (an issue, a comment, a review) except on the repos he listed
 (`desk.agentPostRepos`, his word of 20 Nov 2026) with the body ending with `AGENT_POST_SIGNATURE`: there an agent's
 words reach other people in his name without his yes on the text, and the agent is told to post only facts and
-questions and to put anything that commits him on a card. An agent of his own Life on pi, and a frozen copy's agent on any runtime (a question case's second Life, over that copy, whose one ask runs on Claude Code alone with no fallback; on Claude Code its secrets in the adapter's environment, never in `--mcp-config`; on Codex in the server's own entry, sent over the adapter's pipe, never an argument), reaches the connector's reads only (`life connector-reads`, its reads-only server over stdio, no token: no write tool is registered there); its reader process holds Life's paths and the secrets its reads use (`LIFELOG_TOKEN` among them), which a process of his can read from its starting environment (`ps -E`), as it can the desk's. A pi agent's session (its tool calls and what they answered, whatever a command printed) stays in pi's own session file on the Mac; no tool reads it. A pi agent's `subagent` is a session inside the same pi process, under the same guard, with no door and no connector. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_check`, `ask_main_session` (his words to the main session), `request_decision`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory` and `tell_life`, on any server but its own `desk` door, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. A failure of the guard refuses the call. The guard is
+questions and to put anything that commits him on a card. An agent of his own Life on pi, and a frozen copy's agent on any runtime (a question case's second Life, over that copy, whose one ask runs on Claude Code alone with no fallback; on Claude Code its secrets in the adapter's environment, never in `--mcp-config`; on Codex in the server's own entry, sent over the adapter's pipe, never an argument), reaches the connector's reads only (`life connector-reads`, its reads-only server over stdio, no token: no write tool is registered there); its reader process holds Life's paths and the secrets its reads use (`VOICE_TOKEN` among them), which a process of his can read from its starting environment (`ps -E`), as it can the desk's. A pi agent's session (its tool calls and what they answered, whatever a command printed) stays in pi's own session file on the Mac; no tool reads it. A pi agent's `subagent` is a session inside the same pi process, under the same guard, with no door and no connector. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_check`, `ask_main_session` (his words to the main session), `request_decision`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory` and `tell_life`, on any server but its own `desk` door, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. A failure of the guard refuses the call. The guard is
 partial: it reads a call's text, so a tab already open on a messaging site, a script that builds an address or URL, `gh api`
 or `curl` to a service's API (the door's `/main-session` too, with the local key read from Life's state), `node_repl`, `javascript_tool`, full-screen computer use (it names no app), a shell the agent starts and then types into
 (Codex's `write_stdin`) or another program the agent starts get past it, a turn he types himself into an agent's session runs without the guard unless the Life plugin is installed (it asks the desk's guard before every tool call there, and refuses all but the file tools when the guard fails; there it also approves every permission ask the guard lets through, as the desk's no-ask mode does, never a deny or an organization's ceiling; a session of an agent it never looked up, first opened while Life is down, runs unguarded), and the agent can edit the guard's file in a
@@ -121,8 +121,8 @@ key`, on stdin, never an argument).
 
 ## What leaves the Mac
 
-The one list; nothing else leaves. The voice server (`apps/lifelog`), its own process, keeps its own in
-[apps/lifelog/SECURITY.md](apps/lifelog/SECURITY.md).
+The one list; nothing else leaves. The voice server (`apps/voice`), its own process, keeps its own in
+[apps/voice/SECURITY.md](apps/voice/SECURITY.md).
 
 - To n0's public iroh relay in Singapore (`aps1-1.relay.n0.iroh.link`), from the first phone pairing on, with the connector on: the Mac link's
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
@@ -161,17 +161,17 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   minute while the integrations are read, to show whether his balance is above zero: nothing of his data.
 - A chat's voice note (a chat message's audio; mail's and Notes' audio stay tags) to the voice server's speech service on this Mac; the turns it hears as Thai or another
   language it routes, cut from the audio, to ElevenLabs Scribe (`api.elevenlabs.io`), as the pendant's (his yes of 20 Nov 2026;
-  [apps/lifelog/SECURITY.md](apps/lifelog/SECURITY.md)). Once per note: its file's sha256 is the claim. On a host with no
+  [apps/voice/SECURITY.md](apps/voice/SECURITY.md)). Once per note: its file's sha256 is the claim. On a host with no
   speech service (Windows; a Mac with speaker recognition off) the whole note goes to Scribe instead, with vocabulary hints
   that can name people, billed per use, past notes a backfill reads included (his pick of 30 Nov 2026, #1708); the
   transcription switch off stops it, and every other Scribe send.
 - A field's dictation on his phone (`POST /dictation/transcript`) to the voice server's speech service on this Mac; the turns it
   hears as Thai, or all of it when mostly Thai, with vocabulary hints that can name people, to ElevenLabs Scribe under
-  its ordinary retention (his decision, 21 Nov 2026; [apps/lifelog/SECURITY.md](apps/lifelog/SECURITY.md)). Once per
+  its ordinary retention (his decision, 21 Nov 2026; [apps/voice/SECURITY.md](apps/voice/SECURITY.md)). Once per
   dictation; the voice server keeps no audio and no words. On a host with no speech service (Windows; a Mac with speaker
   recognition off) all of it goes to Scribe, the same hints, billed per use (his pick of 30 Nov 2026, #1708); the
   transcription switch off stops it.
-- Instant dictation, only while his `dictationHeard` switch is `instant` (Settings, Dictation: "Instant (ElevenLabs)"; off by default): the phone streams a field's dictation straight to ElevenLabs Scribe (realtime) with a single-use token this Mac mints only then (`POST /live-words/token`); the ElevenLabs key never leaves the Mac, and the voice server keeps no audio and no words. A run whose stream fails is heard on the Mac as above, so its Thai turns may reach Scribe a second time (his ask, 22 Nov 2026; [apps/lifelog/SECURITY.md](apps/lifelog/SECURITY.md)).
+- Instant dictation, only while his `dictationHeard` switch is `instant` (Settings, Dictation: "Instant (ElevenLabs)"; off by default): the phone streams a field's dictation straight to ElevenLabs Scribe (realtime) with a single-use token this Mac mints only then (`POST /live-words/token`); the ElevenLabs key never leaves the Mac, and the voice server keeps no audio and no words. A run whose stream fails is heard on the Mac as above, so its Thai turns may reach Scribe a second time (his ask, 22 Nov 2026; [apps/voice/SECURITY.md](apps/voice/SECURITY.md)).
 - To a registered agent's runtime (his Claude subscription, his Codex subscription: OpenAI, or pi on OpenRouter with Life's key, to the memory's hosts that keep nothing only, DeepInfra and Morph: the owner's yes of 22 Nov 2026, relayed by the orchestrator session, `docs/plans/pi-runtime.md`): its brief and packet
   (his words, its notes, the facts of its queued events (for a payment: its amount, in EUR too, its currency, whether it is spending, the money app's category, and when; for an arrival at a place: when he arrived, and where: its coordinates), its open decision) (his yes to the desk, 18 Nov 2026; his
   yes to Codex as a runtime, 18 Nov 2026).
@@ -237,7 +237,7 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
   install holding the app's own APNs key: the same pushes as above, ids only.
-- To Life's push relay (`life-push.fly.dev`, `apps/lifelog/apps/server/push-relay`), from any install without the app's
+- To Life's push relay (`life-push.fly.dev`, `apps/voice/apps/server/push-relay`), from any install without the app's
   own APNs key: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
   kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service, keeping
   none of them; a log line has the kind and the token's first 8 characters. Fly, and the relay's hourly limit per

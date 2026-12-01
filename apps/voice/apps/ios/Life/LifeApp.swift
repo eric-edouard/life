@@ -1,0 +1,272 @@
+import AppIntents
+import BackgroundTasks
+import Incidents
+import LifeConnector
+import Library
+import MacLink
+import OwnerSettings
+import ServerAPI
+import SwiftUI
+import UIKit
+
+@main
+struct LifeApp: App {
+    @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
+    @Environment(\.scenePhase) private var scenePhase
+    #if DEBUG
+        /// A component link's one component, instead of the app: `-component <link>` on launch, or the link opened.
+        @State private var componentLink = CommandLine.arguments.drop { $0 != "-component" }.dropFirst().first
+            .flatMap { URL(string: $0) }.flatMap { ComponentLink(url: $0, isDebugBuild: true) }
+    #endif
+
+    var body: some Scene {
+        WindowGroup {
+            #if DEBUG
+                Group {
+                    if let componentLink {
+                        ComponentLinkView(link: componentLink).id(componentLink).stores(of: appDelegate)
+                    } else {
+                        catalogOrRoot
+                    }
+                }
+                .onOpenURL { componentLink = ComponentLink(url: $0, isDebugBuild: true) ?? componentLink }
+            #else
+                root
+            #endif
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active:
+                Task { await appDelegate.capture.becameActive() }
+                appDelegate.claimLocation()
+            case .background: appDelegate.sync.wentToBackground()
+            default: break
+            }
+        }
+    }
+
+    #if DEBUG
+        /// The design system's catalog, one page of it (`-catalog values 600`: its page, then where to start), instead of the app.
+        @ViewBuilder private var catalogOrRoot: some View {
+            if let at = CommandLine.arguments.firstIndex(of: "-catalog") {
+                let rest = CommandLine.arguments.dropFirst(at + 1)
+                if let page = rest.first, !page.hasPrefix("-") {
+                    CatalogView(
+                        page: page,
+                        scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0
+                    )
+                    .stores(of: appDelegate)
+                } else {
+                    CatalogView().stores(of: appDelegate)
+                }
+            } else {
+                root
+            }
+        }
+    #endif
+
+    private var root: some View {
+        RootView()
+            // A fallback cycle while in the foreground only; background sync follows the Pendant's events.
+            .task(id: scenePhase == .active) {
+                guard scenePhase == .active else { return }
+                await appDelegate.capture.resyncWhileActive()
+            }
+            .stores(of: appDelegate)
+    }
+}
+
+/// iOS may relaunch the app in the background for a Bluetooth event (state restoration) without showing a
+/// scene, so capture starts here rather than in a view.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    let capture: CaptureStore
+    /// Opened at launch beside capture, so reading past conversations never waits for processing. `nil` when it
+    /// can't be opened (written by a newer app, an unreadable file): it fails closed, and screens say so.
+    let library: LibraryStore?
+    /// The one processing driver: uploads, the outbox, the feed, the status every tab shows.
+    lazy var sync = SyncStore(capture: capture, library: library, path: path)
+    /// The phone's network path, followed once: the pendant's sync and Life's store read it.
+    let path = NetworkPath()
+    private let location = LocationRecorder()
+    let appleHealth = AppleHealthReader()
+    /// Life's reads (the thread's asks) and its pairing: the phone is one more app of Life's connector.
+    lazy var life: LifeStore = {
+        #if DEBUG
+            let life = LifeStore(now: E2E.now, path: path)
+        #else
+            let life = LifeStore(path: path)
+        #endif
+        life.thread.appliesOnReceipt = { [weak self] act in
+            guard let self else { return }
+            PhoneSettings.apply(act, sync: self.sync)
+        }
+        return life
+    }()
+    /// Plays recorded audio and marks it quiet for the Pendant.
+    lazy var playback = PlaybackStore(library: library, sync: sync)
+    /// The first pairing's questions, in the thread.
+    lazy var onboarding = OnboardingStore(capture: capture, life: life)
+
+    override init() {
+        #if DEBUG
+            E2E.install()
+        #endif
+        _ = ScreenTiming.launched
+        // This process's role and where its Mac link key comes from, before any store sends: the Mac pipes only the
+        // phones it paired. What only the library sees (a read Life did not answer, a Mac link dropped or dialed again)
+        // is an app event, where every other event of the phone's goes.
+        MacLinkDialer.configure(role: .app, secret: MacLinkSecret.read)
+        AppEvents.sink = appEvent
+        // Before any store opens: a restored library the owner chose replaces the live one.
+        BackupStore.applyScheduledSwitch()
+        library = Self.libraryAtLaunch()
+        capture = CaptureStore()
+        super.init()
+        // Shortcuts and the Recording control may launch the app just to run an intent; it reaches capture here.
+        let capture = capture
+        AppDependencyManager.shared.add(dependency: capture)
+        capture.notifier.card = { [weak self] pushId, kept, life in
+            await self?.life.notifiedCard(pushId: pushId, kept: kept, life: life)
+        }
+        capture.notifier.answer = { [weak self] check, request, life in
+            guard let self else { return ("Not answered.", "Open Life and try again.") }
+            await self.life.answer(request, for: life)
+            // Life's own words say how it went; a tap that is still running or never ran says so too.
+            let ended = self.life.state(of: .answer(ref: request.ref))
+            self.life.forget(.answer(ref: request.ref))
+            if let said = ended.heldAnswerWords(as: "Done") { return (said.isDone ? "Done" : "Not done", said.words) }
+            return ("Not answered.", "Open Life to check \(check.title).")
+        }
+        capture.notifier.removeAppointment = { [weak self] id in
+            guard case .succeeded? = await self?.life.changeAppointment(id, isOn: false) else { return false }
+            return true
+        }
+        let sync = sync
+        AppDependencyManager.shared.add(dependency: sync)
+        // A dictation a crash left open is closed and queued for the server before any upload reads it.
+        Task { [library] in await DictationCapture.recover(library: library) }
+    }
+
+    private static func libraryAtLaunch() -> LibraryStore? {
+        do {
+            return try LibraryStore(
+                directory: URL.applicationSupportDirectory.appending(
+                    path: "lifelog/library", directoryHint: .isDirectory),
+                report: { _ = report($0) })
+        } catch {
+            _ = report(error)
+            return nil
+        }
+    }
+
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]?
+    ) -> Bool {
+        // How iOS launched this process, read before capture starts and sends a heartbeat. No content. launchOptions
+        // is left out: it came empty on every launch, Bluetooth relaunches included (Oct 15–20). A new boot time means
+        // the phone restarted.
+        var boot = timeval()
+        var size = MemoryLayout<timeval>.size
+        sysctlbyname("kern.boottime", &boot, &size, nil, 0)
+        let state = application.applicationState
+        let launch = [
+            "state": state == .active ? "active" : state == .inactive ? "inactive" : "background",
+            "protectedData": "\(application.isProtectedDataAvailable)",
+            "bootedAt": Date(timeIntervalSince1970: TimeInterval(boot.tv_sec)).ISO8601Format(),
+            "sinceHeartbeatS": HealthReporter.saved?.lastSent.map { "\(Int(Date.now.timeIntervalSince($0)))" } ?? "",
+        ]
+        capture.onAudioSaved = { [sync] in sync.run(audio: true) }
+        capture.start()
+        appEvent("app.launch", launch)
+        // An end-to-end run asks the phone for nothing: no location or Health sheet over a flow.
+        var isEndToEnd = false
+        #if DEBUG
+            E2E.start(life: life)
+            isEndToEnd = E2E.isOn
+        #endif
+        if !isEndToEnd {
+            startLocation()
+            appleHealth.start()
+        }
+        // Back online, the pendant's run goes at once; Life's reads are made again when the app comes forward.
+        Task { [path, sync] in await path.follow { sync.run() } }
+        application.registerForRemoteNotifications()
+        // Handlers must be registered before launch ends. `.main` delivers the task on the main actor.
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: SyncStore.backgroundTaskID, using: .main) {
+            [sync] task in
+            MainActor.assumeIsolated { sync.handle(task) }
+        }
+        return true
+    }
+
+    /// Starts noting where the phone is, at launch in the foreground or a background relaunch. Fixes and visits go
+    /// straight to the library: a background relaunch builds no pipeline to save one.
+    private func startLocation() {
+        claimLocation()
+        location.start(paused: { [capture] in capture.status.lastKnownRecording?.value == .paused }) {
+            [library] fix in
+            try? await library?.record(fix)
+        }
+        location.monitorVisits { [library] visit in try? await library?.record(visit) }
+    }
+
+    /// Holds Always location once a Pendant is paired: at launch and whenever the app comes forward.
+    func claimLocation() {
+        if capture.hasKnownPendant { location.claim() }
+    }
+
+    func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) {
+        Task { await appleHealth.sync() }
+    }
+
+    /// Kept for the runs to send (`PushToken`) until the paired server has it.
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        PushToken.keep(token)
+    }
+
+    /// The server's silent push (`"voice": "processing"`, accepting legacy `"lifelog"` for one build): words or a summary landed, or blocks are wanted; or Life's
+    /// cards that left its inbox, whose notifications go. A push carries its kind and ids, never words: an alert's fixed
+    /// words per kind go through the notification center instead.
+    func application(
+        _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]
+    ) async -> UIBackgroundFetchResult {
+        if case .removed(let gone)? = NotificationRoute(userInfo: userInfo) {
+            await LifeStore.removeNotifications(sparingResults: true) { gone.contains($0) }
+            // The badge follows the same read: what left the inbox no longer counts.
+            await life.refreshItems(sparingResults: true)
+            return .newData
+        }
+        let kind = (userInfo["voice"] as? String) ?? (userInfo["lifelog"] as? String)
+        guard kind == "processing" else { return .noData }
+        await sync.pushed()
+        return .newData
+    }
+}
+
+extension EnvironmentValues {
+    /// The library opened at launch (`AppDelegate.library`); `nil` when it didn't open, and in previews without one.
+    @Entry var library: LibraryStore?
+    /// The window's horizontal size class, set once at the root: a split view's list column is compact even on the
+    /// open iPhone Duo, so a rule about the whole screen's width (`reportsSideColumn`) reads this, never the column's.
+    @Entry var windowSizeClass: UserInterfaceSizeClass?
+}
+
+extension Settings {
+    /// The owner's choices, read by views and by the code that runs without one (alerts).
+    static let shared = Settings(defaults: .standard, group: AppGroup.defaults)
+}
+
+extension LibraryStore {
+    /// What screens say when the library didn't open at launch.
+    static let notOpen = "Life couldn't open the library. The diagnostics report says why."
+}
+
+extension View {
+    /// The stores every screen reads, built once at launch: the one list, for the app and its debug poses alike.
+    fileprivate func stores(of app: AppDelegate) -> some View {
+        environment(app.capture).environment(\.library, app.library).environment(app.sync).environment(app.life)
+            .environment(app.playback).environment(app.appleHealth).environment(app.onboarding)
+            .environment(app.life.parties.pictures)
+    }
+}

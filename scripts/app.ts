@@ -11,7 +11,7 @@ import {
   uvRelease,
 } from "@life/server/src/core/pinned";
 import { execOk } from "@life/server/src/core/proc";
-import { buildServer } from "../apps/lifelog/apps/server/scripts/build-server";
+import { buildServer } from "../apps/voice/apps/server/scripts/build-server";
 import {
   bundleBridges,
   bundledNotice,
@@ -182,14 +182,11 @@ await bundleLlama(
 // Voice: its server (one Bun binary, its licenses to Resources: Helpers holds only code), the Mac helper (Swift),
 // restic and uv from their releases, speaker recognition's files (installed by `voice run identity`) and the
 // embedder's model.
-const LIFELOG = join(ROOT, "apps", "lifelog");
+const VOICE = join(ROOT, "apps", "voice");
 const helpers = join(contents, "Helpers");
 const resources = join(contents, "Resources");
-const quiet = ["--package-path", join(LIFELOG, "apps", "mac-quiet")];
-const scratch = [
-  "--scratch-path",
-  join(LIFELOG, ".build", "mac-quiet-release"),
-];
+const quiet = ["--package-path", join(VOICE, "apps", "mac-quiet")];
+const scratch = ["--scratch-path", join(VOICE, ".build", "mac-quiet-release")];
 await run([
   "swift",
   "build",
@@ -198,7 +195,7 @@ await run([
   ...quiet,
   ...scratch,
   "--product",
-  "lifelog-quiet",
+  "voice-quiet",
 ]);
 const quietBin = (
   await run([
@@ -211,7 +208,7 @@ const quietBin = (
     "--show-bin-path",
   ])
 ).trim();
-await cp(join(quietBin, "lifelog-quiet"), join(helpers, "lifelog-quiet"));
+await cp(join(quietBin, "voice-quiet"), join(helpers, "voice-quiet"));
 await buildServer(helpers);
 await rename(join(helpers, "NOTICE"), join(resources, "voice-NOTICE"));
 await run([
@@ -240,10 +237,7 @@ await writeFile(
 await mkdir(join(resources, "identity"));
 for (const f of ["app.py", "pyproject.toml", "uv.lock"]) {
   // biome-ignore lint/performance/noAwaitInLoops: three small copies
-  await cp(
-    join(LIFELOG, "apps", "identity", f),
-    join(resources, "identity", f)
-  );
+  await cp(join(VOICE, "apps", "identity", f), join(resources, "identity", f));
 }
 
 // git and gog on one PATH folder, the bridges built for this chip, and where their sources are.
@@ -353,9 +347,9 @@ await run([
   ...hardened,
   "--entitlements",
   entitlements,
-  join(helpers, "lifelog-server"),
+  join(helpers, "voice-server"),
 ]);
-for (const tool of ["life-foundation-model", "lifelog-quiet", "restic", "uv"]) {
+for (const tool of ["life-foundation-model", "voice-quiet", "restic", "uv"]) {
   // biome-ignore lint/performance/noAwaitInLoops: signing order matters
   await sign(join(helpers, tool));
 }

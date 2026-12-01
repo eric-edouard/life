@@ -16,7 +16,7 @@ const PS = `
   105   104   5.0  10240 /bin/zsh -c ls HOME=/x LIFE_DESK_AGENT=agt_0a0a0a0a0a0a
   107   104   1.0  10240 /usr/bin/grep LIFE_DESK_AGENT=agt_0c0c0c0c0c0c x HOME=/x LIFE_DESK_AGENT=agt_0a0a0a0a0a0a
   106   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life-foundation-model HOME=/x
-  203     1   6.0  81920 /Users/x/Library/Application Support/lifelog/identity/venv/bin/python3 /Applications/Life.app/Contents/Resources/identity/app.py HOME=/x
+  203     1   6.0  81920 /Users/x/Library/Application Support/Life/voice/identity/venv/bin/python3 /Applications/Life.app/Contents/Resources/identity/app.py HOME=/x
   300     1   0.5  40960 .venv/bin/python -m synapse.app.homeserver -c homeserver.yaml LIFE_BRIDGE=synapse
   301     1   0.2  20480 ./bridge -c config.yaml LIFE_BRIDGE=whatsapp
   400     1  50.0 999999 /Applications/Safari.app/Contents/MacOS/Safari HOME=/x
@@ -25,8 +25,8 @@ const PS = `
   403     1   9.0  10240 /usr/bin/grep Life.app/Contents/Helpers/life watch LIFE_BRIDGE=whatsapp HOME=/x
   404     1   9.0  10240 /usr/bin/grep build/Life.app/Contents/Helpers/life example HOME=/x
   405   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life example HOME=/x
-  500     1   2.0  20480 /Applications/Life.app/Contents/Helpers/lifelog-server HOME=/x
-  501     1   1.0  10240 /Applications/Life.app/Contents/Helpers/lifelog-quiet HOME=/x
+  500     1   2.0  20480 /Applications/Life.app/Contents/Helpers/voice-server HOME=/x
+  501     1   1.0  10240 /Applications/Life.app/Contents/Helpers/voice-quiet HOME=/x
   502     1  10.0 102400 /Applications/Life.app/Contents/Helpers/llama/llama-server --embedding --port 47615 HOME=/x
 `;
 
@@ -42,8 +42,8 @@ test("a process counts under its nearest named program, an agent's tools under t
     "life.other": [1, 10],
     "life.watch": [15, 120],
     "voice.identity": [6, 80],
-    "voice.lifelog-quiet": [1, 10],
-    "voice.lifelog-server": [2, 20],
+    "voice.quiet": [1, 10],
+    "voice.server": [2, 20],
   });
 });
 

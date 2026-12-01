@@ -5,7 +5,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
 import exceptions from "../docs/design/control-exceptions.json";
 
-const app = "apps/lifelog/apps/ios/Lifelog";
+const app = "apps/voice/apps/ios/Life";
 const system = "docs/design/system";
 const read = (file: string) => readFileSync(join(LIFE_CODE_DIR, file), "utf8");
 const glyph = read(`${app}/DesignSystem/Glyphs.swift`);
@@ -64,6 +64,7 @@ const wrappedArgument = /((?:systemName|systemImage):)\s*\n\s*/g;
 const comment = /\/\*[\s\S]*?\*\//g;
 const ignored =
   /\/(?:Fixtures|E2E)\/|(?:Previews?|Catalog(?:AdditionalSamples)?)\.swift$/;
+const LEGACY_APP_PREFIX = /^apps\/lifelog\/apps\/ios\/Lifelog\//;
 type Exception = (typeof exceptions)[number];
 
 test("system symbols and marks without a design only shrink", () => {
@@ -115,11 +116,13 @@ test("system symbols and marks without a design only shrink", () => {
   );
   if (base.success) {
     const before: Exception[] = JSON.parse(base.stdout.toString());
+    const norm = (p: string) =>
+      p.replace(LEGACY_APP_PREFIX, "apps/voice/apps/ios/Life/");
     for (const e of found) {
       const old = before.find(
         (x) =>
           x.detail === e.detail &&
-          x.file === e.file &&
+          norm(x.file) === e.file &&
           x.view === e.view &&
           x.rule === e.rule
       );

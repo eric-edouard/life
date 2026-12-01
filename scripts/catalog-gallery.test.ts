@@ -6,7 +6,7 @@ import exceptions from "./gallery-exceptions.json";
 
 const directory = join(
   import.meta.dir,
-  "../apps/lifelog/apps/ios/Lifelog/DesignSystem"
+  "../apps/voice/apps/ios/Life/DesignSystem"
 );
 const read = (file: string) => readFileSync(join(directory, file), "utf8");
 const catalogs = ["Catalog.swift", "CatalogAdditionalSamples.swift"].map(read);

@@ -39,7 +39,7 @@ Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/co
 - Generated files under `derived/` are never hand-edited; `.claude/rules/derived.md` says which are state to keep.
 - What stays bounded: the nightly deletes each run's model files and each eval's judge calls (`LIFE_STATE_DIR/memory/runs`, `/evals`) after 30 days and the
   event log's days (`LIFE_STATE_DIR/log`) after a year (`dropOld`; the backups keep 24 months). Each
-  process log in `~/Library/Logs` (`life-*`, `lifelog-*`, `com.ericedouard.life.*`; on Windows `%LOCALAPPDATA%\Life\Logs`) past 10 MB is copied to its `.old.log`
+  process log in `~/Library/Logs` (`life-*`, `com.ericedouard.life.*`; on Windows `%LOCALAPPDATA%\Life\Logs`) past 10 MB is copied to its `.old.log`
   and emptied in place by the watcher's minute (`rotateProcessLogs`; both apps' supervisors open them to append); a bridge
   logs to its own capped `logs/bridge.log`, only its errors to the bridges job's log. The backup hashes only files whose
   size or mtime changed since the last staging (`stage`'s `previous`).
@@ -448,7 +448,7 @@ first.
   the index, passages and vectors copied with his data under memory's lock, named once whole, no desk, and no writer outward (his to-do list, calendars, mail, backup and hand-out
   dropped from its settings), its instant and day in `snapshot.json`; one question-case process runs at a time. Each case runs in an APFS clone of it as a second Life
   (its own folders and ports, 46700 to 46702), no desk tick, a fresh main session, its clock frozen at the snapshot's
-  instant (`LIFE_NOW`), the ids it makes the same on every run (`newId`), the question on its worker's stdin, the worker ending with its driver; removed after with its Claude transcripts (a clone path too long for Claude to name its folder in full is refused). Its model requests (`ANTHROPIC_BASE_URL`) and its reads of lifelog go through
+  instant (`LIFE_NOW`), the ids it makes the same on every run (`newId`), the question on its worker's stdin, the worker ending with its driver; removed after with its Claude transcripts (a clone path too long for Claude to name its folder in full is refused). Its model requests (`ANTHROPIC_BASE_URL`) and its reads of the voice server go through
   the record/replay proxy (`scripts/model-replay.ts`), which keys each request by what Life sent (the messages,
   Life's tools and its servers' instructions, never Claude Code's own prompt, reminders or metadata) and keeps each reply in the snapshot's
   `model.jsonl` and `voice.jsonl`. `replay`, the default, asks nothing live and costs nothing: a request with no

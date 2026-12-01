@@ -25,7 +25,7 @@ test("forward sends the four corrections and nothing else", async () => {
     "not a forwardable correction"
   );
   // Each write is logged by its body's field names, never their values or the voice server's answer.
-  const written = logEvents(logFileOf(clock().toISOString()), "lifelog.write")
+  const written = logEvents(logFileOf(clock().toISOString()), "voice.write")
     .filter((l) => l.path === "/people/p1")
     .slice(-2);
   expect(written).toMatchObject([

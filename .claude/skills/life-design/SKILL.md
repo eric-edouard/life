@@ -16,10 +16,10 @@ description: >
 
 ## Compose from the A2UI v1.0 catalog
 
-- Compose live UI from fixed Swift-rendered A2UI v1.0 primitives in `apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Resources/life-catalog.json` (`Card`, `Row`, `Column`, `List`, `Divider`, `Tabs`, `Text`, `Icon`, `Image`, `Badge`, `Face`, `Progress`, `Button`, `CheckBox`, `ChoicePicker`, `TextField`).
+- Compose live UI from fixed Swift-rendered A2UI v1.0 primitives in `apps/voice/apps/ios/Kit/Sources/LifeConnector/Resources/life-catalog.json` (`Card`, `Row`, `Column`, `List`, `Divider`, `Tabs`, `Text`, `Icon`, `Image`, `Badge`, `Face`, `Progress`, `Button`, `CheckBox`, `ChoicePicker`, `TextField`).
 - Semantic tokens only (`role`, `gap`, `tone`, `variant`) — never raw font sizes, pixel paddings, hex colours, or draft/send surfaces (`apps/server/src/records/design-catalog.test.ts`).
 - Reuse existing primitives first; only add a new custom Swift leaf to `LifeA2UICatalog` when a reusable primitive cannot be composed.
-- Live component templates live in `apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json` (served from `<state>/design/`) and preview directly in the iPhone app's Component Gallery. The legacy HTML library in `docs/design/system/` is archived for history only.
+- Live component templates live in `apps/voice/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json` (served from `<state>/design/`) and preview directly in the iPhone app's Component Gallery. The legacy HTML library in `docs/design/system/` is archived for history only.
 
 ## Look, chrome, and motion
 
@@ -41,8 +41,8 @@ description: >
 
 | Need | Paths and symbols |
 |---|---|
-| A2UI catalog & templates | `apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Resources/life-catalog.json`, `apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json`, `apps/server/src/records/design-catalog.ts` → `DesignCatalog`, `DesignSystem/Blocks/CatalogComponent.swift` |
-| Brand & Swift tokens | `assets/brand/tokens.css`, `docs/brand.md`, `apps/lifelog/apps/ios/Shared/Palette.swift`, `apps/lifelog/apps/ios/Shared/Metrics.swift` |
+| A2UI catalog & templates | `apps/voice/apps/ios/Kit/Sources/LifeConnector/Resources/life-catalog.json`, `apps/voice/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json`, `apps/server/src/records/design-catalog.ts` → `DesignCatalog`, `DesignSystem/Blocks/CatalogComponent.swift` |
+| Brand & Swift tokens | `assets/brand/tokens.css`, `docs/brand.md`, `apps/voice/apps/ios/Shared/Palette.swift`, `apps/voice/apps/ios/Shared/Metrics.swift` |
 | Answer blocks | `apps/server/src/records/answer-blocks.ts` → `BLOCKS`, `Thread/BlockViews.swift` |
 | Conversation shell & field | `Thread/ThreadView.swift`, `Field/AskField.swift`, `Field/SendFlight.swift`, `Root/OutsideThread.swift` |
 | Cards, drafts & rules | `apps/server/src/memory/card-request.ts` → `Ask`, `DesignSystem/DraftBlock.swift`, `.claude/rules/acts-and-sends.md` |

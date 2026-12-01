@@ -19,9 +19,9 @@ const SUPERSEDED = /^superseded by `([\w-]+)`$/;
 
 const root = join(import.meta.dir, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
-const ios = "apps/lifelog/apps/ios/";
+const ios = "apps/voice/apps/ios/";
 const phone = (path: string) => read(ios + path).replace(/^\s*\/\/.*$/gm, "");
-const app = (path: string) => phone(`Lifelog/${path}.swift`);
+const app = (path: string) => phone(`Life/${path}.swift`);
 const thread = (path: string) =>
   phone(`Kit/Sources/LifeConnector/Thread/${path}.swift`);
 
@@ -79,7 +79,7 @@ const checks: Record<string, () => void> = {
     );
     expect(
       read(
-        "apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json"
+        "apps/voice/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json"
       )
     ).toContain('"text": "Maps"');
     const place = app("Thread/BlockViews")

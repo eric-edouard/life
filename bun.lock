@@ -38,44 +38,6 @@
     "apps/edge": {
       "name": "@life/edge",
     },
-    "apps/lifelog/apps/server": {
-      "name": "@lifelog/server",
-      "dependencies": {
-        "@hono/zod-openapi": "1.6.3",
-        "@life/server": "workspace:*",
-        "@lifelog/db": "workspace:*",
-        "drizzle-orm": "catalog:",
-        "hono": "4.13.13",
-        "onnxruntime-web": "1.30.0",
-        "opus-decoder": "0.7.12",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:",
-      },
-    },
-    "apps/lifelog/apps/stt-bench": {
-      "name": "@lifelog/stt-bench",
-      "dependencies": {
-        "@lifelog/db": "workspace:*",
-        "@lifelog/server": "workspace:*",
-        "drizzle-orm": "catalog:",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:",
-      },
-    },
-    "apps/lifelog/packages/db": {
-      "name": "@lifelog/db",
-      "dependencies": {
-        "@life/server": "workspace:*",
-        "drizzle-orm": "catalog:",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:",
-        "drizzle-kit": "catalog:",
-      },
-    },
     "apps/mac": {
       "name": "@life/mac",
     },
@@ -96,6 +58,44 @@
         "uqr": "0.1.3",
         "yaml": "2.9.1",
         "zod": "catalog:",
+      },
+    },
+    "apps/voice/apps/server": {
+      "name": "@voice/server",
+      "dependencies": {
+        "@hono/zod-openapi": "1.6.3",
+        "@life/server": "workspace:*",
+        "@voice/db": "workspace:*",
+        "drizzle-orm": "catalog:",
+        "hono": "4.13.13",
+        "onnxruntime-web": "1.30.0",
+        "opus-decoder": "0.7.12",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+      },
+    },
+    "apps/voice/apps/stt-bench": {
+      "name": "@voice/stt-bench",
+      "dependencies": {
+        "@voice/db": "workspace:*",
+        "@voice/server": "workspace:*",
+        "drizzle-orm": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+      },
+    },
+    "apps/voice/packages/db": {
+      "name": "@voice/db",
+      "dependencies": {
+        "@life/server": "workspace:*",
+        "drizzle-orm": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "drizzle-kit": "catalog:",
       },
     },
     "packages/config": {
@@ -361,12 +361,6 @@
 
     "@life/server": ["@life/server@workspace:apps/server"],
 
-    "@lifelog/db": ["@lifelog/db@workspace:apps/lifelog/packages/db"],
-
-    "@lifelog/server": ["@lifelog/server@workspace:apps/lifelog/apps/server"],
-
-    "@lifelog/stt-bench": ["@lifelog/stt-bench@workspace:apps/lifelog/apps/stt-bench"],
-
     "@logtape/logtape": ["@logtape/logtape@2.4.2", "", {}, "sha512-YJyC1gEMgWmTqJTRtKkjgasEbi8/0gP7Dj8n6bL46gQIAhpTY8uXJ+1QYMOgF5asotlGMvy3G7ejXUe45Yd1MQ=="],
 
     "@logtape/redaction": ["@logtape/redaction@2.4.2", "", { "peerDependencies": { "@logtape/logtape": "^2.4.2" } }, "sha512-QERsPJYr+ZaHj+pPoGGMlDcpE+V27j05ImDyGRi6vxuAQ3uIBCJtUUrcs6jNwXWG90SEZw9C0dS0jeLFOayjrg=="],
@@ -606,6 +600,12 @@
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.0.2", "", { "os": "win32", "cpu": "x64" }, "sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g=="],
 
     "@vitejs/plugin-react": ["@vitejs/plugin-react@5.1.0", "", { "dependencies": { "@babel/core": "^7.28.4", "@babel/plugin-transform-react-jsx-self": "^7.27.1", "@babel/plugin-transform-react-jsx-source": "^7.27.1", "@rolldown/pluginutils": "1.0.0-beta.43", "@types/babel__core": "^7.20.5", "react-refresh": "^0.18.0" }, "peerDependencies": { "vite": "^4.2.0 || ^5.0.0 || ^6.0.0 || ^7.0.0" } }, "sha512-4LuWrg7EKWgQaMJfnN+wcmbAW+VSsCmqGohftWjuct47bv8uE4n/nPpq4XjJPsxgq00GGG5J8dvBczp8uxScew=="],
+
+    "@voice/db": ["@voice/db@workspace:apps/voice/packages/db"],
+
+    "@voice/server": ["@voice/server@workspace:apps/voice/apps/server"],
+
+    "@voice/stt-bench": ["@voice/stt-bench@workspace:apps/voice/apps/stt-bench"],
 
     "@wasm-audio-decoders/common": ["@wasm-audio-decoders/common@9.0.7", "", { "dependencies": { "@eshaz/web-worker": "1.2.2", "simple-yenc": "^1.0.4" } }, "sha512-WRaUuWSKV7pkttBygml/a6dIEpatq2nnZGFIoPTc5yPLkxL6Wk4YaslPM98OPQvWacvNZ+Py9xROGDtrFBDzag=="],
 

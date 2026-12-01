@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import lifeCatalog from "../../../lifelog/apps/ios/Kit/Sources/LifeConnector/Resources/life-catalog.json";
+import lifeCatalog from "../../../voice/apps/ios/Kit/Sources/LifeConnector/Resources/life-catalog.json";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { BLOCKS } from "./answer-blocks";
 import {
@@ -50,7 +50,7 @@ test("life-catalog.json enforces semantic tokens only, no draft/send surface, an
   const swift = readFileSync(
     join(
       LIFE_CODE_DIR,
-      "apps/lifelog/apps/ios/Lifelog/DesignSystem/Blocks/CatalogComponent.swift"
+      "apps/voice/apps/ios/Life/DesignSystem/Blocks/CatalogComponent.swift"
     ),
     "utf8"
   );

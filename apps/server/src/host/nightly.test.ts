@@ -312,8 +312,8 @@ test("a night with no source runs clean", () => {
       settingsFile,
       JSON.stringify({
         ...JSON.parse(readFileSync(settingsFile, "utf8")),
-        lifelog: { url: "http://127.0.0.1:9" },
         sources: [],
+        voice: { url: "http://127.0.0.1:9" },
       })
     );
     const night = Bun.spawnSync(

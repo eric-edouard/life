@@ -10,7 +10,7 @@ import {
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
 } from "../core/paths";
-import { APP_DATA, CODEX, isOwnLife, WINDOWS } from "../core/platform";
+import { APP_MACHINE_DIR, CODEX, isOwnLife, WINDOWS } from "../core/platform";
 import { exec, execOk } from "../core/proc";
 import { SECRETS, writeSecret } from "../core/secret";
 import {
@@ -69,7 +69,7 @@ export interface VoicePaths {
  */
 export function voicePathsHere(): VoicePaths {
   const helpers = dirname(process.execPath);
-  const support = join(APP_DATA, "lifelog");
+  const support = join(APP_MACHINE_DIR, "voice");
   return {
     codex: join(LIFE_CODE_DIR, CODEX),
     helpers,
@@ -116,7 +116,7 @@ const defined = (o: Record<string, string | undefined>) =>
     Object.entries(o).filter((e): e is [string, string] => e[1] !== undefined)
   );
 
-/** The recordings (their database and audio) under `support`: all that `lifelog-server export` and `import` need. */
+/** The recordings (their database and audio) under `support`: all that `voice-server export` and `import` need. */
 export const recordingsEnvOf = (support: string) => ({
   AUDIO_DIR: join(support, "audio"),
   DATABASE_PATH: join(support, "archive.sqlite"),
@@ -241,8 +241,8 @@ export const VOICE_LAUNCHES: Record<
       ? undefined
       : {
           args: [],
-          binary: join(at.helpers, "lifelog-quiet"),
-          env: { LIFELOG_CODEX: at.codex, LIFELOG_URL: VOICE_URL },
+          binary: join(at.helpers, "voice-quiet"),
+          env: { VOICE_CODEX: at.codex, VOICE_URL },
           readsAtStart: digest(
             "sha256",
             secretOf(secrets, "claudeToken") ?? "",
@@ -255,7 +255,7 @@ export const VOICE_LAUNCHES: Record<
           args: [],
           binary: join(
             v.at.helpers,
-            v.windows ? "lifelog-server.exe" : "lifelog-server"
+            v.windows ? "voice-server.exe" : "voice-server"
           ),
           env: serverEnvOf(v),
         }
@@ -331,7 +331,7 @@ export const buildOf = async () =>
   (await sha256Of(process.execPath)).slice(0, 12);
 
 /**
- * The link the phone opens (`lifelog://pair?life=<origin>&code=<code>`), with voice's address and the phone's device
+ * The link the phone opens (`life://pair?life=<origin>&code=<code>`), with voice's address and the phone's device
  * token (`url`, `token`) when given: one QR pairs both. With the Mac link's address (`mac`, `relay`), the phone
  * reaches the Mac through it from anywhere.
  */
@@ -341,7 +341,7 @@ export const pairLinkOf = (
   token?: string,
   macLink?: MacLinkAddress
 ) =>
-  `lifelog://pair?${new URLSearchParams({
+  `life://pair?${new URLSearchParams({
     code,
     life: origin,
     ...(token && { token, url: `${origin}/voice` }),
@@ -569,7 +569,7 @@ export async function voiceStatus(at = voicePathsHere()) {
 }
 
 /**
- * `lifelog-server export|import <folder>` with only the recordings' paths, as one plain line. An import stops the server
+ * `voice-server export|import <folder>` with only the recordings' paths, as one plain line. An import stops the server
  * first (the server refuses an install that holds recordings) and starts voice again after.
  */
 export async function exportRecordings(
@@ -581,7 +581,7 @@ export async function exportRecordings(
   if (verb === "import") {
     await stopRunning(jobOf("server"));
   }
-  const r = await exec([join(at.helpers, "lifelog-server"), verb, folder], {
+  const r = await exec([join(at.helpers, "voice-server"), verb, folder], {
     env: passedWith(recordingsEnvOf(at.support)),
     timeout: 3_600_000,
   });
@@ -591,7 +591,7 @@ export async function exportRecordings(
   return recordingsLineOf(verb, r.code, r.stdout);
 }
 
-/** How `lifelog-server export|import` ended, from its last line (`{ ok, files }` or `{ ok: false, error }`): never raw JSON. */
+/** How `voice-server export|import` ended, from its last line (`{ ok, files }` or `{ ok: false, error }`): never raw JSON. */
 export function recordingsLineOf(verb: string, code: number, stdout: string) {
   const last = stdout.trim().split("\n").at(-1) ?? "";
   const stopped = `it stopped with status ${code}`;
@@ -607,7 +607,7 @@ export function recordingsLineOf(verb: string, code: number, stdout: string) {
     : { line: `The ${verb} failed: ${result.error ?? stopped}`, ok: false };
 }
 
-/** Voice's language modes, its `transcriber` switch (`apps/lifelog/apps/server/openapi.json`, `Switches`). */
+/** Voice's language modes, its `transcriber` switch (`apps/voice/apps/server/openapi.json`, `Switches`). */
 const LANGUAGE_MODES = ["scribe", "speech", "local"];
 
 const USAGE = `usage: life voice start [--refresh] | stop | status | key <${OWNER_KEYS.join("|")}> (value on stdin) | language-mode <${LANGUAGE_MODES.join("|")}> | backup-password | sign-in-chatgpt | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;

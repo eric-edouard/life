@@ -28,7 +28,7 @@ const native = (file: string) =>
   readFileSync(
     join(
       LIFE_CODE_DIR,
-      "apps/lifelog/apps/ios/Lifelog/DesignSystem",
+      "apps/voice/apps/ios/Life/DesignSystem",
       `${file}.swift`
     ),
     "utf8"
@@ -179,7 +179,7 @@ test("questions preserve answer text and tables expose column headers", () => {
 test("the minimum hit area matches Swift; large answer groups stack and labels wrap", () => {
   const css = readFileSync(join(system, "system.css"), "utf8");
   const metrics = readFileSync(
-    join(LIFE_CODE_DIR, "apps/lifelog/apps/ios/Shared/Metrics.swift"),
+    join(LIFE_CODE_DIR, "apps/voice/apps/ios/Shared/Metrics.swift"),
     "utf8"
   );
   const target = tapTarget.exec(metrics)?.[1];

@@ -1,6 +1,6 @@
 // `bun scripts/pilot-voice-set.ts <name> [--calls <n>]`: a test set of recorded conversations, to try the reads on
-// speech: conversations where only he and one person lifelog named speak, of 20 to 480 turns with words, at most eight a
-// person, in an order that never changes. Each turn stands as a message (its words as lifelog transcribed them), each
+// speech: conversations where only he and one person the voice server named speak, of 20 to 480 turns with words, at most eight a
+// person, in an order that never changes. Each turn stands as a message (its words as the voice server transcribed them), each
 // thirty turns in a row as one exchange (four a call at most), saved whole in his data like `pilot-set.ts`. Prints counts, never a word or a name.
 
 import { parseArgs } from "node:util";

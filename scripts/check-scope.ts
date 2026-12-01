@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const BRAND_FILE = /^assets\/brand\/.+\.(css|svg|png|jpe?g|webp)$/;
 const SCRIPTS_ONLY =
-  /^(scripts|tools|\.githooks|apps\/mac|apps\/lifelog\/apps\/(ios|mac-quiet|android))\//;
+  /^(scripts|tools|\.githooks|apps\/mac|apps\/voice\/apps\/(ios|mac-quiet|android))\//;
 const SERVER_LAYER = /^apps\/server\/src\/([^/]+)\//;
 
 // The server's layers, lowest first (docs/architecture.md, "The code"): a change reaches its layer and every one above.
