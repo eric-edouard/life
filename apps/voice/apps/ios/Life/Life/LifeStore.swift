@@ -134,6 +134,7 @@ final class LifeStore {
         thread = LifeThread(
             api: api,
             cache: ReadCache(directory: URL.applicationSupportDirectory.appending(path: "lifelog/life-thread")),
+            generation: parties.generation,
             now: now)
         self.cache = cache
         self.now = now
@@ -356,28 +357,34 @@ final class LifeStore {
             do {
                 let read = try text.get()
                 if let held, versioned?.isUnchanged(by: read) == true { return apply(.succeeded(held, asked)) }
-                let kept = isKept ? cache : nil
-                let value = try await Self.parsed(read, as: V.self, keptIn: kept, key: key, asked: asked)
-                // Another Life paired while it was decoded: nothing of this one applies.
-                guard pairing == parties.generation.current else { return }
+                let value: V? =
+                    if isKept {
+                        try await cache.decodeAndStore(
+                            read, as: V.self, key: key, asked: asked,
+                            generation: parties.generation, pairing: pairing)
+                    } else {
+                        try await Self.parsed(read, as: V.self)
+                    }
+                // Another Life paired while it was decoded: nothing of this one applies (and nothing was cached).
+                guard let value, pairing == parties.generation.current else { return }
                 parties.remember(value.parties, at: asked, pairing: pairing)
                 apply(.succeeded(value, asked))
             } catch let error as MCPError {
+                guard pairing == parties.generation.current else { return }
                 if error == .notPaired { clearPairingContext() }
                 apply(.failed(error))
             } catch {
+                guard pairing == parties.generation.current else { return }
                 apply(.failed(.failed("Life's answer was not what this app reads.")))
             }
         }
     }
 
-    /// A read's text decoded, and kept for a cold start (`cache`), off the main actor.
+    /// A read's text decoded off the main actor.
     @concurrent private nonisolated static func parsed<V: ParsedRead>(
-        _ text: String, as: V.Type, keptIn cache: ReadCache?, key: String, asked: Date
+        _ text: String, as: V.Type
     ) async throws -> V {
-        let value = try V.parsed(text)
-        cache?.store(text, key: key, asked: asked)
-        return value
+        try V.parsed(text)
     }
 
     // MARK: Asks

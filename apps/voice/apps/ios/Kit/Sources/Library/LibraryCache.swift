@@ -165,6 +165,20 @@ extension LibraryStore {
         return state?["pulledAt"] != nil
     }
 
+    /// Clears all server-owned feed state (rows, full-text index, cursor, readiness, and pending server edits) when
+    /// switching to a different paired Voice server, while keeping local phone-owned data (phone quiet ranges, location
+    /// history marked unsent for the new server, and imported recordings).
+    public func resetServerState() throws {
+        try db.transaction {
+            try db.run("DELETE FROM feed_rows")
+            try db.run("DELETE FROM feed_text")
+            try db.run("DELETE FROM feed_state")
+            try db.run("DELETE FROM outbox")
+            try db.run("UPDATE observations SET sent = 0")
+            try db.run("UPDATE visits SET sent = 0")
+        }
+    }
+
     // MARK: Reads
 
     /// Live conversations the library lists (`listed`), newest first, starting

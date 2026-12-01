@@ -140,6 +140,34 @@ public actor Uploader {
         try await sendTimeline(timeline, heard: heard, sentThrough: unsent ?? heard, state: &state)
     }
 
+    /// Clears upload cursors and backup records belonging to an earlier paired server so a new server starts fresh via
+    /// `restore()` without inheriting the old server's checkpoints. Local audio stays intact.
+    public func resetServerState() throws {
+        try db.transaction {
+            try db.run("DELETE FROM sources")
+            try db.run("DELETE FROM backup")
+        }
+        held = nil
+        completedParts = nil
+        unsentSpeech = .zero
+        runError = nil
+        saidSentThrough = nil
+        failure = nil
+    }
+
+    /// Clears upload cursors and backup records on disk when no `Uploader` instance is open yet (for example, re-pairing
+    /// on cold launch before the first sync run).
+    public static func resetServerState(in directory: URL) throws {
+        let path = directory.appending(path: "upload.sqlite").path
+        guard FileManager.default.fileExists(atPath: path) else { return }
+        let db = try SQLite(path: path)
+        try db.migrate(Self.migrations, tooNew: UploadError.unknownSchemaVersion)
+        try db.transaction {
+            try db.run("DELETE FROM sources")
+            try db.run("DELETE FROM backup")
+        }
+    }
+
     /// The speech the server doesn't have yet and why the last fragment failed. `nil` before the cutover.
     public func status() throws -> UploadStatus? {
         guard let state = try state() else { return nil }

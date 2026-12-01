@@ -49,10 +49,12 @@ extension ServerClient {
 
     /// The body is read from `file` as it goes, never held in memory.
     private func sendRaw(_ request: URLRequest, file: URL, sha256: String?) async throws {
+        guard isCurrent() else { throw CancellationError() }
         var request = request
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         if let sha256 { request.setValue(sha256, forHTTPHeaderField: "X-Content-Sha256") }
         let (data, response) = try await session.upload(for: request, fromFile: file)
+        guard isCurrent() else { throw CancellationError() }
         _ = try Self.check(data, response)
     }
 }

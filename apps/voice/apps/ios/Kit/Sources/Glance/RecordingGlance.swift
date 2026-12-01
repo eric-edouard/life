@@ -60,11 +60,15 @@ public struct RecordingGlance: Codable, Hashable, Sendable {
     public var batteryLow: Bool
     /// Only while recording.
     public var heard: Heard?
+    /// Monotonic sequence assigned by the iPhone sender (`WatchRelay`) to order unordered WatchConnectivity channels.
+    public var sequence: UInt64?
+    /// When the iPhone stamped this glance for delivery.
+    public var sentAt: Date?
 
     public init(
         connected: Bool, microphone: Microphone? = nil, reportedAt: Date? = nil, currentUntil: Date? = nil,
         pending: Pending? = nil, failed: Request? = nil, battery: Int? = nil, batteryCurrentUntil: Date? = nil,
-        batteryLow: Bool = false, heard: Heard? = nil
+        batteryLow: Bool = false, heard: Heard? = nil, sequence: UInt64? = nil, sentAt: Date? = nil
     ) {
         self.connected = connected
         self.microphone = microphone
@@ -76,6 +80,8 @@ public struct RecordingGlance: Codable, Hashable, Sendable {
         self.batteryCurrentUntil = batteryCurrentUntil
         self.batteryLow = batteryLow
         self.heard = heard
+        self.sequence = sequence
+        self.sentAt = sentAt
     }
 
     public enum Reading: Sendable, Equatable {
@@ -145,10 +151,32 @@ public struct RecordingGlance: Codable, Hashable, Sendable {
         same.reportedAt = shown.reportedAt
         same.currentUntil = shown.currentUntil
         same.pending = shown.pending
+        same.sequence = shown.sequence
+        same.sentAt = shown.sentAt
         guard same == shown, pending?.request == shown.pending?.request else { return .state }
         if heard?.sound != shown.heard?.sound { return .sound }
         guard let reportedAt, let shownAt = shown.reportedAt, reportedAt.timeIntervalSince(shownAt) >= Self.refreshAfter
         else { return .none }
         return .evidence
+    }
+
+    /// Whether `new` should replace `current` when arriving over unordered WatchConnectivity channels
+    /// (`applicationContext` and `userInfo`). Drops identical or stale deliveries so a delayed transfer can never
+    /// overwrite a newer recording state.
+    public static func shouldAccept(_ new: RecordingGlance, over current: RecordingGlance?) -> Bool {
+        guard let current else { return true }
+        if new == current { return false }
+        if let newSeq = new.sequence, let curSeq = current.sequence {
+            return newSeq > curSeq
+        }
+        if new.sequence != nil && current.sequence == nil { return true }
+        if new.sequence == nil && current.sequence != nil { return false }
+        if let newSent = new.sentAt, let curSent = current.sentAt, newSent != curSent {
+            return newSent > curSent
+        }
+        if let newAt = new.reportedAt, let curAt = current.reportedAt, newAt != curAt {
+            return newAt > curAt
+        }
+        return true
     }
 }

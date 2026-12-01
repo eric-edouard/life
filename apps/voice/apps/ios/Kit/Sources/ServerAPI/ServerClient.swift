@@ -22,20 +22,54 @@ public struct ServerClient: Sendable {
         (400..<500).contains(status) && ![401, 403, 408, 429].contains(status)
     }
 
+    /// A server identity pinned to one pairing: URL, bearer token, and optional Mac link.
+    public struct PinnedPairing: Equatable, Sendable {
+        public let server: URL
+        public let token: String
+        public let macLink: MacLinkAddress?
+
+        public init(server: URL, token: String, macLink: MacLinkAddress? = nil) {
+            self.server = server
+            self.token = token
+            self.macLink = macLink
+        }
+
+        /// Stable identity of the paired Voice server (origin + path, plus Mac link id if relayed).
+        public var serverID: String {
+            let base = server.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard let macLink else { return base }
+            return "\(base)|\(macLink.mac)|\(macLink.relay)"
+        }
+    }
+
     let server: @Sendable () -> URL?
     let token: @Sendable () -> String?
     /// The Mac link the paired server is reached over (nil: directly), read with it on each request.
     let macLink: @Sendable () -> MacLinkAddress?
+    /// Whether this client's pairing is still active; false stops in-flight work before sending or applying answers.
+    let isCurrent: @Sendable () -> Bool
     let session: URLSession
 
     public init(
         server: @escaping @Sendable () -> URL?, session: URLSession = MacLinkURLProtocol.makeURLSession(),
-        token: @escaping @Sendable () -> String?, macLink: @escaping @Sendable () -> MacLinkAddress? = { nil }
+        token: @escaping @Sendable () -> String?, macLink: @escaping @Sendable () -> MacLinkAddress? = { nil },
+        isCurrent: @escaping @Sendable () -> Bool = { true }
     ) {
         self.server = server
         self.session = session
         self.token = token
         self.macLink = macLink
+        self.isCurrent = isCurrent
+    }
+
+    /// A client pinned to `pairing`'s snapshot of server/token/MacLink and fenced by `isCurrent`.
+    public static func pinned(
+        _ pairing: PinnedPairing, session: URLSession = MacLinkURLProtocol.makeURLSession(),
+        isCurrent: @escaping @Sendable () -> Bool = { true }
+    ) -> ServerClient {
+        ServerClient(
+            server: { pairing.server }, session: session, token: { pairing.token },
+            macLink: { pairing.macLink }, isCurrent: isCurrent)
     }
 
     // MARK: Plumbing
@@ -64,6 +98,7 @@ public struct ServerClient: Sendable {
     }
 
     func request(_ path: String, method: String = "GET") throws -> URLRequest {
+        guard isCurrent() else { throw CancellationError() }
         guard let server = server(), let token = token() else { throw ClientError.notPaired }
         var request = URLRequest(url: server.appending(path: path))
         request.macLink = macLink()
@@ -75,6 +110,7 @@ public struct ServerClient: Sendable {
     /// A read retries once when the connection drops: the first request after the app was suspended often finds the
     /// pooled connection already closed (`networkConnectionLost`), and a pass would otherwise lose its first step.
     func send(_ request: URLRequest, body: Data? = nil) async throws -> Data {
+        guard isCurrent() else { throw CancellationError() }
         let data: Data
         let response: URLResponse
         if let body {
@@ -83,9 +119,11 @@ public struct ServerClient: Sendable {
             do {
                 (data, response) = try await session.data(for: request)
             } catch URLError.networkConnectionLost where request.httpMethod == "GET" {
+                guard isCurrent() else { throw CancellationError() }
                 (data, response) = try await session.data(for: request)
             }
         }
+        guard isCurrent() else { throw CancellationError() }
         return try Self.check(data, response)
     }
 

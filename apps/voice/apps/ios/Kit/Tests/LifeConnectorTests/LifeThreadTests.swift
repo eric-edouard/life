@@ -550,3 +550,51 @@ extension JSONDecoder {
     #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == "thread")
     #expect(!setup.answered.contains(.setupInterview))
 }
+
+@MainActor @Test func delayedReplyFromPriorPairingAppliesZeroActsAndLeavesNewThreadCacheUntouched() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "thread-fence-\(UUID())")
+    let cache = ReadCache(directory: dir)
+    defer { cache.clear() }
+    let generation = PairingGeneration()
+    let life = FakeLife()
+    let started = Mutex(false)
+    let (stream, release) = AsyncStream<Void>.makeStream()
+    defer { release.finish() }
+    life.asked = { progress in
+        started.withLock { $0 = true }
+        for await _ in stream {}
+        progress(Data(#"{"kind":"words","text":"Stale words from Mac A"}"#.utf8))
+        return """
+            {"kind":"reply","entry":99,"text":"From Mac A","refs":[],\
+            "acts":[{"kind":"setting","setting":"voice","on":false}]}
+            """
+    }
+    var appliedActs: [MainSessionAct] = []
+    let thread = LifeThread(api: life, cache: cache, generation: generation)
+    thread.appliesOnReceipt = { appliedActs.append($0) }
+
+    thread.ask("Question for Mac A", screen: MainSessionScreen())
+    try await until { started.withLock { $0 } }
+
+    // Re-pair to Mac B while Mac A's reply is still in flight.
+    thread.startOver()
+    generation.next()
+    life.asked = { _ in #"{"kind":"reply","entry":1,"text":"From Mac B","refs":[],"acts":[]}"# }
+    thread.ask("Question for Mac B", screen: MainSessionScreen())
+    try await until { thread.entries.first?.answer == "From Mac B" }
+    let landedB = thread.latestLandedAnswer
+
+    // Now Mac A's delayed reply (carrying a setting act and streamed words) arrives.
+    release.finish()
+    try await Task.sleep(for: .milliseconds(30))
+
+    #expect(appliedActs.isEmpty, "stale pairing reply must never run appliesOnReceipt")
+    #expect(thread.live.isEmpty)
+    #expect(thread.latestLandedAnswer == landedB)
+    #expect(thread.entries.map(\.words) == ["Question for Mac B"])
+    #expect(thread.entries.map(\.answer) == ["From Mac B"])
+    // Reload from disk cache to verify Mac A's reply did not overwrite Mac B's cache.
+    let reloaded = LifeThread(api: life, cache: cache, generation: generation)
+    #expect(reloaded.entries.map(\.words) == ["Question for Mac B"])
+    #expect(reloaded.entries.map(\.answer) == ["From Mac B"])
+}
