@@ -220,7 +220,10 @@ its slot until its words are stored or its claim dropped; Life hanging up stops 
 
 While his `dictationHeard` switch is `instant` (`PUT /switches`, the app's Settings, Dictation; `mac` by default), the
 phone streams a field's dictation straight to ElevenLabs Scribe (realtime) and shows the words as they come; at the
-pause the committed words land, and a stream that failed is heard on the Mac instead (below). `POST /live-words/token`
+pause the committed words land, and a stream that failed is heard on the Mac instead (below). To avoid a cold-start
+delay on press, the phone keeps one pre-minted single-use token in memory (10-minute TTL, never written to disk) while
+active with `dictationHeard` on `instant` and `transcription` on, drops it when either turns off or on re-pairing,
+opens the socket in parallel with microphone setup, and replenishes it after a successful run. `POST /live-words/token`
 (device token only) mints ElevenLabs' single-use token for that socket (15 minutes, spent on connect) with the key that
 stays on the Mac, and answers 503 `transcription_off` while `dictationHeard` is `mac`, `transcription` is off, or
 `transcriber` is `local` with a speech service set; nothing is kept or logged

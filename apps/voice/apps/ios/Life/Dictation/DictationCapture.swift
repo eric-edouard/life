@@ -26,8 +26,8 @@ final class DictationCapture {
     private var lease: AudioSessionOwner.Lease?
     private var deadline: Task<Void, Never>?
     private var closing: Task<Data, any Error>?
-    /// Whether this run is heard instantly (his `dictationHeard` switch), and, once closed, its words coming back.
-    private var isInstant = false
+    /// This run's instant dictation stream (nil when heard on the Mac), and, once closed, its words coming back.
+    private var liveRun: Int?
     private var instantWords: Task<String?, Never>?
     /// Told once when it stopped on its own; the caller then takes the words with `finish`.
     private let ended: @MainActor () -> Void
@@ -66,22 +66,38 @@ final class DictationCapture {
         // Taken once he allowed it: the time the permission sheet stays up is never left out.
         let (start, opened) = (CaptureInstant(.now), ContinuousClock.now)
         guard let library else { throw Failure.noLibrary }
-        await recover(library: library)
-        let capture = DictationCapture(
-            library: library, sync: sync, mic: try MicCapture(), start: start, opened: opened, ended: ended)
-        try await library.setQuiet(
-            .dictation, capture.stretch(until: start.advanced(by: DictationRecording.capMillis)), open: true)
+        try Task.checkCancellation()
+        let isInstant =
+            sync?.isPaired != false && sync?.switches?.dictationHeard != .mac && sync?.switches?.transcription != false
+        // Start the realtime socket before local DB/audio setup so its handshake overlaps with AVAudioSession
+        // activation and AVAudioEngine startup.
+        let liveRun: Int?
+        if isInstant {
+            LiveWords.shared.begin { try await ServerClient.production.liveWordsToken() }
+            liveRun = LiveWords.shared.run
+        } else {
+            liveRun = nil
+        }
+        let capture: DictationCapture
+        do {
+            await recover(library: library)
+            capture = DictationCapture(
+                library: library, sync: sync, mic: try MicCapture(), start: start, opened: opened, ended: ended)
+            try await library.setQuiet(
+                .dictation, capture.stretch(until: start.advanced(by: DictationRecording.capMillis)), open: true)
+        } catch {
+            if let liveRun { LiveWords.shared.cancel(liveRun) }
+            throw error
+        }
         do {
             try Task.checkCancellation()
             guard ContinuousClock.now < opened + cap else { throw Failure.tooLate }
             capture.lease = try AudioSessionOwner.shared.take(.recording) { [weak capture] in capture?.stopOnItsOwn() }
-            capture.isInstant = sync?.switches?.dictationHeard != .mac
-            if capture.isInstant {
-                capture.mic.onSamples = { LiveWords.shared.feed($0) }
-                LiveWords.shared.begin { try await ServerClient.production.liveWordsToken() }
-            }
+            if let liveRun { capture.mic.onSamples = { LiveWords.shared.feed($0, for: liveRun) } }
             try capture.mic.start { [weak capture] in capture?.stopOnItsOwn() }
+            capture.liveRun = liveRun
         } catch {
+            if let liveRun { LiveWords.shared.cancel(liveRun) }
             _ = try? await capture.finish()
             throw error
         }
@@ -149,9 +165,13 @@ final class DictationCapture {
         let heard: Result<Data, any Error>
         do { heard = .success(try await mic.stop()) } catch { heard = .failure(error) }
         // After the microphone's last samples have gone to the socket; it runs to its end even when nobody waits.
-        if isInstant {
-            let run = LiveWords.shared.run
-            instantWords = Task { await LiveWords.shared.finish(run) }
+        if let run = liveRun {
+            let sync = sync
+            instantWords = Task {
+                let words = await LiveWords.shared.finish(run)
+                if words != nil { sync?.syncLiveWords() }
+                return words
+            }
         }
         lease.map(AudioSessionOwner.shared.release)
         lease = nil

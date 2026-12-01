@@ -54,16 +54,25 @@ public final class LiveWords {
     private let settleAfter: Duration
     /// How long the last words may take after the pause before the Mac hears the run instead (a commit takes ~0.3 s).
     private let finishWithin: Duration
+    /// How long a pre-minted single-use token stays fresh in memory (ElevenLabs tokens live 15 min).
+    private let tokenTTL: Duration
+    /// How long a failed pre-mint waits before another periodic warm retries (prevents polling loops on 502/503).
+    private let warmCooldown: Duration
+    private let clock: @Sendable () -> ContinuousClock.Instant
     /// How long the Mac may take to give the run its token before the line says the Mac hears it (a mint takes ~2 s).
     private let waitForTokenTimeout: @Sendable () async throws -> Void
 
     init(
         socket: @escaping (URL) -> LiveWordsSocket = LiveWords.webSocket, settleAfter: Duration = .milliseconds(300),
-        finishWithin: Duration = .seconds(3),
+        finishWithin: Duration = .seconds(3), tokenTTL: Duration = .seconds(10 * 60),
+        warmCooldown: Duration = .seconds(5 * 60),
+        clock: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
         waitForTokenTimeout: @escaping @Sendable () async throws -> Void = { try await Task.sleep(for: .seconds(6)) }
     ) {
-        (makeSocket, self.settleAfter, self.finishWithin, self.waitForTokenTimeout) =
-            (socket, settleAfter, finishWithin, waitForTokenTimeout)
+        (
+            makeSocket, self.settleAfter, self.finishWithin, self.tokenTTL, self.warmCooldown, self.clock,
+            self.waitForTokenTimeout
+        ) = (socket, settleAfter, finishWithin, tokenTTL, warmCooldown, clock, waitForTokenTimeout)
     }
 
     /// `URLSession`'s socket; a binary frame is skipped.
@@ -100,15 +109,22 @@ public final class LiveWords {
     /// The pause waiting for its last words, and whether one began (ElevenLabs then closes the socket itself).
     private var ending: CheckedContinuation<String?, Never>?
     private var isFinishing = false
+    /// One pre-minted single-use token kept in memory (never on disk) until a run spends it or `tokenTTL` passes.
+    private var cachedToken: (value: String, expiresAt: ContinuousClock.Instant)?
+    /// An in-flight pre-mint; a run that starts meanwhile joins it instead of asking the Mac twice.
+    private var warming: Task<String, any Error>?
+    private var warmGeneration = 0
+    /// Earliest instant a failed background pre-mint may retry; cleared on success or `dropToken()`.
+    private var warmRetryAt: ContinuousClock.Instant?
 
     nonisolated static let rate = 16_000
     /// About 10 minutes of audio, the dictation cap: more is never held while the socket opens.
     private static let queued = 6_000
     /// Between two words that arrive together, so a batch reads in left to right.
-    nonisolated static let stagger = 0.06
+    nonisolated static let stagger = 0.025
     /// One glyph's fade, and how much later each next glyph of a word starts it: the word sweeps in from the left.
-    nonisolated static let fade = 0.25
-    nonisolated static let perGlyph = 0.02
+    nonisolated static let fade = 0.125
+    nonisolated static let perGlyph = 0.015625
 
     /// One audio chunk as the socket takes it: 16-bit mono little endian, base 64.
     nonisolated static func chunk(_ samples: [Float], commit: Bool = false) -> String {
@@ -149,19 +165,90 @@ public final class LiveWords {
     /// The run the stream serves now: `finish` takes it, so a run's end never touches the next one's stream.
     public var run: Int { generation }
 
+    /// Whether a fresh pre-minted token is currently held in memory.
+    var hasWarmToken: Bool { cachedToken.map { clock() < $0.expiresAt } ?? false }
+    /// Whether a background pre-mint is currently in flight.
+    var isWarming: Bool { warming != nil }
+
     /// His words landed in the field, or this run is heard on the Mac: nothing live to show.
     public func clear() { (words, committed, pending, hasFailed) = ([], "", "", false) }
 
-    /// A run opens: a token, then the socket; audio fed meanwhile waits for it.
+    /// Pre-mints one spare single-use token in memory while none is fresh, in flight, or cooling down after a failure,
+    /// so the next dictation opens its socket immediately without waiting for the Mac and ElevenLabs.
+    public func warm(token: @escaping @Sendable () async throws -> String) {
+        if let cached = cachedToken, clock() < cached.expiresAt { return }
+        if warming != nil { return }
+        if let retryAt = warmRetryAt, clock() < retryAt { return }
+        cachedToken = nil
+        warmGeneration += 1
+        let mine = warmGeneration
+        warming = Task { [weak self] in
+            do {
+                let value = try await token()
+                if let self, self.warmGeneration == mine {
+                    self.warming = nil
+                    self.warmRetryAt = nil
+                    self.cachedToken = (value, self.clock() + self.tokenTTL)
+                }
+                return value
+            } catch {
+                if let self, self.warmGeneration == mine {
+                    self.warming = nil
+                    if !(error is CancellationError) {
+                        self.warmRetryAt = self.clock() + self.warmCooldown
+                    }
+                }
+                throw error
+            }
+        }
+    }
+
+    /// Drops any pre-minted or in-flight token and clears any failure cooldown (instant off, transcription off, or re-pair).
+    public func dropToken() {
+        warmGeneration += 1
+        warming?.cancel()
+        (cachedToken, warming, warmRetryAt) = (nil, nil, nil)
+    }
+
+    /// Drops `mine` at once without waiting for final words (e.g. microphone startup failed).
+    public func cancel(_ mine: Int) {
+        guard mine == generation else { return }
+        close()
+        clear()
+    }
+
+    /// A run opens: a fresh pre-minted token opens the socket synchronously; otherwise an in-flight pre-mint is joined
+    /// or the Mac mints one now, while audio fed meanwhile waits in `queue`.
     public func begin(token: @escaping @Sendable () async throws -> String) {
         close()
         clear()
         let mine = generation
+        if let cached = takeCachedToken(), let socket = connect(token: cached, generation: mine) {
+            session = Task { [weak self] in
+                await self?.receive(from: socket, generation: mine)
+            }
+            return
+        }
+        let inFlight = takeInFlightWarm()
         session = Task { [weak self] in
             do {
-                let token = try await token()
-                guard !Task.isCancelled else { return }
-                await self?.open(token: token, generation: mine)
+                let value: String
+                if let inFlight {
+                    let warmed = try? await withTaskCancellationHandler {
+                        try await inFlight.value
+                    } onCancel: {
+                        inFlight.cancel()
+                    }
+                    try Task.checkCancellation()
+                    value = if let warmed { warmed } else { try await token() }
+                } else {
+                    value = try await token()
+                }
+                guard !Task.isCancelled, let self, let socket = self.connect(token: value, generation: mine) else {
+                    return
+                }
+                self.warmRetryAt = nil
+                await self.receive(from: socket, generation: mine)
             } catch {
                 if self?.generation == mine { self?.hasFailed = true }
             }
@@ -175,9 +262,9 @@ public final class LiveWords {
         }
     }
 
-    /// 16 kHz mono samples, in order.
-    public func feed(_ samples: [Float]) {
-        guard session != nil, !samples.isEmpty else { return }
+    /// 16 kHz mono samples, in order, fenced to `mine` so trailing buffers from a cancelled run never enter a new one.
+    public func feed(_ samples: [Float], for mine: Int) {
+        guard mine == generation, session != nil, !samples.isEmpty else { return }
         send(Self.chunk(samples))
     }
 
@@ -232,18 +319,35 @@ public final class LiveWords {
         }
     }
 
-    private func open(token: String, generation mine: Int) async {
+    private func takeCachedToken() -> String? {
+        guard let cached = cachedToken else { return nil }
+        cachedToken = nil
+        return clock() < cached.expiresAt ? cached.value : nil
+    }
+
+    private func takeInFlightWarm() -> Task<String, any Error>? {
+        guard let fetch = warming else { return nil }
+        warmGeneration += 1
+        warming = nil
+        return fetch
+    }
+
+    private func connect(token: String, generation mine: Int) -> LiveWordsSocket? {
         var parts = URLComponents(string: "wss://api.elevenlabs.io/v1/speech-to-text/realtime")
         parts?.queryItems = [
             .init(name: "token", value: token), .init(name: "model_id", value: "scribe_v2_realtime"),
             .init(name: "audio_format", value: "pcm_16000"), .init(name: "commit_strategy", value: "vad"),
         ]
-        guard let url = parts?.url, mine == generation, !Task.isCancelled else { return }
+        guard let url = parts?.url, mine == generation else { return nil }
         let socket = makeSocket(url)
         self.socket = socket
         isOpen = true
         for message in queue { socket.send(message) }
         queue = []
+        return socket
+    }
+
+    private func receive(from socket: LiveWordsSocket, generation mine: Int) async {
         // Messages of a run that has ended, or been replaced, are never shown.
         while mine == generation, let line = await socket.receive() {
             guard mine == generation, let parsed = LiveWordsMessage(line) else { continue }

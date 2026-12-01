@@ -194,6 +194,11 @@ final class SyncStore {
         #endif
         server = DeviceToken.paired
         generation += 1
+        if feed.switches == nil {
+            Task { await readState(changed: false) }
+        } else {
+            syncLiveWords()
+        }
         run()
     }
 
@@ -281,6 +286,7 @@ final class SyncStore {
         let afterServerID = DeviceToken.pinned?.serverID
         // Fence out any in-flight pull, run, or backup started under the old pairing before touching state.
         pairingGeneration.withLock { $0 += 1 }
+        LiveWords.shared.dropToken()
         polling?.cancel()
         current?.cancel()
         backingUp?.cancel()
@@ -367,6 +373,7 @@ final class SyncStore {
             await readState()
         } else {
             feed = (try? await library?.feed()) ?? feed
+            syncLiveWords()
         }
     }
 
@@ -394,6 +401,19 @@ final class SyncStore {
             backup = (try? await uploader.backupStatus()) ?? backup
         }
         if changed, UIApplication.shared.applicationState != .background { generation += 1 }
+        syncLiveWords()
+    }
+
+    /// Keeps one pre-minted ElevenLabs token ready in RAM while active with instant dictation on, or drops it when off.
+    func syncLiveWords() {
+        guard isPaired, switches?.dictationHeard == .instant, switches?.transcription == true else {
+            LiveWords.shared.dropToken()
+            return
+        }
+        guard feed.switches?.dictationHeard == .instant, feed.switches?.transcription == true,
+            !tokenRefused, !pull.hasFailed, UIApplication.shared.applicationState != .background
+        else { return }
+        LiveWords.shared.warm { try await ServerClient.production.liveWordsToken() }
     }
 
     /// The raw backup sends up to 64 MB at a time: only on Wi-Fi or a wire, or while charging.

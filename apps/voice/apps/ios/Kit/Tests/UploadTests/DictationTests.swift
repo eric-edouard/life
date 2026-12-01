@@ -1,5 +1,6 @@
 import Foundation
 @testable import ServerAPI
+import Synchronization
 import Testing
 
 @Test func onlyWhatNeverReachedThePaidStepMayGoAgain() {
@@ -403,16 +404,20 @@ private final class Recording: Sendable {
 /// A fake realtime socket: the test says what ElevenLabs answers, and sees what the phone sent.
 @MainActor private final class FakeLiveSocket {
     var sent: [String] = []
-    var opened = false
+    var urls: [URL] = []
+    var opened: Bool { !urls.isEmpty }
+    var closedCount = 0
     private var lines: [String] = []
     private var waiter: CheckedContinuation<String?, Never>?
     private var isClosed = false
 
-    func make(_: URL) -> LiveWordsSocket {
-        opened = true
+    func make(_ url: URL) -> LiveWordsSocket {
+        urls.append(url)
+        isClosed = false
         return LiveWordsSocket(
             send: { self.sent.append($0) }, receive: { await self.next() },
             close: { _ in
+                self.closedCount += 1
                 self.isClosed = true
                 self.waiter?.resume(returning: nil)
                 self.waiter = nil
@@ -521,4 +526,212 @@ private final class Recording: Sendable {
     #expect(DictatedText.said(typed: "", heard: ["hello"]) == "hello")
     #expect(DictatedText.said(typed: "Draft", heard: []) == "Draft")
     #expect(DictatedText.said(typed: "", heard: []) == "")
+}
+
+private func tokenParam(of url: URL?) -> String? {
+    url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "token" } }?
+        .value
+}
+
+@MainActor @Test func aPreMintedTokenOpensTheSocketSynchronouslyAndIsSpentOnce() async throws {
+    let fake = FakeLiveSocket()
+    let live = LiveWords(socket: fake.make)
+    var mints = 0
+    live.warm {
+        await MainActor.run { mints += 1 }
+        return "warm-1"
+    }
+    try await until { live.hasWarmToken }
+    // A second warm while fresh is a no-op.
+    live.warm {
+        await MainActor.run { mints += 1 }
+        return "warm-duplicate"
+    }
+    #expect(mints == 1)
+
+    var coldCalls = 0
+    live.begin {
+        await MainActor.run { coldCalls += 1 }
+        return "cold-1"
+    }
+    #expect(fake.urls.count == 1, "opens synchronously without waiting for a network hop")
+    #expect(tokenParam(of: fake.urls.first) == "warm-1")
+    #expect(coldCalls == 0 && !live.hasWarmToken)
+
+    // The single-use token is spent: a second run asks for a fresh one.
+    live.begin {
+        await MainActor.run { coldCalls += 1 }
+        return "cold-2"
+    }
+    try await until { fake.urls.count == 2 }
+    #expect(tokenParam(of: fake.urls.last) == "cold-2" && coldCalls == 1)
+}
+
+@MainActor @Test func anExpiredOrDroppedPreMintedTokenIsNeverUsed() async throws {
+    let fake = FakeLiveSocket()
+    let clock = Mutex(ContinuousClock.now)
+    let live = LiveWords(socket: fake.make, tokenTTL: .seconds(60), clock: { clock.withLock { $0 } })
+    live.warm { "expired-token" }
+    try await until { live.hasWarmToken }
+    clock.withLock { $0 = $0 + .seconds(60) }
+    #expect(!live.hasWarmToken)
+    live.begin { "fresh-after-expiry" }
+    #expect(fake.urls.isEmpty, "expired token is not used synchronously")
+    try await until { fake.urls.count == 1 }
+    #expect(tokenParam(of: fake.urls.last) == "fresh-after-expiry")
+
+    live.warm { "dropped-token" }
+    try await until { live.hasWarmToken }
+    live.dropToken()
+    #expect(!live.hasWarmToken)
+    live.begin { "fresh-after-drop" }
+    #expect(fake.urls.count == 1, "dropped token is not used synchronously")
+    try await until { fake.urls.count == 2 }
+    #expect(tokenParam(of: fake.urls.last) == "fresh-after-drop")
+}
+
+@MainActor @Test func aRunBegunWhileWarmingJoinsTheInFlightMintAndFallsBackIfItFails() async throws {
+    let fake = FakeLiveSocket()
+    let live = LiveWords(socket: fake.make)
+    let gate = Mutex<CheckedContinuation<String, any Error>?>(nil)
+    live.warm {
+        try await withCheckedThrowingContinuation { cont in
+            gate.withLock { $0 = cont }
+        }
+    }
+    try await until { gate.withLock { $0 != nil } }
+    let fallbacks = Mutex(0)
+    live.begin {
+        fallbacks.withLock { $0 += 1 }
+        return "unused-fallback"
+    }
+    gate.withLock {
+        let cont = $0
+        $0 = nil
+        return cont
+    }?.resume(returning: "joined-token")
+    try await until { fake.urls.count == 1 }
+    #expect(tokenParam(of: fake.urls.last) == "joined-token" && fallbacks.withLock { $0 } == 0)
+
+    // When the joined warm fails, the run transparently mints a fresh token.
+    live.warm {
+        try await withCheckedThrowingContinuation { cont in
+            gate.withLock { $0 = cont }
+        }
+    }
+    try await until { gate.withLock { $0 != nil } }
+    live.begin {
+        fallbacks.withLock { $0 += 1 }
+        return "fallback-token"
+    }
+    gate.withLock {
+        let cont = $0
+        $0 = nil
+        return cont
+    }?.resume(throwing: URLError(.networkConnectionLost))
+    try await until { fake.urls.count == 2 }
+    #expect(tokenParam(of: fake.urls.last) == "fallback-token" && fallbacks.withLock { $0 } == 1)
+}
+
+@MainActor @Test func cancellingARunDropsItsSocketWithoutFailingAndLeavesLaterRunsAlone() async throws {
+    let fake = FakeLiveSocket()
+    let live = LiveWords(socket: fake.make)
+    live.begin { "tok-1" }
+    try await until { fake.urls.count == 1 }
+    let first = live.run
+    live.cancel(first)
+    #expect(fake.closedCount == 1 && !live.hasFailed && live.words.isEmpty)
+
+    // Cancelling an older run never touches a newer one.
+    live.begin { "tok-2" }
+    try await until { fake.urls.count == 2 }
+    live.cancel(first)
+    #expect(fake.closedCount == 1, "older run's cancel leaves the newer socket open")
+    live.cancel(live.run)
+    #expect(fake.closedCount == 2)
+
+    // Cancelling a run that joined an in-flight warm cancels that fetch too.
+    let stalled = ManualWait()
+    live.warm {
+        try await stalled.wait()
+        return "never"
+    }
+    try await until { stalled.waits.count == 1 }
+    live.begin { "fallback-never-reached" }
+    live.cancel(live.run)
+    try await until { stalled.cancelled == 1 }
+}
+
+@MainActor @Test func samplesFromAnEarlierRunNeverReachANewRunsSocket() async throws {
+    let fake = FakeLiveSocket()
+    let live = LiveWords(socket: fake.make)
+    live.begin { "tok-1" }
+    try await until { fake.urls.count == 1 }
+    let firstRun = live.run
+
+    live.begin { "tok-2" }
+    try await until { fake.urls.count == 2 }
+    let secondRun = live.run
+
+    live.feed([0.5, -0.5], for: firstRun)
+    #expect(fake.sent.isEmpty, "trailing audio from the earlier run is dropped")
+    live.feed([0.25, -0.25], for: secondRun)
+    #expect(fake.sent.count == 1, "audio for the active run goes through")
+    live.cancel(secondRun)
+}
+
+@MainActor @Test func aFailedWarmBacksOffUntilCooldownOrDropToken() async throws {
+    let fake = FakeLiveSocket()
+    let clock = Mutex(ContinuousClock.now)
+    let live = LiveWords(
+        socket: fake.make, tokenTTL: .seconds(60), warmCooldown: .seconds(300), clock: { clock.withLock { $0 } })
+    let attempts = Mutex(0)
+    live.warm {
+        attempts.withLock { $0 += 1 }
+        throw URLError(.badServerResponse)
+    }
+    try await until { attempts.withLock { $0 == 1 } && !live.isWarming }
+    // Repeated periodic warms during cooldown do not hit the server again.
+    live.warm {
+        attempts.withLock { $0 += 1 }
+        return "should-not-run"
+    }
+    #expect(attempts.withLock { $0 } == 1 && !live.hasWarmToken)
+
+    // Once cooldown elapses, warm retries and caches the token.
+    clock.withLock { $0 = $0 + .seconds(300) }
+    live.warm {
+        attempts.withLock { $0 += 1 }
+        return "recovered-1"
+    }
+    try await until { live.hasWarmToken }
+    #expect(attempts.withLock { $0 } == 2)
+
+    // Dropping the token also clears a cooldown immediately.
+    live.dropToken()
+    live.warm {
+        attempts.withLock { $0 += 1 }
+        throw URLError(.badServerResponse)
+    }
+    try await until { attempts.withLock { $0 == 3 } && !live.isWarming }
+    live.dropToken()
+    live.warm {
+        attempts.withLock { $0 += 1 }
+        return "recovered-2"
+    }
+    try await until { live.hasWarmToken }
+    #expect(attempts.withLock { $0 } == 4)
+}
+
+@MainActor @Test func dropTokenCancelsAnInFlightWarmWithoutCachingItsResult() async throws {
+    let live = LiveWords()
+    let stalled = ManualWait()
+    live.warm {
+        try await stalled.wait()
+        return "stale-warm"
+    }
+    try await until { stalled.waits.count == 1 }
+    live.dropToken()
+    try await until { stalled.cancelled == 1 }
+    #expect(!live.hasWarmToken)
 }
