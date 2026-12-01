@@ -1,6 +1,5 @@
 import { DAY, iso } from "../core/clock";
 import { newestWithin } from "../core/lists";
-import { redact } from "../core/redact";
 import { NamedVoice, VOICE_NAMING_READ } from "../records/read-reply";
 import type { SourceEvent } from "../records/source";
 import { openStore, parseTurnRef, withStore } from "../sources/voice-server";
@@ -37,6 +36,7 @@ import {
   messagesAroundOf,
   namingBriefOf,
   namingConfidenceOf,
+  otherEvidenceOf,
   overlappingPhoneCallsOf,
   plannedBeforeOf,
   possibleSpeakersOf,
@@ -61,12 +61,12 @@ import {
 } from "./spoken-conversations";
 import {
   callWindowsOf,
-  clip,
   isAnsweredCall,
   turnRefOf,
   unnamedTurnKey,
   voiceTokensOf,
 } from "./units";
+import { shownClipsOf } from "./voice-checks";
 import type { People } from "./who";
 import { voicePersonOf } from "./who";
 import { localDate } from "./zones";
@@ -295,7 +295,10 @@ async function readContext(
     parts[0]?.at ?? ""
   );
   const since = new Date(Date.parse(first) - HEARD_WITHIN);
-  const events = chats ?? (await readWithPeople(since)).events;
+  const sinceIso = since.toISOString();
+  const events = chats
+    ? chats.filter((e) => e.at >= sinceIso)
+    : (await readWithPeople(since)).events;
   const direct = directChats(events, people.resolve);
   const turns = await withStore(
     (store) => heardTurnsOf(store, people.resolve, since),
@@ -412,15 +415,14 @@ const isQueuedPart = (part: SpokenPart, queue?: Context["queue"]) =>
 /** Worth a naming read: queued card, long (`isSummarised`), near a call (`callsNear`), or message in `PLANNED_WITHIN`. */
 export function isWorthNaming(
   parts: SpokenPart[],
-  c: Pick<Context, "direct" | "events" | "people"> &
-    Partial<Pick<Context, "company" | "queue">>
+  c: Pick<Context, "company" | "events" | "people" | "queue">
 ) {
   const [began, ended] = [parts[0]?.at ?? "", parts.at(-1)?.until ?? ""];
   return (
     parts.some((p) => isQueuedPart(p, c.queue)) ||
     isSummarised(parts) ||
     callsNear(c, began, ended).lines.length > 0 ||
-    [...(c.company ?? c.direct).values()].some((list) =>
+    [...c.company.values()].some((list) =>
       isPlannedBefore(list, Date.parse(began))
     )
   );
@@ -469,10 +471,7 @@ function evidenceOf(
       )
     );
     for (const person of o.possible) {
-      const planned = plannedBeforeOf(
-        c.company.get(person) ?? c.direct.get(person) ?? [],
-        first
-      );
+      const planned = plannedBeforeOf(c.company.get(person) ?? [], first);
       const plan = c.scheduled.get(part.day)?.get(person);
       const calendar = o.calendar.get(person);
       const named = isNameSaid(others, [
@@ -532,55 +531,49 @@ export function namingOf(
   const expected = expectedCompanyOf(c.company, began, ended);
   const chats = new Map(expected.map((e) => [e.ref, e.chats]));
   const calendar = calendarGuestsOf(c.calendar, part.at, part.until, c.people);
-  const likely = topSoundMatchesOf(
-    part.voices.flatMap((v, n) =>
-      v.owner || (v.name && !hidden?.has(voiceKey(jobAt(n), v.label)))
-        ? []
-        : [rows.get(voiceKey(jobAt(n), v.label))?.likeness ?? []]
-    ),
-    (id) => voicePersonOf(c.people.resolve, id, c.names.get(id))
-  );
-  const possible = possibleSpeakersOf(
-    {
-      answered: voices.flatMap((v) => {
-        const own = ownAnswerOf(v);
-        return own?.kind === "person" &&
-          !hidden?.has(voiceKey(v.jobId, v.speakerLabel))
-          ? (voicePersonOf(
-              c.people.resolve,
-              own.personId,
-              c.names.get(own.personId)
-            ) ?? [])
-          : [];
-      }),
-      calendar: [...calendar.keys()],
-      expected: expected.map((e) => e.ref),
-      facts: [...(c.facts.get(part.day) ?? [])],
-      heard: c.heard,
-      likely,
-      onCall: calls.people,
-      pictured: [...(c.pictured.get(part.day) ?? [])],
-      scheduled: [...(c.scheduled.get(part.day)?.keys() ?? [])],
-    },
-    part.at,
-    began,
-    ended,
-    c.people.isOrganization
-  );
-  const could = new Set(possible);
+  const refOf = (id: string) =>
+    voicePersonOf(c.people.resolve, id, c.names.get(id));
+  const baseSigns = {
+    answered: voices.flatMap((v) => {
+      const own = ownAnswerOf(v);
+      return own?.kind === "person" &&
+        !hidden?.has(voiceKey(v.jobId, v.speakerLabel))
+        ? (refOf(own.personId) ?? [])
+        : [];
+    }),
+    calendar: [...calendar.keys()],
+    expected: expected.map((e) => e.ref),
+    facts: [...(c.facts.get(part.day) ?? [])],
+    heard: c.heard,
+    onCall: calls.people,
+    pictured: [...(c.pictured.get(part.day) ?? [])],
+    scheduled: [...(c.scheduled.get(part.day)?.keys() ?? [])],
+  };
+  const speakersOf = (signs: Parameters<typeof possibleSpeakersOf>[0]) =>
+    possibleSpeakersOf(signs, part.at, began, ended, c.people.isOrganization);
+  const lifeCould = new Set(speakersOf(baseSigns));
   const unnamed = part.voices.map((v, n) => {
+    const key = voiceKey(jobAt(n), v.label);
     if (v.owner) {
       return false;
     }
-    if (!v.name || hidden?.has(voiceKey(jobAt(n), v.label))) {
+    if (!v.name || hidden?.has(key)) {
       return true;
     }
     const ref = voicePersonOf(c.people.resolve, v.from, v.name);
     return (
-      rows.get(voiceKey(jobAt(n), v.label))?.basis === "recognized" &&
-      !(ref && could.has(ref))
+      rows.get(key)?.basis === "recognized" && !(ref && lifeCould.has(ref))
     );
   });
+  const likely = topSoundMatchesOf(
+    part.voices.flatMap((v, n) =>
+      unnamed[n] ? [rows.get(voiceKey(jobAt(n), v.label))?.likeness ?? []] : []
+    ),
+    refOf,
+    c.people.isOrganization
+  );
+  const possible = speakersOf({ ...baseSigns, likely });
+  const could = new Set(possible);
   const keys = part.keys.map((k, n) =>
     unnamed[n] ? unnamedTurnKey(turnRefOf(k), part.voices[n]?.label ?? "") : k
   );
@@ -638,10 +631,14 @@ export function namingOf(
     })),
     voices: [...groups.members].map(([token, recorded]) => {
       const item = c.queue.get([...recorded.keys()][0] ?? "");
-      const evidence =
-        item && item.conversations > 1
-          ? item.evidence.slice(0, 3).map((e) => clip(redact(e.text), 160))
-          : [];
+      const evidence = item
+        ? otherEvidenceOf(
+            item.conversations,
+            item.voices,
+            shownClipsOf(item).evidence,
+            new Set(part.keys.map((k) => jobOf(k)))
+          )
+        : [];
       return {
         ...(evidence.length > 0 ? { evidence } : {}),
         ...(item?.name ? { heard: item.name } : {}),

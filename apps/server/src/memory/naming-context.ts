@@ -151,10 +151,10 @@ const isOtherPerson = (ref: string | null | undefined): ref is string =>
   Boolean(ref?.startsWith("person:") && ref !== OWNER);
 
 /**
- * Messages of each person from both one-to-one chats and group chats (`chatGroups`): a one-to-one chat attributes all
- * its messages to that person; a group chat attributes each non-owner message to its resolved sender and attributes the
- * owner's own messages in that group chat to the resolved people who also spoke in it. Used for expected company,
- * nearby messages, and `plannedBeforeOf`.
+ * Messages of each person from both one-to-one chats and group chats (`chatGroups`), skipping bulk mail (`!e.bulk`):
+ * a one-to-one chat attributes all its messages to that person; a group chat attributes each non-owner message to its
+ * resolved sender and attributes the owner's own messages only to participants who also wrote in that group within
+ * `EXPECTED_BEFORE` of that message. Used for expected company, nearby messages, and `plannedBeforeOf`.
  */
 export function companyMessagesOf(
   events: readonly SourceEvent[],
@@ -166,7 +166,7 @@ export function companyMessagesOf(
     list.push(e);
     byPerson.set(ref, list);
   };
-  for (const chat of chatGroups([...events]).values()) {
+  for (const chat of chatGroups(events.filter((e) => !e.bulk)).values()) {
     const one = chatPerson(chat, resolve);
     if (isOtherPerson(one)) {
       for (const e of chat) {
@@ -179,14 +179,19 @@ export function companyMessagesOf(
         return [];
       }
       const ref = resolve(e.sender, e.source);
-      return isOtherPerson(ref) ? [{ e, ref }] : [];
+      return isOtherPerson(ref) ? [{ at: Date.parse(e.at), e, ref }] : [];
     });
-    const participants = new Set(others.map((o) => o.ref));
     for (const { e, ref } of others) {
       add(ref, e);
     }
     for (const e of chat.filter((m) => m.fromMe)) {
-      for (const ref of participants) {
+      const at = Date.parse(e.at);
+      const active = new Set(
+        others
+          .filter((o) => Math.abs(o.at - at) <= EXPECTED_BEFORE)
+          .map((o) => o.ref)
+      );
+      for (const ref of active) {
         add(ref, e);
       }
     }
@@ -194,10 +199,30 @@ export function companyMessagesOf(
   return byPerson;
 }
 
-/** Top `limit` strong voice-server sound matches (`>= SOUNDS_LIKE`) across the given likeness lists, highest score first. */
+/** Up to 3 clipped redacted quotes from other conversations of a recurring voice group. */
+export function otherEvidenceOf(
+  conversations: number,
+  voices: readonly { conversationId: string; jobId: string }[],
+  evidence: readonly { conversationId: string; text: string }[],
+  partJobs: ReadonlySet<string>
+) {
+  if (conversations <= 1) {
+    return [];
+  }
+  const here = new Set(
+    voices.filter((v) => partJobs.has(v.jobId)).map((v) => v.conversationId)
+  );
+  return evidence
+    .filter((e) => !here.has(e.conversationId))
+    .slice(0, 3)
+    .map((e) => clip(redact(e.text), 160));
+}
+
+/** Top `limit` strong voice-server sound matches (`>= SOUNDS_LIKE`, excluding `OWNER` and organizations), highest score first. */
 export function topSoundMatchesOf(
   likenesses: readonly (readonly { personId: string; score: number }[])[],
   refOf: (personId: string) => string | null,
+  isOrganization: (ref: string) => boolean = () => false,
   limit = 3
 ) {
   const scores = new Map<string, number>();
@@ -207,7 +232,7 @@ export function topSoundMatchesOf(
         continue;
       }
       const ref = refOf(l.personId);
-      if (ref) {
+      if (isOtherPerson(ref) && !isOrganization(ref)) {
         scores.set(ref, Math.max(scores.get(ref) ?? 0, l.score));
       }
     }
@@ -277,13 +302,13 @@ export function messagesAroundOf(
  * the titles of those chats.
  */
 export function expectedCompanyOf(
-  direct: Map<string, SourceEvent[]>,
+  company: Map<string, SourceEvent[]>,
   began: string,
   ended: string
 ) {
   const [from, to] = expectedWindowOf(began, ended);
   const start = Date.parse(began);
-  return [...direct]
+  return [...company]
     .flatMap(([ref, events]) => {
       const near = events.filter((e) => {
         const at = Date.parse(e.at);
@@ -463,13 +488,12 @@ export function scheduledOf(
 
 /**
  * His third rule: who could be there, at most `POSSIBLE_SPEAKERS`, in this order: on an overlapping call; named by his
- * answer in this conversation; his expected company; brought by an event of his calendar overlapping the part
- * (`calendarGuestsOf`; a guest not known offered as written, the one `unknown:` ref offered); in a plan for that day (a meeting set ahead, which the 90 days of
- * people heard would otherwise crowd out: his report of 22 Nov); heard in person in another conversation
- * (`isHeardAround`, the conversation running from `begin` to `end`); pictured in a photo of that day; in an active fact
- * dated that day that no recording is evidence of.
- * Nothing else: a person with none of these is not offered, whoever the voice server says the voice sounds like; an organization
- * (`isOrganization`) never is.
+ * answer in this conversation; his expected company (1:1 and active group chats); brought by an event of his calendar
+ * overlapping the part (`calendarGuestsOf`; a guest not known offered as written, the one `unknown:` ref offered); in a
+ * plan for that day (a meeting set ahead, which the 90 days of people heard would otherwise crowd out: his report of
+ * 22 Nov); top strong voice-server sound matches (`likely`, owner's yes of 2 Dec 2026); heard in person in another
+ * conversation (`isHeardAround`, the conversation running from `begin` to `end`); pictured in a photo of that day; in
+ * an active fact dated that day that no recording is evidence of. Organizations (`isOrganization`) are never offered.
  */
 export function possibleSpeakersOf(
   signs: Signs,

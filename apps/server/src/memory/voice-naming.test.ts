@@ -681,6 +681,11 @@ test("queued short conversations are always worth naming, carry recurring eviden
             conversationId: "c0",
             text: "Hey Dana",
           },
+          {
+            at: "2026-10-10T10:00:00.000Z",
+            conversationId: "c1",
+            text: "Same conversation quote",
+          },
         ],
         exchanges: 2,
         id: "g-short",
@@ -743,4 +748,24 @@ test("queued short conversations are always worth naming, carry recurring eviden
     })
   );
   expect(seen).toEqual(["2026-10-10"]);
+
+  // A basis: "recognized" voice with strong likeness (>= SOUNDS_LIKE) and no other Life sign is still seeded into possible.
+  const rec = sceneOf({
+    name: "Dana",
+    voices: (job) => [
+      row(job, {
+        basis: "recognized",
+        likeness: [{ personId: "p1", score: 0.85 }],
+        personId: "p1",
+        status: "person",
+      }),
+    ],
+  });
+  const recWork = await workOf(rec);
+  expect(recWork.counts.calls).toBe(1);
+  const recInput = recWork.asked[0]?.call.input as NamingInput;
+  expect(recInput.people.map((p) => p.ref)).toContain("person:dana");
+  expect(recInput.voices).toEqual([
+    { likeness: [{ person: "person:dana", score: 0.85 }], voice: "V1" },
+  ]);
 });
