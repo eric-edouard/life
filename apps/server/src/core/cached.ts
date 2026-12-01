@@ -1,17 +1,36 @@
 // A read redone at most every `ms`; a read that may fail, its error kept rather than thrown.
 
-const memo = new Map<string, { at: number; value: Promise<unknown> }>();
+const memo = new Map<
+  string,
+  { at: number; revision?: string; value: Promise<unknown> }
+>();
 
 /** The read's value, redone at most every `ms` (the status stream asks every few seconds, the push every minute). */
-export function cached<T>(key: string, ms: number, read: () => Promise<T> | T) {
+export function cached<T>(
+  key: string,
+  ms: number,
+  read: () => Promise<T> | T,
+  revision?: string,
+  retryNullAfter = ms
+) {
   const now = performance.now();
   const hit = memo.get(key);
-  if (hit && now - hit.at < ms) {
+  if (hit && hit.revision === revision && now - hit.at < ms) {
     return hit.value as Promise<T>;
   }
-  const value = Promise.resolve().then(read);
-  memo.set(key, { at: now, value });
-  return value;
+  const entry = {
+    at: now,
+    revision,
+    value: Promise.resolve().then(read),
+  };
+  entry.value = entry.value.then((v) => {
+    if (v === null && retryNullAfter !== ms) {
+      entry.at = now - ms + retryNullAfter;
+    }
+    return v;
+  });
+  memo.set(key, entry);
+  return entry.value;
 }
 
 /** A read that may fail: its error, never a throw (one broken store never blanks the status snapshot). */

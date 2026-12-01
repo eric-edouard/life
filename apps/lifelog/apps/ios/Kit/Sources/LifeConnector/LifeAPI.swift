@@ -44,6 +44,7 @@ public protocol LifeAPI: Sendable {
     /// The card a push names, from the Life at `origin` (nil: the one paired now).
     func readInbox(pushId: String, at origin: URL?) async throws -> String
     /// A page of his thread, newest 3 days first (`before`: the page `earlier` named); `ifNot` the version held.
+    func readDesignCatalog(ifNot: String?) async throws -> String
     func readThread(before: String?, ifNot: String?) async throws -> String
     /// What a `life:` link names, opened by its ref: Life's text, or a person's read as JSON (`LifeLinkRead`).
     func fetch(_ ref: String) async throws -> String
@@ -103,6 +104,9 @@ public struct MCPLifeAPI: LifeAPI {
     /// Only the card a push names (none once answered), with the inbox's counts: what a notification reads.
     public func readInbox(pushId: String, at origin: URL?) async throws -> String {
         try await client.call("read_inbox", ["pushId": pushId], at: origin)
+    }
+    public func readDesignCatalog(ifNot: String?) async throws -> String {
+        try await client.call("read_design_catalog", ifNot.map { ["ifNot": $0] } ?? [:])
     }
     public func readThread(before: String?, ifNot: String?) async throws -> String {
         var arguments: [String: String] = [:]

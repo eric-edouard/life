@@ -14,6 +14,7 @@ struct BackupView: View {
             if let lastSwitch = store.lastSwitch {
                 Text("Last library switch: \(lastSwitch)").font(.line).foregroundStyle(Palette.muted)
             }
+            status
             Group {
                 Text(
                     "Everything needed to restore: raw recordings, the library and its edits waiting to sync, and the "
@@ -38,7 +39,6 @@ struct BackupView: View {
                 }.buttonStyle(.pill(.quiet))
             }
             .disabled(store.isWorking)
-            status
         }
     }
 

@@ -7,3 +7,10 @@ declare module "virtual:shown-kinds" {
   const pages: import("../../../scripts/shown-kinds").ShownKindPage[];
   export default pages;
 }
+
+declare module "virtual:component-overview" {
+  const overview: ReturnType<
+    typeof import("../../../scripts/component-overview").readComponentOverview
+  >;
+  export default overview;
+}

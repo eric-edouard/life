@@ -10,7 +10,9 @@ import * as matters from "../memory/matters";
 import { readCorrections } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as openByIdModule from "../memory/open-by-id";
+import { BLOCKS, blockGuideOf } from "../records/answer-blocks";
 import { openAssignment, register } from "./agent-actions";
+import { MAIN_BRIEF } from "./main-session";
 import { ownAssignmentOf } from "./role-agents";
 import { askedOf, callDoorOf, setup } from "./test-desk";
 
@@ -24,6 +26,12 @@ beforeEach(() => {
   setSettings({ desk: { defaultRuntime: "claude", runtimes: {} } });
 });
 afterAll(() => setSettings({ desk: null }));
+
+test("the main session receives the gallery's exact text for every answer block", () => {
+  for (const [kind, block] of Object.entries(BLOCKS)) {
+    expect(MAIN_BRIEF).toContain(blockGuideOf(kind, block));
+  }
+});
 
 const main = () => agentInRole(t.desk.db, "main");
 const asked = (words: string, play: (ref: string) => unknown) =>

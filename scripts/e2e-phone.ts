@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DERIVED, RESULT, SHOTS } from "./e2e-dirs";
+import { DERIVED, RESULT } from "./e2e-dirs";
 import { inHeavyLane } from "./heavy-lane";
 import { APP_ID } from "./simulator";
 
 // The iPhone app's end-to-end flows (apps/lifelog/apps/ios/LifelogE2E): build once when Swift changed, boot one cloned
 // simulator, run the flows on it one after another, print failures only. In the heavy lane, like every simulator job.
-// Usage: `bun run e2e:phone [TestClass …]`. The check runs the green parity rows' flows (`bun run parity --gate`).
+// Usage: `bun run e2e:phone [TestClass …]`.
 await inHeavyLane();
 
 const IOS = join(import.meta.dir, "..", "apps/lifelog/apps/ios");
@@ -162,7 +162,6 @@ if (flow) {
   ]);
   process.env.TEST_RUNNER_E2E_WATCH = "1";
 }
-process.env.TEST_RUNNER_PARITY_SHOTS = SHOTS;
 const only = classes.flatMap((c) => ["-only-testing", `LifelogE2E/${c}`]);
 run(["rm", "-rf", RESULT]);
 const test = run([

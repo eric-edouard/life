@@ -5,11 +5,11 @@ import SwiftUI
 struct Face: View {
     let party: Party
     var size: CGFloat = 36
-    @Environment(PictureCache.self) private var pictures
+    @Environment(PictureCache.self) private var pictures: PictureCache?
 
     var body: some View {
         Group {
-            if let id = party.picture?.id, let data = pictures.shown[id], let image = UIImage(data: data) {
+            if let id = party.picture?.id, let data = pictures?.shown[id], let image = UIImage(data: data) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 Text(party.name.prefix(1).uppercased()).font(.rowTitle).foregroundStyle(Palette.muted)

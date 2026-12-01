@@ -1,10 +1,9 @@
-# Philosophy and guidelines
+# Design decision history
 
-This page is the dated history of the owner's design decisions for Life's app: the goal, the strategy, the rules,
-what is still open, and how each was reached; newest dated line wins. It is not required reading: designing, use the
-life-design skill (`.claude/skills/life-design/SKILL.md`), which holds the rules in force. Amend this page in place
-when he decides something new (and the skill with it); git keeps every version. What Life shows and when stays in [`product.md`][product], how it looks in
-[`brand.md`][brand]; the approved prototype's rulebook is [the components][rulebook] and its parts are [the design system][ds].
+This is the dated ledger of the owner’s design decisions and their rationale, not a current rulebook or reading requirement.
+Use the [life-design brief](../../.claude/skills/life-design/SKILL.md) for current rules. The older entries below stay as
+recorded; supersession notes point to the later decision and qualify only the affected scope. Record new picks here
+and update the brief in the same change. Product and brand semantics live in [product.md][product] and [brand.md][brand].
 
 ## The goal
 
@@ -25,27 +24,32 @@ when he decides something new (and the skill with it); git keeps every version. 
   so it can bring up only what needs him. The rules of [`product.md`][product] make that safe.
 - **Chat-first, one thread.** No tab bar, no drawer, no screens: one endless conversation, a field, the edge, and two
   round buttons. Anything not shown is one question away (owner, 23 Nov 2026).
+  **Superseded in scope:** edge always-on portion superseded by [28 Nov, edge glow off by default](#28-nov-2026).
 - **Turn by turn, next.** On 27 Nov 2026 the owner chose turn by turn as the app's direction: at most two turns on
   screen, his and Life's, Life working in the centre under a mesh, its answer filling the screen. It is designed, not
   approved; the arrivals rule comes first, then the build in slices ([proposal][v5], [hand-over][turns]).
+  **Superseded in scope:** turn shape and pending approval superseded by [29 Nov, App v4 rebuilt from v3](#29-nov-2026).
 - **The edge shows Life is there.** A ring round every screen says Life is present and working, without a word
   (owner, 23 Nov 2026).
+  **Superseded in scope:** always-on edge superseded by [28 Nov, edge glow off by default](#28-nov-2026).
 - **Minimalism is the brand.** A mark or a number instead of a word wherever one can say it; ease comes from fewer
   things on screen, never from labelled buttons (owner, 23 Nov 2026).
+  **Superseded in scope:** absolute wording restriction superseded by [30 Nov, words on controls](#30-nov-2026).
 - **The cognitive-load rule.** Judge every idea, his own included, from his seat: does it help him get something done
   with less to think about? If it serves the builder (completeness, inspection, "just in case"), say so before building
   it (owner, 23 Nov 2026).
 - **Build only the approved design.** App v4 ([prototype][v4]) is the one approved design; the app is built to it.
   Variants, the lab and turn by turn are proposals until he picks a drawn design (owner, 26 Nov 2026).
+  **Superseded in scope:** v4-only scope superseded by [30 Nov, Into the chat and Tell Life](#30-nov-2026).
 - **Parity.** The app matches the prototype element by element; where the prototype draws something, it wins, with no
   variants. Done means ran live on his real Life, then a screenshot compared with the prototype (owner, 26 Nov 2026).
+  **Superseded in scope:** prototype exclusivity superseded by [30 Nov, Into the chat and Tell Life](#30-nov-2026); live proof remains.
 - **Try it on real life.** Get the main loop right first in a clickable prototype on the phone; try every proposal on
   a real matter of his; real data stays out of the repo (owner, 23 Nov 2026).
 
-## Guidelines
+## Historical guidelines
 
-The rules in force today. One line each; where a rule lives in [`brand.md`][brand] or [`product.md`][product], the
-line links there.
+Recorded decisions grouped by topic, including superseded decisions; see the dated log below.
 
 ### What decides
 
@@ -62,11 +66,13 @@ line links there.
 - Show something only if he needs it to answer what is asked now, if it changes what he does next, or if he would
   otherwise have to ask for it (owner, 23 Nov 2026).
 - Where the approved prototype already draws something, it wins: no variants of it (owner, 26 Nov 2026).
+  **Superseded in scope:** v4 exclusivity superseded by [30 Nov, Into the chat and Tell Life](#30-nov-2026).
 
 ### The screen
 
 - Always there: the edge, the field at the bottom, the count (left) and the pendant (right); no tab bar, drawer or
   other screen (owner, 23 Nov 2026).
+  **Superseded in scope:** always-on edge and fixed positions superseded by [28 Nov, glow and Duo controls](#28-nov-2026).
 - The opening screen, at launch or back after 5 minutes: "Hi" and his first name, what is broken (never capped), at
   most 3 blocking asks and a pill for the rest ([product, rule 7][product-rules]) (owner, 26 Nov 2026).
 - Top controls: on the iPhone Duo all of them on the right, in every posture; on a regular iPhone the count top left,
@@ -75,7 +81,9 @@ line links there.
   (owner, 23 Nov 2026).
 - Nothing opens another screen but a profile (over the thread, one level deep), a picture or a phrase to show, and the
   system's own viewer for a real document (owner, 23 Nov 2026).
+  **Superseded in scope:** overlay list superseded by [30 Nov, Into the chat](#30-nov-2026).
 - Dark only, for now; light mode on the phone is not built (owner, 26 Nov 2026).
+  **Superseded in scope:** dark only superseded by [30 Nov, light mode](#30-nov-2026).
 
 ### The edge and the pendant
 
@@ -110,10 +118,13 @@ line links there.
 - The live microphone is filled in `fg`, never in the `ai` blue: blue means Life, not him (owner, 23 Nov 2026).
 - Suggested asks, always on: the empty field shows Life's three likeliest next asks, one at a time, every 3 seconds,
   inked in like dictation (owner, 23 Nov 2026).
+  **Superseded in scope:** superseded by [30 Nov, suggested questions](#30-nov-2026).
 - A suggestion ends with a quiet send, an outlined circle that inks in last; tapping the field types as usual
   (owner, 23 Nov 2026).
+  **Superseded in scope:** suggestion control superseded by [30 Nov, suggested questions](#30-nov-2026).
 - The suggestions follow his latest action: an item he just unfolded, one he just answered, else what his last action
   brought to the bottom (owner, 23 Nov 2026).
+  **Superseded in scope:** superseded by [30 Nov, suggested questions](#30-nov-2026).
 
 ### The thread
 
@@ -126,10 +137,13 @@ line links there.
 - What Life says comes in progressively: text word by word, blocks one after another, each from blurred to sharp; his
   own words appear at once; under Reduce Motion everything appears whole (owner, 23 Nov 2026; the answer now lands
   whole, its blocks one after another, 29 Nov).
+  **Superseded in scope:** progressive words superseded by [29 Nov, App v4 rebuilt from v3](#29-nov-2026).
 - The thread follows Life's reveal in batches (owner, 23 Nov 2026; replaced 29 Nov: one turn on the screen, nothing
   pushes in).
+  **Superseded in scope:** superseded by [29 Nov, App v4 rebuilt from v3](#29-nov-2026).
 - Small blocks stay as they are; a page-sized answer shows whole while it is the latest and collapses into its card
   when he next writes, never on its own (owner, 23 Nov 2026).
+  **Superseded in scope:** collapse-on-next-ask superseded by [29 Nov, three layouts](#29-nov-2026).
 - Turn by turn, one turn on the screen, as turn by turn v3 draws it: his words are a title card, rising from the field
   when typed or written in low as he speaks, then lifting; while Life works, one quiet line under them; when the answer
   lands, his words shrink to a caption at the top and the whole answer arrives at once, its parts one after another,
@@ -138,6 +152,8 @@ line links there.
   down or a wheel up. A turn Life starts has no title: one line of why, then its card rising from below. Every answer
   from Life is aligned left and opens with a large headline (owner, 29 Nov 2026; replaces 28 Nov's pinned question and
   23 Nov's word-by-word reveal and following).
+  Superseded on 1 Dec 2026 by the following decision.
+- Life answers in one continuous thread. Sending shows his words at the bottom. A growing answer follows the bottom until its beginning reaches the top. A long answer opens at its first line. Scrolling by hand pauses following until his next send (owner, 1 Dec 2026).
 - Words for Life add a turn; decisions update in place. A new turn: anything that gives Life words to reply to (typed
   or spoken text, a pill that says words, a draft's quick-edit chip). In place, no new turn: an option, Yes or No, Later,
   Send this draft, picking a person, a rating, a name or note typed into the ask. No follow-up at all: Later, a rating,
@@ -149,6 +165,8 @@ line links there.
   turn but the last threaded and the last paged (his ask at the top, the answer at least a screen tall, scrolling when
   longer), a new turn sending the previous one up into the thread. An update changes a turn where it is. Components
   never know the mode (owner, 29 Nov 2026).
+  Superseded on 1 Dec 2026 by the following decision.
+- Show earlier restores past turns a day at a time.
 - Into the chat ([design][into-chat]): everything the phone showed outside the thread is a turn, the Pendant page and
   what only iOS can draw excepted. The app answers a few words itself ("settings", "connection", "diagnostics",
   "backup", "pair"), at once and offline, its turns looking like Life's; "settings" shows every real setting, live, in
@@ -187,6 +205,7 @@ line links there.
   (owner, 23 Nov 2026).
 - A choice's options are cards: a radio, the name, Life's pick preselected, one line of facts, and for a place a
   "Google Maps ↗" chip that opens the place without picking it (owner, 23 Nov 2026).
+  **Superseded in scope:** place control superseded by [29 Nov, seven picks](#29-nov-2026).
 - A selected option is only a little lighter than the others, its radio filled (owner, 23 Nov 2026).
 - "Life's pick" is blue everywhere, the ask's pick cards included: blue always means Life's guess (owner, 26 Nov 2026).
 - A closing check opens with the matter's name, then why Life thinks it is done, then the question (owner, 26 Nov 2026).
@@ -215,17 +234,21 @@ line links there.
   Later on its row (owner, 23 Nov 2026).
 - Answered away from the bottom, an item folds in its new state and Life's line at the bottom says so ("You answered
   **Pay Tomas 240 €**"), the name a link that scrolls back and lights it once (owner, 23 Nov 2026).
+  **Superseded in scope:** away-answer treatment superseded by [29 Nov, words add a turn and decisions update in place](#29-nov-2026).
 - An ask Life brought to the bottom that he skips loses its buttons, and one quiet line closes it: "Left for now, still
   waiting on you" (owner, 23 Nov 2026).
+  **Superseded in scope:** closing line superseded by [30 Nov, Into the chat](#30-nov-2026).
 
 ### Drafts
 
 - A draft is branded per app: the app's own logo, the chat's name and size ("Halden house · 5"), "Open WhatsApp ↗" in
   the app's colour (owner, 23 Nov 2026).
+  **Superseded in scope:** header superseded by [30 Nov, chat card](#30-nov-2026).
 - A quoted message looks like its app everywhere: its mark, its colour, its link (owner, 26 Nov 2026).
 - At most the last 5 cited messages plus the one replied to; older ones are "Earlier in WhatsApp"; unrelated ones in
   between are one quiet count, not tappable (owner, 23 Nov 2026).
 - Tapping any message opens the real chat (owner, 23 Nov 2026).
+  **Superseded in scope:** opening the chat from individual messages superseded by [30 Nov, chat card](#30-nov-2026).
 - The chat is one global component, used wherever a chat shows: only the messages that matter to the ask, the rest
   one quiet count ("3 unrelated messages"); never an endless scroll; it scrolls, and opens at the bottom on the latest;
   it looks like its app (that app's look, adapted to Life's), and draws every capability of the app's capability grid
@@ -249,7 +272,9 @@ line links there.
   (owner, 23 Nov 2026).
 - Undo is an attempt, never a promise: "Undoing…", then "Undone · Reopen" (Reopen brings the ask back), or one line
   saying why it couldn't (owner, 23 Nov 2026).
+  **Superseded in scope:** send-specific Undo superseded by [30 Nov, send cancellation and deletion](#30-nov-2026).
 - A send has Undo only for the short while Life holds it; after that, never (owner, 26 Nov 2026).
+  **Superseded in scope:** superseded by [30 Nov, send cancellation and deletion](#30-nov-2026).
 - Under way never spins for ever: Life first tries to fix a stalled task unseen, else the item comes back to needs you
   with one line of why; a few minutes for a draft, a long task's own deadline for the rest (owner, 23 Nov 2026).
 - An ask goes out of date when someone wrote in its chat since, he answered there himself, or its agent replaced it;
@@ -260,10 +285,12 @@ line links there.
 
 - Life's words are full Markdown, as in AI chat apps: headings, lists, bold, quotes, code, tables, images, and `life:`
   names that unfold what they name in place (owner, 23 Nov 2026).
+  **Superseded in scope:** answer tables are semantic blocks, rather than Markdown tables; superseded in that scope by [30 Nov, typed blocks](#30-nov-2026).
 - Under the words, only what the answer is about, never a data model's page: items in their states, pictures, a table,
   a phrase to say, a place (owner, 23 Nov 2026).
 - A picture, or a phrase to show someone, opens full screen on a tap: the one exception to "nothing opens a screen"
   (owner, 23 Nov 2026).
+  **Superseded in scope:** full-screen exception superseded by [30 Nov, Into the chat](#30-nov-2026).
 - Life failing to answer says "I couldn't answer that."; tapping his question asks again; never "tell the caretaker"
   (owner, 23 Nov 2026).
 - Answer his question directly, as an assistant would, then go on: "What's on today" shows the day's list at once (no
@@ -290,6 +317,7 @@ line links there.
 - A step that reads or acts turns a spinner; thinking has its own mark (three dots circling) and a shimmering
   "Thinking…"; a retry says "Taking a little longer…" (owner, 24 Nov 2026).
 - When the answer starts, the line blurs away and the words ink in where it was (owner, 24 Nov 2026).
+  **Superseded in scope:** word reveal superseded by [29 Nov, App v4 rebuilt from v3](#29-nov-2026).
 
 ### Life's questions
 
@@ -310,11 +338,14 @@ line links there.
 
 - A face is a person's or organization's; a tap opens their profile over the thread: the face rises to the top, the
   thread blurs and darkens, the page eases in under it (owner, 23 and 24 Nov 2026).
+  **Superseded in scope:** profile overlay superseded by [30 Nov, Into the chat](#30-nov-2026).
 - Its sections: who they are to him, ways to reach them (round app buttons, no words), what needs him, where things
   stand, what waits on them, what is coming up, the last time, what they are like (in Life's blue) (owner, 23 and 24 Nov 2026).
 - A glass back button, or a drag in any direction, lets it go and the face flies back (owner, 23 and 24 Nov 2026).
+  **Superseded in scope:** superseded by [30 Nov, Into the chat](#30-nov-2026).
 - A profile is one level deep, never a stack: tapping an item on it closes the profile and asks it in the thread, his
   bubble in his own words, then Life's answer (owner, 23 and 24 Nov 2026).
+  **Superseded in scope:** superseded by [30 Nov, Into the chat](#30-nov-2026).
 - An organization shows its own picture when Life has one, else its initials, never a generic mark; its face is a full
   circle everywhere (owner, 26 Nov 2026).
 - The matter page and the profile use the generated overviews (owner, 26 Nov 2026, lab).
@@ -330,6 +361,7 @@ line links there.
 - Silence when it worked; only a failure notifies (owner, 23 Nov 2026).
 - Answered on a notification, the ask lands in the thread as its item in its state, then his answer as his question in
   the card's words with the bell and the time (owner, 23 Nov 2026).
+  **Superseded in scope:** notification bubble superseded by [29 Nov, in-place decisions](#29-nov-2026) and [30 Nov, Into the chat](#30-nov-2026).
 - Opened without answering, Life brings the ask to the bottom with its answers (owner, 23 Nov 2026).
 - "Hey Life": one notification that it was heard, replaced by the answer; not read aloud; no live listening; the
   pendant only ([hey Life page][heylife]) (owner, 27 Nov 2026).
@@ -357,6 +389,7 @@ line links there.
 - "Later" is the one quiet word, on a solid `tint` pill with no border; a clock confused (owner, 23 Nov 2026).
 - Words only on an ask's and a question's answers, a confirm's two choices and a draft's quick-edit chips; three words
   at most (owner, 26 Nov 2026).
+  **Superseded in scope:** exclusive word list superseded by [30 Nov, words on controls](#30-nov-2026).
 - Every fact once on a card: no name, title, line or icon said twice (owner, 26 Nov 2026).
 - No numbers he doesn't need: no counts, durations, confidence or "1 of N" (owner, 26 Nov 2026).
 - Life may say "I" in its sentences; a button never does (owner, 26 Nov 2026).
@@ -366,6 +399,7 @@ line links there.
 
 - The recommended answer is the only cream fill, full width, saying what it does ("Send to Nora"); the others are equal
   quiet pills under it: Later (or the card's "Not now"), an alternative, Drop it; never bare text (owner, 23 Nov 2026).
+  **Superseded in scope:** exclusive cream-fill reading superseded by [26 Nov, cream also marks chosen values](#26-nov-2026) and [30 Nov, Tell Life](#30-nov-2026).
 - Side by side, Later comes first and the recommended answer is on the right, where the thumb is (owner, 26 Nov 2026).
 - Cream also marks a chosen value (an on switch, a selected pill), the live microphone and Send, and "Delete for both"
   in the Undo confirm (owner, 26 Nov 2026).
@@ -390,6 +424,7 @@ line links there.
   (owner, 19 Nov 2026).
 - By itself only the edge, the pendant, the ink-in, the suggested asks and the thinking shimmer move; a long task is a
   still ring that fills at each milestone, never a spinner (owner, 26 Nov 2026).
+  **Superseded in scope:** rotating suggestions superseded by [30 Nov, suggested questions](#30-nov-2026).
 - Unfolding is not the ink: it measures first, scrolls just enough for the whole item to fit without its header going
   under the top edge, then opens in one 0.4 s reveal; folding reverses it (owner, 23 Nov 2026).
 - Answers never sit under the field (owner, 26 Nov 2026).
@@ -406,6 +441,7 @@ line links there.
   (owner, 26 Nov 2026).
 - How he wants things: each choice on its person or matter (owner, 26 Nov 2026, lab pick Settings 1 C).
 - Something broken first: the count becomes the warning, the fix as a sheet (owner, 26 Nov 2026, lab pick Settings 2 B).
+  **Superseded in scope:** fix sheet superseded by [30 Nov, Into the chat](#30-nov-2026).
 - Direct or smart mode: one setup card in the thread (owner, 26 Nov 2026, lab pick Settings 3 A).
 
 ### How a design is done
@@ -414,6 +450,7 @@ line links there.
   the repo (owner, 23 Nov 2026).
 - A design brief, to a person or an agent, starts from this page: decisions already taken here are never asked again
   or redesigned away (owner, 28 Nov 2026: "I've already taken decisions on this").
+  **Superseded in scope:** brief location superseded by the [30 Nov brief consolidation](#30-nov-2026).
 - Prototypes are edited in this folder and checked in the designs app; never published as a copy elsewhere; every
   name, place and number in them made up (owner, 25 Nov 2026).
 - A new or changed card is first scored, as a screenshot only, by a reviewer with no context (owner, 26 Nov 2026).
@@ -421,6 +458,7 @@ line links there.
   blocking: "I just want things to be fast" (owner, 27 Nov 2026).
 - Done means ran live on his real Life, then a screenshot compared element by element with the prototype
   (owner, 26 Nov 2026).
+  **Superseded in scope:** exclusive v4 comparison superseded by [30 Nov, Into the chat and Tell Life](#30-nov-2026).
 - Composed, never bespoke: every screen is built only from Life's fixed set of components (the answer blocks, the card
   parts, App v4's components); agents and designs fill them with data and never draw new UI for one case, since agents
   can't write UI at runtime (owner, 28 Nov 2026: "we won't be able to cater for all of the multitudes of projects that
@@ -436,24 +474,30 @@ line links there.
 - Each tap becoming his bubble with a copy of the item at the bottom: it felt like a chat bot (owner, 23 Nov 2026).
 - Reopen buttons on settled items; an outcome said twice (owner, 23 Nov 2026).
 - Light mode on the phone, for now, and words on an answer outside the listed ones (owner, 23 and 26 Nov 2026).
+  **Superseded in scope:** dark only superseded by [30 Nov, light mode](#30-nov-2026).
+  **Superseded in scope:** word restriction superseded by [30 Nov, words on controls](#30-nov-2026).
 - From AI chat apps: many conversations, a sidebar, regenerate, edit a message, copy, a model picker, a trace of the
   work (owner, 23 Nov 2026).
 
-## Open questions
+## Historical open questions
 
 - Onboarding, round 2 ([host][onb-host], [phone][onb-phone]): the phone's onboarding in Life's thread rather than its own
   screens (not reviewed yet); one Full Disk Access ask for every Mac source; sign-in and payment pages opened inside
   Life's window; ElevenLabs' own sign-up making the key; messaging apps connected from the phone only; a recovery key
   shown once; drawn, not decided.
+  **Superseded in scope:** phone permissions portion settled by [30 Nov, phone permissions](#30-nov-2026); host proposals remain open.
 - Turn by turn, before it ships: the arrivals rule first, then live items in history, "You" and "Life" labels against
   marks, centred reading, turns taller than the screen, the mesh beside the edge, the largest text sizes ([proposal][v5]).
+  **Superseded in scope:** layout portion settled by [29 Nov, three layouts](#29-nov-2026).
 - Turn by turn's first slice and the order after it ([proposal][v5]); the rows-or-tiles rule (rows always, tiles only
   for a run of at most 5 one-tap asks of one kind, 8 rows then "N more") ([design system][ds-tiles]).
+  **Superseded in scope:** rows/tiles and first layout slice superseded by [29 Nov, seven picks and v3 rebuild](#29-nov-2026).
 - Settings: the 9 proposals of 24 Nov ([board][settings]). The lab took 1 C, 2 B and 3 A; still open whether 1 B, 2 C
   and 3 C join them, whether Settings keeps only mode, devices and sending with logs and diagnostics behind one "For
   the developer" row, and Face ID before a Send changed by voice ([prototypes notes][prototypes]).
 - How answer shapes are made (fixed blocks, components the agent composes, or generated HTML): the plan's; the
   components of 23 Nov are a proposal, and the lab left them open ([answer components][answers]).
+  **Superseded in scope:** settled by [30 Nov, typed blocks](#30-nov-2026); semantic blocks only.
 - The icons of the count and the pendant; what Later offers (a fixed "tomorrow morning", or a few choices); haptics.
 - An unrelated ask while he is in the app: follow its notification level (quiet: only the count; normal or urgent:
   lands once he is free), and whether Life should notify fewer asks at all.
@@ -466,6 +510,7 @@ line links there.
 - Context with deep links: not designed yet (owner, 26 Nov 2026, lab).
 - Not yet designed, from the inventory: Stop while Life answers, "what Life did" as a list, standing intentions, what
   he told Life, the budget gauge, a Live Activity ([inventory][inventory]).
+  **Superseded in scope:** Stop is now drawn by AskField.swift; check the live inventory rather than this historical list.
 
 ## Decisions log
 
@@ -475,15 +520,67 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 1 Dec 2026
+
+- 1 Dec 2026: Tell Life sends a visible turn like any other send; a later answer never takes focus from a newer send or link. Setup turns follow the same scroll and respect a hand scroll; a notification without a matching ask leaves the viewport in place and resumes following. The field and controls use native scroll-view safe-area bars. <!-- picks: thread-keyboard -->
+
+- The owner picked variant A for ask cards, the ask field, halo controls, backup, connection, diagnostics, onboarding, pendant, profile, settings rows, answer blocks, shared components and thread items. <!-- picks: first-design-variants -->
+
+- Leave clearly more space between the owner's words and Life's reply in turn by turn and mix.
+  Superseded on 1 Dec 2026. Leave 40 pt between his words and the reply and 48 pt between turns. <!-- picks: thread-speaker-gap -->
+- In threaded, put the owner's words in a right-aligned bubble. Life's answer starts at the leading edge. <!-- picks: thread-question-bubble -->
+- Use fewer text sizes across the conversation. Make paragraphs, lists and section labels large enough to read
+  alongside the owner's message. The thread uses a 22-point reading size and a 26-point headline, both scaled
+  with Dynamic Type. This supersedes the length-based sizing of 28 Nov and the 44-point one-idea headline.
+  Superseded on 1 Dec 2026. Messages use 17 pt regular, H1 uses 22 pt semibold and H2/H3 use 17 pt semibold. All follow Dynamic Type.
+  Superseded later on 1 Dec 2026: H1 shares the 64 pt greeting, H2 is 32 pt and H3 and deeper are 24 pt, semibold. Body and owner messages remain 17 pt regular. <!-- picks: thread-reading-size -->
+
 ### 30 Nov 2026
 
-- Into the chat: his picks 1A 2A 3A 4A ([The thread](#the-thread)).
-- Tell Life about this: [v2](2026-11-30-tell-life-about-this-v2.html), join B (one block: bar and field in one rounded capsule), his pick; only on an opened item, a worded pill, sent as his turn "About <title>: …", the processing only on the pill.
+- The phone keeps light mode: Auto, Dark or Light, as the app ships it; designs cover both themes (owner, 30 Nov 2026). <!-- picks: phone-appearance -->
+- Into the chat: his picks 1A 2A 3A 4A ([The thread](#the-thread)). <!-- picks: decision-follow-up phone-turn waiting-count settings-turn -->
+- Tell Life about this: [v2](2026-11-30-tell-life-about-this-v2.html), join B (one block: bar and field in one rounded capsule), his pick; only on an opened item, a worded pill, sent as his turn "About <title>: …", the processing only on the pill (superseded on 1 Dec: normal visible turn). <!-- picks: tell-life-join -->
+- Chat card: the 28 Nov contract is approved. Person or group picture (initials if none), name, app, arrow opens the real chat; a bounded maximum height and scroll initially at the latest message. Swift and the HTML library must match it. <!-- picks: chat-window -->
+- Suggested questions: follow-ups under the latest answer only; no rotating suggestions in the empty field. <!-- picks: latest-suggestions rotating-field -->
+- Send cancellation and deletion: offer cancel during the actual short hold; after send, delete-for-everyone only where the chat allows it, with confirmation. No universal Undo or promised duration. <!-- picks: send-cancellation -->
+- Words on controls: keep destination words ("Maps", "Open app") where they clarify the action, and the approved worded exceptions (answers, confirms, quick edits, Later, Tell Life, Allow/Why?); icons elsewhere. <!-- picks: destination-words -->
+- Phone permissions: [picked list in the thread](2026-11-29-setup-permissions/index.html), Allow and Why? in each row, Why? expands in place, microphone during setup, and both iOS location asks explained. <!-- picks: permission-reason -->
+- Typed blocks: semantic content kinds only, extend an existing block or items ref first; see [the thread decision](#the-thread) (30 Nov). <!-- picks: semantic-answers -->
+- Brief consolidation: the latest explicit pick governs its scope, even if not yet in App v4 or Swift; implementation gaps are tracked separately. The life-design skill is the current brief. <!-- picks: brief-authority -->
+
+#### Checked picks
+
+From 30 Nov onward, each dated entry names its pick IDs in a `picks` comment. An undecided entry carries `open: <reason>` instead.
+Each ID names the approved part of a decision covered by [its Bun check](../../scripts/design-decisions.test.ts).
+The scene illustrates the behavior named here. Other choices in that scene keep their own approval status. When a later pick changes that behavior, mark the old row superseded and name the replacement.
+
+| Decision ID | Status | Picked behavior | Scene |
+|---|---|---|---|
+| `first-design-variants` | approved | Each area keeps its first design. Thread items and shared components retain a single design example. | [Selected phone scenes](2026-12-01-picked-scenes/README.md) |
+| `thread-speaker-gap` | approved | More space between question and answer. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `thread-question-bubble` | approved | Threaded questions align right in a bubble. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `thread-keyboard` | approved | The scroll view owns its bars and the latest scroll intent wins. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `thread-reading-size` | approved | A 17-point reading size, 64-point H1, 32-point H2 and 24-point H3. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `dark-only` | superseded by `phone-appearance` | The earlier dark-only phone | [App v4][v4] |
+| `phone-appearance` | approved | The phone applies Auto, Dark and Light. The design tokens support both themes. | [Appearance](2026-12-01-shared-components/index.html) |
+| `decision-follow-up` | approved | 1A · The outcome of a decision stays on the item. | [Decision follow-up][into-chat] |
+| `phone-turn` | approved | 2A · A local command adds an already answered turn without calling Life. | [Phone turns][into-chat] |
+| `waiting-count` | approved | 3A · The round number opens the list locally. The broken connection mark opens connection. | [The count][into-chat] |
+| `settings-turn` | approved | 4A · The settings command opens the live settings block with every default group. | [Settings][into-chat] |
+| `tell-life-join` | approved | Join B · The open item arms a single block containing the item bar and field. | [Join B](2026-11-30-tell-life-about-this-v2.html#join-b) |
+| `chat-window` | approved | Relevant messages have a bounded height, open at the bottom, and the arrow opens the real chat. | [Chat card](system/DesignSystem/DraftBlock.js) |
+| `send-cancellation` | approved | The app only offers undo when available and shows the confirmation for deletion. | [Send line](system/DesignSystem/SentLine.js) |
+| `destination-words` | approved | A destination word identifies Maps and its tile opens Maps. | [Place tile](system/DesignSystem/PlaceBlock.js) |
+| `permission-reason` | approved | The permission row opens its own Why? in place. | [Permission list](2026-11-29-setup-permissions/index.html) |
+| `semantic-answers` | approved | The brief's answer kinds match the actual block registry. | [Answer components](2026-11-23-chat-first/2026-11-25-answer-components.html) |
+| `latest-suggestions` | approved | Follow-ups belong under the latest answer. Rotating suggestions in the empty field are superseded. The brief carries both parts. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `rotating-field` | approved, pending | App v4 still rotates empty-field suggestions on a timer. Remove that rotation when the prototype adopts the 30 Nov decision. | [App v4][v4] |
+| `brief-authority` | approved | The current brief governs new work; dated history records supersessions. | [Current brief](../../.claude/skills/life-design/SKILL.md) |
 
 ### 29 Nov 2026
 
 - Words for Life add a turn, decisions update in place; the thread's three layout modes, components never knowing the
-  mode ([The thread](#the-thread)).
+  mode ([The thread](#the-thread)). The [1 Dec decision](#1-dec-2026) replaced those layouts with one thread.
 - App v4's Ask Life is rebuilt from turn by turn v3 (the title card, the caption, one answer that scrolls, the pager of
   earlier turns), and his seven picks on the decision page are in ([The thread](#the-thread)).
 
@@ -492,6 +589,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 - Ask Life's thread goes turn by turn on the existing thread, so he tries it on his real data at once: his question a
   pinned header with a soft edge under it, a turn at least a screen tall, a gentle snap to a turn's top, the question's
   size by length ([The thread](#the-thread)).
+  **Superseded in scope:** superseded by [29 Nov, App v4 rebuilt from v3](#29-nov-2026).
 - Onboarding, host, round 1 review ([host][onb-host]): the welcome, languages, "How far back", the phone step and the
   menu bar are kept. No "Life's pick" for the AI: each option says where his words go (Anthropic, or OpenRouter then
   DeepSeek). The OpenRouter route is DeepSeek Flash, latest, only at zero-data-retention providers, about $5–20 a
@@ -531,23 +629,29 @@ Newest first. The notes merged into this page, at their last commit: [current sp
   Pause as a switch that acts at once; when it lost the phone, only the fix ([product][product-rules]).
 - Turn by turn chosen as the app's direction, after "Not now" earlier the same day; app v4 stays the approved design
   until he picks a drawn one ([hand-over][turns], [proposal][v5]).
+  **Superseded in scope:** superseded within picked scopes by [29 Nov, v3 rebuild](#29-nov-2026) and [30 Nov picks](#30-nov-2026).
 - "Hey Life": a notification replaced by the answer (Live Activity parked), not read aloud, no live listening, the
   pendant only ([hey Life page][heylife]).
 - Every ask gets a reply: "Yes, always reply" ([product][product-rules]).
 - Accessibility follows the design; clipped text is a bug ([v4 guidelines][guidelines]).
 - He asked to compare rows with the lab's tiles; the verdict (rows) is a proposal ([design system][ds-tiles]).
+  **Superseded in scope:** rows later picked on [29 Nov, seven picks](#29-nov-2026).
 
 ### 26 Nov 2026
 
 - App v4 is the one approved design; the app is built to it, and done means ran live, compared with it
   ([v4 guidelines][guidelines]).
+  **Superseded in scope:** v4-only scope superseded by [30 Nov picks](#30-nov-2026); live proof remains.
 - His eleven design system answers, all as recommended: tokens plus `tint`, `glass`, `wash`; seven type sizes; four
   radii; the motion exceptions and a still ring; the colour exceptions; monotone emoji; "I" in Life's sentences only;
   words only on answers, confirms and chips; an instruction as its switch; the spec updated in one pass; dark only
   ([design system][ds]).
+  **Superseded in scope:** dark only superseded by [30 Nov, light mode](#30-nov-2026).
+  **Superseded in scope:** word list and suggested-ask motion superseded by [30 Nov, words and suggested questions](#30-nov-2026).
 - "Start from his seat": every fact once, no numbers he doesn't need, the original prototype wins, no matter on an ask,
   the recommended answer on the right, a message looks like its app, voice read not drawn, a closing check's order,
   fresh eyes before he sees a card ([rulebook][rulebook-seat]).
+  **Superseded in scope:** prototype exclusivity superseded by [30 Nov picks](#30-nov-2026).
 - His answers on the prototype: "tonight" is coral like "today", organizations show their picture or initials in a full
   circle, Life's pick is blue everywhere, no hairlines, failure states picked in the lab, several items open at once
   ([rulebook][rulebook]).
@@ -556,14 +660,17 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 - The lab: "the selections are fine; anything I didn't select, we go with your pick"; among them no matter on an ask,
   your move and payment as the original prototype, on it with an estimate, a late reply, the pendant's page, the
   generated overviews, Settings 1 C, 2 B, 3 A; context deep links later; answer components left open ([lab][lab]).
+  **Superseded in scope:** fix sheet and answer-block question superseded by [30 Nov, Into the chat](#30-nov-2026) and [typed blocks](#30-nov-2026).
 - The lab's sideways focused list removed: "the sideways list was an exploration"; asks are always a vertical list
   ([waiting list audit][waiting]).
 - The opening screen: "Hi" and his first name, what is broken, at most 3 blocking asks, a pill for the rest
   ([product][product-rules]).
 - Undo on a send while Life holds it, held asks, earlier drafts, deleted for both and stopped join the states grid
   (from app v4, adopted with answer 10) ([design system][ds]).
+  **Superseded in scope:** send-specific distinction clarified by [30 Nov, send cancellation and deletion](#30-nov-2026).
 - The edge's brand exception and the motion and colour exceptions written into brand.md, closing the spec's open point
   ([brand][brand-values]).
+  **Superseded in scope:** always-on glow superseded by [28 Nov, edge glow off by default](#28-nov-2026).
 
 ### 25 Nov 2026
 
@@ -577,15 +684,18 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 - A question's two answers are equal pills, the likelier inverted and on the right ([spec][spec]).
 - Several items in an answer come as rows ([spec][spec]).
 - Profiles open over the thread, one level deep ([spec][spec]).
+  **Superseded in scope:** superseded by [30 Nov, Into the chat](#30-nov-2026).
 - Settings: 9 proposals drawn, none decided then ([prototypes][prototypes]).
 
 ### 23 Nov 2026
 
-- The design session that set the chat-first app; its decisions in force are in Guidelines ([spec][spec], [log][log]).
+- The design session that set the chat-first app; its decisions are recorded in Historical guidelines ([spec][spec], [log][log]).
 - How to work: the main loop first in a clickable prototype; the old kit is not the design system, only its
   foundations; every proposal tried on a real matter ([log][log]).
 - The edge, the field, the count and the pendant on every screen; no tab bar, no drawer ([log][log]).
+  **Superseded in scope:** always-on glow superseded by [28 Nov, edge glow off by default](#28-nov-2026).
 - Minimal is the brand; "Later" is the one word, a clock confused ([log][log]).
+  **Superseded in scope:** exclusive word restriction superseded by [30 Nov, words on controls](#30-nov-2026).
 - His bubble is a quiet tint, over the full cream bubble and bare text ([log][log]).
 - The yardstick of a human assistant in iMessage, written into product.md ([log][log]).
 - No "more details" button, no full view of everything, after he caught himself asking for one ([log][log]).
@@ -594,16 +704,20 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 - Drafts branded per app, at most 5 cited messages ([log][log]).
 - The item states grid; items change state where they are ([log][log]).
 - Suggested asks always on, following his latest action ([log][log]).
+  **Superseded in scope:** superseded by [30 Nov, suggested questions](#30-nov-2026).
 - Copies are one live item; several items unfolded at once ([log][log]).
 - Unfolding's own motion; the thread follows in batches ([log][log]).
+  **Superseded in scope:** batch following superseded by [29 Nov, App v4 rebuilt from v3](#29-nov-2026).
 - No cards, choosing "space and scale" over a spine and over focus by dimming ([log][log]).
 - Unhappy paths: outdated as one state, under way with a limit, offline queues everything ([log][log]).
 - An outdated ask is faded, over struck through, a pointer, a ghost line and a hollow face ([log][log]).
 - Failures that need him are fix asks; what he can't act on is a notice with an ask's header ([log][log], [spec][spec]).
 - Undo is an attempt, never a promise ([log][log]).
 - Notifications: the ask, at most two answers; answered there, his bubble with the bell ([log][log]).
+  **Superseded in scope:** notification bubble superseded by [29 Nov, in-place decisions](#29-nov-2026).
 - Arrivals in the app: no banner, a follow-up lands when he is free, a down pill if scrolled up ([log][log]).
 - Answers to his questions: full Markdown, items, pictures, a picture or phrase full screen ([spec][spec]).
+  **Superseded in scope:** Markdown tables and overlays superseded by [30 Nov, typed blocks and Into the chat](#30-nov-2026).
 - Life's questions: each kind its control (design E); an answer can start real work ([spec][spec]).
 - A soft cap on spending, asked once before passing it ([product][product]).
 - The log folded into one current spec; the two "your turn" ways dropped ([log][log]).
@@ -621,8 +735,11 @@ Reversed or superseded on 23 Nov 2026 itself (all in the [log][log]):
 - A done row leaving the list, Later taking the row out with "tomorrow morning · Undo": reversed on 23 Nov: items never
   move or vanish, Later is a state on the row.
 - Suggested follow-ups only while an ask is latest: reversed on 23 Nov: always on.
+  **Superseded in scope:** later superseded by [30 Nov, suggested questions](#30-nov-2026).
 - The quiet send as a soft cream disc: reversed on 23 Nov: an outlined circle, inking in last.
+  **Superseded in scope:** suggested-send treatment superseded by [30 Nov, suggested questions](#30-nov-2026).
 - The thread stopping with the new block's top in view: reversed on 23 Nov: it follows in batches.
+  **Superseded in scope:** batch following superseded by [29 Nov, App v4 rebuilt from v3](#29-nov-2026).
 - An ask opened from a list appearing again at the bottom, its row dimmed: reversed on 23 Nov: it unfolds in place.
 - A switch to compare with a full screen per ask: reversed on 23 Nov: no full screen to answer an ask.
 - Opening as "your turn, then the item" with a debug flag for folding, opening in place parked: reversed on 23 Nov:
@@ -630,6 +747,7 @@ Reversed or superseded on 23 Nov 2026 itself (all in the [log][log]):
 - One item open at a time, folded by typing or speaking: reversed on 23 Nov: several at once, left open.
 - His answer from a notification followed by Life's outcome line ("Sent to Idris"): reversed on 23 Nov: the states
   grid says how it ended once.
+  **Superseded in scope:** later superseded by [29 Nov, away-answer outcome](#29-nov-2026).
 - Three ways compared for how an answered ask says it ended: settled on 23 Nov by the states grid.
 - One system message for offline, in a family of system messages: reversed on 23 Nov: fix asks and notices.
 - What he can do nothing about as one quiet line: reversed on 23 Nov: a notice with an ask's header.
@@ -640,6 +758,7 @@ Reversed later:
 
 - A send has no Undo, and no hold before sending: reversed on 26 Nov: app v4 holds a send briefly and offers Undo
   meanwhile ([design system][ds]).
+  **Superseded in scope:** later clarified by [30 Nov, send cancellation and deletion](#30-nov-2026).
 - The edge waits for its brand exception before it is built: closed on 26 Nov: written into brand.md, built in v4.
 - The lab's sideways focused list (pick A): reversed on 26 Nov: "an exploration" ([waiting list audit][waiting]).
 - Settings undecided (24 Nov): partly settled on 26 Nov by the lab's 1 C, 2 B, 3 A ([lab][lab]).

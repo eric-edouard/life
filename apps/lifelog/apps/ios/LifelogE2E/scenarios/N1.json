@@ -6,12 +6,12 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "parity/opening.json"
+        "read_thread": "thread/opening.json"
       }
     },
     {
       "reads": {
-        "read_thread": "parity/sign-in.json"
+        "read_thread": "thread/sign-in.json"
       }
     }
   ],

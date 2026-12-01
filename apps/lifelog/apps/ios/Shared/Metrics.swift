@@ -50,12 +50,9 @@ enum Metrics {
         static let wash = 0.14
     }
 
-    /// The Pendant sheet's tiles: a stat tile's height, the light's square, the storage ring.
+    /// The Pendant sheet's indicator size.
     enum Tile {
-        static let statHeight: CGFloat = 128
         static let light: CGFloat = 84
-        static let ring: CGFloat = 56
-        static let battery: CGFloat = 71
     }
 
     /// A flat list row (the agent's wake list, the people sheet), and the round slot that leads it.
