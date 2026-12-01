@@ -9,7 +9,15 @@
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
-import { isNoResticRepository } from "@life/server/src/core/restic";
+import {
+  interpretResticBackup,
+  isNoResticRepository,
+  parseResticSummary,
+  RESTIC_CHECK_ARGS,
+  resticBackupArgs,
+  resticCompleteTagArgs,
+  resticForgetArgs,
+} from "@life/server/src/core/restic";
 import type { Db } from "@voice/db";
 import { backupFiles } from "@voice/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -18,12 +26,7 @@ import { exportArchive } from "./export";
 
 // A day's tries (index.ts tries at most hourly).
 const TRIES = 3;
-const BACKUP =
-  "backup --quiet --tag daily --host voice --ignore-inode --ignore-ctime";
-const SUNDAY = [
-  "forget --tag daily --group-by host,tags --keep-daily 14 --keep-weekly 8 --keep-monthly 24 --prune",
-  "check --read-data-subset=5%",
-];
+const SUNDAY = [resticForgetArgs("voice"), RESTIC_CHECK_ARGS];
 // The Mac's day (YYYY-MM-DD), as Sunday is: a day's snapshot and its tries follow the owner's clock.
 const localDate = (at: Date) => at.toLocaleDateString("sv-SE");
 
@@ -83,22 +86,25 @@ export function resticFor(db: Db, config: Config) {
     await rm(staging, { force: true, recursive: true });
     await exportArchive(db, AUDIO_DIR, staging);
     // The staging is new each day (new inodes and ctimes, the same mtimes): only content that
-    // changed is read again. 3: saved without some file it could not read.
-    const backup = await run([...BACKUP.split(" "), staging], [0, 3]);
-    const summary = JSON.parse(
-      backup.stdout.trim().split("\n").at(-1) ?? ""
-    ) as { data_added: number; snapshot_id: string };
-    const missed =
-      backup.code === 3
-        ? [
-            "restic backup: the snapshot is incomplete, some files could not be read",
-          ]
-        : [];
+    // changed is read again. Exit 3 is incomplete: never marked taken and never triggers forget --prune.
+    const backup = await exec(
+      resticBackupArgs("voice", staging, { json: false })
+    );
+    const outcome = interpretResticBackup(backup.code, backup.stderr);
+    if (!outcome.complete) {
+      throw new Error(outcome.error ?? backup.error);
+    }
+    const summary = parseResticSummary(backup.stdout);
+    if (!summary) {
+      throw new Error("restic backup: missing snapshot summary");
+    }
+    await run(resticCompleteTagArgs(summary.snapshot_id));
+    const missed: string[] = [];
     db.transaction((tx) => {
       tx.delete(backupFiles).where(eq(backupFiles.kind, "restic")).run();
       tx.insert(backupFiles)
         .values({
-          bytes: summary.data_added,
+          bytes: summary.data_added ?? 0,
           key: `restic/${summary.snapshot_id}`,
           kind: "restic",
           name: localDate(now),
@@ -110,9 +116,7 @@ export function resticFor(db: Db, config: Config) {
     // ponytail: a Sunday the Mac sleeps through skips that week's pass; keep the last pass if that matters.
     for (const args of now.getDay() === 0 ? SUNDAY : []) {
       // biome-ignore lint/performance/noAwaitInLoops: forget, then check
-      await run(args.split(" ")).catch((error: Error) =>
-        missed.push(error.message)
-      );
+      await run(args).catch((error: Error) => missed.push(error.message));
     }
     return missed.join("; ") || null;
   }

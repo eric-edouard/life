@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { clock, DAY } from "../core/clock";
 import { type AgentRole, BUILT_IN_RUNTIME } from "../core/names";
 import { off } from "../core/outputs";
-import { DESK_STORE } from "../core/paths";
-import { pathInside } from "../core/platform";
+import { DESK_STORE, LIFE_STATE_DIR } from "../core/paths";
+import { pathInside, slashed } from "../core/platform";
 import { settings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
 import type { Decision } from "../memory/decision-lines";
@@ -249,9 +249,46 @@ export const agentWaitOf = (a: AgentRow, s: AssignmentRow) =>
       }
     : null;
 
+const STATE_DESK_AGENTS = /(?:^|\/)desk\/agents\/(.+)$/;
+const EXTERNAL_ASSIGNMENT_NOTES = /(?:^|\/)(assignments\/[^/]+\/NOTES\.md)$/;
+
+/**
+ * Resolves a stored assignment `notes_path` against the current state dir and `desk.agentsRepo`:
+ * state-internal paths (`.../desk/agents/...`) always rehome under `stateDir`, external assignment notes rehome under
+ * `agentsRepo` when configured, and relative `assignments/...` paths resolve under `agentsRepo ?? <stateDir>/desk/agents`.
+ */
+export function resolveNotesPath(
+  notesPath: string,
+  {
+    agentsRepo = settings().desk?.agentsRepo,
+    stateDir = LIFE_STATE_DIR,
+  }: { agentsRepo?: string; stateDir?: string } = {}
+) {
+  if (!notesPath) {
+    return notesPath;
+  }
+  const normalized = slashed(notesPath);
+  const inDeskAgents = STATE_DESK_AGENTS.exec(normalized);
+  if (inDeskAgents?.[1]) {
+    return join(stateDir, "desk", "agents", inDeskAgents[1]);
+  }
+  if (!isAbsolute(notesPath) && normalized.startsWith("assignments/")) {
+    return join(agentsRepo ?? join(stateDir, "desk", "agents"), normalized);
+  }
+  if (agentsRepo && pathInside(agentsRepo, notesPath) === null) {
+    const ext = EXTERNAL_ASSIGNMENT_NOTES.exec(normalized);
+    if (ext?.[1]) {
+      return join(agentsRepo, ext[1]);
+    }
+  }
+  return notesPath;
+}
+
 /** An assignment's notes, as its file holds them; none before the agent wrote any. */
-export const readNotes = (s: Pick<AssignmentRow, "notes_path">) =>
-  existsSync(s.notes_path) ? readFileSync(s.notes_path, "utf8") : "";
+export const readNotes = (s: Pick<AssignmentRow, "notes_path">) => {
+  const path = resolveNotesPath(s.notes_path);
+  return path && existsSync(path) ? readFileSync(path, "utf8") : "";
+};
 
 /**
  * Agent `a`'s home in his agents repo (`agentsRepo`): its folder when that sits in the repo (the Personal agent's

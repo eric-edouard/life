@@ -286,3 +286,207 @@ test("the existing backup restores the catalog's undo history", async () => {
     rmSync(join(LIFE_STATE_DIR, "design-history.jsonl"), { force: true });
   }
 });
+
+/** An export with an archive containing both DB rows and a media file. */
+async function exportedWithMedia() {
+  const archive = temp("archive-media");
+  const db = new Database(join(archive, "whatsapp.sqlite"));
+  db.run("create table messages (id text, body text)");
+  db.run("insert into messages values ('a', 'hello'), ('b', 'world')");
+  db.close();
+  mkdirSync(join(archive, "media", "Media"), { recursive: true });
+  writeFileSync(join(archive, "media", "Media", "photo.jpg"), "jpeg-bytes");
+  const dir = join(temp("export-media"), "out");
+  await stage(dir, archive);
+  return dir;
+}
+
+test("an occupied archive with equal or higher row count but different content or missing/corrupt media is rejected read-only; matching superset passes", async () => {
+  const dir = await exportedWithMedia();
+
+  // 1. Higher row count (3 >= 2) but mismatched row content -> rejected, archive untouched.
+  const wrongRows = install();
+  mkdirSync(join(wrongRows.archive, "media", "Media"), { recursive: true });
+  writeFileSync(
+    join(wrongRows.archive, "media", "Media", "photo.jpg"),
+    "jpeg-bytes"
+  );
+  const badDb = new Database(join(wrongRows.archive, "whatsapp.sqlite"));
+  badDb.run("create table messages (id text, body text)");
+  badDb.run(
+    "insert into messages values ('x', 'other'), ('y', 'other'), ('z', 'other')"
+  );
+  badDb.close();
+  await expect(restore(dir, wrongRows)).rejects.toThrow(
+    "does not hold exported content"
+  );
+  expect(rowsIn(join(wrongRows.archive, "whatsapp.sqlite"))).toEqual({
+    messages: 3,
+  });
+
+  // 2. Superset rows ('a', 'b', 'c') but missing required media -> rejected.
+  const missingMedia = install();
+  mkdirSync(missingMedia.archive, { recursive: true });
+  const supDb1 = new Database(join(missingMedia.archive, "whatsapp.sqlite"));
+  supDb1.run("create table messages (id text, body text)");
+  supDb1.run(
+    "insert into messages values ('a', 'hello'), ('b', 'world'), ('c', 'newer')"
+  );
+  supDb1.close();
+  await expect(restore(dir, missingMedia)).rejects.toThrow(
+    "missing media/Media/photo.jpg"
+  );
+
+  // 3. Superset rows + wrong media bytes -> rejected.
+  mkdirSync(join(missingMedia.archive, "media", "Media"), { recursive: true });
+  writeFileSync(
+    join(missingMedia.archive, "media", "Media", "photo.jpg"),
+    "corrupted-bytes"
+  );
+  await expect(restore(dir, missingMedia)).rejects.toThrow(
+    "does not match exported media"
+  );
+
+  // 4. Superset rows + exact matching media -> accepted, archive kept untouched.
+  writeFileSync(
+    join(missingMedia.archive, "media", "Media", "photo.jpg"),
+    "jpeg-bytes"
+  );
+  const result = await restore(dir, missingMedia);
+  expect(result.kept).toBe(missingMedia.archive);
+  expect(rowsIn(join(missingMedia.archive, "whatsapp.sqlite"))).toEqual({
+    messages: 3,
+  });
+});
+
+test("disposable restore rehearsal: export -> restore to new root -> rehomed notes_path works -> next backup succeeds", async () => {
+  const oldAgents = temp("old-agents");
+  const stateNote = join(
+    LIFE_STATE_DIR,
+    "desk",
+    "agents",
+    "assignments",
+    "asg_state_0001",
+    "NOTES.md"
+  );
+  const extNote = join(oldAgents, "assignments", "asg_ext_0001", "NOTES.md");
+  mkdirSync(dirname(stateNote), { recursive: true });
+  mkdirSync(dirname(extNote), { recursive: true });
+  writeFileSync(stateNote, "State-internal assignment notes");
+  writeFileSync(extNote, "External agentsRepo assignment notes");
+
+  mkdirSync(dirname(DESK_STORE), { recursive: true });
+  const desk = new Database(DESK_STORE, { create: true });
+  desk.run("create table assignment (id text, notes_path text)");
+  desk.run("insert into assignment values ('asg_state_0001', ?)", [stateNote]);
+  desk.run("insert into assignment values ('asg_ext_0001', ?)", [extNote]);
+  desk.close();
+
+  let exportDir = "";
+  try {
+    exportDir = await exportedWithMedia();
+  } finally {
+    rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+    rmSync(oldAgents, { force: true, recursive: true });
+  }
+
+  // Restore into a completely fresh, separate root directory.
+  const root = temp("restored-root");
+  const newAgents = join(root, "agents");
+  const to = {
+    agentsRepo: newAgents,
+    archive: join(root, "machine", "archive"),
+    data: join(root, "data"),
+    state: join(root, "state"),
+  };
+  await restore(exportDir, to);
+
+  const expectedStateNote = join(
+    to.state,
+    "desk",
+    "agents",
+    "assignments",
+    "asg_state_0001",
+    "NOTES.md"
+  );
+  const expectedExtNote = join(
+    newAgents,
+    "assignments",
+    "asg_ext_0001",
+    "NOTES.md"
+  );
+  expect(readFileSync(expectedStateNote, "utf8")).toBe(
+    "State-internal assignment notes"
+  );
+  expect(readFileSync(expectedExtNote, "utf8")).toBe(
+    "External agentsRepo assignment notes"
+  );
+
+  // Verify desk.sqlite stored paths were rehomed to the new root (no old-root paths remain).
+  const restoredDesk = new Database(join(to.state, "desk", "desk.sqlite"), {
+    readonly: true,
+  });
+  try {
+    expect(
+      restoredDesk
+        .query<{ id: string; notes_path: string }, []>(
+          "select id, notes_path from assignment order by id"
+        )
+        .all()
+    ).toEqual([
+      { id: "asg_ext_0001", notes_path: expectedExtNote },
+      { id: "asg_state_0001", notes_path: expectedStateNote },
+    ]);
+  } finally {
+    restoredDesk.close();
+  }
+
+  // Re-attach backup key + repo in the restored install and run `bun life backup` cleanly.
+  const bin = join(root, "bin");
+  mkdirSync(bin, { recursive: true });
+  const resticLog = join(root, "restic.log");
+  writeFileSync(
+    join(bin, "restic"),
+    `#!/bin/sh
+echo "$@" >> '${resticLog}'
+case "$1" in
+  cat) echo "Fatal: repository does not exist" >&2; exit 10;;
+  backup) echo '{"total_bytes_processed":128,"backup_end":"2026-10-25T12:00:00.000Z","snapshot_id":"rehearse1234"}';;
+esac
+exit 0
+`,
+    { mode: 0o755 }
+  );
+  writeFileSync(join(to.state, "backup.key"), "rehearsal-backup-key\n");
+  const settingsPath = join(to.state, "settings.json");
+  writeFileSync(
+    settingsPath,
+    JSON.stringify({
+      ...JSON.parse(readFileSync(settingsPath, "utf8")),
+      backup: { repository: join(root, "repo") },
+    })
+  );
+  const nextBackup = Bun.spawnSync(
+    ["bun", join(import.meta.dir, "../desk/life-entry.ts"), "backup"],
+    {
+      env: {
+        ...process.env,
+        HOME: root,
+        LIFE_MACHINE_DIR: join(root, "machine"),
+        LIFE_OWNER_DATA_DIR: to.data,
+        LIFE_STATE_DIR: to.state,
+        NODE_ENV: "",
+        PATH: `${bin}:${process.env.PATH}`,
+      },
+    }
+  );
+  expect(nextBackup.exitCode).toBe(0);
+  const calls = readFileSync(resticLog, "utf8").trim().split("\n");
+  expect(calls[0]).toBe("cat config");
+  expect(calls[1]).toBe("init");
+  expect(calls[2]).toContain(
+    "backup --json --quiet --tag daily --tag life --host life"
+  );
+  expect(calls[3]).toBe("tag --add complete rehearse1234");
+  rmSync(root, { force: true, recursive: true });
+}, 60_000);

@@ -65,9 +65,10 @@ test("a snapshot a day, the repository made once, Sunday's forget and check", as
   const log = await Bun.file(join(dir, "calls")).text();
   expect(log).toContain("pw=hunter2");
   expect(log).toContain(
-    "backup --quiet --tag daily --host voice --ignore-inode --ignore-ctime"
+    "backup --quiet --tag daily --tag voice --host voice --ignore-inode --ignore-ctime"
   );
-  expect(await calls()).toEqual(["cat", "init", "backup"]);
+  expect(log).toContain("tag --add complete 5f2d0e1c9a");
+  expect(await calls()).toEqual(["cat", "init", "backup", "tag"]);
   expect(existsSync(join(dir, "restic-staging"))).toBe(false);
   expect(restic.status().lastSnapshotAt).not.toBeNull();
   // Taken today: nothing more.
@@ -76,7 +77,11 @@ test("a snapshot a day, the repository made once, Sunday's forget and check", as
 
   const sunday = new Date(2026, 9, 25, 12);
   expect(await restic.daily(sunday)).toBe(true);
-  expect(await calls()).toEqual(["cat", "backup", "forget", "check"]);
+  const sundayLog = await Bun.file(join(dir, "calls")).text();
+  expect(sundayLog).toContain(
+    "forget --host voice --tag daily,voice,complete --group-by host,tags"
+  );
+  expect(await calls()).toEqual(["cat", "backup", "tag", "forget", "check"]);
 
   // A failing day: three tries, then none until tomorrow; the last error is shown.
   await writeFile(join(dir, "fail"), "");
@@ -97,14 +102,21 @@ test("a snapshot a day, the repository made once, Sunday's forget and check", as
     "restic backup: Fatal: repository is locked"
   );
 
-  // An older restic's words for no repository; a snapshot saved without some file.
+  // Exit 3 (partial) on a Sunday: never marked taken, never tagged complete, never runs forget --prune, stays retryable.
   await rm(join(dir, "fail"));
   await rm(join(dir, "inited"));
   await writeFile(join(dir, "old"), "");
   await writeFile(join(dir, "partial"), "");
-  expect(await restic.daily(new Date(2026, 9, 27, 12))).toBe(true);
+  const nextSunday = new Date(2026, 10, 1, 12);
+  expect(await restic.daily(nextSunday)).toBe(false);
   expect(await calls()).toEqual(["cat", "init", "backup"]);
   expect(restic.status().lastError).toBe(
     "restic backup: the snapshot is incomplete, some files could not be read"
   );
+
+  // Same Sunday after partial condition clears: retries, tags complete, and runs Sunday forget + check.
+  await rm(join(dir, "partial"));
+  expect(await restic.daily(nextSunday)).toBe(true);
+  expect(await calls()).toEqual(["cat", "backup", "tag", "forget", "check"]);
+  expect(restic.status().lastError).toBeNull();
 });

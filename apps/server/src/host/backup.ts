@@ -6,16 +6,24 @@ import {
   rmSync,
   statfsSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { clock, HOUR } from "../core/clock";
-import { readJson } from "../core/files";
+import { readJson, writeJson } from "../core/files";
+import { oneAtATimeAcross } from "../core/lock";
 import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { HOME, MACHINE_DIR, WINDOWS } from "../core/platform";
 import { exec } from "../core/proc";
-import { isNoResticRepository } from "../core/restic";
+import {
+  interpretResticBackup,
+  isNoResticRepository,
+  parseResticSummary,
+  RESTIC_CHECK_ARGS,
+  resticBackupArgs,
+  resticCompleteTagArgs,
+  resticForgetArgs,
+} from "../core/restic";
 import { SECRETS, writeSecret } from "../core/secret";
 import { expand, readSettings, setSettings, settings } from "../core/settings";
 import { localTime } from "../memory/zones";
@@ -24,8 +32,10 @@ import { type Manifest, stage } from "./export";
 
 // The daily restic snapshot (docs/operations.md, "Backups and exports") to the `backup` setting's repository, run by
 // the nightly's tick (`afterNightDue`). Without the setting there is no backup, and the report says it is off.
-const STAGING = join(MACHINE_DIR, "backup-staging");
+export const BACKUP_STAGING = join(MACHINE_DIR, "backup-staging");
+export const BACKUP_LOCK = join(MACHINE_DIR, "backup.lock");
 const STATUS = join(LIFE_STATE_DIR, "backup.json");
+const inBackupTurn = oneAtATimeAcross(BACKUP_LOCK);
 
 /** The last good snapshot (when, its size, its id) and what went wrong in the last run. */
 interface Status {
@@ -234,84 +244,128 @@ export function backupLine(now: Date, s = readBackup()) {
   return `Last backup: ${[last, s?.error, leftOut, old && "OVER 48 H OLD"].filter(Boolean).join(" · ")}`;
 }
 
-/**
- * `bun life backup`: stages everything Life holds (`stage`, an export), snapshots it, and on Sundays forgets, prunes
- * and checks.
- */
-export async function backup() {
-  const target = settings().backup;
-  if (!target) {
-    return 0;
-  }
-  const env = {
-    ...process.env,
-    ...passwordOf(target),
-    RESTIC_REPOSITORY: expand(target.repository),
-  };
-  const missed: string[] = [];
-  const run = async (cmd: string[]) => {
-    const r = await exec(cmd, { env, timeout: HOUR });
-    if (r.code !== 0) {
-      const what = cmd.slice(0, 3).join(" ");
-      missed.push(`${what}: ${r.stderr.trim().slice(-300)}`);
-    }
-    return r;
-  };
-  // A repository nothing has made yet (voice off, or its first snapshot not run): this pass makes it. Any other failure
-  // of the read is the night's, recorded like the rest.
-  const there = await exec(["restic", "cat", "config"], { env, timeout: HOUR });
+interface BackupDeps {
+  exec?: typeof exec;
+  stage?: typeof stage;
+}
+
+/** Ensures the restic repository exists (running `restic init` on first run), recording any unexpected error in `missed`. */
+async function ensureResticRepo(
+  runExec: typeof exec,
+  run: (
+    cmd: string[]
+  ) => Promise<{ code: number; stderr: string; stdout: string }>,
+  env: Record<string, string | undefined>,
+  missed: string[]
+) {
+  const there = await runExec(["restic", "cat", "config"], {
+    env,
+    timeout: HOUR,
+  });
   if (isNoResticRepository(there.code, there.stderr)) {
     await run(["restic", "init"]);
   } else if (there.code !== 0) {
     missed.push(`restic cat config: ${there.stderr.trim().slice(-300)}`);
   }
-  // Last night's hashes, read before its staging goes: a file of the same size and mtime is not hashed again.
-  const last = readJson<Manifest>(join(STAGING, "manifest.json"))?.files;
-  rmSync(STAGING, { force: true, recursive: true });
-  let leftOut: string[];
-  try {
-    leftOut = (await stage(STAGING, undefined, last)).leftOut.projectFiles;
-  } catch (e) {
-    // No snapshot of half a staging: the day's tries go on (the lock is free again soon), the report says why.
-    writeFileSync(
-      STATUS,
-      `${JSON.stringify({ ...readJson<Status>(STATUS), error: `staging: ${(e as Error).message}` })}\n`
-    );
-    console.error(clock().toISOString(), `staging: ${(e as Error).message}`);
-    rmSync(STAGING, { force: true, recursive: true });
-    return 1;
+}
+
+/** Runs `restic backup` and qualifies complete (exit-0) snapshots with `complete`; partial exit-3 never qualifies. */
+async function snapshotAndQualify(
+  runExec: typeof exec,
+  run: (
+    cmd: string[]
+  ) => Promise<{ code: number; stderr: string; stdout: string }>,
+  env: Record<string, string | undefined>,
+  missed: string[]
+) {
+  const r = await runExec(
+    ["restic", ...resticBackupArgs("life", BACKUP_STAGING)],
+    { env, timeout: HOUR }
+  );
+  const outcome = interpretResticBackup(r.code, r.stderr);
+  const parsed = outcome.complete ? parseResticSummary(r.stdout) : undefined;
+  if (outcome.error) {
+    missed.push(outcome.error);
+  } else if (!parsed) {
+    missed.push("restic backup: missing snapshot summary");
   }
-  // Host `life`: the Mac's name changes with the network, and restic groups snapshots by host. The staging is
-  // cloned anew each night (new inodes and ctimes, the same mtimes): only content changes are read again. Exit 3:
-  // saved without the paths it could not read.
-  const r = await run([
-    ..."restic backup --json --quiet --tag daily --host life --ignore-inode --ignore-ctime".split(
-      " "
-    ),
-    STAGING,
+  if (!parsed) {
+    return;
+  }
+  // Qualify complete snapshots only after exit 0 so partial exit-3 snapshots never displace retention slots.
+  const tagged = await run([
+    "restic",
+    ...resticCompleteTagArgs(parsed.snapshot_id),
   ]);
-  const sum =
-    (r.code === 0 || r.code === 3) &&
-    JSON.parse(r.stdout.trim().split("\n").at(-1) ?? "");
-  // ponytail: a Sunday the Mac never wakes skips that week's pass; track the last pass if that ever matters.
-  if (sum && clock().getDay() === 0) {
-    const forget =
-      "forget --tag daily --group-by host,tags --keep-daily 14 --keep-weekly 8 --keep-monthly 24 --prune";
-    await run(["restic", ...forget.split(" ")]);
-    await run(["restic", "check", "--read-data-subset=5%"]);
+  return tagged.code === 0 ? parsed : undefined;
+}
+
+/**
+ * `bun life backup`: stages everything Life holds (`stage`, an export) under a cross-process lock, snapshots it,
+ * qualifies complete (exit-0) snapshots with the `complete` tag, and on Sundays forgets, prunes and checks complete
+ * Life snapshots only. Partial (exit-3) snapshots are never marked complete and never trigger `forget --prune`.
+ */
+export function backup(deps: BackupDeps = {}) {
+  const target = settings().backup;
+  if (!target) {
+    return Promise.resolve(0);
   }
-  const status: Status = {
-    ...readJson<Status>(STATUS),
-    ...(sum && {
-      bytes: sum.total_bytes_processed,
-      okAt: sum.backup_end,
-      snapshot: sum.snapshot_id.slice(0, 8),
-    }),
-    error: missed.join("; ") || undefined,
-    projectFilesLeftOut: leftOut.length > 0 ? leftOut : undefined,
-  };
-  writeFileSync(STATUS, `${JSON.stringify(status)}\n`);
-  // The nightly's launchd log keeps every run's errors; the status only the last.
-  console.error(clock().toISOString(), status.error ?? "ok");
-  return Number(missed.length > 0);
+  return inBackupTurn(async () => {
+    const runExec = deps.exec ?? exec;
+    const runStage = deps.stage ?? stage;
+    const env = {
+      ...process.env,
+      ...passwordOf(target),
+      RESTIC_REPOSITORY: expand(target.repository),
+    };
+    const missed: string[] = [];
+    const run = async (cmd: string[]) => {
+      const r = await runExec(cmd, { env, timeout: HOUR });
+      if (r.code !== 0) {
+        const what = cmd.slice(0, 3).join(" ");
+        missed.push(`${what}: ${r.stderr.trim().slice(-300)}`);
+      }
+      return r;
+    };
+    await ensureResticRepo(runExec, run, env, missed);
+    // Last night's hashes, read before its staging goes: a file of the same size and mtime is not hashed again.
+    const last = readJson<Manifest>(
+      join(BACKUP_STAGING, "manifest.json")
+    )?.files;
+    rmSync(BACKUP_STAGING, { force: true, recursive: true });
+    let leftOut: string[];
+    try {
+      leftOut = (await runStage(BACKUP_STAGING, undefined, last)).leftOut
+        .projectFiles;
+    } catch (e) {
+      // No snapshot of half a staging: the day's tries go on (the lock is free again soon), the report says why.
+      writeJson(STATUS, {
+        ...readJson<Status>(STATUS),
+        error: `staging: ${(e as Error).message}`,
+      });
+      console.error(clock().toISOString(), `staging: ${(e as Error).message}`);
+      rmSync(BACKUP_STAGING, { force: true, recursive: true });
+      return 1;
+    }
+    const completeSummary = await snapshotAndQualify(runExec, run, env, missed);
+    // ponytail: a Sunday the Mac never wakes skips that week's pass; track the last pass if that ever matters.
+    if (completeSummary && clock().getDay() === 0) {
+      await run(["restic", ...resticForgetArgs("life")]);
+      await run(["restic", ...RESTIC_CHECK_ARGS]);
+    }
+    const status: Status = {
+      ...readJson<Status>(STATUS),
+      ...(completeSummary && {
+        bytes: completeSummary.total_bytes_processed,
+        okAt: completeSummary.backup_end ?? clock().toISOString(),
+        snapshot: completeSummary.snapshot_id.slice(0, 8),
+      }),
+      error: missed.join("; ") || undefined,
+      projectFilesLeftOut: leftOut.length > 0 ? leftOut : undefined,
+    };
+    writeJson(STATUS, status);
+    // The nightly's launchd log keeps every run's errors; the status only the last.
+    console.error(clock().toISOString(), status.error ?? "ok");
+    return Number(missed.length > 0);
+  });
 }
