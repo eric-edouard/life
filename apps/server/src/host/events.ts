@@ -640,7 +640,7 @@ const endedReaders: Partial<
   Record<CallSource["name"], CallSource["readEnded"]>
 > = {
   ...Object.fromEntries(
-    NETWORKS.filter((n) => n.callOf && n.name !== "line").map((n) => [
+    NETWORKS.filter((n) => "callOf" in n && n.name !== "line").map((n) => [
       n.name,
       (since: Date, through: Date) => readEndedBridgedCalls(n, since, through),
     ])
