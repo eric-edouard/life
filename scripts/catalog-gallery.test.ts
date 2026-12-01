@@ -1,0 +1,57 @@
+import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { BLOCKS } from "../apps/server/src/records/answer-blocks";
+import exceptions from "./gallery-exceptions.json";
+
+const directory = join(
+  import.meta.dir,
+  "../apps/lifelog/apps/ios/Lifelog/DesignSystem"
+);
+const read = (file: string) => readFileSync(join(directory, file), "utf8");
+const catalogs = ["Catalog.swift", "CatalogAdditionalSamples.swift"].map(read);
+const entries = catalogs.flatMap((source) => [
+  ...source.matchAll(
+    /Sample\("(\w+)"(?:, route: \("\w+", \d+\))?(?:, model: \.(\w+))?\)/g
+  ),
+]);
+const pages = entries.map((entry) => entry[1]);
+
+// Preserve private implementation details. Include public and internal SwiftUI views,
+// layout components, toolbar controls and styles even when enclosed by #if DEBUG.
+const component =
+  /^ *(?:(?:public|internal|final|nonisolated) +)*(?:struct|enum|class)\s+(\w+)(?:<[^>]+>)?\s*:\s*[^\n{]*\b(?:View|ViewModifier|ButtonStyle|LabelStyle|ToolbarContent|Layout)\b/gm;
+test("each design component has its own reachable gallery sample", () => {
+  const components = readdirSync(directory, {
+    encoding: "utf8",
+    recursive: true,
+  })
+    .filter((file) => file.endsWith(".swift"))
+    .flatMap((file) =>
+      [...read(file).matchAll(component)].map((m) => m[1] ?? "")
+    );
+  expect(components.filter((name) => !pages.includes(name)).sort()).toEqual(
+    Object.keys(exceptions).sort()
+  );
+  expect(pages.length).toBe(new Set(pages).size);
+});
+
+test("the named gallery exceptions only shrink", () => {
+  const previous = Bun.spawnSync(
+    ["git", "show", "origin/main:scripts/gallery-exceptions.json"],
+    { cwd: import.meta.dir }
+  );
+  // Freeze the initial list too, before its first landing on the default branch.
+  const baseline = previous.success
+    ? Object.keys(JSON.parse(previous.stdout.toString()))
+    : ["CatalogGallery", "CatalogView", "ComponentLinkView"];
+  expect(
+    Object.keys(exceptions).filter((name) => !baseline.includes(name))
+  ).toEqual([]);
+});
+
+test("every answer block has exactly one indexed gallery page", () => {
+  expect(entries.flatMap((entry) => entry[2] ?? []).sort()).toEqual(
+    Object.keys(BLOCKS).sort()
+  );
+});

@@ -190,10 +190,13 @@ const STEP = {
 const isChat = (s?: Descriptor): s is Descriptor & { kind: "chat" } =>
   s?.kind === "chat";
 
-/** A source whose messages a draft goes into: chat or mail. */
-type Sending = Descriptor & { kind: "chat" | "mail" };
+/** A source whose messages a draft goes into: chat or mail, with its reader. */
+type Sending = Descriptor & {
+  kind: "chat" | "mail";
+  read: (since: Date, before?: Date) => SourceEvent[];
+};
 const isSending = (s: Descriptor): s is Sending =>
-  s.kind === "chat" || s.kind === "mail";
+  (s.kind === "chat" || s.kind === "mail") && Boolean(s.read);
 
 interface ChatSource {
   name: string;
@@ -306,11 +309,7 @@ export async function resolveDraft(
       `Not done: a draft's \`channel\` is the source it goes through: one of ${sending.map((x) => x.name).join(", ") || "none on this Mac"}.`
     );
   }
-  const problem = draftProblemOf(
-    draft,
-    s.kind === "mail" ? "mail" : "chat",
-    Boolean(s.send.opensWithSubject)
-  );
+  const problem = draftProblemOf(draft, s.kind === "mail" ? "mail" : "chat");
   if (problem) {
     throw new Error(`Not done: ${problem}.`);
   }

@@ -49,6 +49,7 @@ import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";
 import { connectGoogle } from "./connect-google";
 import { stage } from "./export";
+import { gateway } from "./gateway";
 import { connector } from "./http/http";
 import { macLinkAddress } from "./http/mac-link";
 import { buildServer } from "./http/mcp";
@@ -157,7 +158,7 @@ const commands: Record<string, () => number | Promise<number>> = {
   },
   /**
    * What the app shows, as JSON, so it reads none of Life's files: whether Life is set up, whether a phone is paired, the
-   * status page the watcher serves on this Mac with the key that opens it (`localKey`), and the helper commands a host
+   * status page the gateway serves on this Mac with the key that opens it (`localKey`), and the helper commands a host
    * keeps running with how often it runs the nightly and restarts a stopped command (`appAnswer`, host/app-answer.ts).
    */
   app() {
@@ -363,6 +364,8 @@ const commands: Record<string, () => number | Promise<number>> = {
     );
     return 0;
   },
+  /** The phone's path in: the connector, the Mac link and the status reads on loopback, on their own process so batch work never freezes them; never returns (kept running by the app). */
+  gateway,
   /**
    * Keeps gog's keyring password (`core/gog.ts`) for the helper, which has no shell profile: reads it from this
    * process's own `GOG_KEYRING_PASSWORD`, never from an argument, and says only whether it kept it.

@@ -54,7 +54,7 @@ export const appsToOpen = (
   running: string[],
   now: number,
   opened = openedAt,
-  stores = keptStores()
+  stores: Archived[] = keptStores()
 ) =>
   stores
     .flatMap((s) => {

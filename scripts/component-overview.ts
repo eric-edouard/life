@@ -17,6 +17,10 @@ export const APP = "apps/lifelog/apps/ios/Lifelog";
 const read = (path: string) => readFileSync(join(LIFE_CODE_DIR, path), "utf8");
 const COMPONENT = /^[A-Z]/;
 const APP_VIEW = /^struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\bView\b/gm;
+const launchHosts: Record<string, string> = {
+  "DesignSystem/Catalog.swift": "CatalogView",
+  "DesignSystem/ComponentLinkView.swift": "ComponentLinkView",
+};
 const COMMENT = /^(?:\/\/[^\n]*\n)+/;
 const COMMENT_MARK = /^\/\/ ?/gm;
 const RENDER = /export function render\(([^)]*)\)/;
@@ -28,6 +32,7 @@ const OPEN = /^- ([A-Z]\w+) · (.+)$/gm;
 
 /** Components the approved design does not call: each with the reason, so a new one cannot slip in unexamined. */
 export const notInAppV4: Record<string, string> = {
+  CatalogGallery: "the component gallery is a Debug tool opened from Settings",
   WhichPersonBlock:
     "an ask's person question is QuestionBlock's (`kind: person`), which draws it",
 };
@@ -41,14 +46,20 @@ export function readComponentOverview() {
     COMPONENT.test(basename(path))
   );
   const views = repoFiles(LIFE_CODE_DIR, [APP], [".swift"]).flatMap((file) => {
-    const source = read(file);
-    return [...source.matchAll(APP_VIEW)].map((match) => ({
-      file,
-      name: match[1] ?? "",
-      source:
-        source.slice(match.index + match[0].length).split(END_OF_VIEW, 1)[0] ??
-        "",
-    }));
+    const source = read(file).replace(
+      /^#if [^\n]+\n[\s\S]*?^#endif/gm,
+      (block) => block.replace(/^ {4}/gm, "")
+    );
+    return [...source.matchAll(APP_VIEW)]
+      .filter((match) => launchHosts[file.slice(APP.length + 1)] !== match[1])
+      .map((match) => ({
+        file,
+        name: match[1] ?? "",
+        source:
+          source
+            .slice(match.index + match[0].length)
+            .split(END_OF_VIEW, 1)[0] ?? "",
+      }));
   });
   const openSection =
     read("docs/design/2026-11-30-library-vs-app.md").split(

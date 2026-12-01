@@ -81,6 +81,8 @@ enum Metrics {
 
     /// Space between and inside elements, on a 4-point grid.
     enum Spacing {
+        /// Space between the two speakers in a turn.
+        static let threadSpeakerGap: CGFloat = 32
         static let xs: CGFloat = 4
         static let s: CGFloat = 8
         static let m: CGFloat = 12

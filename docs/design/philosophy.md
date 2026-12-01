@@ -516,6 +516,14 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 1 Dec 2026
+
+- Leave clearly more space between the owner's words and Life's reply in turn by turn and mix. <!-- picks: thread-speaker-gap -->
+- In threaded, put the owner's words in a right-aligned bubble. Life's answer starts at the leading edge. <!-- picks: thread-question-bubble -->
+- Use fewer text sizes across the conversation. Make paragraphs, lists and section labels large enough to read
+  alongside the owner's message. The thread uses a 22-point reading size and a 26-point headline, both scaled
+  with Dynamic Type. This supersedes the length-based sizing of 28 Nov and the 44-point one-idea headline. <!-- picks: thread-reading-size -->
+
 ### 30 Nov 2026
 
 - The phone keeps light mode: Auto, Dark or Light, as the app ships it; designs cover both themes (owner, 30 Nov 2026). <!-- picks: phone-appearance -->
@@ -537,6 +545,9 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
+| `thread-speaker-gap` | approved | More space between question and answer. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `thread-question-bubble` | approved | Threaded questions align right in a bubble. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `thread-reading-size` | approved | A 22-point reading size and 26-point headline. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `dark-only` | superseded by `phone-appearance` | The earlier dark-only phone | [App v4][v4] |
 | `phone-appearance` | approved | The phone applies Auto, Dark and Light. The design tokens support both themes. | [Appearance](2026-12-01-settings-rows/index.html#theme) |
 | `decision-follow-up` | approved | 1A · The outcome of a decision stays on the item. | [Decision follow-up][into-chat] |

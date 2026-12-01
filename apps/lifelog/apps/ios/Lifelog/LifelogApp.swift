@@ -50,11 +50,15 @@ struct LifelogApp: App {
         @ViewBuilder private var catalogOrRoot: some View {
             if let at = CommandLine.arguments.firstIndex(of: "-catalog") {
                 let rest = CommandLine.arguments.dropFirst(at + 1)
-                CatalogView(
-                    page: rest.first ?? "",
-                    scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0
-                )
-                .environment(appDelegate.playback)
+                if let page = rest.first, !page.hasPrefix("-") {
+                    CatalogView(
+                        page: page,
+                        scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0
+                    )
+                    .stores(of: appDelegate)
+                } else {
+                    CatalogView().stores(of: appDelegate)
+                }
             } else {
                 root
             }
@@ -109,8 +113,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         #endif
         _ = ScreenTiming.launched
         // This process's role and where its Mac link key comes from, before any store sends: the Mac pipes only the
-        // phones it paired.
+        // phones it paired. What only the library sees (a read Life did not answer, a Mac link dropped or dialed again)
+        // is an app event, where every other event of the phone's goes.
         MacLinkDialer.configure(role: .app, secret: MacLinkSecret.read)
+        AppEvents.sink = appEvent
         // Before any store opens: a restored library the owner chose replaces the live one.
         BackupStore.applyScheduledSwitch()
         library = Self.libraryAtLaunch()

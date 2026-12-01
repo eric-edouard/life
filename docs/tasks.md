@@ -80,7 +80,7 @@ to his agents through the desk, which starts and wakes them.
   `{"backend": "google", "account": "<his Google account>"}` (`isOn("todoList")`). Off: `backend()`, the one gate, refuses every
   call, the minute pass skips it, the connector offers no `change_todo_item` or `read_open_todo_items` tool, `changeTodoItem` refuses, and the
   rest of Life runs the same. The read-back and the auto-add permission exist only while
-  it is on. Settings are read once per process: turning it on or off takes a restart of the watcher. The connector's
+  it is on. Settings are read once per process: turning it on or off takes a restart of the watcher and the gateway. The connector's
   tools keep their names and arguments whatever the backend.
 - Reminders goes through `remctl` (github.com/viticci/remctl, MIT), at `~/bin/remctl` where its own installer puts it
   (Life.app no longer installs it). Google Tasks goes through `gog tasks … --json` as the setting's account. Their
@@ -294,8 +294,7 @@ reads the rest of its settings. How the report and the alerts go out:
   he picks its one `outgoing` option alone through `answer_check` (in the app, or with Send on the card's notification, on his phone or Watch) (`answerDecision`, `memory/draft-send.ts`), through
   Life's own bridge for that network (a new 1:1 WhatsApp chat is opened by its number first), or, for iMessage, through
   Messages.app (text, or one file then its text as a second message; no reply, reaction or mention; confirmed by the
-  sent row in chat.db), or, for mail, through gog's Gmail from one of his accounts (a new mail or a reply in the thread of one message; never reply-all, quote, signature or tracking; `bun life connect-google <account>` if gog says it lacks Gmail send). What the chat takes besides text is its send path's `takes` (a bridge's room features; Messages.app's, mail's and
-  GitHub's own limits), the one rule its refusal and `read_chats` (with a `chat`) both read, checked when asked and again before the send; a file is read once more and must match the
+  sent row in chat.db), or, for mail, through gog's Gmail from one of his accounts (a new mail or a reply in the thread of one message; never reply-all, quote, signature or tracking; `bun life connect-google <account>` if gog says it lacks Gmail send). What the chat takes besides text is its send path's `takes` (a bridge's room features, Messages.app's, mail's), the one rule its refusal and `read_chats` (with a `chat`) both read, checked when asked and again before the send; a file is read once more and must match the
   digest the card showed. The outcome (`sent` with the sent message's id, or `send-failed` with why, which may
   say it may have gone) is written on the decision and reaches its asker in `decision.answered`. A send that ended `not sent:`
   (nothing went) voids his answer: the card is open again, and only his own new answer sends it (once per answer; a
@@ -308,6 +307,6 @@ reads the rest of its settings. How the report and the alerts go out:
   **Send all**, every check per draft. Its chats are held, contested and withdrawn per chat: his message in any one
   withdraws the card, which never waits on another card. Only a batch whose every draft ended `not sent:` is open
   again; else it stays answered with each draft's outcome. It is never undone.
-- His Undo of a sent draft (`undoAnswer`, `answer_check` with `undo`, his token only): a Matrix redaction or his GitHub
-  comment deleted, only where the chat's own features allow a delete for everyone at that moment (`deleteLineOf`),
-  reported deleted once the bridge confirms. iMessage and mail have none.
+- His Undo of a sent draft (`undoAnswer`, `answer_check` with `undo`, his token only): a Matrix redaction, only where
+  the chat's own features allow a delete for everyone at that moment (`deleteLineOf`), reported deleted once the bridge
+  confirms. iMessage and mail have none.

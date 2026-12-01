@@ -26,7 +26,7 @@ import {
 } from "../../memory/read-matters";
 import { offersOf } from "../../memory/read-person-page";
 import { readResourceSamples, runs } from "../../memory/run-log";
-import { search } from "../../memory/search";
+import { searchInWorker } from "../../memory/search-in-worker";
 import { isToldLife } from "../../memory/sources";
 import { recordToldLife, TellLife } from "../../memory/told-life";
 import { chatsOf } from "../../memory/words";
@@ -107,7 +107,7 @@ import {
   WRITES,
 } from "./mcp-tool";
 
-// Life's connector: one MCP server, served by the watcher on loopback (`serve`, server.ts; a tunnel forwards
+// Life's connector: one MCP server, served by the gateway on loopback (`serve`, server.ts; a tunnel forwards
 // the `connector` setting's origin to it) at /mcp, for Claude and ChatGPT. Every tool calls the same read function as the memory CLI (`bun life memory ...`), so there is
 // no second implementation. Life reads; it forwards the owner's explicit corrections (`correct_memory`), on his explicit request in a
 // chat changes his Reminders (`change_todo_item`, through `changeTodoItem`); nothing else. Built with `readsOnly` (`buildServer(true)`), for his own Life's main session and pi agents and a frozen copy's agents over stdio (`isSecondLifeReading`), it registers only the reads, each within `READ_BUDGET`.
@@ -258,7 +258,7 @@ export function buildServer(readsOnly = false) {
     "search",
     `Find anything by its words or topic: a message about a flat, a talk about a trip. For how he or someone is, read \`read_people_and_organizations\` first (\`me\`, or the person). Searches the owner's memory (episodes: what happened; observations, each saying who spoke when not him; units), the exact words spoken in recordings, the chat messages and mail (no newsletters, the newest 5 thread-days) and Apple Notes versions holding all the words: chats and mail the last 90 days by default, notes any age; \`from\`/\`to\` bound every section; one cut at 12 says so. Returns cited passages with ids; \`fetch\` one for more.`,
     z.object({ query: z.string().min(2).max(500), ...range }),
-    ({ query, ...rest }) => search(query, rest)
+    ({ query, ...rest }) => searchInWorker(query, rest)
   );
   tool(
     server,

@@ -42,7 +42,7 @@ test("static words and the chat’s named slot match on both platforms", () => {
 });
 
 const production =
-  /\/(?:Fixtures|E2E)\/|(?:Previews?|Catalog|UICopy)\.swift$|\/ui-copy\.js$/;
+  /\/(?:Fixtures|E2E)\/|(?:Previews?|Catalog(?:AdditionalSamples)?|UICopy)\.swift$|\/ui-copy\.js$/;
 const comments = /^\s*\/\/.*$/gm;
 test("new library and Swift literals cannot bypass the shared words", () => {
   for (const file of repoFiles(

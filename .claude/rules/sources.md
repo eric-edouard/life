@@ -19,7 +19,7 @@ Moved from the root `AGENTS.md`.
   read-only; only the apps of enabled sources are kept open (`keptStores`). The bridges' homeserver is the buffer
   before the archive's copy: its `redaction_retention_period` stays null, its rooms are never purged and its database is
   never made again (the copy counts its event numbers) (his OK of the
-  new archive files `line.sqlite`, `instagram.sqlite`, 29 Oct 2026; `screen.sqlite`, 4 Nov 2026; the table `phone_calls` in `whatsapp.sqlite`, his "any architectural change" for calls, 5 Nov 2026; `phone.sqlite`, table `calls`, 10 Nov 2026; `messenger.sqlite`, his ask for the Messenger bridge, 14 Nov 2026; `github.sqlite`, the issues and comments of the repos he lists, 19 Nov 2026; `gmail.sqlite`, a full, append-only copy of each mailbox he signs in with Google, his "Archive, full copy", 28 Nov 2026).
+  new archive files `line.sqlite`, `instagram.sqlite`, 29 Oct 2026; `screen.sqlite`, 4 Nov 2026; the table `phone_calls` in `whatsapp.sqlite`, his "any architectural change" for calls, 5 Nov 2026; `phone.sqlite`, table `calls`, 10 Nov 2026; `messenger.sqlite`, his ask for the Messenger bridge, 14 Nov 2026; `github.sqlite`, the issues and comments of the repos he listed, 19 Nov 2026, kept but no longer copied (GitHub left, 30 Nov 2026); `gmail.sqlite`, a full, append-only copy of each mailbox he signs in with Google, his "Archive, full copy", 28 Nov 2026).
 
 - **Life's own output never re-enters memory:** its chat and mail are dropped as `life-output` (`units.ts`). A card's
   draft Life sent on his answer is his own message, read back from its chat like any other; only the communication

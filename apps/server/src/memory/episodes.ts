@@ -468,7 +468,7 @@ export async function episodes(evidence: Evidence) {
     },
     evidence.engine
   );
-  const { built: all, failed, read: sources, repos, skipped, truth } = evidence;
+  const { built: all, failed, read: sources, skipped, truth } = evidence;
   // A source that could not be read counts as a failure: the night must not commit a partial day.
   step.stats.failed += failed.length;
   const days = [...new Set(all.map((b) => b.unit.date))].sort();
@@ -482,13 +482,8 @@ export async function episodes(evidence: Evidence) {
     refOf,
     resolve,
   } = await readPeople();
-  // Area hints: the chats' projects, and each repo's project or the one Life inferred.
+  // Area hints: the chats' projects.
   const hints = chatAreas(truth);
-  for (const [repo, r] of repos) {
-    if (r.area) {
-      hints.set(repo, [r.area]);
-    }
-  }
   const levels = levelsWith({ canon, corrections, isOrganization });
   const refs = refContext(
     { canon, outsideDirectory, truth },

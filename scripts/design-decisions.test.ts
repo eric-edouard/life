@@ -161,10 +161,38 @@ const checks: Record<string, () => void> = {
     const field = app("Field/AskField");
     expect(field).toMatch(JOINED_FIELD);
     expect(field).toContain(
-      ".glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.sheet))"
+      ".background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.sheet))"
     );
     expect(field).toContain(
       'prompt: telling.map { "Tell Life about \\($0.title)…" }'
+    );
+  },
+  "thread-question-bubble": () => {
+    expect(app("Thread/ThreadView")).toContain("isBubble: layout == .threaded");
+    expect(read("docs/design/system/system.css")).toContain(
+      "align-self:flex-end"
+    );
+  },
+  "thread-reading-size": () => {
+    const type = app("DesignSystem/Typography");
+    expect(type).toContain("threadBody = TypeStep(size: 22");
+    expect(type).toContain("profileName = TypeStep(size: 26");
+    expect(app("Thread/AnswerView")).toContain("paragraph: .threadBody");
+    expect(read("assets/brand/tokens.css")).toContain(
+      "--text-thread-body: 22px"
+    );
+  },
+  "thread-speaker-gap": () => {
+    expect(phone("Shared/Metrics.swift")).toContain(
+      "threadSpeakerGap: CGFloat = 32"
+    );
+    for (const name of ["ThreadView", "Pager"]) {
+      expect(app(`Thread/${name}`)).toContain(
+        "Metrics.Spacing.threadSpeakerGap"
+      );
+    }
+    expect(read("docs/design/system/system.css")).toContain(
+      "margin:0 0 var(--thread-speaker-gap)"
     );
   },
   "waiting-count": () => {

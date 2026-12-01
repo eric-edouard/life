@@ -1,9 +1,7 @@
 import { existsSync } from "node:fs";
 import type { SourceName } from "../core/names";
 import type { IntegrationTerms } from "../records/integration";
-import type { InferredRepo } from "../records/observation";
 import type { SourceEvent, SourceFile } from "../records/source";
-import type { Person } from "../records/truth";
 
 // The source contract: what Life knows about each source, in one descriptor. Each reader gives its parts; the registry
 // (`memory/sources.ts`) lists them. Code asks a source's kind or what it can do, never its name.
@@ -28,16 +26,16 @@ export interface Newest {
 
 /**
  * An app's own store the archive copies (`archive.ts`), because the app wipes what is deleted or ages out. `app` writes
- * it and is kept running: closed, it receives nothing. `copy` copies what is new and says how many versions; `copies` is
- * the table each copy is a row of. `deleted`: what the app deletes is kept in the archive's `deleted` view, `media` its
- * column that names a copied file.
+ * it and is kept running: closed, it receives nothing. `copy` copies what is new and says how many versions (none for a
+ * store Life no longer copies, which stays in the archive and its exports); `copies` is the table each copy is a row of.
+ * `deleted`: what the app deletes is kept in the archive's `deleted` view, `media` its column that names a copied file.
  */
 export interface AppStore {
   /** The app that writes it, kept open; none for a bridge (the bridges' one job keeps it running). Read each time: a bridged network's is Beeper Desktop while Beeper copies it. */
   app?: string;
   copies: string;
-  /** Copies what is new into the archive (its count, for tests: Life reads none). A copy over the network is async: the archive never waits on it to copy the other stores. */
-  copy: () => unknown;
+  /** Copies what is new into the archive (its count, for tests: Life reads none), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
+  copy?: () => unknown;
   deleted?: { media?: string };
 }
 /**
@@ -79,8 +77,6 @@ export interface SendPath {
   opens?: (chat: string) => Promise<string | undefined>;
   /** How `to` names a chat it can open, for the agent asking (with `opens`). */
   opensHint?: string;
-  /** A chat it opens takes the draft's `subject` (a new issue's title). */
-  opensWithSubject?: true;
   /** How many people a chat holds, him included, as its network keeps them (a draft's "N people"); none when it can't say. */
   people?: (chat: string) => number | undefined;
   /** What of this draft its chat can't take (what `takes` says no to, by `takesProblemOf`, then its own limits: a file of this kind or size…), asked again just before the send; none when it takes all. */
@@ -189,23 +185,17 @@ export type Descriptor = {
         | "own_writing"
         | "screen"
         | "physical"
-        | "photos";
-      /** Called with `since` alone, so a reader may take its own optional arguments. */
-      read: (since: Date, before?: Date) => SourceEvent[];
-    }
-  /** His commits (whose repos are whose and who he is from his directory): one unit per repo and day, never extracted. */
-  | {
-      kind: "repo";
-      read: (
-        since: Date,
-        map: { me: Person; repos: RepoMap },
-        before?: Date
-      ) => SourceEvent[];
+        | "photos"
+        | "repo";
+      /**
+       * Called with `since` alone, so a reader may take its own optional arguments. None for a source Life no longer
+       * reads (`git`): its stored units stay, and their text is what the unit kept (`units.ts` `builtFor`).
+       */
+      read?: (since: Date, before?: Date) => SourceEvent[];
     }
   /** Recorded conversations: their units come from the watcher's store, their words from the voice server. */
   | { kind: "voice" }
 );
-
 /** Activity: what his devices record (commits, Screen Time, body measurements, photos), never someone else's words (a photo's caption is his): never extracted, importance 1 at most. */
 export const isActivity = (kind: Descriptor["kind"]) =>
   kind === "repo" ||
@@ -220,13 +210,6 @@ export const isWithin = (since: Date, before?: Date) => {
   return (item: { at: string }) => item.at >= from && (!to || item.at < to);
 };
 
-/** Which project and area a repo belongs to: his directory (`Project.repos`), else what Life inferred (`inferred`, set when it is one). */
-export interface Placement {
-  area: string | null;
-  inferred?: InferredRepo;
-  project: string | null;
-}
-export type RepoMap = Map<string, Placement>;
 /**
  * A file as every reader makes one: typed by its name or path when the source gives no type (or only "bytes", as mail
  * often types a PDF), `path` only if it is there.

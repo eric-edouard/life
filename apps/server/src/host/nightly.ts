@@ -59,7 +59,6 @@ import { pages } from "../memory/pages";
 import { projectSituations } from "../memory/project-situations";
 import { doneOf } from "../memory/read-open-items";
 import { writeRecordedDays } from "../memory/recorded-days";
-import { codeOn, mapRepos } from "../memory/repos";
 import {
   type Metered,
   metered,
@@ -187,14 +186,6 @@ async function readAgentsFor(rec: Pick<RunRecorder, "error">, since: string) {
     rec.error(e, { step: "memory.nightly.agents" });
     return { needsYou: undefined, rows: [] };
   }
-}
-
-/** Yesterday's Code rows. Never fails the night: a failure is logged and there are no rows. */
-function coded(day: string, rec: Pick<RunRecorder, "error">) {
-  return codeOn(daysBefore(day, 1)).catch((e: Error) => {
-    rec.error(e, { step: "memory.nightly.code" });
-    return [];
-  });
 }
 
 /** Yesterday's line on his screens (`screenLine`): one local day of stints. Never fails the night. */
@@ -566,7 +557,6 @@ export async function runNight(
   let spending: Awaited<ReturnType<typeof spent>>["spending"];
   let failure: ReturnType<typeof steps.failed> | undefined;
   try {
-    const repos = await steps.step("repos", () => mapRepos());
     // Who his Contacts name among the senders Life cannot: before the sources are read, so tonight's units and
     // counts already go by them (derived from Contacts; a failure is logged and the people kept still read).
     await writeContactPeople();
@@ -691,7 +681,6 @@ export async function runNight(
     }
     steps.at = "actions";
     const report = await acted(now, rec);
-    const commits = await coded(day, rec);
     const archive = await archiveLine(since);
     steps.at = "commit";
     commitMemory(["memory", "truth"], `Memory: ${day}`);
@@ -712,7 +701,6 @@ export async function runNight(
         (b) => ({ name: b.name, relation: b.text })
       ),
       checks: await readChecksFor(rec),
-      code: commits,
       done: await readDoneFor(rec, day),
       episodes: found,
       extracted,
@@ -723,7 +711,6 @@ export async function runNight(
       observed,
       paged,
       quota: hasQuota() ? quotaLine(q) : undefined,
-      repos,
       retired,
       screen: screenYesterday(day, rec),
       spent: used.lines,

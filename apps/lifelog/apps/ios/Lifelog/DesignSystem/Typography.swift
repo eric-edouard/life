@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Manrope only, the brand's one face (`docs/brand.md`): seven sizes, weights 450, 600 and 650. One bundled variable font, registered in Info.plist (`UIAppFonts`), whose weight is
+/// Manrope only, the brand's one face (`docs/brand.md`): weights 450, 600 and 650. One bundled variable font, registered in Info.plist (`UIAppFonts`), whose weight is
 /// set on its `wght` axis so 250 and 650 are real weights. Every text is one step of this scale, set with `.font(.step)`:
 /// the step is resolved in the view, so a change of Dynamic Type size shows at once. Nothing draws a size or weight of its own.
 struct TypeStep: Equatable {
@@ -12,11 +12,12 @@ struct TypeStep: Equatable {
     /// The system's monospaced face (`--font-mono`), for code in a context: the one step not in Manrope.
     var isMono = false
 
-    // The scale (docs/brand.md, Type; tokens.css `--text-*`): seven sizes, weights 450, 600 and 650.
-    /// Turn by turn's display sizes: the opening's "Hi", an answer of one idea, his words heading a turn.
+    // The scale (docs/brand.md, Type; tokens.css `--text-*`): weights 450, 600 and 650.
+    /// The opening’s greeting.
     static let greeting = TypeStep(size: 64, weight: 600, style: .largeTitle)
-    static let idea = TypeStep(size: 44, weight: 600, style: .largeTitle)
-    static let question = TypeStep(size: 34, weight: 650, style: .largeTitle)
+    /// Conversation copy uses one reading size at two weights, scaled with Dynamic Type.
+    static let threadBody = TypeStep(size: 22, weight: 450, style: .body)
+    static let threadStrong = TypeStep(size: 22, weight: 650, style: .body)
     /// A profile's name, the question a card puts, a figure, a screen's name.
     static let profileName = TypeStep(size: 26, weight: 650, style: .title2)
     /// An unfolded header, words he or someone said.

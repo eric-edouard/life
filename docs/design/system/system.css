@@ -30,6 +30,9 @@
 .sep{align-self:center;font-size:12px;color:var(--muted);padding:6px 0 0}
 .row3{display:flex;flex-wrap:wrap;gap:28px;justify-content:center;max-width:1260px}
 
+/* AskField masks the conversation beneath its rounded footprint in both appearances. */
+div.thread-field{background:var(--tile);border-radius:var(--panel-radius)}
+
 .life-system{
 --tap-target:44px;
 color-scheme:dark;color:var(--fg);font-family:var(--sans);font-size:16px;line-height:1.42;font-weight:450;-webkit-font-smoothing:antialiased;
@@ -39,6 +42,26 @@ color-scheme:dark;color:var(--fg);font-family:var(--sans);font-size:16px;line-he
 :where(button,a[href]){position:relative}
 /* The mark or pill keeps its drawn size. Its centred hit area is at least the app’s tap target. */
 :where(button,a[href])::before{content:"";position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:max(100%,var(--tap-target));height:max(100%,var(--tap-target))}
+
+/* ThreadView, ThreadTurnQuestion and AnswerView. Nested cards keep their own component type. */
+&:has(>.thread-turn){color-scheme:inherit}
+.thread-turn{display:flex;flex-direction:column}
+[data-thread-layout="pager"] & [data-earlier-turn]{display:none}
+[data-thread-layout="mix"] & [data-earlier-turn]{opacity:.55}
+[data-thread-layout="mix"] & .thread-turn + .thread-turn{margin-block-start:var(--thread-speaker-gap)}
+[data-thread-layout="threaded"] & .thread-turn + .thread-turn{margin-block-start:12px}
+.thread-question{margin:0 0 var(--thread-speaker-gap);text-align:center;font-size:var(--text-thread-body);font-weight:650;line-height:1.3;overflow-wrap:anywhere}
+[data-thread-layout="pager"] & .thread-question{opacity:.6}
+[data-thread-layout="threaded"] & .thread-question{align-self:flex-end;max-width:calc(100% - 48px);padding:8px 16px;border-radius:var(--block-radius);background:var(--tint);text-align:start}
+.thread-turn>.thread-headline{margin:0 0 6px;font-size:var(--text-profile);font-weight:650;letter-spacing:-.015em;line-height:1.18;text-wrap:balance}
+.thread-turn>.thread-headline[data-flag]{color:var(--flag)}
+.thread-turn>:is(.thread-body,.thread-inferred,.thread-summary,.thread-followup,.thread-section,ul,ol){font-size:var(--text-thread-body);line-height:1.45}
+.thread-turn>:is(.thread-body,.thread-inferred){margin:0}
+.thread-turn>.thread-inferred{color:var(--ai)}
+.thread-turn>.thread-summary{margin:0 0 16px;color:var(--muted)}
+.thread-turn>.thread-followup{margin:0 0 12px}
+.thread-body a{color:var(--fg);font-weight:650;text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
+.thread-turn>.thread-section{margin:18px 0 6px;font-weight:650}
 
 /* a face: an initial or a mark in a circle */
 .disc{width:44px;height:44px;border-radius:22px;background:var(--tint);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;flex:none}

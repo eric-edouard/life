@@ -29,11 +29,28 @@ struct PicturesBlock: View {
     @Environment(LifeStore.self) private var life
     @Environment(\.openURL) private var openURL
 
+    #if DEBUG
+        var sampleParties: [String: Party]?
+
+        static var catalogSample: some View {
+            var sample = PicturesBlock(refs: [Party.owner.ref])
+            sample.sampleParties = [Party.owner.ref: .owner]
+            return sample.disabled(true)
+        }
+    #endif
+
+    private func party(for ref: String) -> Party? {
+        #if DEBUG
+            if let sampleParties { return sampleParties[ref] }
+        #endif
+        return life.parties.byRef[ref]
+    }
+
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Metrics.Spacing.m) {
                 ForEach(refs, id: \.self) { ref in
-                    if let party = life.parties.byRef[ref] {
+                    if let party = party(for: ref) {
                         Button {
                             if let url = URL.lifeOpen(ref, name: party.name) { openURL(url) }
                         } label: {
