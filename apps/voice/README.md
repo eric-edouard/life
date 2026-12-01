@@ -5,7 +5,7 @@
   <img src="docs/assets/icon-light.png" alt="Life" width="112" height="112" />
 </picture>
 
-# lifelog
+# Life Voice
 
 **Everything your wearable recorder hears, kept safe on your iPhone and turned into conversations you can find, read
 and replay, with the server on your own Mac.**
@@ -21,7 +21,7 @@ and replay, with the server on your own Mac.**
 
 ## What it is
 
-lifelog replaces the companion app of a wearable recorder (a Limitless Pendant, or an Omi) with one you control. The
+Life's voice layer replaces the companion app of a wearable recorder (a Limitless Pendant, or an Omi) with one you control. The
 iPhone drains the recorder over Bluetooth, keeps every page on the phone before the recorder may delete it, and
 uploads only the speech. A small server on your Mac transcribes it, groups it into conversations, recognizes who
 spoke, and writes chapters, titles and summaries with your own ChatGPT or Claude subscription.
@@ -39,7 +39,7 @@ and it never pays twice for the same audio.
 - **Listening that follows the words:** the transcript lights as audio plays; tap a line to jump there.
 - **Who spoke:** speaker recognition that only learns from your own answers, and one short list of voices to name.
 - **The recorder's button:** one press transcribes the last minute and hands it to Claude or ChatGPT.
-- **Dictation stays out:** when you dictate to your Mac, the recorder hears it too; lifelog keeps that audio but never
+- **Dictation stays out:** when you dictate to your Mac, the recorder hears it too; the voice server keeps that audio but never
   sends it to a transcriber or a model.
 - **Glances:** widgets, Control Center, Shortcuts and a Watch app, each showing the recorder's last report with its
   age.
@@ -52,7 +52,7 @@ and it never pays twice for the same audio.
 flowchart LR
   P(["Pendant or Omi"]) -- "Bluetooth" --> I["iPhone<br/>stores every page, uploads speech"]
   subgraph Mac["Your Mac · Life.app"]
-    S["lifelog server<br/>SQLite · audio folder"]
+    S["voice server<br/>SQLite · audio folder"]
     H["Mac helper<br/>your ChatGPT or Claude subscription"]
   end
   I -- "Mac link, tailnet or your domain" --> S
@@ -88,7 +88,7 @@ More in [docs/architecture.md](docs/architecture.md).
 Build both from source (prebuilt, notarized releases are not published yet). The commands below run from Life's root.
 
 ```sh
-git clone https://github.com/eric-edouard/life.git   # lifelog lives in Life's repo, in apps/voice
+git clone https://github.com/eric-edouard/life.git   # voice lives in Life's repo, in apps/voice
 cd life
 bun install
 ```
@@ -116,7 +116,7 @@ bun run ios:project         # generates apps/voice/apps/ios/Life.xcodeproj
 ```
 
 Set `DEVELOPMENT_TEAM` and `PHONE_BUNDLE_ID` in `apps/ios/project.yml` to your own (every id derives from the bundle
-id), open the project in Xcode, pick your iPhone and run the `Lifelog` scheme. Then point the iPhone's Camera at the QR
+id), open the project in Xcode, pick your iPhone and run the `Life` scheme. Then point the iPhone's Camera at the QR
 code Life's setup shows (later, **Open Life on your phone** in Life's menu) to pair it, and pair your recorder from
 the Pendant screen.
 
@@ -154,7 +154,7 @@ Contributor and agent rules, with the invariants no change may break: [AGENTS.md
 | | |
 |---|---|
 | [Architecture](docs/architecture.md) | The pieces, who owns what, how a page becomes a chapter, where a feature goes |
-| [Decisions](docs/decisions.md) | The choices that shape lifelog and why |
+| [Decisions](docs/decisions.md) | The choices that shape Life's voice layer and why |
 | [Sync](docs/sync.md) | What the phone, the server and the Mac each own, and the feed |
 | [Processing](docs/processing.md) | From speech to words, conversations, speakers and summaries |
 | [Transcription server](docs/transcription-server.md) | Jobs, paying once, running the server, export and backups |
@@ -168,7 +168,7 @@ Contributor and agent rules, with the invariants no change may break: [AGENTS.md
 
 ## Security
 
-lifelog holds recordings of your life and of the people around you. Its threat model, where data and secrets live,
+Life's voice layer holds recordings of your life and of the people around you. Its threat model, where data and secrets live,
 and how to report a vulnerability: [SECURITY.md](SECURITY.md). Recording people may need their consent where you live.
 
 ## License

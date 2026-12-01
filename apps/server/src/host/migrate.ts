@@ -187,12 +187,18 @@ const SQLITE_SIDE_FILES = ["", "-wal", "-shm"];
 /** Options for `migrateVoiceDisk` (tests pass temporary folders and stubs). */
 export interface VoiceDiskMove {
   appData?: string;
-  isCheckoutOwn?: boolean;
+  canMoveFolders?: boolean;
   isHostRunning?: () => Promise<boolean>;
   machineDir?: string;
   state?: string;
-  stopJob?: (name: string) => Promise<void>;
+  stopJob?: (name: string, o?: { keepPlist?: boolean }) => Promise<void>;
 }
+
+/** Only the installed app (never a git checkout) running on his own Life (never a copy or demo) may move live voice folders. */
+export const canMoveVoiceFolders = (
+  dir = OWNER_DATA_DIR,
+  codeDir = LIFE_CODE_DIR
+) => !existsSync(join(codeDir, ".git")) && isOwnLife(dir);
 
 const isLifelogHostRunning = async () =>
   WINDOWS ? false : (await exec(["pgrep", "-x", "LifelogHost"])).code === 0;
@@ -253,7 +259,7 @@ function assertNoDiskConflicts(pairs: [boolean, string, string][]) {
   }
 }
 
-/** Ensures LifelogHost is not running and stops all voice launchd jobs before renaming live folders. */
+/** Ensures LifelogHost is not running and boots out all voice launchd jobs (keeping plists for `voice start --refresh`) before renaming live folders. */
 async function stopVoiceBeforeMove(o: VoiceDiskMove) {
   const checkHost = o.isHostRunning ?? isLifelogHostRunning;
   if (await checkHost()) {
@@ -264,25 +270,23 @@ async function stopVoiceBeforeMove(o: VoiceDiskMove) {
   if (!WINDOWS) {
     const stop = o.stopJob ?? stopRunning;
     for (const job of VOICE_JOBS) {
+      // Keep each plist intact so `life voice start --refresh` sees `hasVoiceJobs() === true` and restarts them.
       // biome-ignore lint/performance/noAwaitInLoops: stop each launchd job before moving open files
-      await stop(job);
+      await stop(job, { keepPlist: true });
     }
   }
 }
 
 /**
  * Moves voice's legacy folders (`APP_DATA/lifelog`, `APP_DATA/lifelog-quiet`) and watch store (`watch/lifelog.sqlite`)
- * into `APP_MACHINE_DIR/voice*` and `watch/voice.sqlite`. Runs only once per machine under its own lock, never from a
- * dev checkout against his own live Life. Returns what moved, or null when nothing old remained.
+ * into `APP_MACHINE_DIR/voice*` and `watch/voice.sqlite`. Runs only once per machine under its own lock, only from
+ * the installed app on his own Life (never from a dev checkout or a copy/demo). Returns what moved, or null when nothing old remained.
  */
 export async function migrateVoiceDisk(o: VoiceDiskMove = {}) {
   const appData = o.appData ?? APP_DATA;
   const machineDir = o.machineDir ?? APP_MACHINE_DIR;
   const state = o.state ?? LIFE_STATE_DIR;
-  const canMoveFolders = !(
-    o.isCheckoutOwn ??
-    (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife())
-  );
+  const canMoveFolders = o.canMoveFolders ?? canMoveVoiceFolders();
   const canMoveWatch = !isAppState(state);
 
   const oldVoice = join(appData, "lifelog");
@@ -347,7 +351,7 @@ export async function migrateSettings(
   migrateSettingsFile(state);
   await migrateCorrections(dir);
   const moved = await migrateVoiceDisk({
-    isCheckoutOwn: existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife(dir),
+    canMoveFolders: canMoveVoiceFolders(dir),
     state,
   });
   if (moved) {

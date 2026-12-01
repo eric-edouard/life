@@ -73,7 +73,7 @@ The page carries more for the phone (`edits`, `quietRanges`, `mac`, `switches`, 
   `{ place?, latitude, longitude, arrivedAt, leftAt }`; `leftAt` is null while the stay is under way. `/where` at the present instant may answer with a point that carries a time, while `/visits` gives the same stay with `leftAt` null: a reader of departures uses `/visits`.
 - **voices**: `GET /speakers/voices?from=&to=` (instants, at most 24 hours apart; a reader's token opens it). Read-only.
   One row for each speaker label of each job with a turn starting in the span: `jobId`, `speakerLabel`, `basis`
-  (`owner`: he answered this voice; `recognized`: lifelog named it by sound; null: nobody named it), `status` and
+  (`owner`: he answered this voice; `recognized`: the voice server named it by sound; null: nobody named it), `status` and
   `personId` as stored (`status` `not_relevant` is his answer "not relevant", a person is not meant; null when the
   label has no row), `mixed` (the label holds several voices), and `likeness`: up to two people, each `personId` and
   `score`, at least the likeness threshold (`RECOGNITION.likenessThreshold`) like the voice, judged without the exemplars of the span's own conversations. Empty when the label has no voice vector.

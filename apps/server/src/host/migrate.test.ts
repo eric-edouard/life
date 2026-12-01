@@ -10,9 +10,15 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { APP_FOLDERS } from "../core/platform";
 import { dayStart } from "../memory/zones";
 import { Correction } from "../records/observation";
-import { migrateSettings, migrateVoiceDisk, settingsOf } from "./migrate";
+import {
+  canMoveVoiceFolders,
+  migrateSettings,
+  migrateVoiceDisk,
+  settingsOf,
+} from "./migrate";
 
 test("the settings step drops `agents` and keeps the rest; a file without it is left as it is", async () => {
   const without = { sources: ["git"] };
@@ -137,15 +143,15 @@ test("the voice disk step stops voice jobs, atomically moves lifelog folders and
   writeFileSync(join(state, "watch", "lifelog.sqlite"), "db");
   writeFileSync(join(state, "watch", "lifelog.sqlite-wal"), "wal");
 
-  const stopped: string[] = [];
+  const stopped: [string, boolean | undefined][] = [];
   const moved = await migrateVoiceDisk({
     appData,
-    isCheckoutOwn: false,
+    canMoveFolders: true,
     isHostRunning: () => Promise.resolve(false),
     machineDir,
     state,
-    stopJob: (name) => {
-      stopped.push(name);
+    stopJob: (name, o) => {
+      stopped.push([name, o?.keepPlist]);
       return Promise.resolve();
     },
   });
@@ -155,11 +161,12 @@ test("the voice disk step stops voice jobs, atomically moves lifelog folders and
     voice: true,
     watch: true,
   });
+  // Every launchd job is booted out with keepPlist: true so `life voice start --refresh` still sees and restarts them.
   expect(stopped).toEqual([
-    "voice-server",
-    "voice-quiet",
-    "voice-identity",
-    "voice-embedder",
+    ["voice-server", true],
+    ["voice-quiet", true],
+    ["voice-identity", true],
+    ["voice-embedder", true],
   ]);
   expect(existsSync(oldVoice)).toBe(false);
   expect(existsSync(oldQuiet)).toBe(false);
@@ -184,7 +191,7 @@ test("the voice disk step stops voice jobs, atomically moves lifelog folders and
   expect(
     await migrateVoiceDisk({
       appData,
-      isCheckoutOwn: false,
+      canMoveFolders: true,
       isHostRunning: () => Promise.resolve(false),
       machineDir,
       state,
@@ -193,7 +200,23 @@ test("the voice disk step stops voice jobs, atomically moves lifelog folders and
   rmSync(root, { force: true, recursive: true });
 });
 
-test("the voice disk step refuses when LifelogHost runs or when both old and new paths exist, and skips folders from a dev checkout", async () => {
+test("canMoveVoiceFolders is true only for an installed app (no .git) on his own Life, never a checkout or a copy/demo", () => {
+  const root = mkdtempSync(join(tmpdir(), "life-migrate-guard-"));
+  const appCode = join(root, "app-resources");
+  const checkoutCode = join(root, "checkout");
+  const copyData = join(root, "copy-data");
+  mkdirSync(appCode, { recursive: true });
+  mkdirSync(join(checkoutCode, ".git"), { recursive: true });
+  mkdirSync(copyData, { recursive: true });
+
+  expect(canMoveVoiceFolders(APP_FOLDERS.data, appCode)).toBe(true);
+  expect(canMoveVoiceFolders(copyData, appCode)).toBe(false);
+  expect(canMoveVoiceFolders(APP_FOLDERS.data, checkoutCode)).toBe(false);
+  expect(canMoveVoiceFolders(copyData, checkoutCode)).toBe(false);
+  rmSync(root, { force: true, recursive: true });
+});
+
+test("the voice disk step refuses when LifelogHost runs or when both old and new paths exist, and skips folders when not allowed", async () => {
   const root = mkdtempSync(join(tmpdir(), "life-migrate-refuse-"));
   const appData = join(root, "AppSupport");
   const machineDir = join(appData, "Life");
@@ -206,7 +229,7 @@ test("the voice disk step refuses when LifelogHost runs or when both old and new
   await expect(
     migrateVoiceDisk({
       appData,
-      isCheckoutOwn: false,
+      canMoveFolders: true,
       isHostRunning: () => Promise.resolve(true),
       machineDir,
       state,
@@ -219,16 +242,21 @@ test("the voice disk step refuses when LifelogHost runs or when both old and new
   expect(stopped).toBe(0);
   expect(existsSync(join(appData, "lifelog"))).toBe(true);
 
-  // Dev checkout never moves the live folders.
+  // Dev checkout or copy/demo never moves live folders or stops jobs.
   expect(
     await migrateVoiceDisk({
       appData,
-      isCheckoutOwn: true,
+      canMoveFolders: false,
       isHostRunning: () => Promise.resolve(false),
       machineDir,
       state,
+      stopJob: () => {
+        stopped += 1;
+        return Promise.resolve();
+      },
     })
   ).toBeNull();
+  expect(stopped).toBe(0);
   expect(existsSync(join(appData, "lifelog"))).toBe(true);
 
   // Conflict: both old and new exist -> refuse, touch nothing.
@@ -236,7 +264,7 @@ test("the voice disk step refuses when LifelogHost runs or when both old and new
   await expect(
     migrateVoiceDisk({
       appData,
-      isCheckoutOwn: false,
+      canMoveFolders: true,
       isHostRunning: () => Promise.resolve(false),
       machineDir,
       state,
