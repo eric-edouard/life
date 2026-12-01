@@ -1,4 +1,5 @@
 import A2UICore
+import A2UIJSON
 import A2UISwiftUI
 import BasicCatalog
 import BasicCatalogSwiftUI
@@ -53,7 +54,7 @@ enum LifeA2UICatalog {
 
     private static func customAPI(name: String, fallback: AnyComponentAPI? = nil) -> AnyComponentAPI {
         if let json = LifeCatalogSpec.current.schemaJSON(for: name),
-            let schema = try? Schema(instance: json)
+            let schema = try? Schema(instance: json, remoteSchemas: A2UICommonSchema.allSchemas)
         {
             return AnyComponentAPI(name: name, schema: schema)
         }
