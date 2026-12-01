@@ -7,9 +7,10 @@ import { readImportedConversation } from "../sources/assistants";
 import type { Descriptor } from "../sources/contract";
 import { openStore, turnPlace, withStore } from "../sources/voice-server";
 import { askPageOf, noAskPageOf } from "./card-request";
+import { isDeleted } from "./deletions";
 import { matterOfSteps } from "./matter-read";
 import { readMatterBook } from "./matters";
-import { readIndex, readUnit } from "./memory-files";
+import { deletionsNow, readIndex, readUnit } from "./memory-files";
 import { readFiles } from "./message-files";
 import { type Need, needRefsOf } from "./needs";
 import {
@@ -226,13 +227,39 @@ async function findMatterOrObservation(
   }
   const observation = readIndex((db) =>
     db
-      .query<{ date: string; id: string; text: string }, [string]>(
-        "select id, date, text from observations where id = ?"
+      .query<
+        {
+          channel: string;
+          date: string;
+          id: string;
+          ref: string;
+          text: string;
+          unit: string;
+        },
+        [string]
+      >(
+        "select id, date, text, channel, ref, unit from observations where id = ?"
       )
       .get(id)
   );
-  return observation
-    ? hit({ kind: "observation", observation })
+  return observation &&
+    !isDeleted(
+      {
+        channel: observation.channel,
+        id: observation.id,
+        ref: observation.ref,
+        unit: observation.unit,
+      },
+      deletionsNow()
+    )
+    ? hit({
+        kind: "observation",
+        observation: {
+          date: observation.date,
+          id: observation.id,
+          text: observation.text,
+        },
+      })
     : miss(`no observation ${id}`);
 }
 

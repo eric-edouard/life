@@ -2,9 +2,9 @@ import { Database } from "bun:sqlite";
 import { expect, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { writeJson } from "../core/files";
+import { appendJsonl, writeJson } from "../core/files";
 import { promptNameOf } from "../models/prompt-parts";
-import type { Observation } from "../records/observation";
+import { Correction, type Observation } from "../records/observation";
 import type { ReadReply } from "../records/read-reply";
 import { SUMMARY_READ } from "../records/read-reply";
 import type { Unit } from "../records/unit";
@@ -18,7 +18,12 @@ import { readSpokenTurns } from "../sources/voice-server-conversations";
 import { currentSummaries } from "./conversation-summaries";
 import { cutOf, type Deletions, NO_DELETIONS } from "./deletions";
 import { buildIndex, reindexUnits } from "./index-writer";
-import { INDEX, readReplyPath, situationPath } from "./memory-files";
+import {
+  CORRECTIONS,
+  INDEX,
+  readReplyPath,
+  situationPath,
+} from "./memory-files";
 import { heldLines } from "./read-person-page";
 import { READS, storeReply } from "./read-replies";
 import { OWNER } from "./read-truth";
@@ -350,4 +355,125 @@ test("a voice passage shows only while every turn of its span is his: a turn del
       cuts: new Map([["job-1:1", [cutOf("job-1:1", "one", 0, 3)]]]),
     })
   ).toEqual(["two", "three"]);
+});
+
+test("search hides deleted observations, units, and source-qualified messages live before any index rebuild", async () => {
+  mkdirSync(dirname(INDEX), { recursive: true });
+  const waUnit = {
+    date: "2026-10-14",
+    end: "2026-10-14T10:05:00.000Z",
+    hash: "a".repeat(16),
+    id: "unit_00000000wa01",
+    key: "chat-wa",
+    people: ["owner"],
+    refs: ["m1", "m3"],
+    schemaVersion: 1 as const,
+    source: "whatsapp" as const,
+    start: "2026-10-14T10:00:00.000Z",
+    stats: { chars: 40, fromMe: 1, items: 3 },
+    title: "Lantern chat",
+  };
+  const imUnit = {
+    ...waUnit,
+    hash: "b".repeat(16),
+    id: "unit_00000000im01",
+    key: "chat-im",
+    source: "imessage" as const,
+    title: "Harbor chat",
+  };
+  const waObs = {
+    area: "home" as const,
+    at: "2026-10-14T10:02:00.000Z",
+    confidence: 0.95,
+    date: "2026-10-14",
+    id: "obs_00000000wa02",
+    importance: 3 as const,
+    madeBy: {
+      engine: "claude",
+      model: "test",
+      prompt: "p",
+      run: "r",
+      unitHash: "a".repeat(16),
+    },
+    quote: "secret lantern code",
+    schemaVersion: 1 as const,
+    source: { channel: "whatsapp" as const, ref: "m2" },
+    speaker: "owner",
+    subjects: ["owner"],
+    text: "WhatsApp lantern note",
+    type: "fact" as const,
+    unit: waUnit.id,
+    validFrom: "2026-10-14",
+    validTo: null,
+    when: null,
+  };
+  const imObs = {
+    ...waObs,
+    id: "obs_00000000im02",
+    madeBy: { ...waObs.madeBy, unitHash: "b".repeat(16) },
+    quote: "harbor lantern note",
+    source: { channel: "imessage" as const, ref: "m2" },
+    text: "iMessage lantern note",
+    unit: imUnit.id,
+  };
+  buildIndex(
+    [waObs, imObs],
+    INDEX,
+    {
+      corrections: [],
+      live: new Set([waUnit.id, imUnit.id]),
+      retired: new Map(),
+      standing: new Map(),
+    },
+    [{ unit: waUnit }, { unit: imUnit }]
+  );
+  const embed = spyOn(
+    await import("./vectors"),
+    "embedQuery"
+  ).mockResolvedValue({});
+  try {
+    const before = await search("lantern");
+    expect(before).toContain("WhatsApp lantern note");
+    expect(before).toContain("iMessage lantern note");
+    expect(before).toContain("Lantern chat");
+
+    // Delete msg:whatsapp|m2 WITHOUT rebuilding index.sqlite: WhatsApp observation hides immediately,
+    // while iMessage observation with the same raw id "m2" stays visible.
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-10-14T11:00:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: ["a".repeat(16)],
+        refs: ["msg:whatsapp|m2"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    const afterMsg = await search("lantern");
+    expect(afterMsg).not.toContain("WhatsApp lantern note");
+    expect(afterMsg).toContain("iMessage lantern note");
+
+    // Deleting waUnit whole hides its unit row immediately without reindexing.
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-10-14T11:01:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: [waUnit.id],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    expect(await search("lantern")).not.toContain("Lantern chat");
+  } finally {
+    embed.mockRestore();
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(INDEX, { force: true });
+  }
 });

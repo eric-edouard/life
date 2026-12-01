@@ -13,6 +13,8 @@ import { parseTurnRef } from "../sources/voice-server";
 export interface Deletions {
   /** The cuts of each ref, in the order he recorded them. */
   cuts: ReadonlyMap<string, Cut[]>;
+  /** The newest deletion timestamp (`Correction.at`) for each deleted or cut ref key (`refKeyOf`). */
+  deletedAt?: ReadonlyMap<string, string>;
   /** Each derived read shown the deleted words (`shownKeyOf`), with the instant of that deletion. */
   hidden: ReadonlyMap<string, string>;
   /** A unit's hash as it stood before a deletion of its words: what was read under it is gone, never history. */
@@ -24,6 +26,7 @@ export interface Deletions {
 /** No deletion at all: a process's, a test's, or a read of words nothing touched. */
 export const NO_DELETIONS: Deletions = {
   cuts: new Map(),
+  deletedAt: new Map(),
   hidden: new Map(),
   oldHashes: new Set(),
   refs: new Set(),
@@ -38,6 +41,24 @@ export const refKeyOf = (ref: string) => {
   return t ? `${t.jobId}:${t.turnIndex}` : ref;
 };
 
+/**
+ * Normalizes a stored source ref with its channel: a non-voice raw message id becomes `msg:<channel>|<ref>`, while
+ * already-qualified refs (`msg:…`, `file:…`) and voice turns (`job:turn`) keep their own canonical key.
+ */
+export function sourceRefOf(channel: string | undefined, ref: string): string {
+  if (!ref) {
+    return "";
+  }
+  const t = parseTurnRef(ref);
+  if (t) {
+    return `${t.jobId}:${t.turnIndex}`;
+  }
+  if (ref.startsWith("msg:") || ref.startsWith("file:")) {
+    return ref;
+  }
+  return channel && channel !== "voice" ? messageRefOf(channel, ref) : ref;
+}
+
 /** Whether he deleted `ref`'s line whole (a turn matched by `refKeyOf`, however either side spelled it). */
 export const isGone = (ref: string, d: Deletions) =>
   d.refs.has(ref) || d.refs.has(refKeyOf(ref));
@@ -49,18 +70,31 @@ export const cutsOn = (ref: string, d: Deletions) =>
 /** Whether he cut words inside `ref` (its line stays, some of its words gone): a text built beside it, a clip of it, shows none. */
 export const isCut = (ref: string, d: Deletions) => cutsOn(ref, d).length > 0;
 
+/** When `ref` was most recently deleted or cut (`Correction.at`), if recorded. */
+export const deletedAtOf = (ref: string, d: Deletions) =>
+  d.deletedAt?.get(ref) ?? d.deletedAt?.get(refKeyOf(ref));
+
 /** Every deletion among his corrections, as the reads apply them. Pure. */
 export function deletionsOf(corrections: readonly Correction[]): Deletions {
   const refs = new Set<string>();
   const oldHashes = new Set<string>();
   const cuts = new Map<string, Cut[]>();
+  const deletedAt = new Map<string, string>();
   const hidden = new Map<string, string>();
+  const markAt = (key: string, at: string) => {
+    const prev = deletedAt.get(key) ?? "";
+    if (at > prev) {
+      deletedAt.set(key, at);
+    }
+  };
   for (const c of corrections) {
     if (c.kind !== "deleted") {
       continue;
     }
     for (const ref of c.refs) {
-      refs.add(refKeyOf(ref));
+      const key = refKeyOf(ref);
+      refs.add(key);
+      markAt(key, c.at);
     }
     for (const hash of c.oldHashes) {
       oldHashes.add(hash);
@@ -68,12 +102,13 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
     for (const cut of c.cuts) {
       const ref = refKeyOf(cut.ref);
       cuts.set(ref, [...(cuts.get(ref) ?? []), cut]);
+      markAt(ref, c.at);
     }
     for (const key of c.shown) {
       hidden.set(key, [hidden.get(key) ?? "", c.at].sort().at(-1) as string);
     }
   }
-  return { cuts, hidden, oldHashes, refs };
+  return { cuts, deletedAt, hidden, oldHashes, refs };
 }
 
 /**
@@ -174,8 +209,9 @@ export const isHiddenUntilRedone = (
   return at !== undefined && built < at;
 };
 
-/** What a record read from words rests on: its own id, the line it cites, its unit and the unit's hash then. */
+/** What a record read from words rests on: its own id, the channel and line it cites, its unit and the unit's hash then. */
 export interface ReadFrom {
+  channel?: string;
   id: string;
   ref: string;
   unit?: string;
@@ -183,14 +219,46 @@ export interface ReadFrom {
 }
 
 /**
- * Whether a record read from those words is gone: he deleted it, the line it cites or its unit, or it was read under a
- * unit hash a deletion changed (its words went, so what was read from them is gone, never history).
+ * Whether a record read from those words is gone: he deleted or cut it, the channel-qualified line it cites or its
+ * unit, or it was read under a unit hash a deletion changed (its words went, so what was read from them is gone, never
+ * history).
  */
-export const isDeleted = (r: ReadFrom, d: Deletions) =>
-  isGone(r.id, d) ||
-  isGone(r.ref, d) ||
-  (r.unit !== undefined && isGone(r.unit, d)) ||
-  (r.unitHash !== undefined && d.oldHashes.has(r.unitHash));
+export const isDeleted = (r: ReadFrom, d: Deletions) => {
+  const qualified =
+    r.channel !== undefined && r.ref !== ""
+      ? sourceRefOf(r.channel, r.ref)
+      : undefined;
+  return (
+    isGone(r.id, d) ||
+    isGone(r.ref, d) ||
+    isCut(r.ref, d) ||
+    (qualified !== undefined &&
+      (isGone(qualified, d) || isCut(qualified, d))) ||
+    (r.unit !== undefined && isGone(r.unit, d)) ||
+    (r.unitHash !== undefined && d.oldHashes.has(r.unitHash))
+  );
+};
+
+/** Whether an observation record is deleted or cut under `d` (by id, source-qualified ref, unit, or old unitHash). */
+export const isObservationDeleted = (
+  o: {
+    id: string;
+    madeBy?: { unitHash?: string };
+    source?: { channel?: string; ref?: string };
+    unit?: string;
+  },
+  d: Deletions
+) =>
+  isDeleted(
+    {
+      channel: o.source?.channel,
+      id: o.id,
+      ref: o.source?.ref ?? "",
+      unit: o.unit,
+      unitHash: o.madeBy?.unitHash,
+    },
+    d
+  );
 
 /**
  * The stored layers a deletion is worked out over, as the door reads them: ids and refs only, never a text, so nothing of
@@ -237,18 +305,19 @@ export function dependentsOf(
   refs: readonly string[],
   layers: DeletionLayers
 ): Dependents {
-  const asked = new Set(refs);
+  const asked = new Set(refs.map(refKeyOf));
   const units = layers.units.filter(
-    (u) => asked.has(u.id) || u.refs.some((r) => asked.has(r))
+    (u) => asked.has(u.id) || u.refs.some((r) => asked.has(refKeyOf(r)))
   );
   const unitIds = new Set(units.map((u) => u.id));
   const facts = layers.observations.filter(
-    (o) => asked.has(o.id) || asked.has(o.source) || unitIds.has(o.unit)
+    (o) =>
+      asked.has(o.id) || asked.has(refKeyOf(o.source)) || unitIds.has(o.unit)
   );
   const steps = new Set([...asked, ...facts.map((o) => o.id)]);
   // A matter he names is reached by its own id; another by a step of it.
   const matters = layers.matters.filter(
-    (m) => asked.has(m.id) || m.steps.some((s) => steps.has(s))
+    (m) => asked.has(m.id) || m.steps.some((s) => steps.has(refKeyOf(s)))
   );
   // A matter he deleted takes its to-do items with it: his list's steps go as his Drop removes them.
   const removed = new Set([
@@ -260,8 +329,8 @@ export function dependentsOf(
       .filter(
         (c) =>
           asked.has(c.id) ||
-          (c.subject !== undefined && steps.has(c.subject)) ||
-          (c.refs ?? []).some((r) => steps.has(r))
+          (c.subject !== undefined && steps.has(refKeyOf(c.subject))) ||
+          (c.refs ?? []).some((r) => steps.has(refKeyOf(r)))
       )
       .map((c) => c.id),
     facts: facts.map((o) => o.id),

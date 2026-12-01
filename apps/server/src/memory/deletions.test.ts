@@ -5,6 +5,7 @@ import {
   cutOf,
   type DeletionLayers,
   type Deletions,
+  deletedAtOf,
   deletedWordsOf,
   deletionsOf,
   dependentsOf,
@@ -12,6 +13,7 @@ import {
   isHiddenUntilRedone,
   NO_DELETIONS,
   shownKeyOf,
+  sourceRefOf,
 } from "./deletions";
 
 // A deletion: its record, and the one rule every read applies to the words it removed. Made-up refs throughout.
@@ -227,4 +229,66 @@ test("a deletion names refs, cuts or both: one that names neither is refused whe
       })
     ).success
   ).toBe(false);
+});
+
+test("source-qualified deletions isolate identical raw message ids across sources (#1829) and track deletion timestamps", () => {
+  const cut = cutOf("msg:whatsapp|99", "secret pier code", 0, 6);
+  const d = deletionsOf([
+    deleted({
+      at: "2026-11-24T09:00:00.000Z",
+      refs: ["msg:whatsapp|42"],
+    }),
+    deleted({
+      at: "2026-11-24T10:00:00.000Z",
+      cuts: [cut],
+    }),
+  ]);
+  expect(deletedAtOf("msg:whatsapp|42", d)).toBe("2026-11-24T09:00:00.000Z");
+  expect(deletedAtOf("msg:whatsapp|99", d)).toBe("2026-11-24T10:00:00.000Z");
+
+  // WhatsApp raw id 42 is hidden; iMessage raw id 42 is untouched.
+  expect(isDeleted({ channel: "whatsapp", id: "obs_wa", ref: "42" }, d)).toBe(
+    true
+  );
+  expect(isDeleted({ channel: "imessage", id: "obs_im", ref: "42" }, d)).toBe(
+    false
+  );
+
+  // Cutting words in msg:whatsapp|99 hides facts citing whatsapp|99 without affecting imessage|99.
+  expect(
+    isDeleted({ channel: "whatsapp", id: "obs_wa_cut", ref: "99" }, d)
+  ).toBe(true);
+  expect(
+    isDeleted({ channel: "imessage", id: "obs_im_cut", ref: "99" }, d)
+  ).toBe(false);
+
+  // dependentsOf over source-qualified layers reaches only the matching source's unit, fact, and card.
+  const dep = dependentsOf(["msg:whatsapp|42"], {
+    cards: [
+      { id: "dec_wa", subject: "obs_wa" },
+      { id: "dec_im", subject: "obs_im" },
+    ],
+    matters: [],
+    observations: [
+      {
+        id: "obs_wa",
+        source: sourceRefOf("whatsapp", "42"),
+        unit: "unit_wa",
+      },
+      {
+        id: "obs_im",
+        source: sourceRefOf("imessage", "42"),
+        unit: "unit_im",
+      },
+    ],
+    shown: [],
+    todoItems: [],
+    units: [
+      { id: "unit_wa", refs: [sourceRefOf("whatsapp", "42")] },
+      { id: "unit_im", refs: [sourceRefOf("imessage", "42")] },
+    ],
+  });
+  expect(dep.units).toEqual(["unit_wa"]);
+  expect(dep.facts).toEqual(["obs_wa"]);
+  expect(dep.cards).toEqual(["dec_wa"]);
 });

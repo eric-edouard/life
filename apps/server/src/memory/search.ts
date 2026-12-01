@@ -10,7 +10,7 @@ import {
   summaryLine,
   summaryTextOf,
 } from "./conversation-summaries";
-import { type Deletions, isCut, isGone } from "./deletions";
+import { type Deletions, isCut, isDeleted, isGone } from "./deletions";
 import {
   COLUMNS,
   CURRENT,
@@ -121,10 +121,11 @@ function unitCandidates(
   q: string,
   range: DayRange,
   hasVector: boolean,
-  op: "AND" | "OR"
+  op: "AND" | "OR",
+  d: Deletions = deletionsNow()
 ) {
   const u = between("u.date", range);
-  return candidatesOf(
+  const found = candidatesOf(
     db,
     ftsQuery(q, op),
     hasVector,
@@ -135,26 +136,54 @@ function unitCandidates(
     },
     u.args
   );
+  if (d.refs.size === 0) {
+    return found;
+  }
+  return {
+    hashes: found.hashes.filter((r) => !isGone(r.id, d)),
+    held: found.held.filter((id) => !isGone(id, d)),
+  };
 }
+
+interface IndexedObs {
+  channel: string;
+  id: string;
+  ref: string;
+  unit: string;
+}
+
+const isIndexedObsDeleted = (o: IndexedObs, d: Deletions) =>
+  isDeleted({ channel: o.channel, id: o.id, ref: o.ref, unit: o.unit }, d);
 
 function observationCandidates(
   db: Database,
   q: string,
   range: DayRange,
-  hasVector: boolean
+  hasVector: boolean,
+  d: Deletions = deletionsNow()
 ) {
   const o = between("o.date", range);
-  return candidatesOf(
-    db,
-    ftsQuery(q, "AND"),
-    hasVector,
-    {
-      hashes: `select o.id, h.hash from observations o join search_hashes h on h.id = o.id where ${CURRENT}${o.sql}`,
-      words: `select o.id from search s join observations o on o.id = s.id
-          where search match ? and ${CURRENT}${o.sql} order by rank limit ${CANDIDATES}`,
-    },
-    o.args
-  );
+  const query = ftsQuery(q, "AND");
+  const hashes = hasVector
+    ? db
+        .query<IndexedObs & { hash: string }, string[]>(
+          `select o.id, o.unit, o.channel, o.ref, h.hash from observations o join search_hashes h on h.id = o.id where ${CURRENT}${o.sql}`
+        )
+        .all(...o.args)
+        .filter((r) => !isIndexedObsDeleted(r, d))
+        .map(({ hash, id }) => ({ hash, id }))
+    : [];
+  const held = query
+    ? db
+        .query<IndexedObs, string[]>(
+          `select o.id, o.unit, o.channel, o.ref from search s join observations o on o.id = s.id
+            where search match ? and ${CURRENT}${o.sql} order by rank limit ${CANDIDATES}`
+        )
+        .all(query, ...o.args)
+        .filter((r) => !isIndexedObsDeleted(r, d))
+        .map((r) => r.id)
+    : [];
+  return { hashes, held };
 }
 
 /** The units best for a query: AND holds every word (search), OR any (matter evidence). */
@@ -170,21 +199,38 @@ export function rankedUnitIds(
   return rankedIds(near, c.held);
 }
 
-/** The units of `ids`, in their order. */
-export const unitRowsOf = (db: Database, ids: string[]) =>
+/** The units of `ids`, in their order (skipping any deleted since the last rebuild). */
+export const unitRowsOf = (
+  db: Database,
+  ids: string[],
+  d: Deletions = deletionsNow()
+) =>
   rowsFor<UnitRow>(
     db,
     "select id, date, source, title, topics from units where id in (select value from json_each(?))",
     ids
-  );
+  ).filter((u) => !isGone(u.id, d));
 
-function matchedLines(db: Database, obsIds: string[], unitIds: string[]) {
+function matchedLines(
+  db: Database,
+  obsIds: string[],
+  unitIds: string[],
+  d: Deletions = deletionsNow()
+) {
   const observations = rowsFor<Row>(
     db,
     `select ${COLUMNS} from observations o where o.id in (select value from json_each(?)) and ${CURRENT}`,
     obsIds
-  ).map(line);
-  const units = unitRowsOf(db, unitIds).map(unitLine);
+  )
+    .filter(
+      (r) =>
+        !isDeleted(
+          { channel: r.channel, id: r.id, ref: r.ref ?? "", unit: r.unit },
+          d
+        )
+    )
+    .map(line);
+  const units = unitRowsOf(db, unitIds, d).map(unitLine);
   if (observations.length + units.length === 0) {
     return ["(nothing found)"];
   }
