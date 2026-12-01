@@ -1,5 +1,5 @@
 import { afterAll, beforeAll } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Agent } from "./contract";
@@ -24,6 +24,7 @@ export function setupPiRuntime() {
       ...(last.includes("[big]") ? { tokens: COMPACT_AT + 1 } : {}),
     };
   });
+  const dir = mkdtempSync(join(tmpdir(), "life-pi-runtime-"));
   const KEY = "OPENROUTER_API_KEY";
   const kept = process.env[KEY];
   beforeAll(() => {
@@ -36,9 +37,9 @@ export function setupPiRuntime() {
     } else {
       process.env[KEY] = kept;
     }
+    rmSync(dir, { force: true, recursive: true });
   });
 
-  const dir = mkdtempSync(join(tmpdir(), "life-pi-runtime-"));
   const row = piRowOf(false, {
     claude: dir,
     dir,

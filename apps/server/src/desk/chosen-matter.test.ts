@@ -1,7 +1,6 @@
 import { afterAll, expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { clock, DAY } from "../core/clock";
 import { DESK_AGENT } from "../core/names";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
@@ -16,7 +15,7 @@ import { readPeopleOnce } from "./desk-clock";
 import { type Desk, openDesk, saveCursor } from "./desk-store";
 import { foldAssignments } from "./matter-net";
 import { fakeRuntime } from "./runtimes/fake-runtime";
-import { matterView, withMatters } from "./test-desk";
+import { matterView, on, waitAssignments, withMatters } from "./test-desk";
 import { ticking } from "./test-ticker";
 
 // The matter he chose (life#826), kept on its assignment (`matter_id`): a made-up store at the desk's own path, where
@@ -83,9 +82,7 @@ test("a Start on a matter sharing its step with another reaches its own project'
     runtime: "claude",
   });
   // The standing project assignments are waiting. Only the requested matter needs a turn.
-  desk.db.run("update assignment set wait_until = ?", [
-    new Date(clock().getTime() + DAY).toISOString(),
-  ]);
+  waitAssignments(desk, on(desk, garden).id, on(desk, bakery).id);
   const shared = "obs_00000000b826";
   const views = [
     {

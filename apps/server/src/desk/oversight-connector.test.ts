@@ -1,11 +1,11 @@
 import { expect, spyOn, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { clock, DAY } from "../core/clock";
 import { readSettings, setSettings } from "../core/settings";
 import { changeRegisteredAgent } from "../host/change-registered-agent";
 import { agentOf } from "../host/desk-read";
 import { register } from "./agent-actions";
+import { on, waitAssignments } from "./test-desk";
 import { NO_ONE, setupOversight } from "./test-oversight";
 import { ticking } from "./test-ticker";
 
@@ -18,16 +18,14 @@ test("change_registered_agent records his word and answers with what the desk di
     role: "personal",
     runtime: "claude",
   });
-  register(desk, {
+  const shopAgent = register(desk, {
     brief: "Test shop",
     folder,
     project: "test-shop",
     runtime: "claude",
   });
   // Both standing agents are waiting on their projects when the matter starts arrive.
-  desk.db.run("update assignment set wait_until = ?", [
-    new Date(clock().getTime() + DAY).toISOString(),
-  ]);
+  waitAssignments(desk, on(desk, personal).id, on(desk, shopAgent).id);
   let stopTicking: (() => Promise<void>) | undefined;
   const matters = await import("../memory/matters");
   const book = spyOn(matters, "readMatterBook").mockResolvedValue([
