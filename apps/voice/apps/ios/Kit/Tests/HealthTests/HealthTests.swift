@@ -242,7 +242,7 @@ private actor Sent {
     let reporter = ErrorReporter(outbox: outbox, build: build)
     func error(line: Int = 127) -> DiagnosticUpload.AppError {
         .init(
-            file: "Lifelog/Library/LibraryListStore.swift", line: line, type: "URLError", domain: "NSURLErrorDomain",
+            file: "Life/Library/LibraryListStore.swift", line: line, type: "URLError", domain: "NSURLErrorDomain",
             code: -1009, httpStatus: nil, serverCode: nil, message: String(repeating: "offline ", count: 100))
     }
     let stack = Thread.callStackReturnAddresses.map(\.uintValue)

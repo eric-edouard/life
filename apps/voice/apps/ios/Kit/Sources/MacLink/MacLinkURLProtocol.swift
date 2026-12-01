@@ -9,7 +9,7 @@ import Synchronization
 /// connection as `URLError.networkConnectionLost`, which a read retries once (`ServerClient.send`).
 public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
     #if DEBUG
-        /// The end-to-end tests' fake Life (`Lifelog/E2E`): a `URLProtocol` set before any session is made. Debug only.
+        /// The end-to-end tests' fake Life (`Life/E2E`): a `URLProtocol` set before any session is made. Debug only.
         public nonisolated(unsafe) static var protocolsOfTests: [AnyClass] = []
     #endif
 

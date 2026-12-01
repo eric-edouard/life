@@ -1,7 +1,7 @@
 import Foundation
 
 /// The design catalog's components (`docs/glossary.md`, "design catalog"): what the phone draws, as data. The building
-/// blocks are fixed Swift (`Lifelog/DesignSystem/Blocks/`); a tree only arranges them and picks from each block's closed
+/// blocks are fixed Swift (`Life/DesignSystem/Blocks/`); a tree only arranges them and picks from each block's closed
 /// options (`records/design-catalog.ts`, one schema for both sides).
 
 /// The actions a component's data offers: fixed here, so a catalog can name one but never invent one.
