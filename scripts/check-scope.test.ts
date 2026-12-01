@@ -33,6 +33,8 @@ test("selection follows the branch from its merge-base, including untracked path
       join(dir, "path.test.ts"),
       'import {test,expect} from "bun:test"; test("path reader",async()=>expect(await Bun.file("extra.md").text()).toBe("new"));'
     );
+    mkdirSync(join(dir, "docs/design"), { recursive: true });
+    writeFileSync(join(dir, "docs/design/choices.json"), "[]");
     writeFileSync(join(dir, "extra.md"), "old");
     git("add", ".");
     git("commit", "-qm", "base");
@@ -42,6 +44,12 @@ test("selection follows the branch from its merge-base, including untracked path
     git("commit", "-qm", "upstream");
     git("update-ref", "refs/remotes/origin/main", "HEAD");
     git("checkout", "-qb", "feature", base);
+    git("mv", "docs/design/choices.json", "docs/design/picks.json");
+    expect(readCheckScope(dir)?.files).toEqual([
+      "docs/design/choices.json",
+      "docs/design/picks.json",
+    ]);
+    git("mv", "docs/design/picks.json", "docs/design/choices.json");
     writeFileSync(join(dir, "value.ts"), "export const value = 2;");
     writeFileSync(join(dir, "extra.md"), "new");
     git("add", ".");

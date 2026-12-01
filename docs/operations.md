@@ -95,7 +95,7 @@ The pre-push hook runs `bun run check`. Bun selects affected tests against the m
 `scripts/check-scope.ts` adds tests that read changed files by path. A push also runs the relevant static checks and
 scrub, cases and voice eval (the design lane runs fewer checks, as described in `docs/builders.md`).
 A landing, `--full` or a failed selection runs the whole suite, including Swift on macOS when its inputs changed.
-Every check enters `tools/heavy.sh`'s lane. Full checks also take the machine-wide check lock. Swift step durations
+Every check enters `tools/heavy.sh`'s lane and holds the machine-wide check lock while it runs. Swift step durations
 are recorded in `.build/swift-times.log`. Each step has a wall-clock limit (`scripts/check.ts`): past it, its
 processes are killed and the check fails, naming the stuck step and test file. On Windows it runs by hand on the
 owner's PC over SSH (pending:

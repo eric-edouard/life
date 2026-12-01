@@ -46,7 +46,7 @@ export function hasPassed(cwd: string, tree: string, full: boolean) {
   );
 }
 
-/** Records a passed tree, keeping the last `KEPT`. The caller serializes writers with a lock beside the file. */
+/** Records a passed tree, keeping the last `KEPT`. The caller serializes writers with the machine-wide check lock. */
 export function recordPassed(cwd: string, tree: string, full: boolean) {
   const before = readPassed(cwd);
   // One entry per tree, the stronger kept.

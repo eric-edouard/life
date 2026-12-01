@@ -52,6 +52,7 @@ export function readCheckScope(cwd = "."): CheckScope | null {
     .filter(Boolean);
   // Once a source is gone its old import edges may be gone too.
   if (
+    !files.every(isDesignFile) &&
     files.some(
       (f) =>
         BUILD_CONFIG.test(f) ||

@@ -1,12 +1,13 @@
 // `bun run check`: the single quality gate. Runs every step concurrently and fails fast.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { hold, oneAtATimeAcross } from "@life/server/src/core/lock";
+import { hold } from "@life/server/src/core/lock";
 import { isLandingBranch, readCheckScope, scopedSteps } from "./check-scope";
 import { hasPassed, readCleanTree, recordPassed } from "./check-trees";
+import { GATE_SKIPPED } from "./e2e-dirs";
 import { inHeavyLane } from "./heavy-lane";
 import { startStep } from "./run-step";
 
@@ -128,6 +129,7 @@ const macSteps: Record<string, string[]> = {
     ...new Bun.Glob(`${ios}/**/*.swift`).scanSync(),
   ],
   // Life.app's Swift (Sparkle fetched first, as `scripts/app.ts` does).
+  "parity gate": ["bun", "scripts/parity.ts", "--gate"],
   "swift build life": [
     "sh",
     "-c",
@@ -190,15 +192,14 @@ const isSwiftRead = (f: string) =>
 // again (`--unless-passed`, below).
 const SELECTION_ERROR = /^error: --changed:.*$/m;
 const LIVE = ["cases", "scrub", "voice eval"];
-// Concurrent pushes have separate logs and build products in separate worktrees.
-await oneAtATimeAcross(".build/check.lock")(async () => {
-  const scope = readCheckScope();
-  const full = landing || process.argv.includes("--full") || !scope;
-  if (await runCheck(full, scope)) {
-    console.log("- test selection failed; running the whole check");
-    await runCheck(true, scope);
-  }
-});
+await hold("check", process.cwd(), 5000);
+mkdirSync(".build", { recursive: true });
+const scope = readCheckScope();
+const needsFull = landing || process.argv.includes("--full") || !scope;
+if (await runCheck(needsFull)) {
+  console.log("- test selection failed; running the whole check");
+  await runCheck(true);
+}
 
 function swiftSkipReason(full: boolean, changed?: string[]) {
   if (process.platform !== "darwin") {
@@ -222,6 +223,7 @@ function addMacSteps(steps: Record<string, string[]>) {
     "swift test mac",
     "swift build life",
     "xcodebuild",
+    "parity gate",
   ];
   const quoted = (cmd: string[]) =>
     cmd.map((a) => `'${a.replaceAll("'", "'\\''")}'`).join(" ");
@@ -244,20 +246,18 @@ function addMacSteps(steps: Record<string, string[]>) {
     "-c",
     [
       timed,
-      SERIAL.map((n) => `run ${quoted([n, ...(macSteps[n] ?? [])])}`).join(
-        " && "
-      ),
+      ...SERIAL.map((name) => {
+        const run = `run ${quoted([name, ...(macSteps[name] ?? [])])}`;
+        // Only parity's exit code can mean "skipped".
+        return name === "parity gate" ? run : `${run} || exit 1`;
+      }),
     ].join("\n"),
   ];
 }
 
-async function runCheck(
-  full: boolean,
-  scope: ReturnType<typeof readCheckScope>
-) {
+async function runCheck(full: boolean) {
   let steps = { ...whole };
   if (full) {
-    await hold("check", process.cwd(), 5000);
     // Scoped pushes share each suite's history read-only. Only the serialized full runs update it.
     for (const name of ["test", "lifelog test"]) {
       steps[name] = [...(whole[name] ?? []), "--update-timings"];
@@ -281,11 +281,9 @@ async function runCheck(
     hasPassed(".", tree, full);
   if (passed) {
     console.log(`- tree ${tree.slice(0, 12)} passed: only ${LIVE.join(", ")}`);
-    for (const name of Object.keys(steps)) {
-      if (!LIVE.includes(name)) {
-        delete steps[name];
-      }
-    }
+    steps = Object.fromEntries(
+      Object.entries(steps).filter(([name]) => LIVE.includes(name))
+    );
   } else if (swift) {
     addMacSteps(steps);
   } else {
@@ -294,15 +292,14 @@ async function runCheck(
     }
   }
 
-  if (await runSteps(steps)) {
+  const { paritySkipped, selectionFailed } = await runSteps(steps);
+  if (selectionFailed) {
     return true;
   }
 
   // Recorded only when nothing changed while it ran.
   if (!passed && tree && tree === readCleanTree(".")) {
-    await oneAtATimeAcross(join(commonDir, "life-check-passed.lock"))(
-      async () => recordPassed(".", tree, full)
-    );
+    recordPassed(".", tree, full && !paritySkipped);
   }
   return false;
 }
@@ -332,6 +329,7 @@ async function runSteps(steps: Record<string, string[]>) {
     }
   }
 
+  let paritySkipped = false;
   let selectionFailed = false;
   const results = procs.map(async ({ name, result }) => {
     const { code, output } = await result;
@@ -341,6 +339,13 @@ async function runSteps(steps: Record<string, string[]>) {
         .filter((line) => line.startsWith("timing: "))) {
         console.log(timing);
       }
+    }
+    if (name === "swift builds" && code === GATE_SKIPPED) {
+      paritySkipped = true;
+      console.log(
+        `- parity gate: ${output.split("\n").find((line) => line.startsWith("skipped:")) ?? "skipped"}`
+      );
+      return;
     }
     const selectionError = SELECTION_ERROR.exec(output);
     if (
@@ -376,5 +381,5 @@ async function runSteps(steps: Record<string, string[]>) {
 
   await Promise.all(results);
   process.off("SIGINT", interrupted);
-  return selectionFailed;
+  return { paritySkipped, selectionFailed };
 }
