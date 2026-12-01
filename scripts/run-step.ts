@@ -80,7 +80,12 @@ function readTestFile(dir: string, pid: number) {
  * and `result` is `TIMED_OUT`, the output ending with what was still running. `testFiles` is the folder its test
  * processes note their file in.
  */
-export function startStep(cmd: string[], limitMs: number, testFiles: string) {
+export function startStep(
+  cmd: string[],
+  limitMs: number,
+  testFiles: string,
+  schedule: (fire: () => void, ms: number) => Timer = setTimeout
+) {
   const proc = Bun.spawn(cmd, {
     detached: true,
     env: { ...process.env, LIFE_CHECK_TEST_FILES: testFiles },
@@ -105,7 +110,7 @@ export function startStep(cmd: string[], limitMs: number, testFiles: string) {
     isOver ? [] : killTree(proc.pid, signal);
   let timer: Timer | undefined;
   const stuck = new Promise<{ code: number; output: string }>((resolve) => {
-    timer = setTimeout(() => {
+    timer = schedule(() => {
       const running = kill("SIGKILL").map(
         (r) =>
           `  ${r.pid} ${r.cpu}% CPU${readTestFile(testFiles, r.pid)}: ${r.name}`

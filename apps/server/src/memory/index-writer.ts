@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
+import { basename } from "node:path";
 import { clock } from "../core/clock";
 import { EMBEDDER_MODEL, textHashOf } from "../core/embedder";
 import { newestIn } from "../core/files";
@@ -21,6 +22,7 @@ import {
 import {
   daysOf,
   episodesWhere,
+  FILES,
   INDEX,
   isCitedOnlyByFrozen,
   MEMORY,
@@ -339,8 +341,9 @@ export async function reindexUnits(units: Unit[], path = INDEX) {
 /**
  * What changed since the full rebuild's reads began (its `rebuilt` row), so a correction is searchable within the
  * minute: `truth` (a file under truth/ newer: the voice units carry its names, so they are built again too), `index`
- * (any other file under memory/ newer, units/ and episodes/ aside, which the watcher writes itself; or no index, or one
- * from before the row), or null. A superset of what the rebuild reads: a list of its inputs would drift.
+ * (any other file under memory/ newer: `units/` and `episodes/` aside, which the watcher writes itself, and
+ * `files.jsonl`, which no rebuild reads; or no index, or one from before the row), or null. A superset of what the
+ * rebuild reads: a list of its inputs would drift.
  */
 export function readStaleness(path = INDEX): "truth" | "index" | null {
   let rebuilt: string | undefined;
@@ -371,7 +374,8 @@ export function readStaleness(path = INDEX): "truth" | "index" | null {
   if (newestIn(TRUTH) > at) {
     return "truth";
   }
-  return !rebuilt || newestIn(MEMORY, ["units", "episodes"]) > at
+  return !rebuilt ||
+    newestIn(MEMORY, ["units", "episodes", basename(FILES)]) > at
     ? "index"
     : null;
 }

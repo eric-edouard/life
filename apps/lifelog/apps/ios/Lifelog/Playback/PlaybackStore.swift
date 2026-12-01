@@ -41,9 +41,14 @@ final class PlaybackStore {
     @ObservationIgnored private var quiet = PlaybackQuiet()
     @ObservationIgnored private var outLoud = PlaybackStore.routeIsOutLoud()
     /// Stores the spans one after another, so a stale guess never lands after the span's end.
-    @ObservationIgnored private var quietSaves: Task<Void, Never>?
+    @ObservationIgnored private var quietSaves: Task<Bool, Never>?
     /// Its turn at the audio session: a dictation taking it stops the clip.
     @ObservationIgnored private var lease: AudioSessionOwner.Lease?
+
+    @ObservationIgnored private var speech: SpokenPhrase?
+    @ObservationIgnored private var phraseID: UUID?
+    @ObservationIgnored private var quietRefresh: Task<Void, Never>?
+    @ObservationIgnored private let speechDeadline = SpeechDeadline()
 
     init(library: LibraryStore?, sync: SyncStore?) {
         self.library = library
@@ -63,6 +68,44 @@ final class PlaybackStore {
             })
     }
 
+    private func takePlayback() -> Bool {
+        do {
+            lease = try AudioSessionOwner.shared.take(.playback) { [weak self] in self?.stop() }
+            return true
+        } catch {
+            _ = report(error)
+            return false
+        }
+    }
+
+    func speak(_ text: String, language: String, id: UUID) {
+        guard library != nil, takePlayback() else { return }
+        let speech = SpokenPhrase { [weak self] finished in
+            if self?.speech === finished { self?.stop() }
+        }
+        self.speech = speech
+        phraseID = id
+        outLoud = Self.routeIsOutLoud()
+        updateQuiet()
+        let openedAt = quiet.openedAt
+        let save = quietSaves
+        Task {
+            let saved = await save?.value
+            guard self.speech === speech else { return }
+            guard saved == true, quiet.openedAt == openedAt,
+                speechDeadline.canSpeak
+            else {
+                stop()
+                return
+            }
+            speech.say(text, language: language)
+        }
+    }
+
+    func stopPhrase(_ id: UUID) {
+        if phraseID == id { stop() }
+    }
+
     /// Plays `file` from `start` seconds, and for `length` seconds when given (a clip is a span of its job's audio).
     /// `id` names the recording for whoever shows where it is (`playingID`).
     @discardableResult func play(
@@ -70,12 +113,7 @@ final class PlaybackStore {
     ) -> Bool {
         // The app's one session, shared with dictation (the Pendant's capture is Bluetooth, not AVAudioSession).
         // Without its turn at the session nothing plays.
-        do {
-            lease = try AudioSessionOwner.shared.take(.playback) { [weak self] in self?.stop() }
-        } catch {
-            _ = report(error)
-            return false
-        }
+        guard takePlayback() else { return false }
         let item = AVPlayerItem(url: file)
         itemEnd.map(NotificationCenter.default.removeObserver)
         itemEnd = NotificationCenter.default.addObserver(
@@ -128,12 +166,20 @@ final class PlaybackStore {
     }
 
     func stop() {
+        if let speech {
+            self.speech = nil
+            speechDeadline.cancel()
+            phraseID = nil
+            speech.voice.stopSpeaking(at: .immediate)
+        }
         onEnded = nil
         clipEnd?.cancel()
         itemEnd.map(NotificationCenter.default.removeObserver)
         itemEnd = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
+        // Close the old reservation synchronously, before another phrase takes the session.
+        isPlaying = false
         playingID = nil
         position = 0
         seekStart = 0
@@ -158,29 +204,53 @@ final class PlaybackStore {
     /// Opens, extends or closes the quiet span as the player and the route change, and stores it in the library,
     /// where the uploader leaves its audio out; a closed one is posted to the server through the outbox.
     private func updateQuiet() {
-        guard let update = quiet.update(outLoud: isPlaying && outLoud, at: CaptureInstant(.now)) else { return }
+        let now = CaptureInstant(.now)
+        let clockNow = ContinuousClock.now
+        guard
+            let update = quiet.update(
+                outLoud: outLoud, isPlaying: isPlaying, isSpeaking: speech != nil, at: now)
+        else { return }
         let seconds = update.span.lowerBound.distance(to: update.span.upperBound) / 1000
         switch update.change {
-        case .opened: appEvent("playback.quiet_opened", ["route": Self.routeTypes()])
-        case .closed: appEvent("playback.quiet_closed", ["seconds": "\(seconds)"])
+        case .opened:
+            appEvent("playback.quiet_opened", ["route": Self.routeTypes()])
+            quietRefresh = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(PlaybackQuiet.refreshMillis))
+                    if !Task.isCancelled { self?.updateQuiet() }
+                }
+            }
+        case .closed:
+            quietRefresh?.cancel()
+            appEvent("playback.quiet_closed", ["seconds": "\(seconds)"])
         case .extended: break
         }
         guard let library else { return }
         let previous = quietSaves
         let sync = sync
-        quietSaves = Task {
-            await previous?.value
+        let phrase = speech
+        let deadline =
+            clockNow + .milliseconds(PlaybackQuiet.speechMillisRemaining(until: update.span.upperBound, at: now))
+        quietSaves = Task { [self] in
+            _ = await previous?.value
+            let saved: Bool
             do {
                 try await library.setQuiet(.playback, update.span)
+                saved = true
+                if let phrase, self.speech === phrase, update.change != .closed {
+                    speechDeadline.saved(until: deadline) { [weak self] in self?.stop() }
+                }
             } catch {
                 _ = report(error)
+                saved = false
             }
             // Closed, it goes to the server too, in pieces it accepts. A crash while playing leaves the span on this
             // phone only: uploads still leave its audio out.
-            guard update.change == .closed, let sync else { return }
+            guard update.change == .closed, let sync else { return saved }
             for piece in Self.pieces(of: update.span) {
                 await sync.perform(.playbackQuiet(from: piece.lowerBound.date, to: piece.upperBound.date))
             }
+            return saved
         }
     }
 
@@ -209,5 +279,30 @@ final class PlaybackStore {
         let player = AVPlayer()
         player.actionAtItemEnd = .pause
         return player
+    }
+}
+
+/// The synthesizer's completion belongs to this utterance even if another phrase already took its place.
+private final class SpokenPhrase: NSObject, AVSpeechSynthesizerDelegate {
+    @MainActor let voice = AVSpeechSynthesizer()
+    let ended: @MainActor @Sendable (SpokenPhrase) -> Void
+
+    @MainActor init(ended: @escaping @MainActor @Sendable (SpokenPhrase) -> Void) {
+        self.ended = ended
+    }
+
+    @MainActor func say(_ text: String, language: String) {
+        voice.delegate = self
+        let phrase = AVSpeechUtterance(string: text)
+        phrase.voice = AVSpeechSynthesisVoice(language: language)
+        voice.speak(phrase)
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor in ended(self) }
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        Task { @MainActor in ended(self) }
     }
 }

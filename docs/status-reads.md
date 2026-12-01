@@ -216,7 +216,7 @@ Life.app's menu bar and setup window (`apps/mac/Sources/LifeApp/`), native Swift
   desk) into cards (`snapshot`, what the nightly reads for its alerts); a source's card is its descriptor's (`SOURCES`:
   `label`, `silentAfter`, `newest`, each read by the source's own module), the archive's and the watcher's probes are
   `apps/server/src/host/status/mac.ts`. `apps/server/src/host/http/status-reads.ts` serves the integrations as JSON on
-  the local port only (`/status/integrations`), behind the local key.
+  the local port only (`/status/integrations`), behind the local key, in the gateway (`host/gateway.ts`).
 - **Health.** Broken vs quiet (`toneOf`, `host/integration-health.ts`): red only when Life can't read or run a part; silence is grey, amber past its
   source's `silentAfter` (Pendant 6 h between 08:00 and 01:00, WhatsApp and iMessage 24 h, Mail 12 h, LINE, Instagram, Messenger,
   LinkedIn, Telegram and Git 3 d, Notes 7 d). A source's state is `integrationHealthOf`'s (`host/integration-health.ts`): a

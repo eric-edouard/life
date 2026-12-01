@@ -27,12 +27,18 @@ export const isDesignFile = (f: string) =>
 export const DESIGN_TESTS = [
   "./apps/design/",
   "./scripts/design-components.test.ts",
+  "./scripts/design-html.test.ts",
+  "./scripts/design-brief.test.ts",
+  "./scripts/design-decisions.test.ts",
+  "./scripts/design-accessibility.test.ts",
+  "./scripts/marks.test.ts",
+  "./scripts/ui-copy.test.ts",
   "./scripts/brand.test.ts",
 ];
 
 /** The test paths a changed file needs, or null for every test (the core, the voice server, docs, prompts, config). */
 export function testsOf(f: string): string[] | null {
-  if (isDesignFile(f)) {
+  if (isDesignFile(f) || f.startsWith(".claude/skills/life-design/")) {
     return DESIGN_TESTS;
   }
   // Every code change runs scripts/: its whole-code tests (imports, hosts, the design system's Swift) read all of it.

@@ -365,7 +365,7 @@ export function appendJsonl<T>(path: string, schema: z.ZodType<T>, rows: T[]) {
     );
   }
 }
-/** When a file under `dir` last changed, folders named in `skip` aside (ms; 0: no file). */
+/** When a file under `dir` last changed, entries named in `skip` aside (ms; 0: no file). */
 export const newestIn = (dir: string, skip: string[] = []): number =>
   existsSync(dir)
     ? readdirSync(dir, { withFileTypes: true })

@@ -69,6 +69,8 @@ flowchart TB
 - `SourceStore`: raw pages, safely on disk. The only authority for ACK.
 - `Timeline`: capture time, time maps, the speech rules. Pure values (`docs/timeline.md`).
 - `AudioPipeline`: decodes pages into playback files, runs the speech detectors, renders the audio of a fragment.
+  A spoken phrase opens its own quiet reservation before speaking; `SpeechDeadline` stops it before the last
+  confirmed reservation expires, even while a renewal is waiting.
 - `Upload`: the `TimelineScanner` (the scanned timeline the uploader reads: spans, clock, labels, pauses) and its
   `TimelineStore`, `FactsBuilder` (timeline facts and heard-through), `SpeechFragment` (where a fragment ends), the
   `Uploader` and its raw

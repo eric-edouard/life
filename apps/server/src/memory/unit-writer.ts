@@ -1,6 +1,6 @@
 import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { clock, daysBefore } from "../core/clock";
+import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { SourceName } from "../core/names";
 import { Published } from "../records/publication";
@@ -10,17 +10,9 @@ import { type Evidence, voiceUnits } from "./gather";
 import { PUBLICATIONS, readUnitsOf, UNITS } from "./memory-files";
 import { preparePassages } from "./passages";
 import { loadTruth } from "./read-truth";
-import { kindOf } from "./sources";
+import { isStoredOnly, kindOf, sourceOf } from "./sources";
 import { applyRules, isFrozen } from "./units";
-
-/** All local days in a window, including empty days. */
-export function unitDays(window: { from: string; to: string }) {
-  const days: string[] = [];
-  for (let day = window.from; day <= window.to; day = daysBefore(day, -1)) {
-    days.push(day);
-  }
-  return days;
-}
+import { unitDays } from "./zones";
 
 /** Publishes the collected window only when every available source finished. */
 export async function publishUnits(evidence: Evidence, passages?: () => void) {
@@ -36,8 +28,13 @@ export async function publishUnits(evidence: Evidence, passages?: () => void) {
   publishPassages();
   await writeUnits(
     unitDays(evidence.window),
-    evidence.built.map((b) => b.unit),
-    (u) => evidence.skipped.includes(u.source) || isFrozen(u)
+    evidence.built
+      .map((b) => b.unit)
+      .filter((u) => !isStoredOnly(sourceOf(u.source))),
+    (u) =>
+      isStoredOnly(sourceOf(u.source)) ||
+      evidence.skipped.includes(u.source) ||
+      isFrozen(u)
   );
   // What was read, for whoever asks later whether a day was seen (`coverage.ts`): the days and the sources, no content.
   appendJsonl(PUBLICATIONS, Published, [
@@ -172,7 +169,9 @@ export async function publishTodayUnits(
 ) {
   const day = evidence.window.from;
   const kept = keptToday(Object.keys(evidence.read), evidence.failed);
-  const want = evidence.built.map((b) => Unit.parse(b.unit));
+  const want = evidence.built
+    .map((b) => Unit.parse(b.unit))
+    .filter((u) => !kept(u));
   const diff = diffUnits(
     readUnitsOf([day]).filter((u) => !kept(u)),
     want

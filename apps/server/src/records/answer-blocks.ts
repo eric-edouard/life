@@ -203,6 +203,10 @@ export const BLOCKS = {
 } as const;
 export type BlockKind = keyof typeof BLOCKS;
 
+/** One entry exactly as the main session reads it, also shown in the Debug gallery. */
+export const blockGuideOf = (kind: string, block: (typeof BLOCKS)[BlockKind]) =>
+  `\`${kind}\` (${block.guide}; e.g. \`${JSON.stringify(block.example)}\`)`;
+
 /** One block as checked: its kind and body. */
 export interface AnswerBlock {
   body: unknown;

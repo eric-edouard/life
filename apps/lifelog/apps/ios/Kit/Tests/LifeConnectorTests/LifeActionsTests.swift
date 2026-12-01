@@ -18,6 +18,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     var picturesHeld: @Sendable () async -> Void = {}
 
     func readInbox(pushId: String, at origin: URL?) async throws -> String { "{}" }
+    func readDesignCatalog(ifNot: String?) async throws -> String { "{}" }
     func readThread(before: String?, ifNot: String?) async throws -> String { "{}" }
     /// What `fetch` answers: a test holds it, or fails it.
     var fetched: @Sendable () async throws -> String = { "" }

@@ -5,6 +5,7 @@ import {
   beforeEach,
   expect,
   setSystemTime,
+  spyOn,
   test,
 } from "bun:test";
 import { rmSync } from "node:fs";
@@ -123,6 +124,10 @@ const ask = (title: string, more: object) =>
   );
 
 test("the card parts beyond its question: quick edits, next asks, what changed, and each option's flag", async () => {
+  using _token = spyOn(
+    await import("../apify/backend"),
+    "apifyToken"
+  ).mockReturnValue("made-up-token");
   const ids = [
     await ask("Edit by tap", {
       changed: ["edit:tap"],
@@ -210,7 +215,7 @@ test("every kind of line the main session streams, and the acts its answer repor
           { agent: "Planner", kind: "agent", told: "Ask Kit about Friday" },
           { card: "dec_000000000001", kind: "card" },
           { kind: "fix" },
-          { key: "thread_layout", kind: "setting", value: "threaded" },
+          { key: "appearance", kind: "setting", value: "dark" },
           { aura: AURA, kind: "aura" },
         ],
         entry: 1,

@@ -236,3 +236,12 @@ export function monthsOf(window: Window) {
   }
   return months;
 }
+
+/** All local days in a window, including empty days. */
+export function unitDays(window: { from: string; to: string }) {
+  const days: string[] = [];
+  for (let day = window.from; day <= window.to; day = daysBefore(day, -1)) {
+    days.push(day);
+  }
+  return days;
+}

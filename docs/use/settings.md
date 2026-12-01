@@ -1,6 +1,6 @@
 # Settings with no screen yet
 
-How-to: turn on the parts of Life the app has no screen for: the email report, your code, older months and your
+How-to: turn on the parts of Life the app has no screen for: the email report, where your code lives, older months and your
 past assistant chats. Each takes a checkout of Life (`git clone https://github.com/eric-edouard/life.git`, then
 `bun install`) and a Terminal.
 
@@ -25,10 +25,9 @@ security add-generic-password -s Life -a RESEND_PERSONAL_API_KEY -w
 bun life settings set '{"mail":{"from":"life@your-domain.com","to":"you@example.com"}}'
 ```
 
-## Your code
+## Where your code lives
 
-Life can read the commits in every git repository under one folder. Turn on **Git** under **Sources** in Life's
-settings, then name the folder:
+Life no longer reads commits. This folder is where a project's agent starts, so name the one holding your repos:
 
 ```sh
 bun life settings set '{"reposFolder":"~/Code"}'

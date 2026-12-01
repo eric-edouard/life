@@ -8,11 +8,6 @@ enum Motion {
     static let rise = Animation.spring(duration: 0.35, bounce: 0.12)
     /// Turn by turn's spring (the prototype's `--spring`): his words rising, shrinking to a caption, an answer landing.
     static let turn = Animation.spring(duration: 0.62, bounce: 0.2)
-    /// A turn leaving for earlier turns: up 10 pt and blurred as it fades (the prototype's `goneAway`).
-    static let goesAway = AnyTransition.asymmetric(
-        insertion: .identity,
-        removal: .modifier(active: GoneAway(amount: 1), identity: GoneAway(amount: 0)).animation(
-            .easeIn(duration: 0.26)))
     /// Something going: fades and moves 8 pt the way it came.
     static let leave = Animation.easeIn(duration: leaving)
     private static let leaving: TimeInterval = 0.2
@@ -21,7 +16,7 @@ enum Motion {
         insertion: .opacity.combined(with: .offset(y: -8)).animation(rise),
         removal: .opacity.combined(with: .offset(y: -8)).animation(leave))
     /// An ask he answered: slides off to the leading edge as the next comes in from the trailing one, and back from the
-    /// leading edge on Undo. Carries no animation: the pager's change (`rise`) moves both pages together.
+    /// leading edge on Undo.
     static let passes = AnyTransition.move(edge: .leading)
     /// His tap's result taking the ask's place: it rises 12 pt once the ask has faded (`leave`), so the two never show
     /// over each other; it goes the way an answered ask goes (`passes`) as the next comes in.
@@ -133,15 +128,6 @@ private struct Arriving: ViewModifier {
                     isIn = true
                 }
             }
-    }
-}
-
-/// A turn going away: faded, blurred and 10 pt above its place (`amount` 1), or as it is (0).
-private struct GoneAway: ViewModifier {
-    let amount: Double
-
-    func body(content: Content) -> some View {
-        content.opacity(1 - amount).offset(y: amount * -10).blur(radius: amount * 8)
     }
 }
 

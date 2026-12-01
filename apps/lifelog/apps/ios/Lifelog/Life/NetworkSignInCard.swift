@@ -41,7 +41,7 @@ struct NetworkSignInSteps: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             content
             HStack(spacing: Metrics.Spacing.s) {
-                if let later { Button("Later", action: later).buttonStyle(.pill(.quiet)) }
+                if let later { Button(UICopy.later, action: later).buttonStyle(.pill(.quiet)) }
                 button
             }
         }

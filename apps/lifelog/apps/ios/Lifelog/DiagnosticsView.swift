@@ -42,33 +42,39 @@ struct DiagnosticsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-            RowGroup(surface: .sheet) {
-                ForEach(rows, id: \.title) { row in Row(title: row.title) { row.mark } }
+            let readings = rows
+            let flagged = readings.filter { $0.mark.glyph == .flag }
+            Text(flagged.isEmpty ? "Current readings" : "Some readings need checking").font(.header)
+            Button("Run all checks") { Task { await runAll() } }
+                .buttonStyle(.pill(.filled, isBusy: isChecking))
+            readingsGroup(flagged, title: "Needs checking")
+            readingsGroup(readings.filter { $0.mark.glyph != .flag }, title: "Other readings")
+            Button(copied ? "Copied" : "Copy report") {
+                UIPasteboard.general.string =
+                    ([version] + rows.map { "\($0.title): \($0.mark.word)" })
+                    .joined(separator: "\n")
+                copied = true
             }
-            VStack(spacing: Metrics.Spacing.m) {
-                Button("Run all checks") { Task { await runAll() } }
-                    .buttonStyle(.pill(.filled, isBusy: isChecking))
-                Button(copied ? "Copied" : "Copy report") {
-                    UIPasteboard.general.string =
-                        ([version] + rows.map { "\($0.title): \($0.mark.word)" })
-                        .joined(separator: "\n")
-                    copied = true
-                }
-                .task(id: copied) {
-                    guard copied else { return }
-                    try? await Task.sleep(for: .seconds(1.5))
-                    copied = false
-                }
-                .buttonStyle(.pill(.quiet))
+            .task(id: copied) {
+                guard copied else { return }
+                try? await Task.sleep(for: .seconds(1.5))
+                copied = false
             }
+            .buttonStyle(.pill(.quiet))
             Text(version).font(.line).foregroundStyle(Palette.muted)
             #if DEBUG
                 NavigationLink {
                     CaptureDump()
                 } label: {
-                    TextLink.label("Capture dump", to: .page)
+                    TextLink.label("Capture dump")
                 }
             #endif
+        }
+    }
+
+    private func readingsGroup(_ readings: [(title: String, mark: StateMark)], title: String) -> some View {
+        RowGroup(label: title, surface: .page) {
+            ForEach(readings, id: \.title) { row in Row(title: row.title) { row.mark } }
         }
     }
 

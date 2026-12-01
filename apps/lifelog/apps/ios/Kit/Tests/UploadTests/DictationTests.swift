@@ -107,7 +107,7 @@ import Testing
 @MainActor @Test func aWaitThatNeverHoldsStopsItsTestBeforeTheReadAfterIt() async throws {
     let begins: [Int] = []
     await withKnownIssue("the wait runs out") {
-        try await until({ !begins.isEmpty }, within: .milliseconds(20))
+        try await until({ !begins.isEmpty }, within: .zero)
         _ = begins[0]
     }
 }
@@ -345,32 +345,58 @@ private final class Recording: Sendable {
     rig.dictation.cancel()
 }
 
-/// The long spinner of 21 Nov: an answer that never comes ends after a bounded time, never a spinner; the stalled Mac
+/// Each wait ends only when the test releases it or its task is cancelled, never on the real clock.
+@MainActor private final class ManualWait {
+    private(set) var waits: [AsyncStream<Void>.Continuation] = []
+    private(set) var cancelled = 0
+
+    func wait() async throws {
+        let (stream, release) = AsyncStream<Void>.makeStream()
+        waits.append(release)
+        for await _ in stream {}
+        if Task.isCancelled { cancelled += 1 }
+        try Task.checkCancellation()
+    }
+}
+
+/// #1786: an answer that never comes ends after a bounded time, never a spinner; the stalled Mac
 /// of 30 Nov: its recording is kept for Try again, never lost.
 @MainActor @Test func anAnswerThatNeverComesEndsInAFailureAfterABoundedTime() async throws {
+    let deadline = ManualWait()
+    let answer = ManualWait()
     let dictation = Dictation(
         begin: { _ in DictationRun(level: { 0.1 }) { Data("ogg".utf8) } },
         words: { _ in
-            try await Task.sleep(for: .seconds(3600))
+            try await answer.wait()
             return "never"
         },
         refused: { false })
-    dictation.answerWithin = .milliseconds(50)
+    dictation.waitForAnswerTimeout = deadline.wait
     dictation.tap()
     try await until { dictation.phase == .listening }
     dictation.tap()
     #expect(dictation.phase == .writing)
+    try await until { deadline.waits.count == 2 && answer.waits.count == 1 }
+    #expect(deadline.cancelled == 1, "closing the microphone finished before its deadline")
+    #expect(dictation.problem == nil)
+    deadline.waits[1].finish()
     try await until { dictation.problem != nil }
     #expect(dictation.problem == .notReached(Data("ogg".utf8)) && dictation.phase == .rest)
+    #expect(answer.cancelled == 1, "the stalled Mac answer was cancelled")
 }
 
-/// The stalled Mac of 30 Nov: a token that never comes says, while he speaks, that the Mac hears the run.
+/// #1786: a token that never comes says, while he speaks, that the Mac hears the run.
 @MainActor @Test func aTokenThatNeverComesSaysTheMacHearsTheRunWhileHeSpeaks() async throws {
-    let live = LiveWords(tokenWithin: .milliseconds(50))
+    let deadline = ManualWait()
+    let token = ManualWait()
+    let live = LiveWords(waitForTokenTimeout: deadline.wait)
     live.begin {
-        try await Task.sleep(for: .seconds(3600)); return "never"
+        try await token.wait(); return "never"
     }
-    try await until { live.hasFailed }
+    try await until { deadline.waits.count == 1 && token.waits.count == 1 }
+    #expect(!live.hasFailed)
+    deadline.waits[0].finish()
+    try await until { live.hasFailed && token.cancelled == 1 }
     #expect(await live.finish(live.run) == nil)
 }
 

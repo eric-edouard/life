@@ -99,9 +99,9 @@ struct AuraKnobs: View {
                 selection: Binding(get: { state }, set: { state = $0 ?? state }),
                 title: { Self.stateNames[$0] ?? "" })
             colours
+            knob("Speed", $aura[state].speed, 0...4, "×")
+            knob("Brightness", $aura[state].brightness, 0...1)
             group(Self.stateNames[state] ?? "") {
-                knob("Speed", $aura[state].speed, 0...4, "×")
-                knob("Brightness", $aura[state].brightness, 0...1)
                 knob("Glow width", $aura[state].glow, 0...40, "pt")
                 knob("Glow blur", $aura[state].blur, 0...40, "pt")
                 knob("Colour", $aura[state].colour, 0...1)
@@ -162,10 +162,9 @@ struct AuraKnobs: View {
         }
     }
 
-    private func group(_ title: String, @ViewBuilder _ knobs: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            Text(title).font(.lineStrong).foregroundStyle(Palette.muted).padding(.top, Metrics.Spacing.s)
-            knobs()
+    private func group(_ title: String, @ViewBuilder _ knobs: @escaping () -> some View) -> some View {
+        DisclosureGroup(content: knobs) {
+            Text(title).font(.lineStrong).foregroundStyle(Palette.muted)
         }
     }
 

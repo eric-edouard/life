@@ -7,7 +7,11 @@
 
 import { cached, safe } from "../core/cached";
 import { clock, daysBefore, MIN } from "../core/clock";
-import { readGoogleAccounts, readRefusedScopes } from "../core/gog";
+import {
+  readAccountsShortOfGrant,
+  readGoogleAccounts,
+  readGoogleConsentRevision,
+} from "../core/gog";
 import type { Engine } from "../core/names";
 import { systemZone } from "../core/platform";
 import { settings } from "../core/settings";
@@ -53,14 +57,11 @@ const newestOf = async () =>
         async (d) =>
           [
             d.name,
-            await cached(
-              `newest:${d.name}`,
-              d.kind === "repo" ? 5 * MIN : 3000,
-              () =>
-                safe(
-                  async (): Promise<Newest> =>
-                    (await d.newest?.()) ?? { at: null }
-                )
+            await cached(`newest:${d.name}`, 3000, () =>
+              safe(
+                async (): Promise<Newest> =>
+                  (await d.newest?.()) ?? { at: null }
+              )
             ),
           ] as const
       )
@@ -69,6 +70,7 @@ const newestOf = async () =>
 
 /** What the integration facts read, each cached (the snapshot's reads hold the same, under the same cache keys). */
 export async function readIntegrationReads(now: Date) {
+  const revision = readGoogleConsentRevision();
   const [failingStores, bridgeChecks, life, newest, turn, mac, google] =
     await Promise.all([
       cached("failing", 15_000, async () => new Map(await archiveFailing())),
@@ -86,21 +88,10 @@ export async function readIntegrationReads(now: Date) {
       readGoogleAccounts(),
     ]);
   // Only while Google is set: one cheap read per service per working account proves Google granted what gog asked for
-  // (his consent screen lets him untick any, #1667); its answers are dropped.
+  // (his consent screen lets him untick any, #1667); its answers are dropped. Keep them 6 hours, unless the
+  // accounts, validity or consent revision change.
   const accountsShortOfGrant = isGoogleSet(mac.on)
-    ? await cached("google grants", 5 * MIN, async () =>
-        (
-          await Promise.all(
-            google
-              .filter((a) => a.valid)
-              .map(async (a) =>
-                (await readRefusedScopes(a.address)).length > 0
-                  ? [a.address]
-                  : []
-              )
-          )
-        ).flat()
-      )
+    ? await readAccountsShortOfGrant(google, revision)
     : [];
   return {
     ...mac,
@@ -567,14 +558,17 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
     name: "Voice",
     terms: VOICE_TERMS,
   });
+  const short = reads.accountsShortOfGrant;
+  let missing: string | undefined;
+  if (short === null) {
+    missing = "Could not check Google permissions. Life will try again.";
+  } else if (short.length > 0) {
+    missing = `Sign in with Google again for ${short.join(", ")} and tick every box.`;
+  }
   const google = integrationOf({
     facts: {
       kind: "google",
-      // An account Google granted less than Life reads: signing in again, every box ticked, is his fix.
-      missing:
-        reads.accountsShortOfGrant.length > 0
-          ? `Sign in with Google again for ${reads.accountsShortOfGrant.join(", ")} and tick every box.`
-          : undefined,
+      missing,
       on: isGoogleSet(reads.on),
       requirements: GOOGLE_TERMS.requirements.map((x) => ({
         ...x,

@@ -5,15 +5,15 @@
 // as `data-set`/`data-setv`/`data-seta` on that key.
 import { esc, MARK } from "../parts.js";
 
-// The settings the prototype draws, by key: a title, then on/off or its values (the first chosen).
+// The key-based drawing uses made-up, local values. Needs you has no row on a healthy phone.
+// Screens that know their own values (including App v4) pass their composed rows.
 const SETTINGS = {
-  appear: ["Appearance", ["Auto", "Dark", "Light"]],
-  faceid: ["Face ID before Send", true],
-  needs: ["Notify me for", ["Every ask", "Only urgent"]],
-  pendant: ["Pendant records", true],
-  quiet: ["Hold asks while you’re busy", true],
+  appear: { title: "Appearance", values: ["Auto", "Dark", "Light"], value: 0 },
+  faceid: { title: "Face ID before Send", value: false },
+  pendant: { title: "Transcribe what it hears", value: true },
+  aura: { title: "Halo", value: false },
 };
-const ALL = ["needs", "faceid", "appear", "pendant"];
+const ALL = ["faceid", "appear", "pendant"];
 
 /** A row a page composed: a group's title, its own markup, or a setting by its key. */
 const composedOf = (row) => {
@@ -40,11 +40,7 @@ export function render(props = {}) {
     return `<div class="setb">${props.rows.map(composedOf).join("")}</div>`;
   }
   const { keys, offer } = props;
-  // A setting by key becomes a composed row: a switch, or its values with the first chosen.
-  const rows = (keys ?? ALL).map((key) => {
-    const [title, value] = SETTINGS[key] ?? [key, false];
-    return Array.isArray(value) ? { key, title, value: 0, values: value } : { key, title, value };
-  });
+  const rows = (keys ?? ALL).flatMap((key) => Object.hasOwn(SETTINGS, key) ? [{ key, ...SETTINGS[key] }] : []);
   if (offer) {
     rows.push({ title: offer.label, value: false });
   }

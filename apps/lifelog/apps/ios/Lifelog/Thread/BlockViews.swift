@@ -13,38 +13,24 @@ struct BlockView: View {
     let block: LifeBlock
     let actions: BlockActions
     @Environment(\.openURL) private var openURL
-    @State private var isPhraseShown = false
 
     var body: some View {
         switch block {
         case .items(let refs): ItemsBlock(refs: refs)
         case .pictures(let refs): PicturesBlock(refs: refs)
         case .table(let table): TableBlock(columns: table.columns, rows: table.rows, total: table.total)
-        case .document(let doc): DocumentBlock(title: doc.title, lines: doc.lines, total: doc.total)
+        case .document(let doc): DocumentBlock(title: doc.title, lines: doc.lines, total: doc.total, kind: doc.kind)
         case .phrase(let phrase):
-            // Tapped, the phrase is its turn, as large as it fits; the field and top controls fade (`PhraseShown`)
-            // until a tap brings them back.
-            Button {
-                Motion.animate { isPhraseShown.toggle() }
-            } label: {
-                if isPhraseShown {
-                    Text(phrase.text).font(.greeting).minimumScaleFactor(0.3).multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity).containerRelativeFrame(.vertical)
-                } else {
-                    PhraseBlock(text: phrase.text, mine: phrase.mine)
-                }
-            }
-            .buttonStyle(.plain)
-            .preference(key: PhraseShown.self, value: isPhraseShown)
+            PhraseBlock(text: phrase.text, mine: phrase.mine, lang: phrase.lang)
         case .place(let place):
-            Button {
-                var c = URLComponents(string: "https://maps.apple.com/")
-                c?.queryItems = [URLQueryItem(name: "q", value: "\(place.name), \(place.address)")]
-                if let url = c?.url { openURL(url) }
-            } label: {
-                PlaceBlock(name: place.name, address: place.address)
-            }
-            .buttonStyle(.plain)
+            PlaceBlock(
+                name: place.name, address: place.address,
+                tap: { action in
+                    guard action == .openMaps else { return }
+                    var c = URLComponents(string: "https://maps.apple.com/")
+                    c?.queryItems = [URLQueryItem(name: "q", value: "\(place.name), \(place.address)")]
+                    if let url = c?.url { openURL(url) }
+                })
         case .question(let q):
             QuestionBlock(answers: q.answers, recommended: q.recommended, say: { _ = actions.say($0) })
         case .whichPerson(let people):

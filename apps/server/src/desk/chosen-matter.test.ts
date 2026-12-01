@@ -15,7 +15,7 @@ import { readPeopleOnce } from "./desk-clock";
 import { type Desk, openDesk, saveCursor } from "./desk-store";
 import { foldAssignments } from "./matter-net";
 import { fakeRuntime } from "./runtimes/fake-runtime";
-import { matterView, withMatters } from "./test-desk";
+import { matterView, on, waitAssignments, withMatters } from "./test-desk";
 import { ticking } from "./test-ticker";
 
 // The matter he chose (life#826), kept on its assignment (`matter_id`): a made-up store at the desk's own path, where
@@ -81,6 +81,8 @@ test("a Start on a matter sharing its step with another reaches its own project'
     project: "test-bakery",
     runtime: "claude",
   });
+  // The standing project assignments are waiting. Only the requested matter needs a turn.
+  waitAssignments(desk, on(desk, garden).id, on(desk, bakery).id);
   const shared = "obs_00000000b826";
   const views = [
     {
@@ -99,16 +101,11 @@ test("a Start on a matter sharing its step with another reaches its own project'
         action: "start",
         said: "Test: the bakery's oven",
         step: "matter_00000000b826",
-      });
-      await stopTicking();
-      expect(done.agent).toBe(bakery);
+      }).finally(stopTicking);
+      expect(done).toMatchObject({ agent: bakery, state: "started" });
       const s = openAssignmentOfMatter(desk.db, "matter_00000000b826");
       expect(s?.agent_id).toBe(bakery);
       // His agent list, while it works on that assignment, shows the matter he chose, not the other holder of its step.
-      desk.db.run(
-        "update turn set assignment_id = ? where agent_id = ? and ended_at is null",
-        [s?.id ?? "", bakery]
-      );
       expect(
         (await readRegisteredAgents()).agents.find((a) => a.id === bakery)
           ?.matter?.id
@@ -136,4 +133,4 @@ test("a Start on a matter sharing its step with another reaches its own project'
   } finally {
     truth.mockRestore();
   }
-}, 30_000);
+});
