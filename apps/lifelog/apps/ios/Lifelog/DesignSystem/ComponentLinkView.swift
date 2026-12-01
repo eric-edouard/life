@@ -11,30 +11,16 @@ import SwiftUI
         var body: some View {
             ZStack {
                 Palette.bg.ignoresSafeArea()
-                laidOut
+                ScrollView {
+                    component.padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.xl)
+                        .frame(maxWidth: Metrics.phoneWidth).frame(maxWidth: .infinity)
+                }
+                .defaultScrollAnchor(.bottom)
                 if let edge = Self.edges[link.kind], link.list == "edge state" {
                     EdgeView(state: edge, aura: .standard)
                 }
             }
             .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(.dark)
-            .onAppear {
-                // The thread layout the link asks for, as the settings keep it (`ThreadLayout`).
-                if let layout = link.layout.flatMap({ ThreadLayout(rawValue: $0.rawValue.capitalized) }) {
-                    UserDefaults.standard.set(layout.rawValue, forKey: ThreadLayout.key)
-                }
-            }
-        }
-
-        /// The component where the thread layout puts a turn: pager, a page; threaded, resting at the bottom; mix, a
-        /// page at least the screen tall, scrolling.
-        @ViewBuilder private var laidOut: some View {
-            let page = component.padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.xl)
-                .frame(maxWidth: Metrics.phoneWidth).frame(maxWidth: .infinity)
-            switch link.layout ?? .threaded {
-            case .pager: page.frame(maxHeight: .infinity, alignment: .top)
-            case .threaded: ScrollView { page }.defaultScrollAnchor(.bottom)
-            case .mix: ScrollView { page.containerRelativeFrame(.vertical, alignment: .top) }
-            }
         }
 
         @ViewBuilder private var component: some View {

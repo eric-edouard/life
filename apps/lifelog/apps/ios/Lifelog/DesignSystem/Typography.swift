@@ -16,8 +16,11 @@ struct TypeStep: Equatable {
     /// The opening’s greeting.
     static let greeting = TypeStep(size: 64, weight: 600, style: .largeTitle)
     /// Conversation copy uses one reading size at two weights, scaled with Dynamic Type.
-    static let threadBody = TypeStep(size: 22, weight: 450, style: .body)
-    static let threadStrong = TypeStep(size: 22, weight: 650, style: .body)
+    static let threadBody = TypeStep(size: 17, weight: 450, style: .body)
+    static let threadStrong = TypeStep(size: 17, weight: 600, style: .body)
+    static let threadHeadline = TypeStep(size: 22, weight: 600, style: .title2)
+    static let threadSecondary = body15
+    static let threadCaption = TypeStep(size: 13, weight: 450, style: .caption1)
     /// A profile's name, the question a card puts, a figure, a screen's name.
     static let profileName = TypeStep(size: 26, weight: 650, style: .title2)
     /// An unfolded header, words he or someone said.

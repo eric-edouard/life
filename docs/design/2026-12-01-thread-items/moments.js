@@ -64,9 +64,7 @@ export const groups = {
 	"Reading a turn": {
 		opening: "Opening after time away",
 		full: "Full waiting list",
-		pager: "One turn per page",
 		threaded: "Earlier and current turns",
-		mix: "Paged latest turn",
 		earlier: "Previous turn",
 		inline: "Linked matter folded",
 		read: "Linked matter loading",

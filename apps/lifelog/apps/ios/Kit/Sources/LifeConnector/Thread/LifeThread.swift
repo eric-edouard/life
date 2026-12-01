@@ -72,6 +72,8 @@ public struct LiveAnswer: Equatable, Sendable {
 /// applied by `appliesOnReceipt`, once, from the live answer to his ask alone.
 @MainActor @Observable
 public final class LifeThread {
+    /// His most recent local send. A retry has a new key even when it reuses the same row.
+    public private(set) var latestSend: ThreadEntry?
     /// The answer that just arrived on this phone. A history read or restored cache never pulses the edge.
     public private(set) var latestLandedAnswer: UUID?
     /// By entry: what the session is doing for each ask under way.
@@ -128,6 +130,7 @@ public final class LifeThread {
     /// Another Life: nothing of the last one's conversation stays.
     public func startOver() {
         (pending, wire, reacted, live, stopped, retried, changes, known) = ([], [], [:], [:], [], [], [], [:])
+        latestSend = nil
         latestLandedAnswer = nil
         cache?.clear()
     }
@@ -202,6 +205,7 @@ public final class LifeThread {
         var entry = ThreadEntry(id: UUID(), at: now(), words: text, key: UUID().uuidString, phase: .sending)
         entry.tap = tap ? true : nil
         entry.screen = screen
+        latestSend = entry
         pending.append(entry)
         save()
         Task { await deliver(entry.id, screen: screen) }
@@ -260,6 +264,7 @@ public final class LifeThread {
         entry.isPhoneTurn = true
         entry.answer = answer
         entry.checked = AnswerPart.blockKeys(of: answer)
+        latestSend = entry
         pending.append(entry)
         latestLandedAnswer = entry.id
         if let opened { note(.opened, opened) } else { save() }
@@ -283,12 +288,14 @@ public final class LifeThread {
             retried.insert(number)
             pending.append(
                 ThreadEntry(id: UUID(), at: now(), words: old.words, key: UUID().uuidString, phase: .sending))
+            latestSend = pending.last
             Task { await deliver(pending[pending.count - 1].id, screen: screen) }
             save()
             return
         } else {
             return
         }
+        latestSend = pending.first { $0.id == id }
         save()
         Task { await deliver(id, screen: screen) }
     }

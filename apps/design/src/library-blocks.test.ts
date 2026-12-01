@@ -31,9 +31,9 @@ test("a total occupies exactly the table's columns, including a single column", 
 
 test("the settings preview draws only recognized keys and explicitly composed rows", () => {
   const html = LiveSettingsBlock({
-    keys: ["unknown", "constructor", "layout", "faceid", "quiet"],
+    keys: ["unknown", "constructor", "appear", "faceid", "quiet"],
   });
-  expect(html).toContain('aria-pressed="true">Pager');
+  expect(html).toContain('aria-pressed="true">Auto');
   expect(html).toContain(
     'aria-checked="false" aria-label="Face ID before Send"'
   );

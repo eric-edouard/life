@@ -49,7 +49,7 @@ test("the views holding the thread layer only its fixed frame", () => {
   ]);
 });
 
-test("Life out of reach and back online are drawn only in the thread, in every layout (flow L6 sees each)", () => {
+test("Life out of reach and back online are drawn only in the thread (flow L6 sees both)", () => {
   const users = files.filter((file) =>
     code(file).some((line) => NOTICES.test(line))
   );
@@ -85,7 +85,7 @@ test("the thread is only turns: its scroll content draws the turn list and the o
     children(
       thread,
       "private var threaded: some View {",
-      "LazyVStack(alignment: .leading, spacing: Metrics.Spacing.m) {"
+      "VStack(alignment: .leading, spacing: Metrics.Spacing.m) {"
     )
   ).toEqual([
     // Chrome: the pill that brings an earlier day.
@@ -96,8 +96,6 @@ test("the thread is only turns: its scroll content draws the turn list and the o
     "broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)",
     "if let ask = focusedAsk, row(of: ask.ref) == nil { ItemRow(ask: ask).id(ask.ref) }",
     "Notices()",
-    // Chrome: the end mark scrolling to the end shows.
-    'Color.clear.frame(height: Self.endMark).id("end")',
   ]);
   // The opening: the greeting, the setup conversation, and what waits on him only with no conversation on it.
   expect(

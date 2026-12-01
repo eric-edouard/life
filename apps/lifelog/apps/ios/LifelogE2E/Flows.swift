@@ -293,29 +293,21 @@ import XCTest
     }
 }
 
-/// L6: in every thread layout, Life out of reach is a turn inside the thread, scrolling with it, and so is "Back online";
+/// L6: Life out of reach is a turn inside the thread, scrolling with it, and so is "Back online";
 /// only the coral "!" on the round count stays fixed (`scripts/thread-covers.test.ts`).
 @MainActor final class L6OutOfReachIsATurnTests: FlowTest {
     func testOutOfReachIsATurn() {
-        for layout in ["Threaded", "Pager", "Mix"] {
-            launch("O3", layout: layout)
-            openTheAsk()
-            appears(element(AID.askAnswer(Self.ask, "send")), "Send (\(layout))")
-            step(1)
-            appears(inThread(AID.noticeOutOfReach), "Your Mac isn't answering, in the thread (\(layout))")
-            appears(app.buttons["Life is out of reach"], "the coral ! (\(layout))")
-            shoot("out-of-reach-\(layout.lowercased())")
-            // ponytail: in pager the notice is the turn on the screen and the ask a pull away; queuing an answer from
-            // earlier turns there isn't driven yet, so "Back online" is seen in threaded and mix only.
-            if layout != "Pager" {
-                tap(AID.askAnswer(Self.ask, "send"))
-                step(2)
-                appears(inThread(AID.noticeBack), "Back online, in the thread (\(layout))")
-                shoot("back-online-\(layout.lowercased())")
-            }
-            app.terminate()
-            step(0)
-        }
+        launch("O3")
+        openTheAsk()
+        appears(element(AID.askAnswer(Self.ask, "send")), "Send")
+        step(1)
+        appears(inThread(AID.noticeOutOfReach), "Your Mac isn't answering, in the thread")
+        appears(app.buttons["Life is out of reach"], "the coral !")
+        shoot("out-of-reach-threaded")
+        tap(AID.askAnswer(Self.ask, "send"))
+        step(2)
+        appears(inThread(AID.noticeBack), "Back online, in the thread")
+        shoot("back-online-threaded")
     }
 
     /// Inside a scroll view: it scrolls with the thread, never pinned over it.

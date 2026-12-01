@@ -7,45 +7,64 @@ import SwiftUI
 /// Markdown as `ContextMarkdown` reads it, drawn in the app's type.
 struct MarkdownView: View {
     let text: String
-    /// An answer's headline: its first block, when a paragraph, at this step (docs/design/philosophy.md, "The thread").
-    var headline: TypeStep?
     /// The reading size for this passage, including its lists.
     var paragraph: TypeStep?
     @Environment(\.dynamicTypeSize) private var size
+    private var isAnswer: Bool { paragraph == .threadBody }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            ForEach(Array(ContextMarkdown.blocks(text).enumerated()), id: \.offset) { i, block in
-                draw(block, headline: i == 0 ? headline : nil)
+        let blocks = ContextMarkdown.blocks(text)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { i, block in
+                draw(block).padding(.top, i == 0 ? 0 : spacing(from: blocks[i - 1], to: block))
             }
         }
-        .transformEnvironment(\.font) { if paragraph == .threadBody { $0 = TypeStep.threadBody.font(at: size) } }
+        .transformEnvironment(\.font) { if isAnswer { $0 = TypeStep.threadBody.font(at: size) } }
+        .transformEnvironment(\.lineSpacing) { if isAnswer { $0 = Metrics.Spacing.threadLine } }
     }
 
-    @ViewBuilder private func draw(_ block: ContextBlock, headline: TypeStep?) -> some View {
+    private func spacing(from previous: ContextBlock, to block: ContextBlock) -> CGFloat {
+        guard isAnswer else { return Metrics.Spacing.s }
+        if case .heading = block { return Metrics.Spacing.xl }
+        if case .heading = previous { return Metrics.Spacing.s }
+        return Metrics.Spacing.m
+    }
+
+    @ViewBuilder private func draw(_ block: ContextBlock) -> some View {
         switch block {
         case .heading(let level, let runs):
-            Text(runs.attributed).font(paragraph == .threadBody ? .threadStrong : level == 2 ? .rowTitle : .header)
+            let step: TypeStep =
+                isAnswer ? (level == 1 ? .threadHeadline : .threadStrong) : (level <= 2 ? .rowTitle : .header)
+            Text(runs.attributed).font(step).accessibilityAddTraits(.isHeader)
         case .paragraph(let runs):
-            let bold = headline ?? (paragraph == .threadBody ? .threadStrong : paragraph ?? .bodyBold)
+            let bold = isAnswer ? TypeStep.threadStrong : paragraph ?? .bodyBold
             let text = Text(runs.attributed(bold: bold.font(at: size)))
-            if let step = headline ?? paragraph { text.font(step) } else { text }
-        case .list(let items): ListView(items: items)
+            if let paragraph { text.font(paragraph) } else { text }
+        case .list(let items):
+            ListView(
+                items: items, spacing: isAnswer ? Metrics.Spacing.threadListItem : Metrics.Spacing.xs,
+                bold: isAnswer ? TypeStep.threadStrong.font(at: size) : nil)
         case .quote(let runs, let source):
             VStack(alignment: .leading, spacing: 2) {
-                Text(runs.attributed)
-                if let source { Text(source.attributed).font(.line).foregroundStyle(Palette.muted) }
+                Text(runs.attributed(bold: isAnswer ? TypeStep.threadStrong.font(at: size) : nil))
+                if let source {
+                    Text(source.attributed).font(isAnswer ? .threadCaption : .line).foregroundStyle(Palette.muted)
+                }
             }
             .padding(.leading, Metrics.Spacing.m).overlay(alignment: .leading) {
                 Rectangle().fill(Palette.glass).frame(width: 2)
             }
         case .code(let code):
-            Text(code).font(.monoDetail).padding(Metrics.Spacing.m).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.control))
+            Text(code).font(isAnswer ? .codeBlock : .monoDetail).padding(Metrics.Spacing.m).frame(
+                maxWidth: .infinity, alignment: .leading
+            )
+            .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.control))
         case .table(let head, let rows):
             Grid(alignment: .leading, horizontalSpacing: Metrics.Spacing.l, verticalSpacing: Metrics.Spacing.xs) {
                 GridRow {
-                    ForEach(Array(head.enumerated()), id: \.offset) { _, c in Text(c.attributed).font(.heading) }
+                    ForEach(Array(head.enumerated()), id: \.offset) { _, c in
+                        Text(c.attributed).font(isAnswer ? .threadStrong : .heading)
+                    }
                 }
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     GridRow { ForEach(Array(row.enumerated()), id: \.offset) { _, c in Text(c.attributed) } }
@@ -58,15 +77,17 @@ struct MarkdownView: View {
 
 private struct ListView: View {
     let items: [ContextListItem]
+    let spacing: CGFloat
+    let bold: Font?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+        VStack(alignment: .leading, spacing: spacing) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                     Text(item.marker).foregroundStyle(Palette.muted)
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                        Text(item.text.attributed).fixedSize(horizontal: false, vertical: true)
-                        if !item.items.isEmpty { ListView(items: item.items) }
+                    VStack(alignment: .leading, spacing: spacing) {
+                        Text(item.text.attributed(bold: bold)).fixedSize(horizontal: false, vertical: true)
+                        if !item.items.isEmpty { ListView(items: item.items, spacing: spacing, bold: bold) }
                     }
                 }
             }

@@ -132,7 +132,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   and Life say (owner, 23 Nov 2026).
 - The thread is continuous: nothing draws over it but the Pendant sheet (with its Pair and Replace sheets), "Are you
   sure?", the edge glow, a network's own sign-in page, and what only iOS draws (share sheet, Files picker, camera); Life
-  out of reach and back online are turns in it in every layout, only the coral "!" stays fixed (owner, 30 Nov 2026).
+  out of reach and back online are turns in it, only the coral "!" stays fixed (owner, 30 Nov 2026).
   In code, those are `OutsideThread`'s cases, the one door; the check fails on any other.
 - What Life says comes in progressively: text word by word, blocks one after another, each from blurred to sharp; his
   own words appear at once; under Reduce Motion everything appears whole (owner, 23 Nov 2026; the answer now lands
@@ -144,14 +144,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 - Small blocks stay as they are; a page-sized answer shows whole while it is the latest and collapses into its card
   when he next writes, never on its own (owner, 23 Nov 2026).
   **Superseded in scope:** collapse-on-next-ask superseded by [29 Nov, three layouts](#29-nov-2026).
-- Turn by turn, one turn on the screen, as turn by turn v3 draws it: his words are a title card, rising from the field
-  when typed or written in low as he speaks, then lifting; while Life works, one quiet line under them; when the answer
-  lands, his words shrink to a caption at the top and the whole answer arrives at once, its parts one after another,
-  scrolling under the caption when taller than the screen. A new ask sends the turn away up and blurred. Earlier turns
-  are a full-screen pager, one turn a page, snapping from turn to turn, opened by "Pull down for earlier turns", a pull
-  down or a wheel up. A turn Life starts has no title: one line of why, then its card rising from below. Every answer
-  from Life is aligned left and opens with a large headline (owner, 29 Nov 2026; replaces 28 Nov's pinned question and
-  23 Nov's word-by-word reveal and following).
+- Life answers in one continuous thread. Sending shows his words at the bottom. A growing answer follows the bottom until its beginning reaches the top. A long answer opens at its first line. Scrolling by hand pauses following until his next send (owner, 1 Dec 2026).
 - Words for Life add a turn; decisions update in place. A new turn: anything that gives Life words to reply to (typed
   or spoken text, a pill that says words, a draft's quick-edit chip). In place, no new turn: an option, Yes or No, Later,
   Send this draft, picking a person, a rating, a name or note typed into the ask. No follow-up at all: Later, a rating,
@@ -159,10 +152,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   turn (an earlier turn, a notification) updates where it is, and Life adds one short line at the bottom ("You sent the
   note to Sam"). A decision's follow-up ("Sent.", or a next ask that comes from it) appears under the ask, in the same
   turn or page (owner, 29 Nov 2026; his pick 1A of 30 Nov).
-- The thread layout is his setting, three modes: threaded; pager, each turn a page, a new turn a new page; mix, every
-  turn but the last threaded and the last paged (his ask at the top, the answer at least a screen tall, scrolling when
-  longer), a new turn sending the previous one up into the thread. An update changes a turn where it is. Components
-  never know the mode (owner, 29 Nov 2026).
+- Show earlier restores past turns a day at a time.
 - Into the chat ([design][into-chat]): everything the phone showed outside the thread is a turn, the Pendant page and
   what only iOS can draw excepted. The app answers a few words itself ("settings", "connection", "diagnostics",
   "backup", "pair"), at once and offline, its turns looking like Life's; "settings" shows every real setting, live, in
@@ -520,11 +510,9 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 
 - The owner picked variant A for ask cards, the ask field, halo controls, backup, connection, diagnostics, onboarding, pendant, profile, settings rows, answer blocks, shared components and thread items. <!-- picks: first-design-variants -->
 
-- Leave clearly more space between the owner's words and Life's reply in turn by turn and mix. <!-- picks: thread-speaker-gap -->
+- Leave 40 pt between his words and the reply and 48 pt between turns. <!-- picks: thread-speaker-gap -->
 - In threaded, put the owner's words in a right-aligned bubble. Life's answer starts at the leading edge. <!-- picks: thread-question-bubble -->
-- Use fewer text sizes across the conversation. Make paragraphs, lists and section labels large enough to read
-  alongside the owner's message. The thread uses a 22-point reading size and a 26-point headline, both scaled
-  with Dynamic Type. This supersedes the length-based sizing of 28 Nov and the 44-point one-idea headline. <!-- picks: thread-reading-size -->
+- Messages use 17 pt regular, H1 uses 22 pt semibold and H2/H3 use 17 pt semibold. All follow Dynamic Type. <!-- picks: thread-reading-size -->
 
 ### 30 Nov 2026
 
@@ -550,7 +538,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `first-design-variants` | approved | Each area keeps its first design. Thread items and shared components retain a single design example. | [Selected phone scenes](2026-12-01-picked-scenes/README.md) |
 | `thread-speaker-gap` | approved | More space between question and answer. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `thread-question-bubble` | approved | Threaded questions align right in a bubble. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
-| `thread-reading-size` | approved | A 22-point reading size and 26-point headline. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `thread-reading-size` | approved | A 17-point reading size and 22-point H1. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `dark-only` | superseded by `phone-appearance` | The earlier dark-only phone | [App v4][v4] |
 | `phone-appearance` | approved | The phone applies Auto, Dark and Light. The design tokens support both themes. | [Appearance](2026-12-01-shared-components/index.html) |
 | `decision-follow-up` | approved | 1A · The outcome of a decision stays on the item. | [Decision follow-up][into-chat] |
@@ -570,7 +558,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 ### 29 Nov 2026
 
 - Words for Life add a turn, decisions update in place; the thread's three layout modes, components never knowing the
-  mode ([The thread](#the-thread)).
+  mode ([The thread](#the-thread)). The [1 Dec decision](#1-dec-2026) replaced those layouts with one thread.
 - App v4's Ask Life is rebuilt from turn by turn v3 (the title card, the caption, one answer that scrolls, the pager of
   earlier turns), and his seven picks on the decision page are in ([The thread](#the-thread)).
 

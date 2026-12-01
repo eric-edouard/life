@@ -19,9 +19,6 @@ import SwiftUI
     private static func set(_ key: PhoneChange.Key, _ value: PhoneChange.Value, sync: SyncStore) async {
         let isOn = value == .on
         switch key {
-        case .threadLayout:
-            guard let layout = ThreadLayout.allCases.first(where: { $0.change == value }) else { return }
-            UserDefaults.standard.set(layout.rawValue, forKey: ThreadLayout.key)
         case .appearance:
             guard let appearance = Appearance.allCases.first(where: { $0.change == value }) else { return }
             UserDefaults.standard.set(appearance.rawValue, forKey: Appearance.key)
@@ -47,7 +44,7 @@ import SwiftUI
         case .pendantStorageWarning:
             guard let used = value.number else { return }
             Settings.shared.alerts.storageFullWarning = used
-        case .location, .notifications, .microphone, .bluetooth, .appleHealth, .opened: return
+        case .threadLayout, .location, .notifications, .microphone, .bluetooth, .appleHealth, .opened: return
         }
     }
 }

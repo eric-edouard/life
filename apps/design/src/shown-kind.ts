@@ -48,23 +48,19 @@ export const syncStatusOf = ({
 };
 
 /**
- * A component link (docs/glossary.md): opens the Debug app on one shown kind, drawn from `props` in `state`, in the thread
- * `layout` (`ComponentLink`, Kit). Each value is percent-encoded on its own: a `+` stays a `+`, as the app reads it.
+ * A component link (docs/glossary.md): opens the Debug app on one shown kind, drawn from `props` in `state` (`ComponentLink`, Kit). Each value is percent-encoded on its own: a `+` stays a `+`, as the app reads it.
  */
 export const componentLinkOf = (
   kind: string,
   {
-    layout,
     props,
     state,
   }: {
-    layout?: "threaded" | "pager" | "mix";
     props?: unknown;
     state?: string;
   } = {}
 ) => {
   const query = Object.entries({
-    layout,
     props: props === undefined ? undefined : JSON.stringify(props),
     state,
   })
