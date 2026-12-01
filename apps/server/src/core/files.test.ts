@@ -10,10 +10,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import {
+  appendJsonl,
   keptReader,
   readAppended,
   readLineCount,
   readLines,
+  rowsOf,
   writeWhole,
 } from "./files";
 
@@ -213,4 +215,148 @@ test("a scan through one descriptor reads the file as it was opened, though it i
   writeWhole(path, "b\n".repeat(3000));
   expect(new Set(lines)).toEqual(new Set(["a"]));
   expect(page(path, 2999)).toEqual(["b"]);
+});
+
+test("appendJsonl recovers a torn partial tail, preserves torn bytes in .torn, and keeps reads valid", () => {
+  const Row = z.object({ n: z.number(), text: z.string() });
+  const path = tempFile();
+  const read = () =>
+    readAppended(
+      path,
+      Row,
+      (last?: z.infer<typeof Row>[]) => [...(last ?? [])],
+      (all, r) => {
+        all.push(r);
+      }
+    );
+
+  // Committed rows (including non-ASCII UTF-8) followed by a torn partial line with no trailing newline.
+  writeFileSync(
+    path,
+    '{"n":1,"text":"café"}\n{"n":2,"text":"two"}\n{"n":3,"text":"torn'
+  );
+  // Prime readAppended and readLineCount caches while the torn tail is present.
+  expect(read()).toEqual([
+    { n: 1, text: "café" },
+    { n: 2, text: "two" },
+  ]);
+  expect(readLineCount(path)).toBe(2);
+
+  // Validation failure must not mutate the file or create a .torn file.
+  expect(() =>
+    appendJsonl(path, Row, [{ n: "bad" as unknown as number, text: "x" }])
+  ).toThrow();
+  expect(existsSync(`${path}.torn`)).toBe(false);
+
+  // Appending a shorter valid row (shrinking file size relative to the torn tail) recovers cleanly.
+  appendJsonl(path, Row, [{ n: 3, text: "ok" }]);
+  const expected = [
+    { n: 1, text: "café" },
+    { n: 2, text: "two" },
+    { n: 3, text: "ok" },
+  ];
+  expect(rowsOf(path, Row)).toEqual(expected);
+  expect(read()).toEqual(expected);
+  expect(readLineCount(path)).toBe(3);
+  expect(readFileSync(`${path}.torn`, "utf8")).toBe('{"n":3,"text":"torn\n');
+
+  // A second torn tail with the exact same byte length as the next row also recovers and appends to .torn.
+  const sameSizeTorn = '{"n":4,"text":"x"}'.slice(0, -1); // 17 bytes -> next line '{"n":4,"text":""}\n' is 18 bytes
+  appendFileSync(path, `${sameSizeTorn} `); // 18 bytes, exact same size as '{"n":4,"text":""}\n'
+  expect(read()).toEqual(expected);
+  appendJsonl(path, Row, [{ n: 4, text: "" }]);
+  expect(rowsOf(path, Row)).toEqual([...expected, { n: 4, text: "" }]);
+  expect(read()).toEqual([...expected, { n: 4, text: "" }]);
+  expect(readFileSync(`${path}.torn`, "utf8")).toBe(
+    `{"n":3,"text":"torn\n${sameSizeTorn} \n`
+  );
+});
+
+test("appendJsonl recovers when the entire file is a single torn line with no newline", () => {
+  const Row = z.object({ n: z.number() });
+  const path = tempFile();
+  writeFileSync(path, '{"n":99');
+  appendJsonl(path, Row, [{ n: 1 }]);
+  expect(rowsOf(path, Row)).toEqual([{ n: 1 }]);
+  expect(
+    readAppended(
+      path,
+      Row,
+      (last?: z.infer<typeof Row>[]) => [...(last ?? [])],
+      (all, r) => {
+        all.push(r);
+      }
+    )
+  ).toEqual([{ n: 1 }]);
+  expect(readFileSync(`${path}.torn`, "utf8")).toBe('{"n":99\n');
+});
+
+test("concurrent appendJsonl racers on a torn tail preserve all committed rows and record .torn once", async () => {
+  const Row = z.object({ by: z.string(), n: z.number() });
+  const path = tempFile();
+  const filesModule = join(import.meta.dir, "files.ts");
+  writeFileSync(path, '{"by":"seed","n":0}\n{"by":"torn","n":99');
+  const makeChild = (i: number) => {
+    const script = [
+      'import { z } from "zod";',
+      `import { appendJsonl } from ${JSON.stringify(filesModule)};`,
+      "const Row = z.object({ by: z.string(), n: z.number() });",
+      "const stdin = Bun.stdin.stream().getReader();",
+      'console.log("READY");',
+      "await stdin.read();",
+      `appendJsonl(${JSON.stringify(path)}, Row, [{ by: ${JSON.stringify(`p${i}`)}, n: ${i + 1} }]);`,
+    ].join("\n");
+    const p = Bun.spawn(["bun", "-e", script], {
+      stderr: "pipe",
+      stdin: "pipe",
+      stdout: "pipe",
+    });
+    const reader = p.stdout.getReader();
+    const waitReady = async () => {
+      let out = "";
+      const decoder = new TextDecoder();
+      while (!out.includes("\n")) {
+        // biome-ignore lint/performance/noAwaitInLoops: stream reads until READY line arrives
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        out += decoder.decode(value, { stream: true });
+      }
+      return out.trim();
+    };
+    return { p, waitReady };
+  };
+  const procs = Array.from({ length: 6 }, (_, i) => makeChild(i));
+  expect(await Promise.all(procs.map((c) => c.waitReady()))).toEqual(
+    Array.from({ length: 6 }, () => "READY")
+  );
+  for (const { p } of procs) {
+    p.stdin.write("go\n");
+    p.stdin.end();
+  }
+  expect(await Promise.all(procs.map(({ p }) => p.exited))).toEqual(
+    Array.from({ length: 6 }, () => 0)
+  );
+  const byN = (rows: z.infer<typeof Row>[]) =>
+    [...rows].sort((a, b) => a.n - b.n);
+  const expected = [
+    { by: "seed", n: 0 },
+    ...Array.from({ length: 6 }, (_, i) => ({ by: `p${i}`, n: i + 1 })),
+  ];
+  expect(byN(rowsOf(path, Row))).toEqual(expected);
+  expect(
+    byN(
+      readAppended(
+        path,
+        Row,
+        (last?: z.infer<typeof Row>[]) => [...(last ?? [])],
+        (all, r) => {
+          all.push(r);
+        }
+      )
+    )
+  ).toEqual(expected);
+  expect(readFileSync(`${path}.torn`, "utf8")).toBe('{"by":"torn","n":99\n');
+  expect(existsSync(`${path}.repair.lock`)).toBe(false);
 });

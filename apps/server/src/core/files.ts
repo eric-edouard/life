@@ -3,6 +3,7 @@ import {
   closeSync,
   existsSync,
   fstatSync,
+  ftruncateSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -15,6 +16,7 @@ import {
 import { readdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { z } from "zod";
+import { releasePath, takeOwned } from "./lock";
 /**
  * A file's complete lines (none when it is missing): a line still being appended, with no newline yet, waits for the
  * next read. Synchronous, so the source readers can show what memory/files.jsonl says of their files.
@@ -352,17 +354,116 @@ export function readJson<T>(path: string): T | undefined {
     return undefined;
   }
 }
+/** Byte offset just past the last `\n` in `fd` (0 when none), scanning backwards in `SCAN`-byte chunks. */
+function lastNewlineEnd(fd: number, size: number) {
+  let pos = size;
+  while (pos > 0) {
+    const start = Math.max(0, pos - SCAN);
+    const chunk = readBytes(fd, start, pos);
+    const nl = chunk.lastIndexOf(10);
+    if (nl >= 0) {
+      return start + nl + 1;
+    }
+    pos = start;
+  }
+  return 0;
+}
+
+/** Whether an open descriptor currently ends with an unterminated trailing line (non-empty and last byte !== `\n`). */
+function isTailTorn(fd: number) {
+  const { size } = fstatSync(fd);
+  if (size === 0) {
+    return { size: 0, torn: false };
+  }
+  const last = Buffer.alloc(1);
+  if (readSync(fd, last, 0, 1, size - 1) !== 1 || last[0] === 10) {
+    return { size, torn: false };
+  }
+  return { size, torn: true };
+}
+
+/** Whether `path` currently has a torn tail, checked lock-free in O(1) (1-byte read at EOF). */
+function hasTornTail(path: string) {
+  const fd = openIfThere(path);
+  if (fd === undefined) {
+    return false;
+  }
+  try {
+    return isTailTorn(fd).torn;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Acquires a sibling repair lock for `path` with a bounded spin (up to 10 s). */
+function takeRepairLock(lock: string) {
+  for (let i = 0; ; i += 1) {
+    const owner = takeOwned(lock, "jsonl-repair");
+    if (owner) {
+      return owner;
+    }
+    if (i >= 1000) {
+      throw new Error(`jsonl repair lock held for 10 s: ${lock}`);
+    }
+    Bun.sleepSync(10);
+  }
+}
+
+/**
+ * Repairs an unterminated tail on `path` under a sibling repair lock, re-checking after taking the lock so concurrent
+ * appenders never truncate away another process's committed row or duplicate `.torn` entries, then appends `payload`.
+ */
+function repairTornTailAndAppend(path: string, payload: string) {
+  const lock = `${path}.repair.lock`;
+  const owner = takeRepairLock(lock);
+  try {
+    let fd: number;
+    try {
+      fd = openSync(path, "r+");
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+        appendFileSync(path, payload);
+        return;
+      }
+      throw e;
+    }
+    try {
+      const state = isTailTorn(fd);
+      if (state.torn) {
+        const end = lastNewlineEnd(fd, state.size);
+        const torn = readBytes(fd, end, state.size);
+        appendFileSync(
+          `${path}.torn`,
+          Buffer.concat([torn, Buffer.from("\n")])
+        );
+        ftruncateSync(fd, end);
+        reads.delete(path);
+        lineIndexes.delete(path);
+      }
+    } finally {
+      closeSync(fd);
+    }
+    appendFileSync(path, payload);
+  } finally {
+    releasePath(lock, owner);
+  }
+}
+
 /**
  * Appends validated rows, one per line. Synchronous, so nothing runs between a read of the file and the line it allows
- * (an agent task's claim).
+ * (an agent task's claim). Recovers a torn trailing partial line before appending (quarantined in `${path}.torn`).
  */
 export function appendJsonl<T>(path: string, schema: z.ZodType<T>, rows: T[]) {
   if (rows.length > 0) {
+    const payload = rows
+      .map((r) => `${JSON.stringify(schema.parse(r))}\n`)
+      .join("");
     mkdirSync(dirname(path), { recursive: true });
-    appendFileSync(
-      path,
-      rows.map((r) => `${JSON.stringify(schema.parse(r))}\n`).join("")
-    );
+    if (hasTornTail(path)) {
+      repairTornTailAndAppend(path, payload);
+      return;
+    }
+    appendFileSync(path, payload);
   }
 }
 /** When a file under `dir` last changed, entries named in `skip` aside (ms; 0: no file). */

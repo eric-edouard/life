@@ -27,7 +27,7 @@ import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import { readJson, readLines, writeJson } from "@life/server/src/core/files";
-import { take } from "@life/server/src/core/lock";
+import { releasePath, takeOwned } from "@life/server/src/core/lock";
 import {
   DESK_STORE,
   LIFE_CODE_DIR,
@@ -398,13 +398,14 @@ export const readSnapshot = (name?: string, root = SNAPSHOTS): Snapshot => {
 async function alone<T>(run: () => Promise<T>) {
   mkdirSync(SNAPSHOTS, { mode: 0o700, recursive: true });
   const lock = join(SNAPSHOTS, "run.lock");
-  if (!take(lock)) {
+  const owner = takeOwned(lock);
+  if (!owner) {
     throw new Error(`another question-case process holds ${lock}`);
   }
   try {
     return await run();
   } finally {
-    rmSync(lock, { force: true });
+    releasePath(lock, owner);
   }
 }
 

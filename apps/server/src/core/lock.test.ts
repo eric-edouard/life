@@ -1,7 +1,25 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hold, holder, isOtherLife, oneAtATimeAcross, take } from "./lock";
+import {
+  held,
+  hold,
+  holder,
+  isOtherLife,
+  oneAtATimeAcross,
+  releasePath,
+  take,
+  takeOwned,
+} from "./lock";
 import { LIFE_STATE_DIR } from "./paths";
 import { MACHINE_DIR } from "./platform";
 
@@ -55,4 +73,161 @@ test("two chains on one lock file (as two processes would hold) never overlap, a
   ).toEqual(seen.filter((_, i) => i % 2 === 1).map((s) => s.split(" ")[0]));
   expect(seen).toHaveLength(6);
   rmSync(path, { force: true });
+});
+
+test("zero-byte and corrupt PID lock files are treated as stale and safely taken over", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-lock-"));
+  const path = join(dir, "corrupt.lock");
+  try {
+    for (const bad of [
+      "",
+      "0\nnote",
+      "-1\nnote",
+      "-999\nnote",
+      "abc\nnote",
+      "12.5\nnote",
+      " 123\nnote",
+      "4294967296\nnote",
+    ]) {
+      writeFileSync(path, bad);
+      expect(held(path)).toBeNull();
+      const owner = takeOwned(path, "recovered");
+      expect(owner).not.toBeNull();
+      expect(held(path)).toMatchObject({
+        note: "recovered",
+        pid: String(process.pid),
+      });
+      const lines = readFileSync(path, "utf8").split("\n");
+      expect(lines).toEqual([String(process.pid), "recovered", owner ?? ""]);
+      expect(releasePath(path, owner ?? undefined)).toBe(true);
+      expect(existsSync(path)).toBe(false);
+    }
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("ownership-checked release never deletes a replacement holder's lock", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-lock-"));
+  const path = join(dir, "fenced.lock");
+  try {
+    const ownerA = takeOwned(path, "first");
+    expect(ownerA).not.toBeNull();
+    rmSync(path, { force: true });
+    const ownerB = takeOwned(path, "second");
+    expect(ownerB).not.toBeNull();
+    expect(ownerB).not.toBe(ownerA);
+    expect(releasePath(path, ownerA ?? undefined)).toBe(false);
+    expect(held(path)).toMatchObject({
+      note: "second",
+      pid: String(process.pid),
+    });
+    expect(releasePath(path, ownerB ?? undefined)).toBe(true);
+    expect(existsSync(path)).toBe(false);
+
+    // oneAtATimeAcross also refuses to delete a replacement lock on exit.
+    const chain = oneAtATimeAcross(path, 5);
+    let replacement: string | null = null;
+    await chain(() => {
+      rmSync(path, { force: true });
+      replacement = takeOwned(path, "replacement");
+      return Promise.resolve();
+    });
+    expect(replacement).not.toBeNull();
+    expect(held(path)).toMatchObject({
+      note: "replacement",
+      pid: String(process.pid),
+    });
+    expect(releasePath(path, replacement ?? undefined)).toBe(true);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+/** Reads newline-delimited lines from a child stdout stream one at a time. */
+function lineReader(stream: ReadableStream<Uint8Array>) {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  return async () => {
+    while (!buf.includes("\n")) {
+      // biome-ignore lint/performance/noAwaitInLoops: stream reads one chunk at a time until a full line arrives
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      buf += decoder.decode(value, { stream: true });
+    }
+    const nl = buf.indexOf("\n");
+    if (nl < 0) {
+      const rest = buf;
+      buf = "";
+      return rest.trim();
+    }
+    const line = buf.slice(0, nl).trim();
+    buf = buf.slice(nl + 1);
+    return line;
+  };
+}
+
+test("concurrent stale lock takeover across processes has exactly one winner", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-lock-race-"));
+  const lockModule = join(import.meta.dir, "lock.ts");
+  const race = async (stale: string, name: string) => {
+    const sub = mkdtempSync(join(dir, `${name}-`));
+    const path = join(sub, `${name}.lock`);
+    writeFileSync(path, stale);
+    const script = [
+      `import { releasePath, takeOwned } from ${JSON.stringify(lockModule)};`,
+      "const stdin = Bun.stdin.stream().getReader();",
+      'console.log("READY");',
+      "await stdin.read();",
+      `const owner = takeOwned(${JSON.stringify(path)}, "racer");`,
+      "if (owner) {",
+      '  console.log("WIN:" + process.pid + ":" + owner);',
+      "  while (!(await stdin.read()).done) {}",
+      `  releasePath(${JSON.stringify(path)}, owner);`,
+      "} else {",
+      '  console.log("LOSE");',
+      "}",
+    ].join("\n");
+    const procs = Array.from({ length: 6 }, () => {
+      const p = Bun.spawn(["bun", "-e", script], {
+        stderr: "pipe",
+        stdin: "pipe",
+        stdout: "pipe",
+      });
+      return { nextLine: lineReader(p.stdout), p };
+    });
+    // Wait until every contender is initialized, then release all 6 simultaneously.
+    expect(await Promise.all(procs.map((c) => c.nextLine()))).toEqual(
+      Array.from({ length: 6 }, () => "READY")
+    );
+    for (const { p } of procs) {
+      p.stdin.write("go\n");
+      p.stdin.flush();
+    }
+    const outcomes = await Promise.all(procs.map((c) => c.nextLine()));
+    const winners = outcomes.filter((r) => r.startsWith("WIN:"));
+    const losers = outcomes.filter((r) => r === "LOSE");
+    expect(winners).toHaveLength(1);
+    expect(losers).toHaveLength(5);
+    const winnerPid = winners[0]?.split(":")[1];
+    expect(held(path)).toMatchObject({ note: "racer", pid: winnerPid });
+    // Close stdin so the winner receives EOF, releases its lock, and exits cleanly.
+    for (const { p } of procs) {
+      p.stdin.end();
+    }
+    expect(await Promise.all(procs.map(({ p }) => p.exited))).toEqual(
+      Array.from({ length: 6 }, () => 0)
+    );
+    expect(existsSync(path)).toBe(false);
+    expect(readdirSync(sub).filter((f) => f.includes(".tmp"))).toEqual([]);
+    expect(existsSync(`${path}.reap.lock`)).toBe(false);
+  };
+  try {
+    await Promise.all([race("999999\nstale", "dead"), race("", "empty")]);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });
