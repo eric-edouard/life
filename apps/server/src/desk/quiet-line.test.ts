@@ -128,6 +128,76 @@ test("the quiet line uses the submission instant even if a wait finishes later",
   }
 });
 
+test("concurrent quiet-line updates on one assignment keep submission order", async () => {
+  const t = setup();
+  const id = register(t.desk, {
+    brief: "Test: preserve submission order across overlapping updates",
+    folder: t.dir,
+    runtime: "fake",
+  });
+  const assignmentId = on(t.desk, id).id;
+  const who = await import("../memory/who");
+  const people = await who.readPeople();
+  let enteredFirst!: () => void;
+  const firstEntered = new Promise<void>((resolve) => {
+    enteredFirst = resolve;
+  });
+  let releaseFirst!: () => void;
+  let calls = 0;
+  const read = spyOn(who, "readPeople").mockImplementation(async () => {
+    calls += 1;
+    if (calls === 1) {
+      enteredFirst();
+      await new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+      });
+      advance(10);
+    }
+    return people;
+  });
+  try {
+    await callDoorOf(t, id, "write_notes", {
+      doing: "Initial step",
+      text: "initial",
+    });
+    const initialRev = quietLineOf(t.desk.db, assignmentId)?.rev;
+    expect(initialRev).toBeTruthy();
+
+    const firstAt = clock().toISOString();
+    const first = callDoorOf(t, id, "set_wait", {
+      doing: "Earlier wait",
+      eta: firstAt,
+      events: [ANA],
+      reason: "earlier",
+      until: ahead(HOUR),
+    });
+    await firstEntered;
+    const secondAt = clock().toISOString();
+    const secondEta = ahead(5 * 60_000);
+    const second = callDoorOf(t, id, "write_notes", {
+      doing: "Later note in same millisecond",
+      eta: secondEta,
+      text: "latest notes",
+    });
+    // Wait a tick for the second call to queue behind the first before releasing the first.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    releaseFirst();
+    const [firstRes, secondRes] = await Promise.all([first, second]);
+    expect(firstRes).toContain('"isError":false');
+    expect(secondRes).toContain('"isError":false');
+    const saved = quietLineOf(t.desk.db, assignmentId);
+    expect(saved).toMatchObject({
+      at: secondAt,
+      doing: "Later note in same millisecond",
+      eta: secondEta,
+    });
+    expect(saved?.rev).toBeTruthy();
+    expect(saved?.rev).not.toBe(initialRev);
+  } finally {
+    read.mockRestore();
+  }
+});
+
 test.each(["missing table", "missing revision", "current query failure"])(
   "agent reads a quiet line with %s",
   (shape) => {

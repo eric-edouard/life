@@ -78,7 +78,7 @@ import { answerQuestion, readQuestion } from "./agent-questions";
 import { readApifyRun } from "./apify-reads";
 import { complaintWordsIn, readComplaint } from "./complaint-intake";
 import { spendingStopInTurn } from "./desk-clock";
-import { type Desk, writeQuietLine } from "./desk-store";
+import { type Desk, inQuietLineOrder, writeQuietLine } from "./desk-store";
 import { doorOf, keyOf } from "./door-keys";
 import {
   askAgent,
@@ -250,11 +250,13 @@ function doorServer(desk: Desk, id: string) {
     async ({ doing, eta, ...w }, s) => {
       const line = { doing, eta };
       const at = quietLineAt(line);
-      const r = await setWait(desk, s, w);
-      if (!("error" in r)) {
-        writeQuietLineOf(s, line, at);
-      }
-      return r;
+      return await inQuietLineOrder(desk.db, s.id, async () => {
+        const r = await setWait(desk, s, w);
+        if (!("error" in r)) {
+          writeQuietLineOf(s, line, at);
+        }
+        return r;
+      });
     }
   );
   door(
@@ -267,11 +269,13 @@ function doorServer(desk: Desk, id: string) {
     "write_notes",
     `Replace your notes on this turn's matter: what you did, what you wait on, why. They open your next packet and every wake on it. ${QUIET_LINE}`,
     z.object({ text: z.string().min(1) }).extend(QuietLine.shape),
-    ({ doing, eta, text: notes }, s) => {
+    async ({ doing, eta, text: notes }, s) => {
       const line = { doing, eta };
       const at = quietLineAt(line);
-      writeNotes(desk, s, notes);
-      writeQuietLineOf(s, line, at);
+      await inQuietLineOrder(desk.db, s.id, () => {
+        writeNotes(desk, s, notes);
+        writeQuietLineOf(s, line, at);
+      });
     }
   );
   door(

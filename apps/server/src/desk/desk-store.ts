@@ -339,6 +339,36 @@ export const writeWait = (
     [JSON.stringify(w.events), w.until, w.reason, isDefault ? 1 : 0, id]
   );
 
+const quietLineTurns = new WeakMap<Database, Map<string, Promise<void>>>();
+
+/** Serializes `set_wait` and `write_notes` per assignment in submission order across concurrent door calls. */
+export async function inQuietLineOrder<T>(
+  db: Database,
+  assignmentId: string,
+  run: () => T | Promise<T>
+): Promise<T> {
+  let byAssignment = quietLineTurns.get(db);
+  if (!byAssignment) {
+    byAssignment = new Map();
+    quietLineTurns.set(db, byAssignment);
+  }
+  const prev = byAssignment.get(assignmentId) ?? Promise.resolve();
+  let release!: () => void;
+  const next = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  byAssignment.set(assignmentId, next);
+  await prev;
+  try {
+    return await run();
+  } finally {
+    release();
+    if (byAssignment.get(assignmentId) === next) {
+      byAssignment.delete(assignmentId);
+    }
+  }
+}
+
 /** Writes assignment `id`'s quiet line when its agent gave `doing` (its `eta` with it, none: no eta), under a fresh `rev` (what a deletion names); nothing given keeps the last. */
 export const writeQuietLine = (
   db: Database,
