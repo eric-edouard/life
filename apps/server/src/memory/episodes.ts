@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { daysBefore } from "../core/clock";
-import { appendJsonl } from "../core/files";
+import { appendJsonl, writeWhole } from "../core/files";
 import { digest } from "../core/hash";
 import { packed } from "../core/lists";
 import { callCharsOf } from "../models/llm";
@@ -20,6 +20,7 @@ import {
 import { isActivity } from "../sources/contract";
 import { voiceServerMissing } from "../sources/voice-server-call";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
+import { deletionsOf } from "./deletions";
 import type { Evidence } from "./gather";
 import {
   appendVerdicts,
@@ -37,6 +38,7 @@ import {
   rereadAt,
   runAt,
   type Verdicts,
+  verdictKey,
   verdictOf,
 } from "./memory-files";
 import {
@@ -117,7 +119,7 @@ const isState = (m: Episode, corrections: Correction[]) =>
  * What a reading of `day` is shown as `earlier`: its own episodes as they stand, those of the days before that may
  * continue into it, ending no earlier than the day before, and its own episodes the owner hid, each with his correction
  * (`hidden`: what he said, in his words), so it is not made again. An episode by an older prompt is not state: under a
- * new prompt the day is read as if for the first time.
+ * new prompt the day is read as if for the first time, but earlier days can still continue into it.
  */
 export function earlierFor(
   day: string,
@@ -126,10 +128,16 @@ export function earlierFor(
 ): (Episode & { hidden?: { kind: string; note?: string } })[] {
   const since = daysBefore(day, CARRY_DAYS);
   const shown = episodesNow(
-    lines.filter((m) => m.day <= day && isState(m, corrections)),
+    lines.filter(
+      (m) => m.day < day || (m.day === day && isState(m, corrections))
+    ),
     corrections
   ).filter((m) => m.day === day || daysOf(m)[1] >= since);
-  return [...shown, ...hiddenOn(day, lines, corrections)];
+  const deleted = deletionsOf(corrections).refs;
+  return [
+    ...shown,
+    ...hiddenOn(day, lines, corrections).filter((m) => !deleted.has(m.id)),
+  ];
 }
 
 /** `day`'s episodes the owner hid (`hiding`), each with his latest correction of it. */
@@ -154,24 +162,54 @@ export function dayFileOf(
     units: Set<string>;
   }
 ) {
-  const kept = ctx.lines.filter(
+  const deleted = deletionsOf(ctx.corrections).refs;
+  const dayLines = ctx.lines.filter((m) => m.day === day);
+  const kept = dayLines.filter(
     (m) =>
-      m.day === day &&
+      !deleted.has(m.id) &&
       isState(m, ctx.corrections) &&
       !reading.gone.includes(m.id)
   );
-  const merged = episodesNow([...kept, ...reading.episodes], []).flatMap(
-    (m) => {
-      const units = m.units.filter((u) => ctx.units.has(u));
-      return units.length > 0
-        ? [{ ...m, copies: m.copies.filter((u) => units.includes(u)), units }]
-        : [];
-    }
-  );
+  // Keep deleted lines for identity only: removing units can mint a different id.
+  const gone = dayLines.filter((m) => deleted.has(m.id));
+  const sameEvidence = (old: Episode, m: Episode) => {
+    const units = old.units.filter((u) => ctx.units.has(u));
+    return (
+      units.length > 0 &&
+      old.start === m.start &&
+      units.length === m.units.length &&
+      units.every((u) => m.units.includes(u))
+    );
+  };
+  const replacesDeleted = (m: Episode) =>
+    deleted.has(m.id) ||
+    gone.some(
+      (old) =>
+        sameEvidence(old, m) &&
+        (old.title === m.title ||
+          !dayLines.some(
+            (other) =>
+              !deleted.has(other.id) &&
+              (other.id === m.id || other.title === m.title) &&
+              sameEvidence(other, m)
+          ))
+    );
+  const merged = episodesNow(
+    [...kept, ...reading.episodes.filter((m) => !replacesDeleted(m))],
+    []
+  ).flatMap((m) => {
+    const units = m.units.filter((u) => ctx.units.has(u));
+    return units.length > 0
+      ? [{ ...m, copies: m.copies.filter((u) => units.includes(u)), units }]
+      : [];
+  });
   const ids = new Set(merged.map((m) => m.id)).union(ctx.earlier);
-  return merged.map((m) =>
-    m.within && !ids.has(m.within) ? { ...m, within: null } : m
-  );
+  return [
+    ...gone,
+    ...merged.map((m) =>
+      m.within && !ids.has(m.within) ? { ...m, within: null } : m
+    ),
+  ];
 }
 
 const Reply = z.object({
@@ -268,16 +306,16 @@ function personOf(ref: string, ctx: { people: Set<string>; resolve: Resolve }) {
   return "nameAsWritten" in link ? `${UNKNOWN}${link.nameAsWritten}` : null;
 }
 
-/** Whether these units can make an episode: not when all are commits, screen time or agent reports. */
+/** Whether these units can make an episode: not when all are screen time or agent reports. */
 const isLived = (units: Unit[]) =>
   units.some((u) => {
     const kind = kindOf(u.source);
-    return kind !== "repo" && kind !== "screen" && kind !== "agent";
+    return kind !== "screen" && kind !== "agent";
   });
 
 /**
  * The model's reply for one day, checked: a verdict for a unit of the day (its content hash in `units`), its area one
- * of `areas` (by id or name) or null, commits at importance 1 at most (never extracted); an episode of the day's units
+ * of `areas` (by id or name) or null, activity at importance 1 at most (never extracted); an episode of the day's units
  * (`isLived`), people resolved through the directory (the owner left out), an earlier episode's id kept, a new one minted from
  * the day and its units, `within` mapped from the reply's own ids (`new-1`) to the minted ones; `gone`, episodes of
  * `earlier` he did not hide (`dayFileOf` drops only this day's). Anything else is dropped; `invalid` counts the verdicts dropped.
@@ -429,7 +467,7 @@ export const fresh = (
 
 async function writeDay(day: string, list: Episode[]) {
   await mkdir(EPISODES, { recursive: true });
-  await Bun.write(
+  writeWhole(
     join(EPISODES, `${day}.jsonl`),
     list.map((m) => `${JSON.stringify(Episode.parse(m))}\n`).join("")
   );
@@ -468,11 +506,12 @@ export async function episodes(evidence: Evidence) {
     },
     evidence.engine
   );
-  const { built: all, failed, read: sources, skipped, truth } = evidence;
+  const { failed, read: sources, skipped, truth } = evidence;
+  const all = evidence.built.filter((b) => b.unit.source !== "git");
   // A source that could not be read counts as a failure: the night must not commit a partial day.
   step.stats.failed += failed.length;
   const days = [...new Set(all.map((b) => b.unit.date))].sort();
-  let verdicts = readVerdicts();
+  let verdicts = new Map(readVerdicts());
   const {
     outsideDirectory,
     canon,
@@ -513,12 +552,16 @@ export async function episodes(evidence: Evidence) {
   // Oldest day first: a day sees what the days before it planned.
   for (const day of days) {
     const units = all.filter((b) => b.unit.date === day && !b.unit.drop);
-    if (held.has(day)) {
+    if (held.has(day) || !unread(units, verdicts, rereads)) {
       continue;
     }
-    // A day is read whole, in one call when it fits (every day, on his engine); one too long for a call is read in
-    // parts, in time order: each part its next new units, those judged as stubs, the rest left for the next part.
-    // The new conversations' words, fetched once for the day: each part takes the ones still new.
+    // Read the day in ordered parts if needed: new units in full, judged units as stubs. Fetch conversation words once.
+    const before = lines;
+    const pendingVerdicts: Verdict[] = [];
+    const pendingPeople: InferredPerson[] = [];
+    const dayTaken = new Set(taken);
+    let parts = 0;
+    let dayFound = 0;
     let heard: Built[] | undefined;
     while (unread(units, verdicts, rereads)) {
       // Who they are today, as the units and the directory show them.
@@ -543,12 +586,14 @@ export async function episodes(evidence: Evidence) {
           spoken,
           (s, from) =>
             answered(s, from) ||
-            named.some((p) => p.namesAndHandles.includes(s))
+            [...named, ...pendingPeople].some((p) =>
+              p.namesAndHandles.includes(s)
+            )
         );
         // Older guesses on this day's units, judged again by this prompt.
         for (const [key, seen] of oldGuessesIn(
           spoken,
-          [...inferred, ...named],
+          [...inferred, ...named, ...pendingPeople],
           resolve
         )) {
           if (!unknown.has(key)) {
@@ -659,6 +704,13 @@ export async function episodes(evidence: Evidence) {
           resolve,
           units: new Map(shown.map((b) => [b.unit.id, b.unit])),
         });
+        const judgedIds = new Set(reading.verdicts.map((v) => v.unit));
+        const absent = spoken.filter((b) => !judgedIds.has(b.unit.id)).length;
+        invalid += reading.invalid;
+        missing += absent;
+        if (absent > 0) {
+          throw new Error(`Missing verdicts for ${absent} units of ${day}`);
+        }
         const who = checkPeople(reading.who, {
           areas,
           at: step.now.toISOString(),
@@ -666,11 +718,11 @@ export async function episodes(evidence: Evidence) {
           people: new Set(refs.directory.people.map((p) => p.ref)),
           projects,
           resolve,
-          taken,
+          taken: dayTaken,
           units: spoken,
           unknown,
         });
-        return { ...reading, sent: texts.size, who };
+        return { ...reading, who };
       });
       if (!got) {
         break;
@@ -683,25 +735,36 @@ export async function episodes(evidence: Evidence) {
         lines,
         units: new Set(units.map((b) => b.unit.id)),
       });
-      await writeDay(day, kept);
       const judgedNow = fresh(got.verdicts, units, verdicts, rereads);
-      await appendVerdicts(judgedNow);
-      // Who the day's unknown people are, used by the resolver from the next run on.
-      await appendJsonl(INFERRED, InferredPerson, got.who);
-      named.push(...got.who);
-      verdicts = readVerdicts();
-      missing += got.sent - judgedNow.length;
+      pendingVerdicts.push(...judgedNow);
+      for (const v of judgedNow) {
+        verdicts.set(verdictKey(v.unit, v.hash), v);
+      }
+      pendingPeople.push(...got.who);
       lines = [...lines.filter((m) => m.day !== day), ...kept].toSorted(
         (a, b) => a.day.localeCompare(b.day)
       );
-      read += 1;
-      found += got.episodes.length;
-      invalid += got.invalid;
-      // A part that judged nothing new would come round again: the day waits for the next run.
-      if (judgedNow.length === 0) {
-        break;
-      }
+      parts += 1;
+      dayFound += got.episodes.length;
     }
+    // No part of an incomplete day counts as read; its previous file and verdicts still stand.
+    if (unread(units, verdicts, rereads)) {
+      lines = before;
+      verdicts = new Map(readVerdicts());
+      continue;
+    }
+    await writeDay(
+      day,
+      lines.filter((m) => m.day === day)
+    );
+    appendVerdicts(pendingVerdicts);
+    appendJsonl(INFERRED, InferredPerson, pendingPeople);
+    named.push(...pendingPeople);
+    for (const p of pendingPeople) {
+      taken.add(p.id);
+    }
+    read += parts;
+    found += dayFound;
   }
   const labels = await readLabels();
   return step.end({

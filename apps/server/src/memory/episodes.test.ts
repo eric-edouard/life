@@ -9,6 +9,7 @@ import {
   dayPartOf,
   EPISODES_PROMPT,
   earlierFor,
+  episodeId,
   fresh,
   heldDaysOf,
   parseDay,
@@ -49,7 +50,7 @@ const episode = (over: Partial<Episode> = {}): Episode => ({
 
 test("a day's reply is checked: verdicts and episodes for its own units only, people from the directory, ids kept or minted", () => {
   const u1 = unit({ id: U1 });
-  const commits = unit({ id: U2, source: "git" });
+  const screen = unit({ id: U2, source: "screen" });
   const ctx = {
     areas: areaLookup([{ id: "shop", name: "Shop" }]),
     day: "2026-10-15",
@@ -60,7 +61,7 @@ test("a day's reply is checked: verdicts and episodes for its own units only, pe
     resolve: (s: string) => (s === "Bast" ? "person:bastien" : null),
     units: new Map([
       [U1, u1],
-      [U2, commits],
+      [U2, screen],
     ]),
   };
   const said = {
@@ -84,7 +85,7 @@ test("a day's reply is checked: verdicts and episodes for its own units only, pe
         { ...said, id: "ep_00000000000e", units: [U1] },
         { ...said, id: "new", units: [U3] },
         { ...said, id: "new", units: [U1], what: 3 },
-        // Only his agents' commits: never an episode alone.
+        // Only screen time: never an episode alone.
         { ...said, id: "new", units: [U2] },
       ],
       verdicts: [
@@ -110,7 +111,7 @@ test("a day's reply is checked: verdicts and episodes for its own units only, pe
       unit: U1,
       when: "2026-10-22",
     },
-    // Commits are never read in full, whatever the model said.
+    // Screen time is never read in full, whatever the model said.
     expect.objectContaining({ importance: 1, unit: U2 }),
   ]);
   // A unit he marked is read whatever the model said, but a mark keeps, it never weighs (8 Nov 2026).
@@ -204,8 +205,8 @@ test("a day's reply is checked: verdicts and episodes for its own units only, pe
   });
 });
 
-test("health and photo episodes survive alone; activity importance stays capped; repo, screen and agents cannot make episodes", () => {
-  const sources = ["apple-health", "photos", "git", "screen", "agent"] as const;
+test("health and photo episodes survive alone; activity importance stays capped; screen and agents cannot make episodes", () => {
+  const sources = ["apple-health", "photos", "screen", "agent"] as const;
   for (const source of sources) {
     const health = unit({ id: U1, source });
     const parsed = parseDay(
@@ -242,7 +243,7 @@ test("health and photo episodes survive alone; activity importance stays capped;
   }
 });
 
-test("the next days see an episode until the day after it ends; the latest day's line is current; an older prompt's episode is not seen", () => {
+test("the next days see an episode until the day after it ends; the latest day's line is current; an older prompt's same-day episode is not seen", () => {
   const lines = [
     episode(),
     episode({
@@ -526,4 +527,110 @@ test("a day holding units of a source that failed tonight waits for it, like one
     ...heldDaysOf(stored, { failed: ["whatsapp"], skipped: ["mail"] }),
   ]).toEqual(["2026-10-08", "2026-10-09"]);
   expect(heldDaysOf(stored, { failed: [], skipped: [] }).size).toBe(0);
+});
+
+test("a deleted mixed-source episode stays deleted when its surviving evidence mints a new id", () => {
+  const old = episode({ madeBy, units: [U1, U2] });
+  const replacement = episode({
+    id: episodeId([old.day, old.start ?? "", U1]),
+    units: [U1],
+  });
+  const corrections: Correction[] = [
+    {
+      at: "2026-11-30T09:00:00.000Z",
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: [old.id],
+      said: "deleted",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ];
+  expect(earlierFor(old.day, [old], corrections)).toEqual([]);
+  const ctx = {
+    corrections,
+    earlier: new Set<string>(),
+    lines: [old],
+    units: new Set([U1, U3]),
+  };
+  const unrelated = episode({ id: "ep_000000000003", units: [U3] });
+  // Two distinct episodes may share start and evidence; preserve the known sibling.
+  const sibling = episode({
+    id: "ep_000000000004",
+    title: "Lunch",
+    units: [U1],
+  });
+  expect(
+    episodesNow(
+      dayFileOf(
+        old.day,
+        { episodes: [replacement, sibling], gone: [] },
+        {
+          ...ctx,
+          lines: [old, sibling],
+        }
+      ),
+      corrections
+    )
+  ).toEqual([sibling]);
+  const reading = { episodes: [replacement, unrelated], gone: [] };
+  const written = dayFileOf(old.day, reading, ctx);
+  expect(written).toEqual([old, unrelated]);
+  expect(episodesNow(written, corrections)).toEqual([unrelated]);
+  expect(
+    episodesNow(
+      dayFileOf(old.day, reading, { ...ctx, lines: written }),
+      corrections
+    )
+  ).toEqual([unrelated]);
+});
+
+test("a partial prompt upgrade continues a trip from the prior day under its existing id", () => {
+  const previous = episode({
+    day: "2026-10-14",
+    end: "2026-10-15 18:00",
+    madeBy,
+    start: "2026-10-14 09:00",
+  });
+  const today = { ...previous, day: "2026-10-15", units: [U2] };
+  const lines = [previous, today];
+  const earlier = new Set(earlierFor(today.day, lines, []).map((m) => m.id));
+  expect([...earlier]).toEqual([previous.id]);
+  const reading = parseDay(
+    {
+      episodes: [
+        {
+          end: today.end,
+          id: today.id,
+          importance: today.importance,
+          people: today.people,
+          start: today.start,
+          title: today.title,
+          units: today.units,
+          what: today.what,
+        },
+      ],
+    },
+    {
+      areas: new Map(),
+      day: today.day,
+      earlier,
+      hidden: new Set(),
+      madeBy: { ...madeBy, prompt: EPISODES_PROMPT },
+      people: new Set(),
+      resolve: () => null,
+      units: new Map([[U2, unit({ id: U2 })]]),
+    }
+  );
+  const written = dayFileOf(today.day, reading, {
+    corrections: [],
+    earlier,
+    lines,
+    units: new Set([U2]),
+  });
+  expect(episodesNow([previous, ...written], [])).toMatchObject([
+    { id: previous.id, madeBy: { prompt: EPISODES_PROMPT }, units: [U1, U2] },
+  ]);
 });

@@ -1,7 +1,9 @@
 import { expect, spyOn, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { linesOf } from "../core/files";
 import { readSettings, setSettings } from "../core/settings";
+import { isPromptVersion } from "../models/prompt-parts";
 import { Published } from "../records/publication";
 import type { Unit } from "../records/unit";
 import {
@@ -10,11 +12,22 @@ import {
   voiceServer,
 } from "../sources/store-fixtures";
 import { apply, openStore, WATCH } from "../sources/voice-server";
-import { heldDaysOf } from "./episodes";
+import { EPISODES_PROMPT, episodes, heldDaysOf } from "./episodes";
 import { gather } from "./gather";
-import { PUBLICATIONS, readUnits, readUnitsOf, UNITS } from "./memory-files";
+import {
+  appendVerdicts,
+  EPISODES,
+  MEMORY,
+  PUBLICATIONS,
+  readUnits,
+  readUnitsOf,
+  readVerdicts,
+  UNITS,
+  verdictOf,
+} from "./memory-files";
 import { showFiles } from "./message-files";
 import { loadTruth } from "./read-truth";
+import { unit as fixtureUnit, madeBy, verdict } from "./record-fixtures";
 import {
   diffUnits,
   publishTodayUnits,
@@ -187,7 +200,7 @@ test("a gather with the voice source on counts it under its name, and its public
   }
 });
 
-test("retired Git evidence stays stored, readable for episodes, never treated as a missing live source", async () => {
+test("retired Git evidence stays stored but never reaches episode reading, even on mixed-source days", async () => {
   const { sources } = readSettings();
   const date = "2026-10-20";
   const git: Unit = {
@@ -212,6 +225,9 @@ test("retired Git evidence stays stored, readable for episodes, never treated as
       { resolve: () => null, truth: await loadTruth() },
       { files: false }
     );
+  const ask = spyOn(await import("../models/llm"), "askOnce").mockResolvedValue(
+    {}
+  );
   try {
     await writeUnits([date], [git]);
     setSettings({ sources: ["git"] });
@@ -225,6 +241,43 @@ test("retired Git evidence stays stored, readable for episodes, never treated as
     ]);
     expect(evidence.read).toEqual({});
     expect(heldDaysOf([git], evidence).size).toBe(0);
+    expect(await episodes(evidence)).toMatchObject({ calls: 0, units: 0 });
+    const note: Built = {
+      messages: [],
+      text: "Booked a table",
+      unit: {
+        ...git,
+        id: "unit_00000000000e",
+        source: "notes",
+        title: "Dinner",
+      },
+    };
+    ask.mockResolvedValue({
+      verdicts: [
+        {
+          id: note.unit.id,
+          importance: 2,
+          reason: "A dinner plan",
+          type: "news",
+        },
+      ],
+    });
+    expect(
+      await episodes({ ...evidence, built: [...evidence.built, note] })
+    ).toMatchObject({ calls: 1, failed: 0, units: 1 });
+    expect(verdictOf(readVerdicts(), note.unit)).toMatchObject({
+      importance: 2,
+      reason: "A dinner plan",
+    });
+    expect(
+      isPromptVersion(
+        verdictOf(readVerdicts(), note.unit)?.madeBy.prompt ?? "",
+        EPISODES_PROMPT
+      )
+    ).toBe(true);
+    expect(ask.mock.calls[0]?.[0].input).toMatchObject({
+      units: [expect.objectContaining({ id: note.unit.id, source: "notes" })],
+    });
     expect((await publishTodayUnits(evidence)).written).toEqual([]);
     await publishUnits(evidence);
     expect(readUnitsOf([date])).toEqual([git]);
@@ -232,8 +285,117 @@ test("retired Git evidence stays stored, readable for episodes, never treated as
     await publishUnits(await read());
     expect(readUnitsOf([date])).toEqual([git]);
   } finally {
+    ask.mockRestore();
+    rmSync(join(EPISODES, `${date}.jsonl`), { force: true });
+    rmSync(join(MEMORY, "verdicts.jsonl"), { force: true });
     setSettings({ sources });
     rmSync(PUBLICATIONS, { force: true });
     rmSync(UNITS, { force: true, recursive: true });
+  }
+});
+
+test("an incomplete replacement leaves the old day and verdicts intact, even after a successful first part", async () => {
+  const { sources } = readSettings();
+  const date = "2026-10-22";
+  const a = fixtureUnit({
+    date,
+    end: `${date}T09:00:00.000Z`,
+    id: "unit_0000000000a1",
+    source: "notes",
+    start: `${date}T09:00:00.000Z`,
+  });
+  const b = fixtureUnit({
+    ...a,
+    end: `${date}T10:00:00.000Z`,
+    id: "unit_0000000000a2",
+    start: `${date}T10:00:00.000Z`,
+  });
+  const oldMadeBy = { ...madeBy, prompt: "memory-episodes.v10" };
+  const path = join(EPISODES, `${date}.jsonl`);
+  const previous = `${JSON.stringify({
+    copies: [],
+    day: date,
+    end: date,
+    id: "ep_0000000000a1",
+    importance: 2,
+    madeBy: oldMadeBy,
+    people: [],
+    place: null,
+    schemaVersion: 1,
+    start: date,
+    title: "Dinner plans",
+    units: [a.id, b.id],
+    what: "Booked dinner.",
+    within: null,
+  })}\n`;
+  const llm = await import("../models/llm");
+  const ask = spyOn(llm, "askOnce").mockResolvedValue({});
+  const budget = spyOn(llm, "callCharsOf").mockReturnValue(100);
+  const answer = (u: Unit) => ({
+    verdicts: [
+      { id: u.id, importance: 2, reason: "A dinner plan", type: "news" },
+    ],
+  });
+  try {
+    setSettings({ sources: [] });
+    await Bun.write(path, previous);
+    appendVerdicts([
+      verdict(a, { madeBy: oldMadeBy }),
+      verdict(b, { madeBy: oldMadeBy }),
+    ]);
+    const evidence = {
+      ...(await gather(
+        { from: date, to: date },
+        { resolve: () => null, truth: await loadTruth() },
+        { files: false }
+      )),
+      built: [a, b].map((u) => ({
+        messages: [],
+        text: "Booked dinner.",
+        unit: u,
+      })),
+    };
+    expect(await episodes(evidence)).toMatchObject({
+      calls: 1,
+      failed: 1,
+      missing: 2,
+      read: 0,
+    });
+    expect(await Bun.file(path).text()).toBe(previous);
+    budget.mockReturnValue(15);
+    ask.mockResolvedValueOnce(answer(a));
+    expect(await episodes(evidence)).toMatchObject({
+      calls: 2,
+      failed: 1,
+      missing: 1,
+      read: 0,
+    });
+    expect(await Bun.file(path).text()).toBe(previous);
+    for (const u of [a, b]) {
+      expect(verdictOf(readVerdicts(), u)?.madeBy).toEqual(oldMadeBy);
+    }
+    // A complete retry publishes the new day and both verdicts.
+    ask.mockResolvedValueOnce(answer(a)).mockResolvedValueOnce(answer(b));
+    expect(await episodes(evidence)).toMatchObject({
+      calls: 2,
+      failed: 0,
+      missing: 0,
+      read: 2,
+    });
+    expect(await Bun.file(path).text()).toBe("");
+    for (const u of [a, b]) {
+      expect(
+        isPromptVersion(
+          verdictOf(readVerdicts(), u)?.madeBy.prompt ?? "",
+          EPISODES_PROMPT
+        )
+      ).toBe(true);
+    }
+  } finally {
+    ask.mockRestore();
+    budget.mockRestore();
+    setSettings({ sources });
+    rmSync(path, { force: true });
+    rmSync(join(MEMORY, "verdicts.jsonl"), { force: true });
   }
 });
