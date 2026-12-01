@@ -19,7 +19,12 @@ import {
   isWokenOnlyByHisWords,
   type OpenedBy,
 } from "../records/registered-agent";
-import { isBeforeAssignments, isOldShape, NOT_MIGRATED } from "./desk-shape";
+import {
+  hasColumn,
+  isBeforeAssignments,
+  isOldShape,
+  NOT_MIGRATED,
+} from "./desk-shape";
 import { COMPLAINT_RECEIVED } from "./events";
 
 // Every read of the desk's store (`LIFE_STATE_DIR/desk/desk.sqlite`), its rows' shapes and the rules worked out from
@@ -684,6 +689,9 @@ export const isQuietLineDeleted = (line: {
 
 /** Assignment `id`'s quiet line (docs/glossary.md): what its agent last said it does now and when it expects the work done; none before it gave one, or once a deletion named it. */
 export function quietLineOf(db: Database, id: string) {
+  if (!hasColumn(db, "quiet_line", "rev")) {
+    return;
+  }
   const line = db
     .query<
       {
