@@ -59,6 +59,27 @@ test("on Google a missing list is an error, never made", async () => {
   expect(calls.filter((c) => c[1] === "create")).toEqual([]);
 });
 
+test("on Google subtasks work on add, and edit with subtasks fails without updating the parent", async () => {
+  const calls: string[][] = [];
+  const b = google("owner@example.test", (args) => {
+    calls.push(args);
+    return Promise.resolve(args[0] === "lists" ? gog.lists : gog.add);
+  });
+  const added = await b.add({
+    subtasks: [{ title: "Step 1" }],
+    title: "Parent",
+  });
+  expect(added.id).toBe("bGlzdEhvbWU/dGFza0EwMQ");
+  expect(
+    calls.some((c) => c[0] === "add" && c.includes("--parent=dGFza0EwMQ"))
+  ).toBe(true);
+  const beforeEdit = calls.length;
+  await expect(
+    b.edit(added.id, { subtasks: [{ title: "Step 2" }], title: "Renamed" })
+  ).rejects.toThrow("cannot edit subtasks");
+  expect(calls.slice(beforeEdit)).toEqual([]);
+});
+
 test("a change's fields go to gog as one value each, a dash kept as a value, null clearing", () => {
   expect(taskArgs({ due: "2026-10-22", notes: "-- n", title: "T" })).toEqual([
     "--title=T",

@@ -49,7 +49,8 @@ const NEEDS: [Can, (c: Change) => unknown][] = [
   ["priority", (c) => c.priority],
   ["recurrence", (c) => c.recurrence],
   ["sections", (c) => c.section],
-  ["subtasks", (c) => c.subtasks?.length],
+  ["subtasks", (c) => c.kind !== "edit" && c.subtasks?.length],
+  ["subtasksOnEdit", (c) => c.kind === "edit" && c.subtasks?.length],
   ["urgent", (c) => c.urgent],
 ];
 

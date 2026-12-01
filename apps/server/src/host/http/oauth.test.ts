@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { LIFE_CODE_DIR } from "../../core/paths";
 import { SECRETS } from "../../core/secret";
 import { ownerTokens } from "./auth";
 import { createIssuer, isPairedPhone, pair, provePairing } from "./oauth";
@@ -364,4 +367,126 @@ test("an expired pairing's id stays paired, and a late proof is refused", () => 
   expect(provePairing(code, [id], at + 60_000)).toBe(true);
   // And the phone stays bound once the pairing passed.
   expect(isPairedPhone(id)).toBe(true);
+});
+
+test("refresh_token with the wrong client_id returns invalid_grant without mutating or consuming the valid client's token", async () => {
+  const reg = await call("/auth/oauth2/register", {
+    body: JSON.stringify({ client_name: "RealApp", redirect_uris: [CALLBACK] }),
+    method: "POST",
+  });
+  const { client_id } = (await reg.json()) as { client_id: string };
+  const tokens = (await signIn(client_id, pair())) as {
+    access_token: string;
+    refresh_token: string;
+  };
+  const key = createHash("sha256").update(tokens.refresh_token).digest("hex");
+  const readEntry = () =>
+    (
+      JSON.parse(readFileSync(SECRETS.oauth, "utf8")) as {
+        refresh: Record<
+          string,
+          { client: string; expires: number; uses?: number }
+        >;
+      }
+    ).refresh[key];
+  const initial = readEntry();
+  expect(initial?.client).toBe(client_id);
+  expect(initial?.uses).toBeUndefined();
+
+  const refreshAs = (client: string) =>
+    call(
+      "/auth/oauth2/token",
+      form({
+        client_id: client,
+        grant_type: "refresh_token",
+        refresh_token: tokens.refresh_token,
+      })
+    );
+
+  // Repeated wrong-client attempts all fail with 400 invalid_grant and never mutate uses or expires.
+  for (const wrong of ["other-client-1", "other-client-2", "other-client-3"]) {
+    // biome-ignore lint/performance/noAwaitInLoops: sequential check against the same token
+    const bad = await refreshAs(wrong);
+    expect([bad.status, await bad.json()]).toEqual([
+      400,
+      { error: "invalid_grant" },
+    ]);
+    expect(readEntry()).toEqual(initial);
+  }
+
+  // The legitimate client's refresh token still has both of its uses intact.
+  expect((await refreshAs(client_id)).status).toBe(200);
+  expect((await refreshAs(client_id)).status).toBe(200);
+  expect((await refreshAs(client_id)).status).toBe(400);
+});
+
+test("cross-process oauth.json updates serialize under the lock without losing phoneIds or pairing codes", async () => {
+  const root = mkdtempSync(join(tmpdir(), "life-oauth-lock-"));
+  const stateDir = join(root, "state");
+  const dataDir = join(root, "data");
+  const env = {
+    ...process.env,
+    LIFE_CODE_DIR,
+    LIFE_OWNER_DATA_DIR: dataDir,
+    LIFE_STATE_DIR: stateDir,
+    NODE_ENV: "production",
+  };
+  const oauthMod = join(LIFE_CODE_DIR, "apps/server/src/host/http/oauth.ts");
+  const lockMod = join(LIFE_CODE_DIR, "apps/server/src/core/lock.ts");
+  const secretMod = join(LIFE_CODE_DIR, "apps/server/src/core/secret.ts");
+  const phoneA = phoneId("cross-proc-a");
+  const phoneB = phoneId("cross-proc-b");
+  const runChild = (script: string) =>
+    Bun.spawn([process.execPath, "-e", script], {
+      env,
+      stderr: "pipe",
+      stdout: "pipe",
+    });
+
+  try {
+    // Seed a pairing and prove phoneA while holding the lock across an intentional delay, while a second process
+    // concurrently runs `pair()`: without locking, child B would overwrite phoneA's binding.
+    const holder = runChild(`
+      import { mkdirSync } from "node:fs";
+      import { dirname } from "node:path";
+      import { pair, provePairing } from ${JSON.stringify(oauthMod)};
+      import { releasePath, takeOwned } from ${JSON.stringify(lockMod)};
+      import { SECRETS, writeSecret } from ${JSON.stringify(secretMod)};
+      const code = pair();
+      if (!provePairing(code, [${JSON.stringify(phoneA)}])) throw new Error("proveA failed");
+      mkdirSync(dirname(SECRETS.oauth), { mode: 0o700, recursive: true });
+      const owner = takeOwned(SECRETS.oauth + ".lock");
+      if (!owner) throw new Error("could not acquire lock");
+      console.log("LOCKED");
+      await Bun.sleep(80);
+      const cur = JSON.parse(await Bun.file(SECRETS.oauth).text());
+      cur.phoneIds = [...(cur.phoneIds ?? []), ${JSON.stringify(phoneB)}];
+      writeSecret("oauth", JSON.stringify(cur, null, 2) + "\\n");
+      releasePath(SECRETS.oauth + ".lock", owner);
+    `);
+    const reader = holder.stdout.getReader();
+    const firstChunk = await reader.read();
+    expect(new TextDecoder().decode(firstChunk.value)).toContain("LOCKED");
+    reader.releaseLock();
+
+    // Child B calls `pair()` while holder keeps the lock: it must wait and preserve BOTH phoneA and phoneB.
+    const contender = runChild(`
+      import { pair } from ${JSON.stringify(oauthMod)};
+      const code = pair("agent-b");
+      console.log(code);
+    `);
+
+    const [codeA, codeB] = await Promise.all([holder.exited, contender.exited]);
+    expect([codeA, codeB]).toEqual([0, 0]);
+    const finalState = JSON.parse(
+      readFileSync(join(stateDir, "oauth", "state.json"), "utf8")
+    ) as {
+      pairing?: { agent?: string };
+      phoneIds?: string[];
+    };
+    expect(finalState.phoneIds).toEqual([phoneA, phoneB]);
+    expect(finalState.pairing?.agent).toBe("agent-b");
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
 });

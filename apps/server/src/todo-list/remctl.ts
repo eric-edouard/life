@@ -139,6 +139,7 @@ export const reminders: TodoListBackend = {
     "sections",
     "sharing",
     "subtasks",
+    "subtasksOnEdit",
     "urgent",
   ]),
   deleted: async () =>

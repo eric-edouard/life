@@ -14,6 +14,7 @@ export type Can =
   | "sections"
   | "sharing"
   | "subtasks"
+  | "subtasksOnEdit"
   | "urgent";
 
 /** One of his lists (never a group). */
