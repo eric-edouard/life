@@ -10,6 +10,7 @@
     "apps/server/src/desk/runtimes/fake-acp-agent.ts",
     "apps/server/src/desk/send-guard-hook.ts",
     "apps/server/src/desk/ask-in-copy.ts",
+    "apps/server/src/memory/search-worker.ts",
     "apps/server/src/desk/runtimes/pi-extension.ts",
     "apps/claude-plugin/hooks/life.ts"
   ],

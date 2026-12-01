@@ -63,30 +63,24 @@ extension View {
     }
 }
 
-/// His question, heading its turn: centred, at `step` when given (turn by turn's title), else stepped down by its
-/// length. `waiting` goes when he is back, `failed` is tapped to ask again; Life's mark sits under it.
+/// His question heads its turn, in a trailing bubble in the threaded layout. `waiting` goes when he is back, `failed` is tapped to ask again; Life's mark sits under it.
 struct ThreadTurnQuestion: View {
     enum State { case sent, waiting, failed }
     let words: String
     var state = State.sent
     var reaction: Reaction?
-    var step: TypeStep?
+    var step: TypeStep = .threadStrong
+    var isBubble = false
     /// A failed question is tapped to ask again.
     var retry: () -> Void = {}
     @ScaledMetric private var mark = Metrics.reactionMark
 
-    private var size: TypeStep {
-        if let step { return step }
-        return switch ThreadTurns.size(of: words) {
-        case .short: .profileName
-        case .medium: .header
-        case .long: .rowTitle
-        }
-    }
-
     private var question: some View {
-        Text(words).font(size).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
+        Text(words).font(step).foregroundStyle(Palette.fg)
+            .multilineTextAlignment(isBubble ? .leading : .center)
+            .padding(.horizontal, isBubble ? Metrics.Spacing.l : 0)
+            .padding(.vertical, isBubble ? Metrics.Spacing.s : 0)
+            .background(isBubble ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Radius.block))
             // Only a failed question is a button: a disabled one would dim his words.
             .onTapGesture { if state == .failed { retry() } }
             .accessibilityAddTraits(state == .failed ? .isButton : [])
@@ -94,7 +88,7 @@ struct ThreadTurnQuestion: View {
     }
 
     var body: some View {
-        VStack(spacing: Metrics.Spacing.xs) {
+        VStack(alignment: isBubble ? .trailing : .center, spacing: Metrics.Spacing.xs) {
             question
             if let reaction { ReactionMark(reaction: reaction).frame(width: mark, height: mark) }
             if state == .waiting {
@@ -106,7 +100,9 @@ struct ThreadTurnQuestion: View {
                 .font(.meta).foregroundStyle(Palette.muted)
             }
         }
-        .padding(.vertical, Metrics.Spacing.s)
+        .padding(.leading, isBubble ? Metrics.Spacing.xxl : 0)
+        .frame(maxWidth: .infinity, alignment: isBubble ? .trailing : .center)
+        .padding(.vertical, isBubble ? 0 : Metrics.Spacing.s)
     }
 }
 

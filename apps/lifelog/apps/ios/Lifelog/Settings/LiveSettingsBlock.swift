@@ -19,6 +19,9 @@ struct LiveSettingsBlock: View {
     @State private var isOffered = false
     @State private var permissions = PermissionsStore()
 
+    #if DEBUG
+        @State private var showsCatalog = false
+    #endif
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
     @Environment(AppleHealthReader.self) private var appleHealth
@@ -96,7 +99,8 @@ struct LiveSettingsBlock: View {
     {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if isAlwaysLabelled || groups.count > 1 {
-                Caps(label).padding(.horizontal, Metrics.Spacing.l).accessibilityAddTraits(.isHeader)
+                Text(label).font(.threadStrong).padding(.horizontal, Metrics.Spacing.l).accessibilityAddTraits(
+                    .isHeader)
             }
             content()
         }
@@ -344,6 +348,17 @@ struct LiveSettingsBlock: View {
                     Text(Bundle.main.buildWords).font(.line).foregroundStyle(Palette.muted)
                 }
             }
+            #if DEBUG
+                if showsCatalog {
+                    CatalogView { showsCatalog = false }.containerRelativeFrame(.vertical)
+                } else {
+                    rows {
+                        Row(title: "Component gallery", icon: "square.grid.2x2") {
+                            RowButton(title: "Open") { showsCatalog = true }
+                        }
+                    }
+                }
+            #endif
             PillRow {
                 ForEach(["Diagnostics", "Backup"], id: \.self) { word in
                     Button(word) { _ = life.thread.answerOnPhone(word.lowercased()) }.buttonStyle(

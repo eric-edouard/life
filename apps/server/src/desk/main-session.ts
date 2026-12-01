@@ -27,7 +27,12 @@ import { readsOnce } from "../memory/find-refs";
 import { locate } from "../memory/quote-check";
 import { lifeRefsOf } from "../memory/refs";
 import { localTime } from "../memory/zones";
-import { BLOCKS, blockRefsOf, blockSplitter } from "../records/answer-blocks";
+import {
+  BLOCKS,
+  blockGuideOf,
+  blockRefsOf,
+  blockSplitter,
+} from "../records/answer-blocks";
 import type {
   MainSessionAct,
   MainSessionAnswer,
@@ -85,10 +90,7 @@ export const SETUP_INTERVIEW = "setup interview";
 
 /** The catalog as the session writes it: each kind, its guide and an example (`BLOCKS`, the one source). */
 const BLOCK_GUIDE = Object.entries(BLOCKS)
-  .map(
-    ([kind, b]) =>
-      `\`${kind}\` (${b.guide}; e.g. \`${JSON.stringify(b.example)}\`)`
-  )
+  .map(([kind, block]) => blockGuideOf(kind, block))
   .join(", ");
 
 /** The main session's brief: what it is, how it answers and acts. His words come in each message after it. */

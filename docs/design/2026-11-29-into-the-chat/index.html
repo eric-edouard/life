@@ -51,26 +51,13 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 .s-count svg{width:18px;height:18px}
 
 /* a turn: his words, then the answer. Pager and mix's last turn: his words a caption at the top. Threaded: a bubble */
-.t{display:flex;flex-direction:column}
-.his{margin:0 0 18px;text-align:center;font-size:16px;font-weight:650;line-height:1.3;opacity:.6;text-wrap:balance}
-.his small{display:block;font-size:var(--text-meta);font-weight:600;color:var(--faint);margin-bottom:2px}
-.m-threaded .t .his,.m-mix .t.old .his{align-self:flex-end;max-width:80%;margin:14px 0 12px;padding:10px 14px;border-radius:20px;background:var(--tint);text-align:left;font-size:var(--text-body);font-weight:600;opacity:1}
-.m-threaded .his small,.m-mix .old .his small{display:none}
-.old{display:none}
-.m-threaded .old,.m-mix .old{display:flex}
-.m-mix .t.now{min-height:100%;padding-top:16px}
-.m-mix .t.old{opacity:.55}
+.m-mix .now{min-height:100%}
 /* the pull-down hint: in pager and mix, the turn before peeks as one faded line; threaded just scrolls */
 .peek{display:block;margin:-6px 0 14px;text-align:center;font-size:var(--text-meta);font-weight:600;color:var(--faint)}
 .m-threaded .peek,.m-mix .peek{display:none}
 
 /* Life's answer (turn by turn v3): left, a large headline, then blocks */
-.hl{margin:0 0 6px;font-size:var(--text-profile);font-weight:650;letter-spacing:-.015em;line-height:1.18;text-wrap:balance}
-.hl.flag{color:var(--flag)}
-.sub{margin:0 0 16px;color:var(--muted);font-size:var(--text-body);line-height:1.45}
 .blk{margin-top:12px}
-.say{margin:0 4px 12px;font-size:var(--text-title);font-weight:600;line-height:1.4}
-.lbl{margin:18px 0 6px;font-size:var(--text-heading);font-weight:600;color:var(--muted)}
 
 /* parts copied from App v4 and card shapes */
 .s-disc svg{width:20px;height:20px}
@@ -119,9 +106,6 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 .apps{display:flex;gap:10px;margin:14px 0 4px}
 .apps i{width:44px;height:44px;border-radius:22px;background:var(--tint);display:flex;align-items:center;justify-content:center}
 .apps i svg{width:20px;height:20px}
-.blue{color:var(--ai);font-size:var(--text-body);line-height:1.45;margin:0}
-.p{margin:0;font-size:var(--text-body);line-height:1.5}
-.p a{color:var(--fg);font-weight:650;text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
 .unf{margin-top:10px;background:var(--wash);border-radius:var(--panel-radius);padding:14px}
 .notice{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:center;padding:7px 0}
 .notice b{display:block;font-size:var(--text-title);font-weight:650}
@@ -205,7 +189,7 @@ const sw=(on)=>`<i class="s-sw" role="switch" aria-checked="${on}"></i>`;
 const setr=(t,s,ctl,tick)=>`<div class="s-setr${tick?' tick':''}"><span><b>${t}</b>${s?`<small>${s}</small>`:''}</span>${ctl||''}</div>`;
 const kv=(k,v,c='')=>`<div class="kv"><span>${k}</span><b class="${c}">${v}</b></div>`;
 const row=(disc,t,l,end)=>`<div class="row"><div class="s-disc">${disc}</div><div><b>${t}</b>${l?`<small>${l}</small>`:''}</div>${end||''}</div>`;
-const old={his:'What’s on today?',a:'<p class="sub" style="margin:0">Two things: the dentist at 11:30 and dinner with Ines at 8.</p>'};
+const old={his:'What’s on today?',a:'<p class="thread-summary" style="margin:0">Two things: the dentist at 11:30 and dinner with Ines at 8.</p>'};
 
 /* each element: one turn. his: his words (null when Life starts it). count: what the top left shows */
 const S={
@@ -215,36 +199,36 @@ screens:[
  {h:'Pair sheet',was:'PairSheet',note:'Opening the link makes this turn. The three checks are plan steps that tick in place; replacing a pairing says so in the why.',count:'',edge:'still',his:null,a:
   ask({title:'Pair with Life on the studio Mac',context:'This replaces the Mac this phone is paired with now. studio-mac.local',options:[{id:'pairing',label:'Pairing…'}],recommended:'pairing'})+`<div class="blk chk"><div><i>${I.tick}</i>The link is valid</div><div><i>${I.tick}</i>The Mac accepts this phone</div><div class="run"><i></i>Your thread reads</div></div>`},
  {h:'Person profile',was:'ProfileView',note:'A face’s tap plays the name as his words; the profile is the answer, its sections as blocks. An item on it unfolds in place. Replaces 23 Nov’s profile over the thread.',his:'Nora Lindqvist',a:
-  `<div class="face"><div class="big">NL</div></div><h2 class="hl">Nora Lindqvist</h2><p class="sub" style="margin:0">Your landlord in Halden, since March.</p>
+  `<div class="face"><div class="big">NL</div></div><h2 class="thread-headline">Nora Lindqvist</h2><p class="thread-summary" style="margin:0">Your landlord in Halden, since March.</p>
   <div class="apps"><i>${I.msg}</i><i>${I.call}</i><i>${I.mail}</i></div>
-  <p class="lbl">Needs you</p>${row('<span>NL</span>','Pay the March rent','840 € · <em>today</em>',I.chev)}
-  <p class="lbl">Where things stand</p><p class="p">She’s sending the plumber on Thursday; you said mornings work.</p>
-  <p class="lbl">What she’s like</p><p class="blue">Answers fast on WhatsApp, rarely by mail. Prefers a call for anything about money.</p>`},
+  <p class="thread-section">Needs you</p>${row('<span>NL</span>','Pay the March rent','840 € · <em>today</em>',I.chev)}
+  <p class="thread-section">Where things stand</p><p class="thread-body">She’s sending the plumber on Thursday; you said mornings work.</p>
+  <p class="thread-section">What she’s like</p><p class="thread-inferred">Answers fast on WhatsApp, rarely by mail. Prefers a call for anything about money.</p>`},
  {h:'Connection',was:'ConnectionPage',note:'"connection" typed, or the coral count tapped. The page’s lines are one box; "Check now" ticks in place.',count:'flag',edge:'still',his:'Is my Mac connected?',a:
-  `<h2 class="hl">Your Mac isn’t answering since 9:40.</h2><p class="sub">It may be asleep. What you do waits on this phone; nothing is lost.</p>
+  `<h2 class="thread-headline">Your Mac isn’t answering since 9:40.</h2><p class="thread-summary">It may be asleep. What you do waits on this phone; nothing is lost.</p>
   <div class="box">${kv('Mac','<span class="mono">studio-mac.local</span>')}${kv('Checked','1 min ago')}${kv('Your edits to send','3')}${kv('Recordings to back up','12')}</div>
   <div class="blk duo"><span class="pl">Pair again</span><button class="go">Check now</button></div>`},
  {h:'Diagnostics',was:'DiagnosticsView',note:'"diagnostics" typed. The checks are one list that reruns in place. The simulated pendant’s buttons show only in a developer build.',his:'diagnostics',a:
-  `<h2 class="hl">One check failed: uploads.</h2><p class="sub">Version 1.0 (20261129.0912).</p>
+  `<h2 class="thread-headline">One check failed: uploads.</h2><p class="thread-summary">Version 1.0 (20261129.0912).</p>
   <div class="chk"><div><i>${I.tick}</i>Your Mac answers</div><div><i>${I.tick}</i>The pendant is connected</div><div><i>${I.tick}</i>Notifications reach you</div><div class="no"><i>${I.x}</i>Uploads: 3 failed since 8:10</div><div><i>${I.tick}</i>Background wakes ran at 9:02</div></div>
   <div class="blk pills"><span class="pl">Run all checks</span><span class="pl">Sync now</span><span class="pl">Reconnect</span></div>`},
  {h:'Backup & restore',was:'BackupView, nothing opens it today',note:'"backup" typed. Making it is a still ring, then <b>"Share backup" opens iOS’s share sheet</b>; "Restore" opens iOS’s Files picker, its report a card with the confirm’s two choices.',his:'Back up this phone',a:
-  `<h2 class="hl">Your backup is ready.</h2><p class="sub">Recordings, the library and the edits not yet sent, in one file of 1.2 GB. Keep it somewhere other than this phone.</p>`+
+  `<h2 class="thread-headline">Your backup is ready.</h2><p class="thread-summary">Recordings, the library and the edits not yet sent, in one file of 1.2 GB. Keep it somewhere other than this phone.</p>`+
   ask({title:'Life backup, 29 Nov',context:'1.2 GB',options:[{id:'share',label:'Share backup'}],recommended:'share'})+
   `<div class="next"><span class="pl">Restore from a backup</span></div>`},
 ],
 sheets:[
- {h:'Settings',was:'SettingsView, the sheet',note:'"settings" typed: every real setting, live, in one turn (pick 4A). A switch or a value changes in place; Diagnostics and Backup are rows whose tap asks.',his:'settings',a:`<h2 class="hl">Your settings.</h2><p class="lbl">Sending</p><div class="s-setb">${setr('Face ID before Send','',sw(true))}${setr('Thread','Pager','')}</div><p class="lbl">Dictation</p><div class="s-setb">${setr('Heard on your Mac','Instant sends audio to ElevenLabs','')}</div><p class="lbl">Pendant</p><div class="s-setb">${setr('Transcribe what it hears','',sw(true))}${setr('Low battery warning','Below 20%','')}</div><p class="lbl">Help</p><div class="s-setb">${setr('Diagnostics','',I.chev)}${setr('Backup','',I.chev)}</div>`},
+ {h:'Settings',was:'SettingsView, the sheet',note:'"settings" typed: every real setting, live, in one turn (pick 4A). A switch or a value changes in place; Diagnostics and Backup are rows whose tap asks.',his:'settings',a:`<h2 class="thread-headline">Your settings.</h2><p class="thread-section">Sending</p><div class="s-setb">${setr('Face ID before Send','',sw(true))}${setr('Thread','Pager','')}</div><p class="thread-section">Dictation</p><div class="s-setb">${setr('Heard on your Mac','Instant sends audio to ElevenLabs','')}</div><p class="thread-section">Pendant</p><div class="s-setb">${setr('Transcribe what it hears','',sw(true))}${setr('Low battery warning','Below 20%','')}</div><p class="thread-section">Help</p><div class="s-setb">${setr('Diagnostics','',I.chev)}${setr('Backup','',I.chev)}</div>`},
  {h:'Settings: a change in words',was:'SettingsView, Sending',note:'His words add the turn; the answer is the switch itself, so a tap undoes it in place (decided 26 Nov). Appearance and thread layout answer the same way, as value pills.',his:'Ask Face ID before I send anything',a:
-  `<h2 class="hl">Face ID before every send: on.</h2><div class="s-setb">${setr('Face ID before Send','',sw(true),false)}</div>`},
+  `<h2 class="thread-headline">Face ID before every send: on.</h2><div class="s-setb">${setr('Face ID before Send','',sw(true),false)}</div>`},
  {h:'Dictation',was:'SettingsView, Dictation',note:'A choice with a consequence is option cards, Life’s pick in blue. Picking updates the card; no new turn.',his:'How is my voice heard?',a:
-  `<h2 class="hl">On your Mac, today.</h2><p class="sub">Pick where your words are heard when you talk to Life.</p>
+  `<h2 class="thread-headline">On your Mac, today.</h2><p class="thread-summary">Pick where your words are heard when you talk to Life.</p>
   <div class="opts"><div class="opt sel"><i class="rad"></i><div><b>On your Mac</b><small>Words appear when you pause. Nothing leaves your Mac.</small><span class="tag">Life’s pick</span></div></div>
   <div class="opt"><i class="rad"></i><div><b>Instant</b><small>Words appear as you speak. Your audio goes to ElevenLabs.</small></div></div></div>`},
  {h:'Pendant settings',was:'SettingsView, Pendant, its drop-down menus',note:'Each drop-down becomes a value: equal round pills, the chosen one cream. Also on the Pendant page, which stays.',his:'Warn me when the pendant battery is low',a:
-  `<h2 class="hl">I’ll warn you below 20%.</h2><p class="sub">Change it any time:</p><div class="pick"><span class="pl">Off</span><span class="pl">10%</span><span class="pl on">20%</span><span class="pl">30%</span></div>`},
+  `<h2 class="thread-headline">I’ll warn you below 20%.</h2><p class="thread-summary">Change it any time:</p><div class="pick"><span class="pl">Off</span><span class="pl">10%</span><span class="pl on">20%</span><span class="pl">30%</span></div>`},
  {h:'This phone allows',was:'SettingsView, This phone allows',note:'One row per permission and its state. "Allow" brings iOS’s prompt (designed in setup’s permissions, its own PR); "Settings ↗" opens iOS Settings, outside.',his:'What does this phone allow?',a:
-  `<h2 class="hl">Everything but Health.</h2><p class="sub">Location is on while you use Life only.</p>
+  `<h2 class="thread-headline">Everything but Health.</h2><p class="thread-summary">Location is on while you use Life only.</p>
   ${row(I.bell,'Notifications','Asks reach you','<span class="st ok">'+I.tick+'On</span>')}${row(I.bt,'Bluetooth','The pendant','<span class="st ok">'+I.tick+'On</span>')}${row(I.pin,'Location','Where things were said','<span class="pl">Settings '+I.out+'</span>')}${row(I.heart,'Apple Health','Sleep and workouts','<span class="pl">Allow</span>')}`},
  {h:'Needs you',was:'SettingsView, Needs you',note:'Each "Needs you" row is a fix ask Life starts, as App v4 draws it: why, steps, one main button. ElevenLabs’ page opens in Safari.',count:'n',his:null,a:
   ask({title:'Add ElevenLabs credits',context:'Dictation stopped working at 14:05: your ElevenLabs credits ran out. Since 14:05 · dictation is on your Mac meanwhile.',plan:[{text:'Open ElevenLabs and sign in.'},{text:'Add credits, or turn on top-ups.'}],options:[{id:'open',label:'Open ElevenLabs'}],recommended:'open'})},
@@ -252,32 +236,32 @@ sheets:[
   ask({title:'Sign in to WhatsApp again',context:'WhatsApp signed Life out this morning, so replies can’t go from your Mac. Since 7:20 · 2 replies waiting.',options:[{id:'open',label:'Open WhatsApp'}],recommended:'open'})+`<div class="blk code"><b>K7QD-29XM</b><small>WhatsApp › Linked devices › Link with phone number</small></div>`},
 ],
 over:[
- {h:'The count',was:'the "Waiting on you: N · urgent" capsule',note:'Back to the round number top left (pick 3A); coral "!" when Life is out of reach. Its tap plays "What’s waiting on me?" and the answer at once.',count:'n',his:'What’s waiting on me?',a:`<h2 class="hl">4 things, one today.</h2>${row('<span>NL</span>','Pay the March rent','840 € · <em>today</em>',I.chev)}${row('<span>SB</span>','Answer Sam about Saturday','WhatsApp · Fri',I.chev)}${row(I.bolt,'Add ElevenLabs credits','Since 14:05',I.chev)}`},
+ {h:'The count',was:'the "Waiting on you: N · urgent" capsule',note:'Back to the round number top left (pick 3A); coral "!" when Life is out of reach. Its tap plays "What’s waiting on me?" and the answer at once.',count:'n',his:'What’s waiting on me?',a:`<h2 class="thread-headline">4 things, one today.</h2>${row('<span>NL</span>','Pay the March rent','840 € · <em>today</em>',I.chev)}${row('<span>SB</span>','Answer Sam about Saturday','WhatsApp · Fri',I.chev)}${row(I.bolt,'Add ElevenLabs credits','Since 14:05',I.chev)}`},
  {h:'Offline, Mac not answering, back online',was:'Notices.swift',note:'Aligned with the notice moving into the thread: a turn Life starts, the notice an ask’s header only, no answers. It settles in place: "Back online · 2 sent". The count turns coral; the edge goes still.',count:'flag',edge:'still',his:null,a:
   `<div class="notice"><div class="s-disc flag">${I.wifi}</div><div><b>You’re offline</b><small>2 waiting to go · nothing is lost</small></div></div>`},
  {h:'Link sheet (life: links)',was:'LinkSheet',note:'A link unfolds what it names in place, under its sentence (decided 23 Nov); no sheet.',his:'What’s left on the flat move?',a:
-  `<h2 class="hl">Two things, both this week.</h2><p class="p">The movers are booked; what’s open is in <a>the flat move</a>.</p>
+  `<h2 class="thread-headline">Two things, both this week.</h2><p class="thread-body">The movers are booked; what’s open is in <a>the flat move</a>.</p>
   <div class="unf">${row('<span>FM</span>','Sign the inventory','Halden flat · <em>Thu</em>','')}${row('<span>FM</span>','Send the new address to the bank','Your move · Fri','')}</div>`},
  {h:'Show someone',was:'PhraseScreen, a full-screen cover',note:'The phrase is its turn, as large as it fits; the field and top controls fade while it’s shown, a tap brings them back. The same turn, no cover.',away:true,his:'How do I say "one ticket to the old town" in Portuguese?',a:
   PhraseBlock({text:'Um bilhete para a cidade velha, por favor.',lang:'pt',mine:'One ticket to the old town, please.'})},
  {h:'Pull down for earlier turns',was:'the hint over the thread',note:'In pager, the turn before peeks as one faded line at the top, saying the same thing with no words of its own. In mix and threaded the thread is simply above.',his:'Book the dentist for next week',peek:true,a:
-  `<h2 class="hl">Tuesday at 9:30 is free.</h2><p class="sub">Dr Ferreira, as last time.</p><div class="duo"><span class="pl">Other times</span><button class="go">Book it</button></div>`},
- {h:'A decision’s follow-up',was:'new',note:'He taps "Send to Sam": the card says Sent in place, and the follow-up lands under it, on the same page (pick 1A). App-made turns look like Life’s (pick 2A): they differ only in being instant, offline, with no working line.',his:'Tell Sam I’ll be late',a:ask({title:'Send to Sam',head:{name:'Sam'},state:'answered',options:[{id:'send',label:'Sent'}],recommended:'send'})+`<p class="say" style="margin-top:18px">Sent. Want the dinner moved to 20:30 in your calendar?</p><div class="duo"><span class="pl">No</span><button class="go">Move it</button></div>`},
+  `<h2 class="thread-headline">Tuesday at 9:30 is free.</h2><p class="thread-summary">Dr Ferreira, as last time.</p><div class="duo"><span class="pl">Other times</span><button class="go">Book it</button></div>`},
+ {h:'A decision’s follow-up',was:'new',note:'He taps "Send to Sam": the card says Sent in place, and the follow-up lands under it, on the same page (pick 1A). App-made turns look like Life’s (pick 2A): they differ only in being instant, offline, with no working line.',his:'Tell Sam I’ll be late',a:ask({title:'Send to Sam',head:{name:'Sam'},state:'answered',options:[{id:'send',label:'Sent'}],recommended:'send'})+`<p class="thread-followup" style="margin-top:18px">Sent. Want the dinner moved to 20:30 in your calendar?</p><div class="duo"><span class="pl">No</span><button class="go">Move it</button></div>`},
 ],
 };
 
 const topBar=(c)=>`<div class="s-top"><button class="gl s-count ${c==='flag'?'flag':''}" style="${c===''?'visibility:hidden':''}">${c==='flag'?'!':'4'}</button><button class="gl s-pend"><i></i></button></div>`;
 function phone(s){
-  const now=`<div class="t now">${s.peek?`<span class="peek">⌃ What’s on today?</span>`:''}${s.his?`<p class="his"><small>9:41</small>${s.his}</p>`:''}${s.a}</div>`;
-  const prev=`<div class="t old"><p class="his">${old.his}</p>${old.a}</div>`;
+  const now=`<div class="thread-turn now">${s.peek?`<span class="peek">⌃ What’s on today?</span>`:''}${s.his?`<p class="thread-question">${s.his}</p>`:''}${s.a}</div>`;
+  const prev=`<div class="thread-turn" data-earlier-turn><p class="thread-question">${old.his}</p>${old.a}</div>`;
   const field='<span>Ask Life</span>';
   return `<div class="frame"><div class="ph ${s.edge||''} ${s.away?'away':''}"><div class="sbar"><span>9:41</span><span>●●●●</span></div>${topBar(s.count??'n')}
-  <div class="stage life-system">${prev}${now}</div><div class="field gl">${field}<i class="k mic">${I.mic}</i></div><div class="home"></div></div></div>`;
+  <div class="stage life-system">${prev}${now}</div><div class="field thread-field">${field}<i class="k mic">${I.mic}</i></div><div class="home"></div></div></div>`;
 }
 for(const g in S)document.querySelector(`[data-g="${g}"]`).innerHTML=S[g].map(s=>`<div class="el"><h3>${s.h} <i>· was ${s.was}</i></h3>${phone(s)}<p>${s.note}</p></div>`).join('');
 
 /* the layout switch changes only the outer class; no component knows it */
-function mode(m){document.body.classList.remove('m-pager','m-mix','m-threaded');document.body.classList.add('m-'+m);
+function mode(m){document.body.dataset.threadLayout=m;document.body.classList.remove('m-pager','m-mix','m-threaded');document.body.classList.add('m-'+m);
   document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));
   /* threaded opens at its bottom; mix shows the last turn as its page, the one before just peeking above it */
   document.querySelectorAll('.stage').forEach(st=>{const n=st.querySelector('.now');st.scrollTop=m==='threaded'?st.scrollHeight:m==='mix'?n.offsetTop-40:0;});}
