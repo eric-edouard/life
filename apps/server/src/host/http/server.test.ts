@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
+import { Hono } from "hono";
 import { setSettings, settings } from "../../core/settings";
 import {
   connector,
@@ -9,7 +10,7 @@ import {
   portOf,
 } from "./http";
 import { pair } from "./oauth";
-import { publicPortRoutes } from "./server";
+import { listenWithRetry, publicPortRoutes } from "./server";
 
 // The issuer as served opens /mcp: its keys and its owner are the ones the connector checks.
 test("an app paired on the public port reads /mcp with the token it gets", async () => {
@@ -117,4 +118,65 @@ test("LIFE_PORT: Life's own port unset, a whole port for a second Life, never an
     expect(() => portOf(bad, false)).toThrow("not a port");
   }
   expect(() => portOf("46500", true)).toThrow("second Life");
+});
+
+test("listenWithRetry binds once an occupied port frees up, and stop() cancels pending retries", async () => {
+  const blocker = Bun.serve({
+    fetch: () => new Response("blocker"),
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const { port } = blocker;
+  if (!port) {
+    blocker.stop(true);
+    throw new Error("blocker bound no port");
+  }
+  const app = new Hono().get("/ok", (c) => c.text("recovered"));
+  const local = listenWithRetry(port, app, {
+    maxDelayMs: 40,
+    startDelayMs: 10,
+  });
+  try {
+    expect(local.server()).toBeUndefined();
+    expect(await (await fetch(`http://127.0.0.1:${port}/ok`)).text()).toBe(
+      "blocker"
+    );
+    blocker.stop(true);
+    for (let i = 0; i < 100 && !local.server(); i += 1) {
+      // biome-ignore lint/performance/noAwaitInLoops: polling for the retry timer to bind the freed port
+      await Bun.sleep(10);
+    }
+    expect(local.server()?.port).toBe(port);
+    const res = await fetch(`http://127.0.0.1:${port}/ok`);
+    expect([res.status, await res.text()]).toEqual([200, "recovered"]);
+  } finally {
+    blocker.stop(true);
+    local.stop();
+  }
+
+  // Cancelling before the port frees up leaves no retry behind.
+  const blocker2 = Bun.serve({
+    fetch: () => new Response("blocker2"),
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const { port: port2 } = blocker2;
+  if (!port2) {
+    blocker2.stop(true);
+    throw new Error("blocker2 bound no port");
+  }
+  const cancelled = listenWithRetry(port2, app, {
+    maxDelayMs: 20,
+    startDelayMs: 10,
+  });
+  try {
+    expect(cancelled.server()).toBeUndefined();
+    cancelled.stop();
+    blocker2.stop(true);
+    await Bun.sleep(60);
+    expect(cancelled.server()).toBeUndefined();
+  } finally {
+    blocker2.stop(true);
+    cancelled.stop();
+  }
 });

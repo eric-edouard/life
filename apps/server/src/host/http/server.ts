@@ -20,6 +20,9 @@ import { forwardToVoice } from "./voice-forward";
 
 /** Life's own bodies; what goes to the voice server is its own to cap. */
 const BODY = 256 * 1024;
+/** First and longest wait before trying a taken `LOCAL_PORT` again. */
+const LOCAL_RETRY_START_MS = 500;
+const LOCAL_RETRY_MAX_MS = 10_000;
 
 /**
  * Serves on loopback, bodies up to 256 KiB: the app's status reads on `LOCAL_PORT`, by its local key, always; and
@@ -28,26 +31,80 @@ const BODY = 256 * 1024;
  * server). The key is never taken on the public port. 404 for any other path.
  */
 export function serve() {
-  // The app's port taken (another install's gateway) only leaves the app without its status; the public one never waits on it.
-  try {
-    listen(
-      LOCAL_PORT,
-      createStatusReads(keyRefusal()).notFound(notFound),
-      BODY
-    );
-  } catch (e) {
-    console.error(
-      `Life: 127.0.0.1:${LOCAL_PORT} is off: ${(e as Error).message}`
-    );
-  }
+  // The app's port taken (a transient restart clash or another install's gateway) only leaves the app without its
+  // status until a retry binds it; the public port never waits on it.
+  const local = listenWithRetry(
+    LOCAL_PORT,
+    createStatusReads(keyRefusal()).notFound(notFound),
+    { maxRequestBodySize: BODY }
+  );
   const why = off("connector");
   if (why) {
     console.log(`${why}: /mcp is off`);
     return;
   }
   // Bun's own cap only: Life's routes keep theirs (`bodyLimit`), and the voice server caps its own.
-  listen(PUBLIC_PORT, publicPortRoutes());
+  try {
+    listen(PUBLIC_PORT, publicPortRoutes());
+  } catch (e) {
+    local.stop();
+    throw e;
+  }
   startMacLinkOnceKeyed();
+}
+
+/**
+ * Listens on `port`, or retries with bounded backoff until it binds or `stop()` is called: a transient clash on
+ * `LOCAL_PORT` recovers on its own without blocking `PUBLIC_PORT` or restarting the gateway.
+ */
+export function listenWithRetry(
+  port: number,
+  app: Hono,
+  options: {
+    maxDelayMs?: number;
+    maxRequestBodySize?: number;
+    startDelayMs?: number;
+  } = {}
+) {
+  const maxDelayMs = options.maxDelayMs ?? LOCAL_RETRY_MAX_MS;
+  let delayMs = options.startDelayMs ?? LOCAL_RETRY_START_MS;
+  let server: ReturnType<typeof Bun.serve> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  let lastError: string | undefined;
+
+  const attempt = () => {
+    timer = undefined;
+    if (stopped) {
+      return;
+    }
+    try {
+      server = listen(port, app, options.maxRequestBodySize);
+    } catch (e) {
+      const { message } = e as Error;
+      if (message !== lastError) {
+        lastError = message;
+        console.error(`Life: 127.0.0.1:${port} is off: ${message}`);
+      }
+      timer = setTimeout(attempt, delayMs);
+      timer.unref?.();
+      delayMs = Math.min(delayMs * 2, maxDelayMs);
+    }
+  };
+
+  attempt();
+  return {
+    server: () => server,
+    stop() {
+      stopped = true;
+      if (timer) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      server?.stop(true);
+      server = undefined;
+    },
+  };
 }
 
 /** Any path a port's app has no route for. */
@@ -55,7 +112,7 @@ const notFound = () => new Response("not found", { status: 404 });
 
 /** One listener on loopback, for `app`'s routes; a port it can't take throws. */
 function listen(port: number, app: Hono, maxRequestBodySize?: number) {
-  Bun.serve({
+  const server = Bun.serve({
     // No stack traces or source in an error page: much of this answers before a token.
     development: false,
     fetch: app.fetch,
@@ -63,7 +120,8 @@ function listen(port: number, app: Hono, maxRequestBodySize?: number) {
     ...(maxRequestBodySize ? { maxRequestBodySize } : {}),
     port,
   });
-  console.log(`Life: listening on 127.0.0.1:${port}`);
+  console.log(`Life: listening on 127.0.0.1:${server.port}`);
+  return server;
 }
 
 /**
