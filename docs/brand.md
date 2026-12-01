@@ -28,9 +28,9 @@ No other file writes a colour: the test also fails on a hex colour anywhere else
   `#f3f4f5`, `fg` `#0d0e11`). Never a hex in a screen; the values are tokens.css's.
 - **Type** (owner, 26 Nov 2026). Manrope uses three weights (450, 600, 650). The general scale uses 26 a
   profile's name, 19 an unfolded header, 16 a row's title, 15 body, 13.5 a row's line, 13 a section heading, 11.5
-  meta (`--text-*` in tokens.css). The opening greeting uses 64. Conversation copy uses two sizes (owner, 1 Dec 2026):
-  22 for reading and 26 for a headline or pager title. His message and section labels take the reading size at 650,
-  paragraphs and lists at 450. Both sizes follow Dynamic Type. Bold (650) for what the person reads or answers. A heading in a list is small
+  meta (`--text-*` in tokens.css). The opening greeting uses 64. His messages and Life's answers use 17 regular (450); H1 uses
+  22 semibold (600), H2 and H3 use 17 semibold, secondary copy uses 15, and captions use 13. All follow Dynamic Type.
+  Bold (650) for what the person reads or answers. A heading in a list is small
   (13 px, 600), muted, in sentence case: no capitals anywhere (owner, 19 Nov 2026). Web pages load it from Google Fonts
   through tokens.css; mail loads no web font, so it shows Manrope only where installed. The phone bundles Manrope.
 - **Hierarchy.** Size and weight carry it, not colour: one recommended action, the alternatives quiet. Active selections, the live microphone, Send and armed Tell Life may also be filled.

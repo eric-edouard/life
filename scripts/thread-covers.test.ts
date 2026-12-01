@@ -20,6 +20,8 @@ const NOTICES = /\bNotices\(\)/;
 const NOT_A_CHILD = /^[}.]|^let /;
 const OPENS = /{/g;
 const CLOSES = /}/g;
+const INTERVIEW_VISIBILITY =
+  /case \.interview\(let words\):\s*if isLatest && onboarding\.next == \.setupInterview \{\s*lifeSays\(words\)\s*\.onScrollVisibilityChange/;
 const HOLD_THE_THREAD = ["RootView.swift", "Thread/ThreadView.swift"];
 
 const files = [...new Glob("**/*.swift").scanSync(APP)].sort();
@@ -43,13 +45,15 @@ test("the views holding the thread layer only its fixed frame", () => {
   );
   // The top controls (the coral "!" the one fixed mark of Life out of reach), the field, the edge glow.
   expect(layered).toEqual([
-    "RootView.swift: .overlay(alignment: .top) {",
-    "RootView.swift: .safeAreaInset(edge: .bottom) {",
+    "RootView.swift: .safeAreaBar(edge: .top) { topControls }",
+    "RootView.swift: .safeAreaBar(edge: .bottom) { askField }",
     "RootView.swift: .overlay { if aura.isOn { halo } }",
+    "Thread/ThreadView.swift: .safeAreaBar(edge: .top, spacing: 0) { top() }",
+    "Thread/ThreadView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { field() }",
   ]);
 });
 
-test("Life out of reach and back online are drawn only in the thread, in every layout (flow L6 sees each)", () => {
+test("Life out of reach and back online are drawn only in the thread (flow L6 sees both)", () => {
   const users = files.filter((file) =>
     code(file).some((line) => NOTICES.test(line))
   );
@@ -85,7 +89,7 @@ test("the thread is only turns: its scroll content draws the turn list and the o
     children(
       thread,
       "private var threaded: some View {",
-      "LazyVStack(alignment: .leading, spacing: Metrics.Spacing.m) {"
+      "VStack(alignment: .leading, spacing: Metrics.Spacing.m) {"
     )
   ).toEqual([
     // Chrome: the pill that brings an earlier day.
@@ -94,21 +98,39 @@ test("the thread is only turns: its scroll content draws the turn list and the o
     "if opening.at != nil {",
     "ForEach(Array(sitting.enumerated()), id: \\.element.id) { i, row in",
     "broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)",
-    "if let ask = focusedAsk, row(of: ask.ref) == nil { ItemRow(ask: ask).id(ask.ref) }",
+    "ForEach(broughtFocus, id: \\.self) { ref in",
     "Notices()",
-    // Chrome: the end mark scrolling to the end shows.
-    'Color.clear.frame(height: Self.endMark).id("end")',
   ]);
   // The opening: the greeting, the setup conversation, and what waits on him only with no conversation on it.
   expect(
     children(
       thread,
-      "struct ThreadView: View {",
+      "struct ThreadView<Top: View, Field: View>: View {",
       "@ViewBuilder private var openingRows: some View {"
     )
   ).toEqual([
     'Text("Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)',
-    "if onboarding.record.isBegun { OnboardingView(isTalking: $isSetupTalking) }",
+    "if onboarding.record.isBegun {",
     "if !isSetupTalking { waitingRows }",
   ]);
+});
+
+test("setup interview visibility belongs to its current question, not Later", () => {
+  const setup = code("Onboarding/OnboardingView.swift").join("\n");
+  expect(setup).toMatch(INTERVIEW_VISIBILITY);
+  expect(setup.match(/\.onScrollVisibilityChange/g)).toHaveLength(1);
+});
+
+test("navigating to another voice cannot leave the field naming the previous one", () => {
+  const store = code("Life/LifeStore.swift").join("\n");
+  expect(store).toContain(
+    "if let naming, ask(naming)?.check?.pushId != pushId { self.naming = nil }\n        thread.scroll.go(.pendingFocus)"
+  );
+  expect(store).toContain(
+    "if naming != ref { naming = nil }\n        thread.scroll.go(.focus(ref))"
+  );
+  const voices = code("Items/VoicesRow.swift").join("\n");
+  expect(voices).toContain(
+    ".onChange(of: check.ref) { previous, _ in\n            clip = 0\n            if life.naming == previous { life.naming = nil }"
+  );
 });

@@ -1,46 +1,24 @@
 import LifeConnector
 import SwiftUI
 
-/// The one endless conversation, opening clean (`OpeningScreen`, the app v4 prototype): his greeting, what is broken, at most
-/// three asks that block him and a pill for the rest (or, in their place, the setup conversation), then what he asks this
-/// sitting. One list of turns (`rows`) laid
-/// out by his thread layout: pager, one turn on the screen and earlier turns as a pager (`Pager.swift`); threaded,
-/// every turn stacked, Show earlier bringing the thread back a day at a time; or mix, threaded with the last turn at least
-/// a screen tall. What a turn shows is the same in every mode.
-struct ThreadView: View {
+/// The opening screen and the conversation in one scroll view.
+struct ThreadView<Top: View, Field: View>: View {
     let thread: LifeThread
     let screen: MainSessionScreen
     let actions: BlockActions
-    var isPaired = true
-    /// The buttons over the thread's top: it starts below them and fades out under them.
-    var topHeight: CGFloat = 0
-    /// The field that covers the thread's bottom: the last row rests above it. Kept as a margin on purpose: the
-    /// safe-area inset alone left the last row under the field (the flow tests failed without it).
-    var fieldHeight: CGFloat = 0
-    /// Whether the thread shows the opening screen, where the first pairing's questions are drawn: no turn of this
-    /// sitting on it and no earlier turns over it. `RootView.send` reads it: his words answer the setup question only
-    /// while that screen shows.
-    @Binding var isOpeningShown: Bool
+    @ViewBuilder var top: () -> Top
+    @ViewBuilder var field: () -> Field
+    @Binding var isInterviewShown: Bool
     @State private var opening = OpeningScreen()
+    private var rowSlots: ThreadRowSlots { life.rowSlots }
+    @State private var broughtFocus: [String] = []
     /// Whether the setup conversation has turns on the opening screen: what waits on him is then not drawn there.
     @State private var isSetupTalking = false
     /// The rest of the opening's asks, shown on the pill's tap.
     @State private var showsMore = false
-    /// Whether he is reading at the end: only then does new text carry the view with it (his own scroll up is left alone).
-    @State private var followsEnd = true
-    @State private var isNearEnd = true
-    /// Whether the rows fill the view: a short thread rests at the bottom by its anchors, and a scroll to the end would
-    /// put the end under the field (the thread went blank while a slow answer wrote).
-    @State private var isScrollable = false
-    /// The rows he has seen: what comes after the first showing arrives with motion, the first showing does not.
-    @State private var seenRows = 0
-    /// When he opened the ask `life.opened`: while it still grows (its words, its answers), it is kept above the field.
-    @State private var openedAt: Date?
-    @AppStorage(ThreadLayout.key) private var layout = ThreadLayout.pager
-    /// Mix: the height the last turn fills at least, the thread's visible height less what follows it.
-    @State private var pageHeight: CGFloat = 0
-    /// Pager: earlier turns are open over the screen, until his next ask.
-    @State private var isPagerOpen = false
+    @State private var position = ScrollPosition()
+    @State private var viewport: CGFloat = 0
+    @State private var measured: TargetFrame?
     @Environment(\.calendar) private var calendar
     @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
@@ -56,27 +34,16 @@ struct ThreadView: View {
         var hasQuestion: Bool { origin == nil && entry.tap != true }
     }
 
-    private var rows: [Row] { rows { opening.isShown($0) } }
-
-    /// The thread's turns from those `isShown` keeps, in time order.
-    private func rows(_ isShown: (Date) -> Bool) -> [Row] {
+    private var rows: [Row] {
         // A late reply shows by when it came, its ask shown or not.
-        let late = thread.entries.flatMap { origin in
-            (origin.entry.map { thread.lateReplies(to: $0) } ?? []).filter { isShown($0.at) }
+        let entries = thread.entries
+        let late = entries.flatMap { origin in
+            (origin.entry.map { thread.lateReplies(to: $0) } ?? [])
                 .map { Row(entry: $0, origin: origin) }
         }
-        return (thread.entries.filter { isShown($0.at) }.map { Row(entry: $0) } + late).enumerated()
+        return (entries.map { Row(entry: $0) } + late).enumerated()
             .sorted { ($0.element.entry.at, $0.offset) < ($1.element.entry.at, $1.offset) }.map(\.element)
     }
-
-    /// Whether `entry`'s answer shows the ask `ref` as a row.
-    private func holds(_ entry: ThreadEntry, _ ref: String) -> Bool {
-        (thread.live[entry.id]?.parts ?? entry.answer.map { AnswerPart.parts(of: $0, sent: Set(entry.checked)) } ?? [])
-            .contains { if case .block(.items(let refs)) = $0 { refs.contains(ref) } else { false } }
-    }
-
-    /// The entry whose answer already shows the ask `ref` as a row.
-    private func row(of ref: String) -> UUID? { rows.first { $0.origin == nil && holds($0.entry, ref) }?.id }
 
     /// The greeting, then what is broken (never capped), the asks that block him and the pill for the rest. Fix rows
     /// open in place (docs/product.md: what is broken comes first).
@@ -85,7 +52,9 @@ struct ThreadView: View {
         Text("Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)
             .padding(.top, Metrics.Spacing.xs).accessibilityAddTraits(.isHeader)
         // The first pairing's questions, in the thread under the greeting.
-        if onboarding.record.isBegun { OnboardingView(isTalking: $isSetupTalking) }
+        if onboarding.record.isBegun {
+            OnboardingView(isTalking: $isSetupTalking, isInterviewShown: $isInterviewShown)
+        }
         // What waits on him opens a screen with no conversation yet; under the setup conversation it would sit after
         // every turn (the thread is only turns: the count's tap or his ask brings it as one).
         if !isSetupTalking { waitingRows }
@@ -109,20 +78,35 @@ struct ThreadView: View {
         }
     }
 
-    private static let greeting = "greeting"
-    /// The thread's end mark, what scrolling to the end shows, and the margin under it: the prototype leaves 52 pt
-    /// between the last answer and the field.
-    private static let endMark: CGFloat = 1
-    private static let bottomMargin = Metrics.Spacing.xl + Metrics.Spacing.xs
-
-    /// The opening screen's rows: what is broken, then the asks; none under the setup conversation.
-    private var openingRefs: [String] {
-        isSetupTalking ? [] : opening.broken + opening.top + (showsMore ? opening.more : [])
+    private static var greeting: String { "greeting" }
+    nonisolated private struct TargetFrame: Equatable, Sendable {
+        let target: ThreadScroll.Target
+        let frame: ThreadScroll.Frame
     }
 
-    /// An ask he was sent to (a notification, a link) that the opening screen doesn't show.
-    private var focusedAsk: ThreadAsk? {
-        life.focused.flatMap(life.ask).flatMap { openingRefs.contains($0.ref) ? nil : $0 }
+    private var target: ThreadScroll.Target {
+        if let answer = thread.scroll.answerID(latest: latestID) { return .follow(answer) }
+        return thread.scroll.target
+    }
+
+    private var move: ThreadScroll.Move? {
+        thread.scroll.move(
+            latest: latestID,
+            frame: life.focused != nil
+                ? (rowSlots.focusFrame?.request == thread.scroll.request ? rowSlots.focusFrame?.frame : nil)
+                : (measured?.target == target ? measured?.frame : nil),
+            viewport: viewport)
+    }
+
+    /// The one coordinate space for explicit moves; keyboard and bar insets remain SwiftUI's.
+    private func measure<V: View>(_ view: V, at id: ThreadScroll.Target) -> some View {
+        view.onGeometryChange(for: TargetFrame?.self) {
+            guard id == target else { return nil }
+            let rect = $0.frame(in: .named("threadContent"))
+            return TargetFrame(target: id, frame: .init(top: rect.minY, height: rect.height))
+        } action: { frame in
+            if let frame { measured = frame }
+        }
     }
 
     @ViewBuilder private func rowBlock(_ refs: [String]) -> some View {
@@ -157,47 +141,38 @@ struct ThreadView: View {
 
     /// A quiet line: a day, or an earlier greeting's time.
     private func mark(_ words: String) -> some View {
-        Text(words).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+        Text(words).font(.threadCaption).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             .frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
     }
 
     /// A row of the thread, after its day's name when it starts a day (`previous`: the row before it, if any).
-    @ViewBuilder private func rowView(_ row: Row, after previous: Date?, proxy: ScrollViewProxy) -> some View {
+    @ViewBuilder private func rowView(_ row: Row, after previous: Date?) -> some View {
         let entry = row.entry
         if previous.map({ !calendar.isDate($0, inSameDayAs: entry.at) }) ?? true {
             mark(dayName(entry.at)).padding(.top, previous == nil ? 0 : Metrics.Spacing.s)
         }
-        if !row.hasQuestion {
-            turnAnswer(row) { id in Motion.animate { proxy.scrollTo(id, anchor: .top) } }.appears(Motion.arrives)
-        } else {
+        measure(
             VStack(alignment: .leading, spacing: Metrics.Spacing.threadSpeakerGap) {
-                question(of: entry, isBubble: layout == .threaded)
-                    .padding(.top, layout == .mix ? Metrics.Spacing.threadSpeakerGap - Metrics.Spacing.m : 0)
-                turnAnswer(row) { id in Motion.animate { proxy.scrollTo(id, anchor: .top) } }
-            }
-            .appears(Motion.arrives)
-        }
-    }
-
-    /// His words heading a turn at the layout’s type step; a failed one is tapped to ask again.
-    private func question(of entry: ThreadEntry, step: TypeStep = .threadStrong, isBubble: Bool = false)
-        -> ThreadTurnQuestion
-    {
-        ThreadTurnQuestion(
-            words: entry.words,
-            state: entry.phase == .waiting ? .waiting : entry.phase == .failed ? .failed : .sent,
-            reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:)), step: step, isBubble: isBubble
-        ) { thread.askAgain(entry.id, screen: screen) }
-    }
-
-    /// What a turn shows under his words, the same in both layouts: what Life does and says, or a late reply led by his
-    /// ask (`goBack` takes him to it).
-    @ViewBuilder private func turnAnswer(_ row: Row, goBack: @escaping (UUID) -> Void) -> some View {
-        if let origin = row.origin {
-            LateReplyView(late: row.entry, origin: origin, actions: actions) { goBack(origin.id) }
-        } else {
-            EntryView(entry: row.entry, live: thread.live[row.entry.id], thread: thread, actions: actions)
-        }
+                if row.hasQuestion {
+                    ThreadTurnQuestion(
+                        words: entry.words,
+                        state: entry.phase == .waiting ? .waiting : entry.phase == .failed ? .failed : .sent,
+                        reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
+                    ) { thread.askAgain(entry.id, screen: screen) }
+                    .id(entry.id)
+                }
+                measure(
+                    Group {
+                        if let origin = row.origin {
+                            LateReplyView(late: entry, origin: origin, actions: actions) {
+                                opening.reveal(origin.at, calendar: calendar)
+                                thread.scroll.go(.row(origin.id))
+                            }
+                        } else {
+                            EntryView(entry: entry, live: thread.live[entry.id], thread: thread, actions: actions)
+                        }
+                    }, at: .follow(row.id))
+            }, at: .row(row.id))
     }
 
     /// Earlier openings' greetings between `after` and `upTo`, kept only as their time.
@@ -213,312 +188,121 @@ struct ThreadView: View {
     }
 
     var body: some View {
-        Group {
-            switch layout {
-            case .pager: pager
-            case .threaded, .mix: threaded
+        threaded
+            // At launch, or back after five minutes away, the screen opens clean; back sooner, nothing changes.
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                if phase == .background { opening.left(at: life.now()) }
+                guard phase == .active, opening.came(at: life.now()) else { return }
+                showsMore = false
+                broughtFocus = []
+                bringFocusIfNeeded()
+                if let read = life.items.value { opening.take(read, at: life.now()) }
             }
-        }
-        // At launch, or back after five minutes away, the screen opens clean; back sooner, nothing changes.
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .background { opening.left(at: life.now()) }
-            guard phase == .active, opening.came(at: life.now()) else { return }
-            showsMore = false
-            isPagerOpen = false
-            if let read = life.items.value { opening.take(read, at: life.now()) }
-            seenRows = 0
-        }
-        // An ask Life brings is unfolded at the bottom: brought fully into view above the field.
-        .onChange(of: opening.brought.last?.ref) { if let ref = opening.brought.last?.ref { life.opened = ref } }
-        // A new ask lands at the bottom: after every row already there.
-        .onChange(of: life.items.value) {
-            guard let read = life.items.value else { return }
-            opening.take(read, at: max(life.now(), thread.entries.last?.at ?? .distantPast))
-        }
-        // Whether the opening screen shows, in either layout: no turn of this sitting on it and no earlier turns over it.
-        .onChange(of: currentTurn == nil && !isPagerOpen, initial: true) { _, shown in isOpeningShown = shown }
-    }
-
-    // MARK: Pager
-
-    /// One of this sitting's turns: his ask (or a late reply), or an ask Life brought on its own.
-    private enum Turn {
-        case row(Row)
-        case brought(String)
-    }
-
-    /// The turn on the screen: an ask he was sent to (a notification, a link) that the opening screen doesn't show, else
-    /// this sitting's latest; nil, the opening screen.
-    private var currentTurn: (id: String, turn: Turn)? {
-        let latest = latestTurn
-        if let ask = latest == nil ? focusedAsk : life.focused.flatMap(life.ask) { return (ask.ref, .brought(ask.ref)) }
-        return latest
-    }
-
-    private var latestTurn: (id: String, turn: Turn)? {
-        let at = opening.at ?? .distantPast
-        // His turn about an item waits for Life's answer: until then the item stays on the screen.
-        let row = rows.last { !($0.entry.at < at) && $0.id != life.toldTurn?.id }
-        let brought = opening.brought.last
-        if let brought, row.map({ brought.at >= $0.entry.at }) ?? true { return (brought.ref, .brought(brought.ref)) }
-        return row.map { ($0.id.uuidString, .row($0)) }
-    }
-
-    /// Life out of reach, then back: said as a turn Life starts, never over the screen.
-    private var isNoticeShown: Bool { life.isOutOfReach || life.caughtUp != nil }
-
-    /// Pager: the opening screen or the turn on the screen, earlier turns over them on a pull.
-    private var pager: some View {
-        ZStack {
-            if isPagerOpen {
-                EarlierTurnsPager(turns: rows { _ in true }, close: { isPagerOpen = false }) { row in earlierPage(row) }
-                    .transition(Motion.goesAway)
-            } else if isNoticeShown {
-                TurnStage(hasTitle: false, hasLanded: true, pullDown: openPager) {
-                    EmptyView()
-                } answer: {
-                    Notices()
-                }
-                .transition(Motion.goesAway)
-            } else if let current = currentTurn {
-                stage(current.turn).id(current.id).transition(Motion.goesAway)
-            } else {
-                home.transition(Motion.goesAway)
+            // An ask Life brings is unfolded at the bottom: brought fully into view above the field.
+            .onChange(of: life.focused, initial: true) { bringFocusIfNeeded() }
+            .onChange(of: focusedSlot) { bringFocusIfNeeded() }
+            // A new ask lands at the bottom: after every row already there.
+            .onChange(of: life.items.value) {
+                guard let read = life.items.value else { return }
+                opening.take(read, at: max(life.now(), thread.entries.last?.at ?? .distantPast))
             }
-        }
-        .motion(Motion.turn, value: currentTurn?.id)
-        .motion(Motion.turn, value: isPagerOpen)
-        .motion(Motion.turn, value: isNoticeShown)
-        .padding(.top, topHeight).padding(.bottom, fieldHeight)
-        // A new turn closes earlier turns, and so does Life going out of reach (its turn).
-        .onChange(of: currentTurn?.id) { isPagerOpen = false }
-        // Life answered his turn about an item: the screen has moved to it.
-        .onChange(of: life.toldTurn == nil) { if life.toldTurn == nil { life.telling = nil } }
-        .onChange(of: life.isOutOfReach) { if life.isOutOfReach { isPagerOpen = false } }
     }
 
-    private func openPager() {
-        if !thread.entries.isEmpty { isPagerOpen = true }
+    private var focusedKey: String? {
+        life.focused.map { life.ask($0.ref)?.check?.group == .voice ? OpeningScreen.voices : $0.ref }
     }
 
-    /// The opening screen, centred in the height; the turn before peeks at the top as one faded line, his words, when
-    /// there is one: a pull or a tap opens earlier turns.
-    private var home: some View {
-        // Above the opening, never over it: the thread layers nothing (`OutsideThread`).
-        VStack(spacing: 0) {
-            if let before = thread.entries.last(where: { !$0.words.isEmpty }) {
-                Button(action: openPager) {
-                    Text(before.words).font(.metaStrong).foregroundStyle(Palette.faint).lineLimit(1)
-                        .padding(.horizontal, Metrics.Spacing.l)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Opens earlier turns")
-            }
-            GeometryReader { geo in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) { openingRows }
-                        .padding(.horizontal, Metrics.Spacing.l)
-                        .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
-                }
-                .pulls(.top, openPager)
-            }
+    private var focusedSlot: UUID? { focusedKey.flatMap(rowSlots.owner) }
+
+    private func bringFocusIfNeeded() {
+        guard let key = focusedKey, rowSlots.owner(key) == nil, !broughtFocus.contains(key) else { return }
+        if !isSetupTalking, opening.more.contains(key) {
+            showsMore = true
+        } else {
+            broughtFocus.append(key)
         }
     }
 
-    @ViewBuilder private func stage(_ turn: Turn) -> some View {
-        switch turn {
-        case .brought(let ref):
-            if let ask = life.ask(ref) {
-                TurnStage(hasTitle: false, hasLanded: true, pullDown: openPager) {
-                    EmptyView()
-                } answer: {
-                    ItemRow(ask: ask, startsOpen: true, isBrought: true)
-                }
-            }
-        case .row(let row):
-            let entry = row.entry
-            TurnStage(
-                hasTitle: row.hasQuestion, hasLanded: entry.phase != .sending && entry.phase != .waiting,
-                isOneIdea: thread.live[entry.id] == nil
-                    && entry.answer.map { AnswerView.isOneIdea(AnswerPart.parts(of: $0, sent: Set(entry.checked))) }
-                        == true,
-                pullDown: openPager
-            ) {
-                question(of: entry, step: .profileName)
-            } answer: {
-                turnAnswer(row) { _ in openPager() }
-            }
-        }
-    }
-
-    /// An earlier turn as a page: when, his words, then the turn as it shows.
-    private func earlierPage(_ row: Row) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            Text("\(dayName(row.entry.at)) \(row.entry.at.clock)").font(.meta).foregroundStyle(Palette.faint)
-            if row.hasQuestion { question(of: row.entry) }
-            turnAnswer(row) { _ in }
-                .padding(.top, row.hasQuestion ? Metrics.Spacing.threadSpeakerGap - Metrics.Spacing.m : 0)
-        }
-    }
-
-    // MARK: Threaded
+    // Keep the most recent exchange reachable on launch, underneath the greeting.
+    private var latestID: UUID? { rows.last?.id }
 
     private var threaded: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                    let dates = thread.entries.map(\.at)
-                    if opening.earlierDay(of: dates, calendar: calendar) != nil {
-                        Button {
-                            // What was at the top stays where it is: the day before grows above it.
-                            let top = rows.first?.id
-                            opening.showEarlier(of: dates, calendar: calendar)
-                            seenRows = 0
-                            if let top { Task { proxy.scrollTo(top, anchor: .top) } }
-                        } label: {
-                            TintPill(title: "Show earlier")
-                        }
-                        .buttonStyle(.plain).frame(maxWidth: .infinity).frame(minHeight: Metrics.tapTarget)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                let all = rows
+                let at = opening.at ?? .distantPast
+                let resumed = all.last { $0.entry.at < at }
+                let dates = all.filter { $0.id != resumed?.id }.map(\.entry.at)
+                if opening.earlierDay(of: dates, calendar: calendar) != nil {
+                    Button {
+                        let top = rows.first(where: { opening.isShown($0.entry.at) })?.id
+                        opening.showEarlier(of: dates, calendar: calendar)
+                        if let top { thread.scroll.go(.row(top)) }
+                    } label: {
+                        TintPill(title: "Show earlier")
                     }
-                    let all = rows
-                    let at = opening.at ?? .distantPast
-                    let history = all.filter { $0.entry.at < at }
-                    ForEach(Array(history.enumerated()), id: \.element.id) { i, row in
-                        let previous = i == 0 ? nil : history[i - 1].entry.at
-                        ForEach(greetings(after: previous, upTo: row.entry.at), id: \.self) { mark($0.clock) }
-                        rowView(row, after: previous, proxy: proxy)
+                    .buttonStyle(.plain).frame(maxWidth: .infinity).frame(minHeight: Metrics.tapTarget)
+                }
+                let history = all.filter {
+                    opening.isShown($0.entry.at) && $0.entry.at < at && $0.id != resumed?.id
+                }
+                ForEach(Array(history.enumerated()), id: \.element.id) { i, row in
+                    let previous = i == 0 ? nil : history[i - 1].entry.at
+                    ForEach(greetings(after: previous, upTo: row.entry.at), id: \.self) { mark($0.clock) }
+                    rowView(row, after: previous)
+                        .padding(.top, i == 0 ? 0 : Metrics.Spacing.threadTurnGap - Metrics.Spacing.m)
+                }
+                if opening.at != nil {
+                    ForEach(greetings(after: history.last?.entry.at, upTo: at), id: \.self) { mark($0.clock) }
+                    // Under what Show earlier brought back, this sitting starts at its day and time.
+                    if let last = history.last?.entry.at {
+                        if !calendar.isDate(last, inSameDayAs: at) { mark(dayName(at)) }
+                        mark(at.clock)
                     }
-                    if opening.at != nil {
-                        ForEach(greetings(after: history.last?.entry.at, upTo: at), id: \.self) { mark($0.clock) }
-                        // Under what Show earlier brought back, this sitting starts at its day and time.
-                        if let last = history.last?.entry.at {
-                            if !calendar.isDate(last, inSameDayAs: at) { mark(dayName(at)) }
-                            mark(at.clock)
-                        }
-                        openingRows
+                    openingRows
+                }
+                let sitting = all.filter { $0.id == resumed?.id || !($0.entry.at < at) }
+                ForEach(Array(sitting.enumerated()), id: \.element.id) { i, row in
+                    let previous = i == 0 ? opening.at : sitting[i - 1].entry.at
+                    broughtRows(after: previous, upTo: row.entry.at)
+                    rowView(row, after: previous)
+                        .padding(.top, i == 0 ? 0 : Metrics.Spacing.threadTurnGap - Metrics.Spacing.m)
+                }
+                broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)
+                // A ref not already rendered gets a row of its own, kept in place after the next send.
+                ForEach(broughtFocus, id: \.self) { ref in
+                    if ref == OpeningScreen.voices {
+                        VoicesRow()
+                    } else if let ask = life.ask(ref) {
+                        ItemRow(ask: ask)
                     }
-                    let sitting = all.filter { !($0.entry.at < at) }
-                    ForEach(Array(sitting.enumerated()), id: \.element.id) { i, row in
-                        let previous = i == 0 ? opening.at : sitting[i - 1].entry.at
-                        broughtRows(after: previous, upTo: row.entry.at)
-                        // In mix, the last turn is a page at least the screen tall, his ask at its top.
-                        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                            rowView(row, after: previous, proxy: proxy)
-                        }
-                        .frame(minHeight: layout == .mix && i == sitting.count - 1 ? pageHeight : nil, alignment: .top)
-                    }
-                    broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)
-                    // An ask he was sent to (a notification, a link) that is no row above: Life brings it to the bottom,
-                    // unfolded with its answers.
-                    if let ask = focusedAsk, row(of: ask.ref) == nil { ItemRow(ask: ask).id(ask.ref) }
-                    // Life out of reach: one notice at the end, where he reads (the prototype's `.sys`).
-                    Notices()
-                    Color.clear.frame(height: Self.endMark).id("end")
                 }
-                .motion(seenRows == 0 ? nil : Motion.rise, value: rows.map(\.id))
-                .onChange(of: rows.count, initial: true) { seenRows = rows.count }
-                .padding(.horizontal, Metrics.Spacing.l).padding(.top, Metrics.Spacing.l).padding(
-                    .bottom, Self.bottomMargin
-                )
+                // Life out of reach: one notice at the end, where he reads (the prototype's `.sys`).
+                Notices()
             }
-            // A short thread rests just above the field: a safe-area padding, which the bottom anchor respects
-            // (content margins are ignored for content shorter than the view).
-            .safeAreaPadding(.bottom, fieldHeight)
-            // The thread starts below the top bar and is cut there: nothing shows under the count or the buttons (the
-            // prototype's `.thread`, `top` under the bar, `overflow: hidden`).
-            .clipped()
-            .padding(.top, topHeight)
-            .defaultScrollAnchor(.bottom)
-            // The keyboard shrinks the thread from below: its bottom stays where it was.
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
-            .scrollDismissesKeyboard(.interactively)
-            .onScrollGeometryChange(for: Bool.self) {
-                $0.visibleRect.maxY >= $0.contentSize.height - Metrics.listRow
-            } action: {
-                isNearEnd = $1
-            }
-            // A drag that ends away from the end stops following; one that ends at it follows again. Growth never counts.
-            .onScrollPhaseChange { old, new in
-                if new == .idle, old == .interacting || old == .decelerating { followsEnd = isNearEnd }
-            }
-            // His own ask goes to the end whatever he was reading; a late reply or a new card only when he is there.
-            .onChange(of: thread.entries.count) {
-                // His turn about an item: the thread stays where it is until Life answers.
-                if life.toldTurn != nil { return }
-                if let ask = thread.entries.last, ask.phase == .sending {
-                    // His ask opens its turn at the top, once the keyboard has gone: the answer comes in under it.
-                    followsEnd = false
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(400))
-                        Motion.animate { proxy.scrollTo(ask.id, anchor: .top) }
-                    }
-                } else if followsEnd, isScrollable {
-                    proxy.scrollTo("end", anchor: .bottom)
-                }
-            }
-            // Life answered his turn about an item: the thread goes down to his turn and the answer.
-            .onChange(of: life.toldTurn == nil) {
-                guard life.toldTurn == nil, let words = life.telling?.sent else { return }
-                life.telling = nil
-                if let turn = thread.entries.last(where: { $0.words == words }) {
-                    Motion.animate { proxy.scrollTo(turn.id, anchor: .top) }
-                }
-            }
-            // The keyboard or the field growing shrinks the view from below: at the end, it stays at the end.
-            .onChange(of: fieldHeight) { if followsEnd, isScrollable { proxy.scrollTo("end", anchor: .bottom) } }
-            .onScrollGeometryChange(for: Bool.self) {
-                $0.contentSize.height > $0.containerSize.height
-            } action: { _, new in
-                isScrollable = new
-                // A short thread overflowing for the first time follows the end.
-                if new, followsEnd { proxy.scrollTo("end", anchor: .bottom) }
-            }
-            // A growing answer follows the end, once there is something to scroll.
-            .onChange(of: thread.live) { if followsEnd, isScrollable { proxy.scrollTo("end", anchor: .bottom) } }
-            .onScrollGeometryChange(for: CGFloat.self) {
-                // The visible height (the field and the keyboard are outside it), less the end mark, its spacing and
-                // the bottom margin under the last turn.
-                $0.containerSize.height - Self.endMark - Metrics.Spacing.m - Self.bottomMargin
-            } action: { _, height in
-                pageHeight = max(height, 0)
-                if followsEnd, isScrollable { proxy.scrollTo("end", anchor: .bottom) }
-            }
-            // Opened clean: the greeting at the top.
-            .onChange(of: opening.at, initial: true) { Task { proxy.scrollTo(Self.greeting, anchor: .top) } }
-            // The notice and its settings land at the end, where he reads (the prototype scrolls to them).
-            .onChange(of: life.isOutOfReach) {
-                guard life.isOutOfReach else { return }
-                Task {
-                    try? await Task.sleep(for: .milliseconds(400))
-                    Motion.animate { proxy.scrollTo("end", anchor: .bottom) }
-                }
-            }
-            // An ask he opens is brought fully into view above the field, once it has unfolded.
-            .onChange(of: life.opened) {
-                openedAt = life.opened == nil ? nil : life.now()
-                guard let ref = life.opened else { return }
-                Task {
-                    try? await Task.sleep(for: .milliseconds(400))
-                    Motion.animate { proxy.scrollTo(ref, anchor: .bottom) }
-                }
-            }
-            // A card still growing after that (its clips, its people, an answer's words) is brought up again, so its
-            // answers never stay under the field.
-            .onScrollGeometryChange(for: CGFloat.self) {
-                $0.contentSize.height
-            } action: { old, new in
-                guard new > old, let ref = life.opened, let openedAt, life.now().timeIntervalSince(openedAt) < 3
-                else { return }
-                proxy.scrollTo(ref, anchor: .bottom)
-            }
-            .onChange(of: life.focused) {
-                guard let ref = life.focused else { return }
-                // On screen already: scroll to its row (it unfolds itself); else it was brought to the bottom.
-                if let id = row(of: ref) {
-                    proxy.scrollTo(id, anchor: .center)
-                } else {
-                    proxy.scrollTo("end", anchor: .bottom)
-                }
+            .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.l)
+            .coordinateSpace(name: "threadContent")
+        }
+        .environment(\.threadRowSlots, rowSlots)
+        .safeAreaBar(edge: .top, spacing: 0) { top() }
+        .safeAreaBar(edge: .bottom, spacing: 0) { field() }
+        .defaultScrollAnchor(.bottom, for: .alignment)
+        .defaultScrollAnchor(move?.destination == .bottom ? .bottom : nil, for: .sizeChanges)
+        .scrollPosition($position)
+        .scrollDismissesKeyboard(.interactively)
+        .onScrollGeometryChange(for: CGFloat.self) {
+            max(0, $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom)
+        } action: { _, height in
+            viewport = height
+        }
+        .onScrollPhaseChange { _, phase in
+            if phase == .interacting { thread.scroll.paused = true }
+        }
+        .onChange(of: move, initial: true) { previous, move in
+            guard let destination = thread.scroll.destination(of: move, after: previous) else { return }
+            switch destination {
+            case .bottom: position.scrollTo(edge: .bottom)
+            case .offset(let y): position.scrollTo(y: y)
             }
         }
     }
@@ -559,8 +343,11 @@ private struct EntryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            if let live {
-                // While Life works, one quiet step line under his words; the answer lands whole once it is done (29 Nov).
+            if let live, !live.provisionalParts.isEmpty {
+                AnswerView(parts: live.provisionalParts, actions: BlockActions())
+                    .disabled(true).allowsHitTesting(false).accessibilityHidden(true)
+            } else if let live {
+                // Show the current step until the first words arrive.
                 Group {
                     if let step = live.step { StepsLine(verb: step.verb, what: step.what) } else { StepsLine() }
                 }
@@ -588,9 +375,9 @@ private struct EntryView: View {
                     ) { EmptyView() }
                 }
             } else if entry.phase == .failed {
-                Text(entry.failure).foregroundStyle(Palette.muted)
+                Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
             } else if entry.phase == .stopped {
-                Text("Stopped").font(.line).foregroundStyle(Palette.muted)
+                Text("Stopped").font(.threadCaption).foregroundStyle(Palette.muted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -609,7 +396,7 @@ private struct LateReplyView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Button(action: goBack) {
                 // His ask, as a quiet line above the reply: no bar, no label (the lab's A); a tap goes back to it.
-                Text(origin.words).font(.line).foregroundStyle(Palette.muted).lineLimit(2)
+                Text(origin.words).font(.threadSecondary).foregroundStyle(Palette.muted).lineLimit(2)
                     .multilineTextAlignment(.leading)
             }
             .buttonStyle(.plain)
@@ -618,5 +405,58 @@ private struct LateReplyView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var threadRowSlots: ThreadRowSlots?
+}
+
+struct ThreadRowSlot: ViewModifier {
+    let key: String
+    let ref: String
+    let title: String
+    let openRef: String?
+    let onFocus: (String) -> Void
+    @Environment(\.threadRowSlots) private var slots
+    @Environment(LifeStore.self) private var life
+    @State private var id = UUID()
+    @State private var isVisible = false
+
+    private var visibleOpenRef: String? { ownsRow && isVisible ? openRef : nil }
+    private var ownsRow: Bool { slots == nil || slots?.owner(key) == id }
+    private var focus: LifeStore.FocusRequest? {
+        guard ownsRow, let target = life.focused else { return nil }
+        let targetKey = life.ask(target.ref)?.check?.group == .voice ? OpeningScreen.voices : target.ref
+        return key == targetKey ? target : nil
+    }
+
+    func body(content: Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if ownsRow {
+                content
+                    .onGeometryChange(for: ThreadRowSlots.FocusFrame?.self) {
+                        guard let focus else { return nil }
+                        let rect = $0.frame(in: .named("threadContent"))
+                        return .init(request: focus.id, frame: .init(top: rect.minY, height: rect.height))
+                    } action: { frame in
+                        if let frame { slots?.focusFrame = frame }
+                    }
+            } else {
+                Button(title) { life.focus(ref: ref) }.buttonStyle(.plain)
+            }
+        }
+        .onScrollVisibilityChange(threshold: 0.01) { isVisible = $0 }
+        .onAppear { slots?.register(key, id: id) }
+        .onDisappear { slots?.unregister(key, id: id) }
+        .onChange(of: focus, initial: true) {
+            if let focus {
+                onFocus(focus.ref)
+                if visibleOpenRef == focus.ref { slots?.visibleOpen(focus.ref, id: id) }
+            }
+        }
+        .onChange(of: visibleOpenRef, initial: true) { _, next in
+            slots?.visibleOpen(next, id: id)
+        }
     }
 }

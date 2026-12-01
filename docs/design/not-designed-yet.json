@@ -20,7 +20,6 @@
   "DiagnosticsView": "DiagnosticsView.swift",
   "DictationField": "DesignSystem/DictationField.swift",
   "EarlierDraftRow": "DesignSystem/ThreadComponents.swift",
-  "EarlierTurnsPager": "Thread/Pager.swift",
   "EditChips": "DesignSystem/AskComponents.swift",
   "EventBox": "DesignSystem/AskParts.swift",
   "Face": "Items/Face.swift",
@@ -90,10 +89,8 @@
   "TellLifePill": "DesignSystem/AskComponents.swift",
   "ThinkingMark": "DesignSystem/ThreadComponents.swift",
   "ThreadItemRow": "DesignSystem/ThreadComponents.swift",
-  "ThreadLayoutRow": "Settings/ThreadLayoutRow.swift",
   "ThreadTurnQuestion": "DesignSystem/ThreadComponents.swift",
   "ThreadView": "Thread/ThreadView.swift",
   "TintPill": "DesignSystem/Pieces.swift",
-  "TurnStage": "Thread/Pager.swift",
   "VoicesRow": "Items/VoicesRow.swift"
 }

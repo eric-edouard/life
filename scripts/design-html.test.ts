@@ -179,10 +179,10 @@ const CAPS: Record<string, Record<string, number>> = {
     styleLines: 108,
   },
   "docs/design/2026-11-29-into-the-chat/index.html": {
-    colour: 7,
-    px: 147,
+    colour: 5,
+    px: 138,
     styleBlocks: 1,
-    styleLines: 101,
+    styleLines: 91,
   },
   "docs/design/2026-11-29-setup-permissions/index.html": {
     colour: 31,

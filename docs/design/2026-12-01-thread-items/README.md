@@ -12,6 +12,6 @@
 - Compare a queued choice with a dropped choice after reconnecting. The latter says why the room reservation did not go through.
 - Open the linked workshop, read its situation or goal, and unfold the source. Earlier and latest turns, a partial read, a failed read, and a retry have separate examples.
 
-The [moment list](moments.js) contains 93 directly selectable states spanning arrivals, turns, linked items, work milestones, sends, voice naming, rating, notices and contextual replies. The design uses the shared row, items, document, draft, face-choice, steps and edge renderers.
+The [moment list](moments.js) contains 91 directly selectable states spanning arrivals, turns, linked items, work milestones, sends, voice naming, rating, notices and contextual replies. The design uses the shared row, items, document, draft, face-choice, steps and edge renderers.
 
 The print workshop, names, quotes, audio and message outcomes are fictional. The clips are synthesized locally. Timing illustrates the transition between states. This is a browser prototype. Native layout, VoiceOver, device audio and live delivery remain unverified.

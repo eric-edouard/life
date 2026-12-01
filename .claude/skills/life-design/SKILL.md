@@ -37,9 +37,10 @@ Use the [thirteen selected phone scenes](../../../docs/design/2026-12-01-picked-
 - Continuous thread: no tab bar, drawer, multiple chats, model picker, regenerate or details screen (`philosophy.md`, 23/30 Nov).
 - Only `OutsideThread`'s named cases may cover it: pendant (Pair/Replace), confirmation, glow, network sign-in, iOS share/Files/camera; a new case needs his yes (`scripts/thread-covers.test.ts`).
 - Settings/profile/connection/diagnostics/backup/pair/reachability are turns. Local commands work offline; all real settings in one turn; face tap plays name then profile (`2026-11-29-into-the-chat/index.html`).
-- One turn list and layout-independent components: pager (default, one page per turn), threaded, mix (last turn paged) (`ThreadTurns`, `ThreadView`, `Pager`).
-- Thread copy (1 Dec pick): paragraphs, lists, section labels and owner messages share one reading size; headlines use the larger step. Both follow Dynamic Type. Threaded puts his words in a trailing bubble; pager and mix leave a clear gap before Life replies. The ask field is opaque.
-- Pager: words rise to title then become caption; whole answer scrolls underneath; earlier turns snap. No word-by-word answer or batch following (`philosophy.md`, 29 Nov).
+- One threaded conversation. His words sit in a trailing bubble and Life answers at the leading edge. Show earlier brings back a day at a time.
+- Body and owner messages are 17 pt regular with 6 pt between lines. H1 is 22 pt semibold, H2/H3 17 pt semibold, secondary text 15 pt and captions 13 pt. Keep Dynamic Type and the opaque ask field.
+- Leave 12 pt between paragraphs, 6 between list items, 24 above headings and 8 below. Leave 40 pt between speakers and 48 between turns.
+- Send shows his words at the bottom. Follow the answer until its beginning reaches the top, including on open. Manual scrolling pauses following until his next send.
 - Life-started turn: why, then card. Left-aligned headline answers (`2026-11-28-turn-by-turn-v3/index.html`).
 - Words create turns (typed/spoken, word pill, quick-edit); choices update in place (Yes, Send, person, note/name in ask, rating) (29/30 Nov decisions).
 - Decision follow-up under item; away answer updates original, short outcome at bottom. No follow-up for Skip, Later, rating, already answered (`philosophy.md`, 29/30 Nov).
@@ -48,7 +49,7 @@ Use the [thirteen selected phone scenes](../../../docs/design/2026-12-01-picked-
 - Count instantly opens full list; pendant page has Pause. Neither needs model (`ThreadTurns`, `OutsideThread`).
 - Type/hold mic; dictation inks in, no timer. Busy field editable; Stop only when working and empty (`Field/AskField.swift`).
 - Two or three useful follow-ups only under latest answer; no rotating empty-field suggestions (30 Nov pick).
-- Tell Life on opened item only: worded pill, cream armed; joined bar/field, placeholder names item. New turn "About <title>: …"; processing on pill only (`2026-11-30-tell-life-about-this-v2.html`, join B).
+- Tell Life on opened item only: worded pill, cream armed; joined bar/field, placeholder names item. New turn "About <title>: …"; processing in the thread like any send (`2026-11-30-tell-life-about-this-v2.html`, join B).
 - Phone setup: thread list, per-row Allow; Why? expands in place; microphone during setup, explain both iOS location asks (`2026-11-29-setup-permissions/index.html`).
 
 ## Answers and questions
@@ -120,7 +121,7 @@ Paths below are repo-relative; Swift views are under `apps/lifelog/apps/ios/Life
 | Answers | `apps/server/src/records/answer-blocks.ts` → `BLOCKS`; `apps/server/src/desk/main-session.ts` → `MAIN_BRIEF`, `BLOCK_GUIDE`; `Thread/BlockViews.swift` |
 | Cards | `apps/server/src/memory/card-request.ts` → `Ask`, `Option`, `PlanStep`, `CARD`, `CARD_SELF_CHECK`; `apps/server/src/memory/needs.ts` → `KINDS`; `apps/server/src/memory/life-checks.ts` → `CheckKind`; `apps/server/src/memory/checks.ts` → `BUILDERS` |
 | Draft/chat | `apps/server/src/memory/draft.ts` → `MessageDraft`, `StoredDraft`, `isBatchOf`; `apps/server/src/sources/contract.ts` → `ChatTakes`; `DesignSystem/DraftBlock.swift` |
-| Turns, Duo, field | `apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Thread/ThreadTurns.swift`; `Thread/ThreadView.swift`, `Thread/Pager.swift`, `Field/AskField.swift`, `DesignSystem/AskComponents.swift`; `docs/design/2026-11-28-turn-by-turn-v3/shell.js` |
+| Turns, Duo, field | `apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Thread/ThreadTurns.swift`; `Thread/ThreadView.swift`, `Field/AskField.swift`, `DesignSystem/AskComponents.swift`; `docs/design/2026-11-28-turn-by-turn-v3/shell.js` |
 | Motion and edge | `docs/brand.md#motion`, `Edge/EdgeView.swift`, `Edge/AuraKnobs.swift`, `Root/OutsideThread.swift`; Glow in designs app |
 | Flow and timing | `apps/server/src/records/main-session-wire.ts`, `docs/design/2026-11-28-turn-by-turn-v3/2026-11-28-real-flow.md` |
 | Decisions, scenes, parity | `docs/design/README.md`, `docs/design/shown-kinds.json`, `docs/design/philosophy.md`, `docs/handoff/2026-11-27-app-parity.md` |

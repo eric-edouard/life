@@ -63,6 +63,11 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey { case ref, at, state, later, card }
 
+    /// A notification's open card, until the next whole thread read.
+    public init(check: Check) {
+        (ref, at, state, later, self.check, closed) = (check.ref, check.at, .needsYou, nil, check, nil)
+    }
+
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         ref = try c.decode(String.self, forKey: .ref)

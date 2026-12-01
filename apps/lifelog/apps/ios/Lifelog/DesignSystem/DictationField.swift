@@ -121,7 +121,8 @@ struct DictationField: View {
                 Group {
                     // At rest the field sits in the row, one line like the prototype's idle capsule, growing up to 5.
                     if dictation.phase == .rest {
-                        field.lineLimit(1...5)
+                        field.lineLimit(text.isEmpty ? 1 : 5)
+                            .padding(.vertical, Metrics.Spacing.l)
                     } else {
                         DictationStream(dictation: dictation)
                     }

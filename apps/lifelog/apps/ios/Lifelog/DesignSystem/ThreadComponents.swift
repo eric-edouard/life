@@ -69,18 +69,16 @@ struct ThreadTurnQuestion: View {
     let words: String
     var state = State.sent
     var reaction: Reaction?
-    var step: TypeStep = .threadStrong
-    var isBubble = false
     /// A failed question is tapped to ask again.
     var retry: () -> Void = {}
     @ScaledMetric private var mark = Metrics.reactionMark
 
     private var question: some View {
-        Text(words).font(step).foregroundStyle(Palette.fg)
-            .multilineTextAlignment(isBubble ? .leading : .center)
-            .padding(.horizontal, isBubble ? Metrics.Spacing.l : 0)
-            .padding(.vertical, isBubble ? Metrics.Spacing.s : 0)
-            .background(isBubble ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Radius.block))
+        Text(words).font(.threadBody).foregroundStyle(Palette.fg)
+            .lineSpacing(Metrics.Spacing.threadLine)
+            .padding(.horizontal, Metrics.Spacing.l)
+            .padding(.vertical, Metrics.Spacing.s)
+            .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
             // Only a failed question is a button: a disabled one would dim his words.
             .onTapGesture { if state == .failed { retry() } }
             .accessibilityAddTraits(state == .failed ? .isButton : [])
@@ -88,7 +86,7 @@ struct ThreadTurnQuestion: View {
     }
 
     var body: some View {
-        VStack(alignment: isBubble ? .trailing : .center, spacing: Metrics.Spacing.xs) {
+        VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
             question
             if let reaction { ReactionMark(reaction: reaction).frame(width: mark, height: mark) }
             if state == .waiting {
@@ -97,12 +95,11 @@ struct ThreadTurnQuestion: View {
                     Glyph(.clock, size: 13)
                     Text("when you're back")
                 }
-                .font(.meta).foregroundStyle(Palette.muted)
+                .font(.threadCaption).foregroundStyle(Palette.muted)
             }
         }
-        .padding(.leading, isBubble ? Metrics.Spacing.xxl : 0)
-        .frame(maxWidth: .infinity, alignment: isBubble ? .trailing : .center)
-        .padding(.vertical, isBubble ? 0 : Metrics.Spacing.s)
+        .padding(.leading, Metrics.Spacing.xxl)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 

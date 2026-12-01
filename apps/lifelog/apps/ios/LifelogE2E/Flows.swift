@@ -293,29 +293,21 @@ import XCTest
     }
 }
 
-/// L6: in every thread layout, Life out of reach is a turn inside the thread, scrolling with it, and so is "Back online";
+/// L6: Life out of reach is a turn inside the thread, scrolling with it, and so is "Back online";
 /// only the coral "!" on the round count stays fixed (`scripts/thread-covers.test.ts`).
 @MainActor final class L6OutOfReachIsATurnTests: FlowTest {
     func testOutOfReachIsATurn() {
-        for layout in ["Threaded", "Pager", "Mix"] {
-            launch("O3", layout: layout)
-            openTheAsk()
-            appears(element(AID.askAnswer(Self.ask, "send")), "Send (\(layout))")
-            step(1)
-            appears(inThread(AID.noticeOutOfReach), "Your Mac isn't answering, in the thread (\(layout))")
-            appears(app.buttons["Life is out of reach"], "the coral ! (\(layout))")
-            shoot("out-of-reach-\(layout.lowercased())")
-            // ponytail: in pager the notice is the turn on the screen and the ask a pull away; queuing an answer from
-            // earlier turns there isn't driven yet, so "Back online" is seen in threaded and mix only.
-            if layout != "Pager" {
-                tap(AID.askAnswer(Self.ask, "send"))
-                step(2)
-                appears(inThread(AID.noticeBack), "Back online, in the thread (\(layout))")
-                shoot("back-online-\(layout.lowercased())")
-            }
-            app.terminate()
-            step(0)
-        }
+        launch("O3")
+        openTheAsk()
+        appears(element(AID.askAnswer(Self.ask, "send")), "Send")
+        step(1)
+        appears(inThread(AID.noticeOutOfReach), "Your Mac isn't answering, in the thread")
+        appears(app.buttons["Life is out of reach"], "the coral !")
+        shoot("out-of-reach-threaded")
+        tap(AID.askAnswer(Self.ask, "send"))
+        step(2)
+        appears(inThread(AID.noticeBack), "Back online, in the thread")
+        shoot("back-online-threaded")
     }
 
     /// Inside a scroll view: it scrolls with the thread, never pinned over it.
@@ -336,5 +328,46 @@ import XCTest
         appears(app.navigationBars["Component gallery"], "back on the list")
         app.buttons["Close"].firstMatch.tap()
         appears(app.buttons["Component gallery"], "the thread again")
+    }
+}
+
+/// The composer rides the software keyboard while the same scroll view keeps its reading position.
+@MainActor final class KeyboardTests: FlowTest {
+    func testKeyboardAndLongAnswer() {
+        launch("Keyboard")
+        appears(field, "the composer")
+        appears(app.staticTexts["An answer."], "the short answer")
+        field.tap()
+        let keyboard = app.keyboards.firstMatch
+        appears(keyboard, "the software keyboard")
+        XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY)
+        let oneLineHeight = field.frame.height
+        let send = app.buttons["Send"]
+        XCTAssertEqual(field.frame.midY, send.frame.midY, accuracy: 1)
+        shoot("kb-bottom")
+        field.typeText(
+            "Could you plan a weekend trip with a few options for each day and some time to explore the town?")
+        XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY)
+        XCTAssertGreaterThan(field.frame.height, oneLineHeight)
+        XCTAssertEqual(field.frame.midY, send.frame.midY, accuracy: 1)
+        shoot("kb-multiline")
+        send.tap()
+        vanishes(keyboard, "keyboard dismissed")
+        appears(app.staticTexts["Weekend plans"], "the long answer")
+        poll("the beginning of the long answer is visible") { app.staticTexts["Weekend plans"].isHittable }
+        XCTAssertEqual(field.frame.height, oneLineHeight, accuracy: 1)
+        XCTAssertEqual(field.frame.midY, send.frame.midY, accuracy: 1)
+        shoot("kb-long-answer")
+        app.scrollViews.firstMatch.swipeDown()
+        field.tap()
+        appears(keyboard, "keyboard while reading earlier")
+        XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY)
+        shoot("kb-scrolled-up")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.3)).press(
+            forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.97)))
+        vanishes(keyboard, "interactive keyboard dismissal")
+        XCTAssertEqual(field.frame.height, oneLineHeight, accuracy: 1)
+        XCTAssertEqual(field.frame.midY, send.frame.midY, accuracy: 1)
+        shoot("kb-dismissed")
     }
 }

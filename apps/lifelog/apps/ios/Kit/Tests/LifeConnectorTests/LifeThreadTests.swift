@@ -122,7 +122,8 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
 
 @MainActor @Test func tellingLifeAboutAnItemIsHisTurnPrefixedWithItsTitleAndOpeningIt() async throws {
     let life = FakeLife()
-    life.asked = { _ in #"{"kind":"reply","entry":5,"text":"Noted.","refs":[],"acts":[]}"# }
+    let held = holdReply(life)
+    defer { held.release() }
     let thread = LifeThread(api: life)
     #expect(thread.tell(about: "card/a", titled: "Dentist", "  ") == nil)
     #expect(thread.entries.isEmpty)
@@ -130,6 +131,51 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     let e = try #require(thread.entries.first)
     #expect(e.words == "About Dentist: I moved it")
     #expect(e.screen == MainSessionScreen(open: "card/a", tab: "thread"))
+    try await until { held.hasStarted() }
+    #expect(thread.entries.first?.phase == .sending && thread.isWorking)
+    #expect(thread.scroll.target == .follow(e.id))
+    thread.scroll.go(.focus("card/b"))
+    let focus = thread.scroll
+    held.release()
+    try await until { thread.entries.first?.phase == .answered }
+    #expect(thread.scroll == focus)
+    #expect(thread.entries.first?.answer == "Done.")
+}
+
+@MainActor @Test func retryingAFailedTellShowsProgressInTheThread() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"error","what":"Try again."}"# }
+    let thread = LifeThread(api: life)
+    thread.tell(about: "card/a", titled: "Appointment", "Moved")
+    try await until { thread.entries.first?.phase == .failed }
+    let failed = try #require(thread.entries.first)
+    let held = holdReply(life)
+    defer { held.release() }
+    thread.askAgain(failed.id, screen: MainSessionScreen())
+    try await until { held.hasStarted() }
+    #expect(thread.isWorking)
+    #expect(thread.entries.first?.phase == .sending)
+    held.release()
+    try await until { thread.entries.first?.phase == .answered }
+}
+
+@MainActor @Test func aResumedInterviewAcceptsAnAnswerWithACachedSettingsTurn() async throws {
+    let life = FakeLife()
+    life.asked = { _ in replyText }
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
+    #expect(LifeThread(api: life, cache: cache).answerOnPhone("settings"))
+    let resumed = LifeThread(api: life, cache: cache)
+    #expect(resumed.entries.count == 1)
+    var setup = Onboarding()
+    setup.begin()
+    setup.answer(.messaging, isLeft: false)
+    let answered = resumed.send(
+        "I run a shop", screen: MainSessionScreen(tab: "thread"),
+        asking: setup.next(known: []), isInterviewShown: true)
+    if answered { setup.answer(.setupInterview, isLeft: false) }
+    try await until { life.askedRequests.withLock { !$0.isEmpty } }
+    #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == Onboarding.setupInterviewTab)
+    #expect(setup.answered.contains(.setupInterview))
 }
 
 @MainActor @Test func aTypedAskAfterQueuingAnAnswerStoresAFoldedScreen() throws {
@@ -417,14 +463,14 @@ extension JSONDecoder {
 @MainActor @Test func aSettingLifeChangedIsAppliedOnceFromItsLiveAnswerAndNeverFromAnError() async throws {
     let life = FakeLife()
     life.asked = { _ in
-        #"{"kind":"reply","entry":4,"text":"Switched to threaded.","refs":[],"acts":[{"kind":"setting","key":"thread_layout","value":"threaded"},{"kind":"done"}]}"#
+        #"{"kind":"reply","entry":4,"text":"Switched to dark.","refs":[],"acts":[{"kind":"setting","key":"appearance","value":"dark"},{"kind":"done"}]}"#
     }
     let thread = LifeThread(api: life)
     var applied: [MainSessionAct] = []
     thread.appliesOnReceipt = { applied.append($0) }
-    thread.ask("Change to threaded view", screen: MainSessionScreen())
+    thread.ask("Switch to dark appearance", screen: MainSessionScreen())
     try await until { thread.entries.last?.phase == .answered }
-    #expect(applied == [.setting(.threadLayout, .threaded), .done(matter: nil)])
+    #expect(applied == [.setting(.appearance, .dark), .done(matter: nil)])
     life.asked = { _ in #"{"kind":"error","what":"Life gave no answer.","entry":5}"# }
     thread.ask("Dark mode please", screen: MainSessionScreen())
     try await until { thread.entries.last?.phase == .failed }
@@ -456,4 +502,51 @@ extension JSONDecoder {
     let text = "```life:items\n[\"life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f\", \"dec_0a1b2c3d4e5f\"]\n```"
     let refs = ["move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f", "dec_0a1b2c3d4e5f"]
     #expect(AnswerPart.parts(of: text) == [.block(.items(refs))])
+}
+
+@MainActor @Test func provisionalBlocksWaitForSettlement() async throws {
+    let life = FakeLife()
+    let (stream, hold) = AsyncStream<Void>.makeStream()
+    defer { hold.finish() }
+    life.asked = { progress in
+        for line in [
+            #"{"kind":"words","text":"Here are your choices."}"#,
+            #"{"kind":"block","type":"phrase","block":{"lang":"en","mine":"Hi","text":"Hello"}}"#,
+            #"{"kind":"block","type":"which_person","block":{"people":[{"name":"Amy Example","line":"One"},{"name":"Bob Example","line":"Two"}]}}"#,
+            #"{"kind":"block","type":"items","block":["card/sample"]}"#,
+        ] {
+            progress(Data(line.utf8))
+        }
+        for await _ in stream {}
+        // A later step withdraws the provisional blocks.
+        progress(Data(#"{"kind":"step","verb":"Reading","what":"Again"}"#.utf8))
+        return replyText
+    }
+    let thread = LifeThread(api: life)
+    thread.ask("Help", screen: MainSessionScreen())
+    let id = try #require(thread.entries.first?.id)
+    try await until { thread.live[id]?.parts.count == 4 }
+    #expect(thread.live[id]?.provisionalParts == [.markdown("Here are your choices.")])
+    hold.finish()
+    try await until { thread.entries.first?.phase == .answered }
+    #expect(thread.live[id] == nil)
+    #expect(thread.entries.first?.answer == "Done.")
+}
+
+@MainActor @Test func settingsDoesNotAnswerAnOffscreenInterview() async throws {
+    let life = FakeLife()
+    life.asked = { _ in replyText }
+    let thread = LifeThread(api: life)
+    var setup = Onboarding()
+    setup.begin()
+    setup.answer(.messaging, isLeft: false)
+    #expect(
+        !thread.send("settings", screen: MainSessionScreen(), asking: setup.next(known: []), isInterviewShown: true))
+    #expect(
+        !thread.send(
+            "How does this work?", screen: MainSessionScreen(tab: "thread"),
+            asking: setup.next(known: []), isInterviewShown: false))
+    try await until { !life.askedRequests.withLock { $0.isEmpty } }
+    #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == "thread")
+    #expect(!setup.answered.contains(.setupInterview))
 }

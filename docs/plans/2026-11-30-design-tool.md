@@ -35,7 +35,7 @@ Owner's picks: 1A (six sync states), 2B (Storybook-like controls: one form field
   - a parameter table;
   - an example (a wire fixture by default) in a JSON box, validated by the endpoint `/__shown-kinds/check` with the real zod schema;
   - a live render from library components in a shadow root;
-  - its progressive-disclosure states (row, folded, unfolded, item states, ask/answered/skipped/Later, main-session lines, page-sized answer, threaded/pager/mix);
+  - its progressive-disclosure states (row, folded, unfolded, item states, ask/answered/skipped/Later, main-session lines, page-sized answer);
   - its sync chip, parity rows, and "Open in App v4".
 - **Entries:** `docs/design/shown-kinds.json`, one per kind: title, group, component, example, states[] (scene, part), parityRows[], planned.
 - **Check:**

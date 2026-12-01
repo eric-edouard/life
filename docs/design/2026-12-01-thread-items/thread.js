@@ -402,17 +402,14 @@ function content(s) {
 		return ["room", "keys", "proof", "voice"]
 			.map((id) => row(id, current.states[id] || "list"))
 			.join("");
-	if (["pager", "mix", "threaded", "earlier"].includes(s)) {
+	if (["threaded", "earlier"].includes(s)) {
 		const previous =
 			meta("Earlier · 11:40") +
 			box("<p>Where are the keys?</p><p>In the drawer by the press.</p>");
 		const latest =
 			meta("You asked which room was free.") + row("room", "one", true);
-		if (s === "earlier") return previous + button("Latest turn", "pager");
-		if (s === "threaded") return previous + latest;
-		return (
-			(s === "mix" ? previous : "") + latest + button("Earlier turn", "earlier")
-		);
+		if (s === "earlier") return previous + button("Latest turn", "threaded");
+		return previous + latest;
 	}
 	if (
 		[
@@ -525,8 +522,6 @@ function content(s) {
 const headings = {
 	opening: "Hi, Sam",
 	full: "What needs you",
-	pager: "The bright room is free.",
-	mix: "The bright room is free.",
 	threaded: "The bright room is free.",
 	earlier: "The studio keys",
 	inline: "The room is still on hold.",

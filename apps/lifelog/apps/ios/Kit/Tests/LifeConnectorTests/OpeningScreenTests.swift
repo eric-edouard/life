@@ -89,3 +89,14 @@ private func read(_ refs: [(String, String)], opening: [String], state: (String)
     o.take(try read([("d1", "decision"), ("v1", "voice"), ("v2", "voice")], opening: ["d1"]), at: .now)
     #expect(o.top == ["d1"] && o.more == [OpeningScreen.voices])
 }
+
+@Test func aQuotedQuestionRevealsItsHiddenDay() {
+    let calendar = Calendar(identifier: .gregorian)
+    let origin = t0 - 3 * 86_400
+    var opening = OpeningScreen()
+    opening.came(at: t0)
+    #expect(!opening.isShown(origin))
+    opening.reveal(origin, calendar: calendar)
+    #expect(opening.isShown(origin))
+    #expect(opening.shownFrom == calendar.startOfDay(for: origin))
+}

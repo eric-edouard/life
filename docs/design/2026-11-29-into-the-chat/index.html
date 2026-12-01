@@ -1,7 +1,6 @@
 <!doctype html>
 <!-- Into the chat (29 Nov 2026): everything the iPhone app shows outside the thread today (screens, sheets, menus, the
-     capsule, the notices), each brought into the thread as one turn built from App v4's parts, at iPhone width, in the
-     three thread layouts (threaded, pager, mix; the switch above changes only the outer view, never a component).
+     capsule, the notices), each brought into the thread as one turn built from App v4's parts, at iPhone width.
      The Pendant page and its Pair and Replace sheets stay as they are. His picks of 30 Nov (1A 2A 3A 4A) are in; a builder's port order closes the page.
      Rule in force (philosophy.md, "The thread", 29 Nov): words for Life add a turn; decisions update in place.
      Everything here is made up. -->
@@ -22,10 +21,6 @@ h2{font-size:var(--text-header);font-weight:650;margin:48px 0 6px}
 table.how{border-collapse:separate;border-spacing:0;font-size:var(--text-line);line-height:1.4;max-width:900px;margin-top:10px}
 table.how td{padding:7px 16px 7px 0;vertical-align:top}
 table.how td:first-child{color:var(--muted);white-space:nowrap}
-.modes{position:sticky;top:0;z-index:20;display:flex;gap:6px;align-items:center;padding:10px 0;background:#121316}
-.modes span{font-size:var(--text-heading);color:var(--muted);margin-right:4px}
-.modes button{height:32px;padding:0 14px;border-radius:16px;background:#1d1e23;font-size:13.5px;font-weight:650}
-.modes button[aria-pressed="true"]{background:var(--fg);color:var(--on)}
 .grid{display:flex;flex-wrap:wrap;gap:36px 26px;margin-top:16px}
 .el{width:calc(390px * var(--z));display:flex;flex-direction:column;gap:8px}
 .el>h3{margin:0;font-size:var(--text-title);font-weight:650}
@@ -49,12 +44,6 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 .ph.away .s-top,.ph.away .field{opacity:0}
 .s-count.flag{color:var(--flag)}
 .s-count svg{width:18px;height:18px}
-
-/* a turn: his words, then the answer. Pager and mix's last turn: his words a caption at the top. Threaded: a bubble */
-.m-mix .now{min-height:100%}
-/* the pull-down hint: in pager and mix, the turn before peeks as one faded line; threaded just scrolls */
-.peek{display:block;margin:-6px 0 14px;text-align:center;font-size:var(--text-meta);font-weight:600;color:var(--faint)}
-.m-threaded .peek,.m-mix .peek{display:none}
 
 /* Life's answer (turn by turn v3): left, a large headline, then blocks */
 .blk{margin-top:12px}
@@ -128,8 +117,6 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 <tr><td>Something he can't act on</td><td>A notice: an ask's header only, settling in place ("Back online · 2 sent").</td></tr>
 </table>
 
-<div class="modes" role="group" aria-label="Thread layout"><span>Show in</span>
-<button data-m="pager" aria-pressed="true">Pager</button><button data-m="mix" aria-pressed="false">Mix</button><button data-m="threaded" aria-pressed="false">Threaded</button></div>
 
 <h2>Screens</h2>
 <div class="grid" data-g="screens"></div>
@@ -150,14 +137,14 @@ ul.stay li{margin-bottom:4px}ul.stay small{color:var(--muted);font-size:var(--te
 <p class="lead">In this order; paths under <code>apps/lifelog/apps/ios/</code>. Each step ships alone and is checked against this page.</p>
 <ol class="stay">
 <li><b>App-made turns</b>: the app answers a fixed list of words itself ("settings", "connection", "diagnostics", "backup", "pair"), at once and offline, as turns in the same list as Life's, looking the same. <small>Kit/Sources/LifeConnector/Thread/ThreadTurns.swift, Lifelog/Thread/ThreadView.swift</small></li>
-<li><b>Settings as a turn</b>: the settings block grows to every group (sending, dictation as option cards, pendant warnings as value pills, what the phone allows, Help as pills); the Settings sheet goes. <small>Lifelog/Settings/LiveSettingsBlock.swift, SettingsView.swift, AppearanceRow.swift, ThreadLayoutRow.swift, FaceIDRow.swift</small></li>
+<li><b>Settings as a turn</b>: the settings block grows to every group (sending, dictation as option cards, pendant warnings as value pills, what the phone allows, Help as pills); the Settings sheet goes. <small>Lifelog/Settings/LiveSettingsBlock.swift, SettingsView.swift, AppearanceRow.swift, FaceIDRow.swift</small></li>
 <li><b>Top controls</b>: the capsule back to the round count; the pendant's long press and its menu go. <small>Lifelog/RootView.swift (countText, buttons, rightControls)</small></li>
 <li><b>Needs you and the notice</b>: each "Needs you" row a fix ask Life starts; the offline notice as a Life turn, with the builder already moving it. <small>Lifelog/Items/Notices.swift, SettingsView.swift ("Needs you")</small></li>
 <li><b>Pairing</b>: the unpaired screen and the Pair sheet become one pairing turn with its checks as plan steps; the camera scanner stays iOS's. <small>Lifelog/RootView.swift (unpaired branch), Settings/PairSheet.swift</small></li>
 <li><b>Connection, Diagnostics, Backup</b> as turns; Backup's share sheet and Files picker stay iOS's; the simulated pendant only in a developer build. <small>Lifelog/Settings/ConnectionPage.swift, DiagnosticsView.swift, Export/BackupView.swift</small></li>
 <li><b>Network sign-in</b>: the code step in the fix card; only the network's web page stays a sheet. <small>Lifelog/Life/NetworkSignInSheet.swift</small></li>
 <li><b>Profile, links, phrase</b>: a face's tap plays the name and the profile is the answer; a life: link unfolds in place; the phrase fills its turn as the field and controls fade. <small>Lifelog/Profile/ProfileView.swift, RootView.swift (navigationDestination), Thread/AnswerView.swift (LinkSheet), Thread/BlockViews.swift (PhraseScreen)</small></li>
-<li><b>Follow-ups and the hint</b>: a decision's follow-up lands under the ask; "Pull down for earlier turns" becomes the turn before peeking. <small>Kit/Sources/LifeConnector/Thread/ThreadTurns.swift, Lifelog/Thread/Pager.swift</small></li>
+<li><b>Follow-ups</b>: a decision's follow-up lands under the ask.</li>
 </ol>
 </main>
 
@@ -219,7 +206,7 @@ screens:[
 ],
 sheets:[
  {h:'Settings',was:'SettingsView, the sheet',note:'"settings" typed: every real setting, live, in one turn (pick 4A). A switch or a value changes in place; Diagnostics and Backup are rows whose tap asks.',his:'settings',a:`<h2 class="thread-headline">Your settings.</h2><p class="thread-section">Sending</p><div class="s-setb">${setr('Face ID before Send','',sw(true))}${setr('Thread','Pager','')}</div><p class="thread-section">Dictation</p><div class="s-setb">${setr('Heard on your Mac','Instant sends audio to ElevenLabs','')}</div><p class="thread-section">Pendant</p><div class="s-setb">${setr('Transcribe what it hears','',sw(true))}${setr('Low battery warning','Below 20%','')}</div><p class="thread-section">Help</p><div class="s-setb">${setr('Diagnostics','',I.chev)}${setr('Backup','',I.chev)}</div>`},
- {h:'Settings: a change in words',was:'SettingsView, Sending',note:'His words add the turn; the answer is the switch itself, so a tap undoes it in place (decided 26 Nov). Appearance and thread layout answer the same way, as value pills.',his:'Ask Face ID before I send anything',a:
+ {h:'Settings: a change in words',was:'SettingsView, Sending',note:'His words add the turn; the answer is the switch itself, so a tap undoes it in place (decided 26 Nov). Appearance uses value pills.',his:'Ask Face ID before I send anything',a:
   `<h2 class="thread-headline">Face ID before every send: on.</h2><div class="s-setb">${setr('Face ID before Send','',sw(true),false)}</div>`},
  {h:'Dictation',was:'SettingsView, Dictation',note:'A choice with a consequence is option cards, Life’s pick in blue. Picking updates the card; no new turn.',his:'How is my voice heard?',a:
   `<h2 class="thread-headline">On your Mac, today.</h2><p class="thread-summary">Pick where your words are heard when you talk to Life.</p>
@@ -244,15 +231,13 @@ over:[
   <div class="unf">${row('<span>FM</span>','Sign the inventory','Halden flat · <em>Thu</em>','')}${row('<span>FM</span>','Send the new address to the bank','Your move · Fri','')}</div>`},
  {h:'Show someone',was:'PhraseScreen, a full-screen cover',note:'The phrase is its turn, as large as it fits; the field and top controls fade while it’s shown, a tap brings them back. The same turn, no cover.',away:true,his:'How do I say "one ticket to the old town" in Portuguese?',a:
   PhraseBlock({text:'Um bilhete para a cidade velha, por favor.',lang:'pt',mine:'One ticket to the old town, please.'})},
- {h:'Pull down for earlier turns',was:'the hint over the thread',note:'In pager, the turn before peeks as one faded line at the top, saying the same thing with no words of its own. In mix and threaded the thread is simply above.',his:'Book the dentist for next week',peek:true,a:
-  `<h2 class="thread-headline">Tuesday at 9:30 is free.</h2><p class="thread-summary">Dr Ferreira, as last time.</p><div class="duo"><span class="pl">Other times</span><button class="go">Book it</button></div>`},
  {h:'A decision’s follow-up',was:'new',note:'He taps "Send to Sam": the card says Sent in place, and the follow-up lands under it, on the same page (pick 1A). App-made turns look like Life’s (pick 2A): they differ only in being instant, offline, with no working line.',his:'Tell Sam I’ll be late',a:ask({title:'Send to Sam',head:{name:'Sam'},state:'answered',options:[{id:'send',label:'Sent'}],recommended:'send'})+`<p class="thread-followup" style="margin-top:18px">Sent. Want the dinner moved to 20:30 in your calendar?</p><div class="duo"><span class="pl">No</span><button class="go">Move it</button></div>`},
 ],
 };
 
 const topBar=(c)=>`<div class="s-top"><button class="gl s-count ${c==='flag'?'flag':''}" style="${c===''?'visibility:hidden':''}">${c==='flag'?'!':'4'}</button><button class="gl s-pend"><i></i></button></div>`;
 function phone(s){
-  const now=`<div class="thread-turn now">${s.peek?`<span class="peek">⌃ What’s on today?</span>`:''}${s.his?`<p class="thread-question">${s.his}</p>`:''}${s.a}</div>`;
+  const now=`<div class="thread-turn now">${s.his?`<p class="thread-question">${s.his}</p>`:''}${s.a}</div>`;
   const prev=`<div class="thread-turn" data-earlier-turn><p class="thread-question">${old.his}</p>${old.a}</div>`;
   const field='<span>Ask Life</span>';
   return `<div class="frame"><div class="ph ${s.edge||''} ${s.away?'away':''}"><div class="sbar"><span>9:41</span><span>●●●●</span></div>${topBar(s.count??'n')}
@@ -260,12 +245,7 @@ function phone(s){
 }
 for(const g in S)document.querySelector(`[data-g="${g}"]`).innerHTML=S[g].map(s=>`<div class="el"><h3>${s.h} <i>· was ${s.was}</i></h3>${phone(s)}<p>${s.note}</p></div>`).join('');
 
-/* the layout switch changes only the outer class; no component knows it */
-function mode(m){document.body.dataset.threadLayout=m;document.body.classList.remove('m-pager','m-mix','m-threaded');document.body.classList.add('m-'+m);
-  document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));
-  /* threaded opens at its bottom; mix shows the last turn as its page, the one before just peeking above it */
-  document.querySelectorAll('.stage').forEach(st=>{const n=st.querySelector('.now');st.scrollTop=m==='threaded'?st.scrollHeight:m==='mix'?n.offsetTop-40:0;});}
-document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>mode(b.dataset.m));mode('pager');
+document.querySelectorAll('.stage').forEach(st => { st.scrollTop = Math.min(st.scrollHeight, st.querySelector('.now').offsetTop); });
 /* at iPhone width the phone fills the screen's width */
 function fit(){document.documentElement.style.setProperty('--z',innerWidth<=500?(innerWidth/390).toFixed(3):'.74')}
 addEventListener('resize',fit);fit();

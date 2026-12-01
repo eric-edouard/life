@@ -32,7 +32,7 @@ const cases = [
     ["Saving","Appearance",line("Saving"),"full"],
     ["Saved","Face ID before Send",line("Saved"),"check"],
     ["Refused","Microphone",stack(line("Refused","Microphone is off"),pill("Open settings",true)),"speak"],
-    ["Menu / value","Read answers",LiveSettingsBlock({rows:[{title:"Thread",values:["Pager","Threaded","Mix"],value:0}]}),"doc"],
+    ["Menu / value","Read answers",LiveSettingsBlock({rows:[{title:"Appearance",values:["Auto","Dark","Light"],value:0}]}),"doc"],
     ["Action row","Diagnostics",pill("Check now"),"open"],
     ["Marked row","Needs your attention",line("Failed","Not connected"),"bubble"]
   ]},

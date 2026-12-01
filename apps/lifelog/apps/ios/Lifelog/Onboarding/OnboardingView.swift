@@ -12,6 +12,7 @@ struct OnboardingView: View {
     /// One thing on screen this run: Life's words, his answer, the setup list, or the apps box.
     private enum Turn {
         case life(String)
+        case interview(String)
         case me(String)
         case setup
         case apps
@@ -19,6 +20,7 @@ struct OnboardingView: View {
 
     /// Whether this run's setup conversation has turns: the opening screen then leaves out what waits on him.
     @Binding var isTalking: Bool
+    @Binding var isInterviewShown: Bool
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(CaptureStore.self) private var capture
     @Environment(LifeStore.self) private var life
@@ -50,23 +52,19 @@ struct OnboardingView: View {
     @State private var signInQueue: [Integration] = []
 
     var body: some View {
-        // Inside the thread's scroll: the opening keeps the greeting at the top, so the newest turn is brought into view
-        // here, above the field, rather than by the thread's own end.
-        ScrollViewReader { proxy in
-            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                ForEach(Array(turns.enumerated()), id: \.offset) { _, turn in
-                    turnView(turn).appears(Motion.arrives)
-                }
-                if let step = onboarding.next, put.contains(step) { controls(step).appears(Motion.arrives) }
-                Color.clear.frame(height: .zero).id(Self.now)
-                ForEach(onboarding.left, id: \.self) { step in leftRow(step) }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            ForEach(Array(turns.enumerated()), id: \.offset) { index, turn in
+                turnView(turn, isLatest: index == turns.count - 1).appears(Motion.arrives)
             }
-            .onChange(of: turns.count) { Motion.animate { proxy.scrollTo(Self.now, anchor: .bottom) } }
+            if let step = onboarding.next, put.contains(step) { controls(step).appears(Motion.arrives) }
+            ForEach(onboarding.left, id: \.self) { step in leftRow(step) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task { await open() }
         .onChange(of: turns.isEmpty, initial: true) { isTalking = !turns.isEmpty }
-        .onDisappear { isTalking = false }
+        .onDisappear {
+            isTalking = false; isInterviewShown = false
+        }
         .onChange(of: onboarding.next, initial: true) { putStep() }
         // Back from iOS Settings, every access is read again.
         .onChange(of: scenePhase) {
@@ -78,9 +76,17 @@ struct OnboardingView: View {
 
     // MARK: Turns
 
-    @ViewBuilder private func turnView(_ turn: Turn) -> some View {
+    @ViewBuilder private func turnView(_ turn: Turn, isLatest: Bool) -> some View {
         switch turn {
         case .life(let words): lifeSays(words)
+        case .interview(let words):
+            if isLatest && onboarding.next == .setupInterview {
+                lifeSays(words)
+                    .onScrollVisibilityChange(threshold: 0.5) { isInterviewShown = $0 }
+                    .onDisappear { isInterviewShown = false }
+            } else {
+                lifeSays(words)
+            }
         case .me(let words): HisAnswer(words: words)
         case .setup:
             setupCard
@@ -98,9 +104,6 @@ struct OnboardingView: View {
             // Life's words land whole, from blur (the word-by-word ink is gone, 29 Nov).
             .arrives(after: 0)
     }
-
-    /// Where the newest turn ends: scrolled to as each turn lands.
-    private static let now = "onboarding-now"
 
     private func say(_ words: String) { turns.append(.life(words)) }
     private func mine(_ words: String) { turns.append(.me(words)) }
@@ -140,13 +143,16 @@ struct OnboardingView: View {
     /// Puts the current step's line, once.
     private func putStep() {
         guard isOpen, let step = onboarding.next, !put.contains(step) else { return }
-        say(step.why + " **" + step.question + "**")
+        let words = step.why + " **" + step.question + "**"
+        if step == .setupInterview { turns.append(.interview(words)) } else { say(words) }
         put.insert(step)
         if step == .messaging { turns.append(.apps) }
     }
 
     @ViewBuilder private func controls(_ step: OnboardingStep) -> some View {
-        if step == .setupInterview { interview(step) }
+        if step == .setupInterview {
+            interview(step)
+        }
         // The messaging step's controls are its box, put as a turn.
     }
 

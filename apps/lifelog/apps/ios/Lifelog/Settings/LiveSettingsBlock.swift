@@ -31,10 +31,10 @@ struct LiveSettingsBlock: View {
     @Environment(\.scenePhase) private var scenePhase
     @Bindable private var settings = Settings.shared
 
-    private static let all = ["needs", "faceid", "appear", "layout", "dictation", "pendant", "allows", "help"]
+    private static let all = ["needs", "faceid", "appear", "dictation", "pendant", "allows", "help"]
     private static let known = all + ["aura", "pair", "connection", "diagnostics", "backup"]
     /// The switches and values that share one box ("Sending", and the halo's).
-    private static let boxed = ["faceid", "appear", "layout", "aura"]
+    private static let boxed = ["faceid", "appear", "aura"]
 
     private var shown: [String] { keys?.filter(Self.known.contains) ?? Self.all }
 
@@ -111,7 +111,6 @@ struct LiveSettingsBlock: View {
         switch key {
         case "faceid": FaceIDRow()
         case "appear": AppearanceRow()
-        case "layout": ThreadLayoutRow()
         default: AuraBlock()
         }
     }

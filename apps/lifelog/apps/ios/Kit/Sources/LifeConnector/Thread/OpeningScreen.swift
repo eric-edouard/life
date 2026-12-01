@@ -73,6 +73,11 @@ public struct OpeningScreen: Equatable, Sendable {
         dates.filter { !isShown($0) }.max().map { calendar.startOfDay(for: $0) }
     }
 
+    /// A quoted question can name a day behind Show earlier.
+    public mutating func reveal(_ date: Date, calendar: Calendar) {
+        if !isShown(date) { shownFrom = calendar.startOfDay(for: date) }
+    }
+
     /// Show earlier: one more day of `dates` shows.
     public mutating func showEarlier(of dates: [Date], calendar: Calendar) {
         if let day = earlierDay(of: dates, calendar: calendar) { shownFrom = day }
