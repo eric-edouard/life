@@ -661,3 +661,77 @@ private func tokenParam(of url: URL?) -> String? {
     live.cancel(live.run)
     try await until { stalled.cancelled == 1 }
 }
+
+@MainActor @Test func samplesFromAnEarlierRunNeverReachANewRunsSocket() async throws {
+    let fake = FakeLiveSocket()
+    let live = LiveWords(socket: fake.make)
+    live.begin { "tok-1" }
+    try await until { fake.urls.count == 1 }
+    let firstRun = live.run
+
+    live.begin { "tok-2" }
+    try await until { fake.urls.count == 2 }
+    let secondRun = live.run
+
+    live.feed([0.5, -0.5], for: firstRun)
+    #expect(fake.sent.isEmpty, "trailing audio from the earlier run is dropped")
+    live.feed([0.25, -0.25], for: secondRun)
+    #expect(fake.sent.count == 1, "audio for the active run goes through")
+    live.cancel(secondRun)
+}
+
+@MainActor @Test func aFailedWarmBacksOffUntilCooldownOrDropToken() async throws {
+    let fake = FakeLiveSocket()
+    let clock = Mutex(ContinuousClock.now)
+    let live = LiveWords(
+        socket: fake.make, tokenTTL: .seconds(60), warmCooldown: .seconds(300), clock: { clock.withLock { $0 } })
+    let attempts = Mutex(0)
+    live.warm {
+        attempts.withLock { $0 += 1 }
+        throw URLError(.badServerResponse)
+    }
+    try await until { attempts.withLock { $0 == 1 } && !live.isWarming }
+    // Repeated periodic warms during cooldown do not hit the server again.
+    live.warm {
+        attempts.withLock { $0 += 1 }
+        return "should-not-run"
+    }
+    #expect(attempts.withLock { $0 } == 1 && !live.hasWarmToken)
+
+    // Once cooldown elapses, warm retries and caches the token.
+    clock.withLock { $0 = $0 + .seconds(300) }
+    live.warm {
+        attempts.withLock { $0 += 1 }
+        return "recovered-1"
+    }
+    try await until { live.hasWarmToken }
+    #expect(attempts.withLock { $0 } == 2)
+
+    // Dropping the token also clears a cooldown immediately.
+    live.dropToken()
+    live.warm {
+        attempts.withLock { $0 += 1 }
+        throw URLError(.badServerResponse)
+    }
+    try await until { attempts.withLock { $0 == 3 } && !live.isWarming }
+    live.dropToken()
+    live.warm {
+        attempts.withLock { $0 += 1 }
+        return "recovered-2"
+    }
+    try await until { live.hasWarmToken }
+    #expect(attempts.withLock { $0 } == 4)
+}
+
+@MainActor @Test func dropTokenCancelsAnInFlightWarmWithoutCachingItsResult() async throws {
+    let live = LiveWords()
+    let stalled = ManualWait()
+    live.warm {
+        try await stalled.wait()
+        return "stale-warm"
+    }
+    try await until { stalled.waits.count == 1 }
+    live.dropToken()
+    try await until { stalled.cancelled == 1 }
+    #expect(!live.hasWarmToken)
+}

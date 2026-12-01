@@ -410,7 +410,9 @@ final class SyncStore {
             LiveWords.shared.dropToken()
             return
         }
-        guard UIApplication.shared.applicationState != .background else { return }
+        guard feed.switches?.dictationHeard == .instant, feed.switches?.transcription == true,
+            !tokenRefused, !pull.hasFailed, UIApplication.shared.applicationState != .background
+        else { return }
         LiveWords.shared.warm { try await ServerClient.production.liveWordsToken() }
     }
 

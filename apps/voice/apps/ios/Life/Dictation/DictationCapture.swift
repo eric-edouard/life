@@ -67,7 +67,8 @@ final class DictationCapture {
         let (start, opened) = (CaptureInstant(.now), ContinuousClock.now)
         guard let library else { throw Failure.noLibrary }
         try Task.checkCancellation()
-        let isInstant = sync?.switches?.dictationHeard != .mac
+        let isInstant =
+            sync?.isPaired != false && sync?.switches?.dictationHeard != .mac && sync?.switches?.transcription != false
         // Start the realtime socket before local DB/audio setup so its handshake overlaps with AVAudioSession
         // activation and AVAudioEngine startup.
         let liveRun: Int?
@@ -92,7 +93,7 @@ final class DictationCapture {
             try Task.checkCancellation()
             guard ContinuousClock.now < opened + cap else { throw Failure.tooLate }
             capture.lease = try AudioSessionOwner.shared.take(.recording) { [weak capture] in capture?.stopOnItsOwn() }
-            if isInstant { capture.mic.onSamples = { LiveWords.shared.feed($0) } }
+            if let liveRun { capture.mic.onSamples = { LiveWords.shared.feed($0, for: liveRun) } }
             try capture.mic.start { [weak capture] in capture?.stopOnItsOwn() }
             capture.liveRun = liveRun
         } catch {
