@@ -203,6 +203,9 @@ const checks: Record<string, () => void> = {
     expect(read("assets/brand/tokens.css")).toContain(
       "--text-thread-body: 17px"
     );
+    expect(read("assets/brand/tokens.css")).toContain(
+      "--text-thread-headline: 64px"
+    );
   },
   "thread-speaker-gap": () => {
     expect(

@@ -30,6 +30,8 @@ public struct DesignCatalog: Codable, Equatable, Sendable, ParsedRead, NamesPart
         return definitions
     }()
 
+    public static func cacheKey(clientID: String) -> String { "read_design_catalog-\(clientID)" }
+
     public static let builtIn = DesignCatalog(version: nil, basics: definitions.mapValues(\.`default`))
 
     public let version: String?

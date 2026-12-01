@@ -77,8 +77,8 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
   };
 }
 
-export async function designCommand(args: string[]) {
-  const [command, name, value] = args;
+export function designCommand(args: string[]) {
+  const [command, name] = args;
   const store = designCatalogAt();
   try {
     if (command === "list" && args.length === 1) {
@@ -106,21 +106,8 @@ export async function designCommand(args: string[]) {
           2
         )
       );
-    } else if (
-      command === "set" &&
-      name &&
-      value !== undefined &&
-      args.length === 3
-    ) {
-      await store.change({ kind: "set", name, value });
-      console.log(`${name} = ${value}`);
-    } else if (command === "undo" && args.length === 1) {
-      await store.change({ kind: "undo" });
-      console.log("Last design change undone.");
     } else {
-      throw new Error(
-        "Usage: life design list | show <name> | set <name> <value> | undo"
-      );
+      throw new Error("Usage: life design list | show <name>");
     }
     return 0;
   } catch (error) {

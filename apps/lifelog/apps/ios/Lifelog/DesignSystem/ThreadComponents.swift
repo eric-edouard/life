@@ -103,7 +103,7 @@ struct ThreadTurnQuestion: View {
         UIColor(background).resolvedColor(with: traits).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         func linear(_ v: CGFloat) -> CGFloat { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
         let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
-        return luminance > 0.179 ? Color(uiColor: .black) : Palette.qrPaper
+        return luminance > 0.179 ? Palette.onLightBubble : Palette.onDarkBubble
     }
 
     private var question: some View {

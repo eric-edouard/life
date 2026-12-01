@@ -51,7 +51,11 @@ const SetBasic = z.object({
   name: z.string(),
   value: z.string(),
 });
-export type DesignChange = z.infer<typeof SetBasic> | { kind: "undo" };
+export const DesignChange = z.discriminatedUnion("kind", [
+  SetBasic,
+  z.object({ kind: z.literal("undo") }),
+]);
+export type DesignChange = z.infer<typeof DesignChange>;
 
 export const DesignRevision = z.discriminatedUnion("kind", [
   SetBasic.extend({ previous: z.string() }),

@@ -532,7 +532,8 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 - Use fewer text sizes across the conversation. Make paragraphs, lists and section labels large enough to read
   alongside the owner's message. The thread uses a 22-point reading size and a 26-point headline, both scaled
   with Dynamic Type. This supersedes the length-based sizing of 28 Nov and the 44-point one-idea headline.
-  Superseded on 1 Dec 2026. Messages use 17 pt regular, H1 uses 22 pt semibold and H2/H3 use 17 pt semibold. All follow Dynamic Type. <!-- picks: thread-reading-size -->
+  Superseded on 1 Dec 2026. Messages use 17 pt regular, H1 uses 22 pt semibold and H2/H3 use 17 pt semibold. All follow Dynamic Type.
+  Superseded later on 1 Dec 2026: H1 shares the 64 pt greeting, H2 is 32 pt and H3 and deeper are 24 pt, semibold. Body and owner messages remain 17 pt regular. <!-- picks: thread-reading-size -->
 
 ### 30 Nov 2026
 
@@ -559,7 +560,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `thread-speaker-gap` | approved | More space between question and answer. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `thread-question-bubble` | approved | Threaded questions align right in a bubble. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `thread-keyboard` | approved | The scroll view owns its bars and the latest scroll intent wins. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
-| `thread-reading-size` | approved | A 17-point reading size and 22-point H1. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `thread-reading-size` | approved | A 17-point reading size, 64-point H1, 32-point H2 and 24-point H3. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `dark-only` | superseded by `phone-appearance` | The earlier dark-only phone | [App v4][v4] |
 | `phone-appearance` | approved | The phone applies Auto, Dark and Light. The design tokens support both themes. | [Appearance](2026-12-01-shared-components/index.html) |
 | `decision-follow-up` | approved | 1A · The outcome of a decision stays on the item. | [Decision follow-up][into-chat] |

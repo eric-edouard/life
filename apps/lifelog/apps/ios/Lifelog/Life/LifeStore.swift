@@ -110,7 +110,6 @@ final class LifeStore {
     private var isFlushing = false
     @ObservationIgnored private var hasReadSinceLaunch = false
 
-    private static let designKey = "read_design_catalog"
     private static let itemsKey = "read_thread"
     private static let queuedKey = "queued_answers"
 
@@ -140,8 +139,9 @@ final class LifeStore {
         self.now = now
         self.setBadge = setBadge
         self.path = path
-        pairedOrigin = tokens.load()?.endpoint.origin
-        if pairedOrigin != nil, let kept = cache.load(Self.designKey),
+        let endpoint = tokens.load()?.endpoint
+        pairedOrigin = endpoint?.origin
+        if let endpoint, let kept = cache.load(DesignCatalog.cacheKey(clientID: endpoint.clientID)),
             let value = try? DesignCatalog.parsed(kept.text)
         {
             designRead.apply(.succeeded(value, kept.at))
@@ -198,16 +198,18 @@ final class LifeStore {
 
     /// The catalog changes without a push or build. A failed or older read leaves the last good design.
     func refreshDesignCatalog() async {
-        guard pairedOrigin != nil else { return }
+        guard pairedOrigin != nil, let endpoint = tokens.load()?.endpoint else { return }
+        let key = DesignCatalog.cacheKey(clientID: endpoint.clientID)
         await load(
             { event in
+                guard self.pairedOrigin != nil else { return }
                 self.designRead.apply(event)
                 if case .succeeded(let value, let asked) = event,
                     let data = try? JSONEncoder().encode(value)
                 {
-                    self.cache.store(String(decoding: data, as: UTF8.self), key: Self.designKey, asked: asked)
+                    self.cache.store(String(decoding: data, as: UTF8.self), key: key, asked: asked)
                 }
-            }, key: Self.designKey, isKept: false, held: { self.designRead.value }
+            }, key: key, isKept: false, held: { self.designRead.value }
         ) {
             try await $0.readDesignCatalog(ifNot: $1)
         }
@@ -649,6 +651,7 @@ final class LifeStore {
     // MARK: Pairing
 
     private func clearPairingContext() {
+        if pairedOrigin != nil { parties.generation.next() }
         pairedOrigin = nil
         designRead = ReadState()
         (pushedCards, rowSlots, telling, naming) = (PushedCards(), ThreadRowSlots(), nil, nil)

@@ -5,6 +5,7 @@ import { repoFiles } from "@life/server/src/core/proc";
 
 const THREAD_GAP = /--thread-speaker-gap:\s*([\d.]+)px/;
 const THREAD_BODY = /--text-thread-body:\s*([\d.]+)px/;
+const THREAD_HEADLINE = /--text-thread-headline:\s*([\d.]+)px/;
 const IS_MONO = /isMono/;
 
 import { C, RADIUS, SANS } from "@life/server/src/memory/email";
@@ -160,7 +161,9 @@ test("the phone's tint, glass, wash, aura colours, type scale and block radius a
   for (const step of ["answer.body", "answer.strong", "owner.message"]) {
     expect(basics[`${step}.size`].default).toBe(reading);
   }
-  expect(basics["greeting.size"].default).toBe("64");
+  expect(basics["greeting.size"].default).toBe(
+    tokens.match(THREAD_HEADLINE)?.[1]
+  );
   expect(basics["answer.heading2.size"].default).toBe("32");
   expect(basics["answer.heading3.size"].default).toBe("24");
   for (const [swiftName, cssName] of [

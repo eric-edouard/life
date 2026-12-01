@@ -32,7 +32,7 @@ import Testing
 @Test func aFailedOrBadReadOfTheDesignCatalogKeepsTheLastGoodValues() throws {
     let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "design-\(UUID())"))
     defer { cache.clear() }
-    let key = "read_design_catalog"
+    let key = DesignCatalog.cacheKey(clientID: "client-a")
     var basics = DesignCatalog.builtIn.basics
     basics["answer.body.size"] = "26"
     cache.store(
@@ -40,6 +40,8 @@ import Testing
             decoding: try JSONSerialization.data(withJSONObject: ["version": "1", "basics": basics]),
             as: UTF8.self), key: key)
 
+    // Cold start with another pairing never reads this one's catalog.
+    #expect(cache.load(DesignCatalog.cacheKey(clientID: "client-b")) == nil)
     // A cold start, and every read that answers: what was kept.
     let kept = try #require(cache.load(key))
     var read = ReadState<DesignCatalog>()
