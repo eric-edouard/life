@@ -28,7 +28,11 @@ import { chatTakesLinesOf } from "./draft-send";
 import { findTurn, findUnit } from "./find-refs";
 import { deletionsNow, readJudgments } from "./memory-files";
 import { type Candidate, owed } from "./open-items";
-import { readPassageCandidates, readPassages } from "./passages";
+import {
+  boundedPassagesOf,
+  readPassageCandidates,
+  readPassages,
+} from "./passages";
 import type { SourceLine } from "./quote-check";
 import { OWNER, type Truth } from "./read-truth";
 import {
@@ -608,7 +612,12 @@ export async function chatHits(
   const best = fuse([near, held])
     .slice(0, 10)
     .map(([id]) => id);
-  const rows = readPassages(range, false, undefined, best);
+  const rows = boundedPassagesOf(
+    readPassages(range, false, undefined, best),
+    words,
+    range,
+    near
+  );
   const byId = new Map(rows.map((p) => [p.id, p]));
   const found = best
     .flatMap((id) => byId.get(id)?.events ?? [])
@@ -639,9 +648,12 @@ export async function mailHits(
     readPassageCandidates(words, range, true, undefined, !!vector);
   const { held } = candidates;
   const near = ranking?.near ?? readNearest(vector, () => candidates.hashes);
-  const rows = readPassages(range, true, undefined, [
-    ...new Set([...near, ...held]),
-  ]);
+  const rows = boundedPassagesOf(
+    readPassages(range, true, undefined, [...new Set([...near, ...held])]),
+    words,
+    range,
+    near
+  );
   const byId = new Map(rows.map((p) => [p.id, p]));
   const shown = new Map<string, (typeof rows)[number]>();
   const unitsOf = (ids: string[]) => [

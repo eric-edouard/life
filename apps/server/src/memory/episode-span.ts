@@ -58,8 +58,7 @@ function historicalMinute(
   local: string | null,
   edge: "start" | "end",
   ids: string[],
-  units: UnitBounds,
-  published?: string
+  units: UnitBounds
 ) {
   if (!local?.includes(" ")) {
     return;
@@ -73,7 +72,6 @@ function historicalMinute(
     return u ? [{ end: Date.parse(u.end), start: Date.parse(u.start) }] : [];
   });
   let [range] = ranges;
-  let publishedAt: number | undefined;
   if (ranges.length > 1) {
     const atEdge = ranges.filter((r) =>
       cited.some((u) => r.from <= u[edge] && u[edge] < r.to)
@@ -83,21 +81,15 @@ function historicalMinute(
       : ranges.filter((r) =>
           cited.some((u) => u.start < r.to && u.end >= r.from)
         );
-    if (cited.length === ids.length && supported.length === 1) {
-      [range] = supported;
-    } else {
-      // Published bounds are evidence for that event only, and must still fit the possible occurrences.
-      const at = Date.parse(published ?? "");
-      range = (supported.length ? supported : ranges).find((r) =>
-        edge === "start" ? r.from === at : r.from <= at && at <= r.to
-      );
-      publishedAt = at;
-    }
+    range =
+      cited.length === ids.length && supported.length === 1
+        ? supported[0]
+        : undefined;
   }
   if (!range) {
     return;
   }
-  let bound = publishedAt ?? range.from;
+  let bound = range.from;
   if (edge === "end") {
     const { to } = range;
     for (const u of cited) {
@@ -112,8 +104,7 @@ function historicalMinute(
 /** Written dates stay dates. Timed edges resolve independently, so a known start can still order an incomplete episode. */
 export function episodeSpanOf(
   m: Pick<Episode, "day" | "start" | "end" | "units">,
-  units: UnitBounds,
-  published?: { from: string; to: string }
+  units: UnitBounds
 ) {
   const { start, end } = m;
   if (
@@ -122,17 +113,11 @@ export function episodeSpanOf(
   ) {
     return span(m);
   }
-  const from = historicalMinute(
-    start,
-    "start",
-    m.units,
-    units,
-    published?.from
-  );
+  const from = historicalMinute(start, "start", m.units, units);
   const to =
     end === null && from
       ? iso(Date.parse(from) + HOUR)
-      : historicalMinute(end, "end", m.units, units, published?.to);
+      : historicalMinute(end, "end", m.units, units);
   return { allDay: false, from, to };
 }
 

@@ -2,9 +2,9 @@ import { DAY, iso, MIN, minutes } from "../core/clock";
 import { digest } from "../core/hash";
 import type { SourceEvent } from "../records/source";
 import { readScreen, WEB } from "../sources/screen";
-import { screenDayStints } from "./activity-days";
+import { screenDayStintRuns, screenDayStints } from "./activity-days";
 import type { Draft } from "./calendar-events";
-import { dayStart, inRanges, localDate, time, windowRanges } from "./zones";
+import { dayStart, localDate, time } from "./zones";
 
 // Screen blocks in the Past calendar (his yes, 22 Nov 2026): per device-day, the stints (`readScreen`, `deviceDayText`'s
 // source) joined into blocks, each an event "Mac · Claude, Chrome, Xcode", free like every Past event. Model-free. A
@@ -47,21 +47,14 @@ const length = (e: SourceEvent) =>
 
 /** One device's stints in a continuous interval of a local day. */
 function deviceDays(events: SourceEvent[]) {
-  const dates = new Map<string, ReturnType<typeof windowRanges>>();
   return [
     ...Map.groupBy(
-      screenDayStints(events).sort((a, b) => a.at.localeCompare(b.at)),
-      (e) => {
-        const day = localDate(e.at);
-        let ranges = dates.get(day);
-        if (!ranges) {
-          ranges = windowRanges({ from: day, to: day });
-          dates.set(day, ranges);
-        }
-        return `${e.chat}|${day}|${ranges.find((r) => inRanges(e.at, [r]))?.from ?? e.at}`;
-      }
+      screenDayStintRuns(events).sort((a, b) =>
+        a.event.at.localeCompare(b.event.at)
+      ),
+      (r) => `${r.event.chat}|${r.day ?? ""}|${r.start ?? r.event.at}`
     ).values(),
-  ];
+  ].map((group) => group.map((r) => r.event));
 }
 
 /** The apps of `list` by time in front, most first (websites are inside Safari's or Chrome's time). */

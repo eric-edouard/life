@@ -7,7 +7,7 @@ import { checksOnMatterOf } from "../memory/checks";
 import type { Check } from "../memory/life-checks";
 import { needsYouOf, openMatters } from "../memory/read-matters";
 import { readPerson } from "../personal/person-parts";
-import { openChecksAndKeyNow, versionOf } from "./inbox";
+import { checkWithEventZones, openChecksAndKeyNow, versionOf } from "./inbox";
 
 // A matter row as every reader gives it (`read_matters`, `read_matter`, the desk's count, a person's read): the row with
 // how many of its open checks block him and whether it needs him, over his open checks read once (`openChecksNow`).
@@ -91,5 +91,5 @@ export const readPeopleAndOrganizations = (
 ) =>
   readPerson(name, o, async () => {
     const { checks, rows } = await readRowsAndChecksNow();
-    return { checks, matters: rows.matters };
+    return { checks: checks.map(checkWithEventZones), matters: rows.matters };
   });

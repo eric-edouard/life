@@ -556,6 +556,12 @@ test("a passage across a range's edge is found by meaning as the watcher embedde
   expect(
     await chatHits("pane", { from: at(1), to: at(2) }, sources, [1, 0])
   ).toEqual(["(nothing found)"]);
+  expect(await chatHits("pane", { from: at(1), to: at(3) }, sources)).toEqual([
+    "(nothing found)",
+  ]);
+  expect(
+    (await chatHits("shards", { from: at(1), to: at(3) }, sources)).join("\n")
+  ).toContain(": shards on the floor");
 });
 
 test("a long hit, a voice passage or a note, keeps its lines holding a word, cut to its max; a short one stays whole", () => {

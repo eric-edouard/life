@@ -26,13 +26,15 @@ function visibleStint(
   return isGone(dayUnitId({ ...event, at }), deleted) ? undefined : event;
 }
 
-/** Split screen stints at each boundary of their local dates, leaving other events unchanged. */
-export function screenDayStints(events: SourceEvent[]): SourceEvent[] {
+/** Split screen stints at each boundary of their local dates, keeping each interval's day and start key. */
+export function screenDayStintRuns(
+  events: SourceEvent[]
+): { day?: string; event: SourceEvent; start?: string }[] {
   const dates = new Map<string, ReturnType<typeof windowRanges>>();
   let deleted: ReturnType<typeof deletionsNow> | undefined;
   return events.flatMap((original) => {
     if (original.source !== "screen") {
-      return [original];
+      return [{ event: original }];
     }
     deleted ??= deletionsNow();
     const event = visibleStint(original, deleted);
@@ -40,9 +42,10 @@ export function screenDayStints(events: SourceEvent[]): SourceEvent[] {
       return [];
     }
     if (!event.until) {
-      return [event];
+      const day = localDate(event.at);
+      return [{ day, event, start: event.at }];
     }
-    const intervals: SourceEvent[] = [];
+    const intervals: { day: string; event: SourceEvent; start: string }[] = [];
     let { at } = event;
     while (at < event.until) {
       const day = localDate(at);
@@ -51,19 +54,22 @@ export function screenDayStints(events: SourceEvent[]): SourceEvent[] {
         ranges = windowRanges({ from: day, to: day });
         dates.set(day, ranges);
       }
-      const end = ranges.find(
-        (range) => (!range.from || range.from <= at) && at < range.to
-      )?.to;
+      const range = ranges.find((r) => (!r.from || r.from <= at) && at < r.to);
+      const end = range?.to;
       const until = end && end < event.until ? end : event.until;
       const fragment = { ...event, at, until };
       if (!isGone(dayUnitId(fragment), deleted)) {
-        intervals.push(fragment);
+        intervals.push({ day, event: fragment, start: range?.from ?? at });
       }
       at = until;
     }
     return intervals;
   });
 }
+
+/** Split screen stints at each boundary of their local dates, leaving other events unchanged. */
+export const screenDayStints = (events: SourceEvent[]): SourceEvent[] =>
+  screenDayStintRuns(events).map((r) => r.event);
 
 /** A device-day's stints this long are its lines; shorter ones count in its totals only. */
 const LINE_STINT = 5 * MIN;

@@ -141,7 +141,14 @@ const stateFile = (job: Job) => join(OUT, `${job}.json`);
 /** The date from the attempt instant also reads old state dated in the owner's zone. */
 export function readState({ zone }: ScheduleTime, job: Job = "nightly") {
   const state = readJson<JobState>(stateFile(job));
-  return state && { ...state, date: wall(state.lastAt, zone).day };
+  return (
+    state && {
+      ...state,
+      date: Number.isFinite(Date.parse(state.lastAt))
+        ? wall(state.lastAt, zone).day
+        : state.date,
+    }
+  );
 }
 
 /** Records the outcome of a night (or of a `job`'s run); a new day starts at zero attempts. */

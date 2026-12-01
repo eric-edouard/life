@@ -495,6 +495,27 @@ export function readPassages(
   }
 }
 
+/** For bounded queries, drop non-semantic passages whose in-range events no longer hold all query words. */
+export function boundedPassagesOf(
+  rows: Passage[],
+  words: string,
+  range: DayRange,
+  near: string[]
+) {
+  if (!(range.from || range.to)) {
+    return rows;
+  }
+  const nearSet = new Set(near);
+  const terms = normalize(words).split(" ").filter(Boolean);
+  return rows.filter((p) => {
+    if (nearSet.has(p.id)) {
+      return true;
+    }
+    const text = normalize(p.events.map((e) => e.text).join("\n"));
+    return terms.length > 0 && terms.every((t) => text.includes(t));
+  });
+}
+
 /** The collected windows must span every source without a gap before absent hashes can safely be pruned. */
 export function readPassageTexts(db: Database): boolean {
   if (!existsSync(PASSAGES)) {
