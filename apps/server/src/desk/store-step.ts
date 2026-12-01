@@ -1,14 +1,6 @@
 import type { Database } from "bun:sqlite";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { clock } from "../core/clock";
 import { DESK_STORE, LIFE_STATE_DIR } from "../core/paths";
 import { isAppState } from "../core/platform";
 import { commitPaths } from "../core/proc";
@@ -28,7 +20,7 @@ import {
   isBeforeTurnModel,
   isBeforeTurnSearchCost,
 } from "../host/desk-shape";
-import { copyDb } from "../host/export";
+import { backUpDb } from "../host/export";
 import type { EventFilter } from "../records/registered-agent";
 import {
   AGENT_INDEXES,
@@ -140,35 +132,9 @@ function writeNotesFiles(db: Database, agentsRepo: string) {
 }
 
 /**
- * The store's copy before the step, beside it: one per step, dated, published only once whole (written under one stable
- * partial name per step, which an interrupted try leaves for the next to replace, then renamed), and reused by every
- * later try. `VACUUM INTO` (`copyDb`, as the export copies every store) is one consistent read of the store, its WAL
- * included: the same rows as `sqlite3 .backup`, as one file, with no sqlite3 program (Windows has none), while the
- * desk's lock keeps any other writer out.
- */
-function backUp(path: string, prefix: string) {
-  const dir = dirname(path);
-  const done = readdirSync(dir).find(
-    (f) => f.startsWith(prefix) && f.endsWith(".sqlite")
-  );
-  if (done) {
-    return join(dir, done);
-  }
-  const partial = join(dir, `${prefix}partial`);
-  const to = join(
-    dir,
-    `${prefix}${clock().toISOString().replaceAll(":", "-")}.sqlite`
-  );
-  rmSync(partial, { force: true });
-  copyDb(path, partial);
-  renameSync(partial, to);
-  return to;
-}
-
-/**
  * Reshapes the desk's store at `path` once: nothing for a store already in the new shape, none at all, or a checkout on
  * the app's state; refused (throws, nothing changed) without `agentsRepo` or a project agent's home. Before it, the
- * dated copy (`backUp`, one per step); then, in one transaction, its late columns, the notes files (committed), then the
+ * dated copy (`backUpDb`, one per step); then, in one transaction, its late columns, the notes files (committed), then the
  * tables (a failure rolls back to the old shape, which `openDesk` refuses). What it did.
  */
 export function stepStore(
@@ -188,7 +154,7 @@ export function stepStore(
     if (refused || !agentsRepo) {
       throw new Error(`desk store step refused: ${refused}`);
     }
-    backUp(path, "desk-before-assignments-");
+    backUpDb(path, "desk-before-assignments-");
     db.transaction(() => {
       addLateColumns(db);
       writeNotesFiles(db, agentsRepo);
@@ -213,7 +179,7 @@ export function stepStore(
 
 /**
  * Runs one later store step on the store at `path`, once: nothing for a store past it (`isBefore` false), none at all,
- * or a checkout on the app's state. Behind its own dated copy (`backUp`, `prefix`), then `change` in one transaction.
+ * or a checkout on the app's state. Behind its own dated copy (`backUpDb`, `prefix`), then `change` in one transaction.
  * A step making an index makes its own: the whole `SCHEMA` names columns a later step adds, so the steps run in any order.
  * What it did.
  */
@@ -232,7 +198,7 @@ function stepOnce(
     if (!isBefore(db)) {
       return "in shape";
     }
-    backUp(path, prefix);
+    backUpDb(path, prefix);
     db.transaction(() => change(db))();
     return "migrated";
   } finally {

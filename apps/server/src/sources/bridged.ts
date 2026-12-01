@@ -10,7 +10,6 @@ import {
   archivedMessageId,
   EXPORT_ROW,
   incomingArchived,
-  insertAll,
   LATEST_VERSIONS,
   matrixArchive,
   newestArchived,
@@ -195,25 +194,59 @@ function archivedVersion(
   };
 }
 
-/** Adds message versions and their files to a network's archive (a version already there is skipped): how many were new. */
+/**
+ * Adds message versions and their files to a network's archive: how many were new.
+ * Deduplicates against a message's current state (not all earlier versions), so an `A -> B -> A` edit revert appends a
+ * new row and becomes `max(rowid)`, while repeat inserts of the same current state or deletion remain idempotent.
+ */
 export function insertVersions(
   archive: Database,
   files: SQLQueryBindings[][],
   messages: SQLQueryBindings[][]
 ) {
-  return (
-    insertAll(
-      archive,
-      "insert or ignore into files (chat, eventId, files) values (?, ?, ?)",
-      files
-    ) +
-    insertAll(
-      archive,
-      `insert or ignore into messages (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      messages
-    )
+  const insertFile = archive.prepare(
+    "insert or ignore into files (chat, eventId, files) values (?, ?, ?)"
   );
+  const latestVisible = archive.prepare<
+    { deleted: number; text: string },
+    [SQLQueryBindings, SQLQueryBindings]
+  >(
+    `select text, deleted from messages
+      where chat = ? and eventId = ? and (text <> '' or not deleted)
+      order by rowid desc limit 1`
+  );
+  const hasDeleted = archive.prepare<
+    { x: number },
+    [SQLQueryBindings, SQLQueryBindings]
+  >(
+    "select 1 as x from messages where chat = ? and eventId = ? and deleted = 1 limit 1"
+  );
+  const insertMessage = archive.prepare(
+    `insert or ignore into messages (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  const isDuplicate = (row: SQLQueryBindings[]) => {
+    const [eventId = "", chat = ""] = [row[1], row[2]];
+    const text = String(row[9] ?? "");
+    const deleted = Number(row[10] ?? 0);
+    if (deleted === 1 && text === "") {
+      return Boolean(hasDeleted.get(chat, eventId));
+    }
+    const current = latestVisible.get(chat, eventId);
+    return current?.text === text && current.deleted === deleted;
+  };
+  return archive.transaction(() => {
+    let added = 0;
+    for (const values of files) {
+      added += insertFile.run(...values).changes;
+    }
+    for (const row of messages) {
+      if (!isDuplicate(row)) {
+        added += insertMessage.run(...row).changes;
+      }
+    }
+    return added;
+  })();
 }
 
 /**

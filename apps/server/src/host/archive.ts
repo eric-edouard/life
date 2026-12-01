@@ -1,20 +1,23 @@
+import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { clock, DAY, HOUR } from "../core/clock";
 import { hold } from "../core/lock";
 import { type LogEvent, log, recentEvents } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_CODE_DIR } from "../core/paths";
-import { WINDOWS } from "../core/platform";
+import { isAppArchive, WINDOWS } from "../core/platform";
 import { exec, readRunning } from "../core/proc";
-import { openReadOnly } from "../core/sqlite";
+import { openReadOnly, openWritable } from "../core/sqlite";
 import { ownerNamesOf } from "../memory/arrival-reader";
 import { loadTruth } from "../memory/read-truth";
 import { ARCHIVED, type Archived, keptStores } from "../memory/sources";
 import { wallClockAt } from "../memory/zones";
-import { ARCHIVE, archiveDb } from "../sources/archived";
+import { ARCHIVE, archiveDb, matrixArchive } from "../sources/archived";
+import { NETWORKS } from "../sources/networks";
 import { copyWhatsapp } from "../sources/whatsapp";
 import { importWhatsappExports } from "../sources/whatsapp-export";
+import { backUpDb } from "./export";
 
 // Keeps every message the Mac's WhatsApp app receives, and every LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges
 // hold, before a delete for everyone wipes it, and every version of each Apple Note, which Notes overwrites in place.
@@ -287,6 +290,123 @@ export async function runArchiveLoop({
   }
 }
 
+const MATRIX_COLUMNS = [
+  "id",
+  "eventId",
+  "chat",
+  "chatName",
+  "sender",
+  "senderName",
+  "fromMe",
+  "at",
+  "type",
+  "text",
+  "deleted",
+  "seenAt",
+] as const;
+
+const hasMessagesUnique = (db: Database) =>
+  db
+    .query<{ origin: string }, []>("pragma index_list('messages')")
+    .all()
+    .some((i) => i.origin === "u");
+
+/**
+ * One-time migration for a bridged Matrix-shaped archive (owner OK, 2 Dec 2026; remove once run on his install):
+ * drops the legacy `unique (chat, eventId, text, deleted)` constraint on `messages` so `A -> B -> A` edit reverts
+ * append cleanly, preserving exact `rowid`s and all rows in a single transaction behind a `VACUUM INTO` backup copy.
+ */
+export function migrateMatrixArchive(
+  name: string,
+  dir = ARCHIVE,
+  backupDir = join(dirname(dir), "archive-migrations")
+): "in shape" | "migrated" | "missing" | "skipped" {
+  if (isAppArchive(dir)) {
+    return "skipped";
+  }
+  const path = archiveDb(name, dir);
+  if (!existsSync(path)) {
+    return "missing";
+  }
+  const probe = openReadOnly(path);
+  let needsMigration = false;
+  let columns: string[] = [];
+  try {
+    needsMigration = hasMessagesUnique(probe);
+    if (needsMigration) {
+      columns = probe
+        .query<{ name: string }, []>("pragma table_info('messages')")
+        .all()
+        .map((c) => c.name);
+    }
+  } finally {
+    probe.close();
+  }
+  if (!needsMigration) {
+    return "in shape";
+  }
+  if (
+    columns.length !== MATRIX_COLUMNS.length ||
+    MATRIX_COLUMNS.some((c, i) => columns[i] !== c)
+  ) {
+    throw new Error(
+      `${name}: unexpected messages columns (${columns.join(", ")}); archive not migrated`
+    );
+  }
+  backUpDb(path, `${name}-before-revert-fix-`, backupDir);
+  const cols = MATRIX_COLUMNS.join(", ");
+  const db = openWritable(path, 5000);
+  let migrated = false;
+  try {
+    migrated = db
+      .transaction(() => {
+        if (!hasMessagesUnique(db)) {
+          return false;
+        }
+        const before =
+          db
+            .query<{ n: number }, []>("select count(*) as n from messages")
+            .get()?.n ?? 0;
+        db.run("drop view if exists deleted");
+        // Named indexes stay attached to `messages_old` across `alter table rename`, so drop first before recreating.
+        db.run("drop index if exists messages_by_event");
+        db.run("alter table messages rename to messages_old");
+        db.run(matrixArchive(""));
+        db.run(
+          `insert into messages (rowid, ${cols})
+            select rowid, ${cols} from messages_old order by rowid`
+        );
+        const after =
+          db
+            .query<{ n: number }, []>("select count(*) as n from messages")
+            .get()?.n ?? 0;
+        if (after !== before) {
+          throw new Error(
+            `${name}: archive migration row count mismatch (${after} !== ${before})`
+          );
+        }
+        db.run("drop table messages_old");
+        return true;
+      })
+      .immediate();
+  } finally {
+    db.close();
+  }
+  return migrated ? "migrated" : "in shape";
+}
+
+/** Runs `migrateMatrixArchive` across every bridged network archive in `dir`; returns the store names migrated. */
+export function migrateMatrixArchives(
+  dir = ARCHIVE,
+  backupDir = join(dirname(dir), "archive-migrations")
+): string[] {
+  return NETWORKS.filter((n) => !("readByItsApp" in n))
+    .map((n) => n.name)
+    .filter(
+      (name) => migrateMatrixArchive(name, dir, backupDir) === "migrated"
+    );
+}
+
 /**
  * `archive` runs until a commit changes the code (the app starts it again), `archive --once` once,
  * `archive deleted [days]` prints deleted messages; `archive whatsapp <folder>` copies a full older store once.
@@ -317,6 +437,10 @@ export async function archiveCommand(args: string[]): Promise<number> {
   const running = readRunning(LIFE_CODE_DIR);
   // A hand `--once` too: while the service runs, it would be a second archiver.
   await hold("archive");
+  const migrated = migrateMatrixArchives();
+  if (migrated.length > 0) {
+    log("run.end", { migrated, step: "migrate.matrix-archive" });
+  }
   const failing = new Set(
     openIncidents(await recentEvents(ARCHIVE_LOOKBACK)).keys()
   );

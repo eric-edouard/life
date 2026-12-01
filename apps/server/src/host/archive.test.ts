@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -12,10 +13,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOUR, MIN } from "../core/clock";
 import { log, recentEvents } from "../core/log";
-import { MACHINE_DIR, WINDOWS } from "../core/platform";
+import { APP_MACHINE_DIR, MACHINE_DIR, WINDOWS } from "../core/platform";
 import { ARCHIVED, keptStores } from "../memory/sources";
 import { ARCHIVE } from "../sources/archived";
+import { insertVersions, openBridged, readBridged } from "../sources/bridged";
 import { toAppleS } from "../sources/imessage";
+import { NETWORKS } from "../sources/networks";
 import { whatsappFixture } from "../sources/store-fixtures";
 import { copyWhatsapp } from "../sources/whatsapp";
 import {
@@ -24,6 +27,8 @@ import {
   archiveCommand,
   archiveFailing,
   copyAll,
+  migrateMatrixArchive,
+  migrateMatrixArchives,
   openIncidents,
   runArchiveLoop,
 } from "./archive";
@@ -330,4 +335,135 @@ test("runArchiveLoop: a rejecting background remote copy records one incident cl
   } finally {
     quiet.mockRestore();
   }
+});
+
+test("migrateMatrixArchive drops legacy unique constraint, preserves rowids and deleted view, backs up outside archive, and enables A -> B -> A reverts", () => {
+  const root = mkdtempSync(join(tmpdir(), "archive-mig-"));
+  const dir = join(root, "archive");
+  const backups = join(root, "archive-migrations");
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, "line.sqlite");
+  const legacy = new Database(path);
+  legacy.run(`create table messages (
+    id integer not null, eventId text not null, chat text not null, chatName text,
+    sender text, senderName text, fromMe integer not null, at text not null, type text not null,
+    text text not null, deleted integer not null, seenAt text not null,
+    unique (chat, eventId, text, deleted));
+    create table files (chat text not null, eventId text not null, files text not null, unique (chat, eventId, files));
+    create table copied (stream integer not null);
+    create table cutover (at text not null);
+    create view deleted as
+      select m.*, d.seenAt as deletedSeenAt from messages m
+        join messages d on d.chat = m.chat and d.eventId = m.eventId and d.deleted = 1
+       where m.deleted = 0
+         and (m.text <> '' or exists (select 1 from files f where f.chat = m.chat and f.eventId = m.eventId))`);
+  // Insert with a deliberate rowid gap (1 and 5) to verify exact rowid preservation for incoming cursors.
+  legacy.run(
+    `insert into messages (rowid, id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
+     values
+       (1, 10, '$e1', '!r', 'Ana', 'u1', 'Ana', 0, '2026-11-01T00:00:00.000Z', 'm.text', 'A', 0, '2026-11-01T00:00:01.000Z'),
+       (5, 10, '$e1', '!r', 'Ana', 'u1', 'Ana', 0, '2026-11-01T00:00:00.000Z', 'm.text', 'B', 0, '2026-11-01T00:00:02.000Z'),
+       (9, 11, '$e2', '!r', 'Ana', 'u1', 'Ana', 0, '2026-11-01T00:01:00.000Z', 'm.text', 'gone', 0, '2026-11-01T00:01:01.000Z'),
+       (10, 11, '$e2', '!r', 'Ana', 'u1', 'Ana', 0, '2026-11-01T00:01:00.000Z', 'm.text', '', 1, '2026-11-01T00:01:02.000Z')`
+  );
+  legacy.close();
+
+  // Simulate `openBridged` creating `messages_by_event` on the legacy table before migration runs.
+  openBridged("line", dir).close();
+
+  // First run migrates and writes one backup copy outside archive/.
+  expect(migrateMatrixArchives(dir, backups)).toEqual(["line"]);
+  const backupFiles = readdirSync(backups).filter((f) =>
+    f.startsWith("line-before-revert-fix-")
+  );
+  expect(backupFiles).toHaveLength(1);
+  // Second run is a no-op and writes no second backup.
+  expect(migrateMatrixArchive("line", dir, backups)).toBe("in shape");
+  expect(readdirSync(backups)).toEqual(backupFiles);
+  // Checkout guard skips live app archive.
+  expect(
+    migrateMatrixArchive("line", join(APP_MACHINE_DIR, "archive"), backups)
+  ).toBe("skipped");
+
+  // Verify the migrated DB itself has `messages_by_event` and no legacy unique autoindex before `openBridged` runs.
+  const checkIdx = new Database(path, { readonly: true });
+  try {
+    expect(
+      checkIdx
+        .query<{ name: string; origin: string }, []>(
+          "pragma index_list('messages')"
+        )
+        .all()
+        .map(({ name, origin }) => ({ name, origin }))
+    ).toEqual([{ name: "messages_by_event", origin: "c" }]);
+  } finally {
+    checkIdx.close();
+  }
+
+  const migrated = openBridged("line", dir);
+  try {
+    expect(
+      migrated
+        .query<{ rowid: number; text: string }, []>(
+          "select rowid, text from messages order by rowid"
+        )
+        .all()
+    ).toEqual([
+      { rowid: 1, text: "A" },
+      { rowid: 5, text: "B" },
+      { rowid: 9, text: "gone" },
+      { rowid: 10, text: "" },
+    ]);
+    expect(
+      migrated.query<{ text: string }, []>("select text from deleted").all()
+    ).toEqual([{ text: "gone" }]);
+    // Now A -> B -> A revert appends cleanly and reads back A.
+    expect(
+      insertVersions(
+        migrated,
+        [],
+        [
+          [
+            10,
+            "$e1",
+            "!r",
+            "Ana",
+            "u1",
+            "Ana",
+            0,
+            "2026-11-01T00:00:00.000Z",
+            "m.text",
+            "A",
+            0,
+            "2026-11-01T00:02:00.000Z",
+          ],
+        ]
+      )
+    ).toBe(1);
+  } finally {
+    migrated.close();
+  }
+  expect(
+    readBridged(
+      NETWORKS[0],
+      new Date(0),
+      dir,
+      undefined,
+      join(root, "no.db")
+    ).map((e) => [e.text, e.deleted ?? false])
+  ).toEqual([
+    ["A", false],
+    ["gone", true],
+  ]);
+
+  // Unexpected schema refuses without modifying the DB.
+  const weird = new Database(join(dir, "instagram.sqlite"));
+  weird.run(
+    "create table messages (id integer, extra text, unique (id, extra))"
+  );
+  weird.close();
+  expect(() => migrateMatrixArchive("instagram", dir, backups)).toThrow(
+    "unexpected messages columns"
+  );
+  rmSync(root, { force: true, recursive: true });
 });

@@ -4,9 +4,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SourceName } from "../core/names";
+import { incomingArchived } from "./archived";
 import {
   bridgedSource,
   copyBridged,
+  insertVersions,
   openBridged,
   readBridged,
 } from "./bridged";
@@ -569,4 +571,104 @@ test("an archive of export rows and bridge rows honors its cutover and adds none
   expect(read()).toEqual(["from the export", "arrived"]);
   // A network whose bridge is not added yet is a quiet no-op even when the homeserver exists for other bridges.
   expect(copyBridged("telegram", ig, Date.now(), synapse)).toBe(0);
+});
+
+// Regression (#1897): `unique (chat, eventId, text, deleted)` dropped the third row on `A -> B -> A` reverts, leaving stale `B`.
+test("bridged edits that revert (A -> B -> A, ping-pong, delete, empty caption) read back the reverted text and stay idempotent", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const edit = (target: string, body: string) =>
+    event("m.room.message", ANA, {
+      body: `* ${body}`,
+      "m.new_content": { body },
+      "m.relates_to": { event_id: target, rel_type: "m.replace" },
+      msgtype: "m.text",
+    });
+
+  // Single-pass A -> B -> A revert, plus a no-op repeat A -> A.
+  const first = event("m.room.message", ANA, { body: "A", msgtype: "m.text" });
+  edit(first, "B");
+  edit(first, "A");
+  edit(first, "A");
+
+  // Multi-pass A -> B -> A -> B -> C -> A -> deleted.
+  const second = event("m.room.message", ANA, {
+    body: "one",
+    msgtype: "m.text",
+  });
+  edit(second, "two");
+  // Empty caption -> caption -> empty caption on a photo.
+  const photo = event("m.room.message", ANA, {
+    body: "",
+    info: { mimetype: "image/jpeg" },
+    msgtype: "m.image",
+    url: "mxc://life.local/revertphoto",
+  });
+  edit(photo, "with caption");
+  // 3 versions of first (duplicate A skipped) + 2 of second + 2 of photo + 1 photo file row = 8.
+  expect(copyBridged("line", archive, Date.now(), synapse)).toBe(8);
+
+  // Across passes: revert second back to "one", then ping-pong to "two", then new "three", then back to "one", then delete.
+  edit(second, "one");
+  expect(copyBridged("line", archive, Date.now(), synapse)).toBe(1);
+  expect(
+    readBridged(NETWORKS[0], new Date(0), archive, undefined, synapse).map(
+      (e) => e.text
+    )
+  ).toEqual(["A", "one", "with caption"]);
+
+  edit(second, "two");
+  edit(second, "three");
+  edit(second, "one");
+  event("m.room.redaction", ANA, {}, { redacts: second });
+  // Duplicate redaction changes nothing.
+  event("m.room.redaction", ANA, {}, { redacts: second });
+  // Revert photo caption back to empty string.
+  edit(photo, "");
+  expect(copyBridged("line", archive, Date.now(), synapse)).toBe(5);
+
+  const read = readBridged(
+    NETWORKS[0],
+    new Date(0),
+    archive,
+    undefined,
+    synapse
+  );
+  expect(read.map((e) => [e.text, e.deleted ?? false])).toEqual([
+    ["A", false],
+    ["one", true],
+    ["", false],
+  ]);
+
+  // First arrival rows only: edits and reverts never create duplicate arrivals.
+  expect(incomingArchived("line", "eventId", 1, archive).rows).toHaveLength(3);
+
+  // Direct idempotency: re-inserting the current latest row adds nothing.
+  const db = openBridged("line", archive);
+  try {
+    expect(
+      insertVersions(
+        db,
+        [],
+        [
+          [
+            1,
+            first,
+            ROOM,
+            "Ana",
+            "u1",
+            "Ana",
+            0,
+            "2027-01-15T08:00:01.000Z",
+            "m.text",
+            "A",
+            0,
+            "2027-01-15T08:00:10.000Z",
+          ],
+        ]
+      )
+    ).toBe(0);
+  } finally {
+    db.close();
+  }
 });

@@ -77,6 +77,11 @@ export const isAppState = (state: string) =>
   existsSync(join(LIFE_CODE_DIR, ".git")) &&
   real(state) === real(APP_FOLDERS.state);
 
+/** Is `archive` the app's own archive, which a checkout never migrates (the app runs its archive step itself). */
+export const isAppArchive = (archive: string) =>
+  existsSync(join(LIFE_CODE_DIR, ".git")) &&
+  real(archive) === real(join(APP_MACHINE_DIR, "archive"));
+
 /**
  * Is `data` his own Life, not a second Life beside it (a demo, a copy to experiment on, a test's): the app's data folder,
  * or `~/Life` (a checkout's default). What only a second Life may take (`LIFE_LLM`, `LIFE_MACHINE_DIR`, `LIFE_PORT`)

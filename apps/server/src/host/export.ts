@@ -10,11 +10,12 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { clock } from "../core/clock";
 import { sha256Of } from "../core/hash";
 import {
@@ -154,6 +155,29 @@ export function copyDb(from: string, to: string) {
   } finally {
     source.close();
   }
+}
+
+/**
+ * One consistent pre-migration snapshot of a SQLite store in `dir` (`VACUUM INTO`), published atomically under
+ * `<prefix><iso>.sqlite` and reused across retries so an interrupted step never duplicates backups.
+ */
+export function backUpDb(path: string, prefix: string, dir = dirname(path)) {
+  mkdirSync(dir, { recursive: true });
+  const done = readdirSync(dir).find(
+    (f) => f.startsWith(prefix) && f.endsWith(".sqlite")
+  );
+  if (done) {
+    return join(dir, done);
+  }
+  const partial = join(dir, `${prefix}partial`);
+  const to = join(
+    dir,
+    `${prefix}${clock().toISOString().replaceAll(":", "-")}.sqlite`
+  );
+  rmSync(partial, { force: true });
+  copyDb(path, partial);
+  renameSync(partial, to);
+  return to;
 }
 
 /** Lines per JSONL file of a data folder (its repo's own files aside). */
