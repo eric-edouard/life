@@ -97,6 +97,8 @@ public final class LifeThread {
     private var stopped: Set<UUID> = []
     /// Entries with a call under way: one call each, so a repeat never sends the same ask twice.
     private var flying: Set<UUID> = []
+    /// Pairing running `sendWaiting`, so overlapping foreground and reconnect flushes stay strictly in order.
+    private var sendingWaitingPairing: (Int, Int)?
     /// His asks Life's record does not hold yet (or that its read cannot show): under way, waiting, failed, stopped, and an
     /// answer taken before the next read.
     private var pending: [ThreadEntry]
@@ -308,6 +310,9 @@ public final class LifeThread {
     /// His words that never reached Life, again, in order (the way back online).
     public func sendWaiting(screen: MainSessionScreen) async {
         let pairing = currentPairing
+        guard sendingWaitingPairing.map({ $0 == pairing }) != true else { return }
+        sendingWaitingPairing = pairing
+        defer { if sendingWaitingPairing.map({ $0 == pairing }) == true { sendingWaitingPairing = nil } }
         for e in pending where e.phase == .waiting || (e.phase == .sending && !flying.contains(e.id)) {
             guard pairing == currentPairing else { return }
             await deliver(e.id, screen: screen, in: pairing)

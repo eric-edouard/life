@@ -241,6 +241,14 @@ final class CaptureStore {
     func watchLive() async { await coordinator?.watchLive() }
     /// Owner retry after "busy elsewhere" or a pairing problem.
     func reconnect() async { await coordinator?.reconnect() }
+
+    /// Starts Bluetooth discovery to pair a pendant: asks iOS for Bluetooth if skipped earlier, then scans.
+    /// Shared by onboarding and the later "Pair a pendant" sheet so both take the exact same Bluetooth path.
+    func discoverPendant(beforeScan: () -> Void = {}) async {
+        await askBluetooth()
+        beforeScan()
+        await reconnect()
+    }
     enum ReplaceOutcome: Equatable {
         case replaced
         /// Something is not on the Mac yet and the Pendant is in reach: sync again before replacing.

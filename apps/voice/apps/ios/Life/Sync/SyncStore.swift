@@ -59,6 +59,8 @@ final class SyncStore {
     @ObservationIgnored private var driverDeviceID: String?
     /// The paired server identity `driver` is pinned to (`PinnedPairing.serverID`).
     @ObservationIgnored private var driverServerID: String?
+    /// Whether `driver` was built with a capture half (`capture.sourceStore != nil`).
+    @ObservationIgnored private var driverHasCapture = false
     /// Monotonic pairing generation fenced into each `Driver`'s pinned `ServerClient`.
     @ObservationIgnored private nonisolated let pairingGeneration = Mutex(0)
     /// The driver's derived-audio worker, for playback.
@@ -297,6 +299,7 @@ final class SyncStore {
         driver = nil
         driverDeviceID = nil
         driverServerID = nil
+        driverHasCapture = false
         server = DeviceToken.paired
         (feed, waiting, pending, uploads, backup) = (
             ServerClient.FeedState(), [:], PendingEdits([]), nil, nil
@@ -413,15 +416,24 @@ final class SyncStore {
 
     // MARK: Pieces
 
-    /// The driver over the stores capture and the library opened at launch, built on first use once capture has
-    /// opened the source store. In the simulator with a simulated Pendant it has no capture half: the edits and the
-    /// feed go, and nothing is uploaded.
+    /// The driver over the stores capture and the library opened at launch. When Bluetooth was skipped (no source store
+    /// yet) or in the simulator with a simulated Pendant it runs without a capture half: edits, push token, and the
+    /// feed still sync, and it rebuilds with capture once a source store opens.
     private func setUp() -> Driver? {
-        // Pairing another kind of pendant (an Omi) or another Voice server rebuilds the driver pinned to it.
+        // Pairing another kind of pendant (an Omi), another Voice server, or opening the source store rebuilds the driver.
         let deviceID = CaptureStore.deviceID
         let pinned = DeviceToken.pinned
         let serverID = pinned?.serverID
-        if let driver, driverDeviceID == deviceID, driverServerID == serverID { return driver }
+        let source = capture.sourceStore
+        let wantsCapture: Bool
+        #if DEBUG
+            wantsCapture = FakeScenario.selected == nil && source != nil
+        #else
+            wantsCapture = source != nil
+        #endif
+        if let driver, driverDeviceID == deviceID, driverServerID == serverID, driverHasCapture == wantsCapture {
+            return driver
+        }
         guard let library else { return nil }
         let client: ServerClient =
             if let pinned {
@@ -433,16 +445,13 @@ final class SyncStore {
             } else {
                 ServerClient.production
             }
-        #if DEBUG
-            // A simulated Pendant writes a throwaway source store; keep it out of the real library.
-            if FakeScenario.selected != nil {
-                driver = Driver(library: library, client: client, capture: nil, event: appEvent)
-                driverDeviceID = deviceID
-                driverServerID = serverID
-                return driver
-            }
-        #endif
-        guard let source = capture.sourceStore else { return nil }
+        guard wantsCapture, let source else {
+            driver = Driver(library: library, client: client, capture: nil, event: appEvent)
+            driverDeviceID = deviceID
+            driverServerID = serverID
+            driverHasCapture = false
+            return driver
+        }
         do {
             let support = URL.applicationSupportDirectory.appending(path: "lifelog", directoryHint: .isDirectory)
             let derived = try DerivedAudioDirectory.standard()
@@ -462,6 +471,7 @@ final class SyncStore {
                 library: library, client: client, capture: .init(worker: worker, uploader: uploader), event: appEvent)
             driverDeviceID = deviceID
             driverServerID = serverID
+            driverHasCapture = true
             return driver
         } catch {
             _ = report(error)

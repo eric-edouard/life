@@ -295,9 +295,8 @@ struct OnboardingView: View {
     }
 
     private func startPairing() async {
-        pairingSince = .now
         hasGivenUp = false
-        await capture.reconnect()
+        await capture.discoverPendant { pairingSince = .now }
     }
 
     // MARK: The messaging apps

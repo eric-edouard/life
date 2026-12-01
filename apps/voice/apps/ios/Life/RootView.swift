@@ -101,14 +101,11 @@ struct RootView: View {
             guard scenePhase == .active else { return }
             sync.becameActive()
             await life.refreshOnForeground()
-            // ponytail: queued card answers go before queued asks, whatever order he made them in; Life orders asks by
-            // when they reach it (`asked_at`) and says when each was written (`wroteAt`). One queue of both, in his
-            // order, if an ask ever needs a card answer it followed.
-            await thread.sendWaiting(screen: screen)
+            await flushOnReconnect()
             await thread.keepWarm()
         }
         // A new card's push reads the asks again; a tapped notification lands on the thread with its ask unfolded;
-        // back in reach, the held answers go.
+        // back in reach, the held answers and queued asks go.
         .onChange(of: capture.cardPushes) { Task { await life.refreshItems() } }
         .onChange(of: capture.routeToOpen) {
             guard let route = capture.routeToOpen else { return }
@@ -121,7 +118,10 @@ struct RootView: View {
                 Task { await life.refreshItems() }
             }
         }
-        .onChange(of: life.isOutOfReach) { if !life.isOutOfReach { Task { await life.flushQueued() } } }
+        .onChange(of: life.hasPath) {
+            if life.hasPath, scenePhase == .active, life.isOutOfReach { Task { await life.refreshItems() } }
+        }
+        .onChange(of: life.isOutOfReach) { if !life.isOutOfReach { Task { await flushOnReconnect() } } }
         // `life://pair?...` (from the Camera or pasted) is the pairing turn, asked there, never applied alone;
         // `life://open?ref=...` opens a `life:` ref (`LinkAction`).
         .onOpenURL { url in
@@ -167,6 +167,15 @@ struct RootView: View {
 
     /// Back to the thread, nothing open over it.
     private func toThread() { door.closeAll() }
+
+    /// Sends queued card answers and offline typed asks once Life is reachable again (foreground or in-app reconnect).
+    private func flushOnReconnect() async {
+        await life.flushQueued()
+        // ponytail: queued card answers go before queued asks, whatever order he made them in; Life orders asks by
+        // when they reach it (`asked_at`) and says when each was written (`wroteAt`). One queue of both, in his
+        // order, if an ask ever needs a card answer it followed.
+        await thread.sendWaiting(screen: screen)
+    }
 
     /// A `life:` ref: an ask unfolds in its row; a person's profile is the phone's answer to their name; the rest
     /// unfolds under the sentence that names it (`AnswerView`), so from elsewhere it lands on the thread.
