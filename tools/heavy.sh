@@ -3,7 +3,7 @@
 # First come, first served: a job takes a slot only when no older job is still waiting.
 # It starts under 1-minute load 60. One slot plus the land, light and release lanes: his cap of 21 Nov (a saturated Mac
 # times tests out and reruns them).
-# HEAVY_LANE=land: the landing push of the branch holding the landing lock; its own lane, no load wait, one at a time.
+# HEAVY_LANE=land: a landing run (`tools/land-train.sh` or `HEAVY_LANE=land`); its own lane, no load wait, one at a time.
 # HEAVY_LANE=release: an owner-facing build (Life.app, the phone install); it starts at once and queued jobs wait for it (its lock holds its pid; a dead holder blocks no one).
 # HEAVY_LANE=light: a job under a minute (one test file, one tsc): its own lane, no load wait, one at a time.
 # The locks are shared by every session's builders.
