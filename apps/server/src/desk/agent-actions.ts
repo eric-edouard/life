@@ -346,7 +346,9 @@ export async function setWait(
   desk: Desk,
   s: AssignmentRow,
   input: unknown,
-  at = clock()
+  at = clock(),
+  beforeCommit?: () => AssignmentRow,
+  afterCommit?: (cur: AssignmentRow) => void
 ) {
   const r = waitOf(input, at.getTime());
   const { wait } = r;
@@ -367,8 +369,10 @@ export async function setWait(
     return { error: nameRefusalOf(unknown.person ?? "", people) };
   }
   desk.db.transaction(() => {
-    writeWait(desk.db, s.id, wait, false);
-    heard(desk, s, "waited");
+    const cur = beforeCommit ? beforeCommit() : s;
+    writeWait(desk.db, cur.id, wait, false);
+    heard(desk, cur, "waited");
+    afterCommit?.(cur);
   })();
   return r;
 }

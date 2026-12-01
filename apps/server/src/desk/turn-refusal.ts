@@ -1,4 +1,10 @@
-import type { AgentRow, AssignmentRow } from "../host/desk-read";
+import {
+  type AgentRow,
+  type AssignmentRow,
+  agentOf,
+  assignmentOf,
+  openTurn,
+} from "../host/desk-read";
 import { MOVE_NOTES } from "../host/move-read";
 import { hasUnreadQuestion } from "./agent-questions";
 import type { Desk } from "./desk-store";
@@ -42,6 +48,34 @@ export function turnRefusalOf(
   return isEnd && hasUnreadQuestion(desk.db, s)
     ? "Not done: he asked you a question through Ask Life: read it (`read_question`) and answer it (`answer_question`) first."
     : null;
+}
+
+/** Re-checks live door admission (active agent, open owned assignment, turn refusal) immediately before mutating. */
+export function admitAssignmentCall(
+  desk: Desk,
+  agentId: string,
+  name: string,
+  assignmentId: string
+): AssignmentRow {
+  const a = agentOf(desk.db, agentId);
+  if (a?.status !== "active") {
+    throw new Error(`Not done: ${agentId} is not active.`);
+  }
+  const cur = assignmentOf(desk.db, assignmentId);
+  if (cur?.agent_id !== agentId || cur.closed_at !== null) {
+    throw new Error("Not done: assignment is no longer yours.");
+  }
+  const refused = turnRefusalOf(
+    desk,
+    name,
+    openTurn(desk.db, cur.id)?.cause,
+    a,
+    cur
+  );
+  if (refused) {
+    throw new Error(refused);
+  }
+  return cur;
 }
 
 /** Whether `name` is the caretaker's one act beside the ordinary door: `correct_memory`, on his complaint's words. */

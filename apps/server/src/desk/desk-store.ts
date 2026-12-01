@@ -353,10 +353,7 @@ export async function inQuietLineOrder<T>(
     quietLineTurns.set(db, byAssignment);
   }
   const prev = byAssignment.get(assignmentId) ?? Promise.resolve();
-  let release!: () => void;
-  const next = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: next, resolve: release } = Promise.withResolvers<void>();
   byAssignment.set(assignmentId, next);
   await prev;
   try {

@@ -104,7 +104,11 @@ import {
 import { readSendFacts } from "./runtimes/runtime-rows";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "./send-guard";
 import { readSpokenAsk } from "./spoken-ask-intake";
-import { isCaretakerFix, turnRefusalOf } from "./turn-refusal";
+import {
+  admitAssignmentCall,
+  isCaretakerFix,
+  turnRefusalOf,
+} from "./turn-refusal";
 
 // The door (the desk spec, 5.2): the desk's MCP server for its registered agents, on loopback only, at `/mcp/<agt_…>`.
 // An agent is known by its key alone, `HMAC(deskKey, its id)` (`door-keys.ts`): derived, never stored, given to the
@@ -243,26 +247,22 @@ function doorServer(desk: Desk, id: string) {
   const writeQuietLineOf = (s: AssignmentRow, line: QuietLine, at: Date) =>
     agentOf(desk.db, s.agent_id)?.role !== "caretaker" &&
     writeQuietLine(desk.db, s.id, line, at);
-  const stillHeld = (s: AssignmentRow) => {
-    const cur = assignmentOf(desk.db, s.id);
-    if (cur?.agent_id !== s.agent_id || cur.closed_at !== null) {
-      throw new Error("Not done: assignment is no longer yours.");
-    }
-    return cur;
-  };
   door(
     "set_wait",
     `Set what you wait for before you stop: \`events\` (filters on new messages, any one matching wakes you: \`person\`, \`channels\`, \`chat\`, \`from_me\`, \`text_matches\`, a regular expression on the text, any case, 200 characters at most: keep it to plain words, such as \`zort|invitation\`; a filter with only \`text_matches\` matches a message from anyone but him), \`until\` (5 minutes to 7 days ahead, ISO), \`reason\`. The desk wakes you at \`until\`, on a matching message, on a call that ended in a chat or with a person a filter names, on his answer to your decision, or on its withdrawal when he answered in its draft's chat himself (read the chat again). A wake names the message, never its text: read it yourself. Other channels wake you only when a filter names them: ${EVENT_CHANNELS.map((c) => `\`${c.name}\` (${c.quantities.length ? `quantities ${c.quantities.map((q) => `\`${q}\``).join(", ")}; ` : ""}${c.about})`).join(", ")}. \`quantity\` with \`above\` and/or \`below\` compares. A channel that is off or unknown is refused. A wake hands facts and quantities, never text. ${QUIET_LINE}`,
     AgentWait.extend(QuietLine.shape),
     async ({ doing, eta, ...w }, s) => {
       const at = quietLineAt({ doing, eta });
-      return await inQuietLineOrder(desk.db, s.id, async () => {
-        const r = await setWait(desk, stillHeld(s), w, at);
-        if (!("error" in r)) {
-          writeQuietLineOf(stillHeld(s), { doing, eta }, at);
-        }
-        return r;
-      });
+      return await inQuietLineOrder(desk.db, s.id, () =>
+        setWait(
+          desk,
+          s,
+          w,
+          at,
+          () => admitAssignmentCall(desk, id, "set_wait", s.id),
+          (cur) => writeQuietLineOf(cur, { doing, eta }, at)
+        )
+      );
     }
   );
   door(
@@ -278,7 +278,7 @@ function doorServer(desk: Desk, id: string) {
     async ({ doing, eta, text: notes }, s) => {
       const at = quietLineAt({ doing, eta });
       await inQuietLineOrder(desk.db, s.id, () => {
-        const cur = stillHeld(s);
+        const cur = admitAssignmentCall(desk, id, "write_notes", s.id);
         writeNotes(desk, cur, notes);
         writeQuietLineOf(cur, { doing, eta }, at);
       });
