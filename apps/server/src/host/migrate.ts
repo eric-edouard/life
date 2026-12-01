@@ -147,11 +147,19 @@ async function migrateCorrections(dir: string) {
       return;
     }
     if (isRepo) {
-      await commitMemory(["memory"], "Memory: before Later replaces Not now");
+      await commitMemory(
+        ["memory"],
+        "Memory: before Later replaces Not now",
+        dir
+      );
     }
     writeWhole(path, `${lines.map(correctionLineOf).join("\n")}\n`);
     if (isRepo) {
-      await commitMemory(["memory"], "Memory: Not now became Later (deferred)");
+      await commitMemory(
+        ["memory"],
+        "Memory: Not now became Later (deferred)",
+        dir
+      );
     }
   } finally {
     rmSync(LOCK, { force: true });
@@ -285,7 +293,8 @@ export async function migrateVoiceSource(
     if (isRepo) {
       await commitMemory(
         ["memory"],
-        "Memory: before the voice source's rename"
+        "Memory: before the voice source's rename",
+        dir
       );
     }
     for (const [file] of VOICE_RULES) {
@@ -299,7 +308,8 @@ export async function migrateVoiceSource(
     if (isRepo) {
       await commitMemory(
         ["memory"],
-        `Memory: the voice source renamed (${VOICE_STEP})`
+        `Memory: the voice source renamed (${VOICE_STEP})`,
+        dir
       );
     }
   } finally {

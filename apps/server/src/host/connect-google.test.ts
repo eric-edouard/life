@@ -1,8 +1,13 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gogKeyringPassword, readGoogleConsent } from "../core/gog";
+import { MIN } from "../core/clock";
+import {
+  gogKeyringPassword,
+  readAccountsShortOfGrant,
+  readGoogleConsentRevision,
+} from "../core/gog";
 import { SECRETS } from "../core/secret";
 import { connectGoogle } from "./connect-google";
 
@@ -112,17 +117,29 @@ test("a client gog already holds under Life's name, or his own name, stays as it
   expect(own.calls.map(did)).toEqual(["list", "add"]);
 });
 
-test("signing the same account in again invalidates grant probes, even if consent is partial", async () => {
-  const g = gog(["life"]);
-  await connectGoogle(ANA, { run: g.run });
-  const first = readGoogleConsent();
-  await connectGoogle(ANA, { run: g.run });
-  const second = readGoogleConsent();
-  expect(second).not.toBe(first);
-  await expect(
-    connectGoogle(ANA, { run: gog(["life"], ["calendar"]).run })
-  ).rejects.toThrow("Google didn't grant everything");
-  expect(readGoogleConsent()).not.toBe(second);
+test("re-consent refreshes a cached partial Google grant", async () => {
+  const accounts = [{ address: ANA, scopes: [], valid: true }];
+  const partial = gog(["life"], ["calendar"]);
+  const full = gog(["life"]);
+  const read = (run: typeof full.run) =>
+    readAccountsShortOfGrant(accounts, readGoogleConsentRevision(), run);
+  await expect(connectGoogle(ANA, { run: partial.run })).rejects.toThrow(
+    "Google didn't grant everything"
+  );
+  expect(await read(partial.run)).toEqual([ANA]);
+  expect(await read(full.run)).toEqual([ANA]);
+  await connectGoogle(ANA, { run: full.run });
+  const failed = () =>
+    Promise.resolve({ code: 1, stderr: "timeout", stdout: "" });
+  const timer = spyOn(performance, "now").mockReturnValue(performance.now());
+  try {
+    expect(await read(failed)).toBeNull();
+    expect(await read(full.run)).toBeNull();
+    timer.mockReturnValue(performance.now() + MIN + 1);
+    expect(await read(full.run)).toEqual([]);
+  } finally {
+    timer.mockRestore();
+  }
 });
 
 test("a sign-in Google granted less than Life reads is refused, naming what's missing (#1667)", async () => {

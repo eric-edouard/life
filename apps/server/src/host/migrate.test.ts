@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../core/clock";
 import { logFileOf } from "../core/log";
+import { gitOut } from "../core/proc";
 import { dayStart } from "../memory/zones";
 import { Correction } from "../records/observation";
 import { migrateSettings, migrateVoiceSource, settingsOf } from "./migrate";
@@ -139,6 +140,9 @@ test("the voice source step renames typed fields only, line for line: text, proj
     mkdirSync(join(dir, "memory", file, ".."), { recursive: true });
     writeFileSync(join(dir, "memory", file), `${lines.join("\n")}\n`);
   }
+  gitOut(dir, ["init", "-q"]);
+  gitOut(dir, ["config", "user.name", "Test"]);
+  gitOut(dir, ["config", "user.email", "test@example.test"]);
   mkdirSync(join(state, "log"));
   const reads =
     '{"kind":"model.run","reads":{"lifelog":12,"mail":3},"title":"lifelog"}';
@@ -159,6 +163,12 @@ test("the voice source step renames typed fields only, line for line: text, proj
     "read-replies": 1,
     units: 1,
   });
+  expect(gitOut(dir, ["show", "HEAD~:memory/publications.jsonl"])).toBe(
+    '{"sources":["lifelog","git"]}'
+  );
+  expect(gitOut(dir, ["show", "HEAD:memory/publications.jsonl"])).toBe(
+    '{"sources":["voice","git"]}'
+  );
   const read = (file: string) =>
     readFileSync(join(dir, "memory", file), "utf8").split("\n");
   for (const [file, lines] of Object.entries(VOICE_FILES)) {
@@ -223,6 +233,8 @@ test("the voice source step renames typed fields only, line for line: text, proj
     )
   ).toBe(true);
   expect(Object.keys(VOICE_FILES).map(read)).toEqual(after);
+  rmSync(dir, { force: true, recursive: true });
+  rmSync(state, { force: true, recursive: true });
 });
 
 test("a new memory has nothing to rename: the step only marks itself done", async () => {

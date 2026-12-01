@@ -6,12 +6,11 @@
 // reads hold under the same keys.
 
 import { cached, safe } from "../core/cached";
-import { clock, daysBefore, HOUR, MIN } from "../core/clock";
+import { clock, daysBefore, MIN } from "../core/clock";
 import {
-  type GoogleAccount,
+  readAccountsShortOfGrant,
   readGoogleAccounts,
-  readGoogleConsent,
-  readRefusedScopes,
+  readGoogleConsentRevision,
 } from "../core/gog";
 import type { Engine } from "../core/names";
 import { systemZone } from "../core/platform";
@@ -71,7 +70,7 @@ const newestOf = async () =>
 
 /** What the integration facts read, each cached (the snapshot's reads hold the same, under the same cache keys). */
 export async function readIntegrationReads(now: Date) {
-  const consent = readGoogleConsent();
+  const revision = readGoogleConsentRevision();
   const [failingStores, bridgeChecks, life, newest, turn, mac, google] =
     await Promise.all([
       cached("failing", 15_000, async () => new Map(await archiveFailing())),
@@ -92,19 +91,7 @@ export async function readIntegrationReads(now: Date) {
   // (his consent screen lets him untick any, #1667); its answers are dropped. Keep them 6 hours, unless the
   // accounts, validity or consent revision change.
   const accountsShortOfGrant = isGoogleSet(mac.on)
-    ? await cached(grantsKeyOf(google, consent), 6 * HOUR, async () =>
-        (
-          await Promise.all(
-            google
-              .filter((a) => a.valid)
-              .map(async (a) =>
-                (await readRefusedScopes(a.address)).length > 0
-                  ? [a.address]
-                  : []
-              )
-          )
-        ).flat()
-      )
+    ? await readAccountsShortOfGrant(google, revision)
     : [];
   return {
     ...mac,
@@ -331,13 +318,6 @@ function isGoogleSet(on: ReadonlySet<string>) {
     s.todoList?.backend === "google"
   );
 }
-
-/** The grant probes' key: consent changes even when the account and token validity stay the same. */
-export const grantsKeyOf = (
-  accounts: readonly GoogleAccount[],
-  consent: string
-) =>
-  `google grants:${consent}:${accounts.map((a) => `${a.address}:${a.valid}`).join(",")}`;
 
 /** A source's holding, read once an hour: its "holds" line and "How far back" both use it. */
 const holdingOf = (d: Descriptor) =>
@@ -578,14 +558,17 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
     name: "Voice",
     terms: VOICE_TERMS,
   });
+  const short = reads.accountsShortOfGrant;
+  let missing: string | undefined;
+  if (short === null) {
+    missing = "Could not check Google permissions. Life will try again.";
+  } else if (short.length > 0) {
+    missing = `Sign in with Google again for ${short.join(", ")} and tick every box.`;
+  }
   const google = integrationOf({
     facts: {
       kind: "google",
-      // An account Google granted less than Life reads: signing in again, every box ticked, is his fix.
-      missing:
-        reads.accountsShortOfGrant.length > 0
-          ? `Sign in with Google again for ${reads.accountsShortOfGrant.join(", ")} and tick every box.`
-          : undefined,
+      missing,
       on: isGoogleSet(reads.on),
       requirements: GOOGLE_TERMS.requirements.map((x) => ({
         ...x,
