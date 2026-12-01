@@ -290,3 +290,73 @@ test("appendJsonl recovers when the entire file is a single torn line with no ne
   ).toEqual([{ n: 1 }]);
   expect(readFileSync(`${path}.torn`, "utf8")).toBe('{"n":99\n');
 });
+
+test("concurrent appendJsonl racers on a torn tail preserve all committed rows and record .torn once", async () => {
+  const Row = z.object({ by: z.string(), n: z.number() });
+  const path = tempFile();
+  const filesModule = join(import.meta.dir, "files.ts");
+  writeFileSync(path, '{"by":"seed","n":0}\n{"by":"torn","n":99');
+  const makeChild = (i: number) => {
+    const script = [
+      'import { z } from "zod";',
+      `import { appendJsonl } from ${JSON.stringify(filesModule)};`,
+      "const Row = z.object({ by: z.string(), n: z.number() });",
+      "const stdin = Bun.stdin.stream().getReader();",
+      'console.log("READY");',
+      "await stdin.read();",
+      `appendJsonl(${JSON.stringify(path)}, Row, [{ by: ${JSON.stringify(`p${i}`)}, n: ${i + 1} }]);`,
+    ].join("\n");
+    const p = Bun.spawn(["bun", "-e", script], {
+      stderr: "pipe",
+      stdin: "pipe",
+      stdout: "pipe",
+    });
+    const reader = p.stdout.getReader();
+    const waitReady = async () => {
+      let out = "";
+      const decoder = new TextDecoder();
+      while (!out.includes("\n")) {
+        // biome-ignore lint/performance/noAwaitInLoops: stream reads until READY line arrives
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        out += decoder.decode(value, { stream: true });
+      }
+      return out.trim();
+    };
+    return { p, waitReady };
+  };
+  const procs = Array.from({ length: 6 }, (_, i) => makeChild(i));
+  expect(await Promise.all(procs.map((c) => c.waitReady()))).toEqual(
+    Array.from({ length: 6 }, () => "READY")
+  );
+  for (const { p } of procs) {
+    p.stdin.write("go\n");
+    p.stdin.end();
+  }
+  expect(await Promise.all(procs.map(({ p }) => p.exited))).toEqual(
+    Array.from({ length: 6 }, () => 0)
+  );
+  const byN = (rows: z.infer<typeof Row>[]) =>
+    [...rows].sort((a, b) => a.n - b.n);
+  const expected = [
+    { by: "seed", n: 0 },
+    ...Array.from({ length: 6 }, (_, i) => ({ by: `p${i}`, n: i + 1 })),
+  ];
+  expect(byN(rowsOf(path, Row))).toEqual(expected);
+  expect(
+    byN(
+      readAppended(
+        path,
+        Row,
+        (last?: z.infer<typeof Row>[]) => [...(last ?? [])],
+        (all, r) => {
+          all.push(r);
+        }
+      )
+    )
+  ).toEqual(expected);
+  expect(readFileSync(`${path}.torn`, "utf8")).toBe('{"by":"torn","n":99\n');
+  expect(existsSync(`${path}.repair.lock`)).toBe(false);
+});

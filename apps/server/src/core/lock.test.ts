@@ -10,7 +10,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clock } from "./clock";
 import {
   held,
   hold,
@@ -145,6 +144,32 @@ test("ownership-checked release never deletes a replacement holder's lock", asyn
   }
 });
 
+/** Reads newline-delimited lines from a child stdout stream one at a time. */
+function lineReader(stream: ReadableStream<Uint8Array>) {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  return async () => {
+    while (!buf.includes("\n")) {
+      // biome-ignore lint/performance/noAwaitInLoops: stream reads one chunk at a time until a full line arrives
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      buf += decoder.decode(value, { stream: true });
+    }
+    const nl = buf.indexOf("\n");
+    if (nl < 0) {
+      const rest = buf;
+      buf = "";
+      return rest.trim();
+    }
+    const line = buf.slice(0, nl).trim();
+    buf = buf.slice(nl + 1);
+    return line;
+  };
+}
+
 test("concurrent stale lock takeover across processes has exactly one winner", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-lock-race-"));
   const lockModule = join(import.meta.dir, "lock.ts");
@@ -152,33 +177,51 @@ test("concurrent stale lock takeover across processes has exactly one winner", a
     const sub = mkdtempSync(join(dir, `${name}-`));
     const path = join(sub, `${name}.lock`);
     writeFileSync(path, stale);
-    const startAt = clock().getTime() + 120;
     const script = [
       `import { releasePath, takeOwned } from ${JSON.stringify(lockModule)};`,
-      `const wait = ${startAt} - Date.now();`,
-      "if (wait > 0) await Bun.sleep(wait);",
+      "const stdin = Bun.stdin.stream().getReader();",
+      'console.log("READY");',
+      "await stdin.read();",
       `const owner = takeOwned(${JSON.stringify(path)}, "racer");`,
       "if (owner) {",
       '  console.log("WIN:" + process.pid + ":" + owner);',
-      "  await Bun.sleep(150);",
+      "  while (!(await stdin.read()).done) {}",
       `  releasePath(${JSON.stringify(path)}, owner);`,
       "} else {",
       '  console.log("LOSE");',
       "}",
     ].join("\n");
-    const procs = Array.from({ length: 6 }, () =>
-      Bun.spawn(["bun", "-e", script], { stderr: "pipe", stdout: "pipe" })
+    const procs = Array.from({ length: 6 }, () => {
+      const p = Bun.spawn(["bun", "-e", script], {
+        stderr: "pipe",
+        stdin: "pipe",
+        stdout: "pipe",
+      });
+      return { nextLine: lineReader(p.stdout), p };
+    });
+    // Wait until every contender is initialized, then release all 6 simultaneously.
+    expect(await Promise.all(procs.map((c) => c.nextLine()))).toEqual(
+      Array.from({ length: 6 }, () => "READY")
     );
-    const results = await Promise.all(
-      procs.map(async (p) => {
-        const out = (await new Response(p.stdout).text()).trim();
-        const code = await p.exited;
-        expect(code).toBe(0);
-        return out;
-      })
+    for (const { p } of procs) {
+      p.stdin.write("go\n");
+      p.stdin.flush();
+    }
+    const outcomes = await Promise.all(procs.map((c) => c.nextLine()));
+    const winners = outcomes.filter((r) => r.startsWith("WIN:"));
+    const losers = outcomes.filter((r) => r === "LOSE");
+    expect(winners).toHaveLength(1);
+    expect(losers).toHaveLength(5);
+    const winnerPid = winners[0]?.split(":")[1];
+    expect(held(path)).toMatchObject({ note: "racer", pid: winnerPid });
+    // Close stdin so the winner receives EOF, releases its lock, and exits cleanly.
+    for (const { p } of procs) {
+      p.stdin.end();
+    }
+    expect(await Promise.all(procs.map(({ p }) => p.exited))).toEqual(
+      Array.from({ length: 6 }, () => 0)
     );
-    expect(results.filter((r) => r.startsWith("WIN:"))).toHaveLength(1);
-    expect(results.filter((r) => r === "LOSE")).toHaveLength(5);
+    expect(existsSync(path)).toBe(false);
     expect(readdirSync(sub).filter((f) => f.includes(".tmp"))).toEqual([]);
     expect(existsSync(`${path}.reap.lock`)).toBe(false);
   };

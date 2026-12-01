@@ -102,11 +102,20 @@ function takeOverStale(temp: string, path: string, owner: string): boolean {
       return false;
     }
     const reapTomb = `${reap}.${process.pid}.${owner}.stale.tmp`;
+    let renamed = false;
     try {
       renameSync(reap, reapTomb);
-      rmSync(reapTomb, { force: true });
+      renamed = true;
+      if (held(reapTomb)) {
+        tryLink(reapTomb, reap);
+        return false;
+      }
     } catch {
       // Another contender already moved or cleared the stale reap lock.
+    } finally {
+      if (renamed) {
+        rmSync(reapTomb, { force: true });
+      }
     }
     gotReap = tryLink(temp, reap);
   }
