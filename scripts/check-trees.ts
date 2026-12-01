@@ -46,7 +46,7 @@ export function hasPassed(cwd: string, tree: string, full: boolean) {
   );
 }
 
-/** Records a passed tree, keeping the last `KEPT`. The check's Mac-wide lock serializes writers. */
+/** Records a passed tree, keeping the last `KEPT`. The caller serializes writers with a lock beside the file. */
 export function recordPassed(cwd: string, tree: string, full: boolean) {
   const before = readPassed(cwd);
   // One entry per tree, the stronger kept.

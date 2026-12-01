@@ -53,4 +53,7 @@ if [ ${#ALL[@]} -gt 0 ]; then
   fi
 fi
 # After any landing: remove the worktrees and branches of merged or closed PRs (his rule of 21 Nov).
-grep -q "MERGED" <(tail -3 "$LOG") && S=~/.agents/skills/work-on-code/worktree-sweep.sh && [ -f "$S" ] && bash "$S" "$REPO" | while read -r l; do say "$l"; done
+if grep -q "MERGED" <(tail -3 "$LOG"); then
+  S=~/.agents/skills/work-on-code/worktree-sweep.sh
+  { bash "$SP/sweep-bench-worktrees.sh" "$REPO"; [ ! -f "$S" ] || bash "$S" "$REPO"; } | while read -r l; do say "$l"; done
+fi

@@ -91,12 +91,12 @@ records a ref and title once), the archive after its pass, and the app restarts 
 
 ## The check
 
-No CI: the pre-push hook runs `bun run check`. A push is scoped to the branch's diff against `origin/main`
-(`scripts/check-scope.ts`, a small path-to-tests table that runs more when unsure: a server layer reaches every layer
-above it, the core, the voice server, prompts, docs and config run every test), with lint and types on what changed and
-scrub, cases and voice eval always (the design lane runs fewer: `docs/builders.md`). The landing push (its branch holds the landing lock, or the land lane) runs everything, the Swift
-builds and the parity gate included; `--full` does the same by hand. The check, like every heavy script, takes
-`tools/heavy.sh`'s lane itself (`scripts/heavy-lane.ts`). Each step has a wall-clock limit (`scripts/check.ts`): past it, its
+The pre-push hook runs `bun run check`. Bun selects affected tests against the merge-base with `origin/main`.
+`scripts/check-scope.ts` adds tests that read changed files by path. A push also runs the relevant static checks and
+scrub, cases and voice eval (the design lane runs fewer checks, as described in `docs/builders.md`).
+A landing, `--full` or a failed selection runs the whole suite, including Swift on macOS when its inputs changed.
+Every check enters `tools/heavy.sh`'s lane. Full checks also take the machine-wide check lock. Swift step durations
+are recorded in `.build/swift-times.log`. Each step has a wall-clock limit (`scripts/check.ts`): past it, its
 processes are killed and the check fails, naming the stuck step and test file. On Windows it runs by hand on the
 owner's PC over SSH (pending:
 `docs/plans/2026-10-22-platforms.md`, "Verification").

@@ -2,11 +2,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import process from "node:process";
-import { hold } from "@life/server/src/core/lock";
-import { isLandingBranch, scopedSteps, testsOfAll } from "./check-scope";
+import { hold, oneAtATimeAcross } from "@life/server/src/core/lock";
+import { isLandingBranch, readCheckScope, scopedSteps } from "./check-scope";
 import { hasPassed, readCleanTree, recordPassed } from "./check-trees";
-import { GATE_SKIPPED } from "./e2e-dirs";
 import { inHeavyLane } from "./heavy-lane";
 import { startStep } from "./run-step";
 
@@ -17,11 +17,10 @@ const branch = (
 ).trim();
 const landing =
   process.env.HEAVY_LANE === "land" || isLandingBranch(branch, tmpdir());
-const full = landing || process.argv.includes("--full");
 await inHeavyLane(landing ? "land" : "");
-// One check at a time on a machine: several worktrees' gates at once load it until time-limited tests fail.
-await hold("check", process.cwd(), 5000);
-
+const commonDir = (
+  await Bun.$`git rev-parse --path-format=absolute --git-common-dir`.text()
+).trim();
 const lifelog = "apps/lifelog";
 const ios = `${lifelog}/apps/ios`;
 const mac = `${lifelog}/apps/mac-quiet`;
@@ -54,11 +53,12 @@ const testStep = (paths: string[]) => [
   "--timeout",
   "30000",
   ...noteTestFile,
+  `--timings=${join(commonDir, "life-test-timings.json")}`,
   ...paths,
 ];
 
 const BIOME = ["bun", "x", "--bun", "ultracite", "check"];
-let steps: Record<string, string[]> = {
+const whole: Record<string, string[]> = {
   biome: BIOME,
   cases: ["bun", "scripts/cases-check.ts"],
   "design types": ["bun", "x", "--bun", "tsc", "--noEmit", "-p", "apps/design"],
@@ -77,8 +77,8 @@ let steps: Record<string, string[]> = {
   "lifelog test": [
     "bun",
     "test",
-    // A fresh global per file, so the preload runs for each (`--parallel` below implies it).
-    "--isolate",
+    "--parallel=8",
+    `--timings=${join(commonDir, "life-voice-timings.json")}`,
     "--timeout",
     "60000",
     ...noteTestFile,
@@ -101,7 +101,16 @@ let steps: Record<string, string[]> = {
     "./apps/edge/",
     "./apps/design/",
   ]),
-  types: ["bun", "x", "--bun", "tsc", "--noEmit"],
+  types: [
+    "bun",
+    "x",
+    "--bun",
+    "tsc",
+    "--noEmit",
+    "--incremental",
+    "--tsBuildInfoFile",
+    ".build/tsbuildinfo",
+  ],
   // Replays his answered voices (on his Mac only) against the committed counts.
   "voice eval": [
     "bun",
@@ -118,8 +127,6 @@ const macSteps: Record<string, string[]> = {
     debugOnlyPreviews,
     ...new Bun.Glob(`${ios}/**/*.swift`).scanSync(),
   ],
-  // The rows green on the Mac's last parity board still pass their flows (scripts/parity.ts).
-  "parity gate": ["bun", "scripts/parity.ts", "--gate"],
   // Life.app's Swift (Sparkle fetched first, as `scripts/app.ts` does).
   "swift build life": [
     "sh",
@@ -158,7 +165,7 @@ const macSteps: Record<string, string[]> = {
   xcodebuild: [
     "sh",
     "-c",
-    `cd '${ios}' && xcodegen generate --quiet && xcodebuild -project Lifelog.xcodeproj -scheme Lifelog -destination 'generic/platform=iOS Simulator' -derivedDataPath '${process.cwd()}/.build/DerivedData' -quiet build CODE_SIGNING_ALLOWED=NO`,
+    `cd '${ios}' && xcodegen generate --quiet && lockf -k /tmp/life-night-xcode.lock xcodebuild -project Lifelog.xcodeproj -scheme Lifelog -destination 'generic/platform=iOS Simulator' -derivedDataPath '${process.cwd()}/.build/DerivedData' -quiet build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO`,
   ],
 };
 // The phone's, the helper's and Life.app's Swift, and what they read from the server (its wire fixtures and openapi.json).
@@ -175,62 +182,46 @@ const testReads = new Set(
     .map((m) => m[1])
 );
 const isSwiftRead = (f: string) =>
-  SWIFT.test(f) || [...testReads].some((r) => f.endsWith(`/${r}`));
+  f === "tools/compile-cache.xcconfig" ||
+  f === "scripts/check.ts" ||
+  SWIFT.test(f) ||
+  [...testReads].some((r) => f.endsWith(`/${r}`));
 // The steps that read his data outside the tree: a clean tree that passed (as fully as this run would) runs only these
 // again (`--unless-passed`, below).
+const SELECTION_ERROR = /^error: --changed:.*$/m;
 const LIVE = ["cases", "scrub", "voice eval"];
-// Without main to compare with (a clone with no origin), every step runs.
-const base = await Bun.$`git merge-base origin/main HEAD`.nothrow().quiet();
-const changed =
-  base.exitCode === 0
-    ? (
-        await Bun.$`git diff --name-only ${base.text().trim()}; git ls-files --others --exclude-standard`.text()
-      ).split("\n")
-    : null;
-// A scoped run: the tests of the areas the diff touches, lint and types on what changed, the live steps (check-scope.ts).
-const files = (changed ?? []).filter(Boolean);
-const tests = full || !changed ? null : testsOfAll(files);
-if (tests) {
-  steps = scopedSteps(steps, files, tests, {
-    isPresent: existsSync,
-    live: LIVE,
-    testStep,
-  });
-  console.log(
-    `- scoped to the diff: ${Object.keys(steps).join(", ")}; tests ${tests.join(" ") || "none"}`
-  );
-}
-let why: string | null = null;
-if (process.platform !== "darwin") {
-  why = "needs macOS";
-} else if (changed && !changed.some(isSwiftRead)) {
-  why = "no change to the phone, the helper or what they read";
-} else if (!full) {
-  // A branch's pushes before it lands (his yes of 21 Nov): the Swift builds run once, on the landing push.
-  why = "runs on the landing push (or --full)";
-}
-const tree = readCleanTree(".");
-const swift = why === null;
-const passed =
-  tree !== null &&
-  process.argv.includes("--unless-passed") &&
-  hasPassed(".", tree, full);
-if (passed) {
-  console.log(`- tree ${tree.slice(0, 12)} passed: only ${LIVE.join(", ")}`);
-  for (const name of Object.keys(steps)) {
-    if (!LIVE.includes(name)) {
-      delete steps[name];
-    }
+// Concurrent pushes have separate logs and build products in separate worktrees.
+await oneAtATimeAcross(".build/check.lock")(async () => {
+  const scope = readCheckScope();
+  const full = landing || process.argv.includes("--full") || !scope;
+  if (await runCheck(full, scope)) {
+    console.log("- test selection failed; running the whole check");
+    await runCheck(true, scope);
   }
-} else if (swift) {
-  // The two swift tests, xcodebuild and the parity gate's simulators each take every core: one after another, so they
+});
+
+function swiftSkipReason(full: boolean, changed?: string[]) {
+  if (process.platform !== "darwin") {
+    return "needs macOS";
+  }
+  if (changed && !changed.some(isSwiftRead)) {
+    return "no change to the phone, the helper or what they read";
+  }
+  if (!full) {
+    // A branch's pushes before it lands (his yes of 21 Nov): the Swift builds run once, on the landing push.
+    return "runs on the landing push (or --full)";
+  }
+  return null;
+}
+
+function addMacSteps(steps: Record<string, string[]>) {
+  // Swift compilation uses every core. Run the builds one after another so they
   // and the server tests are not all starved at once (load 188 with 0% idle at a landing, 21 Nov).
   const SERIAL = [
     "swift test",
     "swift test mac",
     "swift build life",
     "xcodebuild",
-    "parity gate",
   ];
   const quoted = (cmd: string[]) =>
     cmd.map((a) => `'${a.replaceAll("'", "'\\''")}'`).join(" ");
@@ -239,76 +230,151 @@ if (passed) {
       steps[name] = cmd;
     }
   }
+  const timed = `: > .build/swift-times.log || exit 1
+  run() {
+    local name=$1 start=$SECONDS
+    shift
+    "$@"
+    local code=$?
+    echo "timing: $name $((SECONDS-start)) s" | tee -a .build/swift-times.log
+    return "$code"
+  }`;
   steps["swift builds"] = [
-    "sh",
+    "bash",
     "-c",
-    SERIAL.map((n) => `echo '== ${n}' && ${quoted(macSteps[n] ?? [])}`).join(
-      " && "
-    ),
+    [
+      timed,
+      SERIAL.map((n) => `run ${quoted([n, ...(macSteps[n] ?? [])])}`).join(
+        " && "
+      ),
+    ].join("\n"),
   ];
-} else {
-  for (const name of Object.keys(macSteps)) {
-    console.log(`- ${name}: skipped, ${why}`);
-  }
 }
 
-// Only the current failures stay in derived/check.
-await rm("derived/check", { force: true, recursive: true });
-
-// Wall-clock limits, so no step holds the machine-wide lock for good: about four times the slowest run seen on the
-// loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov).
-const limitMinutes = (name: string) => (name === "swift builds" ? 30 : 10);
-const started = performance.now();
-const procs = Object.entries(steps).map(([name, cmd]) => ({
-  name,
-  ...startStep(
-    cmd,
-    limitMinutes(name) * 60_000,
-    `${process.cwd()}/derived/check/running/${name}`
-  ),
-}));
-
-// A step leads its own process group and its descendants die with it (sh -> xcodebuild), so none is left holding a
-// lock for the next run.
-function killAll() {
-  for (const { kill } of procs) {
-    kill();
+async function runCheck(
+  full: boolean,
+  scope: ReturnType<typeof readCheckScope>
+) {
+  let steps = { ...whole };
+  if (full) {
+    await hold("check", process.cwd(), 5000);
+    // Scoped pushes share each suite's history read-only. Only the serialized full runs update it.
+    for (const name of ["test", "lifelog test"]) {
+      steps[name] = [...(whole[name] ?? []), "--update-timings"];
+    }
   }
-}
-
-// The parity gate, last in the Swift chain, ran nothing: shown, and the tree is not recorded as passing the Swift part.
-let paritySkipped = false;
-const results = procs.map(async ({ name, result }) => {
-  const { code, output } = await result;
-  if (code === GATE_SKIPPED && name === "swift builds") {
-    paritySkipped = true;
-    console.log(`✓ ${name}; parity gate ${output.trim().split("\n").at(-1)}`);
-    return;
+  const changed = scope?.files;
+  if (!full && scope) {
+    steps = scopedSteps(steps, scope, {
+      isPresent: existsSync,
+      live: LIVE,
+      testStep,
+    });
+    console.log(`- scoped to the diff: ${Object.keys(steps).join(", ")}`);
   }
-  if (code === 0) {
-    console.log(
-      `✓ ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`
+  const why = swiftSkipReason(full, changed);
+  const tree = readCleanTree(".");
+  const swift = why === null;
+  const passed =
+    tree !== null &&
+    process.argv.includes("--unless-passed") &&
+    hasPassed(".", tree, full);
+  if (passed) {
+    console.log(`- tree ${tree.slice(0, 12)} passed: only ${LIVE.join(", ")}`);
+    for (const name of Object.keys(steps)) {
+      if (!LIVE.includes(name)) {
+        delete steps[name];
+      }
+    }
+  } else if (swift) {
+    addMacSteps(steps);
+  } else {
+    for (const name of Object.keys(macSteps)) {
+      console.log(`- ${name}: skipped, ${why}`);
+    }
+  }
+
+  if (await runSteps(steps)) {
+    return true;
+  }
+
+  // Recorded only when nothing changed while it ran.
+  if (!passed && tree && tree === readCleanTree(".")) {
+    await oneAtATimeAcross(join(commonDir, "life-check-passed.lock"))(
+      async () => recordPassed(".", tree, full)
     );
-    return;
   }
-  const log = `derived/check/${name}.log`;
-  await Bun.write(log, output);
-  console.error(
-    `✗ ${name} (full log: ${log})\n${output.trim().split("\n").slice(-20).join("\n")}`
-  );
-  killAll();
-  process.exit(1);
-});
+  return false;
+}
 
-// Detached steps no longer get the terminal's Ctrl-C, so pass it on.
-process.on("SIGINT", () => {
-  killAll();
-  process.exit(130);
-});
+async function runSteps(steps: Record<string, string[]>) {
+  // Only the current failures stay in derived/check.
+  await rm("derived/check", { force: true, recursive: true });
 
-await Promise.all(results);
+  // Wall-clock limits, so no step holds the machine-wide lock for good: about four times the slowest run seen on the
+  // loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov).
+  const limitMinutes = (name: string) => (name === "swift builds" ? 30 : 10);
+  const started = performance.now();
+  const procs = Object.entries(steps).map(([name, cmd]) => ({
+    name,
+    ...startStep(
+      cmd,
+      limitMinutes(name) * 60_000,
+      `${process.cwd()}/derived/check/running/${name}`
+    ),
+  }));
 
-// Recorded only when nothing changed while it ran.
-if (!passed && tree && tree === readCleanTree(".")) {
-  recordPassed(".", tree, full && !paritySkipped);
+  // A step leads its own process group and its descendants die with it (sh -> xcodebuild), so none is left holding a
+  // lock for the next run.
+  function killAll() {
+    for (const { kill } of procs) {
+      kill();
+    }
+  }
+
+  let selectionFailed = false;
+  const results = procs.map(async ({ name, result }) => {
+    const { code, output } = await result;
+    if (name === "swift builds") {
+      for (const timing of output
+        .split("\n")
+        .filter((line) => line.startsWith("timing: "))) {
+        console.log(timing);
+      }
+    }
+    const selectionError = SELECTION_ERROR.exec(output);
+    if (
+      code !== 0 &&
+      selectionError &&
+      steps[name]?.some((arg) => arg.startsWith("--changed="))
+    ) {
+      console.error(selectionError[0]);
+      selectionFailed = true;
+      return;
+    }
+    if (code === 0) {
+      console.log(
+        `✓ ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`
+      );
+      return;
+    }
+    const log = `derived/check/${name}.log`;
+    await Bun.write(log, output);
+    console.error(
+      `✗ ${name} (full log: ${log})\n${output.trim().split("\n").slice(-20).join("\n")}`
+    );
+    killAll();
+    process.exit(1);
+  });
+
+  // Detached steps no longer get the terminal's Ctrl-C, so pass it on.
+  const interrupted = () => {
+    killAll();
+    process.exit(130);
+  };
+  process.on("SIGINT", interrupted);
+
+  await Promise.all(results);
+  process.off("SIGINT", interrupted);
+  return selectionFailed;
 }

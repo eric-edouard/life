@@ -1,92 +1,152 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gitOut } from "@life/server/src/core/proc";
 import {
   DESIGN_TESTS,
   isLandingBranch,
+  readCheckScope,
   scopedSteps,
-  testsOfAll,
 } from "./check-scope";
 
-test("a push runs the tests of what it touches, and more when unsure", () => {
-  expect(
-    testsOfAll(["docs/design/x/a.html", "assets/brand/tokens.css"])
-  ).toEqual(DESIGN_TESTS);
-  // A layer reaches every layer above it, never below.
-  expect(testsOfAll(["apps/server/src/host/http/server.ts"])).toEqual([
-    "./apps/server/src/host/",
-    "./apps/server/src/desk/",
-    "./scripts/",
-  ]);
-  expect(
-    testsOfAll(["apps/lifelog/apps/ios/Kit/A.swift", "scripts/check.ts"])
-  ).toEqual(["./scripts/"]);
-  // The core, the voice server, prompts, docs and config run everything.
-  for (const f of [
-    "apps/server/src/core/clock.ts",
-    "apps/lifelog/apps/server/src/a.ts",
-    "prompts/a.md",
-    "AGENTS.md",
-    "package.json",
-    "apps/server/src/a.ts",
-  ]) {
-    expect(testsOfAll(["scripts/check.ts", f])).toBeNull();
+test("selection follows the branch from its merge-base, including untracked paths", () => {
+  const dir = mkdtempSync(join(tmpdir(), "check-scope-"));
+  try {
+    expect(readCheckScope(dir)).toBeNull();
+    const git = (...args: string[]) =>
+      gitOut(dir, [
+        "-c",
+        "user.name=Tester",
+        "-c",
+        "user.email=tester@example.invalid",
+        ...args,
+      ]);
+    git("init", "-q");
+    writeFileSync(join(dir, "value.ts"), "export const value = 1;");
+    writeFileSync(join(dir, "public.ts"), 'export {value} from "./value";');
+    writeFileSync(
+      join(dir, "affected.test.ts"),
+      'import {test,expect} from "bun:test"; import {value} from "./public"; test("affected",()=>expect(value).toBe(2));'
+    );
+    writeFileSync(
+      join(dir, "path.test.ts"),
+      'import {test,expect} from "bun:test"; test("path reader",async()=>expect(await Bun.file("extra.md").text()).toBe("new"));'
+    );
+    writeFileSync(join(dir, "extra.md"), "old");
+    git("add", ".");
+    git("commit", "-qm", "base");
+    const base = git("rev-parse", "HEAD");
+    writeFileSync(join(dir, "upstream"), "");
+    git("add", ".");
+    git("commit", "-qm", "upstream");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("checkout", "-qb", "feature", base);
+    writeFileSync(join(dir, "value.ts"), "export const value = 2;");
+    writeFileSync(join(dir, "extra.md"), "new");
+    git("add", ".");
+    git("commit", "-qm", "feature");
+    writeFileSync(join(dir, "new file.ts"), "");
+    const scope = readCheckScope(dir);
+    expect(scope).toEqual({
+      base,
+      files: ["extra.md", "value.ts", "new file.ts"],
+    });
+    const run = (...args: string[]) => {
+      const result = Bun.spawnSync([process.execPath, "test", ...args], {
+        cwd: dir,
+      });
+      expect(result.exitCode).toBe(0);
+      return result.stderr.toString();
+    };
+    const graph = run(`--changed=${scope?.base}`, "./");
+    expect(graph).toContain("(pass) affected");
+    expect(graph).not.toContain("(pass) path reader");
+    expect(run("./path.test.ts")).toContain("(pass) path reader");
+    rmSync(join(dir, "value.ts"));
+    expect(readCheckScope(dir)).toBeNull();
+    git("restore", "value.ts");
+    writeFileSync(join(dir, "bun.lock"), "");
+    expect(readCheckScope(dir)).toBeNull();
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
   }
-  // The designs app's code is not a design file.
-  expect(testsOfAll(["apps/design/src/catalog.ts"])).toContain("./scripts/");
-});
+}, 30_000);
 
 test("a landing is the branch holding land.ts's landing lock", () => {
   const tmp = mkdtempSync(join(tmpdir(), "scope-"));
-  expect(isLandingBranch("feature", tmp)).toBe(false);
-  mkdirSync(join(tmp, "work-on-code-land-1"));
-  writeFileSync(join(tmp, "work-on-code-land-1", "branch"), "feature\n");
-  expect(isLandingBranch("feature", tmp)).toBe(true);
-  expect(isLandingBranch("other", tmp)).toBe(false);
-  expect(isLandingBranch("", tmp)).toBe(false);
+  try {
+    expect(isLandingBranch("feature", tmp)).toBe(false);
+    mkdirSync(join(tmp, "work-on-code-land-1"));
+    writeFileSync(join(tmp, "work-on-code-land-1", "branch"), "feature\n");
+    expect(isLandingBranch("feature", tmp)).toBe(true);
+    expect(isLandingBranch("other", tmp)).toBe(false);
+    expect(isLandingBranch("", tmp)).toBe(false);
+  } finally {
+    rmSync(tmp, { force: true, recursive: true });
+  }
 });
 
-test("a scoped run keeps what the diff needs; designs alone keep scrub and their tests", () => {
+test("graph selection and file readers run independently; special lanes keep their checks", () => {
+  const live = ["cases", "scrub", "voice eval"];
   const steps = Object.fromEntries(
     [
       "biome",
-      "cases",
       "design types",
       "fallow",
       "lifelog test",
       "openapi",
-      "scrub",
+      "identity test",
+      "py compile",
       "test",
       "types",
-      "voice eval",
+      ...live,
     ].map((name) => [name, [name]])
   );
-  const run = (files: string[]) =>
-    scopedSteps(steps, files, testsOfAll(files) ?? [], {
-      isPresent: (f) => !f.includes("gone"),
-      live: ["cases", "scrub", "voice eval"],
-      testStep: (paths) => ["test", ...paths],
-    });
-  expect(run(["docs/design/a.html"])).toEqual({
+  const run = (...files: string[]) =>
+    scopedSteps(
+      steps,
+      { base: "abc", files },
+      {
+        isPresent: (f) => !f.includes("gone"),
+        live,
+        testStep: (paths) => ["test", ...paths],
+      }
+    );
+  expect(run("docs/design/a.html")).toEqual({
     scrub: ["scrub"],
     test: ["test", ...DESIGN_TESTS],
   });
-  const server = run([
-    "apps/server/src/desk/a.ts",
-    "apps/server/src/desk/gone.ts",
-  ]);
-  expect(Object.keys(server).sort()).toEqual([
-    "biome",
-    "cases",
-    "fallow",
-    "scrub",
+  const server = run(
+    "apps/server/src/host/thing.ts",
+    "scripts/gone.ts",
+    "prompts/a.md"
+  );
+  expect(server.test).toEqual([
     "test",
-    "types",
-    "voice eval",
+    "--changed=abc",
+    "--pass-with-no-tests",
   ]);
-  expect(server.biome).toEqual(["biome", "apps/server/src/desk/a.ts"]);
-  expect(run(["apps/design/src/a.tsx"])["design types"]).toEqual([
-    "design types",
+  expect(server["path tests"]).toContain(
+    "./apps/server/src/memory/exchanges.test.ts"
+  );
+  expect(server["path tests"]).toContain("./scripts/imports.test.ts");
+  expect(server.biome).toEqual([
+    "biome",
+    "apps/server/src/host/thing.ts",
+    "prompts/a.md",
   ]);
+  expect(server.types).toBeDefined();
+  expect(run("apps/design/src/a.tsx")["design types"]).toBeDefined();
+  expect(run("apps/lifelog/apps/server/src/router.ts").openapi).toBeDefined();
+  expect(
+    run("apps/lifelog/apps/server/fixtures/one.json")["lifelog test"]
+  ).toEqual(["lifelog test"]);
+  expect(
+    run("apps/lifelog/apps/identity/test_app.py")["identity test"]
+  ).toBeDefined();
+  expect(run("docs/architecture.md").test).toBeUndefined();
+  expect(run("docs/architecture.md")["path tests"]).toContain(
+    "./scripts/design-brief.test.ts"
+  );
 });

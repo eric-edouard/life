@@ -21,9 +21,9 @@ then hands it to the Lander. Your brief adds the task; these hold unless it says
 
 ## The check
 
-- A push runs `bun run check` scoped to your diff against `origin/main` (`scripts/check-scope.ts`): the tests of the
-  areas it touches, lint and types on what changed, scrub, cases and voice eval. The landing push runs it whole, Swift
-  builds and the parity gate included (`--full` does the same by hand). A clean tree that passed is not checked again.
+- A push runs `bun run check` scoped to your diff against `origin/main` (`scripts/check-scope.ts`). It runs tests affected by imports
+  or file reads, lint and types on what changed, scrub, cases and voice eval. The landing push runs the whole suite,
+  including Swift when its inputs changed (`--full` does the same by hand).
 - While iterating, run only the changed test files: `bun test <file>`.
 - A test that hangs fails at 30 s (the voice server's at 60 s) with its name, and a step past its limit names its stuck file
   (`derived/check/<step>.log`). Fix the cause (a fixed sleep, a real clock, a shared temp path or port, a wait with no
