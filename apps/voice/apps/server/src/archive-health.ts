@@ -28,11 +28,42 @@ const twice = (rows: SQL) => sql`(select count(*) from (
     from (${rows}) x, json_each(x.pages) r)
   where first <= before)`;
 
+/**
+ * Counts pairs `(i, j)` (`i < j`) of intervals with `start_i < end_j && start_j < end_i` in O(n log n) via an ordered
+ * endpoint sweep (`-1` ends before `0` zero-width points before `+1` starts at equal timestamps, so touching intervals
+ * `[a, b]` and `[b, c]` have 0 overlap while nested and simultaneous intervals count every overlapping pair once).
+ */
+export function overlappingPairs(
+  intervals: readonly { end: number; start: number }[]
+): number {
+  const points: [number, -1 | 0 | 1][] = [];
+  for (const { end, start } of intervals) {
+    if (start < end) {
+      points.push([start, 1], [end, -1]);
+    } else if (start === end) {
+      points.push([start, 0]);
+    }
+  }
+  points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let active = 0;
+  let pairs = 0;
+  for (const [, delta] of points) {
+    if (delta === -1) {
+      active -= 1;
+    } else if (delta === 0) {
+      pairs += active;
+    } else {
+      pairs += active;
+      active += 1;
+    }
+  }
+  return pairs;
+}
+
 export function archiveHealth(db: Db) {
   // `get` on raw SQL gives the values alone; `all` names them.
   const [counts] = db.all<{
     deadPassages: number;
-    overlaps: number;
     pagesTwice: number;
     strandedNames: number;
     strayTurns: number;
@@ -44,9 +75,6 @@ export function archiveHealth(db: Db) {
         from (select 0 as kind, capture_started_at as at, capture_ended_at as ends from live
           union all select 1, start_at, null from turns))
         where kind = 1 and (held_until is null or held_until <= at)) as "strayTurns",
-      (select count(*) from live x join live y on x.id < y.id
-        and x.capture_started_at < y.capture_ended_at and y.capture_started_at < x.capture_ended_at)
-        as overlaps,
       (select count(*) from search_passages s where not exists (
         select 1 from live where live.id = s.conversation_id)) as "deadPassages",
       (select count(*) from speaker_assignments a where a.source = 'owner'
@@ -58,7 +86,11 @@ export function archiveHealth(db: Db) {
   if (!counts) {
     throw new Error("the archive check returned nothing");
   }
-  return counts;
+  const liveRanges = db.all<{ end: number; start: number }>(
+    sql`select capture_started_at as start, capture_ended_at as end
+      from conversations where retired_at is null`
+  );
+  return { ...counts, overlaps: overlappingPairs(liveRanges) };
 }
 
 export type ArchiveHealth = ReturnType<typeof archiveHealth>;
