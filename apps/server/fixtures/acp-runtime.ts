@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { afterAll } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Agent } from "../src/desk/runtimes/contract";
@@ -7,9 +8,15 @@ import type { Row } from "../src/desk/runtimes/runtime-rows";
 // The ACP runtime against a made-up ACP agent (`fake-acp-agent.ts`), one case per rule the wait contract leans on.
 // Nothing runs a real adapter.
 
+let fakeAgent: Promise<string> | undefined;
+
 /** The fake agent built once into one file (#1150): each case's spawn then starts at once, with no transpile under load. */
-const FAKE = await (async () => {
+async function buildFakeAgent() {
   const outdir = mkdtempSync(join(tmpdir(), "life-acp-fake-"));
+  afterAll(() => {
+    rmSync(outdir, { force: true, recursive: true });
+    fakeAgent = undefined;
+  });
   const built = await Bun.build({
     entrypoints: [
       join(import.meta.dir, "../src/desk/runtimes/fake-acp-agent.ts"),
@@ -21,7 +28,7 @@ const FAKE = await (async () => {
     throw new Error("the fake ACP agent did not build");
   }
   return built.outputs[0]?.path ?? "";
-})();
+}
 
 /** A row for the fake agent; its log is read by `logOf`. */
 export const rowFor = (
@@ -37,17 +44,19 @@ export const rowFor = (
   link: (ref) => `fake://${ref}`,
   readSessionState: state,
   ...own,
-  spawn: (a) =>
-    Promise.resolve({
+  spawn: async (a) => {
+    fakeAgent ??= buildFakeAgent();
+    return {
       // `dir` on the command line: `pgrep -f dir` finds this test's adapters, whatever they logged.
-      command: [process.execPath, FAKE, dir],
+      command: [process.execPath, await fakeAgent, dir],
       env: {
         FAKE_ACP_LOG: join(dir, "log.jsonl"),
         FAKE_ACP_SECRET: "t-made-up",
         ...(a.title === "stall" ? { FAKE_ACP_STALL: "1" } : {}),
         ...(a.title === "no-mode" ? { FAKE_ACP_NO_MODE: "1" } : {}),
       },
-    }),
+    };
+  },
 });
 
 export const agentIn = (title = "Test"): Agent => ({
