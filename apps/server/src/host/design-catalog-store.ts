@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { writeWhole } from "../core/files";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { linesOf, writeWhole } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
 import { LIFE_STATE_DIR } from "../core/paths";
 import {
@@ -14,29 +14,22 @@ import {
   BLOCKS_VERSION,
   bundledCatalog,
   type Components,
-  componentsProblem,
+  DesignCatalog,
 } from "../records/design-catalog";
 
 // Where the look lives, as data (`docs/glossary.md`, "design catalog"):
 //
 // | copy      | file                                        | writer                                  |
 // | draft     | `<state>/design/draft.json`                 | `life design save <file>`               |
-// | live      | `<state>/design/catalog.json`               | `life design publish`                   |
-// | history   | `<state>/design/publications.jsonl`, one whole revision a line | the same publish |
+// | history   | `<state>/design/publications.jsonl`, one whole revision a line | `life design publish` |
 // | basics    | `<state>/design-history.jsonl`, one whole change a line         | `change_design` (desk)  |
 //
-// The history is the only saved copy of either: each logical append is written whole, so a read or a backup sees a
+// Live is the latest publication; each logical append is written whole, so a read or a backup sees a
 // complete revision, and a backup carries the publication history (it copies Life's state, `host/export.ts`).
 // The basics stayed where they were when the catalog grew components (`live-basics`), so no stored value moves.
 
 const HISTORY = "design-history.jsonl";
 const DESIGN = "design";
-
-/** One whole component catalog as a file: the building-block version it needs, and its entries. */
-interface Stored {
-  blocks: number;
-  components: Components;
-}
 
 /** The catalog as served: the live basics and components, the draft's components, and one version over all three. */
 export interface DesignCatalogRead {
@@ -51,7 +44,6 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
   const historyPath = join(state, HISTORY);
   const dir = join(state, DESIGN);
   const draftPath = join(dir, "draft.json");
-  const livePath = join(dir, "catalog.json");
   const publicationsPath = join(dir, "publications.jsonl");
   const lock = join(dir, "design.lock");
 
@@ -85,30 +77,32 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
     return { basics, stack };
   }
 
-  /** A stored catalog, or the bundled one when it is missing or this build cannot draw it. */
-  function storedAt(path: string): Components {
+  const draftAt = () =>
+    existsSync(draftPath)
+      ? DesignCatalog.parse(JSON.parse(readFileSync(draftPath, "utf8")))
+      : bundledCatalog;
+
+  const liveAt = () => {
+    const last = linesOf(publicationsPath).at(-1);
+    return last === undefined
+      ? bundledCatalog
+      : DesignCatalog.parse(JSON.parse(last));
+  };
+
+  /** A stored catalog, or the bundled one when this build cannot draw it. */
+  function componentsOf(catalog: () => typeof bundledCatalog): Components {
     try {
-      const stored: Stored = JSON.parse(readFileSync(path, "utf8"));
-      return stored.blocks <= BLOCKS_VERSION &&
-        !componentsProblem(stored.components)
-        ? stored.components
-        : bundledCatalog.components;
+      return catalog().components;
     } catch {
       return bundledCatalog.components;
     }
   }
 
-  function write(path: string, components: Components) {
-    mkdirSync(dirname(path), { recursive: true });
-    const stored: Stored = { blocks: BLOCKS_VERSION, components };
-    writeWhole(path, `${JSON.stringify(stored, null, 2)}\n`);
-  }
-
   const read = (): DesignCatalogRead => {
     const revisions = history();
     const { basics } = replay(revisions);
-    const components = storedAt(livePath);
-    const draft = storedAt(draftPath);
+    const components = componentsOf(liveAt);
+    const draft = componentsOf(draftAt);
     const version = new Bun.CryptoHasher("sha256")
       .update(JSON.stringify([revisions, basics, components, draft]))
       .digest("hex");
@@ -146,10 +140,7 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
     /** The draft becomes the live catalog: phones pick it up on their next read. */
     async publish() {
       return await oneAtATimeAcross(lock)(() => {
-        const components = storedAt(draftPath);
-        write(livePath, components);
-        mkdirSync(dir, { recursive: true });
-        const line = `${JSON.stringify({ blocks: BLOCKS_VERSION, components })}\n`;
+        const line = `${JSON.stringify(draftAt())}\n`;
         writeWhole(
           publicationsPath,
           existsSync(publicationsPath)
@@ -164,13 +155,10 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
      * The draft's components, checked and kept as the one draft (`life design save`). Nothing he sees changes until a
      * publish: the live catalog is what the phone draws.
      */
-    async save(components: Components) {
-      const problem = componentsProblem(components);
-      if (problem) {
-        throw new Error(problem);
-      }
+    async save(components: unknown, blocks: unknown = BLOCKS_VERSION) {
+      const stored = DesignCatalog.parse({ blocks, components });
       return await oneAtATimeAcross(lock)(() => {
-        write(draftPath, components);
+        writeWhole(draftPath, `${JSON.stringify(stored, null, 2)}\n`);
         return Promise.resolve(read());
       });
     },
@@ -220,9 +208,12 @@ export async function designCommand(args: string[]) {
       }
     } else if (command === "save" && name && args.length === 2) {
       // The whole `{blocks, components}` a read gives, or just its components map.
-      const body: Partial<Stored> = JSON.parse(readFileSync(name, "utf8"));
+      const body: { blocks?: unknown; components?: unknown } = JSON.parse(
+        readFileSync(name, "utf8")
+      );
       const { version } = await store.save(
-        body.components ?? (body as Components)
+        body.components ?? body,
+        body.blocks
       );
       console.log(JSON.stringify({ saved: version }));
     } else if (command === "publish" && args.length === 1) {

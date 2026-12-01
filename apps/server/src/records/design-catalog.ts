@@ -221,15 +221,19 @@ function entryProblem(name: string, entry: CatalogEntry) {
     : undefined;
 }
 
+/** A whole revision of the design catalog, validated at every persistence boundary. */
+export const DesignCatalog = z
+  .object({
+    blocks: z.number().int().min(1).max(BLOCKS_VERSION),
+    components: Components,
+  })
+  .strict()
+  .superRefine(({ components }, ctx) => {
+    const problem = componentsProblem(components);
+    if (problem) {
+      ctx.addIssue({ code: "custom", message: problem });
+    }
+  });
+
 /** The bundled catalog: what the phone ships and the check validates. */
-export const bundledCatalog = (() => {
-  const catalog = z
-    .object({ blocks: z.number().int().min(1), components: Components })
-    .strict()
-    .parse(bundled);
-  const problem = componentsProblem(catalog.components);
-  if (problem) {
-    throw new Error(`design-catalog.json: ${problem}`);
-  }
-  return catalog;
-})();
+export const bundledCatalog = DesignCatalog.parse(bundled);

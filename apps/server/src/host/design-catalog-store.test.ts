@@ -1,14 +1,22 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LIFE_STATE_DIR } from "../core/paths";
 import { defaultBasics } from "../records/design-basics";
 import {
+  BLOCKS_VERSION,
   bundledCatalog,
   type CatalogEntry,
   type Components,
 } from "../records/design-catalog";
-import { designCatalogAt } from "./design-catalog-store";
+import { designCatalogAt, designCommand } from "./design-catalog-store";
 
 const defaultCatalog = (): { components: Components } => bundledCatalog;
 
@@ -135,6 +143,13 @@ test("a saved catalog is only a draft until it is published, and the publication
     expect(saved.draft).toEqual(simpler);
     expect(saved.components).toEqual(bundled.components);
     expect(saved.version).not.toBe(before.version);
+    // A failed history write must leave the previous live revision in place.
+    const history = join(state, "design", "publications.jsonl");
+    mkdirSync(`${history}.${process.pid}.tmp`);
+    await expect(store.publish()).rejects.toThrow();
+    expect(store.read().components).toEqual(bundled.components);
+    rmSync(`${history}.${process.pid}.tmp`, { recursive: true });
+
     const published = await designCatalogAt(state).publish();
     expect(published.components).toEqual(simpler);
     expect(published.draft).toEqual(simpler);
@@ -146,11 +161,56 @@ test("a saved catalog is only a draft until it is published, and the publication
     ).toHaveLength(2);
     // A stored catalog this build cannot draw is never served: the bundled one is.
     writeFileSync(
-      join(state, "design", "catalog.json"),
-      JSON.stringify({ blocks: 99, components: simpler })
+      history,
+      `${JSON.stringify({ blocks: 99, components: simpler })}\n`
     );
     expect(store.read().components).toEqual(bundled.components);
   } finally {
     rmSync(state, { force: true, recursive: true });
+  }
+});
+
+test("save rejects invalid nested options without replacing the draft", async () => {
+  const state = mkdtempSync(join(tmpdir(), "design-catalog-"));
+  try {
+    const store = designCatalogAt(state);
+    const previous = await store.save(bundledCatalog.components);
+    const invalid = structuredClone(bundledCatalog.components);
+    const tree = invalid.place?.tree;
+    if (tree?.block !== "card") {
+      throw new Error("expected the bundled place card");
+    }
+    tree.children.push({ block: "text", style: "huge", text: "Directions" });
+    await expect(store.save(invalid)).rejects.toThrow();
+    expect(store.read()).toEqual(previous);
+    // A damaged draft is not served or published.
+    writeFileSync(
+      join(state, "design", "draft.json"),
+      JSON.stringify({
+        blocks: BLOCKS_VERSION,
+        components: invalid,
+      })
+    );
+    expect(store.read().draft).toEqual(bundledCatalog.components);
+    await expect(store.publish()).rejects.toThrow();
+    expect(store.read().components).toEqual(previous.components);
+  } finally {
+    rmSync(state, { force: true, recursive: true });
+  }
+});
+
+test("design save refuses an unsupported building-block version", async () => {
+  const path = join(LIFE_STATE_DIR, "catalog-input.json");
+  mkdirSync(LIFE_STATE_DIR, { recursive: true });
+  try {
+    writeFileSync(
+      path,
+      JSON.stringify({ ...bundledCatalog, blocks: BLOCKS_VERSION + 1 })
+    );
+    const before = designCatalogAt().read();
+    expect(await designCommand(["save", path])).toBe(2);
+    expect(designCatalogAt().read()).toEqual(before);
+  } finally {
+    rmSync(path, { force: true });
   }
 });
