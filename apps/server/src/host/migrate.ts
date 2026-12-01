@@ -5,12 +5,11 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { linesOf, writeWhole } from "../core/files";
-import { take } from "../core/lock";
+import { releasePath, takeOwned } from "../core/lock";
 import { log } from "../core/log";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import {
@@ -70,7 +69,11 @@ const readJsonObject = (path: string) =>
 
 /** Takes lock file `lock`, waiting up to 10 s: the app starts several helpers at once. */
 function waitFor(lock: string, what: string) {
-  for (let i = 0; !take(lock); i += 1) {
+  for (let i = 0; ; i += 1) {
+    const owner = takeOwned(lock);
+    if (owner) {
+      return owner;
+    }
     if (i >= 100) {
       throw new Error(`${what}: ${lock} held for 10 s`);
     }
@@ -89,7 +92,7 @@ function migrateSettingsFile(state: string) {
     return;
   }
   const lock = `${path}.migrate.lock`;
-  waitFor(lock, "settings step");
+  const owner = waitFor(lock, "settings step");
   try {
     const old = readJsonObject(path);
     const next = settingsOf(old);
@@ -98,7 +101,7 @@ function migrateSettingsFile(state: string) {
       writeSettings(path, next);
     }
   } finally {
-    rmSync(lock, { force: true });
+    releasePath(lock, owner);
   }
 }
 
@@ -146,7 +149,7 @@ async function migrateCorrections(dir: string) {
     );
   }
   const isRepo = existsSync(join(dir, ".git"));
-  waitFor(LOCK, "corrections step");
+  const owner = waitFor(LOCK, "corrections step");
   try {
     const lines = linesOf(path);
     if (!lines.some((l) => l.includes(OLD_KIND))) {
@@ -168,7 +171,7 @@ async function migrateCorrections(dir: string) {
       );
     }
   } finally {
-    rmSync(LOCK, { force: true });
+    releasePath(LOCK, owner);
   }
 }
 
@@ -308,7 +311,7 @@ export async function migrateVoiceDisk(o: VoiceDiskMove = {}) {
 
   mkdirSync(machineDir, { recursive: true });
   const lock = join(machineDir, "voice-disk.migrate.lock");
-  waitFor(lock, "voice disk step");
+  const owner = waitFor(lock, "voice disk step");
   try {
     const plan = pending();
     if (!(plan.voice || plan.quiet || plan.watch)) {
@@ -339,7 +342,7 @@ export async function migrateVoiceDisk(o: VoiceDiskMove = {}) {
     }
     return { ...plan, serverEnv };
   } finally {
-    rmSync(lock, { force: true });
+    releasePath(lock, owner);
   }
 }
 

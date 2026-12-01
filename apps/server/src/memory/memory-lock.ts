@@ -1,6 +1,6 @@
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { held, take } from "../core/lock";
+import { held, releasePath, takeOwned } from "../core/lock";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { OUT } from "./memory-files";
 
@@ -17,13 +17,14 @@ export const isLocked = () => lockedSince() !== null;
 /** Runs `run` holding the lock, so nothing else writes memory/ meanwhile; `null`, without running, when a run holds it. */
 export async function locked<T>(run: () => Promise<T>) {
   mkdirSync(OUT, { recursive: true });
-  if (!take(LOCK)) {
+  const owner = takeOwned(LOCK);
+  if (!owner) {
     console.error("another run is still going");
     return null;
   }
   try {
     return await run();
   } finally {
-    rmSync(LOCK, { force: true });
+    releasePath(LOCK, owner);
   }
 }

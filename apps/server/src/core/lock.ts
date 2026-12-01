@@ -1,8 +1,13 @@
+import { randomBytes } from "node:crypto";
 import {
+  closeSync,
+  fstatSync,
+  linkSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { uptime } from "node:os";
@@ -11,49 +16,176 @@ import { clock, MIN } from "./clock";
 import { LIFE_STATE_DIR, real } from "./paths";
 import { MACHINE_DIR } from "./platform";
 
-// Lock files: one process holds each, its pid on the first line and a note after. Memory's lock (`locked`, memory-lock.ts)
-// and the services' (`hold`): one Life per Mac.
+// Lock files: one process holds each, its pid on the first line, an optional note on the second, and its unique owner
+// token on the third. Memory's lock (`locked`, memory-lock.ts) and the services' (`hold`): one Life per Mac.
 
-/**
- * Who holds the lock file `path`: its pid, since when and its note; null when none does (no file, a dead pid, or a
- * lock from before the boot: pids are reused).
- */
-export function held(path: string) {
+const PID = /^[1-9]\d*$/;
+/** Largest 32-bit signed POSIX `pid_t`: guards `process.kill` against integer wrap-around. */
+const MAX_PID = 2_147_483_647;
+
+interface LockRecord {
+  note: string;
+  owner: string;
+  pid: string;
+  since: Date;
+}
+
+/** Reads a lock file's stat and fields from one descriptor; null when missing or unreadable. */
+function readLockRaw(path: string): LockRecord | null {
+  let fd: number;
   try {
-    const since = statSync(path).mtime;
-    const [pid = "", note = ""] = readFileSync(path, "utf8").split("\n");
-    process.kill(Number(pid), 0);
-    // ponytail: the lock's real mtime and boot time against the clock.
-    return since.getTime() >= clock().getTime() - uptime() * 1000
-      ? { note, pid, since }
-      : null;
+    fd = openSync(path, "r");
   } catch {
     return null;
+  }
+  try {
+    const since = fstatSync(fd).mtime;
+    const [pid = "", note = "", owner = ""] = readFileSync(fd, "utf8").split(
+      "\n"
+    );
+    return { note, owner, pid, since };
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Whether a parsed lock record belongs to a live process started since boot. */
+function isLiveLock(record: LockRecord): boolean {
+  if (!PID.test(record.pid)) {
+    return false;
+  }
+  const n = Number(record.pid);
+  if (!Number.isSafeInteger(n) || n > MAX_PID) {
+    return false;
+  }
+  try {
+    process.kill(n, 0);
+  } catch {
+    return false;
+  }
+  // ponytail: the lock's real mtime and boot time against the clock.
+  return record.since.getTime() >= clock().getTime() - uptime() * 1000;
+}
+
+/**
+ * Who holds the lock file `path`: its pid, since when and its note; null when none does (no file, an empty or corrupt
+ * file, a dead pid, or a lock from before the boot: pids are reused).
+ */
+export function held(path: string) {
+  const record = readLockRaw(path);
+  if (!(record && isLiveLock(record))) {
+    return null;
+  }
+  return { note: record.note, pid: record.pid, since: record.since };
+}
+
+function tryLink(temp: string, target: string): "exists" | "error" | "linked" {
+  try {
+    linkSync(temp, target);
+    return "linked";
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EEXIST" ? "exists" : "error";
   }
 }
 
 /**
- * Creates the lock file `path` for this process, atomically ("wx"): a stale one (see `held`) is cleared and the lock
- * taken once more. ponytail: two starts that find the same stale lock can each clear it and both believe they took it
- * (a window of microseconds); checking the holder's start time against the lock's would close it.
+ * Reaps a stale `path` under a single-winner sibling reap lock and links `temp` into place: concurrent contenders never
+ * unlink a fresh winner's lock.
  */
-export function take(path: string, note?: string, retry = true): boolean {
-  try {
-    writeFileSync(path, [process.pid, note].join("\n"), { flag: "wx" });
-    return true;
-  } catch {
-    if (!retry || held(path)) {
+function takeOverStale(temp: string, path: string, owner: string): boolean {
+  const reap = `${path}.reap.lock`;
+  let gotReap = tryLink(temp, reap);
+  if (gotReap === "exists") {
+    if (held(reap)) {
       return false;
     }
-    rmSync(path, { force: true });
-    return take(path, note, false);
+    const reapTomb = `${reap}.${process.pid}.${owner}.stale.tmp`;
+    try {
+      renameSync(reap, reapTomb);
+      rmSync(reapTomb, { force: true });
+    } catch {
+      // Another contender already moved or cleared the stale reap lock.
+    }
+    gotReap = tryLink(temp, reap);
   }
+  if (gotReap !== "linked") {
+    return false;
+  }
+  try {
+    if (held(path)) {
+      return false;
+    }
+    const tomb = `${path}.${process.pid}.${owner}.stale.tmp`;
+    try {
+      renameSync(path, tomb);
+      rmSync(tomb, { force: true });
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
+        return false;
+      }
+    }
+    return tryLink(temp, path) === "linked";
+  } finally {
+    releasePath(reap, owner);
+  }
+}
+
+/**
+ * Publishes a populated lock file at `path` atomically (unique sibling temp file + hard link, never leaving a 0-byte
+ * lock on crash) and returns its unique owner token, or null when another live holder keeps it.
+ */
+export function takeOwned(path: string, note?: string): string | null {
+  const owner = randomBytes(12).toString("hex");
+  const temp = `${path}.${process.pid}.${owner}.tmp`;
+  const cleanNote = (note ?? "").replace(/[\r\n]+/g, " ");
+  try {
+    writeFileSync(temp, [String(process.pid), cleanNote, owner].join("\n"), {
+      flag: "wx",
+    });
+  } catch {
+    return null;
+  }
+  try {
+    const first = tryLink(temp, path);
+    if (first === "linked") {
+      return owner;
+    }
+    if (first === "error" || held(path)) {
+      return null;
+    }
+    return takeOverStale(temp, path, owner) ? owner : null;
+  } finally {
+    rmSync(temp, { force: true });
+  }
+}
+
+/** Creates the lock file `path` for this process atomically; a stale one (see `held`) is safely taken over. */
+export const take = (path: string, note?: string): boolean =>
+  takeOwned(path, note) !== null;
+
+/**
+ * Releases `path` only when it still belongs to this process (and, when `owner` is given, to that exact acquisition):
+ * a stale holder can never delete a newer holder's lock.
+ */
+export function releasePath(path: string, owner?: string): boolean {
+  const current = readLockRaw(path);
+  if (!current || current.pid !== String(process.pid)) {
+    return false;
+  }
+  if (owner !== undefined && current.owner !== owner) {
+    return false;
+  }
+  rmSync(path, { force: true });
+  return true;
 }
 
 type Service = "archive" | "gateway" | "watch" | "check" | "desk";
 /** A service's lock: one per Mac, so two installs never run the same service at once (two archivers, two gateways, two
  * watchers, two desks, two `bun run check`s, whose tests time out when several load the Mac). */
 const serviceLock = (name: Service) => join(MACHINE_DIR, `${name}.lock`);
+const serviceOwners = new Map<Service, string>();
 
 /** Who runs a service now: its pid, since when, and the state dir it runs on as its note; null when none does. */
 export const holder = (name: Service) => held(serviceLock(name));
@@ -71,12 +203,13 @@ export const isOtherLife = (
 export async function hold(name: Service, note = LIFE_STATE_DIR, every = MIN) {
   const path = serviceLock(name);
   mkdirSync(dirname(path), { recursive: true });
-  await waitToTake(path, note, every, () =>
+  const owner = await waitToTake(path, note, every, () =>
     console.log(
       `${clock().toISOString()} ${name}: another runs it (${holder(name)?.note}), waiting`
     )
   );
-  process.on("exit", () => release(name));
+  serviceOwners.set(name, owner);
+  process.on("exit", () => releasePath(path, owner));
 }
 
 /** Takes the lock file `path` once it is free, trying each `every` ms; `waiting` runs once, on the first wait. */
@@ -85,22 +218,30 @@ async function waitToTake(
   note: string | undefined,
   every: number,
   waiting?: () => void
-) {
-  if (take(path, note)) {
-    return;
+): Promise<string> {
+  let owner = takeOwned(path, note);
+  if (owner) {
+    return owner;
   }
   waiting?.();
   do {
     // biome-ignore lint/performance/noAwaitInLoops: one try each `every`
     await Bun.sleep(every);
-  } while (!take(path, note));
+    owner = takeOwned(path, note);
+  } while (!owner);
+  return owner;
 }
 
 /** Lets go of `name` if this process holds it: before its exit, when what needed it is done. */
 export function release(name: Service) {
-  if (holder(name)?.pid === String(process.pid)) {
-    rmSync(serviceLock(name), { force: true });
+  const owner = serviceOwners.get(name);
+  if (owner !== undefined) {
+    if (releasePath(serviceLock(name), owner)) {
+      serviceOwners.delete(name);
+    }
+    return;
   }
+  releasePath(serviceLock(name));
 }
 
 /**
@@ -130,11 +271,11 @@ export function oneAtATimeAcross(path: string, every = 100) {
   mkdirSync(dirname(path), { recursive: true });
   return <T>(run: () => Promise<T>) =>
     inTurn(async () => {
-      await waitToTake(path, undefined, every);
+      const owner = await waitToTake(path, undefined, every);
       try {
         return await run();
       } finally {
-        rmSync(path, { force: true });
+        releasePath(path, owner);
       }
     });
 }

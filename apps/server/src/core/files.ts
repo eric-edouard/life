@@ -3,6 +3,7 @@ import {
   closeSync,
   existsSync,
   fstatSync,
+  ftruncateSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -352,17 +353,68 @@ export function readJson<T>(path: string): T | undefined {
     return undefined;
   }
 }
+/** Byte offset just past the last `\n` in `fd` (0 when none), scanning backwards in `SCAN`-byte chunks. */
+function lastNewlineEnd(fd: number, size: number) {
+  let pos = size;
+  while (pos > 0) {
+    const start = Math.max(0, pos - SCAN);
+    const chunk = readBytes(fd, start, pos);
+    const nl = chunk.lastIndexOf(10);
+    if (nl >= 0) {
+      return start + nl + 1;
+    }
+    pos = start;
+  }
+  return 0;
+}
+
+/**
+ * Ensures an existing non-empty JSONL file at `path` ends on `\n` before appending: if a crash left an unterminated
+ * tail, preserves those bytes in `${path}.torn` first, then truncates `path` back to the last `\n` so the next append
+ * lands cleanly on a new line without corrupting or losing committed rows.
+ */
+function repairTornTail(path: string) {
+  let fd: number;
+  try {
+    fd = openSync(path, "r+");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+      return;
+    }
+    throw e;
+  }
+  try {
+    const { size } = fstatSync(fd);
+    if (size === 0) {
+      return;
+    }
+    const last = Buffer.alloc(1);
+    if (readSync(fd, last, 0, 1, size - 1) !== 1 || last[0] === 10) {
+      return;
+    }
+    const end = lastNewlineEnd(fd, size);
+    const torn = readBytes(fd, end, size);
+    appendFileSync(`${path}.torn`, Buffer.concat([torn, Buffer.from("\n")]));
+    ftruncateSync(fd, end);
+    reads.delete(path);
+    lineIndexes.delete(path);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /**
  * Appends validated rows, one per line. Synchronous, so nothing runs between a read of the file and the line it allows
- * (an agent task's claim).
+ * (an agent task's claim). Recovers a torn trailing partial line before appending (quarantined in `${path}.torn`).
  */
 export function appendJsonl<T>(path: string, schema: z.ZodType<T>, rows: T[]) {
   if (rows.length > 0) {
+    const payload = rows
+      .map((r) => `${JSON.stringify(schema.parse(r))}\n`)
+      .join("");
     mkdirSync(dirname(path), { recursive: true });
-    appendFileSync(
-      path,
-      rows.map((r) => `${JSON.stringify(schema.parse(r))}\n`).join("")
-    );
+    repairTornTail(path);
+    appendFileSync(path, payload);
   }
 }
 /** When a file under `dir` last changed, entries named in `skip` aside (ms; 0: no file). */
