@@ -1,8 +1,13 @@
 import { gogCall } from "../core/gog";
 import { exec, execOk } from "../core/proc";
 import { redact } from "../core/redact";
+import { publishedMeetingOf } from "../memory/arrival-appointments";
 import type { Draft } from "../memory/calendar-events";
-import { readCalendarEvents } from "../sources/google-calendar-events";
+import {
+  GONE,
+  readCalendarEvent,
+  readCalendarEvents,
+} from "../sources/google-calendar-events";
 
 // One Google calendar through `gog` (as `account`), for Life's own events in it: the Past calendar
 // (`past-calendar.ts`), the appointments (`appointments-calendar.ts`) and an agent's event on his yes (`card-event-calendar.ts`). Life finds its events by their private
@@ -13,6 +18,7 @@ interface HeldEvent {
   allDay: boolean;
   id: string;
   props: Record<string, string>;
+  published?: ReturnType<typeof publishedMeetingOf>;
 }
 
 /** What Life writes on an event: a draft's when and title, and what each output adds. */
@@ -24,9 +30,6 @@ type EventFields = Pick<Draft, "allDay" | "from" | "summary" | "to"> & {
   /** Its own reminders (`method:duration`) in place of the calendar's defaults. */
   reminders?: string[];
 };
-
-/** Google says an event is gone: not found, or deleted. */
-const GONE = /\b(404|410)\b/;
 
 /**
  * `gog` takes values as `--flag=value`: a model-written title starting with "-" must not read as a flag. An update
@@ -62,10 +65,6 @@ export function googleCalendar(calendar: string, account: string) {
       ]);
       return (JSON.parse(out) as { event: { id: string } }).event.id;
     },
-    /** Whether event `id` is still there: false only when Google says it is gone; any other failure throws. */
-    async exists(id: string) {
-      return (await this.read(id)) !== null;
-    },
     /** Life's events from `from` to `to` (RFC3339): every one with private properties, or only those matching `filter` (`key=value`). */
     async list(from: string, to: string, filter?: string) {
       const events = await readCalendarEvents(
@@ -78,31 +77,20 @@ export function googleCalendar(calendar: string, account: string) {
       return events.flatMap((e): HeldEvent[] => {
         const props = e.extendedProperties?.private;
         return props
-          ? [{ allDay: e.start?.date !== undefined, id: e.id, props }]
+          ? [
+              {
+                allDay: e.start?.date !== undefined,
+                id: e.id,
+                props,
+                published: e.start?.dateTime
+                  ? publishedMeetingOf(e)
+                  : undefined,
+              },
+            ]
           : [];
       });
     },
-    /** Event `id`'s private properties; null only when Google says it is gone; any other failure throws. */
-    async read(id: string) {
-      const r = await exec(
-        ...gogCall("calendar", account, ["event", calendar, id])
-      );
-      if (r.code !== 0) {
-        if (GONE.test(r.stderr)) {
-          return null;
-        }
-        throw new Error(`gog calendar event: ${r.stderr.trim().slice(-400)}`);
-      }
-      const { event } = JSON.parse(r.stdout) as {
-        event?: {
-          extendedProperties?: { private?: Record<string, string> };
-          status?: string;
-        };
-      };
-      return event?.status === "cancelled"
-        ? null
-        : { props: event?.extendedProperties?.private ?? {} };
-    },
+    read: (id: string) => readCalendarEvent(calendar, account, id),
     /** Deletes event `id`; one Google says is gone already counts as deleted. */
     async remove(id: string) {
       const r = await exec(

@@ -1,7 +1,10 @@
 import { z } from "zod";
-import { daysBefore } from "../core/clock";
+import { DAY, daysBefore, iso } from "../core/clock";
 import { readAppended, readJson } from "../core/files";
 import { digest } from "../core/hash";
+import { log } from "../core/log";
+import { isOn } from "../core/outputs";
+import { settings } from "../core/settings";
 import {
   Appointment,
   AppointmentEvent,
@@ -11,9 +14,22 @@ import type { Observation } from "../records/observation";
 import { ObservationId } from "../records/observation";
 import { eventKey } from "../records/source";
 import {
+  type CalendarEvent,
+  readCalendarEvent,
+  readCalendarEvents,
+} from "../sources/google-calendar-events";
+import {
   type ArrivalAppointment,
+  arrivalIdOf,
+  arrivalIdsOf,
+  isLocalTime,
   isSameMeeting,
+  legacyArrivalIdOf,
   type Meeting,
+  matchingArrivalsOf,
+  meetingTimeOf,
+  type PublishedMeeting,
+  publishedMeetingOf,
   readArrivalAppointments,
 } from "./arrival-appointments";
 import {
@@ -24,7 +40,7 @@ import {
 } from "./memory-files";
 import { begin, checkedEntries, inputsOf, readsOf } from "./run";
 import { observationsNow, readPeople } from "./who";
-import { zoneNow } from "./zones";
+import { dayNow, dayStart, readEventZone, wall, zoneNow } from "./zones";
 
 // The appointments step (his request, 8 Nov 2026): one call reads his active facts ahead of him and groups and
 // times them into appointments; code keeps the ids of those held, and takes over the id of an appointment the arrival
@@ -49,17 +65,26 @@ export const readAppointmentEvents = () =>
     AppointmentEvent,
     (last?: {
       byAppointment: Map<string, AppointmentEvent>;
-      created: Map<string, string>;
+      byMessage: Map<string, string[]>;
+      created: Map<string, { first: string; latest: string }>;
       refused: Map<string, string[]>;
     }) => ({
       byAppointment: new Map(last?.byAppointment),
+      byMessage: new Map(last?.byMessage),
       created: new Map(last?.created),
       refused: new Map(last?.refused),
     }),
     (acc, e) => {
       acc.byAppointment.set(e.appointment, e);
-      if (e.op === "created" && !acc.created.has(e.appointment)) {
-        acc.created.set(e.appointment, e.at);
+      if (e.op === "created") {
+        const first = acc.created.get(e.appointment)?.first ?? e.at;
+        acc.created.set(e.appointment, { first, latest: e.at });
+        for (const message of e.messages ?? []) {
+          const ids = acc.byMessage.get(message) ?? [];
+          if (!ids.includes(e.appointment)) {
+            acc.byMessage.set(message, [...ids, e.appointment]);
+          }
+        }
       }
       if (e.op === "refused" && e.observations) {
         acc.refused.set(e.appointment, e.observations);
@@ -69,6 +94,127 @@ export const readAppointmentEvents = () =>
       }
     }
   );
+
+const occurrenceOfLine = (
+  line: AppointmentEvent
+): PublishedMeeting | undefined =>
+  line.occurrence && {
+    ...line.occurrence,
+    arrivalId: line.messages ? line.appointment : undefined,
+  };
+
+/** A refused arrival has no provider bounds. Match its civil clock where that event was written, including after an Undo. */
+export function readCalendarArrivals(
+  now: Date,
+  events: ReturnType<typeof readAppointmentEvents>,
+  receipts?: ReadonlyMap<string, CitedReceipt>
+) {
+  return readArrivalAppointments(now).map((raw) => {
+    const legacyId = legacyArrivalIdOf(raw);
+    const id =
+      !events.byAppointment.has(raw.id) && events.byAppointment.has(legacyId)
+        ? legacyId
+        : raw.id;
+    const a = id === raw.id ? raw : { ...raw, id };
+    const line = events.byAppointment.get(a.id);
+    if (a.zone || !(receipts?.get(a.id)?.isGone || line?.op === "refused")) {
+      return a;
+    }
+    return {
+      ...a,
+      zone:
+        line?.occurrence?.zone ??
+        readEventZone(events.created.get(a.id)?.latest) ??
+        null,
+    };
+  });
+}
+
+/** A direct lookup belongs to this receipt only when both provider and Life identifiers agree. */
+export const isAppointmentEvent = (
+  event: CalendarEvent | null | undefined,
+  line: AppointmentEvent
+): event is CalendarEvent =>
+  event?.id === line.event &&
+  event.extendedProperties?.private?.lifeOutput === "appointments" &&
+  event.extendedProperties.private.lifeAppointment === line.appointment;
+
+/** Calendar evidence for both writers. Ignore an event his Remove deleted and prefer the ledger's event if Google lists two copies. */
+export async function readAppointmentCalendar(
+  now: Date,
+  known: ReadonlyMap<string, AppointmentEvent>,
+  readUnlisted?: (
+    listed: readonly CalendarEvent[],
+    s: { account: string; calendar: string }
+  ) => Promise<CalendarEvent[]>
+) {
+  const s = settings().appointmentsCalendar;
+  let events: CalendarEvent[] = [];
+  if (s && isOn("appointmentsCalendar")) {
+    events = await readCalendarEvents(
+      s.calendar,
+      s.account,
+      dayStart(dayNow(now), zoneNow()).toISOString(),
+      iso(now.getTime() + 400 * DAY),
+      "lifeOutput=appointments"
+    );
+    if (readUnlisted) {
+      events = events.concat(await readUnlisted(events, s));
+    }
+  }
+  const listed = events
+    .flatMap((e) => {
+      const props = e.extendedProperties?.private;
+      if (!props) {
+        return [];
+      }
+      const of = props.lifeAppointment ?? "";
+      const last = known.get(of);
+      if (
+        (last?.op === "refused" || last?.op === "restored") &&
+        last.event === e.id
+      ) {
+        return [];
+      }
+      return [
+        {
+          allDay: e.start?.date !== undefined,
+          id: e.id,
+          of,
+          props,
+          published: publishedMeetingOf(
+            e,
+            last?.messages && last.event === e.id ? of : undefined
+          ),
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        Number(known.get(b.of)?.event === b.id) -
+        Number(known.get(a.of)?.event === a.id)
+    );
+  const preferred = new Map(listed.toReversed().map((e) => [e.of, e]));
+  return {
+    agreedOn: new Map(
+      [...preferred].flatMap(([id, e]) =>
+        e.props.lifeAgreed === "yes"
+          ? [
+              [
+                id,
+                {
+                  link: e.props.lifeLink ?? null,
+                  ...(e.props.lifeUnit ? { unit: e.props.lifeUnit } : {}),
+                },
+              ] as const,
+            ]
+          : []
+      )
+    ),
+    listed,
+    published: new Map([...preferred].map(([id, e]) => [id, e.published])),
+  };
+}
 
 /** His no holds for any appointment citing every fact of one he refused, whatever its id. */
 const isRefused = (
@@ -116,17 +262,23 @@ const Reply = z.object({
  */
 export function heldIdsOf(
   readings: readonly (readonly string[])[],
-  held: readonly { facts: readonly string[]; id: string }[]
+  held: readonly {
+    facts: readonly string[];
+    id: string;
+    eligible?: (index: number) => boolean;
+  }[]
 ) {
   const pairs = readings
     .flatMap((r, i) =>
-      held.map((h) => ({
-        i,
-        id: h.id,
-        score:
-          r.filter((f) => h.facts.includes(f)).length /
-          new Set([...r, ...h.facts]).size,
-      }))
+      held
+        .filter((h) => h.eligible?.(i) !== false)
+        .map((h) => ({
+          i,
+          id: h.id,
+          score:
+            r.filter((f) => h.facts.includes(f)).length /
+            new Set([...r, ...h.facts]).size,
+        }))
     )
     .filter((p) => p.score > 0)
     .toSorted((a, b) => b.score - a.score);
@@ -141,6 +293,227 @@ export function heldIdsOf(
   return ids;
 }
 
+const observationIdsKeyOf = (facts: readonly string[]) =>
+  facts.toSorted().join(" ");
+
+export function appointmentReadingsOf(
+  reply: unknown,
+  ctx: {
+    shown: ReadonlySet<string>;
+    refused: readonly (readonly string[])[];
+    today: string;
+  }
+) {
+  // Whole days are written as days, timed ones with their hour, both edges real calendar dates.
+  const valid = Reply.refine(
+    (a) =>
+      a.facts.every((f) => ctx.shown.has(f)) &&
+      isLocalTime(a.start, !a.allDay) &&
+      isLocalTime(a.end, !a.allDay) &&
+      !isRefused(a.facts, ctx.refused) &&
+      a.end.slice(0, 10) >= ctx.today &&
+      a.end >= a.start
+  );
+  return checkedEntries(
+    z.object({ appointments: z.array(z.unknown()) }).parse(reply).appointments,
+    valid,
+    (a) => observationIdsKeyOf(a.facts),
+    () => true
+  );
+}
+
+type Readings = ReturnType<typeof appointmentReadingsOf>;
+interface CitedReceipt {
+  facts: string[];
+  isGone: boolean;
+  line: AppointmentEvent;
+  original: Set<number>;
+  unverified?: boolean;
+}
+
+/** Recover a zone-less arrival's original wall start when the night expresses the same instant in another zone. */
+function isOriginalArrival(
+  a: Meeting,
+  id: string,
+  zone: string | undefined,
+  from: string
+) {
+  if (!zone) {
+    return false;
+  }
+  const local = a.allDay ? null : wall(from, zone);
+  const start = local ? `${local.day} ${local.hms.slice(0, 5)}` : a.start;
+  return (
+    arrivalIdsOf({ ...a, start, zone: null }).includes(id) &&
+    isSameMeeting({ ...a, start, zone }, a)
+  );
+}
+
+function isOriginalReceipt(
+  a: Meeting,
+  line: AppointmentEvent,
+  zoned: readonly string[],
+  createdAt: string | undefined,
+  from: string
+) {
+  const stored = occurrenceOfLine(line);
+  if (stored) {
+    return isSameMeeting(stored, a);
+  }
+  return (
+    zoned.includes(line.appointment) ||
+    isOriginalArrival(a, line.appointment, readEventZone(createdAt), from)
+  );
+}
+
+/** Only the receipts of the messages these facts cite. Nominate their matching original clocks, or the sole cited receipt
+ * for verification by its provider id. Neither history size nor unrelated messages add provider calls. */
+function citedReceiptsOf(
+  entries: Readings["entries"],
+  ahead: Observation[],
+  events: ReturnType<typeof readAppointmentEvents>
+) {
+  const byFact = new Map(
+    ahead.map((o) => {
+      const key = eventKey({ id: o.source.ref, source: o.source.channel });
+      const lines = (events.byMessage.get(key) ?? []).flatMap((id) => {
+        const line = events.byAppointment.get(id);
+        return line?.messages?.includes(key) &&
+          (line.op === "created" || line.op === "refused")
+          ? [line]
+          : [];
+      });
+      return [o.id, lines] as const;
+    })
+  );
+  const receipts = new Map<string, CitedReceipt>();
+  for (const [i, a] of entries.entries()) {
+    const citations = Map.groupBy(
+      a.facts.flatMap((fact) =>
+        (byFact.get(fact) ?? []).map((line) => ({ fact, line }))
+      ),
+      (c) => c.line
+    );
+    if (!citations.size) {
+      continue;
+    }
+    const local = arrivalIdOf({ ...a, zone: null });
+    const zoned = arrivalIdsOf({ ...a, zone: a.zone ?? zoneNow() ?? null });
+    const { from } = meetingTimeOf(a);
+    for (const [line, evidence] of citations) {
+      const id = line.appointment;
+      const original = isOriginalReceipt(
+        a,
+        line,
+        zoned,
+        events.created.get(id)?.latest,
+        from
+      );
+      if (!original && id !== local && citations.size > 1) {
+        continue;
+      }
+      const receipt: CitedReceipt = receipts.get(id) ?? {
+        facts: [],
+        isGone: line.op === "refused",
+        line,
+        original: new Set<number>(),
+      };
+      receipt.facts.push(...evidence.map((c) => c.fact));
+      if (original) {
+        receipt.original.add(i);
+      }
+      receipts.set(id, receipt);
+    }
+  }
+  return receipts;
+}
+
+/** Read only nominated receipts missing from this listing. Transient errors throw; a mismatched event marks only its receipt unverified. */
+async function readCitedEvents(
+  receipts: ReadonlyMap<string, CitedReceipt>,
+  listed: readonly CalendarEvent[],
+  s: { account: string; calendar: string }
+) {
+  const byId = new Map(listed.map((e) => [e.id, e]));
+  const found: CalendarEvent[] = [];
+
+  for (const receipt of receipts.values()) {
+    const { line } = receipt;
+    if (line.op !== "created" || line.calendar !== s.calendar) {
+      continue;
+    }
+    const listedEvent = byId.get(line.event);
+    const e =
+      listedEvent ??
+      // biome-ignore lint/performance/noAwaitInLoops: one lookup per nominated receipt at Google's rate limit
+      (await readCalendarEvent(line.calendar, s.account, line.event));
+    if (e === null) {
+      // The watcher verifies the deletion and writes the refusal under this id.
+      receipt.isGone = !listed.some(
+        (other) =>
+          other.extendedProperties?.private?.lifeAppointment ===
+          line.appointment
+      );
+    } else if (!(isAppointmentEvent(e, line) && publishedMeetingOf(e))) {
+      receipt.unverified = true;
+      log("run.error", {
+        appointment: line.appointment,
+        error: "mismatched cited calendar event",
+        event: line.event,
+        step: "appointments",
+      });
+    } else if (!listedEvent) {
+      found.push(e);
+    }
+  }
+  return found;
+}
+
+function verifiedInputsOf(
+  readings: Readings,
+  published: ReadonlyMap<string, PublishedMeeting | undefined> | undefined,
+  receipts: ReadonlyMap<string, CitedReceipt> | undefined
+) {
+  const unverifiedReceipts = [...(receipts?.values() ?? [])].filter(
+    (r) => r.unverified
+  );
+  const unverifiedFacts = new Set(unverifiedReceipts.flatMap((r) => r.facts));
+  const unverifiedIds = new Set(
+    unverifiedReceipts.map((r) => r.line.appointment)
+  );
+  const active = readings.entries.flatMap((entry, index) =>
+    entry.facts.some((f) => unverifiedFacts.has(f)) ? [] : [{ entry, index }]
+  );
+  const entries = active.map((a) => a.entry);
+  const indexMap = new Map(active.map((a, i) => [a.index, i]));
+  const withReceipts = new Map(published);
+  const missing = entries.map(() => new Set<string>());
+  for (const [id, receipt] of receipts ?? []) {
+    if (!(receipt.isGone && !receipt.unverified)) {
+      continue;
+    }
+    if (!withReceipts.has(id)) {
+      const stored = occurrenceOfLine(receipt.line);
+      if (stored) {
+        withReceipts.set(id, stored);
+      }
+    }
+    for (const orig of receipt.original) {
+      const i = indexMap.get(orig);
+      if (i !== undefined) {
+        missing[i]?.add(id);
+      }
+    }
+  }
+  return {
+    entries,
+    invalid: readings.invalid + (readings.entries.length - entries.length),
+    missing,
+    published: withReceipts,
+    unverifiedIds,
+  };
+}
+
 /**
  * The model's reply checked: each appointment citing only facts it was shown, not refused (`isRefused`), ending today
  * or later, once per set of facts. Code keeps the ids: a reading takes the id of the held appointment it shares the
@@ -149,7 +522,7 @@ export function heldIdsOf(
  * not ended: it goes when its facts do, never by a reading that forgot it (its event may be one he confirmed).
  */
 export function checkedAppointments(
-  reply: unknown,
+  readings: Readings,
   ctx: {
     /** The arrival's appointments, each with the shown facts citing its messages and when it starts: a reading of them, or of its start, takes its id. */
     arrivals?: readonly {
@@ -157,48 +530,68 @@ export function checkedAppointments(
       id: string;
       meeting: Meeting;
     }[];
+    calendar?: Pick<
+      Awaited<ReturnType<typeof readAppointmentCalendar>>,
+      "agreedOn" | "published"
+    >;
     /** Whether an id has calendar event lines: a held id without one gives way to the arrival's of the same start. */
     hasEvent?: (id: string) => boolean;
     held: readonly Appointment[];
+    receipts?: ReadonlyMap<string, CitedReceipt>;
     refused: readonly (readonly string[])[];
     replacedBy: (fact: string) => string | undefined;
     shown: ReadonlySet<string>;
     today: string;
   }
 ) {
-  // Whole days are written as days, timed ones with their hour, both edges alike.
-  const valid = Reply.refine(
-    (a) =>
-      a.facts.every((f) => ctx.shown.has(f)) &&
-      a.allDay === !a.start.includes(" ") &&
-      a.allDay === !a.end.includes(" ") &&
-      !isRefused(a.facts, ctx.refused) &&
-      a.end.slice(0, 10) >= ctx.today &&
-      a.end >= a.start
+  const { entries, invalid, missing, published, unverifiedIds } =
+    verifiedInputsOf(readings, ctx.calendar?.published, ctx.receipts);
+  const arrivals = ctx.arrivals ?? [];
+  const arrivalIds = new Set([
+    ...arrivals.map((a) => a.id),
+    ...(ctx.calendar?.agreedOn.keys() ?? []),
+    ...(ctx.receipts?.keys() ?? []),
+  ]);
+  const matches = matchingArrivalsOf(
+    arrivals.map((a) => [a.id, a.meeting] as const),
+    published,
+    arrivalIds
   );
-  const observationIdsKeyOf = (facts: readonly string[]) =>
-    facts.toSorted().join(" ");
-  const { entries, invalid } = checkedEntries(
-    z.object({ appointments: z.array(z.unknown()) }).parse(reply).appointments,
-    valid,
-    (a) => observationIdsKeyOf(a.facts),
-    () => true
+  const matching = entries.map(
+    (a, i) => new Set([...matches(a), ...(missing[i] ?? [])])
   );
+  const atStart = (id: string) => (i: number) => matching[i]?.has(id) === true;
   const ids = heldIdsOf(
     entries.map((a) => a.facts),
-    // Held first: on a tie a reading keeps the id whose event is already there (the sync joins the arrival by start).
+    // A held fact can move its meeting. An arrival's message can describe several meetings, so its vote needs a matching start.
     [
-      ...ctx.held.map((h) => ({
-        facts: h.observations.map((f) => ctx.replacedBy(f) ?? f),
-        id: h.id,
+      ...ctx.held.map((h) => {
+        const facts = h.observations.map((f) => ctx.replacedBy(f) ?? f);
+        const split =
+          arrivalIds.has(h.id) &&
+          entries.filter((a) => a.facts.some((f) => facts.includes(f))).length >
+            1;
+        return {
+          eligible:
+            split || ctx.receipts?.get(h.id)?.isGone
+              ? atStart(h.id)
+              : undefined,
+          facts,
+          id: h.id,
+        };
+      }),
+      ...[...(ctx.receipts ?? [])].map(([id, receipt]) => ({
+        eligible: atStart(id),
+        facts: receipt.facts,
+        id,
       })),
-      ...(ctx.arrivals ?? []),
+      ...arrivals.map((a) => ({ ...a, eligible: atStart(a.id) })),
     ]
   );
   // A new id is its facts' hash, hashed again while another appointment has it (a held one first read from them).
   const used = new Set([
     ...ctx.held.map((h) => h.id),
-    ...(ctx.arrivals ?? []).map((a) => a.id),
+    ...arrivalIds,
     ...ids.filter(Boolean),
   ]);
   const newId = (facts: readonly string[]) => {
@@ -210,11 +603,14 @@ export function checkedAppointments(
     return id;
   };
   // A new reading of an arrival's meeting takes its id, so the id holds once the arrival is past its window.
-  const taken = new Set(ids.filter(Boolean));
-  const arrivalOf = (a: Meeting) => {
-    const id = ctx.arrivals?.find(
-      (x) => isSameMeeting(x.meeting, a) && !taken.has(x.id)
-    )?.id;
+  const taken = new Set(ids.filter((id) => id !== undefined));
+  const arrivalOf = (
+    a: Meeting,
+    heldId?: string,
+    original?: ReadonlySet<string>
+  ) => {
+    const candidates = [...(original ?? []), ...matches(a, heldId)];
+    const id = candidates.find((candidate) => !taken.has(candidate));
     if (id) {
       taken.add(id);
     }
@@ -226,7 +622,7 @@ export function checkedAppointments(
       id:
         (ids[i] && ctx.hasEvent?.(ids[i]) !== false
           ? ids[i]
-          : (arrivalOf(a) ?? ids[i])) ?? newId(facts),
+          : (arrivalOf(a, ids[i], missing[i]) ?? ids[i])) ?? newId(facts),
       observations: facts,
     })
   );
@@ -242,7 +638,9 @@ export function checkedAppointments(
         h.end.slice(0, 10) >= ctx.today
     )
     .map((h) =>
-      ctx.hasEvent?.(h.id) === false ? { ...h, id: arrivalOf(h) ?? h.id } : h
+      ctx.hasEvent?.(h.id) === false && !unverifiedIds.has(h.id)
+        ? { ...h, id: arrivalOf(h, h.id) ?? h.id }
+        : h
     );
   return { appointments: [...kept, ...stays], invalid };
 }
@@ -277,12 +675,12 @@ export async function appointments() {
   );
   const last = readAppointments();
   const held = last?.appointments ?? [];
-  const events = readAppointmentEvents();
-  const refused = [...events.refused.values()];
+  // Present civil date (not the historical pending-cut date) determines which meetings are still ahead.
+  const presentToday = dayNow(step.now);
   const ahead = observationsAheadOf(
     observations,
     statusInputs,
-    step.today,
+    presentToday,
     new Set(held.flatMap((a) => a.observations))
   );
   const input = {
@@ -299,7 +697,7 @@ export async function appointments() {
       text: o.text,
       when: o.when,
     })),
-    today: step.today,
+    today: presentToday,
   };
   const inputs = inputsOf(APPOINTMENTS_PROMPT, input);
   if (last?.inputs === inputs) {
@@ -318,14 +716,30 @@ export async function appointments() {
               ahead.map((o) => ({ source: o.source.channel, unit: o.unit }))
             ),
           });
-          const c = checkedAppointments(reply, {
-            arrivals: arrivalsCitedBy(ahead, readArrivalAppointments(step.now)),
-            hasEvent: (id) => events.byAppointment.has(id),
+          const events = readAppointmentEvents();
+          const ctx = {
             held,
-            refused,
-            replacedBy: (f) => statusInputs.retired.get(f)?.by,
+            refused: [...events.refused.values()],
+            replacedBy: (f: string) => statusInputs.retired.get(f)?.by,
             shown: new Set(ahead.map((o) => o.id)),
-            today: step.today,
+            today: presentToday,
+          };
+          const readings = appointmentReadingsOf(reply, ctx);
+          const receipts = citedReceiptsOf(readings.entries, ahead, events);
+          const calendar = await readAppointmentCalendar(
+            step.now,
+            events.byAppointment,
+            (listed, s) => readCitedEvents(receipts, listed, s)
+          );
+          const c = checkedAppointments(readings, {
+            ...ctx,
+            arrivals: arrivalsCitedBy(
+              ahead,
+              readCalendarArrivals(step.now, events, receipts)
+            ),
+            calendar,
+            hasEvent: (id) => events.byAppointment.has(id),
+            receipts,
           });
           if (c.appointments.length === 0 && c.invalid > 0) {
             throw new Error(`no valid appointment (${c.invalid} invalid)`);

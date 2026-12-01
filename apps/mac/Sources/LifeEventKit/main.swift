@@ -102,7 +102,13 @@ case "held":
   while start < until {
     let end = min(Calendar.current.date(byAdding: .year, value: 4, to: start) ?? until, until)
     for e in store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: [cal])) {
-      if let m = episode(of: e) { held.append(["hash": m.hash, "id": e.eventIdentifier, "episode": m.id]) }
+      guard let m = episode(of: e), let id = e.eventIdentifier else { continue }
+      var row = ["hash": m.hash, "id": id, "episode": m.id]
+      if !e.isAllDay, let start = e.startDate, let end = e.endDate {
+        row["from"] = isoTime.string(from: start)
+        row["to"] = isoTime.string(from: end)
+      }
+      held.append(row)
     }
     start = end
   }

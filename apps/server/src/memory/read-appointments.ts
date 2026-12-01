@@ -1,13 +1,21 @@
 import { clock, DAY, iso } from "../core/clock";
 import { redact } from "../core/redact";
+import type { AppointmentEvent } from "../records/appointment";
 import type { SourceEvent } from "../records/source";
 import { pushIdOf } from "../sources/voice-server-push";
-import { readAppointmentEvents, readAppointments } from "./appointments";
+import {
+  readAppointmentCalendar,
+  readAppointmentEvents,
+  readAppointments,
+} from "./appointments";
 import {
   ARRIVAL_APPOINTMENT_DAYS,
+  historicalMeetingTimeOf,
+  legacyArrivalIdOf,
+  meetingTimeOf,
+  type PublishedMeeting,
   readArrivalAppointments,
 } from "./arrival-appointments";
-import { span } from "./episode-span";
 import { matterOfSteps } from "./matter-read";
 import type { readMatterBook } from "./matters";
 import { readIndex } from "./memory-files";
@@ -35,6 +43,7 @@ export interface AppointmentReads {
   book: () => ReturnType<typeof readMatterBook>;
   message: (key: string) => SourceEvent | null;
   people: () => Promise<People>;
+  published?: (last: AppointmentEvent) => Promise<PublishedMeeting | undefined>;
 }
 
 /** The message an appointment was read from: the arrival's one holding its quote (else its newest), else the night's first fact that opens. */
@@ -68,48 +77,76 @@ function sourceMessageOf(
  * it: the night's reading, and the arrival of the same id or meeting (read back to its first event, past the arrival's
  * window); null when Life holds none.
  */
-function writtenAppointmentOf(
+async function writtenAppointmentOf(
   q: { appointment?: string; pushId?: string },
-  now: Date
+  now: Date,
+  readPublished: AppointmentReads["published"]
 ) {
   const { byAppointment, created } = readAppointmentEvents();
   const id =
     q.appointment ??
     [...byAppointment.keys()].find((k) => pushIdOf(k) === q.pushId);
-  const last = id === undefined ? undefined : byAppointment.get(id);
-  if (!(id && last)) {
+  if (!id) {
     return null;
   }
-  const firstAt = created.get(id);
+  const last = byAppointment.get(id);
+  if (!last) {
+    return null;
+  }
+  const published = await readPublished?.(last);
+  const firstAt = created.get(id)?.first;
   // Every arrival the sync could have read when it first wrote it: its whole window before that.
   const arrivals = readArrivalAppointments(
     now,
     undefined,
     firstAt && iso(Date.parse(firstAt) - ARRIVAL_APPOINTMENT_DAYS * DAY)
-  );
+  ).map((raw) => {
+    const legacyId = legacyArrivalIdOf(raw);
+    return !byAppointment.has(raw.id) && byAppointment.has(legacyId)
+      ? { ...raw, id: legacyId }
+      : raw;
+  });
   const night = readAppointments()?.appointments ?? [];
+  // A different published arrival can look like this meeting in the current zone. Use the watcher's bounds for the join.
+  const calendar =
+    readPublished &&
+    night.length &&
+    arrivals.some(
+      (other) =>
+        other.id !== id && byAppointment.get(other.id)?.op === "created"
+    )
+      ? await readAppointmentCalendar(now, byAppointment)
+      : undefined;
+  const bounds =
+    calendar?.published ?? new Map<string, PublishedMeeting | undefined>();
+  bounds.set(id, published);
+
   // The sync's own choice (`plannedOf`); one already over is as it was read.
   const a: Planned | undefined =
     plannedOf(
       night,
       arrivals,
-      new Map(),
+      calendar?.agreedOn ?? new Map(),
       (k) => byAppointment.has(k),
-      now
+      now,
+      bounds
     ).find((p) => p.id === id) ??
     night.find((x) => x.id === id) ??
     arrivals.find((x) => x.id === id);
   if (!a) {
     return null;
   }
-  const arrival = isArrival(a) ? a : a.arrival;
+  const { arrival, observations } = isArrival(a)
+    ? { arrival: a, observations: [] }
+    : a;
   return {
     a,
     arrival,
     firstAt,
     id,
     last,
-    observations: isArrival(a) ? [] : a.observations,
+    observations,
+    published,
   };
 }
 
@@ -119,15 +156,21 @@ export async function readAppointmentSheet(
   reads: AppointmentReads,
   now = clock()
 ) {
-  const held = writtenAppointmentOf(q, now);
+  const held = await writtenAppointmentOf(q, now, reads.published);
   if (!held) {
     return null;
   }
   const { a, arrival, firstAt, id, last, observations } = held;
-  const when = span(
-    { day: a.start.slice(0, 10), end: a.end, start: a.start },
-    a.zone ?? undefined
-  );
+  const fallback =
+    last.op === "refused" ? historicalMeetingTimeOf(a) : meetingTimeOf(a);
+  const stored = last.occurrence
+    ? {
+        allDay: Boolean(last.occurrence.allDay),
+        from: last.occurrence.from,
+        to: last.occurrence.to,
+      }
+    : undefined;
+  const when = held.published ?? stored ?? fallback;
   const e = sourceMessageOf(arrival, observations, reads);
   const people = await reads.people();
   const matter = matterOfSteps(await reads.book(), [
@@ -136,7 +179,7 @@ export async function readAppointmentSheet(
   ]);
   return {
     addedAt: firstAt ?? null,
-    allDay: a.allDay,
+    allDay: Boolean(when.allDay),
     appointment: id,
     endsAt: when.to,
     from: e && {

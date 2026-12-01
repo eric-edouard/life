@@ -2,12 +2,38 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { PUSH_ID } from "../../core/push";
 import { openAppointment, readsOnce } from "../../memory/find-refs";
+import { openById } from "../../memory/open-by-id";
 import { AppointmentId } from "../../records/appointment";
 import {
+  readPublishedMeeting,
   removeAppointment,
   restoreAppointment,
 } from "../appointments-calendar";
+import { readPeopleAndOrganizations } from "../matter-rows";
 import { NOT_HIS, REVERSIBLE, tool } from "./mcp-tool";
+
+/** Opens any `fetch` ref with per-request appointment calendar bounds. */
+export const openFetched = ({
+  at,
+  fromTurn,
+  id,
+  limit,
+  until,
+}: {
+  at?: string;
+  fromTurn?: number;
+  id: string;
+  limit?: number;
+  until?: string;
+}) =>
+  openById(
+    id,
+    fromTurn,
+    limit,
+    readPeopleAndOrganizations,
+    readsOnce(readPublishedMeeting),
+    { at, until }
+  );
 
 /** Registers the appointments Life added to his calendar: `read_appointments` (the event sheet) and his Remove or Undo. */
 export function appointmentTools(server: McpServer) {
@@ -23,7 +49,7 @@ export function appointmentTools(server: McpServer) {
       if ((q.appointment === undefined) === (q.pushId === undefined)) {
         throw new Error("Give `appointment` or `pushId`, one of the two.");
       }
-      const found = await openAppointment(q, readsOnce());
+      const found = await openAppointment(q, readsOnce(readPublishedMeeting));
       if (!found) {
         throw new Error("No such appointment.");
       }
