@@ -360,6 +360,52 @@ test("an ambiguous miss does not discard an outgoing start that can still explai
   ]);
 });
 
+test("an incoming miss after an unrelated ambiguous outgoing end keeps its confirmed missed status", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const network = { ...line, callOf: instagram.callOf };
+  const at = 1_800_000_000_000;
+  const notice = (sender: string, body: string, sec: number) =>
+    event(
+      "m.room.message",
+      sender,
+      { body, msgtype: "m.notice" },
+      {},
+      at + sec * 1000
+    );
+  notice(ME, "kit started an audio call", 0);
+  notice(ME, "kit started an audio call", 1);
+  notice(ANA, "Audio call ended", 2);
+  notice(ANA, "ana started an audio call", 3);
+  notice(ANA, "You missed an audio call", 4);
+  copyBridged("line", archive, Date.now(), synapse);
+  expect(
+    readBridged(network, new Date(at), archive).map((e) => e.phoneCall)
+  ).toEqual([{ video: false }, { video: false }, { seconds: 0, video: false }]);
+});
+
+test("a long chain of hourly calls after an unmatched start stays fast", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const network = { ...line, callOf: instagram.callOf };
+  const at = 1_800_000_000_000;
+  const hour = 3_600_000;
+  const notice = (sender: string, body: string, time: number) =>
+    event("m.room.message", sender, { body, msgtype: "m.notice" }, {}, time);
+  notice(ME, "kit started an audio call", at);
+  for (let i = 1; i <= 250; i += 1) {
+    notice(ANA, "ana started an audio call", at + i * hour);
+    notice(ANA, "Audio call ended", at + i * hour + 1000);
+  }
+  copyBridged("line", archive, Date.now(), synapse);
+  const started = performance.now();
+  const events = readBridged(network, new Date(at), archive);
+  expect(performance.now() - started).toBeLessThan(1000);
+  expect(events).toHaveLength(251);
+});
+
 test("a full bridge read and a bounded one pair a miss with the same unexpired start", () => {
   const { event, synapse } = stores();
   const archive = mkdtempSync(join(tmpdir(), "archive-"));

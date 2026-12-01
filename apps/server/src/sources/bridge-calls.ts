@@ -9,14 +9,15 @@ const callKey = (event: SourceEvent, notice: CallNotice) =>
 export const CALL_CONTEXT = 12 * HOUR;
 
 type PhoneCall = NonNullable<SourceEvent["phoneCall"]>;
+interface CallOutcome {
+  at: number;
+  ended: boolean;
+}
 interface CallStart {
   at: number;
   call: PhoneCall;
   fromMe: boolean;
-}
-interface CallOutcome {
-  at: number;
-  ended: boolean;
+  matchedBy?: CallOutcome;
 }
 interface CallPool {
   outcomes: CallOutcome[];
@@ -28,36 +29,30 @@ const matchesStart = (start: CallStart, outcome: CallOutcome) =>
   outcome.at - start.at < CALL_CONTEXT &&
   (outcome.ended || !start.fromMe);
 
-/** Exact bipartite matching: whether every outcome can pair with a distinct compatible start. */
-function canMatch(starts: CallStart[], outcomes: CallOutcome[]) {
-  if (outcomes.length > starts.length) {
-    return false;
-  }
-  const owner = new Array<number>(starts.length).fill(-1);
-  for (let i = 0; i < outcomes.length; i += 1) {
-    const seen = new Uint8Array(starts.length);
-    const augment = (u: number): boolean => {
-      const outcome = outcomes[u] as CallOutcome;
-      for (let v = 0; v < starts.length; v += 1) {
-        if (seen[v] || !matchesStart(starts[v] as CallStart, outcome)) {
-          continue;
-        }
-        seen[v] = 1;
-        if (owner[v] === -1 || augment(owner[v] as number)) {
-          owner[v] = u;
-          return true;
-        }
-      }
-      return false;
-    };
-    if (!augment(i)) {
-      return false;
+/** Incremental augmenting-path match; mutates `matchedBy` only when a full matching exists. */
+function augment(
+  starts: CallStart[],
+  outcome: CallOutcome,
+  seen: Set<CallStart>
+): boolean {
+  for (let i = starts.length - 1; i >= 0; i -= 1) {
+    const start = starts[i] as CallStart;
+    if (outcome.at - start.at >= CALL_CONTEXT) {
+      break;
+    }
+    if (seen.has(start) || !matchesStart(start, outcome)) {
+      continue;
+    }
+    seen.add(start);
+    if (!start.matchedBy || augment(starts, start.matchedBy, seen)) {
+      start.matchedBy = outcome;
+      return true;
     }
   }
-  return true;
+  return false;
 }
 
-/** Pair one end or miss against `pool`, assigning duration only when the match is unique. */
+/** Pair one end or miss against `pool`, assigning duration only when the match is uniquely isolated. */
 function applyOutcome(
   open: Map<string, CallPool>,
   key: string,
@@ -67,36 +62,32 @@ function applyOutcome(
   if (!pool) {
     return false;
   }
-  if (pool.outcomes.length === 0) {
-    const live = pool.starts.filter((s) => outcome.at - s.at < CALL_CONTEXT);
-    const eligible = live.filter((s) => matchesStart(s, outcome));
-    if (eligible.length === 0) {
-      return false;
-    }
-    if (eligible.length === 1) {
-      const [sole] = eligible as [CallStart];
-      sole.call.seconds = outcome.ended
-        ? Math.max(1, Math.round((outcome.at - sole.at) / SECOND))
-        : 0;
-      const remaining = live.filter((s) => s !== sole);
-      if (remaining.length) {
-        open.set(key, { outcomes: [], starts: remaining });
-      } else {
-        open.delete(key);
-      }
-      return true;
-    }
-    open.set(key, { outcomes: [outcome], starts: live });
-    return true;
-  }
-  const next = [...pool.outcomes, outcome];
-  if (!canMatch(pool.starts, next)) {
+  const eligible = pool.starts.filter((s) => matchesStart(s, outcome));
+  if (eligible.length === 0) {
     return false;
   }
-  if (next.length === pool.starts.length) {
+  if (
+    eligible.length === 1 &&
+    !pool.outcomes.some((o) => matchesStart(eligible[0] as CallStart, o))
+  ) {
+    const [sole] = eligible as [CallStart];
+    sole.call.seconds = outcome.ended
+      ? Math.max(1, Math.round((outcome.at - sole.at) / SECOND))
+      : 0;
+    const remaining = pool.starts.filter((s) => s !== sole);
+    if (remaining.length > pool.outcomes.length) {
+      open.set(key, { outcomes: pool.outcomes, starts: remaining });
+    } else {
+      open.delete(key);
+    }
+    return true;
+  }
+  if (!augment(pool.starts, outcome, new Set())) {
+    return false;
+  }
+  pool.outcomes.push(outcome);
+  if (pool.outcomes.length === pool.starts.length) {
     open.delete(key);
-  } else {
-    open.set(key, { outcomes: next, starts: pool.starts });
   }
   return true;
 }
