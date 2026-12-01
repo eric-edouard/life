@@ -11,6 +11,7 @@ import { DECISIONS } from "../memory/decision-lines";
 import { answerDecision, requestDecision } from "../memory/decisions";
 import { CORRECTIONS } from "../memory/memory-files";
 import { Correction } from "../records/observation";
+import { estimateOf } from "./desk-turn-reads";
 import { expectWire } from "./http/wire-fixture";
 import { itemStateOf, readThread, withMatterIcons } from "./life-thread";
 
@@ -242,6 +243,27 @@ test("a project's handed work runs until its assignment closes, and shows its ag
     estimateMs: 7_200_000,
     state: "under_way",
   });
+  const updateEta = (value: string) =>
+    db.run("update quiet_line set eta = ? where assignment_id = 'asg_p'", [
+      value,
+    ]);
+  updateEta(new Date(Date.parse(at) + 20_000).toISOString());
+  expect(await handed()).toMatchObject({
+    doing: "Sorting 2023",
+    estimateMs: 20_000,
+  });
+  const fallback = estimateOf(db, "project");
+  updateEta(new Date(Date.parse(at) - 1).toISOString());
+  expect(await handed()).toMatchObject({
+    doing: "Sorting 2023",
+    estimateMs: fallback,
+  });
+  updateEta("not an instant");
+  expect(await handed()).toMatchObject({
+    doing: "Sorting 2023",
+    estimateMs: fallback,
+  });
+  updateEta(eta);
   // His deletion naming that line hides it at once: no words, no eta.
   appendJsonl(CORRECTIONS, Correction, [
     {
@@ -259,6 +281,18 @@ test("a project's handed work runs until its assignment closes, and shows its ag
   const hidden = await handed();
   expect(hidden?.doing).toBeNull();
   expect(hidden?.estimateMs).not.toBe(7_200_000);
+  db.run("alter table quiet_line drop column rev");
+  expect(await handed()).toMatchObject({
+    doing: null,
+    estimateMs: fallback,
+    state: "under_way",
+  });
+  db.run("drop table quiet_line");
+  expect(await handed()).toMatchObject({
+    doing: null,
+    estimateMs: fallback,
+    state: "under_way",
+  });
   db.run("update assignment set closed_at = ? where id = 'asg_p'", [
     new Date().toISOString(),
   ]);

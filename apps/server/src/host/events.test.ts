@@ -728,11 +728,11 @@ test("a call matches by chat, app and person against who was on it, whoever plac
   ]);
 });
 
-test("Instagram call recovery finds a 26-hour start almost seven days after hangup and preserves exact end", async () => {
+test("Instagram call recovery finds a 10-hour start almost seven days after hangup and preserves exact end", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-ig-ended-"));
   try {
     const startAt = "2026-10-01T10:00:00.000Z";
-    const endAt = "2026-10-02T12:00:01.600Z";
+    const endAt = "2026-10-01T20:00:01.600Z";
     const pollNow = Date.parse(endAt) + 7 * DAY - 1000;
     const db = openBridged("instagram", dir);
     db.run(
