@@ -151,11 +151,13 @@ const hiddenOn = (day: string, lines: Episode[], corrections: Correction[]) =>
  * What a reading of `day` leaves in its file: the day's lines that are state, but those `gone`, then the reading's
  * episodes, one line per episode (`episodesNow`'s merge: the last line wins, units and copies joined), each kept to the
  * day's units still there (`units`, ids) and dropped with none; a `within` naming no episode here or in `earlier` is null.
+ * On the last part (`before`: the lines before reading), new episodes citing any deleted episode's surviving units go too.
  */
 export function dayFileOf(
   day: string,
   reading: { gone: string[]; episodes: Episode[] },
   ctx: {
+    before?: Episode[];
     corrections: Correction[];
     earlier: Set<string>;
     lines: Episode[];
@@ -172,33 +174,22 @@ export function dayFileOf(
   );
   // Keep deleted lines for identity only: removing units can mint a different id.
   const gone = dayLines.filter((m) => deleted.has(m.id));
-  const sameEvidence = (old: Episode, m: Episode) => {
-    const units = old.units.filter((u) => ctx.units.has(u));
-    return (
-      units.length > 0 &&
-      old.start === m.start &&
-      units.length === m.units.length &&
-      units.every((u) => m.units.includes(u))
-    );
-  };
-  const replacesDeleted = (m: Episode) =>
-    deleted.has(m.id) ||
-    gone.some(
-      (old) =>
-        sameEvidence(old, m) &&
-        (old.title === m.title ||
-          !dayLines.some(
-            (other) =>
-              !deleted.has(other.id) &&
-              (other.id === m.id || other.title === m.title) &&
-              sameEvidence(other, m)
-          ))
-    );
+  const deletedEvidence = new Set(gone.flatMap((m) => m.units));
+  const known = new Set(
+    ctx.before?.filter((m) => m.day === day).map((m) => m.id)
+  );
   const merged = episodesNow(
-    [...kept, ...reading.episodes.filter((m) => !replacesDeleted(m))],
+    [...kept, ...reading.episodes.filter((m) => !deleted.has(m.id))],
     []
   ).flatMap((m) => {
     const units = m.units.filter((u) => ctx.units.has(u));
+    if (
+      ctx.before &&
+      !known.has(m.id) &&
+      units.some((u) => deletedEvidence.has(u))
+    ) {
+      return [];
+    }
     return units.length > 0
       ? [{ ...m, copies: m.copies.filter((u) => units.includes(u)), units }]
       : [];
@@ -729,17 +720,18 @@ export async function episodes(evidence: Evidence) {
       }
       // The episodes first: the verdicts mark the day as read. A unit judged on this content by this prompt keeps its
       // verdict (the cache), whatever the new reading of its day says.
-      const kept = dayFileOf(day, got, {
-        corrections,
-        earlier: new Set(earlier.map((m) => m.id)),
-        lines,
-        units: new Set(units.map((b) => b.unit.id)),
-      });
       const judgedNow = fresh(got.verdicts, units, verdicts, rereads);
       pendingVerdicts.push(...judgedNow);
       for (const v of judgedNow) {
         verdicts.set(verdictKey(v.unit, v.hash), v);
       }
+      const kept = dayFileOf(day, got, {
+        before: unread(units, verdicts, rereads) ? undefined : before,
+        corrections,
+        earlier: new Set(earlier.map((m) => m.id)),
+        lines,
+        units: new Set(units.map((b) => b.unit.id)),
+      });
       pendingPeople.push(...got.who);
       lines = [...lines.filter((m) => m.day !== day), ...kept].toSorted(
         (a, b) => a.day.localeCompare(b.day)

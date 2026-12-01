@@ -550,6 +550,7 @@ test("a deleted mixed-source episode stays deleted when its surviving evidence m
   ];
   expect(earlierFor(old.day, [old], corrections)).toEqual([]);
   const ctx = {
+    before: [old],
     corrections,
     earlier: new Set<string>(),
     lines: [old],
@@ -569,6 +570,7 @@ test("a deleted mixed-source episode stays deleted when its surviving evidence m
         { episodes: [replacement, sibling], gone: [] },
         {
           ...ctx,
+          before: [old, sibling],
           lines: [old, sibling],
         }
       ),
@@ -585,6 +587,54 @@ test("a deleted mixed-source episode stays deleted when its surviving evidence m
       corrections
     )
   ).toEqual([unrelated]);
+});
+
+test("a deleted episode stays deleted across parts that cite only some of its surviving units", () => {
+  const old = episode({ madeBy, units: [U1, U2, U3] });
+  const first = episode({
+    id: episodeId([old.day, old.start ?? "", U1]),
+    units: [U1],
+  });
+  const corrections: Correction[] = [
+    {
+      at: "2026-11-30T09:00:00.000Z",
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: [old.id],
+      said: "deleted",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ];
+  const ctx = {
+    corrections,
+    earlier: new Set<string>(),
+    lines: [old],
+    // The two notes survive, but Git does not.
+    units: new Set([U1, U2]),
+  };
+  const provisional = dayFileOf(old.day, { episodes: [first], gone: [] }, ctx);
+  expect(provisional).toEqual([old, first]);
+  const written = dayFileOf(
+    old.day,
+    {
+      episodes: [
+        { ...first, units: [U1, U2] },
+        episode({
+          id: episodeId([old.day, U2]),
+          start: null,
+          title: "Renamed trip",
+          units: [U2],
+        }),
+      ],
+      gone: [],
+    },
+    { ...ctx, before: ctx.lines, lines: provisional }
+  );
+  expect(written).toEqual([old]);
+  expect(episodesNow(written, corrections)).toEqual([]);
 });
 
 test("a partial prompt upgrade continues a trip from the prior day under its existing id", () => {
