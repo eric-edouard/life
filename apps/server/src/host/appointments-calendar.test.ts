@@ -599,3 +599,31 @@ test("an older confirmed event adopts its published instants, keeps them on a se
     to: appointmentDraft(a, true).to,
   });
 });
+
+test("a pre-upgrade unzoned event without lifeTiming still moves when rescheduled before its first sync", async () => {
+  const a = appointment({ end: "2031-03-12 10:00", start: "2031-03-12 09:00" });
+  await writeNightAppointments([a]);
+  await syncAppointments(NOW);
+  const e = events.get("ev1");
+  if (!e) {
+    throw new Error("missing event");
+  }
+  const {
+    lifeStart: _start,
+    lifeTiming: _timing,
+    lifeZone: _zone,
+    ...legacyProps
+  } = e.props;
+  e.props = legacyProps;
+  e.from = "2031-03-12T08:00:00.000Z";
+  e.to = "2031-03-12T09:00:00.000Z";
+
+  a.start = "2031-03-20 15:00";
+  a.end = "2031-03-20 16:00";
+  await writeNightAppointments([a]);
+  expect(await syncAppointments(NOW)).toMatchObject({ created: 0, updated: 1 });
+  expect(events.get("ev1")).toMatchObject({
+    from: appointmentDraft(a, false).from,
+    to: appointmentDraft(a, false).to,
+  });
+});

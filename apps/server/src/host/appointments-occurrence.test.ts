@@ -1,13 +1,9 @@
-import { expect, setSystemTime, spyOn, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { writeWhole } from "../core/files";
-import { appointments, readAppointments } from "../memory/appointments";
 import { readReplyPath, ZONES } from "../memory/memory-files";
 import { readAppointmentSheet } from "../memory/read-appointments";
-import type { People } from "../memory/who";
 import { noteZone, noteZones } from "../memory/zones";
-import type { Appointment } from "../records/appointment";
-import { Observation } from "../records/observation";
 import {
   readPublishedMeeting,
   removeAppointment,
@@ -20,81 +16,12 @@ import {
   NOW,
   noReads,
   pushed,
+  readNightAppointments as runNight,
   useAppointmentCalendar,
   writeNightAppointments,
 } from "./appointments-calendar-test-harness";
 
 useAppointmentCalendar();
-
-type NightReading = Pick<
-  Appointment,
-  "start" | "end" | "allDay" | "zone" | "title" | "observations"
-> & { ref?: string; when?: string };
-
-async function runNight(at: Date, readings: NightReading[]) {
-  const unit = "unit_0000000000aa";
-  const who = await import("../memory/who");
-  const people = spyOn(who, "readPeople").mockResolvedValue({} as People);
-  const facts = spyOn(who, "observationsNow").mockResolvedValue({
-    all: [],
-    observations: readings.flatMap((a) =>
-      a.observations.map((id) => ({
-        ...Observation.parse({
-          area: null,
-          at: ARRIVAL_AT,
-          confidence: 1,
-          date: "2031-03-10",
-          id,
-          importance: 1,
-          madeBy: { model: "m", prompt: "p", run: "r", unitHash: "h" },
-          modality: "plan",
-          quote: "A meeting",
-          schemaVersion: 1,
-          source: { channel: "whatsapp", ref: a.ref ?? "m1" },
-          speaker: "person:me",
-          subjects: [],
-          text: "A meeting",
-          type: "promise",
-          tz: "Europe/Paris",
-          unit,
-          validFrom: null,
-          validTo: null,
-          when: a.when ?? a.start.slice(0, 10),
-        }),
-        refiled: false,
-        speakerName: undefined,
-        unmapped: false,
-      }))
-    ),
-    statusInputs: {
-      corrections: [],
-      live: new Set([unit]),
-      retired: new Map(),
-      standing: new Map(),
-    },
-  });
-  const reply = spyOn(
-    await import("../models/llm"),
-    "askOnce"
-  ).mockResolvedValue({
-    appointments: readings.map(({ observations, ref: _, when: __, ...a }) => ({
-      ...a,
-      facts: observations,
-      place: null,
-      timeGuessed: false,
-    })),
-  });
-  try {
-    setSystemTime(at);
-    await appointments();
-    return readAppointments()?.appointments ?? [];
-  } finally {
-    setSystemTime();
-    reply.mockRestore();
-    facts.mockRestore();
-    people.mockRestore();
-  }
-}
 
 test("mismatched provider identity blocks both sheet bounds and Remove", async () => {
   agreed("2031-03-12 09:00", ["whatsapp|m1"], ARRIVAL_AT, "Europe/Paris");
@@ -351,8 +278,96 @@ test("Remove preserves published occurrence during pending Bangkok->Paris cut an
       gapNow
     );
     expect(sheet?.startsAt).toBe("2027-03-14T07:30:00.000Z");
+    // Follow-up night + sync must keep the refused DST-gap ID and never republish it.
+    const gapNight = await runNight(gapNow, [
+      {
+        allDay: false,
+        end: "2027-03-14 03:30",
+        observations: ["obs_000000000019"],
+        ref: "m9",
+        start: "2027-03-14 02:30",
+        title: "Gap meeting",
+        zone: "America/New_York",
+      },
+    ]);
+    expect(gapNight.map((a) => a.id)).toEqual([gapId]);
+    expect(await syncAppointments(gapNow)).toMatchObject({ created: 0 });
   } finally {
     rmSync(readReplyPath(gapAt), { force: true });
+    writeWhole(ZONES, saved);
+  }
+});
+
+test("direct calendar deletion of a rescheduled arrival stays refused across night replay and shows updated time", async () => {
+  const saved = readFileSync(ZONES, "utf8");
+  const day = "2031-07-01";
+  try {
+    noteZones([{ from: ARRIVAL_AT, tz: "Europe/Paris" }]);
+    agreed(`${day} 09:00`, ["whatsapp|m1"]);
+    await syncAppointments(NOW);
+    const id = events.get("ev1")?.props.lifeAppointment;
+    if (!id) {
+      throw new Error("missing initial arrival event");
+    }
+    // Night #1 takes over the arrival ID at 09:00, then Night #2 reschedules it to 15:00.
+    const takenOver = await runNight(NOW, [
+      {
+        allDay: false,
+        end: `${day} 10:00`,
+        observations: ["obs_000000000021"],
+        ref: "m1",
+        start: `${day} 09:00`,
+        title: "Paris",
+        zone: "Europe/Paris",
+      },
+    ]);
+    expect(takenOver.map((a) => a.id)).toEqual([id]);
+    const rescheduled = await runNight(NOW, [
+      {
+        allDay: false,
+        end: `${day} 16:00`,
+        observations: ["obs_000000000021"],
+        ref: "m1",
+        start: `${day} 15:00`,
+        title: "Rescheduled Paris",
+        zone: "Europe/Paris",
+      },
+    ]);
+    expect(rescheduled.map((a) => a.id)).toEqual([id]);
+    expect(await syncAppointments(NOW)).toMatchObject({
+      created: 0,
+      updated: 1,
+    });
+    expect(events.get("ev1")?.from).toBe("2031-07-01T13:00:00.000Z");
+
+    // Owner deletes the moved event directly in Google Calendar.
+    events.delete("ev1");
+    expect(await syncAppointments(NOW)).toMatchObject({ created: 0 });
+
+    // Next night + sync must keep the refused ID and never republish the 15:00 event.
+    const replay = await runNight(new Date("2031-04-15T09:00:00Z"), [
+      {
+        allDay: false,
+        end: `${day} 16:00`,
+        observations: ["obs_000000000021"],
+        ref: "m1",
+        start: `${day} 15:00`,
+        title: "Rescheduled Paris",
+        zone: "Europe/Paris",
+      },
+    ]);
+    expect(replay.map((a) => a.id)).toEqual([id]);
+    expect(
+      await syncAppointments(new Date("2031-04-15T09:00:00Z"))
+    ).toMatchObject({ created: 0 });
+    expect(events.size).toBe(0);
+    const sheet = await readAppointmentSheet(
+      { appointment: id },
+      { ...noReads, published: readPublishedMeeting },
+      new Date("2031-04-15T09:00:00Z")
+    );
+    expect(sheet?.startsAt).toBe("2031-07-01T13:00:00.000Z");
+  } finally {
     writeWhole(ZONES, saved);
   }
 });

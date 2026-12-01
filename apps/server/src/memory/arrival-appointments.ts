@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DAY, daysBefore, HOUR, iso } from "../core/clock";
+import { DAY, daysBefore, HOUR, iso, MIN } from "../core/clock";
 import { digest } from "../core/hash";
 import { isTimeZone } from "../core/time-zone";
 import { isPromptVersion } from "../models/prompt-parts";
@@ -102,14 +102,34 @@ const legacyInstant = (local: string, zone: string | undefined) => {
   return legacyWallStart(day, zone, hm).toISOString();
 };
 
+const matchesLegacyUnzoned = (a: Meeting, published: PublishedMeeting) => {
+  if (published.timing || a.allDay || a.zone) {
+    return false;
+  }
+  const wallFrom = Date.parse(`${a.start.replace(" ", "T")}:00Z`);
+  const wallTo = Date.parse(`${a.end.replace(" ", "T")}:00Z`);
+  const offsetFrom = wallFrom - Date.parse(published.from);
+  const offsetTo = wallTo - Date.parse(published.to);
+  const step = 15 * MIN;
+  return (
+    offsetFrom >= -12 * HOUR &&
+    offsetFrom <= 14 * HOUR &&
+    offsetFrom % step === 0 &&
+    offsetTo >= -12 * HOUR &&
+    offsetTo <= 14 * HOUR &&
+    offsetTo % step === 0 &&
+    Math.abs(offsetTo - offsetFrom) <= HOUR
+  );
+};
+
 function preservedPublishedTimeOf(a: Meeting, published: PublishedMeeting) {
   if (a.allDay !== Boolean(published.allDay)) {
     return;
   }
-  const sameTiming =
+  if (
     published.timing === meetingTimingOf(a) ||
-    !(published.timing || a.allDay || a.zone);
-  if (sameTiming) {
+    matchesLegacyUnzoned(a, published)
+  ) {
     return {
       allDay: a.allDay,
       from: published.from,
@@ -145,9 +165,8 @@ export function meetingTimeOf(a: Meeting, published?: PublishedMeeting) {
     !published.allDay &&
     !a.allDay &&
     a.zone &&
-    (!published.timing ||
-      (civil.from !== published.from &&
-        legacyInstant(a.start, a.zone) === published.from));
+    civil.from !== published.from &&
+    legacyInstant(a.start, a.zone) === published.from;
   return isLegacyGapOrFold
     ? { ...historicalMeetingTimeOf(a), zone: a.zone ?? undefined }
     : { ...civil, zone };
@@ -207,6 +226,18 @@ export const legacyArrivalIdOf = (a: Meeting) => {
 export const arrivalIdsOf = (a: Meeting) => [
   ...new Set([arrivalIdOf(a), legacyArrivalIdOf(a)]),
 ];
+
+/** Bind an arrival back to its pre-existing legacy ledger ID when one already exists. */
+export function remapLegacyArrival(
+  a: ArrivalAppointment,
+  hasId: (id: string) => boolean
+): ArrivalAppointment {
+  if (hasId(a.id)) {
+    return a;
+  }
+  const legacyId = legacyArrivalIdOf(a);
+  return hasId(legacyId) ? { ...a, id: legacyId } : a;
+}
 
 /**
  * Whether two readings are one meeting, the one rule of the sync's join and the night's takeover: one start instant

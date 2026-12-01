@@ -24,13 +24,13 @@ import {
   arrivalIdsOf,
   isLocalTime,
   isSameMeeting,
-  legacyArrivalIdOf,
   type Meeting,
   matchingArrivalsOf,
   meetingTimeOf,
   type PublishedMeeting,
   publishedMeetingOf,
   readArrivalAppointments,
+  remapLegacyArrival,
 } from "./arrival-appointments";
 import {
   APPOINTMENT_EVENTS,
@@ -110,12 +110,7 @@ export function readCalendarArrivals(
   receipts?: ReadonlyMap<string, CitedReceipt>
 ) {
   return readArrivalAppointments(now).map((raw) => {
-    const legacyId = legacyArrivalIdOf(raw);
-    const id =
-      !events.byAppointment.has(raw.id) && events.byAppointment.has(legacyId)
-        ? legacyId
-        : raw.id;
-    const a = id === raw.id ? raw : { ...raw, id };
+    const a = remapLegacyArrival(raw, (id) => events.byAppointment.has(id));
     const line = events.byAppointment.get(a.id);
     if (a.zone || !(receipts?.get(a.id)?.isGone || line?.op === "refused")) {
       return a;
@@ -486,10 +481,13 @@ function verifiedInputsOf(
   );
   const entries = active.map((a) => a.entry);
   const indexMap = new Map(active.map((a, i) => [a.index, i]));
+  const verifiedReceipts = [...(receipts ?? [])].filter(
+    ([, receipt]) => !receipt.unverified
+  );
   const withReceipts = new Map(published);
   const missing = entries.map(() => new Set<string>());
-  for (const [id, receipt] of receipts ?? []) {
-    if (!(receipt.isGone && !receipt.unverified)) {
+  for (const [id, receipt] of verifiedReceipts) {
+    if (!receipt.isGone) {
       continue;
     }
     if (!withReceipts.has(id)) {
@@ -511,6 +509,7 @@ function verifiedInputsOf(
     missing,
     published: withReceipts,
     unverifiedIds,
+    verifiedReceipts,
   };
 }
 
@@ -544,13 +543,19 @@ export function checkedAppointments(
     today: string;
   }
 ) {
-  const { entries, invalid, missing, published, unverifiedIds } =
-    verifiedInputsOf(readings, ctx.calendar?.published, ctx.receipts);
+  const {
+    entries,
+    invalid,
+    missing,
+    published,
+    unverifiedIds,
+    verifiedReceipts,
+  } = verifiedInputsOf(readings, ctx.calendar?.published, ctx.receipts);
   const arrivals = ctx.arrivals ?? [];
   const arrivalIds = new Set([
     ...arrivals.map((a) => a.id),
     ...(ctx.calendar?.agreedOn.keys() ?? []),
-    ...(ctx.receipts?.keys() ?? []),
+    ...verifiedReceipts.map(([id]) => id),
   ]);
   const matches = matchingArrivalsOf(
     arrivals.map((a) => [a.id, a.meeting] as const),
@@ -580,7 +585,7 @@ export function checkedAppointments(
           id: h.id,
         };
       }),
-      ...[...(ctx.receipts ?? [])].map(([id, receipt]) => ({
+      ...verifiedReceipts.map(([id, receipt]) => ({
         eligible: atStart(id),
         facts: receipt.facts,
         id,

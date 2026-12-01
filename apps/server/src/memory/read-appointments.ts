@@ -11,10 +11,10 @@ import {
 import {
   ARRIVAL_APPOINTMENT_DAYS,
   historicalMeetingTimeOf,
-  legacyArrivalIdOf,
   meetingTimeOf,
   type PublishedMeeting,
   readArrivalAppointments,
+  remapLegacyArrival,
 } from "./arrival-appointments";
 import { matterOfSteps } from "./matter-read";
 import type { readMatterBook } from "./matters";
@@ -100,12 +100,7 @@ async function writtenAppointmentOf(
     now,
     undefined,
     firstAt && iso(Date.parse(firstAt) - ARRIVAL_APPOINTMENT_DAYS * DAY)
-  ).map((raw) => {
-    const legacyId = legacyArrivalIdOf(raw);
-    return !byAppointment.has(raw.id) && byAppointment.has(legacyId)
-      ? { ...raw, id: legacyId }
-      : raw;
-  });
+  ).map((raw) => remapLegacyArrival(raw, (k) => byAppointment.has(k)));
   const night = readAppointments()?.appointments ?? [];
   // A different published arrival can look like this meeting in the current zone. Use the watcher's bounds for the join.
   const calendar =

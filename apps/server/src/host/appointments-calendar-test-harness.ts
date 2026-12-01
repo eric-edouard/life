@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, spyOn } from "bun:test";
+import { afterEach, beforeEach, setSystemTime, spyOn } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { setSettings, settings } from "../core/settings";
+import { appointments, readAppointments } from "../memory/appointments";
 import {
   APPOINTMENT_EVENTS,
   APPOINTMENTS,
@@ -9,6 +10,7 @@ import {
 import { READS, storeReply } from "../memory/read-replies";
 import type { People } from "../memory/who";
 import type { Appointment } from "../records/appointment";
+import { Observation } from "../records/observation";
 import type { ReadReply } from "../records/read-reply";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sourceCalendar from "../sources/google-calendar-events";
@@ -132,11 +134,11 @@ export const agreed = (
     } as ReadReply,
     at
   );
-export const writeNightAppointments = (appointments: Appointment[]) =>
+export const writeNightAppointments = (list: Appointment[]) =>
   Bun.write(
     APPOINTMENTS,
     JSON.stringify({
-      appointments,
+      appointments: list,
       built: ARRIVAL_AT,
       inputs: "i",
       madeBy: { model: "m", prompt: "p", run: "r" },
@@ -188,4 +190,78 @@ export function useAppointmentCalendar() {
       Bun.write(APPOINTMENTS, nightFile);
     }
   });
+}
+
+export type NightReading = Pick<
+  Appointment,
+  "start" | "end" | "allDay" | "zone" | "title" | "observations"
+> & { ref?: string; when?: string };
+
+/** Runs the nightly appointments step against stubbed observations and model readings. */
+export async function readNightAppointments(
+  at: Date,
+  readings: NightReading[]
+) {
+  const unit = "unit_0000000000aa";
+  const who = await import("../memory/who");
+  const people = spyOn(who, "readPeople").mockResolvedValue({} as People);
+  const facts = spyOn(who, "observationsNow").mockResolvedValue({
+    all: [],
+    observations: readings.flatMap((a) =>
+      a.observations.map((id) => ({
+        ...Observation.parse({
+          area: null,
+          at: ARRIVAL_AT,
+          confidence: 1,
+          date: "2031-03-10",
+          id,
+          importance: 1,
+          madeBy: { model: "m", prompt: "p", run: "r", unitHash: "h" },
+          modality: "plan",
+          quote: "A meeting",
+          schemaVersion: 1,
+          source: { channel: "whatsapp", ref: a.ref ?? "m1" },
+          speaker: "person:me",
+          subjects: [],
+          text: "A meeting",
+          type: "promise",
+          tz: "Europe/Paris",
+          unit,
+          validFrom: null,
+          validTo: null,
+          when: a.when ?? a.start.slice(0, 10),
+        }),
+        refiled: false,
+        speakerName: undefined,
+        unmapped: false,
+      }))
+    ),
+    statusInputs: {
+      corrections: [],
+      live: new Set([unit]),
+      retired: new Map(),
+      standing: new Map(),
+    },
+  });
+  const reply = spyOn(
+    await import("../models/llm"),
+    "askOnce"
+  ).mockResolvedValue({
+    appointments: readings.map(({ observations, ref: _, when: __, ...a }) => ({
+      ...a,
+      facts: observations,
+      place: null,
+      timeGuessed: false,
+    })),
+  });
+  try {
+    setSystemTime(at);
+    await appointments();
+    return readAppointments()?.appointments ?? [];
+  } finally {
+    setSystemTime();
+    reply.mockRestore();
+    facts.mockRestore();
+    people.mockRestore();
+  }
 }

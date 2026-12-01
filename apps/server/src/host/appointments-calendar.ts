@@ -246,6 +246,24 @@ async function pushAdded(d: AppointmentDraft) {
   });
 }
 
+const recordUpdatedOccurrence = (
+  d: AppointmentDraft,
+  id: string,
+  now: Date
+) => {
+  const last = readAppointmentEvents().byAppointment.get(d.of);
+  const next = occurrenceFrom(d);
+  const moved =
+    last?.occurrence?.from !== next?.from ||
+    last?.occurrence?.to !== next?.to ||
+    last?.occurrence?.zone !== next?.zone;
+  if (last?.op === "created" && last.event === id && moved) {
+    appendEvent("created", { ...last, occurrence: next }, now);
+    return;
+  }
+  log("calendar.write", { appointment: d.of, event: id, op: "update" });
+};
+
 /** One sync, Remove or Undo at a time, across processes: the watcher's ticks, the connector's calls and the main session's share it. */
 const inTurn = oneAtATimeAcross(join(LIFE_STATE_DIR, "appointments.lock"));
 
@@ -357,7 +375,7 @@ async function sync(now: Date) {
   for (const { d, id } of update) {
     // biome-ignore lint/performance/noAwaitInLoops: one call at a time, Google's rate limit
     await cal.update(id, fieldsOf(d), props(d));
-    log("calendar.write", { appointment: d.of, event: id, op: "update" });
+    recordUpdatedOccurrence(d, id, now);
   }
   for (const d of create) {
     // biome-ignore lint/performance/noAwaitInLoops: one call at a time, Google's rate limit

@@ -1,7 +1,7 @@
-import { expect, setSystemTime, spyOn, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { appendJsonl, writeWhole } from "../core/files";
-import { appointments, readAppointments } from "../memory/appointments";
+import { readAppointments } from "../memory/appointments";
 import {
   APPOINTMENT_EVENTS,
   APPOINTMENTS,
@@ -9,10 +9,8 @@ import {
   ZONES,
 } from "../memory/memory-files";
 import { readAppointmentSheet } from "../memory/read-appointments";
-import type { People } from "../memory/who";
 import { noteZone, noteZones } from "../memory/zones";
-import { type Appointment, AppointmentEvent } from "../records/appointment";
-import { Observation } from "../records/observation";
+import { AppointmentEvent } from "../records/appointment";
 import {
   readPublishedMeeting,
   removeAppointment,
@@ -28,6 +26,7 @@ import {
   NOW,
   noReads,
   pushed,
+  readNightAppointments,
   useAppointmentCalendar,
   writeNightAppointments,
 } from "./appointments-calendar-test-harness";
@@ -157,77 +156,6 @@ test("a pending Bangkok to Paris cut resolves new civil times and Undo where he 
     writeWhole(ZONES, saved);
   }
 });
-
-async function readNightAppointments(
-  at: Date,
-  readings: Pick<
-    Appointment,
-    "start" | "end" | "allDay" | "zone" | "title" | "observations"
-  >[]
-) {
-  const unit = "unit_0000000000aa";
-  const who = await import("../memory/who");
-  const people = spyOn(who, "readPeople").mockResolvedValue({} as People);
-  const facts = spyOn(who, "observationsNow").mockResolvedValue({
-    all: [],
-    observations: readings.flatMap((a) =>
-      a.observations.map((id) => ({
-        ...Observation.parse({
-          area: null,
-          at: ARRIVAL_AT,
-          confidence: 1,
-          date: "2031-03-10",
-          id,
-          importance: 1,
-          madeBy: { model: "m", prompt: "p", run: "r", unitHash: "h" },
-          modality: "plan",
-          quote: "A meeting",
-          schemaVersion: 1,
-          source: { channel: "whatsapp", ref: "m1" },
-          speaker: "person:me",
-          subjects: [],
-          text: "A meeting",
-          type: "promise",
-          tz: "Europe/Paris",
-          unit,
-          validFrom: null,
-          validTo: null,
-          when: a.start.slice(0, 10),
-        }),
-        refiled: false,
-        speakerName: undefined,
-        unmapped: false,
-      }))
-    ),
-    statusInputs: {
-      corrections: [],
-      live: new Set([unit]),
-      retired: new Map(),
-      standing: new Map(),
-    },
-  });
-  const reply = spyOn(
-    await import("../models/llm"),
-    "askOnce"
-  ).mockResolvedValue({
-    appointments: readings.map(({ observations, ...a }) => ({
-      ...a,
-      facts: observations,
-      place: null,
-      timeGuessed: false,
-    })),
-  });
-  try {
-    setSystemTime(at);
-    await appointments();
-    return readAppointments()?.appointments ?? [];
-  } finally {
-    setSystemTime();
-    reply.mockRestore();
-    facts.mockRestore();
-    people.mockRestore();
-  }
-}
 
 test.each([
   ["before expiry", NOW, null],
