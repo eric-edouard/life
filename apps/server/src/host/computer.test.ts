@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { computerLineOf, freeSpaceOf, isCapable } from "./computer";
+import {
+  computerLineOf,
+  freeSpaceOf,
+  isCapable,
+  LOCAL_LANGUAGES,
+} from "./computer";
 
 test("the line names the Mac, its chip without Apple, its memory and its free space", () => {
   expect(
@@ -26,4 +31,6 @@ test("only an Apple chip, macOS 14 and 16 GB of memory can hear his voice", () =
   expect(isCapable({ ...apple, chip: "Intel Core i7" })).toBe(false);
   expect(isCapable({ ...apple, macosMajor: 13 })).toBe(false);
   expect(isCapable({ ...apple, gigabytes: 8 })).toBe(false);
+  expect(LOCAL_LANGUAGES).toContain("English");
+  expect(LOCAL_LANGUAGES).not.toContain("Thai");
 });

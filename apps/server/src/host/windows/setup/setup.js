@@ -3,6 +3,13 @@
 // helper commands through the supervisor (`POST /run`, allowlisted there): a step whose answer is known is skipped, and every
 // answer is one command, one settings write or one page in his browser.
 
+import {
+  cleanPhone,
+  createStepsUI,
+  E164,
+  invalidPhone,
+} from "./setup-steps.js";
+
 const STEPS = [
   "computer",
   "you",
@@ -53,6 +60,7 @@ const S = {
   elevenKey: "",
   elevenWhy: "",
   email: "",
+  extraGoogle: "",
   far: null,
   flows: {},
   folder: null,
@@ -70,6 +78,7 @@ const S = {
   originWhy: "",
   paired: false,
   pairedAtEntry: false,
+  phone: "",
   picked: {},
   rowWhy: {},
   saveWhy: "",
@@ -165,6 +174,17 @@ async function readState() {
   ]);
   if (app) {
     S.app = app;
+    if (app.owner) {
+      if (!S.name && app.owner.name) {
+        S.name = app.owner.name;
+      }
+      if (!S.email && app.owner.email) {
+        S.email = app.owner.email;
+      }
+      if (!S.phone && app.owner.phone) {
+        S.phone = app.owner.phone;
+      }
+    }
   }
   if (settings) {
     S.settings = settings;
@@ -259,189 +279,13 @@ function go(by) {
 
 // MARK: - Drawing
 
-const esc = (text) =>
-  String(text ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-
-/** The mark: Life's L, in the page's cream (`setup-server.ts` serves it in `currentColor`). */
-const mark = () => '<div class="mark"></div>';
-
-/** A step's lines that tick themselves: what it runs, the one running, and, when one failed, its why and fix. */
-function flowLines(id) {
-  const flow = S.flows[id];
-  if (!flow) {
-    return "";
-  }
-  const lines = flow.lines.map((line, i) => {
-    const now = i === flow.at && !flow.done;
-    const cls =
-      i < flow.at || flow.done ? "done" : now ? (flow.why ? "bad" : "now") : "";
-    const right =
-      now && !flow.why
-        ? `<small><span class="spin"></span>${esc(line.wait)}</small>`
-        : "";
-    const why =
-      now && flow.why
-        ? `<span class="why">${esc(flow.why)}${line.fix ? `<button type="button" class="chip sm" data-retry="${id}">${esc(line.fix)}</button>` : ""}</span>`
-        : "";
-    return `<li class="${cls}">${esc(line.t)}${right}${why}</li>`;
-  });
-  const opened = S.openedUrl
-    ? `<div class="opened">Opened in your browser. <a href="${esc(S.openedUrl)}" target="_blank" rel="noreferrer">Open it again</a></div>`
-    : "";
-  return `<ol class="steps">${lines.join("")}</ol>${opened}`;
-}
-
-/** An option card: a radio, its name, one line of facts and what it costs. */
-function optionCard(o) {
-  const fig = o.fig
-    ? `<span class="fig">${esc(o.fig)}${o.figSmall ? `<small>${esc(o.figSmall)}</small>` : ""}</span>`
-    : "";
-  const pick = o.pick ? "<em>Life's pick</em>" : "";
-  return `<button type="button" class="opt" role="radio" ${o.data} aria-checked="${o.chosen}"><i></i><span><b>${esc(o.title)}${pick}</b><small>${esc(o.text)}</small></span>${fig}</button>`;
-}
-
-const STEPS_UI = {
-  ai() {
-    const running = S.flows.ai?.running === true;
-    const cards = AI_PICKS.map((pick) =>
-      optionCard({
-        chosen: String(S.ai === pick.id),
-        data: `data-ai="${pick.id}"`,
-        fig: pick.fig,
-        figSmall: pick.figSmall,
-        text: pick.line,
-        title: pick.name,
-      })
-    ).join("");
-    const flow = S.flows.ai ? `<div class="tile">${flowLines("ai")}</div>` : "";
-    const privacy =
-      S.ai && S.ai !== "claude"
-        ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
-        : "";
-    return `${mark()}<h2 class="q">Which AI should Life think with?</h2><p class="lead">Life sends it your words to understand them, on your own account. You can switch later by asking Life.</p><div class="opts"${running ? ' style="opacity:.5"' : ""}>${cards}</div>${flow}${privacy}`;
-  },
-  backup() {
-    if (S.backupKey) {
-      return `${mark()}<h2 class="q">Keep this key somewhere safe</h2><p class="lead">It opens your backup if this PC is lost. It is shown only now.</p><div class="key">${esc(S.backupKey)}</div><div class="chips"><button type="button" class="chip" data-copy>Copy</button></div><div class="priv">Without this key nobody can read the copy: not ${esc(provider())}, not Life's developer.</div>`;
-    }
-    if (S.folders.length === 0) {
-      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Every night, encrypted, so a lost PC loses nothing.</p><div class="say">No OneDrive or Google Drive on this PC yet.</div>${whyLine(S.saveWhy)}`;
-    }
-    const cards = S.folders
-      .map((folder) =>
-        optionCard({
-          chosen: String(S.folder?.path === folder.path),
-          data: `data-bk="${esc(folder.path)}"`,
-          fig: "",
-          text: "Found on this PC",
-          title: folder.name,
-        })
-      )
-      .join("");
-    return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Every night, encrypted, so a lost PC loses nothing.</p><div class="opts">${cards}</div><div class="tile"><div class="say">Life keeps its folder downloaded on this PC, so the copy never leaves it first.</div></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
-  },
-  computer() {
-    const pc = S.computer;
-    return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? "Reading this PC…")}</b></div>${pc ? `<div class="say">${pc.capable ? "It can hear your voice itself." : "Your voice will be heard by ElevenLabs: this PC can’t do it itself yet."}</div>` : ""}</div>`;
-  },
-  far() {
-    const far = aiIntegration()?.howFarBack;
-    if (!far) {
-      return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first. You can use it from tonight.</p><div class="num"><span class="spin"></span>Reading what your sources hold…</div>`;
-    }
-    const held = S.ints.filter(
-      (x) => x.group === "sources" && x.state !== "off" && x.holds
-    );
-    const holding = held.length
-      ? `<div class="tile">${held.map((x) => `<div class="kv"><span>${esc(x.name)}</span><b>${esc(x.holds)}</b></div>`).join("")}</div>`
-      : "";
-    const cards = far.choices
-      .map((choice, i) =>
-        optionCard({
-          chosen: String(picked()?.from === choice.from),
-          data: `data-far="${esc(choice.from)}"`,
-          fig:
-            choice.usd === undefined
-              ? "On your Claude plan"
-              : `about $${Math.round(choice.usd)}`,
-          pick: i === 1,
-          text:
-            choice.hours < 8
-              ? "ready tonight"
-              : `about ${Math.round(choice.hours)} hours`,
-          title: choice.label,
-        })
-      )
-      .join("");
-    return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first. You can use it from tonight.</p>${holding}<div class="opts">${cards}</div><div class="priv">Read by ${esc(aiIntegration()?.name ?? "the AI you chose")}, on your own account. Your pick is your OK: Life never asks again for this.</div>${whyLine(S.saveWhy)}`;
-  },
-  langs() {
-    const pills = LANGS.map(
-      (l) =>
-        `<button type="button" class="val" data-lang="${l}" aria-pressed="${Boolean(S.langs[l])}">${l}</button>`
-    ).join("");
-    const key = S.voiceKeySet
-      ? flowLines("voiceDone")
-      : S.flows.voice
-        ? `${flowLines("voice")}${S.flows.voice.done ? `<div class="field"><label for="eleven">Paste your key here</label><input id="eleven" type="password" value="${esc(S.elevenKey)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-save>Save</button></div>${whyLine(S.elevenWhy)}` : ""}`
-        : `<button type="button" class="chip" data-eleven>Set up ElevenLabs</button>`;
-    return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">ElevenLabs hears your voice for this PC.</div><div class="kv"><span>Paid to ElevenLabs</span><b>$0.20 an hour heard</b></div>${key}<div class="priv">Only your recordings go to ElevenLabs, on your account. A few hours a month are free.</div></div>`;
-  },
-  phone() {
-    const { paired } = S;
-    const originWhy = phoneOriginProblem();
-    const scan = originWhy
-      ? `<div class="num"><i>2</i>Set a reachable HTTPS address first</div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(S.origin)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-save-origin>Save address</button></div>${whyLine(S.originWhy)}`
-      : S.link
-        ? `<div class="num"><i>2</i>Then open Life and scan this</div><div class="qr" id="qr"></div>${S.code ? `<div class="code">Connecting ChatGPT or Claude? Type <b>${esc(S.code)}</b></div>` : ""}<div class="num"><span class="spin"></span>Waiting for your phone…</div>`
-        : `<div class="num"><i>2</i>Then open Life and scan this</div><button type="button" class="chip" data-code>Show the code</button>${whyLine(S.saveWhy)}<div class="num"><span class="spin"></span>Waiting for your phone…</div>`;
-    const scanOrPaired = paired
-      ? '<div class="say ok">✓ Paired with your phone</div>'
-      : `<div class="qrw">${scan}</div>`;
-    return `${mark()}<h2 class="q">${paired ? "Your phone is in" : "Now your iPhone"}</h2><p class="lead">${paired ? (S.pairedAtEntry ? "Life goes on from there." : "Life goes on from there. This tab can be closed.") : "Everything else happens on your phone, with Life."}</p><div class="two-up"><div class="num"><i>1</i>Open the invite we emailed to ${esc(S.email || "your address")}</div><div>${scanOrPaired}</div></div>`;
-  },
-  sources() {
-    const list = sources();
-    const rows = list
-      .map((x) => {
-        const ticked = Boolean(S.picked[x.id]) || x.state !== "off";
-        const value = x.value
-          ? `<span class="vl"><q>${esc(x.value.ask)}</q> <span>${esc(x.value.answer)}</span></span>`
-          : "";
-        const why = S.rowWhy?.[x.id]
-          ? `<span class="why">${esc(S.rowWhy[x.id])}</span>`
-          : `<span class="priv">${esc(x.privacy)}</span>`;
-        const state = ticked ? srcState(x) : "";
-        return `<button type="button" class="irow" role="checkbox" data-src="${esc(x.id)}" aria-checked="${ticked}"><span class="tk"></span><span class="tx"><b>${esc(x.name)}</b>${value}${why}</span><span class="st">${state}</span></button>`;
-      })
-      .join("");
-    const names = S.ints
-      .filter((x) => x.group === "messaging")
-      .map((x) => x.name);
-    const last = names.at(-1);
-    const listed =
-      names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${last}` : last;
-    const phone = listed
-      ? `<div class="priv">${esc(listed)} connect from your phone, after this.</div>`
-      : "";
-    return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${phone}`;
-  },
-  you() {
-    return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">Read from this PC. Life calls you by your first name.</p><div class="field"><label for="name">Name</label><input id="name" value="${esc(S.name)}" autocomplete="off"></div><div class="field"><label for="email">Email</label><input id="email" value="${esc(S.email)}" autocomplete="off"></div><div class="priv">Life uses your name to know which messages are yours. The email is where your phone’s invite goes.</div>`;
-  },
-};
-
-/** A step's failure, in the helper's own words. */
-const whyLine = (why) => (why ? `<div class="why">${esc(why)}</div>` : "");
-
-/** The sources setup offers: Google first, and no macOS ones (the supervisor already drops those, `appHere`). */
+/** The sources setup offers: Google first, no Gmail duplicate, no Apple Health (enabled on phone sync), and no macOS ones (`appHere`). */
 function sources() {
   const all = S.ints.filter(
-    (x) => x.group === "sources" && x.id !== "source:gmail"
+    (x) =>
+      x.group === "sources" &&
+      x.id !== "source:gmail" &&
+      x.id !== "source:apple-health"
   );
   return [
     ...all.filter((x) => x.id === "google"),
@@ -449,21 +293,23 @@ function sources() {
   ];
 }
 
-/** A source's state as the row shows it. */
-function srcState(x) {
-  const dots = { broken: "!", connecting: "spin", working: "✓" };
-  const dot = dots[x.state];
-  if (dot === "✓") {
-    return '<span class="ok">✓</span>';
-  }
-  if (dot === "!") {
-    return '<span class="flag">!</span>';
-  }
-  if (dot === "spin") {
-    return '<span class="spin"></span>';
-  }
-  return x.state === "waiting_on_user" ? '<span class="ai">Waiting</span>' : "";
-}
+const hasEnabledSources = () => sources().some((x) => x.state !== "off");
+
+/** The cloud a copy would go to, by the folder's first name: what may never read his key. */
+const provider = () => S.folder?.name?.split(" ")[0] ?? "Life";
+
+const STEPS_UI = createStepsUI({
+  AI_PICKS,
+  aiIntegration,
+  hasEnabledSources,
+  integrationOf,
+  LANGS,
+  phoneOriginProblem,
+  picked,
+  provider,
+  S,
+  sources,
+});
 
 /** What connecting would do, none while a ticked row connects, and what is left once nothing more can be done here. */
 function sourcesAnswer() {
@@ -486,17 +332,18 @@ function sourcesAnswer() {
   return broken > 0 ? `Continue, fix ${broken} later` : "Continue";
 }
 
-/** The range "How far back" would read from: the last year until he picks another, which is Life's own pick. */
+/** The range "How far back" would read from: Life's pick from the server until he picks another. */
 function picked() {
   const choices = aiIntegration()?.howFarBack?.choices ?? [];
   if (choices.length === 0) {
     return null;
   }
-  return choices.find((c) => c.from === S.far) ?? choices[1] ?? choices[0];
+  return (
+    choices.find((c) => c.from === S.far) ??
+    choices.find((c) => c.pick) ??
+    choices[0]
+  );
 }
-
-/** The cloud a copy would go to, by the folder's first name: what may never read his key. */
-const provider = () => S.folder?.name?.split(" ")[0] ?? "Life";
 
 /** The one cream answer at the foot, or none while the step has nothing to answer. */
 function answer() {
@@ -512,6 +359,9 @@ function answer() {
     case "computer":
       return "Start";
     case "far": {
+      if (!hasEnabledSources()) {
+        return "Continue";
+      }
       const choices = aiIntegration()?.howFarBack?.choices ?? [];
       const at = choices.findIndex((c) => c.from === picked()?.from);
       return at >= 0 ? FAR[at] : null;
@@ -521,7 +371,7 @@ function answer() {
     case "sources":
       return sourcesAnswer();
     case "you":
-      return S.name.trim() ? "That’s me" : null;
+      return S.name.trim() && !invalidPhone(S.phone) ? "That’s me" : null;
     default:
       return null;
   }
@@ -573,16 +423,27 @@ function wire() {
   const body = document.getElementById("body");
   /** @type {NodeListOf<HTMLElement>} */
   const all = body.querySelectorAll(
-    "[data-ai],[data-bk],[data-code],[data-copy],[data-eleven],[data-far],[data-lang],[data-retry],[data-save],[data-save-origin],[data-src]"
+    "[data-add-google],[data-ai],[data-bk],[data-code],[data-copy],[data-eleven],[data-far],[data-lang],[data-retry],[data-save],[data-save-origin],[data-skip],[data-src]"
   );
   for (const el of all) {
     el.onclick = () => tap(el);
   }
+  const syncGo = () => {
+    /** @type {HTMLButtonElement | null} */
+    const goButton = document.getElementById("go");
+    if (!goButton) {
+      return;
+    }
+    const label = answer();
+    goButton.hidden = !label;
+    goButton.textContent = label ?? "";
+  };
   /** @type {HTMLInputElement} */
   const name = body.querySelector("#name");
   if (name) {
     name.oninput = () => {
       S.name = name.value;
+      syncGo();
     };
   }
   /** @type {HTMLInputElement} */
@@ -590,6 +451,22 @@ function wire() {
   if (email) {
     email.oninput = () => {
       S.email = email.value;
+    };
+  }
+  /** @type {HTMLInputElement} */
+  const phone = body.querySelector("#phone");
+  if (phone) {
+    phone.oninput = () => {
+      S.phone = phone.value;
+      syncGo();
+    };
+    phone.onblur = () => draw();
+  }
+  /** @type {HTMLInputElement} */
+  const extraGoogle = body.querySelector("#extra-google");
+  if (extraGoogle) {
+    extraGoogle.oninput = () => {
+      S.extraGoogle = extraGoogle.value;
     };
   }
   /** @type {HTMLInputElement} */
@@ -609,7 +486,9 @@ function wire() {
 }
 
 function tap(el) {
-  if (el.dataset.ai) {
+  if (el.dataset.addGoogle !== undefined) {
+    connectAnotherGoogle();
+  } else if (el.dataset.ai) {
     pickAI(el.dataset.ai);
   } else if (el.dataset.bk) {
     S.folder = S.folders.find((f) => f.path === el.dataset.bk) ?? null;
@@ -632,6 +511,8 @@ function tap(el) {
     saveElevenKey();
   } else if (el.dataset.saveOrigin !== undefined) {
     saveOrigin();
+  } else if (el.dataset.skip !== undefined) {
+    go(1);
   } else if (el.dataset.src) {
     toggleSource(el.dataset.src);
   }
@@ -657,6 +538,9 @@ document.addEventListener("click", (event) => {
 async function answered() {
   const id = stepNow();
   switch (id) {
+    case "ai":
+      go(1);
+      return;
     case "backup":
       if (S.backupKey) {
         S.backupKey = null;
@@ -669,14 +553,26 @@ async function answered() {
       go(1);
       return;
     case "far":
+      if (!hasEnabledSources()) {
+        go(1);
+        return;
+      }
       await readFrom();
       return;
     case "langs":
       await startVoice();
       return;
-    case "sources":
-      await connectAll();
+    case "sources": {
+      const fresh = sources().filter(
+        (x) => S.picked[x.id] && x.state === "off"
+      );
+      if (fresh.length > 0) {
+        await connectAll();
+      } else {
+        go(1);
+      }
       return;
+    }
     case "you":
       go(1);
       return;
@@ -698,6 +594,7 @@ function toggleSource(id) {
 async function connectAll() {
   const on = sources().filter((x) => S.picked[x.id] && x.state === "off");
   const added = [];
+  let googleAccount = "";
   for (const x of on) {
     if (x.id === "google") {
       if (!S.email) {
@@ -710,19 +607,47 @@ async function connectAll() {
         continue;
       }
       S.rowWhy.google = undefined;
+      googleAccount = S.email;
       added.push("gmail");
     } else if (x.id.startsWith("source:")) {
       added.push(x.id.slice("source:".length));
     }
   }
   if (added.length > 0) {
-    await writeSettings({
+    const patch = {
       sources: [
         ...(S.settings.sources ?? []),
         ...added.filter((a) => !(S.settings.sources ?? []).includes(a)),
       ],
-    });
+    };
+    if (googleAccount && !S.settings.appointmentsCalendar) {
+      patch.appointmentsCalendar = {
+        account: googleAccount,
+        calendar: "primary",
+      };
+    }
+    await writeSettings(patch);
   }
+  await readState();
+  draw();
+}
+
+/** Signs in one more Google account after the first is connected. */
+async function connectAnotherGoogle() {
+  const address = S.extraGoogle.trim();
+  if (!address.includes("@")) {
+    S.rowWhy.google = "Enter a Google email address to connect.";
+    draw();
+    return;
+  }
+  const signedIn = await command(["connect-google", address]);
+  if (signedIn.code !== 0) {
+    S.rowWhy.google = signedIn.error || "Google sign-in didn't finish.";
+    draw();
+    return;
+  }
+  S.rowWhy.google = undefined;
+  S.extraGoogle = "";
   await readState();
   draw();
 }
@@ -841,6 +766,7 @@ function aiCommand() {
   if (started()) {
     return ["ai", S.ai];
   }
+  const cleaned = cleanPhone(S.phone);
   return [
     "init",
     "--name",
@@ -850,6 +776,7 @@ function aiCommand() {
     "--language",
     memoryLanguage(),
     ...(S.email ? ["--email", S.email] : []),
+    ...(cleaned && E164.test(cleaned) ? ["--phone", cleaned] : []),
   ];
 }
 

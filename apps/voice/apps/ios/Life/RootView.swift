@@ -60,7 +60,7 @@ struct RootView: View {
                     // Before pairing there is no Life to answer: the app makes the turn, its why then its card.
                     ScrollView {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                            Text("Let’s connect this phone to Life on your Mac.").font(.rowTitle)
+                            Text("Let’s connect this phone to Life on your computer.").font(.rowTitle)
                             PairingCard()
                         }
                         .padding(Metrics.Spacing.l)

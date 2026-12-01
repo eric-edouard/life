@@ -56,6 +56,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
   };
   expect(Object.keys(app).toSorted()).toEqual([
     "nightlyEveryMinutes",
+    "owner",
     "phonePairProblem",
     "phonePaired",
     "restartAfterSeconds",
@@ -117,7 +118,17 @@ test("setup runs these commands and no others", () => {
     ["computer"],
     ["settings", "set", '{"backfillFrom":"2025-01-01"}'],
     ["init", "--name", "Sam", "--engine", "claude", "--language", "English"],
-    ["init", "--name", "Sam", "--engine", "both", "--email", "sam@example.com"],
+    [
+      "init",
+      "--name",
+      "Sam",
+      "--engine",
+      "both",
+      "--email",
+      "sam@example.com",
+      "--phone",
+      "+15550000000",
+    ],
     ["ai", "openrouter"],
     ["sign-in", "claude", "install"],
     ["sign-in", "claude"],
@@ -153,7 +164,7 @@ test("setup runs these commands and no others", () => {
     ["import", "a", "b"],
     ["export", "C:\\tmp"],
     ["config", "set"],
-    ["init", "--name", "Sam", "--engine", "claude", "--phone", "+15550000000"],
+    ["init", "--name", "Sam", "--engine", "claude", "--unknown", "value"],
   ]) {
     expect([args, isSetupCommand(args)]).toEqual([args, false]);
   }
@@ -251,5 +262,23 @@ test("setup server invokes onMutate after mutating commands and skips read-only 
     expect(mutations).toBe(2);
   } finally {
     local.close();
+  }
+});
+
+test("setup serves setup.js and setup-steps.js as JavaScript modules", async () => {
+  const results = await Promise.all(
+    ["/setup.js", "/setup-steps.js"].map(async (path) => {
+      const res = await fetch(at(path));
+      return {
+        length: (await res.text()).length,
+        status: res.status,
+        type: res.headers.get("content-type"),
+      };
+    })
+  );
+  for (const r of results) {
+    expect(r.status).toBe(200);
+    expect(r.type).toContain("text/javascript");
+    expect(r.length).toBeGreaterThan(0);
   }
 });

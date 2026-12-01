@@ -234,6 +234,7 @@ const LISTED: Descriptor[] = [
     name: "github",
     newest: newestGithub,
     read: (since, before) => readGithub(since, undefined, before),
+    retired: true,
     silentAfter: Number.POSITIVE_INFINITY,
     // Copied no more (github.ts): the archive keeps what it holds, and its exports carry it.
     store: { copies: "messages" },
@@ -382,6 +383,7 @@ const LISTED: Descriptor[] = [
     kind: "repo",
     label: "Git",
     name: "git",
+    retired: true,
     silentAfter: 72 * HOUR,
   },
   // His time in each app and website (Biome), on the Mac and the iOS devices that sync to it. The system writes it, so
@@ -572,7 +574,7 @@ export type Readable = Descriptor & {
 export const hasReader = (s: Descriptor): s is Readable =>
   s.kind !== "voice" && Boolean(s.read);
 
-/** A retired source has only its stored units, never new events. */
+/** A stored-only source has no reader (`read`), only its previously built units. */
 export const isStoredOnly = (s: Descriptor) =>
   s.kind !== "voice" && !hasReader(s);
 

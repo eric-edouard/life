@@ -381,9 +381,11 @@ function answered(
   }
 }
 
-// Who transcribes the next blocks: the speech service when switched to it (`speech` or `local`) and set up, else Scribe.
+// Who transcribes the next blocks: the speech service when switched to it (`speech` or `local`) or when no ElevenLabs
+// key is configured (and the speech service is set up), else Scribe.
 const transcriberNow = (config: Config) =>
-  ["speech", "local"].includes(switches().transcriber) &&
+  (["speech", "local"].includes(switches().transcriber) ||
+    !config.ELEVENLABS_API_KEY) &&
   speechServiceSet(config)
     ? ("speech" as const)
     : ("scribe" as const);
@@ -714,7 +716,10 @@ export function jobWorker(
   const sendable = () =>
     !stopped &&
     switches().transcription &&
-    !(plan.level() === "out" && scribeTranscribes());
+    !(
+      scribeTranscribes() &&
+      (!config.ELEVENLABS_API_KEY || plan.level() === "out")
+    );
 
   // The blocks that are due close first, and the worker wakes when the next may; a failure there
   // (the bucket down) is logged and never holds back a send.

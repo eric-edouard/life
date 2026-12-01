@@ -228,6 +228,8 @@ export interface HowFarBackChoice {
   from: string;
   hours: number;
   label: string;
+  /** Life's recommended default range for setup. */
+  pick?: true;
   tokens: number;
   usd?: number;
 }
@@ -409,7 +411,11 @@ export function howFarBackOf(o: {
   );
   const choices = [
     { from: daysBefore(o.today, 91), label: "The last 3 months" },
-    { from: daysBefore(o.today, 365), label: "The last year" },
+    {
+      from: daysBefore(o.today, 365),
+      label: "The last year",
+      pick: true as const,
+    },
     { from: (earliest ?? o.today).slice(0, 10), label: "Everything" },
   ].map((c) => {
     const { hours, tokens, usd } = backfillEstimateOf(
@@ -581,7 +587,9 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
     name: "Google",
     terms: GOOGLE_TERMS,
   });
-  const sources = SOURCES.filter((d) => d.integration && appHere(d)).map((d) =>
+  const sources = SOURCES.filter(
+    (d) => d.integration && appHere(d) && !(d.retired && !reads.on.has(d.name))
+  ).map((d) =>
     integrationOf({
       ...linesFor(d),
       facts: integrationFactsOf(d, reads),

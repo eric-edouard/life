@@ -17,6 +17,7 @@ import { openInBrowser, runHelper, type SetupRunner } from "./children";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
+import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
 
 // Setup's page on Windows: the Mac's setup window, as a page the supervisor serves on 127.0.0.1 alone (`serveSetup`),
 // behind the local key (`http/local-key.ts`) and with its own origin checked, so no other page and no rebinding name reaches
@@ -32,6 +33,10 @@ const PAGE = setupHtml as unknown as string;
 const STATIC: Record<string, { file: string; type: string }> = {
   "/": { file: PAGE, type: "text/html; charset=utf-8" },
   "/Manrope.ttf": { file: manrope, type: "font/ttf" },
+  "/setup-steps.js": {
+    file: setupStepsJs,
+    type: "text/javascript; charset=utf-8",
+  },
   "/setup.css": { file: setupCss, type: "text/css; charset=utf-8" },
   "/setup.js": { file: setupJs, type: "text/javascript; charset=utf-8" },
 };
@@ -57,7 +62,13 @@ export interface SetupServer {
 }
 
 /** The arguments `init` takes, with their values: setup's one command with flags. */
-const INIT_FLAGS = new Set(["--email", "--engine", "--language", "--name"]);
+const INIT_FLAGS = new Set([
+  "--email",
+  "--engine",
+  "--language",
+  "--name",
+  "--phone",
+]);
 /** What `init --engine` offers (`ENGINE_CHOICES`): memory on one engine, or memory on one and the desk on the other. */
 const ENGINES = ["both", "claude", "openrouter"];
 

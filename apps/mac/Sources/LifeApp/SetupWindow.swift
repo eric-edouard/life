@@ -105,10 +105,10 @@ final class Setup {
   /// the phone pairs, which ends setup.
   static let keptStep = "setupStep"
 
-  /// The languages setup offers, in the design's order.
-  static let languages = ["English", "French", "German", "Spanish", "Thai", "Italian", "Portuguese"]
-  /// What local speech hears: every one of them but Thai.
-  static let heardHere = ["English", "French", "German", "Spanish", "Italian", "Portuguese"]
+  /// The languages setup offers, in the design's order, plus Other for languages outside local speech and Thai routing.
+  static let languages = ["English", "French", "German", "Spanish", "Thai", "Italian", "Portuguese", "Other"]
+  /// Fallback list until `life computer` answers with `localLanguages`.
+  private static let fallbackLocalLanguages = ["English", "French", "German", "Spanish", "Italian", "Portuguese"]
   /// What each Mac reports for a language (`Locale`), so the Mac's own language starts ticked.
   private static let languageCodes = [
     "en": "English", "fr": "French", "de": "German", "es": "Spanish", "th": "Thai", "it": "Italian",
@@ -128,6 +128,7 @@ final class Setup {
   // Step 2: him.
   var name = NSFullUserName()
   var email = ""
+  var phone = ""
   // Step 3: how Life thinks.
   private(set) var ai: AIPick?
   /// Whether the AI's pick still has to be started: the command `pick` chose, run before its flow's first line and again
@@ -142,6 +143,7 @@ final class Setup {
   private(set) var ticked: Set<String> = []
   private(set) var say: [String] = []
   private(set) var rowWhy: [String: String] = [:]
+  var extraGoogle = ""
   private var askedFullDiskAccess = false
   // Step 6: how far back.
   private(set) var far: String?
@@ -162,8 +164,10 @@ final class Setup {
   private var phoneEntered = false
   // Every flow's lines, by the flow's name ("ai", "voice"): the steps that tick themselves.
   var flows: [String: Flow] = [:]
-  // The helper's settings: what step 7 skips on, and the sources step 5 adds to.
+  // The helper's settings: what step 7 skips on, and the sources/defaults step 5 adds to.
   private(set) var sources: [String] = []
+  private var hasAppointmentsCalendar = false
+  private var hasDescribePhotos = false
   private var current: SetupStep
   private var polling: Task<Void, Never>?
 
@@ -182,9 +186,9 @@ final class Setup {
   func start() async {
     if mac == nil {
       mac = await Helper.computer()
-      if email.isEmpty { email = await Self.icloudAddress() }
     }
     await refresh()
+    if email.isEmpty { email = await Self.icloudAddress() }
     await readSettings()
     await readVoiceKey()
     poll()
@@ -199,6 +203,11 @@ final class Setup {
   /// The helper's own answer and its integrations, then what the steps do with a fresh read.
   func refresh() async {
     await supervisor.refresh()
+    if let owner = supervisor.info?.owner {
+      if name.trimmed.isEmpty { name = owner.name }
+      if email.trimmed.isEmpty, let stored = owner.email { email = stored }
+      if phone.trimmed.isEmpty, let stored = owner.phone { phone = stored }
+    }
     if step == .sources { askForFullDiskAccess() }
     watchPhone()
   }
@@ -225,6 +234,8 @@ final class Setup {
     let becameReady = ready && !hasBackup
     hasBackup = ready
     sources = (json["sources"] as? [String]) ?? []
+    hasAppointmentsCalendar = json["appointmentsCalendar"] != nil
+    hasDescribePhotos = json["describePhotos"] != nil
     if refreshVoice && becameReady {
       _ = await Helper.run(["voice", "start", "--refresh"])
     }
@@ -384,13 +395,26 @@ final class Setup {
     await runFlow("ai")
   }
 
+  /// Strips spaces and punctuation from a phone input; valid when it matches E.164 (`+<6–15 digits>`).
+  static func cleanPhone(_ raw: String) -> String {
+    raw.trimmed.replacingOccurrences(of: #"[\s().-]+"#, with: "", options: .regularExpression)
+  }
+
+  var hasInvalidPhone: Bool {
+    guard !phone.trimmed.isEmpty else { return false }
+    return Self.cleanPhone(phone).wholeMatch(of: /^\+\d{6,15}$/) == nil
+  }
+
   /// The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name,
-  /// his email and the Mac's language.
+  /// his email, optional phone and the Mac's language.
   private var aiCommand: [String]? {
     guard let ai else { return nil }
     if supervisor.info?.started == true { return ["ai", ai.rawValue] }
+    let normalized = Self.cleanPhone(phone)
+    let phoneArgs = !normalized.isEmpty && !hasInvalidPhone ? ["--phone", normalized] : []
     return ["init", "--name", name, "--engine", ai.rawValue, "--language", Self.memoryLanguage]
-      + (email.isEmpty ? [] : ["--email", email])
+      + (email.trimmed.isEmpty ? [] : ["--email", email.trimmed])
+      + phoneArgs
   }
 
   /// Step 3's lines, in the design's order: Claude found or installed and signed in, then OpenRouter's key, its credits
@@ -494,20 +518,30 @@ final class Setup {
 
   // MARK: - Step 4: his languages
 
+  /// The languages local speech handles on this Mac, read from `life computer`.
+  var localLanguages: [String] {
+    mac?.localLanguages ?? Self.fallbackLocalLanguages
+  }
+
   /// The languages he ticked that this Mac can't hear: what ElevenLabs hears.
   var hearsElsewhere: [String] {
-    Self.languages.filter { langs.contains($0) && !Self.heardHere.contains($0) }
+    Self.languages.filter { langs.contains($0) && !localLanguages.contains($0) }
   }
 
-  /// Voice's language mode (its `transcriber` switch) from his languages: all on this Mac, ElevenLabs for the ones it
-  /// can't, or ElevenLabs whole on a Mac that can't hear speech itself.
+  /// Voice's language mode (its `transcriber` switch) from his languages: all on this Mac, ElevenLabs for Thai
+  /// (`speech` mode routes Thai turns only), or ElevenLabs whole when this Mac can't hear locally or Other is ticked.
   var languageMode: String {
-    mac?.capable != true ? "scribe" : hearsElsewhere.isEmpty ? "local" : "speech"
+    if mac?.capable != true || langs.contains("Other") { return "scribe" }
+    return hearsElsewhere.isEmpty ? "local" : "speech"
   }
 
-  /// A language's pill: ticking one is the whole answer, so it is taken at once.
+  /// A language's pill: ticking one is the whole answer, so it is taken at once (keeping at least one ticked).
   func toggle(_ language: String) {
-    if langs.contains(language) { langs.remove(language) } else { langs.insert(language) }
+    if langs.contains(language) {
+      if langs.count > 1 { langs.remove(language) }
+    } else {
+      langs.insert(language)
+    }
   }
 
   /// "Set up ElevenLabs": their API keys page in his browser, then the field where he pastes his key.
@@ -557,10 +591,20 @@ final class Setup {
 
   // MARK: - Step 5: what Life reads
 
-  /// The sources setup offers, Google first and Gmail not at all (Google covers it).
+  /// The sources setup offers, Google first, without Gmail duplicate or Apple Health (enabled automatically from iPhone).
   var sourceIntegrations: [Integration] {
-    let all = supervisor.integrations.filter { $0.group == "sources" && $0.id != "source:gmail" }
+    let all = supervisor.integrations.filter {
+      $0.group == "sources" && $0.id != "source:gmail" && $0.id != "source:apple-health"
+    }
     return all.filter { $0.id == "google" } + all.filter { $0.id != "google" }
+  }
+
+  /// Whether at least one source is already turned on.
+  var hasEnabledSources: Bool { sourceIntegrations.contains(where: \.isOn) }
+
+  /// Whether Google is already signed in and working.
+  var isGoogleConnected: Bool {
+    supervisor.integrations.first { $0.id == "google" }?.state == .working
   }
 
   /// The sources that need Full Disk Access, which macOS grants by hand in System Settings, and the rest.
@@ -579,7 +623,10 @@ final class Setup {
   }
 
   /// The ticked sources, as the integrations read now.
-  var tickedSources: [Integration] { sourceIntegrations.filter { ticked.contains($0.id) } }
+  var tickedSources: [Integration] { sourceIntegrations.filter { ticked.contains($0.id) || $0.isOn } }
+
+  /// Whether any ticked row is still off and needs connecting before advancing.
+  var hasFreshTickedSources: Bool { tickedSources.contains { $0.state == .off } }
 
   /// Whether Full Disk Access is granted: the server's own answer, the permission requirement's `done`.
   var fullDiskAccess: Bool {
@@ -598,31 +645,73 @@ final class Setup {
     return broken > 0 ? "Continue, fix \(broken) later" : "Continue"
   }
 
+  /// Primary button on Step 5: connects newly ticked sources, or advances when none remain to connect.
+  func connectOrAdvance() async {
+    if hasFreshTickedSources {
+      await connect()
+    } else {
+      advance()
+    }
+  }
+
+  /// Local calendar day (`YYYY-MM-DD`) in the Mac's current timezone, for `describePhotos.from`.
+  private static func localToday() -> String {
+    let parts = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+    return String(format: "%04d-%02d-%02d", parts.year ?? 2026, parts.month ?? 1, parts.day ?? 1)
+  }
+
   /// The answer "Connect": Google's consent first (it opens in his browser), then every other ticked row becomes a source
   /// the helper reads, and Life starts again on the settings that say so.
   func connect() async {
     var added: [String] = []
+    var googleAccount: String?
     for integration in tickedSources where integration.state == .off {
       if integration.id == "google" {
-        guard !email.isEmpty else {
+        let address = email.trimmed
+        guard !address.isEmpty else {
           rowWhy["google"] = "Life needs your email address to sign in to Google."
           continue
         }
-        let signedIn = await Helper.run(["connect-google", email])
+        let signedIn = await Helper.run(["connect-google", address])
         guard signedIn.code == 0 else {
           rowWhy["google"] = signedIn.err.trimmed
           continue
         }
         rowWhy["google"] = nil
+        googleAccount = address
         added.append("gmail")
       } else if integration.id.hasPrefix("source:") {
         added.append(String(integration.id.dropFirst("source:".count)))
       }
     }
     if !added.isEmpty {
-      await writeSettings(["sources": sources + added.filter { !sources.contains($0) }])
+      var patch: [String: Any] = ["sources": sources + added.filter { !sources.contains($0) }]
+      if let googleAccount, !hasAppointmentsCalendar {
+        patch["appointmentsCalendar"] = ["account": googleAccount, "calendar": "primary"]
+      }
+      if added.contains("photos"), !hasDescribePhotos {
+        patch["describePhotos"] = ["from": Self.localToday()]
+      }
+      await writeSettings(patch)
       await supervisor.restart()
     }
+    await refresh()
+  }
+
+  /// Connects an additional Google account (e.g. work + personal) after Google is already connected.
+  func connectAnotherGoogle() async {
+    let address = extraGoogle.trimmed
+    guard address.contains("@") else {
+      rowWhy["google"] = "Enter a Google email address to connect."
+      return
+    }
+    let signedIn = await Helper.run(["connect-google", address])
+    guard signedIn.code == 0 else {
+      rowWhy["google"] = signedIn.err.trimmed.isEmpty ? "Google sign-in didn't finish." : signedIn.err.trimmed
+      return
+    }
+    rowWhy["google"] = nil
+    extraGoogle = ""
     await refresh()
   }
 
@@ -652,10 +741,10 @@ final class Setup {
 
   // MARK: - Step 6: how far back
 
-  /// The range "How far back" would read from: the last year until he picks another, which is Life's own pick.
+  /// The range "How far back" would read from: Life's pick from the server until he picks another.
   var farPicked: Integration.HowFarBack.Choice? {
     guard let choices = aiIntegration?.howFarBack?.choices, !choices.isEmpty else { return nil }
-    return choices.first { $0.from == far } ?? choices.dropFirst().first ?? choices[0]
+    return choices.first { $0.from == far } ?? choices.first { $0.pick == true } ?? choices[0]
   }
 
   /// The sources that already hold something, and what: the tile above the ranges.

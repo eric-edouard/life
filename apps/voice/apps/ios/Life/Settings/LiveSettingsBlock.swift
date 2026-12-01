@@ -122,7 +122,10 @@ struct LiveSettingsBlock: View {
         RowGroup(label: "Needs you", labelColor: Palette.flag) {
             switch life.link {
             case .notPaired:
-                Row(title: "Not paired", icon: "desktopcomputer", detail: "Inbox and Matters need Life on your Mac.") {
+                Row(
+                    title: "Not paired", icon: "desktopcomputer",
+                    detail: "Inbox and Matters need Life on your computer."
+                ) {
                     RowButton(title: "Pair with Life") { _ = life.thread.answerOnPhone("pair") }
                 }
             case .noAnswer:

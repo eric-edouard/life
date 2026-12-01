@@ -27,21 +27,32 @@ struct ComputerStep: View {
   }
 }
 
-/// Step 2, him: his name and the address his phone's invite goes to, both read from this Mac where it can.
+/// Step 2, him: his name, email and optional phone, read from this Mac where it can.
 struct YouStep: View {
   @Bindable var setup: Setup
 
   var body: some View {
     SetupPage(
-      setup: setup, answer: setup.name.trimmed.isEmpty ? nil : "That’s me", act: { setup.advance() }
+      setup: setup,
+      answer: setup.name.trimmed.isEmpty || setup.hasInvalidPhone ? nil : "That’s me",
+      act: { setup.advance() }
     ) {
       Part(at: 0) { Question("Is this you?") }
       Part(at: 1) { Lead("Read from this Mac. Life calls you by your first name.") }
       Part(at: 2) { Field(label: "Name", text: $setup.name) }
       Part(at: 3) { Field(label: "Email", text: $setup.email) }
-      Part(at: 4) {
+      Part(at: 4) { Field(label: "Phone (optional, e.g. +33612345678)", text: $setup.phone) }
+      if setup.hasInvalidPhone {
+        Part(at: 5) {
+          Text("Use international format, like +33612345678, or leave blank.")
+            .font(Brand.sans(13.5))
+            .foregroundStyle(Brand.flag)
+        }
+      }
+      Part(at: 6) {
         PrivacyLine(
-          "Life uses your name to know which messages are yours. The email is where your phone’s invite goes.")
+          "Life uses your name and phone to know which messages are yours. The email is where your phone’s invite goes."
+        )
       }
     }
   }
@@ -98,12 +109,14 @@ struct LangsStep: View {
 
   var body: some View {
     SetupPage(
-      setup: setup, answer: setup.voiceKeySet ? "Continue" : nil, act: { Task { await setup.startVoice() } }
+      setup: setup,
+      answer: setup.languageMode == "local" || setup.voiceKeySet ? "Continue" : nil,
+      act: { Task { await setup.startVoice() } }
     ) {
       Part(at: 0) { Question("Which languages are spoken around you?") }
       Part(at: 1) { Lead("So Life hears your day right. Tick every one, even the occasional.") }
       Part(at: 2) {
-        HStack(spacing: 8) {
+        WrapLayout(spacing: 8) {
           ForEach(Setup.languages, id: \.self) { language in
             LanguagePill(language: language, on: setup.langs.contains(language)) { setup.toggle(language) }
           }
@@ -113,27 +126,32 @@ struct LangsStep: View {
     }
   }
 
-  /// What hears his voice: this Mac alone, or ElevenLabs for the languages it can't, on his own account. Voice's server
-  /// starts only with an ElevenLabs key, so the key is asked even when this Mac hears everything.
+  /// What hears his voice: this Mac alone (no ElevenLabs key needed), ElevenLabs for Thai (`speech`), or ElevenLabs
+  /// whole when this Mac can't hear speech itself or Other is ticked (`scribe`).
   @ViewBuilder private var eleven: some View {
     let elsewhere = setup.hearsElsewhere.joined(separator: ", ")
     let local = setup.languageMode == "local"
+    let scribeAll = setup.languageMode == "scribe"
     Tile {
       if local {
         Sentence("All heard on this Mac.")
-      } else if setup.mac?.capable == true {
+      } else if !scribeAll {
         Sentence(
           Text(elsewhere).font(Brand.sans(15, 650))
             + Text(" is heard by ElevenLabs; the rest on this Mac."))
+      } else if setup.mac?.capable == true {
+        Sentence("ElevenLabs hears your voice because Other languages are outside local speech.")
       } else {
         Sentence("ElevenLabs hears your voice for this Mac.")
       }
-      if !local { LabeledValue(value: "$0.20 an hour heard") { Text("Paid to ElevenLabs") } }
-      elevenKey
+      if !local {
+        LabeledValue(value: "$0.20 an hour heard") { Text("Paid to ElevenLabs") }
+        elevenKey
+      }
       PrivacyLine(
         local
-          ? "Your pendant's words are heard on this Mac. Voice still starts with an ElevenLabs key."
-          : setup.mac?.capable == true
+          ? "Your pendant's words are heard on this Mac. Nothing leaves it."
+          : !scribeAll
             ? "Only the parts in \(elsewhere) go to ElevenLabs, on your account. A few hours a month are free."
             : "Only your recordings go to ElevenLabs, on your account. A few hours a month are free.")
     }
@@ -149,7 +167,10 @@ struct LangsStep: View {
         keyField
       }
     } else {
-      Chip(words: "Set up ElevenLabs") { Task { await setup.setUpElevenLabs() } }
+      HStack(spacing: 10) {
+        Chip(words: "Set up ElevenLabs") { Task { await setup.setUpElevenLabs() } }
+        Chip(words: "Skip for now") { setup.advance() }
+      }
     }
   }
 
@@ -159,6 +180,7 @@ struct LangsStep: View {
       Field(label: "Paste your key here", text: $setup.elevenKey, secure: true)
       HStack(spacing: 10) {
         Chip(words: "Save") { Task { await setup.saveElevenLabsKey() } }
+        Chip(words: "Skip for now") { setup.advance() }
         if let why = setup.elevenWhy {
           Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
         }
@@ -170,10 +192,10 @@ struct LangsStep: View {
 /// Step 5, what Life reads: one permission opens most of it, so it is asked once and what needs it is grouped apart from
 /// what only needs a sign-in.
 struct SourcesStep: View {
-  let setup: Setup
+  @Bindable var setup: Setup
 
   var body: some View {
-    SetupPage(setup: setup, answer: setup.sourcesAnswer, act: { Task { await setup.connect() } }) {
+    SetupPage(setup: setup, answer: setup.sourcesAnswer, act: { Task { await setup.connectOrAdvance() } }) {
       Part(at: 0) { Question("What should Life read?") }
       Part(at: 1) {
         Lead("The more it reads, the more it can answer. Tick what you want; add the rest any time.")
@@ -186,15 +208,28 @@ struct SourcesStep: View {
         Part(at: 4) { GroupHeading(words: "And these") }
         Part(at: 5) { rows(setup.otherSources) }
       }
-      if !setup.say.isEmpty {
+      if setup.isGoogleConnected {
         Part(at: 6) {
+          Tile {
+            Field(label: "Add another Google account", text: $setup.extraGoogle)
+            HStack(spacing: 10) {
+              Chip(words: "Connect account") { Task { await setup.connectAnotherGoogle() } }
+              if let why = setup.rowWhy["google"] {
+                Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
+              }
+            }
+          }
+        }
+      }
+      if !setup.say.isEmpty {
+        Part(at: 7) {
           VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(setup.say.enumerated()), id: \.offset) { _, words in Sentence(words) }
           }
         }
       }
       if let line = messagingLine {
-        Part(at: 7) { PrivacyLine(line) }
+        Part(at: 8) { PrivacyLine(line) }
       }
     }
   }
@@ -229,59 +264,66 @@ struct FarStep: View {
   var body: some View {
     SetupPage(setup: setup, answer: answer, act: { read() }) {
       Part(at: 0) { Question("How far back should Life read?") }
-      Part(at: 1) { Lead("Life reads in the background, newest first. You can use it from tonight.") }
-      if let far = setup.aiIntegration?.howFarBack {
-        Part(at: 2) {
-          if !setup.holdingSources.isEmpty {
-            Tile {
-              ForEach(setup.holdingSources) { integration in
-                LabeledValue(value: integration.holds ?? "") {
-                  HStack(spacing: 8) {
-                    Integration.icon(integration.icon, size: 20)
-                    Text(integration.name)
+      if !setup.hasEnabledSources {
+        Part(at: 1) {
+          Lead("No sources connected yet. Life starts from today, and you can add sources any time.")
+        }
+      } else {
+        Part(at: 1) { Lead("Life reads in the background, newest first. You can use it from tonight.") }
+        if let far = setup.aiIntegration?.howFarBack {
+          Part(at: 2) {
+            if !setup.holdingSources.isEmpty {
+              Tile {
+                ForEach(setup.holdingSources) { integration in
+                  LabeledValue(value: integration.holds ?? "") {
+                    HStack(spacing: 8) {
+                      Integration.icon(integration.icon, size: 20)
+                      Text(integration.name)
+                    }
                   }
                 }
               }
             }
           }
-        }
-        Part(at: 3) { ranges(far) }
-        Part(at: 4) {
-          PrivacyLine(
-            "Read by \(setup.aiIntegration?.name ?? "the AI you chose"), on your account. Your pick is your OK: Life never asks again for this."
-          )
-        }
-        if let why = setup.saveWhy {
-          Part(at: 5) { Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag) }
-        }
-      } else {
-        Part(at: 2) {
-          HStack(spacing: 10) {
-            Spinner()
-            Text("Reading what your sources hold…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+          Part(at: 3) { ranges(far) }
+          Part(at: 4) {
+            PrivacyLine(
+              "Read by \(setup.aiIntegration?.name ?? "the AI you chose"), on your account. Your pick is your OK: Life never asks again for this."
+            )
+          }
+          if let why = setup.saveWhy {
+            Part(at: 5) { Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag) }
+          }
+        } else {
+          Part(at: 2) {
+            HStack(spacing: 10) {
+              Spinner()
+              Text("Reading what your sources hold…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+            }
           }
         }
       }
     }
   }
 
-  /// The three ranges, priced by the helper: Life's own pick is the last year, and it starts chosen.
+  /// The three ranges, priced by the helper: Life's pick comes from the server (`choice.pick`).
   private func ranges(_ far: Integration.HowFarBack) -> some View {
     VStack(spacing: 8) {
-      ForEach(Array(far.choices.enumerated()), id: \.element.id) { index, choice in
+      ForEach(far.choices) { choice in
         OptionCard(
           title: choice.label,
           small: choice.hours < 8 ? "ready tonight" : "about \(Int(choice.hours.rounded())) hours",
           fig: choice.usd.map { "about $\(Int($0.rounded()))" } ?? "On your Claude plan",
-          pick: index == 1,
+          pick: choice.pick == true,
           chosen: setup.farPicked?.from == choice.from
         ) { setup.select(far: choice.from) }
       }
     }
   }
 
-  /// The answer names the range he picked, the last year until he picks another.
+  /// The answer names the range he picked, or Continue when no sources are turned on yet.
   private var answer: String? {
+    if !setup.hasEnabledSources { return "Continue" }
     guard let choices = setup.aiIntegration?.howFarBack?.choices, let chosen = setup.farPicked,
       let at = choices.firstIndex(where: { $0.from == chosen.from }),
       Setup.farAnswers.indices.contains(at)
@@ -290,6 +332,10 @@ struct FarStep: View {
   }
 
   private func read() {
+    if !setup.hasEnabledSources {
+      setup.advance()
+      return
+    }
     guard let from = setup.farPicked?.from else { return }
     Task { await setup.read(from: from) }
   }
@@ -328,10 +374,11 @@ struct BackupStep: View {
             }
           }
         }
-        Part(at: 4) { PrivacyLine("Only a locked copy goes there. Its key stays with you.") }
+        Part(at: 4) { Chip(words: "Skip for now") { setup.advance() } }
+        Part(at: 5) { PrivacyLine("Only a locked copy goes there. Its key stays with you.") }
       }
       if let why = setup.backupWhy {
-        Part(at: 5) { Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag) }
+        Part(at: 6) { Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag) }
       }
     }
     .task { await setup.readFolders() }
@@ -411,8 +458,13 @@ struct PhoneStep: View {
 
   /// The mail he was sent, and where it is: one column, as it arrives.
   private var invite: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      NumberedStep(n: 1, words: "Open the TestFlight invite sent to \(setup.email)")
+    let target = setup.email.trimmed
+    let line =
+      target.isEmpty
+      ? "Open the TestFlight invite in your email"
+      : "Open the TestFlight invite sent to \(target)"
+    return VStack(alignment: .leading, spacing: 10) {
+      NumberedStep(n: 1, words: line)
       MailMock()
     }
     .frame(maxWidth: .infinity, alignment: .leading)

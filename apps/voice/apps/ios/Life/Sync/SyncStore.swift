@@ -328,7 +328,7 @@ final class SyncStore {
     }
 
     nonisolated static let notPaired =
-        "Not paired with a server yet. Scan the pairing code on your Mac with the Camera."
+        "Not paired with a server yet. Scan the pairing code on your computer with the Camera."
 
     // MARK: Running
 

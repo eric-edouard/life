@@ -14,6 +14,7 @@ import {
   ME,
   type Organization,
   OrganizationsFile,
+  ownerIn,
   PeopleFile,
   type Person,
   Project,
@@ -101,6 +102,21 @@ export function readMayKeep(data = OWNER_DATA_DIR) {
   return existsSync(file)
     ? readMe(readFileSync(file, "utf8")).mayKeep
     : undefined;
+}
+
+/** The owner's name, first email and first phone from truth/people.yaml, read synchronously; undefined when absent. */
+export function readOwner(data = OWNER_DATA_DIR) {
+  const file = join(data, "truth", "people.yaml");
+  if (!existsSync(file)) {
+    return;
+  }
+  const { people } = PeopleFile.parse(parse(readFileSync(file, "utf8")));
+  const me = ownerIn(people);
+  return {
+    ...(me.handles.email[0] ? { email: me.handles.email[0] } : {}),
+    name: me.name,
+    ...(me.handles.phone[0] ? { phone: me.handles.phone[0] } : {}),
+  };
 }
 
 export async function loadTruth(data = OWNER_DATA_DIR): Promise<Truth> {

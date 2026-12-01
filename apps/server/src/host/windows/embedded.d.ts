@@ -26,6 +26,11 @@ declare module "*/setup.js" {
   export default path;
 }
 
+declare module "*/setup-steps.js" {
+  const path: string;
+  export default path;
+}
+
 declare module "*.svg" {
   const path: string;
   export default path;

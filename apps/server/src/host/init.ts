@@ -11,7 +11,7 @@ import {
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { clock } from "../core/clock";
-import type { Engine, RuntimeName } from "../core/names";
+import type { Engine, RuntimeName, SourceName } from "../core/names";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { systemZone } from "../core/platform";
 import { gitOut } from "../core/proc";
@@ -31,18 +31,56 @@ export interface Owner {
 /** What `bun life init --engine` offers: memory on Claude, memory on OpenRouter, or memory on OpenRouter and the desk on Claude. */
 export const ENGINE_CHOICES = ["claude", "openrouter", "both"] as const;
 export type EngineChoice = (typeof ENGINE_CHOICES)[number];
+/** Sources that need nothing from the owner and are on from day one (`tell_life`, completed agent records). */
+export const DEFAULT_SOURCES: readonly SourceName[] = ["told-life", "agent"];
+/** Default monthly spend cap (USD) seeded when OpenRouter is chosen and no budget is set yet (matches the $20 key cap). */
+export const DEFAULT_OPENROUTER_BUDGET_USD = 20;
+
+const E164_PHONE = /^\+\d{6,15}$/;
+const PHONE_PUNCTUATION = /[\s().-]+/g;
+
+/** Normalizes a phone string into E.164 (`+<6–15 digits>`); returns undefined if it cannot validate. */
+export function normalizePhone(raw: string): string | undefined {
+  const cleaned = raw.trim().replaceAll(PHONE_PUNCTUATION, "");
+  return E164_PHONE.test(cleaned) ? cleaned : undefined;
+}
 
 /**
- * The settings a new install starts with, by that choice (spec: `docs/plans/2026-11-28-packaging/spec.md`): OpenRouter
- * alone needs no Claude sign-in, and with `both` the desk runs on Claude while memory runs on OpenRouter.
+ * The settings an engine pick writes (`init --engine`, `ai <choice>`): OpenRouter alone needs no Claude sign-in, with
+ * `both` the desk runs on Claude while memory runs on OpenRouter, and OpenRouter/both seed a default monthly spend cap
+ * when none is set yet.
  */
 export function engineSettingsOf(
   choice: EngineChoice,
-  desk: Settings["desk"] = { runtimes: {} }
+  desk: Settings["desk"] = { runtimes: {} },
+  budget?: Settings["budget"]
 ) {
   const engine: Engine = choice === "claude" ? "claude" : "openrouter";
   const defaultRuntime: RuntimeName = choice === "openrouter" ? "pi" : "claude";
-  return { desk: { ...desk, defaultRuntime }, engine };
+  return {
+    ...(choice !== "claude" && budget === undefined
+      ? { budget: { monthlyUsd: DEFAULT_OPENROUTER_BUDGET_USD } }
+      : {}),
+    desk: { ...desk, defaultRuntime },
+    engine,
+  };
+}
+
+/** Settings written once by `life init`: engine/desk/budget plus default zero-setup sources and memory language. */
+export function initialSettingsOf(
+  choice: EngineChoice,
+  before: Pick<Settings, "budget" | "desk" | "sources">,
+  language?: string
+) {
+  const sources = [
+    ...before.sources,
+    ...DEFAULT_SOURCES.filter((s) => !before.sources.includes(s)),
+  ];
+  return {
+    ...engineSettingsOf(choice, before.desk, before.budget),
+    ...(language ? { memoryLanguage: language } : {}),
+    sources,
+  };
 }
 
 /** One row of a truth/ list: a JSON flow mapping, which is YAML. */

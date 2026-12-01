@@ -37,6 +37,7 @@ import {
   VOICE_URL,
 } from "../sources/voice-server-call";
 import { readBackupTarget } from "./backup";
+import { isCapableHere } from "./computer";
 import { connector, connectorOrigin } from "./http/http";
 import type { MacLinkAddress } from "./http/mac-link";
 
@@ -258,7 +259,7 @@ export const VOICE_LAUNCHES: Record<
           ),
         },
   server: (v) =>
-    hasElevenLabsKeyOf(v.secrets)
+    hasElevenLabsKeyOf(v.secrets) || v.speakers
       ? {
           args: [],
           binary: join(
@@ -295,7 +296,8 @@ export async function readVoiceInputs(
     hasTunnel: origin !== undefined && connector().hasTunnel,
     publicUrl: origin ? `${origin}/voice` : VOICE_URL,
     secrets,
-    speakers: !WINDOWS && settings().voice?.speakers !== false,
+    speakers:
+      !WINDOWS && isCapableHere() && settings().voice?.speakers !== false,
     windows: WINDOWS,
   };
 }

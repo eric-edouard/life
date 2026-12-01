@@ -159,6 +159,8 @@ export type Descriptor = {
   hasPhoneHandles?: true;
   /** The pictures its people show (a bridge's ghosts' avatars, the photos shared through Messages); none without. */
   pictures?: () => Picture[];
+  /** No longer offered to new installs (kept only to read existing archives/units when already turned on). */
+  retired?: true;
   /** How a card's draft goes into one of its chats (`memory/draft-send.ts`); a source without it sends nothing. */
   send?: SendPath;
   /** The app store the archive keeps a copy of; its units are read from that copy. */

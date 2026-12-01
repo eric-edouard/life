@@ -34,6 +34,17 @@ export const AppleHealthPage = z.object({
 
 const copyPathOf = (dir: string) => join(dir, "apple-health.sqlite");
 
+/** Whether this host has ever synced an Apple Health copy from the voice server. */
+export const hasAppleHealthCopy = (dir = WATCH) => existsSync(copyPathOf(dir));
+
+/** Whether the voice server already holds at least one Apple Health measurement uploaded by a paired phone. */
+export async function hasUploadedAppleHealth() {
+  const page = AppleHealthPage.parse(
+    await call("/apple-health?after=0&limit=1")
+  );
+  return page.measurements.length > 0;
+}
+
 /** Fold each page into a rebuildable copy; its highest sequence is its cursor. */
 export async function syncAppleHealth(dir = WATCH) {
   mkdirSync(dir, { recursive: true });

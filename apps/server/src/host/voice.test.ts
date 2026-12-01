@@ -300,23 +300,38 @@ test("start restarts a job only when its plist changed, stops one that can't run
   };
   try {
     rmSync(VOICE_SECRETS, { force: true });
-    // No ElevenLabs key: the server can't run.
+    // Without local speech (`speakers: false`) and no ElevenLabs key: the server can't run.
+    expect(
+      VOICE_LAUNCHES.server(inputs({ secrets: {}, speakers: false }))
+    ).toContain("ElevenLabs");
+    // With local speech (`speakers: true`): the server starts even without an ElevenLabs key.
+    const localLaunch = VOICE_LAUNCHES.server(
+      inputs({ secrets: {}, speakers: true })
+    );
+    expect(typeof localLaunch).toBe("object");
+    expect(
+      typeof localLaunch === "object" && localLaunch.env.ELEVENLABS_API_KEY
+    ).toBeUndefined();
+    // On a host without local speech (`speakers: false`), `voiceStart` stops `voice-server` until the key is set.
+    setSettings({ voice: { speakers: false } });
     expect((await voiceStart(paths, o)).server).toContain("ElevenLabs");
     expect(stopped).toContain("voice-server");
-    expect(kept).toEqual(["voice-quiet", "voice-identity", "voice-embedder"]);
+    expect(kept).toEqual(["voice-quiet", "voice-embedder"]);
+    setSettings({ voice: null });
+    kept.length = 0;
+    stopped.length = 0;
     writeFileSync(
       VOICE_SECRETS,
       JSON.stringify({ ...readVoiceSecrets(), elevenLabsKey: "el-key" }),
       { mode: 0o600 }
     );
-    kept.length = 0;
     expect(await voiceStart(paths, o)).toEqual({
       embedder: "running",
-      identity: "running",
+      identity: "restarted",
       quiet: "running",
       server: "restarted",
     });
-    expect(kept).toEqual(["voice-server"]);
+    expect(kept).toEqual(["voice-server", "voice-identity"]);
     const plist = readFileSync(plistOf("voice-server", "", []).path, "utf8");
     for (const v of Object.values(readVoiceSecrets())) {
       expect(plist).not.toContain(String(v));

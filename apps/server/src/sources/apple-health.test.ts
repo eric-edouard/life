@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { setSettings, settings } from "../core/settings";
 import { SourceEvent } from "../records/source";
 import {
+  hasAppleHealthCopy,
+  hasUploadedAppleHealth,
   type Measurement,
   newestAppleHealth,
   nightsOf,
@@ -109,10 +111,14 @@ test("sync pages after its copied cursor, replaces a changed id and rebuilds a l
     );
   }) as typeof globalThis.fetch);
   try {
+    expect(hasAppleHealthCopy(dir)).toBe(false);
+    expect(await hasUploadedAppleHealth()).toBe(true);
+    cursors.length = 0;
     expect(readAppleHealthHolding(dir)).toBeNull();
     expect(newestAppleHealth(dir)).toEqual({ at: null });
     expect(readAppleHealth(new Date(0), undefined, dir)).toEqual([]);
     await syncAppleHealth(dir);
+    expect(hasAppleHealthCopy(dir)).toBe(true);
     changed = true;
     await syncAppleHealth(dir);
     expect(cursors).toEqual([0, 1, 1, 3]);

@@ -133,6 +133,9 @@ async function post(
   keyterms: string[],
   timeoutMs: number
 ): Promise<SubmitOutcome> {
+  if (!config.ELEVENLABS_API_KEY) {
+    return { error: "ElevenLabs API key is not set", kind: "later" };
+  }
   const form = new FormData();
   form.append("model_id", SCRIBE_MODEL);
   form.append("file", audio, "audio");
@@ -189,6 +192,9 @@ export async function fetchTranscript(
   config: Config,
   transcriptionId: string
 ): Promise<unknown> {
+  if (!config.ELEVENLABS_API_KEY) {
+    return null;
+  }
   const res = await fetch(
     `${config.ELEVENLABS_BASE_URL}/v1/speech-to-text/transcripts/${encodeURIComponent(transcriptionId)}`,
     { headers: { "xi-api-key": config.ELEVENLABS_API_KEY } }
@@ -210,6 +216,9 @@ const Subscription = z.object({
 export async function credits(
   config: Config
 ): Promise<{ limit: number; used: number } | null> {
+  if (!config.ELEVENLABS_API_KEY) {
+    return null;
+  }
   try {
     const res = await fetch(
       `${config.ELEVENLABS_BASE_URL}/v1/user/subscription`,
