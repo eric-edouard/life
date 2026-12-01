@@ -48,6 +48,7 @@ import {
 import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";
 import { connectGoogle } from "./connect-google";
+import { designCommand } from "./design-catalog";
 import { stage } from "./export";
 import { gateway } from "./gateway";
 import { connector } from "./http/http";
@@ -334,6 +335,7 @@ const commands: Record<string, () => number | Promise<number>> = {
     await closed;
     return 0;
   },
+  design: () => designCommand(process.argv.slice(3)),
   /** Which engine runs the model steps: `engine [<engine>]`; with no argument, prints the current one. The desk is left alone. */
   engine() {
     const [arg] = process.argv.slice(3);

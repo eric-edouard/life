@@ -1,3 +1,4 @@
+import LifeConnector
 import SwiftUI
 import UIKit
 
@@ -11,16 +12,33 @@ struct TypeStep: Equatable {
     var hasFixedDigits = false
     /// The system's monospaced face (`--font-mono`), for code in a context: the one step not in Manrope.
     var isMono = false
+    var basic: String?
+
+    static func live(_ name: String, style: UIFont.TextStyle, isMono: Bool = false) -> TypeStep {
+        let defaults = DesignCatalog.builtIn
+        return TypeStep(
+            size: defaults.number(name + ".size"), weight: defaults.number(name + ".weight"), style: style,
+            isMono: isMono, basic: name)
+    }
+
+    func resolved(_ catalog: DesignCatalog) -> TypeStep {
+        guard let basic else { return self }
+        return TypeStep(
+            size: catalog.number(basic + ".size"), weight: catalog.number(basic + ".weight"), style: style,
+            isMono: isMono, basic: basic)
+    }
 
     // The scale (docs/brand.md, Type; tokens.css `--text-*`): weights 450, 600 and 650.
     /// The opening’s greeting.
-    static let greeting = TypeStep(size: 64, weight: 600, style: .largeTitle)
-    /// Conversation copy uses one reading size at two weights, scaled with Dynamic Type.
-    static let threadBody = TypeStep(size: 17, weight: 450, style: .body)
-    static let threadStrong = TypeStep(size: 17, weight: 600, style: .body)
-    static let threadHeadline = TypeStep(size: 22, weight: 600, style: .title2)
-    static let threadSecondary = body15
-    static let threadCaption = TypeStep(size: 13, weight: 450, style: .caption1)
+    static let greeting = live("greeting", style: .largeTitle)
+    static let threadBody = live("answer.body", style: .body)
+    static let threadStrong = live("answer.strong", style: .body)
+    static let threadHeading2 = live("answer.heading2", style: .title1)
+    static let threadHeading3 = live("answer.heading3", style: .title2)
+    static let threadSecondary = live("thread.secondary", style: .body)
+    static let threadCaption = live("thread.caption", style: .caption1)
+    static let ownerMessage = live("owner.message", style: .body)
+    static let answerCode = live("answer.code", style: .footnote, isMono: true)
     /// A profile's name, the question a card puts, a figure, a screen's name.
     static let profileName = TypeStep(size: 26, weight: 650, style: .title2)
     /// An unfolded header, words he or someone said.
@@ -61,7 +79,7 @@ struct TypeStep: Equatable {
         ])
         let base =
             isMono
-            ? UIFont.monospacedSystemFont(ofSize: self.size, weight: .regular)
+            ? UIFont.monospacedSystemFont(ofSize: self.size, weight: UIFont.Weight(rawValue: (weight - 450) / 500))
             : UIFont(descriptor: descriptor, size: self.size)
         let category = size.contentSizeCategory
         let scaled = UIFontMetrics(forTextStyle: style).scaledFont(
@@ -71,11 +89,22 @@ struct TypeStep: Equatable {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var designCatalog = DesignCatalog.builtIn
+}
+
 private struct TypeModifier: ViewModifier {
     let step: TypeStep
     @Environment(\.dynamicTypeSize) private var size
 
-    func body(content: Content) -> some View { content.font(step.font(at: size)) }
+    @Environment(\.designCatalog) private var catalog
+
+    func body(content: Content) -> some View {
+        content.font(step.resolved(catalog).font(at: size))
+            .transformEnvironment(\.lineSpacing) {
+                if let basic = step.basic { $0 = catalog.number(basic + ".lineSpacing") }
+            }
+    }
 }
 
 extension View {

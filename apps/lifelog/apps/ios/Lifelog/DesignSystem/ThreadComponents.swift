@@ -1,5 +1,6 @@
 import LifeConnector
 import SwiftUI
+import UIKit
 
 // The thread's components (docs/design/2026-11-23-chat-first/2026-11-25-app-v4-design-system.md): what the screens are built
 // from. Pure views over plain values, no store: the catalog shows each in every state, and a screen only assembles.
@@ -72,13 +73,44 @@ struct ThreadTurnQuestion: View {
     /// A failed question is tapped to ask again.
     var retry: () -> Void = {}
     @ScaledMetric private var mark = Metrics.reactionMark
+    @Environment(\.designCatalog) private var catalog
+    @Environment(\.colorScheme) private var scheme
+
+    private var centered: Bool { catalog.value("owner.alignment") == "center" }
+    private var hasBackground: Bool { catalog.value("owner.background") != "none" }
+    private var background: Color {
+        let value = catalog.value("owner.background")
+        let colors: [String: Color] = [
+            "none": .clear, "tint": Palette.tint, "bg": Palette.bg, "fg": Palette.fg,
+            "card": Palette.card, "tile": Palette.tile, "sheet": Palette.sheet, "paper": Palette.paper,
+            "muted": Palette.muted, "faint": Palette.faint, "line": Palette.line, "flag": Palette.flag,
+            "ai": Palette.ai, "ok": Palette.ok, "on": Palette.on,
+        ]
+        if let color = colors[value] { return color }
+        let pair = value.split(separator: "/")
+        guard pair.count == 2, let light = UInt32(pair[0].dropFirst(), radix: 16),
+            let dark = UInt32(pair[1].dropFirst(), radix: 16)
+        else { return Palette.card }
+        return Palette.token(dark: dark, light: light)
+    }
+
+    // Pick black or white by WCAG relative luminance, independently in both appearances.
+    private var foreground: Color {
+        let value = catalog.value("owner.background")
+        guard hasBackground, value != "tint" else { return Palette.fg }
+        let traits = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        UIColor(background).resolvedColor(with: traits).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        func linear(_ v: CGFloat) -> CGFloat { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        return luminance > 0.179 ? Palette.onLightBubble : Palette.onDarkBubble
+    }
 
     private var question: some View {
-        Text(words).font(.threadBody).foregroundStyle(Palette.fg)
-            .lineSpacing(Metrics.Spacing.threadLine)
-            .padding(.horizontal, Metrics.Spacing.l)
-            .padding(.vertical, Metrics.Spacing.s)
-            .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
+        Text(words).font(.ownerMessage).foregroundStyle(foreground)
+            .padding(.horizontal, hasBackground ? catalog.number("owner.horizontalPadding") : 0)
+            .padding(.vertical, hasBackground ? catalog.number("owner.verticalPadding") : 0)
+            .background(background, in: .rect(cornerRadius: Metrics.Radius.block))
             // Only a failed question is a button: a disabled one would dim his words.
             .onTapGesture { if state == .failed { retry() } }
             .accessibilityAddTraits(state == .failed ? .isButton : [])
@@ -86,7 +118,7 @@ struct ThreadTurnQuestion: View {
     }
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
+        VStack(alignment: centered ? .center : .trailing, spacing: catalog.number("owner.statusGap")) {
             question
             if let reaction { ReactionMark(reaction: reaction).frame(width: mark, height: mark) }
             if state == .waiting {
@@ -98,8 +130,9 @@ struct ThreadTurnQuestion: View {
                 .font(.threadCaption).foregroundStyle(Palette.muted)
             }
         }
-        .padding(.leading, Metrics.Spacing.xxl)
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.leading, centered ? catalog.number("owner.inset") / 2 : catalog.number("owner.inset"))
+        .padding(.trailing, centered ? catalog.number("owner.inset") / 2 : 0)
+        .frame(maxWidth: .infinity, alignment: centered ? .center : .trailing)
     }
 }
 

@@ -37,7 +37,7 @@
   --panel-radius: 22px;
   /* The thread reading size and its first-level heading. */
   --text-thread-body: 17px;
-  --text-thread-headline: 22px;
+  --text-thread-headline: 64px;
   --thread-speaker-gap: 40px;
   /* The wider brand scale: a profile's name 26, an unfolded header 19, a row's title 16, body 15, a row's line 13.5, a
      section heading 13, meta 11.5. Weights 450, 600, 650 only. The opening greeting is 64;

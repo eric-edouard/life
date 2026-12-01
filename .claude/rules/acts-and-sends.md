@@ -131,3 +131,5 @@ the Mac. The voice server signs nothing for Life (24 Oct 2026).
 
 The actions backend is an interface: what is read back can take authority away or reorder, never add it. What is open
 is derived (`matterOf`), never stored (`docs/tasks.md`).
+
+`read_design_catalog` is a conditional read of live thread basics; the local `life design` CLI also reads them. Only the main session’s `change_design` door changes them, on his words of the current ask.

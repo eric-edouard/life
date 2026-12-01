@@ -190,7 +190,7 @@ const checks: Record<string, () => void> = {
   },
   "thread-question-bubble": () => {
     expect(app("DesignSystem/ThreadComponents")).toContain(
-      ".frame(maxWidth: .infinity, alignment: .trailing)"
+      ".frame(maxWidth: .infinity, alignment: centered ? .center : .trailing)"
     );
     expect(read("docs/design/system/system.css")).toContain(
       "align-self:flex-end"
@@ -198,18 +198,23 @@ const checks: Record<string, () => void> = {
   },
   "thread-reading-size": () => {
     const type = app("DesignSystem/Typography");
-    expect(type).toContain("threadBody = TypeStep(size: 17");
-    expect(app("Thread/AnswerView")).toContain("paragraph: .threadBody");
+    expect(type).toContain('threadBody = live("answer.body"');
+    expect(app("Thread/AnswerView")).toContain("isAnswer: true");
     expect(read("assets/brand/tokens.css")).toContain(
       "--text-thread-body: 17px"
     );
+    expect(read("assets/brand/tokens.css")).toContain(
+      "--text-thread-headline: 64px"
+    );
   },
   "thread-speaker-gap": () => {
-    expect(phone("Shared/Metrics.swift")).toContain(
-      "threadSpeakerGap: CGFloat = 40"
-    );
+    expect(
+      JSON.parse(
+        phone("Kit/Sources/LifeConnector/Resources/design-basics.json")
+      )["thread.speakerGap"].default
+    ).toBe("40");
     expect(app("Thread/ThreadView")).toContain(
-      "Metrics.Spacing.threadSpeakerGap"
+      'catalog.number("thread.speakerGap")'
     );
     expect(read("docs/design/system/system.css")).toContain(
       "margin:0 0 var(--thread-speaker-gap)"

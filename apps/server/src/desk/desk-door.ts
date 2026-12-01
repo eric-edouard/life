@@ -29,6 +29,7 @@ import {
   recordHisCorrection,
 } from "../host/correct-matter";
 import { deleteFromMemoryAndTodoItems } from "../host/deletion-door";
+import { designCatalogAt } from "../host/design-catalog";
 import {
   type AssignmentRow,
   agentOf,
@@ -52,6 +53,7 @@ import { InstructionRequest, recordInstruction } from "../memory/instructions";
 import { isToldLife } from "../memory/sources";
 import { recordToldLife, TellLife } from "../memory/told-life";
 import { AppointmentId } from "../records/appointment";
+import { DesignChange } from "../records/design-basics";
 import { slug } from "../records/fields";
 import { entryLine } from "../records/ledger-entry";
 import {
@@ -486,6 +488,17 @@ function doorServer(desk: Desk, id: string) {
             ? "Goes to his phone with your answer: it turns off once he confirms with his Face ID there. Say so."
             : "Goes to his phone with your answer, which applies it.",
       };
+    }
+  );
+  door(
+    "change_design",
+    "The main session only, on his words (`said`, verbatim): set a named thread design basic or undo the last change. Returns the catalog as kept.",
+    z.object({ change: DesignChange, said: z.string().min(1).max(2000) }),
+    async ({ change, said }, _, turn) => {
+      hisWordsOf(turn, said);
+      const catalog = await designCatalogAt().change(change);
+      acted(turn, { kind: "done" });
+      return catalog;
     }
   );
   door(

@@ -19,6 +19,7 @@ struct ThreadView<Top: View, Field: View>: View {
     @State private var position = ScrollPosition()
     @State private var viewport: CGFloat = 0
     @State private var measured: TargetFrame?
+    @Environment(\.designCatalog) private var catalog
     @Environment(\.calendar) private var calendar
     @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
@@ -152,7 +153,7 @@ struct ThreadView<Top: View, Field: View>: View {
             mark(dayName(entry.at)).padding(.top, previous == nil ? 0 : Metrics.Spacing.s)
         }
         measure(
-            VStack(alignment: .leading, spacing: Metrics.Spacing.threadSpeakerGap) {
+            VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
                 if row.hasQuestion {
                     ThreadTurnQuestion(
                         words: entry.words,
@@ -228,7 +229,7 @@ struct ThreadView<Top: View, Field: View>: View {
 
     private var threaded: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 let all = rows
                 let at = opening.at ?? .distantPast
                 let resumed = all.last { $0.entry.at < at }
@@ -250,7 +251,9 @@ struct ThreadView<Top: View, Field: View>: View {
                     let previous = i == 0 ? nil : history[i - 1].entry.at
                     ForEach(greetings(after: previous, upTo: row.entry.at), id: \.self) { mark($0.clock) }
                     rowView(row, after: previous)
-                        .padding(.top, i == 0 ? 0 : Metrics.Spacing.threadTurnGap - Metrics.Spacing.m)
+                        .padding(
+                            .top,
+                            i == 0 ? 0 : catalog.number("thread.turnGap") - catalog.number("thread.itemGap"))
                 }
                 if opening.at != nil {
                     ForEach(greetings(after: history.last?.entry.at, upTo: at), id: \.self) { mark($0.clock) }
@@ -266,7 +269,9 @@ struct ThreadView<Top: View, Field: View>: View {
                     let previous = i == 0 ? opening.at : sitting[i - 1].entry.at
                     broughtRows(after: previous, upTo: row.entry.at)
                     rowView(row, after: previous)
-                        .padding(.top, i == 0 ? 0 : Metrics.Spacing.threadTurnGap - Metrics.Spacing.m)
+                        .padding(
+                            .top,
+                            i == 0 ? 0 : catalog.number("thread.turnGap") - catalog.number("thread.itemGap"))
                 }
                 broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)
                 // A ref not already rendered gets a row of its own, kept in place after the next send.
@@ -280,7 +285,7 @@ struct ThreadView<Top: View, Field: View>: View {
                 // Life out of reach: one notice at the end, where he reads (the prototype's `.sys`).
                 Notices()
             }
-            .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.l)
+            .padding(catalog.number("thread.gutter"))
             .coordinateSpace(name: "threadContent")
         }
         .environment(\.threadRowSlots, rowSlots)
