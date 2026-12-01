@@ -1,10 +1,13 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { clock, HOUR } from "../core/clock";
 import { agentsNow } from "../host/agents-now";
+import { quietLineOf, readNotes } from "../host/desk-read";
 import { register } from "./agent-actions";
-import { ANA, ahead, callDoorOf, setup } from "./test-desk";
+import { ANA, advance, ahead, callDoorOf, on, setup } from "./test-desk";
 
 // An agent's quiet line (the owner's decisions of 28 Nov 2026, ticket 31), over a fake runtime and made-up projects.
+
+afterEach(() => setSystemTime());
 
 const lineOf = (db: Parameters<typeof agentsNow>[0], id: string) => {
   const a = agentsNow(db, clock().getTime()).find((x) => x.id === id);
@@ -51,6 +54,29 @@ test("the quiet line: the door's set_wait and write_notes write it when given `d
     doing: "Checking the photos",
     eta: null,
   });
+  const past = ahead(-1);
+  const before = on(t.desk, id);
+  expect(
+    await callDoorOf(t, id, "set_wait", {
+      ...wait,
+      doing: "Past wait",
+      eta: past,
+      reason: "replace the current wait",
+    })
+  ).toContain("`eta` cannot be in the past");
+  expect(on(t.desk, id).wait_reason).toBe(before.wait_reason);
+  expect(
+    await callDoorOf(t, id, "write_notes", {
+      doing: "Past notes",
+      eta: past,
+      text: "replace these notes",
+    })
+  ).toContain("`eta` cannot be in the past");
+  expect(readNotes(on(t.desk, id))).toBe("notes");
+  expect(lineOf(t.desk.db, id)).toEqual({
+    doing: "Checking the photos",
+    eta: null,
+  });
   // The caretaker's work is his complaints: no quiet line, as no notes, on its read.
   const caretaker = register(t.desk, {
     brief: "Test: the caretaker",
@@ -65,3 +91,66 @@ test("the quiet line: the door's set_wait and write_notes write it when given `d
   });
   expect(lineOf(t.desk.db, caretaker).doing).toBeNull();
 });
+
+test("the quiet line uses the submission instant even if a wait finishes later", async () => {
+  const t = setup();
+  const id = register(t.desk, {
+    brief: "Test: record when the work was reported",
+    folder: t.dir,
+    runtime: "fake",
+  });
+  const who = await import("../memory/who");
+  const people = await who.readPeople();
+  const read = spyOn(who, "readPeople").mockImplementation(() =>
+    Promise.resolve().then(() => {
+      advance(10);
+      return people;
+    })
+  );
+  try {
+    const at = clock().toISOString();
+    const response = await callDoorOf(t, id, "set_wait", {
+      doing: "The files are sorted",
+      eta: at,
+      events: [ANA],
+      reason: "the next batch",
+      until: ahead(HOUR),
+    });
+    expect(response).toContain('"isError":false');
+    expect(clock().toISOString()).not.toBe(at);
+    expect(quietLineOf(t.desk.db, on(t.desk, id).id)).toMatchObject({
+      at,
+      doing: "The files are sorted",
+      eta: at,
+    });
+  } finally {
+    read.mockRestore();
+  }
+});
+
+test.each(["missing table", "missing revision", "current query failure"])(
+  "agent reads a quiet line with %s",
+  (shape) => {
+    const { desk, dir } = setup();
+    const id = register(desk, {
+      brief: "Test: read quiet work",
+      folder: dir,
+      runtime: "fake",
+    });
+    if (shape === "current query failure") {
+      desk.db.run("alter table quiet_line rename column doing to broken");
+      expect(() => lineOf(desk.db, id)).toThrow("no such column: doing");
+      return;
+    }
+    if (shape === "missing table") {
+      desk.db.run("drop table quiet_line");
+    } else {
+      desk.db.run("alter table quiet_line drop column rev");
+      desk.db.run(
+        "insert into quiet_line (assignment_id, doing, at) values (?, 'Old line', ?)",
+        [on(desk, id).id, clock().toISOString()]
+      );
+    }
+    expect(lineOf(desk.db, id)).toEqual({ doing: null, eta: null });
+  }
+);

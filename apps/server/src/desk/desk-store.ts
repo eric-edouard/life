@@ -340,11 +340,16 @@ export const writeWait = (
   );
 
 /** Writes assignment `id`'s quiet line when its agent gave `doing` (its `eta` with it, none: no eta), under a fresh `rev` (what a deletion names); nothing given keeps the last. */
-export const writeQuietLine = (db: Database, id: string, q: QuietLine) =>
+export const writeQuietLine = (
+  db: Database,
+  id: string,
+  q: QuietLine,
+  at: Date
+) =>
   q.doing &&
   db.run(
     "insert or replace into quiet_line (assignment_id, doing, eta, at, rev) values (?, ?, ?, ?, ?)",
-    [id, q.doing, q.eta ?? null, clock().toISOString(), crypto.randomUUID()]
+    [id, q.doing, q.eta ?? null, at.toISOString(), crypto.randomUUID()]
   );
 
 /**
