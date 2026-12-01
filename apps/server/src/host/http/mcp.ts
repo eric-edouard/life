@@ -744,9 +744,7 @@ export function buildServer(readsOnly = false) {
   return server;
 }
 
-/**
- * The connector's routes: `/mcp`, the protected-resource metadata (naming `issuer`) and the icons.
- */
+/** The connector's routes: `/mcp`, the protected-resource metadata (naming `issuer`) and the icons. */
 export function createMcp(verify: Verify, issuer: string) {
   const { metadata, resource } = connector();
   const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="${SCOPES.join(" ")}"`;
@@ -761,16 +759,14 @@ export function createMcp(verify: Verify, issuer: string) {
     return { ...(await verify(token)), token };
   }
   /** The 401 or 403 that answers a refused token. */
-  function denied({ refusal, token }: Refused & { token: string }) {
-    if (refusal === "forbidden") {
-      return text("forbidden", 403);
-    }
-    return text("unauthorized", 401, {
-      "WWW-Authenticate": token
-        ? `${CHALLENGE}, error="invalid_token"`
-        : CHALLENGE,
-    });
-  }
+  const denied = ({ refusal, token }: Refused & { token: string }) =>
+    refusal === "forbidden"
+      ? text("forbidden", 403)
+      : text("unauthorized", 401, {
+          "WWW-Authenticate": token
+            ? `${CHALLENGE}, error="invalid_token"`
+            : CHALLENGE,
+        });
 
   const resourceMetadata = () =>
     Response.json({
