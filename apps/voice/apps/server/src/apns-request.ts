@@ -184,7 +184,7 @@ const ALERTS: Record<
   "thread.heard": { body: "On it.", title: "Life heard you" },
   "voice.waiting": {
     body: "Your Pendant has audio waiting to sync.",
-    title: "Open lifelog",
+    title: "Open Life",
   },
 };
 

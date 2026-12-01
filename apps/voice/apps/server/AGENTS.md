@@ -36,7 +36,7 @@ against. What the server owns and what the phone copies: `docs/sync.md`.
   taken.
 - `GET /status` scans the last day; the Mac host polls `GET /status/live` (`status.ts` `liveStatus`, the device
   token only), and `/status` is that plus the scans. Something cheap goes in the live part.
-- `lifelog-server export|import <folder>` (`export.ts`, dispatched at the top of `index.ts`) moves the archive and its
+- `voice-server export|import <folder>` (`export.ts`, dispatched at the top of `index.ts`) moves the archive and its
   audio as a folder; with `RESTIC_*` set, the daily snapshot is a restic one of an export (`restic.ts`) instead of
   `snapshotArchive`. `docs/transcription-server.md` has both.
 - The phone and readers (`docs/voice-source.md`) follow changes through `GET /changes` (`feed.ts`, by seq). A

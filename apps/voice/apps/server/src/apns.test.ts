@@ -338,7 +338,7 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     aps: {
       alert: {
         body: "Your Pendant has audio waiting to sync.",
-        title: "Open lifelog",
+        title: "Open Life",
       },
       sound: "default",
     },

@@ -1,6 +1,6 @@
 // The daily restic backup, like Life's: with RESTIC_REPOSITORY, RESTIC_PASSWORD and RESTIC_BINARY
 // set (the Mac host), an export (export.ts) is staged beside the archive and snapshotted, tagged
-// `daily` from host `lifelog`; on Sundays old snapshots are forgotten and pruned, then 5 % of the
+// `daily` from host `voice`; on Sundays old snapshots are forgotten and pruned, then 5 % of the
 // data read back. It replaces the archive snapshot under `archive/` (backup.ts), which runs only
 // without it. The latest snapshot is a `backup_files` row (kind `restic`); the last error is kept in
 // memory. The password goes to restic in its environment, never to a log; `GET /status` (readers
@@ -19,7 +19,7 @@ import { exportArchive } from "./export";
 // A day's tries (index.ts tries at most hourly).
 const TRIES = 3;
 const BACKUP =
-  "backup --quiet --tag daily --host lifelog --ignore-inode --ignore-ctime";
+  "backup --quiet --tag daily --host voice --ignore-inode --ignore-ctime";
 const SUNDAY = [
   "forget --tag daily --group-by host,tags --keep-daily 14 --keep-weekly 8 --keep-monthly 24 --prune",
   "check --read-data-subset=5%",

@@ -82,7 +82,7 @@ export function creditsWatch(
     // Sent on its own: nothing waits for its delivery (the tick's work, paid sends).
     emailOwner(config, {
       key: `credits-${level}-${Math.floor(now() / CREDITS_ALERT_EVERY_MS)}`,
-      subject: `Lifelog: ${CREDITS_EMAIL[level]}`,
+      subject: `Life: ${CREDITS_EMAIL[level]}`,
       text: `ElevenLabs: ${read.used} of ${read.limit} credits used. Used up, nothing goes to ElevenLabs until the plan is upgraded or renews: blocks the Mac transcribes alone still complete, the rest wait queued; nothing is lost.`,
     })
       .then((status) => record(db, "elevenlabs.quota_alert", { level, status }))

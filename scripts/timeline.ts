@@ -4,7 +4,7 @@
 // overlap, first); one whose only matches went to other truth episodes is merged (two things read as one). A Life
 // episode in the window that matches no truth episode is extra (what the truth's `notEpisodes` describe), one that matches
 // but lost to another is a duplicate. For each found: start and end within 15 min, and the stay its span covers most within 150 m of the truth's
-// `gps`. Stays are lifelog's (read live, like the Past calendar).
+// `gps`. Stays are the voice server's (read live, like the Past calendar).
 
 import { daysBefore, MIN } from "@life/server/src/core/clock";
 import { edgeTime, span } from "@life/server/src/memory/episode-span";

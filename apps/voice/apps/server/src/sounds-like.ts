@@ -163,7 +163,7 @@ export function readSpeakerVoices(db: Db, from: Date, to: Date) {
     );
 }
 
-// Who named a label: the owner, or lifelog by sound (a person); otherwise nobody.
+// Who named a label: the owner, or the voice server by sound (a person); otherwise nobody.
 function basisOf(row: { personId: string | null; source: string } | undefined) {
   if (row?.source === "owner") {
     return "owner" as const;

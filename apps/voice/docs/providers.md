@@ -121,7 +121,7 @@ is downloaded at run time and nothing it embeds leaves the Mac. Chosen on 5 Nov 
 
 **Ranking.** The 200 nearest passages above a similarity floor (0.25) and the passages holding every word of the
 query (an FTS5 trigram table) are merged by reciprocal rank fusion (`core/fusion.ts`). The embedder is
-voice's, at `EMBEDDER_URL` (`core/embedder.ts`), the one address lifelog and Life embed at; while it is down
+voice's, at `EMBEDDER_URL` (`core/embedder.ts`), the one address voice and Life embed at; while it is down
 the passages holding every word rank alone.
 
 ## Vocabulary: hints to ElevenLabs
@@ -182,7 +182,7 @@ UUIDs and first and last seen.
 
 **Installing.** `bun run install:phone` builds `origin/main` (or `-- <commit>`) in a temporary
 worktree, installs it on the iPhone and the Watch, and launches it. Before installing, it copies
-every dSYM of the build to `~/Library/Application Support/lifelog/dsyms/<binary UUID>/`, with a
+every dSYM of the build to `~/Library/Application Support/Life/voice/dsyms/<binary UUID>/`, with a
 `build.json` naming the commit. That folder is outside every worktree, so it survives them.
 `--no-install` only builds and keeps the dSYMs; `--no-watch` skips the Watch.
 

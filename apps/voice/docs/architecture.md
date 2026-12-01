@@ -1,6 +1,6 @@
 # Architecture
 
-How lifelog is put together: the modules, who owns what, how a Pendant page becomes a chapter, and where a new
+How Life's voice layer and phone app are put together: the modules, who owns what, how a Pendant page becomes a chapter, and where a new
 feature goes. Read this first; the other docs go deeper.
 
 ## The pieces
@@ -10,12 +10,12 @@ flowchart TB
   Pendant(["Limitless Pendant"])
 
   subgraph phone["iPhone (apps/ios)"]
-    subgraph app["App stores (Lifelog/)"]
+    subgraph app["App stores (Life/)"]
       CaptureStore
       SyncStore["SyncStore<br/>starts the run"]
       Screens["Feature stores<br/>Pendant"]
     end
-    subgraph kit["LifelogKit (Kit/)"]
+    subgraph kit["LifeKit (Kit/)"]
       Capture
       PendantProtocol
       SourceStore
@@ -86,7 +86,7 @@ flowchart TB
 - `Incidents`, `Glance`, `OwnerSettings`, `Health`: capture facts for screens, the Watch and widgets; settings;
   crash and health reports.
 
-**The app** (`Lifelog/`) is SwiftUI on top: one `@Observable` store per feature, no app model.
+**The app** (`Life/`) is SwiftUI on top: one `@Observable` store per feature, no app model.
 
 **The server** owns everything after capture: audio blocks in its audio store (a folder, or an S3 bucket), transcription jobs, words in capture time,
 grouping into conversations, speakers and people, chapters and summaries, places, search by meaning, and the REST
@@ -114,7 +114,7 @@ On the phone, each piece of state has one owner, and only that owner writes it:
 | `Uploader` | `SyncStore` | `upload.sqlite` | The cursor (the first page not with the server), heard-through sent, the raw backup's progress |
 | `LibraryStore` (cache) | feature stores | `library.sqlite` | The feed's rows under their keys, its cursor and single values, a search index over them |
 | `Outbox` | `SyncStore`, feature stores | `library.sqlite` | The owner's edits (`OwnerIntent`) waiting for the server, in order, and the refused ones |
-| `LifeToken` | `LifeStore` | defaults + Keychain | The pairing with Life (not the lifelog server): its origin, client id and Mac link, its access and refresh tokens |
+| `LifeToken` | `LifeStore` | defaults + Keychain | The pairing with Life (not the voice server): its origin, client id and Mac link, its access and refresh tokens |
 | `MacLinkDialer` (`MacLink`) | `MacLinkURLProtocol` | memory | This process's iroh endpoint (one key per role, from the app's shared secret, so the Mac pairs this phone's ids once) and its connection to each Mac, let go when a request on it fails or is given up on |
 | `ReadCache` | `LifeStore` | `life-reads/` (Application Support) | The last good answer of each of Life's reads, as the tool's JSON text, out of backups |
 | `PictureCache` | `PartyBook` (`LifeStore.parties`) | `person-pictures/` (the app group's caches) | People's pictures by id (`read_person_pictures`), kept for good |
@@ -138,7 +138,7 @@ the server decides blocks and holds which pages it has. Each is fsync'd. All but
 private backup; `upload/` stays out of it and of iCloud backups: a restored or new phone starts its cursor over at the
 page holding the source's `sentThrough`, around the server's pages, as after a reinstall.
 
-**App stores.** `AppDelegate` builds the long-lived ones at launch and `LifelogApp` puts them in the environment:
+**App stores.** `AppDelegate` builds the long-lived ones at launch and `LifeApp` puts them in the environment:
 `CaptureStore`, the library (`\.library`), `SyncStore` and `PlaybackStore` (the quiet-range marking). `SyncStore` owns the one run: it starts the Kit `Driver` on every trigger, one run at a time,
 long-polls the feed between runs, holds the status every tab shows, and takes the
 owner's edits (`perform`). Screens build

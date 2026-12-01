@@ -162,13 +162,13 @@ there: sync follows the Pendant's own events.
   bytes. No audio or content. It shows in Diagnostics (debug builds) and is in the app container at
   `Library/Application Support/lifelog/background-wakes.json`, for example
   `xcrun devicectl device copy from --device <id> --domain-type appDataContainer --domain-identifier
-  <app id> --source "Library/Application Support/lifelog/background-wakes.json" --destination .` (`<app id>`: `LIFELOG_BUNDLE_ID`, `apps/ios/project.yml`)
+  <app id> --source "Library/Application Support/lifelog/background-wakes.json" --destination .` (`<app id>`: `PHONE_BUNDLE_ID`, `apps/ios/project.yml`)
 - 🔬 To verify on hardware: pushed pages after the backlog (the log shows "pushed"), wakes per detector stretch,
   battery cost of the open stream, and that recording continues while it is open.
 
 ### Wake it from Shortcuts
 
-"Sync lifelog" is a Shortcuts action that runs inside lifelog without opening it. It wakes the app, even after a
+"Sync Life" is a Shortcuts action that runs inside lifelog without opening it. It wakes the app, even after a
 force-quit, waits up to 10 s for the Pendant, then starts the same run a Bluetooth sync does (drain, upload, pull) and
 answers when it ends: "Synced", "Pendant out of reach" or "No network". It logs
 `intent.sync` (`bun run events intent`). Nothing in it ACKs: the drain does, as always.
@@ -179,12 +179,12 @@ How to set it up, once, on the iPhone:
 2. Pick a trigger: **App** with "Is Closed" and a few apps you use often (Messages, Safari...); **Wi-Fi**, "Joins"
    your home or office network; **Charger**, "Is Connected"; **Time of Day**, repeat daily, then make one per hour
    you want.
-3. Next, Add Action, search "Sync lifelog" (under lifelog).
+3. Next, Add Action, search "Sync Life" (under lifelog).
 4. Choose **Run Immediately**, not "Run After Confirmation", and turn off "Notify When Run" if it nags. Done.
 
-- ⚠️ Unverified on hardware: that the action launches a force-quit lifelog in the background. Apple documents that an
+- ⚠️ Unverified on hardware: that the action launches a force-quit Life in the background. Apple documents that an
   intent runs in the app's own process, in the background if it asks (`supportedModes`), but not the force-quit case.
-  To test: force-quit lifelog, run the action from Shortcuts, then `bun run events --since 5m intent` shows
+  To test: force-quit Life, run the action from Shortcuts, then `bun run events --since 5m intent` shows
   `intent.sync`.
 
 ## Firmware limits
@@ -236,12 +236,12 @@ is kept on the phone.
 
 ## Omi
 
-lifelog can drain an Omi pendant (firmware 3.0.20 or later) instead of a Limitless Pendant. How it works and what is
+Life can drain an Omi pendant (firmware 3.0.20 or later) instead of a Limitless Pendant. How it works and what is
 left out is in `docs/research/omi.md`; anyone working on it reads that file's first section first.
 
 - The app connects only to drain, about every 5 minutes while it is open and whenever it comes forward or the "Sync
   lifelog" shortcut runs, then lets go: an Omi drops its audio while a phone is connected.
-- ⚠️ **Released Omi firmware (3.0.21) deletes audio from the Omi as soon as the phone receives it**, before lifelog
+- ⚠️ **Released Omi firmware (3.0.21) deletes audio from the Omi as soon as the phone receives it**, before Life
   has saved it. If the phone dies or the app is killed mid-transfer, that audio is lost. The owner accepted the risk;
   the Pendant screen says so to an Omi user, and tells them to update once an Omi firmware fixes it.
 - 🔬 Not tried on a real Omi yet: the GATT setup, the clock write, INFO while the SD card remounts, and read speed.

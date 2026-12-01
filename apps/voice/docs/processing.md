@@ -121,7 +121,7 @@ Bluetooth sync and when the app comes forward. While the latest heartbeat says t
 heard-through is more than 5 minutes behind, the 5-minute tick sends the phone a silent push to send what is ready
 (`askForUploads`, `ready: "upload"`), so at most one every 5 minutes. Only the iPhone's sources count: a raw-page
 source's heard-through is the server's own and never hides the iPhone's lag. If it is behind by more than the owner's delay
-(Settings, Alerts: Off, 10, 15 by default, 30 or 60 minutes), the same check sends one visible alert, "Open lifelog"
+(Settings, Alerts: Off, 10, 15 by default, 30 or 60 minutes), the same check sends one visible alert, "Open Life"
 (`ready: "open"`). Tapping it opens the app, which uploads as it comes forward. It goes once per episode: only the tick
 that first finds the delay passed sends it, so a deploy in that 5-minute window skips it.
 
@@ -159,7 +159,7 @@ The server keeps both in one row (`processing_switches`) and checks them before 
 the feed and sets them through the outbox (`PUT /switches`), like any edit. Turned back on, what waited goes on by
 itself. The Pendant sheet shows no card for it (Settings does), and no screen offers a summary while AI is.
 
-The same row holds `openAppAfterMinutes`, the delay of the "Open lifelog" alert (Settings, Alerts; 0 is off). It is not
+The same row holds `openAppAfterMinutes`, the delay of the "Open Life" alert (Settings, Alerts; 0 is off). It is not
 a switch, but it is set the same way.
 
 ### Who transcribes
@@ -232,7 +232,7 @@ The phone sends what the owner dictated into a field (Ogg Opus, at most 10 minut
 routed by where the owner is now, and ahead of everything else: the speech service's interactive place
 (`X-Priority: interactive`) and Scribe's (`interactive`, waiting up to 60 s for a slot). With no speech service set
 (Windows; a Mac with speaker recognition off) there is nothing to route: `hearFirst` makes the whole dictation one
-turn, route `scribe`, and Scribe hears all of it. lifelog keeps no audio and no
+turn, route `scribe`, and Scribe hears all of it. the voice server keeps no audio and no
 words, only operational events (`dictation.heard`: its length, route, billable seconds, turns left unheard and, when heard on the Mac alone, `speechMs` and `totalMs`, where its wait went;
 `elevenlabs.done` or `.failed`); the answer is `no-store`. Words come back only whole:
 any routed turn Scribe had to hear (one the router judged, or one whose speech-service words the merge drops) left
@@ -408,10 +408,10 @@ more after it.
 
 When ElevenLabs' webhook completes a job, a summary run ends, transcription is switched back on, or the phone holds
 audio it could send while the Pendant records (see Latency), the server sends the app a silent push
-(`content-available`, priority 5, `"lifelog": "processing"`) to its alert push token. The app runs the driver at once,
+(`content-available`, priority 5, `"voice": "processing"`) to its alert push token. The app runs the driver at once,
 in the foreground or woken in the background. iOS may hold or drop such pushes, and never delivers them after a
 force-quit, so the next Bluetooth sync or launch catches up. Each push is an `apns.sent` event. The same token gets one
-alert of the server's own, "Open lifelog" when the Pendant's audio has waited on the phone past the owner's delay (see
+alert of the server's own, "Open Life" when the Pendant's audio has waited on the phone past the owner's delay (see
 Latency), and the ones Life asks for. Every push is a `Push` (`@life/server/src/core/push`): a kind, a level and opaque
 ids, never words, a count or a badge; an alert's fixed words per kind live in `apns-request.ts`. An install holding
 the app's own APNs key signs and sends its pushes itself; any other sends them through Life's push relay
@@ -485,9 +485,9 @@ labeling and rendering, and Kit loses `Upload/SpeechFragment.swift`, the fragmen
 
 Uploads use an ordinary session, not a background one. A fragment is at most 90 s of speech (a few hundred KB), and
 a lost upload is simply sent again with the same pages. The phone is paired with its server by a link,
-`lifelog://pair?url=…&token=…`, that the Camera opens in the app from a QR code (or pasted in Settings, under Server); the
+`life://pair?url=…&token=…`, that the Camera opens in the app from a QR code (or pasted in Settings, under Server); the
 app asks before it pairs, naming the server, and warns when it would replace another. The token lives in the Keychain (this device only), the server's URL in the app's defaults;
 both are read on every request. There is no built-in server: a phone without a pairing is not paired. In debug
-builds, launch with `LIFELOG_DEVICE_TOKEN` and `LIFELOG_SERVER_URL` in the environment to pair with that server.
+builds, launch with `VOICE_DEVICE_TOKEN` and `VOICE_SERVER_URL` in the environment to pair with that server.
 The links an app must accept or refuse are `fixtures/wire/pairing-links.json`, which Kit's `PairingTests` read; the
 Android app tests the same file.

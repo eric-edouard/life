@@ -16,7 +16,7 @@ let env: ReturnType<typeof testDb>;
 let dir: string;
 beforeAll(async () => {
   env = testDb();
-  dir = await mkdtemp(join(tmpdir(), "lifelog-export-"));
+  dir = await mkdtemp(join(tmpdir(), "voice-export-"));
   const now = Date.now();
   env.db
     .insert(conversations)

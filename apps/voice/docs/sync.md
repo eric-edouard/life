@@ -18,7 +18,7 @@ feed: a failing pull would leave the owner's notifications on a stale token.
 The feed goes before the uploader, so fragments leave out the newest quiet
 ranges, and the cursor moves back for the fragments the server withdrew. `SyncStore` in the app only starts
 it: after each Bluetooth sync that saved audio, on the server's silent push, on an edit, in a background task, when
-the app comes forward, when the network returns and on the Shortcuts action "Sync lifelog" (`docs/pendant.md`). One task
+the app comes forward, when the network returns and on the Shortcuts action "Sync Life" (`docs/pendant.md`). One task
 does it, one run at a time; a trigger during a run makes one more. In the background, a run that only new audio asked for starts at least 15 s after the previous run started
 (to save CPU); the trigger is remembered, and any other one (push, edit, Shortcut, becoming active) runs at once. If iOS
 suspends the app first, the request stays set and the next wake's trigger runs it. The raw backup is not in the run: one item can take
@@ -138,7 +138,7 @@ Every writer of something the feed carries logs `(kind, ref)` in `change_log`, l
 ## Readers
 
 A reader (a program following the owner's speech, never the phone) uses the routes in `docs/voice-source.md`, with
-its own `read` or `corrections` token. Lifelog never calls it.
+its own `read` or `corrections` token. The voice server never calls it.
 
 `GET /status` is for the owner's own sessions: the archive's invariants, the Pendant, the phone, the Mac, summaries
 waiting, the backup, ElevenLabs and the last day's problems.  Spending stays out of chats.
@@ -230,7 +230,7 @@ renumbers what remains), or 1011
 (`mac.event_failed`, the database: it sends the event again). A block records `mac.stuck`, and every recent
 conversation that ends after it waits with reason `macAway`. If one ever stays (a helper that keeps sending an event
 the server refuses), the helper's log says which; delete that event from
-`~/Library/Application Support/lifelog-quiet/outbox.json` while the helper is stopped, and the block clears once the
+`~/Library/Application Support/Life/voice-quiet/outbox.json` while the helper is stopped, and the block clears once the
 next good event applies. `POST /quiet-ranges` is for the phone's playback ranges (`source: "playback"`, the owner's
 token); the Mac's token opens the socket only.
 

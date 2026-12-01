@@ -15,7 +15,7 @@ import {
   scoreOf,
 } from "./voice-naming-score";
 
-// Made-up voices: each line is one guess on one voice with what lifelog says of it now.
+// Made-up voices: each line is one guess on one voice with what the voice server says of it now.
 const g = (voice: string, o: Partial<Guessed> = {}): Guessed => ({
   answer: "person:ann",
   at: "2026-10-10T00:00:00.000Z",
@@ -56,7 +56,7 @@ test("the score counts right and wrong per 100 by voice and by guess, with me, n
   expect(s.meGuesses).toBe(1);
   expect(s.notRelevant).toEqual({ guessed: 1, voices: 1 });
   expect(s.leftOut).toEqual({ mixed: 1, turnByTurn: 1 });
-  expect(s.doubted).toEqual({ asked: 2, sameAsLifelog: 1 });
+  expect(s.doubted).toEqual({ asked: 2, sameAsVoice: 1 });
   // Words of the answered voices: right a, c, e (30) of a, b, c, d, e, f, g (70).
   expect(s.words).toEqual({ all: 70, right: 30 });
   expect(s.voices).toBe(7);

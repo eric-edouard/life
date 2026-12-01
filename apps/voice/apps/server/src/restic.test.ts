@@ -14,7 +14,7 @@ let dir: string;
 beforeAll(async () => {
   env = testDb();
   // A space, as in "Application Support".
-  dir = await mkdtemp(join(tmpdir(), "lifelog restic-"));
+  dir = await mkdtemp(join(tmpdir(), "voice-restic-"));
   const fake = join(import.meta.dir, "../fixtures/fake-restic.ts");
   await $`${process.execPath} build --compile ${fake} --outfile ${join(dir, "restic")}`.quiet();
   await mkdir(join(dir, "audio/blocks"), { recursive: true });
@@ -65,7 +65,7 @@ test("a snapshot a day, the repository made once, Sunday's forget and check", as
   const log = await Bun.file(join(dir, "calls")).text();
   expect(log).toContain("pw=hunter2");
   expect(log).toContain(
-    "backup --quiet --tag daily --host lifelog --ignore-inode --ignore-ctime"
+    "backup --quiet --tag daily --host voice --ignore-inode --ignore-ctime"
   );
   expect(await calls()).toEqual(["cat", "init", "backup"]);
   expect(existsSync(join(dir, "restic-staging"))).toBe(false);

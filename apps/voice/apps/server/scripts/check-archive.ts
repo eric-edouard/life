@@ -1,5 +1,5 @@
 // The archive's consistency check (src/archive-health.ts): every count should be 0. Read-only.
-//   DATABASE_PATH="$HOME/Library/Application Support/lifelog/archive.sqlite" bun run check:archive
+//   DATABASE_PATH="$HOME/Library/Application Support/Life/voice/archive.sqlite" bun run check:archive
 // Exits 1 when an invariant is broken.
 
 import { connect } from "@voice/db";

@@ -319,9 +319,9 @@ export function problemLines(d: DiagnosticUpload, stackLines = 64): string[] {
   ];
 }
 
-// The app's own binaries in a diagnostic, whose dSYMs symbolicate it: lifelog, its widgets and the
+// The app's own binaries in a diagnostic, whose dSYMs symbolicate it: Life (and older lifelog builds), its widgets and the
 // Watch's. MetricKit sometimes leaves the app's name out, so a nameless binary counts as the app's.
-const APP_BINARY = /^lifelog/i;
+const APP_BINARY = /^(?:life|lifelog)/i;
 export const appBinaryUUIDs = (d: DiagnosticUpload) => [
   ...new Set(
     d.callStacks.flatMap((s) =>

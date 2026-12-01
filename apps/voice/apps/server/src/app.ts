@@ -198,7 +198,7 @@ export function createApp(s: Services) {
 
 export const openApiDocument = (app: OpenAPIHono<ApiEnv>, config: Config) =>
   app.getOpenAPI31Document({
-    info: { title: "lifelog", version: "1" },
+    info: { title: "voice", version: "1" },
     openapi: "3.1.0",
     security: [{ Bearer: [] }],
     servers: [{ url: config.PUBLIC_BASE_URL }],

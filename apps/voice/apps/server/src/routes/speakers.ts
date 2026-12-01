@@ -205,7 +205,7 @@ export function speakerRoutes({
       createRoute({
         description:
           "Read-only. Every speaker label of the jobs with a turn starting in `from`..`to` (at most 24 hours): " +
-          "`basis` says whether the owner answered it (`owner`), lifelog named it by sound (`recognized`) or " +
+          "`basis` says whether the owner answered it (`owner`), the voice server named it by sound (`recognized`) or " +
           'nobody did (null); `status` and `personId` are as stored (`not_relevant` is his answer "not relevant"; ' +
           "null status: no row); `mixed` when the label holds several voices; `likeness` the top two people at " +
           `least ${RECOGNITION.likenessThreshold} like its voice, judged without the exemplars of the span's own conversations. Empty without a voice vector.`,

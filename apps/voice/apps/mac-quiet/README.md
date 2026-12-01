@@ -1,8 +1,8 @@
-# lifelog-quiet
+# voice-quiet
 
 A small Mac helper. When you talk to the Mac (FluidVoice, Wispr Flow, Handy, Superwhisper,
 the voice input of Claude, ChatGPT or Codex, Claude Code's `/voice`), the Pendant hears it too.
-The helper tells the lifelog server when each dictation happened, and the phone leaves that audio out of
+The helper tells the voice server when each dictation happened, and the phone leaves that audio out of
 transcription. Dictation the phone already transcribed (the Mac was offline) is hidden from transcripts and search.
 
 How it works: macOS knows which process has the microphone open. The helper watches that flag for every process
@@ -15,7 +15,7 @@ the others; the helper's log (`capturing: …`) names every app it sees, so a mi
 needs no microphone permission. A cancelled dictation counts like any other: the flag can't tell them apart. Core
 Audio says when a process's flag changes; a read of every flag each second backs it up, since it once missed some.
 
-Events the server hasn't acked wait in `~/Library/Application Support/lifelog-quiet/outbox.json`, each with its
+Events the server hasn't acked wait in `~/Library/Application Support/Life/voice-quiet/outbox.json`, each with its
 `seq`, and go again, in order, on every new socket and every 30 s ping, until the ack comes: a sensor never loses
 one. Each socket waits for the server's welcome (the last seq it applied); a file no welcome has numbered yet (a lost
 one) goes above it, so it never reads as a resend. A server that can't apply one holds the phone back from there
@@ -40,7 +40,7 @@ or the helper is removed), it goes on without it.
 
 The server also uses the socket to run its model calls (the voices read) on your selected ChatGPT or Claude
 subscription. ChatGPT uses Codex with GPT-6.1 Sol at the effort the server asks (medium). The helper has a separate
-Codex home at `~/Library/Application Support/lifelog-quiet/codex`, so personal recordings do not load your engineering
+Codex home at `~/Library/Application Support/Life/voice-quiet/codex`, so personal recordings do not load your engineering
 rules, skills, plugins or tools. Codex runs with `--ephemeral --ignore-user-config --ignore-rules`, a read-only
 sandbox, disabled tools and web search, and the server's JSON schema.
 
@@ -60,25 +60,25 @@ Each call writes one line to the log.
 
 On power, the helper holds off idle sleep (an `IOPMAssertion`), so summaries run while you are away from the Mac. The
 screen still sleeps, and closing the lid still sleeps the Mac. On battery, macOS decides. `pmset -g assertions` lists
-it as "lifelog: summaries run while the Mac is on power".
+it as "voice: summaries run while the Mac is on power".
 
 ## Install
 
-The helper ships in Life.app (`Contents/Helpers/lifelog-quiet`) and runs as Life's own launchd job
-(`apps/server/src/host/voice.ts`), which passes it `LIFELOG_URL`. To try one from a checkout:
+The helper ships in Life.app (`Contents/Helpers/voice-quiet`) and runs as Life's own launchd job
+(`apps/server/src/host/voice.ts`), which passes it `VOICE_URL`. To try one from a checkout:
 
 ```sh
 swift build -c release
-.build/release/lifelog-quiet --list
+.build/release/voice-quiet --list
 ```
 
 It needs the Mac's token (`macToken`) and its sign-in (`claudeToken`) in
-`~/Library/Application Support/lifelog-quiet/secrets.json`, mode 0600, which Life writes: no Keychain, so nothing
+`~/Library/Application Support/Life/voice-quiet/secrets.json`, mode 0600, which Life writes: no Keychain, so nothing
 asks for a password.
 
 ```sh
 claude setup-token                                   # once a year
-~/.local/bin/lifelog-quiet --setup-claude-token      # before Life writes the file; else edit claudeToken
+~/.local/bin/voice-quiet --setup-claude-token      # before Life writes the file; else edit claudeToken
 ```
 
 Run it again when the log says `auth`. Until then, the server's model calls wait. There is no API fallback. For
@@ -87,7 +87,7 @@ ChatGPT, install Codex CLI 0.162.1 or newer; Life uses its own copy, with a dedi
 
 ## Check
 
-- `.build/release/lifelog-quiet --list` shows every app using audio and whether it is capturing. Dictate while it
+- `.build/release/voice-quiet --list` shows every app using audio and whether it is capturing. Dictate while it
   runs and your app should read `capturing`.
 - `tail -f ~/Library/Logs/com.ericedouard.life.voice-quiet.log` shows one line each time the processes capturing
   change, and one line per model call: its id, time and exit status. What each meant is on the server: `bun run

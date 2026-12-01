@@ -1,4 +1,4 @@
-// The 3D cloud of voices, as both pages draw it (lifelog's voice map and the voice bench's page):
+// The 3D cloud of voices, as both pages draw it (the voice server's voice map and the voice bench's page):
 // the colours, the scene, and axes that hold still when a person is hidden.
 (() => {
   const colors = [

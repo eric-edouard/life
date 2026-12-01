@@ -249,7 +249,7 @@ const Feed = z
   })
   .openapi("Feed");
 
-// The contract's optional parts (docs/voice-source.md); lifelog offers them all.
+// The contract's optional parts (docs/voice-source.md); the voice server offers them all.
 const CAPABILITIES = [
   "corrections",
   "places",

@@ -1,4 +1,4 @@
-# The push relay, `life-push`: lifelog's `push-relay.ts`, which holds the app's APNs key and forwards its ids-only pushes
+# The push relay, `life-push`: voice's `push-relay.ts`, which holds the app's APNs key and forwards its ids-only pushes
 # to Apple, so no user's server holds that key (SECURITY.md, "What leaves the Mac"). Always APNs production, so only a
 # TestFlight or App Store build's pushes go through. Its hostname is `life-push.fly.dev` (no custom domain).
 #

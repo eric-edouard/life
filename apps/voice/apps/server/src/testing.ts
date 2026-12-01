@@ -54,7 +54,7 @@ export function undoNewestMigrations(db: Db, isTableKept = true) {
 }
 
 export function testDb() {
-  const dir = mkdtempSync(join(tmpdir(), "lifelog-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "voice-test-"));
   const db = connect(join(dir, "archive.sqlite"));
   migrateDb(db);
   const tables = db

@@ -1,6 +1,6 @@
 // A field's dictation on the phone: the owner's words, heard while he waits at the field, ahead of
 // every other request. The speech service hears it where one is set (its interactive place), Scribe
-// only the turns it routes as Thai; with no speech service set, all of it goes to Scribe. lifelog
+// only the turns it routes as Thai; with no speech service set, all of it goes to Scribe. The voice server
 // keeps no audio and no words, only operational events (its length, route, billable seconds, turns
 // left unheard, Scribe's outcome); Scribe keeps what it is sent under its ordinary policy (zero
 // retention is enterprise-only). Its words are whole or not given: a lost or partial answer is said
@@ -146,7 +146,7 @@ export function dictationRoutes({
         "A field's dictation from the phone (Ogg Opus, at most 10 minutes): its words, heard ahead of " +
         "all other work. Where a speech service is set it hears the dictation, and Scribe the turns it " +
         "routes as Thai by where the owner is now; with no speech service set (Windows, or speaker " +
-        "recognition off) all of it goes to Scribe. lifelog keeps no audio and no words, only " +
+        "recognition off) all of it goes to Scribe. The voice server keeps no audio and no words, only " +
         "operational events (its length, route, billable seconds, turns left unheard and Scribe's " +
         "outcome). ElevenLabs keeps what Scribe is sent (all of it, or the Thai turns, with vocabulary " +
         "hints that can name people) under its ordinary retention; zero retention is enterprise-only. " +

@@ -1,5 +1,5 @@
 // The question cases' record/replay proxy (docs/operations.md, "Measuring"): Claude Code's model requests
-// (`ANTHROPIC_BASE_URL`) and the copy's reads of lifelog (`lifelog.url`) go to one each, and it answers each request
+// (`ANTHROPIC_BASE_URL`) and the copy's reads of the voice server (`voice.url`) go to one each, and it answers each request
 // from its recordings by the request's fingerprint, so a case asked again over the same frozen copy costs nothing and
 // reads nothing live. `replay` answers only from the recordings (a miss is refused and its
 // request kept beside them, to see what changed); `record` asks the provider on a miss and keeps the reply; `fresh`

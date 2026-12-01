@@ -1,6 +1,6 @@
 // Recent crashes, hangs, exceptions and errors (the app's and the server's), for reading. Read-only
 // on the archive:
-//   DATABASE_PATH="$HOME/Library/Application Support/lifelog/archive.sqlite" bun run diagnostics:recent 1
+//   DATABASE_PATH="$HOME/Library/Application Support/Life/voice/archive.sqlite" bun run diagnostics:recent 1
 // The argument is days (default 14). `--json` prints one group per signature instead: ids (newest
 // first), kinds, count, builds, the app binary UUIDs (the dSYMs to symbolicate with) and first and
 // last seen. Symbolicate one with `bun run symbolicate <id>` from the repo root.

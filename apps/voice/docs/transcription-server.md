@@ -163,12 +163,12 @@ The phone reads no route of it since PR 595; Life's model spending reads `GET /s
 ## Running the server
 
 The server runs on the owner's Mac, inside Life.app (`apps/server/src/host/voice.ts` runs it as a launchd job): one
-binary, the SQLite file and the audio folder under `~/Library/Application Support/lifelog`, listening on 127.0.0.1
+binary, the SQLite file and the audio folder under `~/Library/Application Support/Life/voice`, listening on 127.0.0.1
 only. Phones
 reach it through Life's origin over the Mac link (iroh, by the Mac's key in the pairing link), or wherever Life's
 connector is served (`bun life connect` puts it on the owner's tailnet, `--public` too for ChatGPT and Claude.ai).
 
-- `bun run --cwd apps/voice/apps/server build:server [out]` writes `lifelog-server`, one file with its migrations inside; it needs
+- `bun run --cwd apps/voice/apps/server build:server [out]` writes `voice-server`, one file with its migrations inside; it needs
   no Bun or checkout, and migrates its file at boot. `bun scripts/app.ts` puts it in the app.
 - One process writes the file: the server holds `<file>.lock` and a second one exits before it migrates.
 - Variables are `Env` in `apps/server/src/config.ts`; `apps/server/.env.example` lists them. Life.app's voice sets the
@@ -196,10 +196,10 @@ up and how it last answered (`lastOkAt`, `lastError`); the server never probes i
 
 ### Export, import and restic
 
-- `lifelog-server export <folder>` writes `archive.sqlite` (a `VACUUM INTO` copy, seconds even for a large archive),
+- `voice-server export <folder>` writes `archive.sqlite` (a `VACUUM INTO` copy, seconds even for a large archive),
   `AUDIO_DIR`'s files under `audio/` (not `.part` files, not `archive/`), and `manifest.json` (`format: 1`, each
   file's size and sha256, each table's rows). It refuses a folder with anything in it, and runs while the server does.
-- `lifelog-server import <folder>` needs the server stopped (it takes the archive's lock). It refuses an archive with
+- `voice-server import <folder>` needs the server stopped (it takes the archive's lock). It refuses an archive with
   conversations or jobs, or audio in `AUDIO_DIR` other than the export's own, checks every file against the manifest
   before writing, copies beside (`*.importing`), checks the archive's rows against the manifest's counts, migrates
   it, rebuilds its keyword index, then moves both in, the archive last. On any error nothing was changed. If it
@@ -212,7 +212,7 @@ up and how it last answered (`lastOkAt`, `lastError`); the server never probes i
   --prune`, then `check --read-data-subset=5%`. Three tries a local day at most, an hour apart. A snapshot restic
   saved without some file (exit 3) counts, and its error says it is incomplete. `GET /status` `backup.restic` gives
   the last snapshot and the last error; never the repository or the password (readers see `/status`).
-- To restore: `restic restore latest --target <dir>`, then `lifelog-server import <dir>/…/restic-staging` into an
+- To restore: `restic restore latest --target <dir>`, then `voice-server import <dir>/…/restic-staging` into an
   empty install (`apps/mac-quiet/README.md`, "Restoring a backup").
 
 ### A restore from a daily copy
@@ -226,6 +226,6 @@ past the archive's last change, so the feed starts them over from the beginning 
 
 ### Reading the archive
 
-Open it read-only, never write it: `sqlite3 -readonly "$HOME/Library/Application Support/lifelog/archive.sqlite"`.
+Open it read-only, never write it: `sqlite3 -readonly "$HOME/Library/Application Support/Life/voice/archive.sqlite"`.
 The server's scripts take the same path: `DATABASE_PATH=<that path> bun run --cwd apps/voice/apps/server check:archive` (the
 archive's invariants) or `diagnostics:recent [days] [--json]` (crashes and errors); both open it read-only.

@@ -112,10 +112,10 @@ by pasting the token `claude setup-token` prints. Turn on the daily backup and k
 **The iPhone.**
 
 ```sh
-bun run ios:project         # generates apps/voice/apps/ios/Lifelog.xcodeproj
+bun run ios:project         # generates apps/voice/apps/ios/Life.xcodeproj
 ```
 
-Set `DEVELOPMENT_TEAM` and `LIFELOG_BUNDLE_ID` in `apps/ios/project.yml` to your own (every id derives from the bundle
+Set `DEVELOPMENT_TEAM` and `PHONE_BUNDLE_ID` in `apps/ios/project.yml` to your own (every id derives from the bundle
 id), open the project in Xcode, pick your iPhone and run the `Lifelog` scheme. Then point the iPhone's Camera at the QR
 code Life's setup shows (later, **Open Life on your phone** in Life's menu) to pair it, and pair your recorder from
 the Pendant screen.
@@ -128,7 +128,7 @@ the Pendant screen.
 - **Switch the summary engine:** Settings → Processing → AI model on the phone, or Settings › Voice in Life.
 - **Connect a reader:** `bun run --cwd apps/voice/apps/server mint-token read` prints a token for a program that follows your
   conversations ([docs/voice-source.md](docs/voice-source.md)) and its hash: put `READ_TOKEN_HASH=<hash>` in
-  `~/Library/Application Support/lifelog/server.env`, then restart the voice server
+  `~/Library/Application Support/Life/voice/server.env`, then restart the voice server
   (`bun life voice stop`, then `bun life voice start`).
 - **Export everything:** **Voice › Export recordings…** in Life's menu, or the phone's export
   ([docs/formats.md](docs/formats.md)).

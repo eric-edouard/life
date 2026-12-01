@@ -1,7 +1,7 @@
 # The voice-source contract
 
-What a reader of lifelog can rely on: a program that follows the owner's recorded speech, never writes in the
-background, and knows nothing of the phone. Lifelog never calls a reader and does not know which one reads it. Any other
+What a reader of voice can rely on: a program that follows the owner's recorded speech, never writes in the
+background, and knows nothing of the phone. The voice server never calls a reader and does not know which one reads it. Any other
 voice recorder can offer the same routes and be read the same way. `openapi.json` has every shape; this page says what
 the shapes mean.
 

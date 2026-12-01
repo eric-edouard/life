@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# The push relay, `life-push` on Fly: lifelog's `push-relay.ts`, which holds the app's APNs key, so a user's own server
+# The push relay, `life-push` on Fly: voice's `push-relay.ts`, which holds the app's APNs key, so a user's own server
 # never does (SECURITY.md, "What leaves the Mac"). Built from the repo root, which is where Life's modules are:
 # `fly deploy -a life-push --remote-only --config apps/voice/apps/server/push-relay/fly.toml .`
 

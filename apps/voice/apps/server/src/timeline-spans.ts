@@ -127,7 +127,7 @@ const LONGEST_SPAN = 7 * DAY;
 
 // Recorded (docs/timeline.md): the stretches a Pendant recorded that overlap `[from, to)`, oldest first, whole
 // (not cut at the range), spans under `STRETCH_GAP` apart joined; and the start of the first span held (`since`,
-// null with none): before it lifelog cannot tell. Old-app recordings are no Pendant's.
+// null with none): before it the voice server cannot tell. Old-app recordings are no Pendant's.
 export function recorded(db: Pick<Db, "select">, from: Date, to: Date) {
   const pendants = () =>
     db

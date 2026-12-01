@@ -15,7 +15,7 @@ const at = (s: number) => new Date(BASE + s * 1000);
 const iso = (s: number) => at(s).toISOString();
 const DAY = 86_400;
 
-test("recorded: a Pendant's stretches over a range, pauses under a minute joined, and since when lifelog can tell", async () => {
+test("recorded: a Pendant's stretches over a range, pauses under a minute joined, and since when the voice server can tell", async () => {
   const asked = (from: number, to: number) =>
     recorded(env.db, at(from), at(to));
   expect(asked(0, 100)).toEqual({ since: null, stretches: [] });
