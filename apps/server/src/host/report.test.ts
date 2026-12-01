@@ -96,7 +96,6 @@ const night = (facts: number) =>
     backup: "Last backup: 2026-10-15 05:00, 5.5 GB",
     birthdays: [],
     checks: [],
-    code: [],
     done: [],
     episodes: {
       agreement: { agreement: 0.75, labeled: 40 },
@@ -129,7 +128,6 @@ const night = (facts: number) =>
       retired: 1,
     },
     quota: "Codex quota: 40% used, resets 2026-10-27 08:16",
-    repos: { suggestions: [] },
     retired: 1,
     screen:
       "Screens yesterday: Mac 6 h 10 (09:05–23:40), Phone 2 h 20 (08:00–22:10)",
@@ -185,33 +183,19 @@ test("every report section includes all rows beyond the former 15-row cap", () =
   n.episodes.people = [];
   for (let i = 0; i < 20; i += 1) {
     n.acted.problems.push(`problem ${i}`);
-    n.code.push({ name: `repo ${i}`, relation: `commit ${i}` });
-    n.repos.suggestions.push({
-      area: null,
-      newProject: `project ${i}`,
-      repo: `new repo ${i}`,
-    });
     n.episodes.people.push({ name: `person ${i}`, relation: `relation ${i}` });
     n.paged.changes.push({ added: i, moved: 1, page: `page ${i}`, removed: 0 });
   }
   const { text, html } = successReport("2026-10-15", 1000, n);
   for (const body of [text, html]) {
     for (let i = 0; i < 20; i += 1) {
-      for (const label of [
-        "problem",
-        "action",
-        "commit",
-        "project",
-        "relation",
-        "page",
-      ]) {
+      for (const label of ["problem", "action", "relation", "page"]) {
         expect(body).toContain(`${label} ${i}`);
       }
     }
     expect(body).not.toMatch(MORE);
   }
   expect(text).toContain("Actions (40)");
-  expect(text).toContain("Code yesterday (40)");
   expect(text).toContain("New people (20)");
   expect(text).toContain("What changed (20)");
 });
@@ -376,27 +360,6 @@ test("Waiting on you comes first with every open decision; the Checks section ho
   expect(withAgents.indexOf("Agents (2)")).toBeLessThan(
     withAgents.indexOf("Birthdays")
   );
-});
-
-test("the Code section lists yesterday's rows and this night's new repos", () => {
-  const n = night(1);
-  expect(successReport("2026-10-15", 1000, n).html).not.toContain(
-    "Code yesterday"
-  );
-  n.code = [
-    { name: "Bakery (Lille)", relation: "bakery-hq 33 · +60 −5 · seo" },
-  ];
-  n.repos.suggestions = [
-    { area: "work", newProject: "Cove: macOS call recorder", repo: "cove" },
-  ];
-  const { text, html } = successReport("2026-10-15", 1000, n);
-  expect(text).toContain(
-    "Code yesterday (2)\n- Bakery (Lille): bakery-hq 33 · +60 −5 · seo"
-  );
-  expect(text).toContain(
-    "- New repo: cove → work · new project? Cove: macOS call recorder"
-  );
-  expect(html).toContain("Code yesterday");
 });
 
 test("the HTML email escapes everything that comes from data", () => {

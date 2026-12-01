@@ -138,6 +138,8 @@ test("only the stores of the sources he turned on are copied and kept open", () 
     WINDOWS ? ["line"] : ["line", "notes"]
   );
   expect(keptStores([])).toEqual([]);
+  expect(keptStores(["github"])).toEqual([]);
+  expect(ARCHIVED.map((s) => s.name)).toContain("github");
   // A bridged network has no app to open.
   expect(appsToOpen([], 1e12, new Map(), keptStores(["line"]))).toEqual([]);
 });

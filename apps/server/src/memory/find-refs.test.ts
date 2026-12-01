@@ -2,10 +2,16 @@ import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readSettings, setSettings } from "../core/settings";
+import { openWritable } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
-import { readArchivedMessageAt } from "../sources/archived";
+import {
+  archiveDb,
+  matrixArchive,
+  readArchivedMessageAt,
+} from "../sources/archived";
 import type { Descriptor } from "../sources/contract";
-import { githubCopier, readGithub } from "../sources/github";
+import { readGithub } from "../sources/github";
 import {
   conversation,
   pageFixture,
@@ -239,40 +245,44 @@ test("a card's context is required Markdown, at most 20,000 characters, and its 
   rmSync(DECISIONS, { force: true });
 });
 
-test("a GitHub comment is found by its id at its instant, which its archive keeps without milliseconds", async () => {
+/** The archive of a comment an issue of `o/r` got, as the copier left it: GitHub's own dates, without milliseconds. */
+const archivedComment = (archive: string) => {
+  const db = openWritable(archiveDb("github", archive));
+  try {
+    db.run(matrixArchive(""));
+    db.run(
+      `insert into messages
+        (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
+        values (31, '31', 'o/r#1', null, 'Bob', 'Bob', 0, '2026-11-18T09:00:00Z', 'comment', 'me too', 0, '2026-11-18T09:00:00Z'),
+        (32, '32', 'o/removed#1', null, 'Bob', 'Bob', 0, '2026-11-18T09:00:00Z', 'comment', 'excluded', 0, '2026-11-18T09:00:00Z')`
+    );
+  } finally {
+    db.close();
+  }
+};
+
+test("a stored GitHub comment is found by its id at its instant, which its archive keeps without milliseconds", () => {
   const archive = mkdtempSync(join(tmpdir(), "github-"));
-  const comment = {
-    body: "me too",
-    created_at: "2026-11-18T09:00:00Z",
-    html_url: "https://github.com/o/r/issues/1#issuecomment-31",
-    id: 31,
-    issue_url: "https://api.github.com/repos/o/r/issues/1",
-    updated_at: "2026-11-18T09:00:00Z",
-    user: { login: "Bob" },
-  };
-  const run = (cmd: string[]) =>
-    Promise.resolve({
-      code: 0,
-      killed: null,
-      stderr: "",
-      stdout:
-        cmd[2] === "user"
-          ? "ana\n"
-          : JSON.stringify(
-              cmd[2]?.startsWith("repos/o/r/issues/comments") ? [comment] : []
-            ),
-    });
-  const repos = () => ["o/r"];
-  await githubCopier({ archive, repos, run: run as never })();
+  archivedComment(archive);
   const github = {
     kind: "chat" as const,
     label: "GitHub",
     messageAt: (id: string) => readArchivedMessageAt("github", id, archive),
-    read: (since: Date, before?: Date) =>
-      readGithub(since, archive, before, repos),
+    read: (since: Date, before?: Date) => readGithub(since, archive, before),
   };
-  const [sent] = readGithub(new Date(0), archive, undefined, repos);
-  const comment31 = findMessageIn(github, sent?.id ?? "none");
-  expect(comment31.found && comment31.event?.text).toContain("me too");
-  expect(findMessageIn(github, `${sent?.id}9`).found).toBe(false);
+  const { githubRepos } = readSettings();
+  try {
+    setSettings({ githubRepos: ["o/r"] });
+    const rows = readGithub(new Date(0), archive);
+    expect(rows.map((r) => r.id)).toEqual(["github:o/r#1/31"]);
+    const comment31 = findMessageIn(github, "github:o/r#1/31");
+    expect(comment31.found && comment31.event?.text).toContain("me too");
+    expect(findMessageIn(github, "github:o/removed#1/32").found).toBe(false);
+    expect(findMessageIn(github, "github:o/r#1/319").found).toBe(false);
+    setSettings({ githubRepos: null });
+    expect(readGithub(new Date(0), archive)).toEqual([]);
+  } finally {
+    setSettings({ githubRepos: githubRepos ?? null });
+    rmSync(archive, { force: true, recursive: true });
+  }
 });

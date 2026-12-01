@@ -229,7 +229,7 @@ export const Settings = z
     deviceNames: z.record(z.string().min(1), z.string().min(1)).optional(),
     /** The model runner the memory steps use: chosen at `init` (`bun life init --engine`); absent, claude (`readEngine`). */
     engine: Engine.optional(),
-    /** The GitHub repos (`owner/name`) whose issues and comments the `github` source reads and a card's draft may write to: no other repo is ever asked for. */
+    /** GitHub's historical read allowlist (owner/name): only these archived repositories remain readable. */
     githubRepos: z
       .array(z.string().regex(/^[\w.-]+\/[\w.-]+$/))
       .min(1)
@@ -291,7 +291,7 @@ export const Settings = z
       })
       .strict()
       .optional(),
-    /** The folder holding his code repos, `~/` allowed: the git source reads nothing without it. */
+    /** The folder holding his code repos, `~/` allowed: where a project's agent starts, in the repo it names (`change-registered-agent.ts`); never read into memory. */
     reposFolder: z.string().optional(),
     /** The sources he turned on, by name: no other is read, searched or shown. */
     sources: z.array(SourceName).default([]),

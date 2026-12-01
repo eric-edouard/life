@@ -49,8 +49,6 @@ export type Photo = z.infer<typeof Photo>;
 /** A normalized source event. Ids are stable per source, so syncing twice never duplicates. */
 export const SourceEvent = z
   .object({
-    // Git only: lines a commit added and removed, lockfiles and generated files left out.
-    added: z.int().min(0).optional(),
     at: isoDateTime,
     // Mail only: Mail saw a mailing-list id or an unsubscribe link, i.e. a newsletter or a marketing send.
     bulk: z.boolean().optional(),
@@ -72,8 +70,7 @@ export const SourceEvent = z
       .optional(),
     // Photos only.
     photo: Photo.optional(),
-    removed: z.int().min(0).optional(),
-    // The sender's handle as the source shows it: phone, email, a network's participant id; git: the author's name.
+    // The sender's handle as the source shows it: phone, email, a network's participant id.
     sender: z.string(),
     // The voice server has turns in the watcher's store, not events.
     source: SourceName.exclude(["voice"]),
