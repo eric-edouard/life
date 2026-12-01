@@ -238,3 +238,25 @@ public struct CardNotification: Sendable, Equatable {
         return "\(cut.trimmingCharacters(in: .whitespaces))…"
     }
 }
+
+/// Asks opened from notifications, retained independently until a whole thread read asked after their tap.
+public struct PushedCards {
+    private var held: [(ask: ThreadAsk, at: Date)] = []
+
+    public init() {}
+    public var asks: [ThreadAsk] { held.map(\.ask) }
+
+    public mutating func hold(_ ask: ThreadAsk, at: Date) {
+        held.removeAll { $0.ask.ref == ask.ref }
+        held.append((ask, at))
+    }
+
+    public mutating func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
+        if case .focus(let ref) = scroll.target,
+            held.contains(where: { $0.ask.ref == ref && !(asked < $0.at) }), read.ask(ref) == nil
+        {
+            scroll.go(.resumeFollowing)
+        }
+        held.removeAll { !(asked < $0.at) }
+    }
+}

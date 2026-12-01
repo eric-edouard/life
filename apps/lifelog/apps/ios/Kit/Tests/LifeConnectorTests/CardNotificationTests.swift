@@ -257,3 +257,44 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(ask.ref == "dec_push-1" && ask.isAnswerable)
     #expect(CardNotification.check(kept, pushId: "push-1", life: "https://other.invalid", pairedWith: origin) == nil)
 }
+
+@Test func independentNotificationAsksSurviveOfflineUntilAnAuthoritativeRead() throws {
+    let a = try #require(CardNotification.card(in: ["card": check(pushId: "aaaaaaaaaaaaaaaa")]))
+    let b = try #require(CardNotification.card(in: ["card": check(pushId: "bbbbbbbbbbbbbbbb")]))
+    let first = Date(timeIntervalSince1970: 10)
+    let second = first.addingTimeInterval(2)
+    var held = PushedCards()
+    var scroll = ThreadScroll()
+    let empty = try ThreadRead.parsed(#"{"items":[]}"#)
+    held.hold(ThreadAsk(check: a), at: first)
+    scroll.go(.focus(a.ref))
+    held.hold(ThreadAsk(check: b), at: second)
+    scroll.go(.focus(b.ref))
+    #expect(held.asks.map(\.ref) == [a.ref, b.ref])
+    held.reconcile(empty, asked: first.addingTimeInterval(1), scroll: &scroll)
+    #expect(held.asks.map(\.ref) == [b.ref])
+    #expect(scroll.target == .focus(b.ref))
+    held.reconcile(empty, asked: second, scroll: &scroll)
+    #expect(held.asks.isEmpty)
+    #expect(scroll.target == .resumeFollowing)
+}
+
+@Test func aCachedNotificationFocusIsReconciledLikeAKeptCard() throws {
+    let card = check(pushId: "aaaaaaaaaaaaaaaa")
+    let cached = try ThreadRead.parsed(
+        #"{"items":[{"kind":"ask","ref":"dec_aaaaaaaaaaaaaaaa","state":"needs_you","card":\#(card)}]}"#)
+    let ask = try #require(cached.asks.first)
+    let tap = Date(timeIntervalSince1970: 10)
+    var held = PushedCards()
+    var scroll = ThreadScroll()
+    held.hold(ask, at: tap)
+    scroll.go(.focus(ask.ref))
+    held.reconcile(cached, asked: tap, scroll: &scroll)
+    #expect(held.asks.isEmpty)
+    #expect(scroll.target == .focus(ask.ref))
+
+    held.hold(ask, at: tap)
+    let empty = try ThreadRead.parsed(#"{"items":[]}"#)
+    held.reconcile(empty, asked: tap, scroll: &scroll)
+    #expect(scroll.target == .resumeFollowing)
+}

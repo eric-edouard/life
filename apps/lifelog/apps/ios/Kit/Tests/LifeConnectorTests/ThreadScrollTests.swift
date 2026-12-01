@@ -78,3 +78,20 @@ import Testing
     rows.unregister("card/a", id: original)
     #expect(rows.owner("card/a") == nil)
 }
+
+@MainActor @Test func closingOrLeavingAnOpenedRowRestoresTheOtherVisibleRow() {
+    let rows = ThreadRowSlots()
+    let a = UUID(), b = UUID()
+    rows.register("card/a", id: a)
+    rows.register("card/b", id: b)
+    rows.visibleOpen("card/a", id: a)
+    rows.visibleOpen("card/b", id: b)
+    #expect(rows.opened == "card/b")
+    rows.visibleOpen(nil, id: b)
+    #expect(rows.opened == "card/a")
+    rows.visibleOpen("card/b", id: b)
+    rows.unregister("card/b", id: b)
+    #expect(rows.opened == "card/a")
+    rows.visibleOpen(nil, id: a)
+    #expect(rows.opened == nil)
+}

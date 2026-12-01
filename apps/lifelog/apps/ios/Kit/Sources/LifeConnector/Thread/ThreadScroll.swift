@@ -88,6 +88,14 @@ public final class ThreadRowSlots {
         }
     }
     private var slots: [String: [UUID]] = [:]
+    private var visibleOpenRows: [(id: UUID, ref: String)] = []
+    public var opened: String? { visibleOpenRows.last?.ref }
+
+    /// The latest opened or focused visible row, falling back to the others when it leaves.
+    public func visibleOpen(_ ref: String?, id: UUID) {
+        visibleOpenRows.removeAll { $0.id == id }
+        if let ref { visibleOpenRows.append((id, ref)) }
+    }
     public var focusFrame: FocusFrame?
 
     public init() {}
@@ -97,6 +105,7 @@ public final class ThreadRowSlots {
         if slots[ref]?.contains(id) != true { slots[ref, default: []].append(id) }
     }
     public func unregister(_ ref: String, id: UUID) {
+        visibleOpen(nil, id: id)
         slots[ref]?.removeAll { $0 == id }
         if slots[ref]?.isEmpty == true { slots[ref] = nil }
     }

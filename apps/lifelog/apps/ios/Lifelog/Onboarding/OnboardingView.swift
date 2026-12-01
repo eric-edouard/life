@@ -12,6 +12,7 @@ struct OnboardingView: View {
     /// One thing on screen this run: Life's words, his answer, the setup list, or the apps box.
     private enum Turn {
         case life(String)
+        case interview(String)
         case me(String)
         case setup
         case apps
@@ -52,8 +53,8 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            ForEach(Array(turns.enumerated()), id: \.offset) { _, turn in
-                turnView(turn).appears(Motion.arrives)
+            ForEach(Array(turns.enumerated()), id: \.offset) { index, turn in
+                turnView(turn, isLatest: index == turns.count - 1).appears(Motion.arrives)
             }
             if let step = onboarding.next, put.contains(step) { controls(step).appears(Motion.arrives) }
             ForEach(onboarding.left, id: \.self) { step in leftRow(step) }
@@ -61,7 +62,9 @@ struct OnboardingView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .task { await open() }
         .onChange(of: turns.isEmpty, initial: true) { isTalking = !turns.isEmpty }
-        .onDisappear { isTalking = false }
+        .onDisappear {
+            isTalking = false; isInterviewShown = false
+        }
         .onChange(of: onboarding.next, initial: true) { putStep() }
         // Back from iOS Settings, every access is read again.
         .onChange(of: scenePhase) {
@@ -73,9 +76,17 @@ struct OnboardingView: View {
 
     // MARK: Turns
 
-    @ViewBuilder private func turnView(_ turn: Turn) -> some View {
+    @ViewBuilder private func turnView(_ turn: Turn, isLatest: Bool) -> some View {
         switch turn {
         case .life(let words): lifeSays(words)
+        case .interview(let words):
+            if isLatest && onboarding.next == .setupInterview {
+                lifeSays(words)
+                    .onScrollVisibilityChange(threshold: 0.5) { isInterviewShown = $0 }
+                    .onDisappear { isInterviewShown = false }
+            } else {
+                lifeSays(words)
+            }
         case .me(let words): HisAnswer(words: words)
         case .setup:
             setupCard
@@ -132,7 +143,8 @@ struct OnboardingView: View {
     /// Puts the current step's line, once.
     private func putStep() {
         guard isOpen, let step = onboarding.next, !put.contains(step) else { return }
-        say(step.why + " **" + step.question + "**")
+        let words = step.why + " **" + step.question + "**"
+        if step == .setupInterview { turns.append(.interview(words)) } else { say(words) }
         put.insert(step)
         if step == .messaging { turns.append(.apps) }
     }
@@ -140,8 +152,6 @@ struct OnboardingView: View {
     @ViewBuilder private func controls(_ step: OnboardingStep) -> some View {
         if step == .setupInterview {
             interview(step)
-                .onScrollVisibilityChange(threshold: 0.5) { isInterviewShown = $0 }
-                .onDisappear { isInterviewShown = false }
         }
         // The messaging step's controls are its box, put as a turn.
     }

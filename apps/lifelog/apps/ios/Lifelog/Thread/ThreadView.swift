@@ -10,7 +10,7 @@ struct ThreadView<Top: View, Field: View>: View {
     @ViewBuilder var field: () -> Field
     @Binding var isInterviewShown: Bool
     @State private var opening = OpeningScreen()
-    @State private var rowSlots = ThreadRowSlots()
+    private var rowSlots: ThreadRowSlots { life.rowSlots }
     @State private var broughtFocus: [String] = []
     /// Whether the setup conversation has turns on the opening screen: what waits on him is then not drawn there.
     @State private var isSetupTalking = false
@@ -448,19 +448,15 @@ struct ThreadRowSlot: ViewModifier {
         }
         .onScrollVisibilityChange(threshold: 0.01) { isVisible = $0 }
         .onAppear { slots?.register(key, id: id) }
-        .onDisappear {
-            if ownsRow, life.opened == openRef { life.opened = nil }
-            slots?.unregister(key, id: id)
-        }
+        .onDisappear { slots?.unregister(key, id: id) }
         .onChange(of: focus, initial: true) {
             if let focus {
                 onFocus(focus.ref)
-                if visibleOpenRef == focus.ref { life.opened = focus.ref }
+                if visibleOpenRef == focus.ref { slots?.visibleOpen(focus.ref, id: id) }
             }
         }
-        .onChange(of: visibleOpenRef, initial: true) { previous, next in
-            guard slots != nil else { return }
-            if let next { life.opened = next } else if let previous, life.opened == previous { life.opened = nil }
+        .onChange(of: visibleOpenRef, initial: true) { _, next in
+            slots?.visibleOpen(next, id: id)
         }
     }
 }

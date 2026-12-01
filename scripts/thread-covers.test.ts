@@ -20,6 +20,8 @@ const NOTICES = /\bNotices\(\)/;
 const NOT_A_CHILD = /^[}.]|^let /;
 const OPENS = /{/g;
 const CLOSES = /}/g;
+const INTERVIEW_VISIBILITY =
+  /case \.interview\(let words\):\s*if isLatest && onboarding\.next == \.setupInterview \{\s*lifeSays\(words\)\s*\.onScrollVisibilityChange/;
 const HOLD_THE_THREAD = ["RootView.swift", "Thread/ThreadView.swift"];
 
 const files = [...new Glob("**/*.swift").scanSync(APP)].sort();
@@ -111,4 +113,24 @@ test("the thread is only turns: its scroll content draws the turn list and the o
     "if onboarding.record.isBegun {",
     "if !isSetupTalking { waitingRows }",
   ]);
+});
+
+test("setup interview visibility belongs to its current question, not Later", () => {
+  const setup = code("Onboarding/OnboardingView.swift").join("\n");
+  expect(setup).toMatch(INTERVIEW_VISIBILITY);
+  expect(setup.match(/\.onScrollVisibilityChange/g)).toHaveLength(1);
+});
+
+test("navigating to another voice cannot leave the field naming the previous one", () => {
+  const store = code("Life/LifeStore.swift").join("\n");
+  expect(store).toContain(
+    "if let naming, ask(naming)?.check?.pushId != pushId { self.naming = nil }\n        thread.scroll.go(.pendingFocus)"
+  );
+  expect(store).toContain(
+    "if naming != ref { naming = nil }\n        thread.scroll.go(.focus(ref))"
+  );
+  const voices = code("Items/VoicesRow.swift").join("\n");
+  expect(voices).toContain(
+    ".onChange(of: check.ref) { previous, _ in\n            clip = 0\n            if life.naming == previous { life.naming = nil }"
+  );
 });

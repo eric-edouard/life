@@ -40,7 +40,11 @@ struct VoicesRow: View {
         ) {
             detail(check).transition(Motion.appears)
         }
-        .onChange(of: check.ref) { clip = 0 }
+        .onChange(of: check.ref) { previous, _ in
+            clip = 0
+            if life.naming == previous { life.naming = nil }
+        }
+        .onChange(of: isOpen) { if !isOpen, life.naming == check.ref { life.naming = nil } }
         .onDisappear { if life.naming == check.ref { life.naming = nil } }
     }
 
