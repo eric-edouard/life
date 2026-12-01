@@ -299,12 +299,12 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
     expect("reindexed" in done && done.refs).toEqual([]);
     expect("reindexed" in done && done.reindexed).toBe(true);
 
-    // The record: the places and the digest of what was there, the hash the unit had, and the reads shown it.
+    // The record: the places and the digest of what was there, the unit's version before it, and the reads shown it.
     const [line] = readCorrections().filter(
       (c): c is Extract<Correction, { kind: "deleted" }> => c.kind === "deleted"
     );
-    expect(line?.refs).toEqual([]);
-    expect(line?.oldHashes).toEqual([OLD_HASH]);
+    expect(line?.refs).toEqual([`version:unit_0000000000aa|${OLD_HASH}`]);
+    expect(line?.oldHashes).toEqual([]);
     expect(line?.cuts.map((c) => [c.from, c.to])).toEqual([[11, 19]]);
     expect(line?.shown).toEqual([
       `history:${KIT}:2026-10`,
