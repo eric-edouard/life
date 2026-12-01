@@ -266,28 +266,22 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
   };
 
   const prevSources = settings().sources;
-  const waSource = SOURCES.find((s) => s.name === "whatsapp");
-  const imSource = SOURCES.find((s) => s.name === "imessage");
-  if (!(waSource && imSource)) {
+  const waSource = SOURCES.find((s) => s.name === "whatsapp" && "read" in s);
+  const imSource = SOURCES.find((s) => s.name === "imessage" && "read" in s);
+  if (!(waSource && imSource && "read" in waSource && "read" in imSource)) {
     throw new Error("missing whatsapp or imessage descriptor");
   }
   const savedWa = { messageAt: waSource.messageAt, read: waSource.read };
   const savedIm = { messageAt: imSource.messageAt, read: imSource.read };
-  waSource.messageAt = (id) =>
-    waEvents.find((e) => e.id === id)?.at
-      ? {
-          first: waEvents.find((e) => e.id === id)?.at as string,
-          last: waEvents.find((e) => e.id === id)?.at as string,
-        }
-      : null;
+  waSource.messageAt = (id) => {
+    const at = waEvents.find((e) => e.id === id)?.at;
+    return at ? { first: at, last: at } : undefined;
+  };
   waSource.read = () => waEvents;
-  imSource.messageAt = (id) =>
-    imEvents.find((e) => e.id === id)?.at
-      ? {
-          first: imEvents.find((e) => e.id === id)?.at as string,
-          last: imEvents.find((e) => e.id === id)?.at as string,
-        }
-      : null;
+  imSource.messageAt = (id) => {
+    const at = imEvents.find((e) => e.id === id)?.at;
+    return at ? { first: at, last: at } : undefined;
+  };
   imSource.read = () => imEvents;
   setSettings({ sources: ["whatsapp", "imessage"] });
 

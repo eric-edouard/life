@@ -381,13 +381,13 @@ test("search hides deleted observations, units, and source-qualified messages li
     source: "imessage" as const,
     title: "Harbor chat",
   };
-  const waObs = {
-    area: "home" as const,
+  const waObs: Observation = {
+    area: "home",
     at: "2026-10-14T10:02:00.000Z",
     confidence: 0.95,
     date: "2026-10-14",
-    id: "obs_00000000wa02",
-    importance: 3 as const,
+    id: "obs_00000000aaaa",
+    importance: 3,
     madeBy: {
       engine: "claude",
       model: "test",
@@ -396,23 +396,24 @@ test("search hides deleted observations, units, and source-qualified messages li
       unitHash: "a".repeat(16),
     },
     quote: "secret lantern code",
-    schemaVersion: 1 as const,
-    source: { channel: "whatsapp" as const, ref: "m2" },
-    speaker: "owner",
-    subjects: ["owner"],
+    schemaVersion: 1,
+    source: { channel: "whatsapp", ref: "m2" },
+    speaker: "person:me",
+    subjects: ["person:me"],
     text: "WhatsApp lantern note",
-    type: "fact" as const,
+    type: "news",
+    tz: "UTC",
     unit: waUnit.id,
     validFrom: "2026-10-14",
     validTo: null,
     when: null,
   };
-  const imObs = {
+  const imObs: Observation = {
     ...waObs,
-    id: "obs_00000000im02",
+    id: "obs_00000000bbbb",
     madeBy: { ...waObs.madeBy, unitHash: "b".repeat(16) },
     quote: "harbor lantern note",
-    source: { channel: "imessage" as const, ref: "m2" },
+    source: { channel: "imessage", ref: "m2" },
     text: "iMessage lantern note",
     unit: imUnit.id,
   };

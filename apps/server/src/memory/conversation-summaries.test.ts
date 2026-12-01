@@ -400,10 +400,12 @@ test("deleting or cutting a spoken turn immediately hides its summary and downst
     await run(s, () => SAID);
     const before = await currentSummaries(s.open, s.where);
     expect(before).toHaveLength(3);
-    const [part1, part2] = before;
-    const otherTalk = before.at(-1);
-    expect(part1?.next).toBe(part2?.ref);
-    expect(otherTalk?.ref).not.toBe(part1?.ref);
+    const [part1, part2, otherTalk] = before;
+    if (!(part1 && part2 && otherTalk)) {
+      throw new Error("expected 3 summaries");
+    }
+    expect(part1.next).toBe(part2.ref);
+    expect(otherTalk.ref).not.toBe(part1.ref);
 
     // Cut a turn inside part 1 with a timestamp newer than the stored summaries: BOTH part 1 and part 2 hide,
     // while the unrelated conversation stays visible.
@@ -411,7 +413,7 @@ test("deleting or cutting a spoken turn immediately hides its summary and downst
     appendJsonl(CORRECTIONS, Correction, [
       {
         at: cutAt,
-        cuts: [cutOf(part1?.ref ?? "", "remark number 0", 0, 6)],
+        cuts: [cutOf(part1.ref, "remark number 0", 0, 6)],
         kind: "deleted",
         oldHashes: [],
         refs: [],
@@ -422,7 +424,7 @@ test("deleting or cutting a spoken turn immediately hides its summary and downst
       },
     ]);
     const afterCut = await currentSummaries(s.open, s.where);
-    expect(afterCut.map((h) => h.ref)).toEqual([otherTalk?.ref]);
+    expect(afterCut.map((h) => h.ref)).toEqual([otherTalk.ref]);
 
     // Deleting a turn whole in the other conversation hides it immediately too.
     appendJsonl(CORRECTIONS, Correction, [
@@ -431,7 +433,7 @@ test("deleting or cutting a spoken turn immediately hides its summary and downst
         cuts: [],
         kind: "deleted",
         oldHashes: [],
-        refs: [otherTalk?.ref ?? ""],
+        refs: [otherTalk.ref],
         said: "0123456789abcdef",
         schemaVersion: 1,
         shown: [],
