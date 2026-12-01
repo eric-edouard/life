@@ -11,14 +11,17 @@ import {
 } from "../host/desk-read";
 import { withdrawAnswer } from "../memory/decision-after-answer";
 import { answerDecision, requestDecision } from "../memory/decisions";
-import { register } from "./agent-actions";
+import { openAssignment, register } from "./agent-actions";
+import { MAIN_QUESTION } from "./agent-questions";
 import { MAX_HANDED, nextWakeOf } from "./agent-wait";
 import { wakeDue } from "./desk-clock";
-import { openDesk } from "./desk-store";
+import { openDesk, recordHandedWork } from "./desk-store";
 import { setup } from "./test-desk";
 import {
   endLostTurns,
   endTurnsCutByRestart,
+  sessionAgentOf,
+  sessionSpeedOf,
   stopWithdrawn,
   turnEnded,
   watch,
@@ -243,4 +246,96 @@ test("at the helper's start, the turns a restart cut are closed and their wake i
   ).toMatchObject({ at: clock().getTime(), cause: "answer" });
   // A turn that set its outcome is endLostTurns's, untouched here.
   expect(turnOf(restarted.db, set)?.ended_at).toBeNull();
+});
+
+test("sessionSpeedOf picks fast for interactive starts, cheap for background starts, and stays sticky across a session's lifetime", () => {
+  const { desk } = setup();
+  const main = register(desk, { brief: "Main", role: "main", runtime: "fake" });
+  const mainRow = agentOf(desk.db, main);
+  if (!mainRow) {
+    throw new Error("Test: no main agent");
+  }
+  expect(sessionAgentOf(mainRow).routeSpeed).toBe("fast");
+  expect(sessionSpeedOf(desk.db, mainRow, { session: null })).toBe("fast");
+
+  // User-initiated project/matter agent starts fast and stays fast on later background wakes.
+  const ownerAgent = register(desk, { brief: "User task", runtime: "fake" });
+  const ownerRow = agentOf(desk.db, ownerAgent);
+  const ownerAsg = currentAssignmentOf(desk.db, ownerAgent)?.id ?? "";
+  if (!ownerRow) {
+    throw new Error("Test: no owner agent");
+  }
+  expect(
+    sessionSpeedOf(desk.db, ownerRow, {
+      assignmentId: ownerAsg,
+      cause: "deadline",
+      session: null,
+    })
+  ).toBe("fast");
+  desk.db.run(
+    "insert into turn (agent_id, assignment_id, session, cause, started_at) values (?, ?, 'ses_fast', 'deadline', '2026-12-01T10:00:00Z')",
+    [ownerAgent, ownerAsg]
+  );
+  // Even if a desk-opened assignment later shares the session, stickiness keeps the session on fast.
+  const deskAsg = openAssignment(desk, ownerAgent, {
+    openedBy: "desk",
+    steps: ["obs_bg"],
+  });
+  expect(
+    sessionSpeedOf(desk.db, ownerRow, {
+      assignmentId: deskAsg,
+      cause: "event",
+      session: "ses_fast",
+    })
+  ).toBe("fast");
+
+  // Background personal arrival starts cheap and stays cheap even if handed_work arrives later on that same assignment.
+  const personal = register(desk, {
+    brief: "Personal",
+    role: "personal",
+    runtime: "fake",
+  });
+  const personalRow = agentOf(desk.db, personal);
+  const personalAsg = currentAssignmentOf(desk.db, personal)?.id ?? "";
+  if (!personalRow) {
+    throw new Error("Test: no personal agent");
+  }
+  expect(
+    sessionSpeedOf(desk.db, personalRow, {
+      assignmentId: personalAsg,
+      at: "2026-12-01T10:00:00Z",
+      cause: "event",
+      session: null,
+    })
+  ).toBe("cheap");
+  desk.db.run(
+    "insert into turn (agent_id, assignment_id, session, cause, started_at) values (?, ?, 'ses_bg', 'event', '2026-12-01T10:00:00Z')",
+    [personal, personalAsg]
+  );
+  // Handed work recorded AFTER the session's first turn does not flip an already-cheap session mid-stream.
+  recordHandedWork(desk.db, 1, personalAsg, "other", "2026-12-01T10:05:00Z");
+  expect(
+    sessionSpeedOf(desk.db, personalRow, {
+      assignmentId: personalAsg,
+      at: "2026-12-01T10:06:00Z",
+      cause: "answer",
+      session: "ses_bg",
+    })
+  ).toBe("cheap");
+  // A fresh session (session: null) started after handed_work (or on MAIN_QUESTION) starts fast.
+  expect(
+    sessionSpeedOf(desk.db, personalRow, {
+      assignmentId: personalAsg,
+      at: "2026-12-01T10:06:00Z",
+      cause: "deadline",
+      session: null,
+    })
+  ).toBe("fast");
+  expect(
+    sessionSpeedOf(desk.db, personalRow, {
+      assignmentId: deskAsg,
+      cause: MAIN_QUESTION,
+      session: null,
+    })
+  ).toBe("fast");
 });

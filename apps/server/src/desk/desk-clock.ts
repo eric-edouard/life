@@ -111,7 +111,7 @@ import {
   endLostTurns,
   endUnbegunTurns,
   recordSession,
-  sessionAgentOf,
+  sessionAgentFor,
   stopWithdrawn,
   turnEnded,
   watch,
@@ -519,15 +519,9 @@ async function launchNotes(
     return true;
   }
   try {
-    watch(
-      desk,
-      turn,
-      await runtime.send(
-        sessionAgentOf(a),
-        session,
-        notesMessageOf(desk.db, move ?? "", s.id)
-      )
-    );
+    const agent = sessionAgentFor(desk.db, a, { session });
+    const msg = notesMessageOf(desk.db, move ?? "", s.id);
+    watch(desk, turn, await runtime.send(agent, session, msg));
   } catch (error) {
     if (error instanceof SessionLive) {
       desk.db.run("delete from turn where id = ? and begun_at is null", [turn]);
@@ -597,34 +591,30 @@ async function launch(
             await matterRecordOf(desk, s, turn),
             ...(isFirst ? [firstTurnOf(db, a, s).trim()] : []),
           ].join("\n");
+    const agent = sessionAgentFor(db, a, {
+      assignmentId: s.id,
+      cause,
+      session: isFresh ? null : session,
+    });
     if (isFresh) {
-      const started = await runtime.start(
-        sessionAgentOf(a),
-        [
-          await readPacket(desk, s, isOwnLife(), turn),
-          ...moved,
-          ...sinceLineOf(since),
-          ...unreadLinesOf(db, s),
-        ].join("\n\n")
-      );
+      const packet = [
+        await readPacket(desk, s, isOwnLife(), turn),
+        ...moved,
+        ...sinceLineOf(since),
+        ...unreadLinesOf(db, s),
+      ].join("\n\n");
+      const started = await runtime.start(agent, packet);
       // Watched first: its process runs, so a failed write below never ends it as not started.
       watch(desk, turn, started);
       recordSession(desk, a, turn, started);
     } else {
-      watch(
-        desk,
-        turn,
-        await runtime.send(
-          sessionAgentOf(a),
-          session,
-          wakeMessageOf(
-            cause,
-            events,
-            record ? [record, ...moved] : [...sinceLineOf(since), ...moved],
-            unreadLinesOf(db, s)
-          )
-        )
+      const msg = wakeMessageOf(
+        cause,
+        events,
+        record ? [record, ...moved] : [...sinceLineOf(since), ...moved],
+        unreadLinesOf(db, s)
       );
+      watch(desk, turn, await runtime.send(agent, session, msg));
     }
   } catch (error) {
     // His app took the session between `wake`'s read and the send: the turn never ran, so it goes and the wake waits.

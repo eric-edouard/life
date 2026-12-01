@@ -18,7 +18,7 @@ import {
   TERMINAL_SESSIONS,
 } from "../host/open-session-records";
 import type { Desk } from "./desk-store";
-import { sessionAgentOf } from "./turn-ends";
+import { sessionAgentFor } from "./turn-ends";
 
 // His word to continue an agent's session on his Mac (`continue_on_mac`, his app's tap; his decision of 22 Nov 2026):
 // the desk opens it there through its runtime (`Runtime.continueOnMac`: pi in Terminal, Claude in his Claude app). While
@@ -62,7 +62,10 @@ export async function continueOnMac(
     return { error: "its session is already open on your Mac" };
   }
   try {
-    await runtime.continueOnMac(sessionAgentOf(a), a.session);
+    await runtime.continueOnMac(
+      sessionAgentFor(desk.db, a, { session: a.session }),
+      a.session
+    );
     return { id: a.id };
   } catch (e) {
     return { error: (e as Error).message };

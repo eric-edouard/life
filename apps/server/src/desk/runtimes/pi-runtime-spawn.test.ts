@@ -6,6 +6,7 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { runHeard } from "./pi-connection";
 import { PI_EXTENSION_ENV } from "./pi-extension";
 import {
+  lifeProviderOf,
   piReadsOf,
   piRowOf,
   readClaudeHooks,
@@ -190,4 +191,44 @@ test("a spending tool's model usage adds to the turn's billed dollars and tokens
     type: "tool_execution_end",
   });
   expect(usage).toMatchObject({ billedUsd: 0.005, searchUsd: null });
+});
+
+test("piRowOf routes fast sessions to fastProvider and background sessions to cheap provider, both zero-retention", async () => {
+  const cheap = lifeProviderOf("cheap");
+  const fast = lifeProviderOf("fast");
+  const routingOf = (p: ReturnType<typeof lifeProviderOf>) => {
+    const model = p.models?.[0];
+    return model && "compat" in model
+      ? (
+          model.compat as
+            | { openRouterRouting?: { only: string[]; zdr: boolean } }
+            | undefined
+        )?.openRouterRouting
+      : undefined;
+  };
+  const cheapRouting = routingOf(cheap);
+  const fastRouting = routingOf(fast);
+  expect(cheapRouting?.zdr).toBe(true);
+  expect(fastRouting?.zdr).toBe(true);
+  expect(cheapRouting?.only).toEqual(["deepinfra/fp8", "morph/fp8"]);
+  expect(fastRouting?.only).toEqual([
+    "morph/fast",
+    "together/fast",
+    "baseten/fast",
+    "deepinfra/fp8",
+    "morph/fp8",
+  ]);
+  const place = {
+    claude: mkdtempSync(join(tmpdir(), "life-pi-claude-")),
+    dir: mkdtempSync(join(tmpdir(), "life-pi-speed-")),
+    fastProvider: provider.providerOf({ only: ["morph/fast"], zdr: true }),
+    provider: provider.providerOf({ only: ["deepinfra/fp8"], zdr: true }),
+  };
+  const row = piRowOf(false, place);
+  const bg = await row.spawn({ ...agent, routeSpeed: "cheap" }, "ref-bg", true);
+  const fg = await row.spawn({ ...agent, routeSpeed: "fast" }, "ref-fg", true);
+  const def = await row.spawn(agent, "ref-def", true);
+  expect(bg.env[PI_EXTENSION_ENV.provider]).toContain('"deepinfra/fp8"');
+  expect(def.env[PI_EXTENSION_ENV.provider]).toContain('"deepinfra/fp8"');
+  expect(fg.env[PI_EXTENSION_ENV.provider]).toContain('"morph/fast"');
 });

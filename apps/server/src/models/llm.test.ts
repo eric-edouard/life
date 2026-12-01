@@ -17,6 +17,7 @@ import {
   llmFor,
   llmOverride,
   llmSpec,
+  piRouteOf,
   quota,
   quotaOf,
   readEngine,
@@ -653,4 +654,21 @@ test("one call holds the provider's context, less the answer: his engine reads t
   expect(chars("openrouter")).toBeGreaterThan(2_000_000);
   expect(chars("claude")).toBeLessThan(chars("openrouter"));
   expect(chars("claude")).toBeGreaterThan(0);
+});
+
+test("piRouteOf splits OpenRouter zero-retention hosts into cheap (background) and fast (priority with cheap fallback)", () => {
+  const cheap = piRouteOf();
+  const fast = piRouteOf("fast");
+  expect(cheap).toEqual(piRouteOf("cheap"));
+  expect(cheap.hosts).toEqual(["deepinfra/fp8", "morph/fp8"]);
+  expect(fast.hosts).toEqual([
+    "morph/fast",
+    "together/fast",
+    "baseten/fast",
+    "deepinfra/fp8",
+    "morph/fp8",
+  ]);
+  expect(fast.model).toBe(cheap.model);
+  expect(fast.effort).toBe(cheap.effort);
+  expect(fast.contextTokens).toBe(cheap.contextTokens);
 });
