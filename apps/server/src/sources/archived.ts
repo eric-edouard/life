@@ -276,8 +276,8 @@ export const matrixArchive = (
 ) => `create table if not exists messages (
     id integer not null, eventId text not null, chat text not null, chatName text, ${extra}
     sender text, senderName text, fromMe integer not null, at text not null, type text not null,
-    text text not null, deleted integer not null, seenAt text not null,
-    unique (chat, eventId, text, deleted));
+    text text not null, deleted integer not null, seenAt text not null);
+  create index if not exists messages_by_event on messages (chat, eventId);
   create table if not exists files (chat text not null, eventId text not null, files text not null,
     unique (chat, eventId, files));
   drop view if exists deleted;
