@@ -5,6 +5,7 @@ import {
   BRIEF_CHARS,
   CALLS_CHARS,
   calendarGuestsOf,
+  companyMessagesOf,
   expectedCompanyOf,
   isNameSaid,
   namingBriefOf,
@@ -461,4 +462,74 @@ test("a guess's why is its most telling signal: his calendar, the plan, then the
     "On a call at that time"
   );
   expect(whyOf(quiet)).toBeNull();
+});
+
+test("companyMessagesOf includes group-chat senders and owner messages in those groups, and likely seeds possibleSpeakersOf before 90-day heard", () => {
+  const known: Record<string, string> = {
+    ana: "person:ana",
+    ben: "person:ben",
+  };
+  const resolve = (s: string) => known[s] ?? null;
+  const group: SourceEvent[] = [
+    {
+      ...callAt(minute(-30), undefined),
+      chat: "120363000000000001@g.us",
+      chatName: "Dinner crew",
+      fromMe: false,
+      phoneCall: undefined,
+      sender: "ana",
+      source: "whatsapp",
+      text: "See you at 7",
+    },
+    {
+      ...callAt(minute(-20), undefined),
+      chat: "120363000000000001@g.us",
+      chatName: "Dinner crew",
+      fromMe: false,
+      phoneCall: undefined,
+      sender: "ben",
+      source: "whatsapp",
+      text: "Omw",
+    },
+    {
+      ...callAt(minute(-10), undefined),
+      chat: "120363000000000001@g.us",
+      chatName: "Dinner crew",
+      fromMe: true,
+      phoneCall: undefined,
+      sender: "me",
+      source: "whatsapp",
+      text: "Almost there",
+    },
+  ];
+  const company = companyMessagesOf(group, resolve);
+  expect(company.get("person:ana")).toHaveLength(2);
+  expect(company.get("person:ben")).toHaveLength(2);
+  expect(expectedCompanyOf(company, FROM, TO).map((e) => e.ref)).toEqual([
+    "person:ana",
+    "person:ben",
+  ]);
+  const heard = Array.from({ length: 12 }, (_, i) => ({
+    at: `2026-10-25T${String(10 + i).padStart(2, "0")}:00:00.000Z`,
+    ref: `person:h${i}`,
+  }));
+  const offered = possibleSpeakersOf(
+    {
+      answered: [],
+      calendar: [],
+      expected: [],
+      facts: [],
+      heard,
+      likely: ["person:sound-match"],
+      onCall: [],
+      pictured: [],
+      scheduled: ["person:planned"],
+    },
+    FROM,
+    FROM,
+    TO,
+    () => false
+  );
+  expect(offered.slice(0, 2)).toEqual(["person:planned", "person:sound-match"]);
+  expect(offered).toHaveLength(12);
 });

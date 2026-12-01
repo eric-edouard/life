@@ -1,4 +1,5 @@
 import { DAY, HOUR, MIN } from "../core/clock";
+import { redact } from "../core/redact";
 import { chatGroups, type SourceEvent } from "../records/source";
 import type { DetailLine } from "./details";
 import { OWNER, projectPeopleAndChatsOf, type Truth } from "./read-truth";
@@ -12,6 +13,7 @@ import {
   UNKNOWN,
 } from "./units";
 import type { People } from "./who";
+import { messageLine } from "./words";
 import { offsetAt, time } from "./zones";
 
 // What the voice naming read (`memory/voice-naming.ts`) is told about a conversation, made by code from his rules and
@@ -145,10 +147,134 @@ export function whyOf(s: {
   return s.sounds ? "Sounds like them" : null;
 }
 
+const isOtherPerson = (ref: string | null | undefined): ref is string =>
+  Boolean(ref?.startsWith("person:") && ref !== OWNER);
+
 /**
- * The expected company of a conversation running from `began` to `ended`: everyone (a person ref, `direct`'s key) with a
- * one-to-one message or call from `EXPECTED_BEFORE` before it to its end, nearest to its start first, with the titles of
- * those chats.
+ * Messages of each person from both one-to-one chats and group chats (`chatGroups`): a one-to-one chat attributes all
+ * its messages to that person; a group chat attributes each non-owner message to its resolved sender and attributes the
+ * owner's own messages in that group chat to the resolved people who also spoke in it. Used for expected company,
+ * nearby messages, and `plannedBeforeOf`.
+ */
+export function companyMessagesOf(
+  events: readonly SourceEvent[],
+  resolve: People["resolve"]
+) {
+  const byPerson = new Map<string, SourceEvent[]>();
+  const add = (ref: string, e: SourceEvent) => {
+    const list = byPerson.get(ref) ?? [];
+    list.push(e);
+    byPerson.set(ref, list);
+  };
+  for (const chat of chatGroups([...events]).values()) {
+    const one = chatPerson(chat, resolve);
+    if (isOtherPerson(one)) {
+      for (const e of chat) {
+        add(one, e);
+      }
+      continue;
+    }
+    const others = chat.flatMap((e) => {
+      if (e.fromMe) {
+        return [];
+      }
+      const ref = resolve(e.sender, e.source);
+      return isOtherPerson(ref) ? [{ e, ref }] : [];
+    });
+    const participants = new Set(others.map((o) => o.ref));
+    for (const { e, ref } of others) {
+      add(ref, e);
+    }
+    for (const e of chat.filter((m) => m.fromMe)) {
+      for (const ref of participants) {
+        add(ref, e);
+      }
+    }
+  }
+  return byPerson;
+}
+
+/** Top `limit` strong voice-server sound matches (`>= SOUNDS_LIKE`) across the given likeness lists, highest score first. */
+export function topSoundMatchesOf(
+  likenesses: readonly (readonly { personId: string; score: number }[])[],
+  refOf: (personId: string) => string | null,
+  limit = 3
+) {
+  const scores = new Map<string, number>();
+  for (const list of likenesses) {
+    for (const l of list) {
+      if (l.score < SOUNDS_LIKE) {
+        continue;
+      }
+      const ref = refOf(l.personId);
+      if (ref) {
+        scores.set(ref, Math.max(scores.get(ref) ?? 0, l.score));
+      }
+    }
+  }
+  return [...scores.entries()]
+    .toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([ref]) => ref);
+}
+
+/**
+ * The messages (one-to-one and group chats) of the people offered, from `EXPECTED_BEFORE` before the conversation
+ * (`began`) to its end, nearest `[partAt, partUntil]` first up to `maxChars`, deduplicated, then in time order.
+ */
+export function messagesAroundOf(
+  offered: readonly string[],
+  [partAt, partUntil]: [string, string],
+  [began, ended]: [string, string],
+  company: Map<string, SourceEvent[]>,
+  people: Pick<People, "nameOf" | "resolve">,
+  maxChars: number
+) {
+  const [from, to] = expectedWindowOf(began, ended);
+  const seen = new Set<SourceEvent>();
+  const near = offered
+    .flatMap((ref) =>
+      (company.get(ref) ?? []).flatMap((e) => {
+        if (seen.has(e)) {
+          return [];
+        }
+        const at = Date.parse(e.at);
+        if (e.phoneCall || at < from || at > to) {
+          return [];
+        }
+        seen.add(e);
+        const sender = e.fromMe
+          ? "me"
+          : people.nameOf(people.resolve(e.sender, e.source) ?? ref);
+        const who = e.chatName ? `[${e.chatName}] ${sender}` : sender;
+        return [
+          {
+            at: e.at,
+            away: Math.max(
+              0,
+              Date.parse(partAt) - at,
+              at - Date.parse(partUntil)
+            ),
+            line: messageLine(time(e.at), who, clip(redact(e.text), 300)),
+          },
+        ];
+      })
+    )
+    .toSorted((a, b) => a.away - b.away);
+  let chars = 0;
+  return near
+    .filter((m) => {
+      chars += m.line.length;
+      return chars <= maxChars;
+    })
+    .toSorted((a, b) => a.at.localeCompare(b.at))
+    .map((m) => m.line);
+}
+
+/**
+ * The expected company of a conversation running from `began` to `ended`: everyone (a person ref, `company`'s key) with
+ * a one-to-one or group message or call from `EXPECTED_BEFORE` before it to its end, nearest to its start first, with
+ * the titles of those chats.
  */
 export function expectedCompanyOf(
   direct: Map<string, SourceEvent[]>,
@@ -195,6 +321,8 @@ export interface Signs {
   facts: string[];
   /** Spoke in person in one of his recordings, the voice named by his own answer and not heard over a phone (any time: `isHeardAround` keeps the 90 days either side). */
   heard: { at: string; ref: string }[];
+  /** Top voice-server sound matches for unnamed voices in this part (owner's yes of 2 Dec 2026: seeded after scheduled, before the 90-day heard tail). */
+  likely?: string[];
   /** On a call that overlaps the recording (`overlappingPhoneCallsOf`). */
   onCall: string[];
   /** Pictured in a photo of that day. */
@@ -363,6 +491,7 @@ export function possibleSpeakersOf(
         ...signs.expected,
         ...signs.calendar,
         ...signs.scheduled,
+        ...(signs.likely ?? []),
         ...heard,
         ...signs.pictured,
         ...signs.facts,

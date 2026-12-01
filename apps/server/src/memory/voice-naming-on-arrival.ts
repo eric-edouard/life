@@ -8,11 +8,9 @@ import {
   voiceKey,
 } from "../sources/voice-speakers";
 import type { RecentVoice } from "./arrival-reader";
-import { directChats, readWithPeople } from "./closeness";
 import { exchangesOf } from "./exchanges";
 import { READ_REPLIES } from "./memory-files";
 import { isLocked } from "./memory-lock";
-import { CALL_SLACK, PLANNED_WITHIN } from "./naming-context";
 import { wordsOf } from "./page-format";
 import { READS, readRepliesSince } from "./read-replies";
 import { readCallsToday } from "./run-log";
@@ -22,12 +20,7 @@ import {
   spokenPartsOf,
 } from "./spoken-conversations";
 import { voiceOfKey } from "./units";
-import {
-  isWorthNaming,
-  jobOf,
-  readVoiceNamingWork,
-  voiceNaming,
-} from "./voice-naming";
+import { jobOf, readVoiceNamingWork, voiceNaming } from "./voice-naming";
 import type { People } from "./who";
 
 // The voice naming on arrival (docs/glossary.md, "voice naming"): the watcher's daytime pass of the night's voice naming,
@@ -97,8 +90,6 @@ export function isGroupDue(
 const OUTSIDE = {
   callsToday: readCallsToday,
   isOnline,
-  isWorthNaming,
-  near: readWithPeople,
   queue: readNamingQueue,
   spoken: spokenPartsOf,
   voiceNaming,
@@ -108,11 +99,10 @@ export type Outside = typeof OUTSIDE;
 
 /**
  * The day's voice naming (his yes of 21 Nov 2026 to a third daytime model step), on the watcher's voice read: a
- * conversation holding a voice group is read when the voice server closed it (once per process: `examined`, its first turn's
- * ref), or, still under way, when a group is due (`isGroupDue`). A short one is read only when worth it
- * (`isWorthNaming`, on the chats of its own window first, so a conversation that is not costs no 90-day read). Asked
- * and stored exactly as the night's (`readVoiceNamingWork`, `voiceNaming`), within `NAMINGS_A_DAY`; skipped while a
- * run holds the memory lock. The night reads what this missed. Returns the calls made.
+ * conversation holding a voice group (`held` already requires a queued voice, which is always worth naming) is read
+ * when the voice server closed it (once per process: `examined`, its first turn's ref), or, still under way, when a
+ * group is due (`isGroupDue`). Asked and stored exactly as the night's (`readVoiceNamingWork`, `voiceNaming`), within
+ * `NAMINGS_A_DAY`; skipped while a run holds the memory lock. The night reads what this missed. Returns the calls made.
  */
 export async function nameVoicesOnArrival(
   voice: RecentVoice,
@@ -163,18 +153,11 @@ export async function nameVoicesOnArrival(
   if (due.length === 0) {
     return finish(0);
   }
-  const from = Math.min(...due.map((p) => Date.parse(p[0]?.at ?? "")));
-  const { events } = await o.near(new Date(from - PLANNED_WITHIN - CALL_SLACK));
-  const near = { direct: directChats(events, people.resolve), events, people };
-  const worth = due.filter((parts) => o.isWorthNaming(parts, near));
-  if (worth.length === 0) {
-    return finish(0);
-  }
   const left = NAMINGS_A_DAY - (await o.callsToday([PROMPT]));
   if (left <= 0 || !(await o.isOnline())) {
     return 0;
   }
-  const work = await o.work({ parts: worth }, people, where);
+  const work = await o.work({ parts: due }, people, where);
   if (work.asked.length === 0) {
     return finish(0);
   }
