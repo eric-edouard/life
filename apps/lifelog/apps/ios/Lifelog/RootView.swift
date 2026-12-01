@@ -143,7 +143,7 @@ struct RootView: View {
             }
         }
         // The ask he was sent to is let go once it is answered or settled.
-        .onChange(of: life.focused.flatMap(life.ask)?.state) { old, new in
+        .onChange(of: life.focused.flatMap { life.ask($0.ref) }?.state) { old, new in
             if old != nil, let new, [.underWay, .settled, .outdated].contains(new) { life.clearFocus() }
         }
         .onChange(of: life.isOutOfReach) { if !life.isOutOfReach { Task { await life.flushQueued() } } }

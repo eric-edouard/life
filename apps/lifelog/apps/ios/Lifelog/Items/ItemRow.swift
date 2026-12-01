@@ -210,7 +210,7 @@ struct ItemRow: View {
             if expanded { life.opened = ask.ref } else if life.opened == ask.ref { life.opened = nil }
         }
         .onChange(of: canOpen) { if !canOpen { isOpen = false } }
-        .onAppear { isOpen = canOpen && (startsOpen || life.focused == ask.ref) }
+        .onAppear { isOpen = canOpen && (startsOpen || life.focused?.ref == ask.ref) }
         // A newer ask Life brings folds the one before it.
         .onChange(of: startsOpen) { if !startsOpen { Motion.animate { isOpen = false } } }
         .onChange(of: hasRating, initial: true) {
@@ -227,7 +227,7 @@ struct ItemRow: View {
             if let to = ask.check?.draft?.to { keptTo = to }
         }
         .id(ask.ref)
-        .onChange(of: life.focused) { if canOpen, life.focused == ask.ref { Motion.animate { isOpen = true } } }
+        .onChange(of: life.focused) { if canOpen, life.focused?.ref == ask.ref { Motion.animate { isOpen = true } } }
         .onChange(of: ask.check?.draft?.text) { old, new in
             if let old, new != nil, old != new { Motion.animate { earlierDraft = old } }
         }

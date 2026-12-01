@@ -217,7 +217,7 @@ public final class LifeThread {
     }
 
     /// Whether Life is answering something now (the edge's blue).
-    public var isWorking: Bool { entries.contains { $0.phase == .sending } }
+    public var isWorking: Bool { shownEntries.contains { $0.phase == .sending } }
 
     /// Sends the field's words, returning whether they answered the setup interview.
     public func send(_ words: String, screen: MainSessionScreen, asking step: OnboardingStep?, isInterviewShown: Bool)
@@ -398,6 +398,7 @@ public final class LifeThread {
             case let failure: update(id) { ($0.phase, $0.why) = (.failed, failure.reason) }
             }
         }
+        if tellingID == id, toldTurn == nil { tellingID = nil }
         save()
     }
 

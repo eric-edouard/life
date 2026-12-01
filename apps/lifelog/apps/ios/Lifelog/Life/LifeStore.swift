@@ -38,8 +38,13 @@ final class LifeStore {
     private(set) var queued = QueuedAnswers()
     /// What the last flush of `queued` did, said once in the notice that settles: how many went, how many were dropped.
     private(set) var caughtUp: Catchup?
+    struct FocusRequest: Equatable {
+        let id = UUID()
+        let ref: String
+    }
+
     /// The ask a tapped notification names: the thread unfolds it (`focused`), then lets it go (`clearFocus`).
-    private(set) var focused: String?
+    private(set) var focused: FocusRequest?
     /// The ask unfolded in the thread now: what the field's words are about (`MainSessionScreen.open`).
     var opened: String?
     /// "Tell Life about this": the item he armed, which the bar over the field names; once he sends, the text of his turn
@@ -379,11 +384,11 @@ final class LifeStore {
     /// A tapped notification: its ask is unfolded in the thread, once the asks are read again.
     func focus(pushId: String) async {
         await refreshItems()
-        focused = items.value?.asks.first { $0.check?.pushId == pushId }?.ref
+        focused = items.value?.asks.first { $0.check?.pushId == pushId }.map { FocusRequest(ref: $0.ref) }
     }
 
     /// Unfolds an ask he reached by a link in Life's words.
-    func focus(ref: String) { focused = ref }
+    func focus(ref: String) { focused = FocusRequest(ref: ref) }
 
     func clearFocus() { focused = nil }
 

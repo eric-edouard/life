@@ -104,9 +104,14 @@ struct ThreadView: View {
         isSetupTalking ? [] : opening.broken + opening.top + (showsMore ? opening.more : [])
     }
 
+    private var focusRequest: LifeStore.FocusRequest? {
+        guard let request = life.focused, life.ask(request.ref) != nil else { return nil }
+        return request
+    }
+
     /// An ask he was sent to (a notification, a link) that the opening screen doesn't show.
     private var focusedAsk: ThreadAsk? {
-        life.focused.flatMap(life.ask).flatMap { ask in
+        life.focused.flatMap { life.ask($0.ref) }.flatMap { ask in
             openingRefs.contains(ask.ref) || opening.brought.contains(where: { b in b.ref == ask.ref }) ? nil : ask
         }
     }
@@ -286,8 +291,8 @@ struct ThreadView: View {
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting { paused = true }
             }
-            .onChange(of: life.focused.flatMap(life.ask)?.ref, initial: true) { _, ref in
-                guard let ref else { return }
+            .onChange(of: focusRequest, initial: true) { _, request in
+                guard let ref = request?.ref else { return }
                 paused = true
                 proxy.scrollTo(ref, anchor: .top)
             }

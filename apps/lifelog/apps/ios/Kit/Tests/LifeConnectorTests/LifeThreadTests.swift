@@ -133,9 +133,27 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(e.screen == MainSessionScreen(open: "card/a", tab: "thread"))
     try await until { held.hasStarted() }
     #expect(thread.toldTurn?.id == e.id && thread.shownEntries.isEmpty)
+    #expect(!thread.isWorking)
     held.release()
     try await until { thread.toldTurn == nil }
     #expect(thread.shownEntries.first?.answer == "Done.")
+}
+
+@MainActor @Test func retryingAFailedTellShowsProgressInTheThread() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"error","what":"Try again."}"# }
+    let thread = LifeThread(api: life)
+    thread.tell(about: "card/a", titled: "Appointment", "Moved")
+    try await until { thread.shownEntries.first?.phase == .failed }
+    let failed = try #require(thread.shownEntries.first)
+    let held = holdReply(life)
+    defer { held.release() }
+    thread.askAgain(failed.id, screen: MainSessionScreen())
+    try await until { held.hasStarted() }
+    #expect(thread.toldTurn == nil && thread.isWorking)
+    #expect(thread.shownEntries.first?.phase == .sending)
+    held.release()
+    try await until { thread.shownEntries.first?.phase == .answered }
 }
 
 @MainActor @Test func aPushForAnAskInHiddenHistoryNeedsItsOwnRow() {
