@@ -273,7 +273,12 @@ struct ThreadView<Top: View, Field: View>: View {
                 let sitting = all.filter { $0.id == resumed?.id || !($0.entry.at < at) }
                 ForEach(Array(sitting.enumerated()), id: \.element.id) { i, row in
                     let previous = i == 0 ? opening.at : sitting[i - 1].entry.at
-                    let previousDay = i == 0 ? opening.at.map { calendar.dayOf($0) } : calendar.dayOf(sitting[i - 1].entry.at, zone: sitting[i - 1].entry.timeZone)
+                    let previousDay =
+                        i == 0
+                        ? opening.at.map { calendar.dayOf($0) }
+                        : calendar.dayOf(
+                            sitting[i - 1].entry.at,
+                            zone: sitting[i - 1].entry.timeZone)
                     broughtRows(after: previous, upTo: row.entry.at)
                     rowView(row, after: previousDay)
                         .padding(
