@@ -1,0 +1,55 @@
+import { expect, setSystemTime, test } from "bun:test";
+import { readFileSync, rmSync } from "node:fs";
+import { writeWhole } from "../core/files";
+import { answerCheck, laterOf } from "./answer-check";
+import type { Check } from "./life-checks";
+import { CORRECTIONS, readCorrections, ZONES } from "./memory-files";
+import { localDate, noteZones } from "./zones";
+
+test("Later's next morning uses the new owner zone before the historical day cut", () => {
+  const saved = readFileSync(ZONES, "utf8");
+  const now = new Date("2026-11-02T20:00:00.000Z");
+  try {
+    noteZones([
+      { from: "2026-11-01T00:00:00.000Z", tz: "Europe/Berlin" },
+      { from: "2026-11-03T17:00:00.000Z", tz: "Asia/Bangkok" },
+    ]);
+    expect(localDate(now.toISOString())).toBe("2026-11-02");
+    expect(laterOf({ deadline: null, matter: null }, now, "morning")).toBe(
+      "2026-11-03T02:00:00.000Z"
+    );
+  } finally {
+    writeWhole(ZONES, saved);
+  }
+});
+
+test("keeping a fix ask holds it until next month in the new owner zone", async () => {
+  const saved = readFileSync(ZONES, "utf8");
+  const now = new Date("2026-11-30T20:00:00.000Z");
+  const ref = "fix:quota";
+  const check = {
+    about: [],
+    group: "fix",
+    kind: "fix",
+    ref,
+  } as unknown as Check;
+  rmSync(CORRECTIONS, { force: true });
+  setSystemTime(now);
+  try {
+    noteZones([
+      { from: "2026-11-29T00:00:00.000Z", tz: "Asia/Bangkok" },
+      { from: "2026-12-01T17:00:00.000Z", tz: "America/Los_Angeles" },
+    ]);
+    expect(localDate(now.toISOString())).toBe("2026-12-01");
+    await answerCheck(check, { options: ["keep"] }, "session");
+    expect(readCorrections().at(-1)).toMatchObject({
+      kind: "deferred",
+      ref,
+      until: "2026-12-01T08:00:00.000Z",
+    });
+  } finally {
+    setSystemTime();
+    rmSync(CORRECTIONS, { force: true });
+    writeWhole(ZONES, saved);
+  }
+});

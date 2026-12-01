@@ -1,7 +1,11 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { iso, MIN } from "../core/clock";
+import { writeWhole } from "../core/files";
 import type { SourceEvent } from "../records/source";
 import { reconcile } from "./calendar-events";
+import { NO_DELETIONS } from "./deletions";
+import { ZONES } from "./memory-files";
 import {
   isBeforeScreenWindow,
   SCREEN_OF,
@@ -9,6 +13,9 @@ import {
   screenLine,
   screenWindowStart,
 } from "./screen-blocks";
+import { dayUnitId } from "./unit-ids";
+import { messageUnits } from "./units";
+import { localDate, noteZones, windowRanges } from "./zones";
 
 const T0 = Date.parse("2026-10-09T10:00:00.000Z");
 const stint = (
@@ -86,4 +93,72 @@ test("the screen window starts no earlier than the calendar listing (a day befor
     isBeforeScreenWindow(`${SCREEN_OF}MAC/${iso(Date.parse(from) - MIN)}`, from)
   ).toBe(true);
   expect(isBeforeScreenWindow(`${SCREEN_OF}MAC/${from}`, from)).toBe(false);
+});
+
+test("an app open across midnight is charged to each date and split in the Past calendar", () => {
+  const day = localDate(iso(T0));
+  const edge = windowRanges({ from: day, to: day })[0]?.to as string;
+  const at = iso(Date.parse(edge) - 7 * MIN);
+  const until = iso(Date.parse(edge) + 13 * MIN);
+  const app = { ...stint("MAC", 0, 1, "com.google.Chrome"), at, until };
+  expect(screenDrafts([app]).map((d) => [d.from, d.to])).toEqual([
+    [at, edge],
+    [edge, until],
+  ]);
+  expect(messageUnits([app], () => null).map(({ unit }) => unit.title)).toEqual(
+    [expect.stringContaining("7 min"), expect.stringContaining("13 min")]
+  );
+});
+
+test("a deleted original device-day cannot reappear as the clipped remainder of a website visit", async () => {
+  const [range] = windowRanges({ from: "2026-10-10", to: "2026-10-10" });
+  const midnight = Date.parse(range?.from ?? "");
+  const from = iso(midnight - 5 * MIN);
+  const raw = {
+    ...stint("MAC", 0, 30, "web: example.test"),
+    at: from,
+    id: `screen:MAC/web: example.test/${from}`,
+    until: iso(midnight + 10 * MIN),
+  };
+  const second = { ...raw, at: iso(midnight) };
+  expect(localDate(second.at)).not.toBe(localDate(raw.at));
+  expect(messageUnits([second], () => null)).toHaveLength(1);
+  const files = await import("./memory-files");
+  const deleted = spyOn(files, "deletionsNow").mockReturnValue({
+    ...NO_DELETIONS,
+    refs: new Set([dayUnitId(raw)]),
+  });
+  try {
+    expect(messageUnits([second], () => null)).toEqual([]);
+    expect(screenDrafts([second])).toEqual([]);
+  } finally {
+    deleted.mockRestore();
+  }
+});
+
+test("two visits to a local day do not become one Screen Time block over the gap", () => {
+  const saved = readFileSync(ZONES);
+  try {
+    noteZones([
+      { from: "2030-04-01T00:00:00.000Z", tz: "UTC" },
+      { from: "2030-04-02T00:50:00.000Z", tz: "Etc/GMT+1" },
+    ]);
+    const first = {
+      ...stint("MAC", 0, 10, "com.google.Chrome"),
+      at: "2030-04-02T00:40:00.000Z",
+      until: "2030-04-02T00:50:00.000Z",
+    };
+    const second = {
+      ...stint("MAC", 10, 20, "com.google.Chrome"),
+      at: "2030-04-02T01:00:00.000Z",
+      until: "2030-04-02T01:10:00.000Z",
+    };
+    expect(localDate(first.at)).toBe(localDate(second.at));
+    expect(screenDrafts([first, second]).map((d) => [d.from, d.to])).toEqual([
+      [first.at, first.until],
+      [second.at, second.until],
+    ]);
+  } finally {
+    writeWhole(ZONES, saved);
+  }
 });

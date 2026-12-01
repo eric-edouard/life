@@ -4,7 +4,66 @@ import { redact } from "../core/redact";
 import type { SourceEvent } from "../records/source";
 import { addressBeyond, ocrText } from "../sources/photos";
 import { WEB } from "../sources/screen";
-import { offsetAt, time } from "./zones";
+import { deletedEventsOf, isGone } from "./deletions";
+import { deletionsNow } from "./memory-files";
+import { dayUnitId } from "./unit-ids";
+import { localDate, offsetAt, time, windowRanges } from "./zones";
+
+/** A clipped stint still has the id and date of its original source record for deletion. */
+function visibleStint(
+  original: SourceEvent,
+  deleted: ReturnType<typeof deletionsNow>
+) {
+  const [event] = deletedEventsOf("screen", [original], deleted);
+  if (!event) {
+    return;
+  }
+  const opened = event.id.slice(event.id.lastIndexOf("/") + 1);
+  const at =
+    opened.includes("T") && Number.isFinite(Date.parse(opened))
+      ? opened
+      : event.at;
+  return isGone(dayUnitId({ ...event, at }), deleted) ? undefined : event;
+}
+
+/** Split screen stints at each boundary of their local dates, leaving other events unchanged. */
+export function screenDayStints(events: SourceEvent[]): SourceEvent[] {
+  const dates = new Map<string, ReturnType<typeof windowRanges>>();
+  let deleted: ReturnType<typeof deletionsNow> | undefined;
+  return events.flatMap((original) => {
+    if (original.source !== "screen") {
+      return [original];
+    }
+    deleted ??= deletionsNow();
+    const event = visibleStint(original, deleted);
+    if (!event) {
+      return [];
+    }
+    if (!event.until) {
+      return [event];
+    }
+    const intervals: SourceEvent[] = [];
+    let { at } = event;
+    while (at < event.until) {
+      const day = localDate(at);
+      let ranges = dates.get(day);
+      if (!ranges) {
+        ranges = windowRanges({ from: day, to: day });
+        dates.set(day, ranges);
+      }
+      const end = ranges.find(
+        (range) => (!range.from || range.from <= at) && at < range.to
+      )?.to;
+      const until = end && end < event.until ? end : event.until;
+      const fragment = { ...event, at, until };
+      if (!isGone(dayUnitId(fragment), deleted)) {
+        intervals.push(fragment);
+      }
+      at = until;
+    }
+    return intervals;
+  });
+}
 
 /** A device-day's stints this long are its lines; shorter ones count in its totals only. */
 const LINE_STINT = 5 * MIN;

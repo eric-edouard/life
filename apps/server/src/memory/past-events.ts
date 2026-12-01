@@ -1,4 +1,4 @@
-import { HOUR } from "../core/clock";
+import { daysBefore, HOUR } from "../core/clock";
 import { digest } from "../core/hash";
 import { redact } from "../core/redact";
 import type { Episode } from "../records/episode";
@@ -14,19 +14,17 @@ import {
   mapLinksOf,
 } from "./calendar-events";
 import { episodeText } from "./doubts";
-import { endOf, span } from "./episode-span";
 import {
-  episodesNow,
-  readBy,
-  readEpisodes,
-  readIndex,
-  readUnitsOf,
-} from "./memory-files";
+  episodeRangesOf,
+  episodeSpanOf,
+  readEpisodeUnits,
+} from "./episode-span";
+import { episodesNow, readBy, readEpisodes, readIndex } from "./memory-files";
 import { stayOf, where } from "./places";
 import { loadTruth } from "./read-truth";
 import { clip, conversationLabel, voiceNames } from "./units";
 import { readPeople } from "./who";
-import { time } from "./zones";
+import { localDate, time } from "./zones";
 
 // The Past calendar (his request, 21 Oct): what it should hold. Every episode, as an event with what happened, who,
 // where he was (the voice server's stays), the conversations recorded, what Life noted and every unit it was read from. A
@@ -39,6 +37,11 @@ import { time } from "./zones";
 const SETTLE = 2 * HOUR;
 // The description's layout, in the hash: a new one writes every event again (21 Nov 2026: the map links).
 const LAYOUT = 2;
+
+interface PastEvent {
+  of: string;
+  published?: { from: string; to: string };
+}
 
 interface Known {
   /** Each unit's episode, of every episode (`readBy`): a fact shows under it only. */
@@ -53,10 +56,41 @@ interface Known {
  * The events the calendar should hold of `episodes`: those ended (`SETTLE` ago) by `now`. They may overlap (his
  * decision, 2 Nov): a big episode holds the smaller ones that happened inside it.
  */
-export function drafts(episodes: Episode[], k: Known, now: Date): Draft[] {
-  return episodes
-    .filter((m) => endOf(m) + SETTLE <= now.getTime())
-    .map((m) => ({ m, ...span(m) }))
+export function drafts(
+  episodes: Episode[],
+  k: Known,
+  now: Date,
+  since?: Date,
+  held: PastEvent[] = []
+) {
+  const byEpisode = Map.groupBy(held, (e) => e.of);
+  const invalid = new Set<string>();
+  const events = episodes
+    .flatMap((m) => {
+      const copies = byEpisode.get(m.id);
+      const published = copies?.length === 1 ? copies[0]?.published : undefined;
+      let when = episodeSpanOf(m, k.units);
+      if (published && !(when.from && when.to)) {
+        const prior = episodeSpanOf(m, k.units, published);
+        // Both published edges must still fit this episode before either can stand in for missing evidence.
+        if (prior.from === published.from && prior.to === published.to) {
+          when = prior;
+        }
+      }
+      const end = episodeRangesOf(when).at(-1)?.to;
+      if (
+        !(when.from && when.to) ||
+        end === undefined ||
+        end + SETTLE > now.getTime()
+      ) {
+        // A held event we cannot safely republish may still expose a deleted unit.
+        invalid.add(m.id);
+        return [];
+      }
+      return !since || end > since.getTime()
+        ? [{ allDay: when.allDay, from: when.from, m, to: when.to }]
+        : [];
+    })
     .map(({ m, ...when }) => {
       const units = m.units.flatMap((id) => k.units.get(id) ?? []);
       const noted = [
@@ -97,6 +131,7 @@ export function drafts(episodes: Episode[], k: Known, now: Date): Draft[] {
         hash: digest("sha1", JSON.stringify([LAYOUT, draft]), 12),
       };
     });
+  return { events, invalid };
 }
 
 const stayPlaceOf = (s: Stay): MapPlace => ({
@@ -141,17 +176,20 @@ async function located(
 }
 
 /**
- * The drafts of the episodes ending after `since` (all without it) as memory holds them now, and every episode's id;
+ * Read the current evidence once. Project it after listing the calendar, so a held event can supply its bounds;
  * null before the index exists (what Life noted is read there, in its order: that of `observationsNow`).
  */
-export async function wanted(now: Date, since?: Date) {
+export async function readPastEvents(now: Date, since?: Date) {
   const [people, lines] = await Promise.all([readPeople(), readEpisodes()]);
   const episodes = episodesNow(lines, people.corrections);
-  const after = since?.getTime() ?? 0;
-  const shown = episodes.filter((m) => endOf(m) > after);
+  // A coarse written date limits unit I/O. drafts applies the exact cutoff after resolving the edges.
+  const earliest = since && daysBefore(localDate(since.toISOString()), 2);
+  const shown = episodes.filter(
+    (m) => !earliest || (m.end ?? m.start ?? m.day) >= earliest
+  );
   const ids = new Set(shown.map((m) => m.id));
   // An episode line's units are of its day (episodes.ts reads a day's units).
-  const units = readUnitsOf([
+  const units = readEpisodeUnits(shown, [
     ...new Set(lines.filter((l) => ids.has(l.id)).map((l) => l.day)),
   ]);
   const noted = readIndex((db) =>
@@ -159,7 +197,7 @@ export async function wanted(now: Date, since?: Date) {
       .query<{ text: string; unit: string }, [string]>(
         "select unit, text from observations where unit in (select value from json_each(?)) order by rowid"
       )
-      .all(JSON.stringify(units.map((u) => u.id)))
+      .all(JSON.stringify([...units.keys()]))
   );
   if (!noted) {
     return null;
@@ -173,11 +211,16 @@ export async function wanted(now: Date, since?: Date) {
         os.map((o) => o.text),
       ])
     ),
-    units: new Map(units.map((u) => [u.id, u])),
+    units,
   };
-  return {
-    drafts: drafts(shown, k, now),
-    live: new Set(episodes.map((m) => m.id)),
+  return (held: PastEvent[] = []) => {
+    const { events, invalid } = drafts(shown, k, now, since, held);
+    return {
+      drafts: events,
+      kept: new Set(
+        episodes.filter((m) => !invalid.has(m.id)).map((m) => m.id)
+      ),
+    };
   };
 }
 

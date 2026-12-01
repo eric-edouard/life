@@ -12,8 +12,8 @@ import { PUSH_ID } from "../../core/push";
 import { changeSetting, SettingChange } from "../../core/settings";
 import { CARD, DecisionRequest } from "../../memory/card-request";
 import { changeFeed, MAX_PAGE, readObservation } from "../../memory/changes";
-import { byAsked, checksOnMatterOf } from "../../memory/checks";
 import { requestDecision } from "../../memory/decisions";
+import { readsOnce } from "../../memory/find-refs";
 import { openById } from "../../memory/open-by-id";
 import { paymentsOf } from "../../memory/payments-read";
 import { placesOf } from "../../memory/places";
@@ -40,6 +40,7 @@ import { Fix, FORWARD_KINDS, forward } from "../../sources/voice-server";
 import { openItemsNow, openOf, sectionsOf } from "../../todo-list/backend";
 import { Change } from "../../todo-list/contract";
 import { AFTER_ANSWER, afterAnswer, answerWithResult } from "../answer-result";
+import { readPublishedMeeting } from "../appointments-calendar";
 import {
   changeDirectoryEntry,
   DirectoryEntryChange,
@@ -68,7 +69,12 @@ import {
   PollParams,
   pollEvents,
 } from "../events";
-import { hisChecksOf, openChecksNow, readInbox, unchangedOf } from "../inbox";
+import {
+  matterChecksOf,
+  openChecksNow,
+  readInbox,
+  unchangedOf,
+} from "../inbox";
 import { readThread } from "../life-thread";
 import {
   matterRowsNowOf,
@@ -280,11 +286,15 @@ export function buildServer(readsOnly = false) {
         .optional()
         .describe("A recording cut before this instant (a call's `until`)"),
     }),
-    ({ at, id, fromTurn, limit, until }) =>
-      openById(id, fromTurn, limit, readPeopleAndOrganizations, undefined, {
-        at,
-        until,
-      })
+    ({ id, fromTurn, limit, ...within }) =>
+      openById(
+        id,
+        fromTurn,
+        limit,
+        readPeopleAndOrganizations,
+        readsOnce(readPublishedMeeting),
+        within
+      )
   );
   tool(
     server,
@@ -331,7 +341,6 @@ export function buildServer(readsOnly = false) {
       }
     );
     integrationsTool(server, NOT_HIS);
-    // His thread is his app's alone: never on the reads-only server, whose stdio names no agent.
     tool(
       server,
       "read_thread",
@@ -401,11 +410,10 @@ export function buildServer(readsOnly = false) {
       }
       const open = await openChecksNow();
       const [row] = matterRowsNowOf([matter], open);
-      const asks = checksOnMatterOf(open, matter.id);
       return {
         ...row,
         ...(await readMatterMove(matter)),
-        checks: hisChecksOf(asks, isHisRead(server, agent)).toSorted(byAsked),
+        checks: matterChecksOf(open, matter.id, isHisRead(server, agent)),
         spending: matter.spending,
       };
     }
@@ -647,7 +655,6 @@ export function buildServer(readsOnly = false) {
     },
     REVERSIBLE
   );
-  // Payments, only while they are on (`payments()`): off, the connector offers no such tool.
   if (payments()) {
     tool(
       server,
@@ -737,9 +744,7 @@ export function buildServer(readsOnly = false) {
   return server;
 }
 
-/**
- * The connector's routes: `/mcp`, the protected-resource metadata (naming `issuer`) and the icons.
- */
+/** The connector's routes: `/mcp`, the protected-resource metadata (naming `issuer`) and the icons. */
 export function createMcp(verify: Verify, issuer: string) {
   const { metadata, resource } = connector();
   const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="${SCOPES.join(" ")}"`;
@@ -754,16 +759,14 @@ export function createMcp(verify: Verify, issuer: string) {
     return { ...(await verify(token)), token };
   }
   /** The 401 or 403 that answers a refused token. */
-  function denied({ refusal, token }: Refused & { token: string }) {
-    if (refusal === "forbidden") {
-      return text("forbidden", 403);
-    }
-    return text("unauthorized", 401, {
-      "WWW-Authenticate": token
-        ? `${CHALLENGE}, error="invalid_token"`
-        : CHALLENGE,
-    });
-  }
+  const denied = ({ refusal, token }: Refused & { token: string }) =>
+    refusal === "forbidden"
+      ? text("forbidden", 403)
+      : text("unauthorized", 401, {
+          "WWW-Authenticate": token
+            ? `${CHALLENGE}, error="invalid_token"`
+            : CHALLENGE,
+        });
 
   const resourceMetadata = () =>
     Response.json({

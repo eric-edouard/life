@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { clock, DAY, iso } from "../core/clock";
+import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { digest } from "../core/hash";
 import { oneAtATimeAcross } from "../core/lock";
@@ -9,10 +9,19 @@ import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { settings } from "../core/settings";
 import {
+  isAppointmentEvent,
+  readAppointmentCalendar,
   readAppointmentEvents,
   readAppointments,
+  readCalendarArrivals,
 } from "../memory/appointments";
-import { readArrivalAppointments } from "../memory/arrival-appointments";
+import {
+  isSameMeeting,
+  meetingTimeOf,
+  meetingTimingOf,
+  type PublishedMeeting,
+  publishedMeetingOf,
+} from "../memory/arrival-appointments";
 import {
   DESCRIPTION_MAX,
   type Draft,
@@ -20,16 +29,16 @@ import {
   mapLinksOf,
   reconcile,
 } from "../memory/calendar-events";
-import { span } from "../memory/episode-span";
 import { APPOINTMENT_EVENTS, APPOINTMENTS } from "../memory/memory-files";
 import {
+  isAhead,
   isArrival,
   type Planned,
   plannedOf,
 } from "../memory/planned-appointments";
 import { clip } from "../memory/units";
-import { dayNow, dayStart } from "../memory/zones";
 import { AppointmentEvent } from "../records/appointment";
+import type { CalendarEvent } from "../sources/google-calendar-events";
 import { notifyPhone, pushIdOf } from "../sources/voice-server-push";
 import { type GoogleCalendar, googleCalendar } from "./google-calendar";
 
@@ -37,14 +46,12 @@ import { type GoogleCalendar, googleCalendar } from "./google-calendar";
 // in new lines (`memory/arrival-appointments.ts`, his word of 21 Nov 2026) brought into the `appointments` setting's
 // calendar, his own, so his agents plan around them. One sync at a time, across processes (`inTurn`): the watcher's, every
 // 30 minutes, and on his Remove or Undo (from the connector, or the main session on his words). An appointment's first event pushes `calendar.added`. Life touches only its own events there
-// (found by `lifeOutput=appointments`) and reads back of them only `lifeConfirmed`, which an agent sets once he
+// (found by `lifeOutput=appointments`) and reads their bounds and private properties, including `lifeConfirmed`, which an agent sets once he
 // confirms one. An event he or an agent removed, or he removed by Remove, is his no: recorded as
 // `refused`, it is never written again, until his Undo (`restored`). One Life removes (its appointment gone) is recorded as `removed`, so the
 // same appointment coming back is written again.
 
 const OUTPUT = { lifeOutput: "appointments" } as const;
-/** How far ahead Life lists its events. */
-const AHEAD = 400 * DAY;
 
 /** Whether he agreed it in new lines, and its meeting link: kept on its event too (`lifeAgreed`, `lifeLink`, `lifeUnit`), past the window the arrival is read in. */
 const agreedOf = (a: Planned) =>
@@ -55,11 +62,12 @@ const citesOf = (a: Planned) =>
   isArrival(a) ? { messages: a.messages } : { observations: a.observations };
 
 /** One appointment as its event: marked `(Life)` and shown as free until confirmed. */
-export function appointmentDraft(a: Planned, isConfirmed: boolean) {
-  const when = span(
-    { day: a.start.slice(0, 10), end: a.end, start: a.start },
-    a.zone ?? undefined
-  );
+export function appointmentDraft(
+  a: Planned,
+  isConfirmed: boolean,
+  published?: PublishedMeeting
+) {
+  const when = meetingTimeOf(a, published);
   const lines = [
     isConfirmed
       ? "Added by Life from your messages, confirmed."
@@ -77,6 +85,7 @@ export function appointmentDraft(a: Planned, isConfirmed: boolean) {
   const draft = {
     ...when,
     isConfirmed,
+    timing: meetingTimingOf(a),
     ...citesOf(a),
     ...(agreedOf(a) ? { agreed: agreedOf(a) } : {}),
     of: a.id,
@@ -130,44 +139,78 @@ const appendEvent = (
   log("calendar.write", { appointment: e.appointment, event: e.event, op });
 };
 
-/**
- * The appointments to draft now in `calendar`: each one not refused (his no holds in every calendar) whose event is listed, or was never written there
- * (another calendar's event is not his no), or Life removed, or he restored. One Life wrote there and no longer lists
- * is looked up by its id: gone is a refusal (recorded); still there (outside the listing) or a failed lookup leaves it
- * for the next tick.
- */
-export async function drafted<A extends Planned>(
-  list: A[],
-  held: ReadonlyMap<string, unknown>,
-  cal: Pick<GoogleCalendar, "exists">,
+/** A listed candidate can take over its existing event or extend one that already ended. */
+function canReuseUnlistedAppointment(
+  published: PublishedMeeting,
+  readings: Planned[],
+  now: Date,
+  hasArrivalReceipt: boolean
+) {
+  const at = now.toISOString();
+  if (published.from > at) {
+    return (
+      hasArrivalReceipt &&
+      readings.some(
+        (a) => !isArrival(a) && isSameMeeting(published, a, published)
+      )
+    );
+  }
+  return (
+    !!published.timing &&
+    !published.allDay &&
+    published.to <= at &&
+    readings.some(
+      (a) =>
+        meetingTimingOf(a) !== published.timing && isAhead(a, now, published)
+    )
+  );
+}
+
+/** Look up only current candidates missing from the listing. */
+async function readUnlistedAppointments(
+  candidates: Planned[],
+  listed: readonly CalendarEvent[],
+  known: ReadonlyMap<string, AppointmentEvent>,
+  cal: GoogleCalendar,
   calendar: string,
   now: Date
 ) {
-  const { byAppointment } = readAppointmentEvents();
-  const kept: A[] = [];
-  for (const a of list) {
-    const last = byAppointment.get(a.id);
-    if (last?.op === "refused") {
-      // His no, in any calendar, even while Google still lists the event his Remove deleted.
+  const listedIds = new Set(listed.map((e) => e.id));
+  const found: CalendarEvent[] = [];
+  for (const [id, readings] of Map.groupBy(candidates, (a) => a.id)) {
+    const last = known.get(id);
+    if (
+      last?.op !== "created" ||
+      last.calendar !== calendar ||
+      listedIds.has(last.event) ||
+      !readings.some((a) => !isArrival(a) || isAhead(a, now))
+    ) {
       continue;
     }
-    if (
-      held.has(a.id) ||
-      !last ||
-      last.op === "removed" ||
-      last.op === "restored" ||
-      last.calendar !== calendar
-    ) {
-      kept.push(a);
-    } else if (last.op === "created") {
-      // biome-ignore lint/performance/noAwaitInLoops: one call at a time, Google's rate limit
-      const isThere = await cal.exists(last.event).catch(() => true);
-      if (!isThere) {
+    // biome-ignore lint/performance/noAwaitInLoops: one call at a time, Google's rate limit
+    const event = await cal.read(last.event).catch(() => undefined);
+    if (event === null) {
+      if (
+        !listed.some(
+          (e) => e.extendedProperties?.private?.lifeAppointment === id
+        )
+      ) {
         appendEvent("refused", last, now);
       }
+      continue;
+    }
+    if (!isAppointmentEvent(event, last)) {
+      continue;
+    }
+    const published = publishedMeetingOf(event, last.messages ? id : undefined);
+    if (
+      published &&
+      canReuseUnlistedAppointment(published, readings, now, !!last.messages)
+    ) {
+      found.push(event);
     }
   }
-  return kept;
+  return found;
 }
 
 /** The push for an appointment's first event: its kind and an opaque id; the phone reads the event from the connector and writes the words. */
@@ -193,76 +236,56 @@ async function sync(now: Date) {
   if (!file && existsSync(APPOINTMENTS)) {
     return null;
   }
-  const today = dayNow(now);
   const cal = googleCalendar(appointments.calendar, appointments.account);
-  const known = readAppointmentEvents().byAppointment;
-  // An event his Remove deleted is gone, even while Google still lists it.
-  const isDeleted = (id: string, of = "") => {
-    const last = known.get(of);
-    return (
-      (last?.op === "refused" || last?.op === "restored") && last.event === id
-    );
-  };
-  // From the start of his day: an event that ended before is never touched.
-  const listed = (
-    await cal.list(
-      dayStart(today).toISOString(),
-      iso(now.getTime() + AHEAD),
-      `lifeOutput=${OUTPUT.lifeOutput}`
-    )
-  ).filter((e) => !isDeleted(e.id, e.props.lifeAppointment));
-  // Of two events of one appointment, the one its last line wrote is kept, the other removed (a deleted one Google
-  // still lists after his Undo wrote it again).
-  const isWritten = (e: (typeof listed)[number]) =>
-    known.get(e.props.lifeAppointment ?? "")?.event === e.id;
+  const ledger = readAppointmentEvents();
+  const known = ledger.byAppointment;
+  const arrivals = readCalendarArrivals(now, ledger);
+  const night = file?.appointments ?? [];
+  const { listed, agreedOn, published } = await readAppointmentCalendar(
+    now,
+    known,
+    (rows) =>
+      readUnlistedAppointments(
+        [...night, ...arrivals],
+        rows,
+        known,
+        cal,
+        appointments.calendar,
+        now
+      )
+  );
   const held = heldOf(
-    listed
-      .toSorted((a, b) => Number(isWritten(b)) - Number(isWritten(a)))
-      .map((e) => ({
-        allDay: e.allDay,
-        hash: e.props.lifeHash,
-        id: e.id,
-        of: e.props.lifeAppointment ?? "",
-      }))
+    listed.map((e) => ({
+      allDay: e.allDay,
+      hash: e.props.lifeTiming ? e.props.lifeHash : undefined,
+      id: e.id,
+      of: e.of,
+    }))
   );
   // Confirmed: its event says so, or his Undo brings back one he had confirmed.
   const confirmed = new Set([
-    ...listed.flatMap((e) =>
-      e.props.lifeConfirmed === "yes" ? [e.props.lifeAppointment ?? ""] : []
-    ),
+    ...listed.flatMap((e) => (e.props.lifeConfirmed === "yes" ? [e.of] : [])),
     ...[...known].flatMap(([of, l]) =>
       l.op === "restored" && l.confirmed ? [of] : []
     ),
   ]);
-  const agreedOn = new Map(
-    listed.flatMap((e) =>
-      e.props.lifeAgreed === "yes"
-        ? [
-            [
-              e.props.lifeAppointment ?? "",
-              {
-                link: e.props.lifeLink ?? null,
-                ...(e.props.lifeUnit ? { unit: e.props.lifeUnit } : {}),
-              },
-            ],
-          ]
-        : []
-    )
-  );
-  const list = await drafted(
-    plannedOf(
-      file?.appointments ?? [],
-      readArrivalAppointments(now),
-      agreedOn,
-      (id) => known.has(id),
-      now
-    ),
-    held,
-    cal,
-    appointments.calendar,
-    now
-  );
   const events = readAppointmentEvents();
+  const list = plannedOf(
+    night,
+    arrivals,
+    agreedOn,
+    (id) => known.has(id),
+    now,
+    published
+  ).filter((a) => {
+    const last = events.byAppointment.get(a.id);
+    return (
+      last?.op !== "refused" &&
+      (last?.op !== "created" ||
+        last.calendar !== appointments.calendar ||
+        held.has(a.id))
+    );
+  });
   // An arrival's event stays until it ends, past the window it is read in; with no night file yet (a new install),
   // every event stays: none is removed for want of the night's reading. One he removed never stays.
   const isKept = (of: string) => {
@@ -273,7 +296,9 @@ async function sync(now: Date) {
     );
   };
   const { create, remove, update } = reconcile(
-    list.map((a) => appointmentDraft(a, confirmed.has(a.id))),
+    list.map((a) =>
+      appointmentDraft(a, confirmed.has(a.id), published.get(a.id))
+    ),
     held,
     isKept
   );
@@ -281,6 +306,7 @@ async function sync(now: Date) {
     ...OUTPUT,
     lifeAppointment: d.of,
     lifeHash: d.hash,
+    lifeTiming: d.timing,
     ...(d.isConfirmed ? { lifeConfirmed: "yes" } : {}),
     ...(d.agreed ? { lifeAgreed: "yes" } : {}),
     ...(d.agreed?.link ? { lifeLink: d.agreed.link } : {}),
@@ -321,6 +347,19 @@ async function sync(now: Date) {
   };
 }
 
+/** The sheet uses the bounds of the event the ledger names, when its calendar is enabled. */
+export async function readPublishedMeeting(last: AppointmentEvent) {
+  const s = settings().appointmentsCalendar;
+  if (!(s && isOn("appointmentsCalendar")) || last.op !== "created") {
+    return;
+  }
+  const event = await googleCalendar(last.calendar, s.account).read(last.event);
+  return publishedMeetingOf(
+    event ?? undefined,
+    last.messages ? last.appointment : undefined
+  );
+}
+
 /** The watcher's sync, in turn. */
 export const syncAppointments = (now = clock()) => inTurn(() => sync(now));
 
@@ -348,7 +387,7 @@ export const removeAppointment = (id: string, now = clock()) =>
     const cal = googleCalendar(last.calendar, s.account);
     let wasConfirmed = false;
     try {
-      const props = (await cal.read(last.event))?.props;
+      const props = (await cal.read(last.event))?.extendedProperties?.private;
       wasConfirmed = props?.lifeConfirmed === "yes";
       await cal.remove(last.event);
     } catch (e) {

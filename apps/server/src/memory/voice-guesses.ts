@@ -1,4 +1,4 @@
-import { daysBefore } from "../core/clock";
+import { daysBefore, MIN } from "../core/clock";
 import { settings } from "../core/settings";
 import type { Episode } from "../records/episode";
 import { NamedVoice, type ReadReply } from "../records/read-reply";
@@ -8,6 +8,7 @@ import {
   readVoiceNames,
   voiceKey,
 } from "../sources/voice-speakers";
+import { episodeSpanOf, readEpisodeUnits } from "./episode-span";
 import {
   episodesNow,
   READ_REPLIES,
@@ -18,7 +19,7 @@ import { readReplies, readRepliesOfMonths } from "./read-replies";
 import { voiceUnitId } from "./unit-ids";
 import { UNKNOWN, unnamedTurnKey, voiceOfKey, voiceTokensOf } from "./units";
 import type { People } from "./who";
-import { localDate, time } from "./zones";
+import { localDate } from "./zones";
 
 // The voice guesses (docs/glossary.md, "voice guess"): what the voice naming stored (`memory/voice-naming.ts`), read as
 // a guess for each turn nobody named. A guess is only ever shown: as "probably X" when the words of a conversation are
@@ -247,14 +248,6 @@ export async function withVoiceGuesses<I extends NamingQueueItem>(
   }));
 }
 
-/** An instant as an episode's `start` and `end` write it: `YYYY-MM-DD HH:MM`, his local time. */
-const localStampOf = (at: string) => `${localDate(at)} ${time(at)}`;
-
-/** How long an episode lasts, from its `start` and `end` as written. */
-const spanOf = (e: Pick<Episode, "end" | "start">) =>
-  Date.parse(`${e.end ?? ""}Z`.replace(" ", "T")) -
-  Date.parse(`${e.start ?? ""}Z`.replace(" ", "T"));
-
 /**
  * The conversation a clip was heard in, as his card names it: of the episodes holding its recording's unit (the
  * conversation its `jobId` is a voice of, on the clip's local day), the narrowest whose start and end hold the clip (a
@@ -263,7 +256,8 @@ const spanOf = (e: Pick<Episode, "end" | "start">) =>
 export function conversationOf(
   episodes: readonly Pick<Episode, "end" | "start" | "title" | "units">[],
   voices: readonly { conversationId: string; jobId: string }[],
-  clip: { at: string | null; audio: { jobId: string } | null }
+  clip: { at: string | null; audio: { jobId: string } | null },
+  units: ReturnType<typeof readEpisodeUnits> = new Map()
 ) {
   const conversation = voices.find(
     (v) => v.jobId === clip.audio?.jobId
@@ -271,20 +265,31 @@ export function conversationOf(
   if (!(conversation && clip.at)) {
     return null;
   }
-  const unit = voiceUnitId(conversation, localDate(clip.at));
-  const stamp = localStampOf(clip.at);
-  return (
-    episodes
-      .filter(
-        (e) =>
-          e.units.includes(unit) &&
-          e.start?.includes(" ") &&
-          e.end?.includes(" ") &&
-          e.start <= stamp &&
-          stamp <= e.end
+  const day = localDate(clip.at);
+  const unit = voiceUnitId(conversation, day);
+  const at = Date.parse(clip.at);
+  const matches = episodes.flatMap((e) => {
+    if (
+      !(
+        e.units.includes(unit) &&
+        e.start?.includes(" ") &&
+        e.end?.includes(" ")
       )
-      .toSorted((a, b) => spanOf(a) - spanOf(b))[0]?.title ?? null
-  );
+    ) {
+      return [];
+    }
+    const { from, to } = episodeSpanOf({ ...e, day }, units);
+    if (!(from && to && from <= to)) {
+      return [];
+    }
+    const start = Date.parse(from);
+    const end = Date.parse(to);
+    // A clip anywhere in the written end minute counted before, even in a one-minute conversation.
+    return start <= at && at < end + MIN
+      ? [{ duration: end - start, title: e.title }]
+      : [];
+  });
+  return matches.sort((a, b) => a.duration - b.duration)[0]?.title ?? null;
 }
 
 /** Each item's clips with the conversation each was heard in (`conversationOf`), from the standing episodes of their days and the day before (a conversation past midnight). */
@@ -302,11 +307,12 @@ export async function withConversations<I extends NamingQueueItem>(
   ];
   const lines = (await readEpisodeFiles(days)).map((e) => e.line);
   const episodes = episodesNow(lines, readCorrections());
+  const units = readEpisodeUnits(episodes, days);
   return items.map((i) => ({
     ...i,
     clips: i.clips.map((c) => ({
       ...c,
-      conversation: conversationOf(episodes, i.voices, c),
+      conversation: conversationOf(episodes, i.voices, c, units),
     })),
   }));
 }

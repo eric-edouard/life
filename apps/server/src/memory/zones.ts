@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { clock, daysBefore } from "../core/clock";
+import { clock, DAY, daysBefore, iso as instantAt, MIN } from "../core/clock";
 import { appendJsonl, rowsOf } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -26,9 +26,9 @@ let cache = { list: [] as ZoneLine[], mtime: -1 };
  * when the file changed (the watcher runs for days; a tick may append meanwhile).
  */
 export function zones() {
-  const mtime = statSync(ZONES).mtimeMs;
+  const mtime = statSync(ZONES, { throwIfNoEntry: false })?.mtimeMs ?? -1;
   if (mtime !== cache.mtime) {
-    const list = rowsOf(ZONES, Zone)
+    const list = (mtime === -1 ? [] : rowsOf(ZONES, Zone))
       .map((z) => ({ from: Date.parse(z.from), source: z.source, tz: z.tz }))
       .toSorted((a, b) => a.from - b.from);
     cache = { list, mtime };
@@ -38,9 +38,28 @@ export function zones() {
 
 /** The owner's time zone at `iso`: the latest record from before it (the first one before them all). */
 export function zoneAt(iso: string) {
-  const list = zones();
+  const zone = zoneOf(Date.parse(iso));
+  if (!zone) {
+    throw new Error("No time zone for this instant");
+  }
+  return zone;
+}
+
+/** The recorded zone for a display instant. A bare day or an uninitialized history carries no zone. */
+export function readEventZone(iso?: string | null) {
+  if (!iso?.includes("T")) {
+    return;
+  }
   const at = Date.parse(iso);
-  return ((list.findLast((z) => z.from <= at) ?? list[0]) as { tz: string }).tz;
+  if (!Number.isFinite(at)) {
+    return;
+  }
+  return zoneOf(at);
+}
+
+function zoneOf(at: number) {
+  const list = zones();
+  return (list.findLast((z) => z.from <= at) ?? list[0])?.tz;
 }
 
 /**
@@ -76,27 +95,46 @@ export function offsetAt(iso: string, tz = zoneAt(iso)) {
   );
 }
 
-/** The instant local `date` starts (or reaches `hm`, "HH:MM") in `tz`, by default where he was then (`cutAt` keeps that one instant). */
+/** Civil-time conversion. Without a zone, choose the first matching historical instant. */
 export function dayStart(date: string, tz?: string, hm = "00:00") {
+  if (!tz) {
+    const first =
+      hm === "00:00"
+        ? dayRanges(date, undefined, new Date(Date.parse(date) + 3 * DAY))[0]
+            ?.from
+        : wallInstants(`${date} ${hm}`)[0];
+    if (first) {
+      return new Date(first);
+    }
+  }
+  const zone = tz ?? zoneAt(`${date}T${hm}:00Z`);
+  return new Date(
+    Temporal.PlainDateTime.from(`${date}T${hm}`).toZonedDateTime(zone)
+      .epochMilliseconds
+  );
+}
+
+/** The historical conversion used in persisted identifiers and old WhatsApp import rows. */
+export function legacyWallStart(date: string, tz?: string, hm = "00:00") {
   const utc = Date.parse(`${date}T${hm}:00Z`);
-  const offset = (at: number) => offsetAt(new Date(at).toISOString(), tz);
+  const offset = (at: number) => offsetAt(instantAt(at), tz);
   return new Date(utc - offset(utc - offset(utc)));
 }
 
 /**
  * The wall clock of the zone Life had at the instant `at`: a day and a time to the instant they name there
- * (`dayStart`). A WhatsApp export writes its times in the phone's zone when it exported, whatever the day (sources read
- * no memory: it is passed in).
+ * WhatsApp imports keep their previous conversion, based on the presumed zone when the copy was created. The
+ * source gets that converter from its caller.
  */
 export function wallClockAt(at: string) {
   const tz = zoneAt(at);
-  return (day: string, hm: string) => dayStart(day, tz, hm).toISOString();
+  return (day: string, hm: string) =>
+    legacyWallStart(day, tz, hm).toISOString();
 }
 
 /**
  * When a move from `was` to `tz` noticed at `now` takes effect: now when both zones are on the same day, else at the
- * next midnight of the one ahead, so a local day never goes back and never starts mid-way. ponytail: that can leave
- * up to a day in the old zone's times.
+ * next midnight of the one ahead. The instant where it takes effect can leave up to a day in the old zone's times.
  */
 export function cutAt(now: Date, was: string, tz: string) {
   const [a, b] = [wall(now.toISOString(), was), wall(now.toISOString(), tz)];
@@ -135,8 +173,22 @@ export async function readZoneHere(
 export async function noteZone(tz: string | undefined, now = clock()) {
   const was = zoneNow();
   if (tz && was && tz !== was) {
-    const from = cutAt(now, was, tz).toISOString();
-    await noteZones([{ from, tz }]);
+    const effective = zoneAt(now.toISOString());
+    const from = cutAt(now, effective, tz).getTime();
+    // Neutralize an older future cut in place. A past instant never gains a new zone.
+    const pending = new Set(
+      zones()
+        .filter((z) => z.from > now.getTime())
+        .map((z) => z.from)
+    );
+    pending.delete(from);
+    await noteZones([
+      ...[...pending].map((at) => ({
+        from: instantAt(at),
+        tz: at < from ? effective : tz,
+      })),
+      { from: instantAt(from), tz },
+    ]);
   }
 }
 
@@ -179,18 +231,123 @@ export const inDays = (r: DayRange) => (m: Episode) =>
  * `from`..`to` as ISO instants. A date is a local day: `from` starts it, `to` is inclusive (it ends after that day).
  * `from` may be missing; `to` never passes now.
  */
-export function dayRange(from?: string, to?: string) {
-  const edge = (d: string | undefined, plus: number) => {
-    if (!d) {
+export interface InstantRange {
+  from?: string;
+  to: string;
+}
+
+export const inRanges = (at: string, ranges: InstantRange[]) =>
+  ranges.some(({ from, to }) => (!from || at >= from) && at < to);
+
+function localRanges(
+  from: number | undefined,
+  to: number | undefined,
+  first: number,
+  last: number,
+  runs?: ZoneLine[],
+  splitAtOffsetChange = false
+) {
+  const ranges: InstantRange[] = [];
+  let lastOffset: number | undefined;
+  const add = (a: number, b: number, offset?: number) => {
+    if (!(a < b)) {
       return;
     }
-    return isDay(d)
-      ? dayStart(daysBefore(d, -plus)).toISOString()
-      : new Date(d).toISOString();
+    const previous = ranges.at(-1);
+    const start = Number.isFinite(a) ? instantAt(a) : undefined;
+    if (
+      previous &&
+      previous.to === start &&
+      (!splitAtOffsetChange || offset === lastOffset)
+    ) {
+      previous.to = instantAt(b);
+    } else {
+      ranges.push({ from: start, to: instantAt(b) });
+    }
+    lastOffset = offset;
   };
+  const localEdge = from ?? to;
+  if (localEdge === undefined) {
+    add(first, last);
+    return ranges;
+  }
+  // Within a day of a UTC date edge, membership can depend on a zone's offset. Farther away it cannot.
+  const lower = Math.max(first, localEdge - DAY);
+  const upper = Math.min(last, to === undefined ? last : to + DAY);
+  if (from === undefined) {
+    add(first, Math.min(lower, last));
+  }
+  const history = runs ?? zones();
+  for (const [index, run] of history.entries()) {
+    let at = index === 0 ? lower : Math.max(lower, run.from);
+    const until = Math.min(upper, history[index + 1]?.from ?? upper);
+    while (at < until) {
+      const z = Temporal.Instant.fromEpochMilliseconds(at).toZonedDateTimeISO(
+        run.tz
+      );
+      const edge = Math.min(
+        until,
+        z.getTimeZoneTransition("next")?.epochMilliseconds ?? until
+      );
+      const offset = z.offsetNanoseconds / 1_000_000;
+      add(
+        Math.max(at, (from ?? Number.NEGATIVE_INFINITY) - offset),
+        Math.min(edge, (to ?? Number.POSITIVE_INFINITY) - offset),
+        offset
+      );
+      at = edge;
+    }
+  }
+  return ranges;
+}
+
+/** UTC intervals whose instants have the requested local dates. Boundaries are half-open and can be disjoint. */
+export function dayRanges(from?: string, to?: string, limit = clock()) {
+  const fromDay = from && isDay(from) ? Date.parse(from) : undefined;
+  const toDay = to && isDay(to) ? Date.parse(daysBefore(to, -1)) : undefined;
+  return localRanges(
+    fromDay,
+    toDay,
+    from && fromDay === undefined ? Date.parse(from) : Number.NEGATIVE_INFINITY,
+    Math.min(
+      to && toDay === undefined ? Date.parse(to) : Number.POSITIVE_INFINITY,
+      limit.getTime()
+    )
+  );
+}
+
+/** Every instant that could be the given historical local minute's start. */
+export function wallInstants(local: string) {
+  const edge = Date.parse(`${local.replace(" ", "T")}:00Z`);
+  return localRanges(edge, edge + 1, edge - DAY, edge + DAY).flatMap(
+    ({ from }) => (from ? [from] : [])
+  );
+}
+
+/** The concrete occurrences of a historical local minute, even if the zone changed during it. */
+export function wallMinuteRanges(
+  local: string
+): { from: string; to: string }[] {
+  const start = Date.parse(`${local.replace(" ", "T")}:00Z`);
+  const end = start + MIN;
+  return localRanges(
+    start,
+    end,
+    start - DAY,
+    end + DAY,
+    undefined,
+    true
+  ).flatMap(({ from, to }) => (from ? [{ from, to }] : []));
+}
+
+/** The outer bounds for consumers that need a coarse interval before checking individual dates. */
+export function dayRange(from?: string, to?: string) {
+  const ranges = dayRanges(from, to);
   const now = clock().toISOString();
-  const end = edge(to, 1);
-  return { from: edge(from, 0), to: end && end < now ? end : now };
+  return {
+    from: ranges.length > 0 ? ranges[0]?.from : now,
+    to: ranges.at(-1)?.to ?? now,
+  };
 }
 
 /** A line's local day and time, `YYYY-MM-DD HH:MM`, as the episodes and extract prompts show it. */
@@ -203,6 +360,16 @@ export interface Window {
   from: string;
   to: string;
 }
+
+/** Full days of a processing window, including the part of today's local day still ahead. */
+export const windowRanges = ({ from, to }: Window, history?: ZoneLine[]) =>
+  localRanges(
+    Date.parse(from),
+    Date.parse(daysBefore(to, -1)),
+    Number.NEGATIVE_INFINITY,
+    Date.parse(to) + 2 * DAY,
+    history
+  );
 
 /** The last `days` local days, today included. */
 export function lastDays(now: Date, days: number): Window {

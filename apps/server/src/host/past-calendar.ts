@@ -7,7 +7,7 @@ import { execOk } from "../core/proc";
 import { redact } from "../core/redact";
 import { settings } from "../core/settings";
 import { type Draft, heldOf, reconcile } from "../memory/calendar-events";
-import { described, wanted } from "../memory/past-events";
+import { described, readPastEvents } from "../memory/past-events";
 import {
   isBeforeScreenWindow,
   SCREEN_OF,
@@ -20,13 +20,24 @@ import { googleCalendar } from "./google-calendar";
 
 // The Past calendar's writes: what `memory/past-events.ts` says it should hold, brought into the `past` setting's calendar,
 // a Google one through `gog` (`google-calendar.ts`, with its account) or an Apple one through the app's EventKit tool.
-// Life's events are found by their private properties (episode id, hash); nothing else is read back. Each nightly tick
-// runs it after its turn.
+// Life's events are found by their private properties (episode id, hash). Held timed bounds can resolve a historical
+// fold. Each nightly tick runs it after its turn.
 
 /** One of Life's events in his Apple calendar, as the EventKit tool lists it. */
-const Row = z.object({ episode: z.string(), hash: z.string(), id: z.string() });
+const Row = z.object({
+  episode: z.string(),
+  from: z.iso.datetime().optional(),
+  hash: z.string(),
+  id: z.string(),
+  to: z.iso.datetime().optional(),
+});
 const rowsOf = (rows: z.infer<typeof Row>[]) =>
-  rows.map(({ episode, ...r }) => ({ ...r, of: episode }));
+  rows.map(({ episode, from, hash, id, to }) => ({
+    hash,
+    id,
+    of: episode,
+    published: from && to && from < to ? { from, to } : undefined,
+  }));
 
 /** A Past event: never busy (it is the past). */
 const fields = (d: Draft, description: string, location: string | null) => ({
@@ -44,19 +55,18 @@ function pastCalendar(calendar: string, account: string) {
     async held(from: string, until: string) {
       // Every event Life writes has a hash; one with no episode (an older Life's) is never wanted, so it goes. An
       // event of another of Life's outputs (`lifeOutput`, the appointments) in the same calendar is never touched.
-      return heldOf(
-        (await cal.list(from, until)).flatMap((e) =>
-          e.props.lifeHash === undefined || e.props.lifeOutput !== undefined
-            ? []
-            : [
-                {
-                  allDay: e.allDay,
-                  hash: e.props.lifeHash,
-                  id: e.id,
-                  of: e.props.lifeEpisode ?? "",
-                },
-              ]
-        )
+      return (await cal.list(from, until)).flatMap((e) =>
+        e.props.lifeHash === undefined || e.props.lifeOutput !== undefined
+          ? []
+          : [
+              {
+                allDay: e.allDay,
+                hash: e.props.lifeHash,
+                id: e.id,
+                of: e.props.lifeEpisode ?? "",
+                published: e.published,
+              },
+            ]
       );
     },
     remove: (id: string) => cal.remove(id),
@@ -84,16 +94,14 @@ function appleCalendar(calendar: string, tool: string) {
     execOk([tool, "calendar", ...args, `--calendar=${calendar}`]);
   return {
     async held(from: string, until: string) {
-      return heldOf(
-        rowsOf(
-          z
-            .array(Row)
-            .parse(
-              JSON.parse(
-                await run(["held", `--from=${from}`, `--until=${until}`])
-              )
+      return rowsOf(
+        z
+          .array(Row)
+          .parse(
+            JSON.parse(
+              await run(["held", `--from=${from}`, `--until=${until}`])
             )
-        )
+          )
       );
     },
     async remove(id: string) {
@@ -148,8 +156,8 @@ export async function syncPast(since: Date | undefined, now = clock()) {
   const cal = past.account
     ? pastCalendar(past.calendar, past.account)
     : appleCalendar(past.calendar, permissionsHelperPath() as string);
-  const want = await wanted(now, since);
-  if (!want) {
+  const project = await readPastEvents(now, since);
+  if (!project) {
     return null;
   }
   // Listed a day earlier than the drafts: an event ending in that day whose episode is live is left as it is.
@@ -160,16 +168,18 @@ export async function syncPast(since: Date | undefined, now = clock()) {
   const screen = enabledSources().some((s) => s.name === "screen")
     ? wantedScreen(screenFrom)
     : [];
+  const rows = await cal.held(
+    since ? iso(since.getTime() - DAY) : "2000-01-01T00:00:00Z",
+    daysBefore(dayNow(now), -2)
+  );
+  const want = project(rows);
   const { create, remove, update } = reconcile(
     [...want.drafts, ...screen],
-    await cal.held(
-      since ? iso(since.getTime() - DAY) : "2000-01-01T00:00:00Z",
-      daysBefore(dayNow(now), -2)
-    ),
+    heldOf(rows),
     (of) =>
       of.startsWith(SCREEN_OF)
         ? isBeforeScreenWindow(of, screenFrom)
-        : want.live.has(of)
+        : want.kept.has(of)
   );
   for (const e of remove) {
     // biome-ignore lint/performance/noAwaitInLoops: one call at a time, Google's rate limit
