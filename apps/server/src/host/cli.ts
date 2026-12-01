@@ -585,7 +585,7 @@ export async function main(more: typeof commands = {}) {
   process.on("unhandledRejection", crashed);
   try {
     // The settings' old keys gone, before the command reads any (host/migrate.ts).
-    migrateSettings();
+    await migrateSettings();
     process.exit(await command());
   } catch (e) {
     crashed(e);

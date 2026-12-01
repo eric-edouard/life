@@ -9,6 +9,7 @@ import {
   gogJson,
   gogKeyringPassword,
   readRefusedScopes,
+  recordGoogleConsentRevision,
 } from "../core/gog";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { writeSecret } from "../core/secret";
@@ -78,6 +79,7 @@ export async function connectGoogle(
     ],
     AUTH_MS
   );
+  recordGoogleConsentRevision();
   // His consent screen lets him untick boxes: signed in short of a scope is no sign-in Life can read with.
   const refused = await readRefusedScopes(address, o.run);
   if (refused.length > 0) {

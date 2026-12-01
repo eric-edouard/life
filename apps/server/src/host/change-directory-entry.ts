@@ -528,7 +528,7 @@ async function apply(a: Change) {
   const what = whatOf(a);
   recordToldLife(a.said);
   try {
-    commitMemory(["truth"], `Truth, by his words: ${what}\n\n${a.said}`);
+    await commitMemory(["truth"], `Truth, by his words: ${what}\n\n${a.said}`);
   } catch {
     // Written is done: git may be busy (the night holds its index); the night's run commits truth/ too.
     return `Done: ${what}; committed with the night's run.`;

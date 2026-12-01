@@ -683,7 +683,7 @@ export async function runNight(
     const report = await acted(now, rec);
     const archive = await archiveLine(since);
     steps.at = "commit";
-    commitMemory(["memory", "truth"], `Memory: ${day}`);
+    await commitMemory(["memory", "truth"], `Memory: ${day}`);
     steps.at = "spending";
     await writeSpendingDays();
     await dropOld(now);
