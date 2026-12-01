@@ -1,7 +1,11 @@
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { clock } from "../core/clock";
 import { DESK_AGENT } from "../core/names";
 import { off } from "../core/outputs";
+import { git } from "../core/proc";
+import { expand, settings } from "../core/settings";
 import { matterOfSteps } from "../memory/matter-read";
 import { readMatterBook } from "../memory/matters";
 import { recordCorrection } from "../memory/memory-files";
@@ -11,7 +15,6 @@ import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
 import { GoalText } from "../records/matter";
 import { AgentChange } from "../records/registered-agent";
-import { listRepos } from "../sources/git";
 import { ask } from "./asks";
 import { requested } from "./change-todo-item";
 import {
@@ -101,9 +104,39 @@ async function matterNamed(step: string) {
 }
 
 /**
+ * The repos under his folder (`reposFolder`), read-only: each a folder with a `.git`, its own name the key, worktrees
+ * folded into their main repo by the common git dir.
+ */
+function listRepos(): { key: string; path: string }[] {
+  const folder = settings().reposFolder;
+  const root = folder && expand(folder);
+  if (!(root && existsSync(root))) {
+    return [];
+  }
+  const repos = new Map<string, { key: string; path: string }>();
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue;
+    }
+    const dir = join(root, entry.name);
+    const dot = statSync(join(dir, ".git"), { throwIfNoEntry: false });
+    const common = dot?.isDirectory()
+      ? join(dir, ".git")
+      : git(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+          .stdout.toString()
+          .trim();
+    if (dot && common) {
+      const path = basename(common) === ".git" ? dirname(common) : common;
+      repos.set(basename(path), { key: basename(path), path });
+    }
+  }
+  return [...repos.values()];
+}
+
+/**
  * Where a project's new agent's sessions start when he names no folder: the first of its repos cloned on the Mac, from
  * his directory's `repos:` only (never Life's guessed repos: an agent runs where he said the project lives), by its key
- * as the repo map reads it (`owner/name` is on GitHub only); none: the desk makes a folder of its own for it.
+ * as the repo list reads it (`owner/name` is on GitHub only); none: the desk makes a folder of its own for it.
  */
 function readRepoFolder(project: Truth["projects"][number]) {
   const here = new Map(listRepos().map((r) => [r.key, r.path]));

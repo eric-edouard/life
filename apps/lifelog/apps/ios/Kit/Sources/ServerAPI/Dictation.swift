@@ -79,7 +79,7 @@ public final class Dictation {
     public static let sampleEvery = Duration.milliseconds(60)
     /// How long the spinner may last: the Mac's answer, or the recording's close, past this is a failure (`notReached`
     /// for the answer, its recording kept for Try again). Under the request's 300 s, over a normal hearing.
-    var answerWithin = Duration.seconds(120)
+    var waitForAnswerTimeout: @Sendable () async throws -> Void = { try await Task.sleep(for: .seconds(120)) }
     static let samplesKept = 120
 
     public private(set) var phase = Phase.rest
@@ -240,13 +240,13 @@ public final class Dictation {
         (phase, landed, isSending) = (.rest, Landed(words: words, sends: isSending), false)
     }
 
-    /// `work`'s result, or a timeout once `answerWithin` has passed (the work is cancelled).
+    /// `work`'s result, or a timeout once the deadline has passed (the work is cancelled).
     private func bounded<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
-        let limit = answerWithin
+        let waitForAnswerTimeout = waitForAnswerTimeout
         return try await withThrowingTaskGroup(of: T.self) { group in
             group.addTask { try await work() }
             group.addTask {
-                try await Task.sleep(for: limit)
+                try await waitForAnswerTimeout()
                 throw URLError(.timedOut)
             }
             defer { group.cancelAll() }

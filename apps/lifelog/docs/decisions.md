@@ -286,6 +286,9 @@ reverse it, change its entry here in the same commit.
 - **Events trace each chain.** Every step the owner relies on (pushes, the Mac socket, quiet ranges, uploads,
   ElevenLabs, what the phone saw) is an event of ids, states, counts and status codes, kept 14 days; `bun run events`
   reads them in time order beside the Mac helper's log.
+  The phone's own outages are its events: `life.call.failed` (a call that streams no progress, with its tool and kind),
+  `maclink.dropped` and `maclink.redialed` (a Mac link the Mac dropped, then the dial the next request made for it, by
+  the Mac's id prefix): `bun run events maclink`, `bun run events life.call`.
 - **Widgets, controls and the Watch read one snapshot** of the Pendant's last reports with their times, and each
   decides freshness when it reads, so a glance turns to "last known" on its own.
 - **A pause holds while the link that confirmed it is up.** A paused Pendant sends nothing, so the usual 6-minute

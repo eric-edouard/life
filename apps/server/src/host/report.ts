@@ -20,7 +20,6 @@ import type { extract } from "../memory/extract";
 import type { Check } from "../memory/life-checks";
 import type { describeFiles } from "../memory/message-files";
 import type { pages } from "../memory/pages";
-import type { mapRepos } from "../memory/repos";
 import { enabledSources, listening } from "../memory/sources";
 import { dayNow, localDate, localTime, time, when } from "../memory/zones";
 import type { LedgerEntry } from "../records/ledger-entry";
@@ -53,8 +52,6 @@ export interface Night {
   birthdays: { name: string; relation: string }[];
   /** What waits on his word (`readChecksFor`: all but the ending checks), in his inbox's order (`inboxOrderOf`): every one, none left out. */
   checks: Check[];
-  /** Yesterday's commits by project (repos.ts `codeRows`); empty when building them failed. */
-  code: { name: string; relation: string }[];
   /** The matters that ended on the night's day (`doneOf`), and how: what got done, whoever closed it. */
   done: { name: string; relation: string }[];
   /** The days whose episodes were read again, and how many episodes they hold. */
@@ -73,7 +70,6 @@ export interface Night {
   paged: Result<typeof pages>;
   /** His engine's quota as the night ended (`quotaLine`), when it has one. */
   quota?: string;
-  repos: Result<typeof mapRepos>;
   /** Observations retired since the last good night: hand runs' included. */
   retired: number;
   /** Yesterday's time in front of each screen (`screenLine`); empty with none. */
@@ -243,17 +239,6 @@ export function successReport(day: string, ms: number, n: Night) {
             })),
           ],
           title: "Actions",
-        },
-        {
-          kind: "pairs",
-          list: [
-            ...n.code,
-            ...n.repos.suggestions.map((s) => ({
-              name: "New repo",
-              relation: `${s.repo} → ${s.area ?? "no area"} · new project? ${s.newProject}`,
-            })),
-          ],
-          title: "Code yesterday",
         },
         { kind: "pairs", list: n.marked, title: "Told Life" },
         {
