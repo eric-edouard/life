@@ -343,10 +343,20 @@ test("every app view has its library component, or is listed as not designed yet
 });
 
 test("the not-designed-yet list only shrinks", () => {
-  // Against the default branch's list: an entry may leave, never arrive (a new view gets its component instead).
-  const main = Bun.spawnSync(["git", "show", `origin/main:${NOT_DESIGNED}`], {
-    cwd: LIFE_CODE_DIR,
-  });
+  // Against the list where this branch left the default one: an entry may leave, never arrive (a new view gets its
+  // component instead). Not today's main: entries it dropped since would read as added here.
+  const forkPoint = Bun.spawnSync(
+    ["git", "merge-base", "HEAD", "origin/main"],
+    { cwd: LIFE_CODE_DIR }
+  )
+    .stdout.toString()
+    .trim();
+  const main = Bun.spawnSync(
+    ["git", "show", `${forkPoint || "origin/main"}:${NOT_DESIGNED}`],
+    {
+      cwd: LIFE_CODE_DIR,
+    }
+  );
   // The list's first landing.
   if (!main.success) {
     return;
