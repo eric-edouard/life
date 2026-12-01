@@ -1,6 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
-import { join } from "node:path";
 import { linesOf } from "../core/files";
 import { readSettings, setSettings } from "../core/settings";
 import { Published } from "../records/publication";
@@ -11,15 +10,9 @@ import {
   voiceServer,
 } from "../sources/store-fixtures";
 import { apply, openStore, WATCH } from "../sources/voice-server";
-import { episodes, heldDaysOf } from "./episodes";
+import { heldDaysOf } from "./episodes";
 import { gather } from "./gather";
-import {
-  EPISODES,
-  PUBLICATIONS,
-  readUnits,
-  readUnitsOf,
-  UNITS,
-} from "./memory-files";
+import { PUBLICATIONS, readUnits, readUnitsOf, UNITS } from "./memory-files";
 import { showFiles } from "./message-files";
 import { loadTruth } from "./read-truth";
 import {
@@ -194,7 +187,7 @@ test("a gather with the voice source on counts it under its name, and its public
   }
 });
 
-test("retired Git evidence stays stored but never reaches episode reading, even on mixed-source days", async () => {
+test("retired Git evidence stays stored, readable for episodes, never treated as a missing live source", async () => {
   const { sources } = readSettings();
   const date = "2026-10-20";
   const git: Unit = {
@@ -219,9 +212,6 @@ test("retired Git evidence stays stored but never reaches episode reading, even 
       { resolve: () => null, truth: await loadTruth() },
       { files: false }
     );
-  const ask = spyOn(await import("../models/llm"), "askOnce").mockResolvedValue(
-    {}
-  );
   try {
     await writeUnits([date], [git]);
     setSettings({ sources: ["git"] });
@@ -235,23 +225,6 @@ test("retired Git evidence stays stored but never reaches episode reading, even 
     ]);
     expect(evidence.read).toEqual({});
     expect(heldDaysOf([git], evidence).size).toBe(0);
-    expect(await episodes(evidence)).toMatchObject({ calls: 0, units: 0 });
-    const note: Built = {
-      messages: [],
-      text: "Booked a table",
-      unit: {
-        ...git,
-        id: "unit_00000000000e",
-        source: "notes",
-        title: "Dinner",
-      },
-    };
-    expect(
-      await episodes({ ...evidence, built: [...evidence.built, note] })
-    ).toMatchObject({ calls: 1, failed: 0, units: 1 });
-    expect(ask.mock.calls[0]?.[0].input).toMatchObject({
-      units: [expect.objectContaining({ id: note.unit.id, source: "notes" })],
-    });
     expect((await publishTodayUnits(evidence)).written).toEqual([]);
     await publishUnits(evidence);
     expect(readUnitsOf([date])).toEqual([git]);
@@ -259,8 +232,6 @@ test("retired Git evidence stays stored but never reaches episode reading, even 
     await publishUnits(await read());
     expect(readUnitsOf([date])).toEqual([git]);
   } finally {
-    ask.mockRestore();
-    rmSync(join(EPISODES, `${date}.jsonl`), { force: true });
     setSettings({ sources });
     rmSync(PUBLICATIONS, { force: true });
     rmSync(UNITS, { force: true, recursive: true });

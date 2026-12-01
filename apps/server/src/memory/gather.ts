@@ -57,7 +57,8 @@ export const DAYS = 7;
  * what the later stages need around them. The one reader of the sources for the memory steps: a processing run gathers once
  * and hands it to each step, which reads the days of its units. The recent messages' new files are read first
  * (`describeFiles`; the watcher's reads leave them, described on arrival), so a unit's hash moves once when its file
- * is described; an older window (a backfill) keeps its files as tags. A repo's stored units are never read for episodes or extracted.
+ * is described; an older window (a backfill) keeps its files as tags. A repo's units are never extracted nor read for people (extract skips them; the episodes step caps
+ * their importance at 1).
  */
 export async function gather(
   window: Window,
