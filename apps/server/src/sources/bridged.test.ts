@@ -181,6 +181,296 @@ test("a network's call notices are phone calls: a start takes its length from it
   expect(line.callOf("Voice call")).toBeUndefined();
 });
 
+test("a trailing notice can finish a bounded call without bringing other events across the read edge", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const network = { ...line, callOf: instagram.callOf };
+  const at = 1_800_000_000_000;
+  event(
+    "m.room.message",
+    ANA,
+    { body: "ana started an audio call", msgtype: "m.notice" },
+    {},
+    at
+  );
+  event(
+    "m.room.message",
+    ANA,
+    { body: "same time, ordinary message", msgtype: "m.text" },
+    {},
+    at
+  );
+  event(
+    "m.room.message",
+    ANA,
+    { body: "outside", msgtype: "m.notice" },
+    {},
+    at + 1000
+  );
+  event(
+    "m.room.message",
+    ANA,
+    { body: "Audio call ended", msgtype: "m.notice" },
+    {},
+    at + 2000
+  );
+  copyBridged("line", archive, Date.now(), synapse);
+
+  const read = readBridged(network, new Date(at), archive, new Date(at + 1000));
+  expect(read.map((e) => [e.text, e.phoneCall])).toEqual([
+    ["ana started an audio call", { seconds: 2, video: false }],
+    ["same time, ordinary message", undefined],
+  ]);
+  expect(readBridged(network, new Date(at + 1000), archive)).toMatchObject([
+    { text: "outside" },
+  ]);
+});
+
+test("overlapping indistinguishable starts do not acquire arbitrary durations", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const notice = (body: string) =>
+    event("m.room.message", ANA, { body, msgtype: "m.notice" });
+  notice("ana started an audio call");
+  notice("ana started a video chat");
+  notice("Video chat ended");
+  notice("ana started an audio call");
+  notice("Audio call ended");
+  notice("Audio call ended");
+  copyBridged("line", archive, Date.now(), synapse);
+
+  const read = readBridged(
+    { ...line, callOf: instagram.callOf },
+    new Date(0),
+    archive
+  );
+  expect(read.map((e) => e.phoneCall)).toEqual([
+    { video: false },
+    { seconds: 1, video: true },
+    { video: false },
+  ]);
+});
+
+test("an ambiguous miss cannot create another call and short observed ends are picked up", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const at = 1_800_000_000_000;
+  const notice = (body: string, time: number) =>
+    event("m.room.message", ANA, { body, msgtype: "m.notice" }, {}, time);
+  notice("ana started an audio call", at);
+  notice("kit started an audio call", at + 200);
+  notice("You missed an audio call", at + 300);
+  notice("Audio call ended", at + 400);
+  notice("ana started an audio call", at + 1000);
+  notice("Audio call ended", at + 1200);
+  copyBridged("line", archive, Date.now(), synapse);
+  expect(
+    readBridged(
+      { ...line, callOf: instagram.callOf },
+      new Date(at),
+      archive
+    ).map((e) => e.phoneCall)
+  ).toEqual([{ video: false }, { video: false }, { seconds: 1, video: false }]);
+});
+
+test("an incoming missed bridge call leaves the owner's outgoing start open", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const network = { ...line, callOf: instagram.callOf };
+  const at = 1_800_000_000_000;
+  const notice = (sender: string, body: string, ms: number) =>
+    event("m.room.message", sender, { body, msgtype: "m.notice" }, {}, at + ms);
+  notice(ME, "owner started an audio call", 0);
+  notice(ANA, "You missed an audio call", 1000);
+  notice(ME, "Audio call ended", 4000);
+  copyBridged("line", archive, Date.now(), synapse);
+  const read = (from: number) =>
+    readBridged(network, new Date(at + from), archive).map((e) => [
+      e.fromMe,
+      e.phoneCall,
+    ]);
+  expect(read(0)).toEqual([
+    [true, { seconds: 4, video: false }],
+    [false, { seconds: 0, video: false }],
+  ]);
+  expect(read(1000)).toEqual([[false, { seconds: 0, video: false }]]);
+});
+
+test.each([
+  ["incoming then outgoing", [ANA, ME]],
+  ["outgoing then incoming", [ME, ANA]],
+])(
+  "an ambiguous end followed by an incoming miss reports only the two original starts (%s)",
+  (_label, senders) => {
+    const { event, synapse } = stores();
+    const archive = mkdtempSync(join(tmpdir(), "archive-"));
+    const [line, instagram] = NETWORKS;
+    const network = { ...line, callOf: instagram.callOf };
+    const at = 1_800_000_000_000;
+    const notice = (sender: string, body: string, time: number) =>
+      event("m.room.message", sender, { body, msgtype: "m.notice" }, {}, time);
+    notice(senders[0] as string, "ana started an audio call", at);
+    notice(senders[1] as string, "kit started an audio call", at + 200);
+    notice(ANA, "Audio call ended", at + 300);
+    notice(ANA, "You missed an audio call", at + 400);
+    copyBridged("line", archive, Date.now(), synapse);
+    expect(
+      readBridged(network, new Date(at), archive).map((e) => e.phoneCall)
+    ).toEqual([{ video: false }, { video: false }]);
+    expect(
+      readBridged(network, new Date(at + 350), archive, new Date(at + 500))
+    ).toEqual([]);
+  }
+);
+
+test("an ambiguous miss does not discard an outgoing start that can still explain a later end", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const network = { ...line, callOf: instagram.callOf };
+  const at = 1_800_000_000_000;
+  const notice = (sender: string, body: string, sec: number) =>
+    event(
+      "m.room.message",
+      sender,
+      { body, msgtype: "m.notice" },
+      {},
+      at + sec * 1000
+    );
+  notice(ANA, "ana started an audio call", 0);
+  notice(ANA, "ana started an audio call", 10);
+  notice(ME, "kit started an audio call", 20);
+  notice(ANA, "Audio call ended", 30);
+  notice(ANA, "You missed an audio call", 40);
+  notice(ANA, "ana started an audio call", 43_211);
+  notice(ANA, "Audio call ended", 43_212);
+  notice(ANA, "You missed an audio call", 43_213);
+  copyBridged("line", archive, Date.now(), synapse);
+  expect(
+    readBridged(network, new Date(at), archive).map((e) => e.phoneCall)
+  ).toEqual([
+    { video: false },
+    { video: false },
+    { video: false },
+    { video: false },
+  ]);
+});
+
+test("an incoming miss after an unrelated ambiguous outgoing end keeps its confirmed missed status", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const network = { ...line, callOf: instagram.callOf };
+  const at = 1_800_000_000_000;
+  const notice = (sender: string, body: string, sec: number) =>
+    event(
+      "m.room.message",
+      sender,
+      { body, msgtype: "m.notice" },
+      {},
+      at + sec * 1000
+    );
+  notice(ME, "kit started an audio call", 0);
+  notice(ME, "kit started an audio call", 1);
+  notice(ANA, "Audio call ended", 2);
+  notice(ANA, "ana started an audio call", 3);
+  notice(ANA, "You missed an audio call", 4);
+  copyBridged("line", archive, Date.now(), synapse);
+  expect(
+    readBridged(network, new Date(at), archive).map((e) => e.phoneCall)
+  ).toEqual([{ video: false }, { video: false }, { seconds: 0, video: false }]);
+});
+
+test("a long chain of hourly calls after an unmatched start stays fast", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const network = { ...line, callOf: instagram.callOf };
+  const at = 1_800_000_000_000;
+  const hour = 3_600_000;
+  const notice = (sender: string, body: string, time: number) =>
+    event("m.room.message", sender, { body, msgtype: "m.notice" }, {}, time);
+  notice(ME, "kit started an audio call", at);
+  for (let i = 1; i <= 250; i += 1) {
+    notice(ANA, "ana started an audio call", at + i * hour);
+    notice(ANA, "Audio call ended", at + i * hour + 1000);
+  }
+  copyBridged("line", archive, Date.now(), synapse);
+  const started = performance.now();
+  const events = readBridged(network, new Date(at), archive);
+  expect(performance.now() - started).toBeLessThan(1000);
+  expect(events).toHaveLength(251);
+});
+
+test("a full bridge read and a bounded one pair a miss with the same unexpired start", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const network = { ...line, callOf: instagram.callOf };
+  const at = 1_800_000_000_000;
+  const hour = 3_600_000;
+  const notice = (body: string, time: number) =>
+    event("m.room.message", ANA, { body, msgtype: "m.notice" }, {}, time);
+  notice("ana started an audio call", at - 13 * hour);
+  notice("kit started an audio call", at - 3 * hour);
+  notice("You missed an audio call", at + hour);
+  copyBridged("line", archive, Date.now(), synapse);
+  const full = readBridged(network, new Date(0), archive);
+  expect(full.map((e) => e.phoneCall)).toEqual([
+    { video: false },
+    { seconds: 0, video: false },
+  ]);
+  expect(
+    readBridged(network, new Date(at), archive, new Date(at + 2 * hour))
+  ).toEqual(full.filter((e) => Date.parse(e.at) >= at));
+});
+
+test.each([
+  { ends: [-10], name: "one read edge", starts: [-13, -11] },
+  {
+    ends: [-29, -21, -13, -5],
+    name: "several read edges",
+    starts: [-37, -31, -23, -15, -7],
+  },
+])(
+  "a bounded read consumes the same outcomes across $name",
+  ({ ends, starts }) => {
+    const { event, synapse } = stores();
+    const archive = mkdtempSync(join(tmpdir(), "archive-"));
+    const [line, instagram] = NETWORKS;
+    const network = { ...line, callOf: instagram.callOf };
+    const at = 1_800_000_000_000;
+    const hour = 3_600_000;
+    const notice = (body: string, hours: number) =>
+      event(
+        "m.room.message",
+        ANA,
+        { body, msgtype: "m.notice" },
+        {},
+        at + hours * hour
+      );
+    for (const start of starts) {
+      notice("ana started an audio call", start);
+    }
+    for (const end of ends) {
+      notice("Audio call ended", end);
+    }
+    notice("You missed an audio call", 0);
+    copyBridged("line", archive, Date.now(), synapse);
+    const whole = readBridged(network, new Date(0), archive);
+    expect(whole.map((e) => e.phoneCall)).toEqual(
+      starts.map(() => ({ video: false }))
+    );
+    expect(
+      readBridged(network, new Date(at), archive, new Date(at + hour))
+    ).toEqual([]);
+  }
+);
+
 test("every bridged network is a stored source name", () => {
   for (const { name } of NETWORKS) {
     expect(SourceName.options).toContain(name);
