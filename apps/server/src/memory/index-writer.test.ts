@@ -15,6 +15,7 @@ import { MATTER_ICON_PICKS } from "./matter-icons";
 import {
   APPOINTMENTS,
   CORRECTIONS,
+  FACT_CHECK_ANSWERS,
   FILES,
   INDEX,
   OBSERVATIONS,
@@ -67,6 +68,10 @@ test("the index is stale when indexed memory/ inputs or truth/ change, and ignor
     expect(readStaleness(path)).toBe("index");
     rmSync(OBSERVATIONS, { force: true, recursive: true });
     expect(readStaleness(path)).toBeNull();
+    touch(FACT_CHECK_ANSWERS);
+    expect(readStaleness(path)).toBe("index");
+    rmSync(FACT_CHECK_ANSWERS, { force: true });
+    expect(readStaleness(path)).toBeNull();
     touch(CORRECTIONS);
     expect(readStaleness(path)).toBe("index");
     touch(edit);
@@ -75,6 +80,7 @@ test("the index is stale when indexed memory/ inputs or truth/ change, and ignor
     rmSync(UNITS, { force: true, recursive: true });
     rmSync(OBSERVATIONS, { force: true, recursive: true });
     rmSync(CORRECTIONS, { force: true });
+    rmSync(FACT_CHECK_ANSWERS, { force: true });
     rmSync(DECISIONS, { force: true });
     rmSync(PUBLICATIONS, { force: true });
     rmSync(APPOINTMENTS, { force: true });
