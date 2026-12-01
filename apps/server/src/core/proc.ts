@@ -218,11 +218,19 @@ export const codeAt = (root: string) =>
   ]).stdout.toString();
 
 /**
- * What a kept process runs: its code and the sources he turned on, read afresh. The archive and the watcher end when it
- * changes, and the app starts them again: a network linked from his phone or the CLI is copied with no Restart.
+ * What a kept process runs: its code and the sources he turned on, read afresh. The archive, the gateway and the watcher end
+ * when it changes, and the app starts them again: a network linked from his phone or the CLI is copied with no Restart.
  */
 export const readRunning = (root: string) =>
   `${codeAt(root)}${readSettings().sources.join(",")}`;
+
+/** Waits until `readRunning(root)` no longer gives `running` (new code, or his sources changed); its host starts it again. */
+export async function untilNewCode(running: string, root: string) {
+  while (readRunning(root) === running) {
+    // biome-ignore lint/performance/noAwaitInLoops: waits for new code
+    await Bun.sleep(30_000);
+  }
+}
 
 /**
  * What `probe` gives once it gives anything, tried every `every` ms until `ms` have passed by the clock (a loaded Mac's
