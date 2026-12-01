@@ -1,12 +1,13 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Episode } from "../records/episode";
 import type { Observation } from "../records/observation";
-import type { Draft } from "./calendar-events";
+import { type Draft, reconcile } from "./calendar-events";
 import { buildIndex } from "./index-writer";
 import { EPISODES, INDEX, readBy, UNITS } from "./memory-files";
-import { drafts, wanted, writtenOf } from "./past-events";
+import { drafts, readPastEvents, writtenOf } from "./past-events";
+import { dayLines, readDayParts } from "./read-day";
 import { madeBy, unit } from "./record-fixtures";
 
 const episode = (over: Partial<Episode> = {}): Episode => ({
@@ -37,7 +38,10 @@ const known = {
 };
 const now = new Date("2026-10-21T12:00:00Z");
 const draftsOf = (eps: Episode[]) =>
-  drafts(eps, { ...known, byEpisode: readBy(eps) }, now);
+  drafts(eps, { ...known, byEpisode: readBy(eps) }, now).events;
+
+const wanted = async (at: Date, since?: Date) =>
+  (await readPastEvents(at, since))?.();
 
 test("episodes that ended 2 h ago go on the calendar, timed in his zone then, what happened first; a fact sits under its unit's episode only", () => {
   const [d, trip, ...rest] = draftsOf([
@@ -172,7 +176,7 @@ test("a sync of recent days drafts what the whole sync drafts of the episodes en
     expect(recent?.drafts).toEqual(
       whole?.drafts.filter((d) => Date.parse(d.to) > since.getTime())
     );
-    expect(recent?.live).toEqual(whole?.live as Set<string>);
+    expect(recent?.kept).toEqual(whole?.kept as Set<string>);
   } finally {
     rmSync(EPISODES, { force: true, recursive: true });
     rmSync(UNITS, { force: true, recursive: true });
@@ -213,4 +217,172 @@ test("a Past event at a place carries its map links, from the stay's coordinates
   const nowhere = writtenOf(d, { name: null }, []);
   expect(nowhere.location).toBeNull();
   expect(nowhere.description).not.toContain("maps");
+});
+
+test("read_day and the incremental Past calendar use the recorded fold; an unresolved episode stays visible and unverifiable held bounds are withdrawn", async () => {
+  const day = "2025-10-26";
+  const at = (hm: string) => `${day}T${hm}:00.000Z`;
+  const meeting = (n: number, start: string, end: string) =>
+    episode({
+      day,
+      end: `${day} ${end}`,
+      id: `ep_00000000000${n}`,
+      start: `${day} ${start}`,
+      units: [`unit_00000000000${n}`],
+    });
+  const early = meeting(1, "01:45", "01:55");
+  const late = meeting(2, "01:10", "01:20");
+  const unknown = meeting(3, "01:12", "01:14");
+  const episodeFile = join(EPISODES, `${day}.jsonl`);
+  const unitFile = join(UNITS, `${day}.jsonl`);
+  const stops = spyOn(await import("./places"), "staysOf").mockResolvedValue([
+    {
+      arrivedAt: at("00:40"),
+      latitude: 10,
+      leftAt: at("01:00"),
+      longitude: 20,
+      place: "Station",
+    },
+    {
+      arrivedAt: at("01:05"),
+      latitude: 11,
+      leftAt: at("01:30"),
+      longitude: 21,
+      place: "Market",
+    },
+  ]);
+  const configured = spyOn(
+    await import("../sources/voice-server-call"),
+    "voiceServerMissing"
+  ).mockReturnValue(undefined);
+  const money = spyOn(
+    await import("../payments/backend"),
+    "payments"
+  ).mockReturnValue({
+    between: () =>
+      Promise.resolve([
+        {
+          amount: -5,
+          category: null,
+          currency: "EUR",
+          date: day,
+          eur: -5,
+          id: "test",
+          merchant: "Stall",
+          note: null,
+          paidAt: at("01:13"),
+          spending: true,
+        },
+      ]),
+  });
+  try {
+    mkdirSync(EPISODES, { recursive: true });
+    mkdirSync(UNITS, { recursive: true });
+    mkdirSync(dirname(INDEX), { recursive: true });
+    writeFileSync(
+      episodeFile,
+      [late, unknown, early].map((m) => `${JSON.stringify(m)}\n`).join("")
+    );
+    writeFileSync(
+      unitFile,
+      [
+        unit({
+          date: day,
+          end: at("00:55"),
+          id: early.units[0],
+          start: at("00:45"),
+        }),
+        unit({
+          date: day,
+          end: at("01:20"),
+          id: late.units[0],
+          start: at("01:10"),
+        }),
+      ]
+        .map((u) => `${JSON.stringify(u)}\n`)
+        .join("")
+    );
+    buildIndex([], INDEX, {
+      corrections: [],
+      live: new Set(),
+      retired: new Map(),
+      standing: new Map(),
+    });
+    const parts = await readDayParts(day);
+    if (typeof parts === "string") {
+      throw new Error(parts);
+    }
+    expect(parts.episodes.map((e) => [e.episode.id, e.stay, e.paid])).toEqual([
+      [early.id, "Station (10.0000, 20.0000)", undefined],
+      [late.id, "Market (11.0000, 21.0000)", 5],
+      [unknown.id, undefined, undefined],
+    ]);
+    expect(dayLines(parts).join("\n")).toContain("01:12–01:14");
+    const want = await wanted(new Date(at("06:00")), new Date(at("01:00")));
+    if (!want) {
+      throw new Error("missing test index");
+    }
+    expect(want.drafts.map((d) => [d.of, d.from, d.to])).toEqual([
+      [late.id, at("01:10"), at("01:20")],
+    ]);
+    const held = new Map([[unknown.id, [{ hash: "old", id: "existing" }]]]);
+    expect(
+      reconcile(want.drafts, held, (id) => want.kept.has(id)).remove
+    ).toEqual([{ id: "existing", of: unknown.id }]);
+  } finally {
+    money.mockRestore();
+    stops.mockRestore();
+    configured.mockRestore();
+    for (const path of [unitFile, episodeFile, INDEX]) {
+      rmSync(path, { force: true });
+    }
+  }
+});
+
+test("all-day episodes with null start and end stay published and are never deleted", () => {
+  const day = "2026-10-12";
+  const allDayEp: Episode = {
+    copies: [],
+    day,
+    end: null,
+    id: "ep_000000000099",
+    importance: 1,
+    madeBy: { engine: "codex", model: "m", prompt: "p", run: "r" },
+    people: [],
+    place: null,
+    schemaVersion: 1,
+    start: null,
+    title: "All-day conference",
+    units: ["unit_000000000099"],
+    what: "Spent the day at the conference.",
+    within: null,
+  };
+  const k = {
+    byEpisode: new Map([["unit_000000000099", allDayEp]]),
+    nameOf: (ref: string) => ref,
+    noted: new Map<string, string[]>(),
+    units: new Map(),
+  };
+  const settled = new Date("2026-10-14T12:00:00Z");
+  const fresh = drafts([allDayEp], k, settled);
+  expect(fresh.invalid.has(allDayEp.id)).toBe(false);
+  expect(fresh.events).toHaveLength(1);
+  expect(fresh.events[0]).toMatchObject({
+    allDay: true,
+    from: day,
+    of: allDayEp.id,
+    to: "2026-10-13",
+  });
+  const alreadyHeld = drafts([allDayEp], k, settled, undefined, [
+    { of: allDayEp.id, published: { from: day, to: "2026-10-13" } },
+  ]);
+  expect(alreadyHeld.invalid.has(allDayEp.id)).toBe(false);
+  expect(alreadyHeld.events).toHaveLength(1);
+  const held = new Map([
+    [allDayEp.id, [{ hash: fresh.events[0]?.hash ?? "", id: "ev_all_day" }]],
+  ]);
+  expect(
+    reconcile(alreadyHeld.events, held, (id) => !alreadyHeld.invalid.has(id))
+      .remove
+  ).toEqual([]);
 });

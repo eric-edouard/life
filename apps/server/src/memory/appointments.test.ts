@@ -3,10 +3,11 @@ import { type Appointment, Appointments } from "../records/appointment";
 import type { Observation } from "../records/observation";
 import type { ReadReply } from "../records/read-reply";
 import {
+  appointmentReadingsOf,
   arrivalsCitedBy,
-  checkedAppointments,
   heldIdsOf,
   observationsAheadOf,
+  checkedAppointments as projectAppointments,
 } from "./appointments";
 import {
   arrivalAppointmentsOf,
@@ -16,6 +17,11 @@ import {
 } from "./arrival-appointments";
 import type { ObservationStatusInputs } from "./memory-files";
 import { READS } from "./read-replies";
+
+const checkedAppointments = (
+  answer: unknown,
+  inputs: Parameters<typeof projectAppointments>[1]
+) => projectAppointments(appointmentReadingsOf(answer, inputs), inputs);
 
 const UNIT = "unit_000000000001";
 const NEW_ID = /^apt_[0-9a-f]{12}$/;
@@ -279,10 +285,59 @@ test("the night takes over an arrival's id when its facts cite the arrival's mes
     ["apt_0000000000bb", []],
   ]);
   const { appointments } = checkedAppointments(
-    { appointments: [reply({ facts: ["obs_000000000002"] })] },
+    { appointments: [reply({ ...meeting, facts: ["obs_000000000002"] })] },
     { ...ctx, arrivals, held: [] }
   );
   expect(appointments.map((a) => a.id)).toEqual(["apt_0000000000aa"]);
+});
+
+test("a held arrival can change start on its own fact while another fact cites the same message", () => {
+  const held = ctx.held[0] as Appointment;
+  const other = "obs_000000000002";
+  const { appointments } = checkedAppointments(
+    {
+      appointments: [
+        reply({ facts: [other], start: "2026-11-11 12:00" }),
+        reply({ facts: held.observations, start: "2026-11-11 15:00" }),
+      ],
+    },
+    {
+      ...ctx,
+      arrivals: [
+        { facts: [...held.observations, other], id: held.id, meeting: held },
+      ],
+      hasEvent: (id) => id === held.id,
+    }
+  );
+  expect(appointments[0]?.id).not.toBe(held.id);
+  expect(appointments[1]).toMatchObject({
+    id: held.id,
+    start: "2026-11-11 15:00",
+  });
+});
+
+test("when a held arrival's facts split between readings, its start distinguishes them", () => {
+  const held = {
+    ...(ctx.held[0] as Appointment),
+    observations: ["obs_000000000001", "obs_000000000002"],
+  };
+  const { appointments } = checkedAppointments(
+    {
+      appointments: [
+        reply({
+          facts: held.observations.slice(0, 1),
+          start: "2026-11-11 12:00",
+        }),
+        reply({ facts: held.observations.slice(1) }),
+      ],
+    },
+    {
+      ...ctx,
+      arrivals: [{ facts: held.observations, id: held.id, meeting: held }],
+      held: [held],
+    }
+  );
+  expect(appointments[1]?.id).toBe(held.id);
 });
 
 test("on a tie with a held appointment, the reading keeps the held id, whose event is there", () => {

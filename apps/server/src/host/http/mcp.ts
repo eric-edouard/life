@@ -13,7 +13,6 @@ import { changeSetting, SettingChange } from "../../core/settings";
 import { CARD, DecisionRequest } from "../../memory/card-request";
 import { changeFeed, MAX_PAGE, readObservation } from "../../memory/changes";
 import { requestDecision } from "../../memory/decisions";
-import { openById } from "../../memory/open-by-id";
 import { paymentsOf } from "../../memory/payments-read";
 import { placesOf } from "../../memory/places";
 import { area } from "../../memory/read-area-page";
@@ -90,7 +89,7 @@ import { readMatterSpending, withAgentSpending } from "../spending-read";
 import { lifeStatus } from "../status/life";
 import { type Refused, SCOPE, type Verify } from "./auth";
 import { connector, connectorOrigin, text } from "./http";
-import { appointmentTools } from "./mcp-appointments";
+import { appointmentTools, openFetched } from "./mcp-appointments";
 import { deleteFromMemoryTool } from "./mcp-deletions";
 import { designCatalogTool } from "./mcp-design-catalog";
 import { integrationsTool } from "./mcp-integrations";
@@ -284,11 +283,7 @@ export function buildServer(readsOnly = false) {
         .optional()
         .describe("A recording cut before this instant (a call's `until`)"),
     }),
-    ({ at, id, fromTurn, limit, until }) =>
-      openById(id, fromTurn, limit, readPeopleAndOrganizations, undefined, {
-        at,
-        until,
-      })
+    (a) => openFetched(a)
   );
   tool(
     server,

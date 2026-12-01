@@ -47,6 +47,17 @@ export type Appointments = z.infer<typeof Appointments>;
  * written again; `restored`, his Undo of that, which lifts it. Each line names what the appointment was read from: its
  * facts (the night's), or the messages it was agreed in (the arrival reader's).
  */
+export const AppointmentOccurrence = z
+  .object({
+    allDay: z.boolean().optional(),
+    from: z.string().min(1),
+    start: LocalTime.optional(),
+    to: z.string().min(1),
+    zone: z.string().refine(isTimeZone).optional(),
+  })
+  .strict();
+export type AppointmentOccurrence = z.infer<typeof AppointmentOccurrence>;
+
 export const AppointmentEvent = z
   .object({
     appointment: AppointmentId,
@@ -60,6 +71,8 @@ export const AppointmentEvent = z
     /** The keys of the messages an appointment agreed in new lines was read from (`eventKey`, or a turn's key). */
     messages: z.array(z.string().min(1)).min(1).optional(),
     observations: z.array(ObservationId).min(1).optional(),
+    /** The published occurrence bounds and zone, preserved across Remove and replay. */
+    occurrence: AppointmentOccurrence.optional(),
     op: z.enum(["created", "removed", "refused", "restored"]),
     schemaVersion: z.literal(1),
   })

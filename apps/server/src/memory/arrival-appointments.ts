@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { DAY, HOUR, iso } from "../core/clock";
+import { DAY, daysBefore, HOUR, iso, MIN } from "../core/clock";
 import { digest } from "../core/hash";
+import { isTimeZone } from "../core/time-zone";
 import { isPromptVersion } from "../models/prompt-parts";
 import type { Appointment } from "../records/appointment";
 import {
@@ -8,11 +9,12 @@ import {
   ArrivalAppointmentReply,
   type ReadReply,
 } from "../records/read-reply";
+import type { CalendarEvent } from "../sources/google-calendar-events";
 import { span } from "./episode-span";
 import { READ_REPLIES } from "./memory-files";
 import { locate } from "./quote-check";
 import { READS, readRepliesSince } from "./read-replies";
-import { dayStart } from "./zones";
+import { dayStart, legacyWallStart, zoneNow } from "./zones";
 
 // The appointments agreed in new lines (the arrival reader's `arrival_appointment` read, his word of 21 Nov 2026):
 // worked out when read from its stored replies, never stored apart. The calendar sync (`host/appointments-calendar.ts`)
@@ -38,66 +40,312 @@ export type ArrivalAppointment = Omit<
 
 export type Meeting = Pick<Appointment, "allDay" | "end" | "start" | "zone">;
 
-/** When a meeting starts: an instant (in its zone, else where he is then), or its first day when it is all-day. */
-export const meetingStartOf = (a: Meeting) =>
-  span(
-    { day: a.start.slice(0, 10), end: a.end, start: a.start },
-    a.zone ?? undefined
-  ).from;
+/** Calendar bounds: whole civil dates (exclusive end) or instants, with the source timing last written. */
+export interface PublishedMeeting {
+  allDay?: boolean;
+  /** The ledger's arrival ID identifies its original clock even after its reply expires. */
+  arrivalId?: string;
+  from: string;
+  /** The local start string written when this event was published (for preserving start across end-only edits). */
+  start?: string;
+  timing?: string;
+  to: string;
+  /** The IANA zone used when this event was published. */
+  zone?: string;
+}
+
+const publishedMetaOf = (e: CalendarEvent | undefined) => {
+  const props = e?.extendedProperties?.private;
+  const zone =
+    props?.lifeZone && isTimeZone(props.lifeZone) ? props.lifeZone : undefined;
+  return {
+    start: props?.lifeStart,
+    timing: props?.lifeTiming,
+    zone,
+  };
+};
+
+export function publishedMeetingOf(
+  e: CalendarEvent | undefined,
+  arrivalId?: string
+): PublishedMeeting | undefined {
+  if (!e) {
+    return;
+  }
+  const { start, timing, zone } = publishedMetaOf(e);
+  const meta = {
+    arrivalId,
+    timing,
+    ...(zone ? { zone } : {}),
+  };
+  if (e.start?.date && e.end?.date && e.start.date < e.end.date) {
+    return { ...meta, allDay: true, from: e.start.date, to: e.end.date };
+  }
+  const from = Date.parse(e.start?.dateTime ?? "");
+  const to = Date.parse(e.end?.dateTime ?? "");
+  return Number.isFinite(from) && to > from
+    ? {
+        ...meta,
+        from: new Date(from).toISOString(),
+        ...(start ? { start } : {}),
+        to: new Date(to).toISOString(),
+      }
+    : undefined;
+}
+
+export const meetingTimingOf = (a: Meeting) =>
+  digest("sha1", JSON.stringify([a.start, a.end, a.allDay, a.zone]), 12);
+
+/** The original civil conversion is kept only for matching pre-existing persisted legacy arrival IDs. */
+const legacyInstant = (local: string, zone: string | undefined) => {
+  const [day = "", hm] = local.split(" ");
+  return legacyWallStart(day, zone, hm).toISOString();
+};
+
+const matchesLegacyUnzoned = (a: Meeting, published: PublishedMeeting) => {
+  if (published.timing || a.allDay || a.zone) {
+    return false;
+  }
+  const wallFrom = Date.parse(`${a.start.replace(" ", "T")}:00Z`);
+  const wallTo = Date.parse(`${a.end.replace(" ", "T")}:00Z`);
+  const offsetFrom = wallFrom - Date.parse(published.from);
+  const offsetTo = wallTo - Date.parse(published.to);
+  const step = 15 * MIN;
+  return (
+    offsetFrom >= -12 * HOUR &&
+    offsetFrom <= 14 * HOUR &&
+    offsetFrom % step === 0 &&
+    offsetTo >= -12 * HOUR &&
+    offsetTo <= 14 * HOUR &&
+    offsetTo % step === 0 &&
+    Math.abs(offsetTo - offsetFrom) <= HOUR
+  );
+};
+
+function preservedPublishedTimeOf(a: Meeting, published: PublishedMeeting) {
+  if (a.allDay !== Boolean(published.allDay)) {
+    return;
+  }
+  if (
+    published.timing === meetingTimingOf(a) ||
+    matchesLegacyUnzoned(a, published)
+  ) {
+    return {
+      allDay: a.allDay,
+      from: published.from,
+      to: published.to,
+      zone: published.zone ?? a.zone ?? zoneNow(),
+    };
+  }
+  // An end-only edit on an unzoned event keeps its confirmed start and resolves the new end in its publication zone.
+  if (!(a.zone || a.allDay) && published.start === a.start && published.zone) {
+    const resolved = span({ ...a, day: a.start }, published.zone);
+    return {
+      allDay: false,
+      from: published.from,
+      to:
+        resolved.to > published.from
+          ? resolved.to
+          : iso(Date.parse(published.from) + HOUR),
+      zone: published.zone,
+    };
+  }
+}
+
+/** A published zone-less time survives travel until the source changes its local time. Without an event (including Undo), resolve it in the owner's zone. */
+export function meetingTimeOf(a: Meeting, published?: PublishedMeeting) {
+  const kept = published && preservedPublishedTimeOf(a, published);
+  if (kept) {
+    return kept;
+  }
+  const zone = a.zone ?? zoneNow();
+  const civil = span({ ...a, day: a.start }, zone);
+  const isLegacyGapOrFold =
+    published &&
+    !published.allDay &&
+    !a.allDay &&
+    a.zone &&
+    civil.from !== published.from &&
+    legacyInstant(a.start, a.zone) === published.from;
+  return isLegacyGapOrFold
+    ? { ...historicalMeetingTimeOf(a), zone: a.zone ?? undefined }
+    : { ...civil, zone };
+}
+
+/** A removed event has no provider bounds. Its original explicit civil clock is the surviving historical evidence. */
+export function historicalMeetingTimeOf(a: Meeting) {
+  if (a.allDay || !a.zone) {
+    return span({ ...a, day: a.start }, a.zone ?? zoneNow());
+  }
+  const from = legacyInstant(a.start, a.zone);
+  const end = legacyInstant(a.end, a.zone);
+  return {
+    allDay: false,
+    from,
+    to: end > from ? end : iso(Date.parse(from) + HOUR),
+  };
+}
 
 /** A whole day's start where it is: its zone's midnight (two names of one zone are one). */
 const dayAtOf = (a: Meeting) =>
   dayStart(a.start.slice(0, 10), a.zone ?? undefined).toISOString();
 
+const resolvedStartOf = (a: Meeting) =>
+  a.allDay
+    ? dayStart(a.start.slice(0, 10), a.zone ?? undefined).toISOString()
+    : span({ ...a, day: a.start }, a.zone ?? undefined).from;
+
 /**
- * One meeting's key, for its id: when its zone is named, its start instant, or its day's midnight there when whole (two
- * names of one zone are one meeting; two calls at 10:00, or two days, in two zones are two); else its local start,
- * which no move of his changes.
+ * One meeting's key, for its id: when its zone is named, its resolved start instant, or its day's midnight there when
+ * whole (two names of one zone are one meeting; two calls at 10:00, or two days, in two zones are two); else its local
+ * start, which no move of his changes.
  */
 export const meetingKeyOf = (a: Meeting) => {
   if (!a.zone) {
     return `${a.start} `;
   }
-  return a.allDay ? `day ${dayAtOf(a)}` : meetingStartOf(a);
+  const start = resolvedStartOf(a);
+  return a.allDay ? `day ${start}` : start;
 };
+
+export const arrivalIdOf = (a: Meeting) =>
+  `apt_${digest("sha1", `arrival ${meetingKeyOf(a)}`, 12)}`;
+
+/** Legacy arrival ID for pre-existing persisted receipts created under `legacyWallStart`. */
+export const legacyArrivalIdOf = (a: Meeting) => {
+  const key = a.zone
+    ? (() => {
+        const start = legacyInstant(a.start, a.zone);
+        return a.allDay ? `day ${start}` : start;
+      })()
+    : `${a.start} `;
+  return `apt_${digest("sha1", `arrival ${key}`, 12)}`;
+};
+
+/** Both the resolved arrival ID and any legacy ID that can still exist in stored receipts. */
+export const arrivalIdsOf = (a: Meeting) => [
+  ...new Set([arrivalIdOf(a), legacyArrivalIdOf(a)]),
+];
+
+/** Bind an arrival back to its pre-existing legacy ledger ID when one already exists. */
+export function remapLegacyArrival(
+  a: ArrivalAppointment,
+  hasId: (id: string) => boolean
+): ArrivalAppointment {
+  if (hasId(a.id)) {
+    return a;
+  }
+  const legacyId = legacyArrivalIdOf(a);
+  return hasId(legacyId) ? { ...a, id: legacyId } : a;
+}
 
 /**
  * Whether two readings are one meeting, the one rule of the sync's join and the night's takeover: one start instant
  * when timed; one day when whole, and one midnight when both name a zone (a reading without a zone is where he is).
  */
-export const isSameMeeting = (a: Meeting, b: Meeting) => {
+export const isSameMeeting = (
+  a: Meeting | PublishedMeeting,
+  b: Meeting,
+  publishedB?: PublishedMeeting
+) => {
+  if ("from" in a) {
+    if (
+      Boolean(a.allDay) !== b.allDay ||
+      a.from !==
+        meetingTimeOf(
+          b,
+          publishedB ??
+            (b.zone && a.arrivalId && arrivalIdsOf(b).includes(a.arrivalId)
+              ? a
+              : undefined)
+        ).from
+    ) {
+      return false;
+    }
+    if (!(a.allDay && b.zone)) {
+      return true;
+    }
+    const day = { ...b, end: daysBefore(a.to, 1), start: a.from };
+    const unzoned = { ...day, zone: null };
+    return a.arrivalId
+      ? [...arrivalIdsOf(day), arrivalIdOf(unzoned)].includes(a.arrivalId)
+      : !a.timing ||
+          [meetingTimingOf(day), meetingTimingOf(unzoned)].includes(a.timing);
+  }
   if (a.allDay !== b.allDay) {
     return false;
   }
   if (!a.allDay) {
-    return meetingStartOf(a) === meetingStartOf(b);
+    return meetingTimeOf(a).from === meetingTimeOf(b, publishedB).from;
   }
   return (
     a.start === b.start && (!(a.zone && b.zone) || dayAtOf(a) === dayAtOf(b))
   );
 };
 
+/** Both the night and the watcher match against the event an arrival already owns, even after its reply leaves the window. */
+export function matchingArrivalsOf(
+  arrivals: Iterable<readonly [string, Meeting]>,
+  published?: ReadonlyMap<string, PublishedMeeting | undefined>,
+  agreedIds: Iterable<string> = []
+) {
+  const meetings = new Map<string, Meeting | PublishedMeeting>(arrivals);
+  for (const id of new Set([...meetings.keys(), ...agreedIds])) {
+    const bounds = published?.get(id);
+    if (bounds) {
+      meetings.set(
+        id,
+        bounds.allDay && meetings.has(id)
+          ? { ...bounds, arrivalId: id }
+          : bounds
+      );
+    }
+  }
+  return (meeting: Meeting, nightId?: string) => {
+    const ids = [...meetings]
+      .filter(([, arrival]) =>
+        isSameMeeting(
+          arrival,
+          meeting,
+          nightId ? published?.get(nightId) : undefined
+        )
+      )
+      .map(([id]) => id);
+    // A named venue and an unspecified venue can both fit a civil day. Prefer its original arrival ID when known.
+    if (meeting.allDay && ids.length > 1) {
+      const exact = arrivalIdsOf(meeting).find((id) => ids.includes(id));
+      if (exact) {
+        return [exact];
+      }
+    }
+    return ids;
+  };
+}
+
 /** The one rule of what is an arrival appointment: an agreed line of the current prompt, the first one per meeting (`meetingKeyOf`: one meeting, one id). */
 export function arrivalAppointmentsOf(lines: ReadReply[]) {
-  const keys = new Set<string>();
+  const ids = new Set<string>();
   return lines.flatMap((l): ArrivalAppointment[] => {
     if (
       !(
         l.read === ARRIVAL_APPOINTMENT_READ &&
         l.reply.agreed &&
         isPromptVersion(l.madeBy.prompt, READS.arrival_appointment.prompt)
-      ) ||
-      keys.has(meetingKeyOf(l.reply))
+      )
     ) {
       return [];
     }
-    keys.add(meetingKeyOf(l.reply));
+    const id = arrivalIdOf(l.reply);
+    if (ids.has(id)) {
+      return [];
+    }
+    ids.add(id);
     const { agreed: _, people: __, ...r } = l.reply;
     return [
       {
         ...r,
         at: l.at,
-        id: `apt_${digest("sha1", `arrival ${meetingKeyOf(l.reply)}`, 12)}`,
+        id,
         messages: l.messages,
         unit: l.unit,
       },
@@ -114,11 +362,14 @@ export function readArrivalAppointments(
 ) {
   const window = iso(now.getTime() - ARRIVAL_APPOINTMENT_DAYS * DAY);
   const since = from && from < window ? from : window;
-  return arrivalAppointmentsOf(
-    readRepliesSince(iso(Date.parse(since) - 2 * DAY), where).filter(
-      (l) => l.at >= since
-    )
-  );
+  const lines = readRepliesSince(iso(Date.parse(since) - 2 * DAY), where);
+  // The sheet sees the same current reading as the watcher, with older replies only filling missing meetings.
+  return arrivalAppointmentsOf([
+    ...lines.filter((l) => l.at >= window),
+    ...(since < window
+      ? lines.filter((l) => l.at >= since && l.at < window)
+      : []),
+  ]);
 }
 
 /** The reply as the model gives it, before the checks: strict, a field it invents refuses it. */
@@ -153,7 +404,7 @@ const URLS = /https:\/\/[^\s<>"]+/g;
 const TRAILING = /[.,;:!?'"\]>]+$/;
 
 /** Whether `local` is a real calendar day (`YYYY-MM-DD`), or a real day and time (`YYYY-MM-DD HH:MM`) when `timed`. */
-const isLocalTime = (local: string, timed: boolean) => {
+export const isLocalTime = (local: string, timed: boolean) => {
   const shape = timed ? TIMED : DAY_ONLY;
   const at = Date.parse(
     `${local.replace(" ", "T")}${timed ? ":00" : "T00:00:00"}Z`
