@@ -26,10 +26,6 @@ struct RootView: View {
     /// Whether the setup interview is asking for his words in the thread.
     @State private var isInterviewShown = false
 
-    /// The field, as tall as it is now: the thread keeps its last row clear of it.
-    @State private var fieldHeight: CGFloat = 0
-    /// The two round buttons over the thread: it starts below them.
-    @State private var topHeight: CGFloat = 0
     /// The system bar stands on this side (the iPhone Duo folded, or unfolded on its side): the buttons go in it.
     @State private var sideBar: HorizontalEdge?
 
@@ -54,7 +50,7 @@ struct RootView: View {
                 if life.isPaired && life.pairOffer?.isFirst != true {
                     ThreadView(
                         thread: thread, screen: screen, actions: actions,
-                        topHeight: hasControlsInSystemBar ? 0 : topHeight, fieldHeight: fieldHeight,
+                        top: { topControls }, field: { askField },
                         isInterviewShown: $isInterviewShown
                     )
                 } else {
@@ -64,23 +60,12 @@ struct RootView: View {
                             Text("Let’s connect this phone to Life on your Mac.").font(.rowTitle)
                             PairingCard()
                         }
-                        .padding(.horizontal, Metrics.gutter).padding(.top, topHeight + Metrics.Spacing.l)
-                        .padding(.bottom, fieldHeight + Metrics.Spacing.l)
+                        .padding(Metrics.Spacing.l)
                     }
                     .defaultScrollAnchor(.bottom)
-                }
-            }
-            // An overlay, not an inset: an inset that fills the height (as this one did) leaves the thread only what is
-            // left under it, and the thread then starts in the wrong place.
-            // The thread's fixed frame, its only layers (`scripts/thread-covers.test.ts`): the top controls, the field,
-            // the edge glow.
-            .overlay(alignment: .top) {
-                if !hasControlsInSystemBar && !isPhraseShown {
-                    buttons.onGeometryChange(for: CGFloat.self) {
-                        $0.size.height
-                    } action: {
-                        topHeight = $0
-                    }
+                    .safeAreaBar(edge: .top) { topControls }
+                    .safeAreaBar(edge: .bottom) { askField }
+                    .scrollDismissesKeyboard(.interactively)
                 }
             }
             .modifier(SideBarReader(edge: $sideBar))
@@ -95,20 +80,6 @@ struct RootView: View {
             }
         }
         .onPreferenceChange(PhraseShown.self) { shown in Motion.animate { isPhraseShown = shown } }
-        .safeAreaInset(edge: .bottom) {
-            AskField(
-                text: $text, isWorking: thread.isWorking, isSpeaking: $isSpeaking, isFocused: $isAsking,
-                telling: life.telling?.sent == nil ? life.telling : nil, send: send,
-                stop: { Task { await thread.stop() } }, cancelTelling: { life.telling = nil }
-            )
-            .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.s)
-            .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-            } action: {
-                fieldHeight = $0
-            }
-        }
         // A voice being named takes the field's words; the field opens for them.
         .onChange(of: text) { if life.naming != nil { life.namingWords = text } }
         .onChange(of: life.naming) { if life.naming != nil { isAsking = true } else { text = "" } }
@@ -134,17 +105,11 @@ struct RootView: View {
             guard let route = capture.routeToOpen else { return }
             capture.routeToOpen = nil
             toThread()
-            Task {
-                if case .card(let pushId, _, _) = route {
-                    await life.focus(pushId: pushId)
-                } else {
-                    await life.refreshItems()
-                }
+            if case .card(let pushId, _, _) = route {
+                life.focus(pushId: pushId)
+            } else {
+                Task { await life.refreshItems() }
             }
-        }
-        // The ask he was sent to is let go once it is answered or settled.
-        .onChange(of: life.focused.flatMap { life.ask($0.ref) }?.state) { old, new in
-            if old != nil, let new, [.underWay, .settled, .outdated].contains(new) { life.clearFocus() }
         }
         .onChange(of: life.isOutOfReach) { if !life.isOutOfReach { Task { await life.flushQueued() } } }
         // `lifelog://pair?...` (from the Camera or pasted) is the pairing turn, asked there, never applied alone;
@@ -175,6 +140,20 @@ struct RootView: View {
         .tint(Palette.fg)
     }
 
+    @ViewBuilder private var topControls: some View {
+        if !hasControlsInSystemBar && !isPhraseShown { buttons }
+    }
+
+    private var askField: some View {
+        AskField(
+            text: $text, isWorking: thread.isWorking, isSpeaking: $isSpeaking, isFocused: $isAsking,
+            telling: life.telling, send: send,
+            stop: { Task { await thread.stop() } }, cancelTelling: { life.telling = nil }
+        )
+        .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.s)
+        .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
+    }
+
     /// Back to the thread, nothing open over it.
     private func toThread() { door.closeAll() }
 
@@ -202,16 +181,15 @@ struct RootView: View {
             text = ""
             return
         }
-        // "Tell Life about this": his turn about the armed item, nothing on the thread moves until Life answers.
-        if let telling = life.telling, telling.sent == nil {
-            if let said = thread.tell(about: telling.ref, titled: telling.title, text) {
-                life.telling?.sent = said
+        // "Tell Life about this" sends a normal turn about the armed item.
+        if let telling = life.telling {
+            if thread.tell(about: telling.ref, titled: telling.title, text) != nil {
+                life.telling = nil
                 isAsking = false
             }
             text = ""
             return
         }
-        life.clearFocus()
         // Sent: the keyboard goes. The field is disabled while Life writes and would take the focus back after it.
         isAsking = false
         // His words answer the setup question only while it shows (`ThreadView`'s opening screen, with no sheet over

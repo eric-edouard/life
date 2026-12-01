@@ -49,7 +49,7 @@ Use the [thirteen selected phone scenes](../../../docs/design/2026-12-01-picked-
 - Count instantly opens full list; pendant page has Pause. Neither needs model (`ThreadTurns`, `OutsideThread`).
 - Type/hold mic; dictation inks in, no timer. Busy field editable; Stop only when working and empty (`Field/AskField.swift`).
 - Two or three useful follow-ups only under latest answer; no rotating empty-field suggestions (30 Nov pick).
-- Tell Life on opened item only: worded pill, cream armed; joined bar/field, placeholder names item. New turn "About <title>: …"; processing on pill only (`2026-11-30-tell-life-about-this-v2.html`, join B).
+- Tell Life on opened item only: worded pill, cream armed; joined bar/field, placeholder names item. New turn "About <title>: …"; processing in the thread like any send (`2026-11-30-tell-life-about-this-v2.html`, join B).
 - Phone setup: thread list, per-row Allow; Why? expands in place; microphone during setup, explain both iOS location asks (`2026-11-29-setup-permissions/index.html`).
 
 ## Answers and questions

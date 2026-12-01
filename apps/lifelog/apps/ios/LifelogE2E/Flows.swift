@@ -330,3 +330,35 @@ import XCTest
         appears(app.buttons["Component gallery"], "the thread again")
     }
 }
+
+/// The composer rides the software keyboard while the same scroll view keeps its reading position.
+@MainActor final class KeyboardTests: FlowTest {
+    func testKeyboardAndLongAnswer() {
+        launch("Keyboard")
+        appears(field, "the composer")
+        appears(app.staticTexts["An answer."], "the short answer")
+        field.tap()
+        let keyboard = app.keyboards.firstMatch
+        appears(keyboard, "the software keyboard")
+        XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY)
+        shoot("kb-bottom")
+        field.typeText(
+            "Could you plan a weekend trip with a few options for each day and some time to explore the town?")
+        XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY)
+        shoot("kb-multiline")
+        app.buttons["Send"].tap()
+        vanishes(keyboard, "keyboard dismissed")
+        appears(app.staticTexts["Weekend plans"], "the long answer")
+        poll("the beginning of the long answer is visible") { app.staticTexts["Weekend plans"].isHittable }
+        shoot("kb-long-answer")
+        app.scrollViews.firstMatch.swipeDown()
+        field.tap()
+        appears(keyboard, "keyboard while reading earlier")
+        XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY)
+        shoot("kb-scrolled-up")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.3)).press(
+            forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.97)))
+        vanishes(keyboard, "interactive keyboard dismissal")
+        shoot("kb-dismissed")
+    }
+}

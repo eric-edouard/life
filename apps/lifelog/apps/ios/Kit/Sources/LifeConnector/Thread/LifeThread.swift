@@ -72,19 +72,7 @@ public struct LiveAnswer: Equatable, Sendable {
 /// applied by `appliesOnReceipt`, once, from the live answer to his ask alone.
 @MainActor @Observable
 public final class LifeThread {
-    /// His most recent local send. A retry has a new key even when it reuses the same row.
-    public private(set) var latestSend: ThreadEntry?
-    private var tellingID: UUID?
-    /// While this turn is being answered, its progress belongs to the open item's pill.
-    public var toldTurn: ThreadEntry? {
-        guard let tellingID else { return nil }
-        return pending.first { $0.id == tellingID && $0.phase == .sending }
-    }
-
-    public var shownEntries: [ThreadEntry] {
-        let hidden = toldTurn?.id
-        return entries.filter { $0.id != hidden }
-    }
+    public var scroll = ThreadScroll()
 
     /// The answer that just arrived on this phone. A history read or restored cache never pulses the edge.
     public private(set) var latestLandedAnswer: UUID?
@@ -142,8 +130,7 @@ public final class LifeThread {
     /// Another Life: nothing of the last one's conversation stays.
     public func startOver() {
         (pending, wire, reacted, live, stopped, retried, changes, known) = ([], [], [:], [:], [], [], [], [:])
-        tellingID = nil
-        latestSend = nil
+        scroll = ThreadScroll()
         latestLandedAnswer = nil
         cache?.clear()
     }
@@ -159,15 +146,6 @@ public final class LifeThread {
             .sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
     }
 
-    /// Whether a push or link needs its own row after the displayed turns.
-    public func needsFocusedRow(_ ref: String, in displayed: [ThreadEntry]) -> Bool {
-        !displayed.contains { entry in
-            let parts =
-                live[entry.id]?.parts ?? entry.answer.map { AnswerPart.parts(of: $0, sent: Set(entry.checked)) } ?? []
-            return parts.contains { if case .block(.items(let refs)) = $0 { refs.contains(ref) } else { false } }
-        }
-    }
-
     /// The late replies of an agent to his ask `entry` (Life's number), oldest first.
     public func lateReplies(to entry: Int) -> [ThreadEntry] {
         wire.filter { $0.follows == entry }.map(self.entry(of:))
@@ -180,6 +158,12 @@ public final class LifeThread {
         wire = (wire.filter { w in w.at < from && !read.contains(where: { r in r.id == w.id }) } + read)
             .sorted { $0.at < $1.at }
         let numbers = Set(read.map(\.id))
+        if case .follow(let id?) = scroll.target,
+            let number = pending.first(where: { $0.id == id && $0.phase == .answered })?.entry,
+            let record = read.first(where: { $0.id == number })
+        {
+            scroll.retargetAnswer(entry(of: record).id)
+        }
         pending.removeAll { $0.phase == .answered && $0.entry.map(numbers.contains) == true }
         for (number, emoji) in reacted where read.first(where: { $0.id == number }).flatMap(Self.ownerReaction) == emoji
         {
@@ -217,7 +201,7 @@ public final class LifeThread {
     }
 
     /// Whether Life is answering something now (the edge's blue).
-    public var isWorking: Bool { shownEntries.contains { $0.phase == .sending } }
+    public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
     /// Sends the field's words, returning whether they answered the setup interview.
     public func send(_ words: String, screen: MainSessionScreen, asking step: OnboardingStep?, isInterviewShown: Bool)
@@ -235,7 +219,7 @@ public final class LifeThread {
         var entry = ThreadEntry(id: UUID(), at: now(), words: text, key: UUID().uuidString, phase: .sending)
         entry.tap = tap ? true : nil
         entry.screen = screen
-        latestSend = entry
+        scroll.go(.follow(entry.id))
         pending.append(entry)
         save()
         Task { await deliver(entry.id, screen: screen) }
@@ -249,7 +233,6 @@ public final class LifeThread {
         let said = "About \(title): \(words.trimmingCharacters(in: .whitespacesAndNewlines))"
         let isEmpty = words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         guard !isEmpty, ask(said, screen: MainSessionScreen(open: ref, tab: "thread")) else { return nil }
-        tellingID = latestSend?.id
         return said
     }
 
@@ -296,7 +279,7 @@ public final class LifeThread {
         entry.isPhoneTurn = true
         entry.answer = answer
         entry.checked = AnswerPart.blockKeys(of: answer)
-        latestSend = entry
+        scroll.go(.follow(entry.id))
         pending.append(entry)
         latestLandedAnswer = entry.id
         if let opened { note(.opened, opened) } else { save() }
@@ -320,14 +303,14 @@ public final class LifeThread {
             retried.insert(number)
             pending.append(
                 ThreadEntry(id: UUID(), at: now(), words: old.words, key: UUID().uuidString, phase: .sending))
-            latestSend = pending.last
+            scroll.go(.follow(pending.last?.id))
             Task { await deliver(pending[pending.count - 1].id, screen: screen) }
             save()
             return
         } else {
             return
         }
-        latestSend = pending.first { $0.id == id }
+        scroll.go(.follow(id))
         save()
         Task { await deliver(id, screen: screen) }
     }
@@ -398,7 +381,6 @@ public final class LifeThread {
             case let failure: update(id) { ($0.phase, $0.why) = (.failed, failure.reason) }
             }
         }
-        if tellingID == id, toldTurn == nil { tellingID = nil }
         save()
     }
 

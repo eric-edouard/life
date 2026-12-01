@@ -43,9 +43,11 @@ test("the views holding the thread layer only its fixed frame", () => {
   );
   // The top controls (the coral "!" the one fixed mark of Life out of reach), the field, the edge glow.
   expect(layered).toEqual([
-    "RootView.swift: .overlay(alignment: .top) {",
-    "RootView.swift: .safeAreaInset(edge: .bottom) {",
+    "RootView.swift: .safeAreaBar(edge: .top) { topControls }",
+    "RootView.swift: .safeAreaBar(edge: .bottom) { askField }",
     "RootView.swift: .overlay { if aura.isOn { halo } }",
+    "Thread/ThreadView.swift: .safeAreaBar(edge: .top, spacing: 0) { top() }",
+    "Thread/ThreadView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { field() }",
   ]);
 });
 
@@ -94,14 +96,14 @@ test("the thread is only turns: its scroll content draws the turn list and the o
     "if opening.at != nil {",
     "ForEach(Array(sitting.enumerated()), id: \\.element.id) { i, row in",
     "broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)",
-    "if let ask = focusedAsk, thread.needsFocusedRow(ask.ref, in: (history + sitting).map(\\.entry)) {",
+    "if let ref = life.focused?.ref, let ask = life.ask(ref) {",
     "Notices()",
   ]);
   // The opening: the greeting, the setup conversation, and what waits on him only with no conversation on it.
   expect(
     children(
       thread,
-      "struct ThreadView: View {",
+      "struct ThreadView<Top: View, Field: View>: View {",
       "@ViewBuilder private var openingRows: some View {"
     )
   ).toEqual([

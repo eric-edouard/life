@@ -39,24 +39,21 @@ final class LifeStore {
     /// What the last flush of `queued` did, said once in the notice that settles: how many went, how many were dropped.
     private(set) var caughtUp: Catchup?
     struct FocusRequest: Equatable {
-        let id = UUID()
+        let id: UUID
         let ref: String
     }
 
-    /// The ask a tapped notification names: the thread unfolds it (`focused`), then lets it go (`clearFocus`).
-    private(set) var focused: FocusRequest?
-    /// The ask unfolded in the thread now: what the field's words are about (`MainSessionScreen.open`).
+    var focused: FocusRequest? {
+        guard case .focus(let ref?) = thread.scroll.target else { return nil }
+        return FocusRequest(id: thread.scroll.request, ref: ref)
+    }
     var opened: String?
-    /// "Tell Life about this": the item he armed, which the bar over the field names; once he sends, the text of his turn
-    /// about it. It ends when Life has answered (`isTold`) and the thread has gone to the answer.
+    /// An item armed for Tell Life; sending starts a normal visible turn.
     struct Telling: Equatable {
         let ref: String
         let title: String
-        var sent: String?
     }
     var telling: Telling?
-    /// His turn about an item, while Life has not answered it: only the item's pill changes, nothing scrolls.
-    var toldTurn: ThreadEntry? { thread.toldTurn }
     /// The voice ask being named (the Ask Life field is where he types or says the name), and the words typed so far.
     var naming: String?
     var namingWords = ""
@@ -381,16 +378,17 @@ final class LifeStore {
         items.value.map { read in read.blocking.filter { !queued.holds($0.ref) }.map(\.ref) }
     }
 
-    /// A tapped notification: its ask is unfolded in the thread, once the asks are read again.
-    func focus(pushId: String) async {
-        await refreshItems()
-        focused = items.value?.asks.first { $0.check?.pushId == pushId }.map { FocusRequest(ref: $0.ref) }
+    /// Reserve the focus at the tap, before an asynchronous notification read.
+    func focus(pushId: String) {
+        thread.scroll.go(.focus(nil))
+        let request = thread.scroll.request
+        Task {
+            await refreshItems()
+            thread.scroll.resolve(items.value?.asks.first { $0.check?.pushId == pushId }?.ref, request: request)
+        }
     }
 
-    /// Unfolds an ask he reached by a link in Life's words.
-    func focus(ref: String) { focused = FocusRequest(ref: ref) }
-
-    func clearFocus() { focused = nil }
+    func focus(ref: String) { thread.scroll.go(.focus(ref)) }
 
     // MARK: Actions
 
@@ -596,8 +594,8 @@ final class LifeStore {
         // Another Life may be this one: nothing of the last one stays.
         cache.clear()
         thread.startOver()
-        (items, person, queued, caughtUp, focused, integrations) = (
-            ReadState(), [:], QueuedAnswers(), nil, nil, ReadState()
+        (items, person, queued, caughtUp, integrations) = (
+            ReadState(), [:], QueuedAnswers(), nil, ReadState()
         )
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()

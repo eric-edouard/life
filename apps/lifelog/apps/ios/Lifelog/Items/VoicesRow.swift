@@ -5,6 +5,7 @@ import SwiftUI
 /// time, "Who is this?": one short moment to read along (no duration, no count: his rules of 26 Nov 2026), the one suggestion first, answers on one line; "Someone else" hands the name
 /// to the Ask Life field and lists his people that match what he types (owner, 26 Nov 2026).
 struct VoicesRow: View {
+    var focusedRef: String?
     @Environment(LifeStore.self) private var life
     @Environment(\.calendar) private var calendar
     /// Past the default text sizes the answers and names wrap, so no words are cut.
@@ -13,7 +14,7 @@ struct VoicesRow: View {
     @State private var clip = 0
 
     private var asks: [ThreadAsk] { life.items.value?.voices ?? [] }
-    private var current: Check? { asks.first?.check }
+    private var current: Check? { focusedRef.flatMap { life.ask($0)?.check } ?? asks.first?.check }
     private var isNaming: Bool { life.naming != nil && life.naming == current?.ref }
     private var isRunning: Bool { current.map { life.state(of: .answer(ref: $0.ref)).isRunning } ?? false }
 
@@ -35,6 +36,7 @@ struct VoicesRow: View {
             ) {
                 detail(check).transition(Motion.appears)
             }
+            .onAppear { if focusedRef != nil { isOpen = true } }
             .onChange(of: check.ref) { clip = 0 }
             .onDisappear { life.naming = nil }
         }

@@ -178,6 +178,13 @@ const checks: Record<string, () => void> = {
       'prompt: telling.map { "Tell Life about \\($0.title)…" }'
     );
   },
+  "thread-keyboard": () => {
+    const view = app("Thread/ThreadView");
+    expect(view).toContain(".safeAreaBar(edge: .bottom");
+    expect(view).toContain(".scrollPosition($position)");
+    expect(view).not.toContain("ScrollViewReader");
+    expect(app("RootView")).not.toContain("fieldHeight");
+  },
   "thread-question-bubble": () => {
     expect(app("DesignSystem/ThreadComponents")).toContain(
       ".frame(maxWidth: .infinity, alignment: .trailing)"

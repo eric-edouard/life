@@ -178,13 +178,7 @@ struct ItemRow: View {
 
     /// "Tell Life about this", on the open item only: armed for this item, or told and waiting for Life's answer.
     private var tell: AnswerPills.Tell {
-        var phase = AnswerPills.Tell.Phase.idle
-        if life.telling?.ref == ask.ref {
-            phase = life.toldTurn != nil ? .telling : life.telling?.sent == nil ? .armed : .idle
-        }
-        return .init(phase: phase, id: AID.askTell(ask.ref)) {
-            // One turn about an item at a time: its answer is what the thread then goes to.
-            guard life.toldTurn == nil else { return }
+        .init(phase: life.telling?.ref == ask.ref ? .armed : .idle, id: AID.askTell(ask.ref)) {
             life.telling = .init(ref: ask.ref, title: title)
         }
     }
@@ -210,7 +204,7 @@ struct ItemRow: View {
             if expanded { life.opened = ask.ref } else if life.opened == ask.ref { life.opened = nil }
         }
         .onChange(of: canOpen) { if !canOpen { isOpen = false } }
-        .onAppear { isOpen = canOpen && (startsOpen || life.focused?.ref == ask.ref) }
+        .onAppear { isOpen = canOpen && startsOpen }
         // A newer ask Life brings folds the one before it.
         .onChange(of: startsOpen) { if !startsOpen { Motion.animate { isOpen = false } } }
         .onChange(of: hasRating, initial: true) {
@@ -227,7 +221,6 @@ struct ItemRow: View {
             if let to = ask.check?.draft?.to { keptTo = to }
         }
         .id(ask.ref)
-        .onChange(of: life.focused) { if canOpen, life.focused?.ref == ask.ref { Motion.animate { isOpen = true } } }
         .onChange(of: ask.check?.draft?.text) { old, new in
             if let old, new != nil, old != new { Motion.animate { earlierDraft = old } }
         }
