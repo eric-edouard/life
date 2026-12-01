@@ -87,7 +87,7 @@ test("a network's requirements: its app keys first, then signing in from his pho
   expect(requirementsOf(sourceOf("git"))).toEqual([]);
 });
 
-test("Telegram with no keys yet waits on him, with the key's words; signed in with its copier down, broken with the copier's", () => {
+test("Telegram with no keys yet waits on him, with the key's words; signed in with its bridge down, broken with the bridge's", () => {
   const telegram = sourceOf("telegram");
   const bridge = (check: {
     needsKeys?: true;

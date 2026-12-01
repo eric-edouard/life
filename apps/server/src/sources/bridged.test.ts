@@ -567,4 +567,6 @@ test("an archive of export rows and bridge rows honors its cutover and adds none
   copyBridged("line", ig, Date.now(), synapse);
   expect(stored(ig).cutovers).toHaveLength(1);
   expect(read()).toEqual(["from the export", "arrived"]);
+  // A network whose bridge is not added yet is a quiet no-op even when the homeserver exists for other bridges.
+  expect(copyBridged("telegram", ig, Date.now(), synapse)).toBe(0);
 });
