@@ -8,6 +8,7 @@ import type { ReadCounts } from "../models/model-call";
 import type { SourceEvent } from "../records/source";
 import {
   begin,
+  derivedRecordWriter,
   inBatches,
   inputsOf,
   isDue,
@@ -18,6 +19,27 @@ import {
 } from "./run";
 import { runs } from "./run-log";
 import { dayUnitId } from "./unit-ids";
+
+test("a derived record writer counts completed writes, preserves unchanged files and prunes only stale JSON", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "derived-writes-"));
+  const kept = join(folder, "kept.json");
+  const due = join(folder, "due.json");
+  const stale = join(folder, "stale.json");
+  writeFileSync(kept, "unchanged");
+  writeFileSync(stale, "stale");
+  const writer = derivedRecordWriter();
+  expect(writer.written).toBe(0);
+  await expect(writer.write(folder, {})).rejects.toThrow();
+  expect(writer.written).toBe(0);
+  await writer.write(due, { subject: "example" });
+  expect(readFileSync(due, "utf8")).toBe('{\n "subject": "example"\n}\n');
+  expect(await writer.prune(folder, new Set([kept, due]))).toEqual({
+    gone: 1,
+    written: 1,
+  });
+  expect(readFileSync(kept, "utf8")).toBe("unchanged");
+  expect(readdirSync(folder).sort()).toEqual(["due.json", "kept.json"]);
+});
 
 /** The run as the status reads' `read_processing_runs` reads it back from the (test) log. */
 const read = async (step: string, run: string) =>

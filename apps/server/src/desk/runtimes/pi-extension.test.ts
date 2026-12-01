@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { testWorkspace } from "../../../../../scripts/test-workspace";
 import { READS_SERVER } from "./contract";
 import { fakePiProvider, RECORD } from "./fake-pi-provider";
 import {
@@ -67,7 +67,8 @@ interface Event {
 
 /** One pi turn in a repo that carries its own `.pi` extension: the events pi printed. */
 async function runTurn() {
-  const dir = mkdtempSync(join(tmpdir(), "life-pi-"));
+  using workspace = testWorkspace();
+  const dir = workspace.path;
   const agent = join(dir, "agent");
   const repo = join(dir, "repo");
   mkdirSync(agent);
@@ -87,7 +88,7 @@ async function runTurn() {
     })
   );
   const made = provider.providerOf(ROUTING);
-  const pi = Bun.spawn(
+  await using pi = Bun.spawn(
     [
       process.execPath,
       PI_CLI,
@@ -107,10 +108,12 @@ async function runTurn() {
       env: {
         ...process.env,
         BUN_BE_BUN: "1",
+        HOME: dir,
         PI_CODING_AGENT_DIR: agent,
         PI_OFFLINE: "1",
         PI_SKIP_VERSION_CHECK: "1",
         PI_TELEMETRY: "0",
+        TMPDIR: dir,
         [PI_EXTENSION_ENV.doorKey]: "door-key",
         [PI_EXTENSION_ENV.doorUrl]: `http://127.0.0.1:${provider.port}/door`,
         [PI_EXTENSION_ENV.facts]: JSON.stringify({
@@ -134,7 +137,11 @@ async function runTurn() {
         [PI_EXTENSION_ENV.key]: "life-key",
         [PI_EXTENSION_ENV.own]: "1",
         [PI_EXTENSION_ENV.provider]: JSON.stringify(made),
-        [PI_EXTENSION_ENV.reads]: JSON.stringify(piReadsOf()),
+        // The real stdio reader starts here too, away from the Mac's shared temp tree.
+        [PI_EXTENSION_ENV.reads]: JSON.stringify({
+          ...piReadsOf(),
+          cwd: agent,
+        }),
         [PI_EXTENSION_ENV.rules]: "Made-up brief and contract.",
       },
       stderr: "ignore",
@@ -165,7 +172,6 @@ async function runTurn() {
       break;
     }
   }
-  pi.kill();
   return events;
 }
 

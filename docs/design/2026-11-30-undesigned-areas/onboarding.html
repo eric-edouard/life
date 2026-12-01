@@ -59,7 +59,7 @@
     }
     list("rows-a",false);
     list("rows-b",true);
-    const apps = LiveSettingsBlock({keys:["Signal","Telegram"]});
+    const apps = LiveSettingsBlock({rows:["Signal","Telegram"].map(title => ({title,value:false}))});
     for (const id of ["apps-a","apps-b"]) {
       into(id,apps + QuestionBlock({answers:["Later","Connect"],recommended:"Connect"}));
       document.getElementById(id).querySelector("[role=switch]").setAttribute("aria-checked","true");

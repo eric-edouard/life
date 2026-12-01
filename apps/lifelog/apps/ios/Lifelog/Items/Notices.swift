@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The notice Life says in the thread (the prototype's `.sys`): threaded and mix, at the thread's end; pager, as a turn
-/// Life starts, its header only. It says "You're offline" or "Your Mac isn't answering" while Life cannot be reached,
+/// The notice at the end of the thread says "You're offline" or "Your Mac isn't answering" while Life cannot be reached,
 /// then, once, settles in place: "Back" with how many of his answers went. No tap and not in the count.
 struct Notices: View {
     @Environment(LifeStore.self) private var life

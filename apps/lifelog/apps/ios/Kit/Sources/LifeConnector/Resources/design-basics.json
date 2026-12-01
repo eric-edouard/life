@@ -1,0 +1,272 @@
+{
+  "greeting.size": {
+    "description": "Opening greeting and level-one answer heading size in points",
+    "default": "64",
+    "min": 11,
+    "max": 96
+  },
+  "greeting.weight": {
+    "description": "Opening greeting and level-one answer heading Manrope weight",
+    "default": "600",
+    "min": 200,
+    "max": 800
+  },
+  "greeting.lineSpacing": {
+    "description": "Opening greeting and level-one answer heading extra space between lines",
+    "default": "6",
+    "min": 0,
+    "max": 32
+  },
+  "answer.heading2.size": {
+    "description": "Level-two answer heading size in points",
+    "default": "32",
+    "min": 11,
+    "max": 96
+  },
+  "answer.heading2.weight": {
+    "description": "Level-two answer heading Manrope weight",
+    "default": "600",
+    "min": 200,
+    "max": 800
+  },
+  "answer.heading2.lineSpacing": {
+    "description": "Level-two answer heading extra space between lines",
+    "default": "6",
+    "min": 0,
+    "max": 32
+  },
+  "answer.heading3.size": {
+    "description": "Level-three and deeper answer heading size in points",
+    "default": "24",
+    "min": 11,
+    "max": 96
+  },
+  "answer.heading3.weight": {
+    "description": "Level-three and deeper answer heading Manrope weight",
+    "default": "600",
+    "min": 200,
+    "max": 800
+  },
+  "answer.heading3.lineSpacing": {
+    "description": "Level-three and deeper answer heading extra space between lines",
+    "default": "6",
+    "min": 0,
+    "max": 32
+  },
+  "answer.body.size": {
+    "description": "Answer reading text size in points",
+    "default": "17",
+    "min": 11,
+    "max": 96
+  },
+  "answer.body.weight": {
+    "description": "Answer reading text Manrope weight",
+    "default": "450",
+    "min": 200,
+    "max": 800
+  },
+  "answer.body.lineSpacing": {
+    "description": "Answer reading text extra space between lines",
+    "default": "6",
+    "min": 0,
+    "max": 32
+  },
+  "answer.strong.size": {
+    "description": "Bold answer text size in points",
+    "default": "17",
+    "min": 11,
+    "max": 96
+  },
+  "answer.strong.weight": {
+    "description": "Bold answer text Manrope weight",
+    "default": "600",
+    "min": 200,
+    "max": 800
+  },
+  "answer.strong.lineSpacing": {
+    "description": "Bold answer text extra space between lines",
+    "default": "6",
+    "min": 0,
+    "max": 32
+  },
+  "thread.secondary.size": {
+    "description": "Secondary conversation text size in points",
+    "default": "15",
+    "min": 11,
+    "max": 96
+  },
+  "thread.secondary.weight": {
+    "description": "Secondary conversation text Manrope weight",
+    "default": "450",
+    "min": 200,
+    "max": 800
+  },
+  "thread.secondary.lineSpacing": {
+    "description": "Secondary conversation text extra space between lines",
+    "default": "0",
+    "min": 0,
+    "max": 32
+  },
+  "thread.caption.size": {
+    "description": "Conversation captions size in points",
+    "default": "13",
+    "min": 11,
+    "max": 96
+  },
+  "thread.caption.weight": {
+    "description": "Conversation captions Manrope weight",
+    "default": "450",
+    "min": 200,
+    "max": 800
+  },
+  "thread.caption.lineSpacing": {
+    "description": "Conversation captions extra space between lines",
+    "default": "0",
+    "min": 0,
+    "max": 32
+  },
+  "owner.message.size": {
+    "description": "Your message text size in points",
+    "default": "17",
+    "min": 11,
+    "max": 96
+  },
+  "owner.message.weight": {
+    "description": "Your message text Manrope weight",
+    "default": "450",
+    "min": 200,
+    "max": 800
+  },
+  "owner.message.lineSpacing": {
+    "description": "Your message text extra space between lines",
+    "default": "6",
+    "min": 0,
+    "max": 32
+  },
+  "answer.code.size": {
+    "description": "Answer code block size in points",
+    "default": "13",
+    "min": 11,
+    "max": 96
+  },
+  "answer.code.weight": {
+    "description": "Answer code block Manrope weight",
+    "default": "450",
+    "min": 200,
+    "max": 800
+  },
+  "answer.code.lineSpacing": {
+    "description": "Answer code block extra space between lines",
+    "default": "6",
+    "min": 0,
+    "max": 32
+  },
+  "thread.speakerGap": {
+    "description": "Distance between speakers in one turn",
+    "default": "40",
+    "min": 0,
+    "max": 96
+  },
+  "thread.turnGap": {
+    "description": "Distance between consecutive turns",
+    "default": "48",
+    "min": 0,
+    "max": 96
+  },
+  "thread.gutter": {
+    "description": "Thread outer horizontal and vertical inset",
+    "default": "16",
+    "min": 0,
+    "max": 96
+  },
+  "thread.itemGap": {
+    "description": "Gap between thread items and answer parts",
+    "default": "12",
+    "min": 0,
+    "max": 96
+  },
+  "answer.paragraphGap": {
+    "description": "Gap between answer paragraphs",
+    "default": "12",
+    "min": 0,
+    "max": 96
+  },
+  "answer.headingBefore": {
+    "description": "Space before a heading",
+    "default": "24",
+    "min": 0,
+    "max": 96
+  },
+  "answer.headingAfter": {
+    "description": "Space after a heading",
+    "default": "8",
+    "min": 0,
+    "max": 96
+  },
+  "answer.listItemGap": {
+    "description": "Space between list items",
+    "default": "6",
+    "min": 0,
+    "max": 96
+  },
+  "answer.listMarkerGap": {
+    "description": "Space between list marker and text",
+    "default": "8",
+    "min": 0,
+    "max": 96
+  },
+  "owner.horizontalPadding": {
+    "description": "Message bubble horizontal padding",
+    "default": "16",
+    "min": 0,
+    "max": 96
+  },
+  "owner.verticalPadding": {
+    "description": "Message bubble vertical padding",
+    "default": "8",
+    "min": 0,
+    "max": 96
+  },
+  "owner.inset": {
+    "description": "Outer message bubble inset",
+    "default": "48",
+    "min": 0,
+    "max": 96
+  },
+  "owner.statusGap": {
+    "description": "Gap between message and status or reaction",
+    "default": "4",
+    "min": 0,
+    "max": 96
+  },
+  "owner.background": {
+    "description": "Bubble background: none, a palette name, or #RRGGBB/#RRGGBB (light/dark)",
+    "default": "tint",
+    "choices": [
+      "none",
+      "tint",
+      "bg",
+      "fg",
+      "card",
+      "tile",
+      "sheet",
+      "paper",
+      "muted",
+      "faint",
+      "line",
+      "flag",
+      "ai",
+      "ok",
+      "on"
+    ],
+    "hexPair": true
+  },
+  "owner.alignment": {
+    "description": "Position of your whole message bubble",
+    "default": "right",
+    "choices": [
+      "right",
+      "center"
+    ]
+  }
+}

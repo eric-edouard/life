@@ -151,17 +151,13 @@ extension ActionFailure {
         switch error {
         case .refused, .notPaired, .wrongCode:
             self.init(step: step, reason: error.reason, retry: .no)
-            kind = "refused"
         case .timedOut:
             // The tap's key stays (`isSameTap`); no button repeats it.
             self.init(step: step, reason: error.reason, retry: .no, mayHaveHappened: true, isSameTap: true)
-            kind = "timedOut"
         default:
             self.init(step: step, reason: error.reason, retry: .allowed, isSameTap: true)
-            kind =
-                error == .streamDropped
-                ? "dropped" : error == .unreachable ? "unreachable" : error == .offline ? "offline" : "failed"
         }
+        kind = error.kind
     }
 }
 

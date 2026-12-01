@@ -43,9 +43,9 @@
           "kind": "fix"
         },
         {
-          "key": "thread_layout",
+          "key": "appearance",
           "kind": "setting",
-          "value": "threaded"
+          "value": "dark"
         },
         {
           "aura": {

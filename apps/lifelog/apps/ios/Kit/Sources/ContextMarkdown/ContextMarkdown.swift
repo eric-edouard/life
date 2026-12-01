@@ -82,7 +82,7 @@ public struct ContextListItem: Equatable, Sendable {
 
 /// A block of a context as the sheet draws it (the spec's table, KitContext).
 public enum ContextBlock: Equatable, Sendable {
-    /// `#` and `##` are level 2 (the sheet's head is the only top level); `###` and deeper, 3.
+    /// The heading depth from the Markdown source.
     case heading(level: Int, [Inline])
     case paragraph([Inline])
     case list([ContextListItem])
@@ -122,7 +122,7 @@ public enum ContextMarkdown {
 
     private static func block(_ markup: any Markup) -> [ContextBlock] {
         switch markup {
-        case let heading as Heading: [.heading(level: heading.level <= 2 ? 2 : 3, inlines(heading))]
+        case let heading as Heading: [.heading(level: heading.level, inlines(heading))]
         case let paragraph as Paragraph: [.paragraph(inlines(paragraph))]
         case let list as ListItemContainer: [.list(items(list, isNested: false))]
         case let code as CodeBlock: [.code(codeText(code))]

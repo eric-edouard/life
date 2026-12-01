@@ -1,0 +1,15 @@
+// Shared with the design library (system/ui-copy.js). Only static words and their named slots belong here.
+enum UICopy {
+    static let deleteForBoth = "Delete for both"
+    static let deleted = "Deleted for both of you"
+    static let keep = "Keep it"
+    static let later = "Later"
+    static func openChat(_ app: String) -> String { "Open in \(app)" }
+    static let queued = "Goes when you’re back"
+    static let say = "Say it"
+    static let show = "Show it"
+    static let tell = "Tell Life"
+    static let thinking = "Thinking…"
+    static let total = "Total"
+    static let undoing = "Undoing…"
+}

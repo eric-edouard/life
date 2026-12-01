@@ -1,4 +1,3 @@
-import { removeAllBut } from "../core/files";
 import { newestWithin } from "../core/lists";
 import type { Situation } from "../records/situation";
 import { shownKeyOf } from "./deletions";
@@ -12,7 +11,13 @@ import {
 } from "./matters";
 import { meContext } from "./model-context";
 import { readMayKeep } from "./read-truth";
-import { begin, inBatches, inputsOf, readsOf } from "./run";
+import {
+  begin,
+  derivedRecordWriter,
+  inBatches,
+  inputsOf,
+  readsOf,
+} from "./run";
 import {
   MATTER_SITUATIONS,
   matterSituationPath,
@@ -109,7 +114,7 @@ export async function matterSituations(
   });
   const evidence = await readEvidence(chosen, today);
   const step = await begin("matter-situation", "main", { prompt: PROMPT });
-  let written = 0;
+  const writer = derivedRecordWriter();
   await inBatches(chosen, step, (m, dir) =>
     step.attempt(
       async () => {
@@ -144,19 +149,15 @@ export async function matterSituations(
           shown,
           subject: m.v.id,
         };
-        await Bun.write(
-          matterSituationPath(m.v.id),
-          `${JSON.stringify(situation, null, 1)}\n`
-        );
-        written += 1;
+        await writer.write(matterSituationPath(m.v.id), situation);
       },
       { matter: m.v.id }
     )
   );
   // A matter gone from the book, or left with one step, loses its situation.
-  const gone = await removeAllBut(
+  const counts = await writer.prune(
     MATTER_SITUATIONS,
     new Set(paged.map((v) => matterSituationPath(v.id)))
   );
-  return step.end({ due: due.length, gone, matters: chosen.length, written });
+  return step.end({ ...counts, due: due.length, matters: chosen.length });
 }

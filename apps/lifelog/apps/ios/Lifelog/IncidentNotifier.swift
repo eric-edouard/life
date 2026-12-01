@@ -41,10 +41,10 @@ final class IncidentNotifier: NSObject {
         identifier: CardNotification.category, actions: [CardNotification.replyAction, CardNotification.laterAction],
         intentIdentifiers: [],
         options: [.hiddenPreviewsShowTitle])
-    /// A card it can send from, whole draft as its text (`NotificationService`): Send and Reply…, on the Watch too.
+    /// A card it can send from, whole draft as its text (`NotificationService`): Send and Later, on the Watch too.
     private static let sendCategory = UNNotificationCategory(
         identifier: CardNotification.sendCategory,
-        actions: [CardNotification.sendAction, CardNotification.replyAction, CardNotification.laterAction],
+        actions: [CardNotification.sendAction, CardNotification.laterAction],
         intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
 
     /// An appointment Life added: Remove (in the background) and Open in Calendar, under the expanded notification.

@@ -94,9 +94,12 @@ private func need(_ json: String) throws -> Check.Need {
     #expect(!check.isEnding(AnswerRequest(ref: "dec_1", options: ["done"], note: "and paid")))
     #expect(!check.isEnding(AnswerRequest(ref: "dec_1", options: ["later"])))
     let ids = CardNotification.actions(check).map(\.identifier)
-    #expect(ids.contains("option:later") && !ids.contains("option:done"))
+    #expect(ids == ["reply", "later"])
     #expect(CardNotification.answer("option:done", typed: nil, to: check, in: "", asksFaceID: false) == nil)
-    #expect(CardNotification.answer("option:later", typed: nil, to: check, in: "", asksFaceID: false) != nil)
+    #expect(CardNotification.answer("later", typed: nil, to: check, in: "", asksFaceID: false) == .later(check.ref))
+    #expect(
+        CardNotification.answer("reply", typed: "Still waiting", to: check, in: "", asksFaceID: false)
+            == AnswerRequest(ref: check.ref, options: [], note: "Still waiting"))
 }
 
 @Test func aPlaceShowsItsNameThenEachHttpsLinkByATap() throws {

@@ -109,8 +109,6 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .thread{overflow-y:auto;scrollbar-width:none}
 .thread::-webkit-scrollbar{display:none}
 .more{align-self:center;height:32px;padding:0 14px!important;border-radius:16px;background:var(--tint)!important;font-size:13px!important;font-weight:650}
-.pg .kick{font-size:12.5px;color:var(--muted)}
-.pg h3{margin:-8px 0 0;font-size:26px;font-weight:700;letter-spacing:-.015em;line-height:1.15}
 .stl{display:flex;align-items:center;gap:8px;font-size:15px}
 .stl i{width:7px;height:7px;border-radius:4px;background:var(--flag)}
 .stl.ok i{background:#30d158}
@@ -174,18 +172,7 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .xp1{background:linear-gradient(160deg,#e9e4da 0%,#cfc8bb 55%,#8f8779 100%)!important}
 .xp2{background:linear-gradient(170deg,#f1eee8 0%,#d9d3c8 50%,#5c5a57 51%,#77736c 100%)!important}
 .xp3{background:linear-gradient(150deg,#b9b1a3,#6f6a60 60%,#3b3935)!important}
-.xtable th.xg{padding-top:10px}
-.xnote{color:var(--muted);font-size:13px}
 
-
-
-.xyn button.rec .xmv{background:#000}
-.xsgm{flex-direction:row!important;gap:8px!important}.xsgm button{flex:1 1 0;min-width:0;height:44px;border-radius:22px;background:var(--tint)!important;font-size:15px!important;font-weight:650;font-variant-numeric:tabular-nums}
-.xopts button{display:flex!important;gap:12px;align-items:flex-start;text-align:left;padding:12px 14px!important;border-radius:16px;background:#111214!important;width:100%}
-.xrd{width:17px;height:17px;border-radius:9px;box-shadow:inset 0 0 0 1.6px var(--muted);flex:none;margin-top:2px}
-.xopts b{display:block;font-size:15px;font-weight:650}.xopts small{display:block;font-size:13px;color:var(--muted);line-height:1.4;margin-top:2px}
-.xbest{font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;background:rgba(154,168,236,.16);color:#9aa8ec;margin-left:6px;vertical-align:1px}
-.xmv{display:inline-block;width:6px;height:6px;border-radius:3px;background:var(--fg);margin-right:7px;vertical-align:2px;opacity:.75}
 .k.mic.xcall{animation:xcall 1.8s ease-out infinite}@keyframes xcall{0%{box-shadow:0 0 0 0 rgba(255,248,234,.35)}100%{box-shadow:0 0 0 10px rgba(255,248,234,0)}}
 .xfs{position:absolute;inset:0;z-index:20;background:#000;display:flex;align-items:center;justify-content:center;padding:28px;cursor:pointer;animation:rise .25s ease-out}
 .xfs-t{font-size:38px;line-height:1.4;font-weight:650;text-align:center}.xfs-pic{position:absolute;inset:120px 0}
@@ -209,12 +196,6 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
    faint wash of light sits behind it with no edge */
 .fc .fr,.fr.pvc{background:none!important;padding:7px 0!important;border-radius:0!important}
 .fc{gap:2px!important}
-.inplace,.pg.expanded.ask{position:relative;background:radial-gradient(farthest-side at 35% 40%,rgba(255,248,234,.06),rgba(255,248,234,0))!important;border-radius:0!important;margin:12px -16px 12px!important;padding:8px 16px 12px!important}
-.inplace .hero .disc,.pg.ask .hero .disc{width:48px;height:48px;border-radius:24px;font-size:19px}
-.inplace .hero .disc svg,.pg.ask .hero .disc svg{width:22px;height:22px}
-.inplace .htitle,.pg.ask .htitle{font-size:19px}
-.inplace .hline,.pg.ask .hline{font-size:14px}
-.pg.ask .hero{margin-bottom:12px!important}
 @keyframes flashrow{0%{background:rgba(255,248,234,.07)}100%{background:transparent}}
 .ipx{position:absolute;right:16px;top:16px;width:30px;height:30px;border-radius:15px;background:var(--tint)!important;color:var(--muted)!important;font-size:15px!important;display:flex!important;align-items:center;justify-content:center;z-index:1}
 .line .goto{font:inherit;background:none!important;border:0;color:var(--fg)!important;font-weight:600;padding:0!important;height:auto!important;display:inline!important;cursor:pointer}
@@ -239,11 +220,8 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 .fc .fr.opened{opacity:.42;transition:opacity .3s ease}
 @keyframes flashask{0%{background:rgba(255,248,234,.07)}100%{background:transparent}}
 .pg.ask.flash{animation:flashask 1.2s ease-out;border-radius:18px}
-.pg.ask{margin-top:22px}
-.pg.ask .hero{margin-bottom:10px}
-.pg.ask .why{margin:0 0 8px}
 .pg.ask .chat{margin-top:0}
-.pg.ask .oc:first-of-type{margin-top:4px}
+.oc:first-of-type{margin-top:4px}
 .fwrap{position:relative;flex:1;min-width:0;display:flex;align-items:center}
 .fwrap .fld{width:100%}
 .sugg{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:8px;pointer-events:none;min-width:0}
@@ -257,8 +235,6 @@ main{padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px)
 
 .two .sec.okd{color:#30d158!important}
 .paidq{align-self:center;color:var(--muted);font-size:13.5px;font-weight:600}
-a.prim{text-decoration:none}
-.pg.ask{animation:rise .35s ease-out}
 .oc{border-radius:18px;background:#111214;padding:13px 14px;margin-top:8px;display:flex;flex-direction:column;gap:6px;cursor:pointer}
 .oc.on{background:#1c1d22;color:var(--fg)}
 .oc .n{display:flex;align-items:center;gap:8px;font-weight:650;font-size:15.5px;flex-wrap:wrap}
@@ -287,13 +263,9 @@ a.prim{text-decoration:none}
 .opt.on .maplink{background:rgba(0,0,0,.1);color:#000}
 .quiets{display:flex;justify-content:flex-start;gap:8px;margin-bottom:10px}
 .quiet{height:40px;padding:0 16px!important;border-radius:20px;background:var(--tint)!important;font-size:14px!important;font-weight:600;color:var(--fg)!important}
-.abar{display:flex;gap:10px;align-items:center}
-.abar.inl{margin-top:6px}
 
-.prim:disabled{opacity:.35}
 .prim.busy{opacity:1}
 .prim.okd{background:#30d158!important;color:#000!important}
-.abar .lt{height:50px!important;padding:0 20px!important;border-radius:25px!important;font-size:15px!important}
 .lt.okd{color:var(--fg)!important}
 @keyframes lf-spin{to{transform:rotate(360deg)}}
 .ck{width:18px;height:18px}
@@ -345,10 +317,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 /* redraft */
 
 .qe.ic{width:30px;padding:0!important;justify-content:center}.qe.ic svg{width:15px;height:15px}
-.qe:disabled{opacity:1}
 .cb-cd.rw{filter:blur(5px);opacity:.3}
-/* undo after a send: what the other side will see, then the choice */
-.ucf .xyn{display:flex;gap:8px}
 /* how am I doing: one quiet line, three marks, a cross */
 .hd{align-self:stretch;display:flex;align-items:center;gap:6px;padding:5px 4px 5px 16px;border-radius:24px;background:var(--card);transition:opacity .4s ease,height .35s ease,padding .35s ease,margin .35s ease}
 .hd .q{flex:1;font-size:14px;color:var(--muted)}
@@ -357,15 +326,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .hd.picked .m:not(.on),.hd.picked .x{opacity:0;pointer-events:none}
 .hd.picked .m.on{transform:scale(1.1)}
 /* settings in the thread */
-.setg{font-size:13px;font-weight:600;color:var(--muted);padding:14px 0 0}
-.setb>.setr:first-child,.setg+.setr{border-top:0}
-
-.svd{display:inline-flex;margin-left:6px;color:#30d158;opacity:0;transition:opacity .2s ease}.svd svg{width:14px;height:14px}
 .setr.saved .svd{opacity:1}
-
-
-
-.sgo{width:36px;height:36px;border-radius:18px;background:var(--tint)!important;display:flex!important;align-items:center;justify-content:center;flex:none}.sgo svg{width:16px;height:16px}
 .sys{flex-wrap:wrap}.sysset{flex-basis:100%;margin-top:4px}
 .spend{font-size:13.5px;color:var(--muted);margin:-4px 0 4px}
 .sep.held{padding-top:10px}
@@ -492,8 +453,8 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 
 
 /* the judge's fixes: which person, faces first; the replaced draft kept faded with why; what Life can still do */
-
 .a-jfaces.picked button:not(.on){opacity:.3}
+
 .a-old{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:center;margin:14px 0 10px;padding:0 4px;opacity:.35}
 .a-old .disc{width:40px;height:40px}
 .a-old b{display:block;font-size:var(--text-body);font-weight:600;line-height:1.35}.a-old small{display:block;color:var(--muted);font-size:var(--text-line)}
@@ -519,7 +480,6 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 .cmp .a-wv i{width:2.5px;height:28px;border-radius:2px;background:var(--fg);transform:scaleY(.1);transition:transform 80ms linear}
 @media (prefers-reduced-motion:reduce){.thread>.a-in{animation:none}}
 /* no scroll inside a card: a chat shows its messages that matter whole */
-.cb-cl{max-height:none!important;-webkit-mask:none!important;mask:none!important}
 /* one main button, the rest small pills under it (owner, 28 Nov) */
 /* new component: follow-ups, up to three asks he is likely to make next, as quiet pills under the latest answer */
 .fups{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;animation:rise .35s ease-out}
@@ -639,8 +599,7 @@ function underwayMark(p){return pieSVG(p||0);}
 function isInert(id){var st=stateOf(id);return st==='queued'||st==='settled'||st==='underway'||st==='outdated';}
 function previewHTML(id){return '<div class="fr pvc'+(isInert(id)?' settled':'')+'" data-open="'+id+'">'+disc(id)+'<span class="tx"><b>'+M[id].t+'</b><small>'+lineHTML(id)+'</small></span></div>';}
 /* the page opens with exactly the row: the same face, name and line, in the same roles, only larger */
-function heroHTML(id){var m=M[id];
-  return '<div class="hero">'+disc(id)+'<div><div class="htitle">'+m.ask+'</div><div class="hline">'+(m.done?'<span class="okt">Done</span> · '+m.ended:lineHTML(id))+'</div></div></div>';}
+function heroLine(id){var m=M[id];return m.done?'<span class="okt">Done</span> · '+m.ended:lineHTML(id);}
 /* a chat is the library's DraftBlock: its head, the messages that matter, the rest one quiet count, then the draft */
 var CHANNEL={wa:'whatsapp',im:'imessage'};
 function chatHTML(c,file,why){return L.DraftBlock({to:c.name,channel:CHANNEL[c.app||'wa']||c.app,why:why,recent:c.items.map(function(it){return it.u?{unrelated:it.u}:{text:it.t,at:it.at,sender:{ref:it.me?'me':c.name}};}),text:c.draft,file:file});}
@@ -675,7 +634,11 @@ function barHTML(id,inline){var m=M[id];applyFix(id);if(m.done||m.state==='waiti
 var LOC='home';
 function applyFix(id){var m=M[id];if(m.kind!=='fix')return;var v=m[LOC]||m.home;['why','act','doing','ok','defer','alt','remind'].forEach(function(k){m[k]=v[k];});m.steps=v.steps;}
 /* a draft's header is its chat's head (the face, the name, the app, the arrow: 28 Nov), so it has no other */
-function pageHTML(id){applyFix(id);var n=M[id].note,draft=M[id].kind==='message'&&!M[id].done;return (draft?'':heroHTML(id))+bodyHTML(id)+(n&&!M[id].done?'<div class="foot">'+n+'</div>':'');}
+function cardProps(id){applyFix(id);var m=M[id],n=m.note,draft=m.kind==='message'&&!m.done;
+  if(m.kind==='voice'&&!m.done)return {answers:vBar(),attrs:'data-m="'+id+'"',body:vPage()};
+  return {answers:barHTML(id,true),attrs:'data-m="'+id+'"',body:bodyHTML(id)+(n&&!m.done?'<div class="foot">'+n+'</div>':''),line:heroLine(id),mark:disc(id),title:draft?undefined:m.ask};}
+function pageHTML(id){return L.AskCard(Object.assign(cardProps(id),{inner:true}));}
+function cardHTML(id){return L.AskCard(cardProps(id));}
 /* turn by turn (turn by turn v3, docs/design/2026-11-28-turn-by-turn-v3/turn.html): one turn on the screen at a time.
    His words are the title card (the deck, over the thread): typed, they rise from the field to the centre; spoken, they
    write themselves in low as heard, then lift. While Life works, one quiet line under them. When the answer lands, his
@@ -753,10 +716,8 @@ function paintFups(c){var key=c&&c.list&&state==='rest'?c.k:null;
   var f=document.createElement('div');f.className='fups';f.dataset.k=key;
   f.innerHTML=list.slice(0,3).map(function(x){return '<button type="button" data-fup>'+esc(x)+'</button>';}).join('');thread.appendChild(f);}
 ph.addEventListener('click',function(e){var b=e.target.closest('[data-fup]');if(!b)return;e.stopImmediatePropagation();send(b.textContent);},true);
-/* an item alone: v3's card (his pick, 29 Nov); its inside is App v4's page */
-function cardHTML(id){return '<article class="s-card"><div class="pg expanded ask" data-m="'+id+'">'+pageHTML(id)+barHTML(id,true)+'</div></article>';}
 /* items in a list, folded: v3's rows, a tap unfolding the card under the row (his pick, 29 Nov) */
-function itemsHTML(ids){return ids.map(function(id){var m=M[id];return '<button type="button" class="a-dec" data-dec="'+id+'" aria-expanded="false">'+disc(id)+'<span><b>'+m.ask+'</b><small>'+lineHTML(id)+'</small></span><svg class="fold" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>';}).join('');}
+function itemsHTML(ids){return ids.map(function(id){return L.ItemRow({attrs:'data-dec="'+id+'"',line:lineHTML(id),mark:disc(id),title:M[id].ask});}).join('');}
 /* a day's waiting rows: a tap unfolds its card in place under its row */
 ph.addEventListener('click',function(e){var b=e.target.closest('[data-dec]');if(!b)return;e.stopImmediatePropagation();
   var on=b.getAttribute('aria-expanded')!=='true',box=b.nextElementSibling&&b.nextElementSibling.classList.contains('a-unf')?b.nextElementSibling:null;b.setAttribute('aria-expanded',String(on));
@@ -787,7 +748,7 @@ function setCount(){var c=document.querySelector('[data-act="waiting"]');c.textC
 function refreshLive(id){var st=stateOf(id);
   ph.querySelectorAll('.fr[data-open="'+id+'"]').forEach(function(r){r.querySelector('small').innerHTML=lineHTML(id);r.classList.toggle('settled',isInert(id));r.classList.toggle('outdated',st==='outdated');
     if(st!=='needs'){r.classList.remove('opened');var lt=r.querySelector('.lt');if(lt)lt.remove();}});
-  ph.querySelectorAll('.pg.expanded[data-m="'+id+'"]').forEach(function(e){var ip=e.classList.contains('inplace');if(st==='needs'||st==='waiting'||!ip)e.innerHTML=(ip?'<button type="button" class="ipx" data-close aria-label="Fold">\u2303</button>':'')+pageHTML(id)+barHTML(id,true);else closeInPlace(e);});
+  ph.querySelectorAll('.pg.expanded[data-m="'+id+'"]').forEach(function(e){var ip=e.classList.contains('inplace');if(st==='needs'||st==='waiting'||!ip)e.innerHTML=(ip?'<button type="button" class="ipx" data-close aria-label="Fold">\u2303</button>':'')+pageHTML(id);else closeInPlace(e);});
 }
 /* the one way every action reads: doing, then done for a second, then what follows */
 function runAct(btn,doing,ok,then){btn.disabled=true;btn.classList.add('busy');btn.innerHTML='<span class="spin"></span>'+(doing?' '+doing:'');
@@ -922,7 +883,7 @@ document.addEventListener('click',function(e){var t=e.target.closest('#nbox [dat
   setTimeout(notifyAsk,2500);});
 function fromNotifOpen(id){clear();var sk=SKIP?openAskId():null;closeSkipped(sk);
   thread.querySelectorAll('.fc .fr[data-open="'+id+'"]').forEach(function(r){r.classList.add('opened');});
-  var e=add('pg expanded ask',pageHTML(id)+barHTML(id,true));e.dataset.m=id;}
+  var e=add('pg expanded ask',pageHTML(id));e.dataset.m=id;}
 function answeredOnNotif(id,later){var m=M[id];clear();var sk=SKIP?openAskId():null;closeSkipped(sk);
   add('bm',esc(later?(m.defer||'Later'):m.act));add('bmk','<span class="mk">'+BELL+'</span>'+nowHM());add('nfc',previewHTML(id));
   if(later){putOff(id);return;}
@@ -939,7 +900,7 @@ function followUpOf(id){if(ASKS.indexOf(id)>=0||M[id].done)return;
   setTimeout(function(){if(state==='rest')setEdge('rest');var par=Object.keys(M).filter(function(k){return M[k].followUp===id;})[0];if(par&&!M[par].busy)return;ASKS.push(id);if(par){M[par].busy=null;M[par].done=true;M[par].ended=M[par].settledAs||M[par].ended;refreshLive(par);}setCount();pending.push(id);landPending();},2800);}
 function landPending(){if(!pending.length)return;if(!isFree())return;var id=pending.shift();
   newTurn();
-  add('bt',M[id].leadHTML||esc(M[id].lead||'Next:'));var e=add('pg expanded ask',pageHTML(id)+barHTML(id,true));e.dataset.m=id;
+  add('bt',M[id].leadHTML||esc(M[id].lead||'Next:'));var e=add('pg expanded ask',pageHTML(id));e.dataset.m=id;
 }
 setInterval(landPending,600);
 
@@ -954,7 +915,7 @@ var focus='thread';
 var UNFOLD_MS=380;
 function inPlace(id,row){focus='ip:'+id;
   var e=document.createElement('div');e.className='pg expanded ask inplace';e.dataset.m=id;
-  e.innerHTML='<button type="button" class="ipx" data-close aria-label="Fold">⌃</button>'+pageHTML(id)+barHTML(id,true);
+  e.innerHTML='<button type="button" class="ipx" data-close aria-label="Fold">⌃</button>'+pageHTML(id);
   e.style.cssText='position:absolute;visibility:hidden;left:0;width:'+row.offsetWidth+'px';row.parentNode.appendChild(e);
   var H=e.offsetHeight+6,rowH=row.offsetHeight;e.remove();e.style.cssText='';
   var rowTop=row.getBoundingClientRect().top-thread.getBoundingClientRect().top+thread.scrollTop;
@@ -1030,13 +991,13 @@ function openAsk(id,row){
   if(old){thread.scrollTo({top:old.offsetTop-70,behavior:'smooth'});old.classList.remove('flash');void old.offsetWidth;old.classList.add('flash');return;}
   thread.querySelectorAll('.fc .fr[data-open="'+id+'"]').forEach(function(r){r.classList.add('opened');});
   var sk=SKIP?openAskId():null;
-  closeSkipped(sk);add('bm',esc(M[id].ask));var e=add('pg expanded ask',pageHTML(id)+barHTML(id,true));e.dataset.m=id;}
+  closeSkipped(sk);add('bm',esc(M[id].ask));var e=add('pg expanded ask',pageHTML(id));e.dataset.m=id;}
 /* an answer with a single item: Life's words, then the item already unfolded in place (its row kept hidden above it,
    so folding it gives back the row); several items come as rows */
 var SHOWN={dentist:'Bright Dental still owes you a <b>new time</b>, by Friday.',
   boiler:'Paul still owes you his <b>quote</b>, by Thursday.',jade:'Jade is waiting on your <b>answer</b> about Saturday.'};
 function expand(id){add('bt',SHOWN[id]||'Here it is:');
-  var e=add('pg expanded ask inplace','<button type="button" class="ipx" data-close aria-label="Fold">\u2303</button>'+pageHTML(id)+barHTML(id,true));e.dataset.m=id;
+  var e=add('pg expanded ask inplace','<button type="button" class="ipx" data-close aria-label="Fold">\u2303</button>'+pageHTML(id));e.dataset.m=id;
   var tmp=document.createElement('div');tmp.innerHTML=previewHTML(id);var r=tmp.firstChild;r.style.display='none';e.before(r);focus='ip:'+id;}
 function send(text,queued){HOW=state==='listen'?'voice':'typed';if(!queued&&!SYSD.offline&&v4Route(text))return;clear();
   if(SYSD.offline&&!queued){var sk0=SKIP?openAskId():null;closeSkipped(sk0);var qb=add('bm',esc(text)+'<span class="q">'+CLOCKI+'when you’re back</span>');QUEUE.push({text:text,el:qb});sysOffline();rest();return;}
@@ -1073,12 +1034,11 @@ var GOALS={still:{spd:0.02,bo:.05,tide:.2,blue:0,pool:0,blur:15},rest:{spd:1,bo:
    whose answers can start real work */
 var XPIN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg>';
 var XDOC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></svg>';
-function xrow(face,title,line,pid){return '<div class="fr"><span class="disc"'+(pid?' data-person="'+pid+'"':'')+'>'+face+'</span><span class="tx"><b>'+title+'</b><small>'+line+'</small></span></div>';}
 var XB={
  text:function(v){return '<div class="xmd">'+v+'</div>';},
- items:function(v){return '<div class="fc">'+v.map(function(r){return xrow(r[0],r[1],r[2],r[3]);}).join('')+'</div>';},
+ items:function(v){return L.ItemsBlock({rows:v.map(function(r){return {face:r[0],line:r[2],person:r[3],title:r[1]};})});},
  pictures:function(v){var cls=['xp1','xp2','xp3'];return '<div class="xpics">'+v.shown.map(function(c,i){return '<button type="button" class="xpic '+cls[i]+'" data-xfull="pic" aria-label="Photo">'+(i===2&&v.more?'<span class="xmore">+'+v.more+'</span>':'<span class="xcap">'+c+'</span>')+'</button>';}).join('')+'</div>';},
- table:function(v){var h='<table class="xtable">';v.groups.forEach(function(g,gi){h+='<tr><th'+(gi?' class="xg"':'')+'>'+g.label+'</th><th>'+(gi?'':v.unit)+'</th></tr>';g.rows.forEach(function(r){h+='<tr><td>'+r[0]+(r[2]?' <span class="xnote">· '+r[2]+'</span>':'')+'</td><td>'+r[1]+'</td></tr>';});});return h+'<tr class="xtot"><td>Total</td><td>'+v.total+'</td></tr></table>';},
+ table:function(v){return L.TableBlock({groups:v.groups,unit:v.unit,total:v.total});},
  phrase:function(v){return hook(L.PhraseBlock(v),'.xib:last-child',function(b){b.dataset.xfull='say';});},
  document:function(v){return L.DocumentBlock({kind:v.src,title:v.title,lines:v.lines,total:v.total});},
  day:function(v){return dayTL(v);},
@@ -1088,13 +1048,7 @@ var XB={
  place:function(v){return placeHTML(v.name,v.address);}
 };
 /* the seven kinds, each its own control; an answer with work carries a small lit mark */
-function xq(d){var q=d.q,a=q.answers;function b(i,inner,cls){return '<button type="button" data-xq="'+d.id+'" data-i="'+i+'"'+(cls?' class="'+cls+'"':'')+'>'+inner+'</button>';}
-  function mv(x){return x.work?'<span class="xmv" aria-hidden="true"></span>':'';}
-  if(q.kind==='which'||q.kind==='offer'||q.kind==='confirm'){var ord=a.map(function(x,i){return i;}).sort(function(i,j){return (a[i].rec?1:0)-(a[j].rec?1:0);});return '<div class="answers xyn">'+ord.map(function(i){var x=a[i];return b(i,mv(x)+x.t,x.rec?'rec':'');}).join('')+'</div>';}
-  if(q.kind==='value')return '<div class="answers xsgm">'+a.map(function(x,i){return b(i,x.t);}).join('')+'</div>';
-  if(q.kind==='person')return '<div class="a-jfaces">'+a.map(function(x,i){return b(i,'<span class="disc">'+x.f+'</span><b>'+x.t+'</b><small>'+x.s+'</small>');}).join('')+'</div>';
-  if(q.kind==='options')return '<div class="answers xopts">'+a.map(function(x,i){return b(i,'<span class="xrd"></span><span><b>'+mv(x)+x.t+(x.best?'<span class="xbest">Life’s pick</span>':'')+'</b><small>'+x.s+'</small></span>');}).join('')+'</div>';
-  return '';}
+function xq(d){var q=d.q;return L.QuestionBlock({answers:(q.answers||[]).map(function(x){return {best:x.best,face:x.f,rec:x.rec,sub:x.s,text:x.t,work:x.work};}),attrs:'data-xq="'+d.id+'"',kind:q.kind});}
 /* a place: v3's tile, a tap opening Maps (his pick, 29 Nov) */
 function placeHTML(name,address){return L.PlaceBlock({name:name,address:address});}
 /* a day as a timeline (v3's): each event its time, a dot on the day's line, what and where; a new slot lit */
@@ -1230,12 +1184,12 @@ function xAnswer(btn){var d=TRY.filter(function(x){return x.id===btn.dataset.xq;
   var box=btn.closest('.answers');if(box){box.style.transition='opacity .2s ease';box.style.opacity='0';setTimeout(function(){box.remove();},200);}
   clear();add('bm',esc(a.t));xLive={k:'after:'+d.id+':'+i,list:d.after||['What’s waiting on me?','What’s on today?','Where are we with the house?']};focus='try';
   if(!a.work){var ack=d.q.ack&&d.q.ack[i];if(ack)timers.push(setTimeout(function(){add('bt',esc(ack));focus='try';},500));return;}
-  var w=a.work;var e=add('bt wide','<div class="fc">'+xrow(w.face,w.title,underwayMark(0)+w.doing+' · <button type="button" data-xundo>Undo</button>')+'</div>');
+  var w=a.work;var e=add('bt wide',L.ItemsBlock({rows:[{face:w.face,line:underwayMark(0)+w.doing+' · <button type="button" data-xundo>Undo</button>',title:w.title}]}));
   focus='try';state='work';setEdge('work');
   var t=setTimeout(function(){rest();
-    if(w.becomes){e.innerHTML='<div class="xmd"><p>'+w.becomes.lead+'</p></div><div class="fc">'+xrow(w.face,w.title,w.becomes.line)+'</div>';return;}
+    if(w.becomes){e.innerHTML='<div class="xmd"><p>'+w.becomes.lead+'</p></div>'+L.ItemsBlock({rows:[{face:w.face,line:w.becomes.line,title:w.title}]});return;}
     e.querySelector('small').innerHTML='<span class="okt">'+TICK+'</span>'+w.settled;
-    if(w.next)timers.push(setTimeout(function(){add('bt wide','<div class="xmd"><p>'+w.next.lead+'</p></div><div class="fc">'+xrow(w.next.face,w.next.title,w.next.line)+'</div>');focus='try';},500));},2600);
+    if(w.next)timers.push(setTimeout(function(){add('bt wide','<div class="xmd"><p>'+w.next.lead+'</p></div>'+L.ItemsBlock({rows:[{face:w.next.face,line:w.next.line,title:w.next.title}]}));focus='try';},500));},2600);
   timers.push(t);e.dataset.t=t;
   e.querySelector('[data-xundo]').addEventListener('click',function(ev){ev.stopPropagation();clearTimeout(t);rest();e.querySelector('small').textContent='Undone';timers.push(setTimeout(function(){add('bt','Nothing went. Still yours to decide.');},400));});}
 function xFull(kind,btn){var o=document.createElement('div');o.className='xfs';
@@ -1389,7 +1343,7 @@ M.jade.qe=JQE.slice();M.budgetfix.altEnded='Kept at €50';
 function fresh(id){var m=M[id];m.done=false;m.busy=null;m.later=null;m.outdated=null;m.queued=false;m.unsent=false;m.pie=null;if(ASKS.indexOf(id)<0)ASKS.push(id);setCount();}
 /* Life brings an ask to the bottom, with its lead */
 function bring(id,lead){fresh(id);clear();var sk=SKIP?openAskId():null;closeSkipped(sk);newTurn();if(lead)add('bt',lead);
-  var e=add('pg expanded ask',pageHTML(id)+barHTML(id,true));e.dataset.m=id;rest();return e;}
+  var e=add('pg expanded ask',pageHTML(id));e.dataset.m=id;rest();return e;}
 function lifeSays(me,steps,then){clear();var sk=SKIP?openAskId():null;closeSkipped(sk);var b=add('bm',esc(me));
   if(!steps){then(b);return b;}STEPS.v4=steps;working();var l=lfLine();lfRun(l,'v4',function(){then(b);rest();});return b;}
 
@@ -1464,12 +1418,12 @@ function redraft(id,text){clear();var m=M[id],e=thread.querySelector('.pg.ask:no
   if(e){var h=e.offsetHeight,r=document.createElement('div');r.className='a-old';r.innerHTML=disc(id)+'<span><b>'+esc(m.chat.draft)+'</b><small>Earlier draft</small></span>';e.replaceWith(r);
     var t=r.offsetHeight;r.style.height=h+'px';r.style.overflow='hidden';r.offsetHeight;r.style.transition='height .35s ease';r.style.height=t+'px';setTimeout(function(){r.style.cssText='';},400);}
   add('bm',esc(text));STEPS.v4=[['d',1400,'Rewriting','your reply to Jade','J']];working();var l=lfLine();
-  lfRun(l,'v4',function(){m.hist=[];m.qe=JQE.slice();m.chat.draft=m.redraft(text);var e2=add('pg expanded ask',pageHTML(id)+barHTML(id,true));e2.dataset.m=id;rest();});}
+  lfRun(l,'v4',function(){m.hist=[];m.qe=JQE.slice();m.chat.draft=m.redraft(text);var e2=add('pg expanded ask',pageHTML(id));e2.dataset.m=id;rest();});}
 function v4Draft(){var m=M.jade;m.chat.draft=JADE0.draft;m.qe=JQE.slice();m.hist=[];bring('jade','Jade asked about Saturday:');}
 
 /* ---- Undo after a send, only where the chat app can delete: it says what the other side will see first ---- */
 function undoSend(id,btn){var row=btn.closest('.fr');if(!row||row.nextElementSibling&&row.nextElementSibling.classList.contains('ucf'))return;
-  var u=document.createElement('div');u.className='ucf';u.innerHTML='<div>'+esc(M[id].undoable)+'</div><div class="xyn"><button type="button" data-ukeep>Keep it</button><button type="button" class="rec" data-udel="'+id+'">Delete for both</button></div>';row.after(u);}
+  row.insertAdjacentHTML('afterend',L.SentLine({hooks:{delete:'data-udel="'+id+'"',keep:'data-ukeep'},line:M[id].undoable,phase:'confirming',showRow:false}));}
 function unsend(id,btn){runAct(btn,'Undoing…','Deleted',function(){var m=M[id];m.unsent=true;m.ended='Deleted for both of you';btn.closest('.ucf').remove();refreshLive(id);});}
 
 /* ---- settings with no page: a settings block in Life's answer, its switches act in place; every copy is one setting ---- */
@@ -1485,12 +1439,10 @@ var SET={
  appear:{t:'Appearance',vals:['Auto','Dark','Light'],v:0},
  repair:{t:'Pair again with your Mac',act:1}
 };
-function setRow(k){if(k==='auracol')return '<div class="swrow">'+swatches()+'</div>';var s=SET[k],h='<div class="setr'+(s.vals?' v':'')+'" data-sk="'+k+'"><span class="sl"><b>'+s.t+'<span class="svd">'+TICK+'</span></b>'+(s.s?'<small>'+s.s+'</small>':s.act?'<small></small>':'')+'</span>';
-  if(s.vals)h+='<span class="vals">'+s.vals.map(function(v,i){return '<button type="button" data-setv="'+k+'" data-i="'+i+'" aria-pressed="'+(s.v===i)+'">'+v+'</button>';}).join('')+'</span>';
-  else if(s.act)h+='<button type="button" class="sgo" data-seta="'+k+'" aria-label="'+s.t+'">'+CHEV+'</button>';
-  else h+='<button type="button" class="sw" role="switch" data-set="'+k+'" aria-checked="'+s.v+'" aria-label="'+s.t+'"></button>';
-  return h+'</div>';}
-function setBlock(keys){return '<div class="setb">'+keys.map(function(k){return k[0]==='#'?'<div class="setg">'+k.slice(1)+'</div>':setRow(k);}).join('')+'</div>';}
+function setBlock(keys){return L.LiveSettingsBlock({rows:keys.map(function(k){
+  if(k[0]==='#')return {group:k.slice(1)};
+  if(k==='auracol')return {html:'<div class="swrow">'+swatches()+'</div>'};
+  var s=SET[k];return {act:!!s.act,key:k,sub:s.s,title:s.t,value:s.v,values:s.vals};})});}
 function saved(k){ph.querySelectorAll('.setr[data-sk="'+k+'"]').forEach(function(r){r.classList.add('saved');clearTimeout(r._t);r._t=setTimeout(function(){r.classList.remove('saved');},1400);});}
 function setSwitch(k,v){SET[k].v=v;ph.querySelectorAll('[data-set="'+k+'"]').forEach(function(b){b.setAttribute('aria-checked',String(v));});
   /* "Pendant records" and the pendant page's Pause are one fact, two ways round; a tap acts at once and shows it */
@@ -1762,14 +1714,13 @@ function vBar(){var v=VQ[VS.i],g=v.guess;
   if(VS.mode==='else')return '<div class="answers inl">'+vElseHTML()+'<div class="two"><button type="button" class="sec" data-vback>Back</button><button type="button" class="sec" data-vno>Leave unnamed</button></div></div>';
   var prim=g?'<button type="button" class="prim" data-vyes>'+(g.me?'It’s me':'It’s '+esc(g.short))+'</button>':'<button type="button" class="prim" data-velse>Say who it is</button>';
   return '<div class="answers inl">'+prim+'<div class="two vtwo">'+(g?'<button type="button" class="sec" data-velse>Someone else</button>':'')+'<button type="button" class="sec" data-vno>Not a person</button><button type="button" class="sec" data-vlater>Later</button></div></div>';}
-var _pageHTML=pageHTML,_barHTML=barHTML;
-pageHTML=function(id){if(M[id].kind!=='voice'||M[id].done)return _pageHTML(id);var v=VQ[VS.i],g=v.guess,last=VS.done[VS.done.length-1];
+/* a voice to name: its header asks who it is, its body the moment heard */
+function vPage(){var v=VQ[VS.i],g=v.guess,last=VS.done[VS.done.length-1];
   return (last&&!last.undone?'<div class="vlast">'+esc(last.line)+' · <button type="button" data-vundo>Undo</button></div>':'')+
     '<div class="hero"><span class="disc">'+WAVEI+'</span><div><div class="htitle">Who is this?</div><div class="hline">Heard '+v.heard+'</div></div></div>'+
-    vClipHTML()+(g&&VS.mode!=='else'?'<div class="why vwhy">'+esc(g.why)+'</div>':'');};
-barHTML=function(id,inline){if(M[id].kind!=='voice'||M[id].done)return _barHTML(id,inline);return vBar();};
+    vClipHTML()+(g&&VS.mode!=='else'?'<div class="why vwhy">'+esc(g.why)+'</div>':'');}
 function vRedraw(){var e=thread.querySelector('.pg.expanded[data-m="voices"]');if(!e)return;var ip=e.classList.contains('inplace');
-  e.innerHTML=(ip?'<button type="button" class="ipx" data-close aria-label="Fold">⌃</button>':'')+pageHTML('voices')+barHTML('voices',true);vAboveField(e);}
+  e.innerHTML=(ip?'<button type="button" class="ipx" data-close aria-label="Fold">⌃</button>':'')+pageHTML('voices');vAboveField(e);}
 /* the answers always sit above the Ask Life field: the thread scrolls the card's foot into view */
 function vAboveField(e){setTimeout(function(){var a=e.querySelector('.answers');if(!a)return;var tr=thread.getBoundingClientRect(),ab=a.getBoundingClientRect().bottom;
   var over=ab-(tr.bottom-BOTTOM_PAD);if(over>0)thread.scrollTo({top:thread.scrollTop+over,behavior:reduceMotion?'auto':'smooth'});},UNFOLD_MS+60);}

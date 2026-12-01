@@ -23,6 +23,8 @@ const NOT_CALLED: Record<string, string> = {
   "docs.tavily.com": "a price's source, cited",
   "elevenlabs.io":
     "where he makes his ElevenLabs key (setup opens its page in his browser), and a price's source",
+  "json-schema.org":
+    "the schema dialect identifier in the Debug gallery, displayed as text",
   "maps.apple.com": "a link to a place, opened by him",
   "matrix.to": "a link inside a message, parsed",
   "my.telegram.org": "where he makes his Telegram app keys, shown to him",

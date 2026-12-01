@@ -5,6 +5,7 @@ import SwiftUI
 /// time, "Who is this?": one short moment to read along (no duration, no count: his rules of 26 Nov 2026), the one suggestion first, answers on one line; "Someone else" hands the name
 /// to the Ask Life field and lists his people that match what he types (owner, 26 Nov 2026).
 struct VoicesRow: View {
+    @State private var selectedRef: String?
     @Environment(LifeStore.self) private var life
     @Environment(\.calendar) private var calendar
     /// Past the default text sizes the answers and names wrap, so no words are cut.
@@ -12,32 +13,39 @@ struct VoicesRow: View {
     @State private var isOpen = false
     @State private var clip = 0
 
-    private var asks: [ThreadAsk] { life.items.value?.voices ?? [] }
-    private var current: Check? { asks.first?.check }
+    private var asks: [ThreadAsk] { life.voiceAsks }
+    private var current: Check? { asks.first { $0.ref == selectedRef }?.check ?? asks.first?.check }
     private var isNaming: Bool { life.naming != nil && life.naming == current?.ref }
     private var isRunning: Bool { current.map { life.state(of: .answer(ref: $0.ref)).isRunning } ?? false }
 
     var body: some View {
         if let check = current {
-            ThreadItemRow(
-                title: isOpen ? "Who is this?" : asks.count == 1 ? "Name one voice" : "Name \(asks.count) voices",
-                state: .needsYou, icon: .person, line: isOpen ? heard(check) : "From your conversations",
-                isOpen: isOpen, ref: OpeningScreen.voices,
-                pill: RowPill(title: "Later", id: nil) { Task { for ask in asks { await life.later(ask.ref) } } },
-                toggle: {
-                    Motion.animate { isOpen.toggle() }
-                    if isOpen {
-                        life.opened = OpeningScreen.voices
-                    } else if life.opened == OpeningScreen.voices {
-                        life.opened = nil
+            voiceRow(check).modifier(
+                ThreadRowSlot(
+                    key: OpeningScreen.voices, ref: check.ref, title: "Name voices", openRef: isOpen ? check.ref : nil,
+                    onFocus: { ref in
+                        selectedRef = ref; isOpen = true
                     }
-                }
-            ) {
-                detail(check).transition(Motion.appears)
-            }
-            .onChange(of: check.ref) { clip = 0 }
-            .onDisappear { life.naming = nil }
+                ))
         }
+    }
+
+    private func voiceRow(_ check: Check) -> some View {
+        ThreadItemRow(
+            title: isOpen ? "Who is this?" : asks.count == 1 ? "Name one voice" : "Name \(asks.count) voices",
+            state: .needsYou, icon: .person, line: isOpen ? heard(check) : "From your conversations",
+            isOpen: isOpen, ref: OpeningScreen.voices,
+            pill: RowPill(title: UICopy.later, id: nil) { Task { for ask in asks { await life.later(ask.ref) } } },
+            toggle: { Motion.animate { isOpen.toggle() } }
+        ) {
+            detail(check).transition(Motion.appears)
+        }
+        .onChange(of: check.ref) { previous, _ in
+            clip = 0
+            if life.naming == previous { life.naming = nil }
+        }
+        .onChange(of: isOpen) { if !isOpen, life.naming == check.ref { life.naming = nil } }
+        .onDisappear { if life.naming == check.ref { life.naming = nil } }
     }
 
     /// "Heard Tue at 14:20": when the newest moment was said.
@@ -114,7 +122,7 @@ struct VoicesRow: View {
                 pill("Not a person", .quiet, id: "media") {
                     Task { await life.answerVoice(check, check.answerMedia, who: nil) }
                 }
-                pill("Later", .quiet, id: "later") { Task { await life.later(check.ref) } }
+                pill(UICopy.later, .quiet, id: "later") { Task { await life.later(check.ref) } }
             }
         }
     }
