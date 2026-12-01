@@ -440,8 +440,6 @@ extension Check {
         return OpenedContext(title: line, markdown: context, lifeLinks: [], session: nil)
     }
 
-    /// The words of the link that opens its context: the code's, by what it asks, never the agent's (the context
-    /// sheet's table, decision 81); nil with no context, so a card with none has no link.
     /// The person Life suggests for this card (`subject` when it matches a party in `likelyPeople` or `voiceGuesses`,
     /// falling back to `likelyPeople.first` for cards whose subject is not a person ref).
     public var suggestedParty: Party? {
@@ -452,6 +450,8 @@ extension Check {
         return likelyPeople.first
     }
 
+    /// The words of the link that opens its context: the code's, by what it asks, never the agent's (the context
+    /// sheet's table, decision 81); nil with no context, so a card with none has no link.
     public var contextLinkTitle: String? {
         guard let context, !context.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         if draft != nil { return "Why this reply?" }

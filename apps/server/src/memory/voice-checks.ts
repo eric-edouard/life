@@ -90,7 +90,7 @@ export const voiceChecksOf = (
         notSent: null,
         onMatters: [],
         onSilence: null,
-        // The people it could be are `likelyPeople`, the voice server's suggestion first; "Yes" only when that suggestion is in use.
+        // The people it could be are `likelyPeople`, Life's suggestion first; "Yes" only when that suggestion is in use.
         options: LIFE_CHECKS.voice.options.filter(
           (o) => who || o.id !== "is-them"
         ),
