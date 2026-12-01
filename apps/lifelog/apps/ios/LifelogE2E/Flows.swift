@@ -327,7 +327,6 @@ import XCTest
 @MainActor final class ComponentGalleryTests: FlowTest {
     func testOpenAndCloseFromPaintbrush() {
         launch("P1")
-        app.buttons["Design tools"].tap()
         app.buttons["Component gallery"].tap()
         appears(app.navigationBars["Component gallery"], "the component gallery")
         app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "ItemsBlock")).firstMatch.tap()
@@ -336,6 +335,6 @@ import XCTest
         app.navigationBars.buttons.element(boundBy: 0).tap()
         appears(app.navigationBars["Component gallery"], "back on the list")
         app.buttons["Close"].firstMatch.tap()
-        appears(app.buttons["Design tools"], "the thread again")
+        appears(app.buttons["Component gallery"], "the thread again")
     }
 }

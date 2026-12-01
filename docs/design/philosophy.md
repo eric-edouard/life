@@ -547,7 +547,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
-| `first-design-variants` | approved | Each area keeps its first design. Thread items and shared components retain a single design example. | [Design index](README.md#proposals) |
+| `first-design-variants` | approved | Each area keeps its first design. Thread items and shared components retain a single design example. | [Selected phone scenes](2026-12-01-picked-scenes/README.md) |
 | `thread-speaker-gap` | approved | More space between question and answer. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `thread-question-bubble` | approved | Threaded questions align right in a bubble. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `thread-reading-size` | approved | A 22-point reading size and 26-point headline. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |

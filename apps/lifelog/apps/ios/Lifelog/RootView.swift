@@ -263,7 +263,7 @@ struct RootView: View {
             .accessibilityLabel(life.isOutOfReach ? "Life is out of reach" : "Waiting on you: \(openCount)")
             Spacer()
             #if DEBUG
-                debugMenu
+                galleryButton
             #endif
             pendantButton
         }
@@ -274,7 +274,7 @@ struct RootView: View {
     /// of two icons with their counts (what waits on him, neutral; the important, red), each listing its asks.
     @ToolbarContentBuilder private var rightControls: some ToolbarContent {
         #if DEBUG
-            ToolbarItem(placement: .topBarTrailing) { debugMenu }
+            ToolbarItem(placement: .topBarTrailing) { galleryButton }
         #endif
         ToolbarItem(placement: .topBarTrailing) { pendantButton }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -299,13 +299,13 @@ struct RootView: View {
     }
 
     #if DEBUG
-        private var debugMenu: some View {
-            Menu {
-                Button("Component gallery") { door.open(.gallery) }
+        private var galleryButton: some View {
+            Button {
+                door.open(.gallery)
             } label: {
                 Glyph(.paintbrush)
             }
-            .accessibilityLabel("Design tools")
+            .accessibilityLabel("Component gallery")
         }
     #endif
 
