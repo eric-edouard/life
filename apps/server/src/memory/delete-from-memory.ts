@@ -11,6 +11,10 @@ import type { Correction, Cut } from "../records/observation";
 import { Situation } from "../records/situation";
 import type { Unit } from "../records/unit";
 import { openTodoItemKeysOf } from "../todo-list/todo-items-from-ledger";
+import {
+  attentionDeletionLayers,
+  readAttentionMatters,
+} from "./attention-store";
 import { decisionsNow, withdrawDeletedCards } from "./decisions";
 import {
   cutOf,
@@ -338,10 +342,14 @@ async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
     }
     case "matter": {
       const matter = mattersNow(readMatters()).matters.find((m) => m.id === id);
-      if (!matter) {
+      if (matter) {
+        return named("matter", matter.name);
+      }
+      const attention = readAttentionMatters().find((m) => m.id === id);
+      if (!attention) {
         throw new Error(`Not done: no matter ${id}.`);
       }
-      return named("matter", matter.name);
+      return named("matter", attention.title);
     }
     case "card": {
       const card = decisionsNow().find((d) => d.id === id);
@@ -541,16 +549,24 @@ export async function planDeletion(
   // their unit by deterministic unit id (or frozen chapter span) even though stored `Unit.refs` keeps only endpoints.
   const units = readUnitsOf(days);
   const extraUnitRefs = extraUnitRefsOf(resolved, units);
+  const matterLayers = new Map(
+    mattersNow(readMatters()).matters.map((m) => [
+      m.id,
+      m.steps.map((s) => s.ref),
+    ])
+  );
+  for (const m of attentionDeletionLayers()) {
+    matterLayers.set(m.id, [
+      ...new Set([...(matterLayers.get(m.id) ?? []), ...m.steps]),
+    ]);
+  }
   const layers: DeletionLayers = {
     cards: [...decisionsNow()].map((d) => ({
       id: d.id,
       refs: lifeRefsOf(d.context ?? ""),
       ...(d.subject === undefined ? {} : { subject: d.subject }),
     })),
-    matters: mattersNow(readMatters()).matters.map((m) => ({
-      id: m.id,
-      steps: m.steps.map((s) => s.ref),
-    })),
+    matters: [...matterLayers].map(([id, steps]) => ({ id, steps })),
     observations: (await readObservations()).map((o) => ({
       id: o.id,
       source: sourceRefOf(o.source?.channel, o.source?.ref ?? ""),

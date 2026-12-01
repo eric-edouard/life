@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../core/clock";
 import { appendJsonl, readAppended } from "../core/files";
-import { newId } from "../core/hash";
+import { digest, newId } from "../core/hash";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { readOwnerName } from "../models/prompt-parts";
 import { isoDateTime } from "../records/fields";
@@ -31,6 +31,8 @@ export const EFFECTS = [
   "sensitive",
   "budget",
   "what-to-ask",
+  "suppress",
+  "catch",
 ] as const;
 type Effect = (typeof EFFECTS)[number];
 
@@ -124,6 +126,28 @@ export const instructionsHolding = (holds: HoldsDeleted, now = clock()) =>
 /** His `what-to-ask` instructions in force now, oldest first: read once, then each step's (`instructionsOn`). */
 export const whatToAskNow = (now = clock()) =>
   liveOf(now).filter((i) => i.effect === "what-to-ask");
+
+/** His `suppress` and `catch` attention rules in force now, oldest first. */
+export const attentionRulesNow = (now = clock()) =>
+  liveOf(now).filter((i) => i.effect === "suppress" || i.effect === "catch");
+
+/** Per-subject 16-hex SHA-256 over the live `suppress`/`catch` rules matching `subject` (`instructionsOn`). Pure when `rules` is given. */
+export function attentionPolicyHash(
+  subject: InstructionSubject,
+  rules: readonly Pick<
+    Instruction,
+    "effect" | "id" | "scope" | "text" | "until"
+  >[] = attentionRulesNow()
+): string {
+  const scoped = instructionsOn(rules, subject).map((r) => [
+    r.id,
+    r.effect ?? null,
+    r.scope,
+    r.text,
+    r.until ?? null,
+  ]);
+  return digest("sha256", JSON.stringify(scoped), 16);
+}
 
 /** Those of `list` on `subject`, in its order: of a scope it names (`all` always). Pure. */
 export function instructionsOn<I extends Pick<Instruction, "scope">>(
