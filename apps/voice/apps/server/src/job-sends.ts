@@ -89,3 +89,37 @@ export function retry(db: Db, send: Send, error: string) {
     ? ("retried" as const)
     : null;
 }
+
+/**
+ * Handles a failed speech-service call for `send`: queues again on busy, retries up to `MAX_ATTEMPTS`, and in
+ * `localOnly` mode fails locally instead of falling back to Scribe (`"fallback"` only when not `localOnly`).
+ */
+export function onSpeechError(
+  db: Db,
+  send: Send,
+  said:
+    | { error: "identity_busy" }
+    | { error: "identity_unavailable" | "invalid_audio"; message: string },
+  localOnly: boolean
+): "fallback" | "failed" | "queued" {
+  if (said.error === "identity_busy") {
+    back(db, send, "the speech service is busy");
+    return "queued";
+  }
+  const reason = `the speech service: ${said.message.slice(0, 200)}`;
+  if (localOnly) {
+    const failed =
+      said.error === "invalid_audio"
+        ? fail(db, send, reason)
+        : retry(db, send, reason) === "failed";
+    return failed ? "failed" : "queued";
+  }
+  if (
+    said.error === "identity_unavailable" &&
+    send.attempts + 1 < MAX_ATTEMPTS
+  ) {
+    retry(db, send, reason);
+    return "queued";
+  }
+  return "fallback";
+}

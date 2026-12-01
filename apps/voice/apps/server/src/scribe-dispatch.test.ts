@@ -210,7 +210,9 @@ test("paid sends and the tick wait for the balance read, not for the low-credit 
   const credits = creditsWatch(env.db, app.s.config);
   // The check itself (the tick's) returns once the balance is applied.
   await credits.check();
-  await credits.firstRead();
+  const first = credits.firstRead();
+  expect(credits.firstRead()).toBe(first);
+  await first;
   expect(credits.level()).toBe("low");
   mock.restore();
 });
@@ -733,4 +735,49 @@ test("webhooks: a reported failure is an attempt, with null fields too; an unrea
   });
   expect(await unreadable.json()).toEqual({ result: "kept" });
   expect(jobRow(garbled).state).toBe("submitted");
+});
+
+test("local mode never falls back to ElevenLabs Scribe when the speech service fails repeatedly", async () => {
+  const app = appWith(withSpeech);
+  setSwitches(env.db, { transcriber: "local" });
+  inThaiZone();
+  speech.failing = true;
+  const jobId = await admitFragment(app, speechAudio(10), 1);
+  for (const attempt of [1, 2]) {
+    // biome-ignore lint/performance/noAwaitInLoops: one attempt after the other
+    await app.s.worker.work();
+    expect(jobRow(jobId)).toMatchObject({ attempts: attempt, state: "queued" });
+    due(jobId);
+  }
+  await app.s.worker.work();
+  expect(uploads()).toHaveLength(0);
+  expect(jobRow(jobId)).toMatchObject({
+    attempts: 3,
+    state: "failed",
+    transcriber: "speech",
+  });
+  const failedEvents = env.db.$client
+    .query("select fields from events where name = 'speech.local_failed'")
+    .all() as { fields: string }[];
+  expect(failedEvents).toHaveLength(1);
+  expect(JSON.parse(failedEvents[0]?.fields ?? "{}")).toMatchObject({
+    error: "identity_unavailable",
+    job: jobId,
+  });
+
+  // Final dispatch boundary: paidSend also refuses to send to Scribe in local mode.
+  let posted = false;
+  const refused = await app.s.worker.paidSend(
+    "local-guard",
+    { priority: "ordinary", waitMs: 0 },
+    () => null,
+    () => {
+      posted = true;
+      return Promise.resolve("sent");
+    }
+  );
+  expect(posted).toBe(false);
+  expect(refused).toEqual({
+    unsent: "transcriber is local: audio stays on the Mac",
+  });
 });

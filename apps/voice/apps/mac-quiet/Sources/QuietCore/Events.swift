@@ -138,14 +138,96 @@ public struct Outbox: Codable, Equatable, Sendable {
     }
 }
 
-/// The helper's first word on each socket, after its outbox: the engines it can run, and the calls it still runs
-/// (from before this socket), which hold the server's slots until they answer. It means the Mac is awake.
-public func helloMessage(running: [String]) -> String {
-    let object: [String: Any] = [
+/// The helper's first word on each socket, after its outbox: the engines it can run, the calls it still runs
+/// (from before this socket), and optional ordered proof (`at`, `lastSeq`) once every queued event ahead of it
+/// has been sent. It means the Mac is awake.
+public func helloMessage(running: [String], at: Date? = nil, lastSeq: Int? = nil) -> String {
+    var object: [String: Any] = [
         "type": "hello", "engines": LLMEngine.allCases.map(\.rawValue), "running": running.sorted(),
+    ]
+    if let at {
+        object["at"] = Date.ISO8601FormatStyle(includingFractionalSeconds: true).format(at)
+    }
+    if let lastSeq {
+        object["lastSeq"] = lastSeq
+    }
+    let data = (try? JSONSerialization.data(withJSONObject: object, options: .sortedKeys)) ?? Data()
+    return String(decoding: data, as: UTF8.self)
+}
+
+/// Ordered progress proof sent on the WebSocket stream after draining queued events so the server advances its
+/// privacy watermark only past acknowledged helper progress.
+public func heartbeatMessage(at: Date, lastSeq: Int) -> String {
+    let object: [String: Any] = [
+        "at": Date.ISO8601FormatStyle(includingFractionalSeconds: true).format(at),
+        "lastSeq": lastSeq,
+        "type": "heartbeat",
     ]
     let data = (try? JSONSerialization.data(withJSONObject: object, options: .sortedKeys)) ?? Data()
     return String(decoding: data, as: UTF8.self)
+}
+
+/// Fences socket generations across sleep, wake, connect and drop so a delayed completion callback from an earlier
+/// socket (a pre-sleep flush finishing after wake) can never close or clear a newer connection.
+public struct SocketFence: Equatable, Sendable {
+    public private(set) var generation = 0
+    public private(set) var isAsleep = false
+    public private(set) var isConnected = false
+    public private(set) var isOpen = false
+
+    public init() {}
+
+    /// Starts a new connection generation when awake and disconnected; nil while asleep or already connected.
+    public mutating func beginConnect() -> Int? {
+        guard !isConnected, !isAsleep else { return nil }
+        generation += 1
+        isConnected = true
+        isOpen = false
+        return generation
+    }
+
+    /// Marks `generation` open once welcomed; false if a newer generation superseded it.
+    @discardableResult public mutating func markOpen(_ generation: Int) -> Bool {
+        guard isCurrent(generation) else { return false }
+        isOpen = true
+        return true
+    }
+
+    public func isCurrent(_ generation: Int) -> Bool {
+        isConnected && self.generation == generation
+    }
+
+    /// Enters sleep and returns the active generation to close once its sleep frame flushes, or nil if none.
+    public mutating func beginSleep() -> Int? {
+        isAsleep = true
+        return isConnected ? generation : nil
+    }
+
+    /// Completes sleep's close only while still asleep and still on the exact `generation` captured at `beginSleep()`.
+    @discardableResult public mutating func finishSleep(_ generation: Int) -> Bool {
+        guard isAsleep, isCurrent(generation) else { return false }
+        isConnected = false
+        isOpen = false
+        return true
+    }
+
+    /// Wakes the helper, immediately invalidating any pre-sleep generation.
+    public mutating func wake() {
+        isAsleep = false
+        if isConnected {
+            generation += 1
+            isConnected = false
+            isOpen = false
+        }
+    }
+
+    /// Drops `generation` on socket error/close; false if superseded.
+    @discardableResult public mutating func drop(_ generation: Int) -> Bool {
+        guard isCurrent(generation) else { return false }
+        isConnected = false
+        isOpen = false
+        return true
+    }
 }
 
 /// How long to wait before opening the socket again: `first`, doubling after each failure up to `limit`. An open

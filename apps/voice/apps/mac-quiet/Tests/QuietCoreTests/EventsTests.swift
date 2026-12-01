@@ -135,6 +135,45 @@ private let decoder = {
     let hello = try object(helloMessage(running: ["b", "a"]))
     #expect(hello["type"] as? String == "hello" && hello["engines"] as? [String] == ["claude", "codex"])
     #expect(hello["running"] as? [String] == ["a", "b"])
+    let at = Date(timeIntervalSince1970: 1_790_000_000)
+    let provedHello = try object(helloMessage(running: ["a"], at: at, lastSeq: 42))
+    #expect(provedHello["lastSeq"] as? Int == 42)
+    #expect(provedHello["at"] as? String == "2026-09-21T14:13:20.000Z")
+    let heartbeat = try object(heartbeatMessage(at: at, lastSeq: 42))
+    #expect(heartbeat["type"] as? String == "heartbeat")
+    #expect(heartbeat["lastSeq"] as? Int == 42)
+    #expect(heartbeat["at"] as? String == "2026-09-21T14:13:20.000Z")
+}
+
+@Test func socketFenceStopsDelayedSleepCloseFromCancelingAWakeSocket() {
+    var fence = SocketFence()
+    let beforeSleep = fence.beginConnect()
+    let openedFirst = fence.markOpen(1)
+    #expect(beforeSleep == 1 && openedFirst)
+    // Sleep captures generation 1; wake runs before sleep's async flush completion fires.
+    let sleepGen = fence.beginSleep()
+    #expect(sleepGen == 1 && fence.isAsleep)
+    fence.wake()
+    let afterWake = fence.beginConnect()
+    let openedWake = fence.markOpen(3)
+    #expect(afterWake == 3 && openedWake)
+    // The delayed sleep completion for generation 1 must not close generation 3.
+    let staleClose = fence.finishSleep(1)
+    #expect(!staleClose)
+    #expect(fence.isConnected && fence.isOpen && fence.isCurrent(3))
+    // Even if sleep starts again, generation 1 still cannot close generation 3's flush.
+    let secondSleep = fence.beginSleep()
+    #expect(secondSleep == 3)
+    let staleCloseAgain = fence.finishSleep(1)
+    #expect(!staleCloseAgain)
+    #expect(fence.isConnected && fence.isOpen)
+    // Generation 3's own sleep completion closes cleanly.
+    let currentClose = fence.finishSleep(3)
+    #expect(currentClose)
+    #expect(!fence.isConnected && !fence.isOpen)
+    // A superseded drop does nothing.
+    let staleDrop = fence.drop(3)
+    #expect(!staleDrop)
 }
 
 @Test func reconnectsBackOffAndAnOpenSocketResetsThem() {

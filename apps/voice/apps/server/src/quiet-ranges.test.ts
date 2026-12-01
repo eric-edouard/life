@@ -260,14 +260,43 @@ test("only the Mac's token opens the socket, and only a helper of this protocol"
   await expect(open(MAC_TOKEN, "1")).rejects.toThrow("refused");
 });
 
-test("open, the Mac vouches through now; closed, the watermark freezes at the last word heard", async () => {
+test("open, the watermark advances only on ordered helper proof and freezes without it; closed, it stays at the last proof", async () => {
   const ws = await open();
+  const got = frames(ws);
   expect(await macInFeed()).toBeNull(); // nothing said yet
-  hello(ws);
+  const t0 = new Date().toISOString();
+  ws.send(
+    JSON.stringify({ at: t0, engines: ["claude"], lastSeq: 0, type: "hello" })
+  );
   const first = await feedWhen((m) => m !== null);
+  expect(first?.watchedThrough).toBe(first?.heardAt);
   expect(Date.now() - through(first)).toBeLessThan(1000);
+  // Wall time passing with no helper proof must NOT advance watchedThrough.
   await Bun.sleep(30);
-  const later = await macInFeed();
+  expect(await macInFeed()).toEqual(first);
+  // A heartbeat naming an unapplied event (still in transit) must NOT advance watchedThrough.
+  const aheadSeq = nextSeq();
+  send(ws, {
+    at: new Date().toISOString(),
+    lastSeq: aheadSeq,
+    type: "heartbeat",
+  });
+  await Bun.sleep(20);
+  expect(await macInFeed()).toEqual(first);
+  // Once that event applies and an ordered heartbeat arrives, watchedThrough advances to the proof.
+  const applied = {
+    at: new Date().toISOString(),
+    capturing: [],
+    seq: aheadSeq,
+    type: "mic",
+  };
+  send(ws, applied);
+  expect(await acked(got, aheadSeq)).toBe(true);
+  await Bun.sleep(20);
+  const proofAt = new Date().toISOString();
+  send(ws, { at: proofAt, lastSeq: aheadSeq, type: "heartbeat" });
+  const later = await feedWhen((m) => through(m) >= Date.parse(proofAt));
+  expect(later?.watchedThrough).toBe(later?.heardAt);
   expect(through(later)).toBeGreaterThan(through(first));
   await closed(ws);
   const frozen = await macInFeed();

@@ -296,3 +296,17 @@ test("the same recording sent again, its answer lost to a stalled Mac: heard onc
   expect(await again.json()).toEqual(await first.json());
   expect(sends()).toHaveLength(1);
 });
+
+test("local mode with a speech service never sends even Thai dictation to Scribe", async () => {
+  speech.heard = MIXED_HEARD;
+  scribe.respond = scribeThai;
+  setSwitches(env.db, { transcriber: "local" });
+  try {
+    const res = await dictate();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ text: "Hello Salut" });
+    expect(sends()).toHaveLength(0);
+  } finally {
+    setSwitches(env.db, { transcriber: "speech" });
+  }
+});

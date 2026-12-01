@@ -4473,7 +4473,7 @@
     },
     "/live-words/token": {
       "post": {
-        "description": "A single-use ElevenLabs token for Scribe's realtime socket (`wss://api.elevenlabs.io/v1/speech-to-text/realtime?token=…`), valid 15 minutes and spent when the socket opens. The phone streams a field's dictation with it while his `dictationHeard` switch is `instant`, and is refused it otherwise (503: it hears on the Mac). The ElevenLabs key never leaves the Mac. Never stored or logged.",
+        "description": "A single-use ElevenLabs token for Scribe's realtime socket (`wss://api.elevenlabs.io/v1/speech-to-text/realtime?token=…`), valid 15 minutes and spent when the socket opens. The phone streams a field's dictation with it while his `dictationHeard` switch is `instant` and Scribe is allowed (`transcription` on, and not `local` with a speech service set), and is refused it otherwise (503: it hears on the Mac). The ElevenLabs key never leaves the Mac. Never stored or logged.",
         "responses": {
           "200": {
             "description": "The token",
@@ -4496,7 +4496,7 @@
             }
           },
           "503": {
-            "description": "Instant dictation is off: dictation is heard on the Mac",
+            "description": "Instant dictation or ElevenLabs Scribe is off: dictation is heard on the Mac",
             "content": {
               "application/json": {
                 "schema": {

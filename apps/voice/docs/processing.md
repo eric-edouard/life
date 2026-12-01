@@ -180,10 +180,11 @@ and the feed show it with the switches):
   seconds with the service's speakers. The transcript has Scribe's shape, so turns, conversations, speakers, the
   feed and Life read it the same. Why these models: `docs/research/transcription-bench.md`; the router's numbers: `bench context` (`apps/stt-bench`).
 - `local`: each block goes to the speech service too, and nothing is routed to Scribe: every language it hears is within
-  the service's set. Its jobs are `speech` jobs.
+  the service's set. Its jobs are `speech` jobs; repeated failures or unreadable audio fail locally and never fall back
+  to Scribe.
 
 A job keeps the transcriber it was sent with (`transcription_jobs.transcriber`). The service busy, the block is
-queued again (not an attempt); down, failing or past its 120 s wait (504), it is an attempt, and the third goes to Scribe whole, its attempts going on (three sends in all), so nothing
+queued again (not an attempt); down, failing or past its 120 s wait (504), it is an attempt, and in `speech` mode the third goes to Scribe whole, its attempts going on (three sends in all), so nothing
 loops. Its routed turns, or the whole block, wait for a Scribe slot (`scribe-slots.ts`) for what is left of its 10 minutes since its
 claim, its audio's read included, less a minute, so reconcile never takes a live wait for a restart; no slot in time, the block is
 queued again, not an attempt. At the slot the switch, the credits and the quiet ranges are checked again, and the POST
@@ -221,7 +222,8 @@ While his `dictationHeard` switch is `instant` (`PUT /switches`, the app's Setti
 phone streams a field's dictation straight to ElevenLabs Scribe (realtime) and shows the words as they come; at the
 pause the committed words land, and a stream that failed is heard on the Mac instead (below). `POST /live-words/token`
 (device token only) mints ElevenLabs' single-use token for that socket (15 minutes, spent on connect) with the key that
-stays on the Mac, and answers 503 `transcription_off` while the switch is `mac`; nothing is kept or logged
+stays on the Mac, and answers 503 `transcription_off` while `dictationHeard` is `mac`, `transcription` is off, or
+`transcriber` is `local` with a speech service set; nothing is kept or logged
 (`live_words.token_failed` when ElevenLabs refuses: 502). The phone's
 socket sits outside `scribe-slots.ts`'s count and `GET /spending`.
 
