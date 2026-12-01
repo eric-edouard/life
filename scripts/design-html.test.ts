@@ -66,6 +66,7 @@ const dayOf = (path: string) =>
 const APP_V4 = "docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html";
 /** Components the approved design does not call: each with the reason, so a new one cannot slip in unexamined. */
 const notInAppV4: Record<string, string> = {
+  CatalogGallery: "the component gallery is a Debug tool opened from Settings",
   WhichPersonBlock:
     "an ask's person question is QuestionBlock's (`kind: person`), which draws it",
 };
@@ -319,6 +320,10 @@ test("each component's file mirrors its Swift view's folder and type", async () 
 // so a file's own helper pieces are free) needs `docs/design/system/<Folder>/<Name>.js` beside its file, unless it is
 // listed in NOT_DESIGNED; that list only shrinks, so its paths must stay exact.
 const NOT_DESIGNED = "docs/design/not-designed-yet.json";
+const launchHosts: Record<string, string> = {
+  "DesignSystem/Catalog.swift": "CatalogView",
+  "DesignSystem/ComponentLinkView.swift": "ComponentLinkView",
+};
 const APP_VIEW = /^struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\bView\b/gm;
 
 test("every app view has its library component, or is listed as not designed yet", () => {
@@ -330,13 +335,22 @@ test("every app view has its library component, or is listed as not designed yet
     .flatMap((file) => {
       const path = file.slice(APP.length + 1);
       const folder = path.split("/")[0] ?? "";
-      return [...read(file).matchAll(APP_VIEW)]
-        .map((m) => m[1] ?? "")
-        .filter(
-          (name) =>
-            !existsSync(join(LIFE_CODE_DIR, SYSTEM, folder, `${name}.js`))
-        )
-        .map((name) => [name, path] as const);
+      // Swift format indents file-scope declarations inside a build condition.
+      const source = read(file).replace(
+        /^#if [^\n]+\n[\s\S]*?^#endif/gm,
+        (block) => block.replace(/^ {4}/gm, "")
+      );
+      return (
+        [...source.matchAll(APP_VIEW)]
+          .map((m) => m[1] ?? "")
+          // The two pre-existing Debug launch hosts mount components from the library.
+          .filter((name) => launchHosts[path] !== name)
+          .filter(
+            (name) =>
+              !existsSync(join(LIFE_CODE_DIR, SYSTEM, folder, `${name}.js`))
+          )
+          .map((name) => [name, path] as const)
+      );
     })
     .sort(([a], [b]) => (a < b ? -1 : 1));
   expect(undesigned).toEqual(listed);

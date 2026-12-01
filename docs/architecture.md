@@ -303,6 +303,9 @@ One window on a page: on Windows, setup (`host/windows/setup-server.ts`, a Hono 
 checked (the owner's ruling of 28 Nov 2026). It reads `life app`, the settings and the integrations in its own process,
 and runs setup's allowlisted commands (`children.ts` starts them); nothing else of Life serves a page.
 
+The phone's Debug component gallery and named screenshot routes share one registry of made-up samples.
+The gallery ships its answer-block metadata from the server's catalog and model guide without a runtime server call.
+
 His own apps (the iPhone app first) read Life as a client of the connector, never through a second API: paired like any
 app (`bun life pair`, OAuth with PKCE), they call `/mcp`'s tools at the connector's origin (the iPhone app through the
 Mac link) and read the same answers the
