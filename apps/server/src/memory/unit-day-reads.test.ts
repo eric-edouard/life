@@ -3,7 +3,6 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { appendJsonl, writeWhole } from "../core/files";
 import type { SourceEvent } from "../records/source";
-import { ownerIn } from "../records/truth";
 import { Unit } from "../records/unit";
 import {
   conversation,
@@ -119,8 +118,7 @@ test("a written unit's original range never rereads another date's messages", as
     read: () => rows,
   });
   try {
-    const { truth } = await readPeople();
-    const built = builtFor(held, () => null, new Map(), ownerIn(truth.people));
+    const built = builtFor(held, () => null);
     expect(built?.messages.map((m) => m.text)).toEqual([
       "First visit",
       "Second visit",
