@@ -16,7 +16,7 @@ import {
   TERMINAL_ENTRYPOINT,
   TERMINAL_SESSIONS,
 } from "../../host/open-session-records";
-import { ASK_EFFORT, piRouteOf } from "../../models/llm";
+import { ASK_EFFORT, piRouteOf, type RouteSpeed } from "../../models/llm";
 import { MAX_TOKENS, routingOf } from "../../models/routers";
 import { WEB_SEARCH_CHAIN } from "../../web-search/backend";
 import type { ClaudeHookGroup } from "./claude-hooks";
@@ -131,19 +131,21 @@ const KEY = "OPENROUTER_API_KEY";
 /** The desk's word for pi's one model (the phone's choice, `RuntimeName.models`): the provider's model, whatever its id. */
 const PI_MODEL_WORD = "flash";
 
-/** Where pi keeps the desk's sessions and settings, the provider it asks, and the effort an agent naming none thinks at (`askEffort` when it answers him). */
+/** Where pi keeps the desk's sessions and settings, the provider it asks (`fastProvider` for interactive sessions, `provider` for background), and the effort an agent naming none thinks at (`askEffort` when it answers him). */
 export interface PiPlace {
   askEffort?: string;
   /** His Claude folder: his instructions and hooks, for his own Life. */
   claude: string;
   dir: string;
   effort?: string;
+  /** Provider for `routeSpeed === "fast"` sessions (optional in tests, which fall back to `provider`). */
+  fastProvider?: PiProvider;
   provider: PiProvider;
 }
 
-/** The provider every pi agent asks: the memory's OpenRouter route, its hosts as Life's routing on every request. */
-export function lifeProviderOf(): PiProvider {
-  const route = piRouteOf();
+/** The provider every pi agent asks: the memory's OpenRouter route (`cheap` for background, `fast` for interactive), its hosts as Life's routing on every request. */
+export function lifeProviderOf(speed: RouteSpeed = "cheap"): PiProvider {
+  const route = piRouteOf(speed);
   return {
     api: "openai-completions",
     baseUrl: "https://openrouter.ai/api/v1",
@@ -291,14 +293,20 @@ export function piRowOf(
     claude: CLAUDE_HOME,
     dir: PI_DIR,
     effort: piRouteOf().effort,
-    provider: lifeProviderOf(),
+    fastProvider: lifeProviderOf("fast"),
+    provider: lifeProviderOf("cheap"),
   }
 ): PiRow {
   const sessions = join(place.dir, "sessions");
   const agentDir = join(place.dir, "agent");
-  const [model] = place.provider.models ?? [];
-  /** What agent `a`'s run on session `ref` needs (the session file to resume, its model and effort), or why it can't run. */
+  const providerFor = (a: Agent) =>
+    a.routeSpeed === "fast" && place.fastProvider
+      ? place.fastProvider
+      : place.provider;
+  /** What agent `a`'s run on session `ref` needs (the session file to resume, its provider, model and effort), or why it can't run. */
   const runOf = (a: Agent, ref: string, isNew: boolean, isAsk = false) => {
+    const provider = providerFor(a);
+    const [model] = provider.models ?? [];
     if (!(PI_EXTENSION && model)) {
       throw new Error("Life's pi extension or its model is missing");
     }
@@ -319,6 +327,7 @@ export function piRowOf(
       extension: PI_EXTENSION,
       file,
       id: model.id,
+      provider,
       window: "contextWindow" in model ? model.contextWindow : undefined,
     };
   };
@@ -383,7 +392,12 @@ export function piRowOf(
     isRpc: boolean,
     isAsk = false
   ) {
-    const { effort, extension, file, id, window } = runOf(a, ref, isNew, isAsk);
+    const { effort, extension, file, id, provider, window } = runOf(
+      a,
+      ref,
+      isNew,
+      isAsk
+    );
     mkdirSync(agentDir, { recursive: true });
     const inForceFile = join(place.dir, "in-force", `${ref}.md`);
     writeFileSync(
@@ -458,7 +472,7 @@ export function piRowOf(
             }
           : {}),
         [PI_EXTENSION_ENV.key]: process.env[KEY] ?? "",
-        [PI_EXTENSION_ENV.provider]: JSON.stringify(place.provider),
+        [PI_EXTENSION_ENV.provider]: JSON.stringify(provider),
         ...(a.rules ? { [PI_EXTENSION_ENV.rules]: a.rules } : {}),
       },
       file,

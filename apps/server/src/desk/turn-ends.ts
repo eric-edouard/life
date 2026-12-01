@@ -26,6 +26,7 @@ import {
   rulesOf,
   stopOpenRun,
 } from "./agent-actions";
+import { MAIN_QUESTION } from "./agent-questions";
 import {
   BEGIN_WITHIN_MS,
   defaultWaitOf,
@@ -63,14 +64,97 @@ const ROLE_NAMES: Partial<Record<AgentRole, string>> = {
 /** The main session's effort when neither he nor the desk's settings set one: every runtime takes `low`. */
 const MAIN_EFFORT = "low";
 
-/** What a session of `a` is given: its door, its folder, its title ("Agent: <name>", the name he gave it, else its role's, else his brief's first line), the model it runs with, its rules (`rulesOf`), and what holds on every request (`inForceOf`: Life's voice, his `style` and `sensitive` instructions), read fresh. */
-export const sessionAgentOf = (a: AgentRow): SessionAgent => {
+/** Whether a session started by this turn is interactive (Ask Life, user-initiated agent/matter, card answer, main question, or work handed from Ask Life). */
+function isInteractiveStart(
+  db: Desk["db"],
+  a: Pick<AgentRow, "role">,
+  start: { assignmentId: string; at: string; cause: string }
+) {
+  if (
+    a.role === "main" ||
+    start.cause === MAIN_QUESTION ||
+    start.cause === "answer"
+  ) {
+    return true;
+  }
+  const handed = db
+    .query<{ n: number }, [string, string]>(
+      "select 1 as n from handed_work where assignment_id = ? and handed_at <= ? limit 1"
+    )
+    .get(start.assignmentId, start.at);
+  if (handed) {
+    return true;
+  }
+  return (
+    a.role === null &&
+    assignmentOf(db, start.assignmentId)?.opened_by === "owner"
+  );
+}
+
+/**
+ * The OpenRouter/pi routing speed for a session (`fast` for interactive & follow-throughs, `cheap` for background),
+ * sticky to what started that session so a session never switches hosts mid-task (#1931).
+ */
+export function sessionSpeedOf(
+  db: Desk["db"],
+  a: Pick<AgentRow, "id" | "role">,
+  start: {
+    assignmentId?: string;
+    at?: string;
+    cause?: string;
+    session: string | null;
+  }
+): "cheap" | "fast" {
+  if (a.role === "main") {
+    return "fast";
+  }
+  if (start.session) {
+    const first = db
+      .query<
+        { assignment_id: string; cause: string; started_at: string },
+        [string, string]
+      >(
+        "select assignment_id, cause, started_at from turn where agent_id = ? and session = ? order by id limit 1"
+      )
+      .get(a.id, start.session);
+    if (first) {
+      return isInteractiveStart(db, a, {
+        assignmentId: first.assignment_id,
+        at: first.started_at,
+        cause: first.cause,
+      })
+        ? "fast"
+        : "cheap";
+    }
+  }
+  if (start.assignmentId && start.cause) {
+    return isInteractiveStart(db, a, {
+      assignmentId: start.assignmentId,
+      at: start.at ?? now(),
+      cause: start.cause,
+    })
+      ? "fast"
+      : "cheap";
+  }
+  return "cheap";
+}
+
+/** What a session of `a` is given: its door, its folder, its title ("Agent: <name>", the name he gave it, else its role's, else his brief's first line), the model it runs with, its routing speed (`routeSpeed`), its rules (`rulesOf`), and what holds on every request (`inForceOf`: Life's voice, his `style` and `sensitive` instructions), read fresh. */
+export const sessionAgentOf = (
+  a: AgentRow,
+  routeSpeed?: "cheap" | "fast"
+): SessionAgent => {
   const model = modelOf(a);
   return {
     ...model,
-    // The main session answers his phone: low effort unless he set one, so a read-and-list answer comes in seconds.
+    ...(routeSpeed ? { routeSpeed } : {}),
+    // The main session answers his phone: low effort unless he set one, fast routing, so a read-and-list answer comes in seconds.
     ...(a.role === "main"
-      ? { effort: model.effort ?? MAIN_EFFORT, isMainSession: true }
+      ? {
+          effort: model.effort ?? MAIN_EFFORT,
+          isMainSession: true,
+          routeSpeed: "fast" as const,
+        }
       : {}),
     door: doorOf(a.id),
     folder: a.folder,
@@ -80,6 +164,13 @@ export const sessionAgentOf = (a: AgentRow): SessionAgent => {
     title: `Agent: ${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
   };
 };
+
+/** `sessionAgentOf` with its sticky session routing speed (`sessionSpeedOf`). */
+export const sessionAgentFor = (
+  db: Desk["db"],
+  a: AgentRow,
+  start: Parameters<typeof sessionSpeedOf>[2]
+): SessionAgent => sessionAgentOf(a, sessionSpeedOf(db, a, start));
 
 /**
  * Records the fresh session turn `turn` of `a` started (`started`): the one before it ended as `fresh`, the agent and the
@@ -342,11 +433,13 @@ async function isReminded(desk: Desk, t: TurnRow, a: AgentRow) {
     // Marked before it is sent, so a turn ending at once is never reminded twice.
     desk.db.run("update turn set reminded_at = ? where id = ?", [now(), t.id]);
     try {
-      watch(
-        desk,
-        t.id,
-        await runtime.send(sessionAgentOf(a), a.session, REMINDER)
-      );
+      const agent = sessionAgentFor(desk.db, a, {
+        assignmentId: t.assignment_id,
+        at: t.started_at,
+        cause: t.cause,
+        session: a.session,
+      });
+      watch(desk, t.id, await runtime.send(agent, a.session, REMINDER));
       return true;
     } catch (error) {
       if (error instanceof SessionLive) {

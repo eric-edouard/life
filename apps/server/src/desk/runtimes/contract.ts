@@ -80,6 +80,8 @@ export interface Agent {
    */
   isMainSession?: boolean;
   model: string | null;
+  /** OpenRouter/pi routing speed sticky to the session (`fast` for interactive & follow-throughs, `cheap` for background). */
+  routeSpeed?: "cheap" | "fast";
   /** What every session of the agent must always hold (`rulesOf`: its brief, the door's contract; the main session's: its brief alone), held as standing instructions by a runtime that pins it (`pinsRules`) and by every runtime on an ask's open (`Open`'s `isAsk`). */
   rules?: string;
   title: string;

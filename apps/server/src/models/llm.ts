@@ -128,6 +128,15 @@ const ALLMODELS_MODELS: Record<Tier, string> = {
   judge: `${DEEPSEEK_FLASH}=high`,
   main: `${DEEPSEEK_FLASH}=high`,
 };
+/** OpenRouter zero-retention hosts, cheapest first: for background memory steps and background agent sessions. */
+const OPENROUTER_CHEAP_HOSTS = "deepinfra/fp8,morph/fp8";
+/** OpenRouter zero-retention priority hosts, falling back to the cheap ones: for interactive agent sessions (Ask Life and user-initiated work). */
+const OPENROUTER_FAST_HOSTS =
+  "morph/fast,together/fast,baseten/fast,deepinfra/fp8,morph/fp8";
+
+/** OpenRouter routing speed for pi sessions: `fast` (interactive and its follow-throughs) or `cheap` (background). */
+export type RouteSpeed = "cheap" | "fast";
+
 /**
  * OpenRouter's model for every tier, his choice of 8 Nov 2026: the same model, not abliterated, about half the price, on
  * fp8 hosts OpenRouter lists as keeping no data; then allmodels' abliterated one at high, for what they refuse or fail.
@@ -137,7 +146,7 @@ const ALLMODELS_MODELS: Record<Tier, string> = {
  * judge tier at high because it is the yardstick: the stored baselines were graded at high and it moves only on purpose.
  */
 const routed = (effort: string) =>
-  `${OPENROUTER_DEEPSEEK}@deepinfra/fp8,morph/fp8=${effort} allmodels:${DEEPSEEK_FLASH}=high`;
+  `${OPENROUTER_DEEPSEEK}@${OPENROUTER_CHEAP_HOSTS}=${effort} allmodels:${DEEPSEEK_FLASH}=high`;
 const OPENROUTER_MODELS: Record<Tier, string> = {
   deep: routed("low"),
   fast: routed("medium"),
@@ -152,23 +161,25 @@ const OPENROUTER_MODELS: Record<Tier, string> = {
 export const ASK_EFFORT = "low";
 
 /**
- * What the desk's pi agents run on (the owner's decisions of 22 Nov 2026, `docs/plans/pi-runtime.md`): the memory's
- * main-tier OpenRouter route, its model, its hosts and its effort, so agents and memory share one model on the same
- * hosts that keep nothing.
+ * What the desk's pi agents run on (the owner's decisions of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): the
+ * memory's main-tier OpenRouter model and effort, on its zero-retention hosts — `fast` (priority hosts, falling back
+ * to cheap) for interactive sessions and their follow-throughs, `cheap` for background sessions.
  */
-export function piRouteOf() {
-  const routes = routesOf(OPENROUTER_MODELS.main, "openrouter").filter(
+export function piRouteOf(speed: RouteSpeed = "cheap") {
+  const [base] = routesOf(OPENROUTER_MODELS.main, "openrouter").filter(
     (r) => r.router === "openrouter"
   );
-  const [first] = routes;
-  if (!first) {
+  if (!base) {
     throw new Error("the OpenRouter engine names no OpenRouter host");
   }
+  const hosts = (
+    speed === "fast" ? OPENROUTER_FAST_HOSTS : OPENROUTER_CHEAP_HOSTS
+  ).split(",");
   return {
     contextTokens: PROVIDERS.openrouter.contextTokens,
-    effort: first.effort,
-    hosts: routes.map((r) => r.host),
-    model: first.model,
+    effort: base.effort,
+    hosts,
+    model: base.model,
   };
 }
 
