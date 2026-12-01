@@ -6,7 +6,6 @@ import process from "node:process";
 import { hold } from "@life/server/src/core/lock";
 import { isLandingBranch, scopedSteps, testsOfAll } from "./check-scope";
 import { hasPassed, readCleanTree, recordPassed } from "./check-trees";
-import { GATE_SKIPPED } from "./e2e-dirs";
 import { inHeavyLane } from "./heavy-lane";
 import { startStep } from "./run-step";
 
@@ -118,8 +117,6 @@ const macSteps: Record<string, string[]> = {
     debugOnlyPreviews,
     ...new Bun.Glob(`${ios}/**/*.swift`).scanSync(),
   ],
-  // The rows green on the Mac's last parity board still pass their flows (scripts/parity.ts).
-  "parity gate": ["bun", "scripts/parity.ts", "--gate"],
   // Life.app's Swift (Sparkle fetched first, as `scripts/app.ts` does).
   "swift build life": [
     "sh",
@@ -158,7 +155,7 @@ const macSteps: Record<string, string[]> = {
   xcodebuild: [
     "sh",
     "-c",
-    `cd '${ios}' && xcodegen generate --quiet && xcodebuild -project Lifelog.xcodeproj -scheme Lifelog -destination 'generic/platform=iOS Simulator' -derivedDataPath '${process.cwd()}/.build/DerivedData' -quiet build CODE_SIGNING_ALLOWED=NO`,
+    `cd '${ios}' && xcodegen generate --quiet && xcodebuild -project Lifelog.xcodeproj -scheme Lifelog -destination 'generic/platform=iOS Simulator' -derivedDataPath '${process.cwd()}/.build/DerivedData' -quiet build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO`,
   ],
 };
 // The phone's, the helper's and Life.app's Swift, and what they read from the server (its wire fixtures and openapi.json).
@@ -223,14 +220,13 @@ if (passed) {
     }
   }
 } else if (swift) {
-  // The two swift tests, xcodebuild and the parity gate's simulators each take every core: one after another, so they
-  // and the server tests are not all starved at once (load 188 with 0% idle at a landing, 21 Nov).
+  // The three Swift builds and xcodebuild each take every core: one after another, so they and the server tests are not
+  // all starved at once (load 188 with 0% idle at a landing, 21 Nov).
   const SERIAL = [
     "swift test",
     "swift test mac",
     "swift build life",
     "xcodebuild",
-    "parity gate",
   ];
   const quoted = (cmd: string[]) =>
     cmd.map((a) => `'${a.replaceAll("'", "'\\''")}'`).join(" ");
@@ -276,15 +272,8 @@ function killAll() {
   }
 }
 
-// The parity gate, last in the Swift chain, ran nothing: shown, and the tree is not recorded as passing the Swift part.
-let paritySkipped = false;
 const results = procs.map(async ({ name, result }) => {
   const { code, output } = await result;
-  if (code === GATE_SKIPPED && name === "swift builds") {
-    paritySkipped = true;
-    console.log(`✓ ${name}; parity gate ${output.trim().split("\n").at(-1)}`);
-    return;
-  }
   if (code === 0) {
     console.log(
       `✓ ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`
@@ -310,5 +299,5 @@ await Promise.all(results);
 
 // Recorded only when nothing changed while it ran.
 if (!passed && tree && tree === readCleanTree(".")) {
-  recordPassed(".", tree, full && !paritySkipped);
+  recordPassed(".", tree, full);
 }

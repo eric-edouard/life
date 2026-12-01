@@ -152,6 +152,8 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   down or a wheel up. A turn Life starts has no title: one line of why, then its card rising from below. Every answer
   from Life is aligned left and opens with a large headline (owner, 29 Nov 2026; replaces 28 Nov's pinned question and
   23 Nov's word-by-word reveal and following).
+  Superseded on 1 Dec 2026 by the following decision.
+- Life answers in one continuous thread. Sending shows his words at the bottom. A growing answer follows the bottom until its beginning reaches the top. A long answer opens at its first line. Scrolling by hand pauses following until his next send (owner, 1 Dec 2026).
 - Words for Life add a turn; decisions update in place. A new turn: anything that gives Life words to reply to (typed
   or spoken text, a pill that says words, a draft's quick-edit chip). In place, no new turn: an option, Yes or No, Later,
   Send this draft, picking a person, a rating, a name or note typed into the ask. No follow-up at all: Later, a rating,
@@ -163,6 +165,8 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   turn but the last threaded and the last paged (his ask at the top, the answer at least a screen tall, scrolling when
   longer), a new turn sending the previous one up into the thread. An update changes a turn where it is. Components
   never know the mode (owner, 29 Nov 2026).
+  Superseded on 1 Dec 2026 by the following decision.
+- Show earlier restores past turns a day at a time.
 - Into the chat ([design][into-chat]): everything the phone showed outside the thread is a turn, the Pendant page and
   what only iOS can draw excepted. The app answers a few words itself ("settings", "connection", "diagnostics",
   "backup", "pair"), at once and offline, its turns looking like Life's; "settings" shows every real setting, live, in
@@ -516,23 +520,67 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 1 Dec 2026
+
+- 1 Dec 2026: Tell Life sends a visible turn like any other send; a later answer never takes focus from a newer send or link. Setup turns follow the same scroll and respect a hand scroll; a notification without a matching ask leaves the viewport in place and resumes following. The field and controls use native scroll-view safe-area bars. <!-- picks: thread-keyboard -->
+
+- The owner picked variant A for ask cards, the ask field, halo controls, backup, connection, diagnostics, onboarding, pendant, profile, settings rows, answer blocks, shared components and thread items. <!-- picks: first-design-variants -->
+
+- Leave clearly more space between the owner's words and Life's reply in turn by turn and mix.
+  Superseded on 1 Dec 2026. Leave 40 pt between his words and the reply and 48 pt between turns. <!-- picks: thread-speaker-gap -->
+- In threaded, put the owner's words in a right-aligned bubble. Life's answer starts at the leading edge. <!-- picks: thread-question-bubble -->
+- Use fewer text sizes across the conversation. Make paragraphs, lists and section labels large enough to read
+  alongside the owner's message. The thread uses a 22-point reading size and a 26-point headline, both scaled
+  with Dynamic Type. This supersedes the length-based sizing of 28 Nov and the 44-point one-idea headline.
+  Superseded on 1 Dec 2026. Messages use 17 pt regular, H1 uses 22 pt semibold and H2/H3 use 17 pt semibold. All follow Dynamic Type.
+  Superseded later on 1 Dec 2026: H1 shares the 64 pt greeting, H2 is 32 pt and H3 and deeper are 24 pt, semibold. Body and owner messages remain 17 pt regular. <!-- picks: thread-reading-size -->
+
 ### 30 Nov 2026
 
-- The phone keeps light mode: Auto, Dark or Light, as the app ships it; designs cover both themes (owner, 30 Nov 2026).
-- Into the chat: his picks 1A 2A 3A 4A ([The thread](#the-thread)).
-- Tell Life about this: [v2](2026-11-30-tell-life-about-this-v2.html), join B (one block: bar and field in one rounded capsule), his pick; only on an opened item, a worded pill, sent as his turn "About <title>: …", the processing only on the pill.
-- Chat card: the 28 Nov contract is approved. Person or group picture (initials if none), name, app, arrow opens the real chat; a bounded maximum height and scroll initially at the latest message. Swift and the HTML library must match it.
-- Suggested questions: follow-ups under the latest answer only; no rotating suggestions in the empty field.
-- Send cancellation and deletion: offer cancel during the actual short hold; after send, delete-for-everyone only where the chat allows it, with confirmation. No universal Undo or promised duration.
-- Words on controls: keep destination words ("Maps", "Open app") where they clarify the action, and the approved worded exceptions (answers, confirms, quick edits, Later, Tell Life, Allow/Why?); icons elsewhere.
-- Phone permissions: [picked list in the thread](2026-11-29-setup-permissions/index.html), Allow and Why? in each row, Why? expands in place, microphone during setup, and both iOS location asks explained.
-- Typed blocks: semantic content kinds only, extend an existing block or items ref first; see [the thread decision](#the-thread) (30 Nov).
-- Brief consolidation: the latest explicit pick governs its scope, even if not yet in App v4 or Swift; implementation gaps are tracked separately. The life-design skill is the current brief.
+- The phone keeps light mode: Auto, Dark or Light, as the app ships it; designs cover both themes (owner, 30 Nov 2026). <!-- picks: phone-appearance -->
+- Into the chat: his picks 1A 2A 3A 4A ([The thread](#the-thread)). <!-- picks: decision-follow-up phone-turn waiting-count settings-turn -->
+- Tell Life about this: [v2](2026-11-30-tell-life-about-this-v2.html), join B (one block: bar and field in one rounded capsule), his pick; only on an opened item, a worded pill, sent as his turn "About <title>: …", the processing only on the pill (superseded on 1 Dec: normal visible turn). <!-- picks: tell-life-join -->
+- Chat card: the 28 Nov contract is approved. Person or group picture (initials if none), name, app, arrow opens the real chat; a bounded maximum height and scroll initially at the latest message. Swift and the HTML library must match it. <!-- picks: chat-window -->
+- Suggested questions: follow-ups under the latest answer only; no rotating suggestions in the empty field. <!-- picks: latest-suggestions rotating-field -->
+- Send cancellation and deletion: offer cancel during the actual short hold; after send, delete-for-everyone only where the chat allows it, with confirmation. No universal Undo or promised duration. <!-- picks: send-cancellation -->
+- Words on controls: keep destination words ("Maps", "Open app") where they clarify the action, and the approved worded exceptions (answers, confirms, quick edits, Later, Tell Life, Allow/Why?); icons elsewhere. <!-- picks: destination-words -->
+- Phone permissions: [picked list in the thread](2026-11-29-setup-permissions/index.html), Allow and Why? in each row, Why? expands in place, microphone during setup, and both iOS location asks explained. <!-- picks: permission-reason -->
+- Typed blocks: semantic content kinds only, extend an existing block or items ref first; see [the thread decision](#the-thread) (30 Nov). <!-- picks: semantic-answers -->
+- Brief consolidation: the latest explicit pick governs its scope, even if not yet in App v4 or Swift; implementation gaps are tracked separately. The life-design skill is the current brief. <!-- picks: brief-authority -->
+
+#### Checked picks
+
+From 30 Nov onward, each dated entry names its pick IDs in a `picks` comment. An undecided entry carries `open: <reason>` instead.
+Each ID names the approved part of a decision covered by [its Bun check](../../scripts/design-decisions.test.ts).
+The scene illustrates the behavior named here. Other choices in that scene keep their own approval status. When a later pick changes that behavior, mark the old row superseded and name the replacement.
+
+| Decision ID | Status | Picked behavior | Scene |
+|---|---|---|---|
+| `first-design-variants` | approved | Each area keeps its first design. Thread items and shared components retain a single design example. | [Selected phone scenes](2026-12-01-picked-scenes/README.md) |
+| `thread-speaker-gap` | approved | More space between question and answer. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `thread-question-bubble` | approved | Threaded questions align right in a bubble. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `thread-keyboard` | approved | The scroll view owns its bars and the latest scroll intent wins. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `thread-reading-size` | approved | A 17-point reading size, 64-point H1, 32-point H2 and 24-point H3. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `dark-only` | superseded by `phone-appearance` | The earlier dark-only phone | [App v4][v4] |
+| `phone-appearance` | approved | The phone applies Auto, Dark and Light. The design tokens support both themes. | [Appearance](2026-12-01-shared-components/index.html) |
+| `decision-follow-up` | approved | 1A · The outcome of a decision stays on the item. | [Decision follow-up][into-chat] |
+| `phone-turn` | approved | 2A · A local command adds an already answered turn without calling Life. | [Phone turns][into-chat] |
+| `waiting-count` | approved | 3A · The round number opens the list locally. The broken connection mark opens connection. | [The count][into-chat] |
+| `settings-turn` | approved | 4A · The settings command opens the live settings block with every default group. | [Settings][into-chat] |
+| `tell-life-join` | approved | Join B · The open item arms a single block containing the item bar and field. | [Join B](2026-11-30-tell-life-about-this-v2.html#join-b) |
+| `chat-window` | approved | Relevant messages have a bounded height, open at the bottom, and the arrow opens the real chat. | [Chat card](system/DesignSystem/DraftBlock.js) |
+| `send-cancellation` | approved | The app only offers undo when available and shows the confirmation for deletion. | [Send line](system/DesignSystem/SentLine.js) |
+| `destination-words` | approved | A destination word identifies Maps and its tile opens Maps. | [Place tile](system/DesignSystem/PlaceBlock.js) |
+| `permission-reason` | approved | The permission row opens its own Why? in place. | [Permission list](2026-11-29-setup-permissions/index.html) |
+| `semantic-answers` | approved | The brief's answer kinds match the actual block registry. | [Answer components](2026-11-23-chat-first/2026-11-25-answer-components.html) |
+| `latest-suggestions` | approved | Follow-ups belong under the latest answer. Rotating suggestions in the empty field are superseded. The brief carries both parts. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
+| `rotating-field` | approved, pending | App v4 still rotates empty-field suggestions on a timer. Remove that rotation when the prototype adopts the 30 Nov decision. | [App v4][v4] |
+| `brief-authority` | approved | The current brief governs new work; dated history records supersessions. | [Current brief](../../.claude/skills/life-design/SKILL.md) |
 
 ### 29 Nov 2026
 
 - Words for Life add a turn, decisions update in place; the thread's three layout modes, components never knowing the
-  mode ([The thread](#the-thread)).
+  mode ([The thread](#the-thread)). The [1 Dec decision](#1-dec-2026) replaced those layouts with one thread.
 - App v4's Ask Life is rebuilt from turn by turn v3 (the title card, the caption, one answer that scrolls, the pager of
   earlier turns), and his seven picks on the decision page are in ([The thread](#the-thread)).
 

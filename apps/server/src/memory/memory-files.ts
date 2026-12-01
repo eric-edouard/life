@@ -12,7 +12,7 @@ import {
   rowsOf,
 } from "../core/files";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
-import { git } from "../core/proc";
+import { exec, execOk } from "../core/proc";
 import { openReadOnly } from "../core/sqlite";
 import { Episode } from "../records/episode";
 import {
@@ -27,7 +27,6 @@ import {
   Extracted,
   Imported,
   InferredPerson,
-  InferredRepo,
   Observation,
   Supersession,
   Unresolved,
@@ -115,7 +114,6 @@ export const CLOSENESS = join(MEMORY, "closeness.jsonl");
 export const APPOINTMENTS = join(MEMORY, "appointments.json");
 /** The events the calendar sync wrote for them and those he removed (`host/appointments-calendar.ts`), append-only. */
 export const APPOINTMENT_EVENTS = join(MEMORY, "appointment-events.jsonl");
-export const REPOS_INFERRED = join(MEMORY, "repos-inferred.jsonl");
 export const IMPORTED = join(MEMORY, "imported.jsonl");
 export const LEDGER = join(MEMORY, "ledger.jsonl");
 const LABELS = join(MEMORY, "labels.jsonl");
@@ -744,11 +742,6 @@ export const readDismissedMatterPins = () =>
 /** The lines of the people his Contacts name, as appended (`contactsNow` folds them). */
 export const readContactLines = () => rowsOf(CONTACT_PEOPLE, ContactPerson);
 
-/** The repos Life inferred: the latest record for each repo wins. */
-export const readInferredRepos = () => [
-  ...latestBy(rowsOf(REPOS_INFERRED, InferredRepo), (g) => g.repo).values(),
-];
-
 /** The import step's judgments by conversation (`<source>:<id>`, a unit's key): the latest line for each wins. */
 export const readJudgments = (): ReadonlyMap<string, Imported> =>
   readAppended<Imported, Map<string, Imported>>(
@@ -811,25 +804,32 @@ export const episodesWhere = async (keep: (m: Episode) => boolean) => {
 };
 
 /** Commits the given paths of the data repo (only those that exist), with a plain message. Nothing to commit is fine. */
-export function commitMemory(all: string[], message: string) {
-  const dir = OWNER_DATA_DIR;
+export async function commitMemory(
+  all: string[],
+  message: string,
+  dir = OWNER_DATA_DIR
+) {
   // Its own repo's root, never a folder git would resolve to some repo above it (a test run's copy, a subfolder).
   if (!existsSync(join(dir, ".git"))) {
     throw new Error(`${dir} is not a repo of its own: nothing is committed`);
   }
-  if (git(dir, ["remote"]).stdout.toString().trim()) {
+  const options = { cwd: dir, timeout: 0 }; // Commits have no deadline.
+  if ((await execOk(["git", "remote"], options)).trim()) {
     throw new Error(`${dir}'s repo has a remote: his data is never pushed`);
   }
   const paths = all.filter((p) => existsSync(join(dir, p)));
-  git(dir, ["add", "--", ...paths]);
-  if (
-    git(dir, ["diff", "--cached", "--quiet", "--", ...paths]).exitCode === 0
-  ) {
+  if (paths.length === 0) {
     return false;
   }
-  const out = git(dir, ["commit", "-q", "-m", message, "--", ...paths]);
-  if (out.exitCode !== 0) {
-    throw new Error(`git commit failed: ${out.stderr.toString().trim()}`);
+  await execOk(["git", "add", "--", ...paths], options);
+  const diff = ["git", "diff", "--cached", "--quiet", "--", ...paths];
+  const result = await exec(diff, options);
+  if (result.code === 0) {
+    return false;
   }
+  if (result.code !== 1 || result.killed) {
+    throw new Error(`git diff failed: ${result.stderr.trim()}`);
+  }
+  await execOk(["git", "commit", "-q", "-m", message, "--", ...paths], options);
   return true;
 }

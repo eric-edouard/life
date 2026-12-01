@@ -236,7 +236,9 @@ test("tests read made-up data, and it is a consistent map", async () => {
       join(OWNER_DATA_DIR, "truth", "organizations.yaml")
     );
   }
-  expect(() => commitMemory(["memory"], "t")).toThrow("not a repo of its own");
+  await expect(commitMemory(["memory"], "t")).rejects.toThrow(
+    "not a repo of its own"
+  );
   // His data is never pushed: a data repo with a remote is refused before anything is staged.
   git(OWNER_DATA_DIR, ["init", "-q"]);
   git(OWNER_DATA_DIR, [
@@ -246,7 +248,15 @@ test("tests read made-up data, and it is a consistent map", async () => {
     "https://example.test/x.git",
   ]);
   try {
-    expect(() => commitMemory(["memory"], "t")).toThrow("never pushed");
+    await expect(commitMemory(["memory"], "t")).rejects.toThrow("never pushed");
+    git(OWNER_DATA_DIR, ["remote", "remove", "origin"]);
+    git(OWNER_DATA_DIR, ["config", "user.name", "Test"]);
+    git(OWNER_DATA_DIR, ["config", "user.email", "test@example.test"]);
+    expect(await commitMemory(["truth"], "Test commit")).toBe(true);
+    expect(await commitMemory(["truth"], "Unchanged")).toBe(false);
+    expect(
+      git(OWNER_DATA_DIR, ["log", "-1", "--format=%s"]).stdout.toString().trim()
+    ).toBe("Test commit");
   } finally {
     rmSync(join(OWNER_DATA_DIR, ".git"), { force: true, recursive: true });
   }

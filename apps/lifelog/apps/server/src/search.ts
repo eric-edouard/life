@@ -13,7 +13,7 @@ import {
   type Embedder,
   embedAll,
   embedderAt,
-  nearest,
+  nearestGroups,
   textHashOf,
   vectorOf,
 } from "@life/server/src/core/embedder";
@@ -242,7 +242,7 @@ const LIKE_SPECIAL = /[\\%_]/g;
 // and apostrophes, of 3 characters or more, the trigram index's least.
 const WORDS = /[\p{L}\p{M}\p{N}']+/gu;
 
-// Two rankings, fused: the passages nearest in meaning (core's `nearest`), and those holding every word
+// Two rankings, fused: the passages nearest in meaning (core's `nearestGroups`), and those holding every word
 // of 3 characters or more (the FTS5 trigram index, best match first; a query with no such word, the passages
 // containing it as typed). Only passages embedded by `model` are compared; with no `vector` (the embedder down), the
 // words rank alone.
@@ -270,14 +270,15 @@ function rank(
   const filters = sql.join(conditions, sql` and `);
   // ponytail: the meaning ranking scans every passage's embedding in JS (~20k × 768 floats per query);
   // a vector index (sqlite-vec) when the archive outgrows that.
-  const near = vector
-    ? nearest(
+  const [near = []] = vector
+    ? nearestGroups(
         vector,
         db
           .all<{ embedding: Uint8Array; id: string }>(
             sql`select p.id, p.embedding from search_passages p where ${filters} and p.model = ${model}`
           )
-          .map((r) => [r.id, vectorOf(r.embedding)] as const)
+          .map((r) => [[[0, r.id]], vectorOf(r.embedding)]),
+        1
       )
     : [];
   const words = (q.text.match(WORDS) ?? []).filter((w) => [...w].length >= 3);

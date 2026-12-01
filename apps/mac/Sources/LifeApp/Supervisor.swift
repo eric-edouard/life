@@ -8,7 +8,7 @@ import Observation
 final class Supervisor {
   /// The helper's last `app` answer: whether Life is set up, whether a phone is paired, and its status reads.
   private(set) var info: Info?
-  /// The integrations as the watcher last read them: the menu's rows and, next, the setup window's steps.
+  /// The integrations as the gateway last read them: the menu's rows and, next, the setup window's steps.
   private(set) var integrations: [Integration] = []
   private var services: [String: Process] = [:]
   private var nightly: Process?
@@ -27,7 +27,7 @@ final class Supervisor {
     await refreshIntegrations()
   }
 
-  /// The integrations again, from the watcher: the menu when it opens, and every minute while the app runs.
+  /// The integrations again, from the gateway: the menu when it opens, and every minute while the app runs.
   func refreshIntegrations() async {
     integrations = await info?.status.integrations() ?? integrations
   }

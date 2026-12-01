@@ -25,6 +25,8 @@ nonisolated enum Palette {
     static let icon = fg.opacity(0.85)
     /// A QR's paper, white in both themes: a code scans dark on white.
     static let qrPaper = Color.white
+    static let onLightBubble = Color.black
+    static let onDarkBubble = Color.white
 
     /// A colour for dark and light. Life's own are the tokens above; the only other caller is a draft's chat, drawn in
     /// its platform's own colours (`ChatLook`, decision 82).

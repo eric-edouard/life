@@ -2,7 +2,7 @@ import { setSystemTime, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { clock, HOUR, iso } from "../core/clock";
+import { clock, DAY, HOUR, iso } from "../core/clock";
 import { agentOf, currentAssignmentOf, openTurn } from "../host/desk-read";
 import type { Messaging } from "../host/events";
 import { answerDecision } from "../memory/decisions";
@@ -33,6 +33,16 @@ export const ANA = { chat: "Test Ana", from_me: false };
 export const advance = (ms: number) =>
   setSystemTime(new Date(clock().getTime() + ms));
 export const ahead = (ms: number) => iso(clock().getTime() + ms);
+
+export function waitAssignments(desk: Desk, ...ids: string[]) {
+  const until = ahead(DAY);
+  for (const id of ids) {
+    desk.db.run("update assignment set wait_until = ? where id = ?", [
+      until,
+      id,
+    ]);
+  }
+}
 
 /** The fields every agent's card writes (`ask`, `follow`, `recommended`: its best option's id). */
 export const cardFields = (recommended: string) => ({

@@ -1,39 +1,47 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { testWorkspace } from "./test-workspace";
 
 // tools/heavy.sh: a lane's lock must be freed at exit, and a dead holder's lock taken over (26 Nov: a phone install
 // waited 27 minutes on the lock a finished Life.app build left behind).
 const run = (state: string) =>
   Bun.spawnSync(["bash", "tools/heavy.sh", "true"], {
-    env: { ...process.env, HEAVY_LANE: "release", LIFE_TOOLS_STATE: state },
+    env: {
+      ...process.env,
+      HEAVY_HELD: "",
+      HEAVY_LANE: "release",
+      LIFE_TOOLS_STATE: state,
+    },
     timeout: 15_000,
   }).exitCode;
 
 test("a lane runs twice in a row", () => {
-  const state = mkdtempSync(join(tmpdir(), "heavy-"));
-  expect(run(state)).toBe(0);
-  expect(run(state)).toBe(0);
+  using state = testWorkspace();
+  expect(run(state.path)).toBe(0);
+  expect(run(state.path)).toBe(0);
 });
 
 test("a dead holder's lane lock is taken over", () => {
-  const state = mkdtempSync(join(tmpdir(), "heavy-"));
-  mkdirSync(join(state, "check.lock.release"));
-  writeFileSync(join(state, "check.lock.release", "pid"), "999999\n");
-  expect(run(state)).toBe(0);
+  using state = testWorkspace();
+  mkdirSync(join(state.path, "check.lock.release"));
+  writeFileSync(join(state.path, "check.lock.release", "pid"), "999999\n");
+  expect(run(state.path)).toBe(0);
 });
 
 test("a job inside a held slot runs at once, even on its own lane's lock", () => {
-  const state = mkdtempSync(join(tmpdir(), "heavy-"));
-  mkdirSync(join(state, "check.lock.release"));
-  writeFileSync(join(state, "check.lock.release", "pid"), `${process.pid}\n`);
+  using state = testWorkspace();
+  mkdirSync(join(state.path, "check.lock.release"));
+  writeFileSync(
+    join(state.path, "check.lock.release", "pid"),
+    `${process.pid}\n`
+  );
   const out = Bun.spawnSync(["bash", "tools/heavy.sh", "true"], {
     env: {
       ...process.env,
       HEAVY_HELD: "1",
       HEAVY_LANE: "release",
-      LIFE_TOOLS_STATE: state,
+      LIFE_TOOLS_STATE: state.path,
     },
     timeout: 15_000,
   });
@@ -41,6 +49,7 @@ test("a job inside a held slot runs at once, even on its own lane's lock", () =>
 });
 
 test("a job runs at niceness 10 at least, never stacked inside another heavy job", () => {
+  using state = testWorkspace();
   const nice = (...outer: string[]) =>
     Number(
       Bun.spawnSync(
@@ -50,7 +59,7 @@ test("a job runs at niceness 10 at least, never stacked inside another heavy job
             ...process.env,
             HEAVY_HELD: "",
             HEAVY_LANE: "release",
-            LIFE_TOOLS_STATE: mkdtempSync(join(tmpdir(), "heavy-")),
+            LIFE_TOOLS_STATE: state.path,
           },
           timeout: 15_000,
         }
@@ -88,15 +97,15 @@ console.log(\`held=\${process.env.HEAVY_HELD} lane=\${process.env.HEAVY_LANE}\`)
 };
 
 test("a heavy script takes its lane before it runs", () => {
-  const state = mkdtempSync(join(tmpdir(), "heavy-"));
-  expect(script(state, {})).toBe("held=1 lane=release");
+  using state = testWorkspace();
+  expect(script(state.path, {})).toBe("held=1 lane=release");
 }, 30_000);
 
 test("a heavy script inside a held slot runs at once, even with every slot held", () => {
-  const state = mkdtempSync(join(tmpdir(), "heavy-"));
+  using state = testWorkspace();
   for (const lock of ["check.lock", "check.lock.2", "check.lock.release"]) {
-    mkdirSync(join(state, lock));
-    writeFileSync(join(state, lock, "pid"), `${process.pid}\n`);
+    mkdirSync(join(state.path, lock));
+    writeFileSync(join(state.path, lock, "pid"), `${process.pid}\n`);
   }
-  expect(script(state, { HEAVY_HELD: "1" })).toBe("held=1 lane=");
+  expect(script(state.path, { HEAVY_HELD: "1" })).toBe("held=1 lane=");
 }, 30_000);

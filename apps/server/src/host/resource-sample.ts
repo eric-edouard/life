@@ -38,7 +38,7 @@ export const parsePs = (out: string): Proc[] =>
 // one of Life's in its arguments (`grep build/Life.app/…`) is never taken for it.
 const AT = "^(?:/(?:Application Support|[^/ ]+))*";
 /** The helper commands Life.app keeps running (`Supervisor.swift`), and the CLI's from a checkout; any other is `life.other`. */
-const COMMANDS = new Set(["archive", "desk", "memory", "watch"]);
+const COMMANDS = new Set(["archive", "desk", "gateway", "memory", "watch"]);
 const commandOf = (m: RegExpMatchArray) =>
   `life.${COMMANDS.has(m[1] ?? "") ? m[1] : "other"}`;
 /** Which of Life's groups a process is, first rule first; each names a fixed group. */

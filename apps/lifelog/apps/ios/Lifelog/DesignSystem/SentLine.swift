@@ -26,19 +26,19 @@ struct SentLine: View {
             case .confirming(let warning):
                 Text(warning).font(.line).foregroundStyle(Palette.muted)
                 HStack(spacing: Metrics.Spacing.s) {
-                    Button("Delete for both", action: undo).buttonStyle(.pill(.filled, size: .compact)).identified(
+                    Button(UICopy.keep, action: keep).buttonStyle(.pill(.quiet, size: .compact))
+                    Button(UICopy.deleteForBoth, action: undo).buttonStyle(.pill(.filled, size: .compact)).identified(
                         undoID)
-                    Button("Keep it", action: keep).buttonStyle(.pill(.quiet, size: .compact))
                 }
             case .undoing:
                 HStack(spacing: Metrics.Spacing.s) {
                     Spinner(size: .small).foregroundStyle(Palette.muted)
-                    Text("Undoing…").font(.line).foregroundStyle(Palette.muted)
+                    Text(UICopy.undoing).font(.line).foregroundStyle(Palette.muted)
                 }
             case .undone:
                 HStack(spacing: Metrics.Spacing.xs) {
                     Glyph(.tick, size: 13).foregroundStyle(Palette.ok)
-                    Text("Deleted for both of you").font(.line).foregroundStyle(Palette.muted)
+                    Text(UICopy.deleted).font(.line).foregroundStyle(Palette.muted)
                 }
             }
         }

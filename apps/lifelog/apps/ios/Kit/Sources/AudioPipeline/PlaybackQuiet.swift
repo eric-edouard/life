@@ -9,9 +9,15 @@ public struct PlaybackQuiet: Sendable, Equatable {
     }
 
     public static let paddingMillis: Int64 = 2_000
-    /// How often an open span is stored again. Stored ahead by as much, so audio a slow drain hands over mid-playback
-    /// is already covered, and a crash leaves at most this much of the room muted.
-    public static let refreshMillis: Int64 = 30_000
+    /// Renew halfway through the reservation, leaving time for the write to finish.
+    public static let refreshMillis: Int64 = 15_000
+    /// A crash leaves at most this much of the room muted.
+    public static let reserveMillis: Int64 = 30_000
+
+    /// Stop before the saved end, leaving the same padding as a normal close.
+    public static func speechMillisRemaining(until end: CaptureInstant, at now: CaptureInstant) -> Int64 {
+        now.distance(to: end) - paddingMillis
+    }
 
     public private(set) var openedAt: CaptureInstant?
     private var storedAt: CaptureInstant?
@@ -36,22 +42,54 @@ public struct PlaybackQuiet: Sendable, Equatable {
 
     /// Follows the player at `now`; returns the padded span to store (it replaces the one stored with its start) when
     /// it opens, every `refreshMillis` while open, and when it closes.
-    public mutating func update(outLoud: Bool, at now: CaptureInstant) -> (
+    public mutating func update(outLoud: Bool, isPlaying: Bool, isSpeaking: Bool, at now: CaptureInstant) -> (
         change: Change, span: Range<CaptureInstant>
     )? {
-        switch (openedAt, outLoud) {
+        // A phrase may move from headphones to the speaker at any instant.
+        switch (openedAt, isSpeaking || (outLoud && isPlaying)) {
         case (nil, false):
             return nil
         case (nil, true):
             (openedAt, storedAt) = (now, now)
-            return (.opened, now.advanced(by: -Self.paddingMillis)..<now.advanced(by: Self.refreshMillis))
+            return (.opened, now.advanced(by: -Self.paddingMillis)..<now.advanced(by: Self.reserveMillis))
         case (let start?, true):
             guard let storedAt, storedAt.distance(to: now) >= Self.refreshMillis else { return nil }
             self.storedAt = now
-            return (.extended, start.advanced(by: -Self.paddingMillis)..<now.advanced(by: Self.refreshMillis))
+            return (.extended, start.advanced(by: -Self.paddingMillis)..<now.advanced(by: Self.reserveMillis))
         case (let start?, false):
             (openedAt, storedAt) = (nil, nil)
             return (.closed, start.advanced(by: -Self.paddingMillis)..<now.advanced(by: Self.paddingMillis))
         }
+    }
+}
+
+/// Stops the active phrase before its last confirmed quiet reservation expires.
+@MainActor
+public final class SpeechDeadline {
+    private var until: ContinuousClock.Instant?
+    private var task: Task<Void, Never>?
+
+    public init() {}
+
+    public var canSpeak: Bool { until.map { ContinuousClock.now < $0 } ?? false }
+
+    /// Called only after persistence succeeds. An expired reservation cannot be revived by a late renewal.
+    public func saved(until deadline: ContinuousClock.Instant, stop: @escaping @MainActor () -> Void) {
+        guard ContinuousClock.now < deadline, until == nil || canSpeak else {
+            stop()
+            return
+        }
+        until = deadline
+        task?.cancel()
+        task = Task {
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            if !Task.isCancelled { stop() }
+        }
+    }
+
+    public func cancel() {
+        task?.cancel()
+        task = nil
+        until = nil
     }
 }

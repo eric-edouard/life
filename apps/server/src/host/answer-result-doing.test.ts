@@ -79,6 +79,10 @@ test("his `adds` pick writes the event once: the proof holds the added line", as
 });
 
 test("his `runs` pick starts the run once: the proof holds the ran line", async () => {
+  using _token = spyOn(
+    await import("../apify/backend"),
+    "apifyToken"
+  ).mockReturnValue("made-up-token");
   const run = spyOn(
     await import("./card-apify-run"),
     "runApifyByHisWord"

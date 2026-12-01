@@ -18,7 +18,7 @@ struct StepsLine: View {
                 .font(.line)
             } else {
                 ThinkingMark()
-                ShimmerText(text: Text("Thinking…")).font(.line)
+                ShimmerText(text: Text(UICopy.thinking)).font(.line)
             }
         }
         .faces(verb ?? "")

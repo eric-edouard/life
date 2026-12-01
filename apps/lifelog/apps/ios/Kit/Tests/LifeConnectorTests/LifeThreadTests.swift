@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import LifeConnector
@@ -76,6 +77,28 @@ import Testing
     #expect(entry.failure == "The Mac is asleep.")
 }
 
+/// Wait for the state the async reply produces, failing before a test reads an entry that never arrived.
+@MainActor private func until(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+    let deadline = ContinuousClock.now + .seconds(10)
+    while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
+    try #require(condition(), sourceLocation: sourceLocation)
+}
+
+/// Holds the next fake reply until the test opens it; later calls answer even while that one is held.
+private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: () -> Void) {
+    let started = Mutex(false)
+    let (stream, continuation) = AsyncStream<Void>.makeStream()
+    life.asked = { _ in
+        let wasStarted = started.withLock { value in
+            defer { value = true }
+            return value
+        }
+        if !wasStarted { for await _ in stream {} }
+        return replyText
+    }
+    return ({ started.withLock { $0 } }, { continuation.finish() })
+}
+
 @MainActor @Test func anAskGetsItsAnswerAndAnOfflineOneWaits() async throws {
     let life = FakeLife()
     life.asked = { progress in
@@ -86,20 +109,21 @@ import Testing
     }
     let thread = LifeThread(api: life)
     thread.ask("  Does Friday work?  ", screen: MainSessionScreen())
-    try await Task.sleep(for: .milliseconds(200))
+    try await until { thread.entries.first?.phase == .answered }
     let e = try #require(thread.entries.first)
     #expect(e.words == "Does Friday work?" && e.phase == .answered && e.entry == 4)
     #expect(e.answer == "Friday works." && e.lifeReaction == "👀" && thread.live.isEmpty)
     life.asked = { _ in throw MCPError.offline }
     thread.ask("Hello", screen: MainSessionScreen())
-    try await Task.sleep(for: .milliseconds(200))
+    try await until { thread.entries.last?.phase == .waiting }
     #expect(thread.entries.last?.phase == .waiting)
     #expect(life.askedKeys.withLock { $0.count } == 2)
 }
 
 @MainActor @Test func tellingLifeAboutAnItemIsHisTurnPrefixedWithItsTitleAndOpeningIt() async throws {
     let life = FakeLife()
-    life.asked = { _ in #"{"kind":"reply","entry":5,"text":"Noted.","refs":[],"acts":[]}"# }
+    let held = holdReply(life)
+    defer { held.release() }
     let thread = LifeThread(api: life)
     #expect(thread.tell(about: "card/a", titled: "Dentist", "  ") == nil)
     #expect(thread.entries.isEmpty)
@@ -107,6 +131,66 @@ import Testing
     let e = try #require(thread.entries.first)
     #expect(e.words == "About Dentist: I moved it")
     #expect(e.screen == MainSessionScreen(open: "card/a", tab: "thread"))
+    try await until { held.hasStarted() }
+    #expect(thread.entries.first?.phase == .sending && thread.isWorking)
+    #expect(thread.scroll.target == .follow(e.id))
+    thread.scroll.go(.focus("card/b"))
+    let focus = thread.scroll
+    held.release()
+    try await until { thread.entries.first?.phase == .answered }
+    #expect(thread.scroll == focus)
+    #expect(thread.entries.first?.answer == "Done.")
+}
+
+@MainActor @Test func retryingAFailedTellShowsProgressInTheThread() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"error","what":"Try again."}"# }
+    let thread = LifeThread(api: life)
+    thread.tell(about: "card/a", titled: "Appointment", "Moved")
+    try await until { thread.entries.first?.phase == .failed }
+    let failed = try #require(thread.entries.first)
+    let held = holdReply(life)
+    defer { held.release() }
+    thread.askAgain(failed.id, screen: MainSessionScreen())
+    try await until { held.hasStarted() }
+    #expect(thread.isWorking)
+    #expect(thread.entries.first?.phase == .sending)
+    held.release()
+    try await until { thread.entries.first?.phase == .answered }
+}
+
+@MainActor @Test func aResumedInterviewAcceptsAnAnswerWithACachedSettingsTurn() async throws {
+    let life = FakeLife()
+    life.asked = { _ in replyText }
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
+    #expect(LifeThread(api: life, cache: cache).answerOnPhone("settings"))
+    let resumed = LifeThread(api: life, cache: cache)
+    #expect(resumed.entries.count == 1)
+    var setup = Onboarding()
+    setup.begin()
+    setup.answer(.messaging, isLeft: false)
+    let answered = resumed.send(
+        "I run a shop", screen: MainSessionScreen(tab: "thread"),
+        asking: setup.next(known: []), isInterviewShown: true)
+    if answered { setup.answer(.setupInterview, isLeft: false) }
+    try await until { life.askedRequests.withLock { !$0.isEmpty } }
+    #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == Onboarding.setupInterviewTab)
+    #expect(setup.answered.contains(.setupInterview))
+}
+
+@MainActor @Test func aTypedAskAfterQueuingAnAnswerStoresAFoldedScreen() throws {
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.offline }
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
+    let thread = LifeThread(api: life, cache: cache)
+    var queue = QueuedAnswers()
+    let ref = "card/sample"
+    #expect(queue.threadScreen(open: ref).open == ref)
+    queue.add(.later(ref), key: "tap", origin: URL(string: "https://example.invalid")!, at: Date())
+    thread.ask("Another question", screen: queue.threadScreen(open: ref))
+    let restored = LifeThread(api: life, cache: cache)
+    let entry = try #require(restored.entries.last)
+    #expect(entry.screen == MainSessionScreen(tab: "thread"))
 }
 
 private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"acts":[]}"#
@@ -116,16 +200,16 @@ private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"ac
     life.asked = { _ in throw MCPError.timedOut }
     let thread = LifeThread(api: life)
     thread.ask("Hello", screen: MainSessionScreen())
-    try await Task.sleep(for: .milliseconds(100))
+    try await until { thread.entries.first?.phase == .waiting }
     #expect(thread.entries[0].phase == .waiting)
-    // A slow call: two sendWaiting runs at once send one.
-    life.asked = { _ in
-        try await Task.sleep(for: .milliseconds(150))
-        return replyText
-    }
-    async let a: Void = thread.sendWaiting(screen: MainSessionScreen())
-    async let b: Void = thread.sendWaiting(screen: MainSessionScreen())
-    _ = await (a, b)
+    // Hold the first retry while the second sendWaiting runs.
+    let held = holdReply(life)
+    defer { held.release() }
+    let sending = Task { await thread.sendWaiting(screen: MainSessionScreen()) }
+    try await until { held.hasStarted() }
+    await thread.sendWaiting(screen: MainSessionScreen())
+    held.release()
+    await sending.value
     let keys = life.askedKeys.withLock { $0 }
     #expect(keys.count == 2 && keys[0] == keys[1] && thread.entries[0].phase == .answered)
 }
@@ -135,21 +219,20 @@ private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"ac
     life.asked = { _ in #"{"entry":4}"# }
     let thread = LifeThread(api: life)
     thread.ask("Hello", screen: MainSessionScreen())
-    try await Task.sleep(for: .milliseconds(100))
+    try await until { life.askedKeys.withLock { $0.count } == 1 && thread.live.isEmpty }
     #expect(thread.entries[0].phase == .sending && thread.entries[0].why == nil)
 }
 
 @MainActor @Test func aReactionAndAStopSendNoWordsAndNeverAnswerACheck() async throws {
     let life = FakeLife()
-    life.asked = { _ in
-        try await Task.sleep(for: .milliseconds(150))
-        return replyText
-    }
+    let held = holdReply(life)
+    defer { held.release() }
     let thread = LifeThread(api: life)
     thread.ask("Hello", screen: MainSessionScreen())
-    try await Task.sleep(for: .milliseconds(50))
+    try await until { held.hasStarted() }
     await thread.stop()
-    try await Task.sleep(for: .milliseconds(250))
+    held.release()
+    try await until { thread.entries.first?.phase == .answered }
     await thread.react(thread.entries[0].id, with: "👍")
     let sent = life.askedRequests.withLock { $0 }
     #expect(sent.dropFirst().allSatisfy { $0.words == nil })
@@ -190,7 +273,7 @@ extension JSONDecoder {
     life.asked = { _ in throw MCPError.timedOut }
     let thread = LifeThread(api: life)
     thread.ask("Hello", screen: MainSessionScreen())
-    try await Task.sleep(for: .milliseconds(100))
+    try await until { thread.entries.first?.phase == .waiting }
     thread.adopt([try wireEntry(7, words: "Hello")])
     #expect(thread.entries.count == 1 && thread.entries[0].phase == .waiting)
     life.asked = { _ in replyText }
@@ -205,7 +288,7 @@ extension JSONDecoder {
     life.asked = { _ in replyText }
     let thread = LifeThread(api: life)
     thread.ask("Hello", screen: MainSessionScreen())
-    try await Task.sleep(for: .milliseconds(200))
+    try await until { thread.entries.first?.phase == .answered }
     await thread.react(thread.entries[0].id, with: "👍")
     thread.adopt([try wireEntry(4, words: "Hello", answer: "Done.")])
     #expect(thread.entries.count == 1 && thread.entries[0].answer == "Done.")
@@ -219,16 +302,16 @@ extension JSONDecoder {
     life.asked = { _ in #"{"kind":"error","what":"It broke.","entry":4}"# }
     let thread = LifeThread(api: life)
     thread.ask("I run a dive shop", screen: MainSessionScreen(tab: Onboarding.setupInterviewTab))
-    try await Task.sleep(for: .milliseconds(100))
+    try await until { thread.entries.first?.phase == .failed }
     #expect(thread.entries[0].phase == .failed)
     life.asked = { _ in replyText }
     thread.askAgain(thread.entries[0].id, screen: MainSessionScreen(tab: "thread"))
-    try await Task.sleep(for: .milliseconds(200))
+    try await until { thread.entries.first?.phase == .answered }
     #expect(thread.entries[0].phase == .answered)
     #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == Onboarding.setupInterviewTab)
     life.asked = { _ in throw MCPError.offline }
     thread.ask("And this one?", screen: MainSessionScreen(open: "matter:mat_a", tab: "inbox"))
-    try await Task.sleep(for: .milliseconds(100))
+    try await until { thread.entries.last?.phase == .waiting }
     life.asked = { _ in replyText }
     await thread.sendWaiting(screen: MainSessionScreen(tab: "thread"))
     let late = try #require(life.askedRequests.withLock { $0.last })
@@ -253,27 +336,26 @@ extension JSONDecoder {
     thread.note(.opened, .settings)
     thread.note(.opened, .diagnostics)
     thread.ask("Hello", screen: MainSessionScreen())
-    try await Task.sleep(for: .milliseconds(100))
+    try await until { thread.entries.last?.phase == .waiting }
     func carried() -> [String] {
         life.askedRequests.withLock { $0.last?.phoneChanges ?? [] }.map { "\($0.key.rawValue) \($0.value.rawValue)" }
     }
     #expect(carried() == ["appearance dark", "location approximate", "opened diagnostics"])
     // A failed send keeps them, in the saved file too.
     thread = LifeThread(api: life, cache: cache)
-    life.asked = { _ in
-        try await Task.sleep(for: .milliseconds(150))
-        return replyText
-    }
-    async let sending: Void = thread.sendWaiting(screen: MainSessionScreen())
-    try await Task.sleep(for: .milliseconds(50))
+    let held = holdReply(life)
+    defer { held.release() }
+    let sending = Task { await thread.sendWaiting(screen: MainSessionScreen()) }
+    try await until { held.hasStarted() }
     #expect(carried() == ["appearance dark", "location approximate", "opened diagnostics"])
     thread.note(.opened, .pendant)
-    await sending
+    held.release()
+    await sending.value
     thread.ask("Next", screen: MainSessionScreen())
-    try await Task.sleep(for: .milliseconds(250))
+    try await until { thread.entries.last?.phase == .answered }
     #expect(carried() == ["opened pendant"])
     thread.ask("Again", screen: MainSessionScreen())
-    try await Task.sleep(for: .milliseconds(250))
+    try await until { thread.entries.last?.phase == .answered }
     #expect(life.askedRequests.withLock { $0.last?.phoneChanges } == nil)
 }
 
@@ -295,7 +377,7 @@ extension JSONDecoder {
     thread.adopt([try wireEntry(9, words: "Hello", error: "It broke.")])
     #expect(thread.entries[0].phase == .failed)
     thread.askAgain(thread.entries[0].id, screen: MainSessionScreen())
-    try await Task.sleep(for: .milliseconds(200))
+    try await until { thread.entries.count == 1 && thread.entries.first?.phase == .answered }
     #expect(thread.entries.count == 1 && thread.entries[0].phase == .answered)
     #expect(life.askedKeys.withLock { $0.count } == 1)
 }
@@ -381,17 +463,17 @@ extension JSONDecoder {
 @MainActor @Test func aSettingLifeChangedIsAppliedOnceFromItsLiveAnswerAndNeverFromAnError() async throws {
     let life = FakeLife()
     life.asked = { _ in
-        #"{"kind":"reply","entry":4,"text":"Switched to threaded.","refs":[],"acts":[{"kind":"setting","key":"thread_layout","value":"threaded"},{"kind":"done"}]}"#
+        #"{"kind":"reply","entry":4,"text":"Switched to dark.","refs":[],"acts":[{"kind":"setting","key":"appearance","value":"dark"},{"kind":"done"}]}"#
     }
     let thread = LifeThread(api: life)
     var applied: [MainSessionAct] = []
     thread.appliesOnReceipt = { applied.append($0) }
-    thread.ask("Change to threaded view", screen: MainSessionScreen())
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(applied == [.setting(.threadLayout, .threaded), .done(matter: nil)])
+    thread.ask("Switch to dark appearance", screen: MainSessionScreen())
+    try await until { thread.entries.last?.phase == .answered }
+    #expect(applied == [.setting(.appearance, .dark), .done(matter: nil)])
     life.asked = { _ in #"{"kind":"error","what":"Life gave no answer.","entry":5}"# }
     thread.ask("Dark mode please", screen: MainSessionScreen())
-    try await Task.sleep(for: .milliseconds(200))
+    try await until { thread.entries.last?.phase == .failed }
     #expect(applied.count == 2)
 }
 
@@ -420,4 +502,51 @@ extension JSONDecoder {
     let text = "```life:items\n[\"life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f\", \"dec_0a1b2c3d4e5f\"]\n```"
     let refs = ["move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f", "dec_0a1b2c3d4e5f"]
     #expect(AnswerPart.parts(of: text) == [.block(.items(refs))])
+}
+
+@MainActor @Test func provisionalBlocksWaitForSettlement() async throws {
+    let life = FakeLife()
+    let (stream, hold) = AsyncStream<Void>.makeStream()
+    defer { hold.finish() }
+    life.asked = { progress in
+        for line in [
+            #"{"kind":"words","text":"Here are your choices."}"#,
+            #"{"kind":"block","type":"phrase","block":{"lang":"en","mine":"Hi","text":"Hello"}}"#,
+            #"{"kind":"block","type":"which_person","block":{"people":[{"name":"Amy Example","line":"One"},{"name":"Bob Example","line":"Two"}]}}"#,
+            #"{"kind":"block","type":"items","block":["card/sample"]}"#,
+        ] {
+            progress(Data(line.utf8))
+        }
+        for await _ in stream {}
+        // A later step withdraws the provisional blocks.
+        progress(Data(#"{"kind":"step","verb":"Reading","what":"Again"}"#.utf8))
+        return replyText
+    }
+    let thread = LifeThread(api: life)
+    thread.ask("Help", screen: MainSessionScreen())
+    let id = try #require(thread.entries.first?.id)
+    try await until { thread.live[id]?.parts.count == 4 }
+    #expect(thread.live[id]?.provisionalParts == [.markdown("Here are your choices.")])
+    hold.finish()
+    try await until { thread.entries.first?.phase == .answered }
+    #expect(thread.live[id] == nil)
+    #expect(thread.entries.first?.answer == "Done.")
+}
+
+@MainActor @Test func settingsDoesNotAnswerAnOffscreenInterview() async throws {
+    let life = FakeLife()
+    life.asked = { _ in replyText }
+    let thread = LifeThread(api: life)
+    var setup = Onboarding()
+    setup.begin()
+    setup.answer(.messaging, isLeft: false)
+    #expect(
+        !thread.send("settings", screen: MainSessionScreen(), asking: setup.next(known: []), isInterviewShown: true))
+    #expect(
+        !thread.send(
+            "How does this work?", screen: MainSessionScreen(tab: "thread"),
+            asking: setup.next(known: []), isInterviewShown: false))
+    try await until { !life.askedRequests.withLock { $0.isEmpty } }
+    #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == "thread")
+    #expect(!setup.answered.contains(.setupInterview))
 }

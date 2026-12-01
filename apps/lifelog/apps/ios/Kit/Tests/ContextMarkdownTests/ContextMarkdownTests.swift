@@ -31,12 +31,12 @@ private func words(_ runs: [Inline]) -> String { runs.map(\.text).joined() }
         <b>raw</b>
         """)
     #expect(blocks.count == 9)
-    guard case .heading(2, let top) = blocks[0] else { Issue.record("# is shown as ##"); return }
+    guard case .heading(1, let top) = blocks[0] else { Issue.record("the top heading"); return }
     #expect(words(top) == "Top")
     guard case .paragraph(let paragraph) = blocks[1] else { Issue.record("a paragraph"); return }
     #expect(paragraph.first { $0.isBold }?.text == "12 Nov")
     #expect(paragraph.first { $0.isItalic }?.text == "signed")
-    guard case .heading(3, _) = blocks[2] else { Issue.record("### and deeper"); return }
+    guard case .heading(3, _) = blocks[2] else { Issue.record("the third-level heading"); return }
     guard case .list(let bullets) = blocks[3] else { Issue.record("a list"); return }
     #expect(bullets.map(\.marker) == ["•"])
     #expect(bullets[0].items.map { words($0.text) } == ["its date", "deeper"], "one level deep, deeper flattens")

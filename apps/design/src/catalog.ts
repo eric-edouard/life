@@ -99,8 +99,6 @@ export interface ShownKindState {
   name: string;
   /** Another design page to draw instead of the prototype, its state in the hash when it takes one. */
   page?: string;
-  /** Its parity board row (`ROWS`, scripts/parity.ts), or the side-panel scene's own row id. */
-  parityRow: string | null;
   /** The part of the phone it draws, the latest match; none: the whole phone. */
   part?: string;
   /** Not yet in the app, and what it waits on: "next" (the next batch), "waiting on <who>". */

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Life · Shared components</title>
+<link rel="stylesheet" href="../system/system.css">
+<style>
+body { margin:0; background:var(--bg); color:var(--fg); font-family:var(--sans); }
+main { max-width:80rem; margin:auto; padding:1.5rem 1rem; }
+header p { max-width:48rem; }
+#tools { display:flex; flex-wrap:wrap; gap:1rem; align-items:center; margin-block:1.5rem; }
+select { font:inherit; min-height:2.75rem; max-width:100%; }
+#board { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),24.375rem)); justify-content:center; gap:1.5rem; }
+article { min-width:0; }
+[data-phone] { height:52.75rem; padding:1rem; display:flex; flex-direction:column; gap:1rem; overflow:hidden; }
+[data-scroll] { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:1.5rem; padding:.25rem; }
+[data-top] { display:flex; justify-content:space-between; align-items:center; min-height:2.75rem; }
+[data-field] { display:flex; align-items:center; justify-content:space-between; min-height:3.25rem; padding:.5rem 1rem; }
+[data-case] { display:grid; gap:.5rem; min-width:0; }
+[data-case] p, [data-case] h3, [data-scroll] h2 { margin:0; }
+[data-row] { display:flex; gap:.75rem; align-items:center; justify-content:space-between; min-width:0; }
+[data-row]>div { min-width:0; }
+[data-stack] { display:grid; gap:.75rem; }
+[data-icon] { display:grid; place-items:center; flex:none; width:2.75rem; height:2.75rem; }
+[data-icon] svg { width:1.25rem; height:1.25rem; }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Shared components</h1>
+<p>In line groups each label with its state and puts the action immediately below when needed.</p>
+<div id="tools"><label>Family <select id="family"></select></label><label>State <select id="focus"></select></label><label>Theme <select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></div>
+<p><small>Fictional examples. All controls are local demonstrations; no sign-in, external link, recording, app action or network write.</small></p>
+</header>
+<div id="board"></div>
+</main>
+<script type="module" src="./scenes.js"></script>
+</body>
+</html>

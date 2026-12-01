@@ -20,11 +20,17 @@ test("phone changes and when he wrote go only with his words, from closed lists,
       phoneChanges: [
         { at, key: "location", value: "off" },
         { at, key: "opened", value: "diagnostics" },
+        { at, key: "thread_layout", value: "pager" },
       ],
       words,
       wroteAt: at,
     })
   ).toBe(true);
+  for (const value of ["threaded", "mix"]) {
+    expect(
+      ok({ phoneChanges: [{ at, key: "thread_layout", value }], words })
+    ).toBe(true);
+  }
   // Never without words: no turn of their own, no presence, no stop or reaction carries them.
   expect(ok({ phoneChanges: [{ at, key: "location", value: "off" }] })).toBe(
     false
@@ -78,7 +84,7 @@ test("phone changes and when he wrote go only with his words, from closed lists,
 
 test("a phone setting takes only its own values, from one closed list that `phoneChanges` shares", () => {
   const ok = (s: unknown) => PhoneSetting.safeParse(s).success;
-  expect(ok({ key: "thread_layout", value: "threaded" })).toBe(true);
+  expect(ok({ key: "thread_layout", value: "pager" })).toBe(false);
   expect(ok({ key: "face_id_before_send", value: "off" })).toBe(true);
   expect(ok({ key: "open_app_reminder", value: "15 min" })).toBe(true);
   // A value of another setting, an unknown key or value, a field more: refused.

@@ -6,7 +6,7 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { isOwnLife } from "../core/platform";
-import { readRunning } from "../core/proc";
+import { readRunning, untilNewCode } from "../core/proc";
 import { rotateProcessLogs } from "../core/service";
 import { settings } from "../core/settings";
 import {
@@ -41,14 +41,13 @@ import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { syncAppleHealth } from "../sources/apple-health";
 import { lastSeen, openStore, poll, type Store } from "../sources/voice-server";
-import { checks, pull } from "../todo-list/backend";
+import { pull } from "../todo-list/backend";
 import { syncAppointments } from "./appointments-calendar";
 import { pushNewCardsIfChanged, pushNewDecisionsAtOnce } from "./card-push";
 import { describePhotos } from "./describe-photos";
 import { lookForAccessDone, lookForPaymentsDone } from "./done-seen";
 import { HEALTH, type Health, polling, readHealth } from "./health";
 import { hear, speechIn } from "./hear";
-import { serve } from "./http/server";
 import { inbound } from "./inbound";
 import { lockReport, sendReport } from "./report";
 import { sampleResources } from "./resource-sample";
@@ -482,27 +481,11 @@ function todayEvery() {
   );
 }
 
-/** Whether Life can act from here, in life-watch.log at start (the connector's `change_todo_item` acts from this process). */
-function sayActions() {
-  checks().then((problems) =>
-    console.log(
-      `${clock().toISOString()} actions: ${isOn("todoList") ? problems.join("; ") || "ready" : "off"}`
-    )
-  );
-}
-
 export async function watch(): Promise<number> {
   // The code it runs, read before it may wait for another install: new code meanwhile restarts it on taking over.
   const running = readRunning(LIFE_CODE_DIR);
   await hold("watch");
   const started = clock();
-  try {
-    serve();
-  } catch (e) {
-    // The watcher matters more than its server: it keeps polling and says why the server is off.
-    log("run.error", { ...errorOf(e), step: "watch.serve" });
-  }
-  sayActions();
   minute();
   embedEvery();
   describeEvery();
@@ -611,10 +594,7 @@ async function quiet(running: string) {
   console.log(
     `${clock().toISOString()} watcher: no voice source, not listening`
   );
-  while (readRunning(LIFE_CODE_DIR) === running) {
-    // biome-ignore lint/performance/noAwaitInLoops: waits for new code
-    await Bun.sleep(RETRY_MS);
-  }
+  await untilNewCode(running, LIFE_CODE_DIR);
   return 0;
 }
 

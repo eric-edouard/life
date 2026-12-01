@@ -25,14 +25,14 @@
     <article class="pg">
       <h2>Groups with a line of context</h2>
       <section><h3>Needs you</h3><p>Notifications are off. Cards can't reach you.</p><div id="b-fix"></div></section>
-      <section><h3>Sending and your thread</h3><p>Face ID before a send, appearance, and how you read Life's answers.</p><div id="b-sending"></div></section>
+      <section><h3>Sending and appearance</h3><p>Choose the appearance and whether sends require Face ID.</p><div id="b-sending"></div></section>
       <section><h3>Dictation</h3><p>On your Mac: words appear when you pause. Instant: audio goes to ElevenLabs.</p><div id="b-dictation"></div></section>
       <section><h3>Pendant</h3><p>Choose when Life transcribes and when it should warn you about recording.</p><div id="b-pendant"></div></section>
       <section><h3>This phone allows</h3><p>Notifications are already called out above.</p><div id="b-allows"></div></section>
       <section><h3>Help</h3><p>Open a separate turn for diagnostics or backup.</p><div id="b-help"></div></section>
     </article>
   </main>
-  <!-- Grounded in Settings/LiveSettingsBlock.swift, FaceIDRow.swift, AppearanceRow.swift, ThreadLayoutRow.swift, ServerRow.swift; PhoneAccess in Kit/Sources/LifeConnector/Onboarding.swift.
+  <!-- Grounded in Settings/LiveSettingsBlock.swift, FaceIDRow.swift, AppearanceRow.swift, ServerRow.swift; PhoneAccess in Kit/Sources/LifeConnector/Onboarding.swift.
        Product: ../../product.md; decisions: ../philosophy.md (30 Nov). -->
   <script type="module">
     import { LiveSettingsBlock, QuestionBlock, TableBlock } from "../system/index.js";
@@ -41,8 +41,8 @@
     const action = (label) => QuestionBlock({answers:[label],recommended:label});
     const quiet = (label) => QuestionBlock({answers:[label]});
     const choice = (label,values,selected) => '<section><b>'+label+'</b>'+QuestionBlock({answers:values,recommended:selected})+'</section>';
-    const sending = LiveSettingsBlock({keys:["faceid","appear"]}) + choice("Thread",["Threaded","Pager","Mix"],"Pager");
-    const pendant = LiveSettingsBlock({keys:["Transcribe what it hears"]}) +
+    const sending = LiveSettingsBlock({keys:["faceid","appear"]});
+    const pendant = LiveSettingsBlock({keys:["pendant"]}) +
       choice("Remind me to open the app",["Off","10 min","15 min","30 min","60 min"],"Off") +
       choice("Warn me at low battery",["Off","10%","20%","30%"],"20%") +
       choice("Warn me when storage fills",["Off","70%","80%","90%"],"80%");

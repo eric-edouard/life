@@ -21,6 +21,8 @@ test("a reply is recorded once, replayed without the provider, a changed ask is 
         headers: { "content-type": "text/event-stream" },
       });
     },
+    // Match the caller: macOS lets a wildcard and a loopback listener share a port.
+    hostname: "127.0.0.1",
     port: 0,
   });
   const file = join(mkdtempSync(join(tmpdir(), "replay-")), "recordings.jsonl");
@@ -158,6 +160,7 @@ test("a failure, or a stream failed or cut midway, is passed on, never kept: the
           status,
         });
       },
+      hostname: "127.0.0.1",
       port: 0,
     });
     const file = join(
@@ -206,6 +209,7 @@ test("two tool answers that differ only outside reminders have different fingerp
 test("a REST read is replayed by its method, path and query, its content type kept", async () => {
   const upstream = Bun.serve({
     fetch: (req) => Response.json({ path: new URL(req.url).search }),
+    hostname: "127.0.0.1",
     port: 0,
   });
   const file = join(mkdtempSync(join(tmpdir(), "replay-")), "recordings.jsonl");

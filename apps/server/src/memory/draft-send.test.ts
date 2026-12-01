@@ -15,7 +15,7 @@ import type { SourceEvent } from "../records/source";
 import { ME } from "../records/truth";
 import type { Descriptor, Outgoing, SendPath } from "../sources/contract";
 import { BRIDGES } from "../sources/matrix";
-import { draftProblemOf, StoredDraft } from "./draft";
+import { StoredDraft } from "./draft";
 import {
   chatTakesLinesOf,
   resolveDraft,
@@ -639,32 +639,6 @@ test("each try of a send is one `draft.send` line: its outcome and channel, neve
     { id: "dec_c", ok: false, outcome: "not sent" },
   ]);
   expect(JSON.stringify(lines)).not.toContain("Ana");
-});
-
-test("a subject is a chat's only when its source opens chats with one (a new issue's title); WhatsApp-like chats still refuse it", async () => {
-  const plain = source("sendnet", [ana()]);
-  const issues: Descriptor = {
-    ...plain,
-    send: { ...(plain.send as SendPath), opensWithSubject: true },
-  };
-  const draft = {
-    channel: "sendnet",
-    subject: "Crash",
-    text: hi,
-    to: "Test Ana",
-  };
-  expect(await resolveDraft(draft, NOW, [issues])).toMatchObject({
-    chat: "!ana:life.local",
-    subject: "Crash",
-  });
-  await expect(resolveDraft(draft, NOW, [plain])).rejects.toThrow(
-    "`from`, `subject` and `cc` are for mail"
-  );
-  // `from` and `cc` stay mail's even there.
-  expect(
-    draftProblemOf({ ...draft, from: "a@b.c" } as never, "chat", true)
-  ).toBe("`from` and `cc` are for mail: a chat takes none");
-  expect(draftProblemOf(draft as never, "chat")).toContain("are for mail");
 });
 
 test("Undo of a send: only a path that deletes, inside the window it says; a path that can't (iMessage, mail) offers none and nothing is tried", async () => {

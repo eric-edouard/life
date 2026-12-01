@@ -1,5 +1,6 @@
 import LifeConnector
 import SwiftUI
+import UIKit
 
 // The thread's components (docs/design/2026-11-23-chat-first/2026-11-25-app-v4-design-system.md): what the screens are built
 // from. Pure views over plain values, no store: the catalog shows each in every state, and a screen only assembles.
@@ -63,30 +64,53 @@ extension View {
     }
 }
 
-/// His question, heading its turn: centred, at `step` when given (turn by turn's title), else stepped down by its
-/// length. `waiting` goes when he is back, `failed` is tapped to ask again; Life's mark sits under it.
+/// His question heads its turn, in a trailing bubble in the threaded layout. `waiting` goes when he is back, `failed` is tapped to ask again; Life's mark sits under it.
 struct ThreadTurnQuestion: View {
     enum State { case sent, waiting, failed }
     let words: String
     var state = State.sent
     var reaction: Reaction?
-    var step: TypeStep?
     /// A failed question is tapped to ask again.
     var retry: () -> Void = {}
     @ScaledMetric private var mark = Metrics.reactionMark
+    @Environment(\.designCatalog) private var catalog
+    @Environment(\.colorScheme) private var scheme
 
-    private var size: TypeStep {
-        if let step { return step }
-        return switch ThreadTurns.size(of: words) {
-        case .short: .profileName
-        case .medium: .header
-        case .long: .rowTitle
-        }
+    private var centered: Bool { catalog.value("owner.alignment") == "center" }
+    private var hasBackground: Bool { catalog.value("owner.background") != "none" }
+    private var background: Color {
+        let value = catalog.value("owner.background")
+        let colors: [String: Color] = [
+            "none": .clear, "tint": Palette.tint, "bg": Palette.bg, "fg": Palette.fg,
+            "card": Palette.card, "tile": Palette.tile, "sheet": Palette.sheet, "paper": Palette.paper,
+            "muted": Palette.muted, "faint": Palette.faint, "line": Palette.line, "flag": Palette.flag,
+            "ai": Palette.ai, "ok": Palette.ok, "on": Palette.on,
+        ]
+        if let color = colors[value] { return color }
+        let pair = value.split(separator: "/")
+        guard pair.count == 2, let light = UInt32(pair[0].dropFirst(), radix: 16),
+            let dark = UInt32(pair[1].dropFirst(), radix: 16)
+        else { return Palette.card }
+        return Palette.token(dark: dark, light: light)
+    }
+
+    // Pick black or white by WCAG relative luminance, independently in both appearances.
+    private var foreground: Color {
+        let value = catalog.value("owner.background")
+        guard hasBackground, value != "tint" else { return Palette.fg }
+        let traits = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        UIColor(background).resolvedColor(with: traits).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        func linear(_ v: CGFloat) -> CGFloat { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        return luminance > 0.179 ? Palette.onLightBubble : Palette.onDarkBubble
     }
 
     private var question: some View {
-        Text(words).font(size).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
+        Text(words).font(.ownerMessage).foregroundStyle(foreground)
+            .padding(.horizontal, hasBackground ? catalog.number("owner.horizontalPadding") : 0)
+            .padding(.vertical, hasBackground ? catalog.number("owner.verticalPadding") : 0)
+            .background(background, in: .rect(cornerRadius: Metrics.Radius.block))
             // Only a failed question is a button: a disabled one would dim his words.
             .onTapGesture { if state == .failed { retry() } }
             .accessibilityAddTraits(state == .failed ? .isButton : [])
@@ -94,7 +118,7 @@ struct ThreadTurnQuestion: View {
     }
 
     var body: some View {
-        VStack(spacing: Metrics.Spacing.xs) {
+        VStack(alignment: centered ? .center : .trailing, spacing: catalog.number("owner.statusGap")) {
             question
             if let reaction { ReactionMark(reaction: reaction).frame(width: mark, height: mark) }
             if state == .waiting {
@@ -103,10 +127,12 @@ struct ThreadTurnQuestion: View {
                     Glyph(.clock, size: 13)
                     Text("when you're back")
                 }
-                .font(.meta).foregroundStyle(Palette.muted)
+                .font(.threadCaption).foregroundStyle(Palette.muted)
             }
         }
-        .padding(.vertical, Metrics.Spacing.s)
+        .padding(.leading, centered ? catalog.number("owner.inset") / 2 : catalog.number("owner.inset"))
+        .padding(.trailing, centered ? catalog.number("owner.inset") / 2 : 0)
+        .frame(maxWidth: .infinity, alignment: centered ? .center : .trailing)
     }
 }
 
@@ -206,6 +232,7 @@ struct ThreadItemRow<Detail: View>: View {
     var pill: RowPill?
     /// It has a card to unfold: the chevron. A row whose tap does something else (asks again) has none.
     var canFold = true
+    var isInteractive = true
     /// Shown on its own (an ask Life brought, the one ask of an answer): open, it is one dark card.
     var isAlone = false
     let toggle: () -> Void
@@ -217,38 +244,32 @@ struct ThreadItemRow<Detail: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             HStack(spacing: Metrics.Spacing.s) {
-                Button(action: toggle) {
-                    HStack(spacing: Metrics.Spacing.m) {
-                        ItemDisc(face: face, icon: icon)
-                        VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                            // Two lines at most on the row, ending "…" (the prototype's `rows2`); whole once open.
-                            // Past the default text sizes both wrap whole, so no words are cut.
-                            Text(title).font(.rowTitle).multilineTextAlignment(.leading)
-                                .lineLimit(isOpen || isLargeText ? nil : 2)
-                            // The line under it stays one line, ending "…".
-                            lineView.lineLimit(isLargeText ? nil : 1)
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        if canFold, !isCard, pill == nil || isOpen {
-                            Glyph(.fold, size: 18).foregroundStyle(Palette.muted).rotationEffect(
-                                .degrees(isOpen ? 0 : 180))
-                        }
-                    }
-                    .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+                if isInteractive {
+                    Button(action: toggle) { header }
+                        .buttonStyle(.plain).identified(ref.map(AID.askRow))
+                        .accessibilityValue(
+                            [
+                                state == .stopped ? "Stopped" : nil,
+                                canFold && !isCard ? (isOpen ? "Expanded" : "Collapsed") : nil,
+                            ].compactMap { $0 }.joined(separator: ", ")
+                        )
+                        .accessibilityHint(canFold && !isCard ? (isOpen ? "Folds" : "Unfolds") : "")
+                } else {
+                    header.identified(ref.map(AID.askRow))
                 }
-                .buttonStyle(.plain).identified(ref.map(AID.askRow))
-                .accessibilityValue(state == .stopped ? "Stopped" : "")
-                .accessibilityHint(canFold && !isCard ? (isOpen ? "Folds" : "Unfolds") : "")
                 if state == .queued, let ref {
                     Color.clear.frame(width: 1, height: 1).accessibilityLabel("Goes when Life is back")
                         .accessibilityIdentifier(AID.askQueued(ref))
                 }
                 // One tap beside the row, 32 high (the prototype's `.lt`).
-                if let pill, !isOpen {
-                    Button(pill.title, action: pill.tap).font(.heading).foregroundStyle(Palette.muted)
-                        .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: 32)
-                        .background(Palette.tint, in: .capsule).buttonStyle(.plain).identified(pill.id)
+                if let pill, !isOpen, state != .settled {
+                    Button(action: pill.tap) {
+                        Text(pill.title).font(.heading).foregroundStyle(Palette.muted)
+                            .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: 32)
+                            .background(Palette.tint, in: .capsule)
+                            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).identified(pill.id)
                 }
             }
             if isOpen {
@@ -269,6 +290,27 @@ struct ThreadItemRow<Detail: View>: View {
         .washes(on: state.kind)
     }
 
+    private var header: some View {
+        HStack(spacing: Metrics.Spacing.m) {
+            ItemDisc(face: face, icon: icon, isExpanded: isOpen)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                // Two lines at most on the row, ending "…" (the prototype's `rows2`); whole once open.
+                // Past the default text sizes both wrap whole, so no words are cut.
+                Text(title).font(isOpen ? .header : .rowTitle).multilineTextAlignment(.leading)
+                    .lineLimit(isOpen || isLargeText ? nil : 2)
+                // The line under it stays one line, ending "…".
+                lineView.lineLimit(isLargeText ? nil : 1)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if canFold, !isCard, pill == nil || isOpen {
+                Glyph(.fold, size: 18).foregroundStyle(Palette.muted).rotationEffect(
+                    .degrees(isOpen ? 0 : 180))
+            }
+        }
+        .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+    }
+
     @ViewBuilder private var lineView: some View {
         switch state {
         case .underWay(let progress, let estimate):
@@ -281,6 +323,11 @@ struct ThreadItemRow<Detail: View>: View {
                 Glyph(.tick, size: 13).foregroundStyle(Palette.ok)
                 Text(outcome).font(.line).foregroundStyle(Palette.muted)
             }
+        case .queued:
+            HStack(spacing: Metrics.Spacing.xs) {
+                Glyph(.clock, size: 13).accessibilityHidden(true)
+                Text(line ?? UICopy.queued)
+            }.font(.line).foregroundStyle(Palette.muted)
         case .stopped: Text("Stopped").font(.line).foregroundStyle(Palette.muted)
         case .looking:
             HStack(spacing: Metrics.Spacing.s) {
@@ -292,6 +339,11 @@ struct ThreadItemRow<Detail: View>: View {
                 Glyph(.tick, size: 13).foregroundStyle(Palette.ok)
                     .accessibilityLabel("Settled").identified(ref.map(AID.askSettled))
                 if let line { Text(line).font(.line).foregroundStyle(Palette.muted) }
+                if let pill {
+                    Text("·").font(.line).foregroundStyle(Palette.muted)
+                    Button(pill.title, action: pill.tap).font(.lineStrong).buttonStyle(.plain)
+                        .frame(minHeight: Metrics.tapTarget).identified(pill.id)
+                }
             }
         default: if let line { Self.coral(line).font(.line).foregroundStyle(Palette.muted).contentTransition(.opacity) }
         }
@@ -311,7 +363,9 @@ struct ThreadItemRow<Detail: View>: View {
 struct ItemDisc: View {
     let face: ItemFace?
     var icon = Glyph.Mark.doc
-    @ScaledMetric private var size = Metrics.disc
+    var isExpanded = false
+    @ScaledMetric private var disc = Metrics.disc
+    private var size: CGFloat { isExpanded ? disc * Metrics.askDisc / Metrics.disc : disc }
 
     var body: some View {
         Group {

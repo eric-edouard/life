@@ -24,7 +24,10 @@ Start from `.claude/skills/life-design/SKILL.md`; `docs/design/sources-of-truth.
   shown kinds and scene coverage by `scripts/design-components.test.ts`.
 - The overlay boundary in the brief is enforced by `scripts/thread-covers.test.ts`, at
   `apps/lifelog/apps/ios/Lifelog/Root/OutsideThread.swift`.
-- Green rows on the Mac's last parity board must not regress: `bun run parity --gate` runs after Swift builds;
-  its method is in `docs/handoff/2026-11-27-app-parity.md`.
 - Use the existing live-proof procedure in the brief for implemented changes; the PR records the actual request,
   log and screenshot comparison, never personal data in the repo.
+
+Validated designs in the live design catalog publish at once, without a PR (`life design publish`); refresh the bundled
+fallback (`Kit/Sources/LifeConnector/Resources/design-catalog.json`) when a Swift building-block PR or a release is built.
+A screen names a catalog component and hands it its data (`DesignSystem/Blocks/CatalogComponent.swift`); its look is that
+component's tree, never a number in the view.

@@ -3,7 +3,7 @@ import { CANDIDATES } from "../core/embedder";
 import { fuse } from "../core/fusion";
 import { redact } from "../core/redact";
 import { readOwnerName } from "../models/prompt-parts";
-import { turnPlace, withStore } from "../sources/voice-server";
+import { readStore, turnPlace, withStore } from "../sources/voice-server";
 import { searchVoice } from "../sources/voice-server-search";
 import {
   currentSummaries,
@@ -23,13 +23,14 @@ import {
   unitLine,
   withIndex,
 } from "./index-rows";
-import { deletionsNow, episodesWhere, readIndex } from "./memory-files";
+import { deletionsNow, episodesWhere } from "./memory-files";
+import { readPassageCandidates } from "./passages";
 import { directoryPartiesOf, OWNER } from "./read-truth";
 import { situationBlock } from "./situation-parts";
 import { readSituationNow, situated } from "./situations";
 import { listening } from "./sources";
 import { holdsName } from "./units";
-import { embedQuery, readNearest } from "./vectors";
+import { embedQuery, readNearestGroups } from "./vectors";
 import { readPeople } from "./who";
 import { chatHits, focus, holdsAll, MAIL_HITS, mailHits } from "./words";
 import {
@@ -86,48 +87,46 @@ function rowsFor<R extends { id: string }>(
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
-/**
- * The ids best for an FTS `query`, fused (`fuse`): by meaning (`vector` against the stored hashes `hashes` selects) and by
- * words (`words`, its rows ranked by FTS), both over `args`.
- */
-function rankedIds(
+/** The candidates for a section's FTS query, by stored hash and by words. */
+function candidatesOf(
   db: Database,
   query: string,
-  vector: number[] | undefined,
+  hasVector: boolean,
   sql: { hashes: string; words: string },
   args: string[]
 ) {
-  return fuse([
-    readNearest(vector, () =>
-      db.query<{ id: string; hash: string }, string[]>(sql.hashes).all(...args)
-    ),
-    query
+  return {
+    hashes: hasVector
+      ? db
+          .query<{ id: string; hash: string }, string[]>(sql.hashes)
+          .all(...args)
+      : [],
+    held: query
       ? db
           .query<{ id: string }, string[]>(sql.words)
           .all(query, ...args)
           .map((r) => r.id)
       : [],
-  ])
-    .slice(0, LIMIT + 1)
-    .map(([id]) => id);
+  };
 }
 
-/**
- * The ids of the units best for `q` within `range`, by meaning (`vector`) and by words: `AND` holds every word
- * (search), `OR` any, ranked by FTS (a matter's evidence: its words are never all in a mail's).
- */
-export function rankedUnitIds(
+const rankedIds = (near: string[], held: string[]) =>
+  fuse([near, held])
+    .slice(0, LIMIT + 1)
+    .map(([id]) => id);
+
+function unitCandidates(
   db: Database,
   q: string,
   range: DayRange,
-  vector: number[] | undefined,
-  op: "AND" | "OR" = "AND"
+  hasVector: boolean,
+  op: "AND" | "OR"
 ) {
   const u = between("u.date", range);
-  return rankedIds(
+  return candidatesOf(
     db,
     ftsQuery(q, op),
-    vector,
+    hasVector,
     {
       hashes: `select u.id, h.hash from units u join search_hashes h on h.id = u.id where 1${u.sql}`,
       words: `select u.id from unit_search s join units u on u.id = s.id
@@ -135,6 +134,39 @@ export function rankedUnitIds(
     },
     u.args
   );
+}
+
+function observationCandidates(
+  db: Database,
+  q: string,
+  range: DayRange,
+  hasVector: boolean
+) {
+  const o = between("o.date", range);
+  return candidatesOf(
+    db,
+    ftsQuery(q, "AND"),
+    hasVector,
+    {
+      hashes: `select o.id, h.hash from observations o join search_hashes h on h.id = o.id where ${CURRENT}${o.sql}`,
+      words: `select o.id from search s join observations o on o.id = s.id
+          where search match ? and ${CURRENT}${o.sql} order by rank limit ${CANDIDATES}`,
+    },
+    o.args
+  );
+}
+
+/** The units best for a query: AND holds every word (search), OR any (matter evidence). */
+export function rankedUnitIds(
+  db: Database,
+  q: string,
+  range: DayRange,
+  vector: number[] | undefined,
+  op: "AND" | "OR" = "AND"
+) {
+  const c = unitCandidates(db, q, range, !!vector, op);
+  const [near = []] = readNearestGroups(vector, [c.hashes]);
+  return rankedIds(near, c.held);
 }
 
 /** The units of `ids`, in their order. */
@@ -145,32 +177,13 @@ export const unitRowsOf = (db: Database, ids: string[]) =>
     ids
   );
 
-/** The observations and units best for `q` by meaning (`vector`) and by words (holding them all), fused (`fuse`). */
-export function matches(
-  db: Database,
-  q: string,
-  range: DayRange = {},
-  vector?: number[]
-) {
-  const o = between("o.date", range);
+function matchedLines(db: Database, obsIds: string[], unitIds: string[]) {
   const observations = rowsFor<Row>(
     db,
-    `select ${COLUMNS} from observations o where o.id in (select value from json_each(?))`,
-    rankedIds(
-      db,
-      ftsQuery(q, "AND"),
-      vector,
-      {
-        hashes: `select o.id, h.hash from observations o join search_hashes h on h.id = o.id where ${CURRENT}${o.sql}`,
-        words: `select o.id from search s join observations o on o.id = s.id
-          where search match ? and ${CURRENT}${o.sql} order by rank limit ${CANDIDATES}`,
-      },
-      o.args
-    )
+    `select ${COLUMNS} from observations o where o.id in (select value from json_each(?)) and ${CURRENT}`,
+    obsIds
   ).map(line);
-  const units = unitRowsOf(db, rankedUnitIds(db, q, range, vector)).map(
-    unitLine
-  );
+  const units = unitRowsOf(db, unitIds).map(unitLine);
   if (observations.length + units.length === 0) {
     return ["(nothing found)"];
   }
@@ -201,76 +214,105 @@ export const shownVoiceHitsOf = <
 
 /** The voice section of `search`: the voice server's best passages for the words, each with its place in its conversation. */
 async function voiceHits(words: string, range: DayRange) {
-  if (!listening()) {
-    return ["(no voice source)"];
-  }
   try {
+    if (!listening()) {
+      return ["(no voice source)"];
+    }
     const hits = shownVoiceHitsOf(await searchVoice(words, range, VOICE_LIMIT));
-    return withStore((store) =>
-      hits.length > 0
-        ? hits.map((h) => {
-            const at = h.capturedFrom ? `${localTime(h.capturedFrom)}` : "?";
-            const p = turnPlace(store, h.jobId, h.firstTurn);
-            return `- ${p?.conversation ?? h.conversationId} ${at} turn ${p?.offset ?? 0}: ${focus(redact(h.text), words, VOICE_MAX).replace(/\s*\n\s*/g, " / ")}`;
-          })
-        : ["(nothing found)"]
+    if (hits.length === 0) {
+      return ["(nothing found)"];
+    }
+    return await withStore(
+      (store) =>
+        hits.map((h) => {
+          const at = h.capturedFrom ? `${localTime(h.capturedFrom)}` : "?";
+          const p = turnPlace(store, h.jobId, h.firstTurn);
+          return `- ${p?.conversation ?? h.conversationId} ${at} turn ${p?.offset ?? 0}: ${focus(redact(h.text), words, VOICE_MAX).replace(/\s*\n\s*/g, " / ")}`;
+        }),
+      readStore
     );
   } catch (e) {
     return [`(voice search unavailable: ${(e as Error).message})`];
   }
 }
 
-/** The ids of `items` best for the query: by meaning (`vector`, the stored hashes of their texts) and by words (`holds`), fused (`fuse`). */
-function rankedOf(
-  vector: number[] | undefined,
+/** The stored hashes of a section's texts, and the ids holding every word. */
+function textCandidates(
+  db: Database,
   items: { id: string; text: string }[],
-  holds: (text: string) => boolean
+  holds: (text: string) => boolean,
+  hasVector: boolean
 ) {
-  return fuse([
-    readNearest(
-      vector,
-      () =>
-        readIndex((db) =>
-          db
-            .query<{ id: string; hash: string }, [string]>(
-              "select id, hash from search_hashes where id in (select value from json_each(?))"
-            )
-            .all(JSON.stringify(items.map((i) => i.id)))
-        ) ?? []
-    ),
-    items
+  return {
+    hashes: hasVector
+      ? db
+          .query<{ id: string; hash: string }, [string]>(
+            "select id, hash from search_hashes where id in (select value from json_each(?))"
+          )
+          .all(JSON.stringify(items.map((i) => i.id)))
+      : [],
+    held: items
       .filter((i) => holds(i.text))
       .toReversed()
       .map((i) => i.id),
-  ]).map(([id]) => id);
+  };
 }
 
 /** `from`/`to` (local days, both included) bound every section. Each ranks by meaning and by words, fused (`fuse`). */
 export async function search(words: string, o: DayRange = {}) {
   const range = dayRange(o.from, o.to);
   const { note, vector } = await embedQuery(words);
-  // The voice server's search is a network call: the chats are read meanwhile.
   const holds = holdsAll(words);
-  const [voice, chats, mail, all, summaries] = await Promise.all([
-    voiceHits(words, range),
-    chatHits(words, range, vector),
-    mailHits(words, range, vector),
+  const voice = voiceHits(words, range);
+  const [all, summaries] = await Promise.all([
     episodesWhere(() => true),
-    currentSummaries(),
+    currentSummaries(readStore).catch(() => []),
   ]);
   const inside = all.filter(inDays(o));
-  const ranked = rankedOf(
-    vector,
-    inside.map((m) => ({ id: m.id, text: episodeTextNow(m) })),
-    holds
+  const spoken = summaries.filter((h) => daysMeet(o, localDate(h.at)));
+  const candidates = withIndex((db) => ({
+    episodes: textCandidates(
+      db,
+      inside.map((m) => ({ id: m.id, text: episodeTextNow(m) })),
+      holds,
+      !!vector
+    ),
+    observations: observationCandidates(db, words, o, !!vector),
+    summaries: textCandidates(
+      db,
+      spoken.map((h) => ({ id: h.ref, text: summaryTextOf(h) })),
+      holds,
+      !!vector
+    ),
+    units: unitCandidates(db, words, o, !!vector, "AND"),
+  }));
+  if (typeof candidates === "string") {
+    return candidates;
+  }
+  const chat = readPassageCandidates(words, range, false, undefined, !!vector);
+  const mail = readPassageCandidates(words, range, true, undefined, !!vector);
+  const [
+    episodeNear = [],
+    summaryNear = [],
+    obsNear = [],
+    unitNear = [],
+    chatNear = [],
+    mailNear = [],
+  ] = readNearestGroups(vector, [
+    candidates.episodes.hashes,
+    candidates.summaries.hashes,
+    candidates.observations.hashes,
+    candidates.units.hashes,
+    chat.hashes,
+    mail.hashes,
+  ]);
+  const ranked = fuse([episodeNear, candidates.episodes.held]).map(
+    ([id]) => id
   );
   const top = new Set(ranked.slice(0, LIMIT));
   const found = inside.filter((m) => top.has(m.id));
-  const spoken = summaries.filter((h) => daysMeet(o, localDate(h.at)));
-  const rankedSummaries = rankedOf(
-    vector,
-    spoken.map((h) => ({ id: h.ref, text: summaryTextOf(h) })),
-    holds
+  const rankedSummaries = fuse([summaryNear, candidates.summaries.held]).map(
+    ([id]) => id
   );
   const topSummaries = rankedSummaries.slice(0, LIMIT);
   const foundSummaries = topSummaries.flatMap(
@@ -282,6 +324,11 @@ export async function search(words: string, o: DayRange = {}) {
     new Set(found.map((m) => m.id)),
     !(o.from || o.to)
   );
+  const [voiceLines, chats, mailLines] = await Promise.all([
+    voice,
+    chatHits(words, range, vector, { candidates: chat, near: chatNear }),
+    mailHits(words, range, vector, { candidates: mail, near: mailNear }),
+  ]);
   return withIndex((db) => [
     ...(note ? [note, ""] : []),
     ...situations,
@@ -306,16 +353,20 @@ export async function search(words: string, o: DayRange = {}) {
         ]
       : []),
     ...(found.length > 0 ? ["Observations and units:"] : []),
-    ...matches(db, words, o, vector),
+    ...matchedLines(
+      db,
+      rankedIds(obsNear, candidates.observations.held),
+      rankedIds(unitNear, candidates.units.held)
+    ),
     "",
     `Voice (exact spoken words, the best ${VOICE_LIMIT}: narrow with \`from\`/\`to\` for others; conversation id, time, turn: \`fetch <id> --from-turn <turn>\`):`,
-    ...voice,
+    ...voiceLines,
     "",
     "Chats and notes (the best passages: a chat's messages close in time, a note's version, or one photo with its place, scenes, words and description; each heading says where to read more):",
     ...chats,
     "",
     `Mail (no newsletters: the best ${MAIL_HITS} thread-days; each its unit, \`fetch <unit>\` for the thread):`,
-    ...mail,
+    ...mailLines,
   ]);
 }
 

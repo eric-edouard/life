@@ -3,38 +3,27 @@ import LifeConnector
 import SwiftUI
 
 /// What Life says: its Markdown (headings, lists, quotes, code, tables) and, between, its own blocks. What it can't
-/// show (an image, HTML) shows as its words. It opens with a headline: an answer of one idea (its words alone) at
-/// `idea` and the rest at `header`, else its first paragraph at `profileName` (docs/design/philosophy.md, "The thread").
+/// show (an image, HTML) shows as its words.
 struct AnswerView: View {
     let parts: [AnswerPart]
     let actions: BlockActions
     /// It just landed: its parts arrive one after another, each from blur.
     var arrives = false
 
-    @Environment(\.answerHeadline) private var smallerHeadline
+    @Environment(\.designCatalog) private var catalog
     @Environment(\.openURL) private var openURL
     @Environment(LifeStore.self) private var life: LifeStore?
     /// A `life:` link tapped in a part, by the part's place: what it names unfolds under it.
     @State private var unfolded: [Int: String] = [:]
 
-    /// An answer of one idea: its words alone.
-    static func isOneIdea(_ parts: [AnswerPart]) -> Bool {
-        if parts.count == 1, case .markdown = parts[0] { true } else { false }
-    }
-
-    private var isOneIdea: Bool { Self.isOneIdea(parts) }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+        VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
             ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
                 Group {
                     switch part {
                     case .markdown(let text):
-                        MarkdownView(
-                            text: text, headline: i == 0 ? smallerHeadline ?? (isOneIdea ? .idea : .profileName) : nil,
-                            paragraph: isOneIdea ? .header : nil
-                        )
-                        .environment(\.openURL, OpenURLAction { unfold($0, in: i) })
+                        MarkdownView(text: text, isAnswer: true)
+                            .environment(\.openURL, OpenURLAction { unfold($0, in: i) })
                         if let ref = unfolded[i] { LinkUnfold(ref: ref).transition(Motion.appears) }
                     case .block(let block): BlockView(block: block, actions: actions)
                     }
@@ -55,11 +44,6 @@ struct AnswerView: View {
         Motion.animate { unfolded[part] = unfolded[part] == ref ? nil : ref }
         return .handled
     }
-}
-
-extension EnvironmentValues {
-    /// Where answers are smaller (earlier turns' pages), their headline's step.
-    @Entry var answerHeadline: TypeStep?
 }
 
 /// Life's stored reading of someone or a matter (its situation), drawn as Ask Life's answers are. Its blocks act on

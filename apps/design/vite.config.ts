@@ -1,14 +1,15 @@
 // The designs app: a viewer over docs/design, themed by assets/brand/tokens.css. The Mac serves it from the live
 // checkout, so what it shows is always what the checkout holds: nothing is built, copied or deployed. On the owner's
 // Mac (not in the repo): the LaunchAgent `com.ericedouard.life-designs` runs `bun run design` in ~/Work/life, and the
-// cloudflared route `designs.ericedouard.com` in ~/.cloudflared/config.yml points at its port. Both folders are served at their repo paths, so every design's
+// cloudflared route `https://designs.ericedouard.com` in ~/.cloudflared/config.yml points at its port. Both folders are served at their repo paths, so every design's
 // own relative links keep working.
 import { execFileSync } from "node:child_process";
-import { createReadStream, existsSync, readdirSync, statSync } from "node:fs";
+import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { APP, readComponentOverview } from "../../scripts/component-overview";
 import { checkShownKind, readShownKindPages } from "../../scripts/shown-kinds";
 import {
   BRIEF_FILE,
@@ -20,17 +21,9 @@ import {
 
 const REPO = join(import.meta.dirname, "../..");
 const SERVED = ["docs/design", "assets/brand", BRIEF_FILE];
-/** The parity board's last run (`bun run parity`): never committed, served for the Parity tab. Its pictures are the app's
- *  flow shots over the prototype's made-up data. */
-const PARITY = "docs/design/2026-11-23-chat-first/parity";
-const parityFiles = () =>
-  existsSync(join(REPO, PARITY))
-    ? readdirSync(join(REPO, PARITY))
-        .filter((f) => f === "board.json" || f.endsWith(".jpg"))
-        .map((f) => `${PARITY}/${f}`)
-    : [];
 const LIST = "virtual:design-files";
 /** Each shown kind as the In code pages show it, read once at the server's start (nothing generated is committed). */
+const OVERVIEW = "virtual:component-overview";
 const KINDS = "virtual:shown-kinds";
 const TYPES: Record<string, string> = {
   ".css": "text/css",
@@ -47,7 +40,7 @@ const TYPES: Record<string, string> = {
 };
 
 /** The files the app may serve: docs/design's and the brand's in the working tree, committed or not (a new design shows
- *  before it is committed), never one git ignores (generated output such as the parity board's pictures). */
+ *  before it is committed), never one git ignores. */
 const servedFiles = () =>
   execFileSync(
     "git",
@@ -55,7 +48,6 @@ const servedFiles = () =>
     { cwd: REPO, encoding: "utf8" }
   )
     .split("\n")
-    .concat(parityFiles())
     .filter((f) => f && existsSync(join(REPO, f)));
 
 const git = (...args: string[]) =>
@@ -105,8 +97,18 @@ function servedFolders(): Plugin {
   return {
     configureServer: (server) => {
       // A file added or removed changes what is served and listed: read the list again and reload.
-      server.watcher.add(SERVED.map((s) => join(REPO, s)));
-      server.watcher.on("all", (event) => {
+      server.watcher.add([...SERVED, APP].map((s) => join(REPO, s)));
+      server.watcher.on("all", (event, path) => {
+        if (
+          path.startsWith(`${join(REPO, APP)}/`) ||
+          path.startsWith(`${join(REPO, "docs/design")}/`)
+        ) {
+          const overview = server.moduleGraph.getModuleById(`\0${OVERVIEW}`);
+          if (overview) {
+            server.moduleGraph.invalidateModule(overview);
+            server.ws.send({ type: "full-reload" });
+          }
+        }
         if (event !== "add" && event !== "unlink") {
           return;
         }
@@ -162,15 +164,19 @@ function servedFolders(): Plugin {
       });
     },
     load: (id) => {
+      if (id === `\0${OVERVIEW}`) {
+        return `export default ${JSON.stringify(readComponentOverview())};`;
+      }
       if (id === `\0${KINDS}`) {
         return `export default ${JSON.stringify(readShownKindPages())};`;
       }
       return id === `\0${LIST}`
-        ? `export default ${JSON.stringify([...served].filter((f) => (f.startsWith(ROOT) && !f.startsWith(PARITY)) || f === BRIEF_FILE))};`
+        ? `export default ${JSON.stringify([...served].filter((f) => f.startsWith(ROOT) || f === BRIEF_FILE))};`
         : undefined;
     },
     name: "served-folders",
-    resolveId: (id) => (id === LIST || id === KINDS ? `\0${id}` : undefined),
+    resolveId: (id) =>
+      id === LIST || id === KINDS || id === OVERVIEW ? `\0${id}` : undefined,
   };
 }
 

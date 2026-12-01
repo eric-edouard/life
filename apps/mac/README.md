@@ -12,7 +12,7 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
   - `Integration.swift`: one integration as `/status/integrations` serves it, its state, its helpers and its icon.
   - `Brand.swift`: Life's colours, type, radii and the L, copied from `assets/brand/tokens.css` (`docs/brand.md`).
   - `Helper.swift`: runs the helper with `LIFE_CODE_DIR`, `LIFE_OWNER_DATA_DIR` and `LIFE_STATE_DIR` (Life's secrets are
-    files there), and decodes its `app` and `computer` answers and the watcher's status reads.
+    files there), and decodes its `app` and `computer` answers and the gateway's status reads.
   - `Supervisor.swift`: keeps the helper commands a host keeps running (`supervised`), starts the nightly tick at its
     interval, and reads `life app` and the integrations every minute.
 - `Sources/LifeEventKit`: `life-eventkit`, the permissions helper: one-shot commands for an access card (`access status|ask`) and the Past calendar through EventKit.

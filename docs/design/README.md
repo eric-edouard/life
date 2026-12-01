@@ -30,7 +30,7 @@ App v4 is a picked scenario from 26 Nov; later explicit picks govern their scope
 
 | Design | What it is |
 |---|---|
-| [Parity board](2026-11-23-chat-first/2026-11-26-parity-board.html) | Each prototype state beside the app's screen of it, and whether it is green. `bun run parity` writes it to `parity/` (never committed); the owner's verdicts are [`parity-verdicts.json`](parity-verdicts.json), told in chat |
+| [Parity board](2026-11-23-chat-first/2026-11-26-parity-board.html) | History: each prototype state beside the app's screen of it, and whether it was green (the board and its runs were removed on 1 Dec) |
 | [Reviewer prompt](2026-11-23-chat-first/2026-11-26-parity-review.md) | What the fresh reviewer is asked of each pair |
 | [Library against the iPhone app](2026-11-30-library-vs-app.md) | Read-only comparison of the 15 HTML components with Swift and App v4, by difference and source line |
 
@@ -41,15 +41,14 @@ Three pages the designs app draws itself, never copies:
 - **Brand:** every value of [`tokens.css`](../../assets/brand/tokens.css) and the mark, with the rules of
   [`docs/brand.md`](../brand.md) and the current brief.
 - **Glow:** the optional edge, off by default in the app, live in each of its design states.
-- **Components:** the HTML library, [`system/`](system/index.js): each component by its Swift name, what it takes and
-  the shown kinds it draws, drawn by the library itself.
+- **Components** shows each library drawing beside its design file, Swift view, inputs and open exceptions.
+  It also lists the app views awaiting designs. The page and coverage checks read the same sources.
 
 The app's In code pages list every shown kind (`SHOWN_KINDS`, `scripts/shown-kinds.ts`) with its parameters, a form of
 them checked against its real zod schema, its library drawing and its design states; Sync gives each its sync status,
 never typed. Each kind's entry is in [`shown-kinds.json`](shown-kinds.json): the component that draws it and its design
-states, each with its scene, the part it draws, its parity row and what it waits on (`planned`). Every side-panel scene
-is a state's or in its `leftOut` with why, so the board and the list cover the same scenes
-(`design-components.test.ts` checks).
+states, each with its scene, the part it draws and what it waits on (`planned`). Every side-panel scene is a state's or
+in its `leftOut` with why, so the prototype and the list cover the same scenes (`design-components.test.ts` checks).
 
 ## History
 
@@ -61,17 +60,19 @@ is a state's or in its `leftOut` with why, so the board and the list cover the s
 
 ## Proposals
 
-Catalog of proposals and picks. A pick governs its scope immediately; "In App v4" records a port to the prototype, not approval of every detail.
+Picked scenes and proposals. A pick governs its scope immediately; "In App v4" records a port to the prototype, not approval of every detail.
 
 | Design | What it is | Where it stands |
 |---|---|---|
-| [Pendant](2026-11-30-undesigned-areas/pendant.html) | Two ways to arrange status, the immediate recording switch, recovery, pairing and replacement on its existing page | Open |
-| [Phone onboarding](2026-11-30-undesigned-areas/onboarding.html) | Two row layouts for the picked permission list, its in-place Why?, messaging apps and the setup question | Open |
-| [Settings rows · three layouts](2026-12-01-settings-rows/index.html) | Three complete in-thread layouts, all settings and permission states, focused switch and offer; dark and light. Grouped controls recommended | Open |
-| [Settings rows](2026-11-30-undesigned-areas/settings-rows.html) | Compact groups or groups with context; every real setting acts in place in one turn | Open |
-| [Connection](2026-11-30-undesigned-areas/connection.html) | Next action first or check results first, for Life and the pendant server | Open |
-| [Profile](2026-11-30-undesigned-areas/profile.html) | Open asks and matters first, then situation; details or ways to reach the person next | Open |
-| [Backup and restore](2026-11-30-undesigned-areas/backup.html) | One action group or separate create and restore sections, including the restored-library confirmation | Open |
+| [Selected phone scenes](2026-12-01-picked-scenes/README.md) | The thirteen approved layouts, with their behavior, examples and original board sources. | Picked |
+| [Thread items · Next move](2026-12-01-thread-items/index.html) | A print workshop across live rows, voices, notices and decisions. Design only. | Picked |
+| [Shared components · In line](2026-12-01-shared-components/index.html) | Controls, row feedback, checks, fields, clips and links. Design only. | Picked |
+| [Pendant](2026-11-30-undesigned-areas/pendant.html) | Two ways to arrange status, the immediate recording switch, recovery, pairing and replacement on its existing page | Set aside |
+| [Phone onboarding](2026-11-30-undesigned-areas/onboarding.html) | Two row layouts for the picked permission list, its in-place Why?, messaging apps and the setup question | Set aside |
+| [Settings rows](2026-11-30-undesigned-areas/settings-rows.html) | Compact groups or groups with context; every real setting acts in place in one turn | Set aside |
+| [Connection](2026-11-30-undesigned-areas/connection.html) | Next action first or check results first, for Life and the pendant server | Set aside |
+| [Profile](2026-11-30-undesigned-areas/profile.html) | Open asks and matters first, then situation; details or ways to reach the person next | Set aside |
+| [Backup and restore](2026-11-30-undesigned-areas/backup.html) | One action group or separate create and restore sections, including the restored-library confirmation | Set aside |
 | [Tell Life about this, v2](2026-11-30-tell-life-about-this-v2.html) | Proposal, revises v1 on the owner's verdict: only on an opened item, never on a list row. A worded "Tell Life" pill arms a bar above the ask field (two joins with the rounded field to choose from), the placeholder names the item, sending is his own turn "About <title>: …", processing shows only on the pill, then the thread scrolls to his turn and Life's answer | [Picked](philosophy.md#30-nov-2026) |
 | [Tell Life about this](2026-11-30-tell-life-about-this.html) | Set aside in favour of [v2](2026-11-30-tell-life-about-this-v2.html). Proposal, three variations: tell Life one thing about one item, the way a messaging app replies to a message. An action on rows and cards, a bar pinned on the field naming the item, the placeholder, "Telling Life…" until Life has it, Life's answer as a normal turn, cancel. A quiet mark and joined bar; a press menu and floating chip; the item itself rising into the bar | Set aside |
 | [Onboarding: the host](2026-11-28-onboarding/index.html) | Round 2. The setup window on a Mac (bundle M; How far back is H), the same as a local page in the browser on Windows (W), then the menu bar or tray with one dot per integration and a red dot when one breaks; every screen reads one list, [the integrations](2026-11-28-onboarding/integrations.js), a screen whose answer is known is skipped (try Reinstall), and every step can fail (try Things go wrong) | Open |
@@ -81,7 +82,7 @@ Catalog of proposals and picks. A pick governs its scope immediately; "In App v4
 | [Mini projects](2026-11-28-mini-projects/index.html) | A one-off project from the ask to done, composed only of general components any project fills (status line, self-ticking checklist, question with examples, preview link with versions, plan with its cap and Build it, batch list or many drafts with Send all, result); every scene switches between a photo library cleanup and a child's party invites, scene 0 shows each component with its data shape; made-up data, new parts marked "new component" | Open |
 | [The chat, one component](2026-11-28-chat-component/index.html) | The one chat Life shows wherever a chat shows, three ways (as the app, as Life's thread, as a transcript), in every app and draft it takes; the two not chosen are deleted | Open |
 | [Card shapes](2026-11-28-card-shapes/index.html) | What goes in a card, every card kind of App v4 three ways: one shared shape, a shape per kind, or spoken (Life says the card as a sentence, the thing itself under it); each folded in the turn by turn's sideways row, unfolding on a tap; pick a kind and a variation | Open |
-| [Into the chat](2026-11-29-into-the-chat/index.html) | Every screen, sheet, menu and line the iPhone app shows outside the thread (pairing, profile, connection, diagnostics, backup, settings, sign-in, notices, the count, the hint), each as one turn in the three thread layouts; what stays outside and why; his picks of 30 Nov in, and the order to port it to the app | [Picked](philosophy.md#30-nov-2026) |
+| [Into the chat](2026-11-29-into-the-chat/index.html) | Every screen, sheet, menu and line the iPhone app shows outside the thread (pairing, profile, connection, diagnostics, backup, settings, sign-in, notices, the count, the hint), each as one turn in the conversation; what stays outside and why; his picks of 30 Nov in, and the order to port it to the app | [Picked](philosophy.md#30-nov-2026) |
 | [Turn by turn: the real flow](2026-11-28-turn-by-turn-v3/2026-11-28-real-flow.md) | What really happens when you ask Life, with measured timings and your decisions of 28 Nov | [Picked](philosophy.md#28-nov-2026) |
 | [Hey Life, turn by turn](2026-11-23-chat-first/2026-11-27-hey-life-turns.html) | “Hey Life” from your words to the answer: heard, the tap, Life working, the answer; not heard, offline, slow, couldn’t do it, heard late | [Picked](philosophy.md#27-nov-2026) |
 | [v5 turn by turn](2026-11-23-chat-first/2026-11-27-v5-turns.html) | Turn by turn instead of a thread, chosen as the next direction on 27 Nov 2026; [the verdict](2026-11-23-chat-first/2026-11-27-v5-turns-proposal.md), [where it stands](../handoff/2026-11-27-turn-by-turn.md) | [In App v4](philosophy.md#29-nov-2026) |
