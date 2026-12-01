@@ -12,7 +12,25 @@ struct MarkdownView: View {
     @Environment(\.dynamicTypeSize) private var size
     var isAnswer = false
     @Environment(\.designCatalog) private var catalog
-    private var boldFont: Font { TypeStep.threadStrong.resolved(catalog).font(at: size) }
+    private var bodyStep: TypeStep { (isAnswer ? TypeStep.threadBody : (paragraph ?? .body15)).resolved(catalog) }
+    private var boldStep: TypeStep { (isAnswer ? TypeStep.threadStrong : (paragraph ?? .bodyBold)).resolved(catalog) }
+    private var codeStep: TypeStep { (isAnswer ? TypeStep.answerCode : .codeInline).resolved(catalog) }
+
+    private var inlineFonts: InlineFonts { inlineFonts(body: bodyStep, bold: boldStep) }
+
+    private func inlineFonts(for step: TypeStep) -> InlineFonts {
+        let resolved = step.resolved(catalog)
+        return inlineFonts(body: resolved, bold: resolved)
+    }
+
+    private func inlineFonts(body: TypeStep, bold: TypeStep) -> InlineFonts {
+        InlineFonts(
+            bold: bold.font(at: size),
+            italic: body.font(at: size, italic: true),
+            boldItalic: bold.font(at: size, italic: true),
+            code: codeStep.font(at: size)
+        )
+    }
 
     var body: some View {
         let blocks = ContextMarkdown.blocks(text)
@@ -39,21 +57,23 @@ struct MarkdownView: View {
                 isAnswer
                 ? (level == 1 ? .greeting : level == 2 ? .threadHeading2 : .threadHeading3)
                 : (level <= 2 ? .rowTitle : .header)
-            Text(runs.attributed).font(step).accessibilityAddTraits(.isHeader)
+            Text(runs.attributed(fonts: inlineFonts(for: step))).font(step).accessibilityAddTraits(.isHeader)
         case .paragraph(let runs):
-            let bold = isAnswer ? boldFont : (paragraph ?? .bodyBold).font(at: size)
-            let text = Text(runs.attributed(bold: bold))
+            let text = Text(runs.attributed(fonts: inlineFonts))
             if isAnswer { text.font(.threadBody) } else if let paragraph { text.font(paragraph) } else { text }
         case .list(let items):
             ListView(
                 items: items, spacing: isAnswer ? catalog.number("answer.listItemGap") : Metrics.Spacing.xs,
-                bold: isAnswer ? boldFont : nil,
+                fonts: inlineFonts,
                 markerGap: isAnswer ? catalog.number("answer.listMarkerGap") : Metrics.Spacing.s)
         case .quote(let runs, let source):
             VStack(alignment: .leading, spacing: 2) {
-                Text(runs.attributed(bold: isAnswer ? boldFont : nil))
+                Text(runs.attributed(fonts: inlineFonts))
                 if let source {
-                    Text(source.attributed).font(isAnswer ? .threadCaption : .line).foregroundStyle(Palette.muted)
+                    let sourceStep: TypeStep = isAnswer ? .threadCaption : .line
+                    Text(source.attributed(fonts: inlineFonts(for: sourceStep)))
+                        .font(sourceStep.resolved(catalog).font(at: size, italic: true))
+                        .foregroundStyle(Palette.muted)
                 }
             }
             .padding(.leading, Metrics.Spacing.m).overlay(alignment: .leading) {
@@ -68,11 +88,16 @@ struct MarkdownView: View {
             Grid(alignment: .leading, horizontalSpacing: Metrics.Spacing.l, verticalSpacing: Metrics.Spacing.xs) {
                 GridRow {
                     ForEach(Array(head.enumerated()), id: \.offset) { _, c in
-                        Text(c.attributed).font(isAnswer ? .threadStrong : .heading)
+                        let headStep: TypeStep = isAnswer ? .threadStrong : .heading
+                        Text(c.attributed(fonts: inlineFonts(for: headStep))).font(headStep)
                     }
                 }
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    GridRow { ForEach(Array(row.enumerated()), id: \.offset) { _, c in Text(c.attributed) } }
+                    GridRow {
+                        ForEach(Array(row.enumerated()), id: \.offset) { _, c in
+                            Text(c.attributed(fonts: inlineFonts))
+                        }
+                    }
                 }
             }
         case .space: Color.clear.frame(height: Metrics.Spacing.s)
@@ -83,7 +108,7 @@ struct MarkdownView: View {
 private struct ListView: View {
     let items: [ContextListItem]
     let spacing: CGFloat
-    let bold: Font?
+    let fonts: InlineFonts
     let markerGap: CGFloat
 
     var body: some View {
@@ -92,9 +117,9 @@ private struct ListView: View {
                 HStack(alignment: .firstTextBaseline, spacing: markerGap) {
                     Text(item.marker).foregroundStyle(Palette.muted)
                     VStack(alignment: .leading, spacing: spacing) {
-                        Text(item.text.attributed(bold: bold)).fixedSize(horizontal: false, vertical: true)
+                        Text(item.text.attributed(fonts: fonts)).fixedSize(horizontal: false, vertical: true)
                         if !item.items.isEmpty {
-                            ListView(items: item.items, spacing: spacing, bold: bold, markerGap: markerGap)
+                            ListView(items: item.items, spacing: spacing, fonts: fonts, markerGap: markerGap)
                         }
                     }
                 }
@@ -121,27 +146,43 @@ extension URL {
     static func lifeName(_ url: URL) -> String? { url.fragment?.removingPercentEncoding }
 }
 
+/// Fonts for inline Markdown runs where Manrope's variable face ignores SwiftUI's presentation intents alone.
+struct InlineFonts {
+    var bold: Font?
+    var italic: Font?
+    var boldItalic: Font?
+    var code: Font?
+}
+
 extension [Inline] {
     /// The runs as one styled text. A web or system link opens; a `life:` name is bold and opens (`life-open:`): `AnswerView` unfolds it, else `RootView` opens it.
-    var attributed: AttributedString { attributed(bold: nil) }
+    var attributed: AttributedString { attributed(fonts: InlineFonts()) }
 
-    /// `bold`: the font of a bold run, where the text's own font is a fixed weight of the one variable face, which the
-    /// strong mark alone leaves unchanged.
-    func attributed(bold: Font?) -> AttributedString {
+    func attributed(fonts: InlineFonts) -> AttributedString {
         reduce(into: AttributedString()) { text, run in
             var piece = AttributedString(run.text)
-            if run.isBold {
-                piece.inlinePresentationIntent = .stronglyEmphasized
-                if let bold { piece.font = bold }
-            }
+            if run.isBold { piece.inlinePresentationIntent = .stronglyEmphasized }
             if run.isItalic {
                 piece.inlinePresentationIntent = (piece.inlinePresentationIntent ?? []).union(.emphasized)
             }
-            if run.isCode { piece.inlinePresentationIntent = .code }
+            if run.isStrikethrough { piece.strikethroughStyle = .single }
+            if run.isCode {
+                piece.inlinePresentationIntent = .code
+                if let code = fonts.code { piece.font = code }
+            } else if run.isBold && run.isItalic {
+                if let boldItalic = fonts.boldItalic { piece.font = boldItalic }
+            } else if run.isBold {
+                if let bold = fonts.bold { piece.font = bold }
+            } else if run.isItalic {
+                if let italic = fonts.italic { piece.font = italic }
+            }
             switch run.link {
-            case .web(let url), .system(let url): piece.link = url
+            case .web(let url), .system(let url):
+                piece.link = url
+                piece.underlineStyle = .single
             case .life(let ref, _):
                 piece.inlinePresentationIntent = .stronglyEmphasized
+                if let bold = fonts.bold { piece.font = bold }
                 piece.link = .lifeOpen(ref, name: run.text)
             case nil: break
             }

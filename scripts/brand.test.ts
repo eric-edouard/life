@@ -249,13 +249,10 @@ test("the L is one outline: the icons', the wordmark's and the menu bar's are th
   ]).toEqual([l, l, l]);
 });
 
-test("the ask field covers the thread with the opaque tile in both themes", async () => {
+test("the ask field floats in native Liquid Glass (1 Dec 2026 pick)", async () => {
   const field = await asset(
     "apps/lifelog/apps/ios/Lifelog/Field/AskField.swift"
   );
-  const library = await asset("docs/design/system/system.css");
-  expect(field).toContain(".background(Palette.tile,");
-  expect(library).toContain(".thread-field{background:var(--tile)");
-  expect(light.tile).toBeDefined();
-  expect(dark.tile).toBeDefined();
+  expect(field).toContain(".glassEffect(.regular.interactive(),");
+  expect(field).not.toContain(".background(Palette.tile,");
 });

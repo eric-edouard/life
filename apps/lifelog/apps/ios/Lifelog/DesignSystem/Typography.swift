@@ -70,17 +70,23 @@ struct TypeStep: Equatable {
     static let codeInline = TypeStep(size: 13.5, weight: 450, style: .footnote, isMono: true)
     static let codeBlock = TypeStep(size: 13, weight: 450, style: .footnote, isMono: true)
 
-    /// The step at a Dynamic Type size.
-    func font(at size: DynamicTypeSize) -> Font {
-        let descriptor = UIFontDescriptor(fontAttributes: [
+    /// The step at a Dynamic Type size. `italic`: Manrope has no italic face, so an oblique matrix slants it cleanly.
+    func font(at size: DynamicTypeSize, italic: Bool = false) -> Font {
+        let slant = CGAffineTransform(a: 1, b: 0, c: 0.21, d: 1, tx: 0, ty: 0)
+        var descriptor = UIFontDescriptor(fontAttributes: [
             .family: "Manrope",
             // The variation axis `wght` by its four-character tag.
             kCTFontVariationAttribute as UIFontDescriptor.AttributeName: [0x7767_6874: weight],
         ])
-        let base =
-            isMono
-            ? UIFont.monospacedSystemFont(ofSize: self.size, weight: UIFont.Weight(rawValue: (weight - 450) / 500))
-            : UIFont(descriptor: descriptor, size: self.size)
+        if italic, !isMono { descriptor = descriptor.withMatrix(slant) }
+        let base: UIFont
+        if isMono {
+            let mono = UIFont.monospacedSystemFont(
+                ofSize: self.size, weight: UIFont.Weight(rawValue: (weight - 450) / 500))
+            base = italic ? UIFont(descriptor: mono.fontDescriptor.withMatrix(slant), size: self.size) : mono
+        } else {
+            base = UIFont(descriptor: descriptor, size: self.size)
+        }
         let category = size.contentSizeCategory
         let scaled = UIFontMetrics(forTextStyle: style).scaledFont(
             for: base, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))

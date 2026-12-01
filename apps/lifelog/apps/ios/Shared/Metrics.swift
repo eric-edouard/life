@@ -75,6 +75,8 @@ enum Metrics {
         static let block: CGFloat = 18
         /// A sheet, a panel, the floating player.
         static let sheet: CGFloat = 22
+        /// A floating capsule pill concentric with a 36 pt button at 8 pt inset (18 + 8 = 26).
+        static let pill: CGFloat = 26
         /// The aura's ring where the screen does not give its own corner (`UIScreen.cornerRadius`).
         static let screen: CGFloat = 55
     }

@@ -207,7 +207,8 @@ struct PairingCard: View {
                 }
             } catch {
                 let failure = ConnectionCheck.failure(error)
-                offer.runs[connection]?.failedAt = failure.isLink ? 0 : offer.runs[connection]?.passed
+                let passed = offer.runs[connection]?.passed
+                offer.runs[connection]?.failedAt = failure.isLink ? 0 : passed
                 offer.runs[connection]?.reason = failure.reason
             }
         }
