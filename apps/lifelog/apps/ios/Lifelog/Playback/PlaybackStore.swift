@@ -231,7 +231,7 @@ final class PlaybackStore {
         let phrase = speech
         let deadline =
             clockNow + .milliseconds(PlaybackQuiet.speechMillisRemaining(until: update.span.upperBound, at: now))
-        quietSaves = Task {
+        quietSaves = Task { [self] in
             _ = await previous?.value
             let saved: Bool
             do {
