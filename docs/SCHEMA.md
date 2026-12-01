@@ -337,6 +337,20 @@ words found in the later step's own quote), `at`, `madeBy`,
 `schemaVersion`. A pair in a line is not judged again by the same prompt, whatever the subject (`madeBy.prompt`; a new prompt asks every still-open step again). A link deletes nothing: what it ends is worked out when read
 (`endingsOf`, `memory/endings.ts`: the first link whose two ends are both current and that he did not call wrong in a fact check). The readers read it (a link ends its step "probably" until his word).
 
+## attention-matters.jsonl
+
+Unified attention matters (`records/attention.ts`, `memory/attention-state.ts`, `memory/attention-store.ts`), one
+`AttentionMatter` revision per line, append-only outside `memory-lock.ts`: `id` (`matter_` and 12 hex, preserved across
+migration), `rev`, `matterKey`, `title`, `goal`, `nextStep`, `people` (folded dynamically via `people.refOf` at read
+time), `projects`, `areas`, `steps` (`obs_…`, to-do ledger keys, or canonical source refs), `impact`
+(`low` | `medium` | `high`), `evidence` (`strong` | `uncertain`), `delivery` (`private` | `offer`), `benefit`,
+`delayCost`, `unknowns`, `sources` (1–6 canonical `sourceRef`s with `at`, optional `channel` and `quote`), `state`
+(`open` | `offered` | `probably_done` | `done` | `dismissed`), `materialChange`, `deadline`, `nextCheck`,
+`snoozedUntil`, `notifiedAt`, `notifiedDeadline`, `notifiedVersions`, `closedAt`, `closingRefs`, `rejectedClosures`,
+`policyHash` (per-subject 16-hex SHA-256 of live `suppress`/`catch` rules), `feedback`, `at`, `madeBy`, `schemaVersion`.
+Read via `readAttentionMatters`: any revision whose `id`, `sources[].sourceRef`, or `steps[].ref` is deleted or cut
+under `deletionsNow()` is skipped, falling back to an earlier unaffected revision or hiding the matter whole.
+
 ## matters.jsonl
 
 The matters step's calls (`memory/matters.ts`), one line each, append-only: `matters`

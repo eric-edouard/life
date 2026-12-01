@@ -1,0 +1,416 @@
+import { expect, test } from "bun:test";
+import {
+  AttentionControl,
+  AttentionResolve,
+  AttentionUpsert,
+} from "../records/attention";
+import {
+  applyControl,
+  applyResolve,
+  applyUpsert,
+  markOffered,
+  resolveAttentionPeople,
+  shouldInterrupt,
+  sourceVersionsOf,
+  verifySources,
+} from "./attention-state";
+
+const POLICY = "0123456789abcdef";
+const T0 = "2026-12-01T10:00:00Z";
+const T1 = "2026-12-01T12:00:00Z";
+const T2 = "2026-12-01T14:00:00Z";
+
+const baseUpsert = (
+  overrides: Partial<Parameters<typeof AttentionUpsert.parse>[0]> = {}
+) =>
+  AttentionUpsert.parse({
+    areas: ["admin"],
+    deadline: "2026-12-05T17:00:00Z",
+    delivery: "offer",
+    evidence: "strong",
+    goal: "Pay the electricity invoice before disconnect",
+    impact: "high",
+    matterKey: "pay-electricity-invoice-dec",
+    people: ["person:p-one"],
+    projects: [],
+    sources: [
+      {
+        at: "2026-12-01T09:00:00Z",
+        channel: "gmail",
+        quote: "Your electricity bill is due by Dec 5",
+        sourceRef: "msg:gmail|m1",
+      },
+    ],
+    steps: [{ kind: "to_do", ref: "obs_000000000001" }],
+    title: "Electricity invoice due Dec 5",
+    ...overrides,
+  });
+
+test("delivery gate interrupts only on offer + strong + medium/high, respects snooze, versions, and strictly earlier deadline_advanced", () => {
+  const created = applyUpsert(undefined, baseUpsert(), {
+    at: T0,
+    policyHash: POLICY,
+  });
+  expect(created.ok).toBe(true);
+  if (!created.ok) {
+    throw new Error("expected ok");
+  }
+  const m = created.matter;
+  // Auto-scheduled nextCheck = deadline - 24h since unnotified and > 15m away.
+  expect(m.nextCheck).toBe("2026-12-04T17:00:00.000Z");
+  expect(shouldInterrupt(m, new Date(T0))).toBe(true);
+
+  // Private, uncertain, or low impact never interrupt.
+  expect(shouldInterrupt({ ...m, delivery: "private" }, new Date(T0))).toBe(
+    false
+  );
+  expect(shouldInterrupt({ ...m, evidence: "uncertain" }, new Date(T0))).toBe(
+    false
+  );
+  expect(shouldInterrupt({ ...m, impact: "low" }, new Date(T0))).toBe(false);
+
+  // After offering, same source versions do not re-interrupt.
+  const offered = markOffered(m, T0);
+  expect(offered.state).toBe("offered");
+  expect(offered.notifiedVersions).toBe(sourceVersionsOf(m.sources));
+  expect(shouldInterrupt(offered, new Date(T1))).toBe(false);
+
+  // New source version with materialChange = "none" still does not re-interrupt.
+  const sameChange = applyUpsert(
+    offered,
+    baseUpsert({
+      materialChange: "none",
+      sources: [
+        ...m.sources,
+        {
+          at: "2026-12-01T11:00:00Z",
+          channel: "gmail",
+          quote: "Reminder about your electricity bill",
+          sourceRef: "msg:gmail|m2",
+        },
+      ],
+    }),
+    { at: T1, policyHash: POLICY }
+  );
+  expect(sameChange.ok).toBe(true);
+  if (!sameChange.ok) {
+    throw new Error("expected ok");
+  }
+  expect(shouldInterrupt(sameChange.matter, new Date(T1))).toBe(false);
+
+  // deadline_advanced re-interrupts ONLY when new deadline is strictly earlier than notifiedDeadline.
+  const laterDeadline = applyUpsert(
+    offered,
+    baseUpsert({
+      deadline: "2026-12-06T17:00:00Z",
+      materialChange: "deadline_advanced",
+      sources: [
+        {
+          at: "2026-12-01T11:00:00Z",
+          channel: "gmail",
+          quote: "Bill moved to Dec 6",
+          sourceRef: "msg:gmail|m3",
+        },
+      ],
+    }),
+    { at: T1, policyHash: POLICY }
+  );
+  expect(
+    laterDeadline.ok && shouldInterrupt(laterDeadline.matter, new Date(T1))
+  ).toBe(false);
+
+  const earlierDeadline = applyUpsert(
+    offered,
+    baseUpsert({
+      deadline: "2026-12-03T17:00:00Z",
+      materialChange: "deadline_advanced",
+      sources: [
+        {
+          at: "2026-12-01T11:00:00Z",
+          channel: "gmail",
+          quote: "Bill moved earlier to Dec 3",
+          sourceRef: "msg:gmail|m4",
+        },
+      ],
+    }),
+    { at: T1, policyHash: POLICY }
+  );
+  expect(
+    earlierDeadline.ok && shouldInterrupt(earlierDeadline.matter, new Date(T1))
+  ).toBe(true);
+
+  // Snooze blocks until snoozedUntil, then re-interrupts once snooze ends.
+  const snoozed = applyControl(
+    offered,
+    AttentionControl.parse({ kind: "snooze", until: T2 }),
+    { at: T1, policyHash: POLICY }
+  );
+  expect(shouldInterrupt(snoozed, new Date(T1))).toBe(false);
+  expect(shouldInterrupt(snoozed, new Date(T2))).toBe(true);
+});
+
+test("upsert rejects past deadlines and out-of-horizon nextCheck, and clamps nextCheck", () => {
+  const past = applyUpsert(
+    undefined,
+    baseUpsert({ deadline: "2026-11-30T10:00:00Z" }),
+    { at: T0, policyHash: POLICY }
+  );
+  expect(past).toEqual({ ok: false, reason: "deadline_passed" });
+
+  const tooFar = applyUpsert(
+    undefined,
+    baseUpsert({ nextCheck: "2027-03-01T10:00:00Z" }),
+    { at: T0, policyHash: POLICY }
+  );
+  expect(tooFar).toEqual({ ok: false, reason: "next_check_out_of_range" });
+
+  // Requested 2m from now gets clamped to minimum 15m.
+  const soon = applyUpsert(
+    undefined,
+    baseUpsert({ nextCheck: "2026-12-01T10:02:00Z" }),
+    { at: T0, policyHash: POLICY }
+  );
+  expect(soon.ok).toBe(true);
+  if (soon.ok) {
+    expect(soon.matter.nextCheck).toBe("2026-12-01T10:15:00.000Z");
+  }
+});
+
+test("resolve requires fresh-read verification, enforces two-tier closure, and supports pair-scoped rejection", () => {
+  const created = applyUpsert(undefined, baseUpsert(), {
+    at: T0,
+    policyHash: POLICY,
+  });
+  if (!created.ok) {
+    throw new Error("expected ok");
+  }
+  const m = created.matter;
+
+  // Missing from readInRun -> rejected.
+  const resolvePay = AttentionResolve.parse({
+    evidence: "strong",
+    id: m.id,
+    sources: [
+      {
+        at: T1,
+        channel: "gmail",
+        quote: "Payment of 1200 received thank you",
+        sourceRef: "msg:gmail|m_paid",
+      },
+    ],
+  });
+  const unverified = applyResolve(m, resolvePay, {
+    at: T1,
+    policyHash: POLICY,
+    readInRun: new Map(),
+  });
+  expect(unverified).toEqual({
+    missing: ["msg:gmail|m_paid"],
+    ok: false,
+    reason: "unverified_sources",
+  });
+
+  // Wrong quote -> rejected by locate().
+  const badQuote = applyResolve(m, resolvePay, {
+    at: T1,
+    policyHash: POLICY,
+    readInRun: new Map([
+      ["msg:gmail|m_paid", { text: "Unrelated newsletter text here" }],
+    ]),
+  });
+  expect(badQuote.ok).toBe(false);
+
+  // Uncertain evidence with verified structured record -> probably_done.
+  const uncertain = applyResolve(
+    m,
+    AttentionResolve.parse({
+      evidence: "uncertain",
+      id: m.id,
+      sources: [{ at: T1, sourceRef: "pay_001" }],
+    }),
+    {
+      at: T1,
+      policyHash: POLICY,
+      readInRun: new Map([["pay_001", { verifiedRecord: true }]]),
+    }
+  );
+  expect(uncertain.ok).toBe(true);
+  if (!uncertain.ok) {
+    throw new Error("expected ok");
+  }
+  expect(uncertain.matter.state).toBe("probably_done");
+
+  // Strong verified quote -> done (no confirmation card needed).
+  const closed = applyResolve(m, resolvePay, {
+    at: T1,
+    policyHash: POLICY,
+    readInRun: new Map([
+      [
+        "msg:gmail|m_paid",
+        { text: "Receipt: Payment of 1200 received thank you." },
+      ],
+    ]),
+  });
+  expect(closed.ok).toBe(true);
+  if (!closed.ok) {
+    throw new Error("expected ok");
+  }
+  expect(closed.matter.state).toBe("done");
+  expect(closed.matter.closingRefs).toEqual(["msg:gmail|m_paid"]);
+
+  // Owner rejects that specific closure -> reopens and blocks ONLY (matterId, msg:gmail|m_paid).
+  const reopened = applyControl(
+    closed.matter,
+    AttentionControl.parse({
+      closingRef: "msg:gmail|m_paid",
+      kind: "reject_closure",
+    }),
+    { at: T2, policyHash: POLICY }
+  );
+  expect(reopened.state).toBe("open");
+  expect(reopened.rejectedClosures).toEqual(["msg:gmail|m_paid"]);
+
+  // Same closing ref is now blocked.
+  const retrySame = applyResolve(reopened, resolvePay, {
+    at: T2,
+    policyHash: POLICY,
+    readInRun: new Map([
+      [
+        "msg:gmail|m_paid",
+        { text: "Receipt: Payment of 1200 received thank you." },
+      ],
+    ]),
+  });
+  expect(retrySame).toEqual({ ok: false, reason: "closure_rejected" });
+
+  // A genuinely new closing ref still succeeds.
+  const newClose = applyResolve(
+    reopened,
+    AttentionResolve.parse({
+      evidence: "strong",
+      id: m.id,
+      sources: [{ at: T2, sourceRef: "pay_confirmed_2" }],
+    }),
+    {
+      at: T2,
+      policyHash: POLICY,
+      readInRun: new Map([["pay_confirmed_2", { verifiedRecord: true }]]),
+    }
+  );
+  expect(newClose.ok && newClose.matter.state).toBe("done");
+});
+
+test("safe reopen blocks done/dismissed without strictly newer source and allowed materialChange", () => {
+  const created = applyUpsert(undefined, baseUpsert(), {
+    at: T0,
+    policyHash: POLICY,
+  });
+  if (!created.ok) {
+    throw new Error("expected ok");
+  }
+  const done = applyControl(
+    created.matter,
+    AttentionControl.parse({ kind: "handled" }),
+    { at: T1, policyHash: POLICY }
+  );
+  const dismissed = applyControl(
+    created.matter,
+    AttentionControl.parse({ kind: "dismiss" }),
+    { at: T1, policyHash: POLICY }
+  );
+
+  // Old source or wrong materialChange -> blocked on done.
+  expect(
+    applyUpsert(done, baseUpsert({ materialChange: "new_option" }), {
+      at: T2,
+      policyHash: POLICY,
+    })
+  ).toEqual({ ok: false, reason: "reopen_blocked" });
+
+  expect(
+    applyUpsert(done, baseUpsert({ materialChange: "condition_changed" }), {
+      at: T2,
+      policyHash: POLICY,
+    })
+  ).toEqual({ ok: false, reason: "reopen_blocked" });
+
+  // Offset-bearing timestamp earlier in UTC (15:00+07:00 == 08:00Z < 12:00Z) must NOT reopen.
+  expect(
+    applyUpsert(
+      done,
+      baseUpsert({
+        materialChange: "condition_changed",
+        sources: [
+          {
+            at: "2026-12-01T15:00:00+07:00",
+            channel: "gmail",
+            quote: "Earlier message in local offset",
+            sourceRef: "msg:gmail|m_offset_old",
+          },
+        ],
+      }),
+      { at: T2, policyHash: POLICY }
+    )
+  ).toEqual({ ok: false, reason: "reopen_blocked" });
+
+  // condition_changed + strictly newer source -> reopens done and strips stale step endings.
+  const reopenedDone = applyUpsert(
+    done,
+    baseUpsert({
+      materialChange: "condition_changed",
+      sources: [
+        {
+          at: T2,
+          channel: "gmail",
+          quote: "Payment bounced please retry",
+          sourceRef: "msg:gmail|m_bounced",
+        },
+      ],
+      steps: [],
+    }),
+    { at: T2, policyHash: POLICY }
+  );
+  expect(reopenedDone.ok && reopenedDone.matter.state).toBe("open");
+  expect(
+    reopenedDone.ok && reopenedDone.matter.steps[0]?.ending
+  ).toBeUndefined();
+
+  // dismissed allows new_option + strictly newer source.
+  const reopenedDismissed = applyUpsert(
+    dismissed,
+    baseUpsert({
+      materialChange: "new_option",
+      sources: [
+        {
+          at: T2,
+          channel: "gmail",
+          quote: "New autopay discount available",
+          sourceRef: "msg:gmail|m_opt",
+        },
+      ],
+    }),
+    { at: T2, policyHash: POLICY }
+  );
+  expect(reopenedDismissed.ok && reopenedDismissed.matter.state).toBe("open");
+});
+
+test("resolveAttentionPeople folds people dynamically via refOf and verifySources checks structured records", () => {
+  const created = applyUpsert(
+    undefined,
+    baseUpsert({ people: ["person:inf_aaa", "person:p-one"] }),
+    { at: T0, policyHash: POLICY }
+  );
+  if (!created.ok) {
+    throw new Error("expected ok");
+  }
+  const folded = resolveAttentionPeople(created.matter, (ref) =>
+    ref === "person:inf_aaa" ? "person:p-one" : ref
+  );
+  expect(folded.people).toEqual(["person:p-one"]);
+  expect(
+    verifySources(
+      [{ at: T0, sourceRef: "pay_1" }],
+      new Map([["pay_1", { verifiedRecord: false }]])
+    ).ok
+  ).toBe(false);
+});

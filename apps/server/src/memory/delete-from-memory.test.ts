@@ -4,9 +4,16 @@ import { dirname, join } from "node:path";
 import { appendJsonl, writeJson } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
 import { setSettings, settings } from "../core/settings";
+import { AttentionUpsert } from "../records/attention";
 import { Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { Unit } from "../records/unit";
+import { applyUpsert } from "./attention-state";
+import {
+  ATTENTION_MATTERS,
+  appendAttentionMatter,
+  readAttentionMatters,
+} from "./attention-store";
 import { DECISIONS } from "./decision-lines";
 import { decisionsNow, requestDecision } from "./decisions";
 import {
@@ -439,5 +446,82 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
     rmSync(DECISIONS, { force: true });
     rmSync(INDEX, { force: true });
     rmSync(PASSAGES, { force: true });
+  }
+});
+
+test("deleteFromMemory resolves attention-only matters by id and previews/hides them via cited source refs", async () => {
+  const waSource = SOURCES.find((s) => s.name === "whatsapp");
+  if (!(waSource && "read" in waSource)) {
+    throw new Error("whatsapp source missing");
+  }
+  const savedMessageAt = waSource.messageAt;
+  const savedRead = waSource.read;
+  const prevSources = settings().sources;
+  const day = "2026-12-01";
+  const ev: SourceEvent = {
+    at: `${day}T10:00:00.000Z`,
+    chat: "chat-att",
+    fromMe: false,
+    id: "att_m1",
+    sender: "p-one",
+    source: "whatsapp",
+    text: "Please pay the studio deposit by Friday",
+  };
+  waSource.messageAt = (id) =>
+    id === ev.id ? { first: ev.at, last: ev.at } : undefined;
+  waSource.read = () => [ev];
+  setSettings({ sources: ["whatsapp"] });
+  const created = applyUpsert(
+    undefined,
+    AttentionUpsert.parse({
+      delivery: "offer",
+      evidence: "strong",
+      goal: "Pay studio deposit",
+      impact: "high",
+      matterKey: "studio-deposit-del",
+      sources: [
+        {
+          at: ev.at,
+          channel: "whatsapp",
+          quote: "pay the studio deposit",
+          sourceRef: "msg:whatsapp|att_m1",
+        },
+      ],
+      title: "Studio deposit",
+    }),
+    { at: `${day}T10:05:00.000Z`, policyHash: "0123456789abcdef" }
+  );
+  if (!created.ok) {
+    throw new Error("expected attention matter");
+  }
+  appendAttentionMatter(created.matter);
+  try {
+    // Preview by cited message ref reaches the attention matter via merged DeletionLayers.
+    const byMsg = await deleteFromMemory({
+      refs: ["msg:whatsapp|att_m1"],
+      said: "remove studio deposit message",
+    });
+    expect("reaches" in byMsg && byMsg.reaches.matters).toEqual([
+      created.matter.id,
+    ]);
+
+    // Preview + confirm by attention-only matter id resolves via resolvedTargetOf and hides it.
+    const askById = {
+      refs: [created.matter.id],
+      said: "delete studio deposit matter",
+    };
+    const preview = await deleteFromMemory(askById);
+    expect("confirm" in preview && preview.refs[0]?.line).toBe(
+      "Studio deposit"
+    );
+    const confirm = "confirm" in preview ? preview.confirm : "";
+    await deleteFromMemory({ ...askById, confirm });
+    expect(readAttentionMatters()).toEqual([]);
+  } finally {
+    waSource.messageAt = savedMessageAt;
+    waSource.read = savedRead;
+    setSettings({ sources: prevSources });
+    rmSync(ATTENTION_MATTERS, { force: true });
+    rmSync(CORRECTIONS, { force: true });
   }
 });

@@ -26,6 +26,8 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   until his word.
 - `matters.jsonl`: `memory/matters.ts`. Only the current prompt's lines are read, so a prompt bump changes every matter
   id: ask first. A line holds steps, never a status (`matterOf` works it out at read).
+- `attention-matters.jsonl`: `appendAttentionMatter` (`memory/attention-store.ts`), single-line synchronous appends
+  outside `memory-lock.ts`; `readAttentionMatters` projects the latest revision per id not citing a deleted/cut source.
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, the
   arrival reader and voice naming on arrival (his yes of 20 and 21 Nov 2026).
 - `decisions.jsonl`: `requestDecision`, `answerDecision` (sends: `sendOnAnswer`, `memory/decision-send.ts`),
@@ -76,7 +78,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 
 Everything that writes `memory/` holds `locked` (`memory-lock.ts`), except single-line synchronous appends: his
 corrections and fact-check answers (`recordFactCheckAnswer`), `told-life.jsonl`, `instructions.jsonl` (25 Nov 2026),
-`complaints.jsonl`, `decisions.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
+`complaints.jsonl`, `decisions.jsonl`, `attention-matters.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
 watcher's `matter-icons.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across
 processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the watcher and the desk each hold a lock in
 `MACHINE_DIR` (`docs/operations.md`); the desk never takes the memory lock.
