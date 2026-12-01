@@ -44,10 +44,14 @@ test("a helper starting after the step leaves a later change of the settings as 
   expect(existsSync(`${path}.migrate.lock`)).toBe(false);
 });
 
-test("the settings step drops `notifications` too", () => {
-  expect(settingsOf({ notifications: {}, sources: ["git"] })).toEqual({
-    sources: ["git"],
-  });
+test("the settings step drops notifications but keeps the historical GitHub read scope", () => {
+  expect(
+    settingsOf({
+      githubRepos: ["acme/app"],
+      notifications: {},
+      sources: ["git"],
+    })
+  ).toEqual({ githubRepos: ["acme/app"], sources: ["git"] });
 });
 
 test("the corrections step: a Not now becomes Later on its card's ref, line for line; every other line stays byte for byte", () => {

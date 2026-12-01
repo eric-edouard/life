@@ -148,13 +148,13 @@ struct Computer: Decodable {
   let capable: Bool
 }
 
-/// The watcher's status reads on this Mac (`apps/server/src/host/http/status-reads.ts`, the local port) and the key
+/// The gateway's status reads on this Mac (`apps/server/src/host/http/status-reads.ts`, the local port) and the key
 /// that opens them.
 struct Status: Decodable {
   let url: String
   let key: String
 
-  /// One read, decoded: nil while the watcher doesn't answer.
+  /// One read, decoded: nil while the gateway doesn't answer.
   func read<T: Decodable>(_ path: String) async -> T? {
     guard let url = URL(string: url + path) else { return nil }
     var req = URLRequest(url: url)
@@ -165,7 +165,7 @@ struct Status: Decodable {
     do {
       return try JSONDecoder.life().decode(T.self, from: data)
     } catch {
-      // The watcher answered in a shape the app doesn't know: an update of one without the other.
+      // The gateway answered in a shape the app doesn't know: an update of one without the other.
       Logger(subsystem: "app.life.mac", category: "status").error("\(path): \(error)")
       return nil
     }

@@ -15,7 +15,7 @@ import { createIssuer } from "./oauth";
 import { createStatusReads } from "./status-reads";
 import { forwardToVoice } from "./voice-forward";
 
-// The watcher's one HTTP server, on loopback; a tunnel forwards the `connector` setting's origin to it, and the phone
+// The gateway's one HTTP server, on loopback; a tunnel forwards the `connector` setting's origin to it, and the phone
 // link its streams.
 
 /** Life's own bodies; what goes to the voice server is its own to cap. */
@@ -28,7 +28,7 @@ const BODY = 256 * 1024;
  * server). The key is never taken on the public port. 404 for any other path.
  */
 export function serve() {
-  // The app's port taken (another install's watcher) only leaves the app without its status; the public one never waits on it.
+  // The app's port taken (another install's gateway) only leaves the app without its status; the public one never waits on it.
   try {
     listen(
       LOCAL_PORT,

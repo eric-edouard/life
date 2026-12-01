@@ -107,8 +107,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         #endif
         _ = ScreenTiming.launched
         // This process's role and where its Mac link key comes from, before any store sends: the Mac pipes only the
-        // phones it paired.
+        // phones it paired. What only the library sees (a read Life did not answer, a Mac link dropped or dialed again)
+        // is an app event, where every other event of the phone's goes.
         MacLinkDialer.configure(role: .app, secret: MacLinkSecret.read)
+        AppEvents.sink = appEvent
         // Before any store opens: a restored library the owner chose replaces the live one.
         BackupStore.applyScheduledSwitch()
         library = Self.libraryAtLaunch()

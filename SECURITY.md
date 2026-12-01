@@ -210,11 +210,11 @@ The one list; nothing else leaves. The voice server (`apps/lifelog`), its own pr
   handles of his), or a paused import's shape report (file-name patterns, keys and counts; never a message's words, though a key can be a word like a name), as a
   mail to Life's developer (`DEVELOPER_CONTACT`, the alias `feedback@ericedouard.com`), sent only on his Send of that exact text (his
   ruling of 22 Nov 2026: "Bug reports should be an email to me. It just writes an email through their usual gate").
-- To GitHub, through `gh` as his account, with the `github` source on: requests for the issues and comments of the repos
-  he listed in `githubRepos`; and a card's draft (a comment's text, or a new issue's title and text),
-  once, on his answer to its outgoing option, into one of those repos (his yes of 19 Nov 2026). And, while an agent's wait names one (`github_activity`), requests for the events of the repos the open waits name (`owner/name`, or an owner's repos listed with `gh repo list`), read for a wake and never kept (his direction of 20 Nov 2026, life#774).
+- To GitHub, only what an agent of his own Life posts itself with its own `gh`: a comment, issue or review on a repo he
+  listed for it (`desk.agentPostRepos`), signed (his word of 20 Nov 2026). Life reads no repo there and sends no card's
+  draft there.
 - On his Undo of a sent card (his yes of 25 Nov 2026): a delete for everyone of that one message, a redaction through
-  its bridge where the room's own features allow it then, or his GitHub comment deleted through `gh`; never iMessage or mail.
+  its bridge where the room's own features allow it then; never iMessage or mail.
 - To Google, when he set it: the Past calendar (its episodes, and its screen blocks: a device, its time span and its top apps by name; his yes of 22 Nov 2026), the appointments (`appointmentsCalendar` setting, his request of 8 Nov 2026), an agent's event he said yes to on its card (its title, times, reminders and place, once, into the same calendar; his word of 21 Nov 2026),
   and the to-do items with Google Tasks as the backend. All through `gog`, to Google's APIs; unset, none.
   Every gog call runs under Life's own OAuth client (a desktop client; a user may store their own) with the owner's
