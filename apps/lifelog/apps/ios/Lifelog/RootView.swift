@@ -262,6 +262,9 @@ struct RootView: View {
             .accessibilityHidden(!isCountShown)
             .accessibilityLabel(life.isOutOfReach ? "Life is out of reach" : "Waiting on you: \(openCount)")
             Spacer()
+            #if DEBUG
+                galleryButton
+            #endif
             pendantButton
         }
         .buttonStyle(.glass).buttonBorderShape(.circle).padding(.horizontal, Metrics.Spacing.l)
@@ -270,6 +273,9 @@ struct RootView: View {
     /// The iPhone Duo's controls, as WhatsApp and Instagram draw theirs there: the pendant on its own, then one capsule
     /// of two icons with their counts (what waits on him, neutral; the important, red), each listing its asks.
     @ToolbarContentBuilder private var rightControls: some ToolbarContent {
+        #if DEBUG
+            ToolbarItem(placement: .topBarTrailing) { galleryButton }
+        #endif
         ToolbarItem(placement: .topBarTrailing) { pendantButton }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItemGroup(placement: .topBarTrailing) {
@@ -291,6 +297,17 @@ struct RootView: View {
             }
         }
     }
+
+    #if DEBUG
+        private var galleryButton: some View {
+            Button {
+                door.open(.gallery)
+            } label: {
+                Glyph(.paintbrush)
+            }
+            .accessibilityLabel("Component gallery")
+        }
+    #endif
 
     /// The pendant: its dot; a tap opens it.
     private var pendantButton: some View {

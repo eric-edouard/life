@@ -23,6 +23,10 @@ enum OutsideThread {
     case networkPage(SignInStep.Cookies, title: String, caught: ([String: String]) -> Void)
     /// iOS's Files picker, for a folder.
     case filesPicker(picked: (Result<URL, any Error>) -> Void)
+    #if DEBUG
+        /// The component gallery, as its own screen.
+        case gallery
+    #endif
 
     struct Confirmation {
         let title: String
@@ -137,6 +141,9 @@ private struct DoorLevel: ViewModifier {
                 .sheetBars { SheetHeader(title: title) { door.close(from: level) } }
                 .presentationBackground(Palette.sheet)
         case .confirm, .filesPicker: EmptyView()
+        #if DEBUG
+            case .gallery: CatalogView { door.close(from: level) }
+        #endif
         }
     }
 }

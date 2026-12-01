@@ -18,6 +18,8 @@ description: >
 - Library/schema = actual; picked scene = target. Label gaps picked/not built (`docs/design/README.md`, Sync).
 - Look up only what is needed (`docs/design/sources-of-truth.md`); history is optional.
 
+Use the [thirteen selected phone scenes](../../../docs/design/2026-12-01-picked-scenes/README.md) for ask cards and the field, halo controls, backup, connection, diagnostics, onboarding, pendant, profile, settings rows, answer blocks, shared components and thread items. Each scene names the approved layout and behavior (1 Dec).
+
 ## Compose from the library
 
 - Compose fixed components with schema-valid data; no agent-generated UI (`docs/design/system/index.js`, 28 Nov decision).

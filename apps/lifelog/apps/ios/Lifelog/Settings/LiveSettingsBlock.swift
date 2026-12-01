@@ -20,7 +20,7 @@ struct LiveSettingsBlock: View {
     @State private var permissions = PermissionsStore()
 
     #if DEBUG
-        @State private var showsCatalog = false
+        @Environment(OutsideThreadDoor.self) private var door
     #endif
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
@@ -78,7 +78,9 @@ struct LiveSettingsBlock: View {
         case "allows": section("This phone allows") { rows { allows } }
         case "help": section("Help") { help }
         case "connection":
-            ForEach([Connection.life, .server], id: \.self) { connection in
+            let serverFirst = life.link.mark.glyph != .flag && sync.link.mark.glyph == .flag
+            let connections: [Connection] = serverFirst ? [.server, .life] : [.life, .server]
+            ForEach(connections, id: \.self) { connection in
                 section(connection.name, isAlwaysLabelled: true) { ConnectionPage(connection: connection) }
             }
         case "diagnostics": DiagnosticsView()
@@ -338,13 +340,9 @@ struct LiveSettingsBlock: View {
                 }
             }
             #if DEBUG
-                if showsCatalog {
-                    CatalogView { showsCatalog = false }.containerRelativeFrame(.vertical)
-                } else {
-                    rows {
-                        Row(title: "Component gallery", icon: "square.grid.2x2") {
-                            RowButton(title: "Open") { showsCatalog = true }
-                        }
+                rows {
+                    Row(title: "Component gallery", icon: "square.grid.2x2") {
+                        RowButton(title: "Open") { door.open(.gallery) }
                     }
                 }
             #endif

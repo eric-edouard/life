@@ -23,6 +23,7 @@ struct ConnectionPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             status
+            actions
             if address != nil {
                 if let lines {
                     RowGroup(surface: .sheet) { CheckLines(lines: lines).padding(Metrics.Spacing.l) }.appears()
@@ -34,7 +35,6 @@ struct ConnectionPage: View {
                 }
                 if connection == .server { waiting }
             }
-            actions
         }
         .motion(Motion.standard, value: lines?.count)
         .motion(Motion.standard, value: sync.pending.refused.count)

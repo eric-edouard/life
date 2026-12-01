@@ -10,20 +10,6 @@ import {
 import { esc, MARK, pie, tick } from "../system/parts.js";
 import { groups, items } from "./moments.js";
 
-const layouts = {
-	next: [
-		"Next move",
-		"Recommended. The decision comes first, with its reason directly beneath the row you open.",
-	],
-	source: [
-		"From the conversation",
-		"Read the original words first. The relevant items unfold underneath that exchange.",
-	],
-	time: [
-		"As it happened",
-		"A dated margin puts each item beside its arrival time. Open it to read what happened next.",
-	],
-};
 const all = Object.assign({}, ...Object.values(groups));
 const inGroup = (s, name) => Object.hasOwn(groups[name], s);
 const button = (label, go, primary = false) =>
@@ -48,7 +34,6 @@ const icon = (mark, label, go) =>
 	mark +
 	"</button>";
 const moment = document.querySelector("#moment"),
-	layout = document.querySelector("#layout"),
 	theme = document.querySelector("#theme");
 for (const [name, group] of Object.entries(groups)) {
 	const opt = document.createElement("optgroup");
@@ -57,8 +42,6 @@ for (const [name, group] of Object.entries(groups)) {
 		opt.append(new Option(title, id));
 	moment.append(opt);
 }
-for (const [id, [title]] of Object.entries(layouts))
-	layout.add(new Option(title, id));
 const mic =
 	'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const voices = [
@@ -285,7 +268,7 @@ function identify(s) {
 		return "proof";
 	return ["closing","closed"].includes(s) ? "close" : "room";
 }
-function expanded(s, id, v) {
+function expanded(s, id) {
 	const item = items[id];
 	if (s === "later" && id !== "room")
 		return meta("I’ll ask again tomorrow at nine.");
@@ -323,13 +306,13 @@ function expanded(s, id, v) {
 				stalled: button("Check again", "progress"),
 			}[s] || "")
 		);
-	const reason = "<p>" + item[3] + "</p>",
-		evidence = meta(item[4]);
+	const reason = "<p>" + item[2] + "</p>",
+		evidence = meta(item[3]);
 	return (
-		(v === "source" ? evidence + reason : reason + evidence) +
+		reason + evidence +
 		actions(
 			button(
-				item[5],
+				item[4],
 				id === "keys"
 					? "looking"
 					: id === "proof"
@@ -345,7 +328,7 @@ function expanded(s, id, v) {
 	);
 }
 let current;
-function row(id, s, v, defaultOpen = false, instance = id) {
+function row(id, s, defaultOpen = false, instance = id) {
 	const item = items[id],
 		opened = current.open[instance] ?? defaultOpen;
 	const basic = ["list", "multi", "copies", "held", "one", "voices"].includes(
@@ -393,23 +376,15 @@ function row(id, s, v, defaultOpen = false, instance = id) {
 		? '<div data-item="' +
 			id +
 			'">' +
-			body(expanded(basic && id === "voice" ? "guess" : s, id, v)) +
+			body(expanded(basic && id === "voice" ? "guess" : s, id)) +
 			"</div>"
 		: "";
 	const content = "<div data-fold>" + head + later + "</div>" + detail;
-	return alone
-		? box(content)
-		: v === "time"
-			? "<div data-time><time>" +
-				item[2] +
-				"</time><div>" +
-				content +
-				"</div></div>"
-			: content;
+	return alone ? box(content) : content;
 }
-const rows = (s, v) =>
+const rows = (s) =>
 	["room", "keys", "voice"]
-		.map((id, i) => row(id, current.states[id] || s, v, s === "multi" && i < 2))
+		.map((id, i) => row(id, current.states[id] || s, s === "multi" && i < 2))
 		.join("");
 const noteStates = {
 	offline: ["You’re offline", "What you do waits · since 14:10"],
@@ -421,18 +396,18 @@ const noteStates = {
 	back: ["You’re offline", tick + "Back · caught up"],
 	flushed: ["You’re offline", tick + "Back online · two answers sent"],
 };
-function content(s, v) {
-	if (s === "opening") return rows("list", v) + button("One more", "full");
+function content(s) {
+	if (s === "opening") return rows("list") + button("One more", "full");
 	if (s === "full")
 		return ["room", "keys", "proof", "voice"]
-			.map((id) => row(id, current.states[id] || "list", v))
+			.map((id) => row(id, current.states[id] || "list"))
 			.join("");
 	if (["pager", "mix", "threaded", "earlier"].includes(s)) {
 		const previous =
 			meta("Earlier · 11:40") +
 			box("<p>Where are the keys?</p><p>In the drawer by the press.</p>");
 		const latest =
-			meta("You asked which room was free.") + row("room", "one", v, true);
+			meta("You asked which room was free.") + row("room", "one", true);
 		if (s === "earlier") return previous + button("Latest turn", "pager");
 		if (s === "threaded") return previous + latest;
 		return (
@@ -475,7 +450,7 @@ function content(s, v) {
 		return (
 			link +
 			body(
-				row("room", "list", v) +
+				row("room", "list") +
 					meta(
 						s === "goal"
 							? "Bring six finished prints to the fair."
@@ -515,7 +490,7 @@ function content(s, v) {
 	if (s === "closed") return meta(tick + "Print workshop closed");
 	if (["question", "qwait", "qfail", "handed"].includes(s))
 		return s === "handed"
-			? row("proof", "progress", v, true)
+			? row("proof", "progress", true)
 			: s === "question"
 				? StepsLine({ verb: "Reading", what: "the workshop note" })
 				: s === "qfail"
@@ -532,33 +507,21 @@ function content(s, v) {
 		);
 	if (["list", "multi", "held"].includes(s))
 		return (
-			(s === "held" ? meta("While you were in your meeting") : "") + rows(s, v)
+			(s === "held" ? meta("While you were in your meeting") : "") + rows(s)
 		);
 	if (s === "copies")
 		return (
-			row("room", current.states.room || s, v, false, "first") +
+			row("room", current.states.room || s, false, "first") +
 			meta("Later in the thread") +
-			row("room", current.states.room || s, v, false, "second")
+			row("room", current.states.room || s, false, "second")
 		);
-	if (s === "replaced") return row("room", s, v) + row("alternate", "list", v);
+	if (s === "replaced") return row("room", s) + row("alternate", "list");
 	if (s === "away")
 		return (
-			row("room", s, v) + meta("While you were away · bright room reserved")
+			row("room", s) + meta("While you were away · bright room reserved")
 		);
-	return row(current.active || identify(s), s, v, s !== "voices");
+	return row(current.active || identify(s), s, s !== "voices");
 }
-const sources = {
-	alternate: ["Ada’s message", "The upstairs room is free."],
-	room: ["Studio note", "The bright room is free until four."],
-	keys: ["Key box label", "Return the brass set to box six."],
-	note: ["Packing list", "Cotton paper for tomorrow’s workshop."],
-	proof: ["Print notes", "Check the borders on all six sheets."],
-	voice: [
-		"Workshop note",
-		"First pull after lunch. Drying rack by the window.",
-	],
-	close: ["Closing note", "Prints packed. Brass keys returned."],
-};
 const headings = {
 	opening: "Hi, Sam",
 	full: "What needs you",
@@ -604,9 +567,8 @@ const counts = {
 	closing: 1,
 	voices: 1,
 };
-function specimen(s, v) {
-	const id = current.active || identify(s),
-		[source, quote] = sources[id];
+function specimen(s) {
+	const id = current.active || identify(s);
 	const title =
 		(s === "told" && current.words
 			? "About " + items[id][0] + ": " + current.words
@@ -634,31 +596,13 @@ function specimen(s, v) {
 			"handed",
 		].includes(s) ||
 		current.person;
-	const intro = quiet
-		? ""
-		: v === "source"
-			? box(meta(source) + "<blockquote>“" + quote + "”</blockquote>")
-			: v === "time"
-				? meta("Tuesday, 12 May")
-				: "";
 	const titleHtml =
 		'<h2 data-title style="font-size:var(--text-' +
-		(s === "opening" ? "greeting" : v === "next" ? "question" : v === "source" ? "profile" : "header") +
+		(s === "opening" ? "greeting" : "question") +
 		')">' +
 		esc(title) +
 		"</h2>";
-	const lead =
-		s === "opening"
-			? titleHtml
-			: quiet
-				? noteStates[s]
-					? ""
-					: titleHtml
-				: v === "source"
-					? intro + titleHtml
-					: v === "time"
-						? intro + titleHtml
-						: titleHtml;
+	const lead = noteStates[s] ? "" : titleHtml;
 	const naming = ["naming", "match", "fresh"].includes(s),
 		armed = s === "tell";
 	const field =
@@ -676,7 +620,7 @@ function specimen(s, v) {
 			: "<span>Ask Life</span>" + mic;
 	const count =
 		counts[s] ??
-		(completed.has(s) || closed.has(s) || noteStates[s] || quiet ? 0 : 1);
+		(completed.has(s) || closed.has(s) || quiet ? 0 : 1);
 	return (
 		'<div data-phone class="life-system" style="color-scheme:inherit;--r:var(--panel-radius)">' +
 		EdgeView({
@@ -702,7 +646,7 @@ function specimen(s, v) {
 		) +
 		'<span data-icon role="img" aria-label="Pendant connected">◉</span></div><section data-scroll tabindex="0" aria-label="Thread">' +
 		lead +
-		content(s, v) +
+		content(s) +
 		"</section>" +
 		(armed ? meta(esc(items[id][0])) : "") +
 		"<footer>" +
@@ -711,39 +655,23 @@ function specimen(s, v) {
 	);
 }
 const board = document.querySelector("#board");
-let sessions = {};
 function fresh(s) {
 	return { s, open: {}, states: {} };
 }
-function draw(v, keep = false) {
-	current = sessions[v];
-	const el = board.querySelector('[data-layout="' + v + '"]');
+function draw(keep = false) {
+	const el = board;
 	const y = keep ? el.querySelector("[data-scroll]")?.scrollTop : 0;
-	el.querySelector("[data-stage]").innerHTML = specimen(current.s, v);
+	el.querySelector("[data-stage]").innerHTML = specimen(current.s);
 	el.querySelector("[data-scroll]").scrollTop = y || 0;
 }
-function reset() {
-	sessions = {};
-	board.replaceChildren();
-	for (const [v, [name, description]] of Object.entries(layouts)) {
-		if (layout.value !== "all" && layout.value !== v) continue;
-		const el = document.createElement("article");
-		el.dataset.layout = v;
-		el.innerHTML =
-			"<h2>" + name + "</h2><p>" + description + "</p><div data-stage></div>";
-		board.append(el);
-		sessions[v] = fresh(moment.value);
-		draw(v);
-	}
+let player;
+function stop() {
+	player?.pause();
+	player = undefined;
 }
-const players = new Map();
-function stop(v) {
-	players.get(v)?.pause();
-	players.delete(v);
-}
-function play(v, index, control) {
-	if (players.has(v)) {
-		stop(v);
+function play(index, control) {
+	if (player) {
+		stop();
 		control.textContent = "▷";
 		control.setAttribute("aria-label", "Play recorded words");
 		return;
@@ -751,7 +679,7 @@ function play(v, index, control) {
 	const audio = new Audio(
 		new URL("./moment-" + index + ".m4a", import.meta.url),
 	);
-	players.set(v, audio);
+	player = audio;
 	const words = voices[index].split(" "),
 		line = control.closest("[data-box]").querySelector("[data-words]");
 	audio.ontimeupdate = () => {
@@ -761,7 +689,7 @@ function play(v, index, control) {
 			.join(" ");
 	};
 	const finish = () => {
-		players.delete(v);
+		if (player === audio) player = undefined;
 		control.textContent = "▷";
 		control.setAttribute("aria-label", "Play recorded words");
 		line.textContent = voices[index];
@@ -782,10 +710,8 @@ board.addEventListener("click", (e) => {
 	const el = e.target.closest("article"),
 		b = e.target.closest("button,a");
 	if (!el || !b) return;
-	const v = el.dataset.layout,
-		st = sessions[v];
-	current = st;
-	if (b.hasAttribute("data-play")) return play(v, Number(b.dataset.play), b);
+	const st = current;
+	if (b.hasAttribute("data-play")) return play(Number(b.dataset.play), b);
 	if (b.matches("a")) {
 		e.preventDefault();
 		b.closest("[data-body]").querySelector(".cb-cl")?.scrollIntoView({block:"nearest"});
@@ -793,7 +719,7 @@ board.addEventListener("click", (e) => {
 	}
 	if (b.dataset.foldId) {
 		st.open[b.dataset.foldId] = b.getAttribute("aria-expanded") !== "true";
-		draw(v, true);
+		draw(true);
 		return;
 	}
 	const go = b.dataset.go;
@@ -802,16 +728,16 @@ board.addEventListener("click", (e) => {
 	if (!go || go === "noop") return;
 	if (go === "hold" && st.s === "revised")
 		st.draftText = "Could you bring six cotton sheets? Thanks!";
-	stop(v);
+	stop();
 	if (go === "keys-later") {
 		st.states.keys = "later";
-		draw(v, true);
+		draw(true);
 		return;
 	}
 	if (go.startsWith("person:")) {
 		st.person = go.slice(7);
 		st.s = "person";
-		draw(v);
+		draw();
 		return;
 	}
 	if (go.startsWith("rate:")) {
@@ -830,22 +756,22 @@ board.addEventListener("click", (e) => {
 		["later", "busy", "looking"].includes(go)
 	) {
 		st.states[item] = go;
-		draw(v, true);
+		draw(true);
 		if (go !== "later")
 			setTimeout(() => {
-				if (sessions[v] === st && st.states[item] === go) {
+				if (current === st && st.states[item] === go) {
 					st.states[item] = go === "busy" ? "done" : "seen";
-					draw(v, true);
+					draw(true);
 				}
 			}, 1200);
 		return;
 	} else st.s = go;
 	if (!item && ["list", "one", "full", "empty"].includes(st.s)) {
-		sessions[v] = fresh(st.s);
+		current = fresh(st.s);
 	}
 	st.open = {};
 	st.typed = undefined;
-	draw(v);
+	draw();
 	const after = {
 		read: "situation",
 		busy: "done",
@@ -860,14 +786,14 @@ board.addEventListener("click", (e) => {
 	if (after[before])
 		setTimeout(
 			() => {
-				if (sessions[v] === st && st.s === before) {
+				if (current === st && st.s === before) {
 					st.s = after[before];
-					draw(v, true);
+					draw(true);
 					if (st.s === "sending")
 						setTimeout(() => {
-							if (sessions[v] === st && st.s === "sending") {
+							if (current === st && st.s === "sending") {
 								st.s = "sent";
-								draw(v, true);
+								draw(true);
 							}
 						}, 1000);
 				}
@@ -878,11 +804,9 @@ board.addEventListener("click", (e) => {
 board.addEventListener("input", (e) => {
 	if (!e.target.matches("input")) return;
 	const el = e.target.closest("article"),
-		v = el.dataset.layout,
-		st = sessions[v];
+		st = current;
 	st.typed = e.target.value;
 	if (st.s === "tell") return;
-	current = st;
 	el.querySelector("[data-body]").innerHTML = voice("naming", st.typed);
 });
 board.addEventListener("keydown", (e) => {
@@ -890,10 +814,11 @@ board.addEventListener("keydown", (e) => {
 		e.target.parentElement.querySelector("button")?.click();
 });
 function choose() {
-	for (const v of players.keys()) stop(v);
-	reset();
+	stop();
+	current = fresh(moment.value);
+	draw();
 }
-moment.onchange = layout.onchange = choose;
+moment.onchange = choose;
 theme.onchange = () =>
 	(document.documentElement.dataset.theme = theme.value.toLowerCase());
-reset();
+choose();

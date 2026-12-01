@@ -80,6 +80,16 @@ const checks: Record<string, () => void> = {
     expect(place).toContain('URLComponents(string: "https://maps.apple.com/")');
     expect(place).toContain("openURL(url)");
   },
+  "first-design-variants": () => {
+    const items = read("docs/design/2026-12-01-thread-items/index.html");
+    expect(items).toContain("<h2>Next move</h2>");
+    expect(items).not.toContain('id="layout"');
+    const components = read(
+      "docs/design/2026-12-01-shared-components/scenes.js"
+    );
+    expect(components).toContain("function specimen(item)");
+    expect(components).not.toContain("variants.map");
+  },
   "latest-suggestions": () => {
     expect(read(".claude/skills/life-design/SKILL.md")).toContain(
       "follow-ups only under latest answer; no rotating empty-field suggestions"

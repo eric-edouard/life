@@ -28,7 +28,7 @@ struct ProfileView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                ItemsBlock(refs: read.asks)
+                if !read.asks.isEmpty { ItemsBlock(refs: read.asks) }
                 matters(read.openShown(isAll: false, all: nil))
                 SituationView(parts: read.situation)
                 details(read.details)

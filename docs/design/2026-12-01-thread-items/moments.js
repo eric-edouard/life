@@ -1,9 +1,8 @@
-// Titles, times and dialogue belong to one invented afternoon at a print workshop.
+// Titles and dialogue belong to one invented afternoon at a print workshop.
 export const items = {
 	room: [
 		"Choose the print room",
 		"Ada",
-		"12:10",
 		"Ada can hold the bright room until four.",
 		"The long table fits six presses.",
 		"Choose that room",
@@ -11,7 +10,6 @@ export const items = {
 	alternate: [
 		"Choose the upstairs room",
 		"Ada",
-		"14:10",
 		"The bright room is no longer available.",
 		"The upstairs room fits six presses.",
 		"Choose upstairs",
@@ -19,7 +17,6 @@ export const items = {
 	keys: [
 		"Return the studio keys",
 		"",
-		"12:35",
 		"The key box is beside the studio door.",
 		"Leave the brass set in box six.",
 		"I returned them",
@@ -27,7 +24,6 @@ export const items = {
 	note: [
 		"Reply about the paper",
 		"Kit",
-		"13:05",
 		"Kit is packing the paper for tomorrow.",
 		"Six sheets of cotton paper, please.",
 		"Send",
@@ -35,7 +31,6 @@ export const items = {
 	proof: [
 		"Check the proof sheets",
 		"",
-		"13:20",
 		"You asked for matching borders across the set.",
 		"Comparing the margins on six prints.",
 		"Check the sheets",
@@ -44,7 +39,6 @@ export const items = {
 	close: [
 		"Close the print workshop?",
 		"",
-		"16:30",
 		"The prints are packed and the keys are back.",
 		"Is the workshop finished?",
 		"Close workshop",
