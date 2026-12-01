@@ -8,7 +8,7 @@ import {
   logOf,
   made,
   rowFor,
-} from "../../../fixtures/acp-runtime";
+} from "../../../fixtures/fake-acp-runtime-fixture";
 import { acpRuntime } from "./acp-runtime";
 import { LAUNCH_WITHIN_MS } from "./session-runtime";
 

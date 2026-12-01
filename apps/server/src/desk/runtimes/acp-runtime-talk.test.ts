@@ -7,7 +7,7 @@ import {
   logOf,
   made,
   rowFor,
-} from "../../../fixtures/acp-runtime";
+} from "../../../fixtures/fake-acp-runtime-fixture";
 import { RULES_HEADING } from "../../core/names";
 import { untilAnswers } from "../../core/proc";
 import { acpRuntime } from "./acp-runtime";

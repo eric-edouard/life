@@ -1,6 +1,10 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { tmpdir } from "node:os";
-import { isRunning, made, rowFor } from "../../../fixtures/acp-runtime";
+import {
+  isRunning,
+  made,
+  rowFor,
+} from "../../../fixtures/fake-acp-runtime-fixture";
 import { MIN } from "../../core/clock";
 import { untilAnswers } from "../../core/proc";
 import { register } from "../agent-actions";
