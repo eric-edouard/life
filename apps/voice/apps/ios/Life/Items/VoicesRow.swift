@@ -129,9 +129,9 @@ struct VoicesRow: View {
         }
     }
 
-    /// Life's one suggestion: the person its Yes names.
+    /// Life's one suggestion: the person its Yes names (`subject`).
     private func suggestion(_ check: Check) -> Party? {
-        check.options.contains { $0.id == "is-them" } ? check.likelyPeople.first : nil
+        check.options.contains { $0.id == "is-them" } ? check.suggestedParty : nil
     }
 
     /// A pill filling its share of the row (the prototype's full-width answers).

@@ -442,6 +442,16 @@ extension Check {
 
     /// The words of the link that opens its context: the code's, by what it asks, never the agent's (the context
     /// sheet's table, decision 81); nil with no context, so a card with none has no link.
+    /// The person Life suggests for this card (`subject` when it matches a party in `likelyPeople` or `voiceGuesses`,
+    /// falling back to `likelyPeople.first` for cards whose subject is not a person ref).
+    public var suggestedParty: Party? {
+        if let subject {
+            if let match = likelyPeople.first(where: { $0.ref == subject }) { return match }
+            if let match = voiceGuesses?.first(where: { $0.person.ref == subject })?.person { return match }
+        }
+        return likelyPeople.first
+    }
+
     public var contextLinkTitle: String? {
         guard let context, !context.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         if draft != nil { return "Why this reply?" }
@@ -449,7 +459,7 @@ extension Check {
         case .ending: return "Why done?"
         case .newMatter, .yourMove: return "What Life saw"
         case .guessedPerson, .name, .voice, .contactsCard, .samePerson, .atOrganization:
-            let name = networkIdentity?.shownName ?? askedName ?? contactsCard?.name ?? likelyPeople.first?.name
+            let name = networkIdentity?.shownName ?? askedName ?? contactsCard?.name ?? suggestedParty?.name
             return name.map { "Why \($0)?" } ?? "Why this person?"
         case .decision, .fix, .unknown: return "Why it asks"
         }
@@ -470,7 +480,7 @@ extension Check {
 
     /// The person a guess row asks about: who Life holds the account to be, else the name the question gives.
     public var guessedName: String {
-        if let name = networkIdentity?.party?.name ?? likelyPeople.first?.name { return name }
+        if let name = networkIdentity?.party?.name ?? suggestedParty?.name { return name }
         return question.replacingOccurrences(of: "Is this ", with: "").replacingOccurrences(of: "?", with: "")
     }
 

@@ -21,6 +21,7 @@ import { voiceUnitId } from "./unit-ids";
 import { type Built, unnamedTurnKey, voiceUnitsOf } from "./units";
 import {
   conversationOf,
+  voiceGuessedPeopleOf,
   voiceGuessesNow,
   withGuessesShown,
   withVoiceGuesses,
@@ -291,7 +292,7 @@ test("a guess shows in fetch only: the lines the other steps read never carry it
 test("a voice card asks about the one person the group's sure or likely guesses name and lifelog's suggestion does not contradict, known to Voice or not", async () => {
   const folder = mkdtempSync(join(tmpdir(), "voice-card-guesses-"));
   try {
-    line([entry()], "2026-10-11T00:00:00.000Z", folder);
+    line([entry({ confidence: "likely" })], "2026-10-11T00:00:00.000Z", folder);
     // speaker_2's part is filed in an earlier month, as its recording's conversation began then: still read.
     line(
       [
@@ -308,6 +309,7 @@ test("a voice card asks about the one person the group's sure or likely guesses 
     );
     const item = {
       clips: [],
+      isLikely: false,
       likely: ["lf-dana", "lf-kofi"],
       name: null,
       personId: null,
@@ -324,6 +326,7 @@ test("a voice card asks about the one person the group's sure or likely guesses 
       months,
       async () => voiceNames
     );
+    // 1-vs-1 likely tie stays ambiguous.
     expect(guessed?.guessed).toEqual(["person:dana", "person:kofi"]);
     // Each item keeps the names of its own ids only.
     expect(guessed?.names).toEqual({ "lf-dana": "Dana" });
@@ -332,6 +335,25 @@ test("a voice card asks about the one person the group's sure or likely guesses 
       "2026-10",
     ]);
     expect(one?.guessed).toEqual(["person:dana"]);
+    // Majority vote: sure beats likely-only, and >= 2x voice count beats an outlier.
+    const maj = voiceGuessedPeopleOf([
+      { confidence: "sure", person: "person:dana", voice: "j1 speaker_1" },
+      { confidence: "likely", person: "person:kofi", voice: "j1 speaker_2" },
+    ]);
+    expect(maj(["j1 speaker_1", "j1 speaker_2"])).toEqual(["person:dana"]);
+    const twoToOne = voiceGuessedPeopleOf([
+      { confidence: "likely", person: "person:dana", voice: "j1 speaker_1" },
+      { confidence: "likely", person: "person:dana", voice: "j2 speaker_1" },
+      { confidence: "likely", person: "person:kofi", voice: "j3 speaker_1" },
+    ]);
+    expect(twoToOne(["j1 speaker_1", "j2 speaker_1", "j3 speaker_1"])).toEqual([
+      "person:dana",
+    ]);
+    // "me" guesses normalize to OWNER (`person:me`).
+    const meGuess = voiceGuessedPeopleOf([
+      { confidence: "sure", person: "me", voice: "j1 speaker_1" },
+    ]);
+    expect(meGuess(["j1 speaker_1"])).toEqual(["person:me"]);
     const ids: Record<string, string> = {
       Dana: "person:dana",
       Kofi: "person:kofi",
@@ -348,18 +370,26 @@ test("a voice card asks about the one person the group's sure or likely guesses 
     // Two people guessed: no one.
     expect(voiceSuggestionOf(who, guessed as NamingQueueItem)).toBeNull();
     expect(card({})).toBe("person:dana");
-    // The voice server's heard name agrees, a new person's too; its person or name naming someone else leaves no one.
+    // Unverified transcript name (`name`) never vetoes a Life-context AI guess,
+    // while a strong sound match (`isLikely && personId`) for someone else does.
     expect(card({ kind: "new_person", name: "Dana" })).toBe("person:dana");
-    expect(card({ name: "Kofi" })).toBeNull();
-    expect(card({ personId: "lf-dana" })).toBe("person:dana");
-    // A guess of someone not known today counts for nothing.
+    expect(card({ name: "Kofi" })).toBe("person:dana");
+    expect(card({ isLikely: true, personId: "lf-kofi" })).toBeNull();
+    expect(card({ isLikely: true, personId: "lf-dana" })).toBe("person:dana");
+    // A guess of someone not known today counts for nothing; `me` (`person:me`) is always known.
     expect(card({ guessed: ["person:dana", "person:zed"] })).toBe(
       "person:dana"
     );
-    // The voice server's suggestion alone, nothing guessed, names no one: its sound or a name heard says nothing of who could be
-    // there (a friend living far away, matched by sound to a recording made where he was): "Who is this?".
+    expect(card({ guessed: ["person:me"] })).toBe("person:me");
+    // With no AI guess: a strong sound match (`isLikely && personId`) falls back to that person,
+    // while weak `personId` or an unverified heard `name` alone still asks "Who is this?".
     expect(card({ guessed: [], kind: "new_person", name: "Dana" })).toBeNull();
-    expect(card({ guessed: [], personId: "lf-dana" })).toBeNull();
+    expect(
+      card({ guessed: [], isLikely: false, personId: "lf-dana" })
+    ).toBeNull();
+    expect(card({ guessed: [], isLikely: true, personId: "lf-dana" })).toBe(
+      "person:dana"
+    );
     // Someone the voice server knows by no id is still asked (his yes of 22 Nov 2026): "Yes" names them to Voice by their name.
     expect(card({ likely: [] })).toBe("person:dana");
     // An id his directory does not know is who the voice server names it (life#963): "Yes" assigns that id, not a new name.

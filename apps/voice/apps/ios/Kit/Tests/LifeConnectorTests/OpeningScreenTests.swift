@@ -83,11 +83,21 @@ private func read(_ refs: [(String, String)], opening: [String], state: (String)
     #expect(o.earlierDay(of: dates.map { ($0, nil) }, calendar: calendar) == nil)
 }
 
-@Test func voicesFoldIntoOneRowAtTheEndOfTheRest() throws {
+@Test func voicesFoldIntoOneRowAfterTopAndArriveLate() throws {
     var o = OpeningScreen()
     o.came(at: t0)
     o.take(try read([("d1", "decision"), ("v1", "voice"), ("v2", "voice")], opening: ["d1"]), at: .now)
-    #expect(o.top == ["d1"] && o.more == [OpeningScreen.voices])
+    #expect(o.top == ["d1", OpeningScreen.voices] && o.more.isEmpty)
+
+    // Voices arriving on a subsequent read (e.g. after a slow naming-queue read) still appear once.
+    var late = OpeningScreen()
+    late.came(at: t0)
+    late.take(try read([("d1", "decision")], opening: ["d1"]), at: t0)
+    #expect(late.top == ["d1"])
+    late.take(try read([("d1", "decision"), ("v1", "voice")], opening: ["d1"]), at: t0 + minute)
+    #expect(late.top == ["d1", OpeningScreen.voices] && late.more.isEmpty)
+    late.take(try read([("d1", "decision"), ("v1", "voice"), ("v2", "voice")], opening: ["d1"]), at: t0 + 2 * minute)
+    #expect(late.top == ["d1", OpeningScreen.voices])
 }
 
 @Test func aQuotedQuestionRevealsItsHiddenDay() {

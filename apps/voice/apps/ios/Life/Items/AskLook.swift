@@ -20,7 +20,9 @@ struct AskLook {
     func title(fallback: String) -> String {
         switch check.group {
         case .voice:
-            if has("is-them"), let guess = check.likelyPeople.first { return "Is this \(guess.name)?" }
+            if has("is-them"), let guess = check.suggestedParty {
+                return guess.isOwner ? "Is this you?" : "Is this \(guess.name)?"
+            }
             return check.question.isEmpty ? fallback : check.question
         case .samePerson: return "Same person?"
         case .guessedPerson: return check.question.isEmpty ? fallback : check.question

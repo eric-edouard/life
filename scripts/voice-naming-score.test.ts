@@ -122,24 +122,24 @@ test("by group: one card per part and answer, its name the one person its sure o
     g("f", { answer: "not_relevant", part: 3, person: "person:bob" }),
     // An older guess of a voice in another part counts for nothing: its newest is in part 1.
     g("b", { at: "2026-10-09T00:00:00.000Z", part: 5, person: "person:bob" }),
-    // Part 4, only "unknown" and me: nothing shown.
+    // Part 4, only "unknown" and me: "me" is shown (wrong against Ann's answer).
     g("g", { part: 4, person: "unknown" }),
     g("h", { part: 4, person: "me" }),
   ]);
-  // Both shown cards hold a sure guess of their person, so both start "Yes" ticked: one right of two, under the bar.
+  // All three shown cards hold a sure guess of their person: one right of three, under the bar.
   expect(s.byGroup).toEqual({
     groups: 4,
     likely: { n: 0, right: 0 },
     right: 1,
-    shown: 2,
-    sure: { n: 2, right: 1 },
+    shown: 3,
+    sure: { n: 3, right: 1 },
   });
   const report = reportOf(s).join("\n");
   expect(report).toContain(
-    "by group: 4 answered groups, a name shown on 2, his answer on 1"
+    "by group: 4 answered groups, a name shown on 3, his answer on 1"
   );
   expect(report).toContain(
-    "by group sure: 1 right of 2 (50 in 100), bar 97: under"
+    "by group sure: 1 right of 3 (33 in 100), bar 97: under"
   );
   expect(report).toContain(
     "by group likely: 0 right of 0 (- in 100), bar 85: -"

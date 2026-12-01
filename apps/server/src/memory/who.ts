@@ -346,6 +346,7 @@ export const voicePersonOf = (
 /** A queue item as a voice card reads it: the voice server's, with the voice naming's guesses (`guessed`) and the names the voice server gives its person ids (`names`), both from `withVoiceGuesses`. */
 interface VoiceCardItem {
   guessed?: readonly string[];
+  isLikely?: boolean;
   likely: readonly string[];
   name: string | null;
   names?: Readonly<Record<string, string>>;
@@ -353,31 +354,33 @@ interface VoiceCardItem {
 }
 
 /**
- * The person a voice card asks about, what its "Yes" names (its `subject`): the one person the voice naming guessed for
- * its voices (`guessed`, `withVoiceGuesses`; only someone known today), which offers only who could be there
- * (`possibleSpeakersOf`), and the voice server's suggestion (its person, else the name it heard, as `resolve` reads it) does not
- * contradict; none otherwise. "Yes" assigns the voice server's id for them (`voiceIdOf`), else names a new person of Voice by
- * their name (his yes of 22 Nov 2026: a guess may be someone Voice has not heard yet). The voice server's suggestion alone never names anyone: it reads sound and words, not who could be there. Only ever
- * a question to him ("Is this X?"): his tap is the answer.
+ * The person a voice card asks about (`subject`): the one person voice naming guessed (`OWNER` or known today) when
+ * not contradicted by a strong sound match (`isLikely && personId`; rough `item.name` never vetoes), else the strong
+ * sound match when voice naming has no guess (owner's yes of 2 Dec 2026). Only ever a question ("Is this X?").
  */
 export function voiceSuggestionOf(
   people: Pick<People, "names" | "refOf" | "resolve">,
   item: VoiceCardItem
 ) {
+  const isKnown = (r: string) => r === OWNER || people.names.has(r);
   const guessed = new Set(
     (item.guessed ?? [])
-      .map((g) => people.refOf(g))
-      .filter((r) => people.names.has(r))
+      .map((g) => (g === "me" ? OWNER : people.refOf(g)))
+      .filter(isKnown)
   );
-  const voicePerson = voicePersonOf(
-    people.resolve,
-    item.personId,
-    item.names?.[item.personId ?? ""] ?? item.name
-  );
-  const [one] = guessed;
-  return guessed.size === 1 && (voicePerson === null || voicePerson === one)
-    ? (one as string)
-    : null;
+  const sound =
+    item.isLikely && item.personId
+      ? voicePersonOf(
+          people.resolve,
+          item.personId,
+          item.names?.[item.personId]
+        )
+      : null;
+  if (guessed.size === 1) {
+    const [one] = guessed;
+    return sound === null || sound === one ? (one as string) : null;
+  }
+  return guessed.size === 0 && sound && isKnown(sound) ? sound : null;
 }
 
 /**

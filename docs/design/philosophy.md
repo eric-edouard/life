@@ -503,7 +503,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   lands once he is free), and whether Life should notify fewer asks at all.
 - Ask row titles (30 characters, two lines clamped), two-line row spacing, the leading mark's order, dropping "Your
   move" ([design system][ds-rows]).
-- Voices to name: one row in "N more", one voice at a time, one suggestion first ([design system][ds-voices]).
+- Voices to name: one row right after the top blocking asks (above "N more"), one voice at a time, one suggestion first; still non-blocking and never in the badge count (updated 2 Dec 2026 from "in N more"; [design system][ds-voices]).
 - His own step's title: the prototype names the action, the server sends the matter's name; a short imperative needs a
   prompt change ([waiting list audit][waiting]).
 - Whether an ask's sub line may fall back to the matter it serves, given "no matter on an ask" ([waiting list audit][waiting]).
