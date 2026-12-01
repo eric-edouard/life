@@ -1,9 +1,11 @@
 // A short-lived, single-use ElevenLabs token for the phone's instant dictation: the phone opens Scribe's
-// realtime socket itself with it; the key stays on the Mac. Minted only while his `dictationHeard` switch
-// is `instant`: the Mac gates every stream. Nothing of the token is logged or kept.
+// realtime socket itself with it; the key stays on the Mac. Minted only while `dictationHeard` is `instant`
+// and Scribe is allowed (transcription on, and not local-only with a speech service set): the Mac gates
+// every stream. Nothing of the token is logged or kept.
 import { createRoute, z } from "@hono/zod-openapi";
 import { record } from "../events";
 import type { Services } from "../services";
+import { scribeDisallowed } from "../speech-service";
 import { switches } from "../switches";
 import { ApiError, json, router } from "./common";
 
@@ -20,8 +22,9 @@ export const liveWordsRoutes = ({
       description:
         "A single-use ElevenLabs token for Scribe's realtime socket (`wss://api.elevenlabs.io/v1/speech-to-text/realtime" +
         "?token=…`), valid 15 minutes and spent when the socket opens. The phone streams a field's dictation with it " +
-        "while his `dictationHeard` switch is `instant`, and is refused it otherwise (503: it hears on the Mac). The " +
-        "ElevenLabs key never leaves the Mac. Never stored or logged.",
+        "while his `dictationHeard` switch is `instant` and Scribe is allowed (`transcription` on, and not `local` with " +
+        "a speech service set), and is refused it otherwise (503: it hears on the Mac). The ElevenLabs key never leaves " +
+        "the Mac. Never stored or logged.",
       method: "post",
       path: "/live-words/token",
       responses: {
@@ -29,16 +32,17 @@ export const liveWordsRoutes = ({
         502: json(ApiError, "ElevenLabs refused or did not answer"),
         503: json(
           ApiError,
-          "Instant dictation is off: dictation is heard on the Mac"
+          "Instant dictation or ElevenLabs Scribe is off: dictation is heard on the Mac"
         ),
       },
     }),
     async (c) => {
-      if (switches().dictationHeard !== "instant") {
+      const disallowed = scribeDisallowed(config);
+      if (switches().dictationHeard !== "instant" || disallowed) {
         return c.json(
           {
             error: "transcription_off" as const,
-            message: "instant dictation is off",
+            message: disallowed ?? "instant dictation is off",
           },
           503
         );

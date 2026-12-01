@@ -34,7 +34,7 @@ import {
 import { record } from "./events";
 import { markDirty, regroupAfterCommit } from "./grouping";
 import { hearRouted } from "./hear-routed";
-import { back, fail, MAX_ATTEMPTS, onSend, retry } from "./job-sends";
+import { back, fail, onSend, onSpeechError, retry } from "./job-sends";
 import { type MacSocket, macSocket } from "./mac-socket";
 import { barOf, type Route, routeIn } from "./route-turns";
 import { creditsWatch } from "./scribe-credits";
@@ -44,7 +44,12 @@ import {
   type Priority,
   scribeSlots,
 } from "./scribe-slots";
-import { speechServiceSet, transcribeBlock } from "./speech-service";
+import {
+  isLocalOnly,
+  scribeDisallowed,
+  speechServiceSet,
+  transcribeBlock,
+} from "./speech-service";
 import { switches } from "./switches";
 import { rebuildTurnsIn } from "./turns";
 
@@ -422,19 +427,18 @@ export function jobWorker(
     claimSend: () => string | null,
     post: () => Promise<T>
   ) =>
-    await plan.firstRead().then(() =>
-      slots.send(
-        key,
-        until,
-        () => {
-          if (!switches().transcription) {
-            return "transcription is switched off";
-          }
-          return mayScribe() ? claimSend() : "ElevenLabs credits are used up";
-        },
-        post
-      )
-    );
+    await plan
+      .firstRead()
+      .then(() =>
+        slots.send(
+          key,
+          until,
+          () =>
+            scribeDisallowed(config) ??
+            (mayScribe() ? claimSend() : "ElevenLabs credits are used up"),
+          post
+        )
+      );
 
   // How long a job may wait for its slot: a block heard at the speech service, what is left of its
   // time since its claim (reconcile never takes a live wait for a send cut off); a queued job picked
@@ -688,8 +692,7 @@ export function jobWorker(
     return true;
   }
 
-  // The speech service busy: queued again; down with attempts left: an attempt. True when the job
-  // went back.
+  // Speech-service failure handling: `local` mode never falls back to Scribe.
   function putBack(
     job: Job,
     said: Awaited<ReturnType<typeof transcribeBlock>>
@@ -697,18 +700,11 @@ export function jobWorker(
     if (!("error" in said)) {
       return false;
     }
-    if (said.error === "identity_busy") {
-      back(db, job, "the speech service is busy");
-      return true;
+    const outcome = onSpeechError(db, job, said, isLocalOnly(config));
+    if (outcome === "failed") {
+      record(db, "speech.local_failed", { error: said.error, job: job.id });
     }
-    if (
-      said.error === "identity_unavailable" &&
-      job.attempts + 1 < MAX_ATTEMPTS
-    ) {
-      retry(db, job, `the speech service: ${said.message.slice(0, 200)}`);
-      return true;
-    }
-    return false;
+    return outcome !== "fallback";
   }
 
   // Credits used up, sends stop only while Scribe transcribes; the speech service still hears every block. What waits

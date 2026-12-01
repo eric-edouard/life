@@ -19,6 +19,7 @@ import {
 import type { Priority, Unsent } from "./scribe-slots";
 import {
   type Heard,
+  scribeDisallowed,
   speechServiceSet,
   transcribeBlock,
   type Unanswered,
@@ -132,6 +133,10 @@ export async function hearRouted(
     };
     settle(local);
     return local;
+  }
+  const disallowed = scribeDisallowed(config);
+  if (disallowed) {
+    return { error: disallowed, kind: "unsent" };
   }
   const sent = await send(async () => {
     const said = await transcribeNow(

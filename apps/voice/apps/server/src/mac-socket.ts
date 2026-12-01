@@ -11,11 +11,12 @@
 // blocks the watermark until an event applies again (`blockMac`, `mac.stuck`): events apply only
 // in the order sent, and nothing after the refused one is vouched for (fail closed).
 //
-// The watermark: once the socket said hello, the Mac vouches through now, held back to a dictation
-// not yet among the ranges. Closed (sleep, offline, crash), it freezes at the last hello, ping or
-// pong heard, or event applied, in server time. The helper pings every 30 s. A hello means the Mac
-// is awake; it lists the calls the Mac still runs (after a restart here), which count against the
-// slots until they answer.
+// The watermark: advances strictly from ordered, acknowledged helper proof (an applied event, a
+// hello or heartbeat whose `lastSeq` is already applied, or a legacy ping/pong), capped at server
+// time and held back to a dictation not yet among the ranges. A stalled or closed socket freezes
+// at the last proof heard; it never advances by wall clock alone. The helper sends a heartbeat
+// every 30 s after draining its outbox. A hello means the Mac is awake; it lists the calls the Mac
+// still runs (after a restart here), which count against the slots until they answer.
 //
 // The same socket carries model calls the other way (providers.ts macProvider): the server sends
 // {type: "llm", id, engine, model, effort, system, prompt, schema, maxTokens, timeoutMs}; the Mac
@@ -110,10 +111,17 @@ const EventFrame = z.discriminatedUnion("type", [
 ]);
 const CallId = z.string().min(1).max(100);
 const Hello = z.object({
+  at: Instant.optional(),
   engines: z.array(z.enum(macEngines)),
+  lastSeq: z.int().min(0).optional(),
   // The calls the Mac still runs, from before this socket.
   running: z.array(CallId).max(100).default([]),
   type: z.literal("hello"),
+});
+const Heartbeat = z.object({
+  at: Instant,
+  lastSeq: z.int().min(0).optional(),
+  type: z.literal("heartbeat"),
 });
 const LlmOutput = z.discriminatedUnion("type", [
   z.object({
@@ -132,7 +140,7 @@ const LlmOutput = z.discriminatedUnion("type", [
     unrun: z.string(),
   }),
 ]);
-const FromMac = z.union([Hello, LlmOutput]);
+const FromMac = z.union([Hello, Heartbeat, LlmOutput]);
 
 // One model call for the Mac, as sent (with its type, id and timeout).
 export interface MacCall {
@@ -175,6 +183,9 @@ interface Session {
   // An event failed: the socket is closing, and nothing more on it counts.
   failed: boolean;
   heardAt: Date;
+  // Once ordered helper proofs (`heartbeat` or `hello` with `at`) arrive, out-of-band ping/pong
+  // control frames keep the socket alive without advancing the watermark past unapplied events.
+  orderedProof: boolean;
 }
 type Socket = ServerWebSocket<Session>;
 
@@ -202,8 +213,6 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
   // Calls the Mac said it still runs that aren't pending here (from before a restart, or failed here
   // already): they hold its slots until they answer, or the next hello says they ended.
   let foreign = new Set<string>();
-  // When the dictation rules next change by time alone (a dictation done waiting, a flag let go).
-  let tick: ReturnType<typeof setTimeout> | null = null;
 
   const unableNow = (engine: MacEngine = switches().engine): Unable | null => {
     const hold = unable.get(engine);
@@ -370,34 +379,31 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
     });
     stored(ranges);
   };
-  // Settles the dictation rules when time alone next changes them, as far as the Mac is known:
-  // now while a socket is open, else when it was last heard. The watermark may move.
-  const schedule = () => {
-    if (tick) {
-      clearTimeout(tick);
-    }
+  // Settles the dictation rules strictly up to `known` (acknowledged helper proof, never wall clock).
+  const settleAt = (known: Date) => {
     const state = macRow(db)?.state;
     const due = state ? nextChange(state) : null;
-    if (due === null) {
+    if (due !== null && due <= known.getTime()) {
+      logged(db, "mac settle", () => stored(settleMac(db, known)));
+    }
+  };
+
+  // Advances `ws`'s vouched watermark from ordered helper proof, capped at server time and refused
+  // if `claimedSeq` names an event the server has not applied yet (fail closed).
+  const advanceHeard = (ws: Socket, atMs: number, claimedSeq?: number) => {
+    if (!(ws.data.engines && !ws.data.failed)) {
       return;
     }
-    tick = setTimeout(
-      () => {
-        tick = null;
-        logged(db, "mac settle", () => {
-          const known = current ? clock() : (macRow(db)?.heardAt ?? null);
-          if (known) {
-            stored(settleMac(db, known));
-          }
-        });
-        onState?.();
-        if (current) {
-          schedule();
-        }
-      },
-      Math.max(0, due - clock().getTime())
-    );
-    tick.unref();
+    const appliedSeq = macRow(db)?.lastSeq ?? 0;
+    if (claimedSeq !== undefined && claimedSeq > appliedSeq) {
+      return;
+    }
+    const capped = Math.min(atMs, clock().getTime());
+    if (capped > ws.data.heardAt.getTime()) {
+      ws.data.heardAt = new Date(capped);
+    }
+    settleAt(ws.data.heardAt);
+    onState?.();
   };
 
   // Applies an event and acks it on the same socket. Whatever stops that (an invalid frame, the
@@ -437,7 +443,7 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
     }
     ws.data.heardAt = new Date(Math.max(at, ws.data.heardAt.getTime()));
     ws.send(JSON.stringify({ seq: data.seq, type: "ack" }));
-    schedule();
+    settleAt(ws.data.heardAt);
     onState?.();
   };
   // Closes the socket and holds the watermark until an event applies again: a stuck Mac, shown as
@@ -491,9 +497,57 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
     }
   };
   const heard = (ws: Socket) => {
-    if (ws.data.engines && !ws.data.failed) {
-      ws.data.heardAt = clock();
+    if (!ws.data.orderedProof) {
+      advanceHeard(ws, clock().getTime());
     }
+  };
+
+  const handleHello = (ws: Socket, message: z.infer<typeof Hello>) => {
+    record(db, "mac.hello", {
+      engines: message.engines.join(","),
+      running: message.running.length,
+    });
+    foreign = new Set(message.running.filter((id) => !pending.has(id)));
+    const wasAble = able();
+    current = ws;
+    ws.data.engines = message.engines;
+    if (message.at !== undefined) {
+      ws.data.orderedProof = true;
+    }
+    const row = macRow(db);
+    const canAdvance =
+      message.lastSeq === undefined || message.lastSeq <= (row?.lastSeq ?? 0);
+    if (!canAdvance) {
+      // Unapplied event claimed by hello: fail closed so even a fresh DB never persists epoch 0 (which would fail open).
+      logged(db, "mac block not stored", () => {
+        blockMac(db);
+      });
+      ws.data.heardAt = macRow(db)?.heardAt ?? clock();
+      logged(db, "mac watch not stored", () =>
+        stored(storeMacHeard(db, ws.data.heardAt, { awake: true }))
+      );
+      if (!wasAble && able()) {
+        onAble?.();
+      }
+      onState?.();
+      return;
+    }
+    const helloAt =
+      message.at === undefined
+        ? clock().getTime()
+        : Math.min(Date.parse(message.at), clock().getTime());
+    ws.data.heardAt = new Date(
+      Math.max(helloAt, ws.data.heardAt.getTime(), row?.heardAt.getTime() ?? 0)
+    );
+    // A hello means the Mac is awake: it opens a socket only then.
+    logged(db, "mac watch not stored", () =>
+      stored(storeMacHeard(db, ws.data.heardAt, { awake: true }))
+    );
+    settleAt(ws.data.heardAt);
+    if (!wasAble && able()) {
+      onAble?.();
+    }
+    onState?.();
   };
 
   return {
@@ -505,10 +559,11 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
       return since === null ? null : new Date(since).toISOString();
     },
     // The live view while a socket said hello, else null (the stored row stands).
+    // Strictly bounded by acknowledged helper proof (`heardAt`), never wall `clock()`.
     live(): MacView | null {
       const row = current ? macRow(db) : undefined;
       return current && row
-        ? macView({ heardAt: current.data.heardAt, state: row.state }, clock())
+        ? macView({ heardAt: current.data.heardAt, state: row.state })
         : null;
     },
     // One model call on the Mac, sent when a slot is free. Rejects with MacGone when it isn't
@@ -550,7 +605,8 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
           data: {
             engines: null,
             failed: false,
-            heardAt: clock(),
+            heardAt: new Date(0),
+            orderedProof: false,
           },
         }) ?? false
       );
@@ -592,29 +648,17 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
         if (!message) {
           return;
         }
-        if (message.type !== "hello") {
-          heard(ws);
-          answer(message);
+        if (message.type === "heartbeat") {
+          ws.data.orderedProof = true;
+          advanceHeard(ws, Date.parse(message.at), message.lastSeq);
           return;
         }
-        record(db, "mac.hello", {
-          engines: message.engines.join(","),
-          running: message.running.length,
-        });
-        foreign = new Set(message.running.filter((id) => !pending.has(id)));
-        const wasAble = able();
-        current = ws;
-        ws.data.engines = message.engines;
-        ws.data.heardAt = clock();
-        // A hello means the Mac is awake: it opens a socket only then.
-        logged(db, "mac watch not stored", () =>
-          stored(storeMacHeard(db, ws.data.heardAt, { awake: true }))
-        );
-        schedule();
-        if (!wasAble && able()) {
-          onAble?.();
+        if (message.type === "hello") {
+          handleHello(ws, message);
+          return;
         }
-        onState?.();
+        heard(ws);
+        answer(message);
       },
       // The helper waits for this before its outbox. A file no welcome has numbered yet (the old one
       // lost) goes above the last applied, so it is never taken for a resend; a numbered one keeps its

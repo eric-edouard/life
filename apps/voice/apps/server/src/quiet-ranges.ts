@@ -217,8 +217,8 @@ export function storeMacHeard(db: Db, heardAt: Date, { awake = false } = {}) {
   });
 }
 
-// The watermark: through `until` (now while the socket is open, else when the Mac was last heard),
-// held back to a dictation not yet among the ranges. Asleep counts only with nothing held.
+// The watermark: through `until` (when the Mac was last heard and vouched through), held back to a
+// dictation not yet among the ranges. Asleep counts only with nothing held.
 export function macView(
   { heardAt, state }: { heardAt: Date; state: Dictation },
   until: Date = heardAt

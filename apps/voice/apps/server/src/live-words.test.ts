@@ -17,11 +17,15 @@ afterAll(() => {
   store.drop();
 });
 
-const ask = () =>
+const ask = (overrides: Record<string, string | undefined> = {}) =>
   createApp(
-    services(testConfig(`http://localhost:${fake.server.port}`), store.db, {
-      intelligence: null,
-    })
+    services(
+      testConfig(`http://localhost:${fake.server.port}`, overrides),
+      store.db,
+      {
+        intelligence: null,
+      }
+    )
   ).request("/live-words/token", {
     headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
     method: "POST",
@@ -45,6 +49,38 @@ test("refuses a token while dictation is heard on the Mac, asking ElevenLabs not
     "transcription_off"
   );
   expect(fake.calls.length).toBe(before);
+});
+
+test("refuses a token when transcription is off or transcriber is local with a speech service set", async () => {
+  const before = fake.calls.length;
+  setSwitches(store.db, { dictationHeard: "instant", transcription: false });
+  try {
+    const off = await ask();
+    expect(off.status).toBe(503);
+    expect(((await off.json()) as { error: string }).error).toBe(
+      "transcription_off"
+    );
+  } finally {
+    setSwitches(store.db, { transcription: true });
+  }
+  setSwitches(store.db, { dictationHeard: "instant", transcriber: "local" });
+  try {
+    const localWithSpeech = await ask({
+      IDENTITY_SECRET: "0123456789abcdef",
+      IDENTITY_URL: "http://localhost:9999",
+    });
+    expect(localWithSpeech.status).toBe(503);
+    expect(((await localWithSpeech.json()) as { error: string }).error).toBe(
+      "transcription_off"
+    );
+    expect(fake.calls.length).toBe(before);
+    // Without a speech service configured, local falls back to Scribe per switch policy.
+    fake.respond = () => Response.json({ token: "sutkn_no_speech" });
+    const noSpeech = await ask();
+    expect(noSpeech.status).toBe(200);
+  } finally {
+    setSwitches(store.db, { transcriber: "scribe" });
+  }
 });
 
 test("a refusal from ElevenLabs is a 502, never a token", async () => {

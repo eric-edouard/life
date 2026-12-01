@@ -94,7 +94,7 @@ export function creditsWatch(
   // The first read, done or failed: unread credits count as available, so nothing paid goes
   // before it (jobs.ts `paidSend` and `work`), whoever woke the worker first. Its alert email is
   // not waited for.
-  let first: Promise<unknown> | undefined;
+  let first: Promise<void> | undefined;
   const checkOnce = () => {
     const run = check();
     first ??= run.catch(() => undefined);
@@ -105,9 +105,9 @@ export function creditsWatch(
     // The same promise for every caller: paid sends asked while it runs go on in the order they asked.
     firstRead: () => {
       if (!first) {
-        checkOnce();
+        first = check().catch(() => undefined);
       }
-      return first as Promise<unknown>;
+      return first;
     },
     level: () => levelOf(plan),
     read: () => plan,

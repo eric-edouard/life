@@ -107,12 +107,13 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     private var watched: [AudioObjectID: (name: String, listener: AudioObjectPropertyListenerBlock)] = [:]
     /// Events the server hasn't acked yet, oldest first, mirrored in `outboxFile`.
     private var outbox = Outbox()
+    /// Highest event seq confirmed by the server's `welcome` or `ack` on this connection.
+    private var ackedSeq = 0
     /// The processes capturing as last reported; nil until the first report, which always goes.
     private var reported: [String]?
-    private var asleep = false
+    private var fence = SocketFence()
     /// The socket to the server; `nil` while asleep or waiting to reconnect. It counts once it is open.
     private var socket: URLSessionWebSocketTask?
-    private var isOpen = false
     private var awaitingPong = false
     private var backoff = Backoff()
     private var reconnecting = false
@@ -187,7 +188,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             pinger = timer
             // The network back (Wi-Fi rejoined, a dark wake): reconnect now, not after the backoff.
             network.pathUpdateHandler = { [self] path in
-                guard path.status == .satisfied, socket == nil, !asleep else { return }
+                guard path.status == .satisfied, socket == nil, !fence.isAsleep else { return }
                 backoff.reset()
                 connect()
             }
@@ -199,11 +200,12 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     /// The server hears "sleep", then the socket closes cleanly so the server freezes its watermark now.
     func sleep() {
         queue.async { [self] in
-            asleep = true
+            let sleepGeneration = fence.beginSleep()
+            let sleepSocket = socket
             enqueue(capturing: nil) { [self] in
-                socket?.cancel(with: .goingAway, reason: nil)
+                guard let sleepGeneration, fence.finishSleep(sleepGeneration), sleepSocket === socket else { return }
+                sleepSocket?.cancel(with: .goingAway, reason: nil)
                 socket = nil
-                isOpen = false
             }
         }
     }
@@ -211,10 +213,9 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     /// A fresh socket: one left from before sleep may be dead without knowing it. Its hello says the Mac is awake.
     func wake() {
         queue.async { [self] in
-            asleep = false
+            fence.wake()
             socket?.cancel()
             socket = nil
-            isOpen = false
             backoff.reset()
             refresh()
             connect()
@@ -277,14 +278,15 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     /// time. Nothing here retries on a timer: a new socket and every ping send them again.
     private func sendEvents(then done: (@Sendable () -> Void)? = nil) {
         let frames = outbox.frames(using: encoder)
-        guard let task = socket, isOpen, !frames.isEmpty else {
+        guard let task = socket, fence.isOpen, !frames.isEmpty else {
             done?()
             return
         }
+        let generation = fence.generation
         for (index, frame) in frames.enumerated() {
             task.send(.string(frame)) { [self] error in
                 queue.async { [self] in
-                    if let error { drop(task, error.localizedDescription) }
+                    if let error { drop(task, generation: generation, error.localizedDescription) }
                     if index == frames.count - 1 { done?() }
                 }
             }
@@ -295,12 +297,13 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
 
     /// Opens the socket at this helper's protocol, authenticated with the Mac's token.
     private func connect() {
-        guard socket == nil, !asleep else { return }
+        guard socket == nil, let generation = fence.beginConnect() else { return }
         let address = server.replacingOccurrences(of: "http", with: "ws", options: .anchored)
         guard let token = secrets.macToken,
             let url = URL(string: address)?.appending(path: "quiet-ranges/socket")
                 .appending(queryItems: [URLQueryItem(name: "protocol", value: String(macProtocol))])
         else {
+            fence.drop(generation)
             log("no Mac token in \(Secrets.file.path) for the socket; retrying")
             return reconnect()
         }
@@ -309,25 +312,26 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         let task = session.webSocketTask(with: request)
         socket = task
         task.resume()
-        listen(task)
+        listen(task, generation: generation)
     }
 
     /// The server speaks to ack an event or to ask for a model call; reading is also how a closed socket shows up.
-    private func listen(_ task: URLSessionWebSocketTask) {
+    private func listen(_ task: URLSessionWebSocketTask, generation: Int) {
         task.receive { [self] result in
             queue.async { [self] in
                 switch result {
                 case let .success(.string(message)):
-                    if outbox.ack(message: message) {
+                    if let seq = outbox.ackSeq(message: message) {
+                        ackedSeq = max(ackedSeq, seq)
                         save()
                     } else if let applied = Outbox.welcome(message: message) {
-                        welcomed(task, applied: applied)
+                        welcomed(task, generation: generation, applied: applied)
                     } else if let request = LLMRequest(message: message) {
                         run(request)
                     }
-                    listen(task)
-                case .success: listen(task)
-                case .failure: drop(task, "closed")
+                    listen(task, generation: generation)
+                case .success: listen(task, generation: generation)
+                case .failure: drop(task, generation: generation, "closed")
                 }
             }
         }
@@ -347,45 +351,62 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     /// The server said the last seq it applied: a file no welcome numbered yet goes above it (`Outbox.rebase`), then
     /// the outbox goes out, then the hello, which vouches for everything sent before it.
     /// Until then nothing is sent.
-    private func welcomed(_ task: URLSessionWebSocketTask, applied: Int) {
-        guard task === socket else { return }
+    private func welcomed(_ task: URLSessionWebSocketTask, generation: Int, applied: Int) {
+        guard task === socket, fence.markOpen(generation) else { return }
+        ackedSeq = applied
         outbox.rebase(above: applied)
         save()
-        isOpen = true
-        sendEvents()
-        task.send(.string(helloMessage(running: Array(running)))) { [self] error in
-            guard let error else { return }
-            queue.async { [self] in drop(task, error.localizedDescription) }
+        let seq = outbox.proofSeq(acked: ackedSeq)
+        let at = Date.now
+        sendEvents { [self] in
+            guard task === socket, fence.isCurrent(generation), fence.isOpen else { return }
+            task.send(.string(helloMessage(running: Array(running), at: at, lastSeq: seq))) { [self] error in
+                guard let error else { return }
+                queue.async { [self] in drop(task, generation: generation, error.localizedDescription) }
+            }
+            unsent.forEach(answer)
+            unsent = []
         }
-        unsent.forEach(answer)
-        unsent = []
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-        queue.async { [self] in drop(task, error?.localizedDescription ?? "closed") }
+        queue.async { [self] in drop(task, generation: fence.generation, error?.localizedDescription ?? "closed") }
     }
 
     private func ping() {
-        guard let task = socket, isOpen else { return }
-        if awaitingPong { return drop(task, "no pong in 30 s") }
-        // Covers an event the server could not apply (it closes the socket then, but a resend costs nothing).
-        sendEvents()
+        guard let task = socket, fence.isOpen else { return }
+        let generation = fence.generation
+        if awaitingPong { return drop(task, generation: generation, "no pong in 30 s") }
+        refresh()
+        let seq = outbox.proofSeq(acked: ackedSeq)
+        let at = Date.now
+        // Drain unacked events first, then send an ordered heartbeat proving progress through (at, seq).
+        sendEvents { [self] in
+            guard task === socket, fence.isCurrent(generation), fence.isOpen else { return }
+            task.send(.string(heartbeatMessage(at: at, lastSeq: seq))) { [self] error in
+                guard let error else { return }
+                queue.async { [self] in drop(task, generation: generation, error.localizedDescription) }
+            }
+        }
         awaitingPong = true
         task.sendPing { [self] error in
             queue.async { [self] in
-                guard task === socket else { return }
-                if let error { drop(task, error.localizedDescription) } else { awaitingPong = false }
+                guard task === socket, fence.isCurrent(generation) else { return }
+                if let error {
+                    drop(task, generation: generation, error.localizedDescription)
+                } else {
+                    awaitingPong = false
+                }
             }
         }
     }
 
     /// Forgets a socket that closed or went quiet and opens another after the backoff. Asleep, it waits for the wake.
-    private func drop(_ task: URLSessionTask, _ why: String) {
-        guard task === socket else { return }
+    private func drop(_ task: URLSessionTask, generation: Int, _ why: String) {
+        guard task === socket, fence.drop(generation) else { return }
         refused(task)
         task.cancel()
         socket = nil
-        isOpen = false
         let status = (task.response as? HTTPURLResponse)?.statusCode
         let hint =
             switch status {
@@ -416,7 +437,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     }
 
     private func reconnect() {
-        guard !reconnecting, !asleep else { return }
+        guard !reconnecting, !fence.isAsleep else { return }
         reconnecting = true
         queue.asyncAfter(deadline: .now() + backoff.next()) { [self] in
             reconnecting = false
@@ -446,11 +467,12 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
 
     /// On the open socket, or once one is: a send that fails keeps the output for the next socket.
     private func answer(_ output: LLMOutput) {
-        guard let socket, isOpen else { return unsent.append(output) }
+        guard let socket, fence.isOpen else { return unsent.append(output) }
+        let generation = fence.generation
         socket.send(.string(output.message)) { [self] error in
             guard let error else { return }
             queue.async { [self] in
-                drop(socket, error.localizedDescription)
+                drop(socket, generation: generation, error.localizedDescription)
                 answer(output)
             }
         }

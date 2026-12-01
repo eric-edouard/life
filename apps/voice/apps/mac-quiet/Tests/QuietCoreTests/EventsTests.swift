@@ -135,6 +135,62 @@ private let decoder = {
     let hello = try object(helloMessage(running: ["b", "a"]))
     #expect(hello["type"] as? String == "hello" && hello["engines"] as? [String] == ["claude", "codex"])
     #expect(hello["running"] as? [String] == ["a", "b"])
+    let at = Date(timeIntervalSince1970: 1_790_000_000)
+    let provedHello = try object(helloMessage(running: ["a"], at: at, lastSeq: 42))
+    #expect(provedHello["lastSeq"] as? Int == 42)
+    #expect(provedHello["at"] as? String == "2026-09-21T14:13:20.000Z")
+    let heartbeat = try object(heartbeatMessage(at: at, lastSeq: 42))
+    #expect(heartbeat["type"] as? String == "heartbeat")
+    #expect(heartbeat["lastSeq"] as? Int == 42)
+    #expect(heartbeat["at"] as? String == "2026-09-21T14:13:20.000Z")
+}
+
+@Test func socketFenceStopsDelayedSleepCloseFromCancelingAWakeSocket() {
+    var fence = SocketFence()
+    let beforeSleep = fence.beginConnect()
+    let openedFirst = fence.markOpen(1)
+    #expect(beforeSleep == 1 && openedFirst)
+    // Sleep captures generation 1; wake runs before sleep's async flush completion fires.
+    let sleepGen = fence.beginSleep()
+    #expect(sleepGen == 1 && fence.isAsleep)
+    fence.wake()
+    let afterWake = fence.beginConnect()
+    let openedWake = fence.markOpen(3)
+    #expect(afterWake == 3 && openedWake)
+    // The delayed sleep completion for generation 1 must not close generation 3.
+    let staleClose = fence.finishSleep(1)
+    #expect(!staleClose)
+    #expect(fence.isConnected && fence.isOpen && fence.isCurrent(3))
+    // Even if sleep starts again, generation 1 still cannot close generation 3's flush.
+    let secondSleep = fence.beginSleep()
+    #expect(secondSleep == 3)
+    let staleCloseAgain = fence.finishSleep(1)
+    #expect(!staleCloseAgain)
+    #expect(fence.isConnected && fence.isOpen)
+    // Generation 3's own sleep completion closes cleanly.
+    let currentClose = fence.finishSleep(3)
+    #expect(currentClose)
+    #expect(!fence.isConnected && !fence.isOpen)
+    // A superseded drop does nothing.
+    let staleDrop = fence.drop(3)
+    #expect(!staleDrop)
+}
+
+@Test func proofSeqUsesAckedSeqWhenOutboxEmptyAndLastQueuedWhenPending() {
+    // Empty outbox whose lastSeq is far ahead of a restored/fresh server DB (welcome.applied = 0).
+    var outbox = Outbox([], lastSeq: 1_790_000_000_000, known: true)
+    let welcomeApplied = 0
+    outbox.rebase(above: welcomeApplied)
+    #expect(outbox.lastSeq == 1_790_000_000_000)
+    #expect(outbox.proofSeq(acked: welcomeApplied) == welcomeApplied)
+    // Once a new event is queued, proofSeq vouches through that queued event's seq.
+    let queued = outbox.add(capturing: ["com.FluidApp.app"], at: Date(timeIntervalSince1970: 1_790_000_001))
+    #expect(outbox.proofSeq(acked: welcomeApplied) == queued.seq)
+    // After the server acks it, ackSeq returns its seq and empty-outbox proofs advance to it.
+    let acked = outbox.ackSeq(message: #"{"type":"ack","seq":\#(queued.seq)}"#)
+    #expect(acked == queued.seq)
+    #expect(outbox.events.isEmpty)
+    #expect(outbox.proofSeq(acked: acked ?? 0) == queued.seq)
 }
 
 @Test func reconnectsBackOffAndAnOpenSocketResetsThem() {
