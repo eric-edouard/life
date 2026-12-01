@@ -63,13 +63,17 @@ public struct Inline: Equatable, Sendable {
     public var text: String
     public var isBold = false
     public var isItalic = false
+    public var isStrikethrough = false
     public var isCode = false
     public var link: ContextLink?
 
     public init(
-        _ text: String, isBold: Bool = false, isItalic: Bool = false, isCode: Bool = false, link: ContextLink? = nil
+        _ text: String, isBold: Bool = false, isItalic: Bool = false, isStrikethrough: Bool = false,
+        isCode: Bool = false, link: ContextLink? = nil
     ) {
-        (self.text, self.isBold, self.isItalic, self.isCode, self.link) = (text, isBold, isItalic, isCode, link)
+        (self.text, self.isBold, self.isItalic, self.isStrikethrough, self.isCode, self.link) = (
+            text, isBold, isItalic, isStrikethrough, isCode, link
+        )
     }
 }
 
@@ -222,6 +226,7 @@ public enum ContextMarkdown {
     private struct Style {
         var isBold = false
         var isItalic = false
+        var isStrikethrough = false
         var link: ContextLink?
     }
 
@@ -229,7 +234,7 @@ public enum ContextMarkdown {
     private static func inlines(_ container: any Markup) -> [Inline] {
         inlines(container, Style()).reduce(into: []) { runs, run in
             if var last = runs.last, last.isBold == run.isBold, last.isItalic == run.isItalic,
-                last.isCode == run.isCode, last.link == run.link
+                last.isStrikethrough == run.isStrikethrough, last.isCode == run.isCode, last.link == run.link
             {
                 last.text += run.text
                 runs[runs.count - 1] = last
@@ -258,6 +263,7 @@ public enum ContextMarkdown {
                 inner.link = link.destination.flatMap { ContextLink(destination: $0, words: link.plainText) }
             case is Strong: inner.isBold = true
             case is Emphasis: inner.isItalic = true
+            case is Strikethrough: inner.isStrikethrough = true
             default: break
             }
             return inlines(child, inner)
@@ -265,6 +271,8 @@ public enum ContextMarkdown {
     }
 
     private static func run(_ text: String, _ style: Style) -> Inline {
-        Inline(text, isBold: style.isBold, isItalic: style.isItalic, link: style.link)
+        Inline(
+            text, isBold: style.isBold, isItalic: style.isItalic, isStrikethrough: style.isStrikethrough,
+            link: style.link)
     }
 }

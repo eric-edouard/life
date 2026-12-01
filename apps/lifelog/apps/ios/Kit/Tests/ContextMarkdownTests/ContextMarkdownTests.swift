@@ -197,3 +197,17 @@ func aLinkComesBackFromTheURLItsTextCarries(link: ContextLink) throws {
     #expect(!quote.contains { $0.isBold })
     #expect(source.map(words) == "mail, 4 Nov")
 }
+
+@Test func strikethroughAndNestedInlineStylesParseCleanly() {
+    #expect(
+        ContextMarkdown.blocks("Keep ~~old~~ and ***both***.")
+            == [
+                .paragraph([
+                    Inline("Keep "),
+                    Inline("old", isStrikethrough: true),
+                    Inline(" and "),
+                    Inline("both", isBold: true, isItalic: true),
+                    Inline("."),
+                ])
+            ])
+}

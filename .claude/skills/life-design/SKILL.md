@@ -38,7 +38,7 @@ Use the [thirteen selected phone scenes](../../../docs/design/2026-12-01-picked-
 - Only `OutsideThread`'s named cases may cover it: pendant (Pair/Replace), confirmation, glow, network sign-in, iOS share/Files/camera; a new case needs his yes (`scripts/thread-covers.test.ts`).
 - Settings/profile/connection/diagnostics/backup/pair/reachability are turns. Local commands work offline; all real settings in one turn; face tap plays name then profile (`2026-11-29-into-the-chat/index.html`).
 - One threaded conversation. His words sit in a trailing bubble and Life answers at the leading edge. Show earlier brings back a day at a time.
-- Body and owner messages are 17 pt regular with 6 pt between lines. H1 shares the greeting at 64 pt semibold, H2 is 32 pt semibold, and H3 and deeper are 24 pt semibold, secondary text 15 pt and captions 13 pt. Keep Dynamic Type and the opaque ask field.
+- Body and owner messages are 17 pt regular with 6 pt between lines. H1 shares the greeting at 64 pt semibold, H2 is 32 pt semibold, and H3 and deeper are 24 pt semibold, secondary text 15 pt and captions 13 pt. Keep Dynamic Type and the floating Liquid Glass ask pill (1 Dec pick).
 - Leave 12 pt between paragraphs, 6 between list items, 24 above headings and 8 below. Leave 40 pt between speakers and 48 between turns.
 - Send shows his words at the bottom. Follow the answer until its beginning reaches the top, including on open. Manual scrolling pauses following until his next send.
 - Life-started turn: why, then card. Left-aligned headline answers (`2026-11-28-turn-by-turn-v3/index.html`).

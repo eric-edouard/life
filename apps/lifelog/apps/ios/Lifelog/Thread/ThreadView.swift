@@ -161,6 +161,7 @@ struct ThreadView<Top: View, Field: View>: View {
                         reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
                     ) { thread.askAgain(entry.id, screen: screen) }
                     .id(entry.id)
+                    .sendFlightLanding(id: entry.id)
                 }
                 measure(
                     Group {
@@ -291,6 +292,7 @@ struct ThreadView<Top: View, Field: View>: View {
         .environment(\.threadRowSlots, rowSlots)
         .safeAreaBar(edge: .top, spacing: 0) { top() }
         .safeAreaBar(edge: .bottom, spacing: 0) { field() }
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
         .defaultScrollAnchor(.bottom, for: .alignment)
         .defaultScrollAnchor(move?.destination == .bottom ? .bottom : nil, for: .sizeChanges)
         .scrollPosition($position)
