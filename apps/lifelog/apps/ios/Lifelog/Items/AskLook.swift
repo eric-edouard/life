@@ -122,7 +122,7 @@ struct AskLook {
 }
 
 /// What a card holds beyond its answers: the words to read along, then its own part by kind.
-struct AskBody: View {
+private struct AskBody: View {
     let check: Check
     let look: AskLook
     var pick: (Party) -> Void = { _ in }

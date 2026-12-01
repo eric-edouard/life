@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { untilAnswers } from "../../core/proc";
 import type { Agent, Update } from "./contract";
 import { fakePiProvider } from "./fake-pi-provider";
@@ -406,6 +407,7 @@ test("the connector's reader gets its Life's place as it is (the app's code and 
   process.env.LIFE_EVENTKIT = "/Made Up.app/Contents/Helpers/life-eventkit";
   try {
     const entry = piReadsOf();
+    expect(entry.cwd).toBe(LIFE_STATE_DIR);
     expect((entry.env as Record<string, string>).LIFE_NOW).toBe("$!a$$b");
     expect(entry.env.LIFE_CODE_DIR).toBe("/Made Up.app/Contents/Resources");
     expect(entry.env.LIFE_EVENTKIT).toBe(
