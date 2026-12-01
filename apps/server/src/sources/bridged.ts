@@ -396,6 +396,25 @@ export const asReadOf = (rooms: readonly string[]) =>
   `(${EXPORT_ROW} or not (m.chat in (select value from json_each('${JSON.stringify(rooms).replaceAll("'", "''")}'))
       and exists (select 1 from cutover c where m.at < c.at and m.seenAt >= c.at)))`;
 
+const collectNotice =
+  (
+    bridge: Network["name"],
+    callOf: Network["callOf"],
+    notices: Map<string, CallNotice>,
+    withFiles: boolean
+  ) =>
+  (r: Row & { files?: string | null; type: string }) => {
+    const call = r.type.toLowerCase().includes("notice")
+      ? callOf?.(r.text)
+      : undefined;
+    if (call) {
+      notices.set(archivedMessageId(bridge, r.chat, r.id), call);
+    }
+    return {
+      files: withFiles ? bridgeFiles(r.files ?? null, bridge) : [],
+    };
+  };
+
 /** The network's messages since `since`, from its archive, oldest first (the latest versions `asReadOf` takes), its calls as phone calls. */
 export function readBridged(
   { callOf, name: bridge }: Network,
@@ -423,15 +442,7 @@ export function readBridged(
       from,
       db,
       (s) => s,
-      (r) => {
-        const call = r.type.toLowerCase().includes("notice")
-          ? callOf?.(r.text)
-          : undefined;
-        if (call) {
-          notices.set(archivedMessageId(bridge, r.chat, r.id), call);
-        }
-        return { files: withFiles ? bridgeFiles(r.files, bridge) : [] };
-      },
+      collectNotice(bridge, callOf, notices, withFiles),
       to
     );
   try {
@@ -536,15 +547,7 @@ export function readEndedBridgedCalls(
     new Date(0),
     archive,
     (s) => s,
-    (r) => {
-      const call = r.type.toLowerCase().includes("notice")
-        ? callOf(r.text)
-        : undefined;
-      if (call) {
-        notices.set(archivedMessageId(bridge, r.chat, r.id), call);
-      }
-      return { files: [] };
-    },
+    collectNotice(bridge, callOf, notices, false),
     undefined,
     [JSON.stringify([...chats]), contextStart, through.toISOString()]
   );
