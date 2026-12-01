@@ -1,21 +1,16 @@
 // `bun run check`: the single quality gate. Runs every step concurrently and fails fast.
 import { existsSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import process from "node:process";
 import { hold } from "@life/server/src/core/lock";
-import { isLandingBranch, scopedSteps, testsOfAll } from "./check-scope";
+import { scopedSteps, testsOfAll } from "./check-scope";
 import { hasPassed, readCleanTree, recordPassed } from "./check-trees";
 import { inHeavyLane } from "./heavy-lane";
 import { startStep } from "./run-step";
 
-// A landing (its branch holds land.ts's landing lock, or a land-lane job) runs the whole check, Swift builds included,
-// in the land lane; `--full` runs it whole elsewhere. Any other run is scoped to the branch's diff (check-scope.ts).
-const branch = (
-  await Bun.$`git branch --show-current`.nothrow().quiet().text()
-).trim();
-const landing =
-  process.env.HEAVY_LANE === "land" || isLandingBranch(branch, tmpdir());
+// A landing (`HEAVY_LANE=land`) runs the whole check, Swift builds included, in the land lane; `--full` runs it whole
+// elsewhere. Any other run is scoped to the branch's diff (check-scope.ts).
+const landing = process.env.HEAVY_LANE === "land";
 const full = landing || process.argv.includes("--full");
 await inHeavyLane(landing ? "land" : "");
 // One check at a time on a machine: several worktrees' gates at once load it until time-limited tests fail.

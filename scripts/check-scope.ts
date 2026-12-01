@@ -1,7 +1,5 @@
 // What `bun run check` runs for a branch's diff (docs/operations.md, "The check"): a push runs only the tests of the
 // areas it touches, a landing runs everything. A small table, not a dependency graph: when unsure it runs more.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 
 const BRAND_FILE = /^assets\/brand\/.+\.(css|svg|png|jpe?g|webp)$/;
 const SCRIPTS_ONLY =
@@ -119,10 +117,3 @@ export function scopedSteps(
     )
   );
 }
-
-/** Whether `branch` holds work-on-code's landing lock (`land.ts` writes `<tmp>/work-on-code-land-*\/branch`). */
-export const isLandingBranch = (branch: string, tmp: string) =>
-  branch !== "" &&
-  [...new Bun.Glob("work-on-code-land-*/branch").scanSync(tmp)].some(
-    (f) => readFileSync(join(tmp, f), "utf8").trim() === branch
-  );

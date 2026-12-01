@@ -1,13 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import {
-  DESIGN_TESTS,
-  isLandingBranch,
-  scopedSteps,
-  testsOfAll,
-} from "./check-scope";
+import { DESIGN_TESTS, scopedSteps, testsOfAll } from "./check-scope";
 
 test("a push runs the tests of what it touches, and more when unsure", () => {
   expect(
@@ -35,16 +27,6 @@ test("a push runs the tests of what it touches, and more when unsure", () => {
   }
   // The designs app's code is not a design file.
   expect(testsOfAll(["apps/design/src/catalog.ts"])).toContain("./scripts/");
-});
-
-test("a landing is the branch holding land.ts's landing lock", () => {
-  const tmp = mkdtempSync(join(tmpdir(), "scope-"));
-  expect(isLandingBranch("feature", tmp)).toBe(false);
-  mkdirSync(join(tmp, "work-on-code-land-1"));
-  writeFileSync(join(tmp, "work-on-code-land-1", "branch"), "feature\n");
-  expect(isLandingBranch("feature", tmp)).toBe(true);
-  expect(isLandingBranch("other", tmp)).toBe(false);
-  expect(isLandingBranch("", tmp)).toBe(false);
 });
 
 test("a scoped run keeps what the diff needs; designs alone keep scrub and their tests", () => {
