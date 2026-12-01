@@ -20,14 +20,13 @@ struct VoicesRow: View {
 
     var body: some View {
         if let check = current {
-            ThreadRowSlot(
-                key: OpeningScreen.voices, ref: check.ref, title: "Name voices", openRef: isOpen ? check.ref : nil,
-                onFocus: { ref in
-                    selectedRef = ref; isOpen = true
-                }
-            ) {
-                voiceRow(check)
-            }
+            voiceRow(check).modifier(
+                ThreadRowSlot(
+                    key: OpeningScreen.voices, ref: check.ref, title: "Name voices", openRef: isOpen ? check.ref : nil,
+                    onFocus: { ref in
+                        selectedRef = ref; isOpen = true
+                    }
+                ))
         }
     }
 

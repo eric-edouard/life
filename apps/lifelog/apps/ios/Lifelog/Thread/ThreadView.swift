@@ -412,13 +412,12 @@ extension EnvironmentValues {
     @Entry var threadRowSlots: ThreadRowSlots?
 }
 
-struct ThreadRowSlot<Content: View>: View {
+struct ThreadRowSlot: ViewModifier {
     let key: String
     let ref: String
     let title: String
     let openRef: String?
     let onFocus: (String) -> Void
-    @ViewBuilder var content: () -> Content
     @Environment(\.threadRowSlots) private var slots
     @Environment(LifeStore.self) private var life
     @State private var id = UUID()
@@ -432,10 +431,10 @@ struct ThreadRowSlot<Content: View>: View {
         return key == targetKey ? target : nil
     }
 
-    var body: some View {
+    func body(content: Content) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if ownsRow {
-                content()
+                content
                     .onGeometryChange(for: ThreadRowSlots.FocusFrame?.self) {
                         guard let focus else { return nil }
                         let rect = $0.frame(in: .named("threadContent"))

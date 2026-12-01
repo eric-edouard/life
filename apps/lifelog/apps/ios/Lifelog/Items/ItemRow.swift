@@ -135,12 +135,11 @@ struct ItemRow: View {
     }
 
     var body: some View {
-        ThreadRowSlot(
-            key: ask.ref, ref: ask.ref, title: title, openRef: canOpen && isOpen ? ask.ref : nil,
-            onFocus: { _ in isOpen = canOpen }
-        ) {
-            rowContent
-        }
+        rowContent.modifier(
+            ThreadRowSlot(
+                key: ask.ref, ref: ask.ref, title: title, openRef: canOpen && isOpen ? ask.ref : nil,
+                onFocus: { _ in isOpen = canOpen }
+            ))
     }
 
     private var rowContent: some View {
