@@ -327,6 +327,39 @@ test.each([
   }
 );
 
+test("an ambiguous miss does not discard an outgoing start that can still explain a later end", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const network = { ...line, callOf: instagram.callOf };
+  const at = 1_800_000_000_000;
+  const notice = (sender: string, body: string, sec: number) =>
+    event(
+      "m.room.message",
+      sender,
+      { body, msgtype: "m.notice" },
+      {},
+      at + sec * 1000
+    );
+  notice(ANA, "ana started an audio call", 0);
+  notice(ANA, "ana started an audio call", 10);
+  notice(ME, "kit started an audio call", 20);
+  notice(ANA, "Audio call ended", 30);
+  notice(ANA, "You missed an audio call", 40);
+  notice(ANA, "ana started an audio call", 43_211);
+  notice(ANA, "Audio call ended", 43_212);
+  notice(ANA, "You missed an audio call", 43_213);
+  copyBridged("line", archive, Date.now(), synapse);
+  expect(
+    readBridged(network, new Date(at), archive).map((e) => e.phoneCall)
+  ).toEqual([
+    { video: false },
+    { video: false },
+    { video: false },
+    { video: false },
+  ]);
+});
+
 test("a full bridge read and a bounded one pair a miss with the same unexpired start", () => {
   const { event, synapse } = stores();
   const archive = mkdtempSync(join(tmpdir(), "archive-"));

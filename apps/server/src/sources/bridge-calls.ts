@@ -12,35 +12,110 @@ type PhoneCall = NonNullable<SourceEvent["phoneCall"]>;
 interface CallStart {
   at: number;
   call: PhoneCall;
-  /** Original start instant of an incoming call this slot may represent (undefined when strictly outgoing). */
-  incomingAt?: number;
-  isAmbiguous?: true;
+  fromMe: boolean;
+}
+interface CallOutcome {
+  at: number;
+  ended: boolean;
+}
+interface CallPool {
+  outcomes: CallOutcome[];
+  starts: CallStart[];
 }
 
-/** Consume one slot. An unmatched miss stands alone; an unmatched end carries no call. */
-function afterOutcome(candidates: CallStart[], at: number, ended?: true) {
-  const [first, ...remaining] = candidates;
-  if (!first) {
+const matchesStart = (start: CallStart, outcome: CallOutcome) =>
+  outcome.at >= start.at &&
+  outcome.at - start.at < CALL_CONTEXT &&
+  (outcome.ended || !start.fromMe);
+
+/** Exact bipartite matching: whether every outcome can pair with a distinct compatible start. */
+function canMatch(starts: CallStart[], outcomes: CallOutcome[]) {
+  if (outcomes.length > starts.length) {
+    return false;
+  }
+  const owner = new Array<number>(starts.length).fill(-1);
+  for (let i = 0; i < outcomes.length; i += 1) {
+    const seen = new Uint8Array(starts.length);
+    const augment = (u: number): boolean => {
+      const outcome = outcomes[u] as CallOutcome;
+      for (let v = 0; v < starts.length; v += 1) {
+        if (seen[v] || !matchesStart(starts[v] as CallStart, outcome)) {
+          continue;
+        }
+        seen[v] = 1;
+        if (owner[v] === -1 || augment(owner[v] as number)) {
+          owner[v] = u;
+          return true;
+        }
+      }
+      return false;
+    };
+    if (!augment(i)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Pair one end or miss against `pool`, assigning duration only when the match is unique. */
+function applyOutcome(
+  open: Map<string, CallPool>,
+  key: string,
+  pool: CallPool | undefined,
+  outcome: CallOutcome
+): boolean {
+  if (!pool) {
+    return false;
+  }
+  if (pool.outcomes.length === 0) {
+    const live = pool.starts.filter((s) => outcome.at - s.at < CALL_CONTEXT);
+    const eligible = live.filter((s) => matchesStart(s, outcome));
+    if (eligible.length === 0) {
+      return false;
+    }
+    if (eligible.length === 1) {
+      const [sole] = eligible as [CallStart];
+      sole.call.seconds = outcome.ended
+        ? Math.max(1, Math.round((outcome.at - sole.at) / SECOND))
+        : 0;
+      const remaining = live.filter((s) => s !== sole);
+      if (remaining.length) {
+        open.set(key, { outcomes: [], starts: remaining });
+      } else {
+        open.delete(key);
+      }
+      return true;
+    }
+    open.set(key, { outcomes: [outcome], starts: live });
+    return true;
+  }
+  const next = [...pool.outcomes, outcome];
+  if (!canMatch(pool.starts, next)) {
+    return false;
+  }
+  if (next.length === pool.starts.length) {
+    open.delete(key);
+  } else {
+    open.set(key, { outcomes: next, starts: pool.starts });
+  }
+  return true;
+}
+
+function recordStart(
+  open: Map<string, CallPool>,
+  key: string,
+  start: CallStart
+) {
+  const current = open.get(key);
+  if (!current) {
+    open.set(key, { outcomes: [], starts: [start] });
     return;
   }
-  if (remaining.length) {
-    // The oldest slot only bounds expiry. No specific start is credited with this outcome.
-    // Preserve incoming capacity and its original expiry when an ambiguous end drops an incoming start.
-    if (ended && first.incomingAt !== undefined) {
-      const outgoing = remaining.find((s) => s.incomingAt === undefined);
-      if (outgoing) {
-        outgoing.incomingAt = first.incomingAt;
-      }
-    }
-    for (const pending of remaining) {
-      pending.isAmbiguous = true;
-    }
-  } else if (!first.isAmbiguous) {
-    first.call.seconds = ended
-      ? Math.max(1, Math.round((at - first.at) / SECOND))
-      : 0;
-  }
-  return first;
+  const prior =
+    current.outcomes.length === 0
+      ? current.starts.filter((s) => start.at - s.at < CALL_CONTEXT)
+      : current.starts;
+  open.set(key, { outcomes: current.outcomes, starts: [...prior, start] });
 }
 
 /** Consume one slot per outcome. Calls without IDs keep unknown times whenever starts compete. */
@@ -48,7 +123,7 @@ export function withCalls(
   events: SourceEvent[],
   notices: Map<string, CallNotice>
 ) {
-  const open = new Map<string, CallStart[]>();
+  const open = new Map<string, CallPool>();
   return events.flatMap((e) => {
     const c = notices.get(e.id);
     if (!c) {
@@ -56,41 +131,23 @@ export function withCalls(
     }
     const key = callKey(e, c);
     const at = Date.parse(e.at);
-    const candidates = (open.get(key) ?? []).filter(
-      (start) => at - start.at < CALL_CONTEXT
-    );
-    if (c.ends || c.seconds === 0) {
-      const eligible = c.ends
-        ? candidates
-        : candidates
-            .filter(
-              (start) =>
-                start.incomingAt !== undefined &&
-                at - start.incomingAt < CALL_CONTEXT
-            )
-            .sort(
-              (a, b) => (a.incomingAt as number) - (b.incomingAt as number)
-            );
-      const consumed = afterOutcome(eligible, at, c.ends);
-      const remaining = candidates.filter((start) => start !== consumed);
-      if (remaining.length) {
-        open.set(key, remaining);
-      } else {
-        open.delete(key);
-      }
-      if (c.ends || consumed) {
-        return [];
-      }
+    let pool = open.get(key);
+    if (pool?.starts.every((start) => at - start.at >= CALL_CONTEXT)) {
+      open.delete(key);
+      pool = undefined;
+    }
+    if (
+      (c.ends || c.seconds === 0) &&
+      (applyOutcome(open, key, pool, { at, ended: Boolean(c.ends) }) || c.ends)
+    ) {
+      return [];
     }
     const phoneCall: PhoneCall =
       c.seconds === undefined
         ? { video: c.video }
         : { seconds: c.seconds, video: c.video };
     if (c.seconds === undefined) {
-      open.set(key, [
-        ...candidates,
-        { at, call: phoneCall, ...(e.fromMe ? {} : { incomingAt: at }) },
-      ]);
+      recordStart(open, key, { at, call: phoneCall, fromMe: e.fromMe });
     }
     return [{ ...e, phoneCall }];
   });
