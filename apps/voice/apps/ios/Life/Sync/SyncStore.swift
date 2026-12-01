@@ -57,6 +57,10 @@ final class SyncStore {
     @ObservationIgnored private var driver: Driver?
     /// The capture slot `driver` reads (`CaptureStore.deviceID`).
     @ObservationIgnored private var driverDeviceID: String?
+    /// The paired server identity `driver` is pinned to (`PinnedPairing.serverID`).
+    @ObservationIgnored private var driverServerID: String?
+    /// Monotonic pairing generation fenced into each `Driver`'s pinned `ServerClient`.
+    @ObservationIgnored private nonisolated let pairingGeneration = Mutex(0)
     /// The driver's derived-audio worker, for playback.
     @ObservationIgnored private var worker: DerivedAudioWorker?
     /// The one task that runs and pulls (`loop`).
@@ -269,10 +273,36 @@ final class SyncStore {
     /// Pairs the phone with a server (a link from its Mac, confirmed): the server must accept the token before the
     /// Keychain keeps it, so a failed pairing leaves the old one working. Throws why it did not.
     func pair(_ pairing: Pairing, onStep: (PairStep) -> Void = { _ in }) async throws {
+        let beforeServerID = DeviceToken.pinned?.serverID
         onStep(.accepting)
         try await pairing.pair { DeviceToken.pair($0) }
+        let afterServerID = DeviceToken.pinned?.serverID
+        // Fence out any in-flight pull, run, or backup started under the old pairing before touching state.
+        pairingGeneration.withLock { $0 += 1 }
+        polling?.cancel()
+        current?.cancel()
+        backingUp?.cancel()
+        await current?.value
+        await backingUp?.value
+        if beforeServerID != afterServerID {
+            try? await library?.resetServerState()
+            if let uploader = driver?.uploader {
+                try? await uploader.resetServerState()
+            } else {
+                let uploadDir = URL.applicationSupportDirectory.appending(
+                    path: "lifelog/upload", directoryHint: .isDirectory)
+                try? Uploader.resetServerState(in: uploadDir)
+            }
+        }
+        driver = nil
+        driverDeviceID = nil
+        driverServerID = nil
         server = DeviceToken.paired
+        (feed, waiting, pending, uploads, backup) = (
+            ServerClient.FeedState(), [:], PendingEdits([]), nil, nil
+        )
         (pull, tokenRefused) = (PullHealth(), false)
+        generation += 1
         run()
     }
 
@@ -387,16 +417,28 @@ final class SyncStore {
     /// opened the source store. In the simulator with a simulated Pendant it has no capture half: the edits and the
     /// feed go, and nothing is uploaded.
     private func setUp() -> Driver? {
-        // Pairing another kind of pendant (an Omi) moves capture to its own slot: the driver follows it.
+        // Pairing another kind of pendant (an Omi) or another Voice server rebuilds the driver pinned to it.
         let deviceID = CaptureStore.deviceID
-        if let driver, driverDeviceID == deviceID { return driver }
+        let pinned = DeviceToken.pinned
+        let serverID = pinned?.serverID
+        if let driver, driverDeviceID == deviceID, driverServerID == serverID { return driver }
         guard let library else { return nil }
-        let client = ServerClient.production
+        let client: ServerClient =
+            if let pinned {
+                ServerClient.pinnedProduction(
+                    pinned,
+                    isCurrent: { [pairingGeneration, gen = pairingGeneration.withLock { $0 }] in
+                        pairingGeneration.withLock { $0 } == gen
+                    })
+            } else {
+                ServerClient.production
+            }
         #if DEBUG
             // A simulated Pendant writes a throwaway source store; keep it out of the real library.
             if FakeScenario.selected != nil {
                 driver = Driver(library: library, client: client, capture: nil, event: appEvent)
                 driverDeviceID = deviceID
+                driverServerID = serverID
                 return driver
             }
         #endif
@@ -419,6 +461,7 @@ final class SyncStore {
             driver = Driver(
                 library: library, client: client, capture: .init(worker: worker, uploader: uploader), event: appEvent)
             driverDeviceID = deviceID
+            driverServerID = serverID
             return driver
         } catch {
             _ = report(error)
@@ -442,6 +485,21 @@ extension ServerClient {
         #endif
         return ServerClient(server: server, token: DeviceToken.read, macLink: { DeviceToken.macLink })
     }()
+
+    /// A production client pinned to one pairing's credentials and fenced by `isCurrent`.
+    nonisolated static func pinnedProduction(
+        _ pairing: PinnedPairing, isCurrent: @escaping @Sendable () -> Bool
+    ) -> ServerClient {
+        #if DEBUG
+            if OfflineProtocol.isRequested || OfflineProtocol.isFlaky {
+                let configuration = URLSessionConfiguration.ephemeral
+                configuration.protocolClasses = [OfflineProtocol.self]
+                return ServerClient.pinned(
+                    pairing, session: URLSession(configuration: configuration), isCurrent: isCurrent)
+            }
+        #endif
+        return ServerClient.pinned(pairing, isCurrent: isCurrent)
+    }
 }
 
 #if DEBUG

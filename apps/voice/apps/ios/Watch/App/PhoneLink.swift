@@ -80,7 +80,9 @@ final class PhoneLink: NSObject {
     }
 
     private func receive(_ data: Data?) {
-        guard let data, let new = try? JSONDecoder().decode(RecordingGlance.self, from: data), new != glance else {
+        guard let data, let new = try? JSONDecoder().decode(RecordingGlance.self, from: data),
+            RecordingGlance.shouldAccept(new, over: glance)
+        else {
             return
         }
         let change = glance.map(new.change(from:)) ?? .state

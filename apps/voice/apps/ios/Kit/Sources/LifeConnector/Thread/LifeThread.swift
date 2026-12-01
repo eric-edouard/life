@@ -89,7 +89,11 @@ public final class LifeThread {
 
     private let api: any LifeAPI
     private let cache: ReadCache?
+    private let generation: PairingGeneration
     private let now: @Sendable () -> Date
+    /// Bumped on `startOver()` alongside `generation` so standalone thread resets fence in-flight replies too.
+    private var epoch = 0
+    private var currentPairing: (Int, Int) { (generation.current, epoch) }
     private var stopped: Set<UUID> = []
     /// Entries with a call under way: one call each, so a repeat never sends the same ask twice.
     private var flying: Set<UUID> = []
@@ -119,8 +123,11 @@ public final class LifeThread {
         var known: [PhoneChange.Key: PhoneChange.Value]?
     }
 
-    public init(api: any LifeAPI, cache: ReadCache? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
-        (self.api, self.cache, self.now) = (api, cache, now)
+    public init(
+        api: any LifeAPI, cache: ReadCache? = nil, generation: PairingGeneration = PairingGeneration(),
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        (self.api, self.cache, self.generation, self.now) = (api, cache, generation, now)
         let text = cache?.load(Self.key).map { Data($0.text.utf8) }
         let saved = text.flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
         // A call under way when the app closed is gone: its words go again under their key, so Life asks once.
@@ -135,6 +142,7 @@ public final class LifeThread {
 
     /// Another Life: nothing of the last one's conversation stays.
     public func startOver() {
+        epoch += 1
         (pending, wire, reacted, live, stopped, retried, changes, known) = ([], [], [:], [:], [], [], [], [:])
         scroll = ThreadScroll()
         latestLandedAnswer = nil
@@ -231,7 +239,8 @@ public final class LifeThread {
         scroll.go(.follow(entry.id))
         pending.append(entry)
         save()
-        Task { await deliver(entry.id, screen: screen) }
+        let pairing = currentPairing
+        Task { await deliver(entry.id, screen: screen, in: pairing) }
         return true
     }
 
@@ -298,13 +307,16 @@ public final class LifeThread {
 
     /// His words that never reached Life, again, in order (the way back online).
     public func sendWaiting(screen: MainSessionScreen) async {
+        let pairing = currentPairing
         for e in pending where e.phase == .waiting || (e.phase == .sending && !flying.contains(e.id)) {
-            await deliver(e.id, screen: screen)
+            guard pairing == currentPairing else { return }
+            await deliver(e.id, screen: screen, in: pairing)
         }
     }
 
     /// A tap on his question when Life couldn't answer: the same words, as a new ask.
     public func askAgain(_ id: UUID, screen: MainSessionScreen) {
+        let pairing = currentPairing
         if let at = pending.firstIndex(where: { $0.id == id }), pending[at].phase == .failed {
             (pending[at].phase, pending[at].key, pending[at].why) = (.sending, UUID().uuidString, nil)
         } else if let old = entries.first(where: { $0.id == id }), old.phase == .failed, let number = old.entry,
@@ -312,12 +324,13 @@ public final class LifeThread {
         {
             // A failed entry of Life's record (its error, or no answer past `underWayFor`): the same words, as a new ask.
             retried.insert(number)
+            let retryID = UUID()
             pending.append(
                 ThreadEntry(
-                    id: UUID(), at: now(), timeZone: TimeZone.current.identifier, words: old.words,
+                    id: retryID, at: now(), timeZone: TimeZone.current.identifier, words: old.words,
                     key: UUID().uuidString, phase: .sending))
-            scroll.go(.follow(pending.last?.id))
-            Task { await deliver(pending[pending.count - 1].id, screen: screen) }
+            scroll.go(.follow(retryID))
+            Task { await deliver(retryID, screen: screen, in: pairing) }
             save()
             return
         } else {
@@ -325,22 +338,26 @@ public final class LifeThread {
         }
         scroll.go(.follow(id))
         save()
-        Task { await deliver(id, screen: screen) }
+        Task { await deliver(id, screen: screen, in: pairing) }
     }
 
     /// His Stop: the ask Life is on ends; the asks queued after it still run.
     public func stop() async {
+        let pairing = currentPairing
         guard let running = pending.first(where: { $0.phase == .sending }) else { return }
         stopped.insert(running.id)
+        guard pairing == currentPairing else { return }
         _ = try? await api.askMainSession(.stop, answerKey: nil, onProgress: { _ in })
     }
 
     /// His reaction to an answer (one emoji; the same again takes it off the screen only, Life keeps its copy).
     public func react(_ id: UUID, with emoji: String) async {
+        let pairing = currentPairing
         guard let number = entries.first(where: { $0.id == id })?.entry else { return }
         reacted[number] = emoji
         update(id) { $0.ownerReaction = emoji }
         save()
+        guard pairing == currentPairing else { return }
         _ = try? await api.askMainSession(.react(entry: number, with: emoji), answerKey: nil, onProgress: { _ in })
     }
 
@@ -349,14 +366,20 @@ public final class LifeThread {
         _ = try? await api.askMainSession(.present, answerKey: nil, onProgress: { _ in })
     }
 
-    private func deliver(_ id: UUID, screen: MainSessionScreen) async {
-        guard let e = pending.first(where: { $0.id == id }), flying.insert(id).inserted else { return }
+    private func deliver(_ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int)) async {
+        guard pairing == currentPairing, let e = pending.first(where: { $0.id == id }), flying.insert(id).inserted
+        else { return }
         defer { flying.remove(id) }
         update(id) { $0.phase = .sending }
         live[id] = LiveAnswer()
         let (lines, feed) = AsyncStream.makeStream(of: Data.self)
-        // Lines are drawn in order, here, never from the call's own thread.
-        let drawing = Task { for await data in lines { if let line = MainSessionLine(data) { apply(line, to: id) } } }
+        // Lines are drawn in order, here, never from the call's own thread, and dropped if a new pairing started.
+        let drawing = Task {
+            for await data in lines {
+                guard pairing == self.currentPairing else { break }
+                if let line = MainSessionLine(data) { apply(line, to: id, in: pairing) }
+            }
+        }
         // His screen when he wrote them: the setup interview's words stay the interview's, whatever screen sends them.
         let sent = changes
         let outcome: Result<MainSessionResult, Error>
@@ -370,6 +393,8 @@ public final class LifeThread {
         }
         feed.finish()
         await drawing.value
+        // Another Life paired while this ask ran: apply zero acts, mutate nothing, and never overwrite the new cache.
+        guard pairing == currentPairing else { return }
         live[id] = nil
         let wasStopped = stopped.remove(id) != nil
         switch outcome {
@@ -397,7 +422,8 @@ public final class LifeThread {
         save()
     }
 
-    private func apply(_ line: MainSessionLine, to id: UUID) {
+    private func apply(_ line: MainSessionLine, to id: UUID, in pairing: (Int, Int)) {
+        guard pairing == currentPairing else { return }
         switch line {
         case .thinking: break
         case .step(let verb, let what): live[id] = LiveAnswer(step: .init(verb: verb, what: what))

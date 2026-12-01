@@ -21,6 +21,12 @@ nonisolated enum DeviceToken {
         }
     }
 
+    /// Snapshot of the currently paired Voice server, bearer token, and optional Mac link.
+    static var pinned: ServerClient.PinnedPairing? {
+        guard let server = paired, let token = read() else { return nil }
+        return ServerClient.PinnedPairing(server: server, token: token, macLink: macLink)
+    }
+
     /// Keeps a pairing: the token, then the server and its Mac link. Returns whether the Keychain took the token.
     static func pair(_ pairing: Pairing) -> Bool {
         guard save(pairing.token) else { return false }

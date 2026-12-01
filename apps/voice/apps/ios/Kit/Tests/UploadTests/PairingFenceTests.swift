@@ -1,0 +1,156 @@
+import AudioPipeline
+import Foundation
+import Library
+import SourceStore
+import Synchronization
+import Testing
+import Timeline
+
+@testable import ServerAPI
+@testable import Upload
+
+private final class PairingStubProtocol: URLProtocol, @unchecked Sendable {
+    struct RequestRecord: Sendable {
+        let host: String
+        let path: String
+        let query: String?
+        let auth: String?
+    }
+
+    static let records = Mutex<[RequestRecord]>([])
+    static let heldStream = Mutex<AsyncStream<Void>?>(nil)
+    static let heldStarted = Mutex<AsyncStream<Void>.Continuation?>(nil)
+    static let holdHost = Mutex<String?>(nil)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url, let host = url.host() else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        Self.records.withLock {
+            $0.append(
+                RequestRecord(
+                    host: host, path: url.path(), query: url.query(),
+                    auth: request.value(forHTTPHeaderField: "Authorization")))
+        }
+        let shouldHold = Self.holdHost.withLock { $0 == host }
+        Task {
+            if shouldHold {
+                Self.heldStarted.withLock {
+                    $0?.yield()
+                    $0?.finish()
+                }
+                if let stream = Self.heldStream.withLock({ $0 }) {
+                    for await _ in stream {}
+                }
+            }
+            let body: String =
+                if url.path().hasSuffix("/changes") {
+                    host == "mac-a.test"
+                        ? #"{"cursor":"99","more":false,"conversations":[],"turns":[],"chapters":[],"people":[],"quietRanges":[],"edits":[],"removed":[]}"#
+                        : #"{"cursor":"1","more":false,"conversations":[],"turns":[],"chapters":[],"people":[],"quietRanges":[],"edits":[],"removed":[]}"#
+                } else {
+                    "{}"
+                }
+            let response = HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+            self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            self.client?.urlProtocol(self, didLoad: Data(body.utf8))
+            self.client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+
+    override func stopLoading() {}
+}
+
+@Test func pinnedClientAndServerStateResetIsolatePairingsWhilePullIsInFlight() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "voice-pair-fence-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let library = try LibraryStore(directory: dir.appending(path: "library"))
+    let uploadDir = dir.appending(path: "upload")
+
+    // Seed Mac A's feed cursor, a phone-owned quiet range, a sent GPS observation, and a pending server edit.
+    let quietSpan = CaptureInstant(millis: 1000)..<CaptureInstant(millis: 5000)
+    try await library.setQuiet(.dictation, quietSpan)
+    let fix = PlaceObservation(at: CaptureInstant(millis: 2000), latitude: 1.0, longitude: 2.0, accuracyMeters: 10)
+    try await library.record(fix)
+    try await library.markSent(fixes: [fix], visits: [])
+    try await library.enqueue(.vocabulary(["Alpha"]))
+    _ = try await library.apply(
+        feed: Data(
+            #"{"cursor":"42","more":false,"conversations":[],"turns":[],"chapters":[],"people":[],"quietRanges":[],"edits":[],"removed":[]}"#
+                .utf8),
+        withdrawn: { _ in })
+    #expect(try await library.feedCursor() == "42")
+    #expect(try await library.hasPulledWholeFeed())
+
+    // Seed an upload cursor in upload.sqlite belonging to Mac A.
+    let source = try SourceStore(directory: dir.appending(path: "source"))
+    let derived = DerivedAudioDirectory(url: dir.appending(path: "derived"))
+    let scanner = try TimelineScanner(
+        source: source, derived: derived, library: library,
+        database: dir.appending(path: "timeline.sqlite"), deviceID: "dev1")
+
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [PairingStubProtocol.self]
+    let session = URLSession(configuration: config)
+
+    let pairingGen = Mutex(0)
+    let macA = ServerClient.PinnedPairing(server: URL(string: "https://mac-a.test")!, token: "token-a")
+    let macB = ServerClient.PinnedPairing(server: URL(string: "https://mac-b.test")!, token: "token-b")
+    #expect(macA.serverID != macB.serverID)
+
+    let clientA = ServerClient.pinned(macA, session: session) { pairingGen.withLock { $0 } == 0 }
+    let uploaderA = try Uploader(source: source, scanner: scanner, client: clientA, directory: uploadDir)
+    let driverA = Driver(library: library, client: clientA, capture: nil)
+
+    // Hold Mac A's pull in flight while switching pairing to Mac B.
+    PairingStubProtocol.records.withLock { $0 = [] }
+    let (startedStream, startedCont) = AsyncStream<Void>.makeStream()
+    let (releaseStream, releaseCont) = AsyncStream<Void>.makeStream()
+    defer { releaseCont.finish() }
+    PairingStubProtocol.heldStarted.withLock { $0 = startedCont }
+    PairingStubProtocol.heldStream.withLock { $0 = releaseStream }
+    PairingStubProtocol.holdHost.withLock { $0 = "mac-a.test" }
+    let inFlightA = Task { try await driverA.pull(wait: 0) }
+    for await _ in startedStream { break }
+
+    // Pair with Mac B: bump generation, reset server-owned state, build Mac B's pinned driver.
+    pairingGen.withLock { $0 += 1 }
+    try await library.resetServerState()
+    try await uploaderA.resetServerState()
+    #expect(try await library.feedCursor() == nil)
+    #expect(try await !library.hasPulledWholeFeed())
+    #expect(try await library.pendingEdits().entries.isEmpty)
+    // Phone-owned quiet ranges and location history survive intact (observations marked unsent for Mac B).
+    let keptRanges = try await library.quietRanges(in: CaptureInstant(millis: 0)..<CaptureInstant(millis: 10_000))
+    #expect(keptRanges == [quietSpan])
+    #expect(try await library.unsentLocations(limit: 10).fixes.count == 1)
+
+    // Release Mac A's in-flight response: it must throw CancellationError and never apply cursor 99.
+    PairingStubProtocol.holdHost.withLock { $0 = nil }
+    releaseCont.finish()
+    await #expect(throws: CancellationError.self) { _ = try await inFlightA.value }
+    #expect(try await library.feedCursor() == nil)
+
+    // Any further call on Mac A's pinned client fails immediately without hitting the network.
+    let beforeCount = PairingStubProtocol.records.withLock { $0.count }
+    await #expect(throws: CancellationError.self) { _ = try await clientA.feed(since: nil, wait: 0) }
+    #expect(PairingStubProtocol.records.withLock { $0.count } == beforeCount)
+
+    // Mac B's pinned driver pulls cleanly from cursor nil with Mac B's token.
+    let clientB = ServerClient.pinned(macB, session: session) { pairingGen.withLock { $0 } == 1 }
+    let driverB = Driver(library: library, client: clientB, capture: nil)
+    #expect(try await driverB.pull(wait: 0))
+    #expect(try await library.feedCursor() == "1")
+    #expect(try await library.hasPulledWholeFeed())
+
+    let records = PairingStubProtocol.records.withLock { $0 }
+    #expect(records.count == 2)
+    #expect(records[0].host == "mac-a.test" && records[0].auth == "Bearer token-a")
+    #expect(records[1].host == "mac-b.test" && records[1].auth == "Bearer token-b")
+    #expect(records[1].query?.contains("since=42") != true)
+}

@@ -1,7 +1,27 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import LifeConnector
+
+private struct BlockingRead: ParsedRead, Equatable {
+    let value: String
+
+    /// Synchronization hooks used only by `staleDecodeNeverWritesToDiskCacheAfterPairingChanges`.
+    static let started = Mutex<AsyncStream<Void>.Continuation?>(nil)
+    static let gate = DispatchSemaphore(value: 0)
+
+    static func parsed(_ text: String) throws -> BlockingRead {
+        if text == "block-me" {
+            started.withLock {
+                $0?.yield()
+                $0?.finish()
+            }
+            gate.wait()
+        }
+        return BlockingRead(value: text)
+    }
+}
 
 @Test func theCacheKeepsEachReadsLastTextAndWhen() throws {
     let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "reads-\(UUID())"))
@@ -15,4 +35,41 @@ import Testing
     #expect(cache.load("read_matter/../x")?.text == "matter")
     cache.clear()
     #expect(cache.load("read_inbox") == nil)
+}
+
+@MainActor @Test func staleDecodeNeverWritesToDiskCacheAfterPairingChanges() async throws {
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "reads-\(UUID())"))
+    defer { cache.clear() }
+    let generation = PairingGeneration()
+    let pairingA = generation.current
+    let t0 = Date(timeIntervalSince1970: 1_790_000_000)
+
+    // Same-generation decode writes and returns cleanly.
+    let ok = try await cache.decodeAndStore(
+        "fresh-a", as: BlockingRead.self, key: "read_thread", asked: t0, generation: generation, pairing: pairingA)
+    #expect(ok == BlockingRead(value: "fresh-a"))
+    #expect(cache.load("read_thread")?.text == "fresh-a")
+
+    // Start a slow off-main-actor decode under pairing A, then switch to pairing B before decode finishes.
+    let (startedStream, startedCont) = AsyncStream<Void>.makeStream()
+    BlockingRead.started.withLock { $0 = startedCont }
+    let inFlightA = Task {
+        try await cache.decodeAndStore(
+            "block-me", as: BlockingRead.self, key: "read_thread", asked: t0.addingTimeInterval(1),
+            generation: generation, pairing: pairingA)
+    }
+    for await _ in startedStream { break }
+    // Switch to pairing B: clear cache, advance generation, and store B's fresh read.
+    cache.clear()
+    generation.next()
+    let pairingB = generation.current
+    let fromB = try await cache.decodeAndStore(
+        "fresh-b", as: BlockingRead.self, key: "read_thread", asked: t0.addingTimeInterval(2),
+        generation: generation, pairing: pairingB)
+    #expect(fromB == BlockingRead(value: "fresh-b"))
+    // Release pairing A's off-main-actor decode: it must return nil and leave B's disk cache untouched.
+    BlockingRead.gate.signal()
+    let staleResult = try await inFlightA.value
+    #expect(staleResult == nil)
+    #expect(cache.load("read_thread")?.text == "fresh-b")
 }

@@ -84,5 +84,40 @@ private func glance(
         let old = try JSONDecoder().decode(
             RecordingGlance.self, from: Data(#"{"connected":true,"battery":12,"batteryLow":true}"#.utf8))
         #expect(old.battery == 12 && !old.batteryIsCurrent(now: t0) && !old.batteryIsLow(now: t0))
+        #expect(old.sequence == nil && old.sentAt == nil)
+    }
+
+    @Test func monotonicOrderingDropsDelayedOutOfOrderWatchDeliveries() {
+        var pausedOld = glance(.paused, at: 10)
+        pausedOld.sequence = 100
+        pausedOld.sentAt = t0 + 10
+
+        var recordingNew = glance(.recording, at: 12)
+        recordingNew.sequence = 101
+        recordingNew.sentAt = t0 + 12
+
+        var newerEvidence = glance(.recording, at: 12 + RecordingGlance.refreshAfter)
+        newerEvidence.sequence = 102
+        newerEvidence.sentAt = t0 + 12 + RecordingGlance.refreshAfter
+
+        // First delivery always accepted.
+        #expect(RecordingGlance.shouldAccept(recordingNew, over: nil))
+        // Delayed userInfo with older paused state is rejected over current recording state.
+        #expect(!RecordingGlance.shouldAccept(pausedOld, over: recordingNew))
+        // Duplicate delivery of the exact same sequence is rejected.
+        #expect(!RecordingGlance.shouldAccept(recordingNew, over: recordingNew))
+        // Strictly newer sequence is accepted.
+        #expect(RecordingGlance.shouldAccept(newerEvidence, over: recordingNew))
+
+        // Sequence/sentAt metadata alone never triggers a false state change in change(from:).
+        var sameStateNewSeq = recordingNew
+        sameStateNewSeq.sequence = 105
+        sameStateNewSeq.sentAt = t0 + 20
+        #expect(sameStateNewSeq.change(from: recordingNew) == .none)
+
+        // Sequenced glances supersede legacy unsequenced ones, and unsequenced ones cannot clobber sequenced ones.
+        let legacy = glance(.paused, at: 20)
+        #expect(RecordingGlance.shouldAccept(recordingNew, over: legacy))
+        #expect(!RecordingGlance.shouldAccept(legacy, over: recordingNew))
     }
 }
