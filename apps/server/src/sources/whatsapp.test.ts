@@ -4,17 +4,24 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { DAY, HOUR } from "../core/clock";
-import { incomingArchived, readArchivedMessageAt } from "./archived";
+import {
+  archiveCheckpointPath,
+  incomingArchived,
+  readArchivedMessageAt,
+} from "./archived";
 import { toAppleS } from "./imessage";
 import { BRIDGES } from "./matrix";
 import { proto, whatsappFixture } from "./store-fixtures";
 import {
   copyWhatsapp,
+  openWhatsapp,
   phoneCallOf,
   readEndedWhatsappCalls,
   readWhatsapp,
@@ -573,4 +580,115 @@ test("a message is found by its id whatever its age, at its versions' instants",
     undefined
   );
   expect(readArchivedMessageAt("line", event?.id ?? "", dir)).toBe(undefined);
+});
+
+test("imported export rows never make native WhatsApp setup look complete", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  try {
+    const db = openWhatsapp(dir);
+    db.run(
+      "insert into messages values ('export:abc123/1/1', 'export:abc123', 'Jane Doe', 'Jane Doe', 'Jane Doe', 0, '2025-03-10T09:00:00.000Z', 0, 'imported', '', '2026-01-01T00:00:00.000Z')"
+    );
+    db.close();
+    add(1, "old-native", 0, "thirty days ago", 30 * 86_400);
+    add(2, "recent-native", 0, "one minute ago", 60);
+
+    expect(copyWhatsapp(source, dir, now)).toBe(2);
+    expect(
+      readWhatsapp(new Date(0), dir, source)
+        .map((e) => e.text)
+        .sort()
+    ).toEqual(["imported", "one minute ago", "thirty days ago"]);
+  } finally {
+    wa.close();
+  }
+});
+
+test("an offline gap over 7 days catches up from the LIFE_STATE_DIR native checkpoint with overlap", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  try {
+    // Seed a completed native poll 20 days before `now`.
+    add(1, "seed", 0, "before offline", 20 * 86_400 + 60);
+    expect(copyWhatsapp(source, dir, now - 20 * DAY)).toBe(1);
+    expect(existsSync(archiveCheckpointPath("whatsapp", dir))).toBe(true);
+    expect(readdirSync(dir).some((f) => f.endsWith(".json"))).toBe(false);
+
+    // Messages arriving during the 20-day gap (>7d ago) and inside the 7-day overlap before the checkpoint.
+    add(2, "mid-gap", 0, "twelve days ago", 12 * 86_400);
+    add(3, "overlap", 0, "twenty-two days ago", 22 * 86_400);
+    add(4, "too-old", 0, "forty days ago", 40 * 86_400);
+
+    // An explicit full backup copy does not overwrite the routine checkpoint.
+    const backup = whatsappFixture();
+    try {
+      expect(copyWhatsapp(backup.source, dir, now, true)).toBe(0);
+    } finally {
+      backup.wa.close();
+    }
+
+    // A failed routine insert must not advance the checkpoint either.
+    const db = new Database(join(dir, "whatsapp.sqlite"));
+    try {
+      db.run(
+        "create trigger block_wa_msg before insert on messages begin select raise(abort, 'synthetic wa insert failure'); end"
+      );
+      expect(() => copyWhatsapp(source, dir, now)).toThrow(
+        "synthetic wa insert failure"
+      );
+      db.run("drop trigger block_wa_msg");
+    } finally {
+      db.close();
+    }
+
+    // Next routine copy resumes from the 20-day-old checkpoint minus 7-day overlap (now - 27d).
+    expect(copyWhatsapp(source, dir, now)).toBe(2);
+    expect(
+      readWhatsapp(new Date(0), dir, source)
+        .map((e) => e.text)
+        .sort()
+    ).toEqual(["before offline", "twelve days ago", "twenty-two days ago"]);
+  } finally {
+    wa.close();
+  }
+});
+
+test("a pre-checkpoint WhatsApp archive persists its baseline before inserts so a mid-media failure retries older files", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  try {
+    // Seed a native archive at now - 20d, then remove the checkpoint file to simulate a pre-checkpoint upgrade.
+    add(1, "seed", 0, "before upgrade", 20 * 86_400 + 60);
+    expect(copyWhatsapp(source, dir, now - 20 * DAY)).toBe(1);
+    const checkpoint = archiveCheckpointPath("whatsapp", dir);
+    rmSync(checkpoint, { force: true });
+    expect(existsSync(checkpoint)).toBe(false);
+
+    // Recent message (1m ago) whose media copy will fail first, plus an older mid-gap message (12d ago) with media.
+    add(2, "recent-photo", 1, "recent", 60, "Media/recent.jpg");
+    add(3, "gap-photo", 1, "mid-gap", 12 * 86_400, "Media/gap.jpg");
+    writeFileSync(join(source, "Message/Media/gap.jpg"), "gap-bytes");
+    // Replace the fixture file with a directory so copyFileSync throws AFTER insertAll commits both messages.
+    rmSync(join(source, "Message/Media/recent.jpg"), { force: true });
+    mkdirSync(join(source, "Message/Media/recent.jpg"), { recursive: true });
+
+    expect(() => copyWhatsapp(source, dir, now)).toThrow();
+    // Baseline was persisted at the pre-upgrade anchor before inserts, not advanced to `now` or `recent-photo`.
+    expect(existsSync(checkpoint)).toBe(true);
+    expect(
+      JSON.parse(readFileSync(checkpoint, "utf8")) as { completedAt: number }
+    ).toEqual({ completedAt: now - 20 * DAY - 60_000 });
+    expect(existsSync(join(dir, "media/Media/gap.jpg"))).toBe(false);
+
+    // Fix the media file and retry: still queries from the 20-day baseline and clones `gap.jpg` too.
+    rmSync(join(source, "Message/Media/recent.jpg"), { recursive: true });
+    writeFileSync(join(source, "Message/Media/recent.jpg"), "recent-bytes");
+    expect(copyWhatsapp(source, dir, now + 5000)).toBe(0);
+    expect(readFileSync(join(dir, "media/Media/recent.jpg"), "utf8")).toBe(
+      "recent-bytes"
+    );
+    expect(readFileSync(join(dir, "media/Media/gap.jpg"), "utf8")).toBe(
+      "gap-bytes"
+    );
+  } finally {
+    wa.close();
+  }
 });

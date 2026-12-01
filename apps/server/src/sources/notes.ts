@@ -343,6 +343,7 @@ export function copyNotes(
     const seenAt = new Date(now).toISOString();
     const notes = listNotes(store);
     const rows: SQLQueryBindings[][] = [];
+    const nextChecked: [string, string][] = [];
     // ponytail: a note is compared again only when its edit time moves, so a change that leaves the time alone (Apple's
     // OCR of a photo finishing later) waits for the next edit.
     for (const n of notes) {
@@ -374,7 +375,7 @@ export function copyNotes(
       if (n.deleted && !p?.deleted) {
         rows.push(row({ files: "[]", text: "" }, 1));
       }
-      checked.set(key, stamp);
+      nextChecked.push([key, stamp]);
     }
     rows.push(
       ...goneRows(
@@ -384,12 +385,17 @@ export function copyNotes(
         seenAt
       )
     );
-    return insertAll(
+    const added = insertAll(
       archive,
       `insert into versions (note, title, folder, shared, at, text, files, deleted, seenAt)
        values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       rows
     );
+    // Record checked stamps only after the insert commits so a failed write retries on the next poll.
+    for (const [key, stamp] of nextChecked) {
+      checked.set(key, stamp);
+    }
+    return added;
   } finally {
     store.close();
     archive.close();

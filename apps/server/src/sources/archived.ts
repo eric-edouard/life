@@ -1,6 +1,8 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { digest } from "../core/hash";
+import { LIFE_STATE_DIR } from "../core/paths";
 import { MACHINE_DIR } from "../core/platform";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
@@ -15,6 +17,16 @@ export const ARCHIVE = join(MACHINE_DIR, "archive");
 /** One archive store's database (an archived source's name). */
 export const archiveDb = (name: string, dir = ARCHIVE) =>
   join(dir, `${name}.sqlite`);
+
+/** One archive copier's catch-up checkpoint file in `LIFE_STATE_DIR` (never inside the archive directory). */
+export const archiveCheckpointPath = (name: string, dir = ARCHIVE) =>
+  dir === ARCHIVE
+    ? join(LIFE_STATE_DIR, `archive-${name}.json`)
+    : join(
+        LIFE_STATE_DIR,
+        "archive-checkpoints",
+        `${name}-${digest("sha256", dir, 16)}.json`
+      );
 
 /** What a store's table counts, for `holding`: a table's name is not always the word for what it holds. */
 const NOUNS: Record<string, string> = {

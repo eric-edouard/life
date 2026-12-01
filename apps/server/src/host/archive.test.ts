@@ -25,6 +25,7 @@ import {
   archiveFailing,
   copyAll,
   openIncidents,
+  runArchiveLoop,
 } from "./archive";
 import { archiveLine } from "./nightly";
 
@@ -217,4 +218,116 @@ test("copyAll: a rejecting async copy opens one incident, however many passes fa
   );
   expect(after.map((e) => e.kind)).toEqual(["run.error", "run.end"]);
   quiet.mockRestore();
+});
+
+test("runArchiveLoop: daemon mode polls local stores immediately while a slow remote startup copy is in flight and drains cleanly on stop", async () => {
+  let finishRemote!: () => void;
+  const remoteDone = new Promise<void>((resolve) => {
+    finishRemote = resolve;
+  });
+  let remoteCalls = 0;
+  let localCalls = 0;
+  let exportCalls = 0;
+  const stop = new AbortController();
+  const stores = [
+    kept("loop-remote", () => {
+      remoteCalls += 1;
+      return remoteDone;
+    }),
+    kept("loop-local", () => {
+      localCalls += 1;
+      if (localCalls === 3) {
+        stop.abort();
+      }
+    }),
+  ];
+  let settled = false;
+  const loop = runArchiveLoop({
+    failing: new Set<string>(),
+    keepOpen: () => Promise.resolve(),
+    once: false,
+    readExports: () => {
+      exportCalls += 1;
+    },
+    signal: stop.signal,
+    sleep: () => Bun.sleep(1),
+    stores: () => stores,
+  }).then(() => {
+    settled = true;
+  });
+
+  // Wait until local polling has executed multiple ticks while remote is still pending.
+  for (let i = 0; i < 50 && localCalls < 3; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: polling test condition
+    await Bun.sleep(2);
+  }
+  expect(localCalls).toBe(3);
+  expect(exportCalls).toBe(3);
+  expect(remoteCalls).toBe(1);
+  // Stop arrived while remote is still in flight: loop drains in-flight background copy before exiting.
+  await Bun.sleep(5);
+  expect(settled).toBe(false);
+  finishRemote();
+  await loop;
+  expect(settled).toBe(true);
+});
+
+test("runArchiveLoop: --once awaits slow async remote copies before returning", async () => {
+  let finishRemote!: () => void;
+  const remoteDone = new Promise<void>((resolve) => {
+    finishRemote = resolve;
+  });
+  let exportsRun = 0;
+  let done = false;
+  const onceRun = runArchiveLoop({
+    failing: new Set<string>(),
+    keepOpen: () => Promise.resolve(),
+    once: true,
+    readExports: () => {
+      exportsRun += 1;
+    },
+    stores: () => [kept("once-remote", () => remoteDone)],
+  }).then(() => {
+    done = true;
+  });
+
+  await Bun.sleep(10);
+  expect(done).toBe(false);
+  expect(exportsRun).toBe(0);
+  finishRemote();
+  await onceRun;
+  expect(done).toBe(true);
+  expect(exportsRun).toBe(1);
+});
+
+test("runArchiveLoop: a rejecting background remote copy records one incident cleanly with no unhandled rejection", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    let rejectRemote!: (error: Error) => void;
+    const remoteAttempt = new Promise<void>((_, reject) => {
+      rejectRemote = reject;
+    });
+    const stop = new AbortController();
+    const failing = new Set<string>();
+    let ticks = 0;
+    const loop = runArchiveLoop({
+      failing,
+      keepOpen: () => Promise.resolve(),
+      once: false,
+      signal: stop.signal,
+      sleep: async () => {
+        ticks += 1;
+        if (ticks === 1) {
+          rejectRemote(new Error("remote offline"));
+          stop.abort();
+        }
+        await Bun.sleep(1);
+      },
+      stores: () => [kept("bg-fail-remote", () => remoteAttempt)],
+    });
+    await loop;
+    expect([...failing]).toEqual(["bg-fail-remote"]);
+  } finally {
+    quiet.mockRestore();
+  }
 });

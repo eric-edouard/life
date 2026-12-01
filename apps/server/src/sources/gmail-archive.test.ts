@@ -1,9 +1,10 @@
+import { Database } from "bun:sqlite";
 import { afterAll, expect, setSystemTime, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openReadOnly } from "../core/sqlite";
-import { archiveDb, incomingArchived } from "./archived";
+import { archiveCheckpointPath, archiveDb, incomingArchived } from "./archived";
 import { gmailCopier, readGmail, readGmailAccounts } from "./gmail-archive";
 
 afterAll(() => setSystemTime());
@@ -548,4 +549,246 @@ test("an account that fails, then leaves the list, stops failing the copy", asyn
 
 test("before any copy, the Gmail read finds nothing rather than throwing", () => {
   expect(readGmail(EPOCH, dir())).toEqual([]);
+});
+
+const DAY_MS = 24 * HOUR_MS;
+
+function pagedLiveFixture(page2Error: string) {
+  const g = fakeGog();
+  g.live.set(ME, ["seed"]);
+  g.messages.set("seed", got("seed", { internalDate: T0 - HOUR_MS }));
+  const archive = dir();
+  const baseRun = g.run as unknown as (cmd: string[]) => Promise<unknown>;
+  const cutoffs: string[] = [];
+  let failPage2 = true as boolean;
+  const ordered = [
+    { at: T0 + 5 * DAY_MS, id: "newer" },
+    { at: T0 + 2 * DAY_MS, id: "gap" },
+  ];
+  for (const { at: sent, id } of ordered) {
+    g.messages.set(id, got(id, { internalDate: sent }));
+  }
+  const run = (cmd: string[]) => {
+    const query = cmd[4] ?? "";
+    if (!query.startsWith("after:")) {
+      return baseRun(cmd);
+    }
+    const cutoff = query.split(" ")[0] ?? "";
+    cutoffs.push(cutoff);
+    const threshold = Number(cutoff.slice(6)) * 1000;
+    const isPage2 = cmd.includes("--page=p2");
+    if (isPage2 && failPage2) {
+      return Promise.resolve({ ...ok, code: 1, stderr: page2Error });
+    }
+    const batch = isPage2 ? [ordered[1]] : [ordered[0]];
+    const messages = batch
+      .filter((m): m is (typeof ordered)[number] => Boolean(m))
+      .filter(({ at: sent }) => sent > threshold)
+      .map(({ id }) => ({ id }));
+    return Promise.resolve({
+      ...ok,
+      stdout: JSON.stringify({
+        messages,
+        ...(isPage2 ? {} : { nextPageToken: "p2" }),
+      }),
+    });
+  };
+  return {
+    archive,
+    cutoffs,
+    heal: () => {
+      failPage2 = false;
+    },
+    options: { accounts: () => [ME], archive, run: run as never },
+  };
+}
+
+test("a page-2 live failure after page-1 inserts does not advance the checkpoint past the gap across a restart", async () => {
+  const { archive, cutoffs, heal, options } = pagedLiveFixture(
+    "synthetic page-2 failure"
+  );
+
+  at(0);
+  expect(await gmailCopier(options)()).toBe(1);
+  // Checkpoint lives in LIFE_STATE_DIR, never inside the archive directory.
+  expect(existsSync(archiveCheckpointPath("gmail", archive))).toBe(true);
+  expect(readdirSync(archive).some((f) => f.endsWith(".json"))).toBe(false);
+
+  // Page 1 inserts `newer` (+5d), then page 2 fails before `gap` (+2d).
+  at((6 * DAY_MS) / 1000);
+  await expect(gmailCopier(options)()).rejects.toThrow(
+    "synthetic page-2 failure"
+  );
+  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual([
+    "th-seed",
+    "th-newer",
+  ]);
+
+  // Restart: a fresh copier still uses Pass 1's completed checkpoint, skips `newer`, and fetches `gap`.
+  heal();
+  at((6 * DAY_MS) / 1000 + 60);
+  expect(await gmailCopier(options)()).toBe(1);
+  expect(new Set(cutoffs).size).toBe(1);
+  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual([
+    "th-seed",
+    "th-gap",
+    "th-newer",
+  ]);
+  expect(
+    incomingArchived("gmail", "eventId", 0, archive).rows.map((r) => r.id)
+  ).toEqual([
+    "gmail:th-newer/newer.mid@mail.example.com",
+    "gmail:th-gap/gap.mid@mail.example.com",
+  ]);
+});
+
+test("an interrupted first pass stays historical until it completes, then later mail arrives live", async () => {
+  const g = fakeGog();
+  g.messages.set("m1", got("m1", { internalDate: T0 - HOUR_MS }));
+  g.messages.set("m2", got("m2", { internalDate: T0 - 2 * HOUR_MS }));
+  g.messages.set("live1", got("live1", { internalDate: T0 + 60_000 }));
+  const archive = dir();
+  const baseRun = g.run as unknown as (cmd: string[]) => Promise<unknown>;
+  let failPage2 = true as boolean;
+  let phase: "first" | "live" = "first";
+  const run = (cmd: string[]) => {
+    const query = cmd[4] ?? "";
+    if (!LIVE_SEARCH.test(query)) {
+      return baseRun(cmd);
+    }
+    if (phase === "live") {
+      return Promise.resolve({
+        ...ok,
+        stdout: JSON.stringify({ messages: [{ id: "live1" }] }),
+      });
+    }
+    if (cmd.includes("--page=p2")) {
+      if (failPage2) {
+        return Promise.resolve({
+          ...ok,
+          code: 1,
+          stderr: "first-pass page-2 error",
+        });
+      }
+      return Promise.resolve({
+        ...ok,
+        stdout: JSON.stringify({ messages: [{ id: "m2" }] }),
+      });
+    }
+    return Promise.resolve({
+      ...ok,
+      stdout: JSON.stringify({
+        messages: [{ id: "m1" }],
+        nextPageToken: "p2",
+      }),
+    });
+  };
+  const options = { accounts: () => [ME], archive, run: run as never };
+
+  at(0);
+  await expect(gmailCopier(options)()).rejects.toThrow(
+    "first-pass page-2 error"
+  );
+  // Page 1 was inserted as historical export, and the first pass is still incomplete.
+  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual(["th-m1"]);
+  expect(incomingArchived("gmail", "eventId", 0, archive).rows).toEqual([]);
+
+  // Restart finishes page 2: `m2` is still written as historical `export:`, not a live arrival.
+  failPage2 = false;
+  at(60);
+  expect(await gmailCopier(options)()).toBe(1);
+  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual([
+    "th-m2",
+    "th-m1",
+  ]);
+  expect(incomingArchived("gmail", "eventId", 0, archive).rows).toEqual([]);
+
+  // Now that the first pass completed, subsequent live mail counts as an arrival.
+  phase = "live";
+  at(120);
+  expect(await gmailCopier(options)()).toBe(1);
+  expect(
+    incomingArchived("gmail", "eventId", 0, archive).rows.map((r) => r.id)
+  ).toEqual(["gmail:th-live1/live1.mid@mail.example.com"]);
+});
+
+test("a failing file insert rolls back the Gmail message row in the same SQLite transaction", async () => {
+  const g = fakeGog();
+  g.live.set(ME, ["seed"]);
+  g.messages.set("seed", got("seed"));
+  const archive = dir();
+  const options = { accounts: () => [ME], archive, run: g.run };
+
+  at(0);
+  expect(await gmailCopier(options)()).toBe(1);
+
+  g.live.set(ME, ["seed", "with-file"]);
+  g.messages.set(
+    "with-file",
+    got("with-file", {
+      internalDate: T0 + HOUR_MS,
+      parts: [
+        { filename: "receipt.pdf", mimeType: "application/pdf", partId: "1" },
+      ],
+    })
+  );
+  const db = new Database(archiveDb("gmail", archive));
+  try {
+    db.run(
+      "create trigger block_gmail_file before insert on files begin select raise(abort, 'synthetic file failure'); end"
+    );
+    at(60);
+    await expect(gmailCopier(options)()).rejects.toThrow(
+      "synthetic file failure"
+    );
+    // Neither the message nor the file was committed.
+    expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual(["th-seed"]);
+    expect(db.query("select * from files").all()).toEqual([]);
+
+    db.run("drop trigger block_gmail_file");
+    at(120);
+    expect(await gmailCopier(options)()).toBe(1);
+    const saved = readGmail(EPOCH, archive).find(
+      (e) => e.chat === "th-with-file"
+    );
+    expect(saved?.files?.[0]?.name).toBe("receipt.pdf");
+  } finally {
+    db.close();
+  }
+});
+
+test("a pre-checkpoint Gmail archive persists its baseline before page-1 inserts so a page-2 failure still recovers the gap", async () => {
+  const { archive, cutoffs, heal, options } = pagedLiveFixture(
+    "upgrade page-2 failure"
+  );
+
+  // Seed an archive with rows + cursor, then remove the checkpoint file to simulate a pre-checkpoint upgrade.
+  at(0);
+  expect(await gmailCopier(options)()).toBe(1);
+  const checkpoint = archiveCheckpointPath("gmail", archive);
+  rmSync(checkpoint, { force: true });
+  expect(existsSync(checkpoint)).toBe(false);
+
+  // First post-upgrade pass inserts page 1 (+5d), then fails on page 2 (+2d).
+  at((6 * DAY_MS) / 1000);
+  await expect(gmailCopier(options)()).rejects.toThrow(
+    "upgrade page-2 failure"
+  );
+  // Pre-upgrade baseline was persisted before page 1 committed.
+  expect(existsSync(checkpoint)).toBe(true);
+  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual([
+    "th-seed",
+    "th-newer",
+  ]);
+
+  // Retry uses the persisted pre-upgrade cutoff (not +5d max(at)) and recovers `gap`.
+  heal();
+  at((6 * DAY_MS) / 1000 + 60);
+  expect(await gmailCopier(options)()).toBe(1);
+  expect(new Set(cutoffs).size).toBe(1);
+  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual([
+    "th-seed",
+    "th-gap",
+    "th-newer",
+  ]);
 });

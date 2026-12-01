@@ -268,12 +268,21 @@ const INSERT = `insert or ignore into messages
   (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
   values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
-/** A message as two exports of one chat both say it: its side, its sender and its words. */
+/** A chat's dedupe key across re-exports: its normalized chat name when known, else its own export chat id. */
+const chatKeyOf = (chatName: string | null, chat: string) => {
+  const named = chatName?.trim().toLowerCase();
+  return named ? `name:${named}` : `chat:${chat}`;
+};
+
+/** A message as two exports of one chat both say it: its chat, its side, its sender and its words. */
 const sayingOf = (m: {
+  chat: string;
+  chatName: string | null;
   fromMe: boolean | number;
   senderName: string;
   text: string;
-}) => `${m.fromMe ? 1 : 0}\u0000${m.senderName}\u0000${m.text}`;
+}) =>
+  `${chatKeyOf(m.chatName, m.chat)}\u0000${m.fromMe ? 1 : 0}\u0000${m.senderName}\u0000${m.text}`;
 
 /**
  * Reads each copy in `imports/whatsapp/` not in `tried` and with no rows in the WhatsApp archive yet, and writes its
@@ -323,19 +332,27 @@ export function importWhatsappExports(
       held.set(saying, [...(held.get(saying) ?? []), ms]);
     for (const h of db
       .query<
-        { at: string; fromMe: number; senderName: string; text: string },
+        {
+          at: string;
+          chat: string;
+          chatName: string | null;
+          fromMe: number;
+          senderName: string;
+          text: string;
+        },
         []
       >(
-        "select at, fromMe, senderName, text from messages where id like 'export:%'"
+        "select at, chat, chatName, fromMe, senderName, text from messages where id like 'export:%'"
       )
       .all()) {
       hold(sayingOf(h), Date.parse(h.at));
     }
     for (const copy of fresh) {
       tried.add(copy.id);
+      const chat = `export:${copy.id}`;
       const have = db
         .query("select 1 from messages where chat = ? limit 1")
-        .get(`export:${copy.id}`);
+        .get(chat);
       if (have) {
         continue;
       }
@@ -355,7 +372,7 @@ export function importWhatsappExports(
       }
       read.messages.forEach((m, n) => {
         const ms = Date.parse(m.at);
-        const saying = sayingOf(m);
+        const saying = sayingOf({ ...m, chat, chatName: read.chatName });
         if (
           (cut && m.at >= cut) ||
           held.get(saying)?.some((at) => Math.abs(at - ms) <= SAME_WITHIN)
@@ -364,7 +381,7 @@ export function importWhatsappExports(
         }
         rows.push([
           `export:${copy.id}/${ms}/${n + 1}`,
-          `export:${copy.id}`,
+          chat,
           read.chatName,
           m.sender,
           m.senderName,
@@ -378,7 +395,10 @@ export function importWhatsappExports(
       });
       // Held for the copies after it, never for itself: a chat may say "ok" twice in a minute.
       for (const m of read.messages) {
-        hold(sayingOf(m), Date.parse(m.at));
+        hold(
+          sayingOf({ ...m, chat, chatName: read.chatName }),
+          Date.parse(m.at)
+        );
       }
     }
     return { added: insertAll(db, INSERT, rows), failed };

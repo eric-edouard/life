@@ -2,12 +2,14 @@ import type { Database } from "bun:sqlite";
 import { constants, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { clock, DAY, SECOND } from "../core/clock";
+import { readJson, writeJson } from "../core/files";
 import { HOME } from "../core/platform";
 import { fieldsOf } from "../core/protobuf";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
+  archiveCheckpointPath,
   archiveDb,
   insertAll,
   newestArchived,
@@ -509,23 +511,62 @@ export const openWhatsapp = (dir: string) =>
     unique (chat, id, details))`
   );
 
+interface WhatsappCheckpoint {
+  completedAt: number;
+}
+
+/**
+ * The catch-up window start (epoch ms) for a routine WhatsApp poll, or undefined when the archive has never completed
+ * a native copy yet (export rows alone never mark native setup complete). Offline gaps longer than `WINDOW_S` resume
+ * from the last completed native checkpoint with a `WINDOW_S` overlap.
+ */
+function nativeWindowStartMs(
+  archive: Database,
+  checkpointPath: string,
+  now: number
+) {
+  const newestNativeAt = archive
+    .query<{ at: string | null }, []>(
+      "select max(at) as at from messages where id not like 'export:%'"
+    )
+    .get()?.at;
+  if (!newestNativeAt) {
+    return;
+  }
+  const stored = readJson<WhatsappCheckpoint>(checkpointPath)?.completedAt;
+  const hasStored = typeof stored === "number" && Number.isFinite(stored);
+  const anchor = hasStored ? stored : Date.parse(newestNativeAt);
+  if (!Number.isFinite(anchor)) {
+    return;
+  }
+  // Persist the pre-checkpoint baseline before inserts so a mid-poll media failure cannot advance past older rows.
+  if (!hasStored) {
+    writeJson(checkpointPath, { completedAt: anchor });
+  }
+  return Math.min(now, anchor) - WINDOW_S * SECOND;
+}
+
 /** Copies new and changed messages (and their media) into the archive. Returns how many versions were new. */
 export function copyWhatsapp(
   source = WHATSAPP,
   dir = ARCHIVE,
   now = clock().getTime(),
-  isFull = false
+  isFull = false,
+  checkpointPath = archiveCheckpointPath("whatsapp", dir)
 ): number {
   const archive = openWhatsapp(dir);
   const whatsapp = openReadOnly(join(source, "ChatStorage.sqlite"));
   try {
-    const empty = !archive.query("select 1 from messages limit 1").get();
-    // The first run and an explicit full copy keep all history; routine passes only need the last week
-    // plus any call whose native hangup landed inside the last week (e.g. a 26h call started >7 days ago).
-    const since = isFull || empty ? 0 : toAppleS(now) - WINDOW_S;
+    const windowStartMs = isFull
+      ? undefined
+      : nativeWindowStartMs(archive, checkpointPath, now);
+    // The first native run and an explicit full copy keep all history; routine passes resume from the last completed
+    // native checkpoint with a 7-day overlap, plus any call whose native hangup landed inside that window.
+    const since = windowStartMs === undefined ? 0 : toAppleS(windowStartMs);
+    const callHistorySince = windowStartMs ?? now - WINDOW_S * SECOND;
     const recentCallIds = JSON.stringify([
       ...readCallHistory(source, {
-        since: new Date(now - WINDOW_S * SECOND),
+        since: new Date(callHistorySince),
         through: new Date(now),
       }).keys(),
     ]);
@@ -546,10 +587,11 @@ export function copyWhatsapp(
       existsSync(join(source, "ContactsV2.sqlite")) ? source : WHATSAPP
     );
     const seenAt = new Date(now).toISOString();
-    // Every call WhatsApp still holds on the table's first copy (its chats keep them for years), later the window.
+    // Every call WhatsApp still holds on the table's first copy (its chats keep them for years), later the catch-up window.
     const callsSince =
-      !isFull && archive.query("select 1 from phone_calls limit 1").get()
-        ? toAppleS(now) - WINDOW_S
+      windowStartMs !== undefined &&
+      archive.query("select 1 from phone_calls limit 1").get()
+        ? toAppleS(windowStartMs)
         : 0;
     // An older store fills gaps only: any archived identity already has the more authoritative version.
     insertAll(
@@ -601,6 +643,10 @@ export function copyWhatsapp(
         // An APFS clone: no extra disk until WhatsApp deletes its copy.
         copyFileSync(from, to, constants.COPYFILE_FICLONE);
       }
+    }
+    // Only a completed routine/initial native copy advances the checkpoint (never an explicit older-backup import).
+    if (!isFull) {
+      writeJson(checkpointPath, { completedAt: now });
     }
     return added;
   } finally {
