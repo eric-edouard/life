@@ -19,6 +19,7 @@ import {
   releasePath,
   take,
   takeOwned,
+  withSyncLock,
 } from "./lock";
 import { LIFE_STATE_DIR } from "./paths";
 import { MACHINE_DIR } from "./platform";
@@ -227,6 +228,37 @@ test("concurrent stale lock takeover across processes has exactly one winner", a
   };
   try {
     await Promise.all([race("999999\nstale", "dead"), race("", "empty")]);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("withSyncLock times out when held by a live owner, and releases cleanly when run throws", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-sync-lock-"));
+  const path = join(dir, "sync.lock");
+  try {
+    expect(() =>
+      withSyncLock(path, () => {
+        throw new Error("boom");
+      })
+    ).toThrow("boom");
+    expect(existsSync(path)).toBe(false);
+
+    const owner = takeOwned(path, "holder");
+    expect(owner).not.toBeNull();
+    try {
+      expect(() => withSyncLock(path, () => "never", 5, 40)).toThrow(
+        `lock held for 40 ms: ${path}`
+      );
+      expect(held(path)).toMatchObject({
+        note: "holder",
+        pid: String(process.pid),
+      });
+    } finally {
+      releasePath(path, owner ?? undefined);
+    }
+    expect(withSyncLock(path, () => "ok", 5, 40)).toBe("ok");
+    expect(existsSync(path)).toBe(false);
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }

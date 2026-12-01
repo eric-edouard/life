@@ -354,35 +354,43 @@ test("concurrent changeTodoItem adds with the same title serialize to one backen
     if (!owner) {
       throw new Error("could not take todo-change.lock");
     }
-    let settled = false;
-    const third = changeTodoItem({
-      change: { kind: "add", title: "Order new hinges" },
-      instruction: requested("session", "order hinges", "2026-11-20T10:05:00Z"),
-      via: "session",
-      why: "blocked while external lock held",
-    }).then((res) => {
-      settled = true;
-      return res;
-    });
-    await Bun.sleep(70);
-    expect(settled).toBe(false);
-    // Simulate another process having added the same item to LEDGER before releasing the lock.
-    mkdirSync(dirname(LEDGER), { recursive: true });
-    appendFileSync(
-      LEDGER,
-      `${JSON.stringify({
-        after: { id: "901", title: "Order new hinges" },
-        at: "2026-11-20T10:05:00.500Z",
-        id: "entry_00000000c0de",
-        kind: "add",
-        result: "ok",
-        schemaVersion: 1,
-        target: "reminder:901",
-        via: "connector",
-        why: "other process",
-      })}\n`
-    );
-    releasePath(lockPath, owner);
+    let third: Promise<LedgerEntry>;
+    try {
+      let settled = false;
+      third = changeTodoItem({
+        change: { kind: "add", title: "Order new hinges" },
+        instruction: requested(
+          "session",
+          "order hinges",
+          "2026-11-20T10:05:00Z"
+        ),
+        via: "session",
+        why: "blocked while external lock held",
+      }).then((res) => {
+        settled = true;
+        return res;
+      });
+      await Bun.sleep(70);
+      expect(settled).toBe(false);
+      // Simulate another process having added the same item to LEDGER before releasing the lock.
+      mkdirSync(dirname(LEDGER), { recursive: true });
+      appendFileSync(
+        LEDGER,
+        `${JSON.stringify({
+          after: { id: "901", title: "Order new hinges" },
+          at: "2026-11-20T10:05:00.500Z",
+          id: "entry_00000000c0de",
+          kind: "add",
+          result: "ok",
+          schemaVersion: 1,
+          target: "reminder:901",
+          via: "connector",
+          why: "other process",
+        })}\n`
+      );
+    } finally {
+      releasePath(lockPath, owner);
+    }
     const thirdResult = await third;
     expect(writes).toBe(1);
     expect(thirdResult.result).toBe("duplicate");
