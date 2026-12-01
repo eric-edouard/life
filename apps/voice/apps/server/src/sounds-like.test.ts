@@ -194,7 +194,6 @@ test("the existing answer settles either name, through the worker", async () => 
   };
   expect(evaluate(exportVoices(env.db)).rechecks).toBe(2);
   expect(await queue.items()).toEqual([]);
-  expect(queue.map()?.cards).toEqual([]);
   for (const [held, personId] of [
     [same, first],
     [changed, second],

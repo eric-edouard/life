@@ -230,20 +230,36 @@ for (const retry of ["revision", "backoff", "write during build"] as const) {
     try {
       const queue = cache();
       expect(queue.map()).toBeNull();
-      const [firstWorker] = workers;
-      if (!firstWorker) {
-        throw new Error("missing worker");
+      const [mapWorker] = workers;
+      if (!mapWorker) {
+        throw new Error("missing map worker");
       }
       const snapshot = namingQueue(env.db).projection();
-      firstWorker.onmessage?.call(
-        firstWorker,
+      mapWorker.onmessage?.call(
+        mapWorker,
         new MessageEvent("message", {
-          data: { map: snapshot, seen: latestSeq(env.db) },
+          data: { seen: latestSeq(env.db), value: snapshot },
         })
       );
       const displayed = queue.map();
       expect(displayed).toEqual({ ...snapshot, building: false });
       expect(displayed).not.toBe(snapshot);
+
+      // Items runs on its own independent worker and is not starved by a stalled map build.
+      const itemsPromise = queue.items();
+      const [, itemsWorker] = workers;
+      if (!itemsWorker) {
+        throw new Error("missing items worker");
+      }
+      const initialItems = namingQueue(env.db).items();
+      itemsWorker.onmessage?.call(
+        itemsWorker,
+        new MessageEvent("message", {
+          data: { seen: latestSeq(env.db), value: initialItems },
+        })
+      );
+      expect(await itemsPromise).toEqual(initialItems);
+
       logChange(env.db, "person", "changed");
       const items = queue.items();
       expect(queue.map()?.building).toBe(true);
@@ -252,9 +268,13 @@ for (const retry of ["revision", "backoff", "write during build"] as const) {
       if (retry === "write during build") {
         logChange(env.db, "person", "newer");
       }
-      firstWorker.onerror?.call(
-        firstWorker,
-        new ErrorEvent("error", { message: "failed rebuild" })
+      mapWorker.onerror?.call(
+        mapWorker,
+        new ErrorEvent("error", { message: "failed map rebuild" })
+      );
+      itemsWorker.onerror?.call(
+        itemsWorker,
+        new ErrorEvent("error", { message: "failed items rebuild" })
       );
       await expect(items).rejects.toThrow("could not build");
       if (retry !== "write during build") {
@@ -262,10 +282,10 @@ for (const retry of ["revision", "backoff", "write during build"] as const) {
           expect(queue.map()?.building).toBe(false);
         }
         await expect(queue.items()).rejects.toThrow("could not build");
-        expect(spawn).toHaveBeenCalledTimes(1);
+        expect(spawn).toHaveBeenCalledTimes(2);
         setSystemTime(now + MAP_RETRY_DELAY - 1);
         queue.map();
-        expect(spawn).toHaveBeenCalledTimes(1);
+        expect(spawn).toHaveBeenCalledTimes(2);
         if (retry === "revision") {
           logChange(env.db, "person", "newer");
         } else {
@@ -273,23 +293,84 @@ for (const retry of ["revision", "backoff", "write during build"] as const) {
         }
       }
       expect(queue.map()?.building).toBe(true);
-      expect(spawn).toHaveBeenCalledTimes(2);
-      const [, nextWorker] = workers;
-      if (!nextWorker) {
-        throw new Error("missing replacement worker");
+      expect(spawn).toHaveBeenCalledTimes(3);
+      const retryItems = queue.items();
+      expect(spawn).toHaveBeenCalledTimes(4);
+      const [, , , nextItemsWorker] = workers;
+      if (!nextItemsWorker) {
+        throw new Error("missing replacement items worker");
       }
-      nextWorker.onerror?.call(
-        nextWorker,
+      nextItemsWorker.onerror?.call(
+        nextItemsWorker,
         new ErrorEvent("error", { message: "failed again" })
       );
-      await expect(queue.items()).rejects.toThrow("could not build");
-      expect(spawn).toHaveBeenCalledTimes(2);
+      await expect(retryItems).rejects.toThrow("could not build");
+      expect(spawn).toHaveBeenCalledTimes(4);
     } finally {
       globalThis.Worker = originalWorker;
       setSystemTime();
     }
   });
 }
+
+test("unrelated change-log writes (mac, switches) do not invalidate cached items or map, and a slow map never blocks items", async () => {
+  seed();
+  const workers: { kind?: string; worker: Worker }[] = [];
+  const originalWorker = globalThis.Worker;
+  const spawn = mock(() => {
+    const entry: { kind?: string; worker: Worker } = {
+      worker: undefined as unknown as Worker,
+    };
+    const worker = Object.assign(new EventTarget(), {
+      postMessage: mock((msg: { kind?: string } | null) => {
+        if (msg?.kind) {
+          entry.kind = msg.kind;
+        }
+      }),
+      terminate: mock(),
+      unref: mock(),
+    }) as unknown as Worker;
+    entry.worker = worker;
+    workers.push(entry);
+    return worker;
+  });
+  globalThis.Worker = spawn as unknown as typeof Worker;
+  try {
+    const queue = cache();
+    // Start a map build and never finish it (simulating slow 3D PCA).
+    expect(queue.map()).toBeNull();
+    expect(workers).toHaveLength(1);
+    expect(workers[0]?.kind).toBe("projection");
+
+    // Naming queue completes on its own worker while map is still building.
+    const itemsPromise = queue.items();
+    expect(workers).toHaveLength(2);
+    const [, itemsEntry] = workers;
+    expect(itemsEntry?.kind).toBe("items");
+    if (!itemsEntry) {
+      throw new Error("missing items worker");
+    }
+    const expected = namingQueue(env.db).items();
+    itemsEntry.worker.onmessage?.call(
+      itemsEntry.worker,
+      new MessageEvent("message", {
+        data: { seen: latestSeq(env.db), value: expected },
+      })
+    );
+    expect(await itemsPromise).toEqual(expected);
+
+    // Unrelated change-log kinds do not trigger a rebuild of items.
+    const post = itemsEntry.worker.postMessage as ReturnType<typeof mock>;
+    const beforeCalls = post.mock.calls.length;
+    logChange(env.db, "mac", "mac");
+    logChange(env.db, "switches", "switches");
+    logChange(env.db, "vocabulary", "vocabulary");
+    expect(await queue.items()).toEqual(expected);
+    expect(post.mock.calls.length).toBe(beforeCalls);
+  } finally {
+    globalThis.Worker = originalWorker;
+  }
+});
 
 // 11 Nov: 41 of the owner's 57 cards had no samples, so no names to offer first, and they came
 // before the ones that had.
