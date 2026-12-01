@@ -242,7 +242,7 @@ export const loginIdsOf = (bridge: string) =>
       .map((l) => l.id)
   ) ?? [];
 
-/** Whether he has linked a network's bridge: it holds a login. Until then another copier may still be the one reading it. */
+/** Whether he has linked a network's bridge: it holds a login. */
 export const isBridgeLinked = (network: string) =>
   loginIdsOf(network).length > 0;
 

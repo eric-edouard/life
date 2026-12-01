@@ -76,7 +76,7 @@ const isAdded = (n: Network) => isBridgeAdded(n.name);
 /**
  * A bridge's config with catch-up on: what came in while it was signed out or stopped is bridged once it is back (up to
  * 500 messages a chat). A chat first seen keeps the bridge's own initial count (50): a chat begun while signed out
- * would lose its messages at 0, and LINE's move from Beeper counts on them (docs/use/bridges.md).
+ * would lose its messages at 0 (`docs/use/bridges.md`).
  */
 export const withCatchUp = (config: unknown) =>
   withKeys(config, {

@@ -1,9 +1,7 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
-import { constants, copyFileSync, existsSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync } from "node:fs";
 import { clock, DAY, HOUR } from "../core/clock";
 import { log } from "../core/log";
-import { APP_DATA } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
@@ -30,7 +28,6 @@ import {
   ghostOf,
   ghostPicturesOf,
   isBridgeAdded,
-  isBridgeLinked,
   localpartOf,
   loginIdsOf,
   matrixSend,
@@ -50,10 +47,8 @@ import type { CallNotice, Network } from "./networks";
 
 /**
  * A network's archive: the Matrix-shaped versions table, how far the homeserver's events were copied (`copied`), and
- * each time the bridge took over from an earlier copy (`cutover`, appended: the import of 30 Oct 2026, a switch from
- * Beeper): what the bridge backfilled from before a cutover is never read (`asReadOf`), the history there is the
- * earlier copy's. One copier at a time (`copierOf`): the bridge, or Beeper from the newest message the bridge copied on
- * (`copyBeeper`), so each time is read from one of them.
+ * each historical cutover instant (`cutover`): what the bridge backfilled from before a cutover is never read
+ * (`asReadOf`), so earlier imported history is not duplicated.
  */
 export const openBridged = (name: string, dir: string) =>
   openArchive(
@@ -233,7 +228,7 @@ export function copyBridged(
   now = clock().getTime(),
   synapse = SYNAPSE
 ): number {
-  if (!existsSync(synapse)) {
+  if (!(existsSync(synapse) && isBridgeAdded(bridge))) {
     return 0;
   }
   const { appservice } = configOf(bridge);
@@ -307,9 +302,8 @@ export function copyBridged(
       }
     }
     const last = events.at(-1)?.stream;
-    // One transaction: the versions, how far they were copied and a switch's cutover land together.
+    // One transaction: the versions and how far they were copied land together.
     const added = archive.transaction(() => {
-      cutOverFromBeeper(archive, readHomeserverRooms(synapse));
       const n = insertVersions(archive, files, rows);
       if (last) {
         archive.run("delete from copied");
@@ -322,36 +316,6 @@ export function copyBridged(
     hs.close();
     archive.close();
   }
-}
-
-/**
- * The bridge's first pass after Beeper copied (the newest message held, an export row aside, is not in a homeserver
- * room) appends a cutover just after Beeper's newest message: from it on the bridge's rows are read, and what the bridge
- * backfills from before it is Beeper's (`asReadOf`). Nothing is changed: a row is only appended, and a pass before the
- * bridge copies anything adds the same cutover once.
- */
-function cutOverFromBeeper(archive: Database, rooms: string[]) {
-  const json = JSON.stringify(rooms);
-  const newest = archive
-    .query<{ own: number }, [string]>(
-      `select m.chat in (select value from json_each(?)) as own from messages m
-        where not (${EXPORT_ROW}) order by m.rowid desc limit 1`
-    )
-    .get(json);
-  if (!newest || newest.own) {
-    return;
-  }
-  const last = archive
-    .query<{ at: string }, [string]>(
-      `select max(m.at) as at from messages m
-        where not (${EXPORT_ROW}) and m.chat not in (select value from json_each(?))`
-    )
-    .get(json)?.at as string;
-  const at = new Date(Date.parse(last) + 1).toISOString();
-  archive.run(
-    "insert into cutover select ? where not exists (select 1 from cutover where at >= ?)",
-    [at, at]
-  );
 }
 
 /**
@@ -388,9 +352,8 @@ export function versionOf(e: Event, find: (id: string) => Event | null) {
 
 /**
  * A version the readers take (alias `m`), given the homeserver's rooms: not what the bridge backfilled from before a
- * cutover (a version of its own room written after it, about a time before it: that time is the earlier copy's,
- * Beeper's or the import's), but an export row, whose import chose it (`EXPORT_ROW`). Only the homeserver's own rooms
- * are hidden: what Beeper copied after a cutover's time is still Beeper's only copy.
+ * cutover (a version of its own room written after it, about a time before it: that time belongs to an earlier import),
+ * except an export row, whose import chose it (`EXPORT_ROW`).
  */
 export const asReadOf = (rooms: readonly string[]) =>
   `(${EXPORT_ROW} or not (m.chat in (select value from json_each('${JSON.stringify(rooms).replaceAll("'", "''")}'))
@@ -584,191 +547,7 @@ export function readEndedBridgedCalls(
   }
 }
 
-/** Beeper Desktop's folder: its store (`index.db`) and its cached media, both only read. */
-const BEEPER = join(APP_DATA, "BeeperTexts");
-
-/**
- * Beeper's chats of a network: its account ids are `local-<network>_<id>` (a bridge on the Mac), `<network>.<id>` or
- * `<network>`. Unknown (undefined) while Beeper is closed: it takes its store's `-shm` with it, and macOS's SQLite
- * opens no such store read-only.
- */
-function beeperChats(network: string, beeper: string) {
-  const path = join(beeper, "index.db");
-  if (!existsSync(path)) {
-    return [];
-  }
-  const account = new RegExp(`^(local-${network}(_|$)|${network}(\\.|$))`);
-  const db = openReadOnly(path);
-  try {
-    return db
-      .query<{ account: string; chat: string }, []>(
-        "select threadID as chat, accountID as account from threads"
-      )
-      .all()
-      .filter((t) => account.test(t.account))
-      .map((t) => t.chat);
-  } catch (e) {
-    if ((e as { code?: string }).code === "SQLITE_CANTOPEN") {
-      return;
-    }
-    throw e;
-  } finally {
-    db.close();
-  }
-}
-
-/**
- * Who copies a network into its archive: its bridge once he has linked it (it holds a login); else Beeper Desktop, when
- * it holds an account of the network (LINE allows one session: he moved it from Beeper to Life's own bridge, 18 Nov
- * 2026, and linking ends Beeper's), so no gap opens before he links; else the bridge when one is added; else no one.
- * `beeper-closed` while Beeper's store can't say: only Beeper could be copying it, so the archive opens it.
- */
-export function copierOf(network: string, beeper = BEEPER) {
-  if (isBridgeLinked(network)) {
-    return "bridge" as const;
-  }
-  const chats = beeperChats(network, beeper);
-  if (!chats) {
-    return "beeper-closed" as const;
-  }
-  if (chats.length > 0) {
-    return "beeper" as const;
-  }
-  return isBridgeAdded(network) ? ("bridge" as const) : undefined;
-}
-
-// Beeper caches mxc://<host>/<id> at media/<host>/<id>, localmxc://<bridge>/<id> at media/localhost<bridge>/<id>.
-const BEEPER_MXC = /^(local)?mxc:\/\/([^?]+)/;
-
-interface Attachment {
-  fileName?: string;
-  id: string;
-  isVoiceNote?: boolean;
-  mimeType?: string;
-  srcURL?: string;
-}
-
-/** An attachment Beeper cached, cloned into the archive's media once: its path there, if Beeper has fetched it. */
-function keepMedia(
-  a: Attachment,
-  network: string,
-  dir: string,
-  beeper: string
-) {
-  const m = (a.srcURL ?? a.id).match(BEEPER_MXC);
-  if (!m) {
-    return;
-  }
-  const rel = `${m[1] ? "localhost" : ""}${m[2]}`;
-  const from = join(beeper, "media", rel);
-  const to = join(dir, "media", network, rel);
-  if (!existsSync(from)) {
-    return;
-  }
-  if (!existsSync(to)) {
-    mkdirSync(dirname(to), { recursive: true });
-    copyFileSync(from, to, constants.COPYFILE_FICLONE);
-  }
-  return to;
-}
-
-// A network's messages in Beeper's store, but reactions and hidden events. A DM has no title: it is named by the
-// other people in it. `files` is the attachments' JSON.
-const BEEPER_SQL = `select m.id, m.eventID as eventId, m.roomID as chat,
-    coalesce(json_extract(t.thread, '$.title'),
-      (select group_concat(q.full_name, ', ') from participants q where q.room_id = t.threadID and not coalesce(q.is_self, 0))) as chatName,
-    m.senderContactID as sender, p.full_name as senderName, m.isSentByMe as fromMe, m.timestamp as ts, m.type,
-    coalesce(json_extract(m.message, '$.text'), '') as text, m.isDeleted as deleted,
-    nullif(json_extract(m.message, '$.attachments'), '[]') as files
-  from mx_room_messages m
-  join threads t on t.threadID = m.roomID
-  left join participants p on p.room_id = m.roomID and p.id = m.senderContactID
- where m.type not in ('HIDDEN', 'REACTION') and m.roomID in (select value from json_each(?)) and m.timestamp > ?`;
-
-/**
- * Copies a network's new and changed messages from Beeper Desktop's store into the network's archive, as the 30 Oct
- * import wrote Beeper's history there: each version kept (Beeper blanks a deleted message), its cached files cloned.
- * Only what comes after the bridge's copy (the newest message in one of the homeserver's rooms) and after the newest cutover
- * (`openBridged`), so no time is copied twice. Beeper's whole table each pass: it backfills old chats at any time.
- * Returns how many versions were new.
- */
-export function copyBeeper(
-  network: string,
-  dir = ARCHIVE,
-  beeper = BEEPER,
-  now = clock().getTime(),
-  synapse = SYNAPSE
-): number {
-  const chats = beeperChats(network, beeper);
-  if (!chats) {
-    throw new Error("Beeper is closed: its store can't be read");
-  }
-  if (chats.length === 0) {
-    return 0;
-  }
-  const archive = openBridged(network, dir);
-  const store = openReadOnly(join(beeper, "index.db"));
-  try {
-    const after = archive
-      .query<{ at: string | null }, [string]>(
-        `select max(at) as at from (select max(at) as at from cutover
-           union all select max(at) from messages where chat in (select value from json_each(?)))`
-      )
-      .get(JSON.stringify(readHomeserverRooms(synapse)))?.at;
-    // ponytail: every Beeper message after the boundary, every pass (1,100 LINE rows, Nov 2026), as the old Beeper copy
-    // did; a window of the last days (an unsend is possible for 24 h) if it grows slow, at the cost of a late backfill.
-    const rows = store
-      .query<
-        Row & {
-          eventId: string;
-          files: string | null;
-          senderName: string | null;
-          ts: number;
-          type: string;
-        },
-        [string, number]
-      >(BEEPER_SQL)
-      .all(JSON.stringify(chats), after ? Date.parse(after) : 0);
-    const seenAt = new Date(now).toISOString();
-    return insertVersions(
-      archive,
-      rows.flatMap((r) =>
-        r.files
-          ? [
-              [
-                r.chat,
-                r.eventId,
-                JSON.stringify(
-                  (JSON.parse(r.files) as Attachment[]).map((a) => ({
-                    fileName: a.fileName,
-                    id: a.id,
-                    mimeType: a.isVoiceNote ? "audio/mp4" : a.mimeType,
-                    path: keepMedia(a, network, dir, beeper),
-                  }))
-                ),
-              ],
-            ]
-          : []
-      ),
-      rows.map((r) => [
-        ...[r.id, r.eventId, r.chat, r.chatName, r.sender, r.senderName],
-        ...[
-          r.fromMe,
-          new Date(r.ts).toISOString(),
-          r.type,
-          r.text,
-          r.deleted,
-          seenAt,
-        ],
-      ])
-    );
-  } finally {
-    store.close();
-    archive.close();
-  }
-}
-
-/** A bridged network as a source: its archive's copy (by `copierOf`), its reading and newest. */
+/** A bridged network as a source: its archive's copy, its reading and newest. */
 export const bridgedSource = (network: Network): Descriptor => {
   const { chatLinkOf, label, name } = network;
   return {
@@ -790,7 +569,7 @@ export const bridgedSource = (network: Network): Descriptor => {
             readEndedBridgedCalls(network, since, through),
         }
       : {}),
-    // A chat the bridge copied is its room; one Beeper or an export copied is not the bridge's.
+    // A chat the bridge copied is its room; one an earlier import or export copied is not the bridge's.
     send: matrixSend(name, {
       roomsOf: () => {
         const rooms = new Set(readHomeserverRooms());
@@ -799,15 +578,8 @@ export const bridgedSource = (network: Network): Descriptor => {
     }),
     silentAfter: 72 * HOUR,
     store: {
-      // Beeper's store gets new messages only while Beeper runs; the bridges' one job keeps a bridge running.
-      get app() {
-        return copierOf(name)?.startsWith("beeper")
-          ? "Beeper Desktop"
-          : undefined;
-      },
       copies: "messages",
-      copy: () =>
-        copierOf(name) === "bridge" ? copyBridged(name) : copyBeeper(name),
+      copy: () => copyBridged(name),
       deleted: {},
     },
   };

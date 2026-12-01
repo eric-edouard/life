@@ -16,7 +16,7 @@ import { ARCHIVE, archiveDb } from "../sources/archived";
 import { copyWhatsapp } from "../sources/whatsapp";
 import { importWhatsappExports } from "../sources/whatsapp-export";
 
-// Keeps every message the Mac's WhatsApp app receives, and every LINE, Telegram, Instagram and Messenger message the bridges (or Beeper)
+// Keeps every message the Mac's WhatsApp app receives, and every LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges
 // hold, before a delete for everyone wipes it, and every version of each Apple Note, which Notes overwrites in place.
 // The only copy of what an app wiped is one taken while it existed. The apps' stores are opened read-only; only the
 // archive is written (one SQLite file per source). Each source copies its own store (`store` in its descriptor); one
@@ -46,10 +46,7 @@ export function lastCopied({ name, store }: Archived, dir = ARCHIVE) {
 const REOPEN_MS = 600_000;
 const openedAt = new Map<string, number>();
 
-/**
- * The kept stores' apps to open: not among `running` (process names) and not opened in the last 10 minutes. A store
- * whose app can't be told now (a bridge's database mid-restart) is skipped this pass, never a crash of the archive.
- */
+/** The kept stores' apps to open: not among `running` (process names) and not opened in the last 10 minutes. */
 export const appsToOpen = (
   running: string[],
   now: number,
@@ -57,19 +54,7 @@ export const appsToOpen = (
   stores: Archived[] = keptStores()
 ) =>
   stores
-    .flatMap((s) => {
-      try {
-        return s.store.app ? [s.store.app] : [];
-      } catch (error) {
-        console.error(
-          clock().toISOString(),
-          s.name,
-          "app unknown this pass",
-          error
-        );
-        return [];
-      }
-    })
+    .flatMap((s) => (s.store.app ? [s.store.app] : []))
     .filter(
       (app) =>
         !running.includes(app) && now - (opened.get(app) ?? 0) >= REOPEN_MS
