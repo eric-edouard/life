@@ -215,11 +215,65 @@ final class Setup {
   }
 
   /// The helper's settings as JSON (`life settings`): setup reads `backup` and `sources` there and writes only through it.
-  private func readSettings() async {
+  /// Backup is marked ready only when its key is readable and any existing repository opens with it (never on
+  /// `settings.json` alone, which survives restore without `backup.key`).
+  private func readSettings(refreshVoice: Bool = true) async {
     let out = await Helper.run(["settings"]).out
     guard let json = (try? JSONSerialization.jsonObject(with: Data(out.utf8))) as? [String: Any] else { return }
-    hasBackup = json["backup"] != nil
+    let repository = (json["backup"] as? [String: Any])?["repository"] as? String
+    let ready = await Self.verifyBackup(repository)
+    let becameReady = ready && !hasBackup
+    hasBackup = ready
     sources = (json["sources"] as? [String]) ?? []
+    if refreshVoice && becameReady {
+      _ = await Helper.run(["voice", "start", "--refresh"])
+    }
+  }
+
+  /// Whether a restic repository spec points to a local path rather than a remote backend (`s3:`, `b2:`, `rest:`, …).
+  nonisolated private static func isLocalRepository(_ repository: String) -> Bool {
+    if repository == "~" || repository.hasPrefix("~/") || repository.hasPrefix("/") { return true }
+    if repository.hasPrefix("./") || repository.hasPrefix("../") { return true }
+    return !repository.contains(":")
+  }
+
+  /// Verifies that the configured backup repository has a readable key (`life voice backup-password`) and, when the
+  /// restic repository is remote or already exists on disk, that `restic cat config` opens it with that key.
+  nonisolated private static func verifyBackup(_ repository: String?) async -> Bool {
+    guard let repository, !repository.isEmpty else { return false }
+    let secret = await Helper.run(["voice", "backup-password"])
+    let password = secret.out.trimmed
+    guard secret.code == 0, !password.isEmpty else { return false }
+    let local = isLocalRepository(repository)
+    let repo = local ? expandTilde(repository) : repository
+    if local {
+      let config = (repo as NSString).appendingPathComponent("config")
+      if !FileManager.default.fileExists(atPath: config) {
+        // Fresh `backup start` before the first nightly `restic init`: the key exists and the chosen folder is reachable.
+        let parent = (repo as NSString).deletingLastPathComponent
+        return FileManager.default.fileExists(atPath: parent)
+          || FileManager.default.fileExists(atPath: (parent as NSString).deletingLastPathComponent)
+      }
+    }
+    var env = Helper.toolEnvironment
+    env["RESTIC_PASSWORD"] = password
+    env["RESTIC_REPOSITORY"] = repo
+    let bundled = Bundle.main.bundleURL.appending(path: "Contents/Helpers/restic")
+    let verified: (code: Int32, out: String, err: String)
+    if FileManager.default.isExecutableFile(atPath: bundled.path) {
+      verified = await Helper.run(executable: bundled, ["cat", "config"], environment: env)
+    } else {
+      verified = await Helper.run(
+        executable: URL(filePath: "/usr/bin/env"), ["restic", "cat", "config"], environment: env)
+    }
+    return verified.code == 0
+  }
+
+  nonisolated private static func expandTilde(_ path: String) -> String {
+    let home = FileManager.default.homeDirectoryForCurrentUser.path
+    if path == "~" { return home }
+    if path.hasPrefix("~/") { return home + String(path.dropFirst()) }
+    return path
   }
 
   /// One settings write, checked whole by the helper before anything is written (`life settings set`); what it said when it
@@ -640,7 +694,8 @@ final class Setup {
     }
     backupWhy = nil
     backupKey = made.out.trimmed
-    hasBackup = true
+    await readSettings(refreshVoice: false)
+    _ = await Helper.run(["voice", "start", "--refresh"])
   }
 
   /// "I saved it": the key leaves the page, and the last step comes.

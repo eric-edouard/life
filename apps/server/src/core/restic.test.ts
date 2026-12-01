@@ -1,5 +1,15 @@
 import { expect, test } from "bun:test";
-import { isNoResticRepository } from "./restic";
+import {
+  interpretResticBackup,
+  isNoResticRepository,
+  parseResticSummary,
+  RESTIC_COMPLETE_TAG,
+  RESTIC_INCOMPLETE_ERROR,
+  RESTIC_PARTIAL_EXIT,
+  resticBackupArgs,
+  resticCompleteTagArgs,
+  resticForgetArgs,
+} from "./restic";
 
 test("no repository there: exit 10, or an older restic's words; any other answer is no answer to this question", () => {
   expect(
@@ -13,4 +23,62 @@ test("no repository there: exit 10, or an older restic's words; any other answer
   expect(isNoResticRepository(1, "Fatal: wrong password or no key found")).toBe(
     false
   );
+});
+
+test("restic backup exit interpretation treats exit 3 as partial/incomplete, never complete", () => {
+  expect(interpretResticBackup(0, "")).toEqual({
+    complete: true,
+    partial: false,
+  });
+  expect(interpretResticBackup(RESTIC_PARTIAL_EXIT, "some warning")).toEqual({
+    complete: false,
+    error: RESTIC_INCOMPLETE_ERROR,
+    partial: true,
+  });
+  expect(interpretResticBackup(1, "Fatal: repository is locked\n")).toEqual({
+    complete: false,
+    error: "restic backup: Fatal: repository is locked",
+    partial: false,
+  });
+});
+
+test("restic args qualify snapshots by component and host, adding complete only post-exit-0 and scoping forget to complete", () => {
+  const lifeBackup = resticBackupArgs("life", "/tmp/staging");
+  expect(lifeBackup).toContain("--host");
+  expect(lifeBackup).toContain("life");
+  expect(lifeBackup).toContain("--tag");
+  expect(lifeBackup).not.toContain(RESTIC_COMPLETE_TAG);
+
+  const voiceBackup = resticBackupArgs("voice", "/tmp/voice", { json: false });
+  expect(voiceBackup).not.toContain("--json");
+  expect(voiceBackup).toContain("voice");
+  expect(voiceBackup).not.toContain(RESTIC_COMPLETE_TAG);
+
+  expect(resticCompleteTagArgs("snap1234")).toEqual([
+    "tag",
+    "--add",
+    "complete",
+    "snap1234",
+  ]);
+  expect(resticForgetArgs("life")).toContain("daily,life,complete");
+  expect(resticForgetArgs("voice")).toContain("daily,voice,complete");
+});
+
+test("parseResticSummary reads trailing JSON summary and ignores trailing non-JSON diagnostics", () => {
+  expect(
+    parseResticSummary(
+      '{"message_type":"status"}\n{"message_type":"summary","snapshot_id":"abc12345","total_bytes_processed":42}\n'
+    )
+  ).toEqual({
+    message_type: "summary",
+    snapshot_id: "abc12345",
+    total_bytes_processed: 42,
+  } as never);
+  expect(
+    parseResticSummary(
+      '{"message_type":"summary","snapshot_id":"trail999","total_bytes_processed":9}\nWarning: trailing diagnostic line\n'
+    )?.snapshot_id
+  ).toBe("trail999");
+  expect(parseResticSummary("not-json")).toBeUndefined();
+  expect(parseResticSummary('{"total_bytes_processed":42}')).toBeUndefined();
 });

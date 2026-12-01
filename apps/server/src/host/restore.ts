@@ -1,3 +1,5 @@
+import { Database } from "bun:sqlite";
+import { createHash } from "node:crypto";
 import {
   constants,
   copyFileSync,
@@ -10,13 +12,16 @@ import {
   rmSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { readJson } from "../core/files";
 import { sha256Of } from "../core/hash";
 import { DESK_STORE, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
-import { SETTINGS } from "../core/settings";
+import { expand, SETTINGS } from "../core/settings";
+import { openReadOnly } from "../core/sqlite";
 import { ARCHIVED } from "../memory/sources";
 import { ARCHIVE, archiveDb } from "../sources/archived";
 import { storeFiles } from "../sources/voice-server";
-import { notesOutsideOf } from "./desk-read";
+import { notesOutsideOf, resolveNotesPath } from "./desk-read";
+import { isBeforeAssignments } from "./desk-shape";
 import {
   FORMAT,
   headOf,
@@ -29,13 +34,14 @@ import { isEmpty } from "./init";
 
 // A Life export (`stage`, export.ts) put back: a new install's data, state and archive, and the desk's notes files at the
 // paths its store names (refused over a different file there). All or nothing: refused at
-// once over anything there (his data, an install's state, an archive short of the export's rows: the archive is never
-// written to), every listed file checked, copied beside its place and counted, then moved in, his data last: his data
-// there means a whole install (`started`). Files the manifest doesn't list are never copied. The manifest itself is
-// trusted: this guards against a corrupt or changed copy, not someone forging both.
+// once over anything there (his data, an install's state, an archive that fails read-only content or media proof: the
+// archive is never written to), every listed file checked, copied beside its place and counted, then moved in, his data
+// last: his data there means a whole install (`started`). Files the manifest doesn't list are never copied. The manifest
+// itself is trusted: this guards against a corrupt or changed copy, not someone forging both.
 
 /** Where an import goes: this install's folders (a test gives its own). */
 export interface Install {
+  agentsRepo?: string;
   archive: string;
   data: string;
   state: string;
@@ -45,7 +51,7 @@ const HERE: Install = {
   data: OWNER_DATA_DIR,
   state: LIFE_STATE_DIR,
 };
-type Part = keyof Install;
+type Part = "archive" | "data" | "state";
 const PARTS: Part[] = ["state", "archive", "data"];
 
 const short = (
@@ -145,11 +151,280 @@ export async function putNotes(
   }
 }
 
+const quoteSql = (name: string) => `"${name.replaceAll('"', '""')}"`;
+
+/** Type-preserving digest of one SQLite row across ordered column values, for read-only archive superset proof. */
+function rowDigestOf(values: unknown[]) {
+  const hash = createHash("sha256");
+  for (const v of values) {
+    if (v === null || v === undefined) {
+      hash.update("N\0");
+    } else if (v instanceof Uint8Array) {
+      hash.update(`B:${v.byteLength}:`);
+      hash.update(v);
+      hash.update("\0");
+    } else if (typeof v === "string") {
+      const buf = Buffer.from(v, "utf8");
+      hash.update(`S:${buf.byteLength}:`);
+      hash.update(buf);
+      hash.update("\0");
+    } else {
+      hash.update(`${typeof v}:${String(v)}\0`);
+    }
+  }
+  return hash.digest("hex");
+}
+
+/** Proves read-only that `targetDb`'s `table` contains every exported row of `exportedDb`'s `table` by content digest. */
+function proveArchiveTable(
+  exportedDb: Database,
+  targetDb: Database,
+  relPath: string,
+  table: string
+) {
+  const exportedCols = exportedDb
+    .query<{ name: string }, []>(`pragma table_info(${quoteSql(table)})`)
+    .all()
+    .map((c) => c.name);
+  const targetCols = new Set(
+    targetDb
+      .query<{ name: string }, []>(`pragma table_info(${quoteSql(table)})`)
+      .all()
+      .map((c) => c.name)
+  );
+  const mismatch = () =>
+    new Error(
+      `the archive's ${relPath} does not hold exported content (${table}): nothing was changed`
+    );
+  if (
+    exportedCols.length === 0 ||
+    exportedCols.some((c) => !targetCols.has(c))
+  ) {
+    throw mismatch();
+  }
+  const select = `select ${exportedCols.map(quoteSql).join(", ")} from ${quoteSql(table)}`;
+  const need = new Map<string, number>();
+  for (const row of exportedDb
+    .query<Record<string, unknown>, []>(select)
+    .iterate()) {
+    const digest = rowDigestOf(exportedCols.map((c) => row[c]));
+    need.set(digest, (need.get(digest) ?? 0) + 1);
+  }
+  if (need.size === 0) {
+    return;
+  }
+  for (const row of targetDb
+    .query<Record<string, unknown>, []>(select)
+    .iterate()) {
+    const digest = rowDigestOf(exportedCols.map((c) => row[c]));
+    const left = need.get(digest);
+    if (left === undefined) {
+      continue;
+    }
+    if (left <= 1) {
+      need.delete(digest);
+      if (need.size === 0) {
+        return;
+      }
+    } else {
+      need.set(digest, left - 1);
+    }
+  }
+  throw mismatch();
+}
+
+/** Proves read-only that a bridged archive's mutable `copied.stream` cursor is at or ahead of the export's. */
+function proveCopiedCursor(
+  exportedDb: Database,
+  targetDb: Database,
+  relPath: string
+) {
+  const exported = exportedDb
+    .query<{ n: number; stream: number | null }, []>(
+      "select count(*) as n, max(stream) as stream from copied"
+    )
+    .get();
+  if (!exported || exported.n === 0) {
+    return;
+  }
+  const target = targetDb
+    .query<{ stream: number | null }, []>(
+      "select max(stream) as stream from copied"
+    )
+    .get();
+  if (
+    typeof exported.stream !== "number" ||
+    typeof target?.stream !== "number" ||
+    target.stream < exported.stream
+  ) {
+    throw new Error(
+      `the archive's ${relPath} does not hold exported content (copied): nothing was changed`
+    );
+  }
+}
+
+/** Proves read-only that `gmail.sqlite`'s mutable `cursors` rows cover every exported account with monotonic `done`. */
+function proveGmailCursors(
+  exportedDb: Database,
+  targetDb: Database,
+  relPath: string
+) {
+  const exported = exportedDb
+    .query<{ account: string; done: number }, []>(
+      "select account, done from cursors"
+    )
+    .all();
+  if (exported.length === 0) {
+    return;
+  }
+  const target = new Map(
+    targetDb
+      .query<{ account: string; done: number }, []>(
+        "select account, done from cursors"
+      )
+      .all()
+      .map((r) => [r.account, r.done])
+  );
+  for (const row of exported) {
+    const have = target.get(row.account);
+    if (typeof have !== "number" || have < row.done) {
+      throw new Error(
+        `the archive's ${relPath} does not hold exported content (cursors): nothing was changed`
+      );
+    }
+  }
+}
+
+/** Proves read-only that `targetPath` holds every exported row (and monotonic cursors) of `exportedPath`. */
+function proveArchiveDb(
+  exportedPath: string,
+  targetPath: string,
+  relPath: string,
+  wantCounts: Record<string, number>
+) {
+  if (!existsSync(targetPath)) {
+    throw new Error(`the archive is missing ${relPath}: nothing was changed`);
+  }
+  const less = short(rowsIn(targetPath), wantCounts, false);
+  if (less.length > 0) {
+    throw new Error(
+      `the archive's ${relPath} has fewer rows than exported (${less.join(", ")}): nothing was changed`
+    );
+  }
+  const exportedDb = openReadOnly(exportedPath);
+  const targetDb = openReadOnly(targetPath);
+  try {
+    for (const table of Object.keys(wantCounts)) {
+      if (table === "copied") {
+        proveCopiedCursor(exportedDb, targetDb, relPath);
+      } else if (table === "cursors") {
+        proveGmailCursors(exportedDb, targetDb, relPath);
+      } else {
+        proveArchiveTable(exportedDb, targetDb, relPath, table);
+      }
+    }
+  } finally {
+    targetDb.close();
+    exportedDb.close();
+  }
+}
+
+/** Proves read-only that an occupied archive holds all exported DB content and required media files unchanged. */
+async function proveOccupiedArchive(
+  dir: string,
+  m: Manifest,
+  toArchive: string
+) {
+  const checkedDbs = new Set<string>();
+  for (const f of m.files) {
+    const { part, path } = partOf(f.path);
+    if (part !== "archive") {
+      continue;
+    }
+    const exportedFile = join(dir, f.path);
+    // Verify the exported file itself before comparing the occupied archive against it.
+    // biome-ignore lint/performance/noAwaitInLoops: one file at a time, streamed
+    if ((await sha256Of(exportedFile)) !== f.sha256) {
+      throw new Error(`${f.path} is not as exported: nothing was changed`);
+    }
+    const wantCounts = m.counts.rows[f.path];
+    if (wantCounts) {
+      proveArchiveDb(exportedFile, join(toArchive, path), path, wantCounts);
+      checkedDbs.add(f.path);
+      continue;
+    }
+    const targetFile = join(toArchive, path);
+    if (!existsSync(targetFile)) {
+      throw new Error(`the archive is missing ${path}: nothing was changed`);
+    }
+    if ((await sha256Of(targetFile)) !== f.sha256) {
+      throw new Error(
+        `the archive's ${path} does not match exported media: nothing was changed`
+      );
+    }
+  }
+  for (const [p, want] of Object.entries(m.counts.rows)) {
+    const { part, path } = partOf(p);
+    if (part === "archive" && !checkedDbs.has(p)) {
+      proveArchiveDb(join(dir, p), join(toArchive, path), path, want);
+    }
+  }
+}
+
+/** Reads the restored settings' `desk.agentsRepo` (expanded for this machine), if configured. */
+function readRestoredAgentsRepo(stateDir: string) {
+  const raw = readJson<{ desk?: { agentsRepo?: string } }>(
+    join(stateDir, "settings.json")
+  )?.desk?.agentsRepo;
+  return raw ? expand(raw) : undefined;
+}
+
+/**
+ * Rehomes absolute `assignment.notes_path` values in the staged desk store for the target install root
+ * (opened in rollback-journal mode so no WAL side files are created before the store is renamed in place).
+ */
+function rehomeRestoredDeskNotes(
+  store: string,
+  stateDir: string,
+  agentsRepo?: string
+) {
+  if (!existsSync(store)) {
+    return;
+  }
+  const db = new Database(store);
+  try {
+    if (isBeforeAssignments(db)) {
+      return;
+    }
+    const rows = db
+      .query<{ id: string; notes_path: string }, []>(
+        "select id, notes_path from assignment"
+      )
+      .all();
+    const update = db.prepare(
+      "update assignment set notes_path = ? where id = ?"
+    );
+    db.transaction(() => {
+      for (const row of rows) {
+        const rehomed = resolveNotesPath(row.notes_path, {
+          agentsRepo,
+          stateDir,
+        });
+        if (rehomed !== row.notes_path) {
+          update.run(rehomed, row.id);
+        }
+      }
+    }).immediate();
+  } finally {
+    db.close();
+  }
+}
+
 /**
  * Refuses at once when the import would write over something; whether the archive is there already (then kept, never
  * written to). A state file left by an earlier try that failed while moving in passes when it is the export's own.
  */
-async function refusal(m: Manifest, to: Install) {
+async function refusal(dir: string, m: Manifest, to: Install) {
   if (m.format !== FORMAT) {
     throw new Error(
       `an export of format ${m.format}: this Life reads ${FORMAT}`
@@ -181,17 +456,8 @@ async function refusal(m: Manifest, to: Install) {
       `${to.archive} holds files but no store: nothing was changed`
     );
   }
-  for (const [p, want] of there ? Object.entries(m.counts.rows) : []) {
-    const { part, path } = partOf(p);
-    const less =
-      part === "archive"
-        ? short(rowsIn(join(to.archive, path)), want, false)
-        : [];
-    if (less.length > 0) {
-      throw new Error(
-        `the archive's ${path} has fewer rows than exported (${less.join(", ")}): nothing was changed`
-      );
-    }
+  if (there) {
+    await proveOccupiedArchive(dir, m, to.archive);
   }
   return there;
 }
@@ -229,7 +495,7 @@ export async function restore(dir: string, to: Install = HERE) {
   const m = JSON.parse(
     readFileSync(join(dir, "manifest.json"), "utf8")
   ) as Manifest;
-  const kept = await refusal(m, to);
+  const kept = await refusal(dir, m, to);
   const side: Install = {
     archive: `${to.archive}.importing`,
     data: `${to.data}.importing`,
@@ -252,14 +518,13 @@ export async function restore(dir: string, to: Install = HERE) {
       }
     }
     await recount(m, at, kept);
-    await putNotes(
-      await notesPlacesOf(
-        dir,
-        m,
-        join(side.state, pathIn(LIFE_STATE_DIR, DESK_STORE)),
-        to.state
-      )
+    const stagedDesk = join(side.state, pathIn(LIFE_STATE_DIR, DESK_STORE));
+    rehomeRestoredDeskNotes(
+      stagedDesk,
+      to.state,
+      to.agentsRepo ?? readRestoredAgentsRepo(side.state)
     );
+    await putNotes(await notesPlacesOf(dir, m, stagedDesk, to.state));
     // In place: Life's state file by file (its folder may hold this install's own key), the archive, his data last.
     for (const f of m.files.filter((x) => partOf(x.path).part === "state")) {
       const { path } = partOf(f.path);

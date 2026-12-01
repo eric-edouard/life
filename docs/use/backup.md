@@ -44,15 +44,24 @@ The nightly report's Last backup line says when the last one finished.
 
 ## Restore
 
-1. Copy the newest snapshot out (with the two variables from step 2 set):
+1. List verified complete Life snapshots (with the two variables from step 2 set) and pick the snapshot ID you want:
 
    ```sh
-   restic restore latest --tag daily --target ~/Restore
+   restic snapshots --host life --tag daily,life,complete
+   ```
+
+   Life and Voice share the same repository under separate hosts (`life` and `voice`) and only complete exit-0 runs get the `complete` tag. Always pick an explicit snapshot ID rather than restoring an unqualified `latest`.
+2. Copy that snapshot ID out:
+
+   ```sh
+   restic restore <snapshot-id> --target ~/Restore
    ```
 
    The export lands inside it at its original path, ending in `Library/Application Support/Life/backup-staging`.
-2. On a Mac where Life has never been set up, import that `backup-staging` folder as
+3. On a Mac where Life has never been set up, import that `backup-staging` folder as
    [moving to a new Mac](move.md) does (`bun life import`). Life checks every file against the export's list first.
-3. Open Life: its setup asks for the secrets again. Pair your assistants again.
+4. Open Life: its setup asks for the secrets again (including your backup key, since `backup.key` is not stored inside the snapshot). Pair your assistants again.
 
-An export from `bun life export` restores the same way, from step 2.
+To restore Voice's recordings from the same repository, list complete Voice snapshots with `restic snapshots --host voice --tag daily,voice,complete` and restore the chosen snapshot ID the same way.
+
+An export from `bun life export` restores the same way, from step 3.

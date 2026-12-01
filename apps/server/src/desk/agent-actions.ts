@@ -26,6 +26,7 @@ import {
   openTurn,
   queuedEvents,
   readNotes,
+  resolveNotesPath,
   siblingOn,
 } from "../host/desk-read";
 import { EVENT_CHANNELS, type EventChannel } from "../host/event-channels";
@@ -101,12 +102,7 @@ export const hasAsked = (
 
 /** Where a new assignment's notes file goes: in his agents repo (`desk.agentsRepo`), else under the desk's folders. */
 const notesPathOf = (id: string) =>
-  join(
-    settings().desk?.agentsRepo ?? DESK_AGENT_FOLDERS,
-    "assignments",
-    id,
-    "NOTES.md"
-  );
+  resolveNotesPath(`assignments/${id}/NOTES.md`);
 
 /**
  * Writes assignment `assignment`'s subject, replacing the old one (his re-point): its anchors (a matter's steps, in
@@ -437,7 +433,10 @@ export function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
   if (!repo) {
     return;
   }
-  const paths = [agentHomeOf(repo, a), dirname(s.notes_path)].flatMap((p) => {
+  const paths = [
+    agentHomeOf(repo, a),
+    dirname(resolveNotesPath(s.notes_path)),
+  ].flatMap((p) => {
     const inRepo = p ? pathInside(repo, p) : null;
     return inRepo === null ? [] : [inRepo || "."];
   });
@@ -455,8 +454,9 @@ export function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
 
 /** `write_notes`: replaces assignment `s`'s notes file, which opens its next packet and every wake's record (`matterRecordOf`). */
 export function writeNotes(desk: Desk, s: AssignmentRow, text: string) {
-  mkdirSync(dirname(s.notes_path), { recursive: true });
-  writeFileSync(s.notes_path, text);
+  const path = resolveNotesPath(s.notes_path);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
   heard(desk, s);
 }
 
@@ -807,7 +807,7 @@ export async function matterRecordOf(
   const shown = fresh.slice(-RECORD_STEPS);
   pendingOf(db).set(s.id, { steps: shown.map((x) => x.ref), turn });
   return [
-    `Your matter, as Life reads it now (\`read_matter\` with ${m?.id ?? anchors[0] ?? "its step"} reads it whole; your notes file: ${s.notes_path}):`,
+    `Your matter, as Life reads it now (\`read_matter\` with ${m?.id ?? anchors[0] ?? "its step"} reads it whole; your notes file: ${resolveNotesPath(s.notes_path)}):`,
     m
       ? JSON.stringify({
           goal: m.goal?.text,

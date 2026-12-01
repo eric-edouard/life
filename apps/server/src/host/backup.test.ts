@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, setSystemTime, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -10,17 +10,27 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { HOUR } from "../core/clock";
+import { writeJson } from "../core/files";
+import { releasePath, takeOwned } from "../core/lock";
+import { LIFE_STATE_DIR } from "../core/paths";
 import { HOME } from "../core/platform";
+import { RESTIC_INCOMPLETE_ERROR } from "../core/restic";
 import { SECRETS } from "../core/secret";
 import { setSettings, settings } from "../core/settings";
 import {
+  BACKUP_LOCK,
+  BACKUP_STAGING,
+  backup,
   backupLine,
   backupSettingsOf,
   backupWarningOf,
   cloudFoldersOf,
   passwordOf,
+  readBackup,
   readBackupTarget,
 } from "./backup";
+
+afterAll(() => setSystemTime());
 
 /** The backup key as `backup start` prints it: one word, long enough to be minted. */
 const PRINTED_KEY = /^\S{40,}$/;
@@ -312,3 +322,123 @@ exit 0
     rmSync(folder, { force: true, recursive: true });
   }
 }, 60_000);
+
+const fakeStage = () =>
+  Promise.resolve({
+    counts: { head: null, lines: {}, rows: {} },
+    createdAt: "2026-10-25T12:00:00.000Z",
+    files: [],
+    format: 1,
+    leftOut: {
+      codex: "",
+      env: [],
+      keychain: "",
+      projectFiles: [],
+      secrets: "",
+    },
+  });
+
+test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag and forget --prune; exit 0 qualifies and prunes", async () => {
+  const statusFile = join(LIFE_STATE_DIR, "backup.json");
+  const prior = {
+    bytes: 500,
+    okAt: "2026-10-24T03:00:00.000Z",
+    snapshot: "prior123",
+  };
+  writeJson(statusFile, prior);
+  // Sunday 25 Oct 2026, noon local.
+  setSystemTime(new Date(2026, 9, 25, 12));
+  const cmds: string[][] = [];
+  let backupCode = 3;
+  const fakeExec = (cmd: string[]) => {
+    cmds.push(cmd);
+    if (cmd[1] === "backup") {
+      return Promise.resolve({
+        code: backupCode,
+        killed: null,
+        stderr: backupCode === 3 ? "Warning: skipped unreadable file" : "",
+        stdout:
+          '{"backup_end":"2026-10-25T12:00:05.000Z","snapshot_id":"snap98765432","total_bytes_processed":999}\n',
+      });
+    }
+    return Promise.resolve({ code: 0, killed: null, stderr: "", stdout: "" });
+  };
+  try {
+    expect(await backup({ exec: fakeExec as never, stage: fakeStage })).toBe(1);
+    // Exit 3 must NOT tag complete and must NOT run forget --prune or check.
+    expect(cmds.map((c) => c[1])).toEqual(["cat", "backup"]);
+    expect(cmds[1]).toContain("--host");
+    expect(cmds[1]).toContain("life");
+    expect(cmds[1]).not.toContain("complete");
+    expect(readBackup()).toEqual({
+      ...prior,
+      error: RESTIC_INCOMPLETE_ERROR,
+    });
+
+    // Exit 0 qualifies with `tag --add complete` and runs Sunday `forget --prune` scoped to `daily,life,complete`.
+    cmds.length = 0;
+    backupCode = 0;
+    expect(await backup({ exec: fakeExec as never, stage: fakeStage })).toBe(0);
+    expect(cmds.map((c) => c[1])).toEqual([
+      "cat",
+      "backup",
+      "tag",
+      "forget",
+      "check",
+    ]);
+    expect(cmds[2]).toEqual([
+      "restic",
+      "tag",
+      "--add",
+      "complete",
+      "snap98765432",
+    ]);
+    expect(cmds[3]).toContain("daily,life,complete");
+    expect(readBackup()).toEqual({
+      bytes: 999,
+      okAt: "2026-10-25T12:00:05.000Z",
+      snapshot: "snap9876",
+    });
+  } finally {
+    setSystemTime();
+    rmSync(statusFile, { force: true });
+    rmSync(BACKUP_STAGING, { force: true, recursive: true });
+  }
+});
+
+test("cross-process backup lock prevents an overlapping backup from wiping staging while held", async () => {
+  mkdirSync(dirname(BACKUP_LOCK), { recursive: true });
+  mkdirSync(BACKUP_STAGING, { recursive: true });
+  const sentinel = join(BACKUP_STAGING, "in-flight.txt");
+  writeFileSync(sentinel, "active-run");
+  const owner = takeOwned(BACKUP_LOCK, "other-backup");
+  expect(owner).not.toBeNull();
+  let stageStarted = false;
+  const fakeExec = (cmd: string[]) =>
+    Promise.resolve({
+      code: 0,
+      killed: null,
+      stderr: "",
+      stdout:
+        cmd[1] === "backup"
+          ? '{"backup_end":"2026-10-25T12:00:05.000Z","snapshot_id":"lock12345678","total_bytes_processed":10}\n'
+          : "",
+    });
+  const staged = () => {
+    stageStarted = true;
+    return fakeStage();
+  };
+  let run: Promise<number> | undefined;
+  try {
+    run = backup({ exec: fakeExec as never, stage: staged });
+    await Bun.sleep(180);
+    // While lock is held, the waiting backup must neither start staging nor wipe BACKUP_STAGING.
+    expect(stageStarted).toBe(false);
+    expect(existsSync(sentinel)).toBe(true);
+  } finally {
+    releasePath(BACKUP_LOCK, owner ?? undefined);
+  }
+  expect(await run).toBe(0);
+  expect(stageStarted).toBe(true);
+  rmSync(BACKUP_STAGING, { force: true, recursive: true });
+});
