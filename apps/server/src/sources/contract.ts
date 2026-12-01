@@ -192,6 +192,8 @@ export type Descriptor = {
        * reads (`git`): its stored units stay, and their text is what the unit kept (`units.ts` `builtFor`).
        */
       read?: (since: Date, before?: Date) => SourceEvent[];
+      /** Optional hangup-indexed call reader for desk recovery when a call's start predates its end window. */
+      readEnded?: (since: Date, through: Date) => SourceEvent[];
     }
   /** Recorded conversations: their units come from the watcher's store, their words from the voice server. */
   | { kind: "voice" }

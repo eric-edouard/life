@@ -144,11 +144,6 @@ const server = voiceServer({
       })),
     };
   },
-  // The older playback clip can carry the same unfiltered text.
-  "/turns/clip": (_, q) => {
-    const [at, , text, words] = TURNS[Number(q.get("turnIndex"))] ?? [];
-    return words ? { at, audio: null, text, until: null, words } : null;
-  },
 });
 afterAll(() => server.close());
 

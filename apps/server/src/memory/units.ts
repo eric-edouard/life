@@ -494,10 +494,13 @@ export function callLine(e: SourceEvent, showWindow = true) {
     return storedCallLine(e);
   }
   const kind = call.video ? "video call" : "audio call";
-  const seconds = call.seconds ?? 0;
+  if (call.seconds === undefined) {
+    return `(${kind}, timing unverified)`;
+  }
+  const { seconds } = call;
   const nativeSeconds = call.history?.seconds;
   const span = showWindow ? callSpanOf(e) : undefined;
-  if (span || (call.seconds === 0 && nativeSeconds === 0)) {
+  if (span || (seconds === 0 && nativeSeconds === 0)) {
     return storedCallLine(e, span);
   }
   if (nativeSeconds !== undefined && seconds > 0 !== nativeSeconds > 0) {

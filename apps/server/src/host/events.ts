@@ -26,12 +26,7 @@ import { callSpanOf, isLifeOutput, speakerOf } from "../memory/units";
 import { meant, nameRefusalOf, type People, readPeople } from "../memory/who";
 import { EventFilter } from "../records/registered-agent";
 import { eventKey, type SourceEvent } from "../records/source";
-import { readEndedBridgedCalls } from "../sources/bridged";
 import type { Descriptor } from "../sources/contract";
-import { readEndedLineCalls } from "../sources/line-calls";
-import { NETWORKS } from "../sources/networks";
-import { readEndedPhoneCalls } from "../sources/phone";
-import { readEndedWhatsappCalls } from "../sources/whatsapp";
 import { EVENT_CHANNELS, type Matchable } from "./event-channels";
 
 // Events: what an agent can wait for, MCP's Events extension (SEP-3415, a draft; `io.modelcontextprotocol/events`),
@@ -636,27 +631,10 @@ type CallSource = Pick<Messaging, "name" | "read"> & {
   readEnded?: (since: Date, through: Date) => SourceEvent[];
 };
 
-const endedReaders: Partial<
-  Record<CallSource["name"], CallSource["readEnded"]>
-> = {
-  ...Object.fromEntries(
-    NETWORKS.filter((n) => "callOf" in n && n.name !== "line").map((n) => [
-      n.name,
-      (since: Date, through: Date) => readEndedBridgedCalls(n, since, through),
-    ])
-  ),
-  line: readEndedLineCalls,
-  phone: readEndedPhoneCalls,
-  whatsapp: readEndedWhatsappCalls,
-};
-
 /** Calls ending in the past week, newest first. Sources with an end reader recover them regardless of when they started. */
 export function readEndedCalls(
   people: People,
-  sources: CallSource[] = chatSources().map((s) => ({
-    ...s,
-    readEnded: endedReaders[s.name],
-  })),
+  sources: CallSource[] = chatSources(),
   now = clock().getTime()
 ): CallPayload[] {
   const contextSince = new Date(now - CALLS_BACK - DAY);

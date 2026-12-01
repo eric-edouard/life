@@ -267,6 +267,23 @@ function readWhatsappMessages(
   );
 }
 
+const hasPhoneCallsTable = (db: Database) =>
+  Boolean(
+    db.query("select 1 from sqlite_master where name = 'phone_calls'").get()
+  );
+
+/** SQL selecting call ids that appear in exactly one non-null chat across type-59 messages and `phone_calls`. */
+const uniqueCallChatsSql = (hasCalls: boolean, idsParam: string) =>
+  hasCalls
+    ? `select id, min(chat) as chat from (
+         select chat, id from messages where type = 59 and id in (select value from json_each(${idsParam}))
+         union all
+         select chat, id from phone_calls where id in (select value from json_each(${idsParam}))
+       ) group by id having min(chat) = max(chat) and count(chat) = count(*)`
+    : `select id, min(chat) as chat from messages
+       where type = 59 and id in (select value from json_each(${idsParam}))
+       group by id having min(chat) = max(chat) and count(chat) = count(*)`;
+
 /** Archived call ids that appear in exactly one non-null chat across all type-59 messages and `phone_calls` rows. */
 function uniqueCallChatsOf(archive: string, ids: string[]) {
   const unique = new Map<string, string>();
@@ -279,18 +296,7 @@ function uniqueCallChatsOf(archive: string, ids: string[]) {
   }
   const db = openReadOnly(file);
   try {
-    const hasCalls = Boolean(
-      db.query("select 1 from sqlite_master where name = 'phone_calls'").get()
-    );
-    const query = hasCalls
-      ? `select id, min(chat) as chat from (
-           select chat, id from messages where type = 59 and id in (select value from json_each(?1))
-           union all
-           select chat, id from phone_calls where id in (select value from json_each(?1))
-         ) group by id having min(chat) = max(chat) and count(chat) = count(*)`
-      : `select id, min(chat) as chat from messages
-         where type = 59 and id in (select value from json_each(?1))
-         group by id having min(chat) = max(chat) and count(chat) = count(*)`;
+    const query = uniqueCallChatsSql(hasPhoneCallsTable(db), "?1");
     for (const row of db
       .query<{ chat: string; id: string }, [string]>(query)
       .all(JSON.stringify(ids))) {
@@ -420,28 +426,29 @@ export function readEndedWhatsappCalls(
     }
   >(
     "whatsapp",
-    `with all_calls as (
-       select chat, id from messages where type = 59 and id in (select value from json_each(?2))
-       union all
-       select chat, id from phone_calls where id in (select value from json_each(?2))
-     ), candidates as materialized (
-       select min(chat) as chat, id from all_calls
-       group by id having min(chat) = max(chat) and count(chat) = count(*)
-     ), rows as (
-       select ${identity}, 1 as candidate
-       from candidates c join messages m on m.rowid = (
-         select x.rowid from messages x where x.chat = c.chat and x.id = c.id and x.type = 59
-         order by x.seenAt desc, x.rowid desc limit 1)
-       union all
-       select ${identity}, 0 as candidate from (select distinct chat from candidates) c
-       join messages m on m.chat = c.chat where m.type not in (6, 14) and m.at >= ?1
-         and not exists (select 1 from candidates call where call.chat = m.chat and call.id = m.id)
-     )
-     select distinct id, chat, chatName, sender, fromMe, at, type, '' as text, 0 as deleted,
-       case when r.candidate = 1 then (select details from phone_calls d where d.chat = r.chat and d.id = r.id
-         order by seenAt desc, rowid desc limit 1) end as call
-     from rows r
-     where chat not like '%@newsletter' and chat not like '%@broadcast'`,
+    (db) => {
+      const hasCalls = hasPhoneCallsTable(db);
+      return `with candidates as materialized (
+         ${uniqueCallChatsSql(hasCalls, "?2")}
+       ), rows as (
+         select ${identity}, 1 as candidate
+         from candidates c join messages m on m.rowid = (
+           select x.rowid from messages x where x.chat = c.chat and x.id = c.id and x.type = 59
+           order by x.seenAt desc, x.rowid desc limit 1)
+         union all
+         select ${identity}, 0 as candidate from (select distinct chat from candidates) c
+         join messages m on m.chat = c.chat where m.type not in (6, 14) and m.at >= ?1
+           and not exists (select 1 from candidates call where call.chat = m.chat and call.id = m.id)
+       )
+       select distinct id, chat, chatName, sender, fromMe, at, type, '' as text, 0 as deleted,
+         ${
+           hasCalls
+             ? "case when r.candidate = 1 then (select details from phone_calls d where d.chat = r.chat and d.id = r.id order by seenAt desc, rowid desc limit 1) end"
+             : "null"
+         } as call
+       from rows r
+       where chat not like '%@newsletter' and chat not like '%@broadcast'`;
+    },
     new Date(since.getTime() - DAY),
     archive,
     senderOf(phonesOfLids(whatsapp)),

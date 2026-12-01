@@ -537,14 +537,17 @@ export function readEndedBridgedCalls(
   }
   const notices = new Map<string, CallNotice>();
   const contextStart = new Date(since.getTime() - DAY).toISOString();
-  const events = readArchived<Row & { type: string }>(
-    bridge,
-    `${LATEST_VERSIONS}
+  const scanStart = new Date(since.getTime() - CALL_CONTEXT);
+  const rows = `${LATEST_VERSIONS}
     and m.chat in (select value from json_each(?2))
     and (m.type like '%notice%' or m.at >= ?3)
     and m.at <= ?4
-    and ${asReadOf(readHomeserverRooms(synapse))}`,
-    new Date(0),
+    and ${asReadOf(readHomeserverRooms(synapse))}`;
+  const events = readArchived<Row & { type: string }>(
+    bridge,
+    `select id, chat, chatName, sender, fromMe, at, type, deleted,
+       case when type like '%notice%' then text else '' end as text from (${rows})`,
+    scanStart,
     archive,
     (s) => s,
     collectNotice(bridge, callOf, notices, false),
@@ -754,6 +757,12 @@ export const bridgedSource = (network: Network): Descriptor => {
       newestArchived(name, "select at from messages order by at desc limit 1"),
     pictures: () => (isBridgeAdded(name) ? ghostPicturesOf(name) : []),
     read: (since, before) => readBridged(network, since, undefined, before),
+    ...("callOf" in network && name !== "line"
+      ? {
+          readEnded: (since: Date, through: Date) =>
+            readEndedBridgedCalls(network, since, through),
+        }
+      : {}),
     // A chat the bridge copied is its room; one Beeper or an export copied is not the bridge's.
     send: matrixSend(name, {
       roomsOf: () => {

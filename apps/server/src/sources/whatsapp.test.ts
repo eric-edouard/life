@@ -195,6 +195,18 @@ test("one malformed WhatsApp call protobuf leaves valid candidates readable in b
     expect(
       ended.find((e) => e.id === "whatsapp:120@g.us/good")?.phoneCall?.seconds
     ).toBe(30);
+    // Older archives created before the phone_calls table still read cleanly without throwing.
+    const archivedDb = new Database(join(dir, "whatsapp.sqlite"));
+    archivedDb.run("drop table phone_calls");
+    archivedDb.close();
+    expect(
+      readEndedWhatsappCalls(
+        new Date(now - 7 * DAY),
+        new Date(now),
+        dir,
+        source
+      ).find((e) => e.id === "whatsapp:120@g.us/good")?.phoneCall
+    ).toEqual({ video: false });
   } finally {
     wa.close();
   }

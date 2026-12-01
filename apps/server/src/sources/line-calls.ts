@@ -6,10 +6,13 @@ import { readHomeserverRooms } from "./matrix";
 import { lineCallOf } from "./networks";
 
 const NOTICE = "type like '%notice%'";
+/** Upper bound on a LINE call's length so desk polls never scan unbounded history. */
+const MAX_LINE_CALL = 2 * DAY;
 
-/** LINE stores the start and length together. Scan notice bodies for hangups, then read identities in those chats. */
+/** LINE stores the start and length together. Scan bounded notice bodies for hangups, then read identities in those chats. */
 export function readEndedLineCalls(since: Date, through: Date) {
   const contextStart = since.getTime() - DAY;
+  const scanFrom = new Date(since.getTime() - MAX_LINE_CALL).toISOString();
   let earliest = contextStart;
   const db = openReadOnly(archiveDb("line"));
   const chats = new Set<string>();
@@ -17,11 +20,11 @@ export function readEndedLineCalls(since: Date, through: Date) {
   try {
     const notices = db.query<
       { at: string; chat: string; text: string; version: number },
-      [string]
+      [string, string]
     >(
-      `select m.rowid as version, m.at, m.chat, m.text from messages m where ${NOTICE} and m.at <= ?`
+      `select m.rowid as version, m.at, m.chat, m.text from messages m where ${NOTICE} and m.at between ?1 and ?2`
     );
-    for (const row of notices.iterate(through.toISOString())) {
+    for (const row of notices.iterate(scanFrom, through.toISOString())) {
       const call = lineCallOf(row.text);
       if (!call?.seconds) {
         continue;
