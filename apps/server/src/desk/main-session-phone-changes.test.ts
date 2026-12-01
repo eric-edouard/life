@@ -93,30 +93,30 @@ test("his words set one of his phone's settings: `change_setting`'s `phone`, fro
   const setting = async (args: Record<string, unknown>) => {
     results.push(await callDoorOf(t, main()?.id ?? "", "change_setting", args));
   };
-  const words = "Change to threaded view";
+  const words = "Switch to dark appearance";
   const switched = await askedOf(t, words, async (r) => {
     await setting({
-      phone: { key: "thread_layout", value: "dark" },
+      phone: { key: "appearance", value: "instant" },
       said: words,
     });
     await setting({
-      phone: { key: "thread_layout", value: "threaded" },
+      phone: { key: "appearance", value: "dark" },
       said: "Switch to pager view",
     });
-    await setting({ phone: { key: "thread_layout", value: "threaded" } });
+    await setting({ phone: { key: "appearance", value: "dark" } });
     await setting({
-      phone: { key: "thread_layout", value: "threaded" },
+      phone: { key: "appearance", value: "dark" },
       said: words,
     });
-    t.fake.hear(r, { kind: "words", text: "Switched to threaded." });
+    t.fake.hear(r, { kind: "words", text: "Switched to dark." });
   });
   expect(results[0]).toContain("Not a value of this setting");
   expect(results[1]).toContain("must be his own words");
   expect(results[2]).toContain("said");
   expect(results[3]).toContain("Goes to his phone with your answer");
   expect(switched.answer).toEqual(
-    reply("Switched to threaded.", {
-      acts: [{ key: "thread_layout", kind: "setting", value: "threaded" }],
+    reply("Switched to dark.", {
+      acts: [{ key: "appearance", kind: "setting", value: "dark" }],
     })
   );
   const off = "Stop asking Face ID before I send";

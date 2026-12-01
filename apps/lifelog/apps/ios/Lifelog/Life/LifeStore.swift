@@ -51,9 +51,7 @@ final class LifeStore {
     }
     var telling: Telling?
     /// His turn about an item, while Life has not answered it: only the item's pill changes, nothing scrolls.
-    var toldTurn: ThreadEntry? {
-        telling?.sent.flatMap { words in thread.entries.last { $0.words == words && $0.phase == .sending } }
-    }
+    var toldTurn: ThreadEntry? { thread.toldTurn }
     /// The voice ask being named (the Ask Life field is where he types or says the name), and the words typed so far.
     var naming: String?
     var namingWords = ""

@@ -19,6 +19,7 @@ struct OnboardingView: View {
 
     /// Whether this run's setup conversation has turns: the opening screen then leaves out what waits on him.
     @Binding var isTalking: Bool
+    @Binding var isInterviewShown: Bool
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(CaptureStore.self) private var capture
     @Environment(LifeStore.self) private var life
@@ -146,7 +147,11 @@ struct OnboardingView: View {
     }
 
     @ViewBuilder private func controls(_ step: OnboardingStep) -> some View {
-        if step == .setupInterview { interview(step) }
+        if step == .setupInterview {
+            interview(step)
+                .onAppear { isInterviewShown = true }
+                .onDisappear { isInterviewShown = false }
+        }
         // The messaging step's controls are its box, put as a turn.
     }
 

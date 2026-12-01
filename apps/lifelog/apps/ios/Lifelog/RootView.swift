@@ -23,8 +23,8 @@ struct RootView: View {
     @State private var text = ""
     @State private var isSpeaking = false
     @FocusState private var isAsking: Bool
-    /// Whether the thread shows the opening screen, where the setup question is drawn: his words answer it only then.
-    @State private var isOpeningShown = true
+    /// Whether the setup interview is asking for his words in the thread.
+    @State private var isInterviewShown = false
 
     /// The field, as tall as it is now: the thread keeps its last row clear of it.
     @State private var fieldHeight: CGFloat = 0
@@ -55,7 +55,7 @@ struct RootView: View {
                     ThreadView(
                         thread: thread, screen: screen, actions: actions,
                         topHeight: hasControlsInSystemBar ? 0 : topHeight, fieldHeight: fieldHeight,
-                        isOpeningShown: $isOpeningShown
+                        isInterviewShown: $isInterviewShown
                     )
                 } else {
                     // Before pairing there is no Life to answer: the app makes the turn, its why then its card.
@@ -202,7 +202,6 @@ struct RootView: View {
             text = ""
             return
         }
-        life.clearFocus()
         // "Tell Life about this": his turn about the armed item, nothing on the thread moves until Life answers.
         if let telling = life.telling, telling.sent == nil {
             if let said = thread.tell(about: telling.ref, titled: telling.title, text) {
@@ -212,16 +211,14 @@ struct RootView: View {
             text = ""
             return
         }
+        life.clearFocus()
         // Sent: the keyboard goes. The field is disabled while Life writes and would take the focus back after it.
         isAsking = false
         // His words answer the setup question only while it shows (`ThreadView`'s opening screen, with no sheet over
-        // it): they then go on its own tab (`SETUP_INTERVIEW`), and the step is done. With a turn on
-        // the screen they answer that turn.
-        let ask = Onboarding.screen(
-            screen, asking: onboarding.next, isOpeningShown: isOpeningShown && door.shown.isEmpty)
-        let isInterview = ask.tab == Onboarding.setupInterviewTab
-        // The few words the phone answers itself are a phone turn, never the interview's answer.
-        if !thread.answerOnPhone(text), thread.ask(text, screen: ask), isInterview {
+        // it): they then go on its own tab (`SETUP_INTERVIEW`), and the step is done.
+        if thread.send(
+            text, screen: screen, asking: onboarding.next, isInterviewShown: isInterviewShown && door.shown.isEmpty)
+        {
             onboarding.answer(.setupInterview, isLeft: false)
         }
         text = ""

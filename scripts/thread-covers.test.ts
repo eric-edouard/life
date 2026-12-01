@@ -94,7 +94,7 @@ test("the thread is only turns: its scroll content draws the turn list and the o
     "if opening.at != nil {",
     "ForEach(Array(sitting.enumerated()), id: \\.element.id) { i, row in",
     "broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)",
-    "if let ask = focusedAsk, row(of: ask.ref) == nil { ItemRow(ask: ask).id(ask.ref) }",
+    "if let ask = focusedAsk, thread.needsFocusedRow(ask.ref, in: (history + sitting).map(\\.entry)) {",
     "Notices()",
   ]);
   // The opening: the greeting, the setup conversation, and what waits on him only with no conversation on it.
@@ -106,7 +106,7 @@ test("the thread is only turns: its scroll content draws the turn list and the o
     )
   ).toEqual([
     'Text("Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)',
-    "if onboarding.record.isBegun { OnboardingView(isTalking: $isSetupTalking) }",
+    "if onboarding.record.isBegun {",
     "if !isSetupTalking { waitingRows }",
   ]);
 });

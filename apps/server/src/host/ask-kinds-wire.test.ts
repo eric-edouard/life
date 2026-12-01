@@ -215,7 +215,7 @@ test("every kind of line the main session streams, and the acts its answer repor
           { agent: "Planner", kind: "agent", told: "Ask Kit about Friday" },
           { card: "dec_000000000001", kind: "card" },
           { kind: "fix" },
-          { key: "thread_layout", kind: "setting", value: "threaded" },
+          { key: "appearance", kind: "setting", value: "dark" },
           { aura: AURA, kind: "aura" },
         ],
         entry: 1,

@@ -74,6 +74,18 @@ public struct LiveAnswer: Equatable, Sendable {
 public final class LifeThread {
     /// His most recent local send. A retry has a new key even when it reuses the same row.
     public private(set) var latestSend: ThreadEntry?
+    private var tellingID: UUID?
+    /// While this turn is being answered, its progress belongs to the open item's pill.
+    public var toldTurn: ThreadEntry? {
+        guard let tellingID else { return nil }
+        return pending.first { $0.id == tellingID && $0.phase == .sending }
+    }
+
+    public var shownEntries: [ThreadEntry] {
+        let hidden = toldTurn?.id
+        return entries.filter { $0.id != hidden }
+    }
+
     /// The answer that just arrived on this phone. A history read or restored cache never pulses the edge.
     public private(set) var latestLandedAnswer: UUID?
     /// By entry: what the session is doing for each ask under way.
@@ -130,6 +142,7 @@ public final class LifeThread {
     /// Another Life: nothing of the last one's conversation stays.
     public func startOver() {
         (pending, wire, reacted, live, stopped, retried, changes, known) = ([], [], [:], [:], [], [], [], [:])
+        tellingID = nil
         latestSend = nil
         latestLandedAnswer = nil
         cache?.clear()
@@ -144,6 +157,15 @@ public final class LifeThread {
         }
         return (record.map(entry(of:)) + pending).enumerated()
             .sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
+    }
+
+    /// Whether a push or link needs its own row after the displayed turns.
+    public func needsFocusedRow(_ ref: String, in displayed: [ThreadEntry]) -> Bool {
+        !displayed.contains { entry in
+            let parts =
+                live[entry.id]?.parts ?? entry.answer.map { AnswerPart.parts(of: $0, sent: Set(entry.checked)) } ?? []
+            return parts.contains { if case .block(.items(let refs)) = $0 { refs.contains(ref) } else { false } }
+        }
     }
 
     /// The late replies of an agent to his ask `entry` (Life's number), oldest first.
@@ -197,6 +219,14 @@ public final class LifeThread {
     /// Whether Life is answering something now (the edge's blue).
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
+    /// Sends the field's words, returning whether they answered the setup interview.
+    public func send(_ words: String, screen: MainSessionScreen, asking step: OnboardingStep?, isInterviewShown: Bool)
+        -> Bool
+    {
+        let target = Onboarding.screen(screen, asking: step, isOpeningShown: isInterviewShown)
+        return !answerOnPhone(words) && ask(words, screen: target) && target.tab == Onboarding.setupInterviewTab
+    }
+
     /// His words, sent at once with what is on his screen. The call runs on; the entry shows its state.
     /// Whether the words were taken: none, when they are empty.
     @discardableResult public func ask(_ text: String, screen: MainSessionScreen, tap: Bool = false) -> Bool {
@@ -218,7 +248,9 @@ public final class LifeThread {
     @discardableResult public func tell(about ref: String, titled title: String, _ words: String) -> String? {
         let said = "About \(title): \(words.trimmingCharacters(in: .whitespacesAndNewlines))"
         let isEmpty = words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return !isEmpty && ask(said, screen: MainSessionScreen(open: ref, tab: "thread")) ? said : nil
+        guard !isEmpty, ask(said, screen: MainSessionScreen(open: ref, tab: "thread")) else { return nil }
+        tellingID = latestSend?.id
+        return said
     }
 
     /// A change he made on his phone (a setting, a screen opened), kept for his next words: one per key, the latest.

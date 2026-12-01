@@ -126,10 +126,11 @@ const checks: Record<string, () => void> = {
     }
   },
   "phone-turn": () => {
-    expect(app("RootView")).toContain(
-      "if !thread.answerOnPhone(text), thread.ask("
-    );
+    expect(app("RootView")).toContain("if thread.send(");
     const local = thread("LifeThread");
+    expect(local).toContain(
+      "!answerOnPhone(words) && ask(words, screen: target)"
+    );
     expect(local).toContain("ThreadTurns.phoneAnswer(to: words)");
     expect(local).toMatch(ANSWERED_ENTRY);
   },

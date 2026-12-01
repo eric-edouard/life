@@ -11,10 +11,7 @@ struct ThreadView: View {
     /// The field that covers the thread's bottom: the last row rests above it. Kept as a margin on purpose: the
     /// safe-area inset alone left the last row under the field (the flow tests failed without it).
     var fieldHeight: CGFloat = 0
-    /// Whether the thread shows the opening screen, where the first pairing's questions are drawn: no turn of this
-    /// sitting on it and no earlier turns over it. `RootView.send` reads it: his words answer the setup question only
-    /// while that screen shows.
-    @Binding var isOpeningShown: Bool
+    @Binding var isInterviewShown: Bool
     @State private var opening = OpeningScreen()
     /// Whether the setup conversation has turns on the opening screen: what waits on him is then not drawn there.
     @State private var isSetupTalking = false
@@ -40,22 +37,14 @@ struct ThreadView: View {
 
     private var rows: [Row] {
         // A late reply shows by when it came, its ask shown or not.
-        let late = thread.entries.flatMap { origin in
+        let entries = thread.shownEntries
+        let late = entries.flatMap { origin in
             (origin.entry.map { thread.lateReplies(to: $0) } ?? [])
                 .map { Row(entry: $0, origin: origin) }
         }
-        return (thread.entries.map { Row(entry: $0) } + late).enumerated()
+        return (entries.map { Row(entry: $0) } + late).enumerated()
             .sorted { ($0.element.entry.at, $0.offset) < ($1.element.entry.at, $1.offset) }.map(\.element)
     }
-
-    /// Whether `entry`'s answer shows the ask `ref` as a row.
-    private func holds(_ entry: ThreadEntry, _ ref: String) -> Bool {
-        (thread.live[entry.id]?.parts ?? entry.answer.map { AnswerPart.parts(of: $0, sent: Set(entry.checked)) } ?? [])
-            .contains { if case .block(.items(let refs)) = $0 { refs.contains(ref) } else { false } }
-    }
-
-    /// The entry whose answer already shows the ask `ref` as a row.
-    private func row(of ref: String) -> UUID? { rows.first { $0.origin == nil && holds($0.entry, ref) }?.id }
 
     /// The greeting, then what is broken (never capped), the asks that block him and the pill for the rest. Fix rows
     /// open in place (docs/product.md: what is broken comes first).
@@ -64,7 +53,9 @@ struct ThreadView: View {
         Text("Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)
             .padding(.top, Metrics.Spacing.xs).accessibilityAddTraits(.isHeader)
         // The first pairing's questions, in the thread under the greeting.
-        if onboarding.record.isBegun { OnboardingView(isTalking: $isSetupTalking) }
+        if onboarding.record.isBegun {
+            OnboardingView(isTalking: $isSetupTalking, isInterviewShown: $isInterviewShown)
+        }
         // What waits on him opens a screen with no conversation yet; under the setup conversation it would sit after
         // every turn (the thread is only turns: the count's tap or his ask brings it as one).
         if !isSetupTalking { waitingRows }
@@ -115,7 +106,9 @@ struct ThreadView: View {
 
     /// An ask he was sent to (a notification, a link) that the opening screen doesn't show.
     private var focusedAsk: ThreadAsk? {
-        life.focused.flatMap(life.ask).flatMap { openingRefs.contains($0.ref) ? nil : $0 }
+        life.focused.flatMap(life.ask).flatMap { ask in
+            openingRefs.contains(ask.ref) || opening.brought.contains(where: { b in b.ref == ask.ref }) ? nil : ask
+        }
     }
 
     @ViewBuilder private func rowBlock(_ refs: [String]) -> some View {
@@ -220,9 +213,6 @@ struct ThreadView: View {
                 guard let read = life.items.value else { return }
                 opening.take(read, at: max(life.now(), thread.entries.last?.at ?? .distantPast))
             }
-            .onChange(of: latestID == nil && focusedAsk == nil && opening.brought.isEmpty, initial: true) {
-                isOpeningShown = latestID == nil && focusedAsk == nil && opening.brought.isEmpty
-            }
     }
 
     // Keep the most recent exchange reachable on launch, underneath the greeting.
@@ -275,7 +265,9 @@ struct ThreadView: View {
                     broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)
                     // An ask he was sent to (a notification, a link) that is no row above: Life brings it to the bottom,
                     // unfolded with its answers.
-                    if let ask = focusedAsk, row(of: ask.ref) == nil { ItemRow(ask: ask).id(ask.ref) }
+                    if let ask = focusedAsk, thread.needsFocusedRow(ask.ref, in: (history + sitting).map(\.entry)) {
+                        ItemRow(ask: ask).id(ask.ref)
+                    }
                     // Life out of reach: one notice at the end, where he reads (the prototype's `.sys`).
                     Notices()
                 }
@@ -294,15 +286,21 @@ struct ThreadView: View {
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting { paused = true }
             }
-            .onChange(of: thread.latestSend?.key) {
+            .onChange(of: life.focused.flatMap(life.ask)?.ref, initial: true) { _, ref in
+                guard let ref else { return }
+                paused = true
+                proxy.scrollTo(ref, anchor: .top)
+            }
+            .onChange(of: thread.toldTurn == nil ? thread.latestSend?.key : nil) { _, key in
+                guard let key, let send = thread.latestSend, send.key == key else { return }
                 paused = false
-                if let send = thread.latestSend { proxy.scrollTo(send.id, anchor: .bottom) }
+                proxy.scrollTo(send.id, anchor: .bottom)
             }
             .onChange(of: destination, initial: true) { _, destination in
-                guard let destination else { return }
+                guard life.focused == nil, thread.toldTurn == nil, let destination else { return }
                 proxy.scrollTo(AnswerID(destination.id), anchor: destination.edge == .top ? .top : .bottom)
             }
-            .onChange(of: life.toldTurn == nil) { if life.toldTurn == nil { life.telling = nil } }
+            .onChange(of: life.toldTurn == nil) { if life.toldTurn == nil { life.telling = nil; life.clearFocus() } }
         }
     }
 }

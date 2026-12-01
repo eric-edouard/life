@@ -23,8 +23,8 @@ public struct PhoneChange: Codable, Sendable, Equatable {
         case bluetooth = "bluetooth", appleHealth = "apple_health"
         case appearance = "appearance", dictation = "dictation", faceIDBeforeSend = "face_id_before_send"
         case halo = "halo", openAppReminder = "open_app_reminder", pendantBatteryWarning = "pendant_battery_warning"
-        case pendantStorageWarning = "pendant_storage_warning", threadLayout = "thread_layout"
-        case transcription = "transcription"
+        case pendantStorageWarning = "pendant_storage_warning"
+        case transcription = "transcription", threadLayout = "thread_layout"
         case opened = "opened"
 
         /// A setting's numbers as its row offers them, 0 for off (`Value.minutes`, `Value.percent`): none for the rest.
