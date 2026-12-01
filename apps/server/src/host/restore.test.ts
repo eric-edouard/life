@@ -15,9 +15,11 @@ import { dirname, join } from "node:path";
 import { sha256Of } from "../core/hash";
 import {
   DESK_STORE,
+  LIFE_STATE_DIR,
   OWNER_DATA_DIR,
   PROJECT_WORK_FOLDERS,
 } from "../core/paths";
+import { designCatalogAt } from "./design-catalog";
 import { linesIn, rowsIn, stage } from "./export";
 import { started } from "./init";
 import { putNotes, restore } from "./restore";
@@ -259,4 +261,28 @@ test("a project's files come back, never over another file of the same place", a
   await restore(dir, to);
   const back = join(to.state, "projects", "bakery-page");
   expect(readFileSync(join(back, "PLAN.md"), "utf8")).toBe("plan");
+});
+
+test("the existing backup restores the catalog's undo history", async () => {
+  const original = designCatalogAt();
+  try {
+    await original.change({
+      kind: "set",
+      name: "answer.body.size",
+      value: "21",
+    });
+    await original.change({
+      kind: "set",
+      name: "answer.body.size",
+      value: "28",
+    });
+    const to = install();
+    await restore(await exported(), to);
+    const restored = designCatalogAt(to.state);
+    expect(restored.read()).toEqual(original.read());
+    await restored.change({ kind: "undo" });
+    expect(restored.read().basics["answer.body.size"]).toBe("21");
+  } finally {
+    rmSync(join(LIFE_STATE_DIR, "design-history.jsonl"), { force: true });
+  }
 });

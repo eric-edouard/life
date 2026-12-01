@@ -28,3 +28,5 @@ Start from `.claude/skills/life-design/SKILL.md`; `docs/design/sources-of-truth.
   its method is in `docs/handoff/2026-11-27-app-parity.md`.
 - Use the existing live-proof procedure in the brief for implemented changes; the PR records the actual request,
   log and screenshot comparison, never personal data in the repo.
+
+Validated thread basics in the live design catalog publish at once, without a PR; refresh the bundled fallback when a Swift building-block PR or release is built.

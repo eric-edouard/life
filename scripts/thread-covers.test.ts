@@ -89,7 +89,7 @@ test("the thread is only turns: its scroll content draws the turn list and the o
     children(
       thread,
       "private var threaded: some View {",
-      "VStack(alignment: .leading, spacing: Metrics.Spacing.m) {"
+      'VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {'
     )
   ).toEqual([
     // Chrome: the pill that brings an earlier day.

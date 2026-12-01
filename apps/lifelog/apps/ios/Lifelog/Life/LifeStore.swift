@@ -15,6 +15,8 @@ import UserNotifications
 final class LifeStore {
     /// The newest page of his thread, of which only the asks are read here (the entries are `thread`'s).
     private(set) var items = ReadState<ThreadRead>()
+    private var designRead = ReadState<DesignCatalog>()
+    var designCatalog: DesignCatalog { designRead.value ?? .builtIn }
     /// A person's or organization's page, by ref: what their profile shows.
     private(set) var person: [String: ReadState<PersonNow>] = [:]
     /// His directory (`PeopleList`), for the person picker.
@@ -108,6 +110,7 @@ final class LifeStore {
     private var isFlushing = false
     @ObservationIgnored private var hasReadSinceLaunch = false
 
+    private static let designKey = "read_design_catalog"
     private static let itemsKey = "read_thread"
     private static let queuedKey = "queued_answers"
 
@@ -138,6 +141,11 @@ final class LifeStore {
         self.setBadge = setBadge
         self.path = path
         pairedOrigin = tokens.load()?.endpoint.origin
+        if pairedOrigin != nil, let kept = cache.load(Self.designKey),
+            let value = try? DesignCatalog.parsed(kept.text)
+        {
+            designRead.apply(.succeeded(value, kept.at))
+        }
         if let kept = cache.load(Self.itemsKey), let value = try? ThreadRead.parsed(kept.text) {
             parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
             items.apply(.succeeded(value, kept.at))
@@ -172,6 +180,7 @@ final class LifeStore {
 
     /// Coming forward: the thread's asks, unless read in the last 30 s (a card's push says what changed since).
     func refreshOnForeground() async {
+        await refreshDesignCatalog()
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.
         if hasReadSinceLaunch, let read = items.loadedAt, now().timeIntervalSince(read) < Self.foregroundReadsAfter {
             return
@@ -185,6 +194,23 @@ final class LifeStore {
     func refresh() async {
         await refreshItems()
         await flushQueued()
+    }
+
+    /// The catalog changes without a push or build. A failed or older read leaves the last good design.
+    func refreshDesignCatalog() async {
+        guard pairedOrigin != nil else { return }
+        await load(
+            { event in
+                self.designRead.apply(event)
+                if case .succeeded(let value, let asked) = event,
+                    let data = try? JSONEncoder().encode(value)
+                {
+                    self.cache.store(String(decoding: data, as: UTF8.self), key: Self.designKey, asked: asked)
+                }
+            }, key: Self.designKey, isKept: false, held: { self.designRead.value }
+        ) {
+            try await $0.readDesignCatalog(ifNot: $1)
+        }
     }
 
     /// Whether the first read is still missing and worth trying again.
@@ -624,6 +650,7 @@ final class LifeStore {
 
     private func clearPairingContext() {
         pairedOrigin = nil
+        designRead = ReadState()
         (pushedCards, rowSlots, telling, naming) = (PushedCards(), ThreadRowSlots(), nil, nil)
         thread.scroll.go(.resumeFollowing)
     }
@@ -637,6 +664,7 @@ final class LifeStore {
         pairedOrigin = credentials.endpoint.origin
         // Another Life may be this one: nothing of the last one stays.
         cache.clear()
+        designRead = ReadState()
         thread.startOver()
         (pushedCards, rowSlots, telling, naming) = (PushedCards(), ThreadRowSlots(), nil, nil)
         (items, person, queued, caughtUp, integrations) = (
@@ -649,6 +677,7 @@ final class LifeStore {
         taps = AnswerTaps()
         onStep(.reading)
         await refresh()
+        await refreshDesignCatalog()
     }
 
     #if DEBUG

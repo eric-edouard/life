@@ -10,7 +10,9 @@ struct MarkdownView: View {
     /// The reading size for this passage, including its lists.
     var paragraph: TypeStep?
     @Environment(\.dynamicTypeSize) private var size
-    private var isAnswer: Bool { paragraph == .threadBody }
+    var isAnswer = false
+    @Environment(\.designCatalog) private var catalog
+    private var boldFont: Font { TypeStep.threadStrong.resolved(catalog).font(at: size) }
 
     var body: some View {
         let blocks = ContextMarkdown.blocks(text)
@@ -19,34 +21,37 @@ struct MarkdownView: View {
                 draw(block).padding(.top, i == 0 ? 0 : spacing(from: blocks[i - 1], to: block))
             }
         }
-        .transformEnvironment(\.font) { if isAnswer { $0 = TypeStep.threadBody.font(at: size) } }
-        .transformEnvironment(\.lineSpacing) { if isAnswer { $0 = Metrics.Spacing.threadLine } }
+        .transformEnvironment(\.font) { if isAnswer { $0 = TypeStep.threadBody.resolved(catalog).font(at: size) } }
+        .transformEnvironment(\.lineSpacing) { if isAnswer { $0 = catalog.number("answer.body.lineSpacing") } }
     }
 
     private func spacing(from previous: ContextBlock, to block: ContextBlock) -> CGFloat {
         guard isAnswer else { return Metrics.Spacing.s }
-        if case .heading = block { return Metrics.Spacing.xl }
-        if case .heading = previous { return Metrics.Spacing.s }
-        return Metrics.Spacing.m
+        if case .heading = block { return catalog.number("answer.headingBefore") }
+        if case .heading = previous { return catalog.number("answer.headingAfter") }
+        return catalog.number("answer.paragraphGap")
     }
 
     @ViewBuilder private func draw(_ block: ContextBlock) -> some View {
         switch block {
         case .heading(let level, let runs):
             let step: TypeStep =
-                isAnswer ? (level == 1 ? .threadHeadline : .threadStrong) : (level <= 2 ? .rowTitle : .header)
+                isAnswer
+                ? (level == 1 ? .greeting : level == 2 ? .threadHeading2 : .threadHeading3)
+                : (level <= 2 ? .rowTitle : .header)
             Text(runs.attributed).font(step).accessibilityAddTraits(.isHeader)
         case .paragraph(let runs):
-            let bold = isAnswer ? TypeStep.threadStrong : paragraph ?? .bodyBold
-            let text = Text(runs.attributed(bold: bold.font(at: size)))
-            if let paragraph { text.font(paragraph) } else { text }
+            let bold = isAnswer ? boldFont : (paragraph ?? .bodyBold).font(at: size)
+            let text = Text(runs.attributed(bold: bold))
+            if isAnswer { text.font(.threadBody) } else if let paragraph { text.font(paragraph) } else { text }
         case .list(let items):
             ListView(
-                items: items, spacing: isAnswer ? Metrics.Spacing.threadListItem : Metrics.Spacing.xs,
-                bold: isAnswer ? TypeStep.threadStrong.font(at: size) : nil)
+                items: items, spacing: isAnswer ? catalog.number("answer.listItemGap") : Metrics.Spacing.xs,
+                bold: isAnswer ? boldFont : nil,
+                markerGap: isAnswer ? catalog.number("answer.listMarkerGap") : Metrics.Spacing.s)
         case .quote(let runs, let source):
             VStack(alignment: .leading, spacing: 2) {
-                Text(runs.attributed(bold: isAnswer ? TypeStep.threadStrong.font(at: size) : nil))
+                Text(runs.attributed(bold: isAnswer ? boldFont : nil))
                 if let source {
                     Text(source.attributed).font(isAnswer ? .threadCaption : .line).foregroundStyle(Palette.muted)
                 }
@@ -55,7 +60,7 @@ struct MarkdownView: View {
                 Rectangle().fill(Palette.glass).frame(width: 2)
             }
         case .code(let code):
-            Text(code).font(isAnswer ? .codeBlock : .monoDetail).padding(Metrics.Spacing.m).frame(
+            Text(code).font(isAnswer ? .answerCode : .monoDetail).padding(Metrics.Spacing.m).frame(
                 maxWidth: .infinity, alignment: .leading
             )
             .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.control))
@@ -79,15 +84,18 @@ private struct ListView: View {
     let items: [ContextListItem]
     let spacing: CGFloat
     let bold: Font?
+    let markerGap: CGFloat
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
+                HStack(alignment: .firstTextBaseline, spacing: markerGap) {
                     Text(item.marker).foregroundStyle(Palette.muted)
                     VStack(alignment: .leading, spacing: spacing) {
                         Text(item.text.attributed(bold: bold)).fixedSize(horizontal: false, vertical: true)
-                        if !item.items.isEmpty { ListView(items: item.items, spacing: spacing, bold: bold) }
+                        if !item.items.isEmpty {
+                            ListView(items: item.items, spacing: spacing, bold: bold, markerGap: markerGap)
+                        }
                     }
                 }
             }

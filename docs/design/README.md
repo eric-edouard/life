@@ -61,7 +61,7 @@ is a state's or in its `leftOut` with why, so the board and the list cover the s
 
 ## Proposals
 
-Catalog of proposals and picks. A pick governs its scope immediately; "In App v4" records a port to the prototype, not approval of every detail.
+Picked scenes and proposals. A pick governs its scope immediately; "In App v4" records a port to the prototype, not approval of every detail.
 
 | Design | What it is | Where it stands |
 |---|---|---|

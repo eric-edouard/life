@@ -88,6 +88,7 @@ import { type Refused, SCOPE, type Verify } from "./auth";
 import { connector, connectorOrigin, text } from "./http";
 import { appointmentTools } from "./mcp-appointments";
 import { deleteFromMemoryTool } from "./mcp-deletions";
+import { designCatalogTool } from "./mcp-design-catalog";
 import { integrationsTool } from "./mcp-integrations";
 import { mainSessionTool } from "./mcp-main-session";
 import { networkSignInTool } from "./mcp-network-sign-in";
@@ -310,6 +311,7 @@ export function buildServer(readsOnly = false) {
     ({ name, before, query }) =>
       readPeopleAndOrganizations(name, { before, query })
   );
+  designCatalogTool(server);
   if (!readsOnly) {
     personPicturesTool(server);
     spendingTool(server, NOT_HIS);

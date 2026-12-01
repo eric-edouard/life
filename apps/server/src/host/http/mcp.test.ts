@@ -125,6 +125,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_check` and `cha
     "read_area_page",
     "read_chats",
     "read_day",
+    "read_design_catalog",
     "read_inbox",
     "read_integrations",
     "read_life_status",
@@ -172,6 +173,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_check` and `cha
     "read_area_page(name)",
     "read_chats(before,chat,from,to,who)",
     "read_day(date)",
+    "read_design_catalog(ifNot)",
     "read_inbox(after,ifNot,limit,pushId)",
     "read_integrations()",
     "read_life_status()",
@@ -763,4 +765,23 @@ test("an agent's read over its budget keeps the head of its longest list, in its
   expect(withinBudgetOf({ text: "y".repeat(2000) }, 1500)).toBe(
     JSON.stringify({ text: "y".repeat(2000) })
   );
+});
+
+test("read_design_catalog is conditional and has no write arguments", async () => {
+  const bearer = await token();
+  const read = async (args: object) => {
+    const { json } = await rpc(bearer, "tools/call", {
+      arguments: args,
+      name: "read_design_catalog",
+    });
+    expect(json.result.isError).toBe(false);
+    return JSON.parse(json.result.content[0].text);
+  };
+  const first = await read({});
+  expect(first.basics["greeting.size"]).toBe("64");
+  expect(first.basics["owner.alignment"]).toBe("right");
+  expect(await read({ ifNot: first.version })).toEqual({
+    unchanged: true,
+    version: first.version,
+  });
 });

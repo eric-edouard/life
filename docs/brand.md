@@ -28,8 +28,8 @@ No other file writes a colour: the test also fails on a hex colour anywhere else
   `#f3f4f5`, `fg` `#0d0e11`). Never a hex in a screen; the values are tokens.css's.
 - **Type** (owner, 26 Nov 2026). Manrope uses three weights (450, 600, 650). The general scale uses 26 a
   profile's name, 19 an unfolded header, 16 a row's title, 15 body, 13.5 a row's line, 13 a section heading, 11.5
-  meta (`--text-*` in tokens.css). The opening greeting uses 64. His messages and Life's answers use 17 regular (450); H1 uses
-  22 semibold (600), H2 and H3 use 17 semibold, secondary copy uses 15, and captions use 13. All follow Dynamic Type.
+  meta (`--text-*` in tokens.css). The opening greeting and H1 share 64 semibold (600). H2 uses
+  32 semibold, H3 and deeper use 24 semibold. His messages and Life's answers default to 17 regular (450), secondary copy to 15, and captions to 13. All follow Dynamic Type.
   Bold (650) for what the person reads or answers. A heading in a list is small
   (13 px, 600), muted, in sentence case: no capitals anywhere (owner, 19 Nov 2026). Web pages load it from Google Fonts
   through tokens.css; mail loads no web font, so it shows Manrope only where installed. The phone bundles Manrope.

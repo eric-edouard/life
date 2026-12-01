@@ -87,6 +87,10 @@ struct RootView: View {
         // The ring is round the whole screen; a sheet covers it. Off until he turns it on.
         .overlay { if aura.isOn { halo } }
         .outsideThreadDoor(door)
+        .environment(\.designCatalog, life.designCatalog)
+        .onChange(of: thread.latestLandedAnswer) {
+            Task { await life.refreshDesignCatalog() }
+        }
         .environment(\.windowSizeClass, sizeClass)
         .preferredColorScheme(appearance.scheme)
         .task(id: scenePhase == .active) {

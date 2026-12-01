@@ -149,12 +149,20 @@ test("the phone's tint, glass, wash, aura colours, type scale and block radius a
   const metrics = await asset("apps/lifelog/apps/ios/Shared/Metrics.swift");
   const gap = tokens.match(THREAD_GAP)?.[1];
   expect(gap).toBeDefined();
-  expect(metrics).toContain(`static let threadSpeakerGap: CGFloat = ${gap}`);
+  const basics = JSON.parse(
+    await asset(
+      "apps/lifelog/apps/ios/Kit/Sources/LifeConnector/Resources/design-basics.json"
+    )
+  );
+  expect(basics["thread.speakerGap"].default).toBe(gap);
   const reading = tokens.match(THREAD_BODY)?.[1];
   expect(reading).toBeDefined();
-  for (const step of ["threadBody", "threadStrong"]) {
-    expect(type).toContain(`static let ${step} = TypeStep(size: ${reading},`);
+  for (const step of ["answer.body", "answer.strong", "owner.message"]) {
+    expect(basics[`${step}.size`].default).toBe(reading);
   }
+  expect(basics["greeting.size"].default).toBe("64");
+  expect(basics["answer.heading2.size"].default).toBe("32");
+  expect(basics["answer.heading3.size"].default).toBe("24");
   for (const [swiftName, cssName] of [
     ["control", "control"],
     ["block", "block"],
