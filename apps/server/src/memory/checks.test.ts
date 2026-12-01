@@ -343,18 +343,18 @@ test("every voice in lifelog's queue is a check in the inbox, with its clips and
   // Likely, but no guess in use (v6), or for a person Life cannot place, asked by a name heard beside it (v7): no "Yes".
   items[6] = voice("v6", { isLikely: true });
   items[7] = guessed("v7", { ...likely, name: DANA_ID, personId: "unplaced" });
-  // The voice server's sound alone names Dana, nothing places her there (far from where he was, on no call): no "Is this Dana?".
   items[8] = voice("v8", { ...likely, personId: DANA_ID });
-  // One he called several people is not asked in v1: one answer would give all its turns to one person.
+  items[9] = voice("v9", { guessed: ["person:me"], likely: [DANA_ID] });
   const cards = checksOf(
     inputs([], { voices: [...items, voice("v60", { kind: "several" })] })
   ).filter((c) => c.group === "voice");
   expect(cards).toHaveLength(60);
   const byRef = (r: string) => cards.find((c) => c.ref.split("~")[0] === r);
   const dana = "voice:v0";
-  // The voice server's suggestion in use is asked as a guess; the rest are asked who.
   expect(byRef(dana)?.question).toBe("Is this Dana?");
-  expect(byRef("voice:v8")?.question).toBe("Who is this?");
+  expect(byRef("voice:v8")?.question).toBe("Is this Dana?");
+  expect(byRef("voice:v9")?.question).toBe("Is this you?");
+  expect(byRef("voice:v9")?.likelyPeople[0]?.ref).toBe("person:me");
   expect(byRef("voice:v1")?.question).toBe("Who is this?");
   expect(byRef("voice:v1")?.about).toEqual(["Kofi"]);
   expect(byRef("voice:v2")?.question).toBe("Who is this?");

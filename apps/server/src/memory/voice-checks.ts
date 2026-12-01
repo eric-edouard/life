@@ -8,6 +8,7 @@ import type { Deletions } from "./deletions";
 import { plain } from "./doubts";
 import { type Check, LIFE_CHECKS, preTickedOf } from "./life-checks";
 import { deletionsNow } from "./memory-files";
+import { OWNER } from "./read-truth";
 import type { GuessedQueueItem } from "./voice-guesses";
 import {
   type People,
@@ -42,6 +43,13 @@ export const shownClipsOf = (
   };
 };
 
+const voiceQuestionOf = (known: string | null, who: string | null) => {
+  if (!who) {
+    return "Who is this?";
+  }
+  return known === OWNER ? "Is this you?" : `Is this ${who}?`;
+};
+
 /** Every voice the voice server asks him to name, none left out but those he called several people (not asked in v1: one answer would give them all to one). */
 export const voiceChecksOf = (
   people: Pick<People, "nameOf" | "names" | "partyOf" | "refOf" | "resolve">,
@@ -52,11 +60,14 @@ export const voiceChecksOf = (
     .map((item) => {
       const { clips, evidence } = shownClipsOf(item);
       const known = voiceSuggestionOf(people, item);
-      const likely = namingQueueGuessesOf(item)
-        .flatMap((id) => {
+      // Put Life's suggestion (`known`) first so `likelyPeople[0]` always matches `subject` when "is-them" is offered.
+      const likely = [
+        ...(known ? [known] : []),
+        ...namingQueueGuessesOf(item).flatMap((id) => {
           const ref = voicePersonOf(people.resolve, id, item.names?.[id]);
           return ref ? [ref] : [];
-        })
+        }),
+      ]
         .filter((ref, i, all) => all.indexOf(ref) === i)
         .slice(0, 5)
         .map(people.partyOf);
@@ -79,7 +90,7 @@ export const voiceChecksOf = (
         notSent: null,
         onMatters: [],
         onSilence: null,
-        // The people it could be are `likelyPeople`, the voice server's suggestion first; "Yes" only when that suggestion is in use.
+        // The people it could be are `likelyPeople`, Life's suggestion first; "Yes" only when that suggestion is in use.
         options: LIFE_CHECKS.voice.options.filter(
           (o) => who || o.id !== "is-them"
         ),
@@ -100,24 +111,25 @@ export const voiceChecksOf = (
           },
           item
         ),
-        question: who ? `Is this ${who}?` : "Who is this?",
+        question: voiceQuestionOf(known, who),
         ref: voiceCardRefOf(people, item),
         ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
         said: null,
         since: null,
-        // The person the voice server suggests, what makes it a guess in use; null: none (`urgencyOf`).
+        // The person Life suggests, what makes it a guess in use; null: none (`urgencyOf`).
         subject: who ? known : null,
         title: LIFE_CHECKS.voice.title,
-        voiceGuesses: (item.guessed ?? []).flatMap((r) =>
-          people.names.has(people.refOf(r))
+        voiceGuesses: (item.guessed ?? []).flatMap((r) => {
+          const ref = r === "me" ? OWNER : people.refOf(r);
+          return ref === OWNER || people.names.has(ref)
             ? [
                 {
-                  person: people.partyOf(people.refOf(r)),
-                  why: item.whys?.[r] ?? null,
+                  person: people.partyOf(ref),
+                  why: item.whys?.[ref] ?? item.whys?.[r] ?? null,
                 },
               ]
-            : []
-        ),
+            : [];
+        }),
       };
       const quote: Quote | undefined = first && {
         text: first.text,

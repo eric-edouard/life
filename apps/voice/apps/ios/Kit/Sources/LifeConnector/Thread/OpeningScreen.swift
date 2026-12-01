@@ -21,7 +21,8 @@ extension Calendar {
 public struct OpeningScreen: Equatable, Sendable {
     public static let cleanAfter: TimeInterval = 5 * 60
     public static let cap = 3
-    /// The one row every voice to name folds into (never a real ask's ref): last of the rest, a voice never blocks.
+    /// The one row every voice to name folds into (never a real ask's ref): right after `top` (above "N more", owner's
+    /// yes of 2 Dec 2026); a voice still never blocks or counts in the badge.
     public static let voices = "voices"
 
     /// When the screen last opened clean: the greeting's time. Nil until the first opening.
@@ -67,11 +68,15 @@ public struct OpeningScreen: Equatable, Sendable {
         guard hasRows else {
             let asks = read.openingAsks.filter { read.ask($0)?.isAnswerable == true }
             (broken, top, more) = (fixes, Array(asks.prefix(Self.cap)), Array(asks.dropFirst(Self.cap)))
-            if !read.voices.isEmpty { more.append(Self.voices) }
+            if !read.voices.isEmpty { top.append(Self.voices) }
             hasRows = true
             return
         }
         var shown = Set(broken + top + more + brought.map(\.ref))
+        if !read.voices.isEmpty, !shown.contains(Self.voices) {
+            top.append(Self.voices)
+            shown.insert(Self.voices)
+        }
         // A fix that breaks mid-sitting comes like an ask: unfolded at the bottom, led by what broke (the prototype's login).
         brought += fixes.filter { !shown.contains($0) }.map { Brought(ref: $0, at: now) }
         shown.formUnion(brought.map(\.ref))

@@ -114,7 +114,7 @@ struct ThreadView<Top: View, Field: View>: View {
         if !refs.isEmpty {
             // 14 pt between rows (v3's rows).
             VStack(spacing: 14) {
-                // Each ask as Life last read it; every voice to name is the one row at the end of the rest.
+                // Each ask as Life last read it; every voice to name folds into one row right after the top asks.
                 ForEach(refs, id: \.self) { ref in
                     if ref == OpeningScreen.voices {
                         VoicesRow().id(ref).appears(Motion.arrives)

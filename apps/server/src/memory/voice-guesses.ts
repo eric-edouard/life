@@ -16,6 +16,7 @@ import {
   readEpisodeFiles,
 } from "./memory-files";
 import { readReplies, readRepliesOfMonths } from "./read-replies";
+import { OWNER } from "./read-truth";
 import { voiceUnitId } from "./unit-ids";
 import { UNKNOWN, unnamedTurnKey, voiceOfKey, voiceTokensOf } from "./units";
 import type { People } from "./who";
@@ -182,25 +183,60 @@ export type GuessedQueueItem = NamingQueueItem & {
   whys?: Readonly<Record<string, string>>;
 };
 
-/** A guess a voice card reads: sure or likely, naming someone (never `me` or `unknown`). */
+/** A guess's person ref as Life names it (`me` becomes `OWNER`). */
+const guessRefOf = (person: string) => (person === "me" ? OWNER : person);
+
+/** A guess a voice card reads: sure or likely, naming someone (including `me`, never `unknown`). */
 const isNamedGuess = (g: Pick<VoiceGuess, "confidence" | "person">) =>
-  g.confidence !== "weak" && g.person !== "me" && g.person !== "unknown";
+  g.confidence !== "weak" && g.person !== "unknown";
 
 /**
  * Who each voice's turns are guessed to be, as a voice card reads them: over the newest guess of each unnamed turn key
- * (`newest`), the sure or likely ones naming someone (never `me` or `unknown`), each person once, sorted; for the voices
- * given. The score's by-group row reads the same (`scripts/voice-naming-score.ts`).
+ * (`newest`), the sure or likely ones naming someone (including `me` as `OWNER`, never `unknown`). When multiple voices
+ * in a group disagree, a clear winner (unique `sure` candidate, or >= 2x voice count over runner-up) wins; otherwise
+ * all candidates are returned sorted so callers treat it as ambiguous. The score's by-group row reads the same
+ * (`scripts/voice-naming-score.ts`).
  */
 export function voiceGuessedPeopleOf(
   newest: Iterable<Pick<VoiceGuess, "confidence" | "person" | "voice">>
 ) {
   const byVoice = Map.groupBy([...newest].filter(isNamedGuess), (g) => g.voice);
-  return (voices: readonly string[]) =>
-    [
-      ...new Set(
-        voices.flatMap((v) => (byVoice.get(v) ?? []).map((g) => g.person))
-      ),
-    ].sort();
+  return (voices: readonly string[]) => {
+    const counts = new Map<string, { hasSure: boolean; voices: Set<string> }>();
+    for (const v of voices) {
+      for (const g of byVoice.get(v) ?? []) {
+        const ref = guessRefOf(g.person);
+        const entry = counts.get(ref) ?? {
+          hasSure: false,
+          voices: new Set<string>(),
+        };
+        entry.voices.add(v);
+        if (g.confidence === "sure") {
+          entry.hasSure = true;
+        }
+        counts.set(ref, entry);
+      }
+    }
+    if (counts.size <= 1) {
+      return [...counts.keys()];
+    }
+    const ranked = [...counts.entries()].toSorted(
+      (a, b) =>
+        Number(b[1].hasSure) - Number(a[1].hasSure) ||
+        b[1].voices.size - a[1].voices.size ||
+        a[0].localeCompare(b[0])
+    );
+    const [top, runner] = ranked;
+    if (
+      top &&
+      runner &&
+      ((top[1].hasSure && !runner[1].hasSure) ||
+        top[1].voices.size >= runner[1].voices.size * 2)
+    ) {
+      return [top[0]];
+    }
+    return [...counts.keys()].sort();
+  };
 }
 
 /**
@@ -241,7 +277,7 @@ export async function withVoiceGuesses<I extends NamingQueueItem>(
     whys: Object.fromEntries(
       i.voices.flatMap((v) =>
         (byVoice.get(voiceKey(v.jobId, v.speakerLabel)) ?? []).flatMap((g) =>
-          g.why ? [[g.person, g.why] as const] : []
+          g.why ? [[guessRefOf(g.person), g.why] as const] : []
         )
       )
     ),
