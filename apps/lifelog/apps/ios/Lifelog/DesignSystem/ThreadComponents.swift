@@ -202,6 +202,7 @@ struct ThreadItemRow<Detail: View>: View {
     var pill: RowPill?
     /// It has a card to unfold: the chevron. A row whose tap does something else (asks again) has none.
     var canFold = true
+    var isInteractive = true
     /// Shown on its own (an ask Life brought, the one ask of an answer): open, it is one dark card.
     var isAlone = false
     let toggle: () -> Void
@@ -213,38 +214,32 @@ struct ThreadItemRow<Detail: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             HStack(spacing: Metrics.Spacing.s) {
-                Button(action: toggle) {
-                    HStack(spacing: Metrics.Spacing.m) {
-                        ItemDisc(face: face, icon: icon)
-                        VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                            // Two lines at most on the row, ending "…" (the prototype's `rows2`); whole once open.
-                            // Past the default text sizes both wrap whole, so no words are cut.
-                            Text(title).font(.rowTitle).multilineTextAlignment(.leading)
-                                .lineLimit(isOpen || isLargeText ? nil : 2)
-                            // The line under it stays one line, ending "…".
-                            lineView.lineLimit(isLargeText ? nil : 1)
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        if canFold, !isCard, pill == nil || isOpen {
-                            Glyph(.fold, size: 18).foregroundStyle(Palette.muted).rotationEffect(
-                                .degrees(isOpen ? 0 : 180))
-                        }
-                    }
-                    .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+                if isInteractive {
+                    Button(action: toggle) { header }
+                        .buttonStyle(.plain).identified(ref.map(AID.askRow))
+                        .accessibilityValue(
+                            [
+                                state == .stopped ? "Stopped" : nil,
+                                canFold && !isCard ? (isOpen ? "Expanded" : "Collapsed") : nil,
+                            ].compactMap { $0 }.joined(separator: ", ")
+                        )
+                        .accessibilityHint(canFold && !isCard ? (isOpen ? "Folds" : "Unfolds") : "")
+                } else {
+                    header.identified(ref.map(AID.askRow))
                 }
-                .buttonStyle(.plain).identified(ref.map(AID.askRow))
-                .accessibilityValue(state == .stopped ? "Stopped" : "")
-                .accessibilityHint(canFold && !isCard ? (isOpen ? "Folds" : "Unfolds") : "")
                 if state == .queued, let ref {
                     Color.clear.frame(width: 1, height: 1).accessibilityLabel("Goes when Life is back")
                         .accessibilityIdentifier(AID.askQueued(ref))
                 }
                 // One tap beside the row, 32 high (the prototype's `.lt`).
-                if let pill, !isOpen {
-                    Button(pill.title, action: pill.tap).font(.heading).foregroundStyle(Palette.muted)
-                        .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: 32)
-                        .background(Palette.tint, in: .capsule).buttonStyle(.plain).identified(pill.id)
+                if let pill, !isOpen, state != .settled {
+                    Button(action: pill.tap) {
+                        Text(pill.title).font(.heading).foregroundStyle(Palette.muted)
+                            .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: 32)
+                            .background(Palette.tint, in: .capsule)
+                            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).identified(pill.id)
                 }
             }
             if isOpen {
@@ -265,6 +260,27 @@ struct ThreadItemRow<Detail: View>: View {
         .washes(on: state.kind)
     }
 
+    private var header: some View {
+        HStack(spacing: Metrics.Spacing.m) {
+            ItemDisc(face: face, icon: icon, isExpanded: isOpen)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                // Two lines at most on the row, ending "…" (the prototype's `rows2`); whole once open.
+                // Past the default text sizes both wrap whole, so no words are cut.
+                Text(title).font(isOpen ? .header : .rowTitle).multilineTextAlignment(.leading)
+                    .lineLimit(isOpen || isLargeText ? nil : 2)
+                // The line under it stays one line, ending "…".
+                lineView.lineLimit(isLargeText ? nil : 1)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if canFold, !isCard, pill == nil || isOpen {
+                Glyph(.fold, size: 18).foregroundStyle(Palette.muted).rotationEffect(
+                    .degrees(isOpen ? 0 : 180))
+            }
+        }
+        .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+    }
+
     @ViewBuilder private var lineView: some View {
         switch state {
         case .underWay(let progress, let estimate):
@@ -277,6 +293,11 @@ struct ThreadItemRow<Detail: View>: View {
                 Glyph(.tick, size: 13).foregroundStyle(Palette.ok)
                 Text(outcome).font(.line).foregroundStyle(Palette.muted)
             }
+        case .queued:
+            HStack(spacing: Metrics.Spacing.xs) {
+                Glyph(.clock, size: 13).accessibilityHidden(true)
+                Text(line ?? UICopy.queued)
+            }.font(.line).foregroundStyle(Palette.muted)
         case .stopped: Text("Stopped").font(.line).foregroundStyle(Palette.muted)
         case .looking:
             HStack(spacing: Metrics.Spacing.s) {
@@ -288,6 +309,11 @@ struct ThreadItemRow<Detail: View>: View {
                 Glyph(.tick, size: 13).foregroundStyle(Palette.ok)
                     .accessibilityLabel("Settled").identified(ref.map(AID.askSettled))
                 if let line { Text(line).font(.line).foregroundStyle(Palette.muted) }
+                if let pill {
+                    Text("·").font(.line).foregroundStyle(Palette.muted)
+                    Button(pill.title, action: pill.tap).font(.lineStrong).buttonStyle(.plain)
+                        .frame(minHeight: Metrics.tapTarget).identified(pill.id)
+                }
             }
         default: if let line { Self.coral(line).font(.line).foregroundStyle(Palette.muted).contentTransition(.opacity) }
         }
@@ -307,7 +333,9 @@ struct ThreadItemRow<Detail: View>: View {
 struct ItemDisc: View {
     let face: ItemFace?
     var icon = Glyph.Mark.doc
-    @ScaledMetric private var size = Metrics.disc
+    var isExpanded = false
+    @ScaledMetric private var disc = Metrics.disc
+    private var size: CGFloat { isExpanded ? disc * Metrics.askDisc / Metrics.disc : disc }
 
     var body: some View {
         Group {

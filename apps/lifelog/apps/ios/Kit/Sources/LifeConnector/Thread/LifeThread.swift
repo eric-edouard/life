@@ -72,6 +72,8 @@ public struct LiveAnswer: Equatable, Sendable {
 /// applied by `appliesOnReceipt`, once, from the live answer to his ask alone.
 @MainActor @Observable
 public final class LifeThread {
+    /// The answer that just arrived on this phone. A history read or restored cache never pulses the edge.
+    public private(set) var latestLandedAnswer: UUID?
     /// By entry: what the session is doing for each ask under way.
     public private(set) var live: [UUID: LiveAnswer] = [:]
     /// What applies a `setting` or `aura` act of a live answer on this phone (the app's `PhoneSettings.apply`).
@@ -126,6 +128,7 @@ public final class LifeThread {
     /// Another Life: nothing of the last one's conversation stays.
     public func startOver() {
         (pending, wire, reacted, live, stopped, retried, changes, known) = ([], [], [:], [:], [], [], [], [:])
+        latestLandedAnswer = nil
         cache?.clear()
     }
 
@@ -258,6 +261,7 @@ public final class LifeThread {
         entry.answer = answer
         entry.checked = AnswerPart.blockKeys(of: answer)
         pending.append(entry)
+        latestLandedAnswer = entry.id
         if let opened { note(.opened, opened) } else { save() }
     }
 
@@ -335,6 +339,7 @@ public final class LifeThread {
         let wasStopped = stopped.remove(id) != nil
         switch outcome {
         case .success(.reply(let number, let text, let refs, let reaction, let acts)):
+            latestLandedAnswer = id
             acts.forEach(appliesOnReceipt)
             // Life has the changes this ask carried; one noted while it ran goes with the next.
             changes.removeAll(where: sent.contains)

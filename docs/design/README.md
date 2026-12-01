@@ -41,8 +41,8 @@ Three pages the designs app draws itself, never copies:
 - **Brand:** every value of [`tokens.css`](../../assets/brand/tokens.css) and the mark, with the rules of
   [`docs/brand.md`](../brand.md) and the current brief.
 - **Glow:** the optional edge, off by default in the app, live in each of its design states.
-- **Components:** the HTML library, [`system/`](system/index.js): each component by its Swift name, what it takes and
-  the shown kinds it draws, drawn by the library itself.
+- **Components** shows each library drawing beside its design file, Swift view, inputs and open exceptions.
+  It also lists the app views awaiting designs. The page and coverage checks read the same sources.
 
 The app's In code pages list every shown kind (`SHOWN_KINDS`, `scripts/shown-kinds.ts`) with its parameters, a form of
 them checked against its real zod schema, its library drawing and its design states; Sync gives each its sync status,

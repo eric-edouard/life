@@ -42,9 +42,8 @@ halo is off, values are kept; only the explicit switch or a corresponding settin
 ## Library and handoff
 
 Composes `EdgeView`, `StepsLine`, and the shared marks and brand tokens from `docs/design/system`. The library's `EdgeView`
-currently accepts only a state; [the 30 November library comparison](../2026-11-30-library-vs-app.md) identifies the missing
-values. The local [preview adapter](preview.js) feeds the existing edge layers with the fixture's colours, width, blur,
-opacity, periods, directions, peak/end, gain, pool radius and state; it is the same renderer for all three directions.
+takes the preview state and the draft aura. The local [preview adapter](preview.js) changes the same drawing's
+variables as a knob moves, preserving the phase of the lights in all three directions.
 Its CSS blur and compositing approximate Swift's Core Animation layers, not pixel-level native parity.
 
 **Missing library counterparts (proposed, not built):** `Edge/AuraBlock.js` and `Edge/AuraKnobs.js` (existing Swift types in

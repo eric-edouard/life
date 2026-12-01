@@ -11,7 +11,8 @@ export function render(items) {
   if (items.rows) {
     return `<div class="fc">${items.rows.map(rowOf).join("")}</div>`;
   }
-  return items
-    .map((item) => itemRow(typeof item === "string" ? { ref: item.replace(/^life:/, ""), state: "needs_you" } : item))
+  const resolved = items.filter((item) => item && typeof item === "object");
+  return resolved
+    .map((item) => itemRow({ isOpen: resolved.length === 1 && item.state === "needs_you", ...item }))
     .join("");
 }

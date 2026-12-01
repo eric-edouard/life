@@ -1,16 +1,22 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
+import {
+  APP,
+  notInAppV4,
+  readComponentOverview,
+  SYSTEM,
+} from "./component-overview";
 
 // Life's HTML design system (docs/design/system/): pages compose its components and never restyle them. Each design
 // page's own colours, px sizes, <style> lines and rules overriding a library class are capped in CAPS, and a cap only
 // goes down: lower it as a page moves onto the library, never raise it. A page dated on or after CUTOVER has none,
 // but one layout-only <style> of at most 20 lines. Each component's file mirrors its Swift view's folder and name.
-const SYSTEM = "docs/design/system";
+
 const CUTOVER = "2026-12-01";
-const APP = "apps/lifelog/apps/ios/Lifelog";
+
 // Components with no Swift view yet: the folder each is planned for. The notification is the system's, drawn from the
 // card by iOS.
 const newComponents: Record<string, string> = {
@@ -26,7 +32,7 @@ const COMMENT = /\/\*[\s\S]*?\*\//g;
 const DATE = /\d{4}-\d{2}-\d{2}/g;
 const IMPORT = /@import[^;]*;/g;
 const SELECTOR = /([^{};]+)\{/g;
-const SWIFT_TYPE = /\b(?:struct|enum|class)\s+([A-Z]\w*)/g;
+
 // A component file is named as its type; index.js and parts.js are not components.
 const COMPONENT = /^[A-Z]/;
 
@@ -64,13 +70,6 @@ const dayOf = (path: string) =>
   basename(path).match(DATE)?.[0] ?? path.match(DATE)?.at(-1) ?? "";
 
 const APP_V4 = "docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html";
-/** Components the approved design does not call: each with the reason, so a new one cannot slip in unexamined. */
-const notInAppV4: Record<string, string> = {
-  CatalogGallery: "the component gallery is a Debug tool opened from Settings",
-  WhichPersonBlock:
-    "an ask's person question is QuestionBlock's (`kind: person`), which draws it",
-};
-
 const CAPS: Record<string, Record<string, number>> = {
   "docs/design/2026-11-23-chat-first/2026-11-25-answer-components.html": {
     colour: 72,
@@ -81,10 +80,10 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html": {
     colour: 167,
-    overrides: 85,
+    overrides: 84,
     px: 679,
     styleBlocks: 1,
-    styleLines: 477,
+    styleLines: 476,
   },
   "docs/design/2026-11-23-chat-first/2026-11-25-settings-board.html": {
     colour: 73,
@@ -286,74 +285,33 @@ test("the designs app draws no colour of its own", () => {
 });
 
 test("each component's file mirrors its Swift view's folder and type", async () => {
-  const components = repoFiles(LIFE_CODE_DIR, [SYSTEM], [".js"])
-    .filter((f) => COMPONENT.test(basename(f)))
-    .sort();
-  // A component sits in its folder, never directly under system/.
-  expect(components.filter((f) => f === `${SYSTEM}/${basename(f)}`)).toEqual(
-    []
-  );
-  const swift = new Map(
-    repoFiles(LIFE_CODE_DIR, [APP], [".swift"]).map(
-      (f) => [f, [...read(f).matchAll(SWIFT_TYPE)].map((m) => m[1])] as const
-    )
-  );
-  for (const file of components) {
-    const [folder = "", name = ""] = file.slice(SYSTEM.length + 1).split("/");
-    const type = basename(name, ".js");
-    const planned = newComponents[type];
-    if (planned) {
-      expect(folder).toBe(planned);
-      // Listed as new only while it has no Swift type: once one appears, it moves to the rule.
-      expect([...swift.values()].flat()).not.toContain(type);
-      continue;
-    }
-    expect(swift.get(`${APP}/${folder}/${type}.swift`)).toContain(type);
-  }
+  const { components, undesigned } = readComponentOverview();
   const index = await import(join(LIFE_CODE_DIR, SYSTEM, "index.js"));
-  expect(Object.keys(index).sort()).toEqual(
-    components.map((f) => basename(f, ".js")).sort()
+  expect(components.map((c) => c.name).sort()).toEqual(
+    Object.keys(index).sort()
   );
+  for (const c of components) {
+    const path = c.design.slice(SYSTEM.length + 1, -3);
+    const planned = newComponents[c.name];
+    expect(path).toContain("/");
+    if (planned) {
+      expect(path).toBe(`${planned}/${c.name}`);
+      expect(c.swift).toBeNull();
+      expect(undesigned.some((v) => v.name === c.name)).toBe(false);
+    } else {
+      expect(c.swift).toBe(`${APP}/${path}.swift`);
+      expect(c.swiftInputs).not.toBe("");
+    }
+    expect(c.designInputs).not.toBe("");
+  }
 });
 
-// The rule's other direction: no app view lands without its design. A top-level `struct <Name>: View` (no `private`,
-// so a file's own helper pieces are free) needs `docs/design/system/<Folder>/<Name>.js` beside its file, unless it is
-// listed in NOT_DESIGNED; that list only shrinks, so its paths must stay exact.
 const NOT_DESIGNED = "docs/design/not-designed-yet.json";
-const launchHosts: Record<string, string> = {
-  "DesignSystem/Catalog.swift": "CatalogView",
-  "DesignSystem/ComponentLinkView.swift": "ComponentLinkView",
-};
-const APP_VIEW = /^struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\bView\b/gm;
 
 test("every app view has its library component, or is listed as not designed yet", () => {
-  // Entries keep the file's order, so a key out of place in the list fails too.
-  const listed = Object.entries(
-    JSON.parse(read(NOT_DESIGNED)) as Record<string, string>
-  );
-  const undesigned = repoFiles(LIFE_CODE_DIR, [APP], [".swift"])
-    .flatMap((file) => {
-      const path = file.slice(APP.length + 1);
-      const folder = path.split("/")[0] ?? "";
-      // Swift format indents file-scope declarations inside a build condition.
-      const source = read(file).replace(
-        /^#if [^\n]+\n[\s\S]*?^#endif/gm,
-        (block) => block.replace(/^ {4}/gm, "")
-      );
-      return (
-        [...source.matchAll(APP_VIEW)]
-          .map((m) => m[1] ?? "")
-          // The two pre-existing Debug launch hosts mount components from the library.
-          .filter((name) => launchHosts[path] !== name)
-          .filter(
-            (name) =>
-              !existsSync(join(LIFE_CODE_DIR, SYSTEM, folder, `${name}.js`))
-          )
-          .map((name) => [name, path] as const)
-      );
-    })
-    .sort(([a], [b]) => (a < b ? -1 : 1));
-  expect(undesigned).toEqual(listed);
+  expect(
+    readComponentOverview().undesigned.map(({ name, file }) => [name, file])
+  ).toEqual(Object.entries(JSON.parse(read(NOT_DESIGNED))));
 });
 
 test("the not-designed-yet list only shrinks", () => {

@@ -45,7 +45,7 @@ test("the views holding the thread layer only its fixed frame", () => {
   expect(layered).toEqual([
     "RootView.swift: .overlay(alignment: .top) {",
     "RootView.swift: .safeAreaInset(edge: .bottom) {",
-    "RootView.swift: .overlay { if aura.isOn { EdgeView(state: aura.state ?? edge, aura: aura.shown) } }",
+    "RootView.swift: .overlay { if aura.isOn { halo } }",
   ]);
 });
 

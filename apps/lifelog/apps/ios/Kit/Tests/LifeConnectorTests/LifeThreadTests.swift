@@ -132,6 +132,21 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(e.screen == MainSessionScreen(open: "card/a", tab: "thread"))
 }
 
+@MainActor @Test func aTypedAskAfterQueuingAnAnswerStoresAFoldedScreen() throws {
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.offline }
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
+    let thread = LifeThread(api: life, cache: cache)
+    var queue = QueuedAnswers()
+    let ref = "card/sample"
+    #expect(queue.threadScreen(open: ref).open == ref)
+    queue.add(.later(ref), key: "tap", origin: URL(string: "https://example.invalid")!, at: Date())
+    thread.ask("Another question", screen: queue.threadScreen(open: ref))
+    let restored = LifeThread(api: life, cache: cache)
+    let entry = try #require(restored.entries.last)
+    #expect(entry.screen == MainSessionScreen(tab: "thread"))
+}
+
 private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"acts":[]}"#
 
 @MainActor @Test func aRetryReusesItsKeyAndTwoSendsNeverSendTwice() async throws {

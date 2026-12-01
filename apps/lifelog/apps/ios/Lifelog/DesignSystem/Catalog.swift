@@ -331,7 +331,7 @@ import SwiftUI
                     TableBlock(columns: ["Bags", "Seed"], rows: [["#420", "3"], ["#455", "4"]], total: "7")
                 },
                 Sample("PhraseBlock", route: ("asks", 7), model: .phrase) {
-                    PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?")
+                    PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
                 },
                 Sample("PlaceBlock", route: ("asks", 8), model: .place) {
                     PlaceBlock(name: "Café Lune", address: "12 Rue Neuve, Lille")
@@ -513,7 +513,7 @@ import SwiftUI
                 ("Tell Lena I'm late", .bubble, .undone("Deleted for both of you"), nil),
                 ("Check the receipt", .search, .looking, nil),
                 ("Old plan for Friday", .calendar, .outdated, "Sara wrote since"),
-                ("Send the invoice", .bubble, .queued, "Goes when you're back"),
+                ("Send the invoice", .bubble, .queued, "Goes when you’re back"),
                 ("Look for a flat", .search, .stopped, nil),
             ]
             return section("Thread item: every state; the first one unfolded") {

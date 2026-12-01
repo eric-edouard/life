@@ -190,6 +190,11 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
 
     public func holds(_ ref: String) -> Bool { entries.contains { $0.request.ref == ref } }
 
+    /// A queued answer folds its card immediately, even before the row observes the change.
+    public func threadScreen(open: String?) -> MainSessionScreen {
+        MainSessionScreen(open: open.flatMap { holds($0) ? nil : $0 }, tab: "thread")
+    }
+
     /// One answer per ask: a later one replaces the earlier.
     public mutating func add(_ request: AnswerRequest, key: String, origin: URL, at: Date) {
         entries.removeAll { $0.request.ref == request.ref }

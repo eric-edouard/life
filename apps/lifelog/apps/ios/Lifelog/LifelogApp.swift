@@ -53,7 +53,9 @@ struct LifelogApp: App {
                 if let page = rest.first, !page.hasPrefix("-") {
                     CatalogView(
                         page: page,
-                        scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0)
+                        scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0
+                    )
+                    .stores(of: appDelegate)
                 } else {
                     CatalogView().stores(of: appDelegate)
                 }

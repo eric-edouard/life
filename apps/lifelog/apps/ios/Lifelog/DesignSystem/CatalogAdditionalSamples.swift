@@ -11,10 +11,7 @@
                         Spinner(); Spinner(size: .small)
                     }
                 },
-                Sample("TextLink") {
-                    TextLink("Settings", to: .page) {}
-                    TextLink("Open site", to: .outside) {}
-                },
+                Sample("TextLink") { TextLink.label("Settings") },
                 Sample("GroupedRowStyle") {
                     Button("Earlier") {}.buttonStyle(.groupedRow(at: 0, of: 2))
                     Button("Latest") {}.buttonStyle(.groupedRow(at: 1, of: 2, isChosen: true))
@@ -66,7 +63,6 @@
                     Self.rowSamples
                     Self.permissionSamples
                 },
-                Sample("Hairline") { Hairline() },
                 Sample("RowMenu") {
                     RowMenu(title: "Low battery", choices: [(0, "Off"), (20, "Below 20%")], selection: 20) { _ in }
                 },
@@ -106,7 +102,9 @@
                     Label("Calendar", systemImage: "calendar").labelStyle(.decorativeIcon)
                 },
                 Sample("DurationText") {
-                    ForEach([40, 3480, 7080], id: \.self) { DurationText(.seconds($0)) }
+                    ForEach([40, 3480, 7080], id: \.self) { seconds in
+                        Text(DurationText.string(.seconds(seconds), width: .wide))
+                    }
                 },
             ]
         }

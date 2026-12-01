@@ -73,12 +73,12 @@ struct ItemRow: View {
     /// What the row says under its title, from what the wire carries.
     private var line: String? {
         if let outcome { return outcome.line }
-        if isQueued { return "Goes when you're back" }
+        if isQueued { return UICopy.queued }
         return switch ask.state {
         case .needsYou, .unknown:
             // Who, then when it is due: a Life check's `at` is only when the thread read it, never a day to show.
             [look?.line, ask.check?.deadline.map { when($0) }].compactMap(\.self).joined(separator: " · ").nilIfEmpty
-        case .later: ask.later.map { "Later · \(when($0, withTime: true))" } ?? "Later"
+        case .later: ask.later.map { "\(UICopy.later) · \(when($0, withTime: true))" } ?? UICopy.later
         case .waitingOnSomeone: waitingLine
         case .settled: ask.closed?.sent == nil ? "Done" : recipient.map { "Sent to \($0)" } ?? "Sent"
         case .outdated: ask.closed?.withdrawn?.why ?? "Out of date"
@@ -142,7 +142,9 @@ struct ItemRow: View {
                 MarkdownView(text: lead, paragraph: isBrought ? .rowTitle : .body15).foregroundStyle(Palette.fg)
             }
             row
-            if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) { undo.appears(Motion.fade) }
+            if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) {
+                undo.padding(.leading, Metrics.disc + Metrics.Spacing.m).appears(Motion.fade)
+            }
             if hasRating { rating.appears() }
         }
         .motion(Motion.standard, value: hasRating)
@@ -187,22 +189,28 @@ struct ItemRow: View {
         }
     }
 
+    private var canOpen: Bool {
+        if case .underWay = state { return true }
+        return state == .needsYou
+    }
+
     private var row: some View {
         ThreadItemRow(
             title: title,
             state: state, icon: icon,
             face: face,
-            line: line, isOpen: isOpen, ref: ask.ref,
-            pill: pill, isAlone: startsOpen,
+            line: line, isOpen: canOpen && isOpen, ref: ask.ref,
+            pill: pill, canFold: canOpen, isInteractive: canOpen, isAlone: startsOpen,
             toggle: { Motion.animate { isOpen.toggle() } }
         ) {
             detail.transition(Motion.appears)
         }
         // Whatever opens it (his tap, a notification, Life bringing it) is what his next words are about.
-        .onChange(of: isOpen) {
-            if isOpen { life.opened = ask.ref } else if life.opened == ask.ref { life.opened = nil }
+        .onChange(of: canOpen && isOpen) { _, expanded in
+            if expanded { life.opened = ask.ref } else if life.opened == ask.ref { life.opened = nil }
         }
-        .onAppear { isOpen = startsOpen || life.focused == ask.ref }
+        .onChange(of: canOpen) { if !canOpen { isOpen = false } }
+        .onAppear { isOpen = canOpen && (startsOpen || life.focused == ask.ref) }
         // A newer ask Life brings folds the one before it.
         .onChange(of: startsOpen) { if !startsOpen { Motion.animate { isOpen = false } } }
         .onChange(of: hasRating, initial: true) {
@@ -219,7 +227,7 @@ struct ItemRow: View {
             if let to = ask.check?.draft?.to { keptTo = to }
         }
         .id(ask.ref)
-        .onChange(of: life.focused) { if life.focused == ask.ref { Motion.animate { isOpen = true } } }
+        .onChange(of: life.focused) { if canOpen, life.focused == ask.ref { Motion.animate { isOpen = true } } }
         .onChange(of: ask.check?.draft?.text) { old, new in
             if let old, new != nil, old != new { Motion.animate { earlierDraft = old } }
         }
@@ -263,7 +271,7 @@ struct ItemRow: View {
     /// The one tap on the folded row: a task's Later, or a send's Undo (the prototype's line, "Sent to Lena · Undo").
     private var pill: RowPill? {
         if state == .needsYou, ask.check?.isTask == true, ask.isAnswerable {
-            return .init(title: "Later", id: nil) { Task { await life.later(ask.ref) } }
+            return .init(title: UICopy.later, id: nil) { Task { await life.later(ask.ref) } }
         }
         guard ask.undoLine != nil, !isConfirmingUndo, !action.isRunning else { return nil }
         return .init(title: "Undo", id: AID.askUndo(ask.ref)) { undoTapped() }
@@ -299,7 +307,7 @@ struct ItemRow: View {
         let pick = check.recommended ?? (options.count > 1 ? options.first?.id : nil)
         let recommended = guess != nil ? "Yes" : options.first { $0.id == pick }.map(shown)
         let say = { (l: String) in
-            if l == "Later" {
+            if l == UICopy.later {
                 tapped = nil
                 Task { await life.later(ask.ref) }
             } else if l == "Yes", let guess, let request = check.answer(naming: .person(guess.ref)) {

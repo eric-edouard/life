@@ -153,7 +153,7 @@ struct OnboardingView: View {
     /// The setup interview: nothing to grant, so one quiet Later; his first words, in the field, answer it (`RootView`).
     private func interview(_ step: OnboardingStep) -> some View {
         AnswerPills(
-            answers: ["Later"], hasLater: false, isOneRow: true, identify: AID.onboarding,
+            answers: [UICopy.later], hasLater: false, isOneRow: true, identify: AID.onboarding,
             say: { word in
                 mine(word)
                 left(step)
@@ -305,7 +305,7 @@ struct OnboardingView: View {
                 isTicked: ticked.contains(network), state: rowStates[network] ?? .pick)
         }
         return AppsBox(
-            rows: rows, buttonTitle: isAppsDone ? nil : ticked.isEmpty ? "Later" : "Connect", onTick: tick,
+            rows: rows, buttonTitle: isAppsDone ? nil : ticked.isEmpty ? UICopy.later : "Connect", onTick: tick,
             onButton: pressed)
     }
 
@@ -319,7 +319,7 @@ struct OnboardingView: View {
         guard !isAppsDone else { return }
         isAppsDone = true
         guard !ticked.isEmpty else {
-            mine("Later")
+            mine(UICopy.later)
             return left(.messaging)
         }
         frozen = life.integrations.value?.messaging.filter { ticked.contains($0.network ?? "") }

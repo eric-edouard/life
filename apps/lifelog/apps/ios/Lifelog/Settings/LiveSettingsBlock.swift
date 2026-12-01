@@ -15,8 +15,8 @@ struct LiveSettingsBlock: View {
     var offer: LifeBlock.Offer?
     /// Says the offer's words to Life; whether they went. Its own rows open phone turns (`LifeThread.answerOnPhone`).
     var say: (String) -> Bool = { _ in false }
-    @State private var ticked: String?
     @State private var isOffered = false
+    @State private var reminderSaved = false
     @State private var permissions = PermissionsStore()
 
     #if DEBUG
@@ -64,16 +64,10 @@ struct LiveSettingsBlock: View {
         case "box":
             section("Sending") {
                 SettingsBlock {
-                    let rows = shown.filter(Self.boxed.contains)
-                    ForEach(Array(rows.enumerated()), id: \.element) { index, key in
-                        if index > 0 { Hairline() }
-                        boxRow(key)
-                    }
+                    ForEach(shown.filter(Self.boxed.contains), id: \.self) { key in boxRow(key) }
                     if let offer {
-                        if !rows.isEmpty { Hairline() }
-                        SettingSwitchRow(title: offer.label, isOn: isOffered, isTicked: ticked == offer.key) { _ in
+                        SettingSwitchRow(title: offer.label, isOn: isOffered) { _ in
                             isOffered = say(offer.label)
-                            if isOffered { tick(offer.key) }
                         }
                     }
                 }
@@ -117,14 +111,6 @@ struct LiveSettingsBlock: View {
         case "appear": AppearanceRow()
         case "layout": ThreadLayoutRow()
         default: AuraBlock()
-        }
-    }
-
-    private func tick(_ key: String) {
-        ticked = key
-        Task {
-            try? await Task.sleep(for: .seconds(1))
-            if ticked == key { ticked = nil }
         }
     }
 
@@ -287,17 +273,19 @@ struct LiveSettingsBlock: View {
             Group {
                 let minutes = serverValue(.openAppAfterMinutes, feed: sync.feed.switches, pending: sync.pending)
                 if let shown = minutes.shown {
-                    Hairline()
-                    values("Remind me to open the app", PhoneChange.Key.openAppReminder.numbers, shown) {
+                    values(
+                        "Remind me to open the app", PhoneChange.Key.openAppReminder.numbers, shown,
+                        isTicked: reminderSaved
+                    ) {
                         $0 == 0 ? "Off" : "\($0) min"
                     } set: {
                         minutes in
                         Task { await sync.perform(.switches(openAppAfterMinutes: minutes)) }
                         if let value = PhoneChange.Value.minutes(minutes) { life.thread.note(.openAppReminder, value) }
                     }
+                    .savedFlash(minutes, $reminderSaved)
                     .accessibilityIdentifier("settings.openAppAfter")
                 }
-                Hairline()
                 values(
                     "Warn me at low battery", PhoneChange.Key.pendantBatteryWarning.numbers,
                     settings.alerts.lowBatteryWarning
@@ -311,7 +299,6 @@ struct LiveSettingsBlock: View {
                     }
                 }
                 .accessibilityIdentifier("pendant.settings.lowBattery")
-                Hairline()
                 values(
                     "Warn me when storage fills", PhoneChange.Key.pendantStorageWarning.numbers,
                     settings.alerts.storageFullWarning
@@ -330,10 +317,12 @@ struct LiveSettingsBlock: View {
 
     /// A value as equal pills, the chosen one filled: the stored value too when it is none of them.
     private func values(
-        _ title: String, _ options: [Int], _ stored: Int, name: @escaping (Int) -> String, set: @escaping (Int) -> Void
+        _ title: String, _ options: [Int], _ stored: Int, isTicked: Bool? = nil, name: @escaping (Int) -> String,
+        set: @escaping (Int) -> Void
     ) -> some View {
         let choices = options.contains(stored) ? options : (options + [stored]).sorted()
-        return SettingValueRow(title: title, choices: choices.map(name), selection: name(stored)) { picked in
+        return SettingValueRow(title: title, choices: choices.map(name), selection: name(stored), isTicked: isTicked) {
+            picked in
             if let value = choices.first(where: { name($0) == picked }) { set(value) }
         }
     }

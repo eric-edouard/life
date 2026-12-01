@@ -1,0 +1,293 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const ANSWERED_ENTRY =
+  /ThreadEntry\([^\n]+phase: \.answered\)[\s\S]{0,240}pending.append\(entry\)/;
+const CHAT_HEIGHT =
+  /\.defaultScrollAnchor\(\.bottom\)\s*\}\s*\.frame\(maxHeight: (?!\.infinity)/;
+const WHY_DETAIL = /if isOpen\s*\{\s*VStack[^}]+\{ detail \}/;
+const SETTINGS_DISPATCH =
+  /case \.settings\(let keys, let offer\):\s*LiveSettingsBlock\(keys: keys, offer: offer/;
+const OPEN_DETAIL = /if isOpen\s*\{\s*(?:if isCard\s*\{\s*)?detail\b/;
+const JOINED_FIELD =
+  /VStack\(spacing: 0\)\s*\{\s*if let telling \{ bar\(telling\) \}\s*DictationField\(/;
+const COUNT_ACTION =
+  /if life.isOutOfReach\s*\{\s*_ = thread.answerOnPhone\("connection"\)\s*\} else \{\s*thread.showWaiting\(life.openRefs/;
+const SCENE_LINK = /^\[.+\](?:\(.+\)|\[.+\])$/;
+const SUPERSEDED = /^superseded by `([\w-]+)`$/;
+
+const root = join(import.meta.dir, "..");
+const read = (path: string) => readFileSync(join(root, path), "utf8");
+const ios = "apps/lifelog/apps/ios/";
+const phone = (path: string) => read(ios + path).replace(/^\s*\/\/.*$/gm, "");
+const app = (path: string) => phone(`Lifelog/${path}.swift`);
+const thread = (path: string) =>
+  phone(`Kit/Sources/LifeConnector/Thread/${path}.swift`);
+
+// Scope each assertion to the path that actually handles the interaction. A comment about the pick is not evidence.
+const library = await import(join(root, "docs/design/system/index.js"));
+const checks: Record<string, () => void> = {
+  "brief-authority": () => {
+    const brief = read(".claude/skills/life-design/SKILL.md");
+    expect(brief).toContain("Newest explicit pick wins within scope");
+    expect(brief).toContain("Label gaps picked/not built");
+  },
+  "chat-window": () => {
+    const url = "https://example.org/chat";
+    expect(
+      library.DraftBlock({
+        openUrl: url,
+        recent: [{ text: "Earlier" }],
+        to: "Sample",
+      })
+    ).toContain(`href="${url}"`);
+    const strip = read("docs/design/system/system.css")
+      .split(".cb-cl{")[1]
+      ?.split("}")[0];
+    expect(strip).toContain("flex-direction:column-reverse");
+    expect(strip).toContain("overflow-y:auto");
+    expect(strip).toContain("max-height:");
+    const chat = app("DesignSystem/DraftBlock");
+    expect(chat).toContain("ScrollView { chat }.defaultScrollAnchor(.bottom)");
+    expect(chat).toMatch(CHAT_HEIGHT);
+    expect(chat).toContain("openURL(url)");
+  },
+  "decision-follow-up": () => {
+    const html = library.ItemRow({
+      card: { sent: { at: "2025-01-01T12:00:00Z" }, title: "Example" },
+      state: "settled",
+    });
+    expect(html).toContain(">Sent</small>");
+    const row = app("Items/ItemRow");
+    expect(row).toContain("case .succeeded(.answered(let result), _) = action");
+    expect(row).toContain("if let outcome { return outcome.line }");
+    expect(row).toContain("line: line, isOpen:");
+  },
+  "destination-words": () => {
+    const html = library.PlaceBlock({
+      address: "Test village",
+      name: "Example",
+    });
+    expect(html).toContain(
+      'href="https://maps.apple.com/?q=Example%2C%20Test%20village"'
+    );
+    expect(html).toContain(">Maps<");
+    expect(app("DesignSystem/PlaceBlock")).toContain('Text("Maps")');
+    const place = app("Thread/BlockViews")
+      .split("case .place(let place):")[1]
+      ?.split("case .question")[0];
+    expect(place).toContain('URLComponents(string: "https://maps.apple.com/")');
+    expect(place).toContain("openURL(url)");
+  },
+  "latest-suggestions": () => {
+    expect(read(".claude/skills/life-design/SKILL.md")).toContain(
+      "follow-ups only under latest answer; no rotating empty-field suggestions"
+    );
+  },
+  "permission-reason": () => {
+    expect(app("Onboarding/OnboardingView")).toContain(
+      "isOpen: whyOpen == access"
+    );
+    const row = app("DesignSystem/OnboardingBlocks");
+    expect(row).toContain('Text("Why?")');
+    expect(row).toMatch(WHY_DETAIL);
+  },
+  "phone-appearance": () => {
+    const choices = library.LiveSettingsBlock({ keys: ["appear"] });
+    for (const word of ["Auto", "Dark", "Light"]) {
+      expect(choices).toContain(`>${word}</button>`);
+    }
+    const appearance = app("Settings/AppearanceRow");
+    expect(appearance).toContain("Appearance.allCases.map");
+    for (const mode of ["auto", "dark", "light"]) {
+      expect(appearance).toContain(
+        `case .${mode}: ${mode === "auto" ? "nil" : `.${mode}`}`
+      );
+    }
+    expect(app("RootView")).toContain(
+      ".preferredColorScheme(appearance.scheme)"
+    );
+    const css = read("assets/brand/tokens.css");
+    for (const theme of ["light", "dark"]) {
+      expect(css).toMatch(
+        new RegExp(`data-theme="${theme}"\\]\\s*\\{\\s*color-scheme: ${theme};`)
+      );
+    }
+  },
+  "phone-turn": () => {
+    expect(app("RootView")).toContain(
+      "if !thread.answerOnPhone(text), thread.ask("
+    );
+    const local = thread("LifeThread");
+    expect(local).toContain("ThreadTurns.phoneAnswer(to: words)");
+    expect(local).toMatch(ANSWERED_ENTRY);
+  },
+  "send-cancellation": () => {
+    expect(library.SentLine({ phase: "final" })).not.toContain("<button");
+    expect(library.SentLine({ phase: "confirming" })).toContain(
+      "Delete for both"
+    );
+    expect(app("Items/ItemRow")).toContain(
+      "if ask.undoLine?.isEmpty == false, !isConfirmingUndo"
+    );
+    expect(app("DesignSystem/SentLine")).toContain("if canUndo {");
+    expect(app("DesignSystem/SentLine")).toContain(
+      "case .confirming(let warning):"
+    );
+  },
+  "settings-turn": () => {
+    expect(thread("ThreadTurns")).toContain(
+      'case "settings": PhoneAnswer(answer: "Your settings.\\n\\n```life:settings\\n{}\\n```"'
+    );
+    expect(app("Thread/BlockViews")).toMatch(SETTINGS_DISPATCH);
+    const settings = app("Settings/LiveSettingsBlock");
+    expect(settings).toContain("keys?.filter(Self.known.contains) ?? Self.all");
+    expect(settings).toContain("ForEach(groups, id:");
+  },
+  "tell-life-join": () => {
+    const item = {
+      card: { options: [{ id: "yes", label: "Keep it" }], title: "Example" },
+      state: "needs_you",
+    };
+    expect(library.ItemRow({ ...item, isOpen: true })).toContain(
+      ">Tell Life</button>"
+    );
+    expect(library.ItemRow({ ...item, isOpen: false })).not.toContain(
+      "Tell Life"
+    );
+    expect(app("Items/ItemRow")).toContain("isOpen: canOpen && isOpen");
+    expect(app("DesignSystem/ThreadComponents")).toMatch(OPEN_DETAIL);
+    const field = app("Field/AskField");
+    expect(field).toMatch(JOINED_FIELD);
+    expect(field).toContain(
+      ".background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.sheet))"
+    );
+    expect(field).toContain(
+      'prompt: telling.map { "Tell Life about \\($0.title)…" }'
+    );
+  },
+  "thread-question-bubble": () => {
+    expect(app("Thread/ThreadView")).toContain("isBubble: layout == .threaded");
+    expect(read("docs/design/system/system.css")).toContain(
+      "align-self:flex-end"
+    );
+  },
+  "thread-reading-size": () => {
+    const type = app("DesignSystem/Typography");
+    expect(type).toContain("threadBody = TypeStep(size: 22");
+    expect(type).toContain("profileName = TypeStep(size: 26");
+    expect(app("Thread/AnswerView")).toContain("paragraph: .threadBody");
+    expect(read("assets/brand/tokens.css")).toContain(
+      "--text-thread-body: 22px"
+    );
+  },
+  "thread-speaker-gap": () => {
+    expect(phone("Shared/Metrics.swift")).toContain(
+      "threadSpeakerGap: CGFloat = 32"
+    );
+    for (const name of ["ThreadView", "Pager"]) {
+      expect(app(`Thread/${name}`)).toContain(
+        "Metrics.Spacing.threadSpeakerGap"
+      );
+    }
+    expect(read("docs/design/system/system.css")).toContain(
+      "margin:0 0 var(--thread-speaker-gap)"
+    );
+  },
+  "waiting-count": () => {
+    const controls = app("RootView")
+      .split("private var buttons: some View")[1]
+      ?.split("@ToolbarContentBuilder")[0];
+    expect(controls).toMatch(COUNT_ACTION);
+    expect(controls).toContain(".buttonBorderShape(.circle)");
+    expect(controls).toContain(
+      'Text(life.isOutOfReach ? "!" : "\\(openCount)")'
+    );
+  },
+};
+
+const history = read("docs/design/philosophy.md");
+const pending: Record<string, () => void> = {
+  "rotating-field": () => {
+    expect(prototype).not.toMatch(ROTATE_EMPTY_FIELD);
+  },
+};
+const ROTATE_EMPTY_FIELD = /setInterval\([^;]+?suggIdx\+\+;\s*paintSugg\(\)/;
+const prototype = read(
+  "docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html"
+);
+const ledger = history.split("#### Checked picks")[1]?.split("\n### ")[0] ?? "";
+const rows = [
+  ...ledger.matchAll(/^\| `([\w-]+)` \| ([^|]+?) \| [^|]+ \| (.+) \|$/gm),
+];
+const approved = rows
+  .filter(([, , status]) => status === "approved")
+  .map(([, id]) => id ?? "");
+
+test("checked picks have distinct IDs, a scene, and a current acceptance check or a replacement", () => {
+  expect(new Set(rows.map((m) => m[1])).size).toBe(rows.length);
+  expect(approved.toSorted()).toEqual(
+    [...Object.keys(checks), "semantic-answers"].sort()
+  );
+  expect(read("scripts/design-brief.test.ts")).toContain(
+    'test("semantic-answers"'
+  );
+  for (const [, , status, scene] of rows) {
+    expect(scene).toMatch(SCENE_LINK);
+    if (status === "approved, pending") {
+      expect(scene).toMatch(SCENE_LINK);
+    } else if (status !== "approved") {
+      expect(approved).toContain(SUPERSEDED.exec(status ?? "")?.[1] ?? "");
+    }
+  }
+});
+const unfinished = rows
+  .filter(([, , status]) => status === "approved, pending")
+  .map(([, id]) => id ?? "");
+test("every pending pick has an acceptance check that still fails", () => {
+  expect(unfinished.toSorted()).toEqual(Object.keys(pending).sort());
+});
+for (const [id, check] of Object.entries(pending)) {
+  test.failing(id, check);
+}
+const LIST_ENTRY = /^[-*] /m;
+const DATE_SECTION = /^### (.+)$/gm;
+const PICK_NOTE = /<!-- picks: ([a-z0-9 -]+) -->/;
+const OPEN_NOTE = /<!-- open: \S.+ -->/;
+test("every dated entry since 30 November registers its picks or explains what is open", () => {
+  const sections =
+    history.split("## Decisions log")[1]?.split(DATE_SECTION) ?? [];
+  const seen = new Set<string>();
+  for (let i = 1; i < sections.length; i += 2) {
+    const date = Date.parse(sections[i] ?? "");
+    if (!(date >= new Date(2026, 10, 30).getTime())) {
+      continue;
+    }
+    const entries = (sections[i + 1] ?? "").split(LIST_ENTRY).slice(1);
+    for (const entry of entries) {
+      const text = entry.split("\n\n")[0] ?? "";
+      if (OPEN_NOTE.test(text)) {
+        continue;
+      }
+      const ids = PICK_NOTE.exec(text)?.[1]?.split(" ") ?? [];
+      expect(ids.length, text).toBeGreaterThan(0);
+      for (const id of ids) {
+        expect(
+          rows.some(([, rowId]) => rowId === id),
+          text
+        ).toBe(true);
+        expect(seen.has(id), `Use a new ID for a later pick: ${id}`).toBe(
+          false
+        );
+        seen.add(id);
+      }
+    }
+  }
+  expect([...approved, ...unfinished].filter((id) => !seen.has(id))).toEqual(
+    []
+  );
+});
+for (const [id, check] of Object.entries(checks)) {
+  test(id, check);
+}
