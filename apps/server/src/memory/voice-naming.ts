@@ -60,6 +60,7 @@ import {
 import {
   callWindowsOf,
   clip,
+  isAnsweredCall,
   turnRefOf,
   unnamedTurnKey,
   voiceTokensOf,
@@ -305,9 +306,7 @@ async function readContext(
       ref,
       [
         ...new Set(
-          list.flatMap((e) =>
-            (e.phoneCall?.seconds ?? 0) > 0 ? [localDate(e.at)] : []
-          )
+          list.flatMap((e) => (isAnsweredCall(e) ? [localDate(e.at)] : []))
         ),
       ].sort(),
     ])

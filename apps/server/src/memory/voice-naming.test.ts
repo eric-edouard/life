@@ -263,6 +263,38 @@ test("a turn of someone inside a phone call with them is not heard in person, ev
   // A call that ended before the turns leaves it as it was.
   const early = { ...CALL, at: "2026-10-09T08:00:00.000Z" };
   expect((await scene([early])).counts.parts).toBe(0);
+  // A disputed WhatsApp call still excludes overlapping turns from heard-in-person,
+  // while not counting as an answered call day in the naming brief.
+  const disputed: SourceEvent = {
+    ...CALL,
+    phoneCall: {
+      history: { at: CALL.at, seconds: 0 },
+      seconds: 3600,
+      video: false,
+    },
+    source: "whatsapp",
+  };
+  expect((await scene([disputed])).counts.parts).toBe(1);
+  const disputedEarly: SourceEvent = {
+    ...disputed,
+    at: "2026-10-09T08:00:00.000Z",
+    phoneCall: {
+      history: { at: "2026-10-09T08:00:00.000Z", seconds: 0 },
+      seconds: 3600,
+      video: false,
+    },
+  };
+  const briefScene = sceneOf({
+    before: true,
+    name: "Dana",
+    voices: (job, before) => [
+      row(job, { basis: null, personId: null, status: "unnamed" }),
+      row(before, { basis: "owner", personId: "p1", status: "person" }),
+    ],
+  });
+  const briefInput = (await workOf(briefScene, [disputedEarly])).asked[0]?.call
+    .input as NamingInput | undefined;
+  expect(JSON.stringify(briefInput?.people ?? [])).not.toContain("by call");
 });
 
 test("a night with nothing new makes no call to lifelog's voices", async () => {

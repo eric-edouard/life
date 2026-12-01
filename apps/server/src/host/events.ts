@@ -26,8 +26,10 @@ import { callSpanOf, isLifeOutput, speakerOf } from "../memory/units";
 import { meant, nameRefusalOf, type People, readPeople } from "../memory/who";
 import { EventFilter } from "../records/registered-agent";
 import { eventKey, type SourceEvent } from "../records/source";
+import { readEndedBridgedCalls } from "../sources/bridged";
 import type { Descriptor } from "../sources/contract";
 import { readEndedLineCalls } from "../sources/line-calls";
+import { NETWORKS } from "../sources/networks";
 import { readEndedPhoneCalls } from "../sources/phone";
 import { readEndedWhatsappCalls } from "../sources/whatsapp";
 import { EVENT_CHANNELS, type Matchable } from "./event-channels";
@@ -637,6 +639,12 @@ type CallSource = Pick<Messaging, "name" | "read"> & {
 const endedReaders: Partial<
   Record<CallSource["name"], CallSource["readEnded"]>
 > = {
+  ...Object.fromEntries(
+    NETWORKS.filter((n) => n.callOf && n.name !== "line").map((n) => [
+      n.name,
+      (since: Date, through: Date) => readEndedBridgedCalls(n, since, through),
+    ])
+  ),
   line: readEndedLineCalls,
   phone: readEndedPhoneCalls,
   whatsapp: readEndedWhatsappCalls,

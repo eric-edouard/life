@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, setSystemTime, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY, HOUR, iso } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
@@ -13,9 +14,10 @@ import {
 import { readPeople } from "../memory/who";
 import type { SourceEvent } from "../records/source";
 import { ARCHIVE, archiveDb } from "../sources/archived";
-import { openBridged } from "../sources/bridged";
+import { openBridged, readEndedBridgedCalls } from "../sources/bridged";
 import { toAppleS } from "../sources/imessage";
 import { readEndedLineCalls } from "../sources/line-calls";
+import { NETWORKS } from "../sources/networks";
 import { proto, whatsappFixture } from "../sources/store-fixtures";
 import { copyWhatsapp, readEndedWhatsappCalls } from "../sources/whatsapp";
 import {
@@ -724,4 +726,50 @@ test("a call matches by chat, app and person against who was on it, whoever plac
     "until",
     "video",
   ]);
+});
+
+test("Instagram call recovery finds a 26-hour start almost seven days after hangup and preserves exact end", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-ig-ended-"));
+  try {
+    const startAt = "2026-10-01T10:00:00.000Z";
+    const endAt = "2026-10-02T12:00:01.600Z";
+    const pollNow = Date.parse(endAt) + 7 * DAY - 1000;
+    const db = openBridged("instagram", dir);
+    db.run(
+      "insert into messages values (1, '1', '!r:life', 'Test Ana', 'Test Ana', null, 0, ?, 'm.notice', 'Test Ana started an audio call', 0, ?)",
+      [startAt, startAt]
+    );
+    db.run(
+      "insert into messages values (2, '2', '!r:life', 'Test Ana', 'Test Ana', null, 0, ?, 'm.notice', 'Audio call ended', 0, ?)",
+      [endAt, endAt]
+    );
+    db.close();
+    const ig = NETWORKS.find((net) => net.name === "instagram");
+    if (!ig) {
+      throw new Error("missing instagram network");
+    }
+    const calls = readEndedCalls(
+      await readPeople(),
+      [
+        {
+          name: "instagram",
+          read: () => [],
+          readEnded: (since: Date, through: Date) =>
+            readEndedBridgedCalls(
+              ig,
+              since,
+              through,
+              dir,
+              join(dir, "no-homeserver.db")
+            ),
+        },
+      ],
+      pollNow
+    );
+    expect(calls).toMatchObject([
+      { at: startAt, id: "instagram:!r:life/1", until: endAt },
+    ]);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });

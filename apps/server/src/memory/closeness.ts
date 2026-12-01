@@ -13,7 +13,7 @@ import { OWNER, type Truth } from "./read-truth";
 import { readCloseness } from "./ref-kinds";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "./run";
 import { kindOf, safely, tables } from "./sources";
-import { chatPerson, isLifeOutput } from "./units";
+import { chatPerson, isAnsweredCall, isLifeOutput } from "./units";
 import { meant, type People, readPeople, voicePersonOf } from "./who";
 import { dayNow, localDate } from "./zones";
 
@@ -104,7 +104,7 @@ export function chatDays(
 ) {
   for (const [who, list] of directChats(events, resolve)) {
     for (const e of list) {
-      if (e.phoneCall && !((e.phoneCall.seconds ?? 0) > 0)) {
+      if (e.phoneCall && !isAnsweredCall(e)) {
         continue;
       }
       const day = dayOf(days, who, localDate(e.at));

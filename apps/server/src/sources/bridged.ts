@@ -1,13 +1,14 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { constants, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { clock, HOUR } from "../core/clock";
+import { clock, DAY, HOUR } from "../core/clock";
 import { log } from "../core/log";
 import { APP_DATA } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
+  archiveDb,
   EXPORT_ROW,
   incomingArchived,
   insertAll,
@@ -398,9 +399,17 @@ function withCalls(events: SourceEvent[], notices: Map<string, CallNotice>) {
     const started = open.get(e.chat);
     open.delete(e.chat);
     if (started && (c.ends || c.seconds === 0)) {
-      started.call.seconds = c.ends
-        ? Math.max(0, Math.round((Date.parse(e.at) - started.from) / 1000))
-        : 0;
+      if (c.ends) {
+        started.call.seconds = Math.max(
+          0,
+          Math.round((Date.parse(e.at) - started.from) / 1000)
+        );
+        if (Date.parse(e.at) > started.from) {
+          started.call.until = e.at;
+        }
+      } else {
+        started.call.seconds = 0;
+      }
       return [];
     }
     if (c.ends) {
@@ -473,6 +482,72 @@ export function readBridged(
     before
   );
   return notices.size ? withCalls(events, notices) : events;
+}
+
+/**
+ * Bridged calls ending inside `[since, through]` (including long calls whose start predates `since`),
+ * paired with their start notices and recent participant context in those chats.
+ */
+export function readEndedBridgedCalls(
+  { callOf, name: bridge }: Network,
+  since: Date,
+  through: Date,
+  archive = ARCHIVE,
+  synapse = SYNAPSE
+): SourceEvent[] {
+  if (!callOf) {
+    return [];
+  }
+  const file = archiveDb(bridge, archive);
+  if (!existsSync(file)) {
+    return [];
+  }
+  const chats = new Set<string>();
+  const db = openReadOnly(file);
+  try {
+    const rows = db.query<{ chat: string; text: string }, [string, string]>(
+      `select distinct chat, text from messages
+       where type like '%notice%' and at between ?1 and ?2`
+    );
+    for (const row of rows.iterate(
+      since.toISOString(),
+      through.toISOString()
+    )) {
+      if (callOf(row.text)?.ends) {
+        chats.add(row.chat);
+      }
+    }
+  } finally {
+    db.close();
+  }
+  if (!chats.size) {
+    return [];
+  }
+  const notices = new Map<string, CallNotice>();
+  const contextStart = new Date(since.getTime() - DAY).toISOString();
+  const events = readArchived<Row & { type: string }>(
+    bridge,
+    `${LATEST_VERSIONS}
+    and m.chat in (select value from json_each(?2))
+    and (m.type like '%notice%' or m.at >= ?3)
+    and m.at <= ?4
+    and ${asReadOf(readHomeserverRooms(synapse))}`,
+    new Date(0),
+    archive,
+    (s) => s,
+    (r) => {
+      const call = r.type.toLowerCase().includes("notice")
+        ? callOf(r.text)
+        : undefined;
+      if (call) {
+        notices.set(keyOf(r), call);
+      }
+      return { files: [] };
+    },
+    undefined,
+    [JSON.stringify([...chats]), contextStart, through.toISOString()]
+  );
+  return notices.size ? withCalls(events, notices) : [];
 }
 
 /** Beeper Desktop's folder: its store (`index.db`) and its cached media, both only read. */

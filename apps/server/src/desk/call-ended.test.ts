@@ -198,6 +198,10 @@ test("default recovery queues a 26-hour WhatsApp call once when both stores veri
     expect(candidates(end)).toMatchObject([span]); // Native end is half a second later.
     expect(candidates(end + 7 * DAY)).toMatchObject([span]);
     expect(candidates(end + 7 * DAY + 1)).toEqual([]);
+    // Voice is off: a populated watcher store supplies no recordings until Voice is enabled.
+    await poll();
+    expect(queued()).toEqual([]);
+    setSettings({ sources: ["whatsapp", "voice"] });
     await poll();
     await poll();
     expect(queued().map((e) => e.event_id)).toEqual([`${id}.ended`]);

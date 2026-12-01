@@ -146,6 +146,8 @@ export function feed(
       undoneAt: iso(e.undoneAt),
     })),
     jobs: jobRows.map((j) => ({
+      captureEnd: iso(j.captureEnd),
+      captureStart: iso(j.captureStart),
       durationSeconds: j.preparedDurationSeconds,
       endedOnSilence: j.endedOnSilence,
       id: j.id,

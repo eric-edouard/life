@@ -438,8 +438,34 @@ const spanFrom = (at: string, seconds: number) => ({
 
 /** Positive source windows used to exclude potential remote speech, even if the records disagree. */
 export function callWindowsOf({ at, phoneCall }: SourceEvent) {
-  return [{ at, seconds: phoneCall?.seconds }, phoneCall?.history].flatMap(
-    (s) => (s?.seconds && s.seconds > 0 ? [spanFrom(s.at, s.seconds)] : [])
+  let primary: ReturnType<typeof spanFrom> | undefined;
+  if (phoneCall?.until && Date.parse(phoneCall.until) > Date.parse(at)) {
+    primary = {
+      at: iso(Date.parse(at)),
+      until: iso(Date.parse(phoneCall.until)),
+    };
+  } else if (phoneCall?.seconds && phoneCall.seconds > 0) {
+    primary = spanFrom(at, phoneCall.seconds);
+  }
+  const native =
+    phoneCall?.history && phoneCall.history.seconds > 0
+      ? spanFrom(phoneCall.history.at, phoneCall.history.seconds)
+      : undefined;
+  return [primary, native].filter((s): s is NonNullable<typeof s> =>
+    Boolean(s)
+  );
+}
+
+/** Whether a call event counts as answered evidence (not missed, unended, or disputed between WhatsApp records). */
+export function isAnsweredCall(e: SourceEvent) {
+  const call = e.phoneCall;
+  if (!call?.seconds || call.seconds <= 0) {
+    return false;
+  }
+  return !(
+    e.source === "whatsapp" &&
+    call.history &&
+    call.history.seconds <= 0
   );
 }
 

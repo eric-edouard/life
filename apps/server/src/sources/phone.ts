@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { clock } from "../core/clock";
+import { clock, iso, SECOND } from "../core/clock";
 import { APP_DATA } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
@@ -117,13 +117,18 @@ function readCalls(
     const window =
       by === "start"
         ? "at >= ?1 and (?2 is null or at < ?2)"
-        : "seconds > 0 and strftime('%Y-%m-%dT%H:%M:%fZ', at, seconds || ' seconds') between ?1 and ?2";
+        : "duration > 0 and strftime('%Y-%m-%dT%H:%M:%fZ', at, duration || ' seconds') between ?1 and ?2";
     return db
       .query<
-        { at: string; payload: string; seconds: number | null },
+        {
+          at: string;
+          duration: number | null;
+          payload: string;
+          seconds: number | null;
+        },
         [string, string | null]
       >(`
-      select at, payload, case when duration > 0 then max(1, round(duration))
+      select at, duration, payload, case when duration > 0 then max(1, round(duration))
         when duration = 0 and json_extract(payload, '$.answered') = 0 then 0 end as seconds
       from (select rowid as version, at, id, payload, json_extract(payload, '$.duration') as duration from calls) c
       where ${window} and version = (select max(rowid) from calls x where x.id = c.id)
@@ -139,6 +144,10 @@ function readCalls(
           handles.length > 1
             ? `group:${JSON.stringify(handles)}`
             : handles[0] || `unknown:${c.id}`;
+        const exactUntil =
+          r.duration && r.duration > 0
+            ? iso(Date.parse(r.at) + Math.round(r.duration * SECOND))
+            : undefined;
         return {
           at: r.at,
           chat,
@@ -149,6 +158,7 @@ function readCalls(
           id: `phone:${chat}/${c.id}`,
           phoneCall: {
             ...(r.seconds === null ? {} : { seconds: r.seconds }),
+            ...(exactUntil && exactUntil > r.at ? { until: exactUntil } : {}),
             video: c.type === 8,
           },
           sender: c.fromMe === 1 ? "me" : (handles[0] ?? "unknown"),

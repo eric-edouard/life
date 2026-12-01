@@ -2085,6 +2085,14 @@
             "items": {
               "type": "object",
               "properties": {
+                "captureEnd": {
+                  "type": ["string", "null"],
+                  "format": "date-time"
+                },
+                "captureStart": {
+                  "type": ["string", "null"],
+                  "format": "date-time"
+                },
                 "durationSeconds": {
                   "type": "number",
                   "description": "Seconds of speech audio the job holds"
@@ -2120,6 +2128,8 @@
                 }
               },
               "required": [
+                "captureEnd",
+                "captureStart",
                 "durationSeconds",
                 "endedOnSilence",
                 "id",

@@ -1,15 +1,19 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
+  conversations,
   quietRanges,
   speakerAssignments,
   transcriptionJobs,
 } from "@lifelog/db/schema";
 import { eq } from "drizzle-orm";
+import { latestSeq } from "./change-log";
 import { feed } from "./feed";
 import { jobBench } from "./job-bench";
+import { addQuietRange } from "./quiet-ranges";
 import { seedConversation, seedTranscript } from "./testing";
 import { rebuildTurns } from "./turns";
+import { loadInput } from "./voices-input";
 
 const { appWith, auth, env, T0 } = jobBench();
 
@@ -84,10 +88,10 @@ test("capture timing keeps the original turn indices and maps only visible words
   ]);
 });
 
-test("feed and capture timing point to the same Thai words and hide a final instant in quiet", async () => {
+test("feed, capture timing, and model input hide a final instant in quiet and invalidate incremental pulls", async () => {
   const app = appWith();
   const speakerId = "speaker_0";
-  const { jobId } = seedConversation(
+  const { id, jobId } = seedConversation(
     env.db,
     [{ end: 5, speakerId, start: 0, text: "ก ข ค ง" }],
     {
@@ -104,7 +108,13 @@ test("feed and capture timing point to the same Thai words and hide a final inst
       })),
     }
   );
-  const expectShown = async (text: string, words: number[][]) => {
+  // Conversation ends right at the zero-duration final word's start (T0 + 2000).
+  env.db
+    .update(conversations)
+    .set({ captureEndedAt: new Date(T0 + 2000) })
+    .where(eq(conversations.id, id))
+    .run();
+  const expectShown = async (text: string, words: number[][], since = 0) => {
     const response = await app.request(
       `/transcription-jobs/${jobId}/transcript?captureTiming=true`,
       { headers: auth }
@@ -113,21 +123,20 @@ test("feed and capture timing point to the same Thai words and hide a final inst
       text,
       words,
     });
-    expect(feed(env.db, 0).turns[0]).toMatchObject({ text, words });
+    expect(feed(env.db, since).turns[0]).toMatchObject({ text, words });
+    expect(loadInput(env.db, id)?.turns[0]?.text).toBe(text);
   };
   const firstTwo = [
     [0, 0, 1],
     [1000, 1000, 1],
   ];
   await expectShown("กขค", [...firstTwo, [2000, 2000, 1]]);
-  env.db
-    .insert(quietRanges)
-    .values({
-      endedAt: new Date(T0 + 2500),
-      id: randomUUID(),
-      source: "com.apple.dictation",
-      startedAt: new Date(T0 + 2000),
-    })
-    .run();
-  await expectShown("กข", firstTwo);
+  const beforeQuiet = latestSeq(env.db);
+  addQuietRange(env.db, {
+    endedAt: new Date(T0 + 2500).toISOString(),
+    id: randomUUID(),
+    source: "com.apple.dictation",
+    startedAt: new Date(T0 + 2000).toISOString(),
+  });
+  await expectShown("กข", firstTwo, beforeQuiet);
 });

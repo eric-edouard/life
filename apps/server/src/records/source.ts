@@ -71,6 +71,7 @@ export const SourceEvent = z
           .nullable()
           .optional(),
         seconds: z.int().min(0).optional(),
+        until: isoDateTime.optional(),
         video: z.boolean(),
       })
       .strict()

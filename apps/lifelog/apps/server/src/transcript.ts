@@ -15,7 +15,7 @@ import {
 import { and, asc, eq, gt, gte, inArray, lt, min } from "drizzle-orm";
 import { textOf } from "./elevenlabs";
 import { assignmentsByJob, speakerOf, voiceId } from "./people";
-import { quietForTurns, quietIn } from "./quiet-ranges";
+import { quietForTurns, type quietIn } from "./quiet-ranges";
 
 // Where each kept interval begins in the prepared audio (ms): the map's `starts` when its audio was
 // joined from fragments (audio.ts `joinOggOpus`), else each one separator after the one before.
@@ -83,20 +83,37 @@ export const timedWords = (words: TurnWord[], from: number) =>
     (i === 0 ? 0 : w.spacing.length) + w.text.length,
   ]);
 
+/** The one visible-word rule shared by the feed, recording cuts, and conversation transcripts. */
+function visibleWords(
+  turn: typeof turnRows.$inferSelect,
+  media: boolean,
+  quiet: ReturnType<typeof quietIn>
+) {
+  const kept = media
+    ? null
+    : keptWords(turn.words, turn.startAt.getTime(), quiet);
+  if (!kept) {
+    return null;
+  }
+  return {
+    kept,
+    text: kept.length ? textOf(kept) : turn.text,
+  };
+}
+
 /** A turn's visible text and word timings, as the feed and a recording cut read them. */
 export function shownWords(
   turn: typeof turnRows.$inferSelect,
   media: boolean,
   quiet: ReturnType<typeof quietIn>
 ) {
-  const start = turn.startAt.getTime();
-  const kept = media ? null : keptWords(turn.words, start, quiet);
-  if (!kept) {
+  const visible = visibleWords(turn, media, quiet);
+  if (!visible) {
     return { text: "", words: [] };
   }
   return {
-    text: kept.length ? textOf(kept) : turn.text,
-    words: timedWords(kept, start),
+    text: visible.text,
+    words: timedWords(visible.kept, turn.startAt.getTime()),
   };
 }
 
@@ -183,7 +200,7 @@ export function loadTurns(db: Db, conversationId: string) {
       )
     )
     .all();
-  const quiet = quietIn(db, [start.getTime(), end.getTime()]);
+  const quiet = quietForTurns(db, rows);
   const assigned = assignmentsByJob(
     db,
     rows.map((t) => t.jobId)
@@ -194,10 +211,11 @@ export function loadTurns(db: Db, conversationId: string) {
       t.speakerLabel,
       t.turnIndex
     );
-    const kept = keptWords(t.words, t.startAt.getTime(), quiet);
-    if (assignedTo?.status === "media" || !kept) {
+    const visible = visibleWords(t, assignedTo?.status === "media", quiet);
+    if (!visible) {
       return [];
     }
+    const { kept, text } = visible;
     const from = kept[0]?.start ?? t.startAt.getTime();
     const to = kept.at(-1)?.end ?? t.endAt.getTime();
     return [
@@ -213,7 +231,7 @@ export function loadTurns(db: Db, conversationId: string) {
         },
         speakerLabel: t.speakerLabel,
         startSeconds: from / 1000,
-        text: kept === t.words ? t.text : textOf(kept),
+        text,
         words: kept,
       },
     ];

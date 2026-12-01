@@ -8,6 +8,7 @@ import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
+  archiveDb,
   insertAll,
   newestArchived,
   openArchive,
@@ -76,15 +77,22 @@ const bytesOf = (f: number | Uint8Array | undefined) =>
  * A call's details as WhatsApp keeps them (a protobuf, checked against its call log on 5 Nov 2026): at 87.1, its
  * length in seconds (3; 0 when not picked up) and whether it was a video call (1).
  */
-export function phoneCallOf(details: Uint8Array) {
-  const call = fieldsOf(
-    bytesOf(fieldsOf(bytesOf(fieldsOf(details).get(87))).get(1))
-  );
-  const seconds = call.get(3);
-  return {
-    seconds: typeof seconds === "number" ? seconds : 0,
-    video: call.get(1) === 1,
-  };
+export function phoneCallOf(details: Uint8Array): {
+  seconds?: number;
+  video: boolean;
+} {
+  try {
+    const call = fieldsOf(
+      bytesOf(fieldsOf(bytesOf(fieldsOf(details).get(87))).get(1))
+    );
+    const seconds = call.get(3);
+    return {
+      seconds: typeof seconds === "number" ? seconds : 0,
+      video: call.get(1) === 1,
+    };
+  } catch {
+    return { video: false };
+  }
 }
 
 /** WhatsApp senders are `<lid>@lid` now; the address book knows the phone behind each. */
@@ -259,6 +267,41 @@ function readWhatsappMessages(
   );
 }
 
+/** Archived call ids that appear in exactly one non-null chat across all type-59 messages and `phone_calls` rows. */
+function uniqueCallChatsOf(archive: string, ids: string[]) {
+  const unique = new Map<string, string>();
+  if (!ids.length) {
+    return unique;
+  }
+  const file = archiveDb("whatsapp", archive);
+  if (!existsSync(file)) {
+    return unique;
+  }
+  const db = openReadOnly(file);
+  try {
+    const hasCalls = Boolean(
+      db.query("select 1 from sqlite_master where name = 'phone_calls'").get()
+    );
+    const query = hasCalls
+      ? `select id, min(chat) as chat from (
+           select chat, id from messages where type = 59 and id in (select value from json_each(?1))
+           union all
+           select chat, id from phone_calls where id in (select value from json_each(?1))
+         ) group by id having min(chat) = max(chat) and count(chat) = count(*)`
+      : `select id, min(chat) as chat from messages
+         where type = 59 and id in (select value from json_each(?1))
+         group by id having min(chat) = max(chat) and count(chat) = count(*)`;
+    for (const row of db
+      .query<{ chat: string; id: string }, [string]>(query)
+      .all(JSON.stringify(ids))) {
+      unique.set(row.id, row.chat);
+    }
+  } finally {
+    db.close();
+  }
+  return unique;
+}
+
 /** Live call history adds timing evidence after the archive resolves the messages. */
 export function readWhatsapp(
   since: Date,
@@ -274,15 +317,25 @@ export function readWhatsapp(
       }
       e.phoneCall.history = null;
       return [
-        { call: e.phoneCall, id: e.id.slice(`whatsapp:${e.chat}/`.length) },
+        {
+          call: e.phoneCall,
+          chat: e.chat,
+          id: e.id.slice(`whatsapp:${e.chat}/`.length),
+        },
       ];
     }),
     (entry) => entry.id
   );
   if (calls.size) {
-    for (const [id, history] of readCallHistory(whatsapp, [...calls.keys()])) {
+    const ids = [...calls.keys()];
+    const uniqueChats = uniqueCallChatsOf(archive, ids);
+    for (const [id, history] of readCallHistory(whatsapp, ids)) {
       const entries = calls.get(id);
-      if (entries?.length === 1 && entries[0]) {
+      if (
+        entries?.length === 1 &&
+        entries[0] &&
+        uniqueChats.get(id) === entries[0].chat
+      ) {
         entries[0].call.history = history;
       }
     }
@@ -367,8 +420,12 @@ export function readEndedWhatsappCalls(
     }
   >(
     "whatsapp",
-    `with candidates as materialized (
-       select min(chat) as chat, id from phone_calls where id in (select value from json_each(?2))
+    `with all_calls as (
+       select chat, id from messages where type = 59 and id in (select value from json_each(?2))
+       union all
+       select chat, id from phone_calls where id in (select value from json_each(?2))
+     ), candidates as materialized (
+       select min(chat) as chat, id from all_calls
        group by id having min(chat) = max(chat) and count(chat) = count(*)
      ), rows as (
        select ${identity}, 1 as candidate
@@ -456,10 +513,17 @@ export function copyWhatsapp(
   const whatsapp = openReadOnly(join(source, "ChatStorage.sqlite"));
   try {
     const empty = !archive.query("select 1 from messages limit 1").get();
-    // The first run and an explicit full copy keep all history; routine passes only need the last week.
+    // The first run and an explicit full copy keep all history; routine passes only need the last week
+    // plus any call whose native hangup landed inside the last week (e.g. a 26h call started >7 days ago).
     const since = isFull || empty ? 0 : toAppleS(now) - WINDOW_S;
+    const recentCallIds = JSON.stringify([
+      ...readCallHistory(source, {
+        since: new Date(now - WINDOW_S * SECOND),
+        through: new Date(now),
+      }).keys(),
+    ]);
     const rows = whatsapp
-      .query<StoreRow, [number]>(
+      .query<StoreRow, [number, string]>(
         `select coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK) as id, m.ZMESSAGETYPE as type, m.ZISFROMME as fromMe,
                 m.ZMESSAGEDATE as at, coalesce(m.ZTEXT, '') as text, coalesce(i.ZMEDIALOCALPATH, '') as media,
                 s.ZCONTACTJID as chat, s.ZPARTNERNAME as chatName,
@@ -468,9 +532,9 @@ export function copyWhatsapp(
            left join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION
            left join ZWAMEDIAITEM i on i.Z_PK = m.ZMEDIAITEM
            left join ZWAGROUPMEMBER g on g.Z_PK = m.ZGROUPMEMBER
-          where m.ZMESSAGEDATE > ?`
+          where m.ZMESSAGEDATE > ?1 or (m.ZMESSAGETYPE = 59 and m.ZSTANZAID in (select value from json_each(?2)))`
       )
-      .all(since);
+      .all(since, recentCallIds);
     const phones = phonesOfLids(
       existsSync(join(source, "ContactsV2.sqlite")) ? source : WHATSAPP
     );
@@ -490,15 +554,15 @@ export function copyWhatsapp(
       whatsapp
         .query<
           { chat: string | null; details: Uint8Array; id: string },
-          [number, number]
+          [number, number, string]
         >(
           `select coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK) as id, s.ZCONTACTJID as chat, i.ZMETADATA as details
              from ZWAMESSAGE m
              join ZWAMEDIAITEM i on i.Z_PK = m.ZMEDIAITEM
              left join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION
-            where m.ZMESSAGETYPE = ? and m.ZMESSAGEDATE > ? and i.ZMETADATA is not null`
+            where m.ZMESSAGETYPE = ?1 and (m.ZMESSAGEDATE > ?2 or m.ZSTANZAID in (select value from json_each(?3))) and i.ZMETADATA is not null`
         )
-        .all(CALL, callsSince)
+        .all(CALL, callsSince, recentCallIds)
         .map((c) => [c.chat, c.id, c.details, seenAt])
     );
     const added = insertAll(

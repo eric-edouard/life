@@ -136,14 +136,116 @@ test("hangup recovery reads one archived call and bounded participant context in
     { id: "whatsapp:120@g.us/incoming-call", sender: "+66600000001" },
   ]);
 
-  // A copy in a second chat makes the native id ambiguous even when that call is years older.
+  // A copy in a second chat without a phone_calls blob makes the native id ambiguous in both readers.
   add(6, "call", 59, null, (2 * 365 * DAY) / 1000);
-  wa.run(
-    "update ZWAMESSAGE set ZMEDIAITEM = 1, ZCHATSESSION = 2 where Z_PK = 6"
-  );
+  wa.run("update ZWAMESSAGE set ZCHATSESSION = 2 where Z_PK = 6");
   copyWhatsapp(source, dir, now, true);
   expect(read()).toEqual([]);
+  const narrow = readWhatsapp(new Date(now - HOUR), dir, source);
+  expect(
+    narrow.find((e) => e.id === "whatsapp:120@g.us/call")?.phoneCall?.history
+  ).toBeNull();
+  // With a phone_calls blob on the second chat as well, both readers still reject the native id.
+  wa.run("update ZWAMESSAGE set ZMEDIAITEM = 1 where Z_PK = 6");
+  copyWhatsapp(source, dir, now, true);
+  expect(read()).toEqual([]);
+  expect(
+    readWhatsapp(new Date(now - HOUR), dir, source).find(
+      (e) => e.id === "whatsapp:120@g.us/call"
+    )?.phoneCall?.history
+  ).toBeNull();
   wa.close();
+});
+
+test("one malformed WhatsApp call protobuf leaves valid candidates readable in both readers", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  try {
+    add(1, "bad", 59, null, 120);
+    add(2, "good", 59, null, 60);
+    wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (1, x'09')");
+    wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (2, ?)", [
+      proto([87, proto([1, proto([3, 30])])]),
+    ]);
+    wa.run("update ZWAMESSAGE set ZMEDIAITEM = Z_PK where Z_PK in (1, 2)");
+    copyWhatsapp(source, dir, now);
+    const history = new Database(join(source, "CallHistory.sqlite"));
+    history.run(
+      "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
+    );
+    history.run("insert into ZWACDCALLEVENT values ('bad', ?, 30)", [
+      toAppleS(now) - 120,
+    ]);
+    history.run("insert into ZWACDCALLEVENT values ('good', ?, 30)", [
+      toAppleS(now) - 60,
+    ]);
+    history.close();
+    const byRange = readWhatsapp(new Date(now - HOUR), dir, source);
+    expect(
+      byRange.find((e) => e.id === "whatsapp:120@g.us/bad")?.phoneCall?.seconds
+    ).toBeUndefined();
+    expect(
+      byRange.find((e) => e.id === "whatsapp:120@g.us/good")?.phoneCall?.seconds
+    ).toBe(30);
+    const ended = readEndedWhatsappCalls(
+      new Date(now - 7 * DAY),
+      new Date(now),
+      dir,
+      source
+    );
+    expect(
+      ended.find((e) => e.id === "whatsapp:120@g.us/good")?.phoneCall?.seconds
+    ).toBe(30);
+  } finally {
+    wa.close();
+  }
+});
+
+test("routine copy after downtime captures final metadata of a 26-hour call started over seven days ago", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  try {
+    // Seed an existing archive so routine copy uses its 7-day window rather than full copy.
+    add(1, "seed", 59, null, 60);
+    wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (1, ?)", [
+      proto([87, proto([1, proto([3, 10])])]),
+    ]);
+    wa.run("update ZWAMESSAGE set ZMEDIAITEM = 1 where Z_PK = 1");
+    copyWhatsapp(source, dir, now - 8 * DAY);
+
+    // 26h call started 7.5 days ago (outside 7d start window) and hung up 6.4 days ago (inside 7d window).
+    const durationS = 26 * 3600;
+    const startAgoS = Math.round(7.5 * 86_400);
+    add(2, "downtime-long", 59, null, startAgoS);
+    wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (2, ?)", [
+      proto([87, proto([1, proto([3, durationS])])]),
+    ]);
+    wa.run("update ZWAMESSAGE set ZMEDIAITEM = 2 where Z_PK = 2");
+    const history = new Database(join(source, "CallHistory.sqlite"));
+    history.run(
+      "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
+    );
+    history.run("insert into ZWACDCALLEVENT values ('downtime-long', ?, ?)", [
+      toAppleS(now) - startAgoS,
+      durationS,
+    ]);
+    history.close();
+
+    // First ordinary routine poll (isFull = false) after downtime recovers it.
+    copyWhatsapp(source, dir, now, false);
+    const ended = readEndedWhatsappCalls(
+      new Date(now - 7 * DAY),
+      new Date(now),
+      dir,
+      source
+    );
+    expect(
+      ended.find((e) => e.id === "whatsapp:120@g.us/downtime-long")?.phoneCall
+    ).toMatchObject({
+      history: { seconds: durationS },
+      seconds: durationS,
+    });
+  } finally {
+    wa.close();
+  }
 });
 
 test("incoming: an edit or a delete is a later row of the same message, never a new one", () => {

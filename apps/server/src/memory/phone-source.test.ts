@@ -110,7 +110,7 @@ test("a long FaceTime call reads by its latest hangup", () => {
     copyPhone(source, dir);
     const readEnded = (from: Date, through: Date) =>
       readEndedPhoneCalls(from, through, dir, new Map());
-    const hangup = Date.parse(at) + seconds * 1000;
+    const hangup = Date.parse(at) + Math.round((seconds - 0.4) * 1000);
     const end = new Date(hangup);
     expect(readEnded(end, end).map((e) => e.id)).toEqual([
       "phone:+15550000001/call-1",
@@ -158,7 +158,7 @@ test("phone providers, call types, missing ends and fractional seconds keep thei
     expect(calls.map((e) => e.phoneCall)).toEqual([
       { seconds: 0, video: false },
       { video: false },
-      { seconds: 1, video: true },
+      { seconds: 1, until: "2026-10-01T23:30:00.450Z", video: true },
       { video: false },
     ]);
     expect(calls[0]?.sender).toBe("+15550000001");

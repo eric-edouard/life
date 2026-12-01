@@ -86,7 +86,7 @@ export function recordingsOf(store: Store, from: string, to: string) {
       r,
     ])
   );
-  if (!lastBySource.size) {
+  if (!lastBySource.size || hasPendingInSpan(store, from, to)) {
     return null;
   }
   for (const last of lastBySource.values()) {
@@ -133,36 +133,55 @@ function isSourceSettledThrough(
   const through = after ?? (settled ? last : null);
   return (
     !!through &&
-    !isPendingBefore(store, last.source_id, from, through.first_page)
+    (last.source_id === null ||
+      !isPendingBefore(store, last.source_id, from, to, through.first_page))
+  );
+}
+
+/** Whether any queued or submitted recording's capture bounds overlap `[from, to)`. */
+function hasPendingInSpan({ db }: Store, from: string, to: string) {
+  return Boolean(
+    db
+      .query<{ n: number }, [string, string]>(
+        `select 1 as n from transcription_jobs
+         where state in ('queued', 'submitted')
+           and capture_start is not null and capture_end is not null
+           and capture_start < ?2 and capture_end > ?1
+         limit 1`
+      )
+      .get(from, to)
   );
 }
 
 /**
  * Whether a recording of phone source `source` with pages before `page` is still to come, only after the recording of
- * the source's last turn before `from` (any, with no turn before): queued or submitted, or withdrawn and held by no
- * other recording yet (the voice server sends its pages again, often joined into a recording that starts at another page). A row stored before `last_page` holds only its first page.
- * Nothing is known of a recording with no pages (`page` null).
+ * the source's last turn before `from` (any, with no turn before): queued or submitted (unless its capture bounds are
+ * known and outside `[from, to)`), or withdrawn and held by no other recording yet (the voice server sends its pages
+ * again, often joined into a recording that starts at another page). A row stored before `last_page` holds only its
+ * first page. Nothing is known of a recording with no pages (`page` null).
  */
 function isPendingBefore(
   { db }: Store,
-  source: string | null,
+  source: string,
   from: string,
+  to: string,
   page: number | null
 ) {
   const before = db
-    .query<{ first_page: number }, [string | null, string]>(
+    .query<{ first_page: number }, [string, string]>(
       `select j.first_page from turns t join transcription_jobs j on j.id = t.job_id
-        where j.source_id is ?1 and j.first_page is not null and t.start_at < ?2 order by t.start_at desc limit 1`
+        where j.source_id = ?1 and j.first_page is not null and t.start_at < ?2 order by t.start_at desc limit 1`
     )
     .get(source, from)?.first_page;
   return Boolean(
     db
-      .query<{ n: number }, [string | null, number | null, number]>(
-        `select 1 as n from transcription_jobs w where w.source_id is ?1 and w.first_page > ?3 and w.first_page < ?2
-          and (w.state in ('queued', 'submitted') or (w.state = 'withdrawn' and not exists (select 1 from transcription_jobs a
-            where a.source_id is ?1 and a.state is not 'withdrawn' and a.first_page <= w.first_page
-            and coalesce(a.last_page, a.first_page) >= w.first_page))) limit 1`
+      .query<{ n: number }, [string, number | null, number, string, string]>(
+        `select 1 as n from transcription_jobs w where w.source_id = ?1 and w.first_page > ?3 and w.first_page < ?2
+          and ((w.state in ('queued', 'submitted') and (w.capture_start is null or w.capture_end is null or (w.capture_start < ?5 and w.capture_end > ?4)))
+            or (w.state = 'withdrawn' and not exists (select 1 from transcription_jobs a
+              where a.source_id = ?1 and a.state is not 'withdrawn' and a.first_page <= w.first_page
+              and coalesce(a.last_page, a.first_page) >= w.first_page))) limit 1`
       )
-      .get(source, page, before ?? -1)
+      .get(source, page, before ?? -1, from, to)
   );
 }

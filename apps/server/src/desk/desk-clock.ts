@@ -47,6 +47,7 @@ import { decisionsNow } from "../memory/decisions";
 import { onlyDraftOf } from "../memory/draft";
 import { CONTEST_WAIT, cardsHearingOf } from "../memory/draft-contest";
 import { readMatterBook } from "../memory/matters";
+import { enabledSources } from "../memory/sources";
 import { type People, readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
@@ -221,7 +222,11 @@ export async function pollCalls(
 ) {
   const { db } = desk;
   const assignments = openAssignments(db);
-  if (assignments.length === 0 || !existsSync(storeFiles(watchDir).file)) {
+  if (
+    assignments.length === 0 ||
+    !enabledSources().some((s) => s.kind === "voice") ||
+    !existsSync(storeFiles(watchDir).file)
+  ) {
     return;
   }
   const people = await readPeopleNow();

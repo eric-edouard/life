@@ -69,7 +69,7 @@ export function logPlacedIn(
     insert into change_log (kind, ref, at)
     select distinct 'turn', ${TURN_REF}, ${clock().getTime()} from turns t
     join json_each(${json}) r
-      on t.start_at < r.value ->> 1 and t.end_at > r.value ->> 0`);
+      on t.start_at < r.value ->> 1 and t.end_at >= r.value ->> 0`);
 }
 
 export function latestSeq(db: Pick<Db, "all">) {

@@ -96,6 +96,34 @@ const server = voiceServer({
       text,
     })),
   }),
+  "/transcription-jobs/job-edges/transcript": () => ({
+    turns: [
+      {
+        captureTiming: {
+          at: "2026-10-14T09:59:59.000Z",
+          text: "early edge",
+          words: [
+            [0, 500, 6],
+            [1000, 1000, 4],
+          ],
+        },
+        speakerId: null,
+        text: "early edge",
+      },
+      {
+        captureTiming: {
+          at: "2026-10-14T10:00:00.200Z",
+          text: "inside room",
+          words: [
+            [0, 1000, 7],
+            [1500, 1700, 4],
+          ],
+        },
+        speakerId: null,
+        text: "inside room",
+      },
+    ],
+  }),
   "/transcription-jobs/job-legacy/transcript": () => ({
     turns: TURNS.map(([, , text]) => ({ speakerId: null, text })),
   }),
@@ -319,4 +347,50 @@ test("capture timing never restores deleted words", async () => {
   } finally {
     rmSync(CORRECTIONS, { force: true });
   }
+});
+
+test("fetch keeps an instantaneous word at from and excludes a room word past a fractional hangup", async () => {
+  const openEdges = () => {
+    const store = voiceStore();
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c-edges")],
+        turns: [
+          {
+            ...turnFixture(
+              0,
+              "2026-10-14T09:59:59.000Z",
+              null,
+              null,
+              "c-edges"
+            ),
+            endAt: "2026-10-14T10:00:00.000Z",
+            jobId: "job-edges",
+          },
+          {
+            ...turnFixture(
+              1,
+              "2026-10-14T10:00:00.200Z",
+              null,
+              null,
+              "c-edges"
+            ),
+            endAt: "2026-10-14T10:00:01.900Z",
+            jobId: "job-edges",
+          },
+        ],
+      })
+    );
+    return store;
+  };
+  // 1.6-second call: instantaneous word at 10:00:00.000Z is kept, room word at 1.7–1.9s is excluded.
+  const cut = await fetchOf("c-edges", undefined, 200, openEdges, {
+    at: "2026-10-14T10:00:00.000Z",
+    until: "2026-10-14T10:00:01.600Z",
+  });
+  expect(cut).toContain("unknown:speaker: edge");
+  expect(cut).not.toContain("early");
+  expect(cut).toContain("unknown:speaker: inside");
+  expect(cut).not.toContain("room");
 });
