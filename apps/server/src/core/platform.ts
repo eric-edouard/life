@@ -128,6 +128,19 @@ export function codexPath(
 export const CODEX = codexPath();
 
 /**
+ * The packaged restic binary under the app's helpers folder (`Contents/Helpers/restic` on macOS,
+ * `tools/bin/restic.exe` beside `life.exe` on Windows): shared by packaging and `host/voice.ts`.
+ */
+export function resticBinaryPath(
+  helpers: string,
+  platform: NodeJS.Platform = process.platform
+) {
+  return platform === "win32"
+    ? join(helpers, "tools", "bin", "restic.exe")
+    : join(helpers, "restic");
+}
+
+/**
  * The environment a model CLI needs to run, by name: the Unix ones and Windows' own (absent ones are skipped). No API
  * key and none of Life's secrets.
  */

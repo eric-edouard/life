@@ -4,7 +4,12 @@ import { rm } from "node:fs/promises";
 import process from "node:process";
 import { hold } from "@life/server/src/core/lock";
 import { scopedSteps, testsOfAll } from "./check-scope";
-import { hasPassed, readCleanTree, recordPassed } from "./check-trees";
+import {
+  hasPassed,
+  readCleanTree,
+  recordPassed,
+  swiftSkipReason,
+} from "./check-trees";
 import { inHeavyLane } from "./heavy-lane";
 import { startStep } from "./run-step";
 
@@ -192,21 +197,14 @@ if (tests) {
     `- scoped to the diff: ${Object.keys(steps).join(", ")}; tests ${tests.join(" ") || "none"}`
   );
 }
-let why: string | null = null;
-if (process.platform !== "darwin") {
-  why = "needs macOS";
-} else if (changed && !changed.some(isSwiftRead)) {
-  why = "no change to the phone, the helper or what they read";
-} else if (!full) {
-  // A branch's pushes before it lands (his yes of 21 Nov): the Swift builds run once, on the landing push.
-  why = "runs on the landing push (or --full)";
-}
+const why = swiftSkipReason({ changed, full, isSwiftRead });
 const tree = readCleanTree(".");
 const swift = why === null;
+const run = { full, platform: process.platform, swift };
 const passed =
   tree !== null &&
   process.argv.includes("--unless-passed") &&
-  hasPassed(".", tree, full);
+  hasPassed(".", tree, run);
 if (passed) {
   console.log(`- tree ${tree.slice(0, 12)} passed: only ${LIVE.join(", ")}`);
   for (const name of Object.keys(steps)) {
@@ -294,5 +292,5 @@ await Promise.all(results);
 
 // Recorded only when nothing changed while it ran.
 if (!passed && tree && tree === readCleanTree(".")) {
-  recordPassed(".", tree, full);
+  recordPassed(".", tree, run);
 }

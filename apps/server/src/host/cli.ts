@@ -51,7 +51,7 @@ import { connectGoogle } from "./connect-google";
 import { designCommand } from "./design-catalog-store";
 import { stage } from "./export";
 import { gateway } from "./gateway";
-import { connector } from "./http/http";
+import { connectorOrigin, phonePairProblemOf } from "./http/http";
 import { macLinkAddress } from "./http/mac-link";
 import { buildServer } from "./http/mcp";
 import { pair } from "./http/oauth";
@@ -498,15 +498,23 @@ const commands: Record<string, () => number | Promise<number>> = {
       );
       return 2;
     }
-    const code = pair(agent);
     if (!args.includes("--link")) {
-      console.log(code);
+      console.log(pair(agent));
       return 0;
     }
-    const { origin } = connector();
+    const origin = connectorOrigin();
     // The Mac link's address is the Mac's alone: Windows' phone reaches the server through its connector.
     const mac = WINDOWS ? undefined : await macLinkAddress();
-    console.log(pairLinkOf(origin, code, pairTokenOf(), mac));
+    const problem = phonePairProblemOf(origin, {
+      hasMacLink: mac !== undefined,
+      windows: WINDOWS,
+    });
+    if (problem) {
+      console.error(problem);
+      return 2;
+    }
+    const code = pair(agent);
+    console.log(pairLinkOf(origin as string, code, pairTokenOf(), mac));
     return 0;
   },
   /**

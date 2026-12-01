@@ -26,6 +26,7 @@ import {
   mintVoiceSecrets,
   pairLinkOf,
   pairTokenOf,
+  readVoiceServerFingerprint,
   recordingsEnvOf,
   recordingsLineOf,
   serverEnvOf,
@@ -489,4 +490,51 @@ test("a server.env others can read is the status line, never a status stuck on C
   } finally {
     rmSync(support, { force: true, recursive: true });
   }
+});
+
+test("RESTIC_BINARY uses the platform-aware packaged path and voice server fingerprint tracks backup config changes", async () => {
+  const macEnv = serverEnvOf(
+    inputs({ backup, backups: true, secrets: { elevenLabsKey: "el" } })
+  );
+  const winEnv = serverEnvOf(
+    inputs({
+      backup,
+      backups: true,
+      secrets: { elevenLabsKey: "el" },
+      windows: true,
+    })
+  );
+  expect(macEnv.RESTIC_BINARY).toBe(join(at.helpers, "restic"));
+  expect(winEnv.RESTIC_BINARY).toBe(
+    join(at.helpers, "tools", "bin", "restic.exe")
+  );
+  expect(winEnv.RESTIC_REPOSITORY).toBe(backup.repository);
+
+  const withoutBackup = await readVoiceServerFingerprint(at, () =>
+    Promise.resolve(inputs({ secrets: { elevenLabsKey: "el" }, windows: true }))
+  );
+  const withBackup = await readVoiceServerFingerprint(at, () =>
+    Promise.resolve(
+      inputs({
+        backup,
+        backups: true,
+        secrets: { elevenLabsKey: "el" },
+        windows: true,
+      })
+    )
+  );
+  const withOtherRepo = await readVoiceServerFingerprint(at, () =>
+    Promise.resolve(
+      inputs({
+        backup: { ...backup, repository: "/cloud/Other/restic" },
+        backups: true,
+        secrets: { elevenLabsKey: "el" },
+        windows: true,
+      })
+    )
+  );
+  expect(withoutBackup).toBeDefined();
+  expect(withBackup).toBeDefined();
+  expect(withBackup).not.toBe(withoutBackup);
+  expect(withOtherRepo).not.toBe(withBackup);
 });

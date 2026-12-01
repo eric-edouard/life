@@ -6,10 +6,12 @@ import { rereadSettings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
 import { integrationsNow } from "../integrations";
 import { NIGHTLY_EVERY_MINUTES, RESTART_AFTER_SECONDS } from "../supervised";
+import { readVoiceServerFingerprint } from "../voice";
 import {
   type Child,
   onLines,
   openInBrowser,
+  runHelper,
   startChild,
   stopChild,
 } from "./children";
@@ -49,6 +51,8 @@ export interface SupervisorAnswer {
 export interface SupervisorMachine {
   /** `life app`'s answer, read in process (`appAnswer`). */
   app: () => Promise<SupervisorAnswer>;
+  /** Effective launch fingerprints by child name (e.g. `"voice run server"`): a change restarts that child. */
+  fingerprints?: () => Promise<Partial<Record<string, string>>>;
   /** The tray's menu: the integrations now (`trayMenuOf`). */
   menu: () => Promise<TrayMenu>;
   /** Starts `args` as the child `name`, as a child of this same program. */
@@ -62,6 +66,7 @@ export interface SupervisorMachine {
 /** The supervisor's decisions, apart from the machine: what to keep running when, and what the tray shows. */
 export function supervisorOf(machine: SupervisorMachine) {
   const children = new Map<string, Child>();
+  const childFingerprints = new Map<string, string | undefined>();
   let wanted = new Map<string, string[]>();
   let answer: SupervisorAnswer = {
     nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
@@ -72,6 +77,7 @@ export function supervisorOf(machine: SupervisorMachine) {
   };
   let nightly: Child | null = null;
   let minutes = 0;
+  let queue: Promise<unknown> = Promise.resolve();
 
   const nameOf = (args: string[]) => args.join(" ");
 
@@ -95,9 +101,12 @@ export function supervisorOf(machine: SupervisorMachine) {
     });
   }
 
-  /** The set of children as `life app` answers it now: what went is stopped, what came is started. */
-  async function reconcile(): Promise<SupervisorAnswer> {
+  /** The set of children as `life app` answers it now: what went is stopped, what changed config is restarted, what came is started. */
+  async function reconcileNow(): Promise<SupervisorAnswer> {
+    // Setup commands run in separate processes: always reread settings inside the serialized turn.
+    rereadSettings();
     answer = await machine.app();
+    const nextFingerprints = (await machine.fingerprints?.()) ?? {};
     wanted = new Map(
       (answer.started ? answer.supervised : []).map((args) => [
         nameOf(args),
@@ -105,17 +114,38 @@ export function supervisorOf(machine: SupervisorMachine) {
       ])
     );
     for (const [name, child] of children) {
-      if (!wanted.has(name)) {
+      const nextFp = nextFingerprints[name];
+      const prevFp = childFingerprints.get(name);
+      const configChanged =
+        wanted.has(name) &&
+        nextFp !== undefined &&
+        prevFp !== undefined &&
+        nextFp !== prevFp;
+      if (!wanted.has(name) || configChanged) {
         children.delete(name);
+        childFingerprints.delete(name);
         machine.stop(child);
       }
     }
     for (const [name, args] of wanted) {
       if (!children.has(name)) {
+        childFingerprints.set(name, nextFingerprints[name]);
         keep(name, args);
+      } else if (
+        childFingerprints.get(name) === undefined &&
+        nextFingerprints[name] !== undefined
+      ) {
+        childFingerprints.set(name, nextFingerprints[name]);
       }
     }
     return answer;
+  }
+
+  /** Serializes concurrent reconciles (`minute` and setup mutations) so an older read never overwrites a newer one. */
+  function reconcile(): Promise<SupervisorAnswer> {
+    const run = queue.then(reconcileNow, reconcileNow);
+    queue = run.catch(() => undefined);
+    return run;
   }
 
   /** The nightly's due run: one that still runs is left to finish (its own lock would refuse a second). */
@@ -135,8 +165,6 @@ export function supervisorOf(machine: SupervisorMachine) {
   /** The supervisor's minute: the set again, the nightly on its interval, and the tray's rows. */
   async function minute(): Promise<SupervisorAnswer> {
     minutes += 1;
-    // Setup's `init` runs in its own process: read the settings it changed, not this process's first read.
-    rereadSettings();
     const now = await reconcile();
     if (minutes % Math.max(1, now.nightlyEveryMinutes) === 0) {
       nightlyNow();
@@ -155,6 +183,7 @@ export function supervisorOf(machine: SupervisorMachine) {
       machine.stop(child);
     }
     children.clear();
+    childFingerprints.clear();
     wanted = new Map();
     if (nightly) {
       machine.stop(nightly);
@@ -258,17 +287,25 @@ export async function superviseCommand(): Promise<number> {
   mkdirSync(APP_MACHINE_DIR, { recursive: true });
   // Life starts at login: its own path, rewritten every start (an update moves it).
   writeRunKey();
+  let reconcileOnMutate = () => undefined;
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
-  page = serveSetup();
+  page = serveSetup(runHelper, () => reconcileOnMutate());
   writeFileSync(PAGE_FILE, page.url);
 
   const supervisor = supervisorOf({
     app: () => Promise.resolve(appAnswer()),
+    fingerprints: async () => {
+      const voice = await readVoiceServerFingerprint();
+      return voice ? { "voice run server": voice } : {};
+    },
     menu: async () => trayMenuOf(await integrationsNow()),
     start: startChild,
     stop: stopChild,
     wait: (ms) => Bun.sleep(ms),
   });
+  reconcileOnMutate = () => {
+    supervisor.reconcile().catch(() => undefined);
+  };
 
   const tray = Bun.spawn(
     [

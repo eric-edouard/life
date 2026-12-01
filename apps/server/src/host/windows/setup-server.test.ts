@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
+import { isLoopbackOrigin, phonePairProblemOf } from "../http/http";
 import { localKey } from "../http/local-key";
 import { openInBrowser, type SetupRunner } from "./children";
 import { isSetupCommand, serveSetup } from "./setup-server";
@@ -55,6 +56,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
   };
   expect(Object.keys(app).toSorted()).toEqual([
     "nightlyEveryMinutes",
+    "phonePairProblem",
     "phonePaired",
     "restartAfterSeconds",
     "started",
@@ -167,4 +169,87 @@ test("opening the page hands back the browser's exit, so a start that leaves at 
   });
   expect(opened).toEqual([["explorer.exe", url]]);
   expect(exited).toBe(browser);
+});
+
+test("Windows phone pairing refuses loopback and non-HTTPS origins while macOS and remote HTTPS origins pass", () => {
+  for (const origin of [
+    "http://127.0.0.1:46200",
+    "https://127.0.0.1:46200",
+    "http://127.1:46200",
+    "http://localhost:46200",
+    "https://localhost.:46200",
+    "https://sub.localhost:46200",
+    "https://sub.localhost.:46200",
+    "http://0.0.0.0:46200",
+    "https://[::]:46200",
+    "http://[::1]:46200",
+    "https://[::ffff:127.0.0.1]:46200",
+  ]) {
+    expect([origin, isLoopbackOrigin(origin)]).toEqual([origin, true]);
+    expect(
+      phonePairProblemOf(origin, { hasMacLink: false, windows: true })
+    ).not.toBeNull();
+  }
+  // A public domain starting with "127." is NOT a loopback IP.
+  expect(isLoopbackOrigin("https://127.example.com")).toBe(false);
+  expect(
+    phonePairProblemOf("https://127.example.com", {
+      hasMacLink: false,
+      windows: true,
+    })
+  ).toBeNull();
+  expect(
+    phonePairProblemOf("http://life.example.test", {
+      hasMacLink: false,
+      windows: true,
+    })
+  ).toContain("https://");
+  expect(
+    phonePairProblemOf("https://life.example.test", {
+      hasMacLink: false,
+      windows: true,
+    })
+  ).toBeNull();
+  // macOS (with or without Mac link) can pair over loopback.
+  expect(
+    phonePairProblemOf("http://127.0.0.1:46200", {
+      hasMacLink: true,
+      windows: false,
+    })
+  ).toBeNull();
+  expect(
+    phonePairProblemOf(undefined, { hasMacLink: false, windows: true })
+  ).toContain("connector is off");
+});
+
+test("setup server invokes onMutate after mutating commands and skips read-only commands", async () => {
+  let mutations = 0;
+  const local = serveSetup(
+    () => Promise.resolve({ code: 0 }),
+    () => {
+      mutations += 1;
+    }
+  );
+  const bearer = new URL(local.url).hash.slice(1);
+  const localUrl = new URL(local.url);
+  localUrl.hash = "";
+  const postRun = (args: string[]) =>
+    fetch(new URL("/run", localUrl), {
+      body: JSON.stringify({ args }),
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        origin: localUrl.origin,
+      },
+      method: "POST",
+    }).then((r) => r.text());
+  try {
+    await postRun(["backup", "folders"]);
+    expect(mutations).toBe(0);
+    await postRun(["backup", "start", "C:\\Users\\Sam\\OneDrive\\Life"]);
+    expect(mutations).toBe(1);
+    await postRun(["settings", "set", '{"voice":{"backups":true}}']);
+    expect(mutations).toBe(2);
+  } finally {
+    local.close();
+  }
 });

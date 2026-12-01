@@ -10,7 +10,7 @@ import tokensCss from "../../../../../assets/brand/tokens.css" with {
 };
 import { readSettings, rereadSettings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
-import { text } from "../http/http";
+import { connectorOrigin, phonePairProblemOf, text } from "../http/http";
 import { keyRefusal, localKey } from "../http/local-key";
 import { integrationsNow } from "../integrations";
 import { openInBrowser, runHelper, type SetupRunner } from "./children";
@@ -159,8 +159,21 @@ function fileOf(pathname: string): Response | null {
   return null;
 }
 
+/** Setup commands that only read state and need not trigger supervisor reconciliation. */
+const READ_ONLY_COMMANDS = new Set([
+  "backup folders",
+  "computer",
+  "pair --link",
+  "voice status",
+]);
+
 /** `POST /run`: one setup command, its lines streamed as they come, then its errors' last line and its exit. */
-async function runSetupCommand(req: Request, run: SetupRunner, port: number) {
+async function runSetupCommand(
+  req: Request,
+  run: SetupRunner,
+  port: number,
+  onMutate?: () => void
+) {
   if (!isOwnOrigin(req.headers.get("origin"), port)) {
     return text("not our page", 403);
   }
@@ -186,6 +199,9 @@ async function runSetupCommand(req: Request, run: SetupRunner, port: number) {
         }
         send(line);
       });
+      if (code === 0 && !READ_ONLY_COMMANDS.has(args.join(" "))) {
+        onMutate?.();
+      }
       if (error) {
         send(`error: ${error}`);
       }
@@ -208,7 +224,10 @@ async function runSetupCommand(req: Request, run: SetupRunner, port: number) {
  * Every call but the page's own files carries the local key as a bearer, a POST also its own origin, and every request
  * this server's own `Host`.
  */
-export function serveSetup(run: SetupRunner = runHelper): SetupServer {
+export function serveSetup(
+  run: SetupRunner = runHelper,
+  onMutate?: () => void
+): SetupServer {
   const key = keyRefusal();
   // The port the system chose, known once the listener has it: every request comes after that.
   let port = 0;
@@ -227,7 +246,17 @@ export function serveSetup(run: SetupRunner = runHelper): SetupServer {
       }
       await next();
     })
-    .get("/app", () => Response.json(appAnswer()))
+    .get("/app", () => {
+      // Read fresh so newly saved settings (e.g. connector.origin) update phonePairProblem immediately.
+      rereadSettings();
+      return Response.json({
+        ...appAnswer(),
+        phonePairProblem: phonePairProblemOf(connectorOrigin(), {
+          hasMacLink: false,
+          windows: true,
+        }),
+      });
+    })
     // Read fresh: setup's `init` and `settings set` run in their own processes and write it.
     .get("/settings", () => Response.json(readSettings()))
     .get("/integrations", async () => {
@@ -246,7 +275,7 @@ export function serveSetup(run: SetupRunner = runHelper): SetupServer {
         { headers: { "content-type": "image/svg+xml" } }
       );
     })
-    .post("/run", (c) => runSetupCommand(c.req.raw, run, port))
+    .post("/run", (c) => runSetupCommand(c.req.raw, run, port, onMutate))
     .notFound(() => text("not found", 404));
   const server = Bun.serve({
     // No stack traces or source in an error page: this answers setup, before any key.

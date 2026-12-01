@@ -10,6 +10,7 @@ import {
   resticRelease,
   uvRelease,
 } from "@life/server/src/core/pinned";
+import { resticBinaryPath } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 import { buildServer } from "../apps/voice/apps/server/scripts/build-server";
 import {
@@ -211,20 +212,21 @@ const quietBin = (
 await cp(join(quietBin, "voice-quiet"), join(helpers, "voice-quiet"));
 await buildServer(helpers);
 await rename(join(helpers, "NOTICE"), join(resources, "voice-NOTICE"));
+const resticDest = resticBinaryPath(helpers, "darwin");
 await run([
   "sh",
   "-c",
   'bunzip2 -c "$1" > "$2"',
   "sh",
   await fetched(resticRelease(arch)),
-  join(helpers, "restic"),
+  resticDest,
 ]);
 const uv = uvRelease(arch);
 await run([
   ...["tar", "-xzf", await fetched(uv), "-C", helpers],
   ...["--strip-components", "1", `${basename(uv.url, ".tar.gz")}/uv`],
 ]);
-await run(["chmod", "755", join(helpers, "restic"), join(helpers, "uv")]);
+await run(["chmod", "755", resticDest, join(helpers, "uv")]);
 await mkdir(join(resources, "embedder"));
 await cp(
   await fetched(EMBEDDER_FILE),
