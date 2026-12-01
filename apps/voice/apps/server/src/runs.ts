@@ -4,11 +4,7 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import {
-  holdsTurn,
-  intelligenceRuns as runs,
-  settled,
-} from "@voice/db/schema";
+import { holdsTurn, intelligenceRuns as runs, settled } from "@voice/db/schema";
 import { and, desc, eq, lte, type SQL, sql } from "drizzle-orm";
 import { TURN_REF } from "./change-log";
 import { renderSpeakers, tokenNames } from "./speaker-tokens";

@@ -64,6 +64,7 @@ const wrappedArgument = /((?:systemName|systemImage):)\s*\n\s*/g;
 const comment = /\/\*[\s\S]*?\*\//g;
 const ignored =
   /\/(?:Fixtures|E2E)\/|(?:Previews?|Catalog(?:AdditionalSamples)?)\.swift$/;
+const LEGACY_APP_PREFIX = /^apps\/lifelog\/apps\/ios\/Lifelog\//;
 type Exception = (typeof exceptions)[number];
 
 test("system symbols and marks without a design only shrink", () => {
@@ -116,7 +117,7 @@ test("system symbols and marks without a design only shrink", () => {
   if (base.success) {
     const before: Exception[] = JSON.parse(base.stdout.toString());
     const norm = (p: string) =>
-      p.replace(/^apps\/lifelog\/apps\/ios\/Lifelog\//, "apps/voice/apps/ios/Life/");
+      p.replace(LEGACY_APP_PREFIX, "apps/voice/apps/ios/Life/");
     for (const e of found) {
       const old = before.find(
         (x) =>

@@ -243,16 +243,12 @@ test("the L is one outline: the icons', the wordmark's and the menu bar's are th
   expect([
     await outline("assets/brand/life.svg"),
     await outline("assets/icon/icon.svg"),
-    await outline(
-      "apps/voice/apps/ios/Life/AppIcon.icon/Assets/glyph.svg"
-    ),
+    await outline("apps/voice/apps/ios/Life/AppIcon.icon/Assets/glyph.svg"),
   ]).toEqual([l, l, l]);
 });
 
 test("the ask field floats in native Liquid Glass (1 Dec 2026 pick)", async () => {
-  const field = await asset(
-    "apps/voice/apps/ios/Life/Field/AskField.swift"
-  );
+  const field = await asset("apps/voice/apps/ios/Life/Field/AskField.swift");
   expect(field).toContain(".glassEffect(.regular.interactive(),");
   expect(field).not.toContain(".background(Palette.tile,");
 });

@@ -45,11 +45,11 @@ const MODEL_CALL_FILES = [
 ];
 // Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines).
 const CAPS: Record<string, number> = {
+  "apps/server/src/memory/units.test.ts": 1179,
   "apps/voice/apps/server/src/jobs.test.ts": 1104,
   "apps/voice/apps/server/src/people.test.ts": 988,
   "apps/voice/apps/server/src/people.ts": 1177,
   "apps/voice/packages/db/src/schema/index.ts": 1065,
-  "apps/server/src/memory/units.test.ts": 1179,
 };
 
 let code: Map<string, string> | undefined;
@@ -215,13 +215,12 @@ const linesMatching = (
   voice = false,
   among = texts()
 ) =>
-  [...among, ...(voice ? codeUnder("apps/voice") : [])].flatMap(
-    ([f, text]) =>
-      except.includes(f)
-        ? []
-        : text
-            .split("\n")
-            .flatMap((l, i) => (pattern.test(l) ? [`${f}:${i + 1}`] : []))
+  [...among, ...(voice ? codeUnder("apps/voice") : [])].flatMap(([f, text]) =>
+    except.includes(f)
+      ? []
+      : text
+          .split("\n")
+          .flatMap((l, i) => (pattern.test(l) ? [`${f}:${i + 1}`] : []))
   );
 
 // 8 Nov 2026: three bare 3s decided "what must not be missed" apart. A threshold is named once, in records/unit.ts.

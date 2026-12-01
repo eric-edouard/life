@@ -73,18 +73,6 @@ let steps: Record<string, string[]> = {
     "-p",
     "test_contract.py",
   ],
-  "voice test": [
-    "bun",
-    "test",
-    // A fresh global per file, so the preload runs for each (`--parallel` below implies it).
-    "--isolate",
-    "--timeout",
-    "60000",
-    ...noteTestFile,
-    `./${voice}/apps/server/`,
-    `./${voice}/apps/stt-bench/`,
-    `./${voice}/packages/`,
-  ],
   openapi: ["bun", `${voice}/apps/server/scripts/openapi.ts`, "--check"],
   "py compile": [
     "python3",
@@ -106,6 +94,18 @@ let steps: Record<string, string[]> = {
     "bun",
     `${voice}/apps/server/scripts/eval-voices.ts`,
     "--check",
+  ],
+  "voice test": [
+    "bun",
+    "test",
+    // A fresh global per file, so the preload runs for each (`--parallel` below implies it).
+    "--isolate",
+    "--timeout",
+    "60000",
+    ...noteTestFile,
+    `./${voice}/apps/server/`,
+    `./${voice}/apps/stt-bench/`,
+    `./${voice}/packages/`,
   ],
 };
 

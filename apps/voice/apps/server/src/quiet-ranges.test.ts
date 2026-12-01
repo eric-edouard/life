@@ -1,11 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import {
-  conversations,
-  sources,
-  type Turn,
-  type Word,
-} from "@voice/db/schema";
+import { conversations, sources, type Turn, type Word } from "@voice/db/schema";
 import type { Server } from "bun";
 import { createApp } from "./app";
 import { sha256Hex } from "./config";

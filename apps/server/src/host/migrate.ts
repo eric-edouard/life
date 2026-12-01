@@ -205,7 +205,8 @@ function atomicMove(from: string, to: string) {
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "EXDEV") {
       throw new Error(
-        `cannot move ${from} to ${to} across volumes; move it by hand`
+        `cannot move ${from} to ${to} across volumes; move it by hand`,
+        { cause: e }
       );
     }
     throw e;
@@ -231,6 +232,44 @@ function rewriteOwnerOnly(path: string, from: string, to: string) {
   return true;
 }
 
+/** Renames a SQLite file together with any WAL/SHM companions present beside it. */
+function moveSqliteWithSides(from: string, to: string) {
+  for (const suffix of SQLITE_SIDE_FILES) {
+    if (existsSync(`${from}${suffix}`)) {
+      atomicMove(`${from}${suffix}`, `${to}${suffix}`);
+    }
+  }
+}
+
+/** Refuses if any planned move already has a target on disk, so nothing is overwritten. */
+function assertNoDiskConflicts(pairs: [boolean, string, string][]) {
+  const conflicts = pairs
+    .filter(([planned, , to]) => planned && existsSync(to))
+    .map(([, from, to]) => `${from} and ${to}`);
+  if (conflicts.length > 0) {
+    throw new Error(
+      `both old and new voice paths exist (${conflicts.join("; ")}); move nothing`
+    );
+  }
+}
+
+/** Ensures LifelogHost is not running and stops all voice launchd jobs before renaming live folders. */
+async function stopVoiceBeforeMove(o: VoiceDiskMove) {
+  const checkHost = o.isHostRunning ?? isLifelogHostRunning;
+  if (await checkHost()) {
+    throw new Error(
+      "LifelogHost is still running; quit it before moving voice's folders"
+    );
+  }
+  if (!WINDOWS) {
+    const stop = o.stopJob ?? stopRunning;
+    for (const job of VOICE_JOBS) {
+      // biome-ignore lint/performance/noAwaitInLoops: stop each launchd job before moving open files
+      await stop(job);
+    }
+  }
+}
+
 /**
  * Moves voice's legacy folders (`APP_DATA/lifelog`, `APP_DATA/lifelog-quiet`) and watch store (`watch/lifelog.sqlite`)
  * into `APP_MACHINE_DIR/voice*` and `watch/voice.sqlite`. Runs only once per machine under its own lock, never from a
@@ -240,9 +279,10 @@ export async function migrateVoiceDisk(o: VoiceDiskMove = {}) {
   const appData = o.appData ?? APP_DATA;
   const machineDir = o.machineDir ?? APP_MACHINE_DIR;
   const state = o.state ?? LIFE_STATE_DIR;
-  const isCheckoutOwn =
-    o.isCheckoutOwn ?? (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife());
-  const canMoveFolders = !isCheckoutOwn;
+  const canMoveFolders = !(
+    o.isCheckoutOwn ??
+    (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife())
+  );
   const canMoveWatch = !isAppState(state);
 
   const oldVoice = join(appData, "lifelog");
@@ -252,10 +292,13 @@ export async function migrateVoiceDisk(o: VoiceDiskMove = {}) {
   const oldWatch = join(state, "watch", "lifelog.sqlite");
   const newWatch = join(state, "watch", "voice.sqlite");
 
-  const hasFolders =
-    canMoveFolders && (existsSync(oldVoice) || existsSync(oldQuiet));
-  const hasWatch = canMoveWatch && existsSync(oldWatch);
-  if (!(hasFolders || hasWatch)) {
+  const pending = () => ({
+    quiet: canMoveFolders && existsSync(oldQuiet),
+    voice: canMoveFolders && existsSync(oldVoice),
+    watch: canMoveWatch && existsSync(oldWatch),
+  });
+  const initial = pending();
+  if (!(initial.voice || initial.quiet || initial.watch)) {
     return null;
   }
 
@@ -263,39 +306,20 @@ export async function migrateVoiceDisk(o: VoiceDiskMove = {}) {
   const lock = join(machineDir, "voice-disk.migrate.lock");
   waitFor(lock, "voice disk step");
   try {
-    const moveVoice = canMoveFolders && existsSync(oldVoice);
-    const moveQuiet = canMoveFolders && existsSync(oldQuiet);
-    const moveWatch = canMoveWatch && existsSync(oldWatch);
-    if (!(moveVoice || moveQuiet || moveWatch)) {
+    const plan = pending();
+    if (!(plan.voice || plan.quiet || plan.watch)) {
       return null;
     }
-    const conflicts = [
-      moveVoice && existsSync(newVoice) ? `${oldVoice} and ${newVoice}` : "",
-      moveQuiet && existsSync(newQuiet) ? `${oldQuiet} and ${newQuiet}` : "",
-      moveWatch && existsSync(newWatch) ? `${oldWatch} and ${newWatch}` : "",
-    ].filter(Boolean);
-    if (conflicts.length > 0) {
-      throw new Error(
-        `both old and new voice paths exist (${conflicts.join("; ")}); move nothing`
-      );
-    }
-    if (moveVoice || moveQuiet) {
-      const checkHost = o.isHostRunning ?? isLifelogHostRunning;
-      if (await checkHost()) {
-        throw new Error(
-          "LifelogHost is still running; quit it before moving voice's folders"
-        );
-      }
-      if (!WINDOWS) {
-        const stop = o.stopJob ?? stopRunning;
-        for (const job of VOICE_JOBS) {
-          // biome-ignore lint/performance/noAwaitInLoops: stop each launchd job before moving open files
-          await stop(job);
-        }
-      }
+    assertNoDiskConflicts([
+      [plan.voice, oldVoice, newVoice],
+      [plan.quiet, oldQuiet, newQuiet],
+      [plan.watch, oldWatch, newWatch],
+    ]);
+    if (plan.voice || plan.quiet) {
+      await stopVoiceBeforeMove(o);
     }
     let serverEnv = false;
-    if (moveVoice) {
+    if (plan.voice) {
       atomicMove(oldVoice, newVoice);
       serverEnv = rewriteOwnerOnly(
         join(newVoice, "server.env"),
@@ -303,22 +327,13 @@ export async function migrateVoiceDisk(o: VoiceDiskMove = {}) {
         newVoice
       );
     }
-    if (moveQuiet) {
+    if (plan.quiet) {
       atomicMove(oldQuiet, newQuiet);
     }
-    if (moveWatch) {
-      for (const suffix of SQLITE_SIDE_FILES) {
-        if (existsSync(`${oldWatch}${suffix}`)) {
-          atomicMove(`${oldWatch}${suffix}`, `${newWatch}${suffix}`);
-        }
-      }
+    if (plan.watch) {
+      moveSqliteWithSides(oldWatch, newWatch);
     }
-    return {
-      quiet: moveQuiet,
-      serverEnv,
-      voice: moveVoice,
-      watch: moveWatch,
-    };
+    return { ...plan, serverEnv };
   } finally {
     rmSync(lock, { force: true });
   }

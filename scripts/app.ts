@@ -186,10 +186,7 @@ const VOICE = join(ROOT, "apps", "voice");
 const helpers = join(contents, "Helpers");
 const resources = join(contents, "Resources");
 const quiet = ["--package-path", join(VOICE, "apps", "mac-quiet")];
-const scratch = [
-  "--scratch-path",
-  join(VOICE, ".build", "mac-quiet-release"),
-];
+const scratch = ["--scratch-path", join(VOICE, ".build", "mac-quiet-release")];
 await run([
   "swift",
   "build",
@@ -240,10 +237,7 @@ await writeFile(
 await mkdir(join(resources, "identity"));
 for (const f of ["app.py", "pyproject.toml", "uv.lock"]) {
   // biome-ignore lint/performance/noAwaitInLoops: three small copies
-  await cp(
-    join(VOICE, "apps", "identity", f),
-    join(resources, "identity", f)
-  );
+  await cp(join(VOICE, "apps", "identity", f), join(resources, "identity", f));
 }
 
 // git and gog on one PATH folder, the bridges built for this chip, and where their sources are.

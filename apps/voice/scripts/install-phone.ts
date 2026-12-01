@@ -82,9 +82,7 @@ const isBuilt =
   (await Bun.file(keyFile)
     .text()
     .catch(() => "")) === key &&
-  (await Bun.file(
-    `${products}/Release-iphoneos/Life.app/Info.plist`
-  ).exists());
+  (await Bun.file(`${products}/Release-iphoneos/Life.app/Info.plist`).exists());
 if (isBuilt) {
   console.log(
     "build: skipped, the iOS app has not changed since the last build"
