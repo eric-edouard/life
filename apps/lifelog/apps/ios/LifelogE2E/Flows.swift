@@ -341,15 +341,22 @@ import XCTest
         let keyboard = app.keyboards.firstMatch
         appears(keyboard, "the software keyboard")
         XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY)
+        let oneLineHeight = field.frame.height
+        let send = app.buttons["Send"]
+        XCTAssertEqual(field.frame.midY, send.frame.midY, accuracy: 1)
         shoot("kb-bottom")
         field.typeText(
             "Could you plan a weekend trip with a few options for each day and some time to explore the town?")
         XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY)
+        XCTAssertGreaterThan(field.frame.height, oneLineHeight)
+        XCTAssertEqual(field.frame.midY, send.frame.midY, accuracy: 1)
         shoot("kb-multiline")
-        app.buttons["Send"].tap()
+        send.tap()
         vanishes(keyboard, "keyboard dismissed")
         appears(app.staticTexts["Weekend plans"], "the long answer")
         poll("the beginning of the long answer is visible") { app.staticTexts["Weekend plans"].isHittable }
+        XCTAssertEqual(field.frame.height, oneLineHeight, accuracy: 1)
+        XCTAssertEqual(field.frame.midY, send.frame.midY, accuracy: 1)
         shoot("kb-long-answer")
         app.scrollViews.firstMatch.swipeDown()
         field.tap()
@@ -359,6 +366,8 @@ import XCTest
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.3)).press(
             forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.97)))
         vanishes(keyboard, "interactive keyboard dismissal")
+        XCTAssertEqual(field.frame.height, oneLineHeight, accuracy: 1)
+        XCTAssertEqual(field.frame.midY, send.frame.midY, accuracy: 1)
         shoot("kb-dismissed")
     }
 }
