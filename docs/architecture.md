@@ -237,7 +237,7 @@ core  ←  records  ←  models, sources, todo-list, payments, web-search, apify
 | `web-search/` | The web search contract (`WebSearchProvider`), one file per provider, and the chain over them (`webSearch`, `backend.ts`); only the desk uses it |
 | `memory/` | The pipeline (units, episodes, observations, pages), the ledger and its readers, people and places, search, the source registry (`sources.ts`, with the agent's own source) and the nightly email's rendering |
 | `personal/` | The add-ons' code (`docs/glossary.md`, "add-on"): personas, histories and the person read's parts they supply (`person-parts.ts`, with `readPerson`, the person read as the connector and the command give it). Imports `memory/`; `memory/` never imports it, so the core runs with every add-on off |
-| `host/` | What runs, and the only layer that knows which host it is on: the jobs (watch, hear, archive, nightly, backup), the asks (`asks.ts`), `changeTodoItem` and `inbound`, the CLI and its commands (import, export, init, health), `http/` (the connector, the issuer, the brand), `status/` (the status snapshot, Life's status), and the outputs (report, the Past calendar, the appointments) |
+| `host/` | What runs, and the only layer that knows which host it is on: the jobs (watch, hear, archive, nightly, backup, gateway), the asks (`asks.ts`), `changeTodoItem` and `inbound`, the CLI and its commands (import, export, init, health), `http/` (the connector, the issuer, the brand), `status/` (the status snapshot, Life's status), and the outputs (report, the Past calendar, the appointments) |
 | `desk/` | The desk, which starts and wakes his registered agents: its store, the wait contract, the clock, the runtimes it drives (`runtimes/contract.ts`), its helper, and the command line's entry (`life-entry.ts`, host's commands and the desk's). Nothing imports it |
 | `test-data/` | The made-up data tests read |
 
@@ -274,7 +274,7 @@ helper commands `life app` lists as supervised kept running, the nightly every 3
 `~/Library/Application Support/Life`, secrets as the files `SECRETS` names there (`core/secret.ts`). The app never reads
 Life's files: it asks the helper (`app`, `computer`, `settings`, `init`, `ai`, `backup start`, `pair`, `sign-in`), so their
 shape lives in one place. It starts Life at launch. Updates come through Sparkle.
-Its menu bar and setup window are native SwiftUI, reading the integrations from the watcher's local status reads
+Its menu bar and setup window are native SwiftUI, reading the integrations from the gateway's local status reads
 (`apps/server/src/host/http/status-reads.ts` on `LOCAL_PORT` (`http.ts`), behind its local key (`keyRefusal`, `local-key.ts`; `LIFE_STATE_DIR/local.key`, mode 600); no tunnel ever points
 there): `docs/status-reads.md`.
 
@@ -294,7 +294,7 @@ Velopack installed it in. Updates are Velopack's without its SDK: `life.exe` rea
 
 ## Pages
 
-Life serves no web pages but Windows' setup (below). The watcher's server serves the connector, its issuer and the brand, and none of the owner's
+Life serves no web pages but Windows' setup (below). The gateway's server serves the connector, its issuer and the brand, and none of the owner's
 data before a token. Every route is a Hono app; `server.ts` mounts one app per port and `Bun.serve` only listens. The web
 app and the legacy portrait (`/me`) were removed on 8 Nov 2026; the server version will build what it needs.
 
