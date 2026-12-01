@@ -534,12 +534,14 @@ function nativeWindowStartMs(
     return;
   }
   const stored = readJson<WhatsappCheckpoint>(checkpointPath)?.completedAt;
-  const anchor =
-    typeof stored === "number" && Number.isFinite(stored)
-      ? stored
-      : Date.parse(newestNativeAt);
+  const hasStored = typeof stored === "number" && Number.isFinite(stored);
+  const anchor = hasStored ? stored : Date.parse(newestNativeAt);
   if (!Number.isFinite(anchor)) {
     return;
+  }
+  // Persist the pre-checkpoint baseline before inserts so a mid-poll media failure cannot advance past older rows.
+  if (!hasStored) {
+    writeJson(checkpointPath, { completedAt: anchor });
   }
   return Math.min(now, anchor) - WINDOW_S * SECOND;
 }

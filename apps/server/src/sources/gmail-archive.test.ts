@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterAll, expect, setSystemTime, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openReadOnly } from "../core/sqlite";
@@ -553,10 +553,10 @@ test("before any copy, the Gmail read finds nothing rather than throwing", () =>
 
 const DAY_MS = 24 * HOUR_MS;
 
-test("a page-2 live failure after page-1 inserts does not advance the checkpoint past the gap across a restart", async () => {
+function pagedLiveFixture(page2Error: string) {
   const g = fakeGog();
   g.live.set(ME, ["seed"]);
-  g.messages.set("seed", got("seed"));
+  g.messages.set("seed", got("seed", { internalDate: T0 - HOUR_MS }));
   const archive = dir();
   const baseRun = g.run as unknown as (cmd: string[]) => Promise<unknown>;
   const cutoffs: string[] = [];
@@ -578,11 +578,7 @@ test("a page-2 live failure after page-1 inserts does not advance the checkpoint
     const threshold = Number(cutoff.slice(6)) * 1000;
     const isPage2 = cmd.includes("--page=p2");
     if (isPage2 && failPage2) {
-      return Promise.resolve({
-        ...ok,
-        code: 1,
-        stderr: "synthetic page-2 failure",
-      });
+      return Promise.resolve({ ...ok, code: 1, stderr: page2Error });
     }
     const batch = isPage2 ? [ordered[1]] : [ordered[0]];
     const messages = batch
@@ -597,7 +593,20 @@ test("a page-2 live failure after page-1 inserts does not advance the checkpoint
       }),
     });
   };
-  const options = { accounts: () => [ME], archive, run: run as never };
+  return {
+    archive,
+    cutoffs,
+    heal: () => {
+      failPage2 = false;
+    },
+    options: { accounts: () => [ME], archive, run: run as never },
+  };
+}
+
+test("a page-2 live failure after page-1 inserts does not advance the checkpoint past the gap across a restart", async () => {
+  const { archive, cutoffs, heal, options } = pagedLiveFixture(
+    "synthetic page-2 failure"
+  );
 
   at(0);
   expect(await gmailCopier(options)()).toBe(1);
@@ -616,7 +625,7 @@ test("a page-2 live failure after page-1 inserts does not advance the checkpoint
   ]);
 
   // Restart: a fresh copier still uses Pass 1's completed checkpoint, skips `newer`, and fetches `gap`.
-  failPage2 = false;
+  heal();
   at((6 * DAY_MS) / 1000 + 60);
   expect(await gmailCopier(options)()).toBe(1);
   expect(new Set(cutoffs).size).toBe(1);
@@ -746,4 +755,40 @@ test("a failing file insert rolls back the Gmail message row in the same SQLite 
   } finally {
     db.close();
   }
+});
+
+test("a pre-checkpoint Gmail archive persists its baseline before page-1 inserts so a page-2 failure still recovers the gap", async () => {
+  const { archive, cutoffs, heal, options } = pagedLiveFixture(
+    "upgrade page-2 failure"
+  );
+
+  // Seed an archive with rows + cursor, then remove the checkpoint file to simulate a pre-checkpoint upgrade.
+  at(0);
+  expect(await gmailCopier(options)()).toBe(1);
+  const checkpoint = archiveCheckpointPath("gmail", archive);
+  rmSync(checkpoint, { force: true });
+  expect(existsSync(checkpoint)).toBe(false);
+
+  // First post-upgrade pass inserts page 1 (+5d), then fails on page 2 (+2d).
+  at((6 * DAY_MS) / 1000);
+  await expect(gmailCopier(options)()).rejects.toThrow(
+    "upgrade page-2 failure"
+  );
+  // Pre-upgrade baseline was persisted before page 1 committed.
+  expect(existsSync(checkpoint)).toBe(true);
+  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual([
+    "th-seed",
+    "th-newer",
+  ]);
+
+  // Retry uses the persisted pre-upgrade cutoff (not +5d max(at)) and recovers `gap`.
+  heal();
+  at((6 * DAY_MS) / 1000 + 60);
+  expect(await gmailCopier(options)()).toBe(1);
+  expect(new Set(cutoffs).size).toBe(1);
+  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual([
+    "th-seed",
+    "th-gap",
+    "th-newer",
+  ]);
 });

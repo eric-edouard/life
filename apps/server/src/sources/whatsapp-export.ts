@@ -269,8 +269,10 @@ const INSERT = `insert or ignore into messages
   values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 /** A chat's dedupe key across re-exports: its normalized chat name when known, else its own export chat id. */
-const chatKeyOf = (chatName: string | null, chat: string) =>
-  chatName?.trim().toLowerCase() || chat;
+const chatKeyOf = (chatName: string | null, chat: string) => {
+  const named = chatName?.trim().toLowerCase();
+  return named ? `name:${named}` : `chat:${chat}`;
+};
 
 /** A message as two exports of one chat both say it: its chat, its side, its sender and its words. */
 const sayingOf = (m: {

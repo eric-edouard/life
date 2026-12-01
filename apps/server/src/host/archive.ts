@@ -269,19 +269,22 @@ export async function runArchiveLoop({
     readExports();
     return;
   }
-  launch();
-  readExports();
-  while (!signal?.aborted && shouldContinue()) {
-    // ponytail: 5 s poll; a message sent and deleted within one tick is missed. Watch the WAL file if that matters.
-    // biome-ignore lint/performance/noAwaitInLoops: sequential poll loop
-    await Promise.all([keepOpen(), wait()]);
-    if (signal?.aborted || !shouldContinue()) {
-      break;
-    }
+  try {
     launch();
     readExports();
+    while (!signal?.aborted && shouldContinue()) {
+      // ponytail: 5 s poll; a message sent and deleted within one tick is missed. Watch the WAL file if that matters.
+      // biome-ignore lint/performance/noAwaitInLoops: sequential poll loop
+      await Promise.all([keepOpen(), wait()]);
+      if (signal?.aborted || !shouldContinue()) {
+        break;
+      }
+      launch();
+      readExports();
+    }
+  } finally {
+    await Promise.allSettled(pending);
   }
-  await Promise.allSettled(pending);
 }
 
 /**

@@ -43,9 +43,14 @@ const PAUSE_MAX = 15 * MIN;
 const CALL_MS = MIN;
 /** The whole mailbox he backfills, and so his newer mail: never a draft, never spam. */
 const BACKFILL_QUERY = "-in:drafts -in:spam";
-/** His newer mail: from a day before the newest message kept (Gmail's `after:` takes seconds), else the last 2 days. */
-const liveQueryOf = (newest: string | undefined) =>
-  `${newest ? `after:${Math.floor((Date.parse(newest) - DAY) / 1000)}` : "newer_than:2d"} ${BACKFILL_QUERY}`;
+/** His newer mail: from a day before the completed checkpoint (clamped to now; Gmail's `after:` takes seconds), else the last 2 days. */
+const liveQueryOf = (newest: string | undefined) => {
+  const ms = newest ? Date.parse(newest) : Number.NaN;
+  const start = Number.isFinite(ms)
+    ? `after:${Math.floor((Math.min(clock().getTime(), ms) - DAY) / 1000)}`
+    : "newer_than:2d";
+  return `${start} ${BACKFILL_QUERY}`;
+};
 /** gog's words for a message gone between its search and its get: skipped, never a failure. */
 const GONE = /not found|404/i;
 /** Ids a pass: a full page of the live step, a smaller one of the backfill so a backlog drains without flooding. */
@@ -261,7 +266,13 @@ function readAccountCheckpoint(
         "select max(at) as at from messages where account = ?"
       )
       .get(account)?.at;
-    return { completedAt: newest ?? undefined, firstPassDone: true };
+    const baseline: GmailCheckpoint = {
+      completedAt: newest ?? undefined,
+      firstPassDone: true,
+    };
+    // Persist the pre-checkpoint baseline before copyNewer inserts page 1 so a page-2 failure cannot jump past it.
+    writeAccountCheckpoint(path, account, baseline);
+    return baseline;
   }
   return { firstPassDone: false };
 }
