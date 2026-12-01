@@ -103,7 +103,7 @@ test("the quiet line uses the submission instant even if a wait finishes later",
   const people = await who.readPeople();
   const read = spyOn(who, "readPeople").mockImplementation(() =>
     Promise.resolve().then(() => {
-      advance(10);
+      advance(20);
       return people;
     })
   );
@@ -151,10 +151,27 @@ test("concurrent quiet-line updates on one assignment keep submission order", as
       await new Promise<void>((resolve) => {
         releaseFirst = resolve;
       });
-      advance(10);
+      advance(20);
     }
     return people;
   });
+  const deskStore = await import("./desk-store");
+  const realOrder = deskStore.inQuietLineOrder;
+  let queuedSecond!: () => void;
+  const secondQueued = new Promise<void>((resolve) => {
+    queuedSecond = resolve;
+  });
+  let queued = 0;
+  const orderSpy = spyOn(deskStore, "inQuietLineOrder").mockImplementation(
+    (db, idArg, run) => {
+      queued += 1;
+      const p = realOrder(db, idArg, run);
+      if (queued === 3) {
+        queuedSecond();
+      }
+      return p;
+    }
+  );
   try {
     await callDoorOf(t, id, "write_notes", {
       doing: "Initial step",
@@ -174,13 +191,16 @@ test("concurrent quiet-line updates on one assignment keep submission order", as
     await firstEntered;
     const secondAt = clock().toISOString();
     const secondEta = ahead(5 * 60_000);
-    const second = callDoorOf(t, id, "write_notes", {
-      doing: "Later note in same millisecond",
+    // 5 minutes + 10 ms ahead at submission: valid when submitted, past the 5-minute floor after the first wait advances 20 ms.
+    const secondUntil = ahead(5 * 60_000 + 10);
+    const second = callDoorOf(t, id, "set_wait", {
+      doing: "Later wait in same millisecond",
       eta: secondEta,
-      text: "latest notes",
+      events: [ANA],
+      reason: "later",
+      until: secondUntil,
     });
-    // Wait a tick for the second call to queue behind the first before releasing the first.
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await secondQueued;
     releaseFirst();
     const [firstRes, secondRes] = await Promise.all([first, second]);
     expect(firstRes).toContain('"isError":false');
@@ -188,12 +208,13 @@ test("concurrent quiet-line updates on one assignment keep submission order", as
     const saved = quietLineOf(t.desk.db, assignmentId);
     expect(saved).toMatchObject({
       at: secondAt,
-      doing: "Later note in same millisecond",
+      doing: "Later wait in same millisecond",
       eta: secondEta,
     });
     expect(saved?.rev).toBeTruthy();
     expect(saved?.rev).not.toBe(initialRev);
   } finally {
+    orderSpy.mockRestore();
     read.mockRestore();
   }
 });

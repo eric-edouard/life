@@ -342,8 +342,13 @@ function filterRefusalOf(
  * `set_wait`: assignment `s`'s new wait, or why it is refused (the old wait then stands): a channel unknown, off or that
  * cannot be read, keys a filter's channels cannot answer, or a person who is no one Life knows.
  */
-export async function setWait(desk: Desk, s: AssignmentRow, input: unknown) {
-  const r = waitOf(input, clock().getTime());
+export async function setWait(
+  desk: Desk,
+  s: AssignmentRow,
+  input: unknown,
+  at = clock()
+) {
+  const r = waitOf(input, at.getTime());
   const { wait } = r;
   if (!wait) {
     return r;

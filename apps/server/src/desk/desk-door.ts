@@ -251,7 +251,7 @@ function doorServer(desk: Desk, id: string) {
       const line = { doing, eta };
       const at = quietLineAt(line);
       return await inQuietLineOrder(desk.db, s.id, async () => {
-        const r = await setWait(desk, s, w);
+        const r = await setWait(desk, s, w, at);
         if (!("error" in r)) {
           writeQuietLineOf(s, line, at);
         }
