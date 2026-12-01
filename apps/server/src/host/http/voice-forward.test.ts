@@ -1,6 +1,8 @@
 import { afterAll, expect, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
+import { connect } from "node:net";
 import { gzipSync } from "node:zlib";
+import { Hono } from "hono";
 import { VOICE_URL } from "../../sources/voice-server-call";
 import { publicPortRoutes, voiceAddressOf } from "./server";
 
@@ -82,15 +84,124 @@ test("a long poll outlasts the listener's idle limit", async () => {
 }, 20_000); // the 4 s wait itself, then a loaded Mac's slack
 
 test("the speaker map stays off Life's origin, a look-alike path is not the voice server's, and its absence is a 502", async () => {
-  expect((await fetch(at("/voice/voices"))).status).toBe(404);
-  expect((await fetch(at("/voice/voices/x.js"))).status).toBe(404);
-  expect((await fetch(at("/voice/%76oices"))).status).toBe(404);
-  expect((await fetch(at("/voicex/health"))).status).toBe(404);
+  const before = seen.length;
+  const blocked = [
+    "/voice/voices",
+    "/voice/voices/x.js",
+    "/voice//voices",
+    "/voice///voices",
+    "/voice//voices/page.js",
+    "/voice///voices/page.js",
+    "/voice/%76oices",
+    "/voice/%2fvoices",
+    "/voice/%2Fvoices/page.js",
+    "/voice/%5cvoices",
+    "/voice/a/../voices",
+    "/voice/./voices",
+    "/voice/a/%2e%2e/voices",
+    "/voice/Voices",
+    "/voice/%E0%A4%A",
+    "/%76oice/voices",
+    "/%76oice/health",
+    "/voicex/health",
+  ];
+  const results = await Promise.all(
+    blocked.map(async (path) => {
+      const res = await fetch(at(path));
+      return [path, res.status, await res.text()] as const;
+    })
+  );
+  expect(results).toEqual(blocked.map((path) => [path, 404, "not found"]));
+  expect(seen.length).toBe(before);
   const off = lifeAt("http://127.0.0.1:1");
   expect(
     (await fetch(`http://127.0.0.1:${off.port}/voice/health`)).status
   ).toBe(502);
   off.stop(true);
+});
+
+const rawGet = (port: number, rawPath: string) =>
+  new Promise<{ body: string; status: string }>((resolve, reject) => {
+    const socket = connect({ host: "127.0.0.1", port }, () => {
+      socket.write(
+        `GET ${rawPath} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`
+      );
+    });
+    let out = "";
+    socket.on("data", (chunk) => {
+      out += chunk.toString();
+    });
+    socket.on("error", reject);
+    socket.on("end", () => {
+      const [head = "", body = ""] = out.split("\r\n\r\n");
+      resolve({ body, status: head.split("\r\n")[0] ?? "" });
+    });
+  });
+
+test("repeated slashes, traversal and backslashes cannot reach a mounted /voices route over raw HTTP", async () => {
+  // Mirrors the voice server's `.route("/", voicePageRoutes())`, where `//voices` would otherwise normalize to `/voices`.
+  const pages = new Hono()
+    .get("/voices", (c) => c.html("<h1>speaker map</h1>"))
+    .get("/voices/page.js", (c) => c.text("console.log('map')"));
+  let hits = 0;
+  const mapVoice = Bun.serve({
+    fetch(req) {
+      hits += 1;
+      return new Hono().route("/", pages).fetch(req);
+    },
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const gateway = lifeAt(`http://127.0.0.1:${mapVoice.port}`);
+  try {
+    const { port } = gateway;
+    if (!port) {
+      throw new Error("gateway bound no port");
+    }
+    const rawPaths = [
+      "/voice//voices",
+      "/voice///voices/page.js",
+      "/voice/a/../voices",
+      "/voice/./voices",
+      "/voice/\\voices",
+      "/voice/%2fvoices",
+    ];
+    const results = await Promise.all(
+      rawPaths.map(async (rawPath) => {
+        const res = await rawGet(port, rawPath);
+        return [rawPath, res.status, res.body] as const;
+      })
+    );
+    expect(results).toEqual(
+      rawPaths.map((rawPath) => [
+        rawPath,
+        "HTTP/1.1 404 Not Found",
+        "not found",
+      ])
+    );
+    expect(hits).toBe(0);
+  } finally {
+    gateway.stop(true);
+    mapVoice.stop(true);
+  }
+});
+
+test("legitimate percent-encoded voice paths still forward intact", async () => {
+  const before = seen.length;
+  const cases = [
+    ["/voice/sources/import%3Aabc/pages", "/sources/import%3Aabc/pages"],
+    ["/voice/backup/pack%251", "/backup/pack%251"],
+  ] as const;
+  const statuses = await Promise.all(
+    cases.map(async ([reqPath]) => (await fetch(at(reqPath))).status)
+  );
+  expect(statuses).toEqual([200, 200]);
+  expect(
+    seen
+      .slice(before)
+      .map((entry) => entry.path)
+      .toSorted()
+  ).toEqual(cases.map(([, expected]) => expected).toSorted());
 });
 
 test("with no voice server set, Life has no /voice", async () => {
