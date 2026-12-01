@@ -64,6 +64,11 @@ public struct LiveAnswer: Equatable, Sendable {
     }
     public var step: Step?
     public var parts: [AnswerPart] = []
+
+    /// A streamed block can still be withdrawn or replaced. Mount its controls only in the settled answer.
+    public var provisionalParts: [AnswerPart] {
+        parts.filter { if case .markdown = $0 { true } else { false } }
+    }
 }
 
 /// His one conversation with Life's main session (`ask_main_session`). He sends words; the session streams its steps and

@@ -60,3 +60,21 @@ import Testing
     let next = scroll.move(latest: latest, frame: .init(top: 300, height: 800), viewport: 600)
     #expect(scroll.destination(of: next, after: resumed) == .offset(300))
 }
+
+@MainActor @Test func repeatingFocusKeepsTheExistingEditableRow() {
+    let rows = ThreadRowSlots()
+    let original = UUID(), duplicate = UUID()
+    rows.register("card/a", id: original)
+    var scroll = ThreadScroll()
+    scroll.go(.focus("card/a"))
+    rows.register("card/a", id: duplicate)
+    let request = scroll.request
+    scroll.go(.focus("card/a"))
+    #expect(scroll.request != request)
+    #expect(rows.owner("card/a") == original)
+    rows.unregister("card/a", id: duplicate)
+    scroll.go(.follow(nil))
+    #expect(rows.owner("card/a") == original)
+    rows.unregister("card/a", id: original)
+    #expect(rows.owner("card/a") == nil)
+}

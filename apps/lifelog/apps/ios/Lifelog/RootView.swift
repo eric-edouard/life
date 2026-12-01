@@ -53,6 +53,7 @@ struct RootView: View {
                         top: { topControls }, field: { askField },
                         isInterviewShown: $isInterviewShown
                     )
+                    .id(life.parties.generation.current)
                 } else {
                     // Before pairing there is no Life to answer: the app makes the turn, its why then its card.
                     ScrollView {
@@ -105,9 +106,10 @@ struct RootView: View {
             guard let route = capture.routeToOpen else { return }
             capture.routeToOpen = nil
             toThread()
-            if case .card(let pushId, _, _) = route {
-                life.focus(pushId: pushId)
+            if case .card(let pushId, let card, let origin) = route {
+                life.focus(pushId: pushId, kept: card, origin: origin)
             } else {
+                thread.scroll.go(.follow(nil))
                 Task { await life.refreshItems() }
             }
         }
@@ -195,7 +197,8 @@ struct RootView: View {
         // His words answer the setup question only while it shows (`ThreadView`'s opening screen, with no sheet over
         // it): they then go on its own tab (`SETUP_INTERVIEW`), and the step is done.
         if thread.send(
-            text, screen: screen, asking: onboarding.next, isInterviewShown: isInterviewShown && door.shown.isEmpty)
+            text, screen: screen, asking: onboarding.next,
+            isInterviewShown: life.isPaired && isInterviewShown && door.shown.isEmpty)
         {
             onboarding.answer(.setupInterview, isLeft: false)
         }

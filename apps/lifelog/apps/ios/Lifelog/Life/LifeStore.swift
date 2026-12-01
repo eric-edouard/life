@@ -47,6 +47,8 @@ final class LifeStore {
         guard case .focus(let ref) = thread.scroll.target else { return nil }
         return FocusRequest(id: thread.scroll.request, ref: ref)
     }
+    private var pushedAsk: ThreadAsk?
+    private var pushedAt: Date?
     var opened: String?
     /// An item armed for Tell Life; sending starts a normal visible turn.
     struct Telling: Equatable {
@@ -200,6 +202,13 @@ final class LifeStore {
         if items.value != nil { setBadge(waitingCount ?? 0) }
         // Only a whole read says what is no longer open: a cached or failed one does not.
         if items.loadedAt != before, let asked = items.loadedAt, let read = items.value {
+            if let pushedAt, !(asked < pushedAt) {
+                if let ref = pushedAsk?.ref, read.ask(ref) == nil, thread.scroll.target == .focus(ref) {
+                    thread.scroll.go(.resumeFollowing)
+                }
+                pushedAsk = nil
+                self.pushedAt = nil
+            }
             thread.adopt(read.entries, asked: asked)
             let open = Set(read.asks.compactMap { $0.isAnswerable ? $0.check?.pushId : nil })
             await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
@@ -262,7 +271,7 @@ final class LifeStore {
         guard let event = await LifeLinkRead.read(ref, api: api, generation: parties.generation, now: now) else {
             return
         }
-        if case .failed(.notPaired) = event { pairedOrigin = nil }
+        if case .failed(.notPaired) = event { clearPairingContext() }
         update(event)
     }
 
@@ -337,7 +346,7 @@ final class LifeStore {
                 parties.remember(value.parties, at: asked, pairing: pairing)
                 apply(.succeeded(value, asked))
             } catch let error as MCPError {
-                if error == .notPaired { pairedOrigin = nil }
+                if error == .notPaired { clearPairingContext() }
                 apply(.failed(error))
             } catch {
                 apply(.failed(.failed("Life's answer was not what this app reads.")))
@@ -357,7 +366,18 @@ final class LifeStore {
     // MARK: Asks
 
     /// The ask `ref`, as the newest read has it.
-    func ask(_ ref: String) -> ThreadAsk? { items.value?.ask(ref) }
+    func ask(_ ref: String) -> ThreadAsk? {
+        items.value?.ask(ref) ?? (pushedAsk?.ref == ref ? pushedAsk : nil)
+    }
+
+    var voiceAsks: [ThreadAsk] {
+        let voices = items.value?.voices ?? []
+        guard let pushedAsk, pushedAsk.check?.group == .voice, !voices.contains(where: { $0.ref == pushedAsk.ref })
+        else {
+            return voices
+        }
+        return voices + [pushedAsk]
+    }
 
     /// Whether his answer to `ref` waits for Life to be back.
     func isQueued(_ ref: String) -> Bool { queued.holds(ref) }
@@ -379,12 +399,34 @@ final class LifeStore {
     }
 
     /// Reserve the focus at the tap, before an asynchronous notification read.
-    func focus(pushId: String) {
+    func focus(pushId: String, kept: String?, origin: String?) {
         thread.scroll.go(.pendingFocus)
         let request = thread.scroll.request
+        let at = now()
+        let cached = items.value?.asks.first { $0.check?.pushId == pushId }
+        if let cached {
+            thread.scroll.resolve(cached.ref, request: request)
+        } else if let check = CardNotification.check(kept, pushId: pushId, life: origin, pairedWith: pairedOrigin) {
+            pushedAsk = ThreadAsk(check: check)
+            pushedAt = at
+            thread.scroll.resolve(check.ref, request: request)
+        }
         Task {
             await refreshItems()
-            thread.scroll.resolve(items.value?.asks.first { $0.check?.pushId == pushId }?.ref, request: request)
+            guard thread.scroll.request == request, thread.scroll.target == .pendingFocus else { return }
+            let ref = items.value?.asks.first { $0.check?.pushId == pushId }?.ref
+            if let ref {
+                thread.scroll.resolve(ref, request: request)
+            } else if items.phase != .loaded,
+                let result = await notifiedCard(pushId: pushId, kept: kept, life: origin),
+                result.life.generation == parties.generation.current, thread.scroll.request == request
+            {
+                pushedAsk = ThreadAsk(check: result.check)
+                pushedAt = at
+                thread.scroll.resolve(result.check.ref, request: request)
+            } else {
+                thread.scroll.resolve(nil, request: request)
+            }
         }
     }
 
@@ -584,6 +626,12 @@ final class LifeStore {
 
     // MARK: Pairing
 
+    private func clearPairingContext() {
+        pairedOrigin = nil
+        (pushedAsk, pushedAt, opened, telling, naming) = (nil, nil, nil, nil, nil)
+        thread.scroll.go(.resumeFollowing)
+    }
+
     /// Registers this app with Life, has the pairing code approve it, then reads everything as the first proof. The
     /// tokens are kept only once Life approved: a failed pairing leaves the old one working, and throws why.
     func pair(_ link: LifePairing, onStep: (PairStep) -> Void = { _ in }) async throws {
@@ -594,6 +642,7 @@ final class LifeStore {
         // Another Life may be this one: nothing of the last one stays.
         cache.clear()
         thread.startOver()
+        (pushedAsk, pushedAt, opened, telling, naming) = (nil, nil, nil, nil, nil)
         (items, person, queued, caughtUp, integrations) = (
             ReadState(), [:], QueuedAnswers(), nil, ReadState()
         )

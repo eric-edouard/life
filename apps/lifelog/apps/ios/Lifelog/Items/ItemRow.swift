@@ -135,6 +135,15 @@ struct ItemRow: View {
     }
 
     var body: some View {
+        ThreadRowSlot(
+            key: ask.ref, ref: ask.ref, title: title, openRef: canOpen && isOpen ? ask.ref : nil,
+            onFocus: { _ in isOpen = canOpen }
+        ) {
+            rowContent
+        }
+    }
+
+    private var rowContent: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if isBrought || ask.state == .outdated, let lead {
                 // Brought, it is a turn Life starts: its why at a title's size (29 Nov).
@@ -199,12 +208,8 @@ struct ItemRow: View {
         ) {
             detail.transition(Motion.appears)
         }
-        // Whatever opens it (his tap, a notification, Life bringing it) is what his next words are about.
-        .onChange(of: canOpen && isOpen) { _, expanded in
-            if expanded { life.opened = ask.ref } else if life.opened == ask.ref { life.opened = nil }
-        }
         .onChange(of: canOpen) { if !canOpen { isOpen = false } }
-        .onAppear { isOpen = canOpen && startsOpen }
+        .onAppear { if startsOpen { isOpen = canOpen } }
         // A newer ask Life brings folds the one before it.
         .onChange(of: startsOpen) { if !startsOpen { Motion.animate { isOpen = false } } }
         .onChange(of: hasRating, initial: true) {

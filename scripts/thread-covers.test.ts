@@ -96,7 +96,7 @@ test("the thread is only turns: its scroll content draws the turn list and the o
     "if opening.at != nil {",
     "ForEach(Array(sitting.enumerated()), id: \\.element.id) { i, row in",
     "broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)",
-    "if let ref = life.focused?.ref, let ask = life.ask(ref) {",
+    "ForEach(broughtFocus, id: \\.self) { ref in",
     "Notices()",
   ]);
   // The opening: the greeting, the setup conversation, and what waits on him only with no conversation on it.

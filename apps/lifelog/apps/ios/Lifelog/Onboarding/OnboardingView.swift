@@ -140,7 +140,7 @@ struct OnboardingView: View {
     @ViewBuilder private func controls(_ step: OnboardingStep) -> some View {
         if step == .setupInterview {
             interview(step)
-                .onAppear { isInterviewShown = true }
+                .onScrollVisibilityChange(threshold: 0.5) { isInterviewShown = $0 }
                 .onDisappear { isInterviewShown = false }
         }
         // The messaging step's controls are its box, put as a turn.

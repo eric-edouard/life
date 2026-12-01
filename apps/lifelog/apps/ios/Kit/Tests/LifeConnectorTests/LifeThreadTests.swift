@@ -503,3 +503,50 @@ extension JSONDecoder {
     let refs = ["move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f", "dec_0a1b2c3d4e5f"]
     #expect(AnswerPart.parts(of: text) == [.block(.items(refs))])
 }
+
+@MainActor @Test func provisionalBlocksWaitForSettlement() async throws {
+    let life = FakeLife()
+    let (stream, hold) = AsyncStream<Void>.makeStream()
+    defer { hold.finish() }
+    life.asked = { progress in
+        for line in [
+            #"{"kind":"words","text":"Here are your choices."}"#,
+            #"{"kind":"block","type":"phrase","block":{"lang":"en","mine":"Hi","text":"Hello"}}"#,
+            #"{"kind":"block","type":"which_person","block":{"people":[{"name":"Amy Example","line":"One"},{"name":"Bob Example","line":"Two"}]}}"#,
+            #"{"kind":"block","type":"items","block":["card/sample"]}"#,
+        ] {
+            progress(Data(line.utf8))
+        }
+        for await _ in stream {}
+        // A later step withdraws the provisional blocks.
+        progress(Data(#"{"kind":"step","verb":"Reading","what":"Again"}"#.utf8))
+        return replyText
+    }
+    let thread = LifeThread(api: life)
+    thread.ask("Help", screen: MainSessionScreen())
+    let id = try #require(thread.entries.first?.id)
+    try await until { thread.live[id]?.parts.count == 4 }
+    #expect(thread.live[id]?.provisionalParts == [.markdown("Here are your choices.")])
+    hold.finish()
+    try await until { thread.entries.first?.phase == .answered }
+    #expect(thread.live[id] == nil)
+    #expect(thread.entries.first?.answer == "Done.")
+}
+
+@MainActor @Test func settingsDoesNotAnswerAnOffscreenInterview() async throws {
+    let life = FakeLife()
+    life.asked = { _ in replyText }
+    let thread = LifeThread(api: life)
+    var setup = Onboarding()
+    setup.begin()
+    setup.answer(.messaging, isLeft: false)
+    #expect(
+        !thread.send("settings", screen: MainSessionScreen(), asking: setup.next(known: []), isInterviewShown: true))
+    #expect(
+        !thread.send(
+            "How does this work?", screen: MainSessionScreen(tab: "thread"),
+            asking: setup.next(known: []), isInterviewShown: false))
+    try await until { !life.askedRequests.withLock { $0.isEmpty } }
+    #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == "thread")
+    #expect(!setup.answered.contains(.setupInterview))
+}

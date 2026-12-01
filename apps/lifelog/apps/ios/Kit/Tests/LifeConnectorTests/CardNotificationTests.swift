@@ -245,3 +245,15 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     }
     #expect(crossed == nil && !Stub.requested(b))
 }
+
+@Test func aKeptNotificationProvidesAnOpenRowWithoutTheMacOrCache() async throws {
+    let origin = URL(string: "https://example.invalid")!
+    let kept = check(pushId: "push-1")
+    let card = try #require(
+        await CardNotification.card(
+            pushId: "push-1", kept: kept, life: origin.absoluteString, pairedWith: origin,
+            readPush: { _ in throw MCPError.unreachable }))
+    let ask = ThreadAsk(check: card)
+    #expect(ask.ref == "dec_push-1" && ask.isAnswerable)
+    #expect(CardNotification.check(kept, pushId: "push-1", life: "https://other.invalid", pairedWith: origin) == nil)
+}
