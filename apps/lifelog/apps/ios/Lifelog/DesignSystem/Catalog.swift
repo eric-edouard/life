@@ -10,10 +10,10 @@ import SwiftUI
         @State private var opened: Set<Int> = [0]
         @State private var position: ScrollPosition
         var close: (() -> Void)?
-        private let page: String
+        private let page: String?
 
         /// `scrolled` is where the page starts, for screenshots of a long page in screen-sized steps.
-        init(page: String = "", scrolled: CGFloat = 0, close: (() -> Void)? = nil) {
+        init(page: String? = nil, scrolled: CGFloat = 0, close: (() -> Void)? = nil) {
             self.page = page
             self.close = close
             _position = State(initialValue: ScrollPosition(y: scrolled))
@@ -54,9 +54,7 @@ import SwiftUI
         }
 
         var body: some View {
-            if page.isEmpty {
-                CatalogGallery(groups: groups, close: close)
-            } else {
+            if let page {
                 let samples = groups.flatMap(\.components).filter { $0.route?.name == page }
                     .sorted { ($0.route?.order ?? 0) < ($1.route?.order ?? 0) }
                 ZStack {
@@ -72,6 +70,8 @@ import SwiftUI
                     if page == "aura" { EdgeView(state: state, aura: aura) }
                 }
                 .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(.dark)
+            } else {
+                CatalogGallery(groups: groups, close: close)
             }
         }
 
