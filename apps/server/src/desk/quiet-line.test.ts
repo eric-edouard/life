@@ -219,6 +219,78 @@ test("concurrent quiet-line updates on one assignment keep submission order", as
   }
 });
 
+test("queued write_notes is refused if the assignment moves to another agent while waiting", async () => {
+  const t = setup();
+  const id = register(t.desk, {
+    brief: "Test: refuse queued notes after assignment handover",
+    folder: t.dir,
+    runtime: "fake",
+  });
+  const other = register(t.desk, {
+    brief: "Test: new assignment holder",
+    folder: t.dir,
+    runtime: "fake",
+  });
+  const assignmentId = on(t.desk, id).id;
+  const who = await import("../memory/who");
+  const people = await who.readPeople();
+  let enteredFirst!: () => void;
+  const firstEntered = new Promise<void>((resolve) => {
+    enteredFirst = resolve;
+  });
+  let releaseFirst!: () => void;
+  const read = spyOn(who, "readPeople").mockImplementation(async () => {
+    enteredFirst();
+    await new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    return people;
+  });
+  const deskStore = await import("./desk-store");
+  const realOrder = deskStore.inQuietLineOrder;
+  let queuedSecond!: () => void;
+  const secondQueued = new Promise<void>((resolve) => {
+    queuedSecond = resolve;
+  });
+  let queued = 0;
+  const orderSpy = spyOn(deskStore, "inQuietLineOrder").mockImplementation(
+    (db, idArg, run) => {
+      queued += 1;
+      const p = realOrder(db, idArg, run);
+      if (queued === 2) {
+        queuedSecond();
+      }
+      return p;
+    }
+  );
+  try {
+    const first = callDoorOf(t, id, "set_wait", {
+      doing: "Earlier wait",
+      events: [ANA],
+      reason: "earlier",
+      until: ahead(HOUR),
+    });
+    await firstEntered;
+    const second = callDoorOf(t, id, "write_notes", {
+      doing: "Stale notes",
+      text: "must not overwrite",
+    });
+    await secondQueued;
+    t.desk.db.run("update assignment set agent_id = ? where id = ?", [
+      other,
+      assignmentId,
+    ]);
+    releaseFirst();
+    const [firstRes, secondRes] = await Promise.all([first, second]);
+    expect(firstRes).toContain("assignment is no longer yours");
+    expect(secondRes).toContain("assignment is no longer yours");
+    expect(quietLineOf(t.desk.db, assignmentId)).toBeUndefined();
+  } finally {
+    orderSpy.mockRestore();
+    read.mockRestore();
+  }
+});
+
 test.each(["missing table", "missing revision", "current query failure"])(
   "agent reads a quiet line with %s",
   (shape) => {

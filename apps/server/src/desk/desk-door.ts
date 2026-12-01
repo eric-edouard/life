@@ -243,17 +243,23 @@ function doorServer(desk: Desk, id: string) {
   const writeQuietLineOf = (s: AssignmentRow, line: QuietLine, at: Date) =>
     agentOf(desk.db, s.agent_id)?.role !== "caretaker" &&
     writeQuietLine(desk.db, s.id, line, at);
+  const stillHeld = (s: AssignmentRow) => {
+    const cur = assignmentOf(desk.db, s.id);
+    if (cur?.agent_id !== s.agent_id || cur.closed_at !== null) {
+      throw new Error("Not done: assignment is no longer yours.");
+    }
+    return cur;
+  };
   door(
     "set_wait",
     `Set what you wait for before you stop: \`events\` (filters on new messages, any one matching wakes you: \`person\`, \`channels\`, \`chat\`, \`from_me\`, \`text_matches\`, a regular expression on the text, any case, 200 characters at most: keep it to plain words, such as \`zort|invitation\`; a filter with only \`text_matches\` matches a message from anyone but him), \`until\` (5 minutes to 7 days ahead, ISO), \`reason\`. The desk wakes you at \`until\`, on a matching message, on a call that ended in a chat or with a person a filter names, on his answer to your decision, or on its withdrawal when he answered in its draft's chat himself (read the chat again). A wake names the message, never its text: read it yourself. Other channels wake you only when a filter names them: ${EVENT_CHANNELS.map((c) => `\`${c.name}\` (${c.quantities.length ? `quantities ${c.quantities.map((q) => `\`${q}\``).join(", ")}; ` : ""}${c.about})`).join(", ")}. \`quantity\` with \`above\` and/or \`below\` compares. A channel that is off or unknown is refused. A wake hands facts and quantities, never text. ${QUIET_LINE}`,
     AgentWait.extend(QuietLine.shape),
     async ({ doing, eta, ...w }, s) => {
-      const line = { doing, eta };
-      const at = quietLineAt(line);
+      const at = quietLineAt({ doing, eta });
       return await inQuietLineOrder(desk.db, s.id, async () => {
-        const r = await setWait(desk, s, w, at);
+        const r = await setWait(desk, stillHeld(s), w, at);
         if (!("error" in r)) {
-          writeQuietLineOf(s, line, at);
+          writeQuietLineOf(stillHeld(s), { doing, eta }, at);
         }
         return r;
       });
@@ -270,11 +276,11 @@ function doorServer(desk: Desk, id: string) {
     `Replace your notes on this turn's matter: what you did, what you wait on, why. They open your next packet and every wake on it. ${QUIET_LINE}`,
     z.object({ text: z.string().min(1) }).extend(QuietLine.shape),
     async ({ doing, eta, text: notes }, s) => {
-      const line = { doing, eta };
-      const at = quietLineAt(line);
+      const at = quietLineAt({ doing, eta });
       await inQuietLineOrder(desk.db, s.id, () => {
-        writeNotes(desk, s, notes);
-        writeQuietLineOf(s, line, at);
+        const cur = stillHeld(s);
+        writeNotes(desk, cur, notes);
+        writeQuietLineOf(cur, { doing, eta }, at);
       });
     }
   );
