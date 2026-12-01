@@ -103,6 +103,8 @@ export function supervisorOf(machine: SupervisorMachine) {
 
   /** The set of children as `life app` answers it now: what went is stopped, what changed config is restarted, what came is started. */
   async function reconcileNow(): Promise<SupervisorAnswer> {
+    // Setup commands run in separate processes: always reread settings inside the serialized turn.
+    rereadSettings();
     answer = await machine.app();
     const nextFingerprints = (await machine.fingerprints?.()) ?? {};
     wanted = new Map(
@@ -163,8 +165,6 @@ export function supervisorOf(machine: SupervisorMachine) {
   /** The supervisor's minute: the set again, the nightly on its interval, and the tray's rows. */
   async function minute(): Promise<SupervisorAnswer> {
     minutes += 1;
-    // Setup's `init` runs in its own process: read the settings it changed, not this process's first read.
-    rereadSettings();
     const now = await reconcile();
     if (minutes % Math.max(1, now.nightlyEveryMinutes) === 0) {
       nightlyNow();
@@ -304,7 +304,6 @@ export async function superviseCommand(): Promise<number> {
     wait: (ms) => Bun.sleep(ms),
   });
   reconcileOnMutate = () => {
-    rereadSettings();
     supervisor.reconcile().catch(() => undefined);
   };
 

@@ -106,6 +106,18 @@ test("macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / l
   writeFileSync(cacheFile, `${tree} full\n`);
   expect(hasPassed(repo, tree, macFull)).toBe(false);
 
+  // Corrupt non-legacy lines (tokens without '=', unknown keys, invalid booleans, missing fields) are rejected.
+  for (const corrupt of [
+    `${tree} garbage`,
+    `${tree} full=1 platform=darwin swift=1 extra=1`,
+    `${tree} full=yes platform=darwin swift=1`,
+    `${tree} full=1 swift=1`,
+  ]) {
+    writeFileSync(cacheFile, `${corrupt}\n`);
+    expect(hasPassed(repo, tree, false)).toBe(false);
+    expect(hasPassed(repo, tree, macFull)).toBe(false);
+  }
+
   // Non-macOS full pass (no Swift) cannot satisfy a macOS --full check.
   recordPassed(repo, tree, { full: true, platform: "win32", swift: false });
   expect(hasPassed(repo, tree, macFull)).toBe(false);

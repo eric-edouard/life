@@ -1004,39 +1004,9 @@ async function readVoiceKey() {
 
 // MARK: - His phone
 
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "[::1]", "localhost"]);
-
-/** Whether `origin` is loopback (unreachable from a phone on Windows, where there is no Mac link). */
-function isLoopbackOrigin(origin) {
-  try {
-    const host = new URL(origin).hostname.toLowerCase();
-    return (
-      LOOPBACK_HOSTS.has(host) ||
-      host.endsWith(".localhost") ||
-      host.startsWith("127.")
-    );
-  } catch {
-    return true;
-  }
-}
-
-/** Why Windows cannot show a phone pairing QR yet, or empty string when a non-loopback HTTPS origin is configured. */
+/** Why Windows cannot show a phone pairing QR yet, as computed by the setup server (`phonePairProblemOf`). */
 function phoneOriginProblem() {
-  if (S.settings?.connector === false) {
-    return "Life's connector is turned off. Turn it on with a remote HTTPS address to pair your phone.";
-  }
-  const origin = S.settings?.connector?.origin ?? "";
-  if (!origin || isLoopbackOrigin(origin)) {
-    return "Phones cannot reach 127.0.0.1 on Windows. Point a tunnel at this PC and save its https:// address below.";
-  }
-  try {
-    if (new URL(origin).protocol !== "https:") {
-      return "Your remote address must start with https:// before your phone can pair.";
-    }
-  } catch {
-    return "Your remote address is not a valid https:// URL.";
-  }
-  return "";
+  return S.app?.phonePairProblem ?? "";
 }
 
 /** Validates and saves a remote HTTPS connector origin so the phone QR becomes reachable. */
@@ -1051,9 +1021,9 @@ async function saveOrigin() {
     draw();
     return;
   }
-  if (parsed.protocol !== "https:" || isLoopbackOrigin(parsed.origin)) {
+  if (parsed.protocol !== "https:") {
     S.originWhy =
-      "Use a reachable non-loopback https:// address (not localhost or 127.0.0.1).";
+      "Use a reachable https:// address (not http:// or 127.0.0.1).";
     draw();
     return;
   }

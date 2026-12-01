@@ -56,6 +56,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
   };
   expect(Object.keys(app).toSorted()).toEqual([
     "nightlyEveryMinutes",
+    "phonePairProblem",
     "phonePaired",
     "restartAfterSeconds",
     "started",
@@ -174,15 +175,29 @@ test("Windows phone pairing refuses loopback and non-HTTPS origins while macOS a
   for (const origin of [
     "http://127.0.0.1:46200",
     "https://127.0.0.1:46200",
+    "http://127.1:46200",
     "http://localhost:46200",
+    "https://localhost.:46200",
     "https://sub.localhost:46200",
+    "https://sub.localhost.:46200",
+    "http://0.0.0.0:46200",
+    "https://[::]:46200",
     "http://[::1]:46200",
+    "https://[::ffff:127.0.0.1]:46200",
   ]) {
-    expect(isLoopbackOrigin(origin)).toBe(true);
+    expect([origin, isLoopbackOrigin(origin)]).toEqual([origin, true]);
     expect(
       phonePairProblemOf(origin, { hasMacLink: false, windows: true })
     ).not.toBeNull();
   }
+  // A public domain starting with "127." is NOT a loopback IP.
+  expect(isLoopbackOrigin("https://127.example.com")).toBe(false);
+  expect(
+    phonePairProblemOf("https://127.example.com", {
+      hasMacLink: false,
+      windows: true,
+    })
+  ).toBeNull();
   expect(
     phonePairProblemOf("http://life.example.test", {
       hasMacLink: false,

@@ -51,6 +51,38 @@ interface PassedEntry {
 
 const WHITESPACE = /\s+/;
 
+const ENTRY_KEYS = new Set(["full", "platform", "swift"]);
+
+const parseMeta = (parts: string[]) => {
+  const kv = new Map<string, string>();
+  for (const part of parts) {
+    const eq = part.indexOf("=");
+    if (eq === -1) {
+      return null;
+    }
+    const key = part.slice(0, eq);
+    if (!ENTRY_KEYS.has(key)) {
+      return null;
+    }
+    kv.set(key, part.slice(eq + 1));
+  }
+  const full = kv.get("full");
+  const platform = kv.get("platform");
+  const swift = kv.get("swift");
+  if (
+    !platform ||
+    (full !== "0" && full !== "1") ||
+    (swift !== "0" && swift !== "1")
+  ) {
+    return null;
+  }
+  return {
+    full: full === "1",
+    platform: platform as NodeJS.Platform,
+    swift: swift === "1",
+  };
+};
+
 const parseEntry = (line: string): PassedEntry | null => {
   const [tree, ...rest] = line.trim().split(WHITESPACE);
   if (!tree) {
@@ -62,25 +94,8 @@ const parseEntry = (line: string): PassedEntry | null => {
   if (rest.length === 1 && rest[0] === "full") {
     return { full: true, swift: false, tree };
   }
-  let full = false;
-  let platform: NodeJS.Platform | undefined;
-  let swift = false;
-  for (const part of rest) {
-    const eq = part.indexOf("=");
-    if (eq === -1) {
-      continue;
-    }
-    const key = part.slice(0, eq);
-    const value = part.slice(eq + 1);
-    if (key === "full") {
-      full = value === "1";
-    } else if (key === "platform" && value) {
-      platform = value as NodeJS.Platform;
-    } else if (key === "swift") {
-      swift = value === "1";
-    }
-  }
-  return { full, platform, swift, tree };
+  const meta = parseMeta(rest);
+  return meta ? { ...meta, tree } : null;
 };
 
 const formatEntry = (entry: PassedEntry) => {

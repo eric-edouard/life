@@ -10,7 +10,7 @@ import tokensCss from "../../../../../assets/brand/tokens.css" with {
 };
 import { readSettings, rereadSettings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
-import { text } from "../http/http";
+import { connectorOrigin, phonePairProblemOf, text } from "../http/http";
 import { keyRefusal, localKey } from "../http/local-key";
 import { integrationsNow } from "../integrations";
 import { openInBrowser, runHelper, type SetupRunner } from "./children";
@@ -246,7 +246,17 @@ export function serveSetup(
       }
       await next();
     })
-    .get("/app", () => Response.json(appAnswer()))
+    .get("/app", () => {
+      // Read fresh so newly saved settings (e.g. connector.origin) update phonePairProblem immediately.
+      rereadSettings();
+      return Response.json({
+        ...appAnswer(),
+        phonePairProblem: phonePairProblemOf(connectorOrigin(), {
+          hasMacLink: false,
+          windows: true,
+        }),
+      });
+    })
     // Read fresh: setup's `init` and `settings set` run in their own processes and write it.
     .get("/settings", () => Response.json(readSettings()))
     .get("/integrations", async () => {
