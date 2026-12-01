@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { HOUR, MIN } from "../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as proc from "../core/proc";
+import { setSettings, settings } from "../core/settings";
 import { LEDGER, tasksOf } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../memory/memory-lock";
@@ -27,6 +28,7 @@ import {
   type Pending,
   resumed,
   startFileDescriptions,
+  syncMeasurements,
   watch,
 } from "./watch";
 
@@ -239,5 +241,55 @@ test("a file pass already running: the tick starts no second one; the next start
     release?.();
   } finally {
     pass.mockRestore();
+  }
+});
+
+test("syncMeasurements auto-enables apple-health once on first upload, survives a transient sync failure, respects opt-out, and stays quiet when voice server is down", async () => {
+  const before = settings().sources;
+  try {
+    setSettings({ sources: before.filter((s) => s !== "apple-health") });
+    // Unreachable voice server while apple-health is off: quiet no-op, no settings write.
+    let synced = 0;
+    await syncMeasurements({
+      hasCopy: () => false,
+      hasUploaded: () => Promise.reject(new Error("ConnectionRefused")),
+      isEnabled: () => false,
+      sync: () => {
+        synced += 1;
+        return Promise.resolve();
+      },
+      voiceMissing: () => false,
+    });
+    expect(synced).toBe(0);
+    expect(settings().sources).not.toContain("apple-health");
+
+    // First upload detected, but initial sync transiently fails: apple-health is still enabled so next minute recovers.
+    await expect(
+      syncMeasurements({
+        hasCopy: () => false,
+        hasUploaded: () => Promise.resolve(true),
+        isEnabled: () => false,
+        sync: () => Promise.reject(new Error("503")),
+        voiceMissing: () => false,
+      })
+    ).rejects.toThrow("503");
+    expect(settings().sources).toContain("apple-health");
+
+    // Later user opt-out once a local copy exists: never re-enabled.
+    setSettings({ sources: before.filter((s) => s !== "apple-health") });
+    await syncMeasurements({
+      hasCopy: () => true,
+      hasUploaded: () => Promise.resolve(true),
+      isEnabled: () => false,
+      sync: () => {
+        synced += 1;
+        return Promise.resolve();
+      },
+      voiceMissing: () => false,
+    });
+    expect(synced).toBe(0);
+    expect(settings().sources).not.toContain("apple-health");
+  } finally {
+    setSettings({ sources: before });
   }
 });

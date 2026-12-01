@@ -19,6 +19,7 @@ import { SECRETS } from "../core/secret";
 import { plistOf } from "../core/service";
 import { setSettings, settings } from "../core/settings";
 import { call, readVoiceSecrets } from "../sources/voice-server-call";
+import { isCapableHere } from "./computer";
 import {
   embedderArgsOf,
   identityEnvOf,
@@ -325,13 +326,16 @@ test("start restarts a job only when its plist changed, stops one that can't run
       JSON.stringify({ ...readVoiceSecrets(), elevenLabsKey: "el-key" }),
       { mode: 0o600 }
     );
+    const capable = isCapableHere();
     expect(await voiceStart(paths, o)).toEqual({
       embedder: "running",
-      identity: "restarted",
+      identity: capable ? "restarted" : "speaker recognition is off",
       quiet: "running",
       server: "restarted",
     });
-    expect(kept).toEqual(["voice-server", "voice-identity"]);
+    expect(kept).toEqual(
+      capable ? ["voice-server", "voice-identity"] : ["voice-server"]
+    );
     const plist = readFileSync(plistOf("voice-server", "", []).path, "utf8");
     for (const v of Object.values(readVoiceSecrets())) {
       expect(plist).not.toContain(String(v));
@@ -349,13 +353,13 @@ test("start restarts a job only when its plist changed, stops one that can't run
     // A job whose bootstrap failed is not running, whatever its plist.
     kept.length = 0;
     await voiceStart(paths, { ...o, loaded: () => Promise.resolve(false) });
-    expect(kept).toEqual([
-      "voice-server",
-      "voice-quiet",
-      "voice-identity",
-      "voice-embedder",
-    ]);
+    expect(kept).toEqual(
+      capable
+        ? ["voice-server", "voice-quiet", "voice-identity", "voice-embedder"]
+        : ["voice-server", "voice-quiet", "voice-embedder"]
+    );
   } finally {
+    setSettings({ voice: null });
     rmSync(VOICE_SECRETS, { force: true });
     rmSync(support, { force: true, recursive: true });
   }

@@ -7,7 +7,8 @@ import {
   cleanPhone,
   createStepsUI,
   E164,
-  invalidPhone,
+  runFlowSteps,
+  stepAnswerOf,
 } from "./setup-steps.js";
 
 const STEPS = [
@@ -311,27 +312,6 @@ const STEPS_UI = createStepsUI({
   sources,
 });
 
-/** What connecting would do, none while a ticked row connects, and what is left once nothing more can be done here. */
-function sourcesAnswer() {
-  const on = sources().filter((x) => S.picked[x.id] && x.state === "off");
-  const ticked = sources().filter((x) => S.picked[x.id] || x.state !== "off");
-  if (ticked.length === 0) {
-    return "Skip for now";
-  }
-  if (
-    ticked.some(
-      (x) => x.state === "connecting" || x.state === "waiting_on_user"
-    )
-  ) {
-    return null;
-  }
-  if (on.length > 0) {
-    return `Connect ${on.length}`;
-  }
-  const broken = ticked.filter((x) => x.state === "broken").length;
-  return broken > 0 ? `Continue, fix ${broken} later` : "Continue";
-}
-
 /** The range "How far back" would read from: Life's pick from the server until he picks another. */
 function picked() {
   const choices = aiIntegration()?.howFarBack?.choices ?? [];
@@ -346,36 +326,15 @@ function picked() {
 }
 
 /** The one cream answer at the foot, or none while the step has nothing to answer. */
-function answer() {
-  const id = stepNow();
-  switch (id) {
-    case "ai":
-      return S.flows.ai?.done === true ? "Continue" : null;
-    case "backup":
-      if (S.backupKey) {
-        return "I saved it";
-      }
-      return S.folders.length === 0 ? "Skip for now" : "Back up here";
-    case "computer":
-      return "Start";
-    case "far": {
-      if (!hasEnabledSources()) {
-        return "Continue";
-      }
-      const choices = aiIntegration()?.howFarBack?.choices ?? [];
-      const at = choices.findIndex((c) => c.from === picked()?.from);
-      return at >= 0 ? FAR[at] : null;
-    }
-    case "langs":
-      return S.voiceKeySet ? "Continue" : null;
-    case "sources":
-      return sourcesAnswer();
-    case "you":
-      return S.name.trim() && !invalidPhone(S.phone) ? "That’s me" : null;
-    default:
-      return null;
-  }
-}
+const answer = () =>
+  stepAnswerOf(stepNow(), {
+    aiIntegration,
+    FAR,
+    hasEnabledSources,
+    picked,
+    S,
+    sources,
+  });
 
 /** What the page shows: the step, Back, the dots and the one answer. */
 function draw() {
@@ -597,17 +556,18 @@ async function connectAll() {
   let googleAccount = "";
   for (const x of on) {
     if (x.id === "google") {
-      if (!S.email) {
+      const email = S.email.trim();
+      if (!email) {
         S.rowWhy.google = "Life needs your email address to sign in to Google.";
         continue;
       }
-      const signedIn = await command(["connect-google", S.email]);
+      const signedIn = await command(["connect-google", email]);
       if (signedIn.code !== 0) {
         S.rowWhy.google = signedIn.error;
         continue;
       }
       S.rowWhy.google = undefined;
-      googleAccount = S.email;
+      googleAccount = email;
       added.push("gmail");
     } else if (x.id.startsWith("source:")) {
       added.push(x.id.slice("source:".length));
@@ -722,40 +682,25 @@ async function startBackup() {
 
 /** Runs a flow from its current line: each line once, in order, and a failed line stops it until its fix runs it again. */
 async function runFlow(id) {
-  const flow = S.flows[id];
-  if (!flow || flow.running) {
-    return;
-  }
-  flow.running = true;
-  flow.why = "";
-  draw();
-  if (id === "ai" && S.needsAI) {
-    const args = aiCommand();
-    const begun = args ? await command(args) : { code: -1, error: "" };
-    if (begun.code !== 0) {
-      flow.why = begun.error || "Life couldn't start on this PC.";
-      flow.running = false;
-      draw();
-      return;
-    }
-    S.needsAI = false;
-    await readState();
-  }
-  while (flow.at < flow.lines.length) {
-    const line = flow.lines[flow.at];
-    S.openedUrl = "";
-    const ok = await line.run();
-    if (!ok) {
-      flow.why = line.why;
-      flow.running = false;
-      draw();
-      return;
-    }
-    flow.at += 1;
-    draw();
-  }
-  flow.running = false;
-  draw();
+  await runFlowSteps(S.flows[id], {
+    before:
+      id === "ai" && S.needsAI
+        ? async () => {
+            const args = aiCommand();
+            const begun = args ? await command(args) : { code: -1, error: "" };
+            if (begun.code !== 0) {
+              return begun.error || "Life couldn't start on this PC.";
+            }
+            S.needsAI = false;
+            await readState();
+            return "";
+          }
+        : undefined,
+    draw,
+    onStartLine: () => {
+      S.openedUrl = "";
+    },
+  });
 }
 
 /** The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name and email. */
@@ -766,16 +711,17 @@ function aiCommand() {
   if (started()) {
     return ["ai", S.ai];
   }
+  const email = S.email.trim();
   const cleaned = cleanPhone(S.phone);
   return [
     "init",
     "--name",
-    S.name,
+    S.name.trim(),
     "--engine",
     S.ai,
     "--language",
     memoryLanguage(),
-    ...(S.email ? ["--email", S.email] : []),
+    ...(email ? ["--email", email] : []),
     ...(cleaned && E164.test(cleaned) ? ["--phone", cleaned] : []),
   ];
 }
@@ -872,7 +818,13 @@ function pickAI(choice) {
   }
   S.ai = choice;
   S.needsAI = true;
-  S.flows.ai = { at: 0, lines: aiLines(choice), running: false, why: "" };
+  S.flows.ai = {
+    at: 0,
+    done: false,
+    lines: aiLines(choice),
+    running: false,
+    why: "",
+  };
   runFlow("ai");
 }
 
@@ -880,6 +832,7 @@ function pickAI(choice) {
 function startVoiceFlow() {
   S.flows.voice = {
     at: 0,
+    done: false,
     lines: [
       {
         run: () => {

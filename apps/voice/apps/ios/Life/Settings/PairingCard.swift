@@ -149,7 +149,7 @@ struct PairingCard: View {
         var words =
             connection == .life
             ? ["The link is valid", "Your computer accepts this phone", "Your thread reads"]
-            : ["The link is valid", "The server accepts this phone"]
+            : ["The link is valid", "Your server accepts this phone"]
         if let failed = run.failedAt, words.indices.contains(failed) {
             words[failed] =
                 ["The link did not work", "Your \(host) did not accept this phone", "Your thread did not read"][

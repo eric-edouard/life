@@ -8,6 +8,96 @@ export const cleanPhone = (raw) =>
 export const invalidPhone = (raw) =>
   Boolean(raw?.trim()) && !E164.test(cleanPhone(raw));
 
+/** Runs a setup flow's lines in order; sets `flow.done = true` once every line passes so Continue / key fields unlock. */
+export async function runFlowSteps(flow, { before, draw, onStartLine }) {
+  if (!flow || flow.running) {
+    return false;
+  }
+  flow.running = true;
+  flow.done = false;
+  flow.why = "";
+  draw();
+  if (before) {
+    const why = await before();
+    if (why) {
+      flow.why = why;
+      flow.running = false;
+      draw();
+      return false;
+    }
+  }
+  while (flow.at < flow.lines.length) {
+    const line = flow.lines[flow.at];
+    onStartLine?.();
+    const ok = await line.run();
+    if (!ok) {
+      flow.why = line.why;
+      flow.running = false;
+      draw();
+      return false;
+    }
+    flow.at += 1;
+    draw();
+  }
+  flow.done = true;
+  flow.running = false;
+  draw();
+  return true;
+}
+
+/** What connecting would do on Step 5, none while a ticked row connects, and what is left once nothing more can be done here. */
+export function sourcesAnswerOf(list, picked) {
+  const on = list.filter((x) => picked[x.id] && x.state === "off");
+  const ticked = list.filter((x) => picked[x.id] || x.state !== "off");
+  if (ticked.length === 0) {
+    return "Skip for now";
+  }
+  if (
+    ticked.some(
+      (x) => x.state === "connecting" || x.state === "waiting_on_user"
+    )
+  ) {
+    return null;
+  }
+  if (on.length > 0) {
+    return `Connect ${on.length}`;
+  }
+  const broken = ticked.filter((x) => x.state === "broken").length;
+  return broken > 0 ? `Continue, fix ${broken} later` : "Continue";
+}
+
+/** The one cream answer at the foot for `id`, or null while the step has nothing to answer. */
+export function stepAnswerOf(id, ctx) {
+  const { FAR, S, aiIntegration, hasEnabledSources, picked, sources } = ctx;
+  switch (id) {
+    case "ai":
+      return S.flows.ai?.done === true ? "Continue" : null;
+    case "backup":
+      if (S.backupKey) {
+        return "I saved it";
+      }
+      return S.folders.length === 0 ? "Skip for now" : "Back up here";
+    case "computer":
+      return "Start";
+    case "far": {
+      if (!hasEnabledSources()) {
+        return "Continue";
+      }
+      const choices = aiIntegration()?.howFarBack?.choices ?? [];
+      const at = choices.findIndex((c) => c.from === picked()?.from);
+      return at >= 0 ? FAR[at] : null;
+    }
+    case "langs":
+      return S.voiceKeySet ? "Continue" : null;
+    case "sources":
+      return sourcesAnswerOf(sources(), S.picked);
+    case "you":
+      return S.name.trim() && !invalidPhone(S.phone) ? "That’s me" : null;
+    default:
+      return null;
+  }
+}
+
 export const esc = (text) =>
   String(text ?? "")
     .replaceAll("&", "&amp;")

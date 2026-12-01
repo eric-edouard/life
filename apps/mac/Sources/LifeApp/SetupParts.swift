@@ -332,6 +332,7 @@ struct WrapLayout: Layout {
     var x: CGFloat = 0
     var y: CGFloat = 0
     var rowHeight: CGFloat = 0
+    var widest: CGFloat = 0
     for view in subviews {
       let size = view.sizeThatFits(.unspecified)
       if x > 0, x + size.width > maxWidth {
@@ -339,10 +340,12 @@ struct WrapLayout: Layout {
         y += rowHeight + spacing
         rowHeight = 0
       }
-      x += size.width + spacing
+      x += size.width
+      widest = max(widest, x)
+      x += spacing
       rowHeight = max(rowHeight, size.height)
     }
-    return CGSize(width: min(maxWidth, max(x - spacing, 0)), height: y + rowHeight)
+    return CGSize(width: min(maxWidth, widest), height: y + rowHeight)
   }
 
   func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {

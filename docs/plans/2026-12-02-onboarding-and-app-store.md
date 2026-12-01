@@ -50,18 +50,18 @@ Six PR bundles, ordered by dependency and shared-file ownership. Strict paths (`
    - Add an optional **Phone** field in `YouStep` (Mac and Windows) passed to `init --phone` for iMessage, WhatsApp, and call self-attribution.
 4. **Turn on core capabilities by default.**
    - `init` (`apps/server/src/host/cli.ts`): start `sources` with `["told-life", "agent"]` so `tell_life` in MCP and completed agent records work on day one.
-   - **Connect Google** (`SetupWindow.swift`, `setup.js`, `host/connect-google.ts`): after sign-in succeeds, also set `appointmentsCalendar` to `{ account, calendar: "primary" }` when unset, set `todoList` to `{ backend: "google", account }` when unset, and allow connecting more than one Google account from the Google row (**Add another account**).
-   - **Photos** (`SetupWindow.swift`): ticking `photos` sets `describePhotos: { from: today }` (or the chosen `backfillFrom` in Step 6) so the local describer promised by the privacy line actually runs.
-   - **Apple Health**: remove `apple-health` from host Step 5; auto-add `"apple-health"` to `settings.sources` when the host receives its first Apple Health sync from a paired phone (or via a small phone-sync trigger).
-   - **Spend cap**: when OpenRouter or Both is picked in Step 3, default `budget.monthlyUsd` to `20` (matching the OpenRouter key cap) and show it in Step 6 beside the backfill estimate.
+   - **Connect Google** (`SetupWindow.swift`, `setup.js`): after sign-in succeeds, also set `appointmentsCalendar` to `{ account, calendar: "primary" }` when unset, and allow connecting more than one Google account from the Google row (**Add another account**). (Google Tasks `todoList` opt-in stays deferred to O5 so `GOOGLE_TERMS.privacy` only discloses scopes explicitly chosen.)
+   - **Photos** (`SetupWindow.swift`): ticking `photos` sets `describePhotos: { from: today }` so the local describer promised by the privacy line actually runs.
+   - **Apple Health**: remove `apple-health` from host Step 5; auto-add `"apple-health"` to `settings.sources` once when the host receives its first Apple Health upload from a paired phone (gated on `!hasAppleHealthCopy()` so later opt-out is respected).
+   - **Spend cap**: when OpenRouter or Both is picked in Step 3, default `budget.monthlyUsd` to `20` (matching the OpenRouter key cap already disclosed in Step 3).
 5. **Clean up stale rows and navigation traps.**
-   - Remove `integration` terms from retired `git` and `github` (`apps/server/src/memory/sources.ts`) so `integrationsNow()` never offers them in setup.
+   - Mark retired `git` and `github` (`apps/server/src/memory/sources.ts`) with `retired: true` so `integrationsNow()` never offers them in new-install setup while preserving already-enabled installs.
    - Add a quiet **Skip for now** link on `BackupStep` (Mac and Windows) even when cloud folders are detected.
-   - Add **Set up Life…** (or **Add sources…**) to the Mac menu bar (`MenuBar.swift`) so the owner can reopen setup at Sources/Messaging/Backup rather than only Step 8 (**Open Life on your phone**).
-   - Guard `FarStep` when zero sources hold history (show a clean **Continue** instead of an infinite spinner when `holdingSources` is empty, and move the "Life's pick" flag onto the server's `HowFarBackChoice` per `#1684`).
-   - Update `PhoneStep` and iPhone onboarding copy (`Onboarding.swift`, `RootView.swift`, `PairingCard.swift`) to avoid hardcoding "Mac" when paired to Windows and to work with either a TestFlight invite or an App Store download link.
+   - Add **Set up Life…** to the Mac menu bar (`MenuBar.swift`) so the owner can reopen setup at Sources rather than only Step 8 (**Open Life on your phone**).
+   - Guard `FarStep` when zero sources are enabled (show a clean **Continue** instead of an infinite spinner, and move the "Life's pick" flag onto the server's `HowFarBackChoice` per `#1684`).
+   - Update `PhoneStep` and iPhone onboarding copy (`Onboarding.swift`, `RootView.swift`, `PairingCard.swift`) to avoid hardcoding "Mac" when paired to Windows.
 
-**Proof:** Swift unit tests for Mac setup step transitions (including `SourcesStep` skip/connect/continue, local-only `LangsStep`, `BackupStep` skip, persisted email); Bun tests for `setup.js` `answered()` on every step, `init` default sources, Google connect defaults, and voice server booting without `ELEVENLABS_API_KEY`.
+**Proof:** Bun tests for Windows setup flow/step transitions (`runFlowSteps`, `stepAnswerOf`, `sourcesAnswerOf`, phone validation), `init` default sources & budget, `watch.ts` Apple Health auto-enable & opt-out, retired sources, and voice server local transcription without `ELEVENLABS_API_KEY` (including Thai-scored turns and dictation); `swift build` for `apps/mac` and `LifeConnectorTests` for iOS. (Extracting a `LifeAppCore` SwiftPM test target for Mac `Setup` state is tracked as follow-up debt.)
 
 ---
 

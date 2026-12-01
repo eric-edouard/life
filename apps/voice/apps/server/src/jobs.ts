@@ -45,6 +45,7 @@ import {
   scribeSlots,
 } from "./scribe-slots";
 import {
+  effectiveTranscriber,
   isLocalOnly,
   scribeDisallowed,
   speechServiceSet,
@@ -381,11 +382,9 @@ function answered(
   }
 }
 
-// Who transcribes the next blocks: the speech service when switched to it (`speech` or `local`) or when no ElevenLabs
-// key is configured (and the speech service is set up), else Scribe.
+// Who transcribes the next blocks: the speech service when effective mode is `speech` or `local` (and set up), else Scribe.
 const transcriberNow = (config: Config) =>
-  (["speech", "local"].includes(switches().transcriber) ||
-    !config.ELEVENLABS_API_KEY) &&
+  ["speech", "local"].includes(effectiveTranscriber(config)) &&
   speechServiceSet(config)
     ? ("speech" as const)
     : ("scribe" as const);
@@ -619,7 +618,7 @@ export function jobWorker(
     const zone = ownerZoneAt(db, job.captureStart ?? undefined);
     const route: Route =
       "heard" in said
-        ? routeIn(switches().transcriber, said.heard, zone)
+        ? routeIn(effectiveTranscriber(config), said.heard, zone)
         : { kind: "whole" };
     record(db, "speech.heard", {
       bar: barOf(zone),

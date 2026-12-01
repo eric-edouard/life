@@ -45,10 +45,20 @@ export async function hasUploadedAppleHealth() {
   return page.measurements.length > 0;
 }
 
-/** Fold each page into a rebuildable copy; its highest sequence is its cursor. */
+/** Fold each page into a rebuildable copy; its highest sequence is its cursor. Avoids creating an empty copy before the first page succeeds. */
 export async function syncAppleHealth(dir = WATCH) {
+  const file = copyPathOf(dir);
+  let firstPage: z.infer<typeof AppleHealthPage> | undefined;
+  if (!existsSync(file)) {
+    firstPage = AppleHealthPage.parse(
+      await call("/apple-health?after=0&limit=1000")
+    );
+    if (firstPage.measurements.length === 0) {
+      return;
+    }
+  }
   mkdirSync(dir, { recursive: true });
-  const db = openWritable(copyPathOf(dir));
+  const db = openWritable(file);
   try {
     db.run(`create table if not exists measurements (
       id text primary key, seq integer not null unique, start_at text not null, end_at text not null, body text not null)`);
@@ -65,10 +75,13 @@ export async function syncAppleHealth(dir = WATCH) {
       "insert or replace into measurements values (?, ?, ?, ?, ?)"
     );
     for (;;) {
-      const page = AppleHealthPage.parse(
-        // biome-ignore lint/performance/noAwaitInLoops: each page starts after the one just stored.
-        await call(`/apple-health?after=${cursor}&limit=1000`)
-      );
+      const page =
+        firstPage ??
+        AppleHealthPage.parse(
+          // biome-ignore lint/performance/noAwaitInLoops: each page starts after the one just stored.
+          await call(`/apple-health?after=${cursor}&limit=1000`)
+        );
+      firstPage = undefined;
       const last = page.measurements.at(-1);
       if (!last) {
         return;

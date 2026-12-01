@@ -654,9 +654,11 @@ final class Setup {
     }
   }
 
-  /// Local calendar day (`YYYY-MM-DD`) in the Mac's current timezone, for `describePhotos.from`.
+  /// Local Gregorian calendar day (`YYYY-MM-DD`) in the Mac's current timezone, for `describePhotos.from`.
   private static func localToday() -> String {
-    let parts = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .current
+    let parts = calendar.dateComponents([.year, .month, .day], from: Date())
     return String(format: "%04d-%02d-%02d", parts.year ?? 2026, parts.month ?? 1, parts.day ?? 1)
   }
 

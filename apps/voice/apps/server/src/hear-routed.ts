@@ -18,13 +18,13 @@ import {
 } from "./route-turns";
 import type { Priority, Unsent } from "./scribe-slots";
 import {
+  effectiveTranscriber,
   type Heard,
   scribeDisallowed,
   speechServiceSet,
   transcribeBlock,
   type Unanswered,
 } from "./speech-service";
-import { switches } from "./switches";
 
 /** Words as text, from a transcript in Scribe's shape. */
 export const textFrom = (raw: unknown) =>
@@ -58,7 +58,7 @@ export async function hearFirst(
     return said;
   }
   const route = routeIn(
-    switches().transcriber,
+    effectiveTranscriber(config),
     said.heard,
     ownerZoneAt(db, at)
   );

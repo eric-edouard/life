@@ -184,3 +184,34 @@ test("sync pages after its copied cursor, replaces a changed id and rebuilds a l
     rmSync(dir, { force: true, recursive: true });
   }
 });
+
+test("syncAppleHealth avoids creating an empty copy before the first page succeeds with measurements", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-apple-health-empty-"));
+  const old = settings().voice;
+  const token = process.env.VOICE_TOKEN;
+  setSettings({ voice: { url: "https://voice.example" } });
+  process.env.VOICE_TOKEN = "made-up-device-token";
+  let mode: "down" | "empty" = "down";
+  const fetch = spyOn(globalThis, "fetch").mockImplementation((() =>
+    mode === "down"
+      ? Promise.resolve(new Response("down", { status: 503 }))
+      : Promise.resolve(
+          Response.json({ measurements: [] })
+        )) as unknown as typeof globalThis.fetch);
+  try {
+    await expect(syncAppleHealth(dir)).rejects.toThrow("503");
+    expect(hasAppleHealthCopy(dir)).toBe(false);
+    mode = "empty";
+    await syncAppleHealth(dir);
+    expect(hasAppleHealthCopy(dir)).toBe(false);
+  } finally {
+    fetch.mockRestore();
+    setSettings({ voice: old ?? null });
+    if (token === undefined) {
+      delete process.env.VOICE_TOKEN;
+    } else {
+      process.env.VOICE_TOKEN = token;
+    }
+    rmSync(dir, { force: true, recursive: true });
+  }
+});

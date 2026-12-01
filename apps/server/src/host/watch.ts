@@ -72,25 +72,45 @@ import { sampleResources } from "./resource-sample";
 let ticking = false;
 let syncingMeasurements = false;
 /** One copy sync at a time; a failed page waits for the next minute. Auto-enables `apple-health` once when the phone uploads its first measurements and no local copy exists yet (so turning it off later is respected). */
-async function syncMeasurements() {
+export async function syncMeasurements(
+  deps: {
+    hasCopy?: () => boolean;
+    hasUploaded?: () => Promise<boolean>;
+    isEnabled?: () => boolean;
+    sync?: () => Promise<void>;
+    voiceMissing?: () => boolean;
+  } = {}
+) {
   if (syncingMeasurements) {
     return;
   }
-  const hasPhysical = readySources().some((s) => s.kind === "physical");
+  const hasPhysical =
+    deps.isEnabled?.() ?? readySources().some((s) => s.kind === "physical");
+  const hasCopy = deps.hasCopy ?? hasAppleHealthCopy;
+  const voiceMissing = deps.voiceMissing ?? voiceServerMissing;
+  const hasUploaded = deps.hasUploaded ?? hasUploadedAppleHealth;
+  const sync = deps.sync ?? syncAppleHealth;
   if (!hasPhysical) {
-    if (hasAppleHealthCopy() || voiceServerMissing()) {
+    if (hasCopy() || voiceMissing()) {
       return;
     }
     syncingMeasurements = true;
     try {
-      if (!(await hasUploadedAppleHealth())) {
+      let uploaded = false;
+      try {
+        uploaded = await hasUploaded();
+      } catch {
+        // Voice server may not be running yet while Apple Health is still off; stay quiet until reachable.
         return;
       }
-      await syncAppleHealth();
+      if (!uploaded) {
+        return;
+      }
       const before = readSettings();
       if (!before.sources.includes("apple-health")) {
         setSettings({ sources: [...before.sources, "apple-health"] });
       }
+      await sync();
     } finally {
       syncingMeasurements = false;
     }
@@ -98,7 +118,7 @@ async function syncMeasurements() {
   }
   syncingMeasurements = true;
   try {
-    await syncAppleHealth();
+    await sync();
   } finally {
     syncingMeasurements = false;
   }

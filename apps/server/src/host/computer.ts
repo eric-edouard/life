@@ -48,12 +48,15 @@ export const isCapable = (facts: {
   facts.macosMajor >= 14 &&
   facts.gigabytes >= 16;
 
-/** Fast synchronous check on this machine: Apple Silicon macOS 14+ (Darwin 23+) with at least 16 GB RAM. */
+/** Fast synchronous check on this machine, using the same `isCapable` rule: Apple Silicon macOS 14+ (Darwin 23+) with at least 16 GB RAM. */
 export const isCapableHere = () =>
-  process.platform === "darwin" &&
-  process.arch === "arm64" &&
-  Number.parseInt(release(), 10) >= 23 &&
-  totalmem() >= 15.5 * 1024 ** 3;
+  isCapable({
+    chip:
+      process.platform === "darwin" && process.arch === "arm64" ? "Apple" : "",
+    gigabytes: Math.round(totalmem() / 1024 ** 3),
+    macosMajor:
+      process.platform === "darwin" ? Number.parseInt(release(), 10) - 9 : 0,
+  });
 
 /** The Mac's hardware as `system_profiler` answers it, or empty when it didn't. */
 async function machineOf() {

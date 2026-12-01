@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { Config } from "./config";
 import type { Priority } from "./scribe-slots";
-import { switches } from "./switches";
+import { type Switches, switches } from "./switches";
 
 export const EMBEDDING_DIMENSIONS = 192;
 
@@ -62,6 +62,12 @@ export const speechServiceSet = (
 export const isLocalOnly = (config: Config) =>
   speechServiceSet(config) &&
   (switches().transcriber === "local" || !config.ELEVENLABS_API_KEY);
+
+/** Effective transcriber mode for this config: `"local"` whenever audio must stay local, else the switch value. */
+export const effectiveTranscriber = (
+  config: Config
+): Switches["transcriber"] =>
+  isLocalOnly(config) ? "local" : switches().transcriber;
 
 /** Why ElevenLabs Scribe cannot be called now, or null when allowed. */
 export function scribeDisallowed(config: Config): string | null {
