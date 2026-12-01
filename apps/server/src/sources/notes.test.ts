@@ -231,3 +231,24 @@ test("a version reads as what it changed: the first whole, an edit and a tick as
   ]);
   expect(shown(now - HOUR)).toEqual(shown(0).slice(3));
 });
+
+test("a failed insert does not mark the note checked, so the next poll archives its version", () => {
+  const { dir, now, save, source } = notesFixture();
+  save(1, noteData("v1"));
+  expect(copyNotes(source, dir, now)).toBe(1);
+  save(1, noteData("v2 after retry"), { agoS: 300 });
+  const archive = new Database(join(dir, "notes.sqlite"));
+  try {
+    archive.run(
+      "create trigger block_version before insert on versions begin select raise(abort, 'synthetic note insert failure'); end"
+    );
+    expect(() => copyNotes(source, dir, now + 5000)).toThrow(
+      "synthetic note insert failure"
+    );
+    archive.run("drop trigger block_version");
+  } finally {
+    archive.close();
+  }
+  expect(copyNotes(source, dir, now + 10_000)).toBe(1);
+  expect(versions(dir).map((v) => v.text)).toEqual(["v1", "v2 after retry"]);
+});

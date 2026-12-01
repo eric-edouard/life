@@ -1,6 +1,7 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { clock, DAY, iso, MIN } from "../core/clock";
+import { readJson, writeJson } from "../core/files";
 import {
   GMAIL_SCOPE,
   type GogRunner,
@@ -14,8 +15,8 @@ import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
 import {
   ARCHIVE,
+  archiveCheckpointPath,
   archiveDb,
-  insertAll,
   matrixArchive,
   newestArchived,
   openArchive,
@@ -220,10 +221,65 @@ function archivedRowOf(
   };
 }
 
+type ArchivedMail = NonNullable<ReturnType<typeof archivedRowOf>>;
+
+interface GmailCheckpoint {
+  completedAt?: string;
+  firstPassDone: boolean;
+}
+type GmailCheckpoints = Record<string, GmailCheckpoint>;
+
+/**
+ * Per-account completed catch-up state from `LIFE_STATE_DIR`. For an existing archive created before checkpoints
+ * existed, an account with a backfill cursor or non-export row already finished its first pass and anchors at its
+ * newest stored row; an interrupted first pass with only `export:` rows stays historical until it finishes cleanly.
+ */
+function readAccountCheckpoint(
+  db: Database,
+  account: string,
+  path: string
+): GmailCheckpoint {
+  const stored = readJson<GmailCheckpoints>(path)?.[account];
+  if (stored) {
+    return stored;
+  }
+  const hasCompletedPrior = Boolean(
+    db
+      .query<{ x: number }, [string]>(
+        "select 1 as x from cursors where account = ? limit 1"
+      )
+      .get(account) ||
+      db
+        .query<{ x: number }, [string]>(
+          "select 1 as x from messages where account = ? and eventId not like 'export:%' limit 1"
+        )
+        .get(account)
+  );
+  if (hasCompletedPrior) {
+    const newest = db
+      .query<{ at: string | null }, [string]>(
+        "select max(at) as at from messages where account = ?"
+      )
+      .get(account)?.at;
+    return { completedAt: newest ?? undefined, firstPassDone: true };
+  }
+  return { firstPassDone: false };
+}
+
+function writeAccountCheckpoint(
+  path: string,
+  account: string,
+  checkpoint: GmailCheckpoint
+) {
+  const current = readJson<GmailCheckpoints>(path) ?? {};
+  writeJson(path, { ...current, [account]: checkpoint });
+}
+
 /**
  * Stores each of `ids` the archive doesn't hold yet for `account` (`get` reads one message): how many were new. A
  * message gone between the search and its get is skipped; any other failure throws, so a revoked token pauses the
- * account before its backfill cursor moves past mail it never stored. `isExport` writes them as export rows.
+ * account before its checkpoint or backfill cursor moves past mail it never stored. `isExport` writes them as export
+ * rows. Each message and its file rows commit in a single SQLite transaction.
  */
 async function insertNew(
   db: Database,
@@ -236,6 +292,15 @@ async function insertNew(
   const isStored = db.prepare<{ x: number }, [string, string, string]>(
     "select 1 as x from messages where eventId in (?, ?) and account = ? limit 1"
   );
+  const insertMessage = db.prepare(INSERT);
+  const insertFile = db.prepare(FILE_INSERT);
+  const saveMessage = db.transaction((made: ArchivedMail) => {
+    const changed = insertMessage.run(...made.row).changes;
+    for (const file of made.files) {
+      insertFile.run(...file);
+    }
+    return changed;
+  });
   const seenAt = iso(clock().getTime());
   let added = 0;
   for (const id of new Set(ids)) {
@@ -255,8 +320,7 @@ async function insertNew(
     }
     const made = archivedRowOf(account, got, seenAt, isExport);
     if (made) {
-      added += insertAll(db, INSERT, [made.row]);
-      insertAll(db, FILE_INSERT, made.files);
+      added += saveMessage.immediate(made);
     }
   }
   return added;
@@ -266,6 +330,8 @@ interface Options {
   /** The accounts Gmail copies, as `readGmailAccounts` keeps them. */
   accounts?: () => string[] | Promise<string[]>;
   archive?: string;
+  /** Where per-account catch-up checkpoints live (defaults to `LIFE_STATE_DIR`). */
+  checkpointPath?: string;
   /** How gog is run; a test passes its own (`gogJson`'s own default runs it for real). */
   run?: GogRunner;
 }
@@ -281,6 +347,7 @@ interface Options {
 export function gmailCopier({
   archive = ARCHIVE,
   accounts = signedInGmailAccounts,
+  checkpointPath = archiveCheckpointPath("gmail", archive),
   run,
 }: Options = {}) {
   let next = 0;
@@ -311,25 +378,27 @@ export function gmailCopier({
   };
   /**
    * One account's newer mail, newest first, every page of the window until there is no next page:
-   * a gap (a Mac asleep, a long pause) is caught up in one pass.
+   * a gap (a Mac asleep, a long pause) is caught up in one pass. The completed checkpoint advances only after every
+   * page succeeds, so a mid-pagination failure never skips older pages on the next run.
    */
   const copyNewer = async (
     db: Database,
     account: string,
     get: (id: string) => Promise<GmailMessage>,
-    isExport: boolean
+    isExport: boolean,
+    completedAt: string | undefined
   ) => {
-    const newest = db
-      .query<{ at: string | null }, [string]>(
-        "select max(at) as at from messages where account = ?"
-      )
-      .get(account)?.at;
-    const query = liveQueryOf(newest ?? undefined);
+    const query = liveQueryOf(completedAt);
     let added = 0;
     let page = "";
+    const seen = new Set<string>();
     // Every page of the window, stored or not: a page of gone or undated mail must not hide the older mail behind it.
     let ids: string[];
     do {
+      if (seen.has(page)) {
+        throw new Error("Gmail repeated a newer mail page token");
+      }
+      seen.add(page);
       // biome-ignore lint/performance/noAwaitInLoops: each page follows the one before
       ({ ids, next: page } = await searchIds(account, query, LIVE_MAX, page));
       added += await insertNew(db, account, ids, get, isExport);
@@ -339,13 +408,20 @@ export function gmailCopier({
   /** One account's newer mail, then its next page of backfill: how many messages were new. */
   const copyAccount = async (db: Database, account: string) => {
     const get = (id: string) => read<GmailMessage>(account, ["get", id]);
-    // An account the archive holds no row of is being backfilled: nothing this pass writes arrived.
-    const isFirstPass = !db
-      .query<{ x: number }, [string]>(
-        "select 1 as x from messages where account = ? limit 1"
-      )
-      .get(account);
-    let added = await copyNewer(db, account, get, isFirstPass);
+    const startedAt = iso(clock().getTime());
+    const checkpoint = readAccountCheckpoint(db, account, checkpointPath);
+    // An account stays historical (`export:`) until its first catch-up pass completes without error.
+    let added = await copyNewer(
+      db,
+      account,
+      get,
+      !checkpoint.firstPassDone,
+      checkpoint.completedAt
+    );
+    writeAccountCheckpoint(checkpointPath, account, {
+      completedAt: startedAt,
+      firstPassDone: true,
+    });
     const cursor = db
       .query<{ done: number; page: string | null }, [string]>(
         "select page, done from cursors where account = ?"

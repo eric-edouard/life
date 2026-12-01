@@ -263,3 +263,73 @@ test("a .txt or a folder holding its chat text is a WhatsApp export, and nothing
     readWhatsappExport(folder, { atWall, ownerNames }).messages
   ).toHaveLength(4);
 });
+
+test("identical nearby messages in separate chats are never collapsed across exports", () => {
+  const dir = tmp("wa-separate-chats-");
+  const copies = join(dir, "imports", "whatsapp");
+  const archive = join(dir, "archive");
+  const chatA = join(dir, `WhatsApp Chat with ${OTHER}.txt`);
+  const chatB = join(dir, "WhatsApp Chat with Bram Cole.txt");
+  writeFileSync(
+    chatA,
+    `[10/03/2025, 09:05:00] ${ME}: Ok\n[10/03/2025, 09:05:05] ${OTHER}: Thanks\n`
+  );
+  writeFileSync(
+    chatB,
+    `[10/03/2025, 09:05:20] ${ME}: Ok\n[10/03/2025, 09:05:25] Bram Cole: Sure\n`
+  );
+  // Import chat A first, then chat B on a second pass (exercises SQLite-loaded `held` too).
+  copyWhatsappExport(chatA, copies);
+  expect(
+    importWhatsappExports(new Set<string>(), {
+      archive,
+      atWallOf,
+      copies,
+      ownerNames,
+    }).added
+  ).toBe(2);
+  copyWhatsappExport(chatB, copies);
+  expect(
+    importWhatsappExports(new Set<string>(), {
+      archive,
+      atWallOf,
+      copies,
+      ownerNames,
+    }).added
+  ).toBe(2);
+  const oks = readWhatsapp(new Date(0), archive, join(dir, "wa"))
+    .filter((m) => m.text === "Ok")
+    .map((m) => m.chatName)
+    .sort();
+  expect(oks).toEqual(["Bram Cole", OTHER]);
+
+  // Also verify same-pass import of two separate unnamed self-chats keeps both identical nearby messages.
+  const dir2 = tmp("wa-unnamed-chats-");
+  const copies2 = join(dir2, "imports", "whatsapp");
+  const archive2 = join(dir2, "archive");
+  const solo1 = join(dir2, "solo1.txt");
+  const solo2 = join(dir2, "solo2.txt");
+  writeFileSync(
+    solo1,
+    `[10/03/2025, 10:00:00] ${ME}: Ok\n[10/03/2025, 10:01:00] ${ME}: note one\n`
+  );
+  writeFileSync(
+    solo2,
+    `[10/03/2025, 10:00:15] ${ME}: Ok\n[10/03/2025, 10:01:00] ${ME}: note two\n`
+  );
+  copyWhatsappExport(solo1, copies2);
+  copyWhatsappExport(solo2, copies2);
+  expect(
+    importWhatsappExports(new Set<string>(), {
+      archive: archive2,
+      atWallOf,
+      copies: copies2,
+      ownerNames,
+    }).added
+  ).toBe(4);
+  expect(
+    readWhatsapp(new Date(0), archive2, join(dir2, "wa")).filter(
+      (m) => m.text === "Ok"
+    )
+  ).toHaveLength(2);
+});

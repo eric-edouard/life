@@ -206,6 +206,84 @@ export function copyAll(failing: Set<string>, stores = keptStores()) {
   return Promise.all(running);
 }
 
+const sleepUntil = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal?.aborted) {
+      resolve();
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+
+export interface ArchiveLoopOptions {
+  failing: Set<string>;
+  keepOpen?: () => Promise<void>;
+  once?: boolean;
+  readExports?: () => void;
+  shouldContinue?: () => boolean;
+  signal?: AbortSignal;
+  sleep?: () => Promise<void>;
+  stores?: () => ReturnType<typeof keptStores>;
+}
+
+/**
+ * Runs the archive pass loop: `--once` awaits every store (including async remote ones) and returns; daemon mode
+ * starts the 5 s local poll loop immediately without waiting on slow remote startup copies, skips in-flight async
+ * stores on subsequent ticks, and drains in-flight background copies cleanly on stop or code change.
+ */
+export async function runArchiveLoop({
+  failing,
+  keepOpen = keepAppsOpen,
+  once = false,
+  readExports = () => undefined,
+  shouldContinue = () => true,
+  signal,
+  sleep,
+  stores = keptStores,
+}: ArchiveLoopOptions): Promise<void> {
+  const wait = sleep ?? (() => sleepUntil(5000, signal));
+  const pending = new Set<Promise<void>>();
+  const launch = () => {
+    const pass = copyAll(failing, stores()).then(
+      () => undefined,
+      (error) => {
+        console.error(clock().toISOString(), "archive", error);
+      }
+    );
+    pending.add(pass);
+    pass.finally(() => {
+      pending.delete(pass);
+    });
+    return pass;
+  };
+  if (once) {
+    await launch();
+    readExports();
+    return;
+  }
+  launch();
+  readExports();
+  while (!signal?.aborted && shouldContinue()) {
+    // ponytail: 5 s poll; a message sent and deleted within one tick is missed. Watch the WAL file if that matters.
+    // biome-ignore lint/performance/noAwaitInLoops: sequential poll loop
+    await Promise.all([keepOpen(), wait()]);
+    if (signal?.aborted || !shouldContinue()) {
+      break;
+    }
+    launch();
+    readExports();
+  }
+  await Promise.allSettled(pending);
+}
+
 /**
  * `archive` runs until a commit changes the code (the app starts it again), `archive --once` once,
  * `archive deleted [days]` prints deleted messages; `archive whatsapp <folder>` copies a full older store once.
@@ -240,19 +318,26 @@ export async function archiveCommand(args: string[]): Promise<number> {
     openIncidents(await recentEvents(ARCHIVE_LOOKBACK)).keys()
   );
   const ownerNames = ownerNamesOf(await loadTruth());
-  await copyAll(failing);
-  readWhatsappExports(ownerNames);
-  while (readRunning(LIFE_CODE_DIR) === running) {
-    if (args.includes("--once")) {
-      return 0;
-    }
-    // ponytail: 5 s poll; a message sent and deleted within one tick is missed. Watch the WAL file if that matters.
-    // biome-ignore lint/performance/noAwaitInLoops: sequential poll loop
-    await Promise.all([keepAppsOpen(), Bun.sleep(5000)]);
-    copyAll(failing);
-    readWhatsappExports(ownerNames);
+  const once = args.includes("--once");
+  const stop = new AbortController();
+  const onStop = () => stop.abort();
+  process.on("SIGTERM", onStop);
+  process.on("SIGINT", onStop);
+  try {
+    await runArchiveLoop({
+      failing,
+      once,
+      readExports: () => readWhatsappExports(ownerNames),
+      shouldContinue: () => readRunning(LIFE_CODE_DIR) === running,
+      signal: stop.signal,
+    });
+  } finally {
+    process.off("SIGTERM", onStop);
+    process.off("SIGINT", onStop);
   }
-  console.log(`${clock().toISOString()} new code or sources: restarting`);
+  if (!(once || stop.signal.aborted)) {
+    console.log(`${clock().toISOString()} new code or sources: restarting`);
+  }
   return 0;
 }
 
