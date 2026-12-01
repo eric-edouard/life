@@ -120,7 +120,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Before any store opens: a restored library the owner chose replaces the live one.
         BackupStore.applyScheduledSwitch()
         library = Self.libraryAtLaunch()
-        capture = CaptureStore()
+        #if DEV_VARIANT
+            capture = CaptureStore(live: false)
+        #else
+            capture = CaptureStore()
+        #endif
         super.init()
         // Shortcuts and the Recording control may launch the app just to run an intent; it reaches capture here.
         let capture = capture
@@ -179,23 +183,30 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         capture.onAudioSaved = { [sync] in sync.run(audio: true) }
         capture.start()
         appEvent("app.launch", launch)
-        // An end-to-end run asks the phone for nothing: no location or Health sheet over a flow.
-        var isEndToEnd = false
         #if DEBUG
             E2E.start(life: life)
-            isEndToEnd = E2E.isOn
         #endif
-        if !isEndToEnd {
-            startLocation()
-            appleHealth.start()
-        }
+        #if !DEV_VARIANT
+            // An end-to-end run asks the phone for nothing: no location or Health sheet over a flow.
+            #if DEBUG
+                let isEndToEnd = E2E.isOn
+            #else
+                let isEndToEnd = false
+            #endif
+            if !isEndToEnd {
+                startLocation()
+                appleHealth.start()
+            }
+            application.registerForRemoteNotifications()
+        #endif
         // Back online, the pendant's run goes at once; Life's reads are made again when the app comes forward.
         Task { [path, sync] in await path.follow { sync.run() } }
-        application.registerForRemoteNotifications()
         // Handlers must be registered before launch ends. `.main` delivers the task on the main actor.
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: SyncStore.backgroundTaskID, using: .main) {
-            [sync] task in
-            MainActor.assumeIsolated { sync.handle(task) }
+        if !SyncStore.backgroundTaskID.isEmpty {
+            BGTaskScheduler.shared.register(forTaskWithIdentifier: SyncStore.backgroundTaskID, using: .main) {
+                [sync] task in
+                MainActor.assumeIsolated { sync.handle(task) }
+            }
         }
         return true
     }

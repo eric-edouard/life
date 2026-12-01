@@ -33,19 +33,19 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     STRING_CATALOG_GENERATE_SYMBOLS: NO
     SWIFT_EMIT_LOC_STRINGS: NO
-targets:
-  Life:
+targetTemplates:
+  # Shared between the full iPhone app (`Life`) and the slim phone-only dev variant (`LifeDev`).
+  LifeApp:
     type: application
     platform: iOS
-    # The end-to-end flows run from this scheme (`bun run e2e:phone`), in Debug.
-    scheme: {testTargets: [LifeE2E]}
     # Shared: the app group, snapshot copy and the control's intent, compiled into the widget extension too.
-    sources: [Life, Shared]
+    sources:
+      - path: Life
+        excludes:
+          - Info.plist
+          - Life.entitlements
+      - Shared
     dependencies:
-      - target: LifeWidgets
-      - target: LifeWatch
-      - target: LifeNotificationService
-      - target: LifeNotificationContent
       - package: LifeKit
         product: Capture
       - package: LifeKit
@@ -102,14 +102,11 @@ targets:
           echo "$(git -C "$SRCROOT" rev-parse --short HEAD 2>/dev/null || echo nogit)$dirty" > "$SCRIPT_OUTPUT_FILE_0"
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID)
-        PRODUCT_NAME: Life
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         # Life/AppIcon.icon, the Icon Composer document (Liquid Glass layers, light/dark/tinted).
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Life
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Life connects to your Pendant to save its recordings on this iPhone.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Life notes where you were every few minutes so a conversation can show where it happened.
@@ -123,15 +120,7 @@ targets:
         # The Mac link tries a direct path to the Mac on this network first (iroh). The app dials before its extensions.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Life reaches your Mac directly when it is on the same network.
     info:
-      path: Life/Info.plist
       properties:
-        # The app group, read at run time (Shared/AppGroup.swift).
-        LifeAppGroup: group.$(PHONE_BUNDLE_ID)
-        # The app's own bundle id, which names its Keychain service in every target that reads it (Keychain.swift).
-        LifeBundleID: $(PHONE_BUNDLE_ID)
-        # remote-notification: the server's silent push when a transcript or summary is ready.
-        UIBackgroundModes: [bluetooth-central, processing, audio, remote-notification]
-        BGTaskSchedulerPermittedIdentifiers: [$(PHONE_BUNDLE_ID).processing]
         UILaunchScreen: {}
         # Lets the aura's turning (and any animation) run at the ProMotion screen's 120 Hz, not 60.
         CADisableMinimumFrameDurationOnPhone: true
@@ -141,6 +130,31 @@ targets:
         CFBundleDevelopmentRegion: en
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+targets:
+  Life:
+    templates: [LifeApp]
+    # The end-to-end flows run from this scheme (`bun run e2e:phone`), in Debug.
+    scheme: {testTargets: [LifeE2E]}
+    dependencies:
+      - target: LifeWidgets
+      - target: LifeWatch
+      - target: LifeNotificationService
+      - target: LifeNotificationContent
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID)
+        PRODUCT_NAME: Life
+        INFOPLIST_KEY_CFBundleDisplayName: Life
+    info:
+      path: Life/Info.plist
+      properties:
+        # The app group, read at run time (Shared/AppGroup.swift).
+        LifeAppGroup: group.$(PHONE_BUNDLE_ID)
+        # The app's own bundle id, which names its Keychain service in every target that reads it (Keychain.swift).
+        LifeBundleID: $(PHONE_BUNDLE_ID)
+        # remote-notification: the server's silent push when a transcript or summary is ready.
+        UIBackgroundModes: [bluetooth-central, processing, audio, remote-notification]
+        BGTaskSchedulerPermittedIdentifiers: [$(PHONE_BUNDLE_ID).processing]
         # Pairing links from the server's Mac (`life://pair?url=…&token=…`), opened from a QR code.
         CFBundleURLTypes:
           - CFBundleURLName: pairing
@@ -154,6 +168,26 @@ targets:
         # Life's pushes at the level urgent (`levelOf`, card-push.ts): without it iOS lowers them to active.
         com.apple.developer.usernotifications.time-sensitive: true
         com.apple.developer.healthkit: true
+  # Slim side-by-side dev variant (`scripts/install-phone-dev.ts`): phone app only (no Watch or extensions), isolated
+  # bundle id and URL scheme (`life-dev://`), Pendant Bluetooth off so it never competes with the daily-driver app.
+  LifeDev:
+    templates: [LifeApp]
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID).dev
+        PRODUCT_NAME: LifeDev
+        INFOPLIST_KEY_CFBundleDisplayName: Life Dev
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEV_VARIANT"
+    info:
+      path: LifeDev/Info.plist
+      properties:
+        LifeAppGroup: group.$(PHONE_BUNDLE_ID).dev
+        LifeBundleID: $(PHONE_BUNDLE_ID).dev
+        UIBackgroundModes: [audio]
+        CFBundleURLTypes:
+          - CFBundleURLName: pairing
+            CFBundleURLSchemes: [life-dev]
   LifeWidgets:
     type: app-extension
     platform: iOS
