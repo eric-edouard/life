@@ -108,7 +108,7 @@ export function readArchived<R extends Row>(
   source: SourceEvent["source"],
   sql: string | ((db: Database) => string),
   since: Date,
-  archive: string,
+  archive: string | Database,
   sender: (raw: string) => string,
   more: (r: R) => Partial<
     Pick<SourceEvent, "bulk" | "marked" | "phoneCall" | "text">
@@ -117,7 +117,10 @@ export function readArchived<R extends Row>(
   },
   before?: Date
 ): SourceEvent[] {
-  const db = openReadOnly(archiveDb(source, archive));
+  const db =
+    typeof archive === "string"
+      ? openReadOnly(archiveDb(source, archive))
+      : archive;
   try {
     return db
       .query<R, [string, string | null, string | null]>(
@@ -135,7 +138,7 @@ export function readArchived<R extends Row>(
           chatName: r.chatName?.replace(MARKS, "").trim() || undefined,
           ...(r.deleted ? { deleted: true } : {}),
           fromMe: r.fromMe === 1,
-          id: messageIdOf(source, r.chat, r.id),
+          id: archivedMessageId(source, r.chat, r.id),
           sender: r.fromMe ? "me" : sender(r.sender ?? ""),
           source,
           text: r.text,
@@ -144,12 +147,14 @@ export function readArchived<R extends Row>(
       )
       .sort((a, b) => a.at.localeCompare(b.at));
   } finally {
-    db.close();
+    if (typeof archive === "string") {
+      db.close();
+    }
   }
 }
 
 /** A message's id, as `readArchived` and `incomingArchived` both give it. */
-const messageIdOf = (
+export const archivedMessageId = (
   source: SourceEvent["source"],
   chat: string,
   id: number | string
@@ -213,7 +218,7 @@ export function incomingArchived(
       .all(from ?? null)
       .map((r) => ({
         at: r.at,
-        id: messageIdOf(source, r.chat, r.id),
+        id: archivedMessageId(source, r.chat, r.id),
         row: r.row,
       }));
     return { end, rows };
