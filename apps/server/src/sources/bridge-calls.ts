@@ -12,7 +12,8 @@ type PhoneCall = NonNullable<SourceEvent["phoneCall"]>;
 interface CallStart {
   at: number;
   call: PhoneCall;
-  fromMe: boolean;
+  /** Original start instant of an incoming call this slot may represent (undefined when strictly outgoing). */
+  incomingAt?: number;
   isAmbiguous?: true;
 }
 
@@ -24,6 +25,13 @@ function afterOutcome(candidates: CallStart[], at: number, ended?: true) {
   }
   if (remaining.length) {
     // The oldest slot only bounds expiry. No specific start is credited with this outcome.
+    // Preserve incoming capacity and its original expiry when an ambiguous end drops an incoming start.
+    if (ended && first.incomingAt !== undefined) {
+      const outgoing = remaining.find((s) => s.incomingAt === undefined);
+      if (outgoing) {
+        outgoing.incomingAt = first.incomingAt;
+      }
+    }
     for (const pending of remaining) {
       pending.isAmbiguous = true;
     }
@@ -54,7 +62,15 @@ export function withCalls(
     if (c.ends || c.seconds === 0) {
       const eligible = c.ends
         ? candidates
-        : candidates.filter((start) => !start.fromMe);
+        : candidates
+            .filter(
+              (start) =>
+                start.incomingAt !== undefined &&
+                at - start.incomingAt < CALL_CONTEXT
+            )
+            .sort(
+              (a, b) => (a.incomingAt as number) - (b.incomingAt as number)
+            );
       const consumed = afterOutcome(eligible, at, c.ends);
       const remaining = candidates.filter((start) => start !== consumed);
       if (remaining.length) {
@@ -71,7 +87,10 @@ export function withCalls(
         ? { video: c.video }
         : { seconds: c.seconds, video: c.video };
     if (c.seconds === undefined) {
-      open.set(key, [...candidates, { at, call: phoneCall, fromMe: e.fromMe }]);
+      open.set(key, [
+        ...candidates,
+        { at, call: phoneCall, ...(e.fromMe ? {} : { incomingAt: at }) },
+      ]);
     }
     return [{ ...e, phoneCall }];
   });
@@ -86,7 +105,7 @@ function neededCallHistory(
   const needed = new Set<string>();
   for (const event of events) {
     const notice = notices.get(event.id);
-    if (!notice) {
+    if (!notice || (notice.seconds !== undefined && notice.seconds > 0)) {
       continue;
     }
     const key = callKey(event, notice);

@@ -300,26 +300,32 @@ test("an incoming missed bridge call leaves the owner's outgoing start open", ()
   expect(read(1000)).toEqual([[false, { seconds: 0, video: false }]]);
 });
 
-test("an ambiguous end followed by a miss reports only the two original starts", () => {
-  const { event, synapse } = stores();
-  const archive = mkdtempSync(join(tmpdir(), "archive-"));
-  const [line, instagram] = NETWORKS;
-  const network = { ...line, callOf: instagram.callOf };
-  const at = 1_800_000_000_000;
-  const notice = (body: string, time: number) =>
-    event("m.room.message", ANA, { body, msgtype: "m.notice" }, {}, time);
-  notice("ana started an audio call", at);
-  notice("kit started an audio call", at + 200);
-  notice("Audio call ended", at + 300);
-  notice("You missed an audio call", at + 400);
-  copyBridged("line", archive, Date.now(), synapse);
-  expect(
-    readBridged(network, new Date(at), archive).map((e) => e.phoneCall)
-  ).toEqual([{ video: false }, { video: false }]);
-  expect(
-    readBridged(network, new Date(at + 250), archive, new Date(at + 500))
-  ).toEqual([]);
-});
+test.each([
+  ["incoming then outgoing", [ANA, ME]],
+  ["outgoing then incoming", [ME, ANA]],
+])(
+  "an ambiguous end followed by an incoming miss reports only the two original starts (%s)",
+  (_label, senders) => {
+    const { event, synapse } = stores();
+    const archive = mkdtempSync(join(tmpdir(), "archive-"));
+    const [line, instagram] = NETWORKS;
+    const network = { ...line, callOf: instagram.callOf };
+    const at = 1_800_000_000_000;
+    const notice = (sender: string, body: string, time: number) =>
+      event("m.room.message", sender, { body, msgtype: "m.notice" }, {}, time);
+    notice(senders[0] as string, "ana started an audio call", at);
+    notice(senders[1] as string, "kit started an audio call", at + 200);
+    notice(ANA, "Audio call ended", at + 300);
+    notice(ANA, "You missed an audio call", at + 400);
+    copyBridged("line", archive, Date.now(), synapse);
+    expect(
+      readBridged(network, new Date(at), archive).map((e) => e.phoneCall)
+    ).toEqual([{ video: false }, { video: false }]);
+    expect(
+      readBridged(network, new Date(at + 350), archive, new Date(at + 500))
+    ).toEqual([]);
+  }
+);
 
 test("a full bridge read and a bounded one pair a miss with the same unexpired start", () => {
   const { event, synapse } = stores();
