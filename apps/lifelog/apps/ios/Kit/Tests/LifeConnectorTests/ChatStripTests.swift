@@ -164,3 +164,15 @@ private var utc: Calendar {
     #expect(try card(#""dec_1""#).replaces == "dec_1")
     #expect(try card("null").replaces == nil)
 }
+
+@Test func aChatDividerComparesEachMessagesOwnLocalDay() throws {
+    let recent = #"""
+        {"to":"Home","recent":[
+          {"at":"2026-11-12T17:30:00.000Z","timeZone":"Asia/Bangkok","sender":{"kind":"person","name":"Kim","ref":"person:kim"}},
+          {"at":"2026-11-13T08:00:00.000Z","timeZone":"Europe/Paris","sender":{"kind":"person","name":"Kim","ref":"person:kim"}},
+          {"at":"2026-11-13T18:00:00.000Z","timeZone":"Asia/Bangkok","sender":{"kind":"person","name":"Kim","ref":"person:kim"}}]}
+        """#
+    let lines = try LibraryStore.feedDecoder.decode(Check.Draft.self, from: Data(recent.utf8)).chatLines(calendar: utc)
+    #expect(lines.map(\.timeZone) == ["Asia/Bangkok", "Europe/Paris", "Asia/Bangkok"])
+    #expect(lines.map { $0.newDay != nil } == [false, false, true])
+}

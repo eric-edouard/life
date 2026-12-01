@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { clock, DAY, daysBefore, iso, MIN } from "../core/clock";
+import { clock, DAY, iso, MIN } from "../core/clock";
 import { CANDIDATES, EMBEDDER_MODEL, textHashOf } from "../core/embedder";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import { chatGroups, eventKey, type SourceEvent } from "../records/source";
@@ -16,7 +16,14 @@ import {
 } from "./sources";
 import { dayUnitId } from "./unit-ids";
 import { isLifeOutput, normalize, searchableMail, textOf } from "./units";
-import { type DayRange, dayStart, localDate, type Window } from "./zones";
+import {
+  type DayRange,
+  dayRanges,
+  inRanges,
+  localDate,
+  type Window,
+  windowRanges,
+} from "./zones";
 
 // Rebuildable source text, independent of index.sqlite. Each passage belongs to its first message's unit.
 const GAP = 30 * MIN;
@@ -200,7 +207,8 @@ function refreshedOf(
   from: string,
   to: string,
   readers: Readers,
-  path: string
+  path: string,
+  hasGap: boolean
 ) {
   const intervals = new Map<string, { from: string; to: string }>();
   const db = existsSync(path) ? openReadOnly(path) : null;
@@ -230,7 +238,7 @@ function refreshedOf(
     if (!(read && r)) {
       return [];
     }
-    return r.from === from && r.to === to
+    return !hasGap && r.from === from && r.to === to
       ? events.filter((e) => e.source === source)
       : read(new Date(r.from), new Date(r.to));
   });
@@ -301,8 +309,12 @@ export function preparePassages(
   path = PASSAGES,
   deferredDays: ReadonlySet<string> = new Set()
 ) {
-  const from = dayStart(window.from).toISOString();
-  const to = dayStart(daysBefore(window.to, -1)).toISOString();
+  const ranges = windowRanges(window);
+  const from = ranges[0]?.from;
+  const to = ranges.at(-1)?.to;
+  if (!(from && to)) {
+    return Object.assign(() => undefined, { window });
+  }
   const sources = readers ?? {
     ...tables().SEARCHED,
     ...tables().SEARCHED_MAIL,
@@ -313,7 +325,15 @@ export function preparePassages(
       Object.entries(sources).filter(([source]) => selected.includes(source))
     )
   );
-  const refreshed = refreshedOf(events, from, to, active, path);
+  // Passages preserve complete chat runs even when a local date has several UTC intervals.
+  const refreshed = refreshedOf(
+    events,
+    from,
+    to,
+    active,
+    path,
+    ranges.length > 1
+  );
   const expanded = [...refreshed.intervals].flatMap(([source, r]) =>
     readEdges(
       refreshed.events.filter((e) => e.source === source),
@@ -381,17 +401,26 @@ export function writePassages(...args: Parameters<typeof preparePassages>) {
 }
 
 function filterOf(range: DayRange, mail?: boolean) {
+  const ranges = dayRanges(range.from, range.to);
+  const bounded = !!(range.from || range.to);
+  const hasMessage = bounded
+    ? `and (start >= r.value ->> 0 or end < r.value ->> 1 or exists (
+         select 1 from json_each(events) e
+         where e.value ->> 'at' >= r.value ->> 0 and e.value ->> 'at' < r.value ->> 1
+       ))`
+    : "";
   return {
     args: [
-      range.from ?? "",
-      range.to ?? iso(clock().getTime() + 1),
+      JSON.stringify(ranges.map(({ from, to }) => [from ?? "", to])),
       JSON.stringify(
         enabledSources()
           .filter((s) => mail === undefined || (s.kind === "mail") === mail)
           .map((s) => s.name)
       ),
     ],
-    sql: "end >= ? and start < ? and source in (select value from json_each(?))",
+    bounded,
+    ranges,
+    sql: `exists (select 1 from json_each(?) r where end >= r.value ->> 0 and start < r.value ->> 1 ${hasMessage}) and source in (select value from json_each(?))`,
   };
 }
 
@@ -461,7 +490,15 @@ export function readPassages(
         `select id, unit, source, start, end, hash, text, events from passages where ${f.sql}${ids ? " and id in (select value from json_each(?))" : ""} order by end desc`
       )
       .all(...f.args, ...(ids ? [JSON.stringify(ids)] : []))
-      .map((p) => ({ ...p, events: JSON.parse(p.events) as SourceEvent[] }));
+      .map((p) => {
+        const events = JSON.parse(p.events) as SourceEvent[];
+        return {
+          ...p,
+          events: f.bounded
+            ? events.filter((e) => inRanges(e.at, f.ranges))
+            : events,
+        };
+      });
   } finally {
     db.close();
   }
@@ -469,6 +506,27 @@ export function readPassages(
     row.events = row.events.map(passageEvent);
   }
   return rows;
+}
+
+/** For bounded queries, drop non-semantic passages whose in-range events no longer hold all query words. */
+export function boundedPassagesOf(
+  rows: Passage[],
+  words: string,
+  range: DayRange,
+  near: string[]
+) {
+  if (!(range.from || range.to)) {
+    return rows;
+  }
+  const nearSet = new Set(near);
+  const terms = normalize(words).split(" ").filter(Boolean);
+  return rows.filter((p) => {
+    if (nearSet.has(p.id)) {
+      return true;
+    }
+    const text = normalize(p.events.map((e) => e.text).join("\n"));
+    return terms.length > 0 && terms.every((t) => text.includes(t));
+  });
 }
 
 /** The collected windows must span every source without a gap before absent hashes can safely be pruned. */

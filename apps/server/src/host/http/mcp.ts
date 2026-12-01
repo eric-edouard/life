@@ -12,7 +12,6 @@ import { PUSH_ID } from "../../core/push";
 import { changeSetting, SettingChange } from "../../core/settings";
 import { CARD, DecisionRequest } from "../../memory/card-request";
 import { changeFeed, MAX_PAGE, readObservation } from "../../memory/changes";
-import { byAsked, checksOnMatterOf } from "../../memory/checks";
 import { requestDecision } from "../../memory/decisions";
 import { openById } from "../../memory/open-by-id";
 import { paymentsOf } from "../../memory/payments-read";
@@ -68,7 +67,12 @@ import {
   PollParams,
   pollEvents,
 } from "../events";
-import { hisChecksOf, openChecksNow, readInbox, unchangedOf } from "../inbox";
+import {
+  matterChecksOf,
+  openChecksNow,
+  readInbox,
+  unchangedOf,
+} from "../inbox";
 import { readThread } from "../life-thread";
 import {
   matterRowsNowOf,
@@ -401,11 +405,10 @@ export function buildServer(readsOnly = false) {
       }
       const open = await openChecksNow();
       const [row] = matterRowsNowOf([matter], open);
-      const asks = checksOnMatterOf(open, matter.id);
       return {
         ...row,
         ...(await readMatterMove(matter)),
-        checks: hisChecksOf(asks, isHisRead(server, agent)).toSorted(byAsked),
+        checks: matterChecksOf(open, matter.id, isHisRead(server, agent)),
         spending: matter.spending,
       };
     }

@@ -1,10 +1,14 @@
-import { daysBefore } from "../core/clock";
+import { daysBefore, MIN } from "../core/clock";
 import { redact } from "../core/redact";
 import { payments } from "../payments/backend";
 import type { Payment } from "../payments/contract";
 import type { Episode } from "../records/episode";
 import type { Stay } from "../sources/voice-server";
-import { bounds } from "./episode-span";
+import {
+  type EpisodeSpan,
+  episodeRangesOf,
+  readEpisodeSpans,
+} from "./episode-span";
 import { amountWordsOf } from "./needs";
 import { stayOf, where } from "./places";
 import { clip } from "./units";
@@ -21,8 +25,6 @@ export interface Placed {
   stay?: Stay;
 }
 
-const MINUTE = 60_000;
-
 /** A payment's day: its local day when its instant is known, else its booking day. */
 export const paymentDayOf = (p: Payment) =>
   p.paidAt ? localDate(p.paidAt) : p.date;
@@ -33,20 +35,29 @@ export const paymentDayOf = (p: Payment) =>
  */
 export function place(
   all: Payment[],
-  episodes: Episode[],
+  spans: ReadonlyMap<Episode, EpisodeSpan>,
   stays: Stay[]
 ): Placed[] {
-  const timed = episodes.map((m) => ({ b: bounds(m), m }));
+  const timed = [...spans]
+    .map(([episode, span]) => {
+      const ranges = episodeRangesOf(span);
+      return {
+        duration: ranges.reduce((n, r) => n + (r.to - r.from), 0),
+        episode,
+        ranges,
+      };
+    })
+    .sort((a, b) => a.duration - b.duration);
   return all.map((payment) => {
     const { paidAt } = payment;
     if (!paidAt) {
       return { day: paymentDayOf(payment), payment };
     }
     const t = Date.parse(paidAt);
-    const episode = timed
-      .filter(({ b }) => b[0] <= t && t < b[1])
-      .sort((x, y) => x.b[1] - x.b[0] - (y.b[1] - y.b[0]))[0]?.m;
-    const stay = stayOf(paidAt, new Date(t + MINUTE).toISOString(), stays);
+    const episode = timed.find(({ ranges }) =>
+      ranges.some(({ from, to }) => from <= t && t < to)
+    )?.episode;
+    const stay = stayOf(paidAt, new Date(t + MIN).toISOString(), stays);
     return {
       day: paymentDayOf(payment),
       ...(episode ? { episode } : {}),
@@ -107,7 +118,8 @@ export async function placedOn(
   from: string,
   to: string,
   episodes: Episode[],
-  stays: Stay[]
+  stays: Stay[],
+  spans?: ReadonlyMap<Episode, EpisodeSpan>
 ): Promise<{ error?: string; list: Placed[] }> {
   const backend = payments();
   if (!backend) {
@@ -115,11 +127,14 @@ export async function placedOn(
   }
   try {
     const all = await backend.between(daysBefore(from, 1), daysBefore(to, -1));
-    return {
-      list: place(all, episodes, stays).filter(
-        (p) => p.day >= from && p.day <= to
-      ),
-    };
+    const inside = all.filter((p) => {
+      const day = paymentDayOf(p);
+      return day >= from && day <= to;
+    });
+    const windows = inside.some((p) => p.paidAt)
+      ? (spans ?? readEpisodeSpans(episodes, from, to))
+      : new Map<Episode, EpisodeSpan>();
+    return { list: place(inside, windows, stays) };
   } catch (e) {
     return { error: (e as Error).message, list: [] };
   }

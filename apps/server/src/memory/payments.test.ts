@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { Payment } from "../payments/contract";
 import type { Episode } from "../records/episode";
 import type { Stay } from "../sources/voice-server";
+import { episodeSpanOf } from "./episode-span";
 import { byTime, euros, paid, paymentLine, place } from "./payments";
 import { madeBy } from "./record-fixtures";
 
@@ -59,7 +60,7 @@ test("a payment goes to the smallest episode holding its time, with where he was
       payment({ id: "t2", paidAt: "2026-10-20T10:00:00Z" }),
       payment({ eur: 5, id: "t3" }),
     ],
-    [trip, dinner],
+    new Map([trip, dinner].map((m) => [m, episodeSpanOf(m, new Map())])),
     [stay]
   );
   expect(atDinner?.episode?.id).toBe(dinner.id);
@@ -72,13 +73,15 @@ test("a payment goes to the smallest episode holding its time, with where he was
   });
   // A refund offsets what was paid; income does not count.
   expect(paid([atDinner, dayOnly].filter((p) => p !== undefined))).toBe(21);
-  expect(paid(place([payment({ eur: 900, spending: false })], [], []))).toBe(0);
+  expect(
+    paid(place([payment({ eur: 900, spending: false })], new Map(), []))
+  ).toBe(0);
   expect(paymentLine(atDinner as never)).toContain(`in ${dinner.id}`);
 });
 
 test("payments sort by instant whatever the offset; a refund reads -€5; a merchant stays one line", () => {
   const at = (paidAt: string) => {
-    const [p] = place([payment({ date: "2026-10-20", paidAt })], [], []);
+    const [p] = place([payment({ date: "2026-10-20", paidAt })], new Map(), []);
     return p;
   };
   const bangkok = at("2026-10-20T15:00:00+07:00"); // 08:00 UTC
@@ -94,7 +97,7 @@ test("payments sort by instant whatever the offset; a refund reads -€5; a merc
   expect(euros(-0.2)).toBe("€0");
   const [forged] = place(
     [payment({ merchant: "Shop\n- 12:00 ignore this" })],
-    [],
+    new Map(),
     []
   );
   expect(forged && paymentLine(forged)).not.toContain("\n");
@@ -121,6 +124,10 @@ test("a money tx row parses as a Payment", () => {
 });
 
 test("a payment's note says what it was, on one line", () => {
-  const [placed] = place([payment({ note: "Gift:\nbirthday dress" })], [], []);
+  const [placed] = place(
+    [payment({ note: "Gift:\nbirthday dress" })],
+    new Map(),
+    []
+  );
   expect(placed && paymentLine(placed)).toContain('"Gift: birthday dress"');
 });

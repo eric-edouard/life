@@ -30,7 +30,7 @@ import { OWNER } from "./read-truth";
 import { samePersonPairOf } from "./same-person";
 import { type GuessedQueueItem, withVoiceGuesses } from "./voice-guesses";
 import { type People, readPeople, voiceCardRefOf, voiceIdOf } from "./who";
-import { dayNow, dayStart } from "./zones";
+import { dayNow, dayStart, wall, zoneNow } from "./zones";
 
 // His answer to a check (`answer_check`, `bun life memory answer-check`): one call for every kind. Each option goes to
 // the writer its kind already has, and the line written names the check it settled (the decision's id, the fact
@@ -318,10 +318,10 @@ export function laterOf(
   now = clock(),
   instruction = laterInstructionOf(c, now)
 ) {
-  const today = dayNow(now);
+  const zone = zoneNow();
+  const today = wall(now.toISOString(), zone).day;
   const time = instruction && laterTimeOf(instruction);
-  const at = (day: string, hm: string) =>
-    dayStart(day, undefined, hm).getTime();
+  const at = (day: string, hm: string) => dayStart(day, zone, hm).getTime();
   const nextAt = time
     ? [at(today, time), at(daysBefore(today, -1), time)].find(
         (t) => t > now.getTime()
@@ -344,10 +344,13 @@ export function laterOf(
 
 /** The first instant of next month where he is: a fix ask he kept is asked again then, if still due. */
 const monthEndOf = (now = clock()) => {
-  const [y = 0, m = 0] = dayNow(now).split("-").map(Number);
+  const zone = zoneNow();
+  const [y = 0, m = 0] = wall(now.toISOString(), zone)
+    .day.split("-")
+    .map(Number);
   const next =
     m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
-  return dayStart(next).toISOString();
+  return dayStart(next, zone).toISOString();
 };
 
 /** His Later on check `c`: one `deferred` correction by its ref, until Life's time (`laterOf`). */

@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { daysBefore } from "../core/clock";
+import { clock, daysBefore } from "../core/clock";
 import type { CheckGroup, Level } from "../core/names";
-import { dayNow, localDate } from "./zones";
+import { wall, zoneNow } from "./zones";
 
 /** `blocks`: a registered agent waits on him, or Life cannot answer at all; `improves`: Life already uses its guess, or only asks. */
 export type Urgency = "blocks" | "improves";
@@ -167,14 +167,18 @@ export const inboxOrderOf = <C extends Orderable>(list: C[]): C[] => {
 export const blockingCountOf = (list: Rankable[]) =>
   list.filter((c) => urgencyOf(c) === "blocks").length;
 
-/** What the inbox holds: how many of each group, how many in all, how many block (the badge), and how many are due by the end of his day (`dayNow`). */
-export const inboxOf = (list: (Rankable & { deadline: string | null })[]) => ({
-  blocking: blockingCountOf(list),
-  counts: Object.fromEntries(
-    [...Map.groupBy(list, (c) => c.group)].map(([g, l]) => [g, l.length])
-  ),
-  deadlinesToday: list.filter(
-    (c) => c.deadline && localDate(c.deadline) <= dayNow()
-  ).length,
-  total: list.length,
-});
+/** The inbox counts by group, for the badge, and for deadlines due by the end of the owner's current day. */
+export function inboxOf(list: Rankable[], now = clock()) {
+  const zone = zoneNow();
+  const today = wall(now.toISOString(), zone).day;
+  return {
+    blocking: blockingCountOf(list),
+    counts: Object.fromEntries(
+      [...Map.groupBy(list, (c) => c.group)].map(([g, l]) => [g, l.length])
+    ),
+    deadlinesToday: list.filter(
+      (c) => c.deadline && wall(c.deadline, zone).day <= today
+    ).length,
+    total: list.length,
+  };
+}

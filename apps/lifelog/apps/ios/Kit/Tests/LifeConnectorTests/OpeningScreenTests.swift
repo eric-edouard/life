@@ -76,11 +76,11 @@ private func read(_ refs: [(String, String)], opening: [String], state: (String)
     for _ in 0..<4 {
         let shown = o
         counts.append(dates.filter { shown.isShown($0) }.count)
-        o.showEarlier(of: dates, calendar: calendar)
+        o.showEarlier(of: dates.map { ($0, nil) }, calendar: calendar)
     }
     // Thursday's own earlier entry, then Wednesday's two, then Monday's.
     #expect(beforeAny && counts == [1, 2, 4, 5])
-    #expect(o.earlierDay(of: dates, calendar: calendar) == nil)
+    #expect(o.earlierDay(of: dates.map { ($0, nil) }, calendar: calendar) == nil)
 }
 
 @Test func voicesFoldIntoOneRowAtTheEndOfTheRest() throws {
@@ -99,4 +99,19 @@ private func read(_ refs: [(String, String)], opening: [String], state: (String)
     opening.reveal(origin, calendar: calendar)
     #expect(opening.isShown(origin))
     #expect(opening.shownFrom == calendar.startOfDay(for: origin))
+}
+
+@Test func earlierTurnsUseTheirRecordedCivilDayAcrossTravel() throws {
+    let calendar = Calendar(identifier: .gregorian).atZone("Europe/Paris")
+    let beforeMidnight = try Date("2026-05-07T16:50:00Z", strategy: .iso8601)
+    let afterMidnight = beforeMidnight + 20 * minute
+    let inParis = afterMidnight + 12 * 3600
+    let dates = [(beforeMidnight, "Asia/Bangkok"), (afterMidnight, "Asia/Bangkok"), (inParis, "Europe/Paris")]
+    var opening = OpeningScreen()
+    opening.came(at: inParis + 3600)
+    opening.showEarlier(of: dates, calendar: calendar)
+    #expect(!opening.isShown(beforeMidnight))
+    #expect(opening.isShown(afterMidnight) && opening.isShown(inParis))
+    #expect(calendar.dayOf(afterMidnight, zone: nil) != calendar.dayOf(afterMidnight, zone: "Asia/Bangkok"))
+    #expect(calendar.dayOf(afterMidnight, zone: "missing/zone") == calendar.dayOf(afterMidnight))
 }

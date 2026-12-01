@@ -11,7 +11,7 @@ import { conversationsBetween } from "../sources/voice-server-conversations";
 import { loadTruth } from "./read-truth";
 import { conversationLabel, voiceNames } from "./units";
 import { asData } from "./words";
-import { dayRange, isDay, localTime, time } from "./zones";
+import { dayRanges, isDay, localTime, time } from "./zones";
 
 // `bun life memory places`, and the connector's `read_places_visited`: where the owner was (the voice server's stays, from the iPhone's
 // location history), each stay with the labels of the conversations recorded during it, joined here from Life's store.
@@ -59,22 +59,28 @@ export async function staysOf(
   }
   // A date is a day of his, bounded where he was then (Life's zones): the voice server only takes instants.
   const day = q.at && isDay(q.at) ? q.at : undefined;
-  const range = day ? dayRange(day, day) : dayRange(q.from, q.to);
+  const ranges = day ? dayRanges(day, day) : dayRanges(q.from, q.to);
   const now = clock().toISOString();
-  return (
+  const stays =
     q.at && !day
       ? await read.where(q.at)
-      : await read.visits({
-          from: range.from,
-          latitude: q.latitude,
-          longitude: q.longitude,
-          place: q.place,
-          radiusM: q.radiusM,
-          to: range.to,
-        })
-  )
+      : (
+          await Promise.all(
+            ranges.map((range) =>
+              read.visits({
+                ...range,
+                latitude: q.latitude,
+                longitude: q.longitude,
+                place: q.place,
+                radiusM: q.radiusM,
+              })
+            )
+          )
+        ).flat();
+  return [...new Map(stays.map((s) => [JSON.stringify(s), s])).values()]
     .filter((s) => s.arrivedAt <= now)
     .map((s) => (s.leftAt && s.leftAt > now ? { ...s, leftAt: null } : s))
+    .sort((a, b) => b.arrivedAt.localeCompare(a.arrivedAt))
     .slice(0, MAX);
 }
 

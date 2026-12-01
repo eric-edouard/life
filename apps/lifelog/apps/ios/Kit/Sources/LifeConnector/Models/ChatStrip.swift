@@ -30,6 +30,7 @@ extension Check.Draft {
             public let size: Int?
         }
         public let at: Date
+        public var timeZone: String?
         public let sender: Party
         public let text: String?
         public let file: File?
@@ -48,6 +49,7 @@ extension Check.Draft {
         public let sender: Sender?
         /// When it was written: the time on its bubble.
         public let at: Date
+        public var timeZone: String?
         /// The day it opens, only when it is not the day of the line before.
         public let newDay: Date?
     }
@@ -75,8 +77,10 @@ extension Check.Draft {
             let message = messages[i]
             let before = i > 0 ? messages[i - 1] : nil
             let newDay =
-                before.map { calendar.isDate($0.at, inSameDayAs: message.at) } == false
-                ? calendar.startOfDay(for: message.at) : nil
+                before.map {
+                    calendar.dayOf($0.at, zone: $0.timeZone) != calendar.dayOf(message.at, zone: message.timeZone)
+                } == true
+                ? calendar.atZone(message.timeZone).startOfDay(for: message.at) : nil
             let opensRun = before?.sender.ref != message.sender.ref || newDay != nil
             let name = message.sender.name
             let sender =
@@ -87,7 +91,7 @@ extension Check.Draft {
                 : nil
             return ChatLine(
                 text: message.text, file: message.file, isMine: message.sender.isOwner, sender: sender,
-                at: message.at, newDay: newDay)
+                at: message.at, timeZone: message.timeZone, newDay: newDay)
         }
     }
 
@@ -136,6 +140,7 @@ extension Check {
             public let sender: String
             /// When it was written; nil from a card asked before `recent`, which has only the stamped quote.
             public let at: Date?
+            public var timeZone: String?
             public let text: String
         }
         public struct Field: Sendable, Equatable {
@@ -152,7 +157,9 @@ extension Check {
     public var mailSheet: MailSheet? {
         guard let draft, draft.isMail else { return nil }
         let thread =
-            draft.recent?.last.map { MailSheet.Thread(sender: $0.sender.name, at: $0.at, text: $0.text ?? "") }
+            draft.recent?.last.map {
+                MailSheet.Thread(sender: $0.sender.name, at: $0.at, timeZone: $0.timeZone, text: $0.text ?? "")
+            }
             ?? draft.quoted.map { MailSheet.Thread(sender: $0.sender, at: nil, text: $0.text) }
         let fields: [(String, String?, Bool)] = [
             ("From", draft.from, false), ("To", (isRecipientGuessed ? "~ " : "") + draft.to, false),

@@ -109,33 +109,40 @@ struct DictationField: View {
             if dictation.phase != .rest {
                 cardWords.frame(maxWidth: .infinity, alignment: .leading).padding(.top, Metrics.Spacing.m)
             }
-            HStack(spacing: Metrics.Spacing.s) {
+            HStack(alignment: .bottom, spacing: Metrics.Spacing.xs) {
                 // The cross belongs to listening: the idle field is one capsule (the prototype's `idleField`).
                 if dictation.phase != .rest {
                     Button(action: cancel) {
                         Glyph(.close, size: 16).foregroundStyle(Palette.muted)
                             .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
                     }
-                    .buttonStyle(.plain).accessibilityLabel("Cancel dictation")
+                    .buttonStyle(.plain).padding(.vertical, Metrics.Spacing.xs)
+                    .accessibilityLabel("Cancel dictation")
                 }
                 Group {
                     // At rest the field sits in the row, one line like the prototype's idle capsule, growing up to 5.
                     if dictation.phase == .rest {
                         field.lineLimit(text.isEmpty ? 1 : 5)
-                            .padding(.vertical, Metrics.Spacing.l)
+                            .padding(.vertical, Metrics.Spacing.xs)
+                            .frame(minHeight: 36, alignment: .center)
                     } else {
                         DictationStream(dictation: dictation)
+                            .frame(minHeight: 36, alignment: .center)
                     }
                 }
+                .padding(.vertical, Metrics.Spacing.s)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if let stop {
-                    StopKey(stop: stop)
-                } else {
-                    DictationKeys(
-                        dictation: dictation, hasWords: hasWords, send: send, start: start, isCard: true)
+                Group {
+                    if let stop {
+                        StopKey(stop: stop)
+                    } else {
+                        DictationKeys(
+                            dictation: dictation, hasWords: hasWords, send: send, start: start, isCard: true)
+                    }
                 }
+                .padding(.vertical, Metrics.Spacing.xs)
             }
-            .frame(minHeight: 56)
+            .frame(minHeight: 52)
         }
     }
 
@@ -243,14 +250,16 @@ private struct DictationKeys: View {
     }
 
     var body: some View {
-        GlassEffectContainer(spacing: Metrics.Spacing.s) {
-            HStack(spacing: Metrics.Spacing.s) {
+        let gap: CGFloat = isCard ? 0 : Metrics.Spacing.s
+        GlassEffectContainer(spacing: gap) {
+            HStack(spacing: gap) {
                 DictationMic(dictation: dictation, press: $press, start: start, isCard: isCard)
                 if let send {
                     // Off while a run's words are written: they land first.
                     SendKey(
                         dictation: dictation,
-                        isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed, send: send)
+                        isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed,
+                        send: send, isCard: isCard)
                 }
             }
         }
@@ -259,12 +268,13 @@ private struct DictationKeys: View {
     private var isRunning: Bool { dictation.phase == .starting || dictation.phase == .listening }
 }
 
-/// Send: a solid `fg` disc, the arrow in `on`; dim with nothing to send, the spinner while a run it stopped is written.
-/// Tapped while a run is under way, it stops the run and sends once the words land.
+/// Send: a solid `fg` disc, the arrow in `on`; quiet translucent ring when empty inside the Liquid Glass pill,
+/// the spinner while a run it stopped is written. Tapped while a run is under way, it stops the run and sends once the words land.
 private struct SendKey: View {
     let dictation: Dictation
     let isLit: Bool
     let send: () -> Void
+    var isCard = false
 
     var body: some View {
         Button {
@@ -274,13 +284,23 @@ private struct SendKey: View {
                 if dictation.isSending {
                     Spinner(size: .small).foregroundStyle(Palette.on)
                 } else {
-                    Glyph(.send).foregroundStyle(isOn ? Palette.on : Palette.muted)
+                    Glyph(.send).foregroundStyle(isOn ? Palette.on : Palette.muted.opacity(isCard ? 0.45 : 1))
                 }
             }
             .frame(width: 36, height: 36)
-            // Dim is the glass's own tint: the container draws the glass, so an opacity on the view would miss it.
-            .glassEffect(.regular.tint(Palette.fg.opacity(isOn ? 1 : 0.35)).interactive(), in: .circle)
-            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
+            .background {
+                if isCard {
+                    Circle().fill(isOn ? Palette.fg : Palette.fg.opacity(0.08))
+                }
+            }
+            // Inline fields keep their own glass disc; the card field already sits inside Liquid Glass.
+            .modifier(
+                CardOrGlass(isCard: isCard, glass: .regular.tint(Palette.fg.opacity(isOn ? 1 : 0.35)).interactive())
+            )
+            .scaleEffect(isCard && !isOn ? 0.96 : 1)
+            .motion(Motion.standard, value: isOn)
+            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(!isLit || dictation.isSending)
@@ -297,23 +317,33 @@ private struct StopKey: View {
     var body: some View {
         Button(action: stop) {
             Glyph(.stop, size: 14).foregroundStyle(Palette.on).frame(width: 36, height: 36)
-                .glassEffect(.regular.tint(Palette.fg).interactive(), in: .circle)
-                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
+                .background(Palette.fg, in: .circle)
+                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityLabel("Stop")
     }
 }
 
-/// The microphone: a 36 disc of clear glass (`.interactive()`, the system's press). At rest the microphone (slashed and
-/// muted when refused); listening, tinted `ai` with Life's voice mark following his level; held, 1.12 big with a chevron
-/// over it where a slide sends; slid up, it follows the thumb (`DictationPress.lift`) and, armed, turns into Send; let go
-/// armed, it flies on up and fades, decisive. Writing, the spinner (muted while Send holds the spinner).
+private struct CardOrGlass: ViewModifier {
+    let isCard: Bool
+    let glass: Glass
+
+    func body(content: Content) -> some View {
+        if isCard { content } else { content.glassEffect(glass, in: .circle) }
+    }
+}
+
+/// The microphone: icon-only inside the Liquid Glass input pill at rest, acquiring a solid `fg` disc while held,
+/// recording, or sliding up to send; clear glass disc on inline fields. Held, 1.12 big with a chevron over it where
+/// a slide sends; slid up, it follows the thumb (`DictationPress.lift`) and, armed, turns into Send; let go armed,
+/// it flies on up and fades, decisive.
 private struct DictationMic: View {
     let dictation: Dictation
     @Binding var press: DictationPress
     /// Starts a run from rest (the field keeps its caret first).
     let start: () -> Void
-    /// Ask Life's card: a stop square while listening, in the place of the voice mark.
+    /// Ask Life's card: icon-only at rest, stop square while listening.
     var isCard = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -324,11 +354,17 @@ private struct DictationMic: View {
     @State private var isGone = false
 
     private var isRunning: Bool { dictation.phase == .starting || dictation.phase == .listening }
+    private var showsCardDisc: Bool { isRunning || press.isArmed || flight != nil || press.isHolding }
 
     var body: some View {
         glyph
             .frame(width: 36, height: 36)
-            .glassEffect(glass, in: .circle)
+            .background {
+                if isCard, showsCardDisc {
+                    Circle().fill(isRunning || press.isArmed || flight != nil ? Palette.fg : Palette.fg.opacity(0.10))
+                }
+            }
+            .modifier(CardOrGlass(isCard: isCard, glass: glass))
             .overlay(alignment: .top) {
                 if press.isHolding, press.canSend, !press.isArmed {
                     Image(systemName: "chevron.up").font(.system(size: 12, weight: .semibold))

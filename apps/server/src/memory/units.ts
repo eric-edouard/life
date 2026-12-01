@@ -1,4 +1,4 @@
-import { daysBefore, iso, SECOND } from "../core/clock";
+import { iso, SECOND } from "../core/clock";
 import { digest } from "../core/hash";
 import type { SourceName } from "../core/names";
 import { redact } from "../core/redact";
@@ -19,6 +19,7 @@ import {
   deviceDayText,
   measurementDayText,
   photoDayText,
+  screenDayStints,
 } from "./activity-days";
 import { cutsOn, type Deletions, isGone, NO_DELETIONS } from "./deletions";
 import { LIFE_MAIL } from "./email";
@@ -35,7 +36,7 @@ import {
   sourceOf,
 } from "./sources";
 import { dayUnitId, voiceUnitId } from "./unit-ids";
-import { dayStart, localDate, time } from "./zones";
+import { localDate, time, windowRanges } from "./zones";
 
 // Units (docs/architecture.md, "The pipeline"): one conversation-day, chat-day, mail thread-day, note-day or repo-day
 // (and the voice server's chapters, as stored before conversation-days: `isFrozen`). Built by code, nothing judged yet. A unit's
@@ -276,7 +277,7 @@ export function voiceUnitsOf(
     .flatMap((c) =>
       [...turnsByDayOf(c)].map(([date, turns]): Built => {
         const first = turns[0] as (typeof turns)[number];
-        const next = dayStart(daysBefore(date, -1)).toISOString();
+        const endOfDay = windowRanges({ from: date, to: date }).at(-1)?.to;
         const marked = turns.flatMap((t) => t.marks);
         const refs = turns.map((t) => turnRef(t.jobId, t.turnIndex, t.at));
         return {
@@ -284,7 +285,7 @@ export function voiceUnitsOf(
           text: "",
           unit: {
             date,
-            end: c.endedAt < next ? c.endedAt : next,
+            end: endOfDay && c.endedAt > endOfDay ? endOfDay : c.endedAt,
             hash: contentHash(
               [
                 ...turns.map(turnKey),
@@ -358,7 +359,7 @@ function cut(list: SourceEvent[], resolve: Resolve) {
 
 /** Chat-days, mail thread-days, note-days and repo-days: every event of one chat, thread, note or repo on one local day. */
 export const messageUnits = (events: SourceEvent[], resolve: Resolve) =>
-  byDay(events).map((list) => cut(list, resolve));
+  byDay(screenDayStints(events)).map((list) => cut(list, resolve));
 
 /**
  * The units of every source but the voice server, from their events with files shown (`showFiles`), the code rules applied: the
@@ -827,12 +828,16 @@ export function builtFor(unit: Unit, resolve: Resolve) {
   if (!hasReader(source)) {
     return storedDay(unit);
   }
+  const read = readEventsOf(
+    source,
+    new Date(unit.start),
+    new Date(Date.parse(unit.end) + 1)
+  );
   const events = showFiles(
-    readEventsOf(
-      source,
-      new Date(unit.start),
-      new Date(Date.parse(unit.end) + 1)
-    ).filter((e) => e.chat === unit.key && e.at <= unit.end),
+    screenDayStints(read).filter(
+      (e) =>
+        e.chat === unit.key && e.at <= unit.end && localDate(e.at) === unit.date
+    ),
     readFiles()
   );
   if (events.length > 0) {
