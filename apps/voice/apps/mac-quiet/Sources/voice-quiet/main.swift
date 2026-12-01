@@ -1,4 +1,4 @@
-// lifelog-quiet: reports to the lifelog server which processes have the microphone on, and when the Mac sleeps, so
+// voice-quiet: reports to the voice server which processes have the microphone on, and when the Mac sleeps, so
 // the server leaves the Pendant's audio of the owner's dictation out of transcription (apps/mac-quiet/README.md).
 // It is a sensor and a runner: which apps count as dictation, and every other rule, is the server's.
 //
@@ -23,9 +23,9 @@ import Network
 import QuietCore
 
 /// The server: Life.app's voice job passes it (`apps/server/src/host/voice.ts`); a helper run on its own needs it.
-let server = ProcessInfo.processInfo.environment["LIFELOG_URL"] ?? ""
+let server = ProcessInfo.processInfo.environment["VOICE_URL"] ?? ""
 let outboxFile = FileManager.default.homeDirectoryForCurrentUser
-    .appending(path: "Library/Application Support/lifelog-quiet/outbox.json")
+    .appending(path: "Library/Application Support/Life/voice-quiet/outbox.json")
 
 func log(_ message: String) {
     FileHandle.standardError.write(Data("\(Date.now.formatted(.iso8601)) \(message)\n".utf8))
@@ -102,7 +102,7 @@ func loadSecrets() -> Secrets {
 /// Everything runs on `queue`: Core Audio's listeners, timers, sleep, the socket and network answers all land there,
 /// so its state needs no lock.
 final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
-    let queue = DispatchQueue(label: "lifelog-quiet")
+    let queue = DispatchQueue(label: "voice-quiet")
     /// Every process using audio, with its name and listener (needed to remove it).
     private var watched: [AudioObjectID: (name: String, listener: AudioObjectPropertyListenerBlock)] = [:]
     /// Events the server hasn't acked yet, oldest first, mirrored in `outboxFile`.
@@ -472,7 +472,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
                 .unrun(id: request.id, signedOut: true, why: "sign in: Life → Settings → Voice"))
         }
         let files = FileManager.default
-        let folder = files.temporaryDirectory.appending(path: "lifelog-llm-\(UUID().uuidString)")
+        let folder = files.temporaryDirectory.appending(path: "voice-llm-\(UUID().uuidString)")
         let input = folder.appending(path: "prompt.txt")
         let output = folder.appending(path: "out.json")
         let errors = folder.appending(path: "err.txt")
@@ -579,7 +579,7 @@ enum StayAwake {
             var id = IOPMAssertionID(0)
             let created = IOPMAssertionCreateWithName(
                 kIOPMAssertionTypePreventUserIdleSystemSleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                "lifelog: summaries run while the Mac is on power" as CFString, &id)
+                "voice: summaries run while the Mac is on power" as CFString, &id)
             if created == kIOReturnSuccess {
                 assertion = id
                 log("on power: idle sleep held off")
@@ -593,7 +593,7 @@ enum StayAwake {
 }
 
 if server.isEmpty {
-    log("not starting: LIFELOG_URL names no server (README, Install)")
+    log("not starting: VOICE_URL names no server (README, Install)")
     exit(1)
 }
 let secrets = loadSecrets()

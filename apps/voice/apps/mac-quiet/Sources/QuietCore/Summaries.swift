@@ -4,7 +4,7 @@ import Foundation
 /// Claude Code. Shared by the helper (its calls and its `--setup-*` flags).
 public enum Summaries {
     static let folder = FileManager.default.homeDirectoryForCurrentUser
-        .appending(path: "Library/Application Support/lifelog-quiet")
+        .appending(path: "Library/Application Support/Life/voice-quiet")
 
     /// A dedicated ChatGPT login, with none of the owner's everyday rules or skills.
     public static let codexHome = folder.appending(path: "codex")
@@ -38,7 +38,7 @@ public enum Summaries {
         ].first(where: FileManager.default.isExecutableFile(atPath:))
     }
 
-    /// `LIFELOG_CODEX` (Life.app's `codex`, `host/voice.ts`), else the native binary in the helper's own runtime (README), found
+    /// `VOICE_CODEX` (Life.app's `codex`, `host/voice.ts`), else the native binary in the helper's own runtime (README), found
     /// by name so a new package layout still works, else the usual install places. The LaunchAgent has no Node, so
     /// npm's `codex` script won't do.
     public static func codexBinary() -> String? {
@@ -48,7 +48,7 @@ public enum Summaries {
         let vendored = (files.enumerator(at: runtime, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? [])
             .filter { $0.lastPathComponent == "codex" && $0.path.contains("/vendor/") }.map(\.path)
         let candidates =
-            [ProcessInfo.processInfo.environment["LIFELOG_CODEX"]].compactMap(\.self) + vendored + [
+            [ProcessInfo.processInfo.environment["VOICE_CODEX"]].compactMap(\.self) + vendored + [
                 home.appending(path: ".local/bin/codex").path, "/opt/homebrew/bin/codex", "/usr/local/bin/codex",
             ]
         return candidates.first(where: files.isExecutableFile(atPath:))

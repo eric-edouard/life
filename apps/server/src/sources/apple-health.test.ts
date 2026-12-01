@@ -49,10 +49,10 @@ test("sleep unions overlapping devices, keeps stages and awake time, and separat
 
 test("sync pages after its copied cursor, replaces a changed id and rebuilds a lost copy", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-apple-health-"));
-  const old = settings().lifelog;
-  const token = process.env.LIFELOG_TOKEN;
-  setSettings({ lifelog: { url: "https://lifelog.example" } });
-  process.env.LIFELOG_TOKEN = "made-up-device-token";
+  const old = settings().voice;
+  const token = process.env.VOICE_TOKEN;
+  setSettings({ voice: { url: "https://voice.example" } });
+  process.env.VOICE_TOKEN = "made-up-device-token";
   const base = {
     activity: "walking",
     endAt: "2024-02-02T08:00:00.000Z",
@@ -169,11 +169,11 @@ test("sync pages after its copied cursor, replaces a changed id and rebuilds a l
     expect(cursors.at(-1)).toBe(5);
   } finally {
     fetch.mockRestore();
-    setSettings({ lifelog: old });
+    setSettings({ voice: old ?? null });
     if (token === undefined) {
-      delete process.env.LIFELOG_TOKEN;
+      delete process.env.VOICE_TOKEN;
     } else {
-      process.env.LIFELOG_TOKEN = token;
+      process.env.VOICE_TOKEN = token;
     }
     rmSync(dir, { force: true, recursive: true });
   }

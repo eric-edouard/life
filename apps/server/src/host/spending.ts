@@ -147,7 +147,7 @@ const readApifySpends = async (from: string, to: string) =>
 /** Voice's spending, or none while Voice is not set up. */
 const voiceSpending = (from: string, to: string) =>
   // Set up without its token: it can't be read, so the day waits (never written without Voice).
-  voiceServerMissing() && !settings().lifelog?.url
+  voiceServerMissing() && !settings().voice?.url
     ? Promise.resolve({ jobs: [], modelRuns: [], unsettled: 0, voiceNotes: [] })
     : readVoiceSpending(from, to);
 

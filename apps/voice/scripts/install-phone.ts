@@ -7,7 +7,7 @@
 // phone build can't be installed directly, so the Watch scheme is built and installed on its own.
 // A build is skipped when the iOS app's files, the devices and Xcode are the ones of the last build that finished (its key,
 // beside the products); the install and launch still run. Each step prints its time.
-// Devices: LIFELOG_PHONE_UDID and LIFELOG_WATCH_UDID, from the environment or the root checkout's .env
+// Devices: VOICE_PHONE_UDID and VOICE_WATCH_UDID, from the environment or the root checkout's .env
 // (nothing of the owner's is committed).
 
 import { buildNumber } from "@life/server/src/core/clock";
@@ -35,17 +35,17 @@ const device = (name: string) => {
   }
   return udid;
 };
-const phone = device("LIFELOG_PHONE_UDID");
-const watchUdid = watch ? device("LIFELOG_WATCH_UDID") : "";
+const phone = device("VOICE_PHONE_UDID");
+const watchUdid = watch ? device("VOICE_WATCH_UDID") : "";
 await $`git -C ${root} fetch --quiet origin`;
 const sha = (
   await $`git -C ${root} rev-parse --short ${`${ref}^{commit}`}`.text()
 ).trim();
 const tree = `${root}/.claude/worktrees/install-build`;
-// lifelog's folder in the worktree of Life's repo.
-const lifelog = `${tree}/apps/voice`;
-const ios = `${lifelog}/apps/ios`;
-const derived = `${lifelog}/.build/device`;
+// voice's folder in the worktree of Life's repo.
+const voice = `${tree}/apps/voice`;
+const ios = `${voice}/apps/ios`;
+const derived = `${voice}/.build/device`;
 const products = `${derived}/Build/Products`;
 // The build number, the UTC build time (`buildNumber`): computed once, so the phone's and the watch's builds carry the same one.
 const stamp = buildNumber();

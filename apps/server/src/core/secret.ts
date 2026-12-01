@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { LIFE_STATE_DIR } from "./paths";
-import { APP_DATA, MACHINE_DIR } from "./platform";
+import { APP_MACHINE_DIR, MACHINE_DIR } from "./platform";
 
 /**
  * Every secret file Life keeps, in its state (and his account on the bridges' homeserver, beside it): the OAuth issuer's clients and tokens,
@@ -49,7 +49,7 @@ export const SECRETS = {
    * writes it in `host/voice.ts` alone (`mintVoiceSecrets`, `setVoiceKey`), but for voice's Mac helper
    * (`--setup-claude-token`).
    */
-  voiceSecrets: join(APP_DATA, "lifelog-quiet", "secrets.json"),
+  voiceSecrets: join(APP_MACHINE_DIR, "voice-quiet", "secrets.json"),
 };
 
 type Secret = keyof typeof SECRETS;

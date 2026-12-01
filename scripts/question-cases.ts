@@ -502,7 +502,7 @@ async function askInClone(
     const file = join(at, "state", "settings.json");
     writeJson(file, {
       ...readJson<object>(file),
-      lifelog: { url: env.LIFELOG_URL },
+      voice: { url: env.VOICE_URL },
     });
     child = Bun.spawn(
       [
@@ -522,7 +522,7 @@ async function askInClone(
           LIFE_OWNER_DATA_DIR: join(at, "data"),
           LIFE_PORT: CASE_PORT,
           LIFE_STATE_DIR: join(at, "state"),
-          LIFELOG_TOKEN: env.LIFELOG_TOKEN,
+          VOICE_TOKEN: env.VOICE_TOKEN,
         },
         killSignal: "SIGKILL",
         // What it printed, to see why a case failed: beside the snapshot, never in his Life's log.
@@ -641,8 +641,8 @@ async function runCases(cases: Case[], mode: ReplayMode, from?: string) {
   );
   const env = {
     ANTHROPIC_BASE_URL: model.url,
-    LIFELOG_TOKEN: voiceServer.token,
-    LIFELOG_URL: voice.url,
+    VOICE_TOKEN: voiceServer.token,
+    VOICE_URL: voice.url,
   };
   const rec = await metered(
     "eval",

@@ -18,7 +18,7 @@ export async function notifyPhone(push: Push) {
   return await writeVoiceServer("POST", "/notifications", push).then(
     () => true,
     (e) => {
-      log("lifelog.write", { ...errorOf(e), phase: "failed" });
+      log("voice.write", { ...errorOf(e), phase: "failed" });
       return false;
     }
   );

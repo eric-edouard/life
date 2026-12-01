@@ -75,7 +75,7 @@ export async function readIntegrationReads(now: Date) {
     await Promise.all([
       cached("failing", 15_000, async () => new Map(await archiveFailing())),
       latestBridgeChecks(),
-      cached("lifelog", 30_000, () => safe(readVoiceServerStatus)),
+      cached("voice-server", 30_000, () => safe(readVoiceServerStatus)),
       newestOf(),
       cached("turn", 3000, () => safe(newestTurn)),
       // What each source still lacks and Full Disk Access: each a disk read, so read once per window.

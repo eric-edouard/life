@@ -86,7 +86,7 @@ for (const file of BRAND) {
 }
 
 /**
- * Where `/voice` forwards: the `lifelog` setting, else voice's own address on his own Life alone (a demo Life never
+ * Where `/voice` forwards: the `voice.url` setting, else voice's own address on his own Life alone (a demo Life never
  * fronts his voice); none, no `/voice`.
  */
 export const voiceAddressOf = ({
@@ -102,7 +102,7 @@ export const voiceAddressOf = ({
  * voice server's routes under `/voice` (`voiceAddressOf`).
  */
 export function publicPortRoutes(
-  voice = voiceAddressOf({ own: isOwnLife(), set: settings().lifelog?.url })
+  voice = voiceAddressOf({ own: isOwnLife(), set: settings().voice?.url })
 ) {
   const { origin, resource } = connector();
   const life = createIssuer(origin, resource);

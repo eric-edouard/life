@@ -12,8 +12,8 @@ import { isTimeZone } from "../core/time-zone";
 import { call, voiceServerMissing } from "./voice-server-call";
 
 // Recorded conversations from the voice server's change feed (GET /changes), read with the owner's device token
-// (LIFELOG_TOKEN in .env). Reads only (the one read by POST is /search), except through `writeVoiceServer`: `forward` (his explicit corrections), `answerNamingQueue` (his voice answers) and `notifyPhone` (a push, `voice-server-push.ts`). The feed is a gap-free cursor (a seq, maybe marked `.<seq>`, kept as given): `since=0` is the whole archive, then each
-// page's `cursor`. Life folds every page into a small local store (derived/watch/lifelog.sqlite: the conversations, and
+// (VOICE_TOKEN in .env). Reads only (the one read by POST is /search), except through `writeVoiceServer`: `forward` (his explicit corrections), `answerNamingQueue` (his voice answers) and `notifyPhone` (a push, `voice-server-push.ts`). The feed is a gap-free cursor (a seq, maybe marked `.<seq>`, kept as given): `since=0` is the whole archive, then each
+// page's `cursor`. Life folds every page into a small local store (derived/watch/voice.sqlite: the conversations, and
 // for every turn only who spoke, when, and when the feed brought it, never its text; plus the hearing's marks) and builds
 // units from that store.
 // Only the watcher (apps/server/src/host/watch.ts) calls `poll`: a page folded in anywhere else would never be heard (eric-edouard/life#5).
@@ -154,7 +154,7 @@ export async function readPhoneZone() {
 /** The store's file in `dir` and its cursor's. */
 export const storeFiles = (dir = WATCH) => ({
   cursor: join(dir, "cursor.json"),
-  file: join(dir, "lifelog.sqlite"),
+  file: join(dir, "voice.sqlite"),
 });
 
 /** The columns added since the first stores: `openStore` adds the ones an older store lacks (`create table if not exists` adds none), and rows fill them as they come again. `closed`, and what `voice-server-speech.ts` reads of a recording. */
@@ -841,8 +841,8 @@ export async function forward(kind: string, a: Fix) {
 /** One write to the voice server, logged before and after: its body's field names, never their values or the voice server's answer. */
 export async function writeVoiceServer(...[method, path, body]: Write) {
   const fields = body && typeof body === "object" ? Object.keys(body) : [];
-  log("lifelog.write", { fields, method, path, phase: "before" });
+  log("voice.write", { fields, method, path, phase: "before" });
   const after = await call(path, 60, body, method);
-  log("lifelog.write", { fields, method, path, phase: "after" });
+  log("voice.write", { fields, method, path, phase: "after" });
   return after;
 }

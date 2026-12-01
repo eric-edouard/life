@@ -6,7 +6,7 @@ import type { Context } from "hono";
 const MAP = /^\/voices(\/|$)/;
 
 /**
- * Forwards a `/voice/…` request to `server` (the `lifelog` setting's address) without the prefix, its body and answer
+ * Forwards a `/voice/…` request to `server` (the `voice.url` setting or `VOICE_URL`) without the prefix, its body and answer
  * streamed: the voice server's own tokens are its only auth, so nothing is added or checked here. No time limit, for
  * its long polls; 502 when it is off.
  */

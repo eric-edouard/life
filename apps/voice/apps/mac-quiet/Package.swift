@@ -9,7 +9,7 @@ let package = Package(
     platforms: [.macOS("15.0")],
     targets: [
         .target(name: "QuietCore", swiftSettings: settings),
-        .executableTarget(name: "lifelog-quiet", dependencies: ["QuietCore"], swiftSettings: settings),
+        .executableTarget(name: "voice-quiet", dependencies: ["QuietCore"], swiftSettings: settings),
         .testTarget(name: "QuietCoreTests", dependencies: ["QuietCore"], swiftSettings: settings),
     ]
 )

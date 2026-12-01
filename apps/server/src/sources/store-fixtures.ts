@@ -13,7 +13,7 @@ import { openStore } from "./voice-server";
 const tmp = (prefix: string) => mkdtempSync(join(tmpdir(), prefix));
 
 /** An empty voice store in a fresh folder. */
-export const voiceStore = () => openStore(tmp("life-lifelog-"));
+export const voiceStore = () => openStore(tmp("life-voice-"));
 
 /** A page of the voice server's change feed. */
 export const pageFixture = (over: Record<string, unknown> = {}) => ({
@@ -260,8 +260,8 @@ export function imessageFixture(
 }
 
 /**
- * A stand-in for the voice server's REST API: `routes` map a path to what it answers (given the POSTed body). The `lifelog`
- * setting and LIFELOG_TOKEN point at it until `close`. `seen` records each request.
+ * A stand-in for the voice server's REST API: `routes` map a path to what it answers (given the POSTed body). The `voice.url`
+ * setting and VOICE_TOKEN point at it until `close`. `seen` records each request.
  */
 export function voiceServer(
   routes: Record<string, (body: unknown, query: URLSearchParams) => unknown>
@@ -280,17 +280,17 @@ export function voiceServer(
     },
     port: 0,
   });
-  const [token, lifelog] = [process.env.LIFELOG_TOKEN, settings().lifelog];
-  setSettings({ lifelog: { url: `http://localhost:${server.port}` } });
-  process.env.LIFELOG_TOKEN = "test-token";
+  const [token, voice] = [process.env.VOICE_TOKEN, settings().voice];
+  setSettings({ voice: { ...voice, url: `http://localhost:${server.port}` } });
+  process.env.VOICE_TOKEN = "test-token";
   return {
     close() {
       server.stop(true);
-      setSettings({ lifelog });
+      setSettings({ voice: voice ?? null });
       if (token === undefined) {
-        delete process.env.LIFELOG_TOKEN;
+        delete process.env.VOICE_TOKEN;
       } else {
-        process.env.LIFELOG_TOKEN = token;
+        process.env.VOICE_TOKEN = token;
       }
     },
     seen,

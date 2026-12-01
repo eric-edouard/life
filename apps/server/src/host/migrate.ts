@@ -1,17 +1,27 @@
+import { randomBytes } from "node:crypto";
 import {
-  appendFileSync,
+  chmodSync,
   existsSync,
-  readdirSync,
+  mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
-import { clock } from "../core/clock";
+import { dirname, join } from "node:path";
 import { linesOf, writeWhole } from "../core/files";
 import { take } from "../core/lock";
-import { log, logFileOf } from "../core/log";
+import { log } from "../core/log";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
-import { isAppState, isOwnLife } from "../core/platform";
+import {
+  APP_DATA,
+  APP_MACHINE_DIR,
+  isAppState,
+  isOwnLife,
+  WINDOWS,
+} from "../core/platform";
+import { exec } from "../core/proc";
+import { stopRunning } from "../core/service";
 import { Settings, writeSettings } from "../core/settings";
 import { commitMemory } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
@@ -19,43 +29,39 @@ import { dayStart } from "../memory/zones";
 
 // This release's steps (.claude/rules/memory.md, "A rename or a new field backfills"), run on every start before any command reads
 // the settings or the corrections (`cli.ts`): the settings lose `agents` (spoken asks PR 3, Direction's OK of 21 Nov
-// 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18); his Not now on a your
-// move card (`your-move-not-now`) becomes his Later on any check (`deferred`, question 12); the voice source's stored
-// name `lifelog` becomes `voice` (his "Yes, rewrite it" of 28 Nov 2026, below). Delete each once it has run on his
-// install.
+// 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18), and fold `lifelog`
+// into `voice` (life#709); his Not now on a your move card (`your-move-not-now`) becomes his Later on any check
+// (`deferred`, question 12); voice's disk folders and watch store move from `lifelog*` to `Life/voice*` and
+// `watch/voice.sqlite` (life#709 B4). Delete each once it has run on his install.
 
 /** The settings' keys this release drops. */
-const GONE = ["agents", "notifications"];
+const GONE = ["agents", "lifelog", "notifications"];
 
-/** The voice source's old stored name and its new one. */
-const OLD_VOICE = "lifelog";
-const VOICE = "voice";
-const renamed = (v: unknown) => (v === OLD_VOICE ? VOICE : v);
-
-/** `f` over a list: the list itself when nothing changed, so an untouched row stays the same object. */
-const each =
-  (f: (v: unknown) => unknown) =>
-  (v: unknown): unknown => {
-    if (!Array.isArray(v)) {
-      return v;
-    }
-    const out = v.map(f);
-    return out.every((x, i) => x === v[i]) ? v : out;
-  };
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
- * The settings without the keys that went, the voice source by its new name in `sources`; a file with none of them
+ * The settings without the keys that went and with `lifelog.url` folded into `voice.url`; a file with none of them
  * comes back as it is. Never through the strict parser: an old key would throw.
  */
 export function settingsOf(old: Record<string, unknown>) {
-  const sources = each(renamed)(old.sources);
-  if (!GONE.some((k) => k in old) && sources === old.sources) {
+  if (!GONE.some((k) => k in old)) {
     return old;
   }
+  const legacyUrl =
+    isObject(old.lifelog) && typeof old.lifelog.url === "string"
+      ? old.lifelog.url
+      : undefined;
+  const voice = isObject(old.voice) ? old.voice : undefined;
+  const mergedVoice =
+    legacyUrl && voice?.url === undefined
+      ? { ...voice, url: legacyUrl }
+      : voice;
   return Object.fromEntries(
-    Object.entries({ ...old, ...(sources ? { sources } : {}) }).filter(
-      ([k]) => !GONE.includes(k)
-    )
+    Object.entries({
+      ...old,
+      ...(mergedVoice ? { voice: mergedVoice } : {}),
+    }).filter(([k]) => !GONE.includes(k))
   );
 }
 
@@ -166,164 +172,156 @@ async function migrateCorrections(dir: string) {
   }
 }
 
-// The voice source's stored name (life#709, his "Yes, rewrite it" of 28 Nov 2026): `lifelog` becomes `voice` in the
-// typed fields that hold a source's name, and as the `<source>|` prefix of the message keys; never in text (quotes,
-// titles, a check as shown), nor the project `lifelog` (only he renames it). Every file line for line (same count,
-// same order), each line a pure function of itself that leaves a line already new byte for byte, so a rerun changes
-// nothing. A voice unit's id keeps its recipe (`VOICE_UNIT_SALT`): no id changes.
+// Voice disk layout (life#709 B4): moves `APP_DATA/lifelog` -> `APP_MACHINE_DIR/voice`, `APP_DATA/lifelog-quiet` ->
+// `APP_MACHINE_DIR/voice-quiet`, and `watch/lifelog.sqlite` -> `watch/voice.sqlite` via atomic same-volume renames.
+// Never copies-then-deletes, never overwrites an existing target, and refuses while LifelogHost is running.
 
-const VOICE_STEP = "voice-source-2026-12";
-const DONE = join("memory", "migrations.jsonl");
-
-/** One `migrations.jsonl` line: a one-time step, marked done. */
-const doneLine = (name: string) =>
-  `${JSON.stringify({ at: clock().toISOString(), name, schemaVersion: 1 })}\n`;
-
-type Row = Record<string, unknown>;
-const rekeyed = (v: unknown) =>
-  typeof v === "string" && v.startsWith(`${OLD_VOICE}|`)
-    ? `${VOICE}${v.slice(OLD_VOICE.length)}`
-    : v;
-/** `row` with `key` through `f`: the row itself when that changes nothing. */
-const withField = (row: Row, key: string, f: (v: unknown) => unknown) => {
-  const v = f(row[key]);
-  return v === row[key] ? row : { ...row, [key]: v };
-};
-const isRow = (v: unknown): v is Row =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** Each memory file (or folder of them) and the typed fields holding a source's name in its lines (docs/SCHEMA.md). */
-const VOICE_RULES: [string, (r: Row) => Row][] = [
-  ["units", (r) => withField(r, "source", renamed)],
-  [
-    "observations",
-    (r) =>
-      withField(r, "source", (v) =>
-        isRow(v) ? withField(v, "channel", renamed) : v
-      ),
-  ],
-  ["fact-checks.jsonl", (r) => withField(r, "source", renamed)],
-  ["publications.jsonl", (r) => withField(r, "sources", each(renamed))],
-  ["read-replies", (r) => withField(r, "messages", each(rekeyed))],
-  ["appointment-events.jsonl", (r) => withField(r, "messages", each(rekeyed))],
-  ["corrections.jsonl", (r) => withField(r, "inConversation", rekeyed)],
+const VOICE_JOBS = [
+  "voice-server",
+  "voice-quiet",
+  "voice-identity",
+  "voice-embedder",
 ];
+const SQLITE_SIDE_FILES = ["", "-wal", "-shm"];
 
-/** One line of `file` (a name of `VOICE_RULES`) with its source names new; any other line comes back byte for byte. */
-function voiceSourceLineOf(file: string, line: string) {
-  const rule = VOICE_RULES.find(([f]) => f === file)?.[1];
-  const row = rule && line.includes(OLD_VOICE) ? rowOf(line) : null;
-  const out = row && rule ? rule(row) : row;
-  return out === row ? line : JSON.stringify(out);
+/** Options for `migrateVoiceDisk` (tests pass temporary folders and stubs). */
+export interface VoiceDiskMove {
+  appData?: string;
+  isCheckoutOwn?: boolean;
+  isHostRunning?: () => Promise<boolean>;
+  machineDir?: string;
+  state?: string;
+  stopJob?: (name: string) => Promise<void>;
 }
 
-/** A line's row; null for a line that does not parse (a torn last line), which then stays as it is. */
-function rowOf(line: string) {
+const isLifelogHostRunning = async () =>
+  WINDOWS ? false : (await exec(["pgrep", "-x", "LifelogHost"])).code === 0;
+
+/** Atomic same-volume rename, never copy-then-delete. */
+function atomicMove(from: string, to: string) {
+  mkdirSync(dirname(to), { recursive: true });
   try {
-    const row: unknown = JSON.parse(line);
-    return isRow(row) ? row : null;
-  } catch {
-    return null;
+    renameSync(from, to);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EXDEV") {
+      throw new Error(
+        `cannot move ${from} to ${to} across volumes; move it by hand`
+      );
+    }
+    throw e;
   }
 }
 
-/** A logged line's `reads` (what a model call read, by source) with the voice source's count under its new name; a line that does not parse stays. */
-export function voiceLogLineOf(line: string) {
-  const row = line.includes(`"${OLD_VOICE}":`) ? rowOf(line) : null;
-  const reads = row?.reads;
-  if (!(row && isRow(reads) && OLD_VOICE in reads)) {
-    return line;
+/** Rewrites `from` -> `to` in an owner-only file (`server.env`), keeping mode 0600 on every byte. */
+function rewriteOwnerOnly(path: string, from: string, to: string) {
+  if (!existsSync(path)) {
+    return false;
   }
-  const { [OLD_VOICE]: n, ...rest } = reads;
-  return JSON.stringify({ ...row, reads: { ...rest, [VOICE]: n } });
-}
-
-/** `path` rewritten whole through `lineOf`, only when a line changed; how many lines changed. */
-function rewriteLines(path: string, lineOf: (l: string) => string) {
-  const lines = readFileSync(path, "utf8").split("\n");
-  const next = lines.map(lineOf);
-  const changed = next.filter((l, i) => l !== lines[i]).length;
-  if (changed > 0) {
-    writeWhole(path, next.join("\n"));
+  const text = readFileSync(path, "utf8");
+  const next = text.replaceAll(from, to);
+  if (next === text) {
+    return false;
   }
-  return changed;
+  const tmp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  writeFileSync(tmp, next, { mode: 0o600 });
+  if (!WINDOWS) {
+    chmodSync(tmp, 0o600);
+  }
+  renameSync(tmp, path);
+  return true;
 }
-
-const jsonlIn = (folder: string) =>
-  existsSync(folder)
-    ? readdirSync(folder)
-        .filter((n) => n.endsWith(".jsonl"))
-        .sort()
-        .map((n) => join(folder, n))
-    : [];
-const pathsOf = (dir: string, file: string) =>
-  file.endsWith(".jsonl")
-    ? [join(dir, "memory", file)].filter((p) => existsSync(p))
-    : jsonlIn(join(dir, "memory", file));
-
-const isVoiceDone = (dir: string) =>
-  linesOf(join(dir, DONE)).some(
-    (l) => l && (JSON.parse(l) as { name: string }).name === VOICE_STEP
-  );
 
 /**
- * Renames the voice source in `dir`'s memory once, holding memory's lock, committed in his data repo before and after,
- * then the past days' logs in `state` (today's is being appended to: its old lines only miscount a day's reads). Only
- * the app does it on his own data: a checkout stops. Returns the lines changed per file.
+ * Moves voice's legacy folders (`APP_DATA/lifelog`, `APP_DATA/lifelog-quiet`) and watch store (`watch/lifelog.sqlite`)
+ * into `APP_MACHINE_DIR/voice*` and `watch/voice.sqlite`. Runs only once per machine under its own lock, never from a
+ * dev checkout against his own live Life. Returns what moved, or null when nothing old remained.
  */
-export async function migrateVoiceSource(
-  dir = OWNER_DATA_DIR,
-  state = LIFE_STATE_DIR
-) {
-  if (!existsSync(join(dir, "memory")) || isVoiceDone(dir)) {
+export async function migrateVoiceDisk(o: VoiceDiskMove = {}) {
+  const appData = o.appData ?? APP_DATA;
+  const machineDir = o.machineDir ?? APP_MACHINE_DIR;
+  const state = o.state ?? LIFE_STATE_DIR;
+  const isCheckoutOwn =
+    o.isCheckoutOwn ?? (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife());
+  const canMoveFolders = !isCheckoutOwn;
+  const canMoveWatch = !isAppState(state);
+
+  const oldVoice = join(appData, "lifelog");
+  const newVoice = join(machineDir, "voice");
+  const oldQuiet = join(appData, "lifelog-quiet");
+  const newQuiet = join(machineDir, "voice-quiet");
+  const oldWatch = join(state, "watch", "lifelog.sqlite");
+  const newWatch = join(state, "watch", "voice.sqlite");
+
+  const hasFolders =
+    canMoveFolders && (existsSync(oldVoice) || existsSync(oldQuiet));
+  const hasWatch = canMoveWatch && existsSync(oldWatch);
+  if (!(hasFolders || hasWatch)) {
     return null;
   }
-  if (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife(dir)) {
-    throw new Error(
-      'his memory still names the voice source `lifelog`: only the new Life.app renames it (AGENTS.md, "A rename or a new field backfills")'
-    );
-  }
-  const isRepo = existsSync(join(dir, ".git"));
-  const counts: Partial<Record<string, number>> = {};
-  waitFor(LOCK, "voice source step");
+
+  mkdirSync(machineDir, { recursive: true });
+  const lock = join(machineDir, "voice-disk.migrate.lock");
+  waitFor(lock, "voice disk step");
   try {
-    if (isVoiceDone(dir)) {
+    const moveVoice = canMoveFolders && existsSync(oldVoice);
+    const moveQuiet = canMoveFolders && existsSync(oldQuiet);
+    const moveWatch = canMoveWatch && existsSync(oldWatch);
+    if (!(moveVoice || moveQuiet || moveWatch)) {
       return null;
     }
-    if (isRepo) {
-      await commitMemory(
-        ["memory"],
-        "Memory: before the voice source's rename",
-        dir
+    const conflicts = [
+      moveVoice && existsSync(newVoice) ? `${oldVoice} and ${newVoice}` : "",
+      moveQuiet && existsSync(newQuiet) ? `${oldQuiet} and ${newQuiet}` : "",
+      moveWatch && existsSync(newWatch) ? `${oldWatch} and ${newWatch}` : "",
+    ].filter(Boolean);
+    if (conflicts.length > 0) {
+      throw new Error(
+        `both old and new voice paths exist (${conflicts.join("; ")}); move nothing`
       );
     }
-    for (const [file] of VOICE_RULES) {
-      for (const path of pathsOf(dir, file)) {
-        counts[file] =
-          (counts[file] ?? 0) +
-          rewriteLines(path, (l) => voiceSourceLineOf(file, l));
+    if (moveVoice || moveQuiet) {
+      const checkHost = o.isHostRunning ?? isLifelogHostRunning;
+      if (await checkHost()) {
+        throw new Error(
+          "LifelogHost is still running; quit it before moving voice's folders"
+        );
+      }
+      if (!WINDOWS) {
+        const stop = o.stopJob ?? stopRunning;
+        for (const job of VOICE_JOBS) {
+          // biome-ignore lint/performance/noAwaitInLoops: stop each launchd job before moving open files
+          await stop(job);
+        }
       }
     }
-    appendFileSync(join(dir, DONE), doneLine(VOICE_STEP));
-    if (isRepo) {
-      await commitMemory(
-        ["memory"],
-        `Memory: the voice source renamed (${VOICE_STEP})`,
-        dir
+    let serverEnv = false;
+    if (moveVoice) {
+      atomicMove(oldVoice, newVoice);
+      serverEnv = rewriteOwnerOnly(
+        join(newVoice, "server.env"),
+        oldVoice,
+        newVoice
       );
     }
-  } finally {
-    rmSync(LOCK, { force: true });
-  }
-  if (!isAppState(state)) {
-    const today = logFileOf(clock().toISOString());
-    for (const path of jsonlIn(join(state, "log")).filter(
-      (p) => !p.endsWith(today)
-    )) {
-      counts.log = (counts.log ?? 0) + rewriteLines(path, voiceLogLineOf);
+    if (moveQuiet) {
+      atomicMove(oldQuiet, newQuiet);
     }
+    if (moveWatch) {
+      for (const suffix of SQLITE_SIDE_FILES) {
+        if (existsSync(`${oldWatch}${suffix}`)) {
+          atomicMove(`${oldWatch}${suffix}`, `${newWatch}${suffix}`);
+        }
+      }
+    }
+    return {
+      quiet: moveQuiet,
+      serverEnv,
+      voice: moveVoice,
+      watch: moveWatch,
+    };
+  } finally {
+    rmSync(lock, { force: true });
   }
-  return counts;
 }
 
 /** Every step of this release, on every start (`cli.ts`), before any command reads the settings or his memory. */
@@ -333,8 +331,11 @@ export async function migrateSettings(
 ) {
   migrateSettingsFile(state);
   await migrateCorrections(dir);
-  const counts = await migrateVoiceSource(dir, state);
-  if (counts) {
-    log("run.end", { counts, step: `memory.migrate.${VOICE_STEP}` });
+  const moved = await migrateVoiceDisk({
+    isCheckoutOwn: existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife(dir),
+    state,
+  });
+  if (moved) {
+    log("run.end", { moved, step: "voice.migrate.disk" });
   }
 }

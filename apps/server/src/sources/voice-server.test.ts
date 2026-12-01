@@ -367,7 +367,7 @@ test("poll also lists a new turn nobody is named for, once", async () => {
 });
 
 test("a store made before the contract's closed and endedOnSilence opens, drops its old jobs table and reads both", () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-lifelog-"));
+  const dir = mkdtempSync(join(tmpdir(), "life-voice-"));
   try {
     const old = new Database(storeFiles(dir).file);
     old.run(`create table conversations (
@@ -576,7 +576,7 @@ test("a feed page parses with or without lifelog's generated title, and a store 
         .conversations[0]?.id
     ).toBe("c1");
   }
-  const dir = mkdtempSync(join(tmpdir(), "life-lifelog-"));
+  const dir = mkdtempSync(join(tmpdir(), "life-voice-"));
   try {
     const old = new Database(storeFiles(dir).file);
     old.run(`create table conversations (
@@ -730,13 +730,13 @@ test("the phone's zone: a zone Intl knows, from the voice server's newest heartb
     server.close();
   }
   // Set up nowhere: no phone to read, so no throw.
-  const token = process.env.LIFELOG_TOKEN;
-  delete process.env.LIFELOG_TOKEN;
+  const token = process.env.VOICE_TOKEN;
+  delete process.env.VOICE_TOKEN;
   try {
     expect(await readPhoneZone()).toBeNull();
   } finally {
     if (token !== undefined) {
-      process.env.LIFELOG_TOKEN = token;
+      process.env.VOICE_TOKEN = token;
     }
   }
 });

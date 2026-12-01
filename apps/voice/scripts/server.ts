@@ -1,18 +1,18 @@
-// Your server's API for the scripts: LIFELOG_SERVER_URL (required), with the device token in the file
-// LIFELOG_TOKEN_FILE names (the root checkout's .env.device-token without it).
+// Your server's API for the scripts: VOICE_SERVER_URL (required), with the device token in the file
+// VOICE_TOKEN_FILE names (the root checkout's .env.device-token without it).
 import { checkouts } from "./dsyms";
 
 async function deviceToken() {
   const file =
-    process.env.LIFELOG_TOKEN_FILE ??
+    process.env.VOICE_TOKEN_FILE ??
     `${(await checkouts())[0]}/.env.device-token`;
   return (await Bun.file(file).text()).trim();
 }
 
 export async function serverFetch(path: string, init: RequestInit = {}) {
-  const server = process.env.LIFELOG_SERVER_URL;
+  const server = process.env.VOICE_SERVER_URL;
   if (!server) {
-    throw new Error("set LIFELOG_SERVER_URL to your server's address");
+    throw new Error("set VOICE_SERVER_URL to your server's address");
   }
   const res = await fetch(`${server}${path}`, {
     ...init,

@@ -11,9 +11,10 @@
 //   bun run --cwd apps/voice/apps/server eval:voices             # replay, print, rewrite the baseline
 //   bun run --cwd apps/voice/apps/server eval:voices --check     # the gate
 
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { sha256Of } from "@life/server/src/core/hash";
-import { APP_DATA } from "@life/server/src/core/platform";
+import { APP_DATA, APP_MACHINE_DIR } from "@life/server/src/core/platform";
 import { connect, type Db } from "@voice/db";
 import { people, speakerAssignments, voiceSamples } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
@@ -235,7 +236,13 @@ const quantiles = (xs: number[]) => {
   );
 };
 
-const ANSWERED = join(APP_DATA, "lifelog", "answered-voices.json");
+// Falls back to the legacy path until Life.app's disk migration moves `APP_DATA/lifelog` to `APP_MACHINE_DIR/voice`.
+const ANSWERED_NEW = join(APP_MACHINE_DIR, "voice", "answered-voices.json");
+const ANSWERED_OLD = join(APP_DATA, "lifelog", "answered-voices.json");
+const ANSWERED =
+  existsSync(ANSWERED_NEW) || !existsSync(ANSWERED_OLD)
+    ? ANSWERED_NEW
+    : ANSWERED_OLD;
 const BASELINE = `${import.meta.dir}/../fixtures/voice-eval-baseline.json`;
 
 if (import.meta.main) {

@@ -417,8 +417,8 @@ test("the subject counts the key observations it lists, not every new observatio
 
 test("the success email says the window it read and counts the new observations", () => {
   // The voice server set up: the night says how its watcher stands.
-  const token = process.env.LIFELOG_TOKEN;
-  process.env.LIFELOG_TOKEN = "test-token";
+  const token = process.env.VOICE_TOKEN;
+  process.env.VOICE_TOKEN = "test-token";
   try {
     const n = night(1);
     (n as { observed: number }).observed = 7;
@@ -451,9 +451,9 @@ test("the success email says the window it read and counts the new observations"
     );
   } finally {
     if (token === undefined) {
-      delete process.env.LIFELOG_TOKEN;
+      delete process.env.VOICE_TOKEN;
     } else {
-      process.env.LIFELOG_TOKEN = token;
+      process.env.VOICE_TOKEN = token;
     }
   }
 });

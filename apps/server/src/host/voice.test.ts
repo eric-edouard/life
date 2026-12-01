@@ -115,14 +115,14 @@ test("on Windows voice is the server alone: no Mac helper, no speaker recognitio
   const server = VOICE_LAUNCHES.server(win());
   expect(typeof server).toBe("object");
   expect(typeof server === "object" && server.binary).toBe(
-    join(at.helpers, "lifelog-server.exe")
+    join(at.helpers, "voice-server.exe")
   );
   // On the Mac the same table keeps the Mac's own programs.
   const mac = VOICE_LAUNCHES.server(
     inputs({ secrets: { elevenLabsKey: "el" } })
   );
   expect(typeof mac === "object" && mac.binary).toBe(
-    join(at.helpers, "lifelog-server")
+    join(at.helpers, "voice-server")
   );
   expect(VOICE_LAUNCHES.quiet(inputs())).toBeDefined();
 });
@@ -346,7 +346,7 @@ test("start restarts a job only when its plist changed, stops one that can't run
 });
 
 test("a new Life build changes every job's arguments", () => {
-  const launch = { args: [], binary: "/app/Helpers/lifelog-quiet", env: {} };
+  const launch = { args: [], binary: "/app/Helpers/voice-quiet", env: {} };
   expect(jobArgsOf("quiet", launch, "b1")).not.toEqual(
     jobArgsOf("quiet", launch, "b2")
   );
@@ -359,7 +359,7 @@ test("voice run can replace itself with its child", () => {
   expect(typeof process.execve).toBe("function");
 });
 
-test("only his own Life's helper reads voice's secrets: a checkout or a second Life puts no token in its pair link and reads with LIFELOG_TOKEN", async () => {
+test("only his own Life's helper reads voice's secrets: a checkout or a second Life puts no token in its pair link and reads with VOICE_TOKEN", async () => {
   const seen: string[] = [];
   const server = Bun.serve({
     fetch: (req) => {
@@ -368,10 +368,10 @@ test("only his own Life's helper reads voice's secrets: a checkout or a second L
     },
     port: 0,
   });
-  const { lifelog } = settings();
-  const token = process.env.LIFELOG_TOKEN;
-  setSettings({ lifelog: { url: server.url.origin } });
-  process.env.LIFELOG_TOKEN = "env-token";
+  const { voice } = settings();
+  const token = process.env.VOICE_TOKEN;
+  setSettings({ voice: { ...voice, url: server.url.origin } });
+  process.env.VOICE_TOKEN = "env-token";
   mkdirSync(dirname(VOICE_SECRETS), { recursive: true });
   writeFileSync(VOICE_SECRETS, JSON.stringify({ deviceToken: "device" }), {
     mode: 0o600,
@@ -406,11 +406,11 @@ test("only his own Life's helper reads voice's secrets: a checkout or a second L
     ).toEndWith("&mac=ab12&relay=https%3A%2F%2Frelay.example.%2F");
   } finally {
     rmSync(VOICE_SECRETS, { force: true });
-    setSettings({ lifelog });
+    setSettings({ voice: voice ?? null });
     if (token === undefined) {
-      delete process.env.LIFELOG_TOKEN;
+      delete process.env.VOICE_TOKEN;
     } else {
-      process.env.LIFELOG_TOKEN = token;
+      process.env.VOICE_TOKEN = token;
     }
     server.stop(true);
   }

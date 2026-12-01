@@ -12,7 +12,7 @@ import { LIFE_STATE_DIR, selfCommandOf } from "../../core/paths";
 export const isSecondLifeReading = () => isFrozenCopy();
 
 /** The secrets the connector's reads use, from the desk's own environment: never on a command line (`connectorReadsOf`). */
-const READER_SECRETS = ["GOG_KEYRING_PASSWORD", "LIFELOG_TOKEN"];
+const READER_SECRETS = ["GOG_KEYRING_PASSWORD", "VOICE_TOKEN"];
 /**
  * What places the reads in their Life and its time: its folders, the app's code and EventKit tool (`Helper.swift`; the
  * compiled helper stops without its code, `core/paths.ts`), its frozen instant and the test switch. Never a key: they may

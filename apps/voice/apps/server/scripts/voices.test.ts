@@ -10,18 +10,18 @@ import {
   readMapToken,
 } from "./voices";
 
-const table = "200 1 /Applications/Life.app/Contents/Helpers/lifelog-server";
+const table = "200 1 /Applications/Life.app/Contents/Helpers/voice-server";
 
 test("launcher identifies only Life's launchd job, never a separate archive writer", () => {
   expect(parseVoiceServer(table).pid).toBe(200);
   expect(() =>
     parseVoiceServer(
-      "200 50 /Applications/Life.app/Contents/Helpers/lifelog-server"
+      "200 50 /Applications/Life.app/Contents/Helpers/voice-server"
     )
   ).toThrow();
   expect(() =>
     parseVoiceServer(
-      `${table}\n201 1 /Applications/Life.app/Contents/Helpers/lifelog-server`
+      `${table}\n201 1 /Applications/Life.app/Contents/Helpers/voice-server`
     )
   ).toThrow();
 });

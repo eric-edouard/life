@@ -233,7 +233,7 @@ test("one entry per conversation, each with its first turn and its count", () =>
 });
 
 test("a store made before the recordings' state and pages gains the columns and fills them", () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-lifelog-"));
+  const dir = mkdtempSync(join(tmpdir(), "life-voice-"));
   try {
     const old = new Database(storeFiles(dir).file);
     old.run(`create table conversations (

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Mac's lifelog secrets, in one owner-only file, read once at launch: the helper's two, and the ones Life.app's
+/// The Mac's voice secrets, in one owner-only file, read once at launch: the helper's two, and the ones Life.app's
 /// voice writes (`apps/server/src/host/voice.ts`). They used to sit in the login Keychain, whose trust in one binary
 /// broke on every rebuild or OS update: macOS then asked for the password, nothing could be sent, and the phone held
 /// all uploads.
@@ -31,7 +31,7 @@ public struct Secrets: Codable, Equatable, Sendable {
     }
 
     public static let file = FileManager.default.homeDirectoryForCurrentUser
-        .appending(path: "Library/Application Support/lifelog-quiet/secrets.json")
+        .appending(path: "Library/Application Support/Life/voice-quiet/secrets.json")
 
     public struct Unsafe: Error, CustomStringConvertible, Equatable {
         public var path: String

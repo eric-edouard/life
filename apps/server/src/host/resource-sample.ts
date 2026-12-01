@@ -48,9 +48,7 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
   [new RegExp(`${AT}/Life\\.app/Contents/Helpers/life (\\S+)`), commandOf],
   // Voice's launchd jobs, each its child once `life voice run` replaced itself (`host/voice.ts`).
   [
-    new RegExp(
-      `${AT}/Life\\.app/Contents/Helpers/(lifelog-server|lifelog-quiet)\\b`
-    ),
+    new RegExp(`${AT}/Life\\.app/Contents/Helpers/voice-(server|quiet)\\b`),
     (m) => `voice.${m[1]}`,
   ],
   [

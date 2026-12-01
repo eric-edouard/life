@@ -46,13 +46,13 @@ const PROCESS_OF: Record<string, string> = {
   calendar: "source",
   email: "memory",
   file: "model",
-  lifelog: "source",
   matter: "memory",
   offline: "watch",
   photos: "model",
   quota: "model",
   resource: "watch",
   sync: "watch",
+  voice: "source",
 };
 const word = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 

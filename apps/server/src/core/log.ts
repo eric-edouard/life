@@ -42,7 +42,6 @@ type LogKind =
   | "draft.send"
   | "email.sent"
   | "file.read"
-  | "lifelog.write"
   | "matter.icons"
   | "mcp.call"
   | "memory.deleted"
@@ -58,7 +57,8 @@ type LogKind =
   | "run.error"
   | "run.entered"
   | "source.read"
-  | "sync.pull";
+  | "sync.pull"
+  | "voice.write";
 
 /** A run event's line (`run.start`, `run.entered`, `run.end`, `run.error`): every one names its step. */
 export interface LogEvent {

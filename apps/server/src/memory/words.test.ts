@@ -234,12 +234,12 @@ test("transcripts: a recording the voice server no longer has is silent, a faile
   const of = (jobId: string) =>
     transcripts([{ jobId }] as Parameters<typeof transcripts>[0]);
   expect((await of("job-gone")).get("job-gone")).toEqual([]);
-  const { lifelog } = settings();
-  setSettings({ lifelog: { url: "http://127.0.0.1:1" } });
+  const { voice } = settings();
+  setSettings({ voice: { url: "http://127.0.0.1:1" } });
   try {
     await expect(of("job-1")).rejects.toThrow();
   } finally {
-    setSettings({ lifelog });
+    setSettings({ voice: voice ?? null });
   }
 });
 

@@ -19,7 +19,7 @@ export function parseVoiceServer(table: string) {
       pid: Number(pid),
     })
   );
-  const suffix = "/Contents/Helpers/lifelog-server";
+  const suffix = "/Contents/Helpers/voice-server";
   // Voice's launchd job: Life.app's server, its parent launchd.
   const servers = processes.filter(
     (p) =>
@@ -45,7 +45,7 @@ export function mapEnvironment(source: string, hash: string) {
 
 export async function readMapToken(run = exec) {
   const find = () =>
-    run(["security", "find-generic-password", "-s", "lifelog-map-token", "-w"]);
+    run(["security", "find-generic-password", "-s", "voice-map-token", "-w"]);
   const found = await find();
   if (found.code === 0 && found.stdout.trim()) {
     return found.stdout.trim();
@@ -58,7 +58,7 @@ export async function readMapToken(run = exec) {
   const { token } = mintToken("map");
   // Interactive security reads commands from stdin, keeping the bearer out of process arguments.
   await run(["security", "-i"], {
-    stdin: `add-generic-password -a lifelog -s lifelog-map-token -w ${token}\n`,
+    stdin: `add-generic-password -a voice -s voice-map-token -w ${token}\n`,
   });
   const saved = await find();
   if (saved.code !== 0 || saved.stdout.trim() !== token) {
@@ -99,7 +99,7 @@ async function activate(file: string, hash: string) {
 }
 
 export async function openVoices({
-  file = join(homedir(), "Library/Application Support/lifelog/server.env"),
+  file = join(homedir(), "Library/Application Support/Life/voice/server.env"),
   run = execOk,
   update = activate,
   stop = (pid: number) => {

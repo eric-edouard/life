@@ -9,7 +9,7 @@ import { basename, dirname } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { $, Glob } from "bun";
 
-const STORE = `${homedir()}/Library/Application Support/lifelog/dsyms`;
+const STORE = `${homedir()}/Library/Application Support/Life/voice/dsyms`;
 const UUID_LINE = /^UUID: ([0-9A-F-]{36}) \((\w+)\) (.+)$/gm;
 
 interface Dwarf {

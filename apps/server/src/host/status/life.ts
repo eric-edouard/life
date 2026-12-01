@@ -67,7 +67,7 @@ export async function lifeStatus(now = clock()) {
       archive: copiedByStore(),
       // The key keeps its name for the status reads' contract: the verdicts are the episodes step's since 18 Oct.
       lastTriage: lastOf(list, "memory.episodes").latest?.result ?? null,
-      lifelogOkAt: health?.lastOkAt ?? null,
+      voiceOkAt: health?.lastOkAt ?? null,
     },
     consolidation: lastOf(list, "memory.pages"),
     extraction: lastOf(list, "memory.extract"),
