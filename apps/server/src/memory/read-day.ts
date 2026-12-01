@@ -15,6 +15,7 @@ import {
   summaryRefOf,
 } from "./conversation-summaries";
 import { readCoverage, type SourceDay } from "./coverage";
+import { isDeleted, isGone } from "./deletions";
 import { BIRTHDAY_DAYS, readBirthdaysNear } from "./details";
 import { episodeRangesOf, readEpisodeSpans } from "./episode-span";
 import {
@@ -29,6 +30,7 @@ import {
 } from "./index-rows";
 import {
   daysOf,
+  deletionsNow,
   episodesWhere,
   READ_REPLIES,
   readBy,
@@ -306,13 +308,22 @@ export async function readDayParts(
   const held = (await currentSummaries()).filter(
     (h) => localDate(h.at) === date
   );
+  const deleted = deletionsNow();
   return withIndex((db) => {
     const facts = db
       .query<Row & { unit: string }, [string]>(
-        `select ${COLUMNS}, o.unit from observations o where o.date = ? and o.importance >= ${KEEP_AT} and ${CURRENT}
-           order by o.importance desc, o.at limit ${DAY_FACTS}`
+        `select ${COLUMNS} from observations o where o.date = ? and o.importance >= ${KEEP_AT} and ${CURRENT}
+           order by o.importance desc, o.at`
       )
-      .all(date);
+      .all(date)
+      .filter(
+        (f) =>
+          !isDeleted(
+            { channel: f.channel, id: f.id, ref: f.ref ?? "", unit: f.unit },
+            deleted
+          )
+      )
+      .slice(0, DAY_FACTS);
     const of = shownEpisode(byEpisode, new Set(episodes));
     const observationsOf = (m: Episode | undefined) =>
       facts.filter((f) => of(f.unit) === m).map(line);
@@ -360,7 +371,8 @@ export async function readDayParts(
         .query<UnitRow, [string]>(
           "select id, date, source, title, topics, importance from units where date = ? order by source, title"
         )
-        .all(date),
+        .all(date)
+        .filter((u) => !isGone(u.id, deleted)),
       whereUnknown: episodes.length > 0 && stays === null,
     };
   });

@@ -1,9 +1,12 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MIN } from "../core/clock";
+import { appendJsonl } from "../core/files";
 import { stamp } from "../models/llm";
+import { Correction } from "../records/observation";
 import {
   conversation,
   pageFixture,
@@ -19,6 +22,8 @@ import {
   readConversationSummaryWork,
   summaryLine,
 } from "./conversation-summaries";
+import { cutOf } from "./deletions";
+import { CORRECTIONS } from "./memory-files";
 import { readReplies } from "./read-replies";
 import type { Step } from "./run";
 import { time } from "./zones";
@@ -383,4 +388,60 @@ test("the read part shows the subjects whose line exists and the quotes found on
       s.where
     )
   ).toBeNull();
+});
+
+test("deleting or cutting a spoken turn immediately hides its summary and downstream parts until rebuilt after the deletion", async () => {
+  // Two-part spoken conversation (160 turns) plus a separate unaffected conversation on day 1.
+  const s = sceneOf([
+    { day: 0, name: "Dana", turns: 160 },
+    { day: 1, name: "Bram", turns: 20 },
+  ]);
+  try {
+    await run(s, () => SAID);
+    const before = await currentSummaries(s.open, s.where);
+    expect(before).toHaveLength(3);
+    const [part1, part2, otherTalk] = before;
+    if (!(part1 && part2 && otherTalk)) {
+      throw new Error("expected 3 summaries");
+    }
+    expect(part1.next).toBe(part2.ref);
+    expect(otherTalk.ref).not.toBe(part1.ref);
+
+    // Cut a turn inside part 1 with a timestamp newer than the stored summaries: BOTH part 1 and part 2 hide,
+    // while the unrelated conversation stays visible.
+    const cutAt = new Date(Date.now() + 60_000).toISOString();
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: cutAt,
+        cuts: [cutOf(part1.ref, "remark number 0", 0, 6)],
+        kind: "deleted",
+        oldHashes: [],
+        refs: [],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    const afterCut = await currentSummaries(s.open, s.where);
+    expect(afterCut.map((h) => h.ref)).toEqual([otherTalk.ref]);
+
+    // Deleting a turn whole in the other conversation hides it immediately too.
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: cutAt,
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: [otherTalk.ref],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    expect(await currentSummaries(s.open, s.where)).toEqual([]);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
 });

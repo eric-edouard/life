@@ -1,13 +1,16 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { iso, MIN } from "../core/clock";
+import { appendJsonl } from "../core/files";
 import { setSettings, settings } from "../core/settings";
+import { Correction } from "../records/observation";
 import type { SourceEvent } from "../records/source";
+import { cutOf } from "./deletions";
 import { buildIndex } from "./index-writer";
-import { PASSAGES } from "./memory-files";
+import { CORRECTIONS, PASSAGES } from "./memory-files";
 import {
   passagesOf,
   preparePassages,
@@ -396,3 +399,110 @@ test.each([
     expect(read()?.text).toMatch(label);
   }
 );
+
+test("cached passages honor live deletions and cuts immediately without rewriting passages.sqlite, isolated by source", () => {
+  const day = "2026-11-12";
+  const at = (m: number) => iso(dayStart(day).getTime() + m * MIN);
+  const wa: SourceEvent[] = [
+    {
+      at: at(1),
+      chat: "c1",
+      fromMe: false,
+      id: "m1",
+      sender: "ana",
+      source: "whatsapp",
+      text: "hello neighbor",
+    },
+    {
+      at: at(2),
+      chat: "c1",
+      fromMe: false,
+      id: "m2",
+      sender: "ana",
+      source: "whatsapp",
+      text: "secret lantern code",
+    },
+    {
+      at: at(3),
+      chat: "c1",
+      fromMe: false,
+      id: "m3",
+      sender: "ana",
+      source: "whatsapp",
+      text: "see you soon",
+    },
+  ];
+  const im: SourceEvent[] = [
+    {
+      at: at(2),
+      chat: "c2",
+      fromMe: false,
+      id: "m2",
+      sender: "ben",
+      source: "imessage",
+      text: "harbor lantern delivery",
+    },
+  ];
+  const path = pathOf();
+  writePassages(
+    [...wa, ...im],
+    { from: day, to: day },
+    [],
+    { imessage: readerOf(im), whatsapp: readerOf(wa) },
+    path
+  );
+  try {
+    expect(readPassageCandidates("lantern", {}, false, path).count).toBe(2);
+    // Cut "lantern" from whatsapp|m2: WhatsApp no longer matches "lantern", iMessage|m2 still does.
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-11-12T12:00:00.000Z",
+        cuts: [cutOf("msg:whatsapp|m2", "secret lantern code", 7, 14)],
+        kind: "deleted",
+        oldHashes: [],
+        refs: [],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    const afterCut = readPassageCandidates("lantern", {}, false, path, true);
+    expect(afterCut.count).toBe(1);
+    expect(afterCut.held).toEqual(["imessage|m2"]);
+    // Stale WhatsApp hash is excluded from vector candidates after a cut.
+    expect(afterCut.hashes.map((h) => h.id)).toEqual(["imessage|m2"]);
+    // Neighboring message in WhatsApp passage stays visible with the cut words blanked.
+    const waRows = readPassages({}, false, path, ["whatsapp|m1"]);
+    expect(waRows[0]?.events.map((e) => e.text)).toEqual([
+      "hello neighbor",
+      "secret         code",
+      "see you soon",
+    ]);
+
+    // Delete whatsapp|m2 whole: m2 disappears from the WhatsApp passage, imessage|m2 remains untouched.
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-11-12T12:01:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["msg:whatsapp|m2"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    expect(
+      readPassages({}, false, path, ["whatsapp|m1"])[0]?.events.map((e) => e.id)
+    ).toEqual(["m1", "m3"]);
+    expect(
+      readPassages({}, false, path, ["imessage|m2"])[0]?.events.map(
+        (e) => e.text
+      )
+    ).toEqual(["harbor lantern delivery"]);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
+});

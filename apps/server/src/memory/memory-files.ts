@@ -35,8 +35,8 @@ import { MemoryLabel, Unit, Verdict } from "../records/unit";
 import {
   type Deletions,
   deletionsOf,
-  isDeleted,
   isGone,
+  isObservationDeleted,
   NO_DELETIONS,
 } from "./deletions";
 import { outdatedBy, type Retirement, retiredBy } from "./retirements";
@@ -566,14 +566,8 @@ export function observationStatusOf(
   o: Observation,
   s: ObservationStatusInputs
 ) {
-  const readFrom = {
-    id: o.id,
-    ref: o.source?.ref ?? "",
-    unit: o.unit,
-    unitHash: o.madeBy?.unitHash,
-  };
   // He deleted its words: gone, before anything else says where it stands.
-  if (isDeleted(readFrom, s.deleted ?? NO_DELETIONS)) {
+  if (isObservationDeleted(o, s.deleted ?? NO_DELETIONS)) {
     return { state: "deleted" as const };
   }
   const hid = hiding(s.corrections, o.id);

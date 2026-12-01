@@ -14,8 +14,9 @@ import {
   withStore,
 } from "../sources/voice-server";
 import { readSpokenTurns } from "../sources/voice-server-conversations";
+import { type Deletions, deletedAtOf, isCut, isGone } from "./deletions";
 import { exchangesOf } from "./exchanges";
-import { READ_REPLIES } from "./memory-files";
+import { deletionsNow, READ_REPLIES } from "./memory-files";
 import { locate } from "./quote-check";
 import { type Asked, makeReplies, READS, readReplies } from "./read-replies";
 import { begin, chunks, readsOf, type Step } from "./run";
@@ -26,6 +27,7 @@ import {
   spokenConversationsOf,
   spokenPartsOf,
 } from "./spoken-conversations";
+import { voiceUnitId } from "./unit-ids";
 import { clip, turnKey, turnRefOf, voiceNames } from "./units";
 import type { People } from "./who";
 import { transcripts } from "./words";
@@ -102,11 +104,79 @@ function heldOf(
   };
 }
 
+/** Whether a stored summary line is still valid given the voice store's live turns and the owner's live deletions. */
+function isSummaryValid(
+  line: SummaryLine,
+  turns: readonly SpokenTurn[],
+  order: ReadonlyMap<string, number>,
+  talkOf: ReadonlyMap<string, number>,
+  talkTainted: ReadonlyMap<number, { at: string; idx: number }[]>,
+  d: Deletions
+) {
+  if (!line.messages.every((k) => order.has(k))) {
+    return false;
+  }
+  if (d.refs.size === 0 && d.cuts.size === 0) {
+    return true;
+  }
+  for (const k of line.messages) {
+    const ref = turnRefOf(k);
+    const turn = turns[order.get(k) ?? -1];
+    const unit = turn
+      ? voiceUnitId(turn.conversation, localDate(turn.at))
+      : undefined;
+    if (isGone(ref, d) || (unit !== undefined && isGone(unit, d))) {
+      return false;
+    }
+    if (isCut(ref, d)) {
+      const cutAt = deletedAtOf(ref, d);
+      if (cutAt === undefined || line.at < cutAt) {
+        return false;
+      }
+    }
+  }
+  const firstKey = line.messages[0] as string;
+  const firstIdx = order.get(firstKey) ?? 0;
+  const talk = talkOf.get(firstKey);
+  const earlier = talk === undefined ? undefined : talkTainted.get(talk);
+  if (earlier?.some((t) => t.idx < firstIdx && line.at < t.at)) {
+    return false;
+  }
+  return true;
+}
+
+/** Maps each spoken conversation id to the `(orderIndex, deletedAt)` pairs of its deleted or cut turns. */
+function talkTaintedOf(
+  turns: readonly SpokenTurn[],
+  talkOf: ReadonlyMap<string, number>,
+  d: Deletions
+) {
+  const tainted = new Map<number, { at: string; idx: number }[]>();
+  if (d.refs.size === 0 && d.cuts.size === 0) {
+    return tainted;
+  }
+  for (let idx = 0; idx < turns.length; idx += 1) {
+    const t = turns[idx] as SpokenTurn;
+    const ref = turnRef(t.jobId, t.turnIndex, t.at);
+    const unit = voiceUnitId(t.conversation, localDate(t.at));
+    if (!(isGone(ref, d) || isCut(ref, d) || isGone(unit, d))) {
+      continue;
+    }
+    const talk = talkOf.get(turnKey(t));
+    if (talk === undefined) {
+      continue;
+    }
+    const at = deletedAtOf(ref, d) ?? deletedAtOf(unit, d) ?? "\uffff";
+    tainted.set(talk, [...(tainted.get(talk) ?? []), { at, idx }]);
+  }
+  return tainted;
+}
+
 /**
  * The stored summaries of the current prompt, sorted by when they start: `current` the ones that show (the newest line
- * for each of its turns, every key still equal to its turn's key in the voice server's store, which is all this reads), and the
- * `refs` of the turns of a line that lost a key (a voice given to someone else, a turn gone), so the night reads those
- * conversations again.
+ * for each of its turns, every key still equal to its turn's key in the voice server's store and unaffected by live
+ * deletions), and the `refs` of the turns of a line that lost a key or was invalidated by a deletion, so the night
+ * reads those conversations again.
  */
 async function heldSummaries(open = openStore, where = READ_REPLIES) {
   const lines = readReplies(where)
@@ -122,20 +192,26 @@ async function heldSummaries(open = openStore, where = READ_REPLIES) {
     (store) => readSpokenTurns(store, new Map()),
     open
   );
+  const d = deletionsNow();
   const order = new Map(turns.map((t, i) => [turnKey(t), i]));
   const talkOf = new Map(
     exchangesOf(turns, CONVERSATION_ENDS_AFTER).flatMap((c, n) =>
       c.map((t) => [turnKey(t), n] as const)
     )
   );
+  const talkTainted = talkTaintedOf(turns, talkOf, d);
   // One choice for showing and for asking: a line counts when every one of its keys is still its turn's key in
-  // the voice server's store; the newest such line wins over any older line sharing a turn. A line that does not count never
-  // hides one that does (a voice renamed and renamed back shows the first line again).
+  // the voice server's store and no live deletion/cut (or tainted earlier part) invalidates it; the newest such line
+  // wins over any older line sharing a turn.
   const sorted = lines.toSorted((a, b) => b.at.localeCompare(a.at));
-  const valid = sorted.filter((l) => l.messages.every((k) => order.has(k)));
+  const validSet = new Set(
+    sorted.filter((l) =>
+      isSummaryValid(l, turns, order, talkOf, talkTainted, d)
+    )
+  );
   const claimed = new Set<string>();
   const current: HeldSummary[] = [];
-  for (const line of valid) {
+  for (const line of validSet) {
     if (!line.messages.some((k) => claimed.has(k))) {
       current.push(heldOf(line, (k) => turns[order.get(k) ?? -1]));
     }
@@ -145,12 +221,7 @@ async function heldSummaries(open = openStore, where = READ_REPLIES) {
   }
   const stale = new Set<string>();
   for (const line of sorted) {
-    if (
-      !(
-        line.messages.every((k) => order.has(k)) ||
-        line.messages.some((k) => claimed.has(k))
-      )
-    ) {
+    if (!(validSet.has(line) || line.messages.some((k) => claimed.has(k)))) {
       for (const k of line.messages) {
         stale.add(turnRefOf(k));
       }

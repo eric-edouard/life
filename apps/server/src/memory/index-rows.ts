@@ -3,8 +3,9 @@ import type { SourceName } from "../core/names";
 import { redact } from "../core/redact";
 import type { Episode } from "../records/episode";
 import { KEEP_AT } from "../records/unit";
+import { isDeleted } from "./deletions";
 import { episodeText } from "./doubts";
-import { readIndex } from "./memory-files";
+import { deletionsNow, readIndex } from "./memory-files";
 import { generated, parsePage, renderLine, shownBody } from "./page-format";
 import { SURE_AT } from "./quote-check";
 import { OWNER } from "./read-truth";
@@ -37,10 +38,12 @@ export interface Row {
   id: string;
   people: string | null;
   quote: string;
+  ref?: string;
   speaker: string | null;
   text: string;
   title: string | null;
   type: string;
+  unit?: string;
   when: string | null;
 }
 
@@ -71,7 +74,7 @@ export interface UnitRow {
 export const unitLine = (u: UnitRow) =>
   `- ${u.id} ${u.date} ${u.source}: ${clip(u.title, 80)}${u.topics ? ` [${u.topics}]` : ""}`;
 
-export const COLUMNS = `o.id, o.date, o.type, o.text, o.quote, o.channel, o.confidence, o."when", o.speaker,
+export const COLUMNS = `o.id, o.date, o.type, o.text, o.quote, o.channel, o.confidence, o."when", o.speaker, o.ref, o.unit,
   (select title from units where id = o.unit) as title,
   (select group_concat(replace(replace(person, 'person:', ''), 'unknown:', ''), ', ') from unit_people where unit = o.unit) as people`;
 export const CURRENT = "o.superseded_by is null";
@@ -88,12 +91,21 @@ export function latest(
   value: string,
   limit = LIMIT
 ) {
-  return db
+  const deleted = deletionsNow();
+  const rows = db
     .query<Row, [string]>(
       `select ${COLUMNS} from observations o ${clause} and o.importance >= ${KEEP_AT} and ${CURRENT}
-       order by o.date desc, o.at desc limit ${limit}`
+       order by o.date desc, o.at desc`
     )
-    .all(value);
+    .all(value)
+    .filter(
+      (r) =>
+        !isDeleted(
+          { channel: r.channel, id: r.id, ref: r.ref ?? "", unit: r.unit },
+          deleted
+        )
+    );
+  return limit < 0 ? rows : rows.slice(0, limit);
 }
 
 const NOT_BUILT =

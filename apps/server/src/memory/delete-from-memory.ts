@@ -3,9 +3,11 @@ import { z } from "zod";
 import { clock } from "../core/clock";
 import { filesIn, readJson } from "../core/files";
 import { digest } from "../core/hash";
+import { oneAtATimeAcross } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import type { Cut } from "../records/observation";
+import { LIFE_STATE_DIR } from "../core/paths";
+import type { Correction, Cut } from "../records/observation";
 import { Situation } from "../records/situation";
 import type { Unit } from "../records/unit";
 import { openTodoItemKeysOf } from "../todo-list/todo-items-from-ledger";
@@ -16,10 +18,12 @@ import {
   type Dependents,
   dependentsOf,
   type HoldsDeleted,
+  isDeleted,
   isGone,
   NO_DELETIONS,
   refKeyOf,
   shownKeyOf,
+  sourceRefOf,
 } from "./deletions";
 import { findMessage, findTurn } from "./find-refs";
 import { gather } from "./gather";
@@ -27,8 +31,10 @@ import { reindex } from "./index-writer";
 import { instructionsHolding } from "./instructions";
 import { mattersNow, readMatters } from "./matters";
 import {
+  deletionsNow,
   HISTORIES,
   PERSONAS,
+  readCorrections,
   readEpisodes,
   readIndex,
   readLedger,
@@ -44,6 +50,7 @@ import { locate } from "./quote-check";
 import { deletionRefusalOf, lifeRefsOf, parseRef } from "./refs";
 import { search } from "./search";
 import { MATTER_SITUATIONS, PROJECT_SITUATIONS } from "./situation-parts";
+import { dayUnitId, voiceUnitId } from "./unit-ids";
 import { publishUnits } from "./unit-writer";
 import { clip, isFrozen } from "./units";
 import { readPeople } from "./who";
@@ -150,19 +157,27 @@ export const deletionProblemOf = (ask: DeletionRequest) =>
     ? "a deletion names refs, cuts or about"
     : null;
 
-/** The digest of a plan's exact set: its refs, its cuts' places and digests, and `withSources`. */
+/** The digest of a plan's exact set: its refs, its cuts' places and digests, bound targets, and `withSources`. */
 export const deletionDigestOf = (p: {
   copies?: readonly { id: string }[];
   cuts: readonly Cut[];
   named: readonly { id: string }[];
+  reaches?: {
+    cards?: readonly string[];
+    todoItems?: readonly string[];
+    units?: readonly string[];
+  };
   withSources: boolean;
 }) =>
   digest(
     "sha256",
     JSON.stringify({
+      cards: (p.reaches?.cards ?? []).toSorted(),
       copies: (p.copies ?? []).map((c) => c.id).sort(),
       cuts: p.cuts.map((c) => [c.ref, c.from, c.to, c.digest]).sort(),
       refs: p.named.map((n) => n.id).sort(),
+      todoItems: (p.reaches?.todoItems ?? []).toSorted(),
+      units: (p.reaches?.units ?? []).toSorted(),
       withSources: p.withSources,
     }),
     16
@@ -180,22 +195,82 @@ export function cutInLine(text: string, quote: string, ref: string) {
     : null;
 }
 
-/** A turn as a deletion names it, its day from the ref: refused unless the voice server's store still has it. */
-async function namedTurn(id: string, t: { jobId: string; turnIndex: number }) {
+interface ResolvedTarget {
+  conversation?: string;
+  named: DeletionNamed;
+  turnAt?: string;
+  unit?: string;
+}
+
+/** A turn as a deletion names it, its day and conversation-day unit from the store: refused unless still present. */
+async function resolvedTurn(
+  id: string,
+  t: { jobId: string; turnIndex: number }
+): Promise<ResolvedTarget> {
   const found = await findTurn(id, t);
   if (!found.found) {
     throw new Error(`Not done: ${found.why}.`);
   }
+  const turnAt = id.slice(id.indexOf("@") + 1);
+  const day = localDate(turnAt);
   return {
-    day: localDate(id.slice(id.indexOf("@") + 1)),
-    id,
-    kind: "turn",
-    line: clip(id, 120),
+    conversation: found.place.conversation,
+    named: {
+      day,
+      id,
+      kind: "turn",
+      line: clip(id, 120),
+    },
+    turnAt,
+    unit: voiceUnitId(found.place.conversation, day),
   };
 }
 
-/** A ref's kind and one short line of it, with the day its words sat on when it has one. Throws when it is not there. */
-async function namedOf(id: string): Promise<DeletionNamed> {
+/** Resolves an observation by id from the index (falling back to observations files), refusing deleted ones. */
+async function resolvedObservation(id: string): Promise<ResolvedTarget> {
+  const indexed = readIndex((db) =>
+    db
+      .query<
+        {
+          channel: string;
+          date: string;
+          ref: string;
+          text: string;
+          unit: string;
+        },
+        [string]
+      >("select date, text, channel, ref, unit from observations where id = ?")
+      .get(id)
+  );
+  const fromFile = indexed
+    ? undefined
+    : (await readObservations()).find((x) => x.id === id);
+  const o =
+    indexed ??
+    (fromFile && {
+      channel: fromFile.source?.channel,
+      date: fromFile.date,
+      ref: fromFile.source?.ref ?? "",
+      text: fromFile.text,
+      unit: fromFile.unit,
+    });
+  if (
+    !o ||
+    isDeleted(
+      { channel: o.channel, id, ref: o.ref, unit: o.unit },
+      deletionsNow()
+    )
+  ) {
+    throw new Error(`Not done: no observation ${id}.`);
+  }
+  return {
+    named: { day: o.date, id, kind: "observation", line: clip(o.text, 120) },
+    unit: o.unit,
+  };
+}
+
+/** A ref's kind, short line, day, and resolved unit id when known. Throws when it is not there. */
+async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
   const refusal = deletionRefusalOf(id);
   if (refusal) {
     throw new Error(`Not done: ${refusal}.`);
@@ -204,11 +279,19 @@ async function namedOf(id: string): Promise<DeletionNamed> {
   if ("error" in ref) {
     throw new Error(`Not done: ${ref.error}.`);
   }
-  const named = (kind: string, line: string, day: string | null = null) => ({
-    day,
-    id,
-    kind,
-    line: clip(line, 120),
+  const named = (
+    kind: string,
+    line: string,
+    day: string | null = null,
+    unit?: string
+  ): ResolvedTarget => ({
+    named: {
+      day,
+      id,
+      kind,
+      line: clip(line, 120),
+    },
+    unit,
   });
   switch (ref.kind) {
     case "unit": {
@@ -219,22 +302,12 @@ async function namedOf(id: string): Promise<DeletionNamed> {
       return named(
         "unit",
         `${unit.source}: ${unit.title}`,
-        localDate(unit.start)
+        localDate(unit.start),
+        id
       );
     }
-    case "observation": {
-      const o = readIndex((db) =>
-        db
-          .query<{ date: string; text: string }, [string]>(
-            "select date, text from observations where id = ?"
-          )
-          .get(id)
-      );
-      if (!o) {
-        throw new Error(`Not done: no observation ${id}.`);
-      }
-      return named("observation", o.text, o.date);
-    }
+    case "observation":
+      return await resolvedObservation(id);
     case "episode": {
       const line = (await readEpisodes()).find((l) => l.id === id);
       if (!line) {
@@ -247,10 +320,15 @@ async function namedOf(id: string): Promise<DeletionNamed> {
       if (!found.found) {
         throw new Error(`Not done: ${found.why}.`);
       }
-      return named("message", found.event.text, localDate(found.event.at));
+      return named(
+        "message",
+        found.event.text,
+        localDate(found.event.at),
+        dayUnitId(found.event)
+      );
     }
     case "turn":
-      return await namedTurn(id, ref);
+      return await resolvedTurn(id, ref);
     case "file": {
       const file = readFiles().get(ref.file);
       if (!file) {
@@ -399,6 +477,37 @@ export const readShownSituations = async () => {
   ];
 };
 
+/** Maps resolved interior messages and turns to their unit id (and matching frozen voice chapters). */
+function extraUnitRefsOf(
+  resolved: readonly ResolvedTarget[],
+  units: readonly Unit[]
+) {
+  const extra = new Map<string, string[]>();
+  const add = (unitId: string, refId: string) =>
+    extra.set(unitId, [...(extra.get(unitId) ?? []), refId]);
+  const frozen = units.filter(isFrozen);
+  for (const r of resolved) {
+    if (
+      (r.named.kind === "message" || r.named.kind === "turn") &&
+      r.unit !== undefined
+    ) {
+      add(r.unit, r.named.id);
+    }
+    if (r.named.kind === "turn" && r.conversation && r.turnAt) {
+      for (const u of frozen) {
+        if (
+          u.key === r.conversation &&
+          u.start <= r.turnAt &&
+          r.turnAt <= u.end
+        ) {
+          add(u.id, r.named.id);
+        }
+      }
+    }
+  }
+  return extra;
+}
+
 /** What a deletion would reach: its refs read, its cuts made, the stored layers holding them, the days to read again. */
 export async function planDeletion(
   ask: DeletionRequest,
@@ -412,7 +521,8 @@ export async function planDeletion(
     ...new Set([...ask.refs, ...ask.cuts.map((c) => c.ref)]),
     ...(ask.about ? await refsAbout(ask.about) : []),
   ];
-  const named = await Promise.all(wanted.map(namedOf));
+  const resolved = await Promise.all(wanted.map(resolvedTargetOf));
+  const named = resolved.map((r) => r.named);
   const cuts = await Promise.all(
     ask.cuts.map(async ({ quote, ref }) => {
       const cut = cutInLine(await textOf(ref), quote, ref);
@@ -427,9 +537,10 @@ export async function planDeletion(
   ].sort();
   const asked = new Set([...ask.refs, ...cuts.map((c) => c.ref)]);
   // The layers the cascade is worked out over: the days' units, every fact (the ones he names or whose unit he does, it
-  // picks), the matters' steps, the cards' subjects and his open to-do items. The stored reads and the derived ones are
-  // filtered where they are read, so they are no layer of it.
+  // picks), the matters' steps, the cards' subjects and his open to-do items. Interior messages and turns resolve to
+  // their unit by deterministic unit id (or frozen chapter span) even though stored `Unit.refs` keeps only endpoints.
   const units = readUnitsOf(days);
+  const extraUnitRefs = extraUnitRefsOf(resolved, units);
   const layers: DeletionLayers = {
     cards: [...decisionsNow()].map((d) => ({
       id: d.id,
@@ -442,12 +553,18 @@ export async function planDeletion(
     })),
     observations: (await readObservations()).map((o) => ({
       id: o.id,
-      source: o.source?.ref ?? "",
+      source: sourceRefOf(o.source?.channel, o.source?.ref ?? ""),
       unit: o.unit,
     })),
     shown: [],
     todoItems: openTodoItemKeysOf(await readLedger()),
-    units: units.map((u) => ({ id: u.id, refs: u.refs })),
+    units: units.map((u) => ({
+      id: u.id,
+      refs: [
+        ...u.refs.map((r) => sourceRefOf(u.source, r)),
+        ...(extraUnitRefs.get(u.id) ?? []),
+      ],
+    })),
   };
   // The derived reads are settled over the units it reaches, in a second pass: those are the only ones whose words go.
   const first = dependentsOf([...asked], layers);
@@ -488,6 +605,11 @@ export async function planDeletion(
       copies: copies.filter((c) => c.kind === "instruction"),
       cuts,
       named,
+      reaches: {
+        cards: reaches.cards,
+        todoItems: reaches.todoItems,
+        units: reaches.units,
+      },
       withSources: ask.withSources,
     }),
     copies,
@@ -516,10 +638,52 @@ const previewOf = (plan: DeletionPlan) => ({
   withSources: plan.withSources,
 });
 
+/** One confirmed deletion append at a time across processes, separate from `.nightly.lock`. */
+const confirming = oneAtATimeAcross(
+  join(LIFE_STATE_DIR, "deletion-confirm.lock"),
+  20
+);
+
+/** Whether `corrections` already holds a `deleted` line covering every ref, cut, and `withSources` of this write. */
+function findAlreadyDeleted(
+  refs: readonly string[],
+  cuts: readonly Cut[],
+  withSources: boolean,
+  corrections: readonly Correction[]
+) {
+  const wantRefs = new Set(refs.map(refKeyOf));
+  const wantCuts = new Set(
+    cuts.map((c) => `${refKeyOf(c.ref)}|${c.from}|${c.to}|${c.digest}`)
+  );
+  return corrections.findLast((c) => {
+    if (c.kind !== "deleted" || (withSources && !c.withSources)) {
+      return false;
+    }
+    const hasRefs = new Set(c.refs.map(refKeyOf));
+    const hasCuts = new Set(
+      c.cuts.map((x) => `${refKeyOf(x.ref)}|${x.from}|${x.to}|${x.digest}`)
+    );
+    return (
+      [...wantRefs].every((r) => hasRefs.has(r)) &&
+      [...wantCuts].every((k) => hasCuts.has(k))
+    );
+  });
+}
+
+interface RebuildOutcome {
+  publishError?: string;
+  published: string[];
+  reindexError?: string;
+  reindexed: boolean;
+}
+
 /** The days a deletion touched read again and the index rebuilt, under memory's lock. `null`: another run held it. */
-async function readDaysAgain(days: readonly string[]) {
+async function readDaysAgain(
+  days: readonly string[]
+): Promise<RebuildOutcome | null> {
   return await locked(async () => {
     let published: string[] = [];
+    let publishError: string | undefined;
     try {
       if (days.length > 0) {
         await publishUnits(
@@ -532,12 +696,21 @@ async function readDaysAgain(days: readonly string[]) {
       }
     } catch (e) {
       // The deletion stands: a day that could not be read again is the next night's.
-      log("run.error", { ...errorOf(e), step: "delete.publish" });
+      const err = errorOf(e);
+      log("run.error", { ...err, step: "delete.publish" });
+      publishError = `publish failed: ${err.error ?? (e as Error).message}`;
     }
-    await reindex().catch((e) => {
-      log("run.error", { ...errorOf(e), step: "delete.index" });
-    });
-    return published;
+    let reindexed = false;
+    let reindexError: string | undefined;
+    try {
+      await reindex();
+      reindexed = true;
+    } catch (e) {
+      const err = errorOf(e);
+      log("run.error", { ...err, step: "delete.index" });
+      reindexError = `reindex failed: ${err.error ?? (e as Error).message}`;
+    }
+    return { publishError, published, reindexError, reindexed };
   });
 }
 
@@ -561,34 +734,56 @@ export async function deleteFromMemory(
       "Not done: `about` only previews what it finds: name the refs it shows, or the words to cut."
     );
   }
-  // What goes whole is what he named: a cut's ref keeps its line, with only its own words blanked.
-  const deleted = await recordCorrection({
-    at: clock().toISOString(),
-    cuts: plan.cuts,
-    kind: "deleted",
-    oldHashes: plan.oldHashes,
-    // An instruction line or a thread entry holding the words goes whole, applied at read (`instructionsFor`,
-    // `readThread`); the desk blanks the entry on its tick, and the instructions' file is never rewritten.
-    refs: [...request.refs, ...plan.copies.map((c) => c.id)],
-    // His words could quote what he deleted: the record keeps their digest, never them.
-    said: digest("sha256", request.said, 16),
-    schemaVersion: 1,
-    shown: plan.reaches.shown,
-    withSources: plan.withSources,
+  const refsToWrite = [...request.refs, ...plan.copies.map((c) => c.id)];
+  const { deleted, withdrawn } = await confirming(async () => {
+    const existing = findAlreadyDeleted(
+      refsToWrite,
+      plan.cuts,
+      plan.withSources,
+      readCorrections()
+    );
+    // What goes whole is what he named: a cut's ref keeps its line, with only its own words blanked.
+    const written =
+      existing ??
+      (await recordCorrection({
+        at: clock().toISOString(),
+        cuts: plan.cuts,
+        kind: "deleted",
+        oldHashes: plan.oldHashes,
+        // An instruction line or a thread entry holding the words goes whole, applied at read (`instructionsFor`,
+        // `readThread`); the desk blanks the entry on its tick, and the instructions' file is never rewritten.
+        refs: refsToWrite,
+        // His words could quote what he deleted: the record keeps their digest, never them.
+        said: digest("sha256", request.said, 16),
+        schemaVersion: 1,
+        shown: plan.reaches.shown,
+        withSources: plan.withSources,
+      }));
+    return {
+      deleted: written,
+      withdrawn: withdrawDeletedCards(plan.reaches.cards),
+    };
   });
-  const withdrawn = withdrawDeletedCards(plan.reaches.cards);
-  const published = await readDaysAgain(plan.days);
+  const rebuild = await readDaysAgain(plan.days);
+  const rebuildError =
+    rebuild === null
+      ? "memory lock held; rebuild deferred"
+      : [rebuild.publishError, rebuild.reindexError]
+          .filter((s): s is string => Boolean(s))
+          .join("; ") || undefined;
   log("memory.deleted", {
     cards: withdrawn.length,
     days: plan.days.length,
     refs: request.refs.length,
+    reindexed: rebuild?.reindexed ?? false,
   });
   return {
     at: deleted.at,
     days: plan.days,
-    published: published ?? [],
+    published: rebuild?.published ?? [],
+    ...(rebuildError ? { rebuildError } : {}),
     refs: request.refs,
-    reindexed: published !== null,
+    reindexed: rebuild?.reindexed ?? false,
     // His list's own: the host layer removes them (`deleteFromMemoryAndTodoItems`).
     todoItems: plan.reaches.todoItems,
     withdrawn,

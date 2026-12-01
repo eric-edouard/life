@@ -1,15 +1,38 @@
-import { expect, test } from "bun:test";
-import { rmSync } from "node:fs";
-import { writeJson } from "../core/files";
+import { expect, spyOn, test } from "bun:test";
+import { mkdirSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { appendJsonl, writeJson } from "../core/files";
+import { releasePath, takeOwned } from "../core/lock";
+import { setSettings, settings } from "../core/settings";
+import { Observation } from "../records/observation";
+import type { SourceEvent } from "../records/source";
+import { Unit } from "../records/unit";
+import { DECISIONS } from "./decision-lines";
+import { decisionsNow, requestDecision } from "./decisions";
 import {
   cutInLine,
   DeletionRequest,
+  deleteFromMemory,
   deletionDigestOf,
   deletionProblemOf,
   readShownSituations,
 } from "./delete-from-memory";
 import { cutOf, dependentsOf, shownKeyOf } from "./deletions";
+import { buildIndex } from "./index-writer";
+import {
+  CORRECTIONS,
+  INDEX,
+  OBSERVATIONS,
+  PASSAGES,
+  readCorrections,
+  UNITS,
+} from "./memory-files";
+import { LOCK } from "./memory-lock";
+import { writePassages } from "./passages";
+import { search } from "./search";
 import { matterSituationPath } from "./situation-parts";
+import { SOURCES } from "./sources";
+import { dayUnitId } from "./unit-ids";
 
 const DIGEST = /^[0-9a-f]{16}$/;
 
@@ -117,5 +140,304 @@ test("a matter's situation is hidden by a deleted fact its call was shown, even 
     expect(reached(["m_other"])).toEqual([]);
   } finally {
     rmSync(path, { force: true });
+  }
+});
+
+test("deleting a middle chat message resolves its unit/facts/cards without colliding across sources (#1829), works under .nightly.lock, and reports reindex failure truthfully", async () => {
+  const day = "2026-10-14";
+  const waEvents: SourceEvent[] = [
+    {
+      at: `${day}T10:00:00.000Z`,
+      chat: "chat-wa",
+      fromMe: false,
+      id: "m1",
+      sender: "ana",
+      source: "whatsapp",
+      text: "hello there",
+    },
+    {
+      at: `${day}T10:02:00.000Z`,
+      chat: "chat-wa",
+      fromMe: false,
+      id: "m2",
+      sender: "ana",
+      source: "whatsapp",
+      text: "secret beacon code",
+    },
+    {
+      at: `${day}T10:04:00.000Z`,
+      chat: "chat-wa",
+      fromMe: false,
+      id: "m3",
+      sender: "ana",
+      source: "whatsapp",
+      text: "bye now",
+    },
+  ];
+  const imEvents: SourceEvent[] = [
+    {
+      at: `${day}T10:00:00.000Z`,
+      chat: "chat-im",
+      fromMe: false,
+      id: "m1",
+      sender: "ben",
+      source: "imessage",
+      text: "morning",
+    },
+    {
+      at: `${day}T10:02:00.000Z`,
+      chat: "chat-im",
+      fromMe: false,
+      id: "m2",
+      sender: "ben",
+      source: "imessage",
+      text: "harbor beacon delivery",
+    },
+    {
+      at: `${day}T10:04:00.000Z`,
+      chat: "chat-im",
+      fromMe: false,
+      id: "m3",
+      sender: "ben",
+      source: "imessage",
+      text: "thanks",
+    },
+  ];
+  const waUnitId = dayUnitId(waEvents[0] as SourceEvent);
+  const imUnitId = dayUnitId(imEvents[0] as SourceEvent);
+  // Stored chat units keep ONLY endpoint refs ["m1", "m3"], NOT the middle message "m2".
+  const waUnit: Unit = {
+    date: day,
+    end: `${day}T10:04:00.000Z`,
+    hash: "a".repeat(16),
+    id: waUnitId,
+    key: "chat-wa",
+    people: ["owner"],
+    refs: ["m1", "m3"],
+    schemaVersion: 1,
+    source: "whatsapp",
+    start: `${day}T10:00:00.000Z`,
+    stats: { chars: 40, fromMe: 0, items: 3 },
+    title: "Ana",
+  };
+  const imUnit: Unit = {
+    ...waUnit,
+    hash: "b".repeat(16),
+    id: imUnitId,
+    key: "chat-im",
+    source: "imessage",
+    title: "Ben",
+  };
+  const waObs: Observation = {
+    area: "home",
+    at: `${day}T10:02:00.000Z`,
+    confidence: 0.95,
+    date: day,
+    id: "obs_00000000aaaa",
+    importance: 3,
+    madeBy: {
+      engine: "claude",
+      model: "test",
+      prompt: "p",
+      run: "r",
+      unitHash: waUnit.hash,
+    },
+    quote: "secret beacon code",
+    schemaVersion: 1,
+    source: { channel: "whatsapp", ref: "m2" },
+    speaker: "person:me",
+    subjects: ["person:me"],
+    text: "WhatsApp secret beacon code",
+    type: "to_do",
+    tz: "UTC",
+    unit: waUnitId,
+    validFrom: day,
+    validTo: null,
+    when: null,
+  };
+  const imObs: Observation = {
+    ...waObs,
+    id: "obs_00000000bbbb",
+    madeBy: { ...waObs.madeBy, unitHash: imUnit.hash },
+    quote: "harbor beacon delivery",
+    source: { channel: "imessage", ref: "m2" },
+    text: "iMessage harbor beacon delivery",
+    unit: imUnitId,
+  };
+
+  const prevSources = settings().sources;
+  const waSource = SOURCES.find((s) => s.name === "whatsapp" && "read" in s);
+  const imSource = SOURCES.find((s) => s.name === "imessage" && "read" in s);
+  if (!(waSource && imSource && "read" in waSource && "read" in imSource)) {
+    throw new Error("missing whatsapp or imessage descriptor");
+  }
+  const savedWa = { messageAt: waSource.messageAt, read: waSource.read };
+  const savedIm = { messageAt: imSource.messageAt, read: imSource.read };
+  waSource.messageAt = (id) => {
+    const at = waEvents.find((e) => e.id === id)?.at;
+    return at ? { first: at, last: at } : undefined;
+  };
+  waSource.read = () => waEvents;
+  imSource.messageAt = (id) => {
+    const at = imEvents.find((e) => e.id === id)?.at;
+    return at ? { first: at, last: at } : undefined;
+  };
+  imSource.read = () => imEvents;
+  setSettings({ sources: ["whatsapp", "imessage"] });
+
+  const embed = spyOn(
+    await import("./vectors"),
+    "embedQuery"
+  ).mockResolvedValue({});
+  try {
+    appendJsonl(join(UNITS, `${day}.jsonl`), Unit, [waUnit, imUnit]);
+    appendJsonl(join(OBSERVATIONS, `${day}.jsonl`), Observation, [
+      waObs,
+      imObs,
+    ]);
+    mkdirSync(dirname(INDEX), { recursive: true });
+    buildIndex(
+      [waObs, imObs],
+      INDEX,
+      {
+        corrections: [],
+        live: new Set([waUnitId, imUnitId]),
+        retired: new Map(),
+        standing: new Map(),
+      },
+      [{ unit: waUnit }, { unit: imUnit }]
+    );
+    writePassages(
+      [...waEvents, ...imEvents],
+      { from: day, to: day },
+      [],
+      { imessage: () => imEvents, whatsapp: () => waEvents },
+      PASSAGES
+    );
+    const now = new Date();
+    const deadline = new Date(now.getTime() + 2 * 3_600_000).toISOString();
+    const waCard = await requestDecision(
+      "agent-a",
+      {
+        context: "Check [message](life:msg:whatsapp|m2).",
+        deadline,
+        onSilence: null,
+        options: [
+          { id: "yes", label: "Confirm" },
+          { id: "no", label: "Skip" },
+        ],
+        question: "Keep WhatsApp beacon?",
+        subject: waObs.id,
+        title: "WhatsApp beacon",
+      },
+      now
+    );
+    const imCard = await requestDecision(
+      "agent-a",
+      {
+        context: "Check [message](life:msg:imessage|m2).",
+        deadline,
+        onSilence: null,
+        options: [
+          { id: "yes", label: "Confirm" },
+          { id: "no", label: "Skip" },
+        ],
+        question: "Keep iMessage beacon?",
+        subject: imObs.id,
+        title: "iMessage beacon",
+      },
+      now
+    );
+
+    const ask = {
+      refs: ["msg:whatsapp|m2"],
+      said: "remove the whatsapp beacon message",
+    };
+    const preview = await deleteFromMemory(ask);
+    expect("askAgain" in preview).toBe(true);
+    if (!("askAgain" in preview)) {
+      throw new Error("expected preview");
+    }
+    // Middle message "m2" resolves ONLY WhatsApp's unit, fact, and card — NEVER iMessage's.
+    expect(preview.reaches.units).toEqual([waUnitId]);
+    expect(preview.reaches.facts).toEqual([waObs.id]);
+    expect(preview.reaches.cards).toEqual([waCard.id]);
+
+    // Hold .nightly.lock while TWO concurrent confirms race: both succeed, only ONE deleted line is written,
+    // rebuild is truthfully reported as deferred, and live search hides WhatsApp while preserving iMessage.
+    mkdirSync(dirname(LOCK), { recursive: true });
+    const lockOwner = takeOwned(LOCK, "nightly-test");
+    if (!lockOwner) {
+      throw new Error("could not take .nightly.lock");
+    }
+    let doneA: Awaited<ReturnType<typeof deleteFromMemory>>;
+    let doneB: Awaited<ReturnType<typeof deleteFromMemory>>;
+    try {
+      [doneA, doneB] = await Promise.all([
+        deleteFromMemory({ ...ask, confirm: preview.confirm }),
+        deleteFromMemory({ ...ask, confirm: preview.confirm }),
+      ]);
+    } finally {
+      releasePath(LOCK, lockOwner);
+    }
+    expect("reindexed" in doneA && doneA.reindexed).toBe(false);
+    expect(
+      "rebuildError" in doneA && typeof doneA.rebuildError === "string"
+    ).toBe(true);
+    expect("reindexed" in doneB && doneB.reindexed).toBe(false);
+    expect(readCorrections().filter((c) => c.kind === "deleted")).toHaveLength(
+      1
+    );
+    expect(decisionsNow(now).find((d) => d.id === waCard.id)?.state).toBe(
+      "withdrawn"
+    );
+    expect(decisionsNow(now).find((d) => d.id === imCard.id)?.state).toBe(
+      "open"
+    );
+
+    // Without ANY rebuild yet, search immediately hides WhatsApp's observation & passage and keeps iMessage's!
+    const found = await search("beacon");
+    expect(found).not.toContain("WhatsApp secret beacon code");
+    expect(found).not.toContain("secret beacon code");
+    expect(found).toContain("iMessage harbor beacon delivery");
+    expect(found).toContain("harbor beacon delivery");
+
+    // When reindex() fails during a delete, the deletion stands and `reindexed: false` + `rebuildError` are returned.
+    const boom = spyOn(
+      await import("./index-writer"),
+      "reindex"
+    ).mockRejectedValue(new Error("disk full"));
+    try {
+      const askIm = {
+        refs: ["msg:imessage|m2"],
+        said: "also remove imessage beacon",
+      };
+      const imPreview = await deleteFromMemory(askIm);
+      const imConfirm = "confirm" in imPreview ? imPreview.confirm : "";
+      const imDone = await deleteFromMemory({ ...askIm, confirm: imConfirm });
+      expect("reindexed" in imDone && imDone.reindexed).toBe(false);
+      expect("rebuildError" in imDone ? imDone.rebuildError : "").toContain(
+        "disk full"
+      );
+      expect(
+        readCorrections().filter((c) => c.kind === "deleted")
+      ).toHaveLength(2);
+      expect(await search("beacon")).not.toContain("harbor beacon delivery");
+    } finally {
+      boom.mockRestore();
+    }
+  } finally {
+    embed.mockRestore();
+    waSource.messageAt = savedWa.messageAt;
+    waSource.read = savedWa.read;
+    imSource.messageAt = savedIm.messageAt;
+    imSource.read = savedIm.read;
+    setSettings({ sources: prevSources });
+    rmSync(UNITS, { force: true, recursive: true });
+    rmSync(OBSERVATIONS, { force: true, recursive: true });
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(DECISIONS, { force: true });
+    rmSync(INDEX, { force: true });
+    rmSync(PASSAGES, { force: true });
   }
 });
