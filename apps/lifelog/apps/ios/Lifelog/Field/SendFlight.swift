@@ -11,8 +11,10 @@ final class SendFlight {
         let launchedAt: Date
     }
 
+    private static let ttl: TimeInterval = 1.0
+
     /// Last measured global frame of the input field.
-    var sourceFrame: CGRect = .zero
+    private(set) var sourceFrame: CGRect = .zero
     private var pending: Pending?
 
     /// Arms a flight for a newly appended thread entry from the input field's current frame.
@@ -21,18 +23,26 @@ final class SendFlight {
         pending = Pending(entryID: entryID, source: sourceFrame, launchedAt: .now)
     }
 
-    /// Whether `entryID` is waiting to animate in from the input field.
-    func isPending(_ entryID: UUID) -> Bool {
-        guard let pending, pending.entryID == entryID else { return false }
-        return Date.now.timeIntervalSince(pending.launchedAt) < 1.0
+    /// Updates the input field's live global frame from `SendFlightSource`.
+    func recordSource(_ frame: CGRect) {
+        if !frame.isEmpty { sourceFrame = frame }
     }
+
+    private func livePending(for entryID: UUID) -> Pending? {
+        guard let pending, pending.entryID == entryID,
+            Date.now.timeIntervalSince(pending.launchedAt) < Self.ttl
+        else { return nil }
+        return pending
+    }
+
+    /// Whether `entryID` is waiting to animate in from the input field.
+    func isPending(_ entryID: UUID) -> Bool { livePending(for: entryID) != nil }
 
     /// Consumes the armed flight for `entryID` once, returning the source frame it should lift from.
     func take(for entryID: UUID) -> CGRect? {
-        guard let pending, pending.entryID == entryID else { return nil }
-        self.pending = nil
-        guard Date.now.timeIntervalSince(pending.launchedAt) < 1.0 else { return nil }
-        return pending.source
+        guard let match = livePending(for: entryID) else { return nil }
+        pending = nil
+        return match.source
     }
 }
 
@@ -59,7 +69,7 @@ private struct SendFlightSource: ViewModifier {
         content.onGeometryChange(for: CGRect.self) {
             $0.frame(in: .global)
         } action: { frame in
-            if !frame.isEmpty { flight.sourceFrame = frame }
+            flight.recordSource(frame)
         }
     }
 }

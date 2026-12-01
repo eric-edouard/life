@@ -16,21 +16,18 @@ struct MarkdownView: View {
     private var boldStep: TypeStep { (isAnswer ? TypeStep.threadStrong : (paragraph ?? .bodyBold)).resolved(catalog) }
     private var codeStep: TypeStep { (isAnswer ? TypeStep.answerCode : .codeInline).resolved(catalog) }
 
-    private var inlineFonts: InlineFonts {
-        InlineFonts(
-            bold: boldStep.font(at: size),
-            italic: bodyStep.font(at: size, italic: true),
-            boldItalic: boldStep.font(at: size, italic: true),
-            code: codeStep.font(at: size)
-        )
-    }
+    private var inlineFonts: InlineFonts { inlineFonts(body: bodyStep, bold: boldStep) }
 
     private func inlineFonts(for step: TypeStep) -> InlineFonts {
         let resolved = step.resolved(catalog)
-        return InlineFonts(
-            bold: resolved.font(at: size),
-            italic: resolved.font(at: size, italic: true),
-            boldItalic: resolved.font(at: size, italic: true),
+        return inlineFonts(body: resolved, bold: resolved)
+    }
+
+    private func inlineFonts(body: TypeStep, bold: TypeStep) -> InlineFonts {
+        InlineFonts(
+            bold: bold.font(at: size),
+            italic: body.font(at: size, italic: true),
+            boldItalic: bold.font(at: size, italic: true),
             code: codeStep.font(at: size)
         )
     }

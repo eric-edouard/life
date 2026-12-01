@@ -109,14 +109,14 @@ struct DictationField: View {
             if dictation.phase != .rest {
                 cardWords.frame(maxWidth: .infinity, alignment: .leading).padding(.top, Metrics.Spacing.m)
             }
-            HStack(alignment: .bottom, spacing: Metrics.Spacing.s) {
+            HStack(alignment: .bottom, spacing: Metrics.Spacing.xs) {
                 // The cross belongs to listening: the idle field is one capsule (the prototype's `idleField`).
                 if dictation.phase != .rest {
                     Button(action: cancel) {
                         Glyph(.close, size: 16).foregroundStyle(Palette.muted)
-                            .frame(width: 36, height: 36).contentShape(.circle)
+                            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
                     }
-                    .buttonStyle(.plain).padding(.vertical, Metrics.Spacing.s)
+                    .buttonStyle(.plain).padding(.vertical, Metrics.Spacing.xs)
                     .accessibilityLabel("Cancel dictation")
                 }
                 Group {
@@ -140,7 +140,7 @@ struct DictationField: View {
                             dictation: dictation, hasWords: hasWords, send: send, start: start, isCard: true)
                     }
                 }
-                .padding(.vertical, Metrics.Spacing.s)
+                .padding(.vertical, Metrics.Spacing.xs)
             }
             .frame(minHeight: 52)
         }
@@ -250,27 +250,16 @@ private struct DictationKeys: View {
     }
 
     var body: some View {
-        if isCard {
-            // The outer AskField pill carries Liquid Glass; keep inner controls crisp with no nested glass.
-            HStack(spacing: Metrics.Spacing.xs) {
-                DictationMic(dictation: dictation, press: $press, start: start, isCard: true)
+        let gap: CGFloat = isCard ? 0 : Metrics.Spacing.s
+        GlassEffectContainer(spacing: gap) {
+            HStack(spacing: gap) {
+                DictationMic(dictation: dictation, press: $press, start: start, isCard: isCard)
                 if let send {
+                    // Off while a run's words are written: they land first.
                     SendKey(
                         dictation: dictation,
                         isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed,
-                        send: send, isCard: true)
-                }
-            }
-        } else {
-            GlassEffectContainer(spacing: Metrics.Spacing.s) {
-                HStack(spacing: Metrics.Spacing.s) {
-                    DictationMic(dictation: dictation, press: $press, start: start, isCard: false)
-                    if let send {
-                        // Off while a run's words are written: they land first.
-                        SendKey(
-                            dictation: dictation,
-                            isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed, send: send)
-                    }
+                        send: send, isCard: isCard)
                 }
             }
         }
@@ -310,8 +299,8 @@ private struct SendKey: View {
             )
             .scaleEffect(isCard && !isOn ? 0.96 : 1)
             .motion(Motion.standard, value: isOn)
-            .frame(minWidth: isCard ? 36 : Metrics.tapTarget, minHeight: isCard ? 36 : Metrics.tapTarget)
-            .contentShape(.circle)
+            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(!isLit || dictation.isSending)
@@ -329,7 +318,8 @@ private struct StopKey: View {
         Button(action: stop) {
             Glyph(.stop, size: 14).foregroundStyle(Palette.on).frame(width: 36, height: 36)
                 .background(Palette.fg, in: .circle)
-                .contentShape(.circle)
+                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityLabel("Stop")
     }
@@ -391,7 +381,7 @@ private struct DictationMic: View {
             )
             .animation(Motion.thumbGrows, value: press.isHolding)
             .motion(Motion.armed, value: press.isArmed)
-            .frame(minWidth: isCard ? 36 : Metrics.tapTarget, minHeight: isCard ? 36 : Metrics.tapTarget)
+            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
             .contentShape(.rect)
             .gesture(
                 DragGesture(minimumDistance: 0).updating($isDown) { _, isDown, _ in isDown = true }

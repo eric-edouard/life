@@ -193,10 +193,12 @@ struct RootView: View {
             return
         }
         let previousLast = thread.entries.last?.id
+        defer {
+            if let sent = thread.entries.last?.id, sent != previousLast { sendFlight.launch(entryID: sent) }
+        }
         // "Tell Life about this" sends a normal turn about the armed item.
         if let telling = life.telling {
             if thread.tell(about: telling.ref, titled: telling.title, text) != nil {
-                if let sent = thread.entries.last?.id, sent != previousLast { sendFlight.launch(entryID: sent) }
                 life.telling = nil
                 isAsking = false
             }
@@ -213,7 +215,6 @@ struct RootView: View {
         {
             onboarding.answer(.setupInterview, isLeft: false)
         }
-        if let sent = thread.entries.last?.id, sent != previousLast { sendFlight.launch(entryID: sent) }
         text = ""
     }
 

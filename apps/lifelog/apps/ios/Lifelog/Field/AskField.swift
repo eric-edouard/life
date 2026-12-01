@@ -25,7 +25,7 @@ struct AskField: View {
             )
             .font(.ownerMessage).foregroundStyle(Palette.fg)
             .padding(.leading, telling == nil ? Metrics.gutter : Metrics.Spacing.l)
-            .padding(.trailing, Metrics.Spacing.s)
+            .padding(.trailing, Metrics.Spacing.xs)
             .background(telling == nil ? .clear : Palette.tint, in: .rect(cornerRadius: Metrics.Radius.sheet))
             .padding(.horizontal, telling == nil ? 0 : Metrics.Spacing.xs)
             .padding(.bottom, telling == nil ? 0 : Metrics.Spacing.xs)
