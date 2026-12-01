@@ -1,12 +1,12 @@
-// One map build at a time, off the request thread; keep the displayed snapshot while it refreshes.
+// Two independent off-thread read-only workers: fast incremental `items` for GET /naming-queue
+// and heavy 3D PCA `projection` for GET /speakers/map. Each keeps its own snapshot, pending build,
+// and retry backoff so a slow voice-map build never starves the naming queue.
 import { clock, MIN } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { sql } from "drizzle-orm";
-import { latestSeq } from "./change-log";
+import { latestSeqOf, VOICE_CHANGE_KINDS } from "./change-log";
 import { reportError } from "./diagnostics";
 import type { Card, readVoiceMap } from "./naming-queue";
-
-import type { VoiceScope } from "./voice-map";
 
 export const MAP_RETRY_DELAY = MIN / 2;
 
@@ -17,14 +17,17 @@ export interface QueueCache {
   map: () => VoiceMap | null;
 }
 
-export function queueCache(db: Db) {
+const WORKER_URL = new URL("./voice-map-worker.ts", import.meta.url).href;
+
+function workerSlot<T>(db: Db, kind: "items" | "projection", label: string) {
   let worker: Worker | null = null;
-  let map: VoiceMap | null = null;
+  let value: T | null = null;
   let seen: number | null = null;
   let pending:
     | (ReturnType<typeof Promise.withResolvers<void>> & { revision: number })
     | null = null;
   let failure: { revision: number; retryAt: number } | null = null;
+
   const close = () => {
     worker?.terminate();
     worker = null;
@@ -39,10 +42,10 @@ export function queueCache(db: Db) {
       };
     }
     close();
-    reportError(db, "voice map", error);
+    reportError(db, label, error);
   };
-  const readMap = (): VoiceMap | null => {
-    const revision = latestSeq(db);
+  const trigger = () => {
+    const revision = latestSeqOf(db, VOICE_CHANGE_KINDS);
     if (
       !pending &&
       seen !== revision &&
@@ -54,19 +57,15 @@ export function queueCache(db: Db) {
         const file = db.all<{ file: string }>(sql`pragma database_list`)[0]
           ?.file;
         if (!file) {
-          throw new Error("Voice map requires a file-backed archive");
+          throw new Error(`${label} requires a file-backed archive`);
         }
-        const w = new Worker(
-          new URL("./voice-map-worker.ts", import.meta.url).href
-        );
+        const w = new Worker(WORKER_URL);
         (w as unknown as { unref: () => void }).unref();
-        w.onmessage = ({
-          data,
-        }: MessageEvent<{ map: VoiceMap; seen: number }>) => {
+        w.onmessage = ({ data }: MessageEvent<{ seen: number; value: T }>) => {
           if (worker !== w) {
             return;
           }
-          ({ map, seen } = data);
+          ({ seen, value } = data);
           failure = null;
           pending?.resolve();
           pending = null;
@@ -78,42 +77,48 @@ export function queueCache(db: Db) {
         };
         w.addEventListener("close", () => {
           if (worker === w) {
-            failed(new Error("Voice map worker exited"));
+            failed(new Error(`${label} worker exited`));
           }
         });
         worker = w;
-        worker.postMessage(file);
+        worker.postMessage({ file, kind });
       }
       pending = { ...Promise.withResolvers<void>(), revision };
     }
-    return map ? { ...map, building: pending !== null } : null;
+    return { building: pending !== null, value };
   };
-  const readSnapshot = async () => {
-    const requested = latestSeq(db);
+  const readFresh = async () => {
+    const requested = latestSeqOf(db, VOICE_CHANGE_KINDS);
     // Catch up through this request, without chasing writes that arrive while it waits.
     while (seen === null || seen < requested) {
-      const previous = map;
-      readMap();
+      const previous = value;
+      trigger();
       // biome-ignore lint/performance/noAwaitInLoops: one in-flight snapshot; a newer request may need its successor
       await pending?.promise;
-      if (map === previous) {
-        break; // Keep the displayed map; queue readers must reject a stale snapshot.
+      if (value === previous) {
+        break; // Keep the displayed snapshot; queue readers must reject a stale snapshot.
       }
     }
-    if (!map || seen === null || seen < requested) {
-      throw new Error("Voice map worker could not build the naming queue");
+    if (value === null || seen === null || seen < requested) {
+      throw new Error(`${label} worker could not build the snapshot`);
     }
-    return map;
+    return value;
   };
+  return { close, readFresh, trigger };
+}
+
+export function queueCache(db: Db) {
+  const cards = workerSlot<Card[]>(db, "items", "naming queue");
+  const voiceMap = workerSlot<VoiceMap>(db, "projection", "voice map");
   return {
-    close,
-    async items() {
-      const snapshot = await readSnapshot();
-      const scope: VoiceScope = "speaker";
-      return snapshot.cards
-        .filter((card) => card.scope === scope)
-        .map(({ scope: _, ...card }) => card);
+    close() {
+      cards.close();
+      voiceMap.close();
     },
-    map: readMap,
+    items: () => cards.readFresh(),
+    map(): VoiceMap | null {
+      const { building, value } = voiceMap.trigger();
+      return value ? { ...value, building } : null;
+    },
   };
 }

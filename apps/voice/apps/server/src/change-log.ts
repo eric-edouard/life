@@ -72,9 +72,31 @@ export function logPlacedIn(
       on t.start_at < r.value ->> 1 and t.end_at >= r.value ->> 0`);
 }
 
+/** The change-log kinds that can affect conversations, naming queue cards, or the voice map. */
+export const VOICE_CHANGE_KINDS: readonly ChangeKind[] = [
+  "assignment",
+  "chapter",
+  "conversation",
+  "job",
+  "person",
+  "turn",
+];
+
 export function latestSeq(db: Pick<Db, "all">) {
   const [row] = db.all<{ seq: number | null }>(
     sql`select max(seq) as seq from change_log`
+  );
+  return row?.seq ?? 0;
+}
+
+export function latestSeqOf(db: Pick<Db, "all">, kinds: readonly ChangeKind[]) {
+  // Unary `+kind` disables `change_log_kind_ref(kind, ref)` so SQLite walks the PK `seq`
+  // backwards and stops at the first matching row instead of scanning all historical rows.
+  const [row] = db.all<{ seq: number }>(
+    sql`select seq from change_log where +kind in (${sql.join(
+      kinds.map((k) => sql`${k}`),
+      sql`, `
+    )}) order by seq desc limit 1`
   );
   return row?.seq ?? 0;
 }
@@ -88,7 +110,7 @@ export function touchedSince(
   db: Pick<Db, "all">,
   since: number | null
 ): { ids: string[] | null; through: number } {
-  const through = latestSeq(db);
+  const through = latestSeqOf(db, VOICE_CHANGE_KINDS);
   if (since === null) {
     return { ids: null, through };
   }

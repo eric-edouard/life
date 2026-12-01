@@ -128,7 +128,7 @@ test("first map returns 202; refresh keeps the displayed map and accepts its rem
   ).toBe(true);
 });
 
-test("concurrent phone and map reads share the worker snapshot and omit split cards from the phone", async () => {
+test("concurrent phone and map reads run on independent workers and omit split cards from the phone", async () => {
   env.db.insert(people).values({ isOwner: true, name: "Owner" }).run();
   const { id, jobId } = seedConversation(
     env.db,
@@ -190,12 +190,12 @@ test("concurrent phone and map reads share the worker snapshot and omit split ca
   expect(await second.json()).toEqual(items);
   expect(items).toHaveLength(1);
   expect(items[0]?.clips.map((clip) => clip.turnIndex)).toEqual([0]);
-  const map = queue.map();
-  expect(map?.building).toBe(false);
-  expect(map?.cards).toHaveLength(2);
-  expect(map?.cards.map((card) => card.scope)).toEqual(["speaker", "turns"]);
+  const map = await ready();
+  expect(map.building).toBe(false);
+  expect(map.cards).toHaveLength(2);
+  expect(map.cards.map((card) => card.scope)).toEqual(["speaker", "turns"]);
   expect(
-    map?.cards
+    map.cards
       .filter((card) => card.scope === "speaker")
       .map(({ scope: _, ...card }) => card)
   ).toEqual(items);
