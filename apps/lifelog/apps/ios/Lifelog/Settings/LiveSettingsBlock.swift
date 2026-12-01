@@ -20,7 +20,7 @@ struct LiveSettingsBlock: View {
     @State private var permissions = PermissionsStore()
 
     #if DEBUG
-        @Environment(OutsideThreadDoor.self) private var door
+        @State private var showsCatalog = false
     #endif
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
@@ -348,9 +348,13 @@ struct LiveSettingsBlock: View {
                 }
             }
             #if DEBUG
-                rows {
-                    Row(title: "Component gallery", icon: "square.grid.2x2") {
-                        RowButton(title: "Open") { door.open(.catalog) }
+                if showsCatalog {
+                    CatalogView { showsCatalog = false }.containerRelativeFrame(.vertical)
+                } else {
+                    rows {
+                        Row(title: "Component gallery", icon: "square.grid.2x2") {
+                            RowButton(title: "Open") { showsCatalog = true }
+                        }
                     }
                 }
             #endif
