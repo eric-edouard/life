@@ -207,9 +207,15 @@ export function isPairedPhone(id: string) {
   return read().phoneIds?.includes(id) === true;
 }
 
-/** Whether a phone is paired: setup's last step closes on it. */
-export function hasPairedPhone() {
-  return (read().phoneIds?.length ?? 0) > 0;
+/** Whether a phone has proved pairing and holds a usable non-agent OAuth sign-in: setup's last step closes on it. */
+export function hasPairedPhone(now = clock().getTime()) {
+  const s = read();
+  if (!(s.phoneIds && s.phoneIds.length > 0)) {
+    return false;
+  }
+  return Object.values(s.refresh).some(
+    (r) => !r.agent && r.expires >= now && (r.uses ?? 0) < 2
+  );
 }
 
 /** The signing key, made once and kept with the rest of Life's sign-in state; loaded once per process. */

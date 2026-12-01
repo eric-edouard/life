@@ -326,3 +326,40 @@ private actor FirstDialFails {
     #expect(await dials.count == 2)
     #expect(recorded.withLock { $0 } == [])
 }
+
+@Test func pairAttemptRetainsSucceededHalvesAndSkipsSpentCodeProofOnRetry() throws {
+    let mac = String(repeating: "ab12", count: 16)
+    let url = try #require(
+        URL(
+            string:
+                "life://pair?life=http://127.0.0.1:46200&code=ABCDEF&url=http://127.0.0.1:46201&token=0123456789abcdef&mac=\(mac)&relay=https://relay.example./"
+        ))
+    let link = try #require(PairLink(link: url))
+    let halves = PairAttemptState.halves(of: link)
+    #expect(halves == [.life, .server])
+
+    // First attempt needs Mac-link proof and runs both halves.
+    var attempt = PairAttemptState()
+    #expect(attempt.needsProof(for: link))
+    #expect(attempt.pending(from: halves) == [.life, .server])
+
+    // If proof itself failed, retry runs proof and both halves again.
+    #expect(attempt.needsProof(for: link))
+    #expect(attempt.pending(from: halves) == [.life, .server])
+
+    // Proof succeeds and Life succeeds (spending the pairing code), while Voice server fails.
+    attempt.hasProved = true
+    attempt.kept.insert(.life)
+    #expect(!attempt.needsProof(for: link))
+    #expect(attempt.pending(from: halves) == [.server])
+
+    // Retrying Voice server succeeds: nothing left to prove or pair.
+    attempt.kept.insert(.server)
+    #expect(!attempt.needsProof(for: link))
+    #expect(attempt.pending(from: halves).isEmpty)
+
+    // Conversely, if Voice server succeeded first and Life failed, only Life retries.
+    let serverFirst = PairAttemptState(hasProved: true, kept: [.server])
+    #expect(!serverFirst.needsProof(for: link))
+    #expect(serverFirst.pending(from: halves) == [.life])
+}

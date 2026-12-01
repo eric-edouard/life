@@ -22,7 +22,8 @@ import SwiftUI
     var isFirst = false
     var phase = Phase.confirming
     var runs: [Connection: Run] = [:]
-    private let link: PairLink
+    var attempt = PairAttemptState()
+    let link: PairLink
     var server: Pairing? { link.server }
     var life: LifePairing? { link.life }
 
@@ -32,6 +33,8 @@ import SwiftUI
     }
 
     var connections: [Connection] { [life == nil ? nil : .life, server == nil ? nil : .server].compactMap(\.self) }
+
+    func half(for connection: Connection) -> PairAttemptState.Half { connection == .life ? .life : .server }
 
     func address(of connection: Connection) -> String {
         (connection == .life ? life?.origin : server?.server)?.addressWords ?? ""
@@ -81,11 +84,16 @@ struct PairingCard: View {
         }
     }
 
+    private var isAllKept: Bool {
+        guard let offer = life.pairOffer else { return false }
+        return offer.connections.allSatisfy { runs[$0]?.isKept == true }
+    }
+
     private var title: String {
         switch phase {
         case _ where life.pairOffer == nil, .confirming: "Pair with your Mac"
         case .pairing: "Pairing"
-        case .done: runs.values.allSatisfy(\.isKept) ? "Paired" : "Not paired"
+        case .done: isAllKept ? "Paired" : "Not paired"
         }
     }
 
@@ -147,7 +155,8 @@ struct PairingCard: View {
                     failed]
         }
         return CheckLine.lines(
-            connection.id, words, passed: run.passed, failedAt: run.failedAt, isRunning: phase == .pairing)
+            connection.id, words, passed: run.passed, failedAt: run.failedAt,
+            isRunning: phase == .pairing && (!run.isKept || run.failedAt != nil))
     }
 
     // MARK: Buttons
@@ -160,7 +169,7 @@ struct PairingCard: View {
             Button("Cancel") { life.pairOffer = nil }.buttonStyle(.pill(.quiet))
         case .pairing:
             Button("Pairing…") {}.buttonStyle(.pill(.filled, isBusy: true))
-        case .done where runs.values.allSatisfy(\.isKept):
+        case .done where isAllKept:
             Button("Done") { life.pairOffer = nil }.buttonStyle(.pill(.filled)).accessibilityIdentifier(AID.pairDone)
         case .done:
             Button("Try again") { Task { await pair(offer) } }.buttonStyle(.pill(.filled)).accessibilityIdentifier(
@@ -175,19 +184,39 @@ struct PairingCard: View {
     private func pair(_ offer: PairOffer) async {
         guard offer.phase != .pairing else { return }
         offer.phase = .pairing
-        offer.runs = [:]
+        // Keep runs that already succeeded so retrying a failed half never re-spends a consumed pairing code.
+        let pending = Set(offer.attempt.pending(from: PairAttemptState.halves(of: offer.link)))
+        for connection in offer.connections where pending.contains(offer.half(for: connection)) {
+            offer.runs[connection] = PairOffer.Run()
+        }
         // A phone that already had a Life is re-pairing: it has met the questions already.
         let hadLife = life.isPaired
         // The Mac takes only a phone that proved the link's code, before either half asks anything of it (mac-link.ts).
-        // A proof that could not be made at all (no Mac, no secret yet) fails each connection with that reason.
+        // A proof that succeeded once is kept across retries (Life's sign-in spends the code while keeping the phone id).
         let proof: Result<Bool, any Error>
-        do {
-            proof = .success(try await provesThisPhone(offer))
-        } catch {
-            proof = .failure(error)
+        if offer.attempt.needsProof(for: offer.link) {
+            do {
+                let ok = try await provesThisPhone(offer)
+                if ok { offer.attempt.hasProved = true }
+                proof = .success(ok)
+            } catch {
+                proof = .failure(error)
+            }
+        } else {
+            proof = .success(true)
         }
         for connection in offer.connections {
-            offer.runs[connection] = PairOffer.Run()
+            let half = offer.half(for: connection)
+            guard pending.contains(half) else {
+                // Life was already kept, but if its inbox check failed last time, re-check it without re-pairing.
+                if connection == .life, offer.runs[.life]?.failedAt != nil {
+                    offer.runs[.life]?.failedAt = nil
+                    offer.runs[.life]?.reason = nil
+                    await life.refresh()
+                    checkInbox(offer)
+                }
+                continue
+            }
             let step = { (step: PairStep) in
                 offer.runs[connection]?.passed = step == .accepting ? 1 : 2
                 return
@@ -198,6 +227,7 @@ struct PairingCard: View {
                 case .life: if let link = offer.life { try await life.pair(link, onStep: step) }
                 case .server: if let link = offer.server { try await sync.pair(link, onStep: step) }
                 }
+                offer.attempt.kept.insert(half)
                 offer.runs[connection]?.isKept = true
                 offer.runs[connection]?.passed = connection == .life ? 3 : 2
                 if connection == .life {

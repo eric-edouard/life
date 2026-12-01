@@ -598,3 +598,51 @@ extension JSONDecoder {
     #expect(reloaded.entries.map(\.words) == ["Question for Mac B"])
     #expect(reloaded.entries.map(\.answer) == ["From Mac B"])
 }
+
+@MainActor @Test func overlappingSendWaitingFlushesOfflineAsksStrictlyInOrder() async throws {
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.offline }
+    let thread = LifeThread(api: life)
+    thread.ask("First offline", screen: MainSessionScreen())
+    thread.ask("Second offline", screen: MainSessionScreen())
+    try await until { thread.entries.count == 2 && thread.entries.allSatisfy { $0.phase == .waiting } }
+
+    let (firstStarted, firstStartedCont) = AsyncStream<Void>.makeStream()
+    let (releaseFirst, releaseFirstCont) = AsyncStream<Void>.makeStream()
+    defer { releaseFirstCont.finish() }
+    let inFlightCount = Mutex(0)
+    let maxInFlight = Mutex(0)
+    let order = Mutex<[String]>([])
+    life.askedRequests.withLock { $0 = [] }
+    life.asked = { _ in
+        let active = inFlightCount.withLock {
+            $0 += 1
+            return $0
+        }
+        maxInFlight.withLock { $0 = max($0, active) }
+        defer { inFlightCount.withLock { $0 -= 1 } }
+        let n = order.withLock {
+            $0.append("ask-\($0.count + 1)")
+            return $0.count
+        }
+        if n == 1 {
+            firstStartedCont.yield()
+            firstStartedCont.finish()
+            for await _ in releaseFirst {}
+        }
+        return #"{"kind":"reply","entry":\#(n),"text":"Reply \#(n)","refs":[],"acts":[]}"#
+    }
+
+    let flushA = Task { await thread.sendWaiting(screen: MainSessionScreen()) }
+    for await _ in firstStarted { break }
+    // A second overlapping reconnect flush must not send the second waiting ask in parallel with the first.
+    let flushB = Task { await thread.sendWaiting(screen: MainSessionScreen()) }
+    await flushB.value
+    #expect(order.withLock { $0 } == ["ask-1"])
+
+    releaseFirstCont.finish()
+    await flushA.value
+    #expect(maxInFlight.withLock { $0 } == 1)
+    #expect(order.withLock { $0 } == ["ask-1", "ask-2"])
+    #expect(thread.entries.map(\.answer) == ["Reply 1", "Reply 2"])
+}

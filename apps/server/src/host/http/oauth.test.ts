@@ -1,12 +1,19 @@
 import { expect, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DAY } from "../../core/clock";
 import { LIFE_CODE_DIR } from "../../core/paths";
-import { SECRETS } from "../../core/secret";
+import { SECRETS, writeSecret } from "../../core/secret";
 import { ownerTokens } from "./auth";
-import { createIssuer, isPairedPhone, pair, provePairing } from "./oauth";
+import {
+  createIssuer,
+  hasPairedPhone,
+  isPairedPhone,
+  pair,
+  provePairing,
+} from "./oauth";
 
 const ORIGIN = "https://life.example.test";
 const RESOURCE = `${ORIGIN}/mcp`;
@@ -488,5 +495,62 @@ test("cross-process oauth.json updates serialize under the lock without losing p
     expect(finalState.pairing?.agent).toBe("agent-b");
   } finally {
     rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test("hasPairedPhone requires both transport proof and a usable non-agent OAuth refresh token", async () => {
+  const backup = existsSync(SECRETS.oauth)
+    ? readFileSync(SECRETS.oauth, "utf8")
+    : null;
+  try {
+    writeSecret("oauth", `${JSON.stringify({ clients: {}, refresh: {} })}\n`);
+    expect(hasPairedPhone()).toBe(false);
+
+    // Proving pairing alone (transport proof) binds the phone id, but setup must not treat pairing as complete yet.
+    const code = pair();
+    const phone = phoneId("first-run-phone");
+    expect(provePairing(code, [phone])).toBe(true);
+    expect(isPairedPhone(phone)).toBe(true);
+    expect(hasPairedPhone()).toBe(false);
+
+    // An agent sign-in issues an agent-scoped refresh token: still not a paired phone sign-in.
+    const agentReg = await call("/auth/oauth2/register", {
+      body: JSON.stringify({ client_name: "Agent", redirect_uris: [CALLBACK] }),
+      method: "POST",
+    });
+    const { client_id: agentClient } = (await agentReg.json()) as {
+      client_id: string;
+    };
+    const agentTokens = await signIn(agentClient, pair("claude"));
+    expect(agentTokens).toHaveProperty("refresh_token");
+    expect(hasPairedPhone()).toBe(false);
+
+    // Completing non-agent phone OAuth sign-in issues a usable refresh token -> now phonePaired is true.
+    const phoneReg = await call("/auth/oauth2/register", {
+      body: JSON.stringify({
+        client_name: "Life for iPhone",
+        redirect_uris: ["http://127.0.0.1/life-app"],
+      }),
+      method: "POST",
+    });
+    const { client_id: phoneClient } = (await phoneReg.json()) as {
+      client_id: string;
+    };
+    const phoneCode = pair();
+    expect(provePairing(phoneCode, [phone])).toBe(true);
+    const phoneTokens = await signIn(
+      phoneClient,
+      phoneCode,
+      "http://127.0.0.1/life-app"
+    );
+    expect(phoneTokens).toHaveProperty("refresh_token");
+    expect(hasPairedPhone()).toBe(true);
+
+    // Expired refresh tokens no longer count as a usable phone pairing.
+    expect(hasPairedPhone(Date.now() + 91 * DAY)).toBe(false);
+  } finally {
+    if (backup !== null) {
+      writeSecret("oauth", backup);
+    }
   }
 });

@@ -7,13 +7,15 @@ struct PairPendantSheet: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(\.dismiss) private var dismiss
 
-    @State private var startedAt = Date.now
+    @State private var startedAt: Date?
     @State private var hasGivenUp = false
 
     private var connection: ConnectionState { capture.shown.connection }
 
     /// The first sync since this sheet opened: what makes Paired, for a resting Omi as for a ready Pendant.
-    private var hasCaughtUp: Bool { capture.lastCaughtUp.map { !($0 < startedAt) } == true }
+    private var hasCaughtUp: Bool {
+        startedAt.flatMap { since in capture.lastCaughtUp.map { !($0 < since) } } == true
+    }
 
     private var phase: PendantPairing {
         .of(connection: connection, hasCaughtUp: hasCaughtUp, hasGivenUp: hasGivenUp)
@@ -36,9 +38,8 @@ struct PairPendantSheet: View {
     }
 
     private func start() async {
-        startedAt = .now
         hasGivenUp = false
-        await capture.reconnect()
+        await capture.discoverPendant { startedAt = .now }
     }
 
     private var title: String {
@@ -76,7 +77,7 @@ struct PairPendantSheet: View {
     }
 
     private func checks(failedAt: Int?) -> some View {
-        let sync = capture.lastCaughtUp.flatMap { !($0 < startedAt) ? $0 : nil }
+        let sync = startedAt.flatMap { since in capture.lastCaughtUp.flatMap { !($0 < since) ? $0 : nil } }
         let words = [
             "Found", "Paired with this phone",
             sync.map { "First sync, \($0.formatted(date: .omitted, time: .shortened))" } ?? "First sync",

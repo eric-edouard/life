@@ -68,3 +68,34 @@ public struct Pairing: Equatable, Sendable {
         (self.server, self.token, self.macLink) = (server, token, macLink)
     }
 }
+
+/// Retry state for a pairing link's two halves (Life, voice server): halves already kept are retained across retries,
+/// and a Mac-link code proof that succeeded once is not re-run (Life's sign-in spends the code while keeping the phone).
+public struct PairAttemptState: Equatable, Sendable {
+    public enum Half: Hashable, Sendable { case life, server }
+
+    public var hasProved: Bool
+    public var kept: Set<Half>
+
+    public init(hasProved: Bool = false, kept: Set<Half> = []) {
+        self.hasProved = hasProved
+        self.kept = kept
+    }
+
+    public static func halves(of link: PairLink) -> [Half] {
+        [link.life == nil ? nil : .life, link.server == nil ? nil : .server].compactMap(\.self)
+    }
+
+    /// Which halves of `available` have not succeeded yet and must run on this attempt.
+    public func pending(from available: [Half]) -> [Half] {
+        available.filter { !kept.contains($0) }
+    }
+
+    /// Whether the Mac-link proof (`life/pair/1`) still needs to run before pairing pending halves.
+    public func needsProof(for link: PairLink) -> Bool {
+        guard !hasProved, link.life?.macLink != nil || link.server?.macLink != nil, link.life?.code != nil else {
+            return false
+        }
+        return !pending(from: Self.halves(of: link)).isEmpty
+    }
+}
