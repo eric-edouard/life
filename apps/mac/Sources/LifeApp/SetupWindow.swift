@@ -230,20 +230,30 @@ final class Setup {
     }
   }
 
+  /// Whether a restic repository spec points to a local path rather than a remote backend (`s3:`, `b2:`, `rest:`, …).
+  nonisolated private static func isLocalRepository(_ repository: String) -> Bool {
+    if repository == "~" || repository.hasPrefix("~/") || repository.hasPrefix("/") { return true }
+    if repository.hasPrefix("./") || repository.hasPrefix("../") { return true }
+    return !repository.contains(":")
+  }
+
   /// Verifies that the configured backup repository has a readable key (`life voice backup-password`) and, when the
-  /// restic repository already exists on disk, that `restic cat config` opens it with that key.
-  private static func verifyBackup(_ repository: String?) async -> Bool {
+  /// restic repository is remote or already exists on disk, that `restic cat config` opens it with that key.
+  nonisolated private static func verifyBackup(_ repository: String?) async -> Bool {
     guard let repository, !repository.isEmpty else { return false }
     let secret = await Helper.run(["voice", "backup-password"])
     let password = secret.out.trimmed
     guard secret.code == 0, !password.isEmpty else { return false }
-    let repo = expandTilde(repository)
-    let config = (repo as NSString).appendingPathComponent("config")
-    guard FileManager.default.fileExists(atPath: config) else {
-      // Fresh `backup start` before the first nightly `restic init`: the key exists and the chosen folder is reachable.
-      let parent = (repo as NSString).deletingLastPathComponent
-      return FileManager.default.fileExists(atPath: parent)
-        || FileManager.default.fileExists(atPath: (parent as NSString).deletingLastPathComponent)
+    let local = isLocalRepository(repository)
+    let repo = local ? expandTilde(repository) : repository
+    if local {
+      let config = (repo as NSString).appendingPathComponent("config")
+      if !FileManager.default.fileExists(atPath: config) {
+        // Fresh `backup start` before the first nightly `restic init`: the key exists and the chosen folder is reachable.
+        let parent = (repo as NSString).deletingLastPathComponent
+        return FileManager.default.fileExists(atPath: parent)
+          || FileManager.default.fileExists(atPath: (parent as NSString).deletingLastPathComponent)
+      }
     }
     var env = Helper.toolEnvironment
     env["RESTIC_PASSWORD"] = password
@@ -259,7 +269,7 @@ final class Setup {
     return verified.code == 0
   }
 
-  private static func expandTilde(_ path: String) -> String {
+  nonisolated private static func expandTilde(_ path: String) -> String {
     let home = FileManager.default.homeDirectoryForCurrentUser.path
     if path == "~" { return home }
     if path.hasPrefix("~/") { return home + String(path.dropFirst()) }

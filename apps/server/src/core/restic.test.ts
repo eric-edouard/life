@@ -64,7 +64,7 @@ test("restic args qualify snapshots by component and host, adding complete only 
   expect(resticForgetArgs("voice")).toContain("daily,voice,complete");
 });
 
-test("parseResticSummary reads trailing JSON summary and rejects missing or malformed summaries", () => {
+test("parseResticSummary reads trailing JSON summary and ignores trailing non-JSON diagnostics", () => {
   expect(
     parseResticSummary(
       '{"message_type":"status"}\n{"message_type":"summary","snapshot_id":"abc12345","total_bytes_processed":42}\n'
@@ -74,6 +74,11 @@ test("parseResticSummary reads trailing JSON summary and rejects missing or malf
     snapshot_id: "abc12345",
     total_bytes_processed: 42,
   } as never);
+  expect(
+    parseResticSummary(
+      '{"message_type":"summary","snapshot_id":"trail999","total_bytes_processed":9}\nWarning: trailing diagnostic line\n'
+    )?.snapshot_id
+  ).toBe("trail999");
   expect(parseResticSummary("not-json")).toBeUndefined();
   expect(parseResticSummary('{"total_bytes_processed":42}')).toBeUndefined();
 });

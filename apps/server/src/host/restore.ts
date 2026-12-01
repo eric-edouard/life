@@ -196,7 +196,10 @@ function proveArchiveTable(
     new Error(
       `the archive's ${relPath} does not hold exported content (${table}): nothing was changed`
     );
-  if (exportedCols.some((c) => !targetCols.has(c))) {
+  if (
+    exportedCols.length === 0 ||
+    exportedCols.some((c) => !targetCols.has(c))
+  ) {
     throw mismatch();
   }
   const select = `select ${exportedCols.map(quoteSql).join(", ")} from ${quoteSql(table)}`;
@@ -230,7 +233,69 @@ function proveArchiveTable(
   throw mismatch();
 }
 
-/** Proves read-only that `targetPath` holds every exported row (by multiset content digest) of `exportedPath`. */
+/** Proves read-only that a bridged archive's mutable `copied.stream` cursor is at or ahead of the export's. */
+function proveCopiedCursor(
+  exportedDb: Database,
+  targetDb: Database,
+  relPath: string
+) {
+  const exported = exportedDb
+    .query<{ n: number; stream: number | null }, []>(
+      "select count(*) as n, max(stream) as stream from copied"
+    )
+    .get();
+  if (!exported || exported.n === 0) {
+    return;
+  }
+  const target = targetDb
+    .query<{ stream: number | null }, []>(
+      "select max(stream) as stream from copied"
+    )
+    .get();
+  if (
+    typeof exported.stream !== "number" ||
+    typeof target?.stream !== "number" ||
+    target.stream < exported.stream
+  ) {
+    throw new Error(
+      `the archive's ${relPath} does not hold exported content (copied): nothing was changed`
+    );
+  }
+}
+
+/** Proves read-only that `gmail.sqlite`'s mutable `cursors` rows cover every exported account with monotonic `done`. */
+function proveGmailCursors(
+  exportedDb: Database,
+  targetDb: Database,
+  relPath: string
+) {
+  const exported = exportedDb
+    .query<{ account: string; done: number }, []>(
+      "select account, done from cursors"
+    )
+    .all();
+  if (exported.length === 0) {
+    return;
+  }
+  const target = new Map(
+    targetDb
+      .query<{ account: string; done: number }, []>(
+        "select account, done from cursors"
+      )
+      .all()
+      .map((r) => [r.account, r.done])
+  );
+  for (const row of exported) {
+    const have = target.get(row.account);
+    if (typeof have !== "number" || have < row.done) {
+      throw new Error(
+        `the archive's ${relPath} does not hold exported content (cursors): nothing was changed`
+      );
+    }
+  }
+}
+
+/** Proves read-only that `targetPath` holds every exported row (and monotonic cursors) of `exportedPath`. */
 function proveArchiveDb(
   exportedPath: string,
   targetPath: string,
@@ -250,7 +315,13 @@ function proveArchiveDb(
   const targetDb = openReadOnly(targetPath);
   try {
     for (const table of Object.keys(wantCounts)) {
-      proveArchiveTable(exportedDb, targetDb, relPath, table);
+      if (table === "copied") {
+        proveCopiedCursor(exportedDb, targetDb, relPath);
+      } else if (table === "cursors") {
+        proveGmailCursors(exportedDb, targetDb, relPath);
+      } else {
+        proveArchiveTable(exportedDb, targetDb, relPath, table);
+      }
     }
   } finally {
     targetDb.close();

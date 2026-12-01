@@ -30,6 +30,23 @@ test("resolveNotesPath rehomes state-internal and external agentsRepo paths acro
   ).toBe("/tmp/new-state/desk/agents/assignments/asg_3/NOTES.md");
 });
 
+test("resolveNotesPath rejects traversal, dot, and empty path segments across all branches", () => {
+  for (const bad of [
+    "/old/desk/agents/../../etc/passwd",
+    "/old/desk/agents/./assignments/asg_1/NOTES.md",
+    "/old/desk/agents//assignments/asg_1/NOTES.md",
+    "assignments/../../outside.md",
+    "/old/agents/assignments/../NOTES.md",
+  ]) {
+    expect(() =>
+      resolveNotesPath(bad, {
+        agentsRepo: "/Users/new-owner/agents",
+        stateDir: "/tmp/new-state",
+      })
+    ).toThrow("invalid desk notes path");
+  }
+});
+
 test("writeNotes and readNotes resolve stale old-machine notes_path into the current root", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-notes-rehome-"));
   const prevDesk = settings().desk;

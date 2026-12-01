@@ -250,12 +250,33 @@ export const agentWaitOf = (a: AgentRow, s: AssignmentRow) =>
     : null;
 
 const STATE_DESK_AGENTS = /(?:^|\/)desk\/agents\/(.+)$/;
+const ASSIGNMENTS_SUBPATH = /(?:^|\/)(assignments\/.+)$/;
 const EXTERNAL_ASSIGNMENT_NOTES = /(?:^|\/)(assignments\/[^/]+\/NOTES\.md)$/;
+
+const isSafeRelative = (rel: string) => {
+  const parts = rel.split("/");
+  return (
+    parts.length > 0 &&
+    parts.every((part) => part !== "" && part !== "." && part !== "..")
+  );
+};
+
+const rehomeUnder = (root: string, rel: string, original: string) => {
+  if (!isSafeRelative(rel)) {
+    throw new Error(`invalid desk notes path: ${original}`);
+  }
+  const candidate = join(root, rel);
+  if (pathInside(root, candidate) === null) {
+    throw new Error(`invalid desk notes path: ${original}`);
+  }
+  return candidate;
+};
 
 /**
  * Resolves a stored assignment `notes_path` against the current state dir and `desk.agentsRepo`:
  * state-internal paths (`.../desk/agents/...`) always rehome under `stateDir`, external assignment notes rehome under
  * `agentsRepo` when configured, and relative `assignments/...` paths resolve under `agentsRepo ?? <stateDir>/desk/agents`.
+ * Rejects any traversal (empty, `.`, or `..` segments) or path escaping its target root.
  */
 export function resolveNotesPath(
   notesPath: string,
@@ -270,15 +291,30 @@ export function resolveNotesPath(
   const normalized = slashed(notesPath);
   const inDeskAgents = STATE_DESK_AGENTS.exec(normalized);
   if (inDeskAgents?.[1]) {
-    return join(stateDir, "desk", "agents", inDeskAgents[1]);
+    return rehomeUnder(
+      join(stateDir, "desk", "agents"),
+      inDeskAgents[1],
+      notesPath
+    );
   }
   if (!isAbsolute(notesPath) && normalized.startsWith("assignments/")) {
-    return join(agentsRepo ?? join(stateDir, "desk", "agents"), normalized);
+    return rehomeUnder(
+      agentsRepo ?? join(stateDir, "desk", "agents"),
+      normalized,
+      notesPath
+    );
   }
-  if (agentsRepo && pathInside(agentsRepo, notesPath) === null) {
-    const ext = EXTERNAL_ASSIGNMENT_NOTES.exec(normalized);
-    if (ext?.[1]) {
-      return join(agentsRepo, ext[1]);
+  const underAssignments = ASSIGNMENTS_SUBPATH.exec(normalized);
+  if (underAssignments?.[1]) {
+    if (!isSafeRelative(underAssignments[1])) {
+      throw new Error(`invalid desk notes path: ${notesPath}`);
+    }
+    if (
+      agentsRepo &&
+      pathInside(agentsRepo, notesPath) === null &&
+      EXTERNAL_ASSIGNMENT_NOTES.test(normalized)
+    ) {
+      return rehomeUnder(agentsRepo, underAssignments[1], notesPath);
     }
   }
   return notesPath;

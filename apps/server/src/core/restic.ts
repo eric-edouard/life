@@ -95,18 +95,22 @@ export interface ResticSummary {
   total_bytes_processed?: number;
 }
 
-/** Parses the trailing JSON summary line of `restic backup --json`; returns undefined when missing or invalid. */
+/** Scans stdout lines from the end for the last JSON summary object carrying a non-empty `snapshot_id`. */
 export function parseResticSummary(stdout: string): ResticSummary | undefined {
-  const line = stdout.trim().split("\n").at(-1);
-  if (!line) {
-    return;
+  const lines = stdout.trim().split("\n");
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i]?.trim();
+    if (!line) {
+      continue;
+    }
+    try {
+      const parsed = JSON.parse(line) as Partial<ResticSummary>;
+      if (typeof parsed.snapshot_id === "string" && parsed.snapshot_id) {
+        return parsed as ResticSummary;
+      }
+    } catch {
+      // Ignore trailing non-JSON diagnostics and continue scanning upward.
+    }
   }
-  try {
-    const parsed = JSON.parse(line) as Partial<ResticSummary>;
-    return typeof parsed.snapshot_id === "string" && parsed.snapshot_id
-      ? (parsed as ResticSummary)
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  return undefined;
 }

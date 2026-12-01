@@ -359,6 +359,95 @@ test("an occupied archive with equal or higher row count but different content o
   });
 });
 
+test("an occupied archive accepts advanced mutable cursors (bridged copied.stream and gmail cursors) and rejects regressed ones", async () => {
+  const archive = temp("archive-cursors");
+  const line = new Database(join(archive, "line.sqlite"));
+  line.run("create table messages (id text, text text)");
+  line.run("create table copied (stream integer not null)");
+  line.run("insert into messages values ('m1', 'hi')");
+  line.run("insert into copied values (100)");
+  line.close();
+
+  const gmail = new Database(join(archive, "gmail.sqlite"));
+  gmail.run("create table messages (id text, text text)");
+  gmail.run(
+    "create table cursors (account text primary key, page text, done integer not null)"
+  );
+  gmail.run("insert into messages values ('g1', 'hello')");
+  gmail.run(
+    "insert into cursors values ('ada@example.test', 'p1', 0), ('done@example.test', '', 1)"
+  );
+  gmail.close();
+
+  const dir = join(temp("export-cursors"), "out");
+  await stage(dir, archive);
+
+  // Regressed copied.stream (50 < 100) is rejected.
+  const regressedCopied = install();
+  mkdirSync(regressedCopied.archive, { recursive: true });
+  copyFileSync(
+    join(archive, "line.sqlite"),
+    join(regressedCopied.archive, "line.sqlite")
+  );
+  copyFileSync(
+    join(archive, "gmail.sqlite"),
+    join(regressedCopied.archive, "gmail.sqlite")
+  );
+  const badLine = new Database(join(regressedCopied.archive, "line.sqlite"));
+  badLine.run("delete from copied");
+  badLine.run("insert into copied values (50)");
+  badLine.close();
+  await expect(restore(dir, regressedCopied)).rejects.toThrow(
+    "does not hold exported content (copied)"
+  );
+
+  // Regressed gmail cursor done (0 < 1) is rejected.
+  const regressedGmail = install();
+  mkdirSync(regressedGmail.archive, { recursive: true });
+  copyFileSync(
+    join(archive, "line.sqlite"),
+    join(regressedGmail.archive, "line.sqlite")
+  );
+  copyFileSync(
+    join(archive, "gmail.sqlite"),
+    join(regressedGmail.archive, "gmail.sqlite")
+  );
+  const badGmail = new Database(join(regressedGmail.archive, "gmail.sqlite"));
+  badGmail.run(
+    "update cursors set done = 0 where account = 'done@example.test'"
+  );
+  badGmail.close();
+  await expect(restore(dir, regressedGmail)).rejects.toThrow(
+    "does not hold exported content (cursors)"
+  );
+
+  // Advanced copied.stream (250 >= 100) and advanced gmail cursors (page moved, done 0 -> 1) pass.
+  const advanced = install();
+  mkdirSync(advanced.archive, { recursive: true });
+  copyFileSync(
+    join(archive, "line.sqlite"),
+    join(advanced.archive, "line.sqlite")
+  );
+  copyFileSync(
+    join(archive, "gmail.sqlite"),
+    join(advanced.archive, "gmail.sqlite")
+  );
+  const advLine = new Database(join(advanced.archive, "line.sqlite"));
+  advLine.run("insert into messages values ('m2', 'newer')");
+  advLine.run("delete from copied");
+  advLine.run("insert into copied values (250)");
+  advLine.close();
+  const advGmail = new Database(join(advanced.archive, "gmail.sqlite"));
+  advGmail.run("insert into messages values ('g2', 'newer mail')");
+  advGmail.run(
+    "update cursors set page = 'p2', done = 1 where account = 'ada@example.test'"
+  );
+  advGmail.close();
+
+  const ok = await restore(dir, advanced);
+  expect(ok.kept).toBe(advanced.archive);
+});
+
 test("disposable restore rehearsal: export -> restore to new root -> rehomed notes_path works -> next backup succeeds", async () => {
   const oldAgents = temp("old-agents");
   const stateNote = join(
