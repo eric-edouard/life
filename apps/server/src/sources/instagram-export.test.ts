@@ -166,7 +166,11 @@ test("an export is copied once: a second import adds nothing, its rows are read 
     ["10001", "me", ""],
   ]);
   // The start and its end are one call of a minute.
-  expect(read[3]?.phoneCall).toEqual({ seconds: 60, video: true });
+  expect(read[3]?.phoneCall).toEqual({
+    seconds: 60,
+    until: "2025-03-10T09:01:04.000Z",
+    video: true,
+  });
   const [kept, ...tags] = read[4]?.files ?? [];
   expect(kept?.ref).toBe(`instagram:export:10001/${T + 70_000}/1`);
   expect(kept?.path).toBe(join(archive, "media/instagram/export/10001/a.jpg"));
