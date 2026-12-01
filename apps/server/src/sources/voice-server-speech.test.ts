@@ -94,6 +94,25 @@ test("a later turn of the same phone makes the words in, unless an earlier recor
   ]);
 });
 
+test("older recordings with no source id cannot settle each other", () => {
+  const s = store();
+  put(s, {
+    conversations: [conversation("c1"), conversation("c2")],
+    jobs: [job("j1", 1, { sourceId: null }), job("j2", 5, { sourceId: null })],
+    turns: [
+      turn("j1", 0, FROM),
+      turn("j2", 0, "2026-10-14T10:03:00.000Z", "c2"),
+      turn("j2", 1, TO, "c2"),
+    ],
+  });
+  expect(recordingsOf(s, FROM, TO)).toBeNull();
+  put(s, { conversations: [conversation("c1", { closed: true, endAt: TO })] });
+  expect(recordingsOf(s, FROM, TO)).toEqual([
+    { turn: `j1:0@${FROM}`, turns: 1 },
+    { turn: "j2:0@2026-10-14T10:03:00.000Z", turns: 1 },
+  ]);
+});
+
 test("a recording that ended on silence within lifelog's span of the call's end is in; one that ended mid-call is not", () => {
   const s = store();
   put(s, {
@@ -240,4 +259,95 @@ test("a store made before the recordings' state and pages gains the columns and 
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+test("a submitted recording whose capture span overlaps the call holds the wake regardless of arrival order", () => {
+  // Order 1: A settled on silence while B is still submitted -> null until B completes, then both.
+  const s1 = store();
+  put(s1, {
+    conversations: [
+      conversation("c1", { closed: true, endAt: TO }),
+      conversation("c2", { closed: true, endAt: TO }),
+    ],
+    jobs: [
+      {
+        ...job("jA", 1, { endedOnSilence: true }),
+        captureEnd: "2026-10-14T10:05:00.000Z",
+        captureStart: FROM,
+      },
+      {
+        ...job("jB", 3, { sourceId: "phone-2", state: "submitted" }),
+        captureEnd: TO,
+        captureStart: "2026-10-14T10:05:00.000Z",
+      },
+    ],
+    turns: [turn("jA", 0, "2026-10-14T10:02:00.000Z", "c1")],
+  });
+  expect(recordingsOf(s1, FROM, TO)).toBeNull();
+  put(s1, {
+    jobs: [
+      {
+        ...job("jB", 3, { endedOnSilence: true, sourceId: "phone-2" }),
+        captureEnd: TO,
+        captureStart: "2026-10-14T10:05:00.000Z",
+      },
+    ],
+    turns: [turn("jB", 0, "2026-10-14T10:07:00.000Z", "c2")],
+  });
+  expect(recordingsOf(s1, FROM, TO)).toEqual([
+    { turn: "jA:0@2026-10-14T10:02:00.000Z", turns: 1 },
+    { turn: "jB:0@2026-10-14T10:07:00.000Z", turns: 1 },
+  ]);
+
+  // Order 2: B settled first while A is still submitted -> null until A completes.
+  const s2 = store();
+  put(s2, {
+    conversations: [
+      conversation("c1", { closed: true, endAt: TO }),
+      conversation("c2", { closed: true, endAt: TO }),
+    ],
+    jobs: [
+      {
+        ...job("jA", 1, { state: "submitted" }),
+        captureEnd: "2026-10-14T10:05:00.000Z",
+        captureStart: FROM,
+      },
+      {
+        ...job("jB", 3, { endedOnSilence: true, sourceId: "phone-2" }),
+        captureEnd: TO,
+        captureStart: "2026-10-14T10:05:00.000Z",
+      },
+    ],
+    turns: [turn("jB", 0, "2026-10-14T10:07:00.000Z", "c2")],
+  });
+  expect(recordingsOf(s2, FROM, TO)).toBeNull();
+  put(s2, {
+    jobs: [
+      {
+        ...job("jA", 1, { endedOnSilence: true }),
+        captureEnd: "2026-10-14T10:05:00.000Z",
+        captureStart: FROM,
+      },
+    ],
+    turns: [turn("jA", 0, "2026-10-14T10:02:00.000Z", "c1")],
+  });
+  expect(recordingsOf(s2, FROM, TO)).toEqual([
+    { turn: "jA:0@2026-10-14T10:02:00.000Z", turns: 1 },
+    { turn: "jB:0@2026-10-14T10:07:00.000Z", turns: 1 },
+  ]);
+});
+
+test("an unrelated queued legacy job without a source id never blocks a closed recording", () => {
+  const s = store();
+  put(s, {
+    conversations: [conversation("c1", { closed: true, endAt: TO })],
+    jobs: [
+      { ...job("j-legacy", 10, { sourceId: null }), endedOnSilence: true },
+      { ...job("j-other", 2, { sourceId: null, state: "queued" }) },
+    ],
+    turns: [turn("j-legacy", 0, "2026-10-14T10:05:00.000Z", "c1")],
+  });
+  expect(recordingsOf(s, FROM, TO)).toEqual([
+    { turn: "j-legacy:0@2026-10-14T10:05:00.000Z", turns: 1 },
+  ]);
 });

@@ -1,16 +1,25 @@
+import { Database } from "bun:sqlite";
 import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clock, DAY, MIN } from "../core/clock";
+import { clock, DAY, HOUR, MIN, SECOND } from "../core/clock";
+import { setSettings, settings } from "../core/settings";
 import { queuedEvents } from "../host/desk-read";
+import { readEndedCalls } from "../host/events";
+import { readPeople } from "../memory/who";
 import type { SourceEvent } from "../records/source";
+import { ARCHIVE, archiveDb } from "../sources/archived";
+import { toAppleS } from "../sources/imessage";
 import {
   conversation,
   pageFixture,
+  proto,
   turnFixture,
+  whatsappFixture,
 } from "../sources/store-fixtures";
 import { apply, openStore, Page } from "../sources/voice-server";
+import { copyWhatsapp, WHATSAPP } from "../sources/whatsapp";
 import { openAssignment } from "./agent-actions";
 import { EVENTS_SETTLE } from "./agent-wait";
 import { pollCalls, pollMessages, readPeopleOnce, wakeDue } from "./desk-clock";
@@ -31,7 +40,7 @@ const call = (startMin: number, seconds = 600): SourceEvent => ({
   chat: "Test Ana",
   fromMe: true,
   id: `whatsapp:call${startMin}`,
-  phoneCall: { seconds, video: false },
+  phoneCall: { history: { at: at(startMin), seconds }, seconds, video: false },
   sender: "me",
   source: "whatsapp",
   text: "",
@@ -105,6 +114,116 @@ test("a call that ended with its words in queues one call.ended: facts and recor
   expect(agent).toBeTruthy();
 });
 
+test("default recovery queues a 26-hour WhatsApp call once when both stores verify its hangup", async () => {
+  const { agent, desk, heard, poll, queued } = await calling();
+  const people = await readPeople();
+  const { add, source, wa } = whatsappFixture();
+  const seconds = (26 * HOUR) / SECOND;
+  const start = T0 + 5 * MIN;
+  const end = start + seconds * SECOND;
+  const nativeStart = toAppleS(start);
+  const on = settings().sources;
+  const historyFile = join(WHATSAPP, "CallHistory.sqlite");
+  mkdirSync(WHATSAPP, { recursive: true });
+  const history = new Database(historyFile);
+  try {
+    setSettings({ sources: ["whatsapp"] });
+    desk.sources = undefined; // The same enabled source registry and end reader as a running desk.
+    writeWait(
+      desk.db,
+      asgOf(desk, agent),
+      {
+        events: [{ chat: "120@g.us", from_me: false }],
+        reason: "call",
+        until: ahead(10 * DAY),
+      },
+      false
+    );
+    add(1, "long", 59, null, -300);
+    add(2, "other", 59, null, -302);
+    add(3, "text", 0, "ordinary message", -300);
+    for (const [pk, video] of [
+      [1, 1],
+      [2, 0],
+    ] as const) {
+      wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (?, ?)", [
+        pk,
+        proto([87, proto([1, proto([1, video], [3, seconds])])]),
+      ]);
+    }
+    wa.run("update ZWAMESSAGE set ZMEDIAITEM = Z_PK where ZMESSAGETYPE = 59");
+    copyWhatsapp(source, ARCHIVE);
+    heard({
+      conversations: [conversation("c1"), conversation("c2")],
+      jobs: [job("j1", 1), job("j2", 5)],
+      turns: [turn("j1", 0, 6), turn("j2", 0, 5 + 26 * 60 + 1, "c2")],
+    });
+    setSystemTime(new Date(end + 7 * DAY - HOUR));
+    const candidates = (now = clock().getTime()) =>
+      readEndedCalls(people, undefined, now);
+    expect(candidates()).toEqual([]); // No native call history schema yet.
+    history.run(
+      "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
+    );
+    const native = (callId: string, date: number, duration: number) =>
+      history.run("insert into ZWACDCALLEVENT values (?, ?, ?)", [
+        callId,
+        date,
+        duration,
+      ]);
+    native("text", nativeStart, seconds);
+    native("other", nativeStart, seconds);
+    expect(candidates()).toEqual([]); // These clocks match only the video call with a different id.
+    native("long", nativeStart + 2, seconds - 2);
+    expect(candidates()).toEqual([]); // Same end, conflicting start.
+    history.run(
+      "update ZWACDCALLEVENT set ZDATE = ?, ZDURATION = 0 where ZCALLIDSTRING = 'long'",
+      [nativeStart]
+    );
+    await poll();
+    expect(queued()).toEqual([]);
+    history.run(
+      "update ZWACDCALLEVENT set ZDURATION = ? where ZCALLIDSTRING = 'long'",
+      [seconds + 0.5]
+    );
+    const id = "whatsapp:120@g.us/long";
+    const span = {
+      at: at(5),
+      id,
+      until: new Date(end).toISOString(),
+      video: true,
+    };
+    expect(candidates()).toMatchObject([span]);
+    expect(candidates(end - 1)).toEqual([]);
+    expect(candidates(end)).toMatchObject([span]); // Native end is half a second later.
+    expect(candidates(end + 7 * DAY)).toMatchObject([span]);
+    expect(candidates(end + 7 * DAY + 1)).toEqual([]);
+    // Voice is off: a populated watcher store supplies no recordings until Voice is enabled.
+    await poll();
+    expect(queued()).toEqual([]);
+    setSettings({ sources: ["whatsapp", "voice"] });
+    await poll();
+    await poll();
+    expect(queued().map((e) => e.event_id)).toEqual([`${id}.ended`]);
+    expect(JSON.parse(queued()[0]?.payload ?? "{}")).toMatchObject(span);
+    native("long", nativeStart, 1); // A duplicate native id outside the end window is still ambiguous.
+    expect(candidates()).toEqual([]);
+    history.run(
+      "update ZWACDCALLEVENT set ZDATE = ? where ZCALLIDSTRING = 'other'",
+      [nativeStart + 2]
+    );
+    expect(candidates()).toMatchObject([
+      { id: "whatsapp:120@g.us/other", video: false },
+    ]);
+  } finally {
+    history.close();
+    wa.close();
+    rmSync(historyFile, { force: true });
+    rmSync(archiveDb("whatsapp"), { force: true });
+    setSettings({ sources: on });
+  }
+});
+
 test("an agent created after the call gets nothing", async () => {
   const { calls, heard, poll, queued, desk } = await calling();
   calls.push(call(5));
@@ -139,6 +258,61 @@ test("a call with no recording inside, or whose words are not in, queues nothing
   });
   await poll();
   expect(queued()).toHaveLength(1);
+});
+
+test("two voice sources queue one complete set of refs after both settle", async () => {
+  const { calls, heard, poll, queued } = await calling();
+  calls.push(call(5));
+  heard({
+    conversations: [
+      conversation("c1"),
+      conversation("c2", { closed: true, endAt: at(15) }),
+    ],
+    jobs: [job("j1", 1), { ...job("j2", 1), sourceId: "phone-2" }],
+    turns: [
+      { ...turn("j1", 0, 6), endAt: at(12) },
+      { ...turn("j2", 0, 9, "c2"), endAt: at(13) },
+    ],
+  });
+  advance(60 * MIN);
+  await poll();
+  expect(queued()).toEqual([]);
+  heard({
+    jobs: [{ ...job("j3", 4), state: "submitted" }, job("j4", 6)],
+    turns: [turn("j4", 0, 16)],
+  });
+  await poll();
+  expect(queued()).toEqual([]); // A later turn arrived, but this source still has pages pending.
+  heard({
+    jobs: [job("j3", 4)],
+    turns: [turn("j3", 0, 14)],
+  });
+  await poll();
+  await poll();
+  expect(queued().map((e) => JSON.parse(e.payload).recordings)).toEqual([
+    [
+      { turn: `j1:0@${at(6)}`, turns: 2 },
+      { turn: `j2:0@${at(9)}`, turns: 1 },
+    ],
+  ]);
+});
+
+test("late recordings recover a ready call beside an older call without speech", async () => {
+  const { calls, heard, poll, queued } = await calling();
+  calls.push(call(5), call(30));
+  advance(DAY);
+  await poll();
+  expect(queued()).toHaveLength(0);
+  heard({
+    conversations: [conversation("c1"), conversation("c2")],
+    jobs: [job("j1", 1), job("j2", 5)],
+    turns: [turn("j1", 0, 35), turn("j2", 0, 50, "c2")],
+  });
+  await poll();
+  await poll();
+  expect(queued().map((event) => event.event_id)).toEqual([
+    "whatsapp:call30.ended",
+  ]);
 });
 
 test("a message and the call that ended make one turn that says both", async () => {
@@ -182,8 +356,8 @@ test("two calls that ended make one wake that carries both", async () => {
   advance(50 * MIN); // before its deadline (60 minutes), so the wake is the calls'
   await poll();
   expect(queued().map((e) => e.event_id)).toEqual([
-    "whatsapp:call5.ended",
     "whatsapp:call20.ended",
+    "whatsapp:call5.ended",
   ]);
   await wakeDue(desk);
   expect(turns(agent)).toHaveLength(1);

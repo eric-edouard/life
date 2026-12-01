@@ -61,6 +61,8 @@ export interface Message {
   at: string;
   bulk?: boolean;
   fromMe: boolean;
+  /** Original call line for incremental unit hashes when native evidence changes its rendering. */
+  hashText?: string;
   id: string;
   sender: string;
   text: string;
@@ -91,13 +93,13 @@ export interface Built {
 
 const contentHash = (s: string) => digest("sha256", s, 16);
 
-type Hashed = Pick<Message, "fromMe" | "id" | "text">;
+type Hashed = Pick<Message, "fromMe" | "id" | "text" | "hashText">;
 const messagesHash = (messages: Hashed[], marked: string[]) =>
   contentHash(
     messages
       .map(
         (e) =>
-          `${e.fromMe ? 1 : 0}${marked.includes(e.id) ? "|kept" : ""}|${e.text}`
+          `${e.fromMe ? 1 : 0}${marked.includes(e.id) ? "|kept" : ""}|${e.hashText ?? e.text}`
       )
       .join("\n")
   );
@@ -414,7 +416,10 @@ const lengthOf = (seconds: number) => {
  * The line Life writes for a phone call (`SourceEvent.phoneCall`), its text in its chat: its kind and span, so a model
  * reads what was said in the room against it, or that no one picked up. Its times make two calls' lines differ.
  */
-export function callLine(e: SourceEvent) {
+function storedCallLine(
+  e: SourceEvent,
+  supported?: ReturnType<typeof spanFrom>
+) {
   const kind = e.phoneCall?.video ? "video call" : "audio call";
   const seconds = e.phoneCall?.seconds;
   if (seconds === undefined) {
@@ -423,18 +428,95 @@ export function callLine(e: SourceEvent) {
   if (seconds === 0) {
     return `(${kind} at ${time(e.at)}, not picked up)`;
   }
-  const span = callSpanOf(e);
+  const span = supported ?? spanFrom(e.at, seconds);
   return `(${kind} ${time(span.at)}–${time(span.until)}, ${lengthOf(seconds)})`;
 }
 
-/** A call's exact span, to the second, as ISO instants: its start and its start plus its length (none when unseen). */
-export const callSpanOf = ({ at, phoneCall }: SourceEvent) => ({
+const spanFrom = (at: string, seconds: number) => ({
   at: iso(Date.parse(at)),
-  until: iso(Date.parse(at) + (phoneCall?.seconds ?? 0) * SECOND),
+  until: iso(Date.parse(at) + seconds * SECOND),
 });
 
+/** Positive source windows used to exclude potential remote speech, even if the records disagree. */
+export function callWindowsOf({ at, phoneCall }: SourceEvent) {
+  let primary: ReturnType<typeof spanFrom> | undefined;
+  if (phoneCall?.until && Date.parse(phoneCall.until) > Date.parse(at)) {
+    primary = {
+      at: iso(Date.parse(at)),
+      until: iso(Date.parse(phoneCall.until)),
+    };
+  } else if (phoneCall?.seconds && phoneCall.seconds > 0) {
+    primary = spanFrom(at, phoneCall.seconds);
+  }
+  const native =
+    phoneCall?.history && phoneCall.history.seconds > 0
+      ? spanFrom(phoneCall.history.at, phoneCall.history.seconds)
+      : undefined;
+  return [primary, native].filter((s): s is NonNullable<typeof s> =>
+    Boolean(s)
+  );
+}
+
+/** Whether a call event counts as answered evidence (not missed, unended, or disputed between WhatsApp records). */
+export function isAnsweredCall(e: SourceEvent) {
+  const call = e.phoneCall;
+  if (!call?.seconds || call.seconds <= 0) {
+    return false;
+  }
+  return !(
+    e.source === "whatsapp" &&
+    call.history &&
+    call.history.seconds <= 0
+  );
+}
+
+/** Exact cuts use the shared part of two agreeing WhatsApp records. */
+export function callSpanOf(e: SourceEvent) {
+  const [first, second] = callWindowsOf(e);
+  if (e.source !== "whatsapp") {
+    return first;
+  }
+  if (
+    !(first && second) ||
+    (["at", "until"] as const).some(
+      (k) => Math.abs(Date.parse(first[k]) - Date.parse(second[k])) >= SECOND
+    )
+  ) {
+    return;
+  }
+  const at = first.at > second.at ? first.at : second.at;
+  const until = first.until < second.until ? first.until : second.until;
+  return at < until ? { at, until } : undefined;
+}
+
+export function callLine(e: SourceEvent, showWindow = true) {
+  const call = e.phoneCall;
+  if (e.source !== "whatsapp" || !call) {
+    return storedCallLine(e);
+  }
+  const kind = call.video ? "video call" : "audio call";
+  if (call.seconds === undefined) {
+    return `(${kind}, timing unverified)`;
+  }
+  const { seconds } = call;
+  const nativeSeconds = call.history?.seconds;
+  const span = showWindow ? callSpanOf(e) : undefined;
+  if (span || (seconds === 0 && nativeSeconds === 0)) {
+    return storedCallLine(e, span);
+  }
+  if (nativeSeconds !== undefined && seconds > 0 !== nativeSeconds > 0) {
+    return `(${kind}, outcome differs between WhatsApp records)`;
+  }
+  const timing =
+    showWindow && call.history
+      ? "differs between WhatsApp records"
+      : "unverified";
+  return `(${kind}${seconds > 0 ? `, ${lengthOf(seconds)}` : ""}, timing ${timing})`;
+}
+
 /** A message's text as every reader shows it: a phone call is its call line. */
-export const textOf = (e: SourceEvent) => (e.phoneCall ? callLine(e) : e.text);
+export const textOf = (e: SourceEvent, showCallWindow = true) =>
+  e.phoneCall ? callLine(e, showCallWindow) : e.text;
 
 /**
  * A 1:1 chat's person: its other senders, else its key, else its name (never a mail subject or a call-only display name).
@@ -489,7 +571,11 @@ export function oneToOnePersonOf(
  */
 function chatDay(list: SourceEvent[], resolve: Resolve): Built {
   const sorted = list
-    .map((e) => ({ ...e, text: textOf(e) }))
+    .map((e) => ({
+      ...e,
+      hashText: e.phoneCall ? storedCallLine(e) : undefined,
+      text: textOf(e),
+    }))
     .sort((a, b) => a.at.localeCompare(b.at));
   const first = sorted[0] as SourceEvent;
   const last = sorted.at(-1) as SourceEvent;
@@ -508,6 +594,7 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
       at: e.at,
       bulk: e.bulk,
       fromMe: e.fromMe,
+      ...(e.hashText && { hashText: e.hashText }),
       id: e.id,
       sender: e.sender,
       text: e.text,

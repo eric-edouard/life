@@ -9,13 +9,13 @@ import {
   authorOf,
   openStore,
   parseTurnRef,
-  readTranscript,
   turnRef,
   turnsBetween,
   turnsOverlapping,
   type VoiceTurn,
   withStore,
 } from "../sources/voice-server";
+import { readTranscript } from "../sources/voice-server-transcript";
 import {
   readVoiceKinds,
   type VoiceKind,
@@ -36,7 +36,7 @@ import {
 import type { SourceLine } from "./quote-check";
 import { OWNER, type Truth } from "./read-truth";
 import {
-  clipEdges,
+  clipTurns,
   headOf,
   isEmptySpan,
   moreOf,
@@ -126,13 +126,14 @@ export async function readEach<T>(
 export async function transcripts(
   turns: { jobId: string }[],
   /** A recording the voice server no longer has (404) throws instead of reading as no words: the hearing hears it again. */
-  missingThrows = false
+  missingThrows = false,
+  captureTiming = false
 ) {
   const deletions = deletionsNow();
   const jobs = await readEach(
     turns.map((t) => t.jobId),
     (job) =>
-      readTranscript(job).catch((e: { status?: number }) => {
+      readTranscript(job, captureTiming).catch((e: { status?: number }) => {
         if (e.status === 404 && !missingThrows) {
           return [];
         }
@@ -426,7 +427,7 @@ function wholeConversation(id: string, from: number, limit: number) {
  * voice unit (who spoke and when from Life's store, the words from the voice server), or of a chat or mail unit (from the
  * archive), `limit` at a time. A turn ref (`<job>:<turn>@<at>`, an ask's `ref`) opens its conversation as it is now, LEAD
  * turns before the turn. `within` cuts a recording to a span (inside a unit's own): its turns that overlap it, a turn
- * crossing an edge kept to its words wholly inside (`clipEdges`); a turn ref then opens at the span's first turn.
+ * kept to visible words wholly inside (`clipTurns`); a turn ref then opens at the span's first turn.
  * Anything but a recording refuses a span.
  */
 export async function fetchOf(
@@ -551,9 +552,9 @@ async function spokenPage(
           );
         }, open);
   const shown = turns.slice(from, from + limit);
-  const said = await transcripts(shown);
+  const said = await transcripts(shown, false, span !== null);
   if (span) {
-    await clipEdges(shown, said, span, deletionsNow());
+    clipTurns(shown, said, span, deletionsNow());
   }
   // A voice guess is shown here, in the display alone: the lines extraction and the episodes read never carry it.
   // Each line keeps its turn's place, so a page on starts after the last turn shown, not the last line.
@@ -818,7 +819,7 @@ function chatLinesOf(
           redact(textOf(e)),
           e.deleted
         );
-        // A picked-up call's exact span: what `fetch` cuts its recording to (`at`, `until`).
+        // A picked-up call's supported recording window: what `fetch` cuts its recording to (`at`, `until`).
         const call = e.phoneCall?.seconds ? callSpanOf(e) : null;
         return isChat
           ? `${line} [id ${e.id}${e.fromMe || e.sender === who ? "" : `; sender ${e.sender}`}${call ? `; call at ${call.at} until ${call.until}` : ""}]`

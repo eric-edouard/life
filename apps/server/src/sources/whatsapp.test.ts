@@ -10,11 +10,13 @@ import {
 import { join } from "node:path";
 import { DAY, HOUR } from "../core/clock";
 import { incomingArchived, readArchivedMessageAt } from "./archived";
+import { toAppleS } from "./imessage";
 import { BRIDGES } from "./matrix";
 import { proto, whatsappFixture } from "./store-fixtures";
 import {
   copyWhatsapp,
   phoneCallOf,
+  readEndedWhatsappCalls,
   readWhatsapp,
   WHATSAPP,
   whatsappEventOf,
@@ -67,7 +69,21 @@ test("a call is a message of its chat: its details copied as they change, read a
   copyWhatsapp(source, dir, now + 5000);
 
   const [call] = readWhatsapp(new Date(now - HOUR), dir, source);
-  expect(call?.phoneCall).toEqual({ seconds: 412, video: true });
+  expect(call?.phoneCall).toEqual({ history: null, seconds: 412, video: true });
+  const history = new Database(join(source, "CallHistory.sqlite"));
+  history.run(
+    "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
+  );
+  history.run("insert into ZWACDCALLEVENT values ('C1', 0, 412)");
+  const readCall = () =>
+    readWhatsapp(new Date(now - HOUR), dir, source)[0]?.phoneCall;
+  expect(readCall()?.history).toEqual({
+    at: "2001-01-01T00:00:00.000Z",
+    seconds: 412,
+  });
+  history.run("insert into ZWACDCALLEVENT values ('C1', 1, 412)");
+  expect(readCall()?.history).toBeNull();
+  history.close();
   expect(phoneCallOf(details(0, 0))).toEqual({ seconds: 0, video: false });
   // An archive the new code has not opened yet (Life just updated) has no `phone_calls`: its calls read with no details.
   const old = new Database(join(dir, "whatsapp.sqlite"));
@@ -76,6 +92,172 @@ test("a call is a message of its chat: its details copied as they change, read a
   expect(
     readWhatsapp(new Date(now - HOUR), dir, source)[0]?.phoneCall
   ).toBeUndefined();
+});
+
+test("hangup recovery reads one archived call and bounded participant context in its chat", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  wa.run("insert into ZWACHATSESSION values (2, '130@g.us', 'Other team')");
+  add(1, "call", 59, null);
+  add(2, "recent", 0, "body");
+  add(3, "old", 0, "older body", (9 * DAY) / 1000);
+  add(4, "future", 0, "future body", -60);
+  add(5, "unrelated", 0, "another chat");
+  add(7, "incoming-call", 59, null, 90);
+  wa.run("update ZWAMESSAGE set ZCHATSESSION = 2 where Z_PK = 5");
+  wa.run("update ZWAMESSAGE set ZISFROMME = 1 where Z_PK in (1, 2)");
+  const details = proto([87, proto([1, proto([3, 30])])]);
+  wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (1, ?)", [details]);
+  wa.run("update ZWAMESSAGE set ZMEDIAITEM = 1 where Z_PK = 1");
+  wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (7, ?)", [
+    proto([87, proto([1, proto([3, 0])])]),
+  ]);
+  wa.run("update ZWAMESSAGE set ZMEDIAITEM = 7 where Z_PK = 7");
+  copyWhatsapp(source, dir, now);
+  const history = new Database(join(source, "CallHistory.sqlite"));
+  history.run(
+    "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
+  );
+  history.run("insert into ZWACDCALLEVENT values ('call', ?, 30)", [
+    toAppleS(now) - 60,
+  ]);
+  history.close();
+  const read = () =>
+    readEndedWhatsappCalls(new Date(now - 7 * DAY), new Date(now), dir, source);
+  expect(
+    read()
+      .map((e) => [e.id, e.text])
+      .sort()
+  ).toEqual([
+    ["whatsapp:120@g.us/call", ""],
+    ["whatsapp:120@g.us/incoming-call", ""],
+    ["whatsapp:120@g.us/recent", ""],
+  ]);
+  expect(read().filter((e) => !e.fromMe)).toMatchObject([
+    { id: "whatsapp:120@g.us/incoming-call", sender: "+66600000001" },
+  ]);
+
+  // A copy in a second chat without a phone_calls blob makes the native id ambiguous in both readers.
+  add(6, "call", 59, null, (2 * 365 * DAY) / 1000);
+  wa.run("update ZWAMESSAGE set ZCHATSESSION = 2 where Z_PK = 6");
+  copyWhatsapp(source, dir, now, true);
+  expect(read()).toEqual([]);
+  const narrow = readWhatsapp(new Date(now - HOUR), dir, source);
+  expect(
+    narrow.find((e) => e.id === "whatsapp:120@g.us/call")?.phoneCall?.history
+  ).toBeNull();
+  // With a phone_calls blob on the second chat as well, both readers still reject the native id.
+  wa.run("update ZWAMESSAGE set ZMEDIAITEM = 1 where Z_PK = 6");
+  copyWhatsapp(source, dir, now, true);
+  expect(read()).toEqual([]);
+  expect(
+    readWhatsapp(new Date(now - HOUR), dir, source).find(
+      (e) => e.id === "whatsapp:120@g.us/call"
+    )?.phoneCall?.history
+  ).toBeNull();
+  wa.close();
+});
+
+test("one malformed WhatsApp call protobuf leaves valid candidates readable in both readers", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  try {
+    add(1, "bad", 59, null, 120);
+    add(2, "good", 59, null, 60);
+    wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (1, x'09')");
+    wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (2, ?)", [
+      proto([87, proto([1, proto([3, 30])])]),
+    ]);
+    wa.run("update ZWAMESSAGE set ZMEDIAITEM = Z_PK where Z_PK in (1, 2)");
+    copyWhatsapp(source, dir, now);
+    const history = new Database(join(source, "CallHistory.sqlite"));
+    history.run(
+      "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
+    );
+    history.run("insert into ZWACDCALLEVENT values ('bad', ?, 30)", [
+      toAppleS(now) - 120,
+    ]);
+    history.run("insert into ZWACDCALLEVENT values ('good', ?, 30)", [
+      toAppleS(now) - 60,
+    ]);
+    history.close();
+    const byRange = readWhatsapp(new Date(now - HOUR), dir, source);
+    expect(
+      byRange.find((e) => e.id === "whatsapp:120@g.us/bad")?.phoneCall?.seconds
+    ).toBeUndefined();
+    expect(
+      byRange.find((e) => e.id === "whatsapp:120@g.us/good")?.phoneCall?.seconds
+    ).toBe(30);
+    const ended = readEndedWhatsappCalls(
+      new Date(now - 7 * DAY),
+      new Date(now),
+      dir,
+      source
+    );
+    expect(
+      ended.find((e) => e.id === "whatsapp:120@g.us/good")?.phoneCall?.seconds
+    ).toBe(30);
+    // Older archives created before the phone_calls table still read cleanly without throwing.
+    const archivedDb = new Database(join(dir, "whatsapp.sqlite"));
+    archivedDb.run("drop table phone_calls");
+    archivedDb.close();
+    expect(
+      readEndedWhatsappCalls(
+        new Date(now - 7 * DAY),
+        new Date(now),
+        dir,
+        source
+      ).find((e) => e.id === "whatsapp:120@g.us/good")?.phoneCall
+    ).toEqual({ video: false });
+  } finally {
+    wa.close();
+  }
+});
+
+test("routine copy after downtime captures final metadata of a 26-hour call started over seven days ago", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  try {
+    // Seed an existing archive so routine copy uses its 7-day window rather than full copy.
+    add(1, "seed", 59, null, 60);
+    wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (1, ?)", [
+      proto([87, proto([1, proto([3, 10])])]),
+    ]);
+    wa.run("update ZWAMESSAGE set ZMEDIAITEM = 1 where Z_PK = 1");
+    copyWhatsapp(source, dir, now - 8 * DAY);
+
+    // 26h call started 7.5 days ago (outside 7d start window) and hung up 6.4 days ago (inside 7d window).
+    const durationS = 26 * 3600;
+    const startAgoS = Math.round(7.5 * 86_400);
+    add(2, "downtime-long", 59, null, startAgoS);
+    wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (2, ?)", [
+      proto([87, proto([1, proto([3, durationS])])]),
+    ]);
+    wa.run("update ZWAMESSAGE set ZMEDIAITEM = 2 where Z_PK = 2");
+    const history = new Database(join(source, "CallHistory.sqlite"));
+    history.run(
+      "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
+    );
+    history.run("insert into ZWACDCALLEVENT values ('downtime-long', ?, ?)", [
+      toAppleS(now) - startAgoS,
+      durationS,
+    ]);
+    history.close();
+
+    // First ordinary routine poll (isFull = false) after downtime recovers it.
+    copyWhatsapp(source, dir, now, false);
+    const ended = readEndedWhatsappCalls(
+      new Date(now - 7 * DAY),
+      new Date(now),
+      dir,
+      source
+    );
+    expect(
+      ended.find((e) => e.id === "whatsapp:120@g.us/downtime-long")?.phoneCall
+    ).toMatchObject({
+      history: { seconds: durationS },
+      seconds: durationS,
+    });
+  } finally {
+    wa.close();
+  }
 });
 
 test("incoming: an edit or a delete is a later row of the same message, never a new one", () => {

@@ -250,3 +250,14 @@ export const quietIn = (
     )
     .all()
     .map((q): [number, number] => [q.startedAt.getTime(), q.endedAt.getTime()]);
+
+// Include the last instant: a zero-duration word can start exactly at its turn's end.
+export function quietForTurns(db: Db, turns: { startAt: Date; endAt: Date }[]) {
+  let first = Number.POSITIVE_INFINITY;
+  let last = Number.NEGATIVE_INFINITY;
+  for (const turn of turns) {
+    first = Math.min(first, turn.startAt.getTime());
+    last = Math.max(last, turn.endAt.getTime());
+  }
+  return turns.length ? quietIn(db, [first, last + 1]) : [];
+}

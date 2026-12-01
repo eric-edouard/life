@@ -1,6 +1,10 @@
+import { Database } from "bun:sqlite";
 import { expect, setSystemTime, test } from "bun:test";
-import { rmSync } from "node:fs";
-import { HOUR } from "../core/clock";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DAY, HOUR, iso } from "../core/clock";
+import { setSettings, settings } from "../core/settings";
 import { DECISIONS } from "../memory/decision-lines";
 import {
   answerDecision,
@@ -9,6 +13,13 @@ import {
 } from "../memory/decisions";
 import { readPeople } from "../memory/who";
 import type { SourceEvent } from "../records/source";
+import { ARCHIVE, archiveDb } from "../sources/archived";
+import { openBridged, readEndedBridgedCalls } from "../sources/bridged";
+import { toAppleS } from "../sources/imessage";
+import { readEndedLineCalls } from "../sources/line-calls";
+import { NETWORKS } from "../sources/networks";
+import { proto, whatsappFixture } from "../sources/store-fixtures";
+import { copyWhatsapp, readEndedWhatsappCalls } from "../sources/whatsapp";
 import {
   callMatchableOf,
   DECISION_ANSWERED,
@@ -23,7 +34,10 @@ import {
 } from "./events";
 
 /** A source whose store holds `list`, row by row from 1, as `incoming` and `read` see it. */
-function fake(name: "mail" | "telegram" | "whatsapp", list: SourceEvent[]) {
+function fake(
+  name: "line" | "mail" | "telegram" | "whatsapp",
+  list: SourceEvent[]
+) {
   return {
     incoming: (from: number) => ({
       end: list.length + 1,
@@ -417,14 +431,221 @@ const soon = (e: SourceEvent) => Date.parse(e.at) + HOUR;
 const GROUP = { chat: "!room:team", chatName: "Team" };
 
 /** A call of his own in a made-up chat, `seconds` long (null: no end seen). */
-const call = (over: Partial<SourceEvent> = {}, seconds: number | null = 600) =>
-  message("whatsapp", {
+const call = (
+  over: Partial<SourceEvent> = {},
+  seconds: number | null = 600
+) => {
+  const event = message("whatsapp", {
     fromMe: true,
-    phoneCall: seconds === null ? { video: true } : { seconds, video: true },
     sender: "me",
     text: "",
     ...over,
   });
+  event.phoneCall =
+    seconds === null
+      ? { video: true }
+      : { history: { at: event.at, seconds }, seconds, video: true };
+  return event;
+};
+
+test("the Phone recovery horizon starts at hangup even after a long FaceTime call", async () => {
+  const began = "2026-11-08T23:30:00.250Z";
+  const seconds = (26 * HOUR) / 1000 + 1;
+  const hangup = Date.parse(began) + seconds * 1000;
+  const phone = message("phone", {
+    at: began,
+    phoneCall: { seconds, video: true },
+  });
+  const sources = [
+    {
+      name: "phone" as const,
+      read: () => [],
+      readEnded: (since: Date, through: Date) =>
+        hangup >= since.getTime() && hangup <= through.getTime() ? [phone] : [],
+    },
+  ];
+  const people = await readPeople();
+  const poll = (now: number) => readEndedCalls(people, sources, now);
+  expect(poll(hangup - 1)).toEqual([]);
+  expect(poll(hangup + 7 * DAY - HOUR)).toMatchObject([
+    {
+      at: began,
+      id: phone.id,
+      until: new Date(hangup).toISOString(),
+      video: true,
+    },
+  ]);
+  expect(poll(hangup + 7 * DAY)).toHaveLength(1);
+  expect(poll(hangup + 7 * DAY + 1)).toEqual([]);
+});
+
+test("default LINE poll recovers a long call by hangup and keeps its chat participants", async () => {
+  const end = Date.parse("2026-11-18T12:00:00.250Z");
+  const start = end - 26 * HOUR;
+  const pollAt = end + 7 * DAY - HOUR;
+  const on = settings().sources;
+  const db = openBridged("line", ARCHIVE);
+  try {
+    setSettings({ sources: ["line"] });
+    const add = (
+      id: number,
+      instant: number,
+      type: string,
+      text: string,
+      fromMe = false,
+      chat = "!team"
+    ) =>
+      db.run(
+        "insert into messages values (?, ?, ?, 'Team', 'Test Ana', null, ?, ?, ?, ?, 0, ?)",
+        [id, String(id), chat, +fromMe, iso(instant), type, text, iso(instant)]
+      );
+    add(1, start, "m.notice", "Video call (26h0s)", true);
+    add(2, end, "m.text", "identity context");
+    add(3, end, "m.notice", "Missed voice call", true);
+    add(4, end, "m.notice", "Voice call", true);
+    add(5, end, "m.text", "Voice call (1s)", true);
+    add(6, start, "m.notice", "Voice call (26h0s)");
+    add(6, start, "m.notice", "corrected notice");
+    add(7, start, "m.notice", "Voice call (26h0s)", false, "!incoming");
+    add(8, start, "m.text", "old ordinary message");
+    add(9, end, "m.text", "unrelated chat", false, "!elsewhere");
+    add(10, pollAt + 1, "m.text", "after the poll");
+    const rows = readEndedLineCalls(
+      new Date(pollAt - 7 * DAY),
+      new Date(pollAt)
+    );
+    expect(
+      rows
+        .filter((e) => e.phoneCall?.seconds)
+        .map((e) => [e.id, e.fromMe])
+        .sort()
+    ).toEqual([
+      ["line:!incoming/7", false],
+      ["line:!team/1", true],
+    ]);
+    expect(rows.filter((e) => e.id === "line:!team/2")).toMatchObject([
+      { sender: "Test Ana", text: "" },
+    ]);
+    expect(
+      rows.some((e) =>
+        ["line:!team/8", "line:!elsewhere/9", "line:!team/10"].includes(e.id)
+      )
+    ).toBe(false);
+    const people = await readPeople();
+    const poll = (now: number) => readEndedCalls(people, undefined, now);
+    expect(poll(end - 1)).toEqual([]);
+    const calls = poll(pollAt).sort((a, b) => a.id.localeCompare(b.id));
+    expect(calls).toMatchObject([
+      { id: "line:!incoming/7", person: "person:test-ana", video: false },
+      { id: "line:!team/1", person: null, video: true },
+    ]);
+    for (const c of calls) {
+      expect([c.at, c.until, c.people]).toEqual([
+        iso(start),
+        iso(end),
+        ["person:test-ana"],
+      ]);
+    }
+    expect(poll(end)).toHaveLength(2);
+    expect(poll(end + 7 * DAY)).toHaveLength(2);
+    expect(poll(end + 7 * DAY + 1)).toEqual([]);
+  } finally {
+    db.close();
+    rmSync(archiveDb("line"), { force: true });
+    setSettings({ sources: on });
+  }
+});
+
+test("a LINE call recovered outside the chat window cannot name people on a recent call", async () => {
+  const now = Date.parse("2026-11-25T12:00:00Z");
+  const on = settings().sources;
+  const db = openBridged("line", ARCHIVE);
+  try {
+    setSettings({ sources: ["line"] });
+    const add = (
+      id: number,
+      instant: number,
+      sender: string,
+      type: string,
+      text: string,
+      fromMe = 0
+    ) =>
+      db.run(
+        "insert into messages values (?, ?, '!team', 'Team', ?, null, ?, ?, ?, ?, 0, ?)",
+        [id, String(id), sender, fromMe, iso(instant), type, text, iso(instant)]
+      );
+    add(1, now - 8 * DAY - HOUR, "Test Ana", "m.notice", "Voice call (26h0s)");
+    add(2, now - DAY, "unknown", "m.text", "identity context");
+    add(3, now - HOUR, "me", "m.notice", "Voice call (1m0s)", 1);
+    expect(
+      readEndedCalls(await readPeople(), undefined, now).map((c) => [
+        c.id,
+        c.people,
+      ])
+    ).toEqual([
+      ["line:!team/3", []],
+      ["line:!team/1", ["person:test-ana"]],
+    ]);
+  } finally {
+    db.close();
+    rmSync(archiveDb("line"), { force: true });
+    setSettings({ sources: on });
+  }
+});
+
+test("WhatsApp call-only context cannot infer a person from the display name", async () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  try {
+    wa.run(
+      "update ZWACHATSESSION set ZCONTACTJID = '888@lid', ZPARTNERNAME = 'Test Ana'"
+    );
+    add(1, "answered", 59, null);
+    add(2, "missed", 59, null, 90);
+    for (const [id, seconds] of [
+      [1, 30],
+      [2, 0],
+    ] as const) {
+      wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (?, ?)", [
+        id,
+        proto([87, proto([1, proto([3, seconds])])]),
+      ]);
+    }
+    wa.run(
+      "update ZWAMESSAGE set ZMEDIAITEM = Z_PK, ZISFROMME = Z_PK = 1, ZGROUPMEMBER = null, ZFROMJID = '888@lid'"
+    );
+    copyWhatsapp(source, dir, now);
+    const history = new Database(join(source, "CallHistory.sqlite"));
+    history.run(
+      "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
+    );
+    history.run("insert into ZWACDCALLEVENT values ('answered', ?, 30)", [
+      toAppleS(now) - 60,
+    ]);
+    history.close();
+    const readers = [
+      {
+        name: "whatsapp" as const,
+        read: () => [],
+        readEnded: (since: Date, through: Date) =>
+          readEndedWhatsappCalls(since, through, dir, source),
+      },
+    ];
+    const people = await readPeople();
+    const participants = () =>
+      readEndedCalls(people, readers, now).map((c) => [c.id, c.people]);
+    const expected = [["whatsapp:888@lid/answered", []]];
+    expect(participants()).toEqual(expected);
+    const archive = new Database(archiveDb("whatsapp", dir));
+    try {
+      archive.run("update phone_calls set details = x'09' where id = 'missed'");
+    } finally {
+      archive.close();
+    }
+    expect(participants()).toEqual(expected);
+  } finally {
+    wa.close();
+  }
+});
 
 test("only a picked-up call that ended is a call: a missed one and one with no end seen are not", async () => {
   const list = [call(), call({}, 0), call({}, null), message("whatsapp")];
@@ -440,12 +661,18 @@ test("only a picked-up call that ended is a call: a missed one and one with no e
     new Date(Date.parse(first.at) + 600_000).toISOString(),
     true,
   ]);
-  // Nothing past the look-back: a call 13 hours old is not looked at.
+  const readAt = (instant: number) =>
+    readEndedCalls(people, [fake("whatsapp", list)], instant);
+  const people = await readPeople();
+  expect(readAt(Date.parse(first.at) + 599_999)).toEqual([]);
+  expect(readAt(Date.parse(first.at) + 600_000)).toHaveLength(1);
+  expect(readAt(soon(first) + 12 * HOUR)).toHaveLength(1);
+  // No recovery after seven days from the recorded end.
   expect(
     readEndedCalls(
       await readPeople(),
       [fake("whatsapp", list)],
-      soon(first) + 12 * HOUR
+      soon(first) + 7 * 24 * HOUR
     )
   ).toEqual([]);
 });
@@ -459,7 +686,7 @@ test("a call matches by chat, app and person against who was on it, whoever plac
     placed,
     joined,
   ];
-  const [one, group] = readEndedCalls(
+  const [group, one] = readEndedCalls(
     people,
     [fake("whatsapp", list)],
     soon(joined)
@@ -499,4 +726,50 @@ test("a call matches by chat, app and person against who was on it, whoever plac
     "until",
     "video",
   ]);
+});
+
+test("Instagram call recovery finds a 10-hour start almost seven days after hangup and preserves exact end", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-ig-ended-"));
+  try {
+    const startAt = "2026-10-01T10:00:00.000Z";
+    const endAt = "2026-10-01T20:00:01.600Z";
+    const pollNow = Date.parse(endAt) + 7 * DAY - 1000;
+    const db = openBridged("instagram", dir);
+    db.run(
+      "insert into messages values (1, '1', '!r:life', 'Test Ana', 'Test Ana', null, 0, ?, 'm.notice', 'Test Ana started an audio call', 0, ?)",
+      [startAt, startAt]
+    );
+    db.run(
+      "insert into messages values (2, '2', '!r:life', 'Test Ana', 'Test Ana', null, 0, ?, 'm.notice', 'Audio call ended', 0, ?)",
+      [endAt, endAt]
+    );
+    db.close();
+    const ig = NETWORKS.find((net) => net.name === "instagram");
+    if (!ig) {
+      throw new Error("missing instagram network");
+    }
+    const calls = readEndedCalls(
+      await readPeople(),
+      [
+        {
+          name: "instagram",
+          read: () => [],
+          readEnded: (since: Date, through: Date) =>
+            readEndedBridgedCalls(
+              ig,
+              since,
+              through,
+              dir,
+              join(dir, "no-homeserver.db")
+            ),
+        },
+      ],
+      pollNow
+    );
+    expect(calls).toMatchObject([
+      { at: startAt, id: "instagram:!r:life/1", until: endAt },
+    ]);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });

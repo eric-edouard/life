@@ -20,22 +20,15 @@ import {
   speakerAssignments,
   turns,
 } from "@lifelog/db/schema";
-import { and, asc, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { type ChangeKind, latestSeq, turnRef } from "./change-log";
-import { processedQuiet } from "./dictation";
-import { textOf } from "./elevenlabs";
 import type { MacView } from "./mac-socket";
 import { assignmentsByJob, personRow, speakerOf, voiceId } from "./people";
 import { placeName } from "./places";
-import { macView, quietView } from "./quiet-ranges";
+import { macView, quietForTurns, quietView } from "./quiet-ranges";
 import { latestSummary, latestValid, rendererFor } from "./runs";
-import {
-  keptWords,
-  personOf,
-  timedWords,
-  loadTurns as transcriptOf,
-} from "./transcript";
+import { personOf, shownWords, loadTurns as transcriptOf } from "./transcript";
 import { vocabularyTerms } from "./vocabulary";
 
 // A cursor: the last seq read, then `.` and the seq a whole pull began at when the reader started from
@@ -153,6 +146,8 @@ export function feed(
       undoneAt: iso(e.undoneAt),
     })),
     jobs: jobRows.map((j) => ({
+      captureEnd: iso(j.captureEnd),
+      captureStart: iso(j.captureStart),
       durationSeconds: j.preparedDurationSeconds,
       endedOnSilence: j.endedOnSilence,
       id: j.id,
@@ -425,30 +420,15 @@ function loadTurns(
     return { removed, turns: [] };
   }
   const starts = rows.map((t) => t.startAt.getTime());
-  const from = new Date(minOf(starts));
-  const to = new Date(maxOf(rows.map((t) => t.endAt.getTime())));
   const byJob = assignmentsByJob(
     db,
     rows.map((t) => t.jobId)
   );
-  const quiet = db
-    .select()
-    .from(quietRanges)
-    .where(
-      and(
-        processedQuiet,
-        lt(quietRanges.startedAt, to),
-        gt(quietRanges.endedAt, from)
-      )
-    )
-    .all();
+  const quiet = quietForTurns(db, rows);
   const holder = holdersOf(db, starts);
   const names = namesIn(
     db,
     rows.map((t) => holder(t.startAt.getTime()))
-  );
-  const spans = quiet.map(
-    (q) => [q.startedAt.getTime(), q.endedAt.getTime()] as const
   );
   return {
     removed,
@@ -475,7 +455,7 @@ function loadTurns(
         },
         startAt: t.startAt.toISOString(),
         turnIndex: t.turnIndex,
-        ...shown(t, speaker?.status === "media", spans),
+        ...shownWords(t, speaker?.status === "media", quiet),
       };
     }),
   };
@@ -504,17 +484,4 @@ function namesIn(db: Db, ids: (string | null)[]) {
       return [id, voices] as const;
     })
   );
-}
-
-// The turn as every reader shows it (transcript.ts `keptWords`): its text and timed words.
-function shown(
-  t: typeof turns.$inferSelect,
-  media: boolean,
-  quiet: (readonly [number, number])[]
-) {
-  const kept = (!media && keptWords(t.words, t.startAt.getTime(), quiet)) || [];
-  return {
-    text: kept === t.words ? t.text : textOf(kept),
-    words: timedWords(kept, t.startAt.getTime()),
-  };
 }

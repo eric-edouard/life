@@ -30,3 +30,5 @@ Moved from the root `AGENTS.md`.
 
 - The voice server is read through its REST API; the zod shapes accept every null and absent field its contract allows
   (`voice-server.test.ts` checks them against `apps/lifelog/apps/server/openapi.json`).
+
+- **Every desk-polled archive reader must bound `m.at`:** never pass `new Date(0)` or scan unindexed `messages` without a lower time bound (e.g. `CALL_CONTEXT` or a bounded max call age).

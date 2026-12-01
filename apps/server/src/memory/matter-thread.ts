@@ -170,6 +170,7 @@ function messageLineOf(
   const words = e.phoneCall
     ? textOf(e)
     : (showFiles([e], readFiles())[0]?.text ?? e.text);
+  const span = callSpanOf(e);
   return {
     ...base,
     at: e.at,
@@ -177,7 +178,7 @@ function messageLineOf(
     ...(open ? { open } : {}),
     ref: `msg:${eventKey(e)}`,
     speaker: people.partyOf(speakerOf(e.source, e, people.resolve)),
-    ...(e.phoneCall ? { span: callSpanOf(e) } : {}),
+    ...(span ? { span } : {}),
     text: redact(words).slice(0, LINE_CHARS),
   };
 }

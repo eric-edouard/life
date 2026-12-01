@@ -41,6 +41,7 @@ import {
   readImessageHolding,
   readSharedPictures,
 } from "../sources/imessage";
+import { readEndedLineCalls } from "../sources/line-calls";
 import {
   incomingMail,
   mailRoot,
@@ -57,6 +58,7 @@ import {
   copyPhone,
   isPhoneGroup,
   newestPhone,
+  readEndedPhoneCalls,
   readPhone,
 } from "../sources/phone";
 import {
@@ -72,6 +74,7 @@ import {
   isWhatsappGroup,
   newestWhatsapp,
   phoneOf,
+  readEndedWhatsappCalls,
   readWhatsapp,
   readWhatsappPictures,
   whatsappEventOf,
@@ -162,6 +165,7 @@ const LISTED: Descriptor[] = [
     newest: newestWhatsapp,
     pictures: () => readWhatsappPictures(),
     read: (since, before) => readWhatsapp(since, undefined, undefined, before),
+    readEnded: (since, through) => readEndedWhatsappCalls(since, through),
     send: {
       ...matrixSend("whatsapp", {
         eventOf: whatsappEventOf,
@@ -201,10 +205,14 @@ const LISTED: Descriptor[] = [
     name: "phone",
     newest: newestPhone,
     read: (since, before) => readPhone(since, undefined, undefined, before),
+    readEnded: (since, through) => readEndedPhoneCalls(since, through),
     silentAfter: 72 * HOUR,
     store: { copies: "calls", copy: copyPhone },
   },
-  ...NETWORKS.filter((n: Network) => !n.readByItsApp).map(bridgedSource),
+  ...NETWORKS.filter((n: Network) => !n.readByItsApp).map((n) => ({
+    ...bridgedSource(n),
+    ...(n.name === "line" ? { readEnded: readEndedLineCalls } : {}),
+  })),
   {
     chatDays: 30,
     // Every issue is a thread of many: never a 1:1 chat.

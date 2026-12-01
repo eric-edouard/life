@@ -97,6 +97,23 @@ test("closeness counts 1:1 chats and mail only, by the day each side wrote; a gr
   // A day both ways weighs 1, one way 0.3, the more of chat and mail (day 2: one way in chat, both ways in mail).
   expect(t.recent).toBe(2);
   expect(bucket(t)).toBe("2/2");
+
+  // A disputed WhatsApp call (positive message seconds, zero native seconds) does not count as a voice day.
+  const disputed = chatDays(
+    [
+      {
+        ...msg("+1", "2026-10-03T10:00:00.000Z", false),
+        phoneCall: {
+          history: { at: "2026-10-03T10:00:00.000Z", seconds: 0 },
+          seconds: 30,
+          video: false,
+        },
+        text: "",
+      },
+    ],
+    resolve
+  );
+  expect(disputed.get("person:ann")).toBeUndefined();
 });
 
 const row = (person: string, over: Partial<Closeness> = {}): Closeness =>

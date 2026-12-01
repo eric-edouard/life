@@ -30,6 +30,18 @@ function metaCallOf(text: string): CallNotice | undefined {
   return g.missed ? { seconds: 0, video } : { video };
 }
 
+/** LINE reports the whole call in one notice. A bare call label supplies no duration. */
+export function lineCallOf(text: string): CallNotice | undefined {
+  const g = LINE_CALL.exec(text)?.groups;
+  if (!g || (!g.missed && g.s === undefined)) {
+    return;
+  }
+  const seconds = g.missed
+    ? 0
+    : Number(g.h ?? 0) * 3600 + Number(g.m ?? 0) * 60 + Number(g.s);
+  return { seconds, video: VIDEO.test(g.kind ?? "") };
+}
+
 /**
  * Every network on a bridge (`bun life bridge`, docs/use/bridges.md), each a source of its own (`memory/sources.ts`):
  * what he calls it, the bridge's repository, its release tag (`tag`, the one it is built from) and command to build, how
@@ -39,16 +51,7 @@ function metaCallOf(text: string): CallNotice | undefined {
  */
 export const NETWORKS = [
   {
-    callOf: (text: string): CallNotice | undefined => {
-      const g = LINE_CALL.exec(text)?.groups;
-      if (!g || (!g.missed && g.s === undefined)) {
-        return undefined;
-      }
-      const seconds = g.missed
-        ? 0
-        : Number(g.h ?? 0) * 3600 + Number(g.m ?? 0) * 60 + Number(g.s);
-      return { seconds, video: VIDEO.test(g.kind ?? "") };
-    },
+    callOf: lineCallOf,
     cmd: "cmd/matrix-line",
     integration: {
       privacy:

@@ -34,11 +34,19 @@ create table if not exists passages (id text primary key, unit text, source text
 create index if not exists passages_dates on passages(source, start, end);
 create table if not exists coverage (source text, start text, end text, primary key(source,start));`;
 
+/** Cache a WhatsApp call as text. An observed outcome conflict survives without its exact window. */
+function passageEvent(e: SourceEvent): SourceEvent {
+  const { phoneCall, ...message } = e;
+  return e.source === "whatsapp" && phoneCall
+    ? { ...message, text: textOf(e, false) }
+    : { ...e, text: textOf(e) };
+}
+
 /** A chat's consecutive messages, anchored after a natural silence; writing a neighboring day keeps the same cuts. */
 export function passagesOf(events: SourceEvent[]) {
   const passages: SourceEvent[][] = [];
   // A phone call is searched by its line, as every reader shows it.
-  const chats = chatGroups(events.map((e) => ({ ...e, text: textOf(e) })));
+  const chats = chatGroups(events.map(passageEvent));
   for (const list of chats.values()) {
     let open: SourceEvent[] = [];
     let chars = 0;
@@ -475,8 +483,9 @@ export function readPassages(
   }
   const db = openReadOnly(path);
   const f = filterOf(range, mail);
+  let rows: Passage[];
   try {
-    return db
+    rows = db
       .query<Stored, string[]>(
         `select id, unit, source, start, end, hash, text, events from passages where ${f.sql}${ids ? " and id in (select value from json_each(?))" : ""} order by end desc`
       )
@@ -493,6 +502,10 @@ export function readPassages(
   } finally {
     db.close();
   }
+  for (const row of rows) {
+    row.events = row.events.map(passageEvent);
+  }
+  return rows;
 }
 
 /** For bounded queries, drop non-semantic passages whose in-range events no longer hold all query words. */

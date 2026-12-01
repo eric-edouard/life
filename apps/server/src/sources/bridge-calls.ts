@@ -11,6 +11,7 @@ export const CALL_CONTEXT = 12 * HOUR;
 type PhoneCall = NonNullable<SourceEvent["phoneCall"]>;
 interface CallOutcome {
   at: number;
+  atIso: string;
   ended: boolean;
 }
 interface CallStart {
@@ -74,6 +75,9 @@ function applyOutcome(
     sole.call.seconds = outcome.ended
       ? Math.max(1, Math.round((outcome.at - sole.at) / SECOND))
       : 0;
+    if (outcome.ended && outcome.at > sole.at) {
+      sole.call.until = outcome.atIso;
+    }
     const remaining = pool.starts.filter((s) => s !== sole);
     if (remaining.length > pool.outcomes.length) {
       open.set(key, { outcomes: pool.outcomes, starts: remaining });
@@ -129,7 +133,12 @@ export function withCalls(
     }
     if (
       (c.ends || c.seconds === 0) &&
-      (applyOutcome(open, key, pool, { at, ended: Boolean(c.ends) }) || c.ends)
+      (applyOutcome(open, key, pool, {
+        at,
+        atIso: e.at,
+        ended: Boolean(c.ends),
+      }) ||
+        c.ends)
     ) {
       return [];
     }

@@ -102,7 +102,7 @@ export interface Row {
 /**
  * The messages `sql` reads from `<archive>/<source>.sqlite` since `since`, as events, oldest first. `sender` turns the
  * sender the archive holds into a handle (a phone when known); `more` gives a row's files, and what only its source
- * knows of it (a text or a call of its own, a list's mail, his words to himself).
+ * knows of it (a text or a call of its own, a list's mail, his words to himself). Extra SQL bindings follow `since`.
  */
 export function readArchived<R extends Row>(
   source: SourceEvent["source"],
@@ -115,7 +115,8 @@ export function readArchived<R extends Row>(
   > & {
     files: SourceFile[];
   },
-  before?: Date
+  before?: Date,
+  bindings: SQLQueryBindings[] = []
 ): SourceEvent[] {
   const db =
     typeof archive === "string"
@@ -123,11 +124,12 @@ export function readArchived<R extends Row>(
       : archive;
   try {
     return db
-      .query<R, [string, string | null, string | null]>(
+      .query<R, SQLQueryBindings[]>(
         `select * from (${typeof sql === "string" ? sql : sql(db)}) where (? is null or at < ?)`
       )
       .all(
         since.toISOString(),
+        ...bindings,
         before?.toISOString() ?? null,
         before?.toISOString() ?? null
       )

@@ -1,7 +1,7 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { constants, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { clock, HOUR } from "../core/clock";
+import { clock, DAY, HOUR } from "../core/clock";
 import { log } from "../core/log";
 import { APP_DATA } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
@@ -21,6 +21,7 @@ import {
   readArchived,
   readArchivedMessageAt,
 } from "./archived";
+
 import { CALL_CONTEXT, earlierCallNotices, withCalls } from "./bridge-calls";
 import { type Descriptor, isWithin, sourceFile } from "./contract";
 import {
@@ -395,6 +396,25 @@ export const asReadOf = (rooms: readonly string[]) =>
   `(${EXPORT_ROW} or not (m.chat in (select value from json_each('${JSON.stringify(rooms).replaceAll("'", "''")}'))
       and exists (select 1 from cutover c where m.at < c.at and m.seenAt >= c.at)))`;
 
+const collectNotice =
+  (
+    bridge: Network["name"],
+    callOf: Network["callOf"],
+    notices: Map<string, CallNotice>,
+    withFiles: boolean
+  ) =>
+  (r: Row & { files?: string | null; type: string }) => {
+    const call = r.type.toLowerCase().includes("notice")
+      ? callOf?.(r.text)
+      : undefined;
+    if (call) {
+      notices.set(archivedMessageId(bridge, r.chat, r.id), call);
+    }
+    return {
+      files: withFiles ? bridgeFiles(r.files ?? null, bridge) : [],
+    };
+  };
+
 /** The network's messages since `since`, from its archive, oldest first (the latest versions `asReadOf` takes), its calls as phone calls. */
 export function readBridged(
   { callOf, name: bridge }: Network,
@@ -422,15 +442,7 @@ export function readBridged(
       from,
       db,
       (s) => s,
-      (r) => {
-        const call = r.type.toLowerCase().includes("notice")
-          ? callOf?.(r.text)
-          : undefined;
-        if (call) {
-          notices.set(archivedMessageId(bridge, r.chat, r.id), call);
-        }
-        return { files: withFiles ? bridgeFiles(r.files, bridge) : [] };
-      },
+      collectNotice(bridge, callOf, notices, withFiles),
       to
     );
   try {
@@ -482,6 +494,94 @@ function bridgeFiles(files: string | null, bridge: string) {
       ref: `${bridge}:${f.id}`,
     })
   );
+}
+
+/**
+ * Bridged calls ending inside `[since, through]` (including long calls whose start predates `since`),
+ * paired with their start notices and recent participant context in those chats.
+ */
+export function readEndedBridgedCalls(
+  { callOf, name: bridge }: Network,
+  since: Date,
+  through: Date,
+  archive = ARCHIVE,
+  synapse = SYNAPSE
+): SourceEvent[] {
+  if (!callOf) {
+    return [];
+  }
+  const file = archiveDb(bridge, archive);
+  if (!existsSync(file)) {
+    return [];
+  }
+  const chats = new Set<string>();
+  const sinceIso = since.toISOString();
+  const throughIso = through.toISOString();
+  const db = openReadOnly(file);
+  try {
+    return db.transaction(() => {
+      const candidates = db.query<
+        { chat: string; text: string },
+        [string, string]
+      >(
+        `select distinct chat, text from messages
+         where type like '%notice%' and at between ?1 and ?2`
+      );
+      for (const row of candidates.iterate(sinceIso, throughIso)) {
+        if (callOf(row.text)?.ends) {
+          chats.add(row.chat);
+        }
+      }
+      if (!chats.size) {
+        return [];
+      }
+      const notices = new Map<string, CallNotice>();
+      const history = asReadOf(readHomeserverRooms(synapse));
+      const scanStart = since.getTime() - DAY;
+      const readWindow = (
+        from: Date,
+        to: Date | undefined,
+        chatList: readonly string[],
+        noticesOnly: boolean
+      ) => {
+        const rows = `${LATEST_VERSIONS}
+          and m.chat in (select value from json_each(?2))
+          ${noticesOnly ? "and m.type like '%notice%'" : ""}
+          and m.at <= ?3
+          and ${history}`;
+        return readArchived<Row & { type: string }>(
+          bridge,
+          `select id, chat, chatName, sender, fromMe, at, type, deleted,
+             case when type like '%notice%' then text else '' end as text from (${rows})`,
+          from,
+          db,
+          (s) => s,
+          collectNotice(bridge, callOf, notices, false),
+          to,
+          [JSON.stringify(chatList), throughIso]
+        );
+      };
+      const events = readWindow(
+        new Date(scanStart),
+        undefined,
+        [...chats],
+        false
+      );
+      if (!notices.size) {
+        return [];
+      }
+      const earlier = earlierCallNotices(
+        events,
+        notices,
+        (e) => e.at >= sinceIso && e.at <= throughIso,
+        scanStart,
+        (from, to, chatList) => readWindow(from, to, chatList, true)
+      );
+      return withCalls([...earlier, ...events], notices);
+    })();
+  } finally {
+    db.close();
+  }
 }
 
 /** Beeper Desktop's folder: its store (`index.db`) and its cached media, both only read. */
@@ -684,6 +784,12 @@ export const bridgedSource = (network: Network): Descriptor => {
       newestArchived(name, "select at from messages order by at desc limit 1"),
     pictures: () => (isBridgeAdded(name) ? ghostPicturesOf(name) : []),
     read: (since, before) => readBridged(network, since, undefined, before),
+    ...("callOf" in network && name !== "line"
+      ? {
+          readEnded: (since: Date, through: Date) =>
+            readEndedBridgedCalls(network, since, through),
+        }
+      : {}),
     // A chat the bridge copied is its room; one Beeper or an export copied is not the bridge's.
     send: matrixSend(name, {
       roomsOf: () => {

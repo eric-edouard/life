@@ -3,9 +3,15 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DAY, HOUR } from "../core/clock";
 import { SourceEvent } from "../records/source";
 import { toAppleS } from "../sources/imessage";
-import { copyPhone, isPhoneGroup, readPhone } from "../sources/phone";
+import {
+  copyPhone,
+  isPhoneGroup,
+  readEndedPhoneCalls,
+  readPhone,
+} from "../sources/phone";
 import { chatDays } from "./closeness";
 import { chatPerson, textOf } from "./units";
 
@@ -92,6 +98,30 @@ test("phone archives versions once, rescans old calls, and survives Apple prunin
   }
 });
 
+test("a long FaceTime call reads by its latest hangup", () => {
+  const { add, at, db, dir, source } = fixture();
+  try {
+    const seconds = (26 * HOUR) / 1000 + 1;
+    add(1, seconds - 0.4, 1, 8, "com.apple.FaceTime");
+    add(2, seconds);
+    copyPhone(source, dir);
+    // An older version of call 2 would qualify; its latest version no longer does.
+    db.run("update ZCALLRECORD set ZDURATION = 1 where Z_PK = 2");
+    copyPhone(source, dir);
+    const readEnded = (from: Date, through: Date) =>
+      readEndedPhoneCalls(from, through, dir, new Map());
+    const hangup = Date.parse(at) + Math.round((seconds - 0.4) * 1000);
+    const end = new Date(hangup);
+    expect(readEnded(end, end).map((e) => e.id)).toEqual([
+      "phone:+15550000001/call-1",
+    ]);
+    expect(readEnded(new Date(hangup + 1), new Date(hangup + DAY))).toEqual([]);
+    expect(readEnded(new Date(hangup - DAY), new Date(hangup - 1))).toEqual([]);
+  } finally {
+    db.close();
+  }
+});
+
 test("a call returning to an earlier payload still becomes the latest version", () => {
   const { add, db, dir, source } = fixture();
   try {
@@ -128,7 +158,7 @@ test("phone providers, call types, missing ends and fractional seconds keep thei
     expect(calls.map((e) => e.phoneCall)).toEqual([
       { seconds: 0, video: false },
       { video: false },
-      { seconds: 1, video: true },
+      { seconds: 1, until: "2026-10-01T23:30:00.450Z", video: true },
       { video: false },
     ]);
     expect(calls[0]?.sender).toBe("+15550000001");

@@ -7,7 +7,15 @@ import { oggOpusSeconds } from "../audio";
 import { sha256Hex } from "../config";
 import { verifySignature } from "../elevenlabs";
 import type { Services } from "../services";
-import { type ApiError, IdParam, json, notFound, router } from "./common";
+import { captureWordsOfJob } from "../transcript";
+import {
+  type ApiError,
+  IdParam,
+  json,
+  notFound,
+  router,
+  TimedWords,
+} from "./common";
 
 export const MAX_PREPARED_SECONDS = 60 * 60; // the client sends ≤ ~30 min; leave headroom
 // How far the declared duration may stray from the measured one (rounding, not billing).
@@ -21,6 +29,13 @@ const Transcript = z
     parserVersion: z.int(),
     turns: z.array(
       z.object({
+        captureTiming: z
+          .object({ at: z.iso.datetime(), text: z.string(), words: TimedWords })
+          .nullable()
+          .optional()
+          .describe(
+            "With captureTiming=true: full visible words in capture time, or null when the turn wasn't placed. Empty text is hidden."
+          ),
         end: z.number(),
         speakerId: z.string().nullable(),
         start: z.number(),
@@ -76,7 +91,10 @@ export function transcriptionRoutes({
           "A job's parsed transcript; a turn's index in `turns` is its `turnIndex`.",
         method: "get",
         path: "/transcription-jobs/{id}/transcript",
-        request: { params: IdParam },
+        request: {
+          params: IdParam,
+          query: z.object({ captureTiming: z.literal("true").optional() }),
+        },
         responses: {
           200: json(Transcript, "Parsed transcript"),
           404: notFound,
@@ -88,19 +106,31 @@ export function transcriptionRoutes({
             where: eq(transcripts.jobId, c.req.valid("param").id),
           })
           .sync();
-        return row
-          ? c.json(
-              {
-                jobId: row.jobId,
-                parserVersion: row.parserVersion,
-                ...row.parsed,
-              },
-              200
-            )
-          : c.json(
-              { error: "not_found" as const, message: "no transcript yet" },
-              404
-            );
+        if (!row) {
+          return c.json(
+            { error: "not_found" as const, message: "no transcript yet" },
+            404
+          );
+        }
+        const parsed = {
+          jobId: row.jobId,
+          parserVersion: row.parserVersion,
+          ...row.parsed,
+        };
+        if (!c.req.valid("query").captureTiming) {
+          return c.json(parsed, 200);
+        }
+        const timing = captureWordsOfJob(db, row.jobId);
+        return c.json(
+          {
+            ...parsed,
+            turns: parsed.turns.map((turn, index) => ({
+              ...turn,
+              captureTiming: timing?.get(index) ?? null,
+            })),
+          },
+          200
+        );
       }
     )
     .openapi(

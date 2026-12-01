@@ -5,7 +5,7 @@ import { OWNER, projectPeopleAndChatsOf, type Truth } from "./read-truth";
 import { sourceOf } from "./sources";
 import {
   callLine,
-  callSpanOf,
+  callWindowsOf,
   chatPerson,
   clip,
   holdsName,
@@ -40,26 +40,32 @@ export const SOUNDS_LIKE = 0.65;
  * His first rule: the phone calls that overlap [from, to), the ones that matter to who is in the room. A picked-up
  * call overlaps when its span does; one with no end seen when it starts inside; one not picked up never. `people`
  * are the person refs on them (a one-to-one chat's person, else the senders of the calls), `lines` how a model is shown
- * them, in time order, at most `CALLS_CHARS` characters.
+ * them, in time order, at most `CALLS_CHARS` characters. A desk wake checks its own call within the supplied chat context.
  */
 export function overlappingPhoneCallsOf(
   events: SourceEvent[],
   from: string,
   to: string,
-  people: Pick<People, "nameOf" | "resolve">
+  people: Pick<People, "nameOf" | "resolve">,
+  onlyCall?: SourceEvent
 ) {
   const [start, end] = [Date.parse(from), Date.parse(to)];
   const overlaps = (e: SourceEvent) => {
     const began = Date.parse(e.at);
-    if (!e.phoneCall || e.phoneCall.seconds === 0) {
+    if (!e.phoneCall) {
       return false;
     }
-    return e.phoneCall.seconds === undefined
-      ? began >= start && began < end
-      : began < end && Date.parse(callSpanOf(e).until) > start;
+    const windows = callWindowsOf(e);
+    return windows.length > 0
+      ? windows.some(
+          (span) => Date.parse(span.at) < end && Date.parse(span.until) > start
+        )
+      : e.phoneCall.seconds === undefined && began >= start && began < end;
   };
   const found = [...chatGroups(events).values()].flatMap((chat) => {
-    const calls = chat.filter(overlaps);
+    const calls = chat.filter(
+      (e) => (!onlyCall || e === onlyCall) && overlaps(e)
+    );
     const person = chatPerson(chat, people.resolve);
     const senders = (list: SourceEvent[]) =>
       list

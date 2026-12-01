@@ -535,8 +535,10 @@ Everything is in the CLI (`bun life memory …`), and the connector's tools are 
   merges bounded best candidates for every section in one scan without loading or sorting every vector. The connector runs search on its own worker so these reads do not stop the gateway.
 - `fetch <id> [--from-turn n] [--at instant] [--until instant]`: a conversation's or a unit's lines, 200 at a time. A
   turn ref (an ask's `ref`) opens its conversation as it is now, 5 turns before it. `--at`/`--until` cut a recording to
-  a span, such as a call's (a recording cut): its turns that overlap it, a turn crossing an edge kept to its words
-  wholly inside, then at the span's first turn for a turn ref; anything else refuses them. An imported conversation's id (`claude:<id>`, `chatgpt:<id>`, as
+  a span, such as a call's (a recording cut): its overlapping turns, kept to their visible words wholly inside using
+  the complete capture timings the voice server supplies. A cut omits turns whose capture timing is unavailable.
+  A turn ref opens at the span's first turn; anything but a recording refuses the span.
+  An imported conversation's id (`claude:<id>`, `chatgpt:<id>`, as
   search cites it) gives it whole from its export copy, the assistant's replies too, kept or not by the import; a page
   is at most 200 lines and 50,000 characters.
 - `day <YYYY-MM-DD>`: the birthdays of that day and the next 7; what is due (`openItems`, ranked); what he did: the

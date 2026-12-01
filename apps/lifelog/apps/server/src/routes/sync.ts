@@ -163,6 +163,8 @@ const Feed = z
     ),
     jobs: z.array(
       z.object({
+        captureEnd: Instant.nullable(),
+        captureStart: Instant.nullable(),
         durationSeconds: z
           .number()
           .describe("Seconds of speech audio the job holds"),

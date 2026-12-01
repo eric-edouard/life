@@ -26,7 +26,6 @@ import {
   Stays,
   speakers,
   storeFiles,
-  Transcript,
   turnPlace,
   turnsBetween,
   VoiceServerStatus,
@@ -38,6 +37,7 @@ import { Recorded } from "./voice-server-recorded";
 import { Hits, searchVoice } from "./voice-server-search";
 import { endedOnSilence, isConversationClosed } from "./voice-server-speech";
 import { VoiceSpending } from "./voice-server-spending";
+import { Transcript } from "./voice-server-transcript";
 import {
   Clip,
   ConversationAnswer,

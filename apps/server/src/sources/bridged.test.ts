@@ -166,7 +166,10 @@ test("a network's call notices are phone calls: a start takes its length from it
     archive
   );
   expect(read.map((e) => [e.text, e.phoneCall])).toEqual([
-    ["ana started an audio call", { seconds: 2, video: false }],
+    [
+      "ana started an audio call",
+      { seconds: 2, until: "2027-01-15T08:00:03.000Z", video: false },
+    ],
     ["can you hear me", undefined],
     ["You missed a video chat", { seconds: 0, video: true }],
     ["ana started a video chat", { seconds: 0, video: true }],
@@ -217,9 +220,10 @@ test("a trailing notice can finish a bounded call without bringing other events 
   );
   copyBridged("line", archive, Date.now(), synapse);
 
+  const until = new Date(at + 2000).toISOString();
   const read = readBridged(network, new Date(at), archive, new Date(at + 1000));
   expect(read.map((e) => [e.text, e.phoneCall])).toEqual([
-    ["ana started an audio call", { seconds: 2, video: false }],
+    ["ana started an audio call", { seconds: 2, until, video: false }],
     ["same time, ordinary message", undefined],
   ]);
   expect(readBridged(network, new Date(at + 1000), archive)).toMatchObject([
@@ -248,7 +252,7 @@ test("overlapping indistinguishable starts do not acquire arbitrary durations", 
   );
   expect(read.map((e) => e.phoneCall)).toEqual([
     { video: false },
-    { seconds: 1, video: true },
+    { seconds: 1, until: "2027-01-15T08:00:03.000Z", video: true },
     { video: false },
   ]);
 });
@@ -267,13 +271,15 @@ test("an ambiguous miss cannot create another call and short observed ends are p
   notice("ana started an audio call", at + 1000);
   notice("Audio call ended", at + 1200);
   copyBridged("line", archive, Date.now(), synapse);
+  const net = { ...line, callOf: instagram.callOf };
+  const ended = new Date(at + 1200).toISOString();
   expect(
-    readBridged(
-      { ...line, callOf: instagram.callOf },
-      new Date(at),
-      archive
-    ).map((e) => e.phoneCall)
-  ).toEqual([{ video: false }, { video: false }, { seconds: 1, video: false }]);
+    readBridged(net, new Date(at), archive).map((e) => e.phoneCall)
+  ).toEqual([
+    { video: false },
+    { video: false },
+    { seconds: 1, until: ended, video: false },
+  ]);
 });
 
 test("an incoming missed bridge call leaves the owner's outgoing start open", () => {
@@ -293,8 +299,9 @@ test("an incoming missed bridge call leaves the owner's outgoing start open", ()
       e.fromMe,
       e.phoneCall,
     ]);
+  const until = new Date(at + 4000).toISOString();
   expect(read(0)).toEqual([
-    [true, { seconds: 4, video: false }],
+    [true, { seconds: 4, until, video: false }],
     [false, { seconds: 0, video: false }],
   ]);
   expect(read(1000)).toEqual([[false, { seconds: 0, video: false }]]);

@@ -5,7 +5,6 @@ import type { Db } from "@lifelog/db";
 import {
   type JobMap,
   transcriptionJobs as jobs,
-  quietRanges,
   type Turn,
   type TurnRef,
   type TurnWord,
@@ -13,10 +12,10 @@ import {
   unfinishedJobStates,
   type Word,
 } from "@lifelog/db/schema";
-import { and, asc, gt, gte, inArray, lt, min } from "drizzle-orm";
-import { processedQuiet } from "./dictation";
+import { and, asc, eq, gt, gte, inArray, lt, min } from "drizzle-orm";
 import { textOf } from "./elevenlabs";
 import { assignmentsByJob, speakerOf, voiceId } from "./people";
+import { quietForTurns, type quietIn } from "./quiet-ranges";
 
 // Where each kept interval begins in the prepared audio (ms): the map's `starts` when its audio was
 // joined from fragments (audio.ts `joinOggOpus`), else each one separator after the one before.
@@ -84,6 +83,68 @@ export const timedWords = (words: TurnWord[], from: number) =>
     (i === 0 ? 0 : w.spacing.length) + w.text.length,
   ]);
 
+/** The one visible-word rule shared by the feed, recording cuts, and conversation transcripts. */
+function visibleWords(
+  turn: typeof turnRows.$inferSelect,
+  media: boolean,
+  quiet: ReturnType<typeof quietIn>
+) {
+  const kept = media
+    ? null
+    : keptWords(turn.words, turn.startAt.getTime(), quiet);
+  if (!kept) {
+    return null;
+  }
+  return {
+    kept,
+    text: kept.length ? textOf(kept) : turn.text,
+  };
+}
+
+/** A turn's visible text and word timings, as the feed and a recording cut read them. */
+export function shownWords(
+  turn: typeof turnRows.$inferSelect,
+  media: boolean,
+  quiet: ReturnType<typeof quietIn>
+) {
+  const visible = visibleWords(turn, media, quiet);
+  if (!visible) {
+    return { text: "", words: [] };
+  }
+  return {
+    text: visible.text,
+    words: timedWords(visible.kept, turn.startAt.getTime()),
+  };
+}
+
+/** Full capture timings for one job, keyed by the original transcript turn index. */
+export function captureWordsOfJob(db: Db, jobId: string) {
+  const turns = db
+    .select()
+    .from(turnRows)
+    .where(eq(turnRows.jobId, jobId))
+    .all();
+  if (!turns.length) {
+    return null;
+  }
+  const quiet = quietForTurns(db, turns);
+  const assignments = assignmentsByJob(db, [jobId]).get(jobId);
+  return new Map(
+    turns.map((turn) => [
+      turn.turnIndex,
+      {
+        at: turn.startAt.toISOString(),
+        ...shownWords(
+          turn,
+          speakerOf(assignments, turn.speakerLabel, turn.turnIndex)?.status ===
+            "media",
+          quiet
+        ),
+      },
+    ])
+  );
+}
+
 // The one name of a speaker, in transcripts, the feed and summaries alike: the person's (the
 // owner's too), else "Speaker N", the conversation's voices without a person numbered in order of
 // first appearance.
@@ -139,7 +200,7 @@ export function loadTurns(db: Db, conversationId: string) {
       )
     )
     .all();
-  const quiet = quietIn(db, start, end);
+  const quiet = quietForTurns(db, rows);
   const assigned = assignmentsByJob(
     db,
     rows.map((t) => t.jobId)
@@ -150,10 +211,11 @@ export function loadTurns(db: Db, conversationId: string) {
       t.speakerLabel,
       t.turnIndex
     );
-    const kept = keptWords(t.words, t.startAt.getTime(), quiet);
-    if (assignedTo?.status === "media" || !kept) {
+    const visible = visibleWords(t, assignedTo?.status === "media", quiet);
+    if (!visible) {
       return [];
     }
+    const { kept, text } = visible;
     const from = kept[0]?.start ?? t.startAt.getTime();
     const to = kept.at(-1)?.end ?? t.endAt.getTime();
     return [
@@ -169,7 +231,7 @@ export function loadTurns(db: Db, conversationId: string) {
         },
         speakerLabel: t.speakerLabel,
         startSeconds: from / 1000,
-        text: kept === t.words ? t.text : textOf(kept),
+        text,
         words: kept,
       },
     ];
@@ -185,20 +247,6 @@ export function loadTurns(db: Db, conversationId: string) {
     turns: loaded,
   };
 }
-
-const quietIn = (db: Db, from: Date, to: Date) =>
-  db
-    .select()
-    .from(quietRanges)
-    .where(
-      and(
-        processedQuiet,
-        lt(quietRanges.startedAt, to),
-        gt(quietRanges.endedAt, from)
-      )
-    )
-    .all()
-    .map((q) => [q.startedAt.getTime(), q.endedAt.getTime()] as const);
 
 // The one hiding rule (summaries, search, the feed): a word that starts inside a quiet
 // range is the owner dictating to the Mac and goes; a turn without words goes by its own start.

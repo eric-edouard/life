@@ -47,6 +47,7 @@ import { decisionsNow } from "../memory/decisions";
 import { onlyDraftOf } from "../memory/draft";
 import { CONTEST_WAIT, cardsHearingOf } from "../memory/draft-contest";
 import { readMatterBook } from "../memory/matters";
+import { enabledSources } from "../memory/sources";
 import { type People, readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
@@ -207,10 +208,10 @@ export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
 }
 
 /**
- * Queues `call.ended` for each open assignment whose wait wants a call that ended in the last 12 hours
+ * Queues `call.ended` for each open assignment whose wait wants a call that ended in the last seven days
  * (`readEndedCalls`), once the voice server holds the call's words (`recordingsOf`): the chat, the span, who was on it and where
  * its turns are, never a word. A call with no turn inside (the pendant was off) queues nothing and is looked at again
- * next poll until it is 12 hours old; the queue keeps it once per agent and call (`queue`), so no cursor is kept. `at` is the time the polls look back from, passed
+ * next poll until its end is seven days old; the queue keeps it once per agent and call (`queue`), so no cursor is kept. `at` is the time the polls look back from, passed
  * so a replay can set the evening.
  */
 export async function pollCalls(
@@ -221,7 +222,11 @@ export async function pollCalls(
 ) {
   const { db } = desk;
   const assignments = openAssignments(db);
-  if (assignments.length === 0 || !existsSync(storeFiles(watchDir).file)) {
+  if (
+    assignments.length === 0 ||
+    !enabledSources().some((s) => s.kind === "voice") ||
+    !existsSync(storeFiles(watchDir).file)
+  ) {
     return;
   }
   const people = await readPeopleNow();
@@ -241,13 +246,15 @@ export async function pollCalls(
   }
   try {
     const recordings = await withStore(
-      (store) =>
-        new Map(
-          wakes.map(({ payload: call }) => [
-            call.id,
-            recordingsOf(store, call.at, call.until),
-          ])
-        ),
+      (store) => {
+        const found = new Map<string, ReturnType<typeof recordingsOf>>();
+        for (const { payload: call } of wakes) {
+          if (!found.has(call.id)) {
+            found.set(call.id, recordingsOf(store, call.at, call.until));
+          }
+        }
+        return found;
+      },
       () => readStore(watchDir)
     );
     db.transaction(() =>

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { clock } from "../core/clock";
+import { clock, iso, SECOND } from "../core/clock";
 import { APP_DATA } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
@@ -85,17 +85,6 @@ export function copyPhone(source = PHONE, dir = ARCHIVE, now = clock()) {
 /** Explicit remote participant sets name groups; a group UUID alone says nothing about who joined. */
 export const isPhoneGroup = (chat: string) => chat.startsWith("group:");
 
-// Positive duration proves connection even when an outgoing call's answered flag is unset.
-function secondsOf(c: z.infer<typeof Call>) {
-  if (c.duration === null) {
-    return;
-  }
-  if (c.duration > 0) {
-    return Math.max(1, Math.round(c.duration));
-  }
-  return c.answered === 0 ? 0 : undefined;
-}
-
 /** Call-only chats, read from the latest archived version, with raw handles for the existing people resolver. */
 export function readPhone(
   since: Date,
@@ -103,12 +92,47 @@ export function readPhone(
   contacts = readContacts(),
   before?: Date
 ): SourceEvent[] {
+  return readCalls(since, before, dir, contacts, "start");
+}
+
+/** End window, including both bounds, for recovery after a late recording arrives. */
+export function readEndedPhoneCalls(
+  since: Date,
+  through: Date,
+  dir = ARCHIVE,
+  contacts = readContacts()
+) {
+  return readCalls(since, through, dir, contacts, "end");
+}
+
+function readCalls(
+  since: Date,
+  before: Date | undefined,
+  dir: string,
+  contacts: Map<string, string>,
+  by: "start" | "end"
+): SourceEvent[] {
   const db = openReadOnly(archiveDb("phone", dir));
   try {
+    const window =
+      by === "start"
+        ? "at >= ?1 and (?2 is null or at < ?2)"
+        : "duration > 0 and strftime('%Y-%m-%dT%H:%M:%fZ', at, duration || ' seconds') between ?1 and ?2";
     return db
-      .query<{ at: string; payload: string }, [string, string | null]>(`
-      select at, payload from calls c where at >= ?1 and (?2 is null or at < ?2)
-      and rowid = (select max(rowid) from calls x where x.id = c.id) order by at, id
+      .query<
+        {
+          at: string;
+          duration: number | null;
+          payload: string;
+          seconds: number | null;
+        },
+        [string, string | null]
+      >(`
+      select at, duration, payload, case when duration > 0 then max(1, round(duration))
+        when duration = 0 and json_extract(payload, '$.answered') = 0 then 0 end as seconds
+      from (select rowid as version, at, id, payload, json_extract(payload, '$.duration') as duration from calls) c
+      where ${window} and version = (select max(rowid) from calls x where x.id = c.id)
+      order by at, id
     `)
       .all(since.toISOString(), before?.toISOString() ?? null)
       .map((r) => {
@@ -120,7 +144,10 @@ export function readPhone(
           handles.length > 1
             ? `group:${JSON.stringify(handles)}`
             : handles[0] || `unknown:${c.id}`;
-        const seconds = secondsOf(c);
+        const exactUntil =
+          r.duration && r.duration > 0
+            ? iso(Date.parse(r.at) + Math.round(r.duration * SECOND))
+            : undefined;
         return {
           at: r.at,
           chat,
@@ -130,7 +157,8 @@ export function readPhone(
           fromMe: c.fromMe === 1,
           id: `phone:${chat}/${c.id}`,
           phoneCall: {
-            ...(seconds === undefined ? {} : { seconds }),
+            ...(r.seconds === null ? {} : { seconds: r.seconds }),
+            ...(exactUntil && exactUntil > r.at ? { until: exactUntil } : {}),
             video: c.type === 8,
           },
           sender: c.fromMe === 1 ? "me" : (handles[0] ?? "unknown"),

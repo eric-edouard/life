@@ -58,8 +58,9 @@ import {
   type SpokenPart,
 } from "./spoken-conversations";
 import {
-  callSpanOf,
+  callWindowsOf,
   clip,
+  isAnsweredCall,
   turnRefOf,
   unnamedTurnKey,
   voiceTokensOf,
@@ -262,9 +263,14 @@ async function readHeardInPerson(
   // ponytail: a call is of a one-to-one chat; a person on a group call is not caught
   const onCall = (t: HeardTurn) =>
     (direct.get(t.ref) ?? []).some((e) => {
-      const span = callSpanOf(e);
       const at = Date.parse(t.at);
-      return at >= Date.parse(span.at) && at < Date.parse(span.until);
+      return callWindowsOf(e).some(
+        (span) =>
+          (at >= Date.parse(span.at) ||
+            (t.until !== null && Date.parse(t.until) > Date.parse(span.at))) &&
+          at < Date.parse(span.until) &&
+          span.at < span.until
+      );
     });
   return turns.filter((t) => answered.has(`${t.job} ${t.id}`) && !onCall(t));
 }
@@ -300,9 +306,7 @@ async function readContext(
       ref,
       [
         ...new Set(
-          list.flatMap((e) =>
-            (e.phoneCall?.seconds ?? 0) > 0 ? [localDate(e.at)] : []
-          )
+          list.flatMap((e) => (isAnsweredCall(e) ? [localDate(e.at)] : []))
         ),
       ].sort(),
     ])

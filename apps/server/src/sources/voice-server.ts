@@ -43,6 +43,8 @@ export const Page = z.object({
   // Each recording: `endedOnSilence` (null on older ones), its `state`, and the phone source and Pendant pages it is of.
   jobs: z.array(
     z.object({
+      captureEnd: z.string().nullish(),
+      captureStart: z.string().nullish(),
       endedOnSilence: z.boolean().nullish(),
       id: z.string(),
       pages: z.array(z.array(z.number())).nullish(),
@@ -162,6 +164,8 @@ const ADDED_COLUMNS = [
   ["transcription_jobs", "source_id", "text"],
   ["transcription_jobs", "first_page", "integer"],
   ["transcription_jobs", "last_page", "integer"],
+  ["transcription_jobs", "capture_start", "text"],
+  ["transcription_jobs", "capture_end", "text"],
 ] as const;
 
 /** The store and the cursor beside it. The cursor belongs to its store: a new store starts from the beginning. */
@@ -325,12 +329,16 @@ const jobRowsOf = (page: Page) => [
     j.sourceId ?? null,
     j.pages?.[0]?.[0] ?? null,
     j.pages?.at(-1)?.[1] ?? null,
+    j.captureStart ?? null,
+    j.captureEnd ?? null,
   ]),
-  ...page.removed.flatMap((r) =>
-    r.kind === "job" && r.firstPage !== undefined
-      ? [[r.ref, 0, "withdrawn", r.sourceId ?? null, r.firstPage, null]]
-      : []
-  ),
+  ...page.removed.flatMap((r) => {
+    if (r.kind !== "job" || r.firstPage === undefined) {
+      return [];
+    }
+    const row = [r.ref, 0, "withdrawn", r.sourceId ?? null, r.firstPage];
+    return [[...row, null, null, null]];
+  }),
 ];
 
 /**
@@ -356,7 +364,7 @@ export function apply(store: Store, page: Page, seen = clock().toISOString()) {
   db.transaction(() => {
     for (const j of jobRowsOf(page)) {
       db.run(
-        "insert or replace into transcription_jobs (id, ended_on_silence, state, source_id, first_page, last_page) values (?, ?, ?, ?, ?, ?)",
+        "insert or replace into transcription_jobs (id, ended_on_silence, state, source_id, first_page, last_page, capture_start, capture_end) values (?, ?, ?, ?, ?, ?, ?, ?)",
         j
       );
     }
@@ -555,7 +563,7 @@ export function turnsBetween(
  * one test of a call's turns: the desk's (`recordingsOf`) and `fetch`'s (`turnsOverlapping`).
  */
 export const OVERLAPS =
-  "t.start_at >= ?3 and t.start_at < ?2 and (t.start_at >= ?1 or coalesce(t.end_at, t.start_at) > ?1)";
+  "t.start_at >= ?3 and t.start_at < ?2 and (t.start_at >= ?1 or coalesce(t.end_at, t.start_at) >= ?1)";
 
 /** ponytail: a turn is taken to run at most an hour; one begun earlier is not read as crossing a span's start. */
 const LONGEST_TURN = HOUR;
@@ -608,22 +616,6 @@ export const voiceTurnOf = (t: VoiceTurnRow, byId: Map<string, string>) => ({
   seen: t.seen_at,
   turnIndex: t.turn_index,
 });
-
-export const Transcript = z.object({
-  turns: z.array(
-    z.object({
-      speakerId: z.string().nullable().default(null),
-      text: z.string(),
-    })
-  ),
-});
-
-/** One recording's transcript turns, in order (a turn ref's `turnIndex` indexes this list). Read-only. */
-export async function readTranscript(jobId: string) {
-  return Transcript.parse(
-    await call(`/transcription-jobs/${encodeURIComponent(jobId)}/transcript`)
-  ).turns;
-}
 
 /**
  * Where one turn is now: its conversation (the voice server may have moved it since it was cited) and how many turns come
