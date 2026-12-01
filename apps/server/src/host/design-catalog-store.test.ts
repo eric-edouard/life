@@ -108,35 +108,46 @@ test("a saved catalog is only a draft until it is published, and the publication
     const before = store.read();
     expect(before.components).toEqual(bundled.components);
     expect(before.draft).toEqual(bundled.components);
-    // The schema refuses a tree that binds a param it does not declare.
+    // The schema refuses a template that binds a param it does not declare.
     await expect(
       store.save({
         place: {
           ...placeEntry(),
-          tree: { block: "text", text: "$nowhere" },
+          a2ui: [
+            { component: "Text", id: "root", text: { "@path": "/nowhere" } },
+          ],
         },
       })
     ).rejects.toThrow("does not declare");
     const moved = {
       place: {
         ...placeEntry(),
-        tree: {
-          block: "card" as const,
-          children: [
-            { block: "text" as const, style: "title" as const, text: "$name" },
-          ],
-          tap: "open_maps" as const,
-        },
+        a2ui: [
+          { child: "tap", component: "Card" as const, id: "root" },
+          {
+            action: { event: { name: "open_maps" as const } },
+            child: "title",
+            component: "Button" as const,
+            id: "tap",
+            variant: "borderless" as const,
+          },
+          {
+            component: "Text" as const,
+            id: "title",
+            text: { "@path": "/name" },
+            variant: "body" as const,
+          },
+        ],
       },
     };
-    // A param the tree no longer binds is refused too, so the example always fills what is drawn.
+    // A param the template no longer binds is refused too, so the example always fills what is drawn.
     await expect(store.save(moved)).rejects.toThrow("never binds");
     const simpler = {
       place: {
         ...placeEntry(),
+        a2ui: moved.place.a2ui,
         example: { name: "Made Up Clinic" },
         params: { name: { required: true, type: "text" as const } },
-        tree: moved.place.tree,
       },
     };
     const saved = await store.save(simpler);
@@ -176,11 +187,16 @@ test("save rejects invalid nested options without replacing the draft", async ()
     const store = designCatalogAt(state);
     const previous = await store.save(bundledCatalog.components);
     const invalid = structuredClone(bundledCatalog.components);
-    const tree = invalid.place?.tree;
-    if (tree?.block !== "card") {
-      throw new Error("expected the bundled place card");
+    const a2ui = invalid.place?.a2ui;
+    if (!a2ui) {
+      throw new Error("expected the bundled place template");
     }
-    tree.children.push({ block: "text", style: "huge", text: "Directions" });
+    a2ui.push({
+      component: "Text",
+      id: "extra",
+      text: "Directions",
+      variant: "huge" as "body",
+    });
     await expect(store.save(invalid)).rejects.toThrow();
     expect(store.read()).toEqual(previous);
     // A damaged draft is not served or published.

@@ -20,8 +20,7 @@ Start from `.claude/skills/life-design/SKILL.md`; `docs/design/sources-of-truth.
 - The Mac serves designs from the live checkout, fast-forwarded to main every minute. Catalog the dated file and
   give its link: `https://designs.ericedouard.com/#/<path under docs/design>`.
 
-- The library, CSS caps and shrinking view backlog in the brief are checked by `scripts/design-html.test.ts`;
-  shown kinds and scene coverage by `scripts/design-components.test.ts`.
+- The canonical A2UI v1.0 catalog (`life-catalog.json` — semantic tokens only, no raw sizes/colors, no draft/send surface, 100% Swift parity) is enforced by `apps/server/src/records/design-catalog.test.ts`, and Swift token discipline by `scripts/design-system.test.ts`. The legacy `docs/design/system/` HTML mirror is archived for history only.
 - The overlay boundary in the brief is enforced by `scripts/thread-covers.test.ts`, at
   `apps/voice/apps/ios/Life/Root/OutsideThread.swift`.
 - Use the existing live-proof procedure in the brief for implemented changes; the PR records the actual request,

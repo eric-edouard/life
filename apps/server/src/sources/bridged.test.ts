@@ -6,8 +6,6 @@ import { join } from "node:path";
 import { SourceName } from "../core/names";
 import {
   bridgedSource,
-  copierOf,
-  copyBeeper,
   copyBridged,
   openBridged,
   readBridged,
@@ -484,108 +482,8 @@ test("every bridged network is a stored source name", () => {
   }
 });
 
-/** A made-up Beeper Desktop store: one chat with Ana on `account`, `messages` as [id, ms, text, deleted]. */
-function beeperStore(
-  messages: [number, number, string, number][],
-  account = "line.u0"
-) {
-  const dir = mkdtempSync(join(tmpdir(), "beeper-"));
-  const db = new Database(join(dir, "index.db"));
-  db.run("create table threads (threadID text, accountID text, thread text)");
-  db.run(
-    "create table participants (room_id text, id text, full_name text, is_self integer)"
-  );
-  db.run(`create table mx_room_messages (id integer, eventID text, roomID text, senderContactID text,
-    isSentByMe integer, timestamp integer, type text, message text, isDeleted integer)`);
-  db.run("insert into threads values ('!b1:beeper.local', ?, '{}')", [account]);
-  db.run(
-    `insert into participants values ('!b1:beeper.local', '@ana:beeper.local', 'Ana', 0)`
-  );
-  for (const [id, ms, text, deleted] of messages) {
-    db.run(
-      "insert into mx_room_messages values (?, ?, '!b1:beeper.local', '@ana:beeper.local', 0, ?, 'TEXT', ?, ?)",
-      [id, `$e${id}`, ms, JSON.stringify({ text }), deleted]
-    );
-  }
-  db.close();
-  return dir;
-}
-
-test("LINE without its bridge is copied from Beeper: only after the bridge's newest message, every version kept", () => {
-  const archive = mkdtempSync(join(tmpdir(), "archive-"));
-  const db = openBridged("line", archive);
-  // The bridge copied one message at 10:00 (its room is the homeserver's); Beeper also holds an earlier one, from the
-  // bridge's time. A later chat Beeper no longer holds was Beeper's, not the bridge's: it moves nothing.
-  db.run(`insert into messages (id, eventId, chat, fromMe, at, type, text, deleted, seenAt)
-    values (1, '$x', '!r1', 0, '2026-11-05T10:00:00.000Z', 'm.text', 'from the bridge', 0, '2026-11-05T10:00:01.000Z')`);
-  db.run(`insert into messages (id, eventId, chat, fromMe, at, type, text, deleted, seenAt)
-    values (9, '$y', '!gone:beeper.local', 0, '2026-11-05T12:00:00.000Z', 'TEXT', 'a chat Beeper dropped', 0, '2026-11-05T12:00:01.000Z')`);
-  db.close();
-  const synapse = join(
-    mkdtempSync(join(tmpdir(), "synapse-")),
-    "homeserver.db"
-  );
-  const hs = new Database(synapse);
-  hs.run("create table rooms (room_id text)");
-  hs.run("insert into rooms values ('!r1')");
-  hs.close();
-  const at = (hh: number) => Date.parse(`2026-11-05T${hh}:00:00.000Z`);
-  const beeper = beeperStore([
-    [1, at(9), "Beeper's copy of the bridge's time", 0],
-    [2, at(11), "the heater is in", 0],
-  ]);
-  expect(copierOf("telegram", beeper)).toBeUndefined();
-  expect(copierOf("telegram", beeperStore([], "local-telegram_u0"))).toBe(
-    "beeper"
-  );
-  const copy = () => copyBeeper("line", archive, beeper, Date.now(), synapse);
-  expect(copy()).toBe(1);
-  expect(copy()).toBe(0);
-  // Ana edits, then deletes it: each a version.
-  const store = new Database(join(beeper, "index.db"));
-  store.run(
-    `update mx_room_messages set message = '{"text":"the heater is in now"}' where id = 2`
-  );
-  expect(copy()).toBe(1);
-  store.run(
-    "update mx_room_messages set message = '{}', isDeleted = 1 where id = 2"
-  );
-  store.close();
-  expect(copy()).toBe(1);
-
-  const read = readBridged(NETWORKS[0], new Date(0), archive);
-  expect(read.map((e) => [e.text, e.chatName, e.deleted ?? false])).toEqual([
-    ["from the bridge", undefined, false],
-    ["the heater is in now", "Ana", true],
-    ["a chat Beeper dropped", undefined, false],
-  ]);
-});
-
-test("Beeper closed: its store can't be read, so the archive opens Beeper and the copy fails until it can", () => {
-  // A closed Beeper leaves a WAL store with no `-shm`: macOS's SQLite refuses to open it read-only.
-  const closed = beeperStore(
-    [[1, Date.now(), "the heater is in", 0]],
-    "local-telegram_u0"
-  );
-  const store = new Database(join(closed, "index.db"));
-  store.run("pragma journal_mode = wal");
-  store.close();
-  expect(copierOf("telegram", closed)).toBe("beeper-closed");
-  const archive = mkdtempSync(join(tmpdir(), "archive-"));
-  const copy = () => copyBeeper("telegram", archive, closed);
-  // Every pass fails while it is closed: the archive's incident for the store stays open until a copy reads it again.
-  expect(copy).toThrow("Beeper is closed");
-  expect(copy).toThrow("Beeper is closed");
-  // Beeper runs again: its store has its `-shm`.
-  const running = new Database(join(closed, "index.db"));
-  running.query("select 1 from threads").get();
-  expect(copierOf("telegram", closed)).toBe("beeper");
-  expect(copy()).toBe(1);
-  running.close();
-});
-
 // Regression: a room version 12 id has no server part, so a suffix test refused every bridged card (PR 577).
-test("a bridged network sends into the homeserver's own rooms, whatever their id's shape, never a Beeper chat", () => {
+test("a bridged network sends into the homeserver's own rooms, whatever their id's shape, and launches no desktop app", () => {
   mkdirSync(join(SYNAPSE, ".."), { recursive: true });
   const db = new Database(SYNAPSE);
   db.run("create table rooms (room_id text not null)");
@@ -593,9 +491,11 @@ test("a bridged network sends into the homeserver's own rooms, whatever their id
   db.close();
   try {
     const instagram = NETWORKS.find((n) => n.name === "instagram") as Network;
-    expect(
-      bridgedSource(instagram).send?.holds(["!AbCdEf123", "!x:beeper.local"])
-    ).toEqual(["!AbCdEf123"]);
+    const source = bridgedSource(instagram);
+    expect(source.send?.holds(["!AbCdEf123", "!x:other.local"])).toEqual([
+      "!AbCdEf123",
+    ]);
+    expect(source.store?.app).toBeUndefined();
   } finally {
     rmSync(SYNAPSE);
   }
@@ -623,143 +523,8 @@ const stored = (dir: string) => {
   return { cutovers, rows };
 };
 
-test("a network is copied from Beeper until he links its bridge, then from the bridge", () => {
-  stores();
-  const beeper = beeperStore([[1, Date.now(), "hi", 0]]);
-  const none = beeperStore([], "whatsapp.u0");
-  const logins = (rows: string[]) => {
-    const db = new Database(join(BRIDGES, "line", "line.db"));
-    db.run("delete from user_login");
-    for (const id of rows) {
-      db.run("insert into user_login values (?)", [id]);
-    }
-    db.close();
-  };
-  // Added, no login yet: Beeper while it holds the network, the bridge when it doesn't, and nothing is lost either way.
-  logins([]);
-  expect(copierOf("line", beeper)).toBe("beeper");
-  expect(copierOf("line", none)).toBe("bridge");
-  logins(["uMe"]);
-  expect(copierOf("line", beeper)).toBe("bridge");
-});
-
-test("the switch from Beeper to the bridge: each message once, nothing lost, nothing rewritten, and a second pass adds no cutover", () => {
-  const { event, synapse } = stores();
-  const archive = mkdtempSync(join(tmpdir(), "archive-"));
-  const db = openBridged("line", archive);
-  db.run("insert into cutover values ('2026-10-30T00:00:00.000Z')");
-  const BEEPER_CHAT = "!b1:beeper.local";
-  // An earlier bridge era (5 Nov), then what Beeper copied until 12:03, seen a few seconds after each.
-  row(db, [
-    ROOM,
-    "$old",
-    "2026-11-05T10:00:00.000Z",
-    "2026-11-05T10:00:01.000Z",
-    "from the first bridge era",
-  ]);
-  row(
-    db,
-    [
-      BEEPER_CHAT,
-      "$b1",
-      "2026-11-06T11:50:00.000Z",
-      "2026-11-06T11:50:04.000Z",
-      "see you at 8",
-    ],
-    2
-  );
-  row(
-    db,
-    [
-      BEEPER_CHAT,
-      "$b2",
-      "2026-11-06T12:03:00.000Z",
-      "2026-11-06T12:03:05.000Z",
-      "ok",
-    ],
-    3
-  );
-  db.close();
-  // He links: the bridge backfills the two he already has (new ids) and gets what came after.
-  const at = (hhmm: string) => Date.parse(`2026-11-06T${hhmm}:00.000Z`);
-  event(
-    "m.room.message",
-    ANA,
-    { body: "see you at 8", msgtype: "m.text" },
-    {},
-    at("11:50")
-  );
-  event(
-    "m.room.message",
-    ME,
-    { body: "ok", msgtype: "m.text" },
-    {},
-    at("12:03")
-  );
-  event(
-    "m.room.message",
-    ANA,
-    { body: "back", msgtype: "m.text" },
-    {},
-    at("12:05")
-  );
-  event(
-    "m.room.message",
-    ANA,
-    { body: "more", msgtype: "m.text" },
-    {},
-    at("12:10")
-  );
-  const before = stored(archive);
-  const now = Date.parse("2026-11-18T09:00:00.000Z");
-  expect(copyBridged("line", archive, now, synapse)).toBe(4);
-
-  const after = stored(archive);
-  expect(after.cutovers).toEqual([
-    "2026-10-30T00:00:00.000Z",
-    "2026-11-06T12:03:00.001Z",
-  ]);
-  const read = () =>
-    readBridged(NETWORKS[0], new Date(0), archive, undefined, synapse).map(
-      (e) => e.text
-    );
-  expect(read()).toEqual([
-    "from the first bridge era",
-    "see you at 8",
-    "ok",
-    "back",
-    "more",
-  ]);
-  // A second pass, and one with a new message: no second cutover.
-  expect(copyBridged("line", archive, now, synapse)).toBe(0);
-  event("m.room.message", ANA, { body: "later", msgtype: "m.text" });
-  expect(copyBridged("line", archive, now, synapse)).toBe(1);
-  expect(stored(archive).cutovers).toEqual(after.cutovers);
-  expect(read().at(-1)).toBe("later");
-  // Only appended: every row there before is as it was, in its place.
-  expect(stored(archive).rows.slice(0, before.rows.length)).toEqual(
-    before.rows
-  );
-  expect(stored(archive).rows.length).toBe(before.rows.length + 5);
-});
-
-test("a bridge that copied nothing yet adds its cutover once; an archive of export rows and bridge rows reads the same", () => {
+test("an archive of export rows and bridge rows honors its cutover and adds none", () => {
   const { synapse } = stores();
-  const archive = mkdtempSync(join(tmpdir(), "archive-"));
-  const db = openBridged("line", archive);
-  db.run("insert into cutover values ('2026-10-29T00:00:00.000Z')");
-  row(db, [
-    "!b1:beeper.local",
-    "$b1",
-    "2026-11-06T12:03:00.000Z",
-    "2026-11-06T12:03:05.000Z",
-    "from Beeper",
-  ]);
-  db.close();
-  copyBridged("line", archive, Date.now(), synapse);
-  copyBridged("line", archive, Date.now(), synapse);
-  expect(stored(archive).cutovers).toHaveLength(2);
-
   // An Instagram-shaped archive: its one cutover, export rows, bridge rows (one backfilled from before the cutover).
   const ig = mkdtempSync(join(tmpdir(), "archive-"));
   const igDb = openBridged("line", ig);
@@ -802,4 +567,6 @@ test("a bridge that copied nothing yet adds its cutover once; an archive of expo
   copyBridged("line", ig, Date.now(), synapse);
   expect(stored(ig).cutovers).toHaveLength(1);
   expect(read()).toEqual(["from the export", "arrived"]);
+  // A network whose bridge is not added yet is a quiet no-op even when the homeserver exists for other bridges.
+  expect(copyBridged("telegram", ig, Date.now(), synapse)).toBe(0);
 });

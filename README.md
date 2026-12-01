@@ -109,7 +109,7 @@ Life reads what's already on your Mac, read-only, and only the sources you turn 
 | Photos | Where and when you took each photo, and what Apple sees in it | Nothing. A description of each photo, written on your Mac by a local model, is a setting |
 | Screen Time | Which apps and websites took your time, on the Mac and the iPhone | Screen Time on |
 | Contacts | Names for phone numbers and addresses | Nothing |
-| LINE, Instagram, Messenger, LinkedIn, Telegram | Every chat, deleted messages kept, and LINE, Instagram and Messenger calls | Life's own bridges, set up in Terminal, or Beeper Desktop. [Set up bridges](docs/use/bridges.md) |
+| LINE, Instagram, Messenger, LinkedIn, Telegram | Every chat, deleted messages kept, and LINE, Instagram and Messenger calls | Life's own bridges, set up in Terminal. [Set up bridges](docs/use/bridges.md) |
 | Code | Your commits, by repository and day | A folder of repositories, [named in a setting](docs/use/settings.md#your-code) |
 | Past assistant chats | Your claude.ai and ChatGPT history | An export, [imported in Terminal](docs/use/settings.md#your-claudeai-and-chatgpt-history) |
 | Your voice, places, Apple Health | Your conversations, where you stayed, your sleep and workouts | [The pendant](#the-pendant-optional) |

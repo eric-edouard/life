@@ -87,7 +87,7 @@ test("a network's requirements: its app keys first, then signing in from his pho
   expect(requirementsOf(sourceOf("git"))).toEqual([]);
 });
 
-test("Telegram with no keys yet waits on him, with the key's words; signed in with its copier down, broken with the copier's", () => {
+test("Telegram with no keys yet waits on him, with the key's words; signed in with its bridge down, broken with the bridge's", () => {
   const telegram = sourceOf("telegram");
   const bridge = (check: {
     needsKeys?: true;
@@ -121,14 +121,14 @@ test("Telegram with no keys yet waits on him, with the key's words; signed in wi
     state: "waiting_on_user",
     why: "Add your key from my.telegram.org.",
   });
-  // Beeper holds his sign-in, so nothing waits on him: what is down is Beeper, in the bridge check's words.
-  const beeperClosed = integrationFactsOf(
+  // Signed in, so nothing waits on him: what is down is the bridge, in the bridge check's words.
+  const bridgeDown = integrationFactsOf(
     telegram,
-    bridge({ ok: false, signedIn: true, text: "Beeper is closed" })
+    bridge({ ok: false, signedIn: true, text: "bridge not running" })
   );
-  expect(integrationHealthOf(beeperClosed)).toMatchObject({
+  expect(integrationHealthOf(bridgeDown)).toMatchObject({
     state: "broken",
-    why: "Beeper is closed",
+    why: "bridge not running",
   });
   const [key] = requirementsOf(telegram);
   expect(key && isDoneOf(key, "telegram", reads())).toBe(true);

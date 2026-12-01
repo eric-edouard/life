@@ -68,6 +68,7 @@ if (stale()) {
     `platform=iOS Simulator,name=${SOURCE}`,
     "-derivedDataPath",
     DERIVED,
+    "-skipPackagePluginValidation",
     "build-for-testing",
   ]);
   if (!build.ok) {

@@ -26,8 +26,6 @@ export const isDesignFile = (f: string) =>
 /** The design checks' tests. */
 export const DESIGN_TESTS = [
   "./apps/design/",
-  "./scripts/design-components.test.ts",
-  "./scripts/design-html.test.ts",
   "./scripts/design-brief.test.ts",
   "./scripts/design-decisions.test.ts",
   "./scripts/design-accessibility.test.ts",

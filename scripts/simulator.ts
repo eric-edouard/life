@@ -97,6 +97,7 @@ export async function buildApp(udid: string, derivedData: string) {
       ...["-project", "apps/voice/apps/ios/Life.xcodeproj"],
       ...["-scheme", "Life", "-configuration", "Debug"],
       ...["-destination", `id=${udid}`, "-derivedDataPath", derivedData],
+      "-skipPackagePluginValidation",
       "build",
       "-quiet",
     ],

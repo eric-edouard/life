@@ -31,7 +31,7 @@ export interface Newest {
  * `deleted`: what the app deletes is kept in the archive's `deleted` view, `media` its column that names a copied file.
  */
 export interface AppStore {
-  /** The app that writes it, kept open; none for a bridge (the bridges' one job keeps it running). Read each time: a bridged network's is Beeper Desktop while Beeper copies it. */
+  /** The app that writes it, kept open; none for a bridge (the bridges' one job keeps it running). */
   app?: string;
   copies: string;
   /** Copies what is new into the archive (its count, for tests: Life reads none), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
