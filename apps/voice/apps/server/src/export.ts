@@ -4,7 +4,7 @@
 // `manifest.json`: each file's size and sha256, and each table's rows. Shaped like Life's.
 
 import { Database } from "bun:sqlite";
-import { constants } from "node:fs";
+import { constants, existsSync, statSync } from "node:fs";
 import {
   copyFile,
   lstat,
@@ -154,25 +154,89 @@ async function emptied(folder: string) {
   }
 }
 
-// Conversations and jobs in the archive at `file`; 0 when there is none, or no table yet.
-function heldIn(file: string) {
-  if (!Bun.file(file).size) {
-    return 0;
+/** Non-owner metadata and FTS5 shadow tables present in an empty freshly-migrated archive. */
+const METADATA_TABLES = new Set([
+  "__drizzle_migrations",
+  "search_text",
+  "search_text_config",
+  "search_text_content",
+  "search_text_data",
+  "search_text_docsize",
+  "search_text_idx",
+]);
+
+const isMetadataTable = (name: string) =>
+  name.startsWith("sqlite_") || METADATA_TABLES.has(name);
+
+/** Every owner-state table created by this version's Voice migrations, cached lazily from an in-memory migration. */
+let cachedOwnerTables: ReadonlySet<string> | undefined;
+function knownOwnerTables(): ReadonlySet<string> {
+  if (!cachedOwnerTables) {
+    const db = connect(":memory:");
+    try {
+      migrateDb(db);
+      cachedOwnerTables = new Set(
+        db.$client
+          .query<{ name: string }, []>(
+            "select name from sqlite_master where type = 'table'"
+          )
+          .all()
+          .map((t) => t.name)
+          .filter((name) => !isMetadataTable(name))
+      );
+    } finally {
+      db.$client.close(true);
+    }
   }
-  // Not read-only: a WAL file left without its `-shm` opens only so (no server runs).
+  return cachedOwnerTables;
+}
+
+/**
+ * Refuses to overwrite `file` if it already holds any owner-state data, an unrecognized/newer schema table, or
+ * corrupt/unreadable SQLite bytes. Allows a missing file, a 0-byte file with no WAL, or an empty freshly-migrated DB.
+ */
+function assertEmptyArchive(file: string) {
+  if (!existsSync(file)) {
+    return;
+  }
+  const mainSize = statSync(file).size;
+  const walSize = statSync(`${file}-wal`, { throwIfNoEntry: false })?.size ?? 0;
+  if (mainSize === 0 && walSize === 0) {
+    return;
+  }
+  // Not read-only: a WAL file left without its `-shm` opens and recovers only so (no server runs).
   const db = new Database(file, { readwrite: true });
   try {
-    const row = db
-      .query(
-        "select (select count(*) from conversations) + (select count(*) from transcription_jobs) as n"
+    const tables = db
+      .query<{ name: string }, []>(
+        "select name from sqlite_master where type = 'table' order by name"
       )
-      .get() as { n: number };
-    return row.n;
-  } catch (error) {
-    if (String(error).includes("no such table")) {
-      return 0;
+      .all()
+      .map((t) => t.name);
+    const known = knownOwnerTables();
+    const unexpected = tables.filter(
+      (name) => !(isMetadataTable(name) || known.has(name))
+    );
+    if (unexpected.length > 0) {
+      throw new Error(
+        `${file} (unexpected tables: ${unexpected.join(", ")}) holds an archive already`
+      );
     }
-    throw error;
+    const occupied: string[] = [];
+    for (const name of tables) {
+      if (isMetadataTable(name)) {
+        continue;
+      }
+      const quoted = name.replaceAll('"', '""');
+      if (db.query(`select 1 from "${quoted}" limit 1`).get() !== null) {
+        occupied.push(name);
+      }
+    }
+    if (occupied.length > 0) {
+      throw new Error(
+        `${file} (${occupied.join(", ")}) holds an archive already`
+      );
+    }
   } finally {
     db.close();
   }
@@ -256,9 +320,7 @@ export async function importArchive(
     if (m.app !== "lifelog" || m.format !== FORMAT || !m.files[ARCHIVE]) {
       throw new Error(`not a lifelog export of format ${FORMAT}`);
     }
-    if (heldIn(databasePath) > 0) {
-      throw new Error(`${databasePath} holds an archive already`);
-    }
+    assertEmptyArchive(databasePath);
     const kept = await audioThere(audioDir, m);
     const files = Object.entries(m.files)
       .map(([path, want]) => ({

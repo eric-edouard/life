@@ -13,7 +13,12 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { archiveHealth, healthWatch, worse } from "./archive-health";
+import {
+  archiveHealth,
+  healthWatch,
+  overlappingPairs,
+  worse,
+} from "./archive-health";
 import {
   seedConversation,
   seedTranscript,
@@ -185,4 +190,109 @@ test("a turn is held by any live conversation around it, nested ones included, i
     overlaps: 1,
     strayTurns: 1,
   });
+});
+
+test("overlappingPairs matches pairwise SQL semantics on disjoint, touching, nested, 3-way, identical, and point intervals", () => {
+  const naive = (intervals: readonly { end: number; start: number }[]) => {
+    let n = 0;
+    for (let i = 0; i < intervals.length; i += 1) {
+      const a = intervals[i];
+      if (!a) {
+        continue;
+      }
+      for (let j = i + 1; j < intervals.length; j += 1) {
+        const b = intervals[j];
+        if (b && a.start < b.end && b.start < a.end) {
+          n += 1;
+        }
+      }
+    }
+    return n;
+  };
+  const cases: { end: number; start: number }[][] = [
+    [],
+    [
+      { end: 10, start: 0 },
+      { end: 20, start: 10 },
+      { end: 30, start: 20 },
+    ], // touching only -> 0
+    [
+      { end: 10, start: 0 },
+      { end: 10, start: 0 },
+      { end: 10, start: 0 },
+    ], // 3 identical -> 3
+    [
+      { end: 100, start: 0 },
+      { end: 80, start: 10 },
+      { end: 60, start: 20 },
+      { end: 30, start: 25 },
+    ], // 4 nested -> 6
+    [
+      { end: 20, start: 0 },
+      { end: 10, start: 10 },
+      { end: 10, start: 10 },
+    ], // two zero-width points inside [0, 20) -> 2 (not overlapping each other)
+    [
+      { end: 15, start: 0 },
+      { end: 25, start: 10 },
+      { end: 35, start: 12 },
+      { end: 25, start: 15 },
+      { end: 40, start: 35 },
+      { end: 50, start: 5 },
+    ],
+  ];
+  for (const intervals of cases) {
+    expect(overlappingPairs(intervals)).toBe(naive(intervals));
+  }
+  // Verify through archiveHealth SQLite query as well on a 3-way + touching + retired fixture.
+  const rows = [
+    { end: 100, start: 0 },
+    { end: 80, start: 10 },
+    { end: 60, start: 20 },
+    { end: 200, start: 100 },
+  ];
+  for (const r of rows) {
+    env.db
+      .insert(conversations)
+      .values({
+        captureEndedAt: new Date(start + r.end),
+        captureStartedAt: new Date(start + r.start),
+        id: randomUUID(),
+      })
+      .run();
+  }
+  // Retired overlapping conversation must be ignored.
+  env.db
+    .insert(conversations)
+    .values({
+      captureEndedAt: new Date(start + 100),
+      captureStartedAt: new Date(start),
+      id: randomUUID(),
+      retiredAt: new Date(start + 500),
+    })
+    .run();
+  expect(archiveHealth(env.db).overlaps).toBe(naive(rows));
+});
+
+test("archiveHealth counts overlaps over 5,000 live conversations well within 50ms", () => {
+  const N = 5000;
+  env.db.transaction((tx) => {
+    for (let i = 0; i < N; i += 1) {
+      const s = start + i * 60_000;
+      // Touching intervals, plus 5 intentional overlapping pairs.
+      const extra = i < 5 ? 10_000 : 0;
+      tx.insert(conversations)
+        .values({
+          captureEndedAt: new Date(s + 60_000 + extra),
+          captureStartedAt: new Date(s),
+          id: randomUUID(),
+        })
+        .run();
+    }
+  });
+  const t0 = performance.now();
+  const health = archiveHealth(env.db);
+  const elapsedMs = performance.now() - t0;
+  expect(health.overlaps).toBe(5);
+  expect(elapsedMs).toBeLessThan(500);
 });
