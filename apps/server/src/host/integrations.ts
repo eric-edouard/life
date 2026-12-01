@@ -57,14 +57,11 @@ const newestOf = async () =>
         async (d) =>
           [
             d.name,
-            await cached(
-              `newest:${d.name}`,
-              d.kind === "repo" ? 5 * MIN : 3000,
-              () =>
-                safe(
-                  async (): Promise<Newest> =>
-                    (await d.newest?.()) ?? { at: null }
-                )
+            await cached(`newest:${d.name}`, 3000, () =>
+              safe(
+                async (): Promise<Newest> =>
+                  (await d.newest?.()) ?? { at: null }
+              )
             ),
           ] as const
       )

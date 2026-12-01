@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Onboarding — Life proposals</title>
+  <link rel="stylesheet" href="../system/system.css">
+</head>
+<body class="life-system">
+  <header>
+    <h1>Onboarding</h1>
+    <p>Keep the picked setup: one list in the thread, in the same order, Why? opens immediately underneath its row. Compare how much space the rows give their actions.</p>
+    <p>Options only · example data · controls show their appearance, not live actions.</p>
+  </header>
+  <main class="row3">
+    <article class="pg">
+      <h2>Short rows, actions close by</h2>
+      <section class="pg">
+        <h3>Set up your phone</h3><p>3 of 5 done</p>
+        <div id="rows-a"></div>
+      </section>
+      <section><h3>Connect your messaging apps</h3><p>Choose the ones you use. Sign in one at a time.</p><div id="apps-a"></div></section>
+      <section><h3>What should I know about you?</h3><p>Tell Life in the field, or leave this for later.</p><div id="later-a"></div></section>
+    </article>
+    <article class="pg">
+      <h2>More room to read each row</h2>
+      <section class="pg">
+        <h3>Set up your phone</h3><p>3 of 5 done</p>
+        <div id="rows-b"></div>
+      </section>
+      <section><h3>Connect your messaging apps</h3><p>Choose the ones you use. Sign in one at a time.</p><div id="apps-b"></div></section>
+      <section><h3>What should I know about you?</h3><p>Tell Life in the field, or leave this for later.</p><div id="later-b"></div></section>
+    </article>
+  </main>
+  <!-- Grounded in Onboarding/OnboardingView.swift, Kit/Sources/LifeConnector/Onboarding.swift, DesignSystem/OnboardingBlocks.swift.
+       Product: ../../product.md; decisions: ../philosophy.md (30 Nov). -->
+  <script type="module">
+    import { QuestionBlock, TableBlock, LiveSettingsBlock } from "../system/index.js";
+    const into = (id, html) => { document.getElementById(id).innerHTML = html; };
+
+    const action = (label) => QuestionBlock({answers:[label],recommended:label});
+    const quiet = (label) => QuestionBlock({answers:[label]});
+    const permissions = [
+      ["Notifications","On · quiet during a Focus",""],
+      ["Your pendant","Paired · battery 82%",""],
+      ["Location, always","Only while the app is open","Settings"],
+      ["Microphone","Hold the mic and talk; I write what you say","Allow"],
+      ["Apple Health","Sleep and workouts","Allow"]
+    ];
+    const why = '<p>Each conversation gets the place it happened.</p>' +
+      TableBlock({columns:["To change it",""],rows:[["Tap Settings",""],["Tap Location",""],["Choose Always",""]]});
+    function list(id, roomy) {
+      into(id, permissions.map(([title,line,button],i) =>
+        '<section>' + (roomy ? '<h4>'+title+'</h4><p>'+line+'</p>' :
+          TableBlock({columns:[title,""],rows:[[line,""]]})) +
+        (button ? QuestionBlock({answers:["Why?",button],recommended:button}) : quiet("Why?")) +
+        (i===2 ? '<p>Why? (open under Location)</p>'+why : "") +
+        '</section>').join(""));
+    }
+    list("rows-a",false);
+    list("rows-b",true);
+    const apps = LiveSettingsBlock({keys:["Signal","Telegram"]});
+    for (const id of ["apps-a","apps-b"]) {
+      into(id,apps + QuestionBlock({answers:["Later","Connect"],recommended:"Connect"}));
+      document.getElementById(id).querySelector("[role=switch]").setAttribute("aria-checked","true");
+    }
+    for (const id of ["later-a","later-b"]) into(id,quiet("Later"));
+
+  </script>
+</body>
+</html>

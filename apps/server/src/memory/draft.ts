@@ -123,11 +123,11 @@ export const onlyDraftOf = <D>(c: { drafts: readonly D[] }): D | undefined =>
 export const isSendable = (d?: StoredDraft): d is StoredDraft =>
   Boolean(d?.channel && (d.chat ?? d.from));
 
-/** What breaks a draft's rules for chat or mail only; `subject` is a chat's when it opens with one (a new issue's title). */
-function kindProblemOf(d: MessageDraft, mail: boolean, takesSubject: boolean) {
+/** What breaks a draft's rules for chat or mail only. */
+function kindProblemOf(d: MessageDraft, mail: boolean) {
   if (!mail) {
-    if (d.from || d.cc || (d.subject && !takesSubject)) {
-      return `\`from\`${takesSubject ? "" : ", `subject`"} and \`cc\` are for mail: a chat takes none`;
+    if (d.from || d.cc || d.subject) {
+      return "`from`, `subject` and `cc` are for mail: a chat takes none";
     }
     return;
   }
@@ -137,11 +137,7 @@ function kindProblemOf(d: MessageDraft, mail: boolean, takesSubject: boolean) {
 }
 
 /** What breaks the draft's rules beyond its shape, in words the agent can fix; none when nothing does. */
-export function draftProblemOf(
-  d: MessageDraft,
-  kind: "chat" | "mail",
-  takesSubject = false
-) {
+export function draftProblemOf(d: MessageDraft, kind: "chat" | "mail") {
   if (!(d.text || d.file || d.reaction)) {
     return "a draft needs `text`, a `file` or a `reaction`";
   }
@@ -153,7 +149,7 @@ export function draftProblemOf(
   if (missing) {
     return `\`mentions\` names ${missing.name}: \`text\` needs \`@${missing.name}\` (whole, as a word), after the mentions before it`;
   }
-  return kindProblemOf(d, kind === "mail", takesSubject);
+  return kindProblemOf(d, kind === "mail");
 }
 
 const sizeWords = (n: number) =>

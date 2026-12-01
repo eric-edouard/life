@@ -72,9 +72,8 @@ step with its regression case, never a `correct` line, even when he confirms it.
 
 Anything a person sees (the iPhone app, the Mac app, notifications, mail, Ask Life's answers, cards) starts from the
 life-design skill (`.claude/skills/life-design/SKILL.md`, the rules in force; every design brief names it), then
-`docs/design/sources-of-truth.md` when it needs more, in its order: product rules, philosophy and guidelines, App v4
-and its rulebook, the brand, the glossary; then what the system really does; then what is built. Decisions in
-`docs/design/philosophy.md` are never asked again or designed away. Designs and "done means ran live":
+`docs/design/sources-of-truth.md` for lookup as needed. The newest explicit pick wins within its scope;
+`docs/design/philosophy.md` preserves the dated decisions, never to be asked again or designed away. Designs and "done means ran live":
 `.claude/rules/surfaces.md`.
 
 ## Invariants
@@ -109,7 +108,7 @@ doc named.
 - **Life acts in one place**: his one to-do list backend through `changeTodoItem`, his calendar's Life events, and a
   card's event or Apify run on his pick. `acts-and-sends.md`.
 - **Sends: Life sends only a card's draft exactly as shown, on his answer to its outgoing option, into the one chat
-  named**, once, never retried, through its own bridges, Messages.app, Gmail via gog, or `gh`. `acts-and-sends.md`.
+  named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog. `acts-and-sends.md`.
 - **Nothing leaves the Mac but what `SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.
 - **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks
   to is named in `SECURITY.md` "What leaves the Mac" and at its code (a privacy line: what leaves, to whom, how to turn

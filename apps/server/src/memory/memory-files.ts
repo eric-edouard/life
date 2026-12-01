@@ -27,7 +27,6 @@ import {
   Extracted,
   Imported,
   InferredPerson,
-  InferredRepo,
   Observation,
   Supersession,
   Unresolved,
@@ -115,7 +114,6 @@ export const CLOSENESS = join(MEMORY, "closeness.jsonl");
 export const APPOINTMENTS = join(MEMORY, "appointments.json");
 /** The events the calendar sync wrote for them and those he removed (`host/appointments-calendar.ts`), append-only. */
 export const APPOINTMENT_EVENTS = join(MEMORY, "appointment-events.jsonl");
-export const REPOS_INFERRED = join(MEMORY, "repos-inferred.jsonl");
 export const IMPORTED = join(MEMORY, "imported.jsonl");
 export const LEDGER = join(MEMORY, "ledger.jsonl");
 const LABELS = join(MEMORY, "labels.jsonl");
@@ -743,11 +741,6 @@ export const readDismissedMatterPins = () =>
 
 /** The lines of the people his Contacts name, as appended (`contactsNow` folds them). */
 export const readContactLines = () => rowsOf(CONTACT_PEOPLE, ContactPerson);
-
-/** The repos Life inferred: the latest record for each repo wins. */
-export const readInferredRepos = () => [
-  ...latestBy(rowsOf(REPOS_INFERRED, InferredRepo), (g) => g.repo).values(),
-];
 
 /** The import step's judgments by conversation (`<source>:<id>`, a unit's key): the latest line for each wins. */
 export const readJudgments = (): ReadonlyMap<string, Imported> =>

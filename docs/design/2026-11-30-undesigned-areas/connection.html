@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connection — Life proposals</title>
+  <link rel="stylesheet" href="../system/system.css">
+</head>
+<body class="life-system">
+  <header>
+    <h1>Connection</h1>
+    <p>The phone answers “connection” directly in the thread, even offline. Both connections are separate; checking or pairing stays an explicit action.</p>
+    <p>Options only · example data · controls show their appearance, not live actions.</p>
+  </header>
+  <main class="row3">
+    <article class="pg">
+      <h2>Put the next action first</h2>
+      <section><h3>Life</h3><p>Not connected. The Mac did not answer. It may be asleep or offline.</p><div id="a-mac"></div></section>
+      <section><h3>Pendant server</h3><p>Connected · checked just now</p><div id="a-server"></div></section>
+      <section><h3>When not paired</h3><p>Inbox and Matters need Life on your Mac.</p><div id="a-unpaired"></div></section>
+    </article>
+    <article class="pg">
+      <h2>Show the failed check first</h2>
+      <section><h3>Life</h3><p>Not connected. The Mac did not answer. It may be asleep or offline.</p><div id="b-mac"></div></section>
+      <section><h3>Pendant server</h3><p>Connected · checked just now</p><div id="b-server"></div></section>
+      <section><h3>When not paired</h3><p>Inbox and Matters need Life on your Mac.</p><div id="b-unpaired"></div></section>
+    </article>
+  </main>
+  <!-- Grounded in Settings/ConnectionPage.swift, Connection/ConnectionCheck.swift, Settings/PairingCard.swift.
+       Product: ../../product.md; decisions: ../philosophy.md (30 Nov). -->
+  <script type="module">
+    import { QuestionBlock, TableBlock } from "../system/index.js";
+    const into = (id, html) => { document.getElementById(id).innerHTML = html; };
+
+    const action = (label) => QuestionBlock({answers:[label],recommended:label});
+    const retry = action("Try again");
+    const pair = QuestionBlock({answers:["Pair again"]});
+    const check = QuestionBlock({answers:["Check now"]});
+    const mac = TableBlock({columns:["Check","State"],rows:[
+      ["The Mac answers","Failed"],["It knows this phone","Waiting"],["Your thread reads","Waiting"]
+    ]});
+    const macAddress = TableBlock({columns:["Address",""],rows:[["life.example.test",""]]});
+    const server = TableBlock({columns:["Address",""],rows:[["pendant.example.test",""]]});
+    const waiting = TableBlock({columns:["Waiting",""],rows:[
+      ["Audio to upload","12 min"],["Your edits to send","2"],["Recordings to back up","1 file"]
+    ]});
+    into("a-mac",retry+mac+macAddress+pair);
+    into("a-server",check+server+waiting+pair);
+    into("b-mac",mac+retry+macAddress+pair);
+    into("b-server",server+waiting+check+pair);
+    for (const id of ["a-unpaired","b-unpaired"]) into(id,action("Pair"));
+
+  </script>
+</body>
+</html>

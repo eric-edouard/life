@@ -3,10 +3,8 @@ import { fuse } from "../core/fusion";
 import { newestDays } from "../core/lists";
 import { redact } from "../core/redact";
 import { chatGroups, type SourceEvent } from "../records/source";
-import { ownerIn } from "../records/truth";
 import type { Unit } from "../records/unit";
 import { readImportedConversation } from "../sources/assistants";
-import { repoMap } from "../sources/git";
 import {
   authorOf,
   openStore,
@@ -28,7 +26,7 @@ import { communicationStylesOf } from "./communication-styles";
 import { deletedWordsOf } from "./deletions";
 import { chatTakesLinesOf } from "./draft-send";
 import { findTurn, findUnit } from "./find-refs";
-import { deletionsNow, readInferredRepos, readJudgments } from "./memory-files";
+import { deletionsNow, readJudgments } from "./memory-files";
 import { type Candidate, owed } from "./open-items";
 import { readPassageCandidates, readPassages } from "./passages";
 import type { SourceLine } from "./quote-check";
@@ -320,16 +318,12 @@ export function voiceLines(
 }
 
 /**
- * A chat, mail or git unit read again from its source: its messages and their lines, each with who wrote it as
- * extraction sees it (today's directory and corrections). The one way `fetch` and the status reads' `read_observation` re-read a unit.
+ * A chat or mail unit read again from its source (a git one from what it kept): its messages and their lines, each with
+ * who wrote it as extraction sees it (today's directory and corrections). The one way `fetch` and the status reads'
+ * `read_observation` re-read a unit.
  */
-export async function unitLines(unit: Unit, { resolve, truth }: People) {
-  const built = builtFor(
-    unit,
-    resolve,
-    repoMap(truth, await readInferredRepos()),
-    ownerIn(truth.people)
-  );
+export function unitLines(unit: Unit, { resolve }: People) {
+  const built = builtFor(unit, resolve);
   return built ? { built, lines: chatLines(built, resolve) } : null;
 }
 

@@ -27,7 +27,7 @@ struct AskFoot: View {
 }
 
 /// Someone's words, quoted, with who and when under them.
-struct AskQuote: View {
+private struct AskQuote: View {
     let text: String
     var source: String?
 

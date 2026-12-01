@@ -78,6 +78,12 @@ test("the renamed settings parse, and the old names are refused", () => {
   }
 });
 
+test("the historical GitHub allowlist remains readable in settings", () => {
+  expect(Settings.parse({ githubRepos: ["acme/app"] }).githubRepos).toEqual([
+    "acme/app",
+  ]);
+});
+
 test("the desk's hand-out is off when absent and strict when set", () => {
   const handOut = (h: object) => Settings.safeParse({ desk: { handOut: h } });
   expect(Settings.safeParse({ desk: {} }).data?.desk?.handOut).toBeUndefined();

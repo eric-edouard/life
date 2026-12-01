@@ -10,10 +10,16 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { checkShownKind, readShownKindPages } from "../../scripts/shown-kinds";
-import { CHECK_URL, newestCommitsOf, ROOT, STAMPS_URL } from "./src/catalog";
+import {
+  BRIEF_FILE,
+  CHECK_URL,
+  newestCommitsOf,
+  ROOT,
+  STAMPS_URL,
+} from "./src/catalog";
 
 const REPO = join(import.meta.dirname, "../..");
-const SERVED = ["docs/design", "assets/brand"];
+const SERVED = ["docs/design", "assets/brand", BRIEF_FILE];
 /** The parity board's last run (`bun run parity`): never committed, served for the Parity tab. Its pictures are the app's
  *  flow shots over the prototype's made-up data. */
 const PARITY = "docs/design/2026-11-23-chat-first/parity";
@@ -160,7 +166,7 @@ function servedFolders(): Plugin {
         return `export default ${JSON.stringify(readShownKindPages())};`;
       }
       return id === `\0${LIST}`
-        ? `export default ${JSON.stringify([...served].filter((f) => f.startsWith("docs/") && !f.startsWith(PARITY)))};`
+        ? `export default ${JSON.stringify([...served].filter((f) => (f.startsWith(ROOT) && !f.startsWith(PARITY)) || f === BRIEF_FILE))};`
         : undefined;
     },
     name: "served-folders",

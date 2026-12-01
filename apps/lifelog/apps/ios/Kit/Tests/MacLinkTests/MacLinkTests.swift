@@ -241,3 +241,88 @@ private actor Dials {
     #expect(status == 200)
     #expect(await dials.count == 2)
 }
+
+/// The connections an outage test makes, in order: the first one's answer is dropped mid-way, the next answers.
+private actor OutageDials {
+    private(set) var count = 0
+
+    func next() -> any MacLinkConnection {
+        count += 1
+        return count == 1
+            ? FakeConnection([FakeStream([piece("HTTP/1.1 200 OK\r\n"), .failure(Dropped())])])
+            : FakeConnection([FakeStream([piece("HTTP/1.1 200 OK\r\n\r\nok")])])
+    }
+}
+
+/// The phone records its own outages: a connection the Mac dropped, and the dial the next request made for it, both
+/// naming the Mac by id only.
+@Test(.timeLimit(.minutes(1))) func aDroppedConnectionAndTheNextDialAreThePhonesEvents() async throws {
+    let recorded = Mutex<[(name: String, mac: String)]>([])
+    let mac = String(repeating: "cd34", count: 16)
+    let address = try #require(MacLinkAddress(mac: mac, relay: "https://relay.example./"))
+    let request = URLRequest(url: URL(string: "http://127.0.0.1:46200/mcp")!)
+    let dials = OutageDials()
+    let dialer = MacLinkDialer(
+        dial: { _ in await dials.next() },
+        events: { name, fields in recorded.withLock { $0.append((name, fields["mac"] ?? "")) } })
+    do {
+        try await dialer.exchange(request, with: address) { _ in
+        } body: { _ in
+        }
+        Issue.record("a dropped connection answered")
+    } catch {
+        #expect((error as? URLError)?.code == .networkConnectionLost)
+    }
+    nonisolated(unsafe) var status: Int?
+    try await dialer.exchange(request, with: address) {
+        status = $0.statusCode
+    } body: { _ in
+    }
+    #expect(status == 200)
+    #expect(await dials.count == 2)
+    let short = String(mac.prefix(8))
+    #expect(
+        recorded.withLock { $0.filter { $0.mac == short }.map(\.name) } == ["maclink.dropped", "maclink.redialed"])
+}
+
+/// The connections a dialer is handed, in order: the first dial fails as one to a Mac that is out of reach, the next
+/// connects.
+private actor FirstDialFails {
+    private(set) var count = 0
+
+    func next() throws -> any MacLinkConnection {
+        count += 1
+        guard count > 1 else { throw URLError(.cannotConnectToHost) }
+        return FakeConnection([FakeStream([piece("HTTP/1.1 200 OK\r\n\r\nok")])])
+    }
+}
+
+/// A dial that failed is no drop: only a link the Mac dropped makes the next dial a redial, so a Mac that was out of
+/// reach and then answered records nothing.
+@Test(.timeLimit(.minutes(1))) func aFailedDialIsNoRedial() async throws {
+    let recorded = Mutex<[String]>([])
+    let mac = String(repeating: "ef56", count: 16)
+    let short = String(mac.prefix(8))
+    let address = try #require(MacLinkAddress(mac: mac, relay: "https://relay.example./"))
+    let request = URLRequest(url: URL(string: "http://127.0.0.1:46200/mcp")!)
+    let dials = FirstDialFails()
+    let dialer = MacLinkDialer(
+        dial: { _ in try await dials.next() },
+        events: { name, fields in recorded.withLock { if fields["mac"] == short { $0.append(name) } } })
+    do {
+        try await dialer.exchange(request, with: address) { _ in
+        } body: { _ in
+        }
+        Issue.record("a dial that failed answered")
+    } catch {
+        #expect((error as? URLError)?.code == .cannotConnectToHost)
+    }
+    nonisolated(unsafe) var status: Int?
+    try await dialer.exchange(request, with: address) {
+        status = $0.statusCode
+    } body: { _ in
+    }
+    #expect(status == 200)
+    #expect(await dials.count == 2)
+    #expect(recorded.withLock { $0 } == [])
+}

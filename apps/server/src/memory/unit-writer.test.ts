@@ -10,8 +10,9 @@ import {
   voiceServer,
 } from "../sources/store-fixtures";
 import { apply, openStore, WATCH } from "../sources/voice-server";
+import { heldDaysOf } from "./episodes";
 import { gather } from "./gather";
-import { PUBLICATIONS, readUnits, UNITS } from "./memory-files";
+import { PUBLICATIONS, readUnits, readUnitsOf, UNITS } from "./memory-files";
 import { showFiles } from "./message-files";
 import { loadTruth } from "./read-truth";
 import {
@@ -183,5 +184,56 @@ test("a gather with the voice source on counts it under its name, and its public
     rmSync(PUBLICATIONS, { force: true });
     rmSync(UNITS, { force: true, recursive: true });
     rmSync(WATCH, { force: true, recursive: true });
+  }
+});
+
+test("retired Git evidence stays stored, readable for episodes, never treated as a missing live source", async () => {
+  const { sources } = readSettings();
+  const date = "2026-10-20";
+  const git: Unit = {
+    date,
+    end: `${date}T10:00:00.000Z`,
+    hash: "0123456789abcdef",
+    id: "unit_00000000000f",
+    key: "made-up-repo",
+    people: [],
+    refs: ["git:made-up-repo/1"],
+    schemaVersion: 1,
+    source: "git",
+    start: `${date}T09:00:00.000Z`,
+    stats: { added: 12, chars: 40, fromMe: 1, items: 1, removed: 3 },
+    summary: "Change a label",
+    title: "made-up-repo: 1 commit",
+  };
+  const window = { from: date, to: date };
+  const read = async () =>
+    gather(
+      window,
+      { resolve: () => null, truth: await loadTruth() },
+      { files: false }
+    );
+  try {
+    await writeUnits([date], [git]);
+    setSettings({ sources: ["git"] });
+    const evidence = await read();
+    expect(evidence.built).toEqual([
+      {
+        messages: [],
+        text: "made-up-repo: 1 commit\nChange a label",
+        unit: git,
+      },
+    ]);
+    expect(evidence.read).toEqual({});
+    expect(heldDaysOf([git], evidence).size).toBe(0);
+    expect((await publishTodayUnits(evidence)).written).toEqual([]);
+    await publishUnits(evidence);
+    expect(readUnitsOf([date])).toEqual([git]);
+    setSettings({ sources: [] });
+    await publishUnits(await read());
+    expect(readUnitsOf([date])).toEqual([git]);
+  } finally {
+    setSettings({ sources });
+    rmSync(PUBLICATIONS, { force: true });
+    rmSync(UNITS, { force: true, recursive: true });
   }
 });

@@ -14,9 +14,15 @@ public struct MCPClient: Sendable {
 
     private let session: LifeSession
     private let http: LifeHTTP
+    /// Where this client's calls record what only it sees (`life.call.failed`): the app's `appEvent` in the app.
+    private let events: @Sendable (String, [String: String]) -> Void
 
-    public init(session: LifeSession, urlSession: URLSession? = nil) {
+    public init(
+        session: LifeSession, urlSession: URLSession? = nil,
+        events: @escaping @Sendable (String, [String: String]) -> Void = AppEvents.record
+    ) {
         self.session = session
+        self.events = events
         http = LifeHTTP(session: urlSession ?? MacLinkURLProtocol.makeURLSession())
     }
 
@@ -27,6 +33,23 @@ public struct MCPClient: Sendable {
     public func call(
         _ tool: String, _ arguments: some Encodable & Sendable = [String: String](), answerKey: String? = nil,
         at origin: URL? = nil, onProgress: (@Sendable (Data) -> Void)? = nil
+    ) async throws -> String {
+        do {
+            return try await attempt(tool, arguments, answerKey: answerKey, at: origin, onProgress: onProgress)
+        } catch {
+            // A call with no progress streamed is recorded here, whatever the tool (`life.call.failed`); one that acts
+            // streams its steps, so its failure is its `life.action`'s, and recording both would count one twice.
+            let failure = MCPError.of(error)
+            if onProgress == nil, failure != .cancelled {
+                events("life.call.failed", ["tool": tool, "reason": failure.kind])
+            }
+            throw error
+        }
+    }
+
+    private func attempt(
+        _ tool: String, _ arguments: some Encodable & Sendable, answerKey: String?, at origin: URL?,
+        onProgress: (@Sendable (Data) -> Void)?
     ) async throws -> String {
         let token = onProgress == nil ? nil : UUID().uuidString
         let body = try JSONEncoder().encode(
