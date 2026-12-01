@@ -65,11 +65,11 @@
     },
     {
       "includes": [
+        "apps/server/src/memory/units.test.ts",
         "apps/voice/apps/server/src/jobs.test.ts",
         "apps/voice/apps/server/src/people.test.ts",
         "apps/voice/apps/server/src/people.ts",
-        "apps/voice/packages/db/src/schema/index.ts",
-        "apps/server/src/memory/units.test.ts"
+        "apps/voice/packages/db/src/schema/index.ts"
       ],
       "linter": {
         "rules": {
