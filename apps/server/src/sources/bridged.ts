@@ -8,6 +8,8 @@ import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
+  archiveDb,
+  archivedMessageId,
   EXPORT_ROW,
   incomingArchived,
   insertAll,
@@ -19,7 +21,8 @@ import {
   readArchived,
   readArchivedMessageAt,
 } from "./archived";
-import { type Descriptor, sourceFile } from "./contract";
+import { CALL_CONTEXT, earlierCallNotices, withCalls } from "./bridge-calls";
+import { type Descriptor, isWithin, sourceFile } from "./contract";
 import {
   BRIDGES,
   configOf,
@@ -383,42 +386,6 @@ export function versionOf(e: Event, find: (id: string) => Event | null) {
 }
 
 /**
- * A network's calls as messages of their chats: a call's notice becomes a phone call, a start taking its outcome from
- * the chat's next end (its length) or missed notice (Instagram's "You missed" follows its start), which goes; a start
- * with neither has no length. Each keyed by chat and time (`keyOf`): the notice's kind is its row's, not the event's.
- */
-function withCalls(events: SourceEvent[], notices: Map<string, CallNotice>) {
-  type Call = NonNullable<SourceEvent["phoneCall"]>;
-  const open = new Map<string, { call: Call; from: number }>();
-  return events.flatMap((e) => {
-    const c = notices.get(keyOf(e));
-    if (!c) {
-      return [e];
-    }
-    const started = open.get(e.chat);
-    open.delete(e.chat);
-    if (started && (c.ends || c.seconds === 0)) {
-      started.call.seconds = c.ends
-        ? Math.max(0, Math.round((Date.parse(e.at) - started.from) / 1000))
-        : 0;
-      return [];
-    }
-    if (c.ends) {
-      return [];
-    }
-    const phoneCall: Call =
-      c.seconds === undefined
-        ? { video: c.video }
-        : { seconds: c.seconds, video: c.video };
-    if (c.seconds === undefined) {
-      open.set(e.chat, { call: phoneCall, from: Date.parse(e.at) });
-    }
-    return [{ ...e, phoneCall }];
-  });
-}
-const keyOf = (r: { at: string; chat: string }) => `${r.chat} ${r.at}`;
-
-/**
  * A version the readers take (alias `m`), given the homeserver's rooms: not what the bridge backfilled from before a
  * cutover (a version of its own room written after it, about a time before it: that time is the earlier copy's,
  * Beeper's or the import's), but an export row, whose import chose it (`EXPORT_ROW`). Only the homeserver's own rooms
@@ -437,42 +404,84 @@ export function readBridged(
   synapse = SYNAPSE
 ): SourceEvent[] {
   const notices = new Map<string, CallNotice>();
-  const events = readArchived<Row & { files: string | null; type: string }>(
-    bridge,
-    `${LATEST_VERSIONS}
-    and ${asReadOf(readHomeserverRooms(synapse))}`,
-    since,
-    archive,
-    (s) => s,
-    (r) => {
-      const call = r.type.toLowerCase().includes("notice")
-        ? callOf?.(r.text)
-        : undefined;
-      if (call) {
-        notices.set(keyOf(r), call);
+  const within = isWithin(since, before);
+  const context = callOf ? CALL_CONTEXT : 0;
+  const edge = since.getTime() - context;
+  const history = asReadOf(readHomeserverRooms(synapse));
+  const isNotice = "instr(lower(m.type), 'notice') > 0";
+  const db = openReadOnly(archiveDb(bridge, archive));
+  const read = (
+    from: Date,
+    to: Date | undefined,
+    condition: string,
+    withFiles: boolean
+  ) =>
+    readArchived<Row & { files: string | null; type: string }>(
+      bridge,
+      `${LATEST_VERSIONS} and ${history} ${condition}`,
+      from,
+      db,
+      (s) => s,
+      (r) => {
+        const call = r.type.toLowerCase().includes("notice")
+          ? callOf?.(r.text)
+          : undefined;
+        if (call) {
+          notices.set(archivedMessageId(bridge, r.chat, r.id), call);
+        }
+        return { files: withFiles ? bridgeFiles(r.files, bridge) : [] };
+      },
+      to
+    );
+  try {
+    return db.transaction(() => {
+      const bounds = `m.at >= '${since.toISOString()}' ${before ? `and m.at < '${before.toISOString()}'` : ""}`;
+      const events = read(
+        new Date(edge),
+        before && new Date(before.getTime() + context),
+        callOf ? `and (${isNotice} or (${bounds}))` : "",
+        true
+      );
+      if (!notices.size) {
+        return events.filter(within);
       }
-      return {
-        files: (
-          JSON.parse(r.files ?? "[]") as {
-            fileName?: string;
-            id: string;
-            mimeType?: string;
-            path?: string;
-          }[]
-        ).map((f) =>
-          sourceFile({
-            mime: f.mimeType,
-            name: f.fileName,
-            // An imported file has its copy's path; the bridge's are in the homeserver's media.
-            path: f.path ?? mediaOf(f.id),
-            ref: `${bridge}:${f.id}`,
-          })
-        ),
-      };
-    },
-    before
+      const earlier = earlierCallNotices(
+        events,
+        notices,
+        within,
+        edge,
+        (from, to, chats) =>
+          read(
+            from,
+            to,
+            `and ${isNotice} and m.chat in (select value from json_each('${JSON.stringify(chats).replaceAll("'", "''")}'))`,
+            false
+          )
+      );
+      return withCalls([...earlier, ...events], notices).filter(within);
+    })();
+  } finally {
+    db.close();
+  }
+}
+
+function bridgeFiles(files: string | null, bridge: string) {
+  return (
+    JSON.parse(files ?? "[]") as {
+      fileName?: string;
+      id: string;
+      mimeType?: string;
+      path?: string;
+    }[]
+  ).map((f) =>
+    sourceFile({
+      mime: f.mimeType,
+      name: f.fileName,
+      // An imported file has its copy's path; the bridge's are in the homeserver's media.
+      path: f.path ?? mediaOf(f.id),
+      ref: `${bridge}:${f.id}`,
+    })
   );
-  return notices.size ? withCalls(events, notices) : events;
 }
 
 /** Beeper Desktop's folder: its store (`index.db`) and its cached media, both only read. */
