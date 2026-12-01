@@ -1,6 +1,10 @@
 import { digest } from "../core/hash";
 import type { Correction, Cut } from "../records/observation";
-import { EXPORT_CITATION, type SourceEvent } from "../records/source";
+import {
+  EXPORT_CITATION,
+  PRIVACY_ALIASES,
+  type SourceEvent,
+} from "../records/source";
 import { parseTurnRef } from "../sources/voice-server";
 
 // A deletion (docs/glossary.md): his word that something goes from memory, kept as one line of corrections.jsonl (kind
@@ -119,6 +123,10 @@ export function blankCuts(text: string, cuts: readonly Cut[] = []): string {
 export const messageRefOf = (source: string, id: string) =>
   `msg:${source}|${id}`;
 
+/** A unit's content as it stood before deletion, scoped to that unit. */
+export const unitVersionRefOf = (unit: string, hash: string) =>
+  `version:${unit}|${hash}`;
+
 /** A file's ref as a deletion names it (`file:<ref>`, `refs.ts`). */
 export const fileRefOf = (ref: string) => `file:${ref}`;
 
@@ -140,22 +148,49 @@ export const deletedEventsOf = (
   name: string,
   events: SourceEvent[],
   d: Deletions
-) =>
-  events.flatMap((e) => {
-    const ids = e[EXPORT_CITATION] ? [e.id, e[EXPORT_CITATION]] : [e.id];
+) => {
+  if (d.refs.size === 0 && d.cuts.size === 0) {
+    return events;
+  }
+  return events.flatMap((e) => {
+    const ids = [e.id, ...(e[PRIVACY_ALIASES] ?? [])];
     const refs = ids.flatMap((id) => [messageRefOf(name, id), id]);
-    return refs.some((ref) => isGone(ref, d))
-      ? []
-      : [
-          {
-            ...e,
-            text: blankCuts(
-              e.text,
-              refs.flatMap((ref) => cutsOn(ref, d))
-            ),
+    if (refs.some((ref) => isGone(ref, d))) {
+      return [];
+    }
+    const cuts = refs.flatMap((ref) => cutsOn(ref, d));
+    if (cuts.length === 0) {
+      return [e];
+    }
+    const masked = (id: string, text: string) => {
+      const direct = [id, messageRefOf(name, id)].flatMap((ref) =>
+        cutsOn(ref, d)
+      );
+      const applied = new Set(
+        direct
+          .filter((cut) => blankCuts(text, [cut]) !== text)
+          .map((cut) => cut.digest)
+      );
+      return blankCuts(text, [
+        ...direct,
+        ...cuts.filter((c) => !applied.has(c.digest)),
+      ]);
+    };
+    const citation = e[EXPORT_CITATION];
+    return [
+      {
+        ...e,
+        text: masked(e.id, e.text),
+        ...(citation && {
+          [EXPORT_CITATION]: {
+            ...citation,
+            text: masked(citation.id, citation.text),
           },
-        ];
+        }),
+      },
+    ];
   });
+};
 /** The key a derived read is known by in a deletion's `shown`: a persona, a history's month or story, a situation (a person's, a project's, a matter's). */
 export const shownKeyOf = {
   history: (ref: string, month: string) => `history:${ref}:${month}`,
@@ -194,7 +229,10 @@ export const isDeleted = (r: ReadFrom, d: Deletions) =>
   isGone(r.id, d) ||
   isGone(r.ref, d) ||
   (r.unit !== undefined && isGone(r.unit, d)) ||
-  (r.unitHash !== undefined && d.oldHashes.has(r.unitHash));
+  (r.unitHash !== undefined &&
+    (d.oldHashes.has(r.unitHash) ||
+      (r.unit !== undefined &&
+        d.refs.has(unitVersionRefOf(r.unit, r.unitHash)))));
 
 /**
  * The stored layers a deletion is worked out over, as the door reads them: ids and refs only, never a text, so nothing of

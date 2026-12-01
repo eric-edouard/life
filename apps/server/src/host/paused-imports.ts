@@ -2,22 +2,26 @@
 // assistant's export copy, whose parse throws a shape report (`core/shape-report.ts`). Worked out at read and never
 // stored: the shape report alone leaves, never a word of his. Cached an hour, like the integrations' reads.
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
 import { cached } from "../core/cached";
 import { MIN } from "../core/clock";
 import { digest } from "../core/hash";
 import type { SourceName } from "../core/names";
-import { type Shape, ShapeReport } from "../core/shape-report";
+import type { Shape, ShapeReport } from "../core/shape-report";
 import { openReadOnly } from "../core/sqlite";
+import { wallClockAt } from "../memory/zones";
 import { ARCHIVE, archiveDb } from "../sources/archived";
 import {
   type Assistant,
   exportsDir,
   unreadableCopiesOf,
 } from "../sources/assistants";
-import { whatsappCopiesDir, whatsappCopyOf } from "../sources/whatsapp-copy";
-import { parseWhatsappExport } from "../sources/whatsapp-export";
+import {
+  parseWhatsappLines,
+  readWhatsappCopy,
+  whatsappCopiesDir,
+  whatsappCopyFiles,
+} from "../sources/whatsapp-copy";
 
 /** One export copy that cannot be read now: its source, its shape report, the report's digest, and when it was copied. */
 export interface PausedImport {
@@ -37,62 +41,47 @@ export interface PausedImportDirs {
 
 const ASSISTANTS: Assistant[] = ["claude", "chatgpt"];
 
-/** The WhatsApp archive, read-only: a copy with no export rows there is one the import has not read. */
-const openArchive = (archive: string) => {
+/** An export row keeps its copy in its ID, including when it landed in a native chat. */
+function archivedWhatsappCopies(archive: string) {
   const path = archiveDb("whatsapp", archive);
-  return existsSync(path) ? openReadOnly(path) : undefined;
-};
-
-const hasExportRows = (
-  db: ReturnType<typeof openArchive>,
-  id: string
-): boolean => {
-  if (!db) {
-    return false;
-  }
+  const db = existsSync(path) ? openReadOnly(path) : undefined;
   try {
-    return Boolean(
-      db.query("select 1 from messages where chat = ?").get(`export:${id}`)
-    );
+    const rows = db
+      ?.query<{ origin: string }, []>(
+        "select distinct substr(id, 1, instr(id, '/') - 1) as origin from messages where id glob 'export:*/*'"
+      )
+      .all();
+    return new Set(rows?.map((r) => r.origin));
   } catch {
-    // A store being written or not yet shaped: read the copy as one without rows.
-    return false;
-  }
-};
-
-/** The WhatsApp copies with no export rows whose parse throws a shape report. */
-const pausedWhatsappCopies = (dirs: PausedImportDirs) => {
-  const dir = whatsappCopiesDir(dirs.data);
-  if (!existsSync(dir)) {
-    return [];
-  }
-  const db = openArchive(dirs.archive ?? ARCHIVE);
-  try {
-    return readdirSync(dir).flatMap((file) => {
-      const copy = whatsappCopyOf(file);
-      if (!(copy && !hasExportRows(db, copy.id))) {
-        return [];
-      }
-      const path = join(dir, file);
-      try {
-        // The archive's own parser; the owner names and zone are not needed to fail on a shape.
-        parseWhatsappExport(readFileSync(path, "utf8"), {
-          atWall: (day, hm) => `${day}T${hm}:00.000Z`,
-          ownerNames: [],
-        });
-        return [];
-      } catch (error) {
-        return error instanceof ShapeReport
-          ? [{ at: statSync(path).mtime.toISOString(), report: error }]
-          : [];
-      }
-    });
-  } catch {
-    // A folder this read cannot list (a permission, a race): no copy is reported as paused.
-    return [];
+    // A store being written or not yet shaped: read the copies as ones without rows.
+    return new Set<string>();
   } finally {
     db?.close();
   }
+}
+
+/** The WhatsApp copies with no export rows whose reads yield a shape report. */
+const pausedWhatsappCopies = (dirs: PausedImportDirs) => {
+  let copies: ReturnType<typeof whatsappCopyFiles>;
+  try {
+    copies = whatsappCopyFiles(whatsappCopiesDir(dirs.data));
+  } catch {
+    // The directory is absent or cannot be listed; there is no identifiable copy to report.
+    return [];
+  }
+  if (!copies.length) {
+    return [];
+  }
+  const archived = archivedWhatsappCopies(dirs.archive ?? ARCHIVE);
+  return copies.flatMap(({ id, path }) => {
+    if (archived.has(`export:${id}`)) {
+      return [];
+    }
+    const read = readWhatsappCopy(path, (text, at) =>
+      parseWhatsappLines(text, wallClockAt(at))
+    );
+    return "report" in read ? [read] : [];
+  });
 };
 
 /** The assistant export copies whose parse throws a shape report, as their one reader finds them (parsed once). */

@@ -646,6 +646,7 @@ test("a deleted live message and a rounded export line keep their own deletion s
   const f = exportFixture();
   f.seed("room");
   f.archived("original", "room", "09:04:00.000", "deleted words");
+  f.archived("original", "room", "09:04:00.000", "");
   f.archived("placeholder", "room", "09:04:00.000", "", ME, 14);
   f.copy([...shared, line("09:04", "unrelated")]);
   expect(f.load()).toBe(1);
@@ -656,7 +657,8 @@ test("a deleted live message and a rounded export line keep their own deletion s
       .map((m) => m.text)
   ).toEqual(["deleted words"]);
   expect(f.values("select text from deleted")).toEqual([["deleted words"]]);
-  f.archived("another", "room", "09:04:00.000", "also live");
+  f.archived("another", "room", "09:04:00.000", "another original");
+  f.archived("another", "room", "09:04:00.000", "");
   expect(f.events().some((m) => m.deleted)).toBe(false);
   expect(f.values("select id from deleted")).toEqual([]);
   f.archived("original", "room", "09:04:00.000", "", ME, 14);
@@ -668,8 +670,10 @@ test("both deletion reads resolve 8,000 placeholders in one chat", () => {
   f.db.run(`with recursive seq(n) as (values(1) union all select n + 1 from seq where n < 8000)
     insert into messages select 'live' || n, 'room', null, null, null, 1,
       strftime('%Y-%m-%dT%H:%M:%fZ', n, 'unixepoch'), 0, 'original', '', 'first' from seq`);
+  f.db.run(`insert into messages select id, chat, chatName, sender, senderName,
+    fromMe, at, 0, '', '', 'later' from messages`);
   f.db.run(`insert into messages select 'gone' || id, chat, chatName, sender, senderName,
-    fromMe, at, 14, '', '', 'later' from messages`);
+    fromMe, at, 14, '', '', 'later' from messages where text = 'original'`);
   expect(f.values("select count(distinct id) from deleted")).toEqual([[8000]]);
   expect(f.events().filter((m) => m.deleted)).toHaveLength(8000);
 });

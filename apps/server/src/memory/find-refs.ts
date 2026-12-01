@@ -236,7 +236,7 @@ export function findMessageIn(
   d: Pick<Descriptor, "kind" | "label" | "messageAt"> &
     Partial<{
       name: string;
-      read: (since: Date, before?: Date) => SourceEvent[];
+      read: (since: Date, before?: Date, requestedId?: string) => SourceEvent[];
     }>,
   id: string
 ) {
@@ -250,13 +250,15 @@ export function findMessageIn(
     // A WhatsApp export citation may now belong to a precise stanza later in its written minute.
     const precision =
       d.name === "whatsapp" && id.includes("/export:") ? MIN : SECOND;
+    const { read } = d;
     const event =
       at &&
-      deletedReadOf(d.name ?? "", d.read)(
-        new Date(at.first),
+      deletedReadOf(d.name ?? "", (from, to) => read(from, to, id))(
+        new Date(Date.parse(at.first) - (precision === MIN ? MIN : 0)),
         new Date(Date.parse(at.last) + precision)
       ).find(
-        (e) => (e.id === id || e[EXPORT_CITATION] === id) && !isLifeOutput(e)
+        (e) =>
+          (e.id === id || e[EXPORT_CITATION]?.id === id) && !isLifeOutput(e)
       );
     return event
       ? hit({ event, kind: "message" })

@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
-import { dirname } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
-import type { PausedImport } from "../host/paused-imports";
+import { type PausedImport, pausedImportsNow } from "../host/paused-imports";
 import { receivePausedImports } from "./complaint-intake";
 import { closeAssignmentRow, type Desk, openDesk } from "./desk-store";
 import { fakeRuntime } from "./runtimes/fake-runtime";
@@ -111,5 +112,46 @@ test("a stopped caretaker leaves a paused import for a later tick", async () => 
     expect(events()).toHaveLength(1);
   } finally {
     spy.mockRestore();
+  }
+});
+
+test("a dangling WhatsApp copy queues its read failure once across caretaker ticks", async () => {
+  const data = mkdtempSync(join(tmpdir(), "life-import-paused-"));
+  const copies = join(data, "imports", "whatsapp");
+  mkdirSync(copies, { recursive: true });
+  symlinkSync(join(data, "missing"), join(copies, "abcdef012345.txt"));
+  const db = openDesk(join(data, "desk.sqlite"));
+  const paused = await pausedImportsNow({
+    archive: join(data, "archive"),
+    data,
+  });
+  const spy = spyOn(
+    await import("../host/paused-imports"),
+    "pausedImportsNow"
+  ).mockResolvedValue(paused);
+  try {
+    const fixture = { db, runtimes: { pi: fake.runtime } };
+    await receivePausedImports(fixture);
+    await receivePausedImports(fixture);
+    const rows = db
+      .query<{ payload: string }, []>(
+        "select payload from event where name = 'import.paused'"
+      )
+      .all();
+    expect(rows.map((row) => JSON.parse(row.payload))).toEqual([
+      {
+        report: {
+          counts: { unreadable: 1 },
+          files: [],
+          format: "whatsapp-txt",
+          keys: [],
+        },
+        source: "whatsapp",
+      },
+    ]);
+  } finally {
+    spy.mockRestore();
+    db.close();
+    rmSync(data, { force: true, recursive: true });
   }
 });

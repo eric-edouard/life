@@ -65,8 +65,8 @@ export function exportFixture(chatName?: string) {
       ownerNames,
     });
   const load = (tried?: Set<string>) => run(tried).added;
-  const read = (since: Date, before?: Date) =>
-    readWhatsapp(since, archive, join(dir, "wa"), before, copies);
+  const read = (since: Date, before?: Date, requestedId?: string) =>
+    readWhatsapp(since, archive, join(dir, "wa"), before, copies, requestedId);
   const events = () => read(new Date(0));
   const ids = (text: string) =>
     events()

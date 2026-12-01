@@ -276,6 +276,30 @@ test("an ambiguous miss cannot create another call and short observed ends are p
   ).toEqual([{ video: false }, { video: false }, { seconds: 1, video: false }]);
 });
 
+test("an incoming missed bridge call leaves the owner's outgoing start open", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const [line, instagram] = NETWORKS;
+  const network = { ...line, callOf: instagram.callOf };
+  const at = 1_800_000_000_000;
+  const notice = (sender: string, body: string, ms: number) =>
+    event("m.room.message", sender, { body, msgtype: "m.notice" }, {}, at + ms);
+  notice(ME, "owner started an audio call", 0);
+  notice(ANA, "You missed an audio call", 1000);
+  notice(ME, "Audio call ended", 4000);
+  copyBridged("line", archive, Date.now(), synapse);
+  const read = (from: number) =>
+    readBridged(network, new Date(at + from), archive).map((e) => [
+      e.fromMe,
+      e.phoneCall,
+    ]);
+  expect(read(0)).toEqual([
+    [true, { seconds: 4, video: false }],
+    [false, { seconds: 0, video: false }],
+  ]);
+  expect(read(1000)).toEqual([[false, { seconds: 0, video: false }]]);
+});
+
 test("an ambiguous end followed by a miss reports only the two original starts", () => {
   const { event, synapse } = stores();
   const archive = mkdtempSync(join(tmpdir(), "archive-"));

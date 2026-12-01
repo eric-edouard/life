@@ -77,7 +77,6 @@ import {
   copyWhatsapp,
   isWhatsappGroup,
   newestWhatsapp,
-  phoneOf,
   readWhatsapp,
   readWhatsappPictures,
   whatsappEventOf,
@@ -87,6 +86,7 @@ import {
   whatsappLinkOf,
   whatsappRoomOf,
 } from "../sources/whatsapp";
+import { phoneOf } from "../sources/whatsapp-occurrence";
 import { newestAgent, readAgent, readAgentHolding } from "./agent-source";
 import { deletedEventsOf } from "./deletions";
 import { deletionsNow } from "./memory-files";
@@ -167,7 +167,8 @@ const LISTED: Descriptor[] = [
     name: "whatsapp",
     newest: newestWhatsapp,
     pictures: () => readWhatsappPictures(),
-    read: (since, before) => readWhatsapp(since, undefined, undefined, before),
+    read: (since, before, id) =>
+      readWhatsapp(since, undefined, undefined, before, undefined, id),
     send: {
       ...matrixSend("whatsapp", {
         eventOf: whatsappEventOf,

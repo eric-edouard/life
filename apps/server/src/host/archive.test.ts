@@ -108,11 +108,11 @@ test("a message deleted for everyone keeps its text and media in the archive", (
   writeFileSync(join(source, "Message/Media/a.jpg"), "photo");
 
   expect(copyWhatsapp(source, dir, now)).toBe(1);
-  // Delete for everyone: WhatsApp removes the original and adds a placeholder with a new id at the same time.
+  // A marker retaining the stanza ID identifies the archived photo after the store removes it.
   wa.run("delete from ZWAMESSAGE");
   wa.run("delete from ZWAMEDIAITEM");
   wa.run(
-    "insert into ZWAMESSAGE values (2, 'S2', 14, 0, ?, null, null, 1, null, '66@s.whatsapp.net', null)",
+    "insert into ZWAMESSAGE values (2, 'S1', 14, 0, ?, null, null, 1, null, '66@s.whatsapp.net', null)",
     [date]
   );
   expect(copyWhatsapp(source, dir, now + 5000)).toBe(1);

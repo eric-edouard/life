@@ -14,6 +14,7 @@ import { BRIDGES } from "./matrix";
 import { proto, whatsappFixture } from "./store-fixtures";
 import {
   copyWhatsapp,
+  openWhatsapp,
   phoneCallOf,
   readWhatsapp,
   WHATSAPP,
@@ -258,26 +259,110 @@ test("an older snapshot fills missing identities without replacing archived mess
   }
 });
 
-test("an older deletion placeholder cannot delete an archived live message with a different id", () => {
+test.each([false, true])(
+  "a full older store keeps its marker beside an unrelated export (original captured: %s)",
+  (captured) => {
+    const { add, dir, now, source, wa } = whatsappFixture();
+    const archive = openWhatsapp(dir);
+    try {
+      const at = new Date(now - 60_000).toISOString();
+      archive.run(
+        `insert into messages values ('export:aaaaaaaaaaaa/0/1', '120@g.us', 'Team',
+          '+66600000001', null, 0, ?, 0, 'unrelated export', '', 'first')`,
+        [at]
+      );
+      if (captured) {
+        add(1, "original", 0, "original wording");
+      }
+      add(2, "marker", 14, null);
+      expect(copyWhatsapp(source, dir, now, true)).toBe(captured ? 2 : 1);
+      expect(
+        archive.query("select id from messages where type = 14").values()
+      ).toEqual([["marker"]]);
+      expect(archive.query("select id from deleted").values()).toEqual([]);
+      expect(copyWhatsapp(source, dir, now + 5000, true)).toBe(0);
+    } finally {
+      archive.close();
+      wa.close();
+    }
+  }
+);
+
+test("a different stanza survives a marker at its time when the deleted original was never captured", () => {
   const { add, dir, now, source, wa } = whatsappFixture();
-  add(1, "live", 0, "current message");
+  add(1, "survives", 0, "still in the live store");
   copyWhatsapp(source, dir, now);
-  const before = readWhatsapp(new Date(0), dir, source);
-  add(2, "old-deletion", 14, null);
+  add(2, "missing-original-marker", 14, null);
+  const archive = openWhatsapp(dir);
   try {
-    copyWhatsapp(source, dir, now + 5000, true);
-    expect(readWhatsapp(new Date(0), dir, source)).toEqual(before);
-    expect(copyWhatsapp(source, dir, now + 10_000)).toBe(1);
-    expect(readWhatsapp(new Date(0), dir, source)[0]?.deleted).toBe(true);
+    // The marker is independent evidence even when an older snapshot supplies it.
+    expect(copyWhatsapp(source, dir, now + 5000, true)).toBe(1);
+    expect(copyWhatsapp(source, dir, now + 10_000)).toBe(0);
+    expect(archive.query("select id from deleted").values()).toEqual([]);
+    expect(
+      readWhatsapp(new Date(0), dir, source).filter((e) => e.deleted)
+    ).toEqual([]);
+    expect(copyWhatsapp(source, dir, now + 15_000)).toBe(0);
+  } finally {
+    archive.close();
+    wa.close();
+  }
+});
+
+test("a previous blank, a first-seen empty message and a media row are not evidence of a blanking at the marker", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  add(1, "formerly-blanked", 0, "first wording");
+  copyWhatsapp(source, dir, now);
+  wa.run("update ZWAMESSAGE set ZTEXT = null where Z_PK = 1");
+  copyWhatsapp(source, dir, now + 5000);
+  add(2, "new-empty", 0, null);
+  add(3, "photo", 1, null, 60, "Media/photo.jpg");
+  add(4, "marker", 14, null);
+  try {
+    copyWhatsapp(source, dir, now + 10_000);
+    expect(
+      readWhatsapp(new Date(0), dir, source).filter((e) => e.deleted)
+    ).toEqual([]);
   } finally {
     wa.close();
   }
 });
 
-test("a full copy keeps a deletion its own store holds beside the message", () => {
+test("the sender JID identifies a blanked stanza even when the marker uses a different contact label", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  wa.run("update ZWAGROUPMEMBER set ZCONTACTNAME = 'Former label'");
+  wa.run("insert into ZWAGROUPMEMBER values (2, '777@lid', 'Current label')");
+  add(1, "blanked", 0, "original wording");
+  add(3, "label-only", 0, "another wording");
+  wa.run("insert into ZWAGROUPMEMBER values (3, null, 'Current label')");
+  wa.run(
+    "update ZWAMESSAGE set ZGROUPMEMBER = 3, ZFROMJID = null where Z_PK = 3"
+  );
+  copyWhatsapp(source, dir, now);
+  wa.run("update ZWAMESSAGE set ZTEXT = null");
+  add(2, "different-stanza", 14, null);
+  wa.run("update ZWAMESSAGE set ZGROUPMEMBER = 2 where Z_PK = 2");
+  const archive = openWhatsapp(dir);
+  try {
+    copyWhatsapp(source, dir, now + 5000);
+    expect(archive.query("select id from deleted").values()).toEqual([
+      ["blanked"],
+    ]);
+    expect(
+      readWhatsapp(new Date(0), dir, source)
+        .filter((e) => e.deleted)
+        .map((e) => e.id)
+    ).toEqual(["whatsapp:120@g.us/blanked"]);
+  } finally {
+    archive.close();
+    wa.close();
+  }
+});
+
+test("a full copy keeps a deletion identified by its original stanza", () => {
   const { add, dir, now, source, wa } = whatsappFixture();
   add(1, "message", 0, "a made-up message");
-  add(2, "deletion", 14, null);
+  add(2, "message", 14, null);
   try {
     copyWhatsapp(source, dir, now, true);
     expect(readWhatsapp(new Date(0), dir, source)[0]?.deleted).toBe(true);

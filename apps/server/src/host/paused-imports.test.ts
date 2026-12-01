@@ -1,8 +1,15 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openWhatsapp } from "../sources/whatsapp";
+import { importWhatsappExports } from "../sources/whatsapp-export";
 import { pausedImportsNow } from "./paused-imports";
 
 // The export copies Life cannot read yet, on made-up copies and a made-up archive: the read is pure, cached an hour.
@@ -47,7 +54,7 @@ test("a copy the archive already holds export rows for is never paused, whatever
       "insert into messages (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         "export:bbbbbbbbbbbb/1/1",
-        "export:bbbbbbbbbbbb",
+        "15550000001@s.whatsapp.net",
         "A chat",
         "me",
         "me",
@@ -64,6 +71,42 @@ test("a copy the archive already holds export rows for is never paused, whatever
   }
   expect(await pausedImportsNow({ archive, data })).toEqual([]);
 });
+
+test.each(["unreadable", "invalidTime"] as const)(
+  "the caretaker gets the importer's %s report while an independent copy imports",
+  async (failure) => {
+    const { archive, data } = dirsOf(failure);
+    const copies = join(data, "imports", "whatsapp");
+    if (failure === "unreadable") {
+      symlinkSync(join(data, "missing"), join(copies, "aaaaaaaaaaaa.txt"));
+    } else {
+      copyOf(
+        data,
+        "aaaaaaaaaaaa.txt",
+        "[13/03/2026, 99:99] Example: private words"
+      );
+    }
+    copyOf(data, "bbbbbbbbbbbb.txt", "[13/03/2026, 12:34] Example: hello");
+    const tried = new Set<string>();
+    const imported = importWhatsappExports(tried, {
+      archive,
+      atWallOf: () => (day, hm) => `${day}T${hm}:00Z`,
+      copies,
+      ownerNames: ["Example"],
+    });
+    expect(imported.added).toBe(1);
+    expect(tried.has("aaaaaaaaaaaa")).toBe(false);
+    expect(imported.failed.map((r) => r.fields.counts)).toEqual([
+      { [failure]: 1 },
+    ]);
+    const paused = await pausedImportsNow({ archive, data });
+    expect(paused.map((p) => p.report)).toEqual(
+      imported.failed.map((r) => r.fields)
+    );
+    expect(paused[0]?.digest).toMatch(DIGEST);
+    expect(Date.parse(paused[0]?.at ?? "")).toBeGreaterThan(0);
+  }
+);
 
 test("a copy that parses, and an assistant's copy that parses, are not paused", async () => {
   const { archive, data } = dirsOf("readable");

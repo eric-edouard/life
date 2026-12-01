@@ -87,8 +87,19 @@ export const SourceEvent = z
 
 /** The earlier export reference of a proven live message, carried only between in-process readers. */
 export const EXPORT_CITATION = Symbol("export citation");
+/** Possible original references for read-time deletion masking. They never resolve a citation. */
+export const PRIVACY_ALIASES = Symbol("privacy aliases");
+export interface ExportCitation {
+  at: string;
+  /** The one candidate with the same author, words and exact second on both clocks. */
+  exact: boolean;
+  id: string;
+  /** The copied line's original words, used to verify a cut at its positions. */
+  text: string;
+}
 export type SourceEvent = z.infer<typeof SourceEvent> & {
-  [EXPORT_CITATION]?: string;
+  [EXPORT_CITATION]?: ExportCitation;
+  [PRIVACY_ALIASES]?: string[];
 };
 /** An event's key across sources: its source and its id (`source|id`). */
 export const eventKey = (e: { id: string; source: string }) =>

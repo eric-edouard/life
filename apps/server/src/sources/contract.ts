@@ -191,7 +191,7 @@ export type Descriptor = {
         | "physical"
         | "photos";
       /** Called with `since` alone, so a reader may take its own optional arguments. */
-      read: (since: Date, before?: Date) => SourceEvent[];
+      read: (since: Date, before?: Date, requestedId?: string) => SourceEvent[];
     }
   /** His commits (whose repos are whose and who he is from his directory): one unit per repo and day, never extracted. */
   | {

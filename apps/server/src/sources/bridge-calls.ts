@@ -12,6 +12,7 @@ type PhoneCall = NonNullable<SourceEvent["phoneCall"]>;
 interface CallStart {
   at: number;
   call: PhoneCall;
+  fromMe: boolean;
   isAmbiguous?: true;
 }
 
@@ -19,7 +20,7 @@ interface CallStart {
 function afterOutcome(candidates: CallStart[], at: number, ended?: true) {
   const [first, ...remaining] = candidates;
   if (!first) {
-    return ended ? remaining : undefined;
+    return;
   }
   if (remaining.length) {
     // The oldest slot only bounds expiry. No specific start is credited with this outcome.
@@ -31,7 +32,7 @@ function afterOutcome(candidates: CallStart[], at: number, ended?: true) {
       ? Math.max(1, Math.round((at - first.at) / SECOND))
       : 0;
   }
-  return remaining;
+  return first;
 }
 
 /** Consume one slot per outcome. Calls without IDs keep unknown times whenever starts compete. */
@@ -51,13 +52,17 @@ export function withCalls(
       (start) => at - start.at < CALL_CONTEXT
     );
     if (c.ends || c.seconds === 0) {
-      const remaining = afterOutcome(candidates, at, c.ends);
-      if (remaining?.length) {
+      const eligible = c.ends
+        ? candidates
+        : candidates.filter((start) => !start.fromMe);
+      const consumed = afterOutcome(eligible, at, c.ends);
+      const remaining = candidates.filter((start) => start !== consumed);
+      if (remaining.length) {
         open.set(key, remaining);
       } else {
         open.delete(key);
       }
-      if (remaining) {
+      if (c.ends || consumed) {
         return [];
       }
     }
@@ -66,7 +71,7 @@ export function withCalls(
         ? { video: c.video }
         : { seconds: c.seconds, video: c.video };
     if (c.seconds === undefined) {
-      open.set(key, [...candidates, { at, call: phoneCall }]);
+      open.set(key, [...candidates, { at, call: phoneCall, fromMe: e.fromMe }]);
     }
     return [{ ...e, phoneCall }];
   });

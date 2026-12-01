@@ -45,6 +45,7 @@ removed), `appointments.json` (whole), and a migration's backfill.
 - A send path reads the source raw, as he approved it (`draft-send.ts`).
 - Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`): a preview,
   then the write only on its digest.
+- A deletion invalidates the exact version of a unit shown in its preview, scoped to that unit.
 - Copies outside `memory/` are hidden at read: his instructions (`instructionsFor`) and the Life thread's entries
   (listed in the delete preview but outside its digest; `readThread`, blanked by `desk/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the desk off too;
   hidden by `quietLineOf` and the thread, deleted by the desk's tick; 28 Nov 2026).

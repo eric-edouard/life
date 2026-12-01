@@ -221,7 +221,7 @@ export type Cut = z.infer<typeof Cut>;
  * his No on an at organization card: `person` is not at `organization`, and that pair is never asked again (life#874).
  * `deleted` is his word that something goes from his memory: `refs` (units, facts, episodes, messages, turns, files, matters,
  * cards) whose line is gone, and `cuts` (words inside a line, by their places and a digest, never the words themselves).
- * `oldHashes` are the hashes of the units it changed, so a fact read from those words is deleted, not replaced; `shown`
+ * `version:<unit>|<hash>` refs hide the facts of that version of the unit; older records used `oldHashes`. `shown` lists
  * the derived reads (a persona, a history's month, a situation) it was shown to, which must be redone before they show
  * again. `withSources`: his word covers the copies in the sources too (raw text in an app's store, the voice server, a backup
  * stays as it is until code can purge it). Never a person, a project or an area: those are `change_directory_entry`'s.
@@ -373,7 +373,7 @@ export const Correction = z
         ...Correcting,
         cuts: z.array(Cut).default([]),
         kind: z.literal("deleted"),
-        /** The hashes of the units it changed, as they stood before it. */
+        /** Legacy hashes of the units it changed, as they stood before it. */
         oldHashes: z.array(ContentHash).default([]),
         refs: z.array(z.string().min(1)).default([]),
         /** A digest of his words (`deleteFromMemory`): they could quote what he deleted, so they are never stored. */

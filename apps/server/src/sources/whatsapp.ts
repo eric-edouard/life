@@ -1,11 +1,16 @@
 import type { Database } from "bun:sqlite";
 import { constants, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { clock } from "../core/clock";
+import { clock, MIN } from "../core/clock";
 import { HOME } from "../core/platform";
 import { fieldsOf } from "../core/protobuf";
 import { openReadOnly } from "../core/sqlite";
-import { EXPORT_CITATION, type SourceEvent } from "../records/source";
+import {
+  EXPORT_CITATION,
+  type ExportCitation,
+  PRIVACY_ALIASES,
+  type SourceEvent,
+} from "../records/source";
 import {
   ARCHIVE,
   archiveDb,
@@ -20,6 +25,7 @@ import {
 import { PHONE_WRITTEN } from "./contacts";
 import { sourceFile } from "./contract";
 import { fromAppleS, toAppleS } from "./imessage";
+import { SAME_WITHIN } from "./instagram-export";
 import {
   BRIDGES,
   ghostOf,
@@ -28,8 +34,18 @@ import {
   localpartOf,
   withBridgeDb,
 } from "./matrix";
-
 import { whatsappCopiesDir, whatsappWrittenLine } from "./whatsapp-copy";
+import {
+  type ArchivedMessage,
+  bestClaim,
+  coveredLines,
+  type Line,
+  type Pair,
+  pairsOf,
+  phoneOf,
+  timedLines,
+  WHATSAPP_TEXT_TYPES,
+} from "./whatsapp-occurrence";
 
 // The Mac app's own store, opened read-only by its copy into the archive.
 export const WHATSAPP = join(
@@ -48,14 +64,16 @@ const deletedMessages = (since = false) => `with placeholders as materialized (
     where type = 14 ${since ? "and at >= ?1" : ""}
   ), candidates as (
     select d.placeholder, d.seenAt, m.chat, m.id,
-      max(case when m.id = d.id then 2
-        when m.seenAt = d.seenAt and m.type = 0 and m.text = '' and m.media = '' then 1 else 0 end) as evidence
+      max(case when m.id = d.id then 3 when m.sender = d.sender then 2 else 1 end) as evidence
     -- Visit each affected chat once. SQLite can index the placeholders by time, chat and side.
     from (select distinct chat from placeholders) affected
     cross join messages m on m.chat is affected.chat
     cross join placeholders d on d.chat is m.chat and d.at = m.at and d.fromMe = m.fromMe
-      and (m.id = d.id or (m.sender is d.sender or m.sender is null or d.sender is null)
-        and (m.senderName is d.senderName or m.senderName is null or d.senderName is null))
+      and (m.id = d.id or (m.seenAt = d.seenAt and m.type = 0 and m.text = '' and m.media = ''
+        and case when m.sender is not null and d.sender is not null then m.sender = d.sender
+          else m.senderName is d.senderName or m.senderName is null or d.senderName is null end
+        and exists (select 1 from messages prior where prior.chat is m.chat and prior.id = m.id
+          and prior.rowid < m.rowid and prior.type not in (6, 14) and (prior.text <> '' or prior.media <> ''))))
     where m.type <> 14 and m.id not glob 'export:*'
     group by d.placeholder, m.chat, m.id
   ), ranked as (
@@ -135,13 +153,6 @@ export const readLidPhones = (bridges = BRIDGES) =>
 
 /** Whether a chat is a group: a group's id is `…@g.us`. */
 export const isWhatsappGroup = (chat: string) => chat.endsWith("@g.us");
-/**
- * The phone a `<number>@s.whatsapp.net` id holds (a 1:1 chat's key too); none in a group's id or a `@lid`.
- * ponytail: a `@lid` 1:1 chat has no handle in its key (nor has a bridge's), so its older facts keep their author.
- */
-export const phoneOf = (jid: string) =>
-  jid.endsWith("@s.whatsapp.net") ? `+${jid.split("@")[0]}` : undefined;
-
 /** WhatsApp's own link to a 1:1 chat with a phone, `https://wa.me/<digits>`; none for anything else (a `@lid` holds no phone). */
 export const whatsappLinkOf = (handle: string) => {
   const digits = handle.replace(/\D/g, "");
@@ -247,42 +258,6 @@ export function readWhatsappPictures(whatsapp = WHATSAPP) {
   ]);
 }
 
-/** The phone behind a phone JID or a number written on an export. Group JIDs and display names carry no phone. */
-export function whatsappPhoneDigits(name?: string | null) {
-  const phone = name && (phoneOf(name) ?? name);
-  return phone && PHONE_WRITTEN.test(phone)
-    ? phone.replace(/\D/g, "")
-    : undefined;
-}
-
-type WhatsappAuthor = Pick<Row, "sender"> & {
-  fromMe: boolean | number;
-  senderName: string | null;
-};
-
-/** Compare an export author with the live row. An opaque handle gives no evidence either way. */
-export function whatsappSenderMatch(line: WhatsappAuthor, row: WhatsappAuthor) {
-  if (line.fromMe) {
-    return true;
-  }
-  const name = line.senderName?.trim().toLowerCase();
-  const phone = whatsappPhoneDigits(line.sender);
-  const other = whatsappPhoneDigits(row.sender);
-  if (phone && other) {
-    return phone === other;
-  }
-  if (row.senderName && name) {
-    return name === row.senderName.trim().toLowerCase();
-  }
-  return row.sender && name === row.sender.trim().toLowerCase()
-    ? true
-    : undefined;
-}
-
-export const whatsappSecondOf = (ms: number) => Math.floor(ms / 1000);
-export const WHATSAPP_OMISSION =
-  /^(?:<media omitted>|(?:image|video|audio|sticker|document|gif|contact card|media) omitted)$/i;
-
 type WhatsappRow = Row & {
   call: Uint8Array | null;
   media: string;
@@ -291,137 +266,197 @@ type WhatsappRow = Row & {
   type: number;
 };
 
-type Occurrence = Pick<Row, "at" | "chat" | "fromMe" | "sender" | "text"> & {
-  id: string;
-  rowid: number;
-  senderName: string | null;
-};
+type Occurrence = ArchivedMessage & { rowid: number };
 
-/** One speaker's numbered repetitions consume later stanzas in source order. Different tied seconds cannot identify a spare stanza. */
-function* lateStanzasOf(
-  olds: Occurrence[],
-  remaining: Set<Occurrence>,
-  second: string | undefined
-) {
-  const first = olds[0] as Occurrence;
-  const later = [...remaining].filter(
-    (r) =>
-      r.rowid > first.rowid &&
-      (!second || r.at.startsWith(second)) &&
-      (whatsappSenderMatch(first, r) ?? !!whatsappHandleOf(r.chat))
+type WrittenLine = (
+  copy: string,
+  index: number
+) => Pick<Line, "minuteOnly" | "text" | "senderName"> | undefined;
+interface WhatsappLinks {
+  citations: Map<string, ExportCitation>;
+  claims: Map<string, string>;
+  privacy: Map<string, string[]>;
+}
+
+const occurrenceRef = (r: ArchivedMessage) =>
+  archivedMessageId("whatsapp", r.chat, r.id);
+
+function archivedLines(originals: Occurrence[], lineOf: WrittenLine) {
+  return timedLines(
+    originals.map((r) => {
+      let minuteOnly: boolean | undefined = false;
+      if (r.at.endsWith(":00.000Z")) {
+        const [id, , number] = r.id.slice(7).split("/");
+        const written = id ? lineOf(id, Number(number) - 1) : undefined;
+        minuteOnly =
+          written &&
+          written.text === r.text &&
+          written.senderName === r.senderName
+            ? written.minuteOnly
+            : undefined;
+      }
+      return {
+        ...r,
+        fromMe: !!r.fromMe,
+        minuteOnly,
+        sender: r.sender ?? "",
+        senderName: r.senderName ?? "",
+      };
+    })
   );
-  // A stanza can only cover lines already archived when it arrived. Within that set, the source orders repetitions.
-  let written = 0;
-  const batches = Map.groupBy(later, (stanza) => {
-    while (
-      written < olds.length &&
-      (olds[written] as Occurrence).rowid < stanza.rowid
-    ) {
-      written += 1;
+}
+
+/** Share each set of possible aliases across repetitions. No native ID is an alias of another native ID. */
+function addPrivacyAliases(
+  privacy: WhatsappLinks["privacy"],
+  pairs: Pair[],
+  original: (line: Line) => Occurrence
+) {
+  for (const [group, matches] of Map.groupBy(pairs, (p) => p.lines)) {
+    const exports = group.map((line) => occurrenceRef(original(line)));
+    const live = matches.map((p) => occurrenceRef(p.row));
+    for (const id of exports) {
+      privacy.set(id, live);
     }
-    return written;
-  });
-  let next = 0;
-  for (const [count, stanzas] of batches) {
-    const slots = count - next;
-    if (
-      !second &&
-      stanzas.length > slots &&
-      new Set(stanzas.map((r) => r.at.slice(0, 19))).size > 1
-    ) {
-      next = count;
-      continue;
-    }
-    for (const stanza of stanzas
-      .sort((a, b) => a.at.localeCompare(b.at))
-      .slice(0, slots)) {
-      yield [olds[next] as Occurrence, stanza] as const;
-      next += 1;
+    for (const id of live) {
+      const other = privacy.get(id);
+      privacy.set(id, other ? other.concat(exports) : exports);
     }
   }
 }
 
-/** An export and a later live stanza can describe one occurrence. Decide over complete minutes, using first versions. */
+function claimLaterStanzas(
+  links: WhatsappLinks,
+  repeats: Line[],
+  matches: Pair[],
+  original: (line: Line) => Occurrence,
+  arrival: (pair: Pair) => number
+) {
+  // An additional numbered line cannot claim a stanza already archived when it was imported.
+  let seen = 0;
+  matches.sort((a, b) => arrival(a) - arrival(b));
+  const batches = Map.groupBy(matches, (p) => {
+    while (
+      seen < repeats.length &&
+      original(repeats[seen] as Line).rowid < arrival(p)
+    ) {
+      seen += 1;
+    }
+    return seen;
+  });
+  let used = 0;
+  for (const [count, batch] of batches) {
+    const slots = repeats.slice(used, count);
+    batch.sort((a, b) => a.row.ms - b.row.ms);
+    const covered = coveredLines(batch.map((p) => ({ ...p, lines: slots })));
+    const rows = [...covered.values()].sort((a, b) => a.ms - b.ms);
+    const ranks = Map.groupBy(batch, (p) => p.rank);
+    const best = ranks.get(Math.min(...ranks.keys()));
+    const ordered =
+      batch.length === slots.length &&
+      new Set(rows.map((r) => r.ms)).size === slots.length;
+    for (const [i, row] of rows.entries()) {
+      const line = slots[i] as Line;
+      const copied = original(line);
+      const old = occurrenceRef(copied);
+      const live = occurrenceRef(row);
+      links.claims.set(old, live);
+      if (ordered || (slots.length === 1 && best?.length === 1)) {
+        links.citations.set(live, {
+          at: copied.at,
+          exact:
+            line.minuteOnly === false &&
+            best?.some((pair) => pair.row === row && pair.rank === 0) ===
+              true &&
+            links.privacy.get(old)?.length === 1 &&
+            links.privacy.get(live)?.length === 1,
+          id: old,
+          text: copied.text,
+        });
+      }
+    }
+    used =
+      rows.length < Math.min(slots.length, batch.length)
+        ? count
+        : used + rows.length;
+  }
+}
+
+/** Read original words, including link captions. An edit never makes two unrelated recordings aliases. */
 export function readWhatsappLinks(
   db: Database,
   since: Date,
   before: Date | undefined,
-  lineOf: (
-    copy: string,
-    index: number
-  ) => { minuteOnly: boolean; text: string; senderName: string } | undefined
-) {
-  const links = new Map<string, string>();
-  // The archive's unique index can rule this out without reading message bodies.
-  if (
-    !db
-      .query(
-        "select 1 from messages where id glob 'export:*' and chat not glob 'export:*' limit 1"
-      )
-      .get()
-  ) {
-    return links;
-  }
-  const start = Temporal.Instant.fromEpochMilliseconds(since.getTime())
-    .round({ roundingMode: "floor", smallestUnit: "minute" })
-    .toString({ fractionalSecondDigits: 3 });
-  const end =
-    before &&
-    Temporal.Instant.fromEpochMilliseconds(before.getTime())
-      .round({ roundingMode: "ceil", smallestUnit: "minute" })
-      .toString({ fractionalSecondDigits: 3 });
+  lineOf: WrittenLine
+): WhatsappLinks {
+  const links = {
+    citations: new Map<string, ExportCitation>(),
+    claims: new Map<string, string>(),
+    privacy: new Map<string, string[]>(),
+  };
+  // A candidate can compete with another line up to a minute away; include its competitors' stanzas too.
+  const from = new Date(since.getTime() - 3 * MIN).toISOString();
+  const until = before
+    ? new Date(before.getTime() + 3 * MIN).toISOString()
+    : null;
   const rows = db
     .query<Occurrence, [string, string | null]>(`
-    select rowid, chat, id, at, fromMe, sender, senderName, text from messages m
-    where m.at >= ?1 and (?2 is null or m.at < ?2) and m.type = 0 and m.text <> '' and m.chat is not null
-      and (chat, substr(at, 1, 16), fromMe, text) in (
-        select chat, substr(at, 1, 16), fromMe, text from messages
-        where id glob 'export:*' and type = 0 and at >= ?1 and (?2 is null or at < ?2))
-      and m.rowid = (select min(v.rowid) from messages v where v.chat = m.chat and v.id = m.id and v.type not in (6, 14))
-    order by m.rowid`)
-    .all(start, end ?? null);
-
-  for (const group of Map.groupBy(rows, (r) =>
-    JSON.stringify([r.chat, r.fromMe, r.text, r.at.slice(0, 16)])
-  ).values()) {
-    const live = group.filter((r) => !r.id.startsWith("export:"));
-    if (!live.length || WHATSAPP_OMISSION.test(live[0]?.text ?? "")) {
+    with copies as materialized (
+      select chat, fromMe, text from messages where id glob 'export:*' and chat not glob 'export:*'
+        and at >= ?1 and (?2 is null or at < ?2) and type = 0 and text <> ''
+    )
+    select rowid, id, chat, chatName, at, fromMe, text, sender, senderName from messages m
+    where (chat, fromMe, text) in copies and at >= ?1 and (?2 is null or at < ?2)
+      and type in ${WHATSAPP_TEXT_TYPES}
+      and rowid = (select min(v.rowid) from messages v where v.id = m.id and v.chat = m.chat and v.type not in (6, 14))
+    order by at, rowid`)
+    .all(from, until);
+  for (const group of Map.groupBy(rows, (r) => r.chat).values()) {
+    const native = group.filter((r) => !r.id.startsWith("export:"));
+    if (!native.length) {
       continue;
     }
-    const exports = group.filter((r) => r.id.startsWith("export:"));
-    const remaining = new Set(live);
-    const precision = (e: Occurrence) => {
-      if (e.at.endsWith(":00.000Z")) {
-        const [id, , number] = e.id.slice(7).split("/");
-        const line = id ? lineOf(id, Number(number) - 1) : undefined;
-        if (
-          line?.minuteOnly &&
-          line.text === e.text &&
-          line.senderName === e.senderName
-        ) {
-          return;
-        }
+    const originals = group
+      .filter((r) => r.id.startsWith("export:"))
+      .sort((a, b) => a.rowid - b.rowid);
+    const lines = archivedLines(originals, lineOf);
+    const candidates = native.map((r) => ({
+      ...r,
+      index: -1,
+      ms: Date.parse(r.at),
+      unreadable: false,
+    }));
+    const arrivals = new Map(native.map((r) => [r.id, r.rowid]));
+    const arrival = (pair: Pair) => arrivals.get(pair.row.id) as number;
+    const original = (line: Line) => originals[line.index] as Occurrence;
+    const pairs = pairsOf(lines, candidates);
+    addPrivacyAliases(links.privacy, pairs, original);
+
+    const eligible = pairs.filter(
+      (p) =>
+        original(p.lines[0] as Line).rowid < arrival(p) &&
+        (p.rank < 2 || !!whatsappHandleOf(p.row.chat))
+    );
+    const byStanza = Map.groupBy(eligible, (p) => p.row.id);
+    const byLine = Map.groupBy(eligible, (p) => p.lines);
+    const matched = [...byStanza.values()].flatMap(bestClaim);
+    for (const [repeats, matches] of Map.groupBy(matched, (p) => p.lines)) {
+      const first = repeats[0] as Line;
+      const only = matches[0] as Pair;
+      // With no written precision a sole pair is still proven where both interpretations agree.
+      if (
+        first.minuteOnly === undefined &&
+        !(
+          repeats.length === 1 &&
+          byLine.get(repeats)?.length === 1 &&
+          byStanza.get(only.row.id)?.length === 1 &&
+          only.row.ms >= first.ms &&
+          only.row.ms <= first.ms + SAME_WITHIN
+        )
+      ) {
+        continue;
       }
-      return e.at.slice(0, 19);
-    };
-    const bySecond = Map.groupBy(exports, precision);
-    // Give written seconds their own stanzas before a rounded line can claim one.
-    for (const second of [
-      ...Array.from(bySecond.keys()).filter((s) => s !== undefined),
-      undefined,
-    ]) {
-      const authors = Map.groupBy(bySecond.get(second) ?? [], (e) =>
-        e.fromMe ? "me" : JSON.stringify([e.senderName, e.sender])
-      );
-      for (const olds of authors.values()) {
-        for (const [old, stanza] of lateStanzasOf(olds, remaining, second)) {
-          links.set(
-            archivedMessageId("whatsapp", old.chat, old.id),
-            archivedMessageId("whatsapp", stanza.chat, stanza.id)
-          );
-          remaining.delete(stanza);
-        }
-      }
+      claimLaterStanzas(links, repeats, matches, original, arrival);
     }
   }
   return links;
@@ -433,7 +468,8 @@ export function readWhatsapp(
   archive = ARCHIVE,
   whatsapp = WHATSAPP,
   before?: Date,
-  copies = whatsappCopiesDir()
+  copies = whatsappCopiesDir(),
+  requestedId?: string
 ): SourceEvent[] {
   const db = openReadOnly(archiveDb("whatsapp", archive));
   try {
@@ -444,7 +480,6 @@ export function readWhatsapp(
         before,
         whatsappWrittenLine(copies)
       );
-      const citations = new Map([...links].map(([old, live]) => [live, old]));
       return readArchived<WhatsappRow>(
         "whatsapp",
         sqlOf,
@@ -467,10 +502,28 @@ export function readWhatsapp(
         }),
         before
       )
-        .filter((e) => !links.has(e.id))
+        .filter((e) => {
+          const live = links.claims.get(e.id);
+          return (
+            !live ||
+            (requestedId === e.id && links.citations.get(live)?.id !== e.id)
+          );
+        })
         .map((e) => {
-          const citation = citations.get(e.id);
-          return citation ? { ...e, [EXPORT_CITATION]: citation } : e;
+          const citation = links.citations.get(e.id);
+          const direct = links.privacy.get(e.id);
+          // A fetch through the copy also inherits its possible deletions. A fetch of the stanza keeps its own mask.
+          const privacy =
+            citation && requestedId === citation.id
+              ? (direct ?? []).concat(links.privacy.get(citation.id) ?? [])
+              : direct;
+          return privacy
+            ? {
+                ...e,
+                ...(citation && { [EXPORT_CITATION]: citation }),
+                [PRIVACY_ALIASES]: privacy,
+              }
+            : e;
         });
     })();
   } finally {
@@ -579,27 +632,38 @@ export function copyWhatsapp(
         .all(CALL, callsSince)
         .map((c) => [c.chat, c.id, c.details, seenAt])
     );
-    const added = insertAll(
-      archive,
-      // Match the existing unique keys with null-safe chats: SQLite's unique constraint allows repeated nulls.
-      `with incoming (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
+    const added = archive
+      .transaction(() => {
+        const prior = isFull
+          ? (archive
+              .query<{ last: number | null }, []>(
+                "select max(rowid) as last from messages"
+              )
+              .get()?.last ?? 0)
+          : 0;
+        return insertAll(
+          archive,
+          // Match the existing unique keys with null-safe chats: SQLite's unique constraint allows repeated nulls.
+          `with incoming (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
          as (values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?))
        insert or ignore into messages select * from incoming
        where not exists (select 1 from messages m where m.chat is incoming.chat
-         and ${isFull ? "(m.id = incoming.id or (incoming.type = 14 and m.at = incoming.at and m.fromMe = incoming.fromMe and m.seenAt <> incoming.seenAt))" : "m.id = incoming.id and m.type = incoming.type and m.text = incoming.text and m.media = incoming.media"})`,
-      rows.map((r) => [
-        ...[
-          r.id,
-          r.chat,
-          r.chatName,
-          phones.get(r.sender ?? "") ?? r.sender,
-          r.senderName,
-          r.fromMe,
-        ],
-        fromAppleS(r.at).toISOString(),
-        ...[r.type, r.text, r.media, seenAt],
-      ])
-    );
+         and ${isFull ? `m.id = incoming.id and m.rowid <= ${prior}` : "m.id = incoming.id and m.type = incoming.type and m.text = incoming.text and m.media = incoming.media"})`,
+          rows.map((r) => [
+            ...[
+              r.id,
+              r.chat,
+              r.chatName,
+              phones.get(r.sender ?? "") ?? r.sender,
+              r.senderName,
+              r.fromMe,
+            ],
+            fromAppleS(r.at).toISOString(),
+            ...[r.type, r.text, r.media, seenAt],
+          ])
+        );
+      })
+      .immediate();
     for (const { media } of rows) {
       const from = join(source, "Message", media);
       const to = join(dir, "media", media);

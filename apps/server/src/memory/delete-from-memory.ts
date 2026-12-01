@@ -7,6 +7,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { Cut } from "../records/observation";
 import { Situation } from "../records/situation";
+import { EXPORT_CITATION, type SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { openTodoItemKeysOf } from "../todo-list/todo-items-from-ledger";
 import { decisionsNow, withdrawDeletedCards } from "./decisions";
@@ -17,9 +18,11 @@ import {
   dependentsOf,
   type HoldsDeleted,
   isGone,
+  messageRefOf,
   NO_DELETIONS,
   refKeyOf,
   shownKeyOf,
+  unitVersionRefOf,
 } from "./deletions";
 import { findMessage, findTurn } from "./find-refs";
 import { gather } from "./gather";
@@ -44,6 +47,7 @@ import { locate } from "./quote-check";
 import { deletionRefusalOf, lifeRefsOf, parseRef } from "./refs";
 import { search } from "./search";
 import { MATTER_SITUATIONS, PROJECT_SITUATIONS } from "./situation-parts";
+import { dayUnitId } from "./unit-ids";
 import { publishUnits } from "./unit-writer";
 import { clip, isFrozen } from "./units";
 import { readPeople } from "./who";
@@ -93,9 +97,9 @@ export interface DeletionPlan {
   cuts: Cut[];
   days: string[];
   named: DeletionNamed[];
-  /** The hashes of the units holding the deleted words, as they stand before it: what was read under them is gone, not replaced. */
-  oldHashes: string[];
   reaches: Dependents;
+  /** The lines deleted whole and the unit versions read from them. */
+  recordRefs: string[];
   withSources: boolean;
 }
 
@@ -150,11 +154,13 @@ export const deletionProblemOf = (ask: DeletionRequest) =>
     ? "a deletion names refs, cuts or about"
     : null;
 
-/** The digest of a plan's exact set: its refs, its cuts' places and digests, and `withSources`. */
+/** The digest of a plan's exact set, independent of read order. */
 export const deletionDigestOf = (p: {
   copies?: readonly { id: string }[];
   cuts: readonly Cut[];
   named: readonly { id: string }[];
+  reaches?: Dependents;
+  recordRefs?: readonly string[];
   withSources: boolean;
 }) =>
   digest(
@@ -162,6 +168,10 @@ export const deletionDigestOf = (p: {
     JSON.stringify({
       copies: (p.copies ?? []).map((c) => c.id).sort(),
       cuts: p.cuts.map((c) => [c.ref, c.from, c.to, c.digest]).sort(),
+      reaches: Object.entries(p.reaches ?? {})
+        .map(([key, ids]) => [key, [...ids].sort()])
+        .sort(),
+      recordRefs: [...(p.recordRefs ?? [])].sort(),
       refs: p.named.map((n) => n.id).sort(),
       withSources: p.withSources,
     }),
@@ -195,7 +205,9 @@ async function namedTurn(id: string, t: { jobId: string; turnIndex: number }) {
 }
 
 /** A ref's kind and one short line of it, with the day its words sat on when it has one. Throws when it is not there. */
-async function namedOf(id: string): Promise<DeletionNamed> {
+async function namedOf(
+  id: string
+): Promise<DeletionNamed & { event?: SourceEvent }> {
   const refusal = deletionRefusalOf(id);
   if (refusal) {
     throw new Error(`Not done: ${refusal}.`);
@@ -247,7 +259,10 @@ async function namedOf(id: string): Promise<DeletionNamed> {
       if (!found.found) {
         throw new Error(`Not done: ${found.why}.`);
       }
-      return named("message", found.event.text, localDate(found.event.at));
+      return {
+        ...named("message", found.event.text, localDate(found.event.at)),
+        event: found.event,
+      };
     }
     case "turn":
       return await namedTurn(id, ref);
@@ -412,20 +427,93 @@ export async function planDeletion(
     ...new Set([...ask.refs, ...ask.cuts.map((c) => c.ref)]),
     ...(ask.about ? await refsAbout(ask.about) : []),
   ];
-  const named = await Promise.all(wanted.map(namedOf));
-  const cuts = await Promise.all(
+  const named = new Map<string, DeletionNamed>();
+  const events = new Map<string, SourceEvent>();
+  for (const { event, ...line } of await Promise.all(wanted.map(namedOf))) {
+    named.set(line.id, line);
+    if (!event) {
+      continue;
+    }
+    events.set(line.id, event);
+    const citation = event[EXPORT_CITATION];
+    if (citation && line.id === messageRefOf(event.source, citation.id)) {
+      named.set(line.id, {
+        ...line,
+        day: localDate(citation.at),
+        line: clip(citation.text, 120),
+      });
+    }
+    if (citation?.exact) {
+      const copied = messageRefOf(event.source, citation.id);
+      const live = messageRefOf(event.source, event.id);
+      events.set(copied, event);
+      events.set(live, event);
+      named.set(copied, {
+        ...line,
+        day: localDate(citation.at),
+        id: copied,
+        line: clip(citation.text, 120),
+      });
+      named.set(live, { ...line, id: live, line: clip(event.text, 120) });
+    }
+  }
+  const wholeRefs = new Set(ask.refs);
+  const reachedUnits = new Set<string>();
+  const messageRefs = (ref: string) => {
+    const event = events.get(ref);
+    if (event?.source !== "whatsapp") {
+      return [ref];
+    }
+    const citation = event[EXPORT_CITATION];
+    if (
+      !citation ||
+      ref === messageRefOf(event.source, event.id) ||
+      citation.exact
+    ) {
+      reachedUnits.add(dayUnitId(event));
+    }
+    if (
+      citation &&
+      (citation.exact || ref === messageRefOf(event.source, citation.id))
+    ) {
+      reachedUnits.add(dayUnitId({ ...event, at: citation.at }));
+    }
+    const ids = citation?.exact
+      ? [event.id, citation.id]
+      : [ref.slice("msg:whatsapp|".length)];
+    return ids.flatMap((id) => [id, messageRefOf(event.source, id)]);
+  };
+  for (const ref of ask.refs) {
+    for (const id of messageRefs(ref)) {
+      wholeRefs.add(id);
+    }
+  }
+  const plannedCuts = await Promise.all(
     ask.cuts.map(async ({ quote, ref }) => {
-      const cut = cutInLine(await textOf(ref), quote, ref);
-      if (!cut) {
+      const event = events.get(ref);
+      const citation = event?.[EXPORT_CITATION];
+      const lines =
+        event && citation?.exact
+          ? ([
+              [messageRefOf(event.source, event.id), event.text],
+              [messageRefOf(event.source, citation.id), citation.text],
+            ] as const)
+          : ([[ref, event?.text ?? (await textOf(ref))]] as const);
+      const cuts = lines.flatMap(([id, text]) => {
+        const cut = cutInLine(text, quote, id);
+        return cut ? [cut] : [];
+      });
+      if (cuts.length === 0) {
         throw new Error(`Not done: those words are not in ${ref}.`);
       }
-      return cut;
+      return cuts;
     })
   );
+  const cuts = plannedCuts.flat();
   const days = [
-    ...new Set(named.flatMap((n) => (n.day ? [n.day] : []))),
+    ...new Set([...named.values()].flatMap((n) => (n.day ? [n.day] : []))),
   ].sort();
-  const asked = new Set([...ask.refs, ...cuts.map((c) => c.ref)]);
+  const asked = [...wholeRefs, ...cuts.flatMap((cut) => messageRefs(cut.ref))];
   // The layers the cascade is worked out over: the days' units, every fact (the ones he names or whose unit he does, it
   // picks), the matters' steps, the cards' subjects and his open to-do items. The stored reads and the derived ones are
   // filtered where they are read, so they are no layer of it.
@@ -450,25 +538,34 @@ export async function planDeletion(
     units: units.map((u) => ({ id: u.id, refs: u.refs })),
   };
   // The derived reads are settled over the units it reaches, in a second pass: those are the only ones whose words go.
-  const first = dependentsOf([...asked], layers);
+  const connected = [...asked, ...reachedUnits];
+  const first = dependentsOf(connected, layers);
   const shown = await readShownDerivedOf(
     units.filter((u) => first.units.includes(u.id))
   );
-  const reaches = dependentsOf([...asked], {
+  const reaches = dependentsOf(connected, {
     ...layers,
     shown: [...shown, ...(await readShownSituations())],
   });
   // The copies of his words outside memory: the ones holding the words he deletes (a cut's, a message's or a turn's
   // whole), or citing what goes or what it reaches.
   const whole = await Promise.all(
-    named
+    [...named.values()]
       .filter((n) => n.kind === "message" || n.kind === "turn")
-      .map((n) => textOf(n.id).catch(() => ""))
+      .map((n) => {
+        const event = events.get(n.id);
+        const citation = event?.[EXPORT_CITATION];
+        return event &&
+          citation &&
+          n.id === messageRefOf(event.source, citation.id)
+          ? citation.text
+          : (event?.text ?? textOf(n.id).catch(() => ""));
+      })
   );
   const holds = copyMatchOf(
     [...ask.cuts.map((c) => c.quote), ...whole.filter((w) => w !== "")],
     [
-      ...named.map((n) => n.id),
+      ...named.keys(),
       ...reaches.cards,
       ...reaches.facts,
       ...reaches.matters,
@@ -482,23 +579,28 @@ export async function planDeletion(
       kind: "instruction" as const,
     })),
   ];
+  // A chapter unit is never read again: its version would hide every fact of it for good.
+  const unitVersions = units
+    .filter((u) => !isFrozen(u) && reaches.units.includes(u.id))
+    .map((u) => unitVersionRefOf(u.id, u.hash));
+  const recordRefs = [...wholeRefs, ...unitVersions];
+  const lines = [...named.values()];
   return {
     // The thread entries stay out of the digest: an answer to the preview quoting the words is a new match at confirm.
     confirm: deletionDigestOf({
       copies: copies.filter((c) => c.kind === "instruction"),
       cuts,
-      named,
+      named: lines,
+      reaches,
+      recordRefs,
       withSources: ask.withSources,
     }),
     copies,
     cuts,
     days,
-    named,
-    // A chapter unit is never read again (.claude/rules/memory.md): its hash in `oldHashes` would hide every fact of it for good.
-    oldHashes: units
-      .filter((u) => !isFrozen(u) && reaches.units.includes(u.id))
-      .map((u) => u.hash),
+    named: lines,
     reaches,
+    recordRefs,
     withSources: ask.withSources,
   };
 }
@@ -543,7 +645,7 @@ async function readDaysAgain(days: readonly string[]) {
 
 /**
  * His refs deleted: the preview, or, with its `confirm`, the one write: the record (refs, the instruction lines holding
- * the words, cuts' places and digests, the units' hashes before it, `withSources`), the open cards it reaches withdrawn,
+ * the words, cuts' places and digests, the units' versions before it, `withSources`), the open cards it reaches withdrawn,
  * then its days read again and the index rebuilt. Anything but the preview's exact set is previewed again, never
  * written. The thread entries it reaches (found by the host's `threadEntriesHolding`) go in the record too.
  */
@@ -566,10 +668,9 @@ export async function deleteFromMemory(
     at: clock().toISOString(),
     cuts: plan.cuts,
     kind: "deleted",
-    oldHashes: plan.oldHashes,
     // An instruction line or a thread entry holding the words goes whole, applied at read (`instructionsFor`,
     // `readThread`); the desk blanks the entry on its tick, and the instructions' file is never rewritten.
-    refs: [...request.refs, ...plan.copies.map((c) => c.id)],
+    refs: [...plan.recordRefs, ...plan.copies.map((c) => c.id)],
     // His words could quote what he deleted: the record keeps their digest, never them.
     said: digest("sha256", request.said, 16),
     schemaVersion: 1,

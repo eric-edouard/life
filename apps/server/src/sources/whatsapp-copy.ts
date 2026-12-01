@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { clock } from "../core/clock";
 import { OWNER_DATA_DIR } from "../core/paths";
-import { shapeOf } from "../core/shape-report";
+import { ShapeReport, shapeOf } from "../core/shape-report";
 
 /** The instant a wall clock in one zone reaches (`wallClockAt`, passed in: sources read no memory). */
 export type AtWall = (day: string, hm: string) => string;
@@ -125,6 +126,45 @@ export function whatsappCopyFiles(copies: string) {
       return copy ? [{ ...copy, path: join(copies, f) }] : [];
     })
     .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Read one immutable copy and classify only the failures an import can report without quoting its contents. */
+export function readWhatsappCopy<T>(
+  path: string,
+  parse: (text: string, copiedAt: string) => T
+): { value: T } | { at: string; report: ShapeReport; retry: boolean } {
+  let at = clock().toISOString();
+  let text: string;
+  try {
+    // Keep a dangling link's own time if its target cannot be read.
+    const entry = lstatSync(path);
+    at = entry.mtime.toISOString();
+    if (entry.isSymbolicLink()) {
+      at = statSync(path).mtime.toISOString();
+    }
+    text = readFileSync(path, "utf8");
+  } catch {
+    return {
+      at,
+      report: shapeOf("whatsapp-txt", { counts: { unreadable: 1 } }),
+      retry: true,
+    };
+  }
+  try {
+    return { value: parse(text, at) };
+  } catch (error) {
+    if (error instanceof ShapeReport) {
+      return { at, report: error, retry: false };
+    }
+    if (error instanceof RangeError) {
+      return {
+        at,
+        report: shapeOf("whatsapp-txt", { counts: { invalidTime: 1 } }),
+        retry: true,
+      };
+    }
+    throw error;
+  }
 }
 
 /** Lazy lookup of a numbered line's written precision. The archive supplies its actual instant and direction. */
