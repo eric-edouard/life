@@ -19,13 +19,6 @@ public struct PlaybackQuiet: Sendable, Equatable {
         now.distance(to: end) - paddingMillis
     }
 
-    /// A late save cannot restart speech after the previous reservation's deadline.
-    public static func canSpeak(
-        until deadline: ContinuousClock.Instant?, at now: ContinuousClock.Instant
-    ) -> Bool {
-        deadline.map { now < $0 } ?? false
-    }
-
     public private(set) var openedAt: CaptureInstant?
     private var storedAt: CaptureInstant?
 
@@ -67,5 +60,36 @@ public struct PlaybackQuiet: Sendable, Equatable {
             (openedAt, storedAt) = (nil, nil)
             return (.closed, start.advanced(by: -Self.paddingMillis)..<now.advanced(by: Self.paddingMillis))
         }
+    }
+}
+
+/// Stops the active phrase before its last confirmed quiet reservation expires.
+@MainActor
+public final class SpeechDeadline {
+    private var until: ContinuousClock.Instant?
+    private var task: Task<Void, Never>?
+
+    public init() {}
+
+    public var canSpeak: Bool { until.map { ContinuousClock.now < $0 } ?? false }
+
+    /// Called only after persistence succeeds. An expired reservation cannot be revived by a late renewal.
+    public func saved(until deadline: ContinuousClock.Instant, stop: @escaping @MainActor () -> Void) {
+        guard ContinuousClock.now < deadline, until == nil || canSpeak else {
+            stop()
+            return
+        }
+        until = deadline
+        task?.cancel()
+        task = Task {
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            if !Task.isCancelled { stop() }
+        }
+    }
+
+    public func cancel() {
+        task?.cancel()
+        task = nil
+        until = nil
     }
 }

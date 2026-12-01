@@ -55,21 +55,42 @@ private func at(_ seconds: Int64) -> CaptureInstant { CaptureInstant(millis: 1_7
     #expect(end?.span == at(-1)..<at(6))
 }
 
-@Test func speechHasOnlyTheTimeRemainingInItsDurableReservation() throws {
-    var quiet = PlaybackQuiet()
-    let firstUpdate = quiet.update(outLoud: false, isPlaying: false, isSpeaking: true, at: at(0))
-    let first = try #require(firstUpdate)
-    let renewalUpdate = quiet.update(outLoud: false, isPlaying: false, isSpeaking: true, at: at(15))
-    let renewal = try #require(renewalUpdate)
-    // A delayed initial save leaves less time; an unsaved renewal cannot extend it.
-    #expect(PlaybackQuiet.speechMillisRemaining(until: first.span.upperBound, at: at(20)) == 8_000)
-    #expect(PlaybackQuiet.speechMillisRemaining(until: first.span.upperBound, at: at(28)) == 0)
-    #expect(PlaybackQuiet.speechMillisRemaining(until: first.span.upperBound, at: at(31)) < 0)
-    #expect(PlaybackQuiet.speechMillisRemaining(until: renewal.span.upperBound, at: at(28)) == 15_000)
+@MainActor
+@Test func speechStopsWhileItsQuietRenewalIsStillWaiting() async throws {
+    let deadline = SpeechDeadline()
     let clock = ContinuousClock.now
-    let durableEnd = clock + .milliseconds(PlaybackQuiet.speechMillisRemaining(until: first.span.upperBound, at: at(0)))
-    #expect(!PlaybackQuiet.canSpeak(until: nil, at: clock), "initial write not confirmed")
-    #expect(PlaybackQuiet.canSpeak(until: durableEnd, at: clock + .seconds(20)))
-    #expect(!PlaybackQuiet.canSpeak(until: durableEnd, at: clock + .seconds(28)), "renewal stalled or failed")
-    #expect(!PlaybackQuiet.canSpeak(until: durableEnd, at: clock + .seconds(31)), "initial write arrived too late")
+    // Simulate an initial write made near the end of its reservation, then delayed in storage.
+    let savedEnd = clock + .seconds(3)
+    let stopAt = clock + .milliseconds(PlaybackQuiet.speechMillisRemaining(until: at(30), at: at(27)))
+    var stoppedAt: ContinuousClock.Instant?
+    var speaking = false
+    #expect(!deadline.canSpeak)
+    try await Task.sleep(for: .milliseconds(50))
+    deadline.saved(until: stopAt) {
+        speaking = false
+        stoppedAt = .now
+    }
+    speaking = deadline.canSpeak
+    #expect(speaking)
+
+    // A renewal is in flight, but has not committed. The original stop must still run.
+    let (renewals, renewal) = AsyncStream<ContinuousClock.Instant>.makeStream()
+    let save = Task {
+        for await end in renewals {
+            deadline.saved(until: end) { speaking = false }
+        }
+    }
+    defer {
+        renewal.finish()
+        save.cancel()
+        deadline.cancel()
+    }
+    try await Task.sleep(until: stopAt + .milliseconds(100), clock: .continuous)
+    #expect(!speaking)
+    let stopped = try #require(stoppedAt)
+    #expect(stopped < savedEnd)
+    renewal.yield(savedEnd + .seconds(30))
+    renewal.finish()
+    await save.value
+    #expect(!deadline.canSpeak, "a late renewal cannot revive the phrase")
 }

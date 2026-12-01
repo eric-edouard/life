@@ -48,8 +48,7 @@ final class PlaybackStore {
     @ObservationIgnored private var speech: SpokenPhrase?
     @ObservationIgnored private var phraseID: UUID?
     @ObservationIgnored private var quietRefresh: Task<Void, Never>?
-    @ObservationIgnored private var speechDeadline: Task<Void, Never>?
-    @ObservationIgnored private var speechUntil: ContinuousClock.Instant?
+    @ObservationIgnored private let speechDeadline = SpeechDeadline()
 
     init(library: LibraryStore?, sync: SyncStore?) {
         self.library = library
@@ -94,7 +93,7 @@ final class PlaybackStore {
             let saved = await save?.value
             guard self.speech === speech else { return }
             guard saved == true, quiet.openedAt == openedAt,
-                PlaybackQuiet.canSpeak(until: speechUntil, at: .now)
+                speechDeadline.canSpeak
             else {
                 stop()
                 return
@@ -169,11 +168,9 @@ final class PlaybackStore {
     func stop() {
         if let speech {
             self.speech = nil
-            speechDeadline?.cancel()
-            speechUntil = nil
+            speechDeadline.cancel()
             phraseID = nil
             speech.voice.stopSpeaking(at: .immediate)
-            updateQuiet()
         }
         onEnded = nil
         clipEnd?.cancel()
@@ -181,6 +178,8 @@ final class PlaybackStore {
         itemEnd = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
+        // Close the old reservation synchronously, before another phrase takes the session.
+        isPlaying = false
         playingID = nil
         position = 0
         seekStart = 0
@@ -239,18 +238,7 @@ final class PlaybackStore {
                 try await library.setQuiet(.playback, update.span)
                 saved = true
                 if let phrase, self.speech === phrase, update.change != .closed {
-                    if PlaybackQuiet.canSpeak(until: deadline, at: .now),
-                        speechUntil == nil || PlaybackQuiet.canSpeak(until: speechUntil, at: .now)
-                    {
-                        speechUntil = deadline
-                        speechDeadline?.cancel()
-                        speechDeadline = Task { [weak self] in
-                            try? await Task.sleep(until: deadline, clock: .continuous)
-                            if !Task.isCancelled { self?.stop() }
-                        }
-                    } else {
-                        stop()
-                    }
+                    speechDeadline.saved(until: deadline) { [weak self] in self?.stop() }
                 }
             } catch {
                 _ = report(error)
