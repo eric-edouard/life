@@ -1,8 +1,12 @@
-import { existsSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cached } from "./cached";
-import { MIN } from "./clock";
+import { HOUR, MIN } from "./clock";
+import { writeWhole } from "./files";
 import { log } from "./log";
 import { errorOf } from "./log-line";
+import { LIFE_STATE_DIR } from "./paths";
 import { exec } from "./proc";
 import { SECRETS } from "./secret";
 
@@ -131,7 +135,7 @@ const SCOPE_PROBES: { args: string[]; kind: GogKind; scope: string }[] = [
 /** How gog words Google's 403 for a scope not granted: `insufficientPermissions`. */
 const INSUFFICIENT = /insufficient/i;
 
-/** The scopes Life reads that Google refused `address` (a probe answering "insufficient"); any other failure counts as granted. */
+/** The scopes Life reads that Google refused `address` (a probe answering "insufficient"); throws when a probe could not establish its grant. */
 export async function readRefusedScopes(
   address: string,
   run?: GogRunner
@@ -140,7 +144,14 @@ export async function readRefusedScopes(
     SCOPE_PROBES.map((p) =>
       gogJson(p.kind, address, [...p.args, "--readonly"], run).then(
         () => [],
-        (e: Error) => (INSUFFICIENT.test(e.message) ? [p.scope] : [])
+        (e: Error) => {
+          if (INSUFFICIENT.test(e.message)) {
+            return [p.scope];
+          }
+          throw new Error("Could not check Google permissions. Try again.", {
+            cause: e,
+          });
+        }
       )
     )
   );
@@ -175,22 +186,74 @@ export function googleAccountsOf(answer: AccountsAnswer): GoogleAccount[] {
   );
 }
 
+// A consent revision contains no account or token; the sign-in and status processes share it.
+const GOOGLE_CONSENT_REVISION = join(LIFE_STATE_DIR, "google-consent-revision");
+
+export function recordGoogleConsentRevision() {
+  mkdirSync(LIFE_STATE_DIR, { recursive: true });
+  writeWhole(GOOGLE_CONSENT_REVISION, randomUUID());
+}
+
+export const readGoogleConsentRevision = () =>
+  existsSync(GOOGLE_CONSENT_REVISION)
+    ? readFileSync(GOOGLE_CONSENT_REVISION, "utf8")
+    : "";
+
 const ACCOUNTS_MS = 5 * MIN;
-let accounts: GoogleAccount[] = [];
+let latestAccounts: GoogleAccount[] = [];
 
 /**
  * The accounts gog holds under Life's OAuth client, each with whether its token still works and the scopes gog reports:
  * one read per 5 minutes, its answer also kept for the callers that can't wait (`latestGoogleAccounts`). A read that
  * fails is logged and reads as no accounts: a status read never throws.
  */
-export const readGoogleAccounts = (): Promise<GoogleAccount[]> =>
-  cached("gog accounts", ACCOUNTS_MS, async () => {
-    accounts = await readAccountsNow();
-    return accounts;
-  });
+export function readGoogleAccounts(): Promise<GoogleAccount[]> {
+  const revision = readGoogleConsentRevision();
+  return cached(
+    "gog accounts",
+    ACCOUNTS_MS,
+    async () => {
+      const read = await readAccountsNow();
+      if (revision === readGoogleConsentRevision()) {
+        latestAccounts = read;
+      }
+      return read;
+    },
+    revision
+  );
+}
+
+/** Accounts with refused grants, or null while a probe is inconclusive (retried in a minute). */
+export function readAccountsShortOfGrant(
+  accounts: GoogleAccount[],
+  revision: string,
+  run?: GogRunner
+) {
+  const key = `${revision}:${accounts
+    .map((a) => `${a.address}:${a.valid}`)
+    .sort()
+    .join(",")}`;
+  return cached(
+    "google grants",
+    6 * HOUR,
+    () =>
+      Promise.all(
+        accounts
+          .filter((a) => a.valid)
+          .map(async (a) =>
+            (await readRefusedScopes(a.address, run)).length ? [a.address] : []
+          )
+      ).then(
+        (probes) => probes.flat(),
+        () => null
+      ),
+    key,
+    MIN
+  );
+}
 
 /** The accounts as `readGoogleAccounts` last read them, for a caller that can't wait (his own mail addresses). */
-export const latestGoogleAccounts = () => accounts;
+export const latestGoogleAccounts = () => latestAccounts;
 
 async function readAccountsNow() {
   // No password means no keyring yet, so no account: the first `connectGoogle` makes it, and until then this is no call.
