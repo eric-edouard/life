@@ -107,8 +107,7 @@ const nameIn = (list: { id: string; name: string }[], id: string) =>
 function rowOf(
   v: MatterView,
   { partyOf, truth }: Pick<People, "partyOf" | "truth">,
-  decisions: ReturnType<typeof openDecisions>,
-  picks: ReturnType<typeof readLifeIcons>
+  decisions: ReturnType<typeof openDecisions>
 ): MatterRow {
   const project = projectOf(truth)(v);
   const next = nextStepNow(v, decisions);
@@ -126,7 +125,7 @@ function rowOf(
       .at(0),
     endedAt: end?.at,
     goal: v.goal && { by: v.goal.by, text: v.goal.text },
-    icon: iconNow(v, picks),
+    icon: iconNow(v, readLifeIcons()),
     id: v.id,
     important: v.important || undefined,
     lastStepAt: v.steps.at(-1)?.at,
@@ -294,7 +293,6 @@ export async function openMatters(
     }));
   const { truth } = people;
   const head = truth.projects.find((x) => x.id === project);
-  const picks = readLifeIcons();
   return {
     ...(head && {
       project: {
@@ -310,7 +308,7 @@ export async function openMatters(
       },
     }),
     matters: ranked.map((v) => ({
-      ...rowOf(v, people, decisions, picks),
+      ...rowOf(v, people, decisions),
       agent: agentOf(refsOf(v)),
     })),
     ...(nextBefore && { nextBefore }),
@@ -593,7 +591,7 @@ export async function oneMatter<A, S = undefined>(
   if (!v) {
     return;
   }
-  const row = rowOf(v, people, openDecisions(), readLifeIcons());
+  const row = rowOf(v, people, openDecisions());
   // The next step's context (his or Life's), on one matter's read only (never in the list); none on a wait for his decision.
   const context =
     row.nextStep?.kind === "wait_decision" ? undefined : v.nextStep?.context;

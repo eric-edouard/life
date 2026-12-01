@@ -193,6 +193,10 @@ the watcher, every 30 minutes, brings that calendar in line, through the client 
 - Its first event pushes `calendar.added` (quiet: it never interrupts) with an opaque id;
   the phone reads the event sheet with `read_appointments` (`pushId` or `appointment`). An arrival's event names the
   unit it was read from and a meeting link copied exactly (https only), and stays until it ends.
+- A timed appointment with no venue zone keeps its published instants when he travels. The event's private
+  `lifeTiming` digest records its source times so a later change can move it. For an older event the first sync
+  adopts the published times. The night and watcher use those same published bounds to decide which arrival they took over.
+  A new appointment and Undo use where he is now, including before a pending zone cut.
 - Times are the place's (`zone`, when it is not where he will be); a reading that forgets a held appointment keeps it
   while its facts hold and no new one cites them. An event turning all-day or timed is written again (Google cannot
   change it in place). The Past calendar never touches an event with `lifeOutput`, so both may share a calendar.

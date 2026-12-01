@@ -169,6 +169,21 @@ test("an entry whose answer cites what he deleted is hidden; a blanked entry is 
   });
 });
 
+test("a correction to an entry's event zone refreshes the thread version", async () => {
+  entry("An earlier exchange", []);
+  const zone = spyOn(
+    await import("../memory/zones"),
+    "readEventZone"
+  ).mockReturnValue("Asia/Bangkok");
+  spies.push(zone);
+  const first = await readThread();
+  expect(first).toMatchObject({ items: [{ timeZone: "Asia/Bangkok" }] });
+  zone.mockReturnValue("Europe/Paris");
+  const next = await readThread({ ifNot: first.version });
+  expect(next).toMatchObject({ items: [{ timeZone: "Europe/Paris" }] });
+  expect(next.version).not.toBe(first.version);
+});
+
 test("an agent's late reply is an entry of its own that follows his ask", async () => {
   entry("How is the boiler going?", []);
   db.run(

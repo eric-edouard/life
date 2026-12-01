@@ -5,6 +5,7 @@
       "answer": "An answer.",
       "answeredAt": "2026-11-18T10:00:00.000Z",
       "at": "2026-11-18T10:00:00.000Z",
+      "timeZone": "Africa/Lagos",
       "error": null,
       "follows": null,
       "handed": [],

@@ -1,9 +1,12 @@
 import { afterAll, expect, setSystemTime, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { daysBefore } from "../core/clock";
+import { writeWhole } from "../core/files";
 import { LOG_DIR } from "../core/log";
-import { dayStart } from "../memory/zones";
+import { LIFE_STATE_DIR } from "../core/paths";
+import { ZONES } from "../memory/memory-files";
+import { dayStart, noteZones } from "../memory/zones";
 import {
   apifySpendsOf,
   readSpendingDay,
@@ -153,4 +156,52 @@ test("a piece of work stops at 2% of the month, three times that when important,
   expect(spendingStopOf(100, true)).toBe(6);
   expect(spendingStopOf(100, true, "never more than 1,5 on errands")).toBe(1.5);
   expect(spendingStopOf(undefined, false, "up to 10 dollars")).toBe(10);
+});
+
+test("nightly spending charges the two visits to a local date and the gap only once each", async () => {
+  const was = readFileSync(ZONES);
+  const day = "2020-04-02";
+  const prior = "2020-04-01";
+  const cost = (clock: string, amount: number) =>
+    line(`${day}T${clock}:00.000Z`, {
+      spentByRouter: {
+        openrouter: {
+          costUsd: amount,
+          isPriced: true,
+          tokens: { cached: 0, input: 1, output: 0 },
+        },
+      },
+    });
+  try {
+    setSystemTime(new Date("2020-04-04T13:00:00Z"));
+    noteZones([
+      { from: "2020-04-01T00:00:00.000Z", tz: "UTC" },
+      { from: "2020-04-02T00:50:00.000Z", tz: "Etc/GMT+1" },
+    ]);
+    writeFileSync(join(LOG_DIR, `${prior}.jsonl`), "");
+    writeFileSync(
+      join(LOG_DIR, `${day}.jsonl`),
+      `${[cost("00:45", 1), cost("00:55", 2), cost("01:05", 4)].join("\n")}\n`
+    );
+    const voice = async () => ({
+      jobs: [],
+      modelRuns: [],
+      unsettled: 0,
+      voiceNotes: [],
+    });
+    await writeSpendingDays("2020-04-04", voice);
+    expect(readSpendingDay(day)?.byProvider).toMatchObject([
+      { billedUsd: 5, calls: 2 },
+    ]);
+    expect(readSpendingDay(prior)?.byProvider).toMatchObject([
+      { billedUsd: 2, calls: 1 },
+    ]);
+  } finally {
+    setSystemTime();
+    writeWhole(ZONES, was);
+    for (const date of [prior, day, "2020-04-03"]) {
+      rmSync(join(LOG_DIR, `${date}.jsonl`), { force: true });
+      rmSync(join(LIFE_STATE_DIR, "spending", `${date}.json`), { force: true });
+    }
+  }
 });

@@ -216,9 +216,7 @@ test("read_matters lists the open matters, of one project when asked; read_matte
         (m) => m.icon
       )
     ).toEqual([his, { by: "life", key: "home" }]);
-    expect(picks).toHaveBeenCalledTimes(1);
     expect((await oneMatter(["matter_aaaaaaaaaaaa"]))?.icon).toEqual(his);
-    expect(picks).toHaveBeenCalledTimes(2);
     picks.mockRestore();
   } finally {
     people.mockRestore();

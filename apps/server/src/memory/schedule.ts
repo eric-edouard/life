@@ -2,9 +2,10 @@ import { join } from "node:path";
 import { clock, daysBefore, MIN } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import type { Engine } from "../core/names";
+import { systemZone } from "../core/platform";
 import { type Quota, quota } from "../models/llm";
 import { OUT } from "./memory-files";
-import { localTime, type Window } from "./zones";
+import { dayStart, localTime, type Window, wall } from "./zones";
 
 // The nightly's schedule: launchd starts it every 30 minutes, and this decides whether a start does anything (what
 // runs, the backup's turn, the night's state).
@@ -20,22 +21,33 @@ export const isOutOfTries = (used: number) => used >= MAX_ATTEMPTS;
 export interface JobState {
   attempts: number;
   date: string;
+  /** The instant the job's tick started, for comparing its date in the host's current zone. */
   lastAt: string;
   /** When the last successful night ended: what the next report counts from. */
   okAt?: string;
   status: "ok" | "failed";
 }
 
+/** The host's civil date and hour on this tick, used by all three jobs and the forecast. */
+export function scheduleAt(
+  now: Date,
+  zone = systemZone() ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+) {
+  const { day: date, hms } = wall(now.toISOString(), zone);
+  return { date, hour: Number(hms.slice(0, 2)), now, zone };
+}
+
+type ScheduleTime = ReturnType<typeof scheduleAt>;
+
 /** Run, or skip silently: too early, today already ok, or three failures already (the failure email went). */
 export function decide(
-  hour: number,
-  day: string,
+  { date, hour }: ScheduleTime,
   state: JobState | undefined
 ): "run" | "skip" {
   if (hour < FIRST_HOUR) {
     return "skip";
   }
-  if (state?.date !== day) {
+  if (state?.date !== date) {
     return "run";
   }
   return state.status === "ok" || isOutOfTries(state.attempts) ? "skip" : "run";
@@ -44,13 +56,12 @@ export function decide(
 /** A daily job's turn (the backup, the bridges' restart): once the night is done for the day (ok or out of tries) or
  * from 09:00 (`AFTER_NIGHT_HOUR`: a night stuck or never recorded must not cost the day's job), then `decide`'s rule on the job's own state. */
 export const afterNightDue = (
-  hour: number,
-  day: string,
+  tick: ScheduleTime,
   night: JobState | undefined,
   job: JobState | undefined
 ) =>
-  (decide(hour, day, night) === "skip" || hour >= AFTER_NIGHT_HOUR) &&
-  decide(hour, day, job) === "run";
+  (decide(tick, night) === "skip" || tick.hour >= AFTER_NIGHT_HOUR) &&
+  decide(tick, job) === "run";
 
 /**
  * Above this share of his Codex plan, the runs that can wait do (imports, evals), so the night keeps
@@ -84,31 +95,24 @@ const windowAt = (earliest: Date, why: string) => ({
   latest: new Date(earliest.getTime() + TICK_MS).toISOString(),
   why,
 });
-const at = (from: Date, plusDays: number, hour: number) => {
-  const d = new Date(from);
-  d.setDate(d.getDate() + plusDays);
-  d.setHours(hour, 0, 0, 0);
-  return d;
-};
+const firstHour = `${String(FIRST_HOUR).padStart(2, "0")}:00`;
 
 /** When the next nightly may start, and why then (`decide`'s rules, read forward). */
-export function nextNight(now: Date, day: string, state: JobState | undefined) {
-  if (now.getHours() < FIRST_HOUR) {
-    return windowAt(
-      at(now, 0, FIRST_HOUR),
-      `waits for ${String(FIRST_HOUR).padStart(2, "0")}:00`
-    );
+export function nextNight(tick: ScheduleTime, state: JobState | undefined) {
+  const { date, hour, now, zone } = tick;
+  if (hour < FIRST_HOUR) {
+    return windowAt(dayStart(date, zone, firstHour), `waits for ${firstHour}`);
   }
-  if (decide(now.getHours(), day, state) === "run") {
+  if (decide(tick, state) === "run") {
     return windowAt(
       now,
-      state?.date === day
+      state?.date === date
         ? `retry ${state.attempts + 1} of ${MAX_ATTEMPTS} after a failure`
         : "today's night has not run yet"
     );
   }
   return windowAt(
-    at(now, 1, FIRST_HOUR),
+    dayStart(daysBefore(date, -1), zone, firstHour),
     state?.status === "ok"
       ? "today's night succeeded"
       : `${MAX_ATTEMPTS} failures today: no more tries until tomorrow`
@@ -133,17 +137,25 @@ export function weeksFrom(since: string, today: string) {
 /** A scheduled job's state (`nightly`, `backup`, `bridges`). */
 type Job = "nightly" | "backup" | "bridges";
 const stateFile = (job: Job) => join(OUT, `${job}.json`);
-export const readState = (job: Job = "nightly") =>
-  readJson<JobState>(stateFile(job));
+
+/** The date from the attempt instant also reads old state dated in the owner's zone. */
+export function readState({ zone }: ScheduleTime, job: Job = "nightly") {
+  const state = readJson<JobState>(stateFile(job));
+  return state && { ...state, date: wall(state.lastAt, zone).day };
+}
 
 /** Records the outcome of a night (or of a `job`'s run); a new day starts at zero attempts. */
-export function recordState(day: string, ok: boolean, job: Job = "nightly") {
-  const prev = readState(job);
-  const attempts = prev?.date === day ? prev.attempts : 0;
+export function recordState(
+  tick: ScheduleTime,
+  ok: boolean,
+  job: Job = "nightly"
+) {
+  const prev = readState(tick, job);
+  const attempts = prev?.date === tick.date ? prev.attempts : 0;
   const state: JobState = {
     attempts: ok ? attempts : attempts + 1,
-    date: day,
-    lastAt: clock().toISOString(),
+    date: tick.date,
+    lastAt: tick.now.toISOString(),
     okAt: ok ? clock().toISOString() : prev?.okAt,
     status: ok ? "ok" : "failed",
   };

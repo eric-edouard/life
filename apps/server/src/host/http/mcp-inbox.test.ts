@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, setSystemTime, spyOn, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { pushIdOf } from "../../sources/voice-server-push";
 import { rpc, token } from "./mcp-test-harness";
@@ -145,18 +145,20 @@ test("read_inbox's version is its list's: a card changed under the same key gets
     });
     // The same cards past his midnight: what is due today changed, so the version does too.
     const zones = await import("../../memory/zones");
-    const today = spyOn(zones, "dayNow").mockReturnValue("2026-06-01");
+    const zone = spyOn(zones, "zoneNow").mockReturnValue("UTC");
     try {
       spy.mockResolvedValue({
         checks: [{ ...card("after"), deadline: "2026-06-02T12:00:00.000Z" }],
         key: "one stamp",
       } as never);
+      setSystemTime(new Date("2026-06-01T23:59:00.000Z"));
       const before = await read({});
-      today.mockReturnValue("2026-06-02");
+      setSystemTime(new Date("2026-06-02T00:00:00.000Z"));
       const past = await read({ ifNot: before.version });
       expect([before.deadlinesToday, past.deadlinesToday]).toEqual([0, 1]);
     } finally {
-      today.mockRestore();
+      setSystemTime();
+      zone.mockRestore();
     }
   } finally {
     spy.mockRestore();

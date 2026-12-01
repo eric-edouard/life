@@ -50,12 +50,14 @@ struct VoicesRow: View {
 
     /// "Heard Tue at 14:20": when the newest moment was said.
     private func heard(_ check: Check) -> String {
-        let at = check.clips.compactMap(\.at).max()
-        let day = at.map {
-            calendar.isDate($0, inSameDayAs: life.now()) ? "today" : $0.formatted(.dateTime.weekday(.abbreviated))
-        }
-        let when = [day, at?.clock].compactMap(\.self).joined(separator: " at ")
-        return when.isEmpty ? "Heard" : "Heard " + when
+        guard let latest = check.clips.max(by: { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }),
+            let at = latest.at
+        else { return "Heard" }
+        let zone = calendar.atZone(latest.timeZone).timeZone
+        let day =
+            calendar.dayOf(at, zone: latest.timeZone) == calendar.dayOf(life.now(), zone: nil)
+            ? "today" : at.formatted(Date.FormatStyle(timeZone: zone).weekday(.abbreviated))
+        return "Heard " + day + " at " + at.clock(in: zone)
     }
 
     @ViewBuilder private func detail(_ check: Check) -> some View {

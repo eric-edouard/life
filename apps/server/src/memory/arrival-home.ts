@@ -1,4 +1,4 @@
-import { DAY } from "../core/clock";
+import { DAY, daysBefore } from "../core/clock";
 import { distanceM } from "../core/distance";
 import { writeJson } from "../core/files";
 import { log } from "../core/log";
@@ -7,7 +7,7 @@ import { visits, whereAt } from "../sources/voice-server";
 import { voiceServerMissing } from "../sources/voice-server-call";
 import { HOME_ARRIVAL, readHomeArrival } from "./home-arrival";
 import { readMatterPins } from "./matters";
-import { dayNow, dayStart } from "./zones";
+import { dayStart, wall, zoneNow } from "./zones";
 
 // His Later "when I'm home" (v4.1, bundle H): a `later` instruction naming home holds a check 24 hours (`laterOf`), and
 // his next arrival home ends it sooner, worked out when read (`laterUntilOf`) from the last arrival home the desk saw.
@@ -30,9 +30,10 @@ const HOME_WITHIN_M = 150;
  * travels; his home's point once his directory carries one.
  */
 async function homeOf(now: Date) {
-  const today = dayStart(dayNow(now), undefined, "04:00");
-  const at =
-    today.getTime() <= now.getTime() ? today : new Date(today.getTime() - DAY);
+  const zone = zoneNow();
+  const { day } = wall(now.toISOString(), zone);
+  const today = dayStart(day, zone, "04:00");
+  const at = today <= now ? today : dayStart(daysBefore(day, 1), zone, "04:00");
   const [stay] = await whereAt(at.toISOString());
   return stay;
 }

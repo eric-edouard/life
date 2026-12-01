@@ -35,8 +35,9 @@ import { readPeople } from "./who";
 import { chatHits, focus, holdsAll, MAIL_HITS, mailHits } from "./words";
 import {
   type DayRange,
-  dayRange,
+  dayRanges,
   daysMeet,
+  type InstantRange,
   inDays,
   localDate,
   localTime,
@@ -213,12 +214,22 @@ export const shownVoiceHitsOf = <
   });
 
 /** The voice section of `search`: the voice server's best passages for the words, each with its place in its conversation. */
-async function voiceHits(words: string, range: DayRange) {
+async function voiceHits(words: string, ranges: InstantRange[]) {
+  if (!listening()) {
+    return ["(no voice source)"];
+  }
   try {
-    if (!listening()) {
-      return ["(no voice source)"];
-    }
-    const hits = shownVoiceHitsOf(await searchVoice(words, range, VOICE_LIMIT));
+    const found = await Promise.all(
+      ranges.map((range) => searchVoice(words, range, VOICE_LIMIT))
+    );
+    const key = (h: (typeof found)[number][number]) =>
+      `${h.jobId}:${h.firstTurn}:${h.lastTurn}`;
+    const byKey = new Map(found.flat().map((h) => [key(h), h]));
+    const hits = shownVoiceHitsOf(
+      fuse(found.map((rows) => rows.map(key))).flatMap(
+        ([id]) => byKey.get(id) ?? []
+      )
+    ).slice(0, VOICE_LIMIT);
     if (hits.length === 0) {
       return ["(nothing found)"];
     }
@@ -260,10 +271,10 @@ function textCandidates(
 
 /** `from`/`to` (local days, both included) bound every section. Each ranks by meaning and by words, fused (`fuse`). */
 export async function search(words: string, o: DayRange = {}) {
-  const range = dayRange(o.from, o.to);
+  const ranges = dayRanges(o.from, o.to);
   const { note, vector } = await embedQuery(words);
   const holds = holdsAll(words);
-  const voice = voiceHits(words, range);
+  const voice = voiceHits(words, ranges);
   const [all, summaries] = await Promise.all([
     episodesWhere(() => true),
     currentSummaries(readStore).catch(() => []),
@@ -289,8 +300,8 @@ export async function search(words: string, o: DayRange = {}) {
   if (typeof candidates === "string") {
     return candidates;
   }
-  const chat = readPassageCandidates(words, range, false, undefined, !!vector);
-  const mail = readPassageCandidates(words, range, true, undefined, !!vector);
+  const chat = readPassageCandidates(words, o, false, undefined, !!vector);
+  const mail = readPassageCandidates(words, o, true, undefined, !!vector);
   const [
     episodeNear = [],
     summaryNear = [],
@@ -326,8 +337,8 @@ export async function search(words: string, o: DayRange = {}) {
   );
   const [voiceLines, chats, mailLines] = await Promise.all([
     voice,
-    chatHits(words, range, vector, { candidates: chat, near: chatNear }),
-    mailHits(words, range, vector, { candidates: mail, near: mailNear }),
+    chatHits(words, o, vector, { candidates: chat, near: chatNear }),
+    mailHits(words, o, vector, { candidates: mail, near: mailNear }),
   ]);
   return withIndex((db) => [
     ...(note ? [note, ""] : []),

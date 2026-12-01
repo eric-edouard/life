@@ -52,6 +52,7 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
 
     public let ref: String
     public let at: Date?
+    public let timeZone: String?
     public let state: State
     /// Until when his Later holds it.
     public let later: Date?
@@ -61,17 +62,18 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
 
     public var id: String { ref }
 
-    private enum CodingKeys: String, CodingKey { case ref, at, state, later, card }
+    private enum CodingKeys: String, CodingKey { case ref, at, timeZone, state, later, card }
 
     /// A notification's open card, until the next whole thread read.
     public init(check: Check) {
-        (ref, at, state, later, self.check, closed) = (check.ref, check.at, .needsYou, nil, check, nil)
+        (ref, at, timeZone, state, later, self.check, closed) = (check.ref, check.at, nil, .needsYou, nil, check, nil)
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         ref = try c.decode(String.self, forKey: .ref)
         at = try? c.decodeIfPresent(Date.self, forKey: .at)
+        timeZone = try? c.decodeIfPresent(String.self, forKey: .timeZone)
         state = (try? c.decode(State.self, forKey: .state)) ?? .unknown
         later = try? c.decodeIfPresent(Date.self, forKey: .later)
         // An open card is a whole `Check`; a closed one has no `ref` of its own.
@@ -115,6 +117,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
 
     /// Life's number for the entry: what a reaction names.
     public let id: Int
+    public var timeZone: String?
     public let at: Date
     public let words: String?
     public let answer: String?

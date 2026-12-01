@@ -1,3 +1,4 @@
+import { daysBefore } from "../core/clock";
 import { isPromptVersion, readOwnerName } from "../models/prompt-parts";
 import type { Episode } from "../records/episode";
 import { entryLine, isListed, type LedgerEntry } from "../records/ledger-entry";
@@ -15,7 +16,7 @@ import {
 } from "./conversation-summaries";
 import { readCoverage, type SourceDay } from "./coverage";
 import { BIRTHDAY_DAYS, readBirthdaysNear } from "./details";
-import { span } from "./episode-span";
+import { episodeRangesOf, readEpisodeSpans } from "./episode-span";
 import {
   COLUMNS,
   CURRENT,
@@ -27,6 +28,7 @@ import {
   withIndex,
 } from "./index-rows";
 import {
+  daysOf,
   episodesWhere,
   READ_REPLIES,
   readBy,
@@ -40,7 +42,7 @@ import { READS, readRepliesOfMonths } from "./read-replies";
 import { tiesNow } from "./ties";
 import { type People, placementOf, readPeople } from "./who";
 import { asData } from "./words";
-import { dayStart, inDays, localDate, time } from "./zones";
+import { localDate, time } from "./zones";
 
 // `bun life memory day <date>` and the connector's `read_day`: what happened that day (its episodes), what is due, its
 // units (recorded conversations among them), its key observations and what Life changed.
@@ -251,9 +253,46 @@ export async function readDayParts(
     (a) => isListed(a) && localDate(a.at) === date
   );
   const all = shared?.all ?? (await episodesWhere(() => true));
-  const episodes = all
-    .filter(inDays({ from: date, to: date }))
-    .toSorted((a, b) => (a.start ?? a.day).localeCompare(b.start ?? b.day));
+  const spans = readEpisodeSpans(all, date, date);
+  const dayRanges = episodeRangesOf({
+    allDay: true,
+    from: date,
+    to: daysBefore(date, -1),
+  });
+  const episodes = [...spans]
+    .flatMap(([episode, span]) => {
+      const ranges = episodeRangesOf(span);
+      if (span.allDay || ranges.length > 0) {
+        if (
+          !ranges.some((r) =>
+            dayRanges.some((d) => r.from < d.to && d.from < r.to)
+          )
+        ) {
+          return [];
+        }
+      } else {
+        // Keep the written dates visible when the evidence cannot resolve an interval.
+        const [a, b] = daysOf(episode);
+        if (a <= b ? date < a || date > b : date < b || date > a) {
+          return [];
+        }
+      }
+      const start =
+        ranges[0]?.from ?? (span.from ? Date.parse(span.from) : undefined);
+      return [{ episode, start }];
+    })
+    .sort((a, b) => {
+      if (typeof a.start === "number" && typeof b.start === "number") {
+        return a.start - b.start;
+      }
+      return (
+        Number(b.start !== undefined) - Number(a.start !== undefined) ||
+        (a.episode.start ?? a.episode.day).localeCompare(
+          b.episode.start ?? b.episode.day
+        )
+      );
+    })
+    .map(({ episode }) => episode);
   const byEpisode = readBy(all);
   // None without the voice server; null when it is set up but could not be read.
   const stays = voiceServerMissing()
@@ -263,7 +302,7 @@ export async function readDayParts(
   const mentions = readMentionsOn(date);
   const ties = tiesNow(people);
   const place = (m: Mention) => placementOf(m, people, ties)?.ref;
-  const ofDays = await placedOn(date, date, all, stays ?? []);
+  const ofDays = await placedOn(date, date, all, stays ?? [], spans);
   const held = (await currentSummaries()).filter(
     (h) => localDate(h.at) === date
   );
@@ -284,10 +323,14 @@ export async function readDayParts(
       done: context.done,
       due: dueOf(date, context),
       episodes: episodes.map((episode) => {
-        const s = span(episode);
-        const stay = s.allDay
-          ? undefined
-          : stays && stayOf(s.from, s.to, stays);
+        const s = spans.get(episode);
+        const stay =
+          s &&
+          !s.allDay &&
+          s.from &&
+          s.to &&
+          stays &&
+          stayOf(s.from, s.to, stays);
         const its = ofDays.list.filter((p) => p.episode === episode);
         return {
           episode,
@@ -358,11 +401,17 @@ export function dayRecordsOf(lines: ReadReply[]) {
   return kept;
 }
 
-/** A day's record: its newest line, read from the one month file it is filed in (its start's), never every year. */
+/** A day's record can be filed in the adjacent UTC month when the local start or its projection crossed a month edge. */
 export const readDayRecord = (date: string, where = READ_REPLIES) =>
   dayRecordsOf(
     readRepliesOfMonths(
-      [dayStart(date).toISOString().slice(0, 7)],
+      [
+        ...new Set(
+          [daysBefore(date, 1), date, daysBefore(date, -1)].map((d) =>
+            d.slice(0, 7)
+          )
+        ),
+      ],
       where
     ).flat()
   ).get(date);
