@@ -65,13 +65,11 @@ export function admitAssignmentCall(
   if (cur?.agent_id !== agentId || cur.closed_at !== null) {
     throw new Error("Not done: assignment is no longer yours.");
   }
-  const refused = turnRefusalOf(
-    desk,
-    name,
-    openTurn(desk.db, cur.id)?.cause,
-    a,
-    cur
-  );
+  const turn = openTurn(desk.db, agentId);
+  if (turn && turn.assignment_id !== cur.id) {
+    throw new Error("Not done: this turn belongs to another assignment.");
+  }
+  const refused = turnRefusalOf(desk, name, turn?.cause, a, cur);
   if (refused) {
     throw new Error(refused);
   }
