@@ -6,10 +6,14 @@ import { PI_EXTENSION_COMMAND, TOOL_SCHEMAS } from "./pi-extension";
 import { SPENDING_TOOLS, type SpentDetails } from "./pi-subagent";
 import type { providerPause } from "./provider-pause";
 import {
+  type ActiveTurnBase,
   type Connection,
   type Open,
   type SessionRow,
   spawnFor,
+  type TurnOutcome,
+  turnSlot,
+  withinLaunch,
 } from "./session-runtime";
 
 // pi's RPC connection (`Open`, `session-runtime.ts`): one pi process in its RPC mode (JSONL on stdio, `rpc.md`) on one
@@ -68,22 +72,24 @@ export interface PiLine {
 }
 
 /** The run in progress on a connection: what it heard so far, and how to settle it. */
-export interface Current {
-  begun: () => void;
-  end: (e: RunEnd) => void;
+interface ActiveTurn extends ActiveTurnBase {
   /** Failed calls by tool: at `FAILED_CALLS_STOP` of one, the turn stops (`stopWhy`). */
   failed?: Map<string, number>;
   /** It ended past its compaction point (`compactAtOf`): its session is compacting before it ends. */
   isCompacting?: boolean;
   /** The runtime has aborted it (`stopWhy`). */
   isStopping?: boolean;
-  onUpdate?: (u: Update) => void;
   stop?: string;
   /** Why the runtime stops the turn itself (a tool that keeps failing): it aborts, and the run ends failed with this. */
   stopWhy?: string;
   usage: Usage;
   why?: string;
 }
+
+type HeardTurn = Pick<
+  ActiveTurn,
+  "failed" | "onBegun" | "onUpdate" | "stop" | "stopWhy" | "usage" | "why"
+>;
 
 /** A turn stops once one tool has failed this many times in it (the v4 plan, bundle C, after Nod's `toolProgress`). */
 const FAILED_CALLS_STOP = 5;
@@ -156,7 +162,7 @@ const isSpendingToolEnd = (l: PiLine) =>
   l.type === "tool_execution_end" && SPENDING_TOOLS.includes(l.toolName ?? "");
 
 /** A failed tool call: at `FAILED_CALLS_STOP` of one tool, the turn is to stop (`stopWhy`). */
-function failedHeard(c: Current, tool: string) {
+function failedHeard(c: HeardTurn, tool: string) {
   c.failed ??= new Map();
   const n = (c.failed.get(tool) ?? 0) + 1;
   c.failed.set(tool, n);
@@ -181,9 +187,9 @@ function spendHeard(u: Usage, l: PiLine) {
 }
 
 /** What line `l` does to the run `c`: its beginning, its usage and stop, its listener's update; its end at `agent_settled`. */
-export function runHeard(c: Current, l: PiLine): RunEnd | undefined {
+export function runHeard(c: HeardTurn, l: PiLine): RunEnd | undefined {
   if (l.type === "message_update") {
-    c.begun();
+    c.onBegun();
   }
   if (l.type === "tool_execution_end" && l.isError) {
     failedHeard(c, l.toolName ?? "");
@@ -260,49 +266,15 @@ function onLines(out: NodeJS.ReadableStream, hear: (line: string) => void) {
 /** A pi line's question and its answer (`ask`, by id). */
 type Ask = (line: { message?: string; type: string }) => Promise<PiLine>;
 
-/** Answers once Life's extension answers (`PI_EXTENSION_COMMAND` in `get_commands`); throws past `within`, or when pi exits first. */
-async function extensionLoaded(
-  ask: Ask,
-  exited: Promise<void>,
-  within: number
-) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const listed = await Promise.race([
-      ask({ type: "get_commands" }),
-      exited.then(() => {
-        throw new Error("pi exited as it started");
-      }),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () =>
-            reject(new Error(`pi did not answer within ${within / 1000} s`)),
-          within
-        );
-      }),
-    ]);
-    if (!listed.data?.commands?.some((c) => c.name === PI_EXTENSION_COMMAND)) {
-      throw new Error(
-        "Life's pi extension did not load: no agent runs unguarded"
-      );
-    }
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /**
- * What event `l` does: its measures logged; on the run `c` in progress, `runHeard`, an abort once a tool keeps failing
- * (`stopWhy`), and its end told to the provider's pause (a good run lifts it, a background turn's provider error grows
- * it, any other end says nothing). The run's end, if `l` ends it.
+ * What event `l` does: its measures logged; on the run `c` in progress, `runHeard` and an abort once a tool keeps
+ * failing (`stopWhy`). The run's end, if `l` ends it.
  */
 function eventHeard(
   a: Agent,
   l: PiLine,
-  c: Current | undefined,
-  pause: ReturnType<typeof providerPause>,
-  abort: () => void,
-  isAsk: boolean | undefined
+  c: ActiveTurn | undefined,
+  abort: () => void
 ) {
   logMeasures(a, l);
   const ended = c && runHeard(c, l);
@@ -310,12 +282,15 @@ function eventHeard(
     c.isStopping = true;
     abort();
   }
-  // His own ask's failure never arms the pause; its success, like any, lifts it.
-  if (c && ended && (ended.ok || (c.stop === "error" && !isAsk))) {
-    pause.heard(!ended.ok);
-  }
   return ended;
 }
+
+/** Outcome passed to `turnSlot`: logged by its stop reason only, a code word (pi's error message can echo the call). */
+const outcomeOf = (c: ActiveTurn, end: RunEnd): TurnOutcome => ({
+  end,
+  isAnswered: c.stop === "error",
+  logged: { error: c.stop ?? "ended" },
+});
 
 /**
  * Spawns pi in `a.folder` on session `resume` (none: a new one, its id made here) and waits for Life's extension to
@@ -342,7 +317,7 @@ export const piOpenOf =
       opening
     );
     const answers = new Map<string, (l: PiLine) => void>();
-    let current: Current | undefined;
+    const turns = turnSlot<ActiveTurn>(a.id, isAsk, pause);
     let asked = 0;
     const send = (line: object) =>
       child.stdin.write(`${JSON.stringify(line)}\n`);
@@ -353,20 +328,6 @@ export const piOpenOf =
         answers.set(id, answer);
         send({ ...line, id });
       });
-    const settle = (e: RunEnd) => {
-      const c = current;
-      current = undefined;
-      // Logged by its stop reason only, a code word: pi's error message can echo the call.
-      if (c && !e.ok) {
-        log("desk.runtime", {
-          agent: a.id,
-          error: c.stop ?? "ended",
-          ok: false,
-          what: "turn",
-        });
-      }
-      c?.end(e);
-    };
     /** One line pi printed: a response to what the runtime asked, else an event of the run. */
     const hear = (text: string) => {
       const l = parseLine(text);
@@ -375,22 +336,22 @@ export const piOpenOf =
         answers.delete(l.id ?? "");
         return;
       }
-      const c = current;
-      const ended =
-        l && eventHeard(a, l, c, pause, () => send({ type: "abort" }), isAsk);
+      const c = turns.current;
+      const ended = l && eventHeard(a, l, c, () => send({ type: "abort" }));
       if (!(c && ended)) {
         return;
       }
       if (
         c.isCompacting ||
+        c.isCancelled ||
         !(ended.ok && (c.usage.contextLast ?? 0) > compactAt)
       ) {
-        settle(ended);
+        c.resolve(outcomeOf(c, ended));
         return;
       }
       // The turn ends once its session is compacted (its summary billed by `compaction_end`); pi exiting first fails it.
       c.isCompacting = true;
-      compactedAfter().then(() => settle(ended));
+      compactedAfter().then(() => c.resolve(outcomeOf(c, ended)));
     };
     /** Compacts the session after a turn; one that fails leaves the session whole. */
     const compactedAfter = async () => {
@@ -405,59 +366,70 @@ export const piOpenOf =
       });
     };
     onLines(child.stdout, hear);
-    exited.then(() => settle({ ok: false, why: "pi exited" }));
-    try {
-      await extensionLoaded(ask, exited, launchWithin);
-    } catch (error) {
-      child.kill("SIGKILL");
-      await close();
-      throw error;
-    }
-
-    let ended: Promise<RunEnd> | undefined;
-    let isPrompted = false;
-    const prompt: Connection["prompt"] = (message, onUpdate) => {
-      let begun: () => void = () => undefined;
-      let notBegun: (e: Error) => void = () => undefined;
-      const began = new Promise<void>((ok, fail) => {
-        begun = ok;
-        notBegun = fail;
+    exited.then(() => {
+      const c = turns.current;
+      c?.resolve({
+        end: { ok: false, why: "pi exited" },
+        isAnswered: false,
+        logged: { error: c.stop ?? "ended" },
       });
-      began.catch(() => undefined);
-      isPrompted = true;
-      ended = new Promise<RunEnd>((end) => {
-        current = {
-          begun,
-          end: (e) => {
-            notBegun(new Error(e.why ?? "it ended before the turn began"));
-            end(e);
-          },
-          onUpdate,
-          usage: {
-            billedUsd: 0,
-            contextFirst: null,
-            contextLast: null,
-            searchUsd: 0,
-            tokensCached: 0,
-            tokensIn: 0,
-            tokensOut: 0,
-          },
-        };
+    });
+    const loadExtension = ask({ type: "get_commands" }).then((listed) => {
+      if (
+        !listed.data?.commands?.some((c) => c.name === PI_EXTENSION_COMMAND)
+      ) {
+        throw new Error(
+          "Life's pi extension did not load: no agent runs unguarded"
+        );
+      }
+    });
+    loadExtension.catch(() => undefined);
+    const notStarted = exited.then(() => {
+      throw new Error("pi exited as it started");
+    });
+    notStarted.catch(() => undefined);
+    await withinLaunch(
+      loadExtension,
+      "pi",
+      launchWithin,
+      async () => {
+        child.kill("SIGKILL");
+        await close();
+      },
+      [notStarted]
+    );
+
+    const prompt: Connection["prompt"] = (message, onUpdate) => {
+      const { begun, ended, turn } = turns.begin(onUpdate, {
+        usage: {
+          billedUsd: 0,
+          contextFirst: null,
+          contextLast: null,
+          searchUsd: 0,
+          tokensCached: 0,
+          tokensIn: 0,
+          tokensOut: 0,
+        },
       });
       ask({ message, type: "prompt" }).then((r) => {
         const why = promptRefusalOf(r);
         if (why) {
-          settle({ ok: false, why });
+          turn.resolve({
+            end: { ok: false, why },
+            isAnswered: false,
+            logged: { error: turn.stop ?? "ended" },
+          });
         }
       });
-      return { begun: began, ended };
+      return { begun, ended };
     };
     const stop = async () => {
-      if (!isPrompted) {
+      if (!turns.current) {
         return;
       }
+      turns.cancel();
       send({ type: "abort" });
-      await stopping(ended);
+      await stopping(turns.ended);
     };
     const inForce = (text: string) => {
       mkdirSync(dirname(inForceFile), { recursive: true });

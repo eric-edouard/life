@@ -1,0 +1,182 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Agent } from "./contract";
+import type { PiRow } from "./pi-connection";
+import { PI_EXTENSION_COMMAND } from "./pi-extension";
+import { piRuntime } from "./pi-runtime";
+
+const dir = mkdtempSync(join(tmpdir(), "life-pi-conn-"));
+afterAll(() => rmSync(dir, { force: true, recursive: true }));
+
+const agent: Agent = {
+  door: { key: "door-key", url: "http://127.0.0.1:1/door" },
+  effort: null,
+  folder: dir,
+  id: "agt_made",
+  model: null,
+  title: "Made-up agent",
+};
+
+function fakePiRow(script: string): PiRow {
+  return {
+    block: () => Promise.resolve(undefined),
+    link: (ref) => `pi://${ref}`,
+    readSessionState: () => Promise.resolve("idle"),
+    spawn: () =>
+      Promise.resolve({
+        command: [process.execPath, "-e", script],
+        compactAt: Number.POSITIVE_INFINITY,
+        env: {},
+        inForceFile: join(dir, "in-force.txt"),
+      }),
+  };
+}
+
+test("withinLaunch times out and kills a pi process that never answers get_commands", async () => {
+  const row = fakePiRow("setInterval(() => {}, 10_000);");
+  await expect(piRuntime(row, 150).start(agent, "Hi.")).rejects.toThrow(
+    "pi did not answer within 0.15 s"
+  );
+});
+
+test("stop on an idle kept session sends no abort command", async () => {
+  const seenFile = join(dir, "seen.log");
+  const script = `
+    import { appendFileSync } from "node:fs";
+    import { createInterface } from "node:readline";
+    const rl = createInterface({ input: process.stdin });
+    rl.on("line", (raw) => {
+      const m = JSON.parse(raw);
+      appendFileSync(${JSON.stringify(seenFile)}, m.type + "\\n");
+      if (m.type === "get_commands") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } }));
+      } else if (m.type === "prompt") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true }));
+        console.log(JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "ok" } }));
+        console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop" } }));
+        console.log(JSON.stringify({ type: "agent_settled" }));
+      }
+    });
+    rl.on("close", () => process.exit(0));
+  `;
+  const pi = piRuntime(fakePiRow(script));
+  const run = await pi.talk(agent, null, "Hi.", () => undefined);
+  expect((await run.ended).ok).toBe(true);
+  await pi.stop(run.ref);
+  const commands = readFileSync(seenFile, "utf8").trim().split("\n");
+  expect(commands).not.toContain("abort");
+});
+
+test("stopping a background turn guarantees cancelled and never arms providerPause, while a real background error arms it", async () => {
+  const script = `
+    import { createInterface } from "node:readline";
+    const rl = createInterface({ input: process.stdin });
+    rl.on("line", (raw) => {
+      const m = JSON.parse(raw);
+      if (m.type === "get_commands") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } }));
+      } else if (m.type === "prompt") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true }));
+        if (m.message.includes("[err]")) {
+          console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "upstream 500" } }));
+          console.log(JSON.stringify({ type: "agent_settled" }));
+        } else if (m.message.includes("[ok]")) {
+          console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop" } }));
+          console.log(JSON.stringify({ type: "agent_settled" }));
+        } else {
+          console.log(JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "working" } }));
+        }
+      } else if (m.type === "abort") {
+        // Simulate a provider error racing the caller's stop().
+        console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "aborted upstream" } }));
+        console.log(JSON.stringify({ type: "agent_settled" }));
+      }
+    });
+    rl.on("close", () => process.exit(0));
+  `;
+  const pi = piRuntime(fakePiRow(script));
+
+  const stopped = await pi.start(agent, "[hang]");
+  await stopped.begun;
+  await pi.stop(stopped.ref);
+  expect(await stopped.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(pi.paused?.()).toBeUndefined();
+
+  const failed = await pi.start(agent, "[err]");
+  expect(await failed.ended).toEqual({ ok: false, why: "upstream 500" });
+  expect(pi.paused?.()).toBeDefined();
+
+  const ok = await pi.start(agent, "[ok]");
+  expect((await ok.ended).ok).toBe(true);
+  expect(pi.paused?.()).toBeUndefined();
+});
+
+test("withinLaunch rejects and kills pi when get_commands omits Life's extension without exiting", async () => {
+  const script = `
+    import { createInterface } from "node:readline";
+    const rl = createInterface({ input: process.stdin });
+    rl.on("line", (raw) => {
+      const m = JSON.parse(raw);
+      if (m.type === "get_commands") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [] } }));
+      }
+    });
+    setInterval(() => {}, 10_000);
+  `;
+  await expect(
+    piRuntime(fakePiRow(script), 5000).start(agent, "Hi.")
+  ).rejects.toThrow(
+    "Life's pi extension did not load: no agent runs unguarded"
+  );
+});
+
+test("talk error leaves providerPause unarmed and cancelled turn past compactAt skips compaction", async () => {
+  const seenFile = join(dir, "compact-seen.log");
+  const script = `
+    import { appendFileSync } from "node:fs";
+    import { createInterface } from "node:readline";
+    const rl = createInterface({ input: process.stdin });
+    rl.on("line", (raw) => {
+      const m = JSON.parse(raw);
+      appendFileSync(${JSON.stringify(seenFile)}, m.type + "\\n");
+      if (m.type === "get_commands") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } }));
+      } else if (m.type === "prompt") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true }));
+        if (m.message.includes("[err]")) {
+          console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "upstream 500" } }));
+          console.log(JSON.stringify({ type: "agent_settled" }));
+        } else {
+          console.log(JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "working" } }));
+        }
+      } else if (m.type === "abort") {
+        // Race: agent_settled arrives with aborted: false and usage past compactAt right as stop() runs.
+        console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop", usage: { cacheRead: 0, cacheWrite: 0, input: 100, output: 10, totalTokens: 500 } } }));
+        console.log(JSON.stringify({ type: "agent_settled", aborted: false }));
+      }
+    });
+    rl.on("close", () => process.exit(0));
+  `;
+  const row: PiRow = {
+    ...fakePiRow(script),
+    spawn: async (...args) => ({
+      ...(await fakePiRow(script).spawn(...args)),
+      compactAt: 10,
+    }),
+  };
+  const pi = piRuntime(row);
+
+  const talkErr = await pi.talk(agent, null, "[err]", () => undefined);
+  expect(await talkErr.ended).toEqual({ ok: false, why: "upstream 500" });
+  expect(pi.paused?.()).toBeUndefined();
+  await pi.stop(talkErr.ref);
+
+  const run = await pi.start(agent, "[big-cancel]");
+  await run.begun;
+  await pi.stop(run.ref);
+  expect(await run.ended).toEqual({ ok: false, why: "cancelled" });
+  const commands = readFileSync(seenFile, "utf8").trim().split("\n");
+  expect(commands).not.toContain("compact");
+});

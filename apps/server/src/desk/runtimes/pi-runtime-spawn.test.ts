@@ -174,7 +174,7 @@ test("a spending tool's model usage adds to the turn's billed dollars and tokens
     output: 0,
     totalTokens: 3,
   };
-  const c = { begun: () => undefined, end: () => undefined, usage };
+  const c = { onBegun: () => undefined, usage };
   for (const toolName of ["web_search", "subagent", "mcp__made_up__read"]) {
     runHeard(c, {
       result: {
