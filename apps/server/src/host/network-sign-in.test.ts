@@ -59,6 +59,15 @@ const bridge = Bun.serve({
             type: "display_and_wait",
           });
     }
+    if (path === "login/step/TG1/qr1/display_and_wait") {
+      return Response.json({
+        display_and_wait: { data: "tg://login?token=refreshed", type: "qr" },
+        instructions: "Scan the refreshed QR code.",
+        login_id: "TG1",
+        step_id: "qr2",
+        type: "display_and_wait",
+      });
+    }
     await new Promise<void>((done) => {
       release = done;
     });
@@ -310,4 +319,28 @@ test("signed out: loginFlow starts, display_and_wait holds across polls, then do
     status: "done",
   });
   state = "LOGGED_OUT";
+});
+
+test("QR refresh preserves fallbackFlow on display_and_wait steps", async () => {
+  const refreshed = await signInToNetwork(
+    {
+      loginId: "TG1",
+      network: "telegram",
+      stepId: "qr1",
+      type: "display_and_wait",
+    },
+    noop,
+    { pendingAppKeys: () => Promise.resolve([]) }
+  );
+  expect(refreshed).toEqual({
+    status: "step",
+    step: {
+      display: { data: "tg://login?token=refreshed", type: "qr" },
+      fallbackFlow: "phone",
+      instructions: "Scan the refreshed QR code.",
+      loginId: "TG1",
+      stepId: "qr2",
+      type: "display_and_wait",
+    },
+  });
 });

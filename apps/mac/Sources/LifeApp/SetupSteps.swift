@@ -349,7 +349,7 @@ struct MessagingStep: View {
   }
 
   private static func methodNote(for integration: Integration) -> String {
-    switch integration.id {
+    switch integration.network {
     case "telegram":
       "Uses your Telegram API keys and a QR code (or phone number)."
     case "line":
@@ -366,16 +366,24 @@ struct MessagingStep: View {
     case .working:
       Text("✓").font(Brand.sans(13.5, 650)).foregroundStyle(Brand.ok)
     case .connecting:
-      Spinner()
+      if integration.bridgeLinked == true {
+        Text("✓").font(Brand.sans(13.5, 650)).foregroundStyle(Brand.ok)
+      } else {
+        Spinner()
+      }
     case .broken, .waitingOnUser:
-      Chip(words: "Sign back in", small: true) { setup.openNetworkSignIn(integration) }
+      if integration.needsSignIn == true {
+        Chip(words: "Sign back in", small: true) { setup.openNetworkSignIn(integration) }
+      } else {
+        Text("!").font(Brand.sans(13.5, 650)).foregroundStyle(Brand.flag)
+      }
     case .off:
       Chip(words: "Connect", small: true) { setup.openNetworkSignIn(integration) }
     }
   }
 }
 
-/// Step 6, how far back: what his sources already hold, one range priced in nights and dollars, and his pick as the OK.
+/// Step 7, how far back: what his sources already hold, one range priced in nights and dollars, and his pick as the OK.
 struct FarStep: View {
   let setup: Setup
 
@@ -459,7 +467,7 @@ struct FarStep: View {
   }
 }
 
-/// Step 7, the copy: the cloud folder it goes to, then the recovery key shown once and never again.
+/// Step 8, the copy: the cloud folder it goes to, then the recovery key shown once and never again.
 struct BackupStep: View {
   let setup: Setup
 
@@ -550,7 +558,7 @@ struct BackupStep: View {
   }
 }
 
-/// Step 8, his phone: the invite as it lands, the code the phone scans, and the window's own end when the phone pairs.
+/// Step 9, his phone: the invite as it lands, the code the phone scans, and the window's own end when the phone pairs.
 struct PhoneStep: View {
   let setup: Setup
 

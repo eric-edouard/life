@@ -9,8 +9,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { untilAnswers } from "../core/proc";
+import { NETWORKS, type Network } from "../sources/networks";
 import { pendingKeysOf } from "./app-keys";
-import { RUN_BRIDGES, withCatchUp, withKeys } from "./bridges";
+import {
+  parseAppKeyValues,
+  RUN_BRIDGES,
+  withCatchUp,
+  withKeys,
+} from "./bridges";
 
 // A made-up program: says it started, and that it was stopped on TERM.
 const program = (name: string) =>
@@ -78,5 +84,54 @@ test("catch-up on in a bridge's config: what came in while it was out is bridged
       threads: {},
     },
     bridge: { permissions: {} },
+  });
+});
+
+test("parseAppKeyValues allowlists pending paths, validates types, trims values, and never echoes unexpected keys", () => {
+  const telegram = NETWORKS.find((n) => n.name === "telegram") as Network;
+  const pending = [
+    { isNumber: true, path: "network.api_id" },
+    { isNumber: false, path: "network.api_hash" },
+  ];
+
+  // Unexpected YAML path is refused without echoing the key name.
+  let unexpectedErr = "";
+  try {
+    parseAppKeyValues(telegram, pending, {
+      "appservice.port": "9999",
+      "network.api_hash": "hash123",
+      "network.api_id": "42",
+    });
+  } catch (e) {
+    unexpectedErr = (e as Error).message;
+  }
+  expect(unexpectedErr).toBe("Not done: unexpected key for Telegram.");
+  expect(unexpectedErr).not.toContain("appservice.port");
+
+  // Blank value rejected.
+  expect(() =>
+    parseAppKeyValues(telegram, pending, {
+      "network.api_hash": "   ",
+      "network.api_id": "42",
+    })
+  ).toThrow("Not done: enter api_hash.");
+
+  // Non-numeric value rejected for numeric path.
+  expect(() =>
+    parseAppKeyValues(telegram, pending, {
+      "network.api_hash": "hash123",
+      "network.api_id": "not-a-number",
+    })
+  ).toThrow("Not done: api_id must be a number.");
+
+  // Valid trimmed and coerced values succeed.
+  expect(
+    parseAppKeyValues(telegram, pending, {
+      "network.api_hash": "  abcdef0123  ",
+      "network.api_id": " 123456 ",
+    })
+  ).toEqual({
+    "network.api_hash": "abcdef0123",
+    "network.api_id": 123_456,
   });
 });

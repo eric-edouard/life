@@ -213,7 +213,13 @@ async function heldWait(
     if ("e" in settled) {
       throw settled.e;
     }
-    return answerOf(n, settled.s);
+    return answerOf(
+      n,
+      settled.s,
+      settled.s.display_and_wait?.type === "qr"
+        ? n.fallbackLoginFlow
+        : undefined
+    );
   } finally {
     clearInterval(pings);
     clearTimeout(timer);

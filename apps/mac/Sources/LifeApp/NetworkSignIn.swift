@@ -343,7 +343,9 @@ struct MacSignInWebView: NSViewRepresentable {
     view.navigationDelegate = catcher
     view.uiDelegate = catcher
     catcher.view = view
-    catcher.watch = view.observe(\.url) { _, _ in Task { @MainActor in await catcher.check() } }
+    catcher.watch = view.observe(\.url) { [weak catcher] _, _ in
+      Task { @MainActor in await catcher?.check() }
+    }
     if WebNavigationPolicy.isAllowed(step.url) {
       view.load(URLRequest(url: step.url))
     }
@@ -389,6 +391,7 @@ struct MacSignInWebView: NSViewRepresentable {
     var watch: NSKeyValueObservation?
     private var found = SignInCatch()
     private var isChecking = false
+    private var needsCheck = false
     private var isDone = false
 
     init(step: SignInStep.Cookies, caught: @escaping ([String: String]) -> Void) {
@@ -430,31 +433,40 @@ struct MacSignInWebView: NSViewRepresentable {
     }
 
     func check() async {
-      guard !isDone, !isChecking, let view, let url = view.url?.absoluteString,
-        SignInCatch.matches(url, step.waitForUrlPattern)
-      else { return }
+      guard !isDone else { return }
+      if isChecking {
+        needsCheck = true
+        return
+      }
       isChecking = true
       defer { isChecking = false }
-      found.cookies = await view.configuration.websiteDataStore.httpCookieStore.allCookies()
-        .map { .init(name: $0.name, domain: $0.domain, value: $0.value) }
-      let names = step.fields.flatMap(\.sources).filter { $0.type == .localStorage }.map(\.name)
-      if !names.isEmpty,
-        let stored = try? await view.callAsyncJavaScript(
-          "const o = {}; for (const n of names) { const v = localStorage.getItem(n); if (v !== null) o[n] = v; } return o;",
-          arguments: ["names": names], contentWorld: .page) as? [String: Any]
-      {
-        found.localStorage = stored.mapValues { "\($0)" }
-      }
-      if let js = step.extractJs,
-        let extracted = try? await view.callAsyncJavaScript(
-          "return await (\(js));", contentWorld: .page) as? [String: Any]
-      {
-        found.extracted = extracted.mapValues { "\($0)" }
-      }
-      guard !isDone, let answers = found.answers(for: step) else { return }
-      isDone = true
-      found = SignInCatch()
-      caught(answers)
+      repeat {
+        needsCheck = false
+        guard !isDone, let view, let url = view.url?.absoluteString,
+          SignInCatch.matches(url, step.waitForUrlPattern)
+        else { continue }
+        found.cookies = await view.configuration.websiteDataStore.httpCookieStore.allCookies()
+          .map { .init(name: $0.name, domain: $0.domain, value: $0.value) }
+        let names = step.fields.flatMap(\.sources).filter { $0.type == .localStorage }.map(\.name)
+        if !names.isEmpty,
+          let stored = try? await view.callAsyncJavaScript(
+            "const o = {}; for (const n of names) { const v = localStorage.getItem(n); if (v !== null) o[n] = v; } return o;",
+            arguments: ["names": names], contentWorld: .page) as? [String: Any]
+        {
+          found.localStorage = stored.mapValues { "\($0)" }
+        }
+        if let js = step.extractJs,
+          let extracted = try? await view.callAsyncJavaScript(
+            "return await (\(js));", contentWorld: .page) as? [String: Any]
+        {
+          found.extracted = extracted.mapValues { "\($0)" }
+        }
+        guard !isDone, let answers = found.answers(for: step) else { continue }
+        isDone = true
+        found = SignInCatch()
+        caught(answers)
+        return
+      } while needsCheck && !isDone
     }
   }
 }
@@ -663,11 +675,12 @@ enum NetworkSignInWindow {
       rootView: NetworkSignInView(
         title: title,
         flow: signIn,
-        onWebMode: { web in
+        onWebMode: { [weak win] web in
+          guard let win else { return }
           let size = web ? NSSize(width: 540, height: 680) : NSSize(width: 480, height: 540)
           if win.contentLayoutRect.size != size { win.setContentSize(size) }
         },
-        onClose: { win.close() }
+        onClose: { [weak win] in win?.close() }
       )
     )
     win.center()
@@ -675,10 +688,12 @@ enum NetworkSignInWindow {
     self.flow = signIn
     self.closeObserver = NotificationCenter.default.addObserver(
       forName: NSWindow.willCloseNotification, object: win, queue: .main
-    ) { _ in
+    ) { [weak win] _ in
       MainActor.assumeIsolated {
         let succeeded = signIn.phase == .done
         signIn.stop()
+        // Synchronously dismantle NSHostingView/MacSignInWebView so WKWebView and its non-persistent data store tear down on close.
+        win?.contentView = nil
         self.flow = nil
         self.window = nil
         if let obs = self.closeObserver {
@@ -702,6 +717,7 @@ enum NetworkSignInWindow {
   @MainActor
   static func close() {
     flow?.stop()
+    window?.contentView = nil
     window?.close()
     flow = nil
     window = nil

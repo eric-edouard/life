@@ -147,17 +147,17 @@ final class Setup {
   private(set) var rowWhy: [String: String] = [:]
   var extraGoogle = ""
   private var askedFullDiskAccess = false
-  // Step 6: how far back.
+  // Step 7: how far back.
   private(set) var far: String?
   /// What the helper said when it refused a settings write: the step that asked shows it.
   private(set) var saveWhy: String?
-  // Step 7: the copy.
+  // Step 8: the copy.
   private(set) var folders: [CloudFolder] = []
   private(set) var folder: CloudFolder?
   private(set) var backupKey: String?
   private(set) var backupWhy: String?
   private(set) var hasBackup = false
-  // Step 8: his phone.
+  // Step 9: his phone.
   private(set) var qr: NSImage?
   private(set) var pairingCode = ""
   private var codeShown: Task<Void, Never>?
@@ -626,6 +626,7 @@ final class Setup {
 
   /// Enables WhatsApp's Mac app reader (under Full Disk Access) and restarts the supervisor so it starts reading.
   func enableWhatsAppReader() async {
+    await readSettings(refreshVoice: false)
     guard !sources.contains("whatsapp") else { return }
     let ok = await writeSettings(["sources": sources + ["whatsapp"]])
     guard ok else { return }
@@ -637,7 +638,10 @@ final class Setup {
   func openNetworkSignIn(_ integration: Integration) {
     guard let network = integration.network else { return }
     NetworkSignInWindow.show(network: network, title: integration.name, supervisor: supervisor) { [weak self] in
-      Task { await self?.refresh() }
+      Task {
+        await self?.readSettings(refreshVoice: false)
+        await self?.refresh()
+      }
     }
   }
 
@@ -712,6 +716,7 @@ final class Setup {
       }
     }
     if !added.isEmpty {
+      await readSettings(refreshVoice: false)
       var patch: [String: Any] = ["sources": sources + added.filter { !sources.contains($0) }]
       if let googleAccount, !hasAppointmentsCalendar {
         patch["appointmentsCalendar"] = ["account": googleAccount, "calendar": "primary"]
@@ -794,7 +799,7 @@ final class Setup {
     advance()
   }
 
-  // MARK: - Step 7: the copy
+  // MARK: - Step 8: the copy
 
   /// The cloud folders this Mac already has (`life backup folders`), the first one picked.
   func readFolders() async {

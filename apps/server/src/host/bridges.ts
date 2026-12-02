@@ -338,7 +338,7 @@ export async function ensureBridgeAdded(n: Network): Promise<{
 }
 
 /** Validates submitted app key answers against the pending paths for `n`. */
-function parseAppKeyValues(
+export function parseAppKeyValues(
   n: Network,
   pending: { isNumber: boolean; path: string }[],
   answers: Record<string, string>
