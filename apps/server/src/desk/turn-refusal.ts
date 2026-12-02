@@ -3,12 +3,12 @@ import {
   type AssignmentRow,
   agentOf,
   assignmentOf,
+  MAIN_ASK,
   openTurn,
 } from "../host/desk-read";
 import { MOVE_NOTES } from "../host/move-read";
 import { hasUnreadQuestion } from "./agent-questions";
 import type { Desk } from "./desk-store";
-import { MAIN_ASK } from "./main-session";
 
 // What an agent's turn may call at the door (`door-mcp.ts` asks it before each tool): one rule, beside the acts
 // themselves (`agent-actions.ts`).

@@ -3,9 +3,11 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock } from "../core/clock";
 import type { Embedder } from "../core/embedder";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import { DESK_STORE } from "../core/paths";
 import { openWritable } from "../core/sqlite";
-import { assignmentOfCard, readCursor } from "../host/desk-read";
+import { type AgentRow, assignmentOfCard, readCursor } from "../host/desk-read";
 import { isOldShape, NOT_MIGRATED } from "../host/desk-shape";
 import { HANDED_KINDS, type HandedKind } from "../host/desk-turn-reads";
 import type { EventChannel } from "../host/event-channels";
@@ -521,3 +523,41 @@ export const postReportLine = (
     "insert into report_line (source, day, line, link, posted_at) values (?, ?, ?, ?, ?) on conflict (source, day) do update set line = excluded.line, link = excluded.link, posted_at = excluded.posted_at",
     [r.source, r.day, r.line, r.link ?? null, clock().toISOString()]
   );
+
+/**
+ * Records the fresh session turn `turn` of `a` started (`started`): the one before it ended as `fresh`, the agent and the
+ * turn pointed at it. A write that fails is logged: its run goes on, watched.
+ */
+export function recordSession(
+  { db }: Desk,
+  a: Pick<AgentRow, "id" | "runtime">,
+  turn: number,
+  started: { link: string; ref: string }
+) {
+  const at = clock().toISOString();
+  try {
+    db.transaction(() => {
+      db.run(
+        "update session set ended_at = ?, why_ended = 'fresh' where agent_id = ? and ended_at is null",
+        [at, a.id]
+      );
+      db.run(
+        "insert into session (agent_id, runtime, ref, link, started_at) values (?, ?, ?, ?, ?)",
+        [a.id, a.runtime, started.ref, started.link, at]
+      );
+      db.run("update agent set session = ?, link = ? where id = ?", [
+        started.ref,
+        started.link,
+        a.id,
+      ]);
+      db.run("update turn set session = ? where id = ?", [started.ref, turn]);
+    })();
+  } catch (error) {
+    log("desk.runtime", {
+      agent: a.id,
+      ...errorOf(error),
+      ok: false,
+      what: "session",
+    });
+  }
+}

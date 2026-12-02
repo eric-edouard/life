@@ -22,6 +22,7 @@ import {
 import { isHeldOf } from "../memory/held-matters";
 import { LOCK } from "../memory/memory-lock";
 import { finish, register, setWait, writeNotes } from "./agent-actions";
+import { endLostTurns } from "./agent-turns/recover-agent-turns";
 import { BEGIN_WITHIN_MS, EVENTS_SETTLE, nextWakeOf } from "./agent-wait";
 import {
   pollAnswers,
@@ -32,7 +33,6 @@ import {
 } from "./desk-clock";
 import { type Desk, openDesk } from "./desk-store";
 import { ANA, advance, ahead, asgOf, on, setup, started } from "./test-desk";
-import { endLostTurns } from "./turn-ends";
 
 /** Whether the hold rule holds a matter of one step, `step`, whose newest step is at `at` (the start of time by default). */
 const holds = (desk: Desk, step: string, at = "") =>

@@ -17,7 +17,9 @@ import {
   parseBlock,
   valueProblemOf,
 } from "../records/answer-blocks";
+import type { MainSessionLine } from "../records/main-session-wire";
 import type { Desk } from "./desk-store";
+import type { Update } from "./runtimes/contract";
 
 // What a main session's turn shows his phone beside its words (`main-session.ts`): a step for each tool call, written by
 // code from the tool and its arguments, and each block once it passed its checks.
@@ -197,6 +199,110 @@ export function stepOf(title: string, args: Record<string, unknown> = {}) {
   const name = title.split("__").at(-1) ?? title;
   const [verb, what] = STEPS[name]?.(args) ?? ["Looking", "into it"];
   return { kind: "step" as const, verb, what };
+}
+
+const LIFE_REACTION = /^\s*(👀|👍)\s*/u;
+
+/**
+ * How a turn's updates reach his phone: a step for each tool call, its words as they come and each block once checked
+ * (`checkedBlockOf`), in order. A step after words starts them, and the blocks, again: the answer is its text after
+ * its last tool call. Its leading 👀 or 👍 is Life's reaction to his words, never words.
+ */
+export function hearAnswer(
+  desk: Desk,
+  entry: number,
+  catalog: number | undefined,
+  say: (l: MainSessionLine) => void,
+  onReaction: (emoji: string) => void
+) {
+  const reads = readsOnce();
+  let parts: string[] = [];
+  let refs: string[] = [];
+  let reaction: string | undefined;
+  let generation = 0;
+  let pending = 0;
+  let out: Promise<void> = Promise.resolve();
+  /** Runs `f` now when nothing heard before it is still checked, else after it, unless a step started the words again since. */
+  const inOrder = (f: (g: number) => void | Promise<void>) => {
+    const g = generation;
+    pending += 1;
+    const done = () => {
+      pending -= 1;
+    };
+    if (pending === 1) {
+      const running = f(g);
+      if (running) {
+        out = running.finally(done);
+      } else {
+        done();
+      }
+      return;
+    }
+    out = out.then(() => (g === generation ? f(g) : undefined)).finally(done);
+  };
+  const splitter = blockSplitter({
+    block: (f, isOpen) =>
+      inOrder(async (g) => {
+        const c = await checkedBlockOf(desk.db, f, isOpen, catalog, reads);
+        if (g !== generation) {
+          return;
+        }
+        logBlockCheck(entry, f.kind, c);
+        if ("why" in c) {
+          return;
+        }
+        const b = c.block;
+        parts.push(`\`\`\`life:${b.kind}\n${JSON.stringify(b.body)}\n\`\`\`\n`);
+        refs.push(...blockRefsOf(b));
+        say({ block: b.body, kind: "block", type: b.kind });
+      }),
+    words: (text) =>
+      inOrder(() => {
+        let t = text;
+        const r = parts.length === 0 && !reaction && LIFE_REACTION.exec(t);
+        if (r) {
+          const [all, emoji = ""] = r;
+          reaction = emoji;
+          t = t.slice(all.length);
+          onReaction(emoji);
+        }
+        if (t) {
+          parts.push(t);
+          say({ kind: "words", text: t });
+        }
+      }),
+  });
+  return {
+    hear(u: Update) {
+      if (u.kind === "words") {
+        splitter.push(u.text);
+        return;
+      }
+      if (u.kind === "working") {
+        // A tool call: the words so far were not the answer.
+        splitter.end();
+        generation += 1;
+        parts = [];
+        refs = [];
+        if (u.state === "in_progress" || u.state === "pending") {
+          say(stepOf(u.title, (u.args ?? {}) as Record<string, unknown>));
+        }
+        return;
+      }
+      say(u);
+    },
+    get reaction() {
+      return reaction;
+    },
+    get refs() {
+      return refs;
+    },
+    async text() {
+      splitter.end();
+      await out;
+      return parts.join("").trim();
+    },
+  };
 }
 
 /**

@@ -16,9 +16,7 @@ import {
   lastTurns,
   openAssignments,
   openTurn,
-  queuedEvents,
   readCursor,
-  turnModelOf,
 } from "../host/desk-read";
 import { isOnOrAfter } from "../host/event-channels";
 import {
@@ -66,6 +64,16 @@ import {
   notesMessageOf,
   writeRuntimeBlocks,
 } from "./agent-moves";
+import {
+  endLostTurns,
+  endUnbegunTurns,
+  stopWithdrawn,
+} from "./agent-turns/recover-agent-turns";
+import { runAgentTurn, selectQueuedEvents } from "./agent-turns/run-agent-turn";
+import {
+  type SelectedEvent,
+  sessionAgentFor,
+} from "./agent-turns/settle-agent-turn";
 import { eventLineOf, nextWakeOf, STARTS_PER_TICK } from "./agent-wait";
 import { pollArrivals } from "./arrival-route";
 import {
@@ -104,24 +112,12 @@ import { openOneOffProjects } from "./one-off-projects";
 import { resumedRecordOf } from "./packet-records";
 import { standUp } from "./role-agents";
 import { blockOf, runnableAgentOf } from "./runtime-fallback";
-import { SessionLive } from "./runtimes/contract";
 import { receiveSpokenAsks } from "./spoken-ask-intake";
 import { blankDeletedThreadEntries } from "./thread-deletions";
-import {
-  endLostTurns,
-  endUnbegunTurns,
-  recordSession,
-  sessionAgentFor,
-  stopWithdrawn,
-  turnEnded,
-  watch,
-} from "./turn-ends";
 
 // The desk's clock (the desk spec, sections 6 and 7): one tick polls his answers and the messages its agents wait for
 // into their queues, then starts the turns that are due; each turn ends when its run does (`Run.ended`). Everything is
 // read from the store each time, so a sleep or a restart loses nothing.
-
-const now = () => clock().toISOString();
 
 /** The sessions a due wake found open outside the desk, by agent and session, logged once each until a wake finds them free. ponytail: per process, so a desk restart logs a hold once more. */
 const openSessions = new Set<string>();
@@ -371,7 +367,7 @@ const sinceLineOf = (since?: string) =>
 /** The message that wakes a session: why, what it is woken on (its matter's record, or `sinceLineOf` and handoff notes on a switched own wake), the channels it waits on that cannot be read (`unreadLinesOf`), and each queued event's facts (who, where, when, the id to read). */
 const wakeMessageOf = (
   cause: string,
-  events: EventRow[],
+  events: readonly Pick<EventRow, "name" | "payload">[],
   on: string[],
   unread: string[]
 ) =>
@@ -410,12 +406,20 @@ function dueOf(db: Desk["db"], agent: string, assignment: string) {
           move: m.ask,
           rank: 1,
           s,
+          selectedEvents: [] as SelectedEvent[],
         };
   }
   // A committed move's first turn names it: its holder's first turn on what moved.
   const move = m && !moveFirstTurnOf(db, m) ? m.ask : null;
   const turns = lastTurns(db, s.id);
-  const events = queuedEvents(db, s.id);
+  const selectedEvents = selectQueuedEvents(db, s.id);
+  const events: EventRow[] = selectedEvents.map((e) => ({
+    event_id: e.eventId,
+    handed: e.handed,
+    name: e.name,
+    payload: e.payload,
+    received_at: e.receivedAt,
+  }));
   const d = nextWakeOf(s, turns, events);
   if (!d) {
     return null;
@@ -427,16 +431,13 @@ function dueOf(db: Desk["db"], agent: string, assignment: string) {
   } else if (d.cause === "answer" || turns.length === 0 || move) {
     rank = 1;
   }
-  return { ...d, a, events, move, rank, s };
+  return { ...d, a, events, move, rank, s, selectedEvents };
 }
 
 /**
  * Starts a turn of `a` on its assignment `s`, or leaves a session running a turn of his alone (false: the wake comes
- * after it). The turn is written before the runtime is called, so the turn's end, however soon, finds it; its queued
- * events count a try once it begins (`markBegun`). It resumes its current session (including a verified idle prior
- * session reopened by a runtime switch), whose runtime compacts it when full; only a session that is absent or gone is
- * replaced by a fresh one from its packet (the old one's link kept). A runtime that fails ends it failed, tried again
- * later.
+ * after it). Claim, frozen event selection/revalidation, dispatch, fresh-session recording, and settlement all go
+ * through `runAgentTurn`.
  */
 async function wake(
   desk: Desk,
@@ -462,85 +463,63 @@ async function wake(
     return false;
   }
   openSessions.delete(`${a.id} ${a.session}`);
-  // Read again as its turn is written: since the tick listed it, the agent may have finished, set a later wait or been
+  // Read again right before claiming: since the tick listed it, the agent may have finished, set a later wait or been
   // woken (a runtime's start can take 30 s); its session takes one turn at a time.
-  const woken = db.transaction(() => {
-    const found = dueOf(db, a.id, s.id);
-    if (!found || found.at > clock().getTime()) {
-      return null;
-    }
-    // His answer since the tick's read goes first: the stop is asked on a wake of its own only.
-    const due =
-      stop && found.rank > 0 && isStoppable(found.cause)
-        ? { ...found, cause: SPENDING_STOP }
-        : found;
-    const id = db.run(
-      "insert into turn (agent_id, assignment_id, session, cause, started_at, model, move) values (?, ?, ?, ?, ?, ?, ?)",
-      [
-        a.id,
-        s.id,
-        due.a.session,
-        due.cause,
-        now(),
-        turnModelOf(due.a),
-        due.move,
-      ]
-    ).lastInsertRowid;
-    return { ...due, turn: Number(id) };
-  })();
-  if (!woken) {
+  const found = dueOf(db, a.id, s.id);
+  if (!found || found.at > clock().getTime()) {
     return false;
   }
-  return woken.cause === MOVE_NOTES
-    ? await launchNotes(desk, woken, state === "gone" ? null : a.session)
-    : await launch(
-        desk,
-        {
-          ...woken,
-          said: woken.cause === SPENDING_STOP ? stop?.line : undefined,
-        },
-        state
-      );
+  const cause =
+    stop && found.rank > 0 && isStoppable(found.cause)
+      ? SPENDING_STOP
+      : found.cause;
+  const due = { ...found, cause };
+  const isNotes = due.cause === MOVE_NOTES;
+  const result = await runAgentTurn(desk, {
+    agent: due.a,
+    assignmentId: s.id,
+    canClaim: () => {
+      const again = dueOf(db, a.id, s.id);
+      return Boolean(again && again.at <= clock().getTime());
+    },
+    cause: due.cause,
+    dispatch: isNotes
+      ? async () => {
+          const session = state === "gone" ? null : due.a.session;
+          const rt = desk.runtimes[due.a.runtime];
+          if (!(session && rt)) {
+            return { end: { ok: true }, kind: "skipped" };
+          }
+          const agent = sessionAgentFor(db, due.a, { session });
+          const msg = notesMessageOf(db, due.move ?? "", s.id);
+          return {
+            kind: "launched",
+            run: await rt.send(agent, session, msg),
+          };
+        }
+      : async ({ events, turn }) =>
+          await dispatchWake(
+            desk,
+            {
+              a: due.a,
+              cause: due.cause,
+              events,
+              move: due.move,
+              s,
+              said: due.cause === SPENDING_STOP ? stop?.line : undefined,
+              turn,
+            },
+            state
+          ),
+    logWhat: isNotes ? "notes" : "wake",
+    move: due.move,
+    selectedEvents: isNotes ? [] : due.selectedEvents,
+  });
+  return result.kind === "started" || result.kind === "settled";
 }
 
-/** Launches move `move`'s notes turn `turn` of `a` on `s`: it resumes the old session only; with none to resume (`session` null), or a send that fails, the turn ends at once and its notes stay as they are. False: the session was live elsewhere, so the turn went and the wake waits. */
-async function launchNotes(
-  desk: Desk,
-  {
-    a,
-    move,
-    s,
-    turn,
-  }: { a: AgentRow; move: string | null; s: AssignmentRow; turn: number },
-  session: string | null
-) {
-  const runtime = desk.runtimes[a.runtime];
-  if (!(session && runtime)) {
-    await turnEnded(desk, turn, { ok: true });
-    return true;
-  }
-  try {
-    const agent = sessionAgentFor(desk.db, a, { session });
-    const msg = notesMessageOf(desk.db, move ?? "", s.id);
-    watch(desk, turn, await runtime.send(agent, session, msg));
-  } catch (error) {
-    if (error instanceof SessionLive) {
-      desk.db.run("delete from turn where id = ? and begun_at is null", [turn]);
-      return false;
-    }
-    log("desk.runtime", {
-      agent: a.id,
-      ...errorOf(error),
-      ok: false,
-      what: "notes",
-    });
-    await turnEnded(desk, turn, { ok: false, why: errorOf(error).error });
-  }
-  return true;
-}
-
-/** Launches turn `turn` of `a` on `s` in its runtime, as `wake` wrote it; a launch that fails ends the turn failed. False: the session was live elsewhere, so the turn went and the wake waits. */
-async function launch(
+/** Dispatches a non-notes wake turn in its runtime using the frozen, revalidated `events`. */
+async function dispatchWake(
   desk: Desk,
   {
     a,
@@ -553,7 +532,7 @@ async function launch(
   }: {
     a: AgentRow;
     cause: string;
-    events: EventRow[];
+    events: SelectedEvent[];
     move: string | null;
     s: AssignmentRow;
     /** A line the desk says on this wake (the spending stop's). */
@@ -564,6 +543,9 @@ async function launch(
 ) {
   const { db } = desk;
   const runtime = desk.runtimes[a.runtime];
+  if (!runtime) {
+    throw new Error(`no runtime ${a.runtime}`);
+  }
   const isOwn = anchorsOf(db, s.id).length === 0;
   const since =
     isOwn && cause === "deadline"
@@ -572,63 +554,45 @@ async function launch(
           (t) => t.id < turn && t.ended_at && t.outcome !== "cut"
         )?.ended_at ?? undefined)
       : undefined;
-  try {
-    if (!runtime) {
-      throw new Error(`no runtime ${a.runtime}`);
-    }
-    const { session } = a;
-    const isFresh = !session || state === "gone";
-    const moved = [
-      ...(move ? movedLineOf(db, move) : []),
-      ...(said ? [said] : []),
-    ];
-    // A fresh session's packet holds the whole matter, read once for what it shows and what the turn is shown; a matter
-    // given to a session already open (handed out, or his Start) opens with what its first turn does. A resumed own
-    // wake after a runtime switch (or whose last turn ran on another session) carries `NOTES.md` so `"notes above"` holds.
-    const record = isFresh
-      ? null
-      : await resumedRecordOf(desk, a, s, turn, { isOwn, move, session });
-    const agent = sessionAgentFor(db, a, {
-      assignmentId: s.id,
-      cause,
-      session: isFresh ? null : session,
-    });
-    if (isFresh) {
-      const packet = [
-        await readPacket(desk, s, isOwnLife(), turn),
-        ...moved,
-        ...sinceLineOf(since),
-        ...unreadLinesOf(db, s),
-      ].join("\n\n");
-      const started = await runtime.start(agent, packet);
-      // Watched first: its process runs, so a failed write below never ends it as not started.
-      watch(desk, turn, started);
-      recordSession(desk, a, turn, started);
-    } else {
-      const msg = wakeMessageOf(
-        cause,
-        events,
-        [...sinceLineOf(since), ...(record ? [record] : []), ...moved],
-        unreadLinesOf(db, s)
-      );
-      watch(desk, turn, await runtime.send(agent, session, msg));
-    }
-  } catch (error) {
-    // His app took the session between `wake`'s read and the send: the turn never ran, so it goes and the wake waits.
-    // ponytail: one taken after the send's own read, in the milliseconds before the runtime resumes it, still runs beside it.
-    if (error instanceof SessionLive) {
-      db.run("delete from turn where id = ? and begun_at is null", [turn]);
-      return false;
-    }
-    log("desk.runtime", {
-      agent: a.id,
-      ...errorOf(error),
-      ok: false,
-      what: "wake",
-    });
-    await turnEnded(desk, turn, { ok: false, why: errorOf(error).error });
+  const { session } = a;
+  const isFresh = !session || state === "gone";
+  const moved = [
+    ...(move ? movedLineOf(db, move) : []),
+    ...(said ? [said] : []),
+  ];
+  const record = isFresh
+    ? null
+    : await resumedRecordOf(desk, a, s, turn, { isOwn, move, session });
+  const agent = sessionAgentFor(db, a, {
+    assignmentId: s.id,
+    cause,
+    session: isFresh ? null : session,
+  });
+  if (isFresh) {
+    const packet = [
+      await readPacket(desk, s, isOwnLife(), turn, events),
+      ...moved,
+      ...sinceLineOf(since),
+      ...unreadLinesOf(db, s),
+    ].join("\n\n");
+    const started = await runtime.start(agent, packet);
+    return {
+      isFresh: true,
+      kind: "launched" as const,
+      run: started,
+      session: { link: started.link, ref: started.ref },
+    };
   }
-  return true;
+  const msg = wakeMessageOf(
+    cause,
+    events,
+    [...sinceLineOf(since), ...(record ? [record] : []), ...moved],
+    unreadLinesOf(db, s)
+  );
+  return {
+    kind: "launched" as const,
+    run: await runtime.send(agent, session, msg),
+  };
 }
 
 /** A wake that asks him about a piece of work at its spending stop. */

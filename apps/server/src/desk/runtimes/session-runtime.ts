@@ -4,6 +4,7 @@ import { log } from "../../core/log";
 import { cliEnv } from "../../core/platform";
 import {
   type Agent,
+  PrePromptCancelled,
   type Run,
   type RunEnd,
   type Runtime,
@@ -383,16 +384,54 @@ export function sessionRuntime(
     }, keepWarm);
   };
 
+  /** Awaits `ready`, aborting early if `signal` fires (closing `made` when this call opened it). */
+  async function awaitReady(
+    ready: Promise<Connection>,
+    signal?: AbortSignal,
+    owned?: Kept
+  ) {
+    if (!signal) {
+      await ready;
+      return;
+    }
+    if (signal.aborted) {
+      if (owned) {
+        await closeKept(owned);
+      }
+      throw new PrePromptCancelled("cancelled");
+    }
+    let onAbort: (() => void) | undefined;
+    const aborted = new Promise<never>((_, reject) => {
+      onAbort = () => reject(new PrePromptCancelled("cancelled"));
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    try {
+      await Promise.race([ready, aborted]);
+    } catch (error) {
+      if (error instanceof PrePromptCancelled && owned) {
+        await closeKept(owned);
+      }
+      throw error;
+    } finally {
+      if (onAbort) {
+        signal.removeEventListener("abort", onAbort);
+      }
+    }
+  }
+
   /**
    * Agent `a`'s kept session on `ref` (null: the one kept, else a new one), opened when none is kept. It is reserved in
    * `kept` and `live` in the same synchronous step as the checks, so a `send`, a `keep` or a `talk` racing it waits on
    * it or is refused; a session his app runs is refused, as `send` refuses it. A kept session on another ref is closed,
    * unless it is answering.
    */
-  async function keptOf(a: Agent, ref: string | null) {
+  async function keptOf(a: Agent, ref: string | null, signal?: AbortSignal) {
+    if (signal?.aborted) {
+      throw new PrePromptCancelled("cancelled");
+    }
     const k = kept.get(a.id);
     if (k && (ref === null || k.ref === ref)) {
-      await k.ready;
+      await awaitReady(k.ready, signal);
       return k;
     }
     if (k?.isPrompting) {
@@ -435,7 +474,7 @@ export function sessionRuntime(
       return c;
     })();
     made.ready.catch(() => forget(made));
-    await made.ready;
+    await awaitReady(made.ready, signal, made);
     return made;
   }
 
@@ -485,8 +524,14 @@ export function sessionRuntime(
     async stop(ref) {
       await live.get(ref)?.stop();
     },
-    async talk(a, ref, message, onUpdate) {
-      const k = await keptOf(a, ref);
+    async talk(a, ref, message, onUpdate, signal) {
+      if (signal?.aborted) {
+        throw new PrePromptCancelled("cancelled");
+      }
+      const k = await keptOf(a, ref, signal);
+      if (signal?.aborted) {
+        throw new PrePromptCancelled("cancelled");
+      }
       const { c } = k;
       // A stop between its open and here closed it: refused as a session not taken (the ask keeps no retry key).
       if (!c || k.isPrompting || kept.get(a.id) !== k) {

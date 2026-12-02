@@ -4,7 +4,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { Level } from "../core/names";
 import { cardInstructionsOf } from "../host/card-push";
-import { assignmentOfCard, lastTurns } from "../host/desk-read";
+import { assignmentOfCard, lastTurns, MAIN_ASK } from "../host/desk-read";
 import { appOpenSinceOf, ownerStateNow } from "../host/owner-state";
 import { recordArrivalHome } from "../memory/arrival-home";
 import { deliveryOf, recordDelivered } from "../memory/decision-delivery";
@@ -19,7 +19,6 @@ import { dayNow, dayStart, zoneNow } from "../memory/zones";
 import { MAIN_QUESTION } from "./agent-questions";
 import type { Desk } from "./desk-store";
 import { queue } from "./event-queue";
-import { MAIN_ASK } from "./main-session";
 
 type Instruction = ReturnType<typeof instructionsFor>[number];
 

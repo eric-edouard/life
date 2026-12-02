@@ -1,7 +1,7 @@
 // The runtime contract: what the desk needs from the program a registered agent's sessions run in (`claude` via
 // `claude-sdk-runtime.ts`, `codex` via `codex-app-runtime.ts`, `pi` via `pi-runtime.ts`, all driven by
 // `session-runtime.ts`). Each turn is one run the runtime starts: one subprocess whose turn end (`ended`) the desk's
-// clock takes as the turn's end (`turnEnded`, `desk-clock.ts`). The main session's runs (`talk`) share one process kept open across them.
+// turn lifecycle settles (`settleAgentTurn`, `desk/agent-turns/settle-agent-turn.ts`). The main session's runs (`talk`) share one process kept open across them.
 
 /** The variable a runtime's process gets its door's key in (Claude expands it in the door's header; pi's extension reads it). */
 export const DOOR_KEY_ENV = "LIFE_DESK_KEY";
@@ -11,6 +11,9 @@ export const READS_SERVER = "life_connector";
 
 /** `send`'s refusal of a session live elsewhere (his app, a terminal): the wake waits for it, never a failed turn. */
 export class SessionLive extends Error {}
+
+/** Proven cancellation before a prompt was dispatched to the runtime: the turn claim rolls back cleanly. */
+export class PrePromptCancelled extends Error {}
 
 /** How a run ended: `ok` false when it failed (`why`: its stop reason or error), and what it used (none when it failed or the runtime can't say). */
 export interface RunEnd {
@@ -128,6 +131,7 @@ export interface Runtime {
     agent: Agent,
     ref: string | null,
     message: string,
-    onUpdate: (u: Update) => void
+    onUpdate: (u: Update) => void,
+    signal?: AbortSignal
   ) => Promise<Run & { link: string; ref: string }>;
 }

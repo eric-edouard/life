@@ -5,11 +5,11 @@ import { latestSwitchSessionOf } from "../host/move-read";
 import type { AgentChange } from "../records/registered-agent";
 import { openAssignment, register, setWait, writeNotes } from "./agent-actions";
 import { advanceMoves, applyHandOver } from "./agent-moves";
+import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
 import { wakeDue } from "./desk-clock";
 import type { Desk } from "./desk-store";
 import { fakeRuntime } from "./runtimes/fake-runtime";
 import { ANA, advance, ahead, on, setup, toDo, withBook } from "./test-desk";
-import { turnEnded } from "./turn-ends";
 
 // Lossless runtime switches: reusing an idle prior session on the target runtime, falling back to fresh when gone or
 // running, carrying fresh NOTES.md on resumed isOwn wakes, and preserving prior 'runtime' session rows on rollback.
@@ -47,7 +47,7 @@ async function endOn(
   if (s) {
     s.running = false;
   }
-  await turnEnded(desk, openTurn(desk.db, id)?.id ?? 0, { ok: true });
+  await settleAgentTurn(desk, openTurn(desk.db, id)?.id ?? 0, { ok: true });
 }
 
 /** Runs a runtime switch for `id` to `to` through its notes turn and commit, optionally writing `notes` during the notes turn. */

@@ -7,11 +7,11 @@ import { setSettings } from "../core/settings";
 import { agentInRole, agentOf, runtimeOf } from "../host/desk-read";
 import { agentMoveReadOf } from "../host/move-read";
 import { insertAgent } from "./agent-actions";
+import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
 import { type Desk, openDesk } from "./desk-store";
 import { roleAssignmentOf, roleStartBlockOf, standUp } from "./role-agents";
 import { runnableAgentOf, startBlockOf } from "./runtime-fallback";
 import { fakeRuntime } from "./runtimes/fake-runtime";
-import { sessionAgentOf } from "./turn-ends";
 
 // A runtime per role (`desk.roleRuntimes`): a standing role's agent starts on its role's runtime; a role left out takes
 // the desk's default. Made-up briefs.

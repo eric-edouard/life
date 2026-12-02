@@ -6,6 +6,7 @@ import { errorOf } from "../core/log-line";
 import type { RuntimeName } from "../core/names";
 import { off } from "../core/outputs";
 import { dayNow } from "../memory/zones";
+import { endTurnsCutByRestart } from "./agent-turns/recover-agent-turns";
 import { tick } from "./desk-clock";
 import { openDoor } from "./desk-door";
 import { type Desk, openDesk, postReportLine } from "./desk-store";
@@ -25,7 +26,6 @@ import {
   stepTurnModel,
   stepTurnSearchCost,
 } from "./store-step";
-import { endTurnsCutByRestart } from "./turn-ends";
 
 // The desk's helper, `life desk`: its own process (Life.app's supervisor keeps it while `desk` is set), its own lock in
 // `MACHINE_DIR`, its own store and its door; never the memory lock. Off, it returns before any of them.

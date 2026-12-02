@@ -17,8 +17,8 @@ import {
   TERMINAL_ENTRYPOINT,
   TERMINAL_SESSIONS,
 } from "../host/open-session-records";
+import { sessionAgentFor } from "./agent-turns/settle-agent-turn";
 import type { Desk } from "./desk-store";
-import { sessionAgentFor } from "./turn-ends";
 
 // His word to continue an agent's session on his Mac (`continue_on_mac`, his app's tap; his decision of 22 Nov 2026):
 // the desk opens it there through its runtime (`Runtime.continueOnMac`: pi in Terminal, Claude in his Claude app). While

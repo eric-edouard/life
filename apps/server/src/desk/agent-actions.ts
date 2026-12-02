@@ -21,6 +21,7 @@ import {
   anchorsOf,
   assignmentOf,
   assignmentOfCard,
+  type EventRow,
   isFull,
   openTurn,
   queuedEvents,
@@ -695,7 +696,8 @@ export async function readPacket(
   desk: Desk,
   s: AssignmentRow,
   isOwn: boolean,
-  turn?: number
+  turn?: number,
+  selectedEvents?: readonly Pick<EventRow, "name" | "payload">[]
 ) {
   const { db } = desk;
   const a = agentOf(db, s.agent_id);
@@ -703,7 +705,7 @@ export async function readPacket(
     return "";
   }
   const held = agentWaitOf(a, s);
-  const events = queuedEvents(db, s.id).map(eventLineOf);
+  const events = (selectedEvents ?? queuedEvents(db, s.id)).map(eventLineOf);
   const steps = anchorsOf(db, s.id);
   // An agent's own assignment is its project; any other, the matter its anchors find, its agent's project as context.
   const isOnProject = steps.length === 0 && a.project !== null;

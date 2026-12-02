@@ -71,7 +71,7 @@ async function mainSessionFetch(
     const { react, stop } = ask.data;
     let why: string | undefined;
     if (stop) {
-      why = await stopMainSession(desk);
+      why = await stopMainSession(desk, ask.data.key);
     } else if (react) {
       why = reactToEntry(desk, react.entry, react.with);
     } else {

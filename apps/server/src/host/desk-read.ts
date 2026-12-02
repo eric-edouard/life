@@ -116,6 +116,9 @@ export interface EventRow {
   received_at: string;
 }
 
+/** A main session turn's cause: his words through Ask Life. */
+export const MAIN_ASK = "main_ask";
+
 /** The most agents the desk keeps active, and of each other kind a read lists: every read of them is bounded by it. */
 export const MAX_ACTIVE = 50;
 

@@ -40,6 +40,17 @@ export const askEntryOf = (db: Desk["db"], key: string) =>
     )
     .get(key);
 
+/** Writes the main session's answer onto entry `entry` (never a deleted one). */
+export const answerEntry = (
+  db: Desk["db"],
+  entry: number,
+  { refs, text }: { refs: string[]; text: string }
+) =>
+  db.run(
+    "update thread_entry set answer = ?, refs = ?, answered_at = ? where id = ? and deleted_at is null",
+    [text, JSON.stringify(refs), clock().toISOString(), entry]
+  );
+
 /** Ends entry `entry` with line `why`, answered now when `isEnded` (else a retry under its key asks again); never a deleted one. */
 export const endEntryWith = (
   db: Desk["db"],
