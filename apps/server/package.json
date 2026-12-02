@@ -3,9 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@agentclientprotocol/claude-agent-acp": "0.108.1",
-    "@agentclientprotocol/codex-acp": "2.7.0",
-    "@agentclientprotocol/sdk": "2.8.0",
+    "@anthropic-ai/claude-agent-sdk": "0.3.326",
     "@earendil-works/pi-coding-agent": "1.6.0",
     "@logtape/logtape": "2.4.2",
     "@logtape/redaction": "2.4.2",

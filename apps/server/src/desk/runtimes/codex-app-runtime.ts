@@ -1,0 +1,570 @@
+import { errorOf, fromModel } from "../../core/log-line";
+import { RULES_HEADING } from "../../core/names";
+import { isOwnLife } from "../../core/platform";
+import { readProgram } from "../../core/proc";
+import { CODEX_AGENT_OFF, CODEX_HOME, CODEX_OFF } from "../../models/llm";
+import { SEND_GUARD_HOOK } from "../send-guard";
+import {
+  type Agent,
+  READS_SERVER,
+  type Run,
+  type Runtime,
+  type Update,
+  type Usage,
+} from "./contract";
+import {
+  guardEnv,
+  loginEnvLess,
+  readCliBlock,
+  readCodexGuardTrust,
+  readCodexSessionState,
+  readsStdioOf,
+} from "./host-sessions";
+import { providerPause } from "./provider-pause";
+import {
+  type ActiveTurnBase,
+  LAUNCH_WITHIN_MS,
+  type Open,
+  type SessionRow,
+  sessionRuntime,
+  spawnFor,
+  turnSlot,
+  withinLaunch,
+} from "./session-runtime";
+
+// Codex native runtime over per-turn `codex app-server` (JSON-RPC 2.0 over stdio NDJSON): one process per turn
+// (`start`, `send`) via `spawnFor` (which sets `LIFE_DESK_AGENT` for per-agent resource accounting), or kept open
+// across prompts (`talk`, `keep`). Passes `GUARD_HOOKS` + trust via startup `-c hooks=...` so `CODEX_GUARD_KEY`
+// matches, `a.rules` via native `developerInstructions`, and `mcp_servers` on both `thread/start` and `thread/resume`.
+
+const CODEX_ENGINE_KEYS = ["CODEX_API_KEY", "OPENAI_API_KEY"];
+
+/**
+ * A second Life's Codex isolation config: runs under `CODEX_HOME` (Life's own Codex home, none of his `~/.codex`),
+ * with agent/extra features, project docs, skills and web search disabled.
+ */
+export const SECOND_LIFE_CODEX = {
+  features: Object.fromEntries(
+    [...CODEX_OFF, ...CODEX_AGENT_OFF].map((f) => [f, false])
+  ),
+  project_doc_max_bytes: 0,
+  skills: { bundled: { enabled: false }, include_instructions: false },
+  web_search: "disabled",
+};
+
+/** Formats `GUARD_HOOKS` + `hooks.state` for `codex app-server -c hooks=...` so `CODEX_GUARD_KEY` matches. */
+export function codexHooksArgOf(
+  trust: Record<string, { trusted_hash?: string }>
+) {
+  const { command, matcher } = SEND_GUARD_HOOK;
+  const state = Object.entries(trust)
+    .map(
+      ([k, v]) =>
+        `${JSON.stringify(k)}={trusted_hash=${JSON.stringify(v.trusted_hash)}}`
+    )
+    .join(",");
+  return `hooks={PreToolUse=[{matcher=${JSON.stringify(matcher)},hooks=[{type="command",command=${JSON.stringify(command)}}]}],state={${state}}}`;
+}
+
+export interface CodexAppDeps {
+  readCodexGuardTrust?: (
+    program: string
+  ) => Promise<Record<string, { trusted_hash?: string }>>;
+  readProgram?: (name: string) => string;
+}
+
+/** Builds the spawn command, env, and thread config/params for one `codex app-server` session. */
+export async function codexSessionSpecOf(
+  a: Agent,
+  isOwn: boolean,
+  deps: CodexAppDeps = {}
+) {
+  const program = (deps.readProgram ?? readProgram)("codex");
+  const reads = readsStdioOf(a, isOwn, false);
+  const mcpServers: Record<string, unknown> = {
+    desk: {
+      http_headers: { Authorization: `Bearer ${a.door.key}` },
+      url: a.door.url,
+    },
+    ...(reads
+      ? {
+          [READS_SERVER]: {
+            args: reads.args,
+            command: reads.command,
+            env: reads.env,
+          },
+        }
+      : {}),
+  };
+  const command = [
+    program,
+    "app-server",
+    ...(isOwn
+      ? [
+          "-c",
+          codexHooksArgOf(
+            await (deps.readCodexGuardTrust ?? readCodexGuardTrust)(program)
+          ),
+        ]
+      : []),
+  ];
+  const env: Record<string, string> = {
+    ...(isOwn ? await loginEnvLess(CODEX_ENGINE_KEYS) : {}),
+    ...(isOwn ? guardEnv() : {}),
+    NO_BROWSER: "1",
+    ...(isOwn ? {} : { CODEX_HOME }),
+  };
+  const config: Record<string, unknown> = {
+    ...(isOwn
+      ? {
+          shell_environment_policy: {
+            ignore_default_excludes: true,
+            inherit: "all",
+          },
+        }
+      : SECOND_LIFE_CODEX),
+    mcp_servers: mcpServers,
+    ...(a.model ? { model: a.model } : {}),
+    ...(a.effort ? { model_reasoning_effort: a.effort } : {}),
+  };
+  const threadParams: Record<string, unknown> = {
+    approvalPolicy: isOwn ? "never" : "on-request",
+    config,
+    cwd: a.folder,
+    sandbox: isOwn ? "danger-full-access" : "workspace-write",
+    ...(a.model ? { model: a.model } : {}),
+    ...(a.rules
+      ? { developerInstructions: `${RULES_HEADING}\n\n${a.rules}` }
+      : {}),
+  };
+  return { command, env, threadParams };
+}
+
+interface TokenBreakdown {
+  cachedInputTokens?: number;
+  cacheWriteInputTokens?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  reasoningOutputTokens?: number;
+  totalTokens?: number;
+}
+
+interface RpcMessage {
+  error?: { code?: number; data?: unknown; message?: string };
+  id?: number | string;
+  method?: string;
+  params?: Record<string, unknown>;
+  result?: Record<string, unknown>;
+}
+
+/** Handles server-initiated approval requests: accepts for `isOwn`, declines everything for `!isOwn`. */
+export function approvalReplyOf(
+  method: string,
+  params: Record<string, unknown> | undefined,
+  isOwn: boolean
+): { error?: { code: number; message: string }; result?: unknown } {
+  switch (method) {
+    case "item/commandExecution/requestApproval":
+    case "item/fileChange/requestApproval":
+      return { result: { decision: isOwn ? "accept" : "decline" } };
+    case "execCommandApproval":
+    case "applyPatchApproval":
+      return { result: { decision: isOwn ? "approved" : "denied" } };
+    case "item/permissions/requestApproval":
+      return {
+        result: {
+          permissions: isOwn ? (params?.permissions ?? {}) : {},
+          scope: "turn",
+        },
+      };
+    case "mcpServer/elicitation/request":
+      return { result: { action: "decline" } };
+    default:
+      return {
+        error: { code: -32_601, message: `Unsupported request: ${method}` },
+      };
+  }
+}
+
+interface ActiveTurn extends ActiveTurnBase {
+  total?: TokenBreakdown;
+  turnId?: string;
+}
+
+function itemUpdateOf(
+  item: Record<string, unknown>,
+  state: string
+): Update | undefined {
+  const id = typeof item.id === "string" ? item.id : "";
+  switch (item.type) {
+    case "commandExecution":
+      return {
+        id,
+        kind: "working",
+        state,
+        title: typeof item.command === "string" ? item.command : "shell",
+      };
+    case "mcpToolCall":
+      return {
+        args: item.arguments,
+        id,
+        kind: "working",
+        state,
+        title: `${String(item.server ?? "mcp")}.${String(item.tool ?? "")}`,
+      };
+    case "fileChange":
+      return { id, kind: "working", state, title: "fileChange" };
+    case "webSearch":
+      return { id, kind: "working", state, title: "webSearch" };
+    case "dynamicToolCall":
+      return {
+        args: item.arguments,
+        id,
+        kind: "working",
+        state,
+        title: String(item.tool ?? "tool"),
+      };
+    default:
+      return undefined;
+  }
+}
+
+function handleTokenUsage(params: Record<string, unknown>, turn: ActiveTurn) {
+  const tu = params.tokenUsage as
+    | { last?: TokenBreakdown; total?: TokenBreakdown }
+    | undefined;
+  if (!tu) {
+    return;
+  }
+  const { last, total } = tu;
+  if (last) {
+    const used =
+      last.totalTokens ??
+      (last.inputTokens ?? 0) +
+        (last.cachedInputTokens ?? 0) +
+        (last.cacheWriteInputTokens ?? 0);
+    if (used > 0) {
+      turn.first ??= used;
+      turn.last = used;
+    }
+  }
+  if (total) {
+    turn.total = total;
+  }
+}
+
+function handleTurnCompleted(
+  params: Record<string, unknown>,
+  turn: ActiveTurn
+) {
+  const t = params.turn as
+    | { error?: { message?: string } | null; status?: string }
+    | undefined;
+  const { total } = turn;
+  const usage: Usage | undefined = total
+    ? {
+        contextFirst: turn.first,
+        contextLast: turn.last,
+        tokensCached: total.cachedInputTokens ?? 0,
+        tokensIn: (total.inputTokens ?? 0) + (total.cacheWriteInputTokens ?? 0),
+        tokensOut:
+          (total.outputTokens ?? 0) + (total.reasoningOutputTokens ?? 0),
+      }
+    : undefined;
+  if (t?.status === "completed") {
+    turn.resolve({ end: { ok: true, usage }, isAnswered: true, logged: {} });
+  } else if (t?.status === "interrupted") {
+    turn.resolve({
+      end: { ok: false, why: "cancelled" },
+      isAnswered: false,
+      logged: { error: "cancelled" },
+    });
+  } else {
+    const why = t?.error?.message ?? t?.status ?? "failed";
+    turn.resolve({
+      end: { ok: false, why },
+      isAnswered: true,
+      logged: { error: why },
+    });
+  }
+}
+
+function handleNotification(
+  method: string,
+  params: Record<string, unknown> | undefined,
+  turn: ActiveTurn
+) {
+  if (!params) {
+    return;
+  }
+  if (
+    method === "item/agentMessage/delta" &&
+    typeof params.delta === "string" &&
+    params.delta.length > 0
+  ) {
+    turn.onBegun();
+    turn.onUpdate?.({ kind: "words", text: params.delta });
+    return;
+  }
+  if (
+    method === "item/reasoning/summaryTextDelta" ||
+    method === "item/reasoning/textDelta"
+  ) {
+    turn.onBegun();
+    turn.onUpdate?.({ kind: "thinking" });
+    return;
+  }
+  if (method === "item/started" || method === "item/completed") {
+    const item = params.item as Record<string, unknown> | undefined;
+    if (!item) {
+      return;
+    }
+    if (method === "item/started") {
+      turn.onBegun();
+    }
+    let state = "completed";
+    if (method === "item/started") {
+      state = "in_progress";
+    } else if (item.status === "failed") {
+      state = "failed";
+    }
+    const u = itemUpdateOf(item, state);
+    if (u) {
+      turn.onUpdate?.(u);
+    }
+    return;
+  }
+  if (method === "thread/tokenUsage/updated") {
+    handleTokenUsage(params, turn);
+  } else if (method === "turn/completed") {
+    handleTurnCompleted(params, turn);
+  }
+}
+
+function dispatchRpcLine(
+  line: string,
+  ctx: {
+    current: () => ActiveTurn | undefined;
+    isOwn: boolean;
+    pending: Map<
+      number,
+      {
+        reject: (e: Error) => void;
+        resolve: (r: Record<string, unknown>) => void;
+      }
+    >;
+    sendLine: (msg: Record<string, unknown>) => void;
+  }
+) {
+  if (!line.trim()) {
+    return;
+  }
+  let msg: RpcMessage;
+  try {
+    msg = JSON.parse(line) as RpcMessage;
+  } catch {
+    return;
+  }
+  if (msg.id !== undefined && msg.method) {
+    ctx.sendLine({
+      id: msg.id,
+      ...approvalReplyOf(msg.method, msg.params, ctx.isOwn),
+    });
+    return;
+  }
+  if (typeof msg.id === "number") {
+    const wait = ctx.pending.get(msg.id);
+    if (wait) {
+      ctx.pending.delete(msg.id);
+      if (msg.error) {
+        wait.reject(
+          new Error(msg.error.message ?? `RPC error ${msg.error.code}`)
+        );
+      } else {
+        wait.resolve(msg.result ?? {});
+      }
+    }
+    return;
+  }
+  const turn = msg.method ? ctx.current() : undefined;
+  if (msg.method && turn) {
+    handleNotification(msg.method, msg.params, turn);
+  }
+}
+
+const openOf =
+  (
+    isOwn: boolean,
+    launchWithin: number,
+    pause: ReturnType<typeof providerPause>,
+    deps: CodexAppDeps
+  ): Open =>
+  async (a, resume, opening, isAsk) => {
+    const { command, env, threadParams } = await codexSessionSpecOf(
+      a,
+      isOwn,
+      deps
+    );
+    const {
+      child,
+      close: closeProcess,
+      exited,
+      stopping,
+    } = spawnFor(a, command, env, opening);
+    const notStarted = new Promise<never>((_, reject) =>
+      child.once("error", reject)
+    );
+
+    let nextId = 1;
+    const pending = new Map<
+      number,
+      {
+        reject: (e: Error) => void;
+        resolve: (r: Record<string, unknown>) => void;
+      }
+    >();
+    const turns = turnSlot<ActiveTurn>(a.id, isAsk, pause);
+
+    const sendLine = (msg: Record<string, unknown>) => {
+      if (!child.stdin.destroyed) {
+        child.stdin.write(`${JSON.stringify(msg)}\n`);
+      }
+    };
+    const request = (
+      method: string,
+      params?: Record<string, unknown>
+    ): Promise<Record<string, unknown>> =>
+      new Promise((resolve, reject) => {
+        const id = nextId;
+        nextId += 1;
+        pending.set(id, { reject, resolve });
+        sendLine({ id, method, ...(params ? { params } : {}) });
+      });
+    const notify = (method: string, params?: Record<string, unknown>) => {
+      sendLine({ method, ...(params ? { params } : {}) });
+    };
+
+    let buffer = "";
+    child.stdout.setEncoding("utf8");
+    const rpcCtx = { current: () => turns.current, isOwn, pending, sendLine };
+    child.stdout.on("data", (chunk: string) => {
+      buffer += chunk;
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        dispatchRpcLine(line, rpcCtx);
+      }
+    });
+
+    exited.then(() => {
+      for (const [, wait] of pending) {
+        wait.reject(new Error("codex app-server exited"));
+      }
+      pending.clear();
+      turns.current?.resolve({
+        end: { ok: false, why: "codex app-server exited" },
+        isAnswered: false,
+        logged: { error: "exited" },
+      });
+    });
+
+    let ref = resume ?? "";
+    const setup = (async () => {
+      await request("initialize", {
+        capabilities: { experimentalApi: true },
+        clientInfo: { name: "life-desk", version: "1" },
+      });
+      notify("initialized");
+      if (resume) {
+        await request("thread/resume", {
+          ...threadParams,
+          threadId: resume,
+        });
+      } else {
+        const res = await request("thread/start", threadParams);
+        const thread = res.thread as { id?: string } | undefined;
+        if (!thread?.id) {
+          throw new Error(
+            "codex app-server thread/start returned no thread id"
+          );
+        }
+        ref = thread.id;
+      }
+    })();
+    setup.catch(() => undefined);
+
+    await withinLaunch(
+      setup,
+      "codex app-server",
+      launchWithin,
+      async () => {
+        child.kill("SIGKILL");
+        await closeProcess();
+      },
+      [notStarted]
+    );
+
+    const prompt = (message: string, onUpdate?: (u: Update) => void): Run => {
+      const { begun, ended, turn } = turns.begin(onUpdate, {});
+      request("turn/start", {
+        input: [{ text: message, text_elements: [], type: "text" }],
+        threadId: ref,
+        ...(a.model ? { model: a.model } : {}),
+        ...(a.effort ? { effort: a.effort } : {}),
+      })
+        .then((res) => {
+          const t = res.turn as { id?: string } | undefined;
+          if (t?.id) {
+            turn.turnId = t.id;
+          }
+        })
+        .catch((error) => {
+          turn.resolve({
+            end: { ok: false, why: (error as Error).message || String(error) },
+            isAnswered: true,
+            logged: errorOf(fromModel(error)),
+          });
+        });
+      return { begun, ended };
+    };
+
+    const stop = async () => {
+      if (!turns.isPrompted) {
+        return;
+      }
+      if (turns.current?.turnId) {
+        await request("turn/interrupt", {
+          threadId: ref,
+          turnId: turns.current.turnId,
+        }).catch(() => undefined);
+      }
+      await stopping(turns.ended);
+    };
+
+    return { close: closeProcess, exited, prompt, ref, stop };
+  };
+
+/** Codex's host row (`SessionRow`). */
+const codexSessionRow = (isOwn: boolean): SessionRow => ({
+  block: () => readCliBlock("codex"),
+  link: (ref) => `codex://threads/${ref}`,
+  readSessionState: (ref) => readCodexSessionState(ref, isOwn),
+});
+
+/** Codex as a native runtime over per-turn `codex app-server`. */
+export const codexAppRuntime = (
+  isOwn = isOwnLife(),
+  launchWithin = LAUNCH_WITHIN_MS,
+  keepWarm?: number,
+  deps: CodexAppDeps = {}
+): Runtime => {
+  const pause = providerPause();
+  return {
+    ...sessionRuntime(
+      codexSessionRow(isOwn),
+      openOf(isOwn, launchWithin, pause, deps),
+      keepWarm
+    ),
+    paused: pause.block,
+  };
+};

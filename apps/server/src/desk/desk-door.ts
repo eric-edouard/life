@@ -18,7 +18,7 @@ import {
   reactToEntry,
   stopMainSession,
 } from "./main-session";
-import { readSendFacts } from "./runtimes/runtime-rows";
+import { readSendFacts } from "./runtimes/host-sessions";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "./send-guard";
 
 // The door (the desk spec, 5.2): the desk's HTTP server for its registered agents, on loopback only, at `/mcp/<agt_…>`

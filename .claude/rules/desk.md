@@ -59,11 +59,11 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
 - The night, the watcher, the connector and recorded content never start an agent.
 - Life gives an agent a brief, the door and the send guard, nothing else (on pi also `life connector-reads`,
   `pi-subagent.ts`, `web_search`). The rest is its runtime's permissions and his rules.
-- An agent of his own Life is one of his sessions in full (19, 20 Nov 2026: `readLoginEnv`, `Row.mode`), held back only
-  by the send guard (`desk/send-guard.ts`, `pi-extension.ts`, `readCodexGuardTrust`): no send outside a card's draft,
+- An agent of his own Life is one of his sessions in full (19, 20 Nov 2026: `readLoginEnv`, `permissionMode: "bypassPermissions"` on Claude, `approvalPolicy: "never"` + `sandbox: "danger-full-access"` on Codex), held back only
+  by the send guard (`desk/send-guard.ts`, `claude-sdk-runtime.ts`'s `hooks.PreToolUse`, `codex-app-runtime.ts`'s startup `-c hooks=...` + `readCodexGuardTrust`, `pi-extension.ts`): no send outside a card's draft,
   none of his connector's writes (`CONNECTOR_WRITES`) but at the `desk` door. No agent starts without it.
 - A second Life's agent (`isOwnLife` false) gets its door alone: none of his settings, tools or environment
-  (`Row.onlyToolPrefixes`, `runtime-rows.ts`), never in his Claude or Codex app; a Codex one runs in Life's own Codex home.
+  (`claude-sdk-runtime.ts`, `codex-app-runtime.ts`, `pi-runtime.ts`), never in his Claude or Codex app; a Codex one runs in Life's own Codex home.
   A frozen copy's agent (a question case's, `isSecondLifeReading`) also gets the connector's reads of that copy.
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a decision. No plan
   card (25 Nov 2026): an agent asks only what is his, and may `finish` or `set_wait` with none (`desk/first-turns.ts`).
@@ -76,8 +76,8 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   itself after an update.
 - The main session (`desk/main-session.ts`, one at most, 21 Nov 2026) wakes only on his words, never the clock, an
   event or the hand-out; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
-  session's opens with his last exchanges, as data). It stays small and quick (glossary, "main session"): on Claude,
-  never give it his connectors or skills back; a session that outgrows itself starts fresh, never compacted.
+  session's opens with his last exchanges, as data). It stays small and quick (glossary, "main session"): on Claude and pi,
+  never give it his connectors, global instruction files or skills back (only shell/read tools: `MAIN_SESSION_TOOLS` on Claude, `bash`/`read` + `LIFE_PI_MAIN` on pi); a session that outgrows itself starts fresh, never compacted.
   Its door's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`, `record_instruction`) are no other
   agent's, but the caretaker's `correct_memory`.
 - Each such act takes `said` from his words of that ask (`hisWordsIn`): proof the words are his, not that the act
@@ -95,7 +95,7 @@ not. One over an hour old (`SPOKEN_ASK_FRESH`) or already received never runs (`
 
 ## Sessions on his Mac
 
-- Never resume a Claude session a live process holds: the wake waits (`isSessionOpen`, `runtime-rows.ts`). One
+- Never resume a Claude session a live process holds: the wake waits (`isSessionOpen`, `host-sessions.ts`). One
   session, one process.
 - Each fresh Claude session is listed in his app's sidebar once (`listInApp`; 26 Nov 2026); the import starts no process.
 - It comes to the front only on his "Continue on your Mac" (`desk/continue-on-mac.ts`), guard loaded.

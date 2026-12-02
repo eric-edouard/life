@@ -45,9 +45,9 @@ const isDown = (s: Seen): s is { down: string } => s !== null && "down" in s;
 const isDoor = (s: Seen): s is Door => s !== null && "key" in s;
 const isRetried = (s: Seen) => s !== null && !isDoor(s);
 
-/** Whether the desk started this run: its guard's environment is set. */
+/** Whether the desk started this run: its agent id environment variable is set (`session-runtime.ts`, `claude-sdk-runtime.ts`). */
 const isDeskRunOf = async ($: EngineInterface) =>
-  (await $.env.get("LIFE_SEND_GUARD")) !== undefined;
+  (await $.env.get("LIFE_DESK_AGENT")) !== undefined;
 
 const fetchOf =
   ($: EngineInterface): Fetch =>

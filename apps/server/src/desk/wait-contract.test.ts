@@ -403,7 +403,7 @@ test("W16: a wake into a session that is gone starts a fresh one from the packet
   await wakeDue(desk);
   const now = agentOf(desk.db, id);
   expect(now?.session).not.toBe(old?.session);
-  expect(fake.said.at(-1)?.message).toContain("Test brief");
+  expect(fake.said.at(-1)?.rules).toContain("Test brief");
   expect(fake.said.at(-1)?.message).toContain("Ana may answer Friday");
   // A session's title is "Agent: " and the name he gave it, else its brief's first line (the first session's, above).
   expect(fake.said.at(-1)?.title).toBe("Agent: Ana");

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { testWorkspace } from "../../../../../scripts/test-workspace";
 import { READS_SERVER } from "./contract";
 import { fakePiProvider, RECORD } from "./fake-pi-provider";
-import {
+import lifeExtension, {
   configOfEnv,
   contextOf,
   isolatedBashEnv,
@@ -449,3 +449,64 @@ test("live pi main session drops AGENTS.md, skills, and non-main tools while kee
     mainProvider.stop();
   }
 }, 30_000);
+
+test("LIFE_PI_MAIN gates web_fetch, web_search and subagent independently of --tools", async () => {
+  const run = async (isMain: boolean) => {
+    const tools: string[] = [];
+    const saved: Record<string, string | undefined> = {};
+    const vars: Record<string, string | undefined> = {
+      [PI_EXTENSION_ENV.doorKey]: "k",
+      [PI_EXTENSION_ENV.doorUrl]: "http://127.0.0.1:1/mcp/agt_test",
+      [PI_EXTENSION_ENV.facts]: JSON.stringify({
+        ownAddresses: [],
+        postRepos: [],
+      }),
+      [PI_EXTENSION_ENV.key]: "pi-key",
+      [PI_EXTENSION_ENV.main]: isMain ? "1" : undefined,
+      [PI_EXTENSION_ENV.own]: "1",
+      [PI_EXTENSION_ENV.provider]: JSON.stringify({
+        baseUrl: "http://127.0.0.1:1/v1",
+        models: [],
+      }),
+      [PI_EXTENSION_ENV.search]: JSON.stringify(["tavily"]),
+      TAVILY_API_KEY: "test-key",
+    };
+    for (const [k, v] of Object.entries(vars)) {
+      saved[k] = process.env[k];
+      if (v === undefined) {
+        delete process.env[k];
+      } else {
+        process.env[k] = v;
+      }
+    }
+    try {
+      const fakePi = {
+        on: () => undefined,
+        registerCommand: () => undefined,
+        registerMcpServer: () => undefined,
+        registerProvider: () => undefined,
+        registerTool: (t: { name: string }) => {
+          tools.push(t.name);
+        },
+      };
+      await lifeExtension(fakePi as never);
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) {
+          delete process.env[k];
+        } else {
+          process.env[k] = v;
+        }
+      }
+    }
+    return tools;
+  };
+  const mainTools = await run(true);
+  expect(mainTools).not.toContain("web_fetch");
+  expect(mainTools).not.toContain("web_search");
+  expect(mainTools).not.toContain("subagent");
+  const agentTools = await run(false);
+  expect(agentTools).toContain("web_fetch");
+  expect(agentTools).toContain("web_search");
+  expect(agentTools).toContain("subagent");
+});

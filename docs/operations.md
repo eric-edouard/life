@@ -119,7 +119,7 @@ agent, a question case's, also reads that copy: `isSecondLifeReading`; some read
 contacts, so a demo's never). A second Life's
 Claude agent runs with none of his settings (no hooks, plugins, skills or permissions), no MCP server but its door (none
 of his connectors, which reach his own Life), no built-in tool (no shell, no file read), no CLAUDE.md and no auto
-memory (its row in `runtime-rows.ts`). It still runs as his user, signed in to his Claude account, with `HOME` his (Claude's
+memory (`claude-sdk-runtime.ts`). It still runs as his user, signed in to his Claude account, with `HOME` his (Claude's
 sign-in and transcripts live there); with no tool that reads files, that home is out of its reach. The demo's services
 get only the variables a CLI needs and the demo's own, none of his keys.
 

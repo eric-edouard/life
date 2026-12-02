@@ -10,10 +10,10 @@ import { tick } from "./desk-clock";
 import { openDoor } from "./desk-door";
 import { type Desk, openDesk, postReportLine } from "./desk-store";
 import { catchUpHandoffs } from "./one-off-projects";
-import { acpRuntime } from "./runtimes/acp-runtime";
+import { claudeSdkRuntime } from "./runtimes/claude-sdk-runtime";
+import { codexAppRuntime } from "./runtimes/codex-app-runtime";
 import type { Runtime } from "./runtimes/contract";
 import { piRuntime } from "./runtimes/pi-runtime";
-import { runtimeRowsOf } from "./runtimes/runtime-rows";
 import {
   stepFollowsAndStops,
   stepGithubWaits,
@@ -31,15 +31,11 @@ import { endTurnsCutByRestart } from "./turn-ends";
 // `MACHINE_DIR`, its own store and its door; never the memory lock. Off, it returns before any of them.
 
 /** The runtimes the desk drives, by name. */
-export const RUNTIMES = {
-  ...Object.fromEntries(
-    Object.entries(runtimeRowsOf()).map(([name, row]) => [
-      name,
-      acpRuntime(row),
-    ])
-  ),
+export const RUNTIMES: Record<RuntimeName, Runtime> = {
+  claude: claudeSdkRuntime(),
+  codex: codexAppRuntime(),
   pi: piRuntime(),
-} as Record<RuntimeName, Runtime>;
+};
 /** The clock ticks every 5 s (his answer starts a turn within 15 s); the messages are polled every 6th tick, 30 s. */
 const TICK_MS = 5000;
 const POLL_EVERY = 6;

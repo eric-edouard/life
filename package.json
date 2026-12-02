@@ -36,7 +36,6 @@
   },
   "dependencies": {
     "@life/server": "workspace:*",
-    "@modelcontextprotocol/server": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

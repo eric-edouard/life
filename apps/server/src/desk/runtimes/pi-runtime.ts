@@ -26,17 +26,17 @@ import {
   isSecondLifeReading,
 } from "./connector-reads-server";
 import { type Agent, READS_SERVER, type Runtime } from "./contract";
-import { type PiRow, piOpenOf } from "./pi-connection";
-import { PI_EXTENSION_ENV, PI_PROVIDER, type PiProvider } from "./pi-extension";
-import { closeDanglingCalls } from "./pi-session-repair";
-import type { PiTerminalLaunch } from "./pi-terminal";
-import { providerPause } from "./provider-pause";
 import {
   GATED_KEYS,
   loginEnvLess,
   readSendFacts,
   type SessionState,
-} from "./runtime-rows";
+} from "./host-sessions";
+import { type PiRow, piOpenOf } from "./pi-connection";
+import { PI_EXTENSION_ENV, PI_PROVIDER, type PiProvider } from "./pi-extension";
+import { closeDanglingCalls } from "./pi-session-repair";
+import type { PiTerminalLaunch } from "./pi-terminal";
+import { providerPause } from "./provider-pause";
 import { LAUNCH_WITHIN_MS, sessionRuntime } from "./session-runtime";
 
 /** The session file of `ref` under `sessions`, if pi wrote one (`<time>_<ref>.jsonl`). */
@@ -531,7 +531,5 @@ export const piRuntime = (
   return {
     ...sessionRuntime(row, piOpenOf(row, launchWithin, pause), keepWarm),
     paused: pause.block,
-    // Life's extension holds an agent's rules as a section of every run's system prompt (`pi-extension.ts`).
-    pinsRules: true,
   };
 };

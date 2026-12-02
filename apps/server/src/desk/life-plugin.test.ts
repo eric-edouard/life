@@ -169,7 +169,10 @@ function engineOf(
     return { catch: () => undefined };
   });
   const $ = {
-    env: { get: async () => opts.env },
+    env: {
+      get: async (name: string) =>
+        name === "LIFE_DESK_AGENT" ? opts.env : undefined,
+    },
     http: {
       fetch: opts.down
         ? () => Promise.reject(new Error("connection refused"))
@@ -232,9 +235,9 @@ test("the plugin's module: its door's tools are registered and answered by the d
   expect(r).toHaveProperty("result");
 });
 
-test("the plugin's module: a session the desk started (LIFE_SEND_GUARD set) passes everything", async () => {
+test("the plugin's module: a session the desk started (LIFE_DESK_AGENT set) passes everything", async () => {
   agentWithSession("sess-plugin-3");
-  const e = engineOf("sess-plugin-3", { env: "1" });
+  const e = engineOf("sess-plugin-3", { env: "agt_test" });
   expect(
     await e.call("Bash", { command: "gog gmail send --to a@example.test" })
   ).toHaveProperty("passed");
