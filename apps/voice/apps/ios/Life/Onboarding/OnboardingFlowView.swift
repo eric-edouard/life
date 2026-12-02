@@ -1,4 +1,5 @@
 import AVFoundation
+import Capture
 import Incidents
 import LifeConnector
 import MacLink
@@ -23,6 +24,7 @@ struct OnboardingFlowView: View {
 
     @Environment(LifeStore.self) private var life
     @Environment(SyncStore.self) private var sync
+    @Environment(CaptureStore.self) private var capture
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scenePhase
@@ -38,6 +40,13 @@ struct OnboardingFlowView: View {
 
     /// Per-step primary button state (`.idle` -> `.loading` -> `.approved`).
     @State private var stepStates: [PhoneAccess: ActionPillState] = [:]
+    /// Accesses currently awaiting an OS permission prompt or pendant discovery so `scenePhase` never double-triggers.
+    @State private var inFlightAccesses: Set<PhoneAccess> = []
+    /// Delayed auto-advance after approval; cancelled immediately on `goBack()`, stage transition, or disappear.
+    @State private var pendingAdvanceTask: Task<Void, Never>?
+    /// Real pendant discovery tracking when pairing outside dev replay.
+    @State private var pairingSince: Date?
+    @State private var hasGivenUp = false
     /// Per-step option picks (`Notifications` Focus mode, `Pendant` model).
     @State private var picks: [PhoneAccess: Int] = [:]
     /// Whether optional details are expanded on Notifications.
@@ -70,8 +79,12 @@ struct OnboardingFlowView: View {
     private var permissionSteps: [PhoneAccess] {
         if let flowSteps { return flowSteps }
         if isDevReplay || isSimulatingPair { return OnboardingStore.activeAccesses }
-        let pending = onboarding.pendingAccesses
-        return pending.isEmpty ? OnboardingStore.activeAccesses : pending
+        return onboarding.pendingAccesses
+    }
+
+    private var pendantPairing: PendantPairing {
+        let caughtUp = pairingSince.map { since in capture.lastCaughtUp.map { !($0 < since) } ?? false } ?? false
+        return .of(connection: capture.shown.connection, hasCaughtUp: caughtUp, hasGivenUp: hasGivenUp)
     }
 
     private var totalSteps: Int {
@@ -134,6 +147,24 @@ struct OnboardingFlowView: View {
             guard scenePhase == .active else { return }
             cameraAuth = AVCaptureDevice.authorizationStatus(for: .video)
             Task { await handleReturnFromSettings() }
+        }
+        .onChange(of: pendantPairing) {
+            guard !(isDevReplay || isSimulatingPair) else { return }
+            if pendantPairing == .paired {
+                pairingSince = nil
+                inFlightAccesses.remove(.pendant)
+                if currentStage == .access(.pendant), stepStates[.pendant] != .approved {
+                    scheduleCelebrateAndAdvance(.pendant)
+                }
+            } else if case .failed = pendantPairing {
+                inFlightAccesses.remove(.pendant)
+                Motion.animate(Motion.standard) { stepStates[.pendant] = .idle }
+            }
+        }
+        .givesUpPairing(since: pairingSince, phase: { pendantPairing }, hasGivenUp: $hasGivenUp)
+        .onDisappear {
+            pairAutoAdvanceTask?.cancel()
+            pendingAdvanceTask?.cancel()
         }
     }
 
@@ -267,7 +298,7 @@ struct OnboardingFlowView: View {
             switch offer.phase {
             case .confirming: return "Confirm your Mac"
             case .pairing: return "Connecting…"
-            case .done: return isRealOfferAllKept ? "Paired with your Mac" : "Could not pair"
+            case .done: return offer.isAllKept ? "Paired with your Mac" : "Could not pair"
             }
         } else {
             return "Pair with your Mac"
@@ -295,7 +326,7 @@ struct OnboardingFlowView: View {
             case .confirming: return "Connect this iPhone privately\nto \(addresses)."
             case .pairing: return "Checking \(addresses)\nand opening your private thread."
             case .done:
-                return isRealOfferAllKept
+                return offer.isAllKept
                     ? "Your Mac is connected."
                     : "Something interrupted the connection.\nYou can try again."
             }
@@ -362,21 +393,33 @@ struct OnboardingFlowView: View {
 
     @ViewBuilder private func realOfferBody(_ offer: PairOffer) -> some View {
         if offer.phase == .confirming {
-            OnboardingNoteCard(
-                icon: .shield,
-                title: uniqueAddresses(for: offer),
-                message: "End-to-end encrypted.\nYour data stays on your Mac."
-            )
+            VStack(spacing: Metrics.Spacing.m) {
+                OnboardingNoteCard(
+                    icon: .shield,
+                    title: uniqueAddresses(for: offer),
+                    message: "End-to-end encrypted.\nYour data stays on your Mac."
+                )
+                if let replaced = offer.replaced(life: life, sync: sync) {
+                    Text(replaced)
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         } else {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 ForEach(offer.connections) { connection in
                     if offer.connections.count > 1 { Caps(connection.name) }
-                    CheckLines(lines: checkLines(for: offer, connection: connection))
+                    CheckLines(lines: offer.checkLines(for: connection, hostLabel: "Mac"))
                 }
                 if offer.phase == .done {
                     ForEach(offer.connections) { connection in
                         if let reason = offer.runs[connection]?.reason {
-                            Text(reason)
+                            let keptOld =
+                                offer.runs[connection]?.isKept == false
+                                && (connection == .life ? life.isPaired : sync.isPaired)
+                            Text(reason + (keptOld ? " Your old pairing still works." : ""))
                                 .font(.line)
                                 .foregroundStyle(Palette.flag)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -459,11 +502,13 @@ struct OnboardingFlowView: View {
             ) {
                 Task { await runRealPair(offer) }
             }
+            .accessibilityIdentifier(AID.pairConfirm)
             OnboardingQuietButton(title: "Cancel", isDisabled: pairButtonState != .idle) {
                 swapPairSubstate {
                     life.pairOffer = nil
                 }
             }
+            .accessibilityIdentifier(AID.pairCancel)
         case .pairing:
             OnboardingActionButton(
                 title: "Pair this phone",
@@ -471,7 +516,7 @@ struct OnboardingFlowView: View {
                 approvedTitle: "Paired",
                 state: .loading
             ) {}
-        case .done where isRealOfferAllKept:
+        case .done where offer.isAllKept:
             OnboardingActionButton(
                 title: "Continue",
                 approvedTitle: "Paired",
@@ -480,6 +525,7 @@ struct OnboardingFlowView: View {
             ) {
                 advanceFromPair()
             }
+            .accessibilityIdentifier(AID.pairDone)
         case .done:
             OnboardingActionButton(
                 title: "Try again",
@@ -489,11 +535,13 @@ struct OnboardingFlowView: View {
             ) {
                 Task { await runRealPair(offer) }
             }
+            .accessibilityIdentifier(AID.pairRetry)
             OnboardingQuietButton(title: "Cancel") {
                 swapPairSubstate {
                     life.pairOffer = nil
                 }
             }
+            .accessibilityIdentifier(AID.pairCancel)
         }
     }
 
@@ -538,6 +586,13 @@ struct OnboardingFlowView: View {
             if access == .pendant {
                 // Clean 3-option picker alone — no distracting example block.
                 pendantOptionsList
+                if !(isDevReplay || isSimulatingPair), pairingSince != nil || hasGivenUp,
+                    onboarding.status(.pendant) != .allowed
+                {
+                    let name = PhoneAccess.pendant.choices?.options[pick(.pendant)].title ?? "pendant"
+                    PendantPairingBox(name: "Your \(name)", pairing: pendantPairing, battery: nil)
+                        .appears(Motion.arrives)
+                }
             } else {
                 OnboardingCompactPreview(access: access)
 
@@ -754,14 +809,15 @@ struct OnboardingFlowView: View {
         if isDevReplay || isSimulatingPair {
             flowSteps = OnboardingStore.activeAccesses
         } else {
-            let pending = onboarding.pendingAccesses
-            flowSteps = pending.isEmpty ? OnboardingStore.activeAccesses : pending
+            flowSteps = onboarding.pendingAccesses
         }
     }
 
     /// Clean two-beat transition: current stage exits completely to invisible before the next stage swaps and glides in.
     private func transition(to next: Stage, direction: Int = 1, beforeEnter: (() -> Void)? = nil) {
         guard !isTransitioning else { return }
+        pendingAdvanceTask?.cancel()
+        pendingAdvanceTask = nil
         isTransitioning = true
         transitionDirection = direction
         stageVisible = false
@@ -791,6 +847,8 @@ struct OnboardingFlowView: View {
         guard case .access(let access) = currentStage, let idx = permissionSteps.firstIndex(of: access), idx > 0 else {
             return
         }
+        pendingAdvanceTask?.cancel()
+        pendingAdvanceTask = nil
         let previous = permissionSteps[idx - 1]
         transition(to: .access(previous), direction: -1) {
             // Reset button state on the previous step so the user can freely change their choice.
@@ -874,6 +932,13 @@ struct OnboardingFlowView: View {
     private func advanceFromPair() {
         pairAutoAdvanceTask?.cancel()
         pairAutoAdvanceTask = nil
+        // When onboarding did not begin (e.g., E2E flows or re-pairing an already-set-up phone), return straight to Thread.
+        if !(isDevReplay || isSimulatingPair), !onboarding.record.isBegun {
+            life.pairOffer = nil
+            pairButtonState = .idle
+            onFinished()
+            return
+        }
         latchFlowStepsIfNeeded()
         let nextStage: Stage = permissionSteps.first.map { .access($0) } ?? .allSet
         transition(to: nextStage, direction: 1) {
@@ -905,31 +970,45 @@ struct OnboardingFlowView: View {
     }
 
     private func triggerAccess(_ access: PhoneAccess) {
-        guard (stepStates[access] ?? .idle) == .idle, !isTransitioning else { return }
+        guard (stepStates[access] ?? .idle) == .idle, !inFlightAccesses.contains(access), !isTransitioning else {
+            return
+        }
+        inFlightAccesses.insert(access)
         Motion.animate(Motion.onboardingButton) {
             stepStates[access] = .loading
         }
 
         Task {
-            // Pendant hardware pairing is cleanly mocked during UI iteration (tracked in issue #1944).
-            if access == .pendant {
-                try? await Task.sleep(for: .milliseconds(900))
-                await celebrateAndAdvance(access)
-                return
-            }
-
-            let liveStatus = onboarding.status(access)
-            if (isDevReplay || isSimulatingPair) && !PhoneAccess.isPending(liveStatus) {
-                try? await Task.sleep(for: .milliseconds(620))
-                await celebrateAndAdvance(access)
-                return
+            // Dev replay simulates pendant & already-granted steps cleanly without touching real hardware.
+            if isDevReplay || isSimulatingPair {
+                if access == .pendant || !PhoneAccess.isPending(onboarding.status(access)) {
+                    try? await Task.sleep(for: .milliseconds(access == .pendant ? 900 : 620))
+                    inFlightAccesses.remove(access)
+                    guard currentStage == .access(access) else { return }
+                    scheduleCelebrateAndAdvance(access)
+                    return
+                }
             }
 
             await onboarding.allow(access, pick: pick(access))
+            if access == .pendant {
+                if onboarding.permissions.bluetooth != .off {
+                    hasGivenUp = false
+                    await capture.discoverPendant { pairingSince = .now }
+                } else {
+                    inFlightAccesses.remove(access)
+                    Motion.animate(Motion.standard) { stepStates[access] = .idle }
+                }
+                return
+            }
+
             let updated = onboarding.status(access)
+            inFlightAccesses.remove(access)
+            guard currentStage == .access(access) else { return }
             if updated == .allowed || updated == .asked || (access == .location && updated == .half) {
                 try? await Task.sleep(for: .milliseconds(220))
-                await celebrateAndAdvance(access)
+                guard currentStage == .access(access) else { return }
+                scheduleCelebrateAndAdvance(access)
             } else {
                 try? await Task.sleep(for: .milliseconds(180))
                 Motion.animate(Motion.standard) {
@@ -939,22 +1018,32 @@ struct OnboardingFlowView: View {
         }
     }
 
-    private func celebrateAndAdvance(_ access: PhoneAccess) async {
+    private func scheduleCelebrateAndAdvance(_ access: PhoneAccess) {
+        pendingAdvanceTask?.cancel()
         Motion.animate(Motion.onboardingApproved) {
             stepStates[access] = .approved
         }
-        // Unhurried beat so the confirmed state settles naturally before gliding out.
-        try? await Task.sleep(for: .milliseconds(1050))
-        advance(after: access)
+        pendingAdvanceTask = Task {
+            // Unhurried beat so the confirmed state settles naturally before gliding out.
+            do {
+                try await Task.sleep(for: .milliseconds(1050))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, currentStage == .access(access) else { return }
+            advance(after: access)
+        }
     }
 
     private func handleReturnFromSettings() async {
         await onboarding.permissions.refresh(noting: life.thread)
         guard case .access(let current) = currentStage else { return }
+        guard (stepStates[current] ?? .idle) == .idle, !inFlightAccesses.contains(current) else { return }
         let updated = onboarding.status(current)
-        if (updated == .allowed || updated == .asked), stepStates[current] != .approved {
+        if updated == .allowed || updated == .asked {
             try? await Task.sleep(for: .milliseconds(260))
-            await celebrateAndAdvance(current)
+            guard currentStage == .access(current), (stepStates[current] ?? .idle) == .idle else { return }
+            scheduleCelebrateAndAdvance(current)
         }
     }
 
@@ -980,110 +1069,22 @@ struct OnboardingFlowView: View {
         }
     }
 
-    // MARK: - Real Mac Pairing Execution (reusing PairOffer handshake)
-
-    private var isRealOfferAllKept: Bool {
-        guard let offer = life.pairOffer else { return false }
-        return offer.connections.allSatisfy { offer.runs[$0]?.isKept == true }
-    }
-
-    private func checkLines(for offer: PairOffer, connection: Connection) -> [CheckLine] {
-        let run = offer.runs[connection] ?? PairOffer.Run()
-        let host = connection == .life ? "Mac" : "server"
-        var words =
-            connection == .life
-            ? ["The link is valid", "The Mac accepts this phone", "Your thread reads"]
-            : ["The link is valid", "The server accepts this phone"]
-        if let failed = run.failedAt, words.indices.contains(failed) {
-            words[failed] =
-                ["The link did not work", "The \(host) did not accept this phone", "Your thread did not read"][failed]
-        }
-        return CheckLine.lines(
-            connection.id, words, passed: run.passed, failedAt: run.failedAt,
-            isRunning: offer.phase == .pairing && (!run.isKept || run.failedAt != nil)
-        )
-    }
+    // MARK: - Real Mac Pairing Execution (delegated to PairOffer)
 
     private func runRealPair(_ offer: PairOffer) async {
         guard offer.phase != .pairing else { return }
-        Motion.animate(Motion.onboardingButton) {
-            pairButtonState = .loading
-            offer.phase = .pairing
-        }
-        let pending = Set(offer.attempt.pending(from: PairAttemptState.halves(of: offer.link)))
-        for connection in offer.connections where pending.contains(offer.half(for: connection)) {
-            offer.runs[connection] = PairOffer.Run()
-        }
-        let hadLife = life.isPaired
-        let proof: Result<Bool, any Error>
-        if offer.attempt.needsProof(for: offer.link) {
-            do {
-                let ok = try await provesThisPhone(offer)
-                if ok { offer.attempt.hasProved = true }
-                proof = .success(ok)
-            } catch {
-                proof = .failure(error)
-            }
-        } else {
-            proof = .success(true)
-        }
-        for connection in offer.connections {
-            let half = offer.half(for: connection)
-            guard pending.contains(half) else {
-                if connection == .life, offer.runs[.life]?.failedAt != nil {
-                    offer.runs[.life]?.failedAt = nil
-                    offer.runs[.life]?.reason = nil
-                    await life.refresh()
-                    checkInbox(offer)
-                }
-                continue
-            }
-            let step = { (step: PairStep) in
-                offer.runs[connection]?.passed = step == .accepting ? 1 : 2
-                return
-            }
-            do {
-                guard try proof.get() else { throw MacDidNotPairThisPhone() }
-                switch connection {
-                case .life: if let link = offer.life { try await life.pair(link, onStep: step) }
-                case .server: if let link = offer.server { try await sync.pair(link, onStep: step) }
-                }
-                offer.attempt.kept.insert(half)
-                offer.runs[connection]?.isKept = true
-                offer.runs[connection]?.passed = connection == .life ? 3 : 2
-                if connection == .life {
-                    checkInbox(offer)
-                    if !hadLife { onboarding.begin() }
-                }
-            } catch {
-                let failure = ConnectionCheck.failure(error)
-                let passed = offer.runs[connection]?.passed
-                offer.runs[connection]?.failedAt = failure.isLink ? 0 : passed
-                offer.runs[connection]?.reason = failure.reason
-            }
-        }
-        offer.phase = .done
-        if isRealOfferAllKept {
+        Motion.animate(Motion.onboardingButton) { pairButtonState = .loading }
+        await offer.run(life: life, sync: sync, onboarding: onboarding)
+        if offer.isAllKept {
             Motion.animate(Motion.onboardingApproved) { pairButtonState = .approved }
             await onboarding.refresh()
+            #if DEBUG
+                if E2E.isOn { return }
+            #endif
             // Let the calm Paired state breathe (~2.2 s), or advance immediately if tapped in a rush.
             schedulePairAutoAdvance()
         } else {
             Motion.animate(Motion.standard) { pairButtonState = .idle }
-        }
-    }
-
-    private func provesThisPhone(_ offer: PairOffer) async throws -> Bool {
-        guard let macLink = offer.life?.macLink ?? offer.server?.macLink, let code = offer.life?.code else {
-            return true
-        }
-        return try await MacLinkDialer.shared.prove(code: code, to: macLink)
-    }
-
-    private func checkInbox(_ offer: PairOffer) {
-        if life.items.value == nil || life.outcome != .works {
-            offer.runs[.life]?.failedAt = 2
-            offer.runs[.life]?.reason = ConnectionCheck.reason(.life, life.outcome)
         }
     }
 }

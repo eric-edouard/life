@@ -582,7 +582,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `chat-window` | approved | Relevant messages have a bounded height, open at the bottom, and the arrow opens the real chat. | [Chat card](system/DesignSystem/DraftBlock.js) |
 | `send-cancellation` | approved | The app only offers undo when available and shows the confirmation for deletion. | [Send line](system/DesignSystem/SentLine.js) |
 | `destination-words` | approved | A destination word identifies Maps and its tile opens Maps. | [Place tile](system/DesignSystem/PlaceBlock.js) |
-| `permission-reason` | approved | The permission row opens its own Why? in place. | [Permission list](2026-11-29-setup-permissions/index.html) |
+| `permission-reason` | superseded by `inline-setup-card` | The permission row opens its own Why? in place. | [Permission list](2026-11-29-setup-permissions/index.html) |
 | `semantic-answers` | approved | The brief's answer kinds match the actual block registry. | [Answer components](2026-11-23-chat-first/2026-11-25-answer-components.html) |
 | `latest-suggestions` | approved | Follow-ups belong under the latest answer. Rotating suggestions in the empty field are superseded. The brief carries both parts. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `rotating-field` | approved, pending | App v4 still rotates empty-field suggestions on a timer. Remove that rotation when the prototype adopts the 30 Nov decision. | [App v4][v4] |

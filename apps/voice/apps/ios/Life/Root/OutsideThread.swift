@@ -19,8 +19,6 @@ enum OutsideThread {
     case confirm(Confirmation)
     /// iOS's Files picker, for a folder.
     case filesPicker(picked: (Result<URL, any Error>) -> Void)
-    /// In-app QR scanner for pairing with Life on Mac during onboarding.
-    case qrScanner(scanned: (URL) -> Void)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions(onPreviewFlow: (() -> Void)?)
     #if DEBUG
@@ -93,13 +91,9 @@ private struct DoorLevel: ViewModifier {
         if case .filesPicker(let picked)? = top?.what { picked } else { nil }
     }
 
-    private var qrScanner: ((URL) -> Void)? {
-        if case .qrScanner(let scanned)? = top?.what { scanned } else { nil }
-    }
-
     private var sheet: OutsideThreadDoor.Shown? {
         switch top?.what {
-        case .confirm?, .filesPicker?, .qrScanner?, nil: nil
+        case .confirm?, .filesPicker?, nil: nil
         default: top
         }
     }
@@ -111,18 +105,11 @@ private struct DoorLevel: ViewModifier {
     func body(content: Content) -> some View {
         // Taken now: the picker closes its level before it calls back.
         let picked = picked
-        let qrScanned = qrScanner
         return
             content
             .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.close(from: level) } })) { shown in
                 // Type-erased: a level holds the next one.
                 AnyView(page(shown.what).modifier(DoorLevel(level: level + 1)))
-            }
-            .fullScreenCover(isPresented: isShown(qrScanned != nil)) {
-                QRScannerView(
-                    onScanned: { url in qrScanned?(url) },
-                    onClose: { door.close(from: level) }
-                )
             }
             .alert(confirmation?.title ?? "", isPresented: isShown(confirmation != nil), presenting: confirmation) {
                 c in
@@ -151,7 +138,7 @@ private struct DoorLevel: ViewModifier {
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Palette.sheet)
-        case .confirm, .filesPicker, .qrScanner: EmptyView()
+        case .confirm, .filesPicker: EmptyView()
         #if DEBUG
             case .gallery: CatalogView { door.close(from: level) }
         #endif

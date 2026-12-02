@@ -80,66 +80,10 @@ extension PhoneAccess {
     }
 }
 
-/// One row of "Set up your phone" (the design's `a-dec`): the 40 pt face, the title with its Why?, the status line, and
-/// one control on the right. Why? unfolds `detail` under the row (`a-unf`).
-struct SetupRow<Control: View, Detail: View>: View {
-    let access: PhoneAccess
-    let line: String
-    let status: PhoneAccess.Status
-    let isOpen: Bool
-    let toggle: () -> Void
-    @ViewBuilder var control: Control
-    @ViewBuilder var detail: Detail
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Metrics.Spacing.m) {
-                ItemDisc(face: .symbol(access.symbol))
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
-                        Text(access.title).font(.rowTitle)
-                        Button(action: toggle) {
-                            HStack(spacing: 2) {
-                                Text("Why?")
-                                Glyph(.fold, size: 12).rotationEffect(.degrees(isOpen ? 0 : 180))
-                            }
-                            .font(.heading).foregroundStyle(Palette.muted).frame(minHeight: 32).contentShape(.rect)
-                        }
-                        .buttonStyle(.plain).accessibilityLabel("Why \(access.title)?")
-                        .accessibilityIdentifier(AID.onboarding("why-\(access.rawValue)"))
-                    }
-                    lineText.font(.line).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                control
-            }
-            .padding(.vertical, Metrics.Spacing.s)
-            if isOpen {
-                VStack(alignment: .leading, spacing: 10) { detail }
-                    .padding(.leading, Metrics.disc + Metrics.Spacing.m).padding(.top, Metrics.Spacing.xs / 2).padding(
-                        .bottom, Metrics.Spacing.m
-                    )
-                    .appears(Motion.arrives)
-            }
-        }
-        .accessibilityIdentifier(AID.onboarding("row-\(access.rawValue)"))
-    }
-
-    /// Allowed reads green with its tick, skipped green, off red, the rest muted.
-    private var lineText: Text {
-        switch status {
-        case .allowed, .asked: Text("✓ \(line)").foregroundStyle(Palette.ok)
-        case .skipped: Text(line).foregroundStyle(Palette.ok)
-        case .off: Text(line).foregroundStyle(Palette.flag)
-        default: Text(line).foregroundStyle(Palette.muted)
-        }
-    }
-}
-
 /// Lifecycle state of an interactive action pill:
 /// - `idle`: standard label pill (primary filled or quiet tint)
 /// - `loading`: color shifts into Life working blue, width contracts slightly, spinner appears
-/// - `approved`: only after user approval — scales down horizontally into a green checkmark circle with a soft halo
+/// - `approved`: only after user approval — scales down horizontally into a green checkmark circle
 enum ActionPillState: Equatable {
     case idle
     case loading
@@ -155,26 +99,6 @@ struct SpringPressStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? pressedScale : 1)
             .opacity(configuration.isPressed ? 0.86 : 1)
             .animation(Motion.pillPress, value: configuration.isPressed)
-    }
-}
-
-/// Subtle one-shot expanding halo around a freshly approved green checkmark circle.
-private struct ApprovalHalo: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var expanded = false
-
-    var body: some View {
-        Circle()
-            .stroke(Palette.ok, lineWidth: expanded ? 0.5 : 2)
-            .scaleEffect(expanded ? 1.55 : 0.96)
-            .opacity(expanded ? 0 : 0.5)
-            .allowsHitTesting(false)
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(Motion.approvalHalo) {
-                    expanded = true
-                }
-            }
     }
 }
 
@@ -198,30 +122,24 @@ struct SetupDismissButton: View {
     }
 }
 
-/// Morphing action pill (`Allow`, `Pair`, `Settings`, `Connect`):
+/// Morphing action pill (`Allow`, `Pair`, `Settings`):
 /// transitions smoothly on tap into a colored loading capsule with spinner, then after real approval scales down
 /// horizontally into a crisp green checkmark circle.
 struct SetupPill: View {
-    enum Size {
-        case compact  // 32 pt tall (inline setup rows)
-        case regular  // 44 pt tall (card actions like Connect Telegram)
-
-        var height: CGFloat { self == .compact ? 32 : 44 }
-        var idleMinWidth: CGFloat { self == .compact ? 72 : 112 }
-        var loadingWidth: CGFloat { self == .compact ? 48 : 60 }
-        var horizontalPadding: CGFloat { self == .compact ? 14 : 18 }
-        var checkSize: CGFloat { self == .compact ? 14 : 17 }
-        var extraTouchPadding: CGFloat { self == .compact ? 6 : 0 }
-    }
-
     let title: String
     var isFilled = true
     var isBusy = false
     var state: ActionPillState? = nil
-    var size: Size = .compact
     let action: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let height: CGFloat = 32
+    private static let idleMinWidth: CGFloat = 72
+    private static let loadingWidth: CGFloat = 48
+    private static let horizontalPadding: CGFloat = 14
+    private static let checkSize: CGFloat = 14
+    private static let extraTouchPadding: CGFloat = 6
 
     private var effectiveState: ActionPillState {
         state ?? (isBusy ? .loading : .idle)
@@ -249,18 +167,18 @@ struct SetupPill: View {
                 switch effectiveState {
                 case .idle:
                     Text(title)
-                        .font(size == .compact ? .heading : .bodyStrong)
+                        .font(.heading)
                         .foregroundStyle(isFilled ? Palette.on : Palette.fg)
                         .lineLimit(1)
                         .fixedSize()
-                        .padding(.horizontal, size.horizontalPadding)
+                        .padding(.horizontal, Self.horizontalPadding)
                         .transition(
                             reduceMotion
                                 ? .opacity
                                 : .opacity.combined(with: .scale(scale: 0.85))
                         )
                 case .loading:
-                    Spinner(size: size == .compact ? .small : .regular)
+                    Spinner(size: .small)
                         .foregroundStyle(Palette.ai)
                         .transition(
                             reduceMotion
@@ -268,7 +186,7 @@ struct SetupPill: View {
                                 : .opacity.combined(with: .scale(scale: 0.55))
                         )
                 case .approved:
-                    Glyph(.tick, size: size.checkSize)
+                    Glyph(.tick, size: Self.checkSize)
                         .foregroundStyle(Palette.on)
                         .transition(
                             reduceMotion
@@ -279,25 +197,20 @@ struct SetupPill: View {
             }
             .frame(
                 minWidth: effectiveState == .approved
-                    ? size.height
-                    : effectiveState == .loading ? size.loadingWidth : size.idleMinWidth,
+                    ? Self.height
+                    : effectiveState == .loading ? Self.loadingWidth : Self.idleMinWidth,
                 maxWidth: effectiveState == .approved
-                    ? size.height
-                    : effectiveState == .loading ? size.loadingWidth : nil,
-                minHeight: size.height,
-                maxHeight: size.height
+                    ? Self.height
+                    : effectiveState == .loading ? Self.loadingWidth : nil,
+                minHeight: Self.height,
+                maxHeight: Self.height
             )
             .background(fillColor, in: .capsule)
-            .overlay {
-                if effectiveState == .approved {
-                    ApprovalHalo()
-                }
-            }
-            .padding(.vertical, size.extraTouchPadding)
+            .padding(.vertical, Self.extraTouchPadding)
             .contentShape(.rect)
         }
         .buttonStyle(SpringPressStyle())
-        .padding(.vertical, -size.extraTouchPadding)
+        .padding(.vertical, -Self.extraTouchPadding)
         .allowsHitTesting(effectiveState == .idle)
         .fixedSize()
         .animation(reduceMotion ? Motion.standard : morphAnimation, value: effectiveState)

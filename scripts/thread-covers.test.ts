@@ -37,6 +37,30 @@ test("only OutsideThread presents anything over the thread", () => {
   expect(presenting).toEqual([DOOR]);
 });
 
+test("every OutsideThread case has a live caller", () => {
+  const doorSource = code(DOOR).join("\n");
+  const enumBody =
+    doorSource
+      .split("enum OutsideThread {")[1]
+      ?.split("struct Confirmation")[0] ?? "";
+  const cases = [
+    ...enumBody.matchAll(/^\s*case\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)/gm),
+  ].flatMap((m) =>
+    (m[1] ?? "")
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean)
+  );
+  expect(cases.length).toBeGreaterThan(0);
+  const allCode = files.map((f) => code(f).join("\n")).join("\n");
+  for (const name of cases) {
+    expect(
+      allCode,
+      `OutsideThread.${name} must have a .open(.${name} caller`
+    ).toMatch(new RegExp(`\\.open\\(\\s*\\.${name}\\b`));
+  }
+});
+
 test("the views holding the thread layer only its fixed frame", () => {
   const layered = HOLD_THE_THREAD.flatMap((file) =>
     code(file)

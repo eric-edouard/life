@@ -74,7 +74,6 @@ enum Motion {
     static let pillLoading = Animation.spring(duration: 0.34, bounce: 0.14)
     static let pillApproved = Animation.spring(duration: 0.44, bounce: 0.28)
     static let pillIdle = Animation.spring(duration: 0.36, bounce: 0.12)
-    static let approvalHalo = Animation.easeOut(duration: 0.55)
     static let setupList = Animation.spring(duration: 0.42, bounce: 0.08)
     static let setupAllSet = Animation.spring(duration: 0.46, bounce: 0.14)
 }

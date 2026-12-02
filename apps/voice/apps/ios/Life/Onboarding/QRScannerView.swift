@@ -2,79 +2,6 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-/// Native in-app QR scanner for Life's Mac pairing code (`life://pair?...`), with clean camera permission fallback.
-struct QRScannerView: View {
-    let onScanned: (URL) -> Void
-    let onClose: () -> Void
-
-    @State private var authStatus = AVCaptureDevice.authorizationStatus(for: .video)
-    @State private var invalidCodeMessage: String?
-
-    var body: some View {
-        ZStack {
-            Palette.bg.ignoresSafeArea()
-            switch authStatus {
-            case .authorized:
-                CameraQRPreview(onCode: handleCode)
-                    .ignoresSafeArea()
-                QRScannerChrome(
-                    hint: "Point at the code on your Mac",
-                    errorMessage: invalidCodeMessage,
-                    onClose: onClose
-                )
-            case .notDetermined:
-                VStack(spacing: Metrics.Spacing.m) {
-                    Spinner(size: .regular)
-                    Text("Opening camera…")
-                        .font(.line)
-                        .foregroundStyle(Palette.muted)
-                }
-                .task {
-                    let granted = await AVCaptureDevice.requestAccess(for: .video)
-                    authStatus = granted ? .authorized : .denied
-                }
-            default:
-                deniedView
-            }
-        }
-    }
-
-    private var deniedView: some View {
-        VStack(spacing: Metrics.Spacing.xl) {
-            HStack {
-                Spacer()
-                SetupDismissButton(label: "Close scanner", action: onClose)
-            }
-            Spacer()
-            OnboardingNoteCard(
-                icon: .camera,
-                title: "Camera access is off",
-                message: "Turn on Camera in Settings to scan here, or scan the code with the iPhone Camera app.",
-                isWarning: true
-            ) {
-                OnboardingActionButton(title: "Open Settings") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
-                    }
-                }
-            }
-            Spacer()
-            OnboardingQuietButton(title: "Back", action: onClose)
-        }
-        .padding(.horizontal, Metrics.gutter)
-        .padding(.vertical, Metrics.Spacing.l)
-    }
-
-    private func handleCode(_ raw: String) {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let url = URL(string: trimmed), PairOffer(link: url) != nil {
-            onScanned(url)
-        } else {
-            invalidCodeMessage = "That isn’t a Life pairing code."
-        }
-    }
-}
-
 /// Compact embedded live QR scanner preview for inline placement inside the onboarding Pair screen.
 /// Runs `AVCaptureSession` on a dedicated serial queue and automatically stops when `isActive` is false or view disappears.
 struct InlineQRPreview: UIViewControllerRepresentable {
@@ -88,17 +15,6 @@ struct InlineQRPreview: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: CameraQRController, context: Context) {
         uiViewController.setActive(isActive)
     }
-}
-
-/// UIKit wrapper hosting `AVCaptureSession` + `AVCaptureMetadataOutput` for zero-latency QR scanning.
-private struct CameraQRPreview: UIViewControllerRepresentable {
-    let onCode: (String) -> Void
-
-    func makeUIViewController(context: Context) -> CameraQRController {
-        CameraQRController(onCode: onCode)
-    }
-
-    func updateUIViewController(_ uiViewController: CameraQRController, context: Context) {}
 }
 
 /// Serial-queue worker owning `AVCaptureSession` off the main actor so Swift 6 strict concurrency stays warning-free.

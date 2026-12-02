@@ -294,31 +294,6 @@ struct OnboardingQuietButton: View {
     }
 }
 
-/// Native `PasteButton` styled as a generously proportioned pill (zero paste alert).
-struct OnboardingPasteButton: View {
-    @Binding var refusal: String?
-    var onAccepted: () -> Void = {}
-    @Environment(\.openURL) private var openURL
-
-    var body: some View {
-        PasteButton(payloadType: String.self) { pasted in
-            guard let text = pasted.first?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-            if let url = URL(string: text), PairOffer(link: url) != nil {
-                refusal = nil
-                onAccepted()
-                openURL(url)
-            } else {
-                refusal = "That isn’t a pairing link."
-            }
-        }
-        .labelStyle(.titleAndIcon)
-        .controlSize(.large)
-        .buttonBorderShape(.capsule)
-        .tint(Palette.card)
-        .foregroundStyle(Palette.fg)
-    }
-}
-
 // MARK: - Top Bar Progress Dots
 
 /// Minimal segmented dot progress anchored cleanly in the persistent top bar.
@@ -392,9 +367,8 @@ struct PairMenuBarInstruction: View {
                     RoundedRectangle(cornerRadius: 6)
                         .fill(Palette.tint)
                         .frame(width: 24, height: 22)
-                    LifeLMark()
-                        .fill(Palette.fg)
-                        .frame(width: 9.5, height: 12)
+                    Glyph(.life, size: 13)
+                        .foregroundStyle(Palette.fg)
                 }
                 .accessibilityLabel("Life")
                 Text("in your Mac’s menu bar,")
@@ -516,7 +490,9 @@ struct PairOtherOptionsSheet: View {
                     message: "Copied the pairing link on your Mac? Universal Clipboard shares it to this iPhone."
                 ) {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                        OnboardingPasteButton(refusal: $pasteRefusal, onAccepted: onClose)
+                        PairLinkPaste(refusal: $pasteRefusal, isLarge: true, onAccepted: onClose)
+                            .tint(Palette.card)
+                            .foregroundStyle(Palette.fg)
                         if let pasteRefusal {
                             Text(pasteRefusal)
                                 .font(.line)
@@ -564,9 +540,8 @@ struct OnboardingCompactPreview: View {
                     RoundedRectangle(cornerRadius: Metrics.Radius.control * 0.75)
                         .fill(Palette.fg)
                         .frame(width: 34, height: 34)
-                    LifeLMark()
-                        .fill(Palette.on)
-                        .frame(width: 13, height: 16.5)
+                    Glyph(.life, size: 17)
+                        .foregroundStyle(Palette.on)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
@@ -708,78 +683,6 @@ struct OnboardingOptionCard: View {
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
         .motion(Motion.standard, value: isSelected)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-// MARK: - Full-Screen QR Viewfinder Chrome (Full-Bleed Safe Area Mask)
-
-/// Minimal viewfinder reticle and floating status pill over full-screen camera preview.
-struct QRScannerChrome: View {
-    let hint: String
-    let errorMessage: String?
-    let onClose: () -> Void
-
-    private static let reticleSize: CGFloat = 248
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.38)
-                .ignoresSafeArea()
-                .mask {
-                    ZStack {
-                        Rectangle().fill(.white).ignoresSafeArea()
-                        RoundedRectangle(cornerRadius: Metrics.Radius.pill)
-                            .frame(width: Self.reticleSize, height: Self.reticleSize)
-                            .blendMode(.destinationOut)
-                    }
-                    .compositingGroup()
-                }
-                .allowsHitTesting(false)
-
-            ReticleCorners(armLength: 28, cornerRadius: 16)
-                .stroke(Color.white.opacity(0.85), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .frame(width: Self.reticleSize, height: Self.reticleSize)
-                .allowsHitTesting(false)
-
-            VStack {
-                HStack {
-                    Spacer()
-                    Button(action: onClose) {
-                        Glyph(.close, size: 16)
-                            .foregroundStyle(Color.white)
-                            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                            .contentShape(.circle)
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel("Close scanner")
-                }
-                .padding(.horizontal, Metrics.gutter)
-                .padding(.top, Metrics.Spacing.s)
-
-                Spacer()
-
-                VStack(spacing: Metrics.Spacing.s) {
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.lineStrong)
-                            .foregroundStyle(Palette.flag)
-                            .padding(.horizontal, Metrics.Spacing.xl)
-                            .padding(.vertical, Metrics.Spacing.s)
-                            .glassEffect(.regular, in: .capsule)
-                            .transition(.opacity)
-                    }
-                    Text(hint)
-                        .font(.bodyStrong)
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, Metrics.Spacing.xl)
-                        .padding(.vertical, Metrics.Spacing.m)
-                        .glassEffect(.regular, in: .capsule)
-                }
-                .padding(.bottom, Metrics.Spacing.xxl)
-                .motion(Motion.standard, value: errorMessage)
-            }
-        }
     }
 }
 

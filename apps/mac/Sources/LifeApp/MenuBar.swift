@@ -48,7 +48,7 @@ struct MenuBar: View {
 
   /// True right after launch while the supervisor is still reading Life's state or waiting for the gateway's first read.
   private var isLoadingIntegrations: Bool {
-    supervisor.info == nil || (supervisor.info?.started == true && supervisor.integrations.isEmpty)
+    supervisor.info == nil || (supervisor.info?.started == true && !supervisor.integrationsLoaded)
   }
 
   /// The rows: nothing while Life isn't started, else what is broken or waits on him, then the list's own order.

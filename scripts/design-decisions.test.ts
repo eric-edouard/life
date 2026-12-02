@@ -6,7 +6,6 @@ const ANSWERED_ENTRY =
   /ThreadEntry\([\s\S]{0,240}phase: \.answered\)[\s\S]{0,240}pending\.append\(entry\)/;
 const CHAT_HEIGHT =
   /\.defaultScrollAnchor\(\.bottom\)\s*\}\s*\.frame\(maxHeight: (?!\.infinity)/;
-const WHY_DETAIL = /if isOpen\s*\{\s*VStack[^}]+\{ detail \}/;
 const SETTINGS_DISPATCH =
   /case \.settings\(let keys, let offer\):\s*LiveSettingsBlock\(keys: keys, offer: offer/;
 const OPEN_DETAIL = /if isOpen\s*\{\s*(?:if isCard\s*\{\s*)?detail\b/;
@@ -108,8 +107,10 @@ const checks: Record<string, () => void> = {
     );
   },
   "inline-setup-card": () => {
-    expect(app("Onboarding/OnboardingView")).toContain("AirySetupRow(");
-    expect(app("Onboarding/OnboardingView")).toContain("AllSetInlineCard(");
+    const view = app("Onboarding/OnboardingView");
+    expect(view).toContain("AirySetupRow(");
+    expect(view).toContain("AllSetInlineCard(");
+    expect(view).toContain("isOpen: whyOpen == access");
     expect(app("DesignSystem/ZoomPageShell")).toContain("struct ZoomPageShell");
   },
   "latest-suggestions": () => {
@@ -126,14 +127,6 @@ const checks: Record<string, () => void> = {
     expect(app("DesignSystem/LaunchSplashView")).toContain(
       "struct LaunchSplashOverlay"
     );
-  },
-  "permission-reason": () => {
-    expect(app("Onboarding/OnboardingView")).toContain(
-      "isOpen: whyOpen == access"
-    );
-    const row = app("DesignSystem/OnboardingBlocks");
-    expect(row).toContain('Text("Why?")');
-    expect(row).toMatch(WHY_DETAIL);
   },
   "phone-appearance": () => {
     const choices = library.LiveSettingsBlock({ keys: ["appear"] });

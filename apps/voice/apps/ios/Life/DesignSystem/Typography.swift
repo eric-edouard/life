@@ -50,17 +50,17 @@ struct TypeStep: Equatable {
     /// Words he or someone said, a message, a goal he edits: the header's size at the body's weight.
     static let quote = TypeStep(size: 19, weight: 450, style: .title3)
     /// A row's title, a name, a heading in Life's Markdown.
-    static let rowTitle = TypeStep(size: 17, weight: 600, style: .body)
+    static let rowTitle = TypeStep(size: 16, weight: 600, style: .body)
     /// The figure or quoted words inside a row's clause: the title's size at body weight.
-    static let titleLight = TypeStep(size: 17, weight: 450, style: .body)
+    static let titleLight = TypeStep(size: 16, weight: 450, style: .body)
     /// Body.
-    static let body15 = TypeStep(size: 16, weight: 450, style: .body, lineSpacing: 4)
+    static let body15 = TypeStep(size: 15, weight: 450, style: .body, lineSpacing: 4)
     /// Body that matters: the thing to do, every button's label.
-    static let bodyStrong = TypeStep(size: 16, weight: 600, style: .body)
-    static let bodyBold = TypeStep(size: 16, weight: 650, style: .body)
+    static let bodyStrong = TypeStep(size: 15, weight: 600, style: .body)
+    static let bodyBold = TypeStep(size: 15, weight: 650, style: .body)
     /// A row's line: secondary text, a context, a row's value, a chip.
-    static let line = TypeStep(size: 15, weight: 450, style: .footnote, lineSpacing: 2.5)
-    static let lineStrong = TypeStep(size: 15, weight: 600, style: .footnote)
+    static let line = TypeStep(size: 13.5, weight: 450, style: .footnote, lineSpacing: 2.5)
+    static let lineStrong = TypeStep(size: 13.5, weight: 600, style: .footnote)
     /// A section heading, a link, the small label over a block.
     static let heading = TypeStep(size: 13, weight: 600, style: .footnote)
     /// Meta: a badge, a time, a tile's app name.

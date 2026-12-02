@@ -41,16 +41,6 @@ final class OnboardingStore {
     /// The ones he left that the phone still has no answer for.
     var left: [OnboardingStep] { record.shownLeft() }
 
-    /// Unfinished onboarding steps (unasked or deferred).
-    var pendingSteps: [OnboardingStep] {
-        record.pendingSteps()
-    }
-
-    /// Total unfinished setup items (pending phone accesses + unfinished onboarding steps).
-    var remainingCount: Int {
-        pendingAccesses.count + pendingSteps.count
-    }
-
     /// What iOS and Life answer now: the questions that need no asking.
     func refresh() async {
         await permissions.refresh(noting: life.thread)

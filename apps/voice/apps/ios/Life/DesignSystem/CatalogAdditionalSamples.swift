@@ -123,22 +123,6 @@
                     }
                     PendantPairingBox(name: "Pendant", pairing: .paired, battery: 80)
                 },
-                Sample("SetupRow") {
-                    let statuses: [PhoneAccess.Status] = [
-                        .notAsked, .allowed, .half, .asked, .off, .skipped, .limited(.quiet),
-                        .limited(.whileOpen), .limited(.approximate),
-                    ]
-                    ForEach(Array(statuses.enumerated()), id: \.offset) { i, status in
-                        SetupRow(
-                            access: .location, line: PhoneAccess.location.line(status), status: status, isOpen: i == 0,
-                            toggle: {}
-                        ) {
-                            SetupPill(title: "Settings") {}
-                        } detail: {
-                            SetupExample(access: .location)
-                        }
-                    }
-                },
                 Sample("SetupPill") {
                     SetupPill(title: "Allow") {}
                     SetupPill(title: "Later", isFilled: false) {}
@@ -199,7 +183,6 @@
                     OnboardingQuietButton(title: "Not now") {}
                     OnboardingQuietButton(title: "Other options", look: .pill) {}
                 },
-                Sample("OnboardingPasteButton") { OnboardingPasteButton(refusal: .constant(nil)) },
                 Sample("OnboardingProgressIndicator") {
                     OnboardingProgressIndicator(currentIndex: 2, totalCount: 6)
                 },
@@ -218,10 +201,6 @@
                     OnboardingOptionCard(
                         title: "Limitless", subtitle: "Clipped on clothing", isSelected: false, badge: nil
                     ) {}
-                },
-                Sample("QRScannerChrome") {
-                    QRScannerChrome(hint: "Point at the QR code on your Mac", errorMessage: nil) {}
-                        .frame(height: 220)
                 },
                 Sample("OnboardingNoteCard") {
                     OnboardingNoteCard(
