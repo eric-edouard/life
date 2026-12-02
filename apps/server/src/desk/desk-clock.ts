@@ -360,7 +360,7 @@ export function pollAnswers({ db }: Desk) {
   })();
 }
 
-/** A deadline wake of an agent's own assignment: since when to sweep (`since`: when its last turn ended); none for another cause or a first turn. A matter's wake carries its record instead (`matterRecordOf`). */
+/** A deadline wake of an agent's own assignment: since when to sweep (`since`: when its last turn ended); none for another cause or a first turn. A matter's wake carries its record instead (`resumedRecordOf`). */
 const sinceLineOf = (since?: string) =>
   since
     ? [

@@ -180,12 +180,13 @@ export async function resumedRecordOf(
     session,
   }: { isOwn: boolean; move: string | null; session: string }
 ) {
-  const prevTurn = lastTurns(desk.db, s.id).find((t) => t.id < turn);
+  const prevTurns = lastTurns(desk.db, s.id).filter((t) => t.id < turn);
   if (isOwn) {
-    return move || prevTurn?.session !== session ? notesBlockOf(s) : null;
+    const prevBegun = prevTurns.find((t) => t.begun_at !== null);
+    return move || prevBegun?.session !== session ? notesBlockOf(s) : null;
   }
   return [
     await matterRecordOf(desk, s, turn),
-    ...(prevTurn ? [] : [firstTurnOf(desk.db, a, s).trim()]),
+    ...(prevTurns.length > 0 ? [] : [firstTurnOf(desk.db, a, s).trim()]),
   ].join("\n");
 }

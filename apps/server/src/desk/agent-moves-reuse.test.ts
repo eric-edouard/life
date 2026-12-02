@@ -404,8 +404,13 @@ test("a secondary isOwn assignment waking after move clears still receives NOTES
   });
   await endOn(desk, fake, old);
 
-  // Now own wakes with move === null, but prevTurn.session !== firstSession -> must receive NOTES.md.
+  // Now own wakes with move === null, but prevTurn.session !== firstSession.
+  // Even if that first wake fails before beginning (`begun_at === null`), its retry must still receive NOTES.md.
   advance(2 * DAY + MIN);
+  fake.isFailing = true;
+  await wakeDue(desk);
+  fake.isFailing = false;
+  advance(15 * MIN);
   await wakeDue(desk);
   const ownResumed = fake.said.at(-1);
   expect(ownResumed?.ref).toBe(firstSession);
