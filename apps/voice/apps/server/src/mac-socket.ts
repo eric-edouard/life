@@ -385,7 +385,7 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
     const state = macRow(db)?.state;
     const due = state ? nextChange(state) : null;
     if (due !== null && due <= known.getTime()) {
-      logged(db, "mac settle", () => stored(settleMac(db, known)));
+      logged(db, "mac settle", () => settleMac(db, known));
     }
   };
 
@@ -634,7 +634,7 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
         gone("the Mac's socket closed", { sent: false });
         logged(db, "mac watch not stored", () => {
           storeMacHeard(db, ws.data.heardAt);
-          stored(settleMac(db, ws.data.heardAt));
+          settleMac(db, ws.data.heardAt);
         });
         onState?.();
       },

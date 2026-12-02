@@ -79,7 +79,6 @@ export interface DictatedRange {
 export const idle: Dictation = {
   asleep: false,
   blockedSince: null,
-  finished: null,
   interrupted: false,
   lostFrom: null,
   open: null,
@@ -90,55 +89,24 @@ interface Step {
   state: Dictation;
 }
 
-// One closed dictation, padded, or none when it lasted over MAX_MS (a stuck flag).
-const rangeOf = (done: {
-  end: number;
-  source: string;
-  start: number;
-}): DictatedRange[] =>
-  done.end - done.start <= MAX_MS
-    ? [
-        {
-          endedAt: done.end + AFTER_MS,
-          source: done.source,
-          startedAt: done.start - BEFORE_MS,
-        },
-      ]
-    : [];
-
-// Drains any legacy `finished` dictation stored before immediate flush.
-const flush = (state: Dictation): Step =>
-  state.finished
-    ? {
-        ranges: rangeOf(state.finished),
-        state: { ...state, finished: null },
-      }
-    : { ranges: [], state };
-
-// Time passing to `now`: drains any legacy `finished` dictation, and lets a flag on past MAX_MS go.
-export function settle(state: Dictation, now: number): Step {
-  const flushed = flush(state);
-  const { open } = flushed.state;
-  if (open && now - open.start > MAX_MS) {
-    return {
-      ranges: flushed.ranges,
-      state: { ...flushed.state, interrupted: true, open: null },
-    };
-  }
-  return flushed;
+// Time passing to `now`: lets a flag on past MAX_MS go.
+export function settle(state: Dictation, now: number): Dictation {
+  const { open } = state;
+  return open && now - open.start > MAX_MS
+    ? { ...state, interrupted: true, open: null }
+    : state;
 }
 
 // One fact from the Mac, at its time. The first dictation app capturing is the source.
 export function step(state: Dictation, event: MacEvent): Step {
-  const settled = settle(state, event.at);
-  const s = settled.state;
+  const s = settle(state, event.at);
   if (event.kind === "wake") {
-    return { ...settled, state: { ...s, asleep: false } };
+    return { ranges: [], state: { ...s, asleep: false } };
   }
   if (event.kind === "sleep") {
     // The dictation in progress is dropped.
     return {
-      ...settled,
+      ranges: [],
       state: {
         ...s,
         asleep: true,
@@ -149,21 +117,22 @@ export function step(state: Dictation, event: MacEvent): Step {
   }
   const source = event.capturing.find(isDictationApp) ?? null;
   if (source === null) {
-    const closed = s.open
-      ? rangeOf({ end: event.at, source: s.open.source, start: s.open.start })
-      : [];
-    return {
-      ranges: [...settled.ranges, ...closed],
-      state: { ...s, interrupted: false, open: null },
-    };
+    const ranges =
+      s.open && event.at - s.open.start <= MAX_MS
+        ? [
+            {
+              endedAt: event.at + AFTER_MS,
+              source: s.open.source,
+              startedAt: s.open.start - BEFORE_MS,
+            },
+          ]
+        : [];
+    return { ranges, state: { ...s, interrupted: false, open: null } };
   }
   if (s.open || s.interrupted) {
-    return settled;
+    return { ranges: [], state: s };
   }
-  return {
-    ...settled,
-    state: { ...s, open: { source, start: event.at } },
-  };
+  return { ranges: [], state: { ...s, open: { source, start: event.at } } };
 }
 
 // Blocked from the padded instant before `heardAt`: a refused event came after it and may be a
@@ -198,10 +167,10 @@ export function unblocked(state: Dictation, at: number): Step {
   return { ranges, state: { ...state, blockedSince: null, lostFrom: null } };
 }
 
-// A finished one holds until it is stored, even once due; a stuck flag holds no longer. A block holds
+// An open dictation holds from its padded start; a stuck flag holds no longer. A block holds
 // until it clears, whatever its age.
 export function heldFrom(state: Dictation, now: number): number | null {
-  const from = settle(state, now).state.open?.start ?? state.finished?.start;
+  const from = settle(state, now).open?.start;
   const held = from === undefined ? null : from - BEFORE_MS;
   const { blockedSince } = state;
   return held === null || (blockedSince !== null && blockedSince < held)
@@ -209,15 +178,11 @@ export function heldFrom(state: Dictation, now: number): number | null {
     : held;
 }
 
-// When time alone next changes the state (`settle`): a legacy finished dictation ready to drain,
-// or a flag on past MAX_MS. Null when nothing waits.
-export function nextChange({ finished, open }: Dictation): number | null {
-  if (finished) {
-    return finished.end;
-  }
+// When time alone next changes the state (`settle`): a flag on past MAX_MS. Null when none is open.
+export function nextChange({ open }: Dictation): number | null {
   return open ? open.start + MAX_MS + 1 : null;
 }
 
 // When the dictation in progress started, unpadded, while the stuck-flag rule still counts it.
 export const dictatingSince = (state: Dictation, now: number) =>
-  settle(state, now).state.open?.start ?? null;
+  settle(state, now).open?.start ?? null;

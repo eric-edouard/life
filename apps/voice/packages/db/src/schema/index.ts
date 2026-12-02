@@ -573,8 +573,6 @@ export interface Dictation {
   // An event from the Mac was refused (invalid, or not stored), or the cutover from protocol 1 left a hold:
   // nothing from here on is vouched for until the next event applies (quiet-ranges.ts).
   blockedSince: number | null;
-  // Legacy finished dictation from before immediate flush; drained on the next settle or event.
-  finished: { end: number; source: string; start: number } | null;
   // Sleep or the stuck-flag rule cut a dictation: the flag is ignored until it goes off.
   interrupted: boolean;
   // An event refused as invalid was dropped from here: whatever it was (a dictation's start, maybe),
