@@ -520,7 +520,12 @@ export async function checksAndKeyNow(
   const fixes = await fixesNow(budget, dayNow());
   const queue = await readNamingQueue();
   // Guesses that cannot be read leave the cards as the voice server suggests; the answer reads them again and refuses then.
-  const guessed = await withVoiceGuesses(queue).catch((e) => {
+  const guessed = await (queue.length > 0
+    ? readPeople().then((p) =>
+        withVoiceGuesses(queue, undefined, undefined, undefined, p)
+      )
+    : Promise.resolve(queue)
+  ).catch((e) => {
     log("run.error", { ...errorOf(e), step: "voice.guesses" });
     return queue;
   });

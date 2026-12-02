@@ -17,7 +17,8 @@ import { begin, chunks } from "@life/server/src/memory/run";
 import { spareQuota } from "@life/server/src/memory/schedule";
 import { turnRefOf } from "@life/server/src/memory/units";
 import {
-  voiceGuessedPeopleOf,
+  NON_PERSON,
+  voiceGroupConsensusOf,
   voiceGuessesOf,
 } from "@life/server/src/memory/voice-guesses";
 import {
@@ -51,7 +52,7 @@ export interface Guessed {
   apart?: "mixed" | "turn";
   at: string;
   confidence: "sure" | "likely" | "weak";
-  /** The unnamed turn keys it was made for (`unnamedTurnKey`): a card reads the newest guess of each (`voiceGuessedPeopleOf`). */
+  /** The unnamed turn keys it was made for (`unnamedTurnKey`): a card reads the newest guess of each (`voiceGroupConsensusOf`). */
   keys: string[];
   /** Whether the voice server had a likeness to offer for it. */
   likeness: boolean;
@@ -70,9 +71,9 @@ const LEVELS = ["sure", "likely"] as const;
 const BARS = { likely: 85, sure: 97 } as const;
 /** The answers that name no one, scored apart. */
 const NO_ONE = new Set(["not_relevant", "unknown"]);
-/** A guess that names someone: not `unknown`, not `me`, and sure or likely. */
+/** A guess that names someone: not `NON_PERSON` (`unknown`/`media`/`stranger`), not `me`, and sure or likely. */
 const namesOther = (g: Guessed) =>
-  g.person !== "unknown" &&
+  !NON_PERSON.has(g.person) &&
   g.person !== "me" &&
   (g.confidence === "sure" || g.confidence === "likely");
 const per100 = (wrong: number, n: number) =>
@@ -93,10 +94,9 @@ const newestPerVoice = (list: Guessed[]) => [
 ];
 
 /**
- * By group, as a voice card would ask (who.ts `voiceSuggestionOf`): his answered voices of one part with the same answer,
- * a person or no one, as one card; the name it shows is the one person the card's own reading of their turns names
- * (`voiceGuessedPeopleOf`, over the newest guess of each turn: none when two disagree). The voice server's own name for a voice since
- * answered is not known.
+ * By group, as a voice card would ask (`voice-guesses.ts` `voiceSuggestionOf`): his answered voices of one part with the same answer,
+ * a person or no one, as one card; the name it shows is the one person `voiceGroupConsensusOf` names over the newest
+ * guess of each turn.
  */
 function byGroupOf(kept: Guessed[]) {
   const newest = new Map<string, Guessed>();
@@ -107,10 +107,7 @@ function byGroupOf(kept: Guessed[]) {
       }
     }
   }
-  const guessedFor = voiceGuessedPeopleOf(newest.values());
-  const sureFor = voiceGuessedPeopleOf(
-    [...newest.values()].filter((g) => g.confidence === "sure")
-  );
+  const newestValues = [...newest.values()];
   // Each voice in the part of its newest guess.
   const groups = [
     ...Map.groupBy(
@@ -119,17 +116,19 @@ function byGroupOf(kept: Guessed[]) {
     ).values(),
   ];
   const shown = groups.flatMap((list) => {
-    const voices = list.map((g) => g.voice);
-    const [person, ...more] = guessedFor(voices);
-    return person && more.length === 0
+    const voices = list.map((g) => ({
+      conversationId: String(g.part),
+      voice: g.voice,
+    }));
+    const consensus = voiceGroupConsensusOf(newestValues, voices);
+    return consensus.kind === "person" &&
+      consensus.person &&
+      consensus.confidence
       ? [
           {
             answer: list[0]?.answer,
-            // Sure when a sure guess of that person is among its voices' newest.
-            level: sureFor(voices).includes(person)
-              ? ("sure" as const)
-              : ("likely" as const),
-            person,
+            level: consensus.confidence,
+            person: consensus.person,
           },
         ]
       : [];
@@ -153,7 +152,8 @@ function byGroupOf(kept: Guessed[]) {
 /**
  * The score, counts only. Over answered voices (a person, whole voice, not mixed, not turn by turn): wrong per 100 at
  * sure and at likely, by voice (each counted once, by its newest guess) and by guess. `me` guesses, voices with no
- * likeness, guesses on voices answered `not_relevant`, the strangers' ("A stranger": how many were guessed a person or me), the talking words named right, and the doubted names are apart.
+ * likeness, guesses on voices answered `not_relevant`, the strangers' ("A stranger": how many were guessed a person or me),
+ * explicit `media`/`stranger` classification precision & recall, the talking words named right, and the doubted names are apart.
  */
 export function scoreOf(all: Guessed[]) {
   const [left, kept] = [
@@ -163,6 +163,7 @@ export function scoreOf(all: Guessed[]) {
   const persons = kept.filter((g) => g.answer && !NO_ONE.has(g.answer));
   const wrong = (g: Guessed) => g.person !== g.answer;
   const byVoice = newestPerVoice(persons);
+  const allAnswered = newestPerVoice(kept.filter((g) => g.answer));
   const levels = (
     list: Guessed[],
     keep: (g: Guessed) => boolean = () => true
@@ -177,10 +178,29 @@ export function scoreOf(all: Guessed[]) {
       ])
     );
   const doubted = newestPerVoice(kept.filter((g) => g.recognized));
+  const notRelevantVoices = newestPerVoice(
+    kept.filter((g) => g.answer === "not_relevant")
+  );
   const strangers = newestPerVoice(kept.filter((g) => g.answer === "unknown"));
   const guessedAs = (c: (typeof LEVELS)[number]) =>
-    strangers.filter((g) => g.person !== "unknown" && g.confidence === c)
+    strangers.filter((g) => !NON_PERSON.has(g.person) && g.confidence === c)
       .length;
+  const nonPersonScore = (
+    label: "media" | "stranger",
+    expectedAnswer: "not_relevant" | "unknown"
+  ) => {
+    const predicted = allAnswered.filter(
+      (g) => g.person === label && g.confidence !== "weak"
+    );
+    const surePredicted = predicted.filter((g) => g.confidence === "sure");
+    return {
+      predicted: predicted.length,
+      right: predicted.filter((g) => g.answer === expectedAnswer).length,
+      surePredicted: surePredicted.length,
+      sureRight: surePredicted.filter((g) => g.answer === expectedAnswer)
+        .length,
+    };
+  };
   return {
     byGroup: byGroupOf(kept),
     byGuess: levels(persons),
@@ -193,17 +213,22 @@ export function scoreOf(all: Guessed[]) {
       mixed: newestPerVoice(left.filter((g) => g.apart === "mixed")).length,
       turnByTurn: newestPerVoice(left.filter((g) => g.apart === "turn")).length,
     },
+    media: nonPersonScore("media", "not_relevant"),
     meGuesses: byVoice.filter(
       (g) => g.person === "me" && g.confidence !== "weak"
     ).length,
     noLikeness: levels(byVoice, (g) => !g.likeness),
     notRelevant: {
-      guessed: newestPerVoice(
-        kept.filter((g) => g.answer === "not_relevant")
-      ).filter(namesOther).length,
-      voices: newestPerVoice(kept.filter((g) => g.answer === "not_relevant"))
-        .length,
+      guessed: notRelevantVoices.filter(namesOther).length,
+      likely: notRelevantVoices.filter(
+        (g) => namesOther(g) && g.confidence === "likely"
+      ).length,
+      sure: notRelevantVoices.filter(
+        (g) => namesOther(g) && g.confidence === "sure"
+      ).length,
+      voices: notRelevantVoices.length,
     },
+    stranger: nonPersonScore("stranger", "unknown"),
     strangers: {
       likely: guessedAs("likely"),
       sure: guessedAs("sure"),
@@ -239,8 +264,10 @@ export function reportOf(s: ReturnType<typeof scoreOf>) {
     ...at("no likeness, by voice", s.noLikeness),
     `me guesses (sure or likely, all wrong on a person he answered): ${s.meGuesses}`,
     `talking words named right: ${s.words.right} of ${s.words.all}`,
-    `voices answered not relevant: ${s.notRelevant.voices}, guessed as a person: ${s.notRelevant.guessed}`,
+    `voices answered not relevant: ${s.notRelevant.voices}, guessed as a person: ${s.notRelevant.guessed} (sure: ${s.notRelevant.sure}, likely: ${s.notRelevant.likely})`,
     `voices answered "A stranger": ${s.strangers.voices}, guessed as a person or me at sure: ${s.strangers.sure}, at likely: ${s.strangers.likely}`,
+    `media classification: ${s.media.right}/${s.media.predicted} precision (sure: ${s.media.sureRight}/${s.media.surePredicted}), ${s.media.right}/${s.notRelevant.voices} recall vs not_relevant`,
+    `stranger classification: ${s.stranger.right}/${s.stranger.predicted} precision (sure: ${s.stranger.sureRight}/${s.stranger.surePredicted}), ${s.stranger.right}/${s.strangers.voices} recall vs "A stranger"`,
     `doubted names: ${s.doubted.asked}, named again as the same person: ${s.doubted.sameAsVoice}`,
     `left out: ${s.leftOut.mixed} mixed, ${s.leftOut.turnByTurn} answered turn by turn`,
   ];
@@ -380,7 +407,7 @@ async function gather(lines: ReadReply[]) {
       likeness: (row?.likeness.length ?? 0) > 0,
       part,
       person:
-        g.person === "me" || g.person === "unknown"
+        g.person === "me" || NON_PERSON.has(g.person)
           ? g.person
           : people.refOf(g.person),
       recognized: recognizedOf(row),

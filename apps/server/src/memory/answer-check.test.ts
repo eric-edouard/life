@@ -17,7 +17,7 @@ import type { Check } from "./life-checks";
 import { laterUntilOf } from "./matters";
 import { CORRECTIONS, readCorrections } from "./memory-files";
 import { samePersonRefOf } from "./same-person";
-import { voiceCardRefOf } from "./who";
+import { voiceCardRefOf } from "./voice-guesses";
 
 const check = (ref: string, group: CheckGroup, about: string[] = []) =>
   ({ about, group, kind: group, ref }) as unknown as InboxCheck;
@@ -467,6 +467,14 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
   ).mockImplementation(async (items) =>
     items.map((i) => ({
       ...i,
+      consensus:
+        i.personId === DANA_ID
+          ? ({
+              confidence: "likely",
+              kind: "person",
+              person: "person:dana",
+            } as const)
+          : ({ kind: "none" } as const),
       guessed: i.personId === DANA_ID ? ["person:dana"] : [],
       names: {},
       whys: {},

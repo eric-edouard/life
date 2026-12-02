@@ -21,12 +21,14 @@ import { voiceUnitId } from "./unit-ids";
 import { type Built, unnamedTurnKey, voiceUnitsOf } from "./units";
 import {
   conversationOf,
-  voiceGuessedPeopleOf,
+  NON_PERSON,
+  voiceGroupConsensusOf,
   voiceGuessesNow,
+  voiceIdOf,
+  voiceSuggestionOf,
   withGuessesShown,
   withVoiceGuesses,
 } from "./voice-guesses";
-import { voiceIdOf, voiceSuggestionOf } from "./who";
 import { fetchOf, voiceLines, voiceText } from "./words";
 
 // Made-up people and recordings. Stored guesses are written as lines of a trial folder, as the voice naming writes them.
@@ -326,8 +328,9 @@ test("a voice card asks about the one person the group's sure or likely guesses 
       months,
       async () => voiceNames
     );
-    // 1-vs-1 likely tie stays ambiguous.
-    expect(guessed?.guessed).toEqual(["person:dana", "person:kofi"]);
+    // 1-vs-1 likely tie stays conflict (no single person guessed).
+    expect(guessed?.consensus).toEqual({ kind: "conflict" });
+    expect(guessed?.guessed).toEqual([]);
     // Each item keeps the names of its own ids only.
     expect(guessed?.names).toEqual({ "lf-dana": "Dana" });
     // Only the months its recordings can be filed under are read.
@@ -335,25 +338,141 @@ test("a voice card asks about the one person the group's sure or likely guesses 
       "2026-10",
     ]);
     expect(one?.guessed).toEqual(["person:dana"]);
-    // Majority vote: sure beats likely-only, and >= 2x voice count beats an outlier.
-    const maj = voiceGuessedPeopleOf([
-      { confidence: "sure", person: "person:dana", voice: "j1 speaker_1" },
-      { confidence: "likely", person: "person:kofi", voice: "j1 speaker_2" },
-    ]);
-    expect(maj(["j1 speaker_1", "j1 speaker_2"])).toEqual(["person:dana"]);
-    const twoToOne = voiceGuessedPeopleOf([
-      { confidence: "likely", person: "person:dana", voice: "j1 speaker_1" },
-      { confidence: "likely", person: "person:dana", voice: "j2 speaker_1" },
-      { confidence: "likely", person: "person:kofi", voice: "j3 speaker_1" },
-    ]);
-    expect(twoToOne(["j1 speaker_1", "j2 speaker_1", "j3 speaker_1"])).toEqual([
-      "person:dana",
-    ]);
+    // Majority vote: sure beats likely-only, and >= 2x voice count beats an outlier (never promoted on disagreement).
+    expect(
+      voiceGroupConsensusOf(
+        [
+          { confidence: "sure", person: "person:dana", voice: "j1 speaker_1" },
+          {
+            confidence: "likely",
+            person: "person:kofi",
+            voice: "j1 speaker_2",
+          },
+        ],
+        [
+          { conversationId: "c1", jobId: "j1", speakerLabel: "speaker_1" },
+          { conversationId: "c1", jobId: "j1", speakerLabel: "speaker_2" },
+        ]
+      )
+    ).toEqual({ confidence: "sure", kind: "person", person: "person:dana" });
+    expect(
+      voiceGroupConsensusOf(
+        [
+          {
+            confidence: "likely",
+            person: "person:dana",
+            voice: "j1 speaker_1",
+          },
+          {
+            confidence: "likely",
+            person: "person:dana",
+            voice: "j2 speaker_1",
+          },
+          {
+            confidence: "likely",
+            person: "person:kofi",
+            voice: "j3 speaker_1",
+          },
+        ],
+        [
+          { conversationId: "c1", jobId: "j1", speakerLabel: "speaker_1" },
+          { conversationId: "c2", jobId: "j2", speakerLabel: "speaker_1" },
+          { conversationId: "c3", jobId: "j3", speakerLabel: "speaker_1" },
+        ]
+      )
+    ).toEqual({ confidence: "likely", kind: "person", person: "person:dana" });
+    // Multi-conversation promotion: >= 2 distinct conversationIds with zero disagreement and zero contradicting soundRef -> sure.
+    expect(
+      voiceGroupConsensusOf(
+        [
+          {
+            confidence: "likely",
+            person: "person:dana",
+            voice: "j1 speaker_1",
+          },
+          {
+            confidence: "likely",
+            person: "person:dana",
+            voice: "j2 speaker_1",
+          },
+        ],
+        [
+          { conversationId: "c1", jobId: "j1", speakerLabel: "speaker_1" },
+          { conversationId: "c2", jobId: "j2", speakerLabel: "speaker_1" },
+        ]
+      )
+    ).toEqual({ confidence: "sure", kind: "person", person: "person:dana" });
+    // Same conversationId twice does NOT promote to sure.
+    expect(
+      voiceGroupConsensusOf(
+        [
+          {
+            confidence: "likely",
+            person: "person:dana",
+            voice: "j1 speaker_1",
+          },
+          {
+            confidence: "likely",
+            person: "person:dana",
+            voice: "j2 speaker_1",
+          },
+        ],
+        [
+          { conversationId: "c1", jobId: "j1", speakerLabel: "speaker_1" },
+          { conversationId: "c1", jobId: "j2", speakerLabel: "speaker_1" },
+        ]
+      )
+    ).toEqual({ confidence: "likely", kind: "person", person: "person:dana" });
+    // Contradicting soundRef turns consensus into conflict.
+    expect(
+      voiceGroupConsensusOf(
+        [
+          {
+            confidence: "likely",
+            person: "person:dana",
+            voice: "j1 speaker_1",
+          },
+          {
+            confidence: "likely",
+            person: "person:dana",
+            voice: "j2 speaker_1",
+          },
+        ],
+        [
+          { conversationId: "c1", jobId: "j1", speakerLabel: "speaker_1" },
+          { conversationId: "c2", jobId: "j2", speakerLabel: "speaker_1" },
+        ],
+        "person:kofi"
+      )
+    ).toEqual({ kind: "conflict" });
     // "me" guesses normalize to OWNER (`person:me`).
-    const meGuess = voiceGuessedPeopleOf([
-      { confidence: "sure", person: "me", voice: "j1 speaker_1" },
-    ]);
-    expect(meGuess(["j1 speaker_1"])).toEqual(["person:me"]);
+    expect(
+      voiceGroupConsensusOf(
+        [{ confidence: "sure", person: "me", voice: "j1 speaker_1" }],
+        [{ conversationId: "c1", jobId: "j1", speakerLabel: "speaker_1" }]
+      )
+    ).toEqual({ confidence: "sure", kind: "person", person: "person:me" });
+    // NON_PERSON media/stranger consensus: promoted across >= 2 conversations, blocked by contradicting soundRef.
+    expect(
+      voiceGroupConsensusOf(
+        [
+          { confidence: "likely", person: "media", voice: "j1 speaker_1" },
+          { confidence: "likely", person: "media", voice: "j2 speaker_1" },
+        ],
+        [
+          { conversationId: "c1", jobId: "j1", speakerLabel: "speaker_1" },
+          { conversationId: "c2", jobId: "j2", speakerLabel: "speaker_1" },
+        ]
+      )
+    ).toEqual({ confidence: "sure", kind: "media" });
+    expect(
+      voiceGroupConsensusOf(
+        [{ confidence: "sure", person: "stranger", voice: "j1 speaker_1" }],
+        [{ conversationId: "c1", jobId: "j1", speakerLabel: "speaker_1" }],
+        "person:dana"
+      )
+    ).toEqual({ kind: "conflict" });
+    expect(NON_PERSON.has("media") && NON_PERSON.has("stranger")).toBe(true);
     const ids: Record<string, string> = {
       Dana: "person:dana",
       Kofi: "person:kofi",
@@ -390,6 +509,31 @@ test("a voice card asks about the one person the group's sure or likely guesses 
     expect(card({ guessed: [], isLikely: true, personId: "lf-dana" })).toBe(
       "person:dana"
     );
+    // A sure media/stranger consensus or conflict blocks fallback to acoustic sound.
+    expect(
+      card({
+        consensus: { confidence: "sure", kind: "media" },
+        guessed: [],
+        isLikely: true,
+        personId: "lf-dana",
+      })
+    ).toBeNull();
+    expect(
+      card({
+        consensus: { confidence: "sure", kind: "stranger" },
+        guessed: [],
+        isLikely: true,
+        personId: "lf-dana",
+      })
+    ).toBeNull();
+    expect(
+      card({
+        consensus: { kind: "conflict" },
+        guessed: [],
+        isLikely: true,
+        personId: "lf-dana",
+      })
+    ).toBeNull();
     // Someone the voice server knows by no id is still asked (his yes of 22 Nov 2026): "Yes" names them to Voice by their name.
     expect(card({ likely: [] })).toBe("person:dana");
     // An id his directory does not know is who the voice server names it (life#963): "Yes" assigns that id, not a new name.

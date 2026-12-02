@@ -12,7 +12,7 @@ import { decisionsNow } from "../memory/decisions";
 import { draftsOf, type StoredDraft } from "../memory/draft";
 import { instructionsFor } from "../memory/instructions";
 import { isLocked } from "../memory/memory-lock";
-import { cardSubjectOf } from "../memory/who";
+import { cardSubjectOf } from "../memory/voice-guesses";
 import { dayNow } from "../memory/zones";
 import { WATCH } from "../sources/voice-server";
 import { notifyPhone, pushIdOf } from "../sources/voice-server-push";

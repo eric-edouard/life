@@ -6,6 +6,7 @@ import {
   CALLS_CHARS,
   calendarGuestsOf,
   companyMessagesOf,
+  excerptPartOf,
   expectedCompanyOf,
   isNameSaid,
   messagesAroundOf,
@@ -504,7 +505,8 @@ test("companyMessagesOf includes group-chat senders and owner messages in those 
       text: "Almost there",
     },
   ];
-  const company = companyMessagesOf(group, resolve);
+  const { company, direct } = companyMessagesOf(group, resolve);
+  expect(direct.size).toBe(0);
   expect(company.get("person:ana")).toHaveLength(2);
   expect(company.get("person:ben")).toHaveLength(2);
   expect(expectedCompanyOf(company, FROM, TO).map((e) => e.ref)).toEqual([
@@ -561,7 +563,10 @@ test("companyMessagesOf includes group-chat senders and owner messages in those 
   ];
   const resolveWithOld = (s: string) =>
     s === "old" ? "person:old" : (known[s] ?? null);
-  const filtered = companyMessagesOf(withOldAndBulk, resolveWithOld);
+  const { company: filtered } = companyMessagesOf(
+    withOldAndBulk,
+    resolveWithOld
+  );
   expect(filtered.get("person:old")).toHaveLength(1);
   expect(filtered.get("person:ana")).toHaveLength(2);
 
@@ -615,4 +620,32 @@ test("companyMessagesOf includes group-chat senders and owner messages in those 
       2
     )
   ).toEqual(["person:a", "person:c"]);
+});
+
+test("excerptPartOf preserves original [n] indices and prioritizes opening, first-voice, name-mention, and call-boundary turns", () => {
+  const total = 260;
+  const lines = Array.from({ length: total }, (_, i) => {
+    if (i === 50) {
+      return "[50] 10:10 V1: first unnamed turn";
+    }
+    if (i === 140) {
+      return "[140] 10:20 me: hey Ana did you see that";
+    }
+    if (i === 220) {
+      return "[220] 10:30 V2: (over the phone) calling in";
+    }
+    return `[${i}] 10:00 me: filler line ${i}`;
+  });
+  const unnamed = lines.map((_, i) => i === 50 || i === 220);
+  const excerpted = excerptPartOf(lines, unnamed, ["Ana"], new Set([220]), 40);
+  expect(excerpted.length).toBeLessThanOrEqual(40);
+  expect(excerpted[0]).toBe("[0] 10:00 me: filler line 0");
+  expect(excerpted).toContain("[50] 10:10 V1: first unnamed turn");
+  expect(excerpted).toContain("[47] 10:00 me: filler line 47");
+  expect(excerpted).toContain("[140] 10:20 me: hey Ana did you see that");
+  expect(excerpted).toContain("[220] 10:30 V2: (over the phone) calling in");
+  // Short parts under the cap are returned untouched.
+  expect(excerptPartOf(lines.slice(0, 10), unnamed.slice(0, 10))).toEqual(
+    lines.slice(0, 10)
+  );
 });

@@ -28,8 +28,13 @@ import { readMatterBook } from "./matters";
 import { recordCorrection } from "./memory-files";
 import { OWNER } from "./read-truth";
 import { samePersonPairOf } from "./same-person";
-import { type GuessedQueueItem, withVoiceGuesses } from "./voice-guesses";
-import { type People, readPeople, voiceCardRefOf, voiceIdOf } from "./who";
+import {
+  type GuessedQueueItem,
+  voiceCardRefOf,
+  voiceIdOf,
+  withVoiceGuesses,
+} from "./voice-guesses";
+import { type People, readPeople } from "./who";
 import { dayNow, dayStart, wall, zoneNow } from "./zones";
 
 // His answer to a check (`answer_check`, `bun life memory answer-check`): one call for every kind. Each option goes to
@@ -167,13 +172,17 @@ interface Voice {
  */
 async function readVoice(c: Pick<Check, "ref">): Promise<Voice> {
   const people = await readPeople();
-  const queue = await withVoiceGuesses(await readNamingQueueNow()).catch(
-    (e: Error) => {
-      throw new Error(
-        `Not done: the voice guesses behind ${c.ref} cannot be read now (${e.message}).`
-      );
-    }
-  );
+  const queue = await withVoiceGuesses(
+    await readNamingQueueNow(),
+    undefined,
+    undefined,
+    undefined,
+    people
+  ).catch((e: Error) => {
+    throw new Error(
+      `Not done: the voice guesses behind ${c.ref} cannot be read now (${e.message}).`
+    );
+  });
   const item = queue.find(
     (i) => i.kind !== "several" && voiceCardRefOf(people, i) === c.ref
   );

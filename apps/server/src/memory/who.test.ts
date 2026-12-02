@@ -12,14 +12,13 @@ import { LEDGER, UNRESOLVED } from "./memory-files";
 import { inferredId } from "./people";
 import { action, inferred, people as mapped, said } from "./record-fixtures";
 import { messageUnits, nameKey } from "./units";
+import { cardSubjectOf, voiceCardRefOf } from "./voice-guesses";
 import {
-  cardSubjectOf,
   foldsOf,
   meant,
   namedLike,
   nearNames,
   readUnresolvedPeople,
-  voiceCardRefOf,
   voicePersonOf,
   who,
 } from "./who";

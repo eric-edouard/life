@@ -135,10 +135,11 @@ export async function nameVoicesOnArrival(
       )
   );
   const due: SpokenPart[][] = [];
+  const dueRefs: string[] = [];
   // Closed conversations read whole this pass: examined only once the pass ends, not when a cap, the lock or a failure stops it.
   const closing = held.filter((c) => c.closed).map((c) => c.ref);
-  const finish = (calls: number) => {
-    for (const ref of closing) {
+  const finish = (calls: number, extra: readonly string[] = []) => {
+    for (const ref of [...closing, ...extra]) {
       examined.add(ref);
     }
     return calls;
@@ -148,6 +149,7 @@ export async function nameVoicesOnArrival(
     const parts = await o.spoken(c.turns, people);
     if (parts.length > 0 && (c.closed || isGroupDue(parts, queue, asked))) {
       due.push(parts);
+      dueRefs.push(c.ref);
     }
   }
   if (due.length === 0) {
@@ -159,7 +161,8 @@ export async function nameVoicesOnArrival(
   }
   const work = await o.work({ parts: due }, people, where);
   if (work.asked.length === 0) {
-    return finish(0);
+    // Nothing to ask for these conversations as they stand (e.g., already sure): mark examined so open ones don't re-poll every tick.
+    return finish(0, dueRefs);
   }
   if (isLocked()) {
     return 0;
