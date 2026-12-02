@@ -13,6 +13,7 @@ struct TypeStep: Equatable {
     /// The system's monospaced face (`--font-mono`), for code in a context: the one step not in Manrope.
     var isMono = false
     var basic: String?
+    var lineSpacing: CGFloat? = nil
 
     static func live(_ name: String, style: UIFont.TextStyle, isMono: Bool = false) -> TypeStep {
         let defaults = DesignCatalog.builtIn
@@ -41,6 +42,9 @@ struct TypeStep: Equatable {
     static let answerCode = live("answer.code", style: .footnote, isMono: true)
     /// A profile's name, the question a card puts, a figure, a screen's name.
     static let profileName = TypeStep(size: 26, weight: 650, style: .title2)
+    /// Full-screen onboarding headline and supporting lead copy.
+    static let onboardingTitle = TypeStep(size: 30, weight: 650, style: .largeTitle, lineSpacing: 2)
+    static let onboardingLead = TypeStep(size: 17, weight: 450, style: .body, lineSpacing: 5)
     /// An unfolded header, words he or someone said.
     static let header = TypeStep(size: 19, weight: 650, style: .title3)
     /// Words he or someone said, a message, a goal he edits: the header's size at the body's weight.
@@ -50,12 +54,12 @@ struct TypeStep: Equatable {
     /// The figure or quoted words inside a row's clause: the title's size at body weight.
     static let titleLight = TypeStep(size: 16, weight: 450, style: .body)
     /// Body.
-    static let body15 = TypeStep(size: 15, weight: 450, style: .body)
+    static let body15 = TypeStep(size: 15, weight: 450, style: .body, lineSpacing: 4)
     /// Body that matters: the thing to do, every button's label.
     static let bodyStrong = TypeStep(size: 15, weight: 600, style: .body)
     static let bodyBold = TypeStep(size: 15, weight: 650, style: .body)
     /// A row's line: secondary text, a context, a row's value, a chip.
-    static let line = TypeStep(size: 13.5, weight: 450, style: .footnote)
+    static let line = TypeStep(size: 13.5, weight: 450, style: .footnote, lineSpacing: 2.5)
     static let lineStrong = TypeStep(size: 13.5, weight: 600, style: .footnote)
     /// A section heading, a link, the small label over a block.
     static let heading = TypeStep(size: 13, weight: 600, style: .footnote)
@@ -108,7 +112,11 @@ private struct TypeModifier: ViewModifier {
     func body(content: Content) -> some View {
         content.font(step.resolved(catalog).font(at: size))
             .transformEnvironment(\.lineSpacing) {
-                if let basic = step.basic { $0 = catalog.number(basic + ".lineSpacing") }
+                if let basic = step.basic {
+                    $0 = catalog.number(basic + ".lineSpacing")
+                } else if let spacing = step.lineSpacing {
+                    $0 = spacing
+                }
             }
     }
 }

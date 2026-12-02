@@ -4,9 +4,8 @@ import Incidents
 import LifeConnector
 import SwiftUI
 
-/// The first pairing, in the thread under the greeting: Life's line, then "Set up your phone", one list with an Allow per
-/// row (docs/design/2026-11-29-setup-permissions), then the setup interview. A row not tapped just waits. This run's
-/// turns are not kept: a relaunch shows the list while a row waits, then what is still to ask, and the ones he left.
+/// The first pairing, in the thread under the greeting: "Set up your phone" (showing only unfinished items),
+/// then the setup interview. Returning users see a single quiet "Set up your phone" row until tapped.
 struct OnboardingView: View {
     /// One thing on screen this run: Life's words, his answer, or the setup list.
     private enum Turn {
@@ -16,21 +15,51 @@ struct OnboardingView: View {
         case setup
     }
 
-    /// Whether this run's setup conversation has turns: the opening screen then leaves out what waits on him.
-    @Binding var isTalking: Bool
+    /// When true (returning user with existing history or answered steps), collapse unfinished setup into one quiet row
+    /// until tapped so the Welcome screen stays clean.
+    let isCompactByDefault: Bool
+    /// Current sitting timestamp (`opening.at`): completed setup rows stay visible with green checkmarks during the
+    /// active sitting (including quick Settings switches), and clear when a new sitting begins or the app relaunches.
+    var sittingAt: Date? = nil
     @Binding var isInterviewShown: Bool
+    @State private var isExpanded = false
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(CaptureStore.self) private var capture
     @Environment(LifeStore.self) private var life
     @Environment(\.scenePhase) private var scenePhase
+
+    private var showsExpanded: Bool { !isCompactByDefault || isExpanded }
 
     @State private var turns: [Turn] = []
     /// The steps whose line was put this run.
     @State private var put: Set<OnboardingStep> = []
     /// Whether the opening lines were put: a step's line waits for them.
     @State private var isOpen = false
-    /// Whether Life's "it waits with the rest" was said: once a run.
-    @State private var hasSaidWaits = false
+    /// Whether the user dismissed the setup card for this sitting.
+    @State private var isSetupDismissed = false
+    /// Per-row morphing pill state (`idle` -> `loading` -> `approved`) and rows completed during this sitting.
+    /// Completed rows stay in place with green checkmarks for motivating progress until the next sitting or relaunch.
+    @State private var pillStates: [PhoneAccess: ActionPillState] = [:]
+    @State private var completedThisSitting: Set<PhoneAccess> = []
+    @State private var inFlight: Set<PhoneAccess> = []
+    /// Cross-fades the inline setup card to a centered "You're all set" celebration once every row is approved.
+    @State private var showAllSet = false
+
+    /// Rows visible in the setup card during this sitting: pending rows + anything completed in this sitting.
+    private var displayedPendingAccesses: [PhoneAccess] {
+        OnboardingStore.activeAccesses.filter {
+            PhoneAccess.isPending(onboarding.status($0))
+                || completedThisSitting.contains($0)
+                || inFlight.contains($0)
+        }
+    }
+
+    private func displayedStatus(_ access: PhoneAccess) -> PhoneAccess.Status {
+        if completedThisSitting.contains(access) || pillStates[access] == .approved {
+            return .allowed
+        }
+        return onboarding.status(access)
+    }
 
     /// The setup list: the row whose Why? is open, and his pick under each (Life's, 0, until he picks).
     @State private var whyOpen: PhoneAccess?
@@ -42,32 +71,84 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            ForEach(Array(turns.enumerated()), id: \.offset) { index, turn in
-                turnView(turn, isLatest: index == turns.count - 1).appears(Motion.arrives)
+            if isCompactByDefault {
+                // Returning user: keep "Set up your phone" cleanly isolated from interview turns.
+                if !displayedPendingAccesses.isEmpty {
+                    if isExpanded && !isSetupDismissed {
+                        setupCard.appears(Motion.arrives)
+                    } else {
+                        compactRow
+                    }
+                }
+            } else {
+                ForEach(Array(turns.enumerated()), id: \.offset) { index, turn in
+                    turnView(turn, isLatest: index == turns.count - 1).appears(Motion.arrives)
+                }
+                if let step = onboarding.next, put.contains(step) { controls(step).appears(Motion.arrives) }
+                ForEach(onboarding.left, id: \.self) { step in leftRow(step) }
             }
-            if let step = onboarding.next, put.contains(step) { controls(step).appears(Motion.arrives) }
-            ForEach(onboarding.left, id: \.self) { step in leftRow(step) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task { await open() }
-        .onChange(of: turns.isEmpty, initial: true) { isTalking = !turns.isEmpty }
+        .onChange(of: showsExpanded) { _, expanded in
+            if !expanded { isInterviewShown = false }
+            if expanded { putStep() }
+        }
+        .onChange(of: sittingAt) { old, new in
+            guard old != nil, old != new else { return }
+            // New sitting (returned after >5 min): drop previously completed checkmarks so only unfinished items stay.
+            completedThisSitting = []
+            inFlight = []
+            pillStates = [:]
+            showAllSet = false
+        }
         .onDisappear {
-            isTalking = false; isInterviewShown = false
+            isInterviewShown = false
         }
         .onChange(of: onboarding.next, initial: true) { putStep() }
-        // Back from iOS Settings, every access is read again.
+        // Back from iOS Settings: detect any newly granted permission and play its approval checkmark in place.
         .onChange(of: scenePhase) {
-            if scenePhase == .active { Task { await onboarding.permissions.refresh(noting: life.thread) } }
+            if scenePhase == .active {
+                Task { await refreshOnReturnFromSettings() }
+            }
         }
-        .onChange(of: pendantPairing) { if pendantPairing == .paired { pairingSince = nil } }
+        .onChange(of: pendantPairing) {
+            if pendantPairing == .paired {
+                pairingSince = nil
+                if !completedThisSitting.contains(.pendant) {
+                    Task { await celebrateApproval(.pendant, preDelay: 0.25) }
+                }
+            } else if case .failed = pendantPairing {
+                Motion.animate { pillStates[.pendant] = .idle }
+            }
+        }
         .givesUpPairing(since: pairingSince, phase: { pendantPairing }, hasGivenUp: $hasGivenUp)
+    }
+
+    /// Quiet single row for returning users with unfinished setup; same title as the expanded card.
+    private var compactRow: some View {
+        let count = displayedPendingAccesses.count
+        return ThreadItemRow(
+            title: Onboarding.setUpPhone, state: .later,
+            face: .symbol("slider.horizontal.3"),
+            line: count == 1 ? "1 thing left" : "\(count) things left",
+            canFold: false,
+            toggle: {
+                Motion.animate {
+                    isSetupDismissed = false
+                    isExpanded = true
+                }
+            }
+        ) { EmptyView() }
+        .appears(Motion.arrives)
     }
 
     // MARK: Turns
 
     @ViewBuilder private func turnView(_ turn: Turn, isLatest: Bool) -> some View {
         switch turn {
-        case .life(let words): lifeSays(words)
+        case .life(let words):
+            lifeSays(words)
         case .interview(let words):
             if isLatest && onboarding.next == .setupInterview {
                 lifeSays(words)
@@ -76,25 +157,25 @@ struct OnboardingView: View {
             } else {
                 lifeSays(words)
             }
-        case .me(let words): HisAnswer(words: words)
+        case .me(let words):
+            HisAnswer(words: words)
         case .setup:
-            setupCard
-            if PhoneAccess.allCases.allSatisfy({ !PhoneAccess.isWaiting(onboarding.status($0)) }) {
+            if !isSetupDismissed, !displayedPendingAccesses.isEmpty {
+                setupCard
+            } else if !isSetupDismissed, !isCompactByDefault {
                 lifeSays(Onboarding.allOnPhone).appears(Motion.arrives)
             }
         }
     }
 
     private func lifeSays(_ words: String) -> some View {
-        MarkdownView(text: words)
-            .font(.body15).foregroundStyle(Palette.fg)
+        MarkdownView(text: words, isAnswer: true)
+            .font(.threadBody).foregroundStyle(Palette.fg)
             .fixedSize(horizontal: false, vertical: true)
-            // Life's words land whole, from blur (the word-by-word ink is gone, 29 Nov).
             .arrives(after: 0)
     }
 
     private func say(_ words: String) { turns.append(.life(words)) }
-    private func mine(_ words: String) { turns.append(.me(words)) }
 
     /// A step he left: an ask, counted, that asks it again on its tap.
     private func leftRow(_ step: OnboardingStep) -> some View {
@@ -103,9 +184,10 @@ struct OnboardingView: View {
             face: .symbol("text.bubble"),
             line: Onboarding.leftLine, canFold: false,
             toggle: {
-                // Asked again, its words come back.
-                put.remove(step)
-                onboarding.ask(again: step)
+                Motion.animate {
+                    put.remove(step)
+                    onboarding.ask(again: step)
+                }
             }
         ) { EmptyView() }
         .appears(Motion.arrives)
@@ -113,17 +195,18 @@ struct OnboardingView: View {
 
     // MARK: Steps
 
-    /// Reads what iOS and Life answer, then puts Life's line and the setup list, once: on the first run, and on a later
-    /// one while a row still waits.
+    /// Reads what iOS and Life answer, then puts Life's line and the setup surface only while items remain unfinished.
     private func open() async {
         await onboarding.refresh()
-        let isWaiting = PhoneAccess.allCases.contains { PhoneAccess.isWaiting(onboarding.status($0)) }
-        if turns.isEmpty, onboarding.record.answered.isEmpty || isWaiting {
-            let sources =
-                life.integrations.value?.all
-                .filter { ($0.group == .sources || $0.group == .messaging) && $0.isOn }
-                .map(\.name) ?? []
-            say(Onboarding.introduction(reading: sources) + " " + Onboarding.leaveAny(PhoneAccess.allCases.count))
+        let pending = displayedPendingAccesses
+        if turns.isEmpty, !pending.isEmpty {
+            if !isCompactByDefault {
+                let sources =
+                    life.integrations.value?.all
+                    .filter { ($0.group == .sources || $0.group == .messaging) && $0.isOn }
+                    .map(\.name) ?? []
+                say(Onboarding.introduction(reading: sources) + " " + Onboarding.leaveAny(pending.count))
+            }
             turns.append(.setup)
         }
         isOpen = true
@@ -134,7 +217,7 @@ struct OnboardingView: View {
     private func putStep() {
         guard isOpen, let step = onboarding.next, !put.contains(step) else { return }
         let words = step.why + " **" + step.question + "**"
-        if step == .setupInterview { turns.append(.interview(words)) } else { say(words) }
+        turns.append(.interview(words))
         put.insert(step)
     }
 
@@ -144,74 +227,167 @@ struct OnboardingView: View {
         }
     }
 
-    /// The setup interview: nothing to grant, so one quiet Later; his first words, in the field, answer it (`RootView`).
+    /// The setup interview: one quiet Not now dismisses cleanly in place without posting fake chat bubbles.
     private func interview(_ step: OnboardingStep) -> some View {
         AnswerPills(
             answers: [UICopy.later], hasLater: false, isOneRow: true, identify: AID.onboarding,
-            say: { word in
-                mine(word)
-                left(step)
-            })
+            say: { _ in dismissStep(step) })
     }
 
-    /// His Later: the step waits with the rest, said once.
-    private func left(_ step: OnboardingStep) {
-        onboarding.answer(step, isLeft: true)
-        guard !hasSaidWaits else { return }
-        hasSaidWaits = true
-        say(Onboarding.waits)
-    }
-
-    // MARK: Set up your phone
-
-    /// One card: its head and count, then a row per access, in the design's order.
-    private var setupCard: some View {
-        let done = PhoneAccess.allCases.filter { !PhoneAccess.isWaiting(onboarding.status($0)) }.count
-        return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            HStack(spacing: Metrics.Spacing.m) {
-                ItemDisc(face: .symbol("list.bullet"))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Onboarding.setUpPhone).font(.rowTitle)
-                    Text("\(done) of \(PhoneAccess.allCases.count) done").font(.line).foregroundStyle(Palette.muted)
-                        .contentTransition(.numericText())
+    /// Cleanly dismisses a deferred onboarding step in place (no fake chat bubbles or leftover dead cards).
+    private func dismissStep(_ step: OnboardingStep) {
+        Motion.animate {
+            switch step {
+            case .setupInterview:
+                turns.removeAll {
+                    if case .interview = $0 { true } else { false }
                 }
+                isInterviewShown = false
             }
-            VStack(spacing: 0) {
-                ForEach(PhoneAccess.allCases, id: \.self) { setupRow($0) }
+            onboarding.answer(step, isLeft: true)
+        }
+    }
+
+    private func dismissSetupCard() {
+        Motion.animate {
+            if isCompactByDefault {
+                isExpanded = false
+            } else {
+                isSetupDismissed = true
             }
         }
-        .padding(Metrics.Spacing.m + 2)
+    }
+
+    // MARK: Inline Set Up Your Phone Card (Locked Variant A: Airy Grouped List)
+
+    private var setupCard: some View {
+        let pending = displayedPendingAccesses
+        let remaining = pending.filter { !completedThisSitting.contains($0) && pillStates[$0] != .approved }.count
+        let firstRemaining = pending.first { !completedThisSitting.contains($0) && pillStates[$0] != .approved }
+        return Group {
+            if showAllSet {
+                AllSetInlineCard(onDismiss: dismissSetupCard)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    setupCardHeader(count: remaining)
+                    VStack(spacing: Metrics.Spacing.l) {
+                        ForEach(pending, id: \.self) { access in
+                            airyRow(access, isPrimary: access == firstRemaining)
+                                .transition(
+                                    .asymmetric(
+                                        insertion: Motion.arrives,
+                                        removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+                                    )
+                                )
+                        }
+                    }
+                }
+                .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, Metrics.Spacing.l)
+        .padding(.top, Metrics.Spacing.l)
+        .padding(.bottom, Metrics.Spacing.l + Metrics.Spacing.xs)
         .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.sheet))
         .motion(Motion.standard, value: whyOpen)
+        .motion(Motion.setupList, value: pending)
+        .motion(Motion.standard, value: remaining)
+        .motion(Motion.setupAllSet, value: showAllSet)
     }
 
-    private func setupRow(_ access: PhoneAccess) -> some View {
-        let status = onboarding.status(access)
+    private func airyRow(_ access: PhoneAccess, isPrimary: Bool) -> some View {
+        let status = displayedStatus(access)
+        let isApproved = pillStates[access] == .approved
         let battery = capture.status.batteryPercent.map { "battery \($0.value)%" }
+        let isFlagged = !isApproved && (status == .off || PhoneAccess.needsSettings(status))
+        let subtitle = isApproved ? approvedLine(for: access) : access.shortLine(status, paired: battery)
         return VStack(alignment: .leading, spacing: 0) {
-            SetupRow(
-                access: access, line: access.line(status, paired: battery), status: status, isOpen: whyOpen == access,
-                toggle: { whyOpen = whyOpen == access ? nil : access }
+            AirySetupRow(
+                access: access,
+                subtitle: subtitle,
+                isFlagged: isFlagged,
+                isApproved: isApproved,
+                onToggle: {
+                    guard !isApproved else { return }
+                    Motion.animate { whyOpen = whyOpen == access ? nil : access }
+                }
             ) {
-                rowControl(access, status)
-            } detail: {
-                why(access, status)
+                rowControl(access, status, isPrimary: isPrimary)
             }
-            if access == .pendant, pairingSince != nil || hasGivenUp, status != .allowed {
-                PendantPairingBox(name: "Your \(pendantName)", pairing: pendantPairing, battery: nil)
-                    .padding(.leading, Metrics.disc + Metrics.Spacing.m).padding(.bottom, Metrics.Spacing.s)
-                    .appears(Motion.arrives)
-            }
+
+            rowExtras(access, status: status, isApproved: isApproved, isOpen: whyOpen == access)
+        }
+        .accessibilityIdentifier(AID.onboarding("row-\(access.rawValue)"))
+    }
+
+    private func approvedLine(for access: PhoneAccess) -> String {
+        switch access {
+        case .pendant: "Paired"
+        case .location: "Always on"
+        default: "Allowed"
         }
     }
 
-    /// Not asked: its Allow (Pair for the pendant). Limited or off: Settings. Allowed: nothing.
-    @ViewBuilder private func rowControl(_ access: PhoneAccess, _ status: PhoneAccess.Status) -> some View {
-        if status == .notAsked {
-            SetupPill(title: access.allow, isBusy: isBusy(access)) { allow(access) }
+    private func setupCardHeader(count: Int) -> some View {
+        HStack(alignment: .center) {
+            HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
+                Text(Onboarding.setUpPhone).font(.rowTitle)
+                Text(count == 0 ? "All set" : "\(count) left")
+                    .font(.line)
+                    .foregroundStyle(count == 0 ? Palette.ok : Palette.muted)
+                    .contentTransition(.numericText())
+                    .motion(Motion.standard, value: count == 0)
+            }
+            Spacer(minLength: 0)
+            SetupDismissButton(label: "Dismiss setup for now", action: dismissSetupCard)
+        }
+    }
+
+    @ViewBuilder private func rowExtras(
+        _ access: PhoneAccess, status: PhoneAccess.Status, isApproved: Bool, isOpen: Bool
+    ) -> some View {
+        let indent = Metrics.Spacing.xl + Metrics.Spacing.m
+        if access == .pendant, pairingSince != nil || hasGivenUp, status != .allowed {
+            PendantPairingBox(name: "Your \(pendantName)", pairing: pendantPairing, battery: nil)
+                .padding(.leading, indent).padding(.top, Metrics.Spacing.s)
+                .appears(Motion.arrives)
+        }
+
+        if isOpen && !isApproved {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                why(access, status)
+                SkipAccessPill(title: access == .pendant ? "I don’t have a pendant" : "Not now") {
+                    Motion.animate(Motion.setupList) {
+                        if whyOpen == access { whyOpen = nil }
+                        onboarding.skip(access)
+                    }
+                }
+            }
+            .padding(.leading, indent)
+            .padding(.top, Metrics.Spacing.m)
+            .padding(.bottom, Metrics.Spacing.xs)
+            .appears(Motion.arrives)
+        }
+    }
+
+    // MARK: Shared Row Controls & Details
+
+    private func pillState(for access: PhoneAccess) -> ActionPillState {
+        if let explicit = pillStates[access] { return explicit }
+        return isBusy(access) ? .loading : .idle
+    }
+
+    /// Not asked: its Allow (Pair for the pendant). Limited/off/half: Settings. Keeps pill alive while loading or celebrating approval.
+    @ViewBuilder private func rowControl(
+        _ access: PhoneAccess, _ status: PhoneAccess.Status, isPrimary: Bool = true
+    ) -> some View {
+        let state = pillState(for: access)
+        if state == .approved || state == .loading || status == .notAsked {
+            SetupPill(title: access.allow, isFilled: isPrimary, state: state) { allow(access) }
                 .accessibilityIdentifier(AID.onboarding(access.rawValue))
-        } else if PhoneAccess.needsSettings(status) {
-            SetupPill(title: "Settings", isFilled: false) { openSettings() }
+        } else if PhoneAccess.needsSettings(status) || status == .half {
+            SetupPill(title: "Settings", isFilled: false, state: state) { openSettings() }
                 .accessibilityIdentifier(AID.onboarding("settings-\(access.rawValue)"))
         }
     }
@@ -261,16 +437,78 @@ struct OnboardingView: View {
         return pairingSince != nil
     }
 
-    /// His Allow: iOS asks, with his pick; the pendant's Pair makes iOS ask for Bluetooth, then pairs.
+    /// His Allow: smoothly enters loading state, prompts iOS, and ONLY after real approval morphs horizontally into a
+    /// green checkmark that stays visible for the rest of this sitting so progress feels tangible.
     private func allow(_ access: PhoneAccess) {
+        guard pillStates[access] == nil || pillStates[access] == .idle else { return }
+        Motion.animate(Motion.pillLoading) {
+            pillStates[access] = .loading
+            if whyOpen == access { whyOpen = nil }
+        }
         Task {
+            // Keep the row pinned while iOS asks so a fast approval does not vanish before the checkmark animates.
+            inFlight.insert(access)
             await onboarding.allow(access, pick: pick(access))
-            if access == .pendant, onboarding.permissions.bluetooth != .off { await startPairing() }
+            if access == .pendant, onboarding.permissions.bluetooth != .off {
+                inFlight.remove(access)
+                await startPairing()
+                return
+            }
+            let updated = onboarding.status(access)
+            if updated == .allowed || updated == .asked {
+                await celebrateApproval(access, preDelay: 0.28)
+            } else {
+                // Declined or partial (e.g. Location "While Using"): never show green checkmark; settle cleanly.
+                try? await Task.sleep(for: .milliseconds(180))
+                Motion.animate(Motion.standard) {
+                    inFlight.remove(access)
+                    pillStates[access] = .idle
+                }
+            }
         }
     }
 
     private func openSettings() {
         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+    }
+
+    /// Re-reads iOS permissions when returning from Settings and plays the checkmark morph in place for newly granted rows.
+    private func refreshOnReturnFromSettings() async {
+        let before = Set(onboarding.pendingAccesses)
+        await onboarding.permissions.refresh(noting: life.thread)
+        let newlyApproved = before.filter {
+            let s = onboarding.status($0)
+            return (s == .allowed || s == .asked) && !completedThisSitting.contains($0) && !inFlight.contains($0)
+        }
+        guard !newlyApproved.isEmpty else { return }
+        for access in newlyApproved {
+            inFlight.insert(access)
+            Task { await celebrateApproval(access, preDelay: 0.30) }
+        }
+    }
+
+    /// Morphs the button horizontally into a green checkmark after a brief settle beat, keeps the completed row
+    /// visible for this sitting, and cross-fades to "You're all set" once the final remaining row is approved.
+    private func celebrateApproval(_ access: PhoneAccess, preDelay: Double) async {
+        inFlight.insert(access)
+        if preDelay > 0 {
+            try? await Task.sleep(for: .seconds(preDelay))
+        }
+        Motion.animate(Motion.pillApproved) {
+            completedThisSitting.insert(access)
+            inFlight.remove(access)
+            pillStates[access] = .approved
+            if whyOpen == access { whyOpen = nil }
+        }
+        let remaining = displayedPendingAccesses.filter {
+            !completedThisSitting.contains($0) && pillStates[$0] != .approved
+        }
+        if remaining.isEmpty {
+            try? await Task.sleep(for: .milliseconds(750))
+            Motion.animate(Motion.setupAllSet) {
+                showAllSet = true
+            }
+        }
     }
 
     // MARK: The pendant

@@ -80,81 +80,144 @@ extension PhoneAccess {
     }
 }
 
-/// One row of "Set up your phone" (the design's `a-dec`): the 40 pt face, the title with its Why?, the status line, and
-/// one control on the right. Why? unfolds `detail` under the row (`a-unf`).
-struct SetupRow<Control: View, Detail: View>: View {
-    let access: PhoneAccess
-    let line: String
-    let status: PhoneAccess.Status
-    let isOpen: Bool
-    let toggle: () -> Void
-    @ViewBuilder var control: Control
-    @ViewBuilder var detail: Detail
+/// Lifecycle state of an interactive action pill:
+/// - `idle`: standard label pill (primary filled or quiet tint)
+/// - `loading`: color shifts into Life working blue, width contracts slightly, spinner appears
+/// - `approved`: only after user approval — scales down horizontally into a green checkmark circle
+enum ActionPillState: Equatable {
+    case idle
+    case loading
+    case approved
+}
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Metrics.Spacing.m) {
-                ItemDisc(face: .symbol(access.symbol))
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
-                        Text(access.title).font(.rowTitle)
-                        Button(action: toggle) {
-                            HStack(spacing: 2) {
-                                Text("Why?")
-                                Glyph(.fold, size: 12).rotationEffect(.degrees(isOpen ? 0 : 180))
-                            }
-                            .font(.heading).foregroundStyle(Palette.muted).frame(minHeight: 32).contentShape(.rect)
-                        }
-                        .buttonStyle(.plain).accessibilityLabel("Why \(access.title)?")
-                        .accessibilityIdentifier(AID.onboarding("why-\(access.rawValue)"))
-                    }
-                    lineText.font(.line).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                control
-            }
-            .padding(.vertical, Metrics.Spacing.s)
-            if isOpen {
-                VStack(alignment: .leading, spacing: 10) { detail }
-                    .padding(.leading, Metrics.disc + Metrics.Spacing.m).padding(.top, Metrics.Spacing.xs / 2).padding(
-                        .bottom, Metrics.Spacing.m
-                    )
-                    .appears(Motion.arrives)
-            }
-        }
-        .accessibilityIdentifier(AID.onboarding("row-\(access.rawValue)"))
-    }
+/// Tactile press feedback for pills and compact icon buttons: subtle spring compression under the thumb.
+struct SpringPressStyle: ButtonStyle {
+    var pressedScale: CGFloat = 0.94
 
-    /// Allowed reads green with its tick, skipped green, off red, the rest muted.
-    private var lineText: Text {
-        switch status {
-        case .allowed, .asked: Text("✓ \(line)").foregroundStyle(Palette.ok)
-        case .skipped: Text(line).foregroundStyle(Palette.ok)
-        case .off: Text(line).foregroundStyle(Palette.flag)
-        default: Text(line).foregroundStyle(Palette.muted)
-        }
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? pressedScale : 1)
+            .opacity(configuration.isPressed ? 0.86 : 1)
+            .animation(Motion.pillPress, value: configuration.isPressed)
     }
 }
 
-/// A row's 32 pt pill (the design's `.pill`): filled for its first ask, quiet for Settings.
-struct SetupPill: View {
-    let title: String
-    var isFilled = true
-    var isBusy = false
+/// Quiet dismiss (`×`) button with a 28 pt visible disc and a full 44 pt tap target aligned flush to card edges.
+struct SetupDismissButton: View {
+    let label: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                if isBusy { Spinner(size: .small) }
-                Text(title)
-            }
-            .font(.heading).foregroundStyle(isFilled ? Palette.on : Palette.fg)
-            .padding(.horizontal, Metrics.Spacing.m + 2).frame(minHeight: 32)
-            .background(isFilled ? Palette.fg : Palette.tint, in: .capsule)
-            .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+            Glyph(.close, size: 12)
+                .foregroundStyle(Palette.muted)
+                .frame(width: 28, height: 28)
+                .background(Palette.tint, in: .circle)
+                .padding(Metrics.Spacing.s)
+                .contentShape(.rect)
         }
-        .buttonStyle(.plain).allowsHitTesting(!isBusy).fixedSize()
+        .buttonStyle(SpringPressStyle(pressedScale: 0.9))
+        .padding(-Metrics.Spacing.s)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Morphing action pill (`Allow`, `Pair`, `Settings`):
+/// transitions smoothly on tap into a colored loading capsule with spinner, then after real approval scales down
+/// horizontally into a crisp green checkmark circle.
+struct SetupPill: View {
+    let title: String
+    var isFilled = true
+    var isBusy = false
+    var state: ActionPillState? = nil
+    let action: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let height: CGFloat = 32
+    private static let idleMinWidth: CGFloat = 72
+    private static let loadingWidth: CGFloat = 48
+    private static let horizontalPadding: CGFloat = 14
+    private static let checkSize: CGFloat = 14
+    private static let extraTouchPadding: CGFloat = 6
+
+    private var effectiveState: ActionPillState {
+        state ?? (isBusy ? .loading : .idle)
+    }
+
+    private var fillColor: Color {
+        switch effectiveState {
+        case .idle: isFilled ? Palette.fg : Palette.tint
+        case .loading: Palette.ai.opacity(0.22)
+        case .approved: Palette.ok
+        }
+    }
+
+    private var morphAnimation: Animation {
+        switch effectiveState {
+        case .approved: Motion.pillApproved
+        case .loading: Motion.pillLoading
+        case .idle: Motion.pillIdle
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                switch effectiveState {
+                case .idle:
+                    Text(title)
+                        .font(.heading)
+                        .foregroundStyle(isFilled ? Palette.on : Palette.fg)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, Self.horizontalPadding)
+                        .transition(
+                            reduceMotion
+                                ? .opacity
+                                : .opacity.combined(with: .scale(scale: 0.85))
+                        )
+                case .loading:
+                    Spinner(size: .small)
+                        .foregroundStyle(Palette.ai)
+                        .transition(
+                            reduceMotion
+                                ? .opacity
+                                : .opacity.combined(with: .scale(scale: 0.55))
+                        )
+                case .approved:
+                    Glyph(.tick, size: Self.checkSize)
+                        .foregroundStyle(Palette.on)
+                        .transition(
+                            reduceMotion
+                                ? .opacity
+                                : .opacity.combined(with: .scale(scale: 0.35))
+                        )
+                }
+            }
+            .frame(
+                minWidth: effectiveState == .approved
+                    ? Self.height
+                    : effectiveState == .loading ? Self.loadingWidth : Self.idleMinWidth,
+                maxWidth: effectiveState == .approved
+                    ? Self.height
+                    : effectiveState == .loading ? Self.loadingWidth : nil,
+                minHeight: Self.height,
+                maxHeight: Self.height
+            )
+            .background(fillColor, in: .capsule)
+            .padding(.vertical, Self.extraTouchPadding)
+            .contentShape(.rect)
+        }
+        .buttonStyle(SpringPressStyle())
+        .padding(.vertical, -Self.extraTouchPadding)
+        .allowsHitTesting(effectiveState == .idle)
+        .fixedSize()
+        .animation(reduceMotion ? Motion.standard : morphAnimation, value: effectiveState)
+        .motion(Motion.standard, value: isFilled)
+        .motion(Motion.standard, value: title)
+        .sensoryFeedback(.impact(weight: .light), trigger: effectiveState) { _, new in new == .loading }
+        .sensoryFeedback(.success, trigger: effectiveState) { _, new in new == .approved }
     }
 }
 
@@ -265,5 +328,110 @@ struct SetupExample: View {
         .padding(.horizontal, Metrics.Spacing.m + 2).padding(.vertical, Metrics.Spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+    }
+}
+
+/// Centered completion view shown inside the inline "Set up your phone" card once all remaining rows are approved.
+struct AllSetInlineCard: View {
+    let onDismiss: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            VStack(spacing: Metrics.Spacing.m) {
+                Glyph(.tick, size: 22)
+                    .foregroundStyle(Palette.on)
+                    .frame(width: 48, height: 48)
+                    .background(Palette.ok, in: .circle)
+                VStack(spacing: Metrics.Spacing.xs) {
+                    Text("You’re all set")
+                        .font(.rowTitle)
+                        .foregroundStyle(Palette.fg)
+                    Text("Change anytime in Settings")
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Metrics.Spacing.m)
+
+            SetupDismissButton(label: "Dismiss", action: onDismiss)
+        }
+    }
+}
+
+/// Airy inline setup row (locked Variant A): bare icon, title + full-wrap subtitle, and right-aligned morphing pill.
+struct AirySetupRow<Control: View>: View {
+    let access: PhoneAccess
+    let subtitle: String
+    let isFlagged: Bool
+    let isApproved: Bool
+    let onToggle: () -> Void
+    @ViewBuilder var control: Control
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Metrics.Spacing.m) {
+            Button(action: onToggle) {
+                HStack(alignment: .top, spacing: Metrics.Spacing.m) {
+                    iconView
+                        .foregroundStyle(isFlagged ? Palette.flag : Palette.fg)
+                        .frame(width: 24, height: 24, alignment: .center)
+                        .padding(.top, Metrics.Spacing.xs / 4)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                        Text(access.title)
+                            .font(.bodyStrong)
+                            .foregroundStyle(Palette.fg)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(subtitle)
+                            .font(.line)
+                            .foregroundStyle(isFlagged ? Palette.flag : Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .id(subtitle)
+                            .transition(.opacity)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: Metrics.tapTarget, alignment: .topLeading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(access.title). Tap for details or to skip.")
+            .accessibilityIdentifier(AID.onboarding("why-\(access.rawValue)"))
+
+            control
+                .padding(.top, Metrics.Spacing.xs / 2)
+        }
+        .motion(Motion.standard, value: isApproved)
+        .motion(Motion.standard, value: isFlagged)
+    }
+
+    private var iconView: some View {
+        let mark: Glyph.Mark =
+            switch access {
+            case .notifications: .bell
+            case .pendant: .wave
+            case .location: .pin
+            case .microphone: .mic
+            case .health: .heart
+            }
+        return Glyph(mark, size: 19)
+    }
+}
+
+/// Quiet rounded skip pill inside an expanded inline setup row ("Not now" / "I don't have a pendant").
+struct SkipAccessPill: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.heading)
+                .foregroundStyle(Palette.muted)
+                .padding(.horizontal, Metrics.Spacing.l)
+                .frame(minHeight: 34)
+                .background(Palette.tint, in: .capsule)
+        }
+        .buttonStyle(SpringPressStyle())
     }
 }

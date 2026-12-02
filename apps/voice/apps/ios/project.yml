@@ -117,11 +117,15 @@ targetTemplates:
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Life saves a payee's QR code to your photos, so your bank app can read it.
         INFOPLIST_KEY_NSFaceIDUsageDescription: Life asks for Face ID before it sends a message in your name from a notification.
         INFOPLIST_KEY_NSHealthShareUsageDescription: Life reads your sleep and workouts to send them to your own server.
+        INFOPLIST_KEY_NSCameraUsageDescription: Life uses the camera to scan the pairing code on your Mac.
         # The Mac link tries a direct path to the Mac on this network first (iroh). The app dials before its extensions.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Life reaches your Mac directly when it is on the same network.
     info:
       properties:
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: LaunchBg
+          UIImageName: LaunchL
+          UIImageRespectsSafeAreaInsets: false
         # Lets the aura's turning (and any animation) run at the ProMotion screen's 120 Hz, not 60.
         CADisableMinimumFrameDurationOnPhone: true
         UIAppFonts: [Manrope.ttf]

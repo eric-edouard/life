@@ -30,6 +30,9 @@ struct RootView: View {
     @State private var sideBar: HorizontalEdge?
     /// Send-to-bubble launch motion shared between the input pill and the thread.
     @State private var sendFlight = SendFlight()
+    #if DEV_VARIANT
+        @State private var devVariants = DevVariantStore()
+    #endif
 
     private var thread: LifeThread { life.thread }
     /// What he sees now, as refs only: the thread and what is open on it.
@@ -44,54 +47,82 @@ struct RootView: View {
         EdgeView(state: aura.state ?? edge, aura: aura.shown, landedAnswer: thread.latestLandedAnswer)
     }
 
+    private var isDevReplayingOnboarding: Bool {
+        #if DEV_VARIANT
+            devVariants.isReplayingOnboarding
+        #else
+            false
+        #endif
+    }
+
+    private var splashReplayToken: Int {
+        #if DEV_VARIANT
+            devVariants.splashReplayToken
+        #else
+            0
+        #endif
+    }
+
+    private var showsDedicatedOnboarding: Bool {
+        isDevReplayingOnboarding || !life.isPaired || life.pairOffer?.isFirst == true || onboarding.shouldShowFlow
+    }
+
     var body: some View {
-        NavigationStack {
-            ZStack {
-                Palette.bg.ignoresSafeArea()
-                // A first pairing's turn stays until he is done with it.
-                if life.isPaired && life.pairOffer?.isFirst != true {
-                    ThreadView(
-                        thread: thread, screen: screen, actions: actions,
-                        top: { topControls }, field: { askField },
-                        isInterviewShown: $isInterviewShown
-                    )
-                    .id(life.parties.generation.current)
-                } else {
-                    // Before pairing there is no Life to answer: the app makes the turn, its why then its card.
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                            Text("Let’s connect this phone to Life on your computer.").font(.rowTitle)
-                            PairingCard()
-                        }
-                        .padding(Metrics.Spacing.l)
+        ZStack {
+            if showsDedicatedOnboarding {
+                OnboardingFlowView(isDevReplay: isDevReplayingOnboarding) {
+                    Motion.animate(Motion.onboardingStep) {
+                        #if DEV_VARIANT
+                            devVariants.isReplayingOnboarding = false
+                        #endif
                     }
-                    .defaultScrollAnchor(.bottom)
-                    .safeAreaBar(edge: .top) { topControls }
-                    .safeAreaBar(edge: .bottom) { askField }
-                    .scrollEdgeEffectStyle(.soft, for: .vertical)
-                    .scrollDismissesKeyboard(.interactively)
                 }
-            }
-            .modifier(SideBarReader(edge: $sideBar))
-            // On the iPhone Duo, in every posture, the system bar holds them under its status bar (Apple's iPhone Duo
-            // guidance): the pendant, then what waits on him as two badged icons, a group of its own.
-            .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
-            .toolbar {
-                if hasControlsInSystemBar {
-                    // Custom views stay in a horizontal bar unless they prefer the side one (iOS 27.1).
-                    if #available(iOS 27.1, *) { rightControls.axisBehavior(.verticalPreferred) } else { rightControls }
+                .id(splashReplayToken)
+                .transition(.opacity)
+            } else {
+                NavigationStack {
+                    ZStack {
+                        Palette.bg.ignoresSafeArea()
+                        ThreadView(
+                            thread: thread, screen: screen, actions: actions,
+                            top: { topControls }, field: { askField },
+                            isInterviewShown: $isInterviewShown
+                        )
+                        .id(life.parties.generation.current)
+                    }
+                    .modifier(SideBarReader(edge: $sideBar))
+                    // On the iPhone Duo, in every posture, the system bar holds them under its status bar (Apple's iPhone Duo
+                    // guidance): the pendant, then what waits on him as two badged icons, a group of its own.
+                    .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
+                    .toolbar {
+                        if hasControlsInSystemBar {
+                            // Custom views stay in a horizontal bar unless they prefer the side one (iOS 27.1).
+                            if #available(iOS 27.1, *) {
+                                rightControls.axisBehavior(.verticalPreferred)
+                            } else {
+                                rightControls
+                            }
+                        }
+                    }
                 }
+                .transition(.opacity)
             }
+
+            LaunchSplashOverlay(replayToken: splashReplayToken)
         }
+        .motion(Motion.onboardingStep, value: showsDedicatedOnboarding)
         .onPreferenceChange(PhraseShown.self) { shown in Motion.animate { isPhraseShown = shown } }
         // A voice being named takes the field's words; the field opens for them.
         .onChange(of: text) { if life.naming != nil { life.namingWords = text } }
         .onChange(of: life.naming) { if life.naming != nil { isAsking = true } else { text = "" } }
         // The ring is round the whole screen; a sheet covers it. Off until he turns it on.
         .overlay { if aura.isOn { halo } }
-        .outsideThreadDoor(door)
         .environment(\.designCatalog, life.designCatalog)
         .environment(\.sendFlight, sendFlight)
+        #if DEV_VARIANT
+            .environment(devVariants)
+        #endif
+        .outsideThreadDoor(door)
         .onChange(of: thread.latestLandedAnswer) {
             Task { await life.refreshDesignCatalog() }
         }
@@ -262,6 +293,10 @@ struct RootView: View {
             .accessibilityHidden(!isCountShown)
             .accessibilityLabel(life.isOutOfReach ? "Life is out of reach" : "Waiting on you: \(openCount)")
             Spacer()
+            #if DEV_VARIANT
+                DevVariantBarPill()
+                Spacer()
+            #endif
             #if DEBUG
                 galleryButton
             #endif
@@ -296,6 +331,12 @@ struct RootView: View {
                 }
             }
         }
+        #if DEV_VARIANT
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                DevVariantRailButtons()
+            }
+        #endif
     }
 
     #if DEBUG

@@ -127,9 +127,13 @@ test("the phone's tint, glass, wash, aura colours, type scale and block radius a
   const type = await asset(
     "apps/voice/apps/ios/Life/DesignSystem/Typography.swift"
   );
-  const sizes = [...tokens.matchAll(/--text-[a-z-]+:\s*([\d.]+)px/g)].map((m) =>
-    Number(m[1])
+  const textTokens = Object.fromEntries(
+    [...tokens.matchAll(/--text-([a-z-]+):\s*([\d.]+)px/g)].map((m) => [
+      m[1] ?? "",
+      Number(m[2]),
+    ])
   );
+  const sizes = Object.values(textTokens);
   const used = new Set(
     [...type.matchAll(/TypeStep\(size: ([\d.]+), weight: (\d+)/g)]
       .filter(
@@ -146,6 +150,33 @@ test("the phone's tint, glass, wash, aura colours, type scale and block radius a
     } else {
       expect([450, 600, 650]).toContain(-u);
     }
+  }
+  const namedSteps: Record<string, string> = {
+    body15: "body",
+    bodyBold: "body",
+    bodyStrong: "body",
+    header: "header",
+    heading: "heading",
+    line: "line",
+    lineStrong: "line",
+    meta: "meta",
+    metaStrong: "meta",
+    onboardingLead: "thread-body",
+    onboardingTitle: "onboarding-title",
+    profileName: "profile",
+    quote: "header",
+    rowTitle: "title",
+    titleLight: "title",
+  };
+  for (const [step, token] of Object.entries(namedSteps)) {
+    const expected = textTokens[token];
+    expect(expected, `--text-${token} exists`).toBeDefined();
+    const match = type.match(
+      new RegExp(`static let ${step} = TypeStep\\(size: ([\\d.]+),`)
+    );
+    expect(Number(match?.[1]), `TypeStep.${step} matches --text-${token}`).toBe(
+      expected as number
+    );
   }
   const metrics = await asset("apps/voice/apps/ios/Shared/Metrics.swift");
   const gap = tokens.match(THREAD_GAP)?.[1];

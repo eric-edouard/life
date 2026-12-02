@@ -37,16 +37,38 @@ test("only OutsideThread presents anything over the thread", () => {
   expect(presenting).toEqual([DOOR]);
 });
 
+test("every OutsideThread case has a live caller", () => {
+  const doorSource = code(DOOR).join("\n");
+  const enumBody =
+    doorSource
+      .split("enum OutsideThread {")[1]
+      ?.split("struct Confirmation")[0] ?? "";
+  const cases = [
+    ...enumBody.matchAll(/^\s*case\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)/gm),
+  ].flatMap((m) =>
+    (m[1] ?? "")
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean)
+  );
+  expect(cases.length).toBeGreaterThan(0);
+  const allCode = files.map((f) => code(f).join("\n")).join("\n");
+  for (const name of cases) {
+    expect(
+      allCode,
+      `OutsideThread.${name} must have a .open(.${name} caller`
+    ).toMatch(new RegExp(`\\.open\\(\\s*\\.${name}\\b`));
+  }
+});
+
 test("the views holding the thread layer only its fixed frame", () => {
   const layered = HOLD_THE_THREAD.flatMap((file) =>
     code(file)
       .filter((line) => LAYERS.test(line))
       .map((line) => `${file}: ${line.trim()}`)
   );
-  // The top controls (the coral "!" the one fixed mark of Life out of reach), the field, the edge glow.
+  // The thread's top controls, bottom ask field, and edge glow (unpaired state renders its own onboarding stage).
   expect(layered).toEqual([
-    "RootView.swift: .safeAreaBar(edge: .top) { topControls }",
-    "RootView.swift: .safeAreaBar(edge: .bottom) { askField }",
     "RootView.swift: .overlay { if aura.isOn { halo } }",
     "Thread/ThreadView.swift: .safeAreaBar(edge: .top, spacing: 0) { top() }",
     "Thread/ThreadView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { field() }",
@@ -111,7 +133,7 @@ test("the thread is only turns: its scroll content draws the turn list and the o
   ).toEqual([
     'Text("Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)',
     "if onboarding.record.isBegun {",
-    "if !isSetupTalking { waitingRows }",
+    "waitingRows",
   ]);
 });
 

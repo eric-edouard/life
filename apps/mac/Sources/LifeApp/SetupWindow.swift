@@ -160,9 +160,12 @@ final class Setup {
   // Step 9: his phone.
   private(set) var qr: NSImage?
   private(set) var pairingCode = ""
+  private(set) var loadingCode = false
+  private(set) var codeExpired = false
+  private(set) var pairingWhy: String?
   private var codeShown: Task<Void, Never>?
   private(set) var paired = false
-  private var pairedAtEntry = false
+  private(set) var pairedAtEntry = false
   private var phoneEntered = false
   // Every flow's lines, by the flow's name ("ai", "voice"): the steps that tick themselves.
   var flows: [String: Flow] = [:]
@@ -839,33 +842,50 @@ final class Setup {
 
   // MARK: - Step 8: his phone
 
-  /// The phone step shown: whether Life was already paired when he came (then nothing closes this window).
+  /// The phone step shown: whether Life was already paired when he came (then nothing closes this window),
+  /// and automatically generates a fresh 5-minute QR code so he never hits a redundant second button.
   func enterPhone() {
     pairedAtEntry = supervisor.info?.phonePaired == true
     phoneEntered = true
     paired = false
+    if qr == nil && !loadingCode {
+      showCode()
+    }
   }
 
-  /// A fresh pairing link (`life pair --link`) on his tap, its QR and the code inside it that an assistant asks him for,
+  /// A fresh pairing link (`life pair --link`), its QR and the code inside it that an assistant asks him for,
   /// gone after its 5 minutes: the QR carries voice's device token, so it never sits on an unattended screen.
   func showCode() {
     codeShown?.cancel()
+    loadingCode = true
+    codeExpired = false
+    pairingWhy = nil
     codeShown = Task {
-      let out = await Helper.run(["pair", "--link"]).out.trimmed
-      guard !Task.isCancelled, let link = URL(string: out) else { return }
+      let result = await Helper.run(["pair", "--link"])
+      guard !Task.isCancelled else { return }
+      loadingCode = false
+      let out = result.out.trimmed
+      guard result.code == 0, let link = URL(string: out), let image = QR.image(out) else {
+        let detail = result.err.trimmed
+        pairingWhy = detail.isEmpty ? "Could not create a pairing code." : detail
+        return
+      }
       pairingCode =
         URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code" }?.value ?? ""
-      qr = QR.image(out)
+      qr = image
       try? await Task.sleep(for: .seconds(300))
-      hideCode()
+      guard !Task.isCancelled else { return }
+      hideCode(expired: true)
     }
   }
 
   /// The code off the screen: its 5 minutes are up, or he left the step.
-  func hideCode() {
+  func hideCode(expired: Bool = false) {
     codeShown?.cancel()
+    loadingCode = false
     qr = nil
     pairingCode = ""
+    codeExpired = expired
   }
 
   /// The window closes by itself only when the phone pairs while this step shows, and never when he opened it with a

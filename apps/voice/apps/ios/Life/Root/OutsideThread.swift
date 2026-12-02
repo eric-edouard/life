@@ -19,6 +19,8 @@ enum OutsideThread {
     case confirm(Confirmation)
     /// iOS's Files picker, for a folder.
     case filesPicker(picked: (Result<URL, any Error>) -> Void)
+    /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
+    case pairOtherOptions(onPreviewFlow: (() -> Void)?)
     #if DEBUG
         /// The component gallery, as its own screen.
         case gallery
@@ -131,6 +133,11 @@ private struct DoorLevel: ViewModifier {
                 door.open(.pendantPair)
             }
             .sheetStack()
+        case .pairOtherOptions(let onPreviewFlow):
+            PairOtherOptionsSheet(onPreviewFlow: onPreviewFlow) { door.close(from: level) }
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Palette.sheet)
         case .confirm, .filesPicker: EmptyView()
         #if DEBUG
             case .gallery: CatalogView { door.close(from: level) }

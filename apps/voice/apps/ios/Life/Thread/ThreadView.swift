@@ -12,8 +12,6 @@ struct ThreadView<Top: View, Field: View>: View {
     @State private var opening = OpeningScreen()
     private var rowSlots: ThreadRowSlots { life.rowSlots }
     @State private var broughtFocus: [String] = []
-    /// Whether the setup conversation has turns on the opening screen: what waits on him is then not drawn there.
-    @State private var isSetupTalking = false
     /// The rest of the opening's asks, shown on the pill's tap.
     @State private var showsMore = false
     @State private var position = ScrollPosition()
@@ -54,17 +52,19 @@ struct ThreadView<Top: View, Field: View>: View {
             .padding(.top, Metrics.Spacing.xs).accessibilityAddTraits(.isHeader)
         // The first pairing's questions, in the thread under the greeting.
         if onboarding.record.isBegun {
-            OnboardingView(isTalking: $isSetupTalking, isInterviewShown: $isInterviewShown)
+            OnboardingView(
+                isCompactByDefault: !thread.entries.isEmpty || !onboarding.record.answered.isEmpty,
+                sittingAt: opening.at,
+                isInterviewShown: $isInterviewShown
+            )
         }
-        // What waits on him opens a screen with no conversation yet; under the setup conversation it would sit after
-        // every turn (the thread is only turns: the count's tap or his ask brings it as one).
-        if !isSetupTalking { waitingRows }
+        waitingRows
     }
 
     /// Life's line, what is broken (never capped), the asks that block him and the pill for the rest.
     @ViewBuilder private var waitingRows: some View {
         if !(opening.broken + opening.top).isEmpty {
-            Text("Here's what's waiting on you").font(.body15).foregroundStyle(Palette.fg)
+            Text("Here's what's waiting on you").font(.threadBody).foregroundStyle(Palette.fg)
         }
         // Two blocks of rows, as an answer's `items` block lists them: what is broken, then the asks.
         rowBlock(opening.broken)
@@ -204,6 +204,10 @@ struct ThreadView<Top: View, Field: View>: View {
                 broughtFocus = []
                 bringFocusIfNeeded()
                 if let read = life.items.value { opening.take(read, at: life.now()) }
+                if life.focused == nil {
+                    thread.scroll.go(.follow(nil))
+                    position.scrollTo(edge: .top)
+                }
             }
             // An ask Life brings is unfolded at the bottom: brought fully into view above the field.
             .onChange(of: life.focused, initial: true) { bringFocusIfNeeded() }
@@ -223,23 +227,32 @@ struct ThreadView<Top: View, Field: View>: View {
 
     private func bringFocusIfNeeded() {
         guard let key = focusedKey, rowSlots.owner(key) == nil, !broughtFocus.contains(key) else { return }
-        if !isSetupTalking, opening.more.contains(key) {
+        if opening.more.contains(key) {
             showsMore = true
         } else {
             broughtFocus.append(key)
         }
     }
 
-    // Keep the most recent exchange reachable on launch, underneath the greeting.
-    private var latestID: UUID? { rows.last?.id }
+    // Only follow turns from the current sitting; prior exchanges stay behind Show earlier.
+    private var latestID: UUID? {
+        let at = opening.at ?? .distantPast
+        return rows.last { !($0.entry.at < at) }?.id
+    }
+
+    private var isOpeningOnly: Bool {
+        let at = opening.at ?? .distantPast
+        let hasHistory = rows.contains { opening.isShown($0.entry.at) && $0.entry.at < at }
+        let hasSitting = rows.contains { !($0.entry.at < at) }
+        return !hasHistory && !hasSitting && opening.brought.isEmpty && broughtFocus.isEmpty
+    }
 
     private var threaded: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 let all = rows
                 let at = opening.at ?? .distantPast
-                let resumed = all.last { $0.entry.at < at }
-                let dates = all.filter { $0.id != resumed?.id }.map { ($0.entry.at, $0.entry.timeZone) }
+                let dates = all.map { ($0.entry.at, $0.entry.timeZone) }
                 if opening.earlierDay(of: dates, calendar: calendar) != nil {
                     Button {
                         let top = rows.first(where: { opening.isShown($0.entry.at) })?.id
@@ -251,7 +264,7 @@ struct ThreadView<Top: View, Field: View>: View {
                     .buttonStyle(.plain).frame(maxWidth: .infinity).frame(minHeight: Metrics.tapTarget)
                 }
                 let history = all.filter {
-                    opening.isShown($0.entry.at) && $0.entry.at < at && $0.id != resumed?.id
+                    opening.isShown($0.entry.at) && $0.entry.at < at
                 }
                 ForEach(Array(history.enumerated()), id: \.element.id) { i, row in
                     let previous = i == 0 ? nil : history[i - 1].entry
@@ -271,7 +284,7 @@ struct ThreadView<Top: View, Field: View>: View {
                     }
                     openingRows
                 }
-                let sitting = all.filter { $0.id == resumed?.id || !($0.entry.at < at) }
+                let sitting = all.filter { !($0.entry.at < at) }
                 ForEach(Array(sitting.enumerated()), id: \.element.id) { i, row in
                     let previous = i == 0 ? opening.at : sitting[i - 1].entry.at
                     let previousDay =
@@ -305,8 +318,8 @@ struct ThreadView<Top: View, Field: View>: View {
         .safeAreaBar(edge: .top, spacing: 0) { top() }
         .safeAreaBar(edge: .bottom, spacing: 0) { field() }
         .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .defaultScrollAnchor(.bottom, for: .alignment)
-        .defaultScrollAnchor(move?.destination == .bottom ? .bottom : nil, for: .sizeChanges)
+        .defaultScrollAnchor(isOpeningOnly ? .top : .bottom, for: .alignment)
+        .defaultScrollAnchor(!isOpeningOnly && move?.destination == .bottom ? .bottom : nil, for: .sizeChanges)
         .scrollPosition($position)
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: CGFloat.self) {
@@ -319,6 +332,10 @@ struct ThreadView<Top: View, Field: View>: View {
         }
         .onChange(of: move, initial: true) { previous, move in
             guard let destination = thread.scroll.destination(of: move, after: previous) else { return }
+            if isOpeningOnly, destination == .bottom {
+                position.scrollTo(edge: .top)
+                return
+            }
             switch destination {
             case .bottom: position.scrollTo(edge: .bottom)
             case .offset(let y): position.scrollTo(y: y)

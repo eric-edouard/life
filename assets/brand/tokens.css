@@ -18,7 +18,7 @@
   /* An agent, or a guess of Life's. */
   --ai: light-dark(#33468f, #9aa8ec);
   /* It worked. */
-  --ok: light-dark(#1a7f3c, #30d158);
+  --ok: light-dark(#2c7a4b, #78b88a);
   /* Text on a filled button. */
   --on: light-dark(#f3f4f5, #000000);
   /* Manrope only; its weights and sizes are docs/brand.md's (Type). */
@@ -45,6 +45,7 @@
   --text-greeting: 64px;
   --text-idea: 44px;
   --text-question: 34px;
+  --text-onboarding-title: 30px;
   --text-profile: 26px;
   --text-header: 19px;
   --text-title: 16px;

@@ -60,6 +60,22 @@ enum Motion {
     static let sendFlight = Animation.spring(duration: 0.44, bounce: 0.14)
     /// A drafted part's shadow going once it is sent.
     static let undrafted = Animation.easeOut(duration: 0.2)
+    /// Brand L launch splash: smooth critical-damped scale-down + fade-out onto the canvas.
+    static let splashDismiss = Animation.smooth(duration: 0.36)
+    /// Full-screen onboarding cinematic stage choreography: critically damped, zero overshoot.
+    static let onboardingStep = Animation.smooth(duration: 0.42)
+    static let onboardingExit = Animation.easeIn(duration: 0.20)
+    static let onboardingEnter = Animation.smooth(duration: 0.44)
+    static let onboardingButton = Animation.smooth(duration: 0.30)
+    static let onboardingApproved = Animation.smooth(duration: 0.38)
+    static let allSetBloom = Animation.smooth(duration: 0.72)
+    /// Tactile action pill & setup-row motion tokens.
+    static let pillPress = Animation.spring(duration: 0.22, bounce: 0.2)
+    static let pillLoading = Animation.spring(duration: 0.34, bounce: 0.14)
+    static let pillApproved = Animation.spring(duration: 0.44, bounce: 0.28)
+    static let pillIdle = Animation.spring(duration: 0.36, bounce: 0.12)
+    static let setupList = Animation.spring(duration: 0.42, bounce: 0.08)
+    static let setupAllSet = Animation.spring(duration: 0.46, bounce: 0.14)
 }
 
 extension Motion {

@@ -39,6 +39,123 @@ import SwiftUI
     func address(of connection: Connection) -> String {
         (connection == .life ? life?.origin : server?.server)?.addressWords ?? ""
     }
+
+    var isAllKept: Bool {
+        connections.allSatisfy { runs[$0]?.isKept == true }
+    }
+
+    /// What this pairing replaces, naming where the phone sends now: a link never repoints the app unseen.
+    @MainActor func replaced(life: LifeStore, sync: SyncStore) -> String? {
+        let now = [
+            self.life.flatMap { _ in life.pairedOrigin.map { "Life at \($0.addressWords)" } },
+            server.flatMap { _ in sync.server.map { "the server at \($0.addressWords)" } },
+        ].compactMap(\.self)
+        guard !now.isEmpty else { return nil }
+        return
+            "This replaces the pairing this phone has now: \(now.joined(separator: " and ")). Pair only if it moved to the address above."
+    }
+
+    func checkLines(for connection: Connection, hostLabel: String = "Mac") -> [CheckLine] {
+        let run = runs[connection] ?? Run()
+        // A step that failed says so (its reason is under the lines); one that passed or waits says what it checks.
+        let host = connection == .life ? hostLabel : "server"
+        let subject = connection == .life ? "Your \(hostLabel)" : "Your server"
+        var words =
+            connection == .life
+            ? ["The link is valid", "\(subject) accepts this phone", "Your thread reads"]
+            : ["The link is valid", "\(subject) accepts this phone"]
+        if let failed = run.failedAt, words.indices.contains(failed) {
+            words[failed] =
+                ["The link did not work", "Your \(host) did not accept this phone", "Your thread did not read"][
+                    failed]
+        }
+        return CheckLine.lines(
+            connection.id, words, passed: run.passed, failedAt: run.failedAt,
+            isRunning: phase == .pairing && (!run.isKept || run.failedAt != nil))
+    }
+
+    /// Runs the pairing handshake across every pending connection in the link: one source of truth shared by
+    /// `PairingCard` and `OnboardingFlowView`.
+    @MainActor func run(life: LifeStore, sync: SyncStore, onboarding: OnboardingStore) async {
+        guard phase != .pairing else { return }
+        phase = .pairing
+        // Keep runs that already succeeded so retrying a failed half never re-spends a consumed pairing code.
+        let pending = Set(attempt.pending(from: PairAttemptState.halves(of: link)))
+        for connection in connections where pending.contains(half(for: connection)) {
+            runs[connection] = Run()
+        }
+        // A phone that already had a Life is re-pairing: it has met the questions already.
+        let hadLife = life.isPaired
+        // The Mac takes only a phone that proved the link's code, before either half asks anything of it (mac-link.ts).
+        // A proof that succeeded once is kept across retries (Life's sign-in spends the code while keeping the phone id).
+        let proof: Result<Bool, any Error>
+        if attempt.needsProof(for: link) {
+            do {
+                let ok = try await provesThisPhone()
+                if ok { attempt.hasProved = true }
+                proof = .success(ok)
+            } catch {
+                proof = .failure(error)
+            }
+        } else {
+            proof = .success(true)
+        }
+        for connection in connections {
+            let half = half(for: connection)
+            guard pending.contains(half) else {
+                // Life was already kept, but if its inbox check failed last time, re-check it without re-pairing.
+                if connection == .life, runs[.life]?.failedAt != nil {
+                    runs[.life]?.failedAt = nil
+                    runs[.life]?.reason = nil
+                    await life.refresh()
+                    checkInbox(life: life)
+                }
+                continue
+            }
+            let step = { (step: PairStep) in
+                self.runs[connection]?.passed = step == .accepting ? 1 : 2
+                return
+            }
+            do {
+                guard try proof.get() else { throw MacDidNotPairThisPhone() }
+                switch connection {
+                case .life: if let link = self.life { try await life.pair(link, onStep: step) }
+                case .server: if let link = server { try await sync.pair(link, onStep: step) }
+                }
+                attempt.kept.insert(half)
+                runs[connection]?.isKept = true
+                runs[connection]?.passed = connection == .life ? 3 : 2
+                if connection == .life {
+                    checkInbox(life: life)
+                    // The questions begin with a first pairing; a re-pairing never begins them again.
+                    if !hadLife { onboarding.begin() }
+                }
+            } catch {
+                let failure = ConnectionCheck.failure(error)
+                let passed = runs[connection]?.passed
+                runs[connection]?.failedAt = failure.isLink ? 0 : passed
+                runs[connection]?.reason = failure.reason
+            }
+        }
+        phase = .done
+    }
+
+    /// Whether this phone proved the link's code to the Mac (`life/pair/1`): true when the offer names no Mac link, or
+    /// no Life half whose code it could prove. Throws when the proof could not be made (unreachable, no secret yet).
+    private func provesThisPhone() async throws -> Bool {
+        guard let macLink = life?.macLink ?? server?.macLink, let code = life?.code else {
+            return true
+        }
+        return try await MacLinkDialer.shared.prove(code: code, to: macLink)
+    }
+
+    /// Paired, but the inbox is the first proof: if it did not read, its line fails with why.
+    @MainActor private func checkInbox(life: LifeStore) {
+        if life.items.value == nil || life.outcome != .works {
+            runs[.life]?.failedAt = 2
+            runs[.life]?.reason = ConnectionCheck.reason(.life, life.outcome)
+        }
+    }
 }
 
 /// The Mac answered this phone's proof of the link's code (`life/pair/1`) with anything but `ok`: it paired nothing by
@@ -86,8 +203,7 @@ struct PairingCard: View {
     }
 
     private var isAllKept: Bool {
-        guard let offer = life.pairOffer else { return false }
-        return offer.connections.allSatisfy { runs[$0]?.isKept == true }
+        life.pairOffer?.isAllKept ?? false
     }
 
     private var title: String {
@@ -101,20 +217,9 @@ struct PairingCard: View {
     // MARK: Confirm
 
     @ViewBuilder private func confirm(_ offer: PairOffer) -> some View {
-        if let replaced = replaced(offer) {
+        if let replaced = offer.replaced(life: life, sync: sync) {
             Text(replaced).font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    /// What this pairing replaces, naming where the phone sends now: a link never repoints the app unseen.
-    private func replaced(_ offer: PairOffer) -> String? {
-        let now = [
-            offer.life.flatMap { _ in life.pairedOrigin.map { "Life at \($0.addressWords)" } },
-            offer.server.flatMap { _ in sync.server.map { "the server at \($0.addressWords)" } },
-        ].compactMap(\.self)
-        guard !now.isEmpty else { return nil }
-        return
-            "This replaces the pairing this phone has now: \(now.joined(separator: " and ")). Pair only if it moved to the address above."
     }
 
     // MARK: Checks
@@ -122,7 +227,7 @@ struct PairingCard: View {
     @ViewBuilder private func progress(_ offer: PairOffer) -> some View {
         ForEach(offer.connections) { connection in
             if offer.connections.count > 1 { Caps(connection.name) }
-            CheckLines(lines: lines(connection))
+            CheckLines(lines: offer.checkLines(for: connection, hostLabel: "computer"))
         }
         if phase == .done {
             ForEach(offer.connections) { connection in
@@ -142,30 +247,13 @@ struct PairingCard: View {
         connection == .life ? life.isPaired : sync.isPaired
     }
 
-    private func lines(_ connection: Connection) -> [CheckLine] {
-        let run = runs[connection] ?? PairOffer.Run()
-        // A step that failed says so (its reason is under the lines); one that passed or waits says what it checks.
-        let host = connection == .life ? "computer" : "server"
-        var words =
-            connection == .life
-            ? ["The link is valid", "Your computer accepts this phone", "Your thread reads"]
-            : ["The link is valid", "Your server accepts this phone"]
-        if let failed = run.failedAt, words.indices.contains(failed) {
-            words[failed] =
-                ["The link did not work", "Your \(host) did not accept this phone", "Your thread did not read"][
-                    failed]
-        }
-        return CheckLine.lines(
-            connection.id, words, passed: run.passed, failedAt: run.failedAt,
-            isRunning: phase == .pairing && (!run.isKept || run.failedAt != nil))
-    }
-
     // MARK: Buttons
 
     @ViewBuilder private func buttons(_ offer: PairOffer) -> some View {
         switch phase {
         case .confirming:
-            Button("Pair this phone") { Task { await pair(offer) } }.buttonStyle(.pill(.filled))
+            Button("Pair this phone") { Task { await offer.run(life: life, sync: sync, onboarding: onboarding) } }
+                .buttonStyle(.pill(.filled))
                 .accessibilityIdentifier(AID.pairConfirm)
             Button("Cancel") { life.pairOffer = nil }.buttonStyle(.pill(.quiet))
         case .pairing:
@@ -173,93 +261,11 @@ struct PairingCard: View {
         case .done where isAllKept:
             Button("Done") { life.pairOffer = nil }.buttonStyle(.pill(.filled)).accessibilityIdentifier(AID.pairDone)
         case .done:
-            Button("Try again") { Task { await pair(offer) } }.buttonStyle(.pill(.filled)).accessibilityIdentifier(
-                AID.pairRetry)
+            Button("Try again") { Task { await offer.run(life: life, sync: sync, onboarding: onboarding) } }
+                .buttonStyle(.pill(.filled))
+                .accessibilityIdentifier(AID.pairRetry)
             Button("Cancel") { life.pairOffer = nil }.buttonStyle(.pill(.quiet)).accessibilityIdentifier(
                 AID.pairCancel)
-        }
-    }
-
-    // MARK: Pairing
-
-    private func pair(_ offer: PairOffer) async {
-        guard offer.phase != .pairing else { return }
-        offer.phase = .pairing
-        // Keep runs that already succeeded so retrying a failed half never re-spends a consumed pairing code.
-        let pending = Set(offer.attempt.pending(from: PairAttemptState.halves(of: offer.link)))
-        for connection in offer.connections where pending.contains(offer.half(for: connection)) {
-            offer.runs[connection] = PairOffer.Run()
-        }
-        // A phone that already had a Life is re-pairing: it has met the questions already.
-        let hadLife = life.isPaired
-        // The Mac takes only a phone that proved the link's code, before either half asks anything of it (mac-link.ts).
-        // A proof that succeeded once is kept across retries (Life's sign-in spends the code while keeping the phone id).
-        let proof: Result<Bool, any Error>
-        if offer.attempt.needsProof(for: offer.link) {
-            do {
-                let ok = try await provesThisPhone(offer)
-                if ok { offer.attempt.hasProved = true }
-                proof = .success(ok)
-            } catch {
-                proof = .failure(error)
-            }
-        } else {
-            proof = .success(true)
-        }
-        for connection in offer.connections {
-            let half = offer.half(for: connection)
-            guard pending.contains(half) else {
-                // Life was already kept, but if its inbox check failed last time, re-check it without re-pairing.
-                if connection == .life, offer.runs[.life]?.failedAt != nil {
-                    offer.runs[.life]?.failedAt = nil
-                    offer.runs[.life]?.reason = nil
-                    await life.refresh()
-                    checkInbox(offer)
-                }
-                continue
-            }
-            let step = { (step: PairStep) in
-                offer.runs[connection]?.passed = step == .accepting ? 1 : 2
-                return
-            }
-            do {
-                guard try proof.get() else { throw MacDidNotPairThisPhone() }
-                switch connection {
-                case .life: if let link = offer.life { try await life.pair(link, onStep: step) }
-                case .server: if let link = offer.server { try await sync.pair(link, onStep: step) }
-                }
-                offer.attempt.kept.insert(half)
-                offer.runs[connection]?.isKept = true
-                offer.runs[connection]?.passed = connection == .life ? 3 : 2
-                if connection == .life {
-                    checkInbox(offer)
-                    // The questions begin with a first pairing; a re-pairing never begins them again.
-                    if !hadLife { onboarding.begin() }
-                }
-            } catch {
-                let failure = ConnectionCheck.failure(error)
-                let passed = offer.runs[connection]?.passed
-                offer.runs[connection]?.failedAt = failure.isLink ? 0 : passed
-                offer.runs[connection]?.reason = failure.reason
-            }
-        }
-        offer.phase = .done
-    }
-
-    /// Whether this phone proved the link's code to the Mac (`life/pair/1`): true when the offer names no Mac link, or
-    /// no Life half whose code it could prove. Throws when the proof could not be made (unreachable, no secret yet).
-    private func provesThisPhone(_ offer: PairOffer) async throws -> Bool {
-        guard let macLink = offer.life?.macLink ?? offer.server?.macLink, let code = offer.life?.code else {
-            return true
-        }
-        return try await MacLinkDialer.shared.prove(code: code, to: macLink)
-    }
-
-    /// Paired, but the inbox is the first proof: if it did not read, its line fails with why.
-    private func checkInbox(_ offer: PairOffer) {
-        if life.items.value == nil || life.outcome != .works {
-            offer.runs[.life]?.failedAt = 2
-            offer.runs[.life]?.reason = ConnectionCheck.reason(.life, life.outcome)
         }
     }
 }

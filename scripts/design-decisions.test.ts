@@ -6,7 +6,6 @@ const ANSWERED_ENTRY =
   /ThreadEntry\([\s\S]{0,240}phase: \.answered\)[\s\S]{0,240}pending\.append\(entry\)/;
 const CHAT_HEIGHT =
   /\.defaultScrollAnchor\(\.bottom\)\s*\}\s*\.frame\(maxHeight: (?!\.infinity)/;
-const WHY_DETAIL = /if isOpen\s*\{\s*VStack[^}]+\{ detail \}/;
 const SETTINGS_DISPATCH =
   /case \.settings\(let keys, let offer\):\s*LiveSettingsBlock\(keys: keys, offer: offer/;
 const OPEN_DETAIL = /if isOpen\s*\{\s*(?:if isCard\s*\{\s*)?detail\b/;
@@ -98,18 +97,36 @@ const checks: Record<string, () => void> = {
     expect(components).toContain("function specimen(item)");
     expect(components).not.toContain("variants.map");
   },
+  "inline-qr-pairing": () => {
+    const primitives = app("DesignSystem/OnboardingFlowPrimitives");
+    expect(primitives).toContain("struct OnboardingPairStage");
+    expect(primitives).toContain("struct PairMenuBarInstruction");
+    expect(primitives).toContain("struct PairOtherOptionsSheet");
+    expect(read("apps/mac/Sources/LifeApp/MenuBar.swift")).toContain(
+      "Pair iPhone…"
+    );
+  },
+  "inline-setup-card": () => {
+    const view = app("Onboarding/OnboardingView");
+    expect(view).toContain("AirySetupRow(");
+    expect(view).toContain("AllSetInlineCard(");
+    expect(view).toContain("isOpen: whyOpen == access");
+    expect(app("DesignSystem/ZoomPageShell")).toContain("struct ZoomPageShell");
+  },
   "latest-suggestions": () => {
     expect(read(".claude/skills/life-design/SKILL.md")).toContain(
       "follow-ups only under latest answer; no rotating empty-field suggestions"
     );
   },
-  "permission-reason": () => {
-    expect(app("Onboarding/OnboardingView")).toContain(
-      "isOpen: whyOpen == access"
+  "onboarding-single-stage": () => {
+    const flow = app("Onboarding/OnboardingFlowView");
+    expect(flow).toContain(".safeAreaBar(edge: .top");
+    expect(flow).toContain(".safeAreaBar(edge: .bottom");
+    expect(flow).toContain(".scrollEdgeEffectStyle(.soft, for: .vertical)");
+    expect(flow).toContain("AllSetCelebrationMark(");
+    expect(app("DesignSystem/LaunchSplashView")).toContain(
+      "struct LaunchSplashOverlay"
     );
-    const row = app("DesignSystem/OnboardingBlocks");
-    expect(row).toContain('Text("Why?")');
-    expect(row).toMatch(WHY_DETAIL);
   },
   "phone-appearance": () => {
     const choices = library.LiveSettingsBlock({ keys: ["appear"] });
@@ -141,6 +158,18 @@ const checks: Record<string, () => void> = {
     );
     expect(local).toContain("ThreadTurns.phoneAnswer(to: words)");
     expect(local).toMatch(ANSWERED_ENTRY);
+  },
+  "sage-brand-green": () => {
+    expect(read("assets/brand/tokens.css")).toContain(
+      "--ok: light-dark(#2c7a4b, #78b88a)"
+    );
+    expect(phone("Shared/Palette.swift")).toContain(
+      "static let ok = token(dark: 0x78b88a, light: 0x2c7a4b)"
+    );
+    expect(read("apps/mac/Sources/LifeApp/Brand.swift")).toContain(
+      "static let ok = Color(light: 0x2c7a4b, dark: 0x78b88a)"
+    );
+    expect(read("apps/server/src/memory/email.ts")).toContain('ok: "#2c7a4b"');
   },
   "send-cancellation": () => {
     expect(library.SentLine({ phase: "final" })).not.toContain("<button");

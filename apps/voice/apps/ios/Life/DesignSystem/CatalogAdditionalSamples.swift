@@ -123,22 +123,6 @@
                     }
                     PendantPairingBox(name: "Pendant", pairing: .paired, battery: 80)
                 },
-                Sample("SetupRow") {
-                    let statuses: [PhoneAccess.Status] = [
-                        .notAsked, .allowed, .half, .asked, .off, .skipped, .limited(.quiet),
-                        .limited(.whileOpen), .limited(.approximate),
-                    ]
-                    ForEach(Array(statuses.enumerated()), id: \.offset) { i, status in
-                        SetupRow(
-                            access: .location, line: PhoneAccess.location.line(status), status: status, isOpen: i == 0,
-                            toggle: {}
-                        ) {
-                            SetupPill(title: "Settings") {}
-                        } detail: {
-                            SetupExample(access: .location)
-                        }
-                    }
-                },
                 Sample("SetupPill") {
                     SetupPill(title: "Allow") {}
                     SetupPill(title: "Later", isFilled: false) {}
@@ -159,7 +143,90 @@
                 Sample("SetupExample") {
                     ForEach(PhoneAccess.allCases, id: \.self) { SetupExample(access: $0) }
                 },
-            ]
+                Sample("SetupDismissButton") { SetupDismissButton(label: "Dismiss") {} },
+                Sample("AllSetInlineCard") { AllSetInlineCard {} },
+                Sample("AirySetupRow") {
+                    AirySetupRow(
+                        access: .notifications,
+                        subtitle: "Get a tap when something needs you",
+                        isFlagged: false,
+                        isApproved: false,
+                        onToggle: {}
+                    ) {
+                        SetupPill(title: "Allow") {}
+                    }
+                },
+                Sample("SkipAccessPill") { SkipAccessPill(title: "Not now") {} },
+                Sample("SpringPressStyle") {
+                    Button("Press") {}.buttonStyle(SpringPressStyle())
+                },
+                Sample("LaunchSplashOverlay") {
+                    LaunchSplashOverlay(replayToken: 0).frame(height: 140)
+                },
+                Sample("OnboardingAmbientGlow") {
+                    OnboardingAmbientGlow().frame(height: 120)
+                },
+                Sample("OnboardingHeroMark") {
+                    HStack(spacing: Metrics.Spacing.l) {
+                        OnboardingHeroMark(kind: .pair)
+                        OnboardingHeroMark(kind: .access(.notifications))
+                        OnboardingHeroMark(kind: .access(.microphone))
+                    }
+                },
+                Sample("AllSetCelebrationMark") { AllSetCelebrationMark(isPresented: true) },
+                Sample("OnboardingActionButton") {
+                    OnboardingActionButton(title: "Allow") {}
+                    OnboardingActionButton(title: "Allow", state: .loading) {}
+                    OnboardingActionButton(title: "Allow", state: .approved) {}
+                },
+                Sample("OnboardingQuietButton") {
+                    OnboardingQuietButton(title: "Not now") {}
+                    OnboardingQuietButton(title: "Other options", look: .pill) {}
+                },
+                Sample("OnboardingProgressIndicator") {
+                    OnboardingProgressIndicator(currentIndex: 2, totalCount: 6)
+                },
+                Sample("PairMenuBarInstruction") { PairMenuBarInstruction() },
+                Sample("OnboardingPairStage") {
+                    OnboardingPairStage(scannerState: .notAsked, errorMessage: nil) { Color.clear }
+                },
+                Sample("PairOtherOptionsSheet") { PairOtherOptionsSheet {} },
+                Sample("OnboardingCompactPreview") {
+                    ForEach([PhoneAccess.notifications, .location, .microphone, .health], id: \.self) {
+                        OnboardingCompactPreview(access: $0)
+                    }
+                },
+                Sample("OnboardingOptionCard") {
+                    OnboardingOptionCard(title: "Omi", subtitle: "Worn as a necklace", isSelected: true, badge: nil) {}
+                    OnboardingOptionCard(
+                        title: "Limitless", subtitle: "Clipped on clothing", isSelected: false, badge: nil
+                    ) {}
+                },
+                Sample("OnboardingNoteCard") {
+                    OnboardingNoteCard(
+                        icon: .shield,
+                        title: "macbook-pro.local",
+                        message: "End-to-end encrypted.\nYour data stays on your Mac."
+                    )
+                },
+                Sample("ZoomBackdropBlur") { ZoomBackdropBlur(isPresented: true).frame(height: 100) },
+                Sample("ZoomPageShell") { ZoomPageShellSample() },
+            ] + devVariantSamples
+        }
+
+        private var devVariantSamples: [Sample] {
+            #if DEV_VARIANT
+                [
+                    Sample("DevVariantBarPill") {
+                        DevVariantBarPill().environment(DevVariantStore())
+                    },
+                    Sample("DevVariantRailButtons") {
+                        VStack { DevVariantRailButtons() }.environment(DevVariantStore())
+                    },
+                ]
+            #else
+                []
+            #endif
         }
 
         private static let rowStates: [RowState] = [
@@ -181,6 +248,17 @@
                 StateMark(glyph: .flag, word: "Off")
                 RowButton(title: "Open") {}
             }
+        }
+    }
+
+    private struct ZoomPageShellSample: View {
+        @Namespace private var namespace
+
+        var body: some View {
+            ZoomPageShell(sourceID: "sample", namespace: namespace, bottomBar: { EmptyView() }) {
+                Text("Focus page content")
+            }
+            .frame(height: 200)
         }
     }
 #endif

@@ -59,7 +59,7 @@ export const C = {
   flag: "#b3412b",
   line: "#d8d9dc",
   muted: "#57544f",
-  ok: "#1a7f3c",
+  ok: "#2c7a4b",
 };
 
 const ESCAPES: Record<string, string> = {

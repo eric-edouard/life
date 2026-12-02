@@ -10,6 +10,8 @@ final class Supervisor {
   private(set) var info: Info?
   /// The integrations as the gateway last read them: the menu's rows and, next, the setup window's steps.
   private(set) var integrations: [Integration] = []
+  /// True once `refreshIntegrations()` has completed at least one read (even if empty or the gateway failed).
+  private(set) var integrationsLoaded = false
   private var services: [String: Process] = [:]
   private var nightly: Process?
   private var timer: Timer?
@@ -29,7 +31,12 @@ final class Supervisor {
 
   /// The integrations again, from the gateway: the menu when it opens, and every minute while the app runs.
   func refreshIntegrations() async {
-    integrations = await info?.status.integrations() ?? integrations
+    if let loaded = await info?.status.integrations() {
+      integrations = loaded
+    }
+    if info?.started == true {
+      integrationsLoaded = true
+    }
   }
 
   func start() async {

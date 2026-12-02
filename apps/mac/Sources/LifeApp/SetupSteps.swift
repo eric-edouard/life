@@ -558,23 +558,35 @@ struct BackupStep: View {
   }
 }
 
-/// Step 9, his phone: the invite as it lands, the code the phone scans, and the window's own end when the phone pairs.
+/// Step 9, his phone: the invite as it lands (on first setup), the live QR code (auto-shown for 5 minutes), and the
+/// window's own end when the phone pairs.
 struct PhoneStep: View {
   let setup: Setup
 
   var body: some View {
     SetupPage(setup: setup, answer: nil, act: {}) {
-      Part(at: 0) { Question(setup.paired ? "Your phone is in" : "Now your iPhone") }
+      Part(at: 0) {
+        Question(
+          setup.paired
+            ? "Your phone is in"
+            : setup.pairedAtEntry ? "Pair another iPhone" : "Now your iPhone")
+      }
       Part(at: 1) {
         Lead(
           setup.paired
             ? "Life goes on from there. This window closes."
-            : "Everything else happens on your phone, with Life.")
+            : setup.pairedAtEntry
+              ? "Open Life on your iPhone and point it at this code."
+              : "Everything else happens on your phone, with Life.")
       }
       Part(at: 2) {
-        HStack(alignment: .top, spacing: 16) {
-          invite
+        if setup.pairedAtEntry {
           scan
+        } else {
+          HStack(alignment: .top, spacing: 16) {
+            invite
+            scan
+          }
         }
       }
     }
@@ -596,11 +608,13 @@ struct PhoneStep: View {
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  /// The QR the phone scans (on his tap, for 5 minutes), the code an assistant asks for, and the wait; a tick once the
+  /// The QR the phone scans (auto-shown for 5 minutes), the code an assistant asks for, and the wait; a tick once the
   /// phone is in.
   private var scan: some View {
     VStack(alignment: .leading, spacing: 10) {
-      NumberedStep(n: 2, words: "Then open Life and scan this")
+      if !setup.pairedAtEntry {
+        NumberedStep(n: 2, words: "Then open Life and scan this")
+      }
       if setup.paired {
         Text("✓ Paired").font(Brand.sans(15)).foregroundStyle(Brand.ok)
           .frame(maxWidth: .infinity)
@@ -608,14 +622,33 @@ struct PhoneStep: View {
       } else {
         if let qr = setup.qr {
           QRCode(image: qr).frame(maxWidth: .infinity)
+        } else if setup.loadingCode {
+          HStack(spacing: 10) {
+            Spinner()
+            Text("Preparing pairing code…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+          }
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 48)
         } else {
-          // Shown on his tap only: the code opens his voice archive for its 5 minutes.
-          Chip(words: "Show the code") { setup.showCode() }
-            .frame(maxWidth: .infinity)
+          VStack(spacing: 10) {
+            if let why = setup.pairingWhy {
+              Text(why).font(Brand.sans(13)).foregroundStyle(Brand.flag)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            } else if setup.codeExpired {
+              Text("Code expired after 5 minutes.").font(Brand.sans(13)).foregroundStyle(Brand.muted)
+            }
+            Chip(words: setup.codeExpired ? "Show a new code" : "Show the code") { setup.showCode() }
+          }
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 32)
         }
-        HStack(spacing: 10) {
-          Spinner()
-          Text("Waiting for your phone…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+        if setup.qr != nil {
+          HStack(spacing: 10) {
+            Spinner()
+            Text("Waiting for your phone…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+          }
+          .frame(maxWidth: .infinity, alignment: setup.pairedAtEntry ? .center : .leading)
         }
         if !setup.pairingCode.isEmpty { code }
       }
