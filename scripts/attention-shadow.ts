@@ -26,12 +26,9 @@ if (import.meta.main) {
     const items = JSON.parse(
       readFileSync(batchFile, "utf8")
     ) as AttentionBatchItem[];
-    const matters = readAttentionMatters(
-      deletionsNow(),
-      (await readPeople()).refOf,
-      SHADOW_FILE
-    );
-    const filtered = await filterAttentionBatch(items, matters);
+    const { refOf } = await readPeople();
+    const matters = readAttentionMatters(deletionsNow(), refOf, SHADOW_FILE);
+    const filtered = await filterAttentionBatch(items, matters, { refOf });
     if (filtered.review) {
       const res = await observeAttention({ items, matters });
       for (const m of res.applied) {

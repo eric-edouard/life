@@ -59,23 +59,23 @@ Option B — final mutations (empty arrays when nothing changes; omit `need`):
 {
   "upserts": [
     {
-      "id": "att_…",
+      "id": "matter_0123456789ab",
       "matterKey": "stable-short-key",
       "title": "Short title",
       "goal": "What needs to happen",
-      "impact": "high | medium | low",
-      "evidence": "strong | uncertain",
-      "delivery": "private | offer",
-      "materialChange": "none | deadline_advanced | condition_changed | new_option",
+      "impact": "high",
+      "evidence": "strong",
+      "delivery": "offer",
+      "materialChange": "none",
       "deadline": "2026-12-10T17:00:00Z",
       "nextCheck": "2026-12-04T09:00:00Z",
-      "nextStep": "Optional concrete next step",
+      "nextStep": { "kind": "do", "text": "Optional concrete next step" },
       "benefit": "Optional concrete benefit",
       "delayCost": "Optional cost of waiting",
-      "people": ["person:…"],
-      "projects": ["project:…"],
-      "areas": ["area:…"],
-      "steps": [{ "what": "Step text", "who": "person:…", "when": "2026-12-05", "ref": "msg:whatsapp|123" }],
+      "people": ["person:example-one"],
+      "projects": ["home-admin"],
+      "areas": ["finance"],
+      "steps": [{ "kind": "to_do", "ref": "msg:whatsapp|123", "due": "2026-12-05" }],
       "unknowns": ["Optional unresolved question"],
       "sources": [
         { "sourceRef": "msg:whatsapp|123", "at": "2026-12-02T08:00:00Z", "channel": "whatsapp", "quote": "verbatim quote" }
@@ -84,8 +84,8 @@ Option B — final mutations (empty arrays when nothing changes; omit `need`):
   ],
   "resolves": [
     {
-      "id": "att_…",
-      "evidence": "strong | uncertain",
+      "id": "matter_0123456789ab",
+      "evidence": "strong",
       "sources": [
         { "sourceRef": "pay_123", "at": "2026-12-02T09:00:00Z", "channel": "payments" }
       ]
@@ -93,5 +93,5 @@ Option B — final mutations (empty arrays when nothing changes; omit `need`):
   ]
 }
 ```
-Required fields on each `upserts[]` item: `matterKey`, `title`, `goal`, `impact`, `evidence`, `sources` (1–6 entries; each needs `sourceRef` and ISO datetime `at`; `channel` and `quote` optional). All other fields on `upserts[]` are optional (`id` only when updating an existing matter; `deadline`/`nextCheck` are ISO datetimes or `null`; `people`/`projects`/`areas`/`steps`/`unknowns` default to `[]`). Do not add extra keys.
-Required fields on each `resolves[]` item: `id`, `evidence`, `sources` (1–6 fresh entries read in this run). Do not add extra keys.
+Required fields on each `upserts[]` item: `matterKey`, `title`, `goal`, `impact` (`"high" | "medium" | "low"`), `evidence` (`"strong" | "uncertain"`), `sources` (1–6 entries; each needs `sourceRef` and ISO datetime `at`; `channel` and `quote` optional). All other fields on `upserts[]` are optional: `id` (`"matter_<12 hex>"`, only when updating an existing matter), `delivery` (`"private" | "offer"`), `materialChange` (`"none" | "deadline_advanced" | "condition_changed" | "new_option"`), `deadline`/`nextCheck` (ISO datetime or `null`), `nextStep` (`{ "kind": "do" | "wait_event" | "wait_owner", "text": "…", "waitsOn": "…" }` where `waitsOn` is required for `wait_*`), `people` (`"person:<slug>"` array), `projects`/`areas` (lowercase slug arrays, no prefixes), `steps` (`{ "kind": "to_do" | "promise" | "waiting_on_someone" | "todo_item" | "episode" | "fact", "ref": "…", "due": "YYYY-MM-DD" }`), `unknowns` (string array). Do not add extra keys.
+Required fields on each `resolves[]` item: `id` (`"matter_<12 hex>"`), `evidence` (`"strong" | "uncertain"`), `sources` (1–6 fresh entries read in this run). Do not add extra keys.

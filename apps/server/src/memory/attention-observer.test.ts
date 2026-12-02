@@ -1,8 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AttentionUpsert } from "../records/attention";
+import { LIFE_CODE_DIR } from "../core/paths";
+import { AttentionResolve, AttentionUpsert } from "../records/attention";
 import {
   type AttentionBatchItem,
   filterAttentionBatch,
@@ -572,4 +573,23 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
   expect(sameTurn.rejected).toHaveLength(0);
   expect(sameTurn.applied).toHaveLength(2);
   expect(sameTurn.applied[1]?.state).toBe("done");
+});
+
+test("memory-attention-observer.v1 prompt JSON examples validate against strict Zod schemas", () => {
+  const prompt = readFileSync(
+    join(LIFE_CODE_DIR, "prompts", "memory-attention-observer.v1.md"),
+    "utf8"
+  );
+  const blocks = [...prompt.matchAll(/```json\n([\s\S]*?)```/g)].map(
+    (m) => m[1]
+  );
+  expect(blocks.length).toBeGreaterThanOrEqual(2);
+  const mutations = JSON.parse(blocks[1] ?? "{}") as {
+    resolves: unknown[];
+    upserts: unknown[];
+  };
+  expect(mutations.upserts).toHaveLength(1);
+  expect(mutations.resolves).toHaveLength(1);
+  expect(() => AttentionUpsert.parse(mutations.upserts[0])).not.toThrow();
+  expect(() => AttentionResolve.parse(mutations.resolves[0])).not.toThrow();
 });
