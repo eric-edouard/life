@@ -9,7 +9,6 @@ import {
   assignmentOf,
   currentAssignmentOf,
   isFull,
-  openTurn,
 } from "../host/desk-read";
 import {
   assignmentOnMatter,
@@ -34,10 +33,10 @@ import { oneMatter } from "../memory/read-matters";
 import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
 import { type AgentChange, hasFixedSubject } from "../records/registered-agent";
-import { insertAgent, stopOpenRun } from "./agent-actions";
+import { insertAgent } from "./agent-actions";
+import { fenceOpenTurn } from "./agent-turns/recover-agent-turns";
 import { type Desk, endWhenIdle, moveAssignment } from "./desk-store";
 import { setRuntime } from "./runtime-fallback";
-import { turnEnded } from "./turn-ends";
 
 // A move (decision 78, his `hand_over`): a matter's assignment to a new agent on another runtime or to the agent he
 // names (a matter move), or a whole agent to another runtime (a runtime switch). Every transition is here: apply, the
@@ -212,20 +211,6 @@ function fail(db: Desk["db"], m: MoveRow, failure: MoveFailure) {
     m.ask,
   ]);
   log("desk.move", { ask: m.ask, failure, ok: false });
-}
-
-/** The fence before a commit or a rollback: the run of `agent`'s open turn on what moves (`isMoving`) is stopped and its turn closed, so nothing runs beside the move. */
-async function fenceOpenTurn(
-  desk: Desk,
-  agent: string,
-  isMoving: (assignment: string) => boolean,
-  why: string
-) {
-  const open = openTurn(desk.db, agent);
-  if (open && isMoving(open.assignment_id)) {
-    await stopOpenRun(desk, agent, open);
-    await turnEnded(desk, open.id, { ok: false, why });
-  }
 }
 
 /**

@@ -1,0 +1,560 @@
+import { clock } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import type { AgentRole } from "../../core/names";
+import { isOwnLife } from "../../core/platform";
+import {
+  type AgentRow,
+  type AssignmentRow,
+  agentOf,
+  assignmentOf,
+  isWaiting,
+  lastTurns,
+  MAIN_ASK,
+  modelOf,
+  type TurnRow,
+  turnOf,
+} from "../../host/desk-read";
+import { MOVE_NOTES } from "../../host/move-read";
+import { inForceOf } from "../../memory/instructions";
+import type { TurnOutcome } from "../../records/registered-agent";
+import { commitAgentFiles, rulesOf, stopOpenRun } from "../agent-actions";
+import { MAIN_QUESTION } from "../agent-questions";
+import { defaultWaitOf, failuresOf, MAX_HANDED } from "../agent-wait";
+import { closeAssignmentRow, type Desk, writeWait } from "../desk-store";
+import { doorOf } from "../door-keys";
+import { keepHanded } from "../packet-records";
+import {
+  type Run,
+  type RunEnd,
+  type Agent as SessionAgent,
+  SessionLive,
+  type Usage,
+} from "../runtimes/contract";
+
+// One settlement path for every desk turn (clock wakes, Ask Life, reminders, move fencing, recovery): tracks active
+// in-process turns with their exact frozen/handed event rows and cancel hooks, marks a turn begun once, and settles
+// outcome, usage, exact event delivery, and optional thread-entry state in one atomic transaction.
+
+const REMINDER =
+  "Before you stop, call `set_wait` (what you wait for, until when) or `finish`.";
+
+const now = () => clock().toISOString();
+
+/** The names of the standing roles whose brief is Life's, not his: what their sessions are called until he names them. */
+const ROLE_NAMES: Partial<Record<AgentRole, string>> = {
+  caretaker: "Caretaker",
+  main: "Ask Life",
+  personal: "Personal",
+};
+
+/** The main session's effort when neither he nor the desk's settings set one: every runtime takes `low`. */
+const MAIN_EFFORT = "low";
+
+/** An exact assignment-scoped event row frozen at selection and revalidated before dispatch. */
+export interface SelectedEvent {
+  assignmentId: string;
+  eventId: string;
+  handed: number;
+  name: string;
+  payload: string;
+  receivedAt: string;
+  rowid: number;
+}
+
+/** In-process state for a turn this process claimed and drives. */
+export interface ActiveTurn {
+  /** Cancels an opening or running turn (used by Stop, move fencing, unbegun timeout, agent stop). */
+  cancel?: () => Promise<void> | void;
+  /** Exact event rows whose `handed` count was incremented when this turn began. */
+  handedEvents?: SelectedEvent[];
+  /** True while `tryRemind` is awaiting `runtime.send` for this turn's reminder continuation. */
+  isReminding?: boolean;
+  /** True while this process actively watches a run for this turn (false while parked on `SessionLive`). */
+  isWatched?: boolean;
+  /** Exact event rows revalidated and handed to this turn's prompt. */
+  selectedEvents?: SelectedEvent[];
+}
+
+/** Whether a session started by this turn is interactive (Ask Life, user-initiated agent/matter, card answer, main question, or work handed from Ask Life). */
+function isInteractiveStart(
+  db: Desk["db"],
+  a: Pick<AgentRow, "role">,
+  start: { assignmentId: string; at: string; cause: string }
+) {
+  if (
+    a.role === "main" ||
+    start.cause === MAIN_QUESTION ||
+    start.cause === "answer"
+  ) {
+    return true;
+  }
+  const handed = db
+    .query<{ n: number }, [string, string]>(
+      "select 1 as n from handed_work where assignment_id = ? and handed_at <= ? limit 1"
+    )
+    .get(start.assignmentId, start.at);
+  if (handed) {
+    return true;
+  }
+  return (
+    a.role === null &&
+    assignmentOf(db, start.assignmentId)?.opened_by === "owner"
+  );
+}
+
+/**
+ * The OpenRouter/pi routing speed for a session (`fast` for interactive & follow-throughs, `cheap` for background),
+ * sticky to what started that session so a session never switches hosts mid-task (#1931).
+ */
+export function sessionSpeedOf(
+  db: Desk["db"],
+  a: Pick<AgentRow, "id" | "role">,
+  start: {
+    assignmentId?: string;
+    at?: string;
+    cause?: string;
+    session: string | null;
+  }
+): "cheap" | "fast" {
+  if (a.role === "main") {
+    return "fast";
+  }
+  if (start.session) {
+    const first = db
+      .query<
+        { assignment_id: string; cause: string; started_at: string },
+        [string, string]
+      >(
+        "select assignment_id, cause, started_at from turn where agent_id = ? and session = ? order by id limit 1"
+      )
+      .get(a.id, start.session);
+    if (first) {
+      return isInteractiveStart(db, a, {
+        assignmentId: first.assignment_id,
+        at: first.started_at,
+        cause: first.cause,
+      })
+        ? "fast"
+        : "cheap";
+    }
+  }
+  if (start.assignmentId && start.cause) {
+    return isInteractiveStart(db, a, {
+      assignmentId: start.assignmentId,
+      at: start.at ?? now(),
+      cause: start.cause,
+    })
+      ? "fast"
+      : "cheap";
+  }
+  return "cheap";
+}
+
+/** What a session of `a` is given: its door, its folder, its title, its model, its routing speed (`routeSpeed`), its rules (`rulesOf`), and what holds on every request (`inForceOf`), read fresh. */
+export const sessionAgentOf = (
+  a: AgentRow,
+  routeSpeed?: "cheap" | "fast"
+): SessionAgent => {
+  const model = modelOf(a);
+  return {
+    ...model,
+    ...(routeSpeed ? { routeSpeed } : {}),
+    ...(a.role === "main"
+      ? {
+          effort: model.effort ?? MAIN_EFFORT,
+          isMainSession: true,
+          routeSpeed: "fast" as const,
+        }
+      : {}),
+    door: doorOf(a.id),
+    folder: a.folder,
+    id: a.id,
+    inForce: inForceOf(),
+    rules: rulesOf(a, isOwnLife()),
+    title: `Agent: ${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
+  };
+};
+
+/** `sessionAgentOf` with its sticky session routing speed (`sessionSpeedOf`). */
+export const sessionAgentFor = (
+  db: Desk["db"],
+  a: AgentRow,
+  start: Parameters<typeof sessionSpeedOf>[2]
+): SessionAgent => sessionAgentOf(a, sessionSpeedOf(db, a, start));
+
+/** The turns this process claimed or watches: any other open turn was started before a restart. */
+const activeByDb = new WeakMap<Desk["db"], Map<number, ActiveTurn>>();
+function activeIn(db: Desk["db"]) {
+  const turns = activeByDb.get(db) ?? new Map<number, ActiveTurn>();
+  activeByDb.set(db, turns);
+  return turns;
+}
+
+/** Tracks turn `turn` as owned by this process (merging any provided fields with an existing entry). */
+export function trackActiveTurn(
+  db: Desk["db"],
+  turn: number,
+  patch: Partial<ActiveTurn> = {}
+) {
+  const map = activeIn(db);
+  const current = map.get(turn) ?? {};
+  const next: ActiveTurn = {
+    ...current,
+    isWatched: current.isWatched ?? true,
+    ...patch,
+  };
+  map.set(turn, next);
+  return next;
+}
+
+export const activeTurnOf = (db: Desk["db"], turn: number) =>
+  activeByDb.get(db)?.get(turn);
+
+export const isWatchedTurn = (db: Desk["db"], turn: number) => {
+  const active = activeByDb.get(db)?.get(turn);
+  return Boolean(active?.isWatched || active?.isReminding);
+};
+
+export const unwatchTurn = (db: Desk["db"], turn: number) => {
+  activeByDb.get(db)?.delete(turn);
+};
+
+/**
+ * Marks turn `turn` under way, once, and increments `handed` ONLY on the exact event rows frozen and dispatched to this
+ * turn (`active.selectedEvents`): no timestamp-based acknowledgment. Records the actually incremented rows on
+ * `active.handedEvents` so settlement touches only them.
+ */
+export const markTurnBegun = (db: Desk["db"], turn: number) =>
+  db.transaction(() => {
+    const t = db
+      .query<Pick<TurnRow, "assignment_id" | "cause">, [number]>(
+        "select assignment_id, cause from turn where id = ? and begun_at is null and ended_at is null"
+      )
+      .get(turn);
+    if (!t) {
+      return false;
+    }
+    db.run("update turn set begun_at = ? where id = ?", [now(), turn]);
+    log("desk.turn", { assignment: t.assignment_id, phase: "begun", turn });
+    if (t.cause !== MOVE_NOTES) {
+      const active = activeTurnOf(db, turn);
+      const selected = active?.selectedEvents;
+      if (active && selected && selected.length > 0) {
+        const handed: SelectedEvent[] = [];
+        for (const e of selected) {
+          const { changes } = db.run(
+            "update event set handed = handed + 1 where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null",
+            [e.assignmentId, e.rowid, e.eventId, e.receivedAt]
+          );
+          if (changes > 0) {
+            handed.push(e);
+          }
+        }
+        active.handedEvents = handed;
+      }
+    }
+    return true;
+  })();
+
+/** Watches `run` of turn `turn`, marking begun and settling when it ends. */
+export function watchTurnRun(desk: Desk, turn: number, run: Run) {
+  trackActiveTurn(desk.db, turn, { isReminding: false, isWatched: true });
+  const begun = run.begun.then(
+    () => markTurnBegun(desk.db, turn),
+    () => false
+  );
+  run.ended
+    .then(async (end) => {
+      await begun;
+      return settleAgentTurn(desk, turn, end);
+    })
+    .catch((error: unknown) =>
+      log("desk.runtime", {
+        ...errorOf(error),
+        ok: false,
+        turn,
+        what: "end",
+      })
+    );
+}
+
+/**
+ * Adds a run's tokens and first-call context to turn `t` (called inside the winning transaction that sets `ended_at` or
+ * `reminded_at`, so each actual run's usage is recorded at most once).
+ */
+function applyUsage(
+  db: Desk["db"],
+  t: Pick<TurnRow, "id" | "session">,
+  usage: Usage | undefined
+) {
+  if (!usage) {
+    return;
+  }
+  db.run(
+    "update turn set tokens_in = coalesce(tokens_in, 0) + ?1, tokens_cached = coalesce(tokens_cached, 0) + ?2, tokens_out = coalesce(tokens_out, 0) + ?3, context_used = coalesce(?4, context_used), cost_usd = case when tokens_in is null then ?5 else cost_usd + ?5 end, search_usd = case when tokens_in is null then ?7 else search_usd + ?7 end where id = ?6",
+    [
+      usage.tokensIn,
+      usage.tokensCached,
+      usage.tokensOut,
+      usage.contextLast,
+      usage.billedUsd ?? null,
+      t.id,
+      usage.searchUsd ?? null,
+    ]
+  );
+  if (typeof usage.contextFirst === "number" && t.session) {
+    db.run(
+      "update session set context_at_first_call = ? where ref = ? and context_at_first_call is null",
+      [usage.contextFirst, t.session]
+    );
+  }
+}
+
+export interface SettleOptions {
+  /** Runs inside the winning terminal transaction after `turn.ended_at` and events are updated (e.g. atomic `thread_entry` write). */
+  settleInTx?: (db: Desk["db"], t: TurnRow, outcome: TurnOutcome) => void;
+}
+
+/**
+ * Ends turn `t` once inside the caller's transaction: records usage, settles only the exact `handedEvents` rows handed
+ * to this live turn (post-restart recovery leaves uncertain deliveries unresolved), updates `handed_step`, and runs
+ * `settleInTx`. Returns true only for the single winning terminal transition.
+ */
+export function closeTurnInTx(
+  db: Desk["db"],
+  t: TurnRow,
+  outcome: TurnOutcome,
+  usage: Usage | undefined,
+  options?: SettleOptions
+) {
+  const active = activeTurnOf(db, t.id);
+  unwatchTurn(db, t.id);
+  const at = now();
+  const ended = db.run(
+    "update turn set ended_at = ?, outcome = ? where id = ? and ended_at is null",
+    [at, outcome, t.id]
+  ).changes;
+  keepHanded(db, t, ended > 0 && outcome !== "failed" && outcome !== "cut");
+  if (ended === 0) {
+    return false;
+  }
+  applyUsage(db, t, usage);
+  if (outcome !== "notes") {
+    log("desk.turn", {
+      assignment: t.assignment_id,
+      ok: outcome !== "failed",
+      outcome,
+      phase: "ended",
+      tokensOut: usage?.tokensOut,
+      turn: t.id,
+    });
+    if (outcome !== "cut" && active?.handedEvents?.length) {
+      const sql =
+        outcome === "waited" || outcome === "finished"
+          ? "update event set consumed_at = ? where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null"
+          : `update event set dropped_at = ? where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and handed >= ${MAX_HANDED} and consumed_at is null and dropped_at is null`;
+      for (const e of active.handedEvents) {
+        db.run(sql, [at, e.assignmentId, e.rowid, e.eventId, e.receivedAt]);
+      }
+    }
+  }
+  options?.settleInTx?.(db, t, outcome);
+  return true;
+}
+
+/** An assignment whose first turn failed before it began is closed, not retried, with why (`why_not_started`). */
+function endNotStarted({ db }: Desk, t: TurnRow, why: string) {
+  if (lastTurns(db, t.assignment_id, 2).length !== 1 || t.begun_at || t.move) {
+    return false;
+  }
+  closeAssignmentRow(db, t.assignment_id, {
+    outcome: null,
+    whyNotStarted: why,
+  });
+  return true;
+}
+
+/** After a failed turn of `s`: once its retries are spent, the default wait stands. */
+function afterFailure({ db }: Desk, a: AgentRow, s: AssignmentRow) {
+  if (isWaiting(a, s) && failuresOf(lastTurns(db, s.id)) >= MAX_HANDED) {
+    writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
+  }
+}
+
+/**
+ * Decides and records a reminder continuation before sending it, applying run 1's usage atomically with `reminded_at`.
+ * Returns `"reminded"` when the turn continues (watching the reminder run or parked on `SessionLive`), `"closed"` when
+ * another finalizer won first, or `{ fallback: true, usageRecorded }` when no reminder ran and `default_wait` should close.
+ */
+async function tryRemind(
+  desk: Desk,
+  t: TurnRow,
+  a: AgentRow,
+  usage: Usage | undefined
+): Promise<"closed" | "reminded" | { fallback: true; usageRecorded: boolean }> {
+  const { db } = desk;
+  const decision = db.transaction(() => {
+    const cur = turnOf(db, t.id);
+    const curAgent = agentOf(db, a.id);
+    if (!cur || cur.ended_at || activeTurnOf(db, t.id)?.isReminding) {
+      return { kind: "closed" as const };
+    }
+    const runtime = curAgent && desk.runtimes[curAgent.runtime];
+    if (
+      cur.reminded_at ||
+      curAgent?.status !== "active" ||
+      !curAgent.session ||
+      !runtime
+    ) {
+      return { kind: "no_remind" as const };
+    }
+    const changed = db.run(
+      "update turn set reminded_at = ? where id = ? and reminded_at is null and ended_at is null",
+      [now(), t.id]
+    ).changes;
+    if (changed === 0) {
+      return { kind: "closed" as const };
+    }
+    applyUsage(db, cur, usage);
+    trackActiveTurn(db, t.id, { isReminding: true });
+    return {
+      agent: curAgent,
+      kind: "send" as const,
+      runtime,
+      session: curAgent.session,
+    };
+  })();
+  if (decision.kind === "closed") {
+    return "closed";
+  }
+  if (decision.kind === "no_remind") {
+    return { fallback: true, usageRecorded: false };
+  }
+  try {
+    const sessionAgent = sessionAgentFor(db, decision.agent, {
+      assignmentId: t.assignment_id,
+      at: t.started_at,
+      cause: t.cause,
+      session: decision.session,
+    });
+    const run = await decision.runtime.send(
+      sessionAgent,
+      decision.session,
+      REMINDER
+    );
+    // Another finalizer (e.g. move fencing) may have closed the turn while `runtime.send` was awaiting.
+    const after = turnOf(db, t.id);
+    if (!after || after.ended_at) {
+      unwatchTurn(db, t.id);
+      await stopOpenRun(desk, decision.agent.id, {
+        ...t,
+        session: decision.session,
+      });
+      return "closed";
+    }
+    watchTurnRun(desk, t.id, run);
+    return "reminded";
+  } catch (error) {
+    if (error instanceof SessionLive) {
+      db.transaction(() => {
+        const { changes } = db.run(
+          "update turn set reminded_at = null, outcome = coalesce(outcome, 'default_wait') where id = ? and ended_at is null",
+          [t.id]
+        );
+        if (changes > 0) {
+          // Keep `ActiveTurn.handedEvents` intact while parked in this process; mark unwatched so `endLostTurns` resumes it.
+          trackActiveTurn(db, t.id, { isReminding: false, isWatched: false });
+        } else {
+          unwatchTurn(db, t.id);
+        }
+      })();
+      return "reminded";
+    }
+    trackActiveTurn(db, t.id, { isReminding: false });
+    log("desk.runtime", {
+      agent: decision.agent.id,
+      ...errorOf(error),
+      ok: false,
+      what: "remind",
+    });
+    return { fallback: true, usageRecorded: true };
+  }
+}
+
+/**
+ * Settles desk turn `turn` when its run ends (`failed` when `!end.ok`); a no-op once closed so racing or late
+ * finalizers never touch the turn or double-count usage. A turn ends by `set_wait` or `finish`; with neither, the desk
+ * reminds it once (a continuation of the same turn), then sets the default wait. `MAIN_ASK` settles as `replied` on
+ * `end.ok`. Post-terminal side effects (`commitAgentFiles`) run after the durable transaction commits.
+ */
+export async function settleAgentTurn(
+  desk: Desk,
+  turn: number,
+  end: RunEnd,
+  options?: SettleOptions
+) {
+  const { db } = desk;
+  const t = turnOf(db, turn);
+  const a = t && !t.ended_at && agentOf(db, t.agent_id);
+  const s = a && assignmentOf(db, t.assignment_id);
+  if (!(t && a && s)) {
+    unwatchTurn(db, turn);
+    return false;
+  }
+  const { usage } = end;
+  let closed = false;
+  if (t.cause === MOVE_NOTES) {
+    closed = db.transaction(() =>
+      closeTurnInTx(db, t, "notes", usage, options)
+    )();
+  } else if (!end.ok) {
+    closed = db.transaction(() => {
+      const ok = closeTurnInTx(db, t, "failed", usage, options);
+      if (
+        ok &&
+        !endNotStarted(
+          desk,
+          t,
+          end.why ?? "its first turn ended before it began"
+        )
+      ) {
+        afterFailure(desk, a, s);
+      }
+      return ok;
+    })();
+  } else if (
+    t.cause === MAIN_ASK ||
+    t.outcome === "waited" ||
+    t.outcome === "finished" ||
+    t.outcome === "replied"
+  ) {
+    const outcome: TurnOutcome =
+      t.cause === MAIN_ASK ? "replied" : (t.outcome as TurnOutcome);
+    closed = db.transaction(() =>
+      closeTurnInTx(db, t, outcome, usage, options)
+    )();
+  } else {
+    const reminded = await tryRemind(desk, t, a, usage);
+    if (reminded === "reminded" || reminded === "closed") {
+      return false;
+    }
+    closed = db.transaction(() => {
+      const ok = closeTurnInTx(
+        db,
+        t,
+        "default_wait",
+        reminded.usageRecorded ? undefined : usage,
+        options
+      );
+      if (ok && isWaiting(a, s)) {
+        writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
+      }
+      return ok;
+    })();
+  }
+  if (closed) {
+    commitAgentFiles(a, s);
+  }
+  return closed;
+}

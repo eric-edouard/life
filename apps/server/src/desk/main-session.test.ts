@@ -29,6 +29,7 @@ import type { MainSessionLine } from "../records/main-session-wire";
 import type { AgentChange } from "../records/registered-agent";
 import { openAssignment, register, rulesOf } from "./agent-actions";
 import { applyAgentChanges } from "./agent-changes";
+import { endLostTurns } from "./agent-turns/recover-agent-turns";
 import { receiveComplaints } from "./complaint-intake";
 import { wakeDue } from "./desk-clock";
 import { doorFetch } from "./desk-door";
@@ -45,7 +46,6 @@ import { ownAssignmentOf } from "./role-agents";
 import { SessionLive } from "./runtimes/contract";
 import { readSpokenAsk, receiveSpokenAsks } from "./spoken-ask-intake";
 import { askedOf, callDoorOf, setup } from "./test-desk";
-import { endLostTurns } from "./turn-ends";
 
 // The main session (Ask Life, slice 1): registered on his first words, one desk turn per ask on a session the runtime
 // keeps, its lines heard as they come, its answer the words after its last tool call; one ask at a time, a retry under

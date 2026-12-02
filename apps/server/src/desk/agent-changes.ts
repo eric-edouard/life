@@ -26,11 +26,11 @@ import { AgentChange, hasFixedSubject } from "../records/registered-agent";
 import {
   openAssignment,
   register,
-  stopOpenRun,
   withdrawOpenCards,
   writeSubject,
 } from "./agent-actions";
 import { applyHandOver, type HandOverFacts } from "./agent-moves";
+import { cancelOpenTurn } from "./agent-turns/recover-agent-turns";
 import { continueOnMac } from "./continue-on-mac";
 import { closeAssignmentRow, type Desk, saveCursor } from "./desk-store";
 import { ownAssignmentOf, standingAgentOf } from "./role-agents";
@@ -436,7 +436,7 @@ export async function applyAgentChanges(desk: Desk) {
     });
     if ("id" in r && (ask.agentChange as AgentChange).action === "stop") {
       // His stop ends the turn under way too (his yes of 20 Nov 2026): its run is stopped, the turn closes `failed`.
-      await stopOpenRun(desk, r.id);
+      await cancelOpenTurn(desk, r.id);
       await withdrawOpenCards(
         db,
         { agent_id: r.id },

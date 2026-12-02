@@ -1,4 +1,5 @@
 import {
+  PrePromptCancelled,
   type Run,
   type RunEnd,
   type Runtime,
@@ -47,6 +48,10 @@ export function fakeRuntime() {
     continued: [] as string[],
     /** Runs inside `send` before it answers: a turn that calls the door before its runtime's CLI returns. */
     duringSend: undefined as (() => Promise<void>) | undefined,
+    /** Runs inside `talk` while opening (before prompting): lets tests race Stop against session opening. */
+    duringTalk: undefined as
+      | ((signal?: AbortSignal) => Promise<void>)
+      | undefined,
     /** Ends the session's last run, as its process exiting: with the `usage` it reports and, failed, its `why`; `isBegunLate`: its `begun` settles just after, as a transcript poll does. */
     exit(
       ref: string,
@@ -143,12 +148,21 @@ export function fakeRuntime() {
         fake.exit(ref, false);
         return Promise.resolve();
       },
-      talk(agent, ref, message, onUpdate) {
+      async talk(agent, ref, message, onUpdate, signal) {
+        if (signal?.aborted) {
+          throw new PrePromptCancelled("cancelled");
+        }
         if (ref && sessions.get(ref)?.running) {
-          return Promise.reject(new SessionLive(`session ${ref} is running`));
+          throw new SessionLive(`session ${ref} is running`);
         }
         if (fake.isFailing) {
-          return Promise.reject(new Error("cannot talk"));
+          throw new Error("cannot talk");
+        }
+        if (fake.duringTalk) {
+          await fake.duringTalk(signal);
+        }
+        if (signal?.aborted) {
+          throw new PrePromptCancelled("cancelled");
         }
         if (!ref) {
           startedCount += 1;
@@ -157,7 +171,7 @@ export function fakeRuntime() {
         sessions.set(r, { running: true });
         hearers.set(r, onUpdate);
         fake.said.push({ message, ref: r, rules: agent.rules });
-        return Promise.resolve({ ...run(r), link: `fake://${r}`, ref: r });
+        return { ...run(r), link: `fake://${r}`, ref: r };
       },
     } satisfies Runtime,
     /** Every message given to a session, in order: `start`'s brief, each `send` and each `talk` (with the rules it holds). */

@@ -17,13 +17,13 @@ import type { Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { TOP_AT } from "../records/unit";
 import { askDecision, register, setWait } from "./agent-actions";
+import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
 import { wakeDue } from "./desk-clock";
 import { doorFetch } from "./desk-door";
 import { type Desk, openDesk } from "./desk-store";
 import { doorOf } from "./door-keys";
 import { askMainSession } from "./main-session";
 import { fakeRuntime } from "./runtimes/fake-runtime";
-import { turnEnded } from "./turn-ends";
 
 // The desk's tests' helpers: a fake runtime, the clock faked, a made-up chat (`wait-contract.test.ts`), a made-up book.
 
@@ -98,7 +98,9 @@ export function setup() {
     if (s) {
       s.running = false;
     }
-    await turnEnded(desk, openTurn(desk.db, id)?.id ?? 0, { ok: !failed });
+    await settleAgentTurn(desk, openTurn(desk.db, id)?.id ?? 0, {
+      ok: !failed,
+    });
   };
   /** A registered agent after its first turn: waiting for Ana's messages until `until`. */
   const waiting = async (until = HOUR) => {

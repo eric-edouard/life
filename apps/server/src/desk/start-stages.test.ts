@@ -10,10 +10,10 @@ import { openTurn } from "../host/desk-read";
 import { expectWire } from "../host/http/wire-fixture";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 import { register } from "./agent-actions";
+import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
 import { type Desk, openDesk } from "./desk-store";
 import { fakeRuntime } from "./runtimes/fake-runtime";
 import { ticking } from "./test-ticker";
-import { turnEnded } from "./turn-ends";
 
 // `change_registered_agent`'s answer: a start's stages as the desk's facts are written, from a made-up store and the
 // fake runtime. The desk ticks here as its clock does: his word applied, then the turns due.
@@ -119,7 +119,9 @@ async function start(n: number, said: string, limitMs = 5000, after = 300) {
     "update turn set outcome = 'waited' where agent_id = ? and ended_at is null",
     [personal]
   );
-  await turnEnded(desk, openTurn(desk.db, personal)?.id ?? 0, { ok: true });
+  await settleAgentTurn(desk, openTurn(desk.db, personal)?.id ?? 0, {
+    ok: true,
+  });
   return { result, steps };
 }
 

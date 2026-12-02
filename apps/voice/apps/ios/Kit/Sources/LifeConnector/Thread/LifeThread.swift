@@ -349,10 +349,10 @@ public final class LifeThread {
     /// His Stop: the ask Life is on ends; the asks queued after it still run.
     public func stop() async {
         let pairing = currentPairing
-        guard let running = pending.first(where: { $0.phase == .sending }) else { return }
+        guard let running = pending.first(where: { $0.phase == .sending && !stopped.contains($0.id) }) else { return }
         stopped.insert(running.id)
         guard pairing == currentPairing else { return }
-        _ = try? await api.askMainSession(.stop, answerKey: nil, onProgress: { _ in })
+        _ = try? await api.askMainSession(.stop, answerKey: running.key, onProgress: { _ in })
     }
 
     /// His reaction to an answer (one emoji; the same again takes it off the screen only, Life keeps its copy).

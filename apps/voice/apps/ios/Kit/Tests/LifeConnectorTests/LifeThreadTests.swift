@@ -229,14 +229,34 @@ private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"ac
     let thread = LifeThread(api: life)
     thread.ask("Hello", screen: MainSessionScreen())
     try await until { held.hasStarted() }
+    let askKey = try #require(thread.entries.first?.key)
     await thread.stop()
     held.release()
     try await until { thread.entries.first?.phase == .answered }
     await thread.react(thread.entries[0].id, with: "👍")
     let sent = life.askedRequests.withLock { $0 }
+    let keys = life.askedKeys.withLock { $0 }
     #expect(sent.dropFirst().allSatisfy { $0.words == nil })
     #expect(sent.contains { $0.stop == true } && sent.contains { $0.react?.with == "👍" })
+    #expect(keys.count >= 2 && keys[1] == askKey)
     #expect(life.requests.withLock { $0.isEmpty })
+}
+
+@MainActor @Test func stopBindsToTheFirstUnstoppedAskAndNeverRestopsIt() async throws {
+    let life = FakeLife()
+    let held = holdReply(life)
+    defer { held.release() }
+    let thread = LifeThread(api: life)
+    thread.ask("First", screen: MainSessionScreen())
+    try await until { held.hasStarted() }
+    let firstKey = try #require(thread.entries.first?.key)
+    await thread.stop()
+    // Pressing Stop again while the first ask is already marked stopped does not re-send Stop for it.
+    await thread.stop()
+    let stops = life.askedRequests.withLock { $0.filter { $0.stop == true } }
+    let keys = life.askedKeys.withLock { $0 }
+    #expect(stops.count == 1)
+    #expect(keys.count == 2 && keys[1] == firstKey)
 }
 
 @Test func aFenceTheServerNeverSentIsNotDrawn() {
