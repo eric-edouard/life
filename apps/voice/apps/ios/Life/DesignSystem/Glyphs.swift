@@ -5,7 +5,7 @@ import SwiftUI
 struct Glyph: View {
     enum Mark {
         case search, mic, send, close, fold, offline, mac, open, tick, bubble, calendar, pin, doc, person, undo, back,
-            stop, clock, card, wave, life, bank, speak, full, paintbrush
+            stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play, shield
 
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
@@ -48,6 +48,21 @@ struct Glyph: View {
                 )
             case .bank: ("M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18", 1.8)
             case .wave: ("M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2", 1.8)
+            case .bell: ("M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18c0 0-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0", 1.8)
+            case .heart:
+                (
+                    "M12 20.5C7 17 4.5 13.5 4.5 10.3A4.3 4.3 0 0 1 12 7.5a4.3 4.3 0 0 1 7.5 2.8c0 3.2-2.5 6.7-7.5 10.2Z",
+                    1.8
+                )
+            case .camera:
+                (
+                    "M4 8.5h3l1.5-2h7l1.5 2h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2ZM15.5 14a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z",
+                    1.8
+                )
+            case .moon: ("M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z", 1.8)
+            case .pulse: ("M3 12h4l2.5-6 4 12 2.5-6H21", 1.8)
+            case .play: ("M8 6.5 18 12 8 17.5Z", 1.8)
+            case .shield: ("M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z", 1.8)
             // Life's own mark (`assets/brand/life-l.svg`), filled: a fix of Life's.
             case .life:
                 (

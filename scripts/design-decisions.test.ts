@@ -98,9 +98,33 @@ const checks: Record<string, () => void> = {
     expect(components).toContain("function specimen(item)");
     expect(components).not.toContain("variants.map");
   },
+  "inline-qr-pairing": () => {
+    const primitives = app("DesignSystem/OnboardingFlowPrimitives");
+    expect(primitives).toContain("struct OnboardingPairStage");
+    expect(primitives).toContain("struct PairMenuBarInstruction");
+    expect(primitives).toContain("struct PairOtherOptionsSheet");
+    expect(read("apps/mac/Sources/LifeApp/MenuBar.swift")).toContain(
+      "Pair iPhone…"
+    );
+  },
+  "inline-setup-card": () => {
+    expect(app("Onboarding/OnboardingView")).toContain("AirySetupRow(");
+    expect(app("Onboarding/OnboardingView")).toContain("AllSetInlineCard(");
+    expect(app("DesignSystem/ZoomPageShell")).toContain("struct ZoomPageShell");
+  },
   "latest-suggestions": () => {
     expect(read(".claude/skills/life-design/SKILL.md")).toContain(
       "follow-ups only under latest answer; no rotating empty-field suggestions"
+    );
+  },
+  "onboarding-single-stage": () => {
+    const flow = app("Onboarding/OnboardingFlowView");
+    expect(flow).toContain(".safeAreaBar(edge: .top");
+    expect(flow).toContain(".safeAreaBar(edge: .bottom");
+    expect(flow).toContain(".scrollEdgeEffectStyle(.soft, for: .vertical)");
+    expect(flow).toContain("AllSetCelebrationMark(");
+    expect(app("DesignSystem/LaunchSplashView")).toContain(
+      "struct LaunchSplashOverlay"
     );
   },
   "permission-reason": () => {
@@ -141,6 +165,18 @@ const checks: Record<string, () => void> = {
     );
     expect(local).toContain("ThreadTurns.phoneAnswer(to: words)");
     expect(local).toMatch(ANSWERED_ENTRY);
+  },
+  "sage-brand-green": () => {
+    expect(read("assets/brand/tokens.css")).toContain(
+      "--ok: light-dark(#2c7a4b, #78b88a)"
+    );
+    expect(phone("Shared/Palette.swift")).toContain(
+      "static let ok = token(dark: 0x78b88a, light: 0x2c7a4b)"
+    );
+    expect(read("apps/mac/Sources/LifeApp/Brand.swift")).toContain(
+      "static let ok = Color(light: 0x2c7a4b, dark: 0x78b88a)"
+    );
+    expect(read("apps/server/src/memory/email.ts")).toContain('ok: "#2c7a4b"');
   },
   "send-cancellation": () => {
     expect(library.SentLine({ phase: "final" })).not.toContain("<button");

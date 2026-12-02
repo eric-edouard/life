@@ -8,22 +8,32 @@ struct MenuBar: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      ForEach(rows) { integration in
-        IntegrationRow(
-          integration: integration,
-          onSignIn: integration.needsSignIn == true
-            ? {
-              if let network = integration.network {
-                NetworkSignInWindow.show(network: network, title: integration.name, supervisor: supervisor)
-              }
-            } : nil,
-          onOpenFDA: integration.isMissingFullDiskAccess
-            ? {
-              if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
-                NSWorkspace.shared.open(url)
-              }
-            } : nil
-        )
+      if isLoadingIntegrations {
+        HStack(spacing: 10) {
+          Spinner()
+          Text(supervisor.info == nil ? "Starting Life…" : "Checking connections…")
+            .font(Brand.sans(13))
+            .foregroundStyle(Brand.muted)
+        }
+        .menuRow()
+      } else {
+        ForEach(rows) { integration in
+          IntegrationRow(
+            integration: integration,
+            onSignIn: integration.needsSignIn == true
+              ? {
+                if let network = integration.network {
+                  NetworkSignInWindow.show(network: network, title: integration.name, supervisor: supervisor)
+                }
+              } : nil,
+            onOpenFDA: integration.isMissingFullDiskAccess
+              ? {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+                  NSWorkspace.shared.open(url)
+                }
+              } : nil
+          )
+        }
       }
       Color.clear.frame(height: 6)
       actions
@@ -34,6 +44,11 @@ struct MenuBar: View {
     .foregroundStyle(Brand.fg)
     .environment(\.colorScheme, .dark)
     .task { await supervisor.refreshIntegrations() }
+  }
+
+  /// True right after launch while the supervisor is still reading Life's state or waiting for the gateway's first read.
+  private var isLoadingIntegrations: Bool {
+    supervisor.info == nil || (supervisor.info?.started == true && supervisor.integrations.isEmpty)
   }
 
   /// The rows: nothing while Life isn't started, else what is broken or waits on him, then the list's own order.
@@ -65,9 +80,11 @@ struct MenuBar: View {
       }
       .buttonStyle(.plain)
       .menuRow()
-      Button("Open Life on your phone") { SetupWindow.show(supervisor: supervisor, step: "phone") }
-        .buttonStyle(.plain)
-        .menuRow()
+      Button("Pair iPhone…") {
+        SetupWindow.show(supervisor: supervisor, step: "phone")
+      }
+      .buttonStyle(.plain)
+      .menuRow()
       Button("Quit Life") {
         supervisor.stop()
         NSApp.terminate(nil)

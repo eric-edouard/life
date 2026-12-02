@@ -29,6 +29,13 @@ enum Helper {
   /// its own as files now, `SECRETS` in `core/secret.ts`).
   static var environment: [String: String] {
     var env = ProcessInfo.processInfo.environment
+    // Guard against inherited ephemeral TMPDIRs (e.g. launcher shells whose temp folder is later deleted):
+    // compiled Bun helpers extract native addons (.node) into TMPDIR at runtime.
+    let currentTmp = env["TMPDIR"] ?? ""
+    var isDir: ObjCBool = false
+    if currentTmp.isEmpty || !FileManager.default.fileExists(atPath: currentTmp, isDirectory: &isDir) || !isDir.boolValue {
+      env["TMPDIR"] = FileManager.default.temporaryDirectory.path
+    }
     env["PATH"] = path
     env["LIFE_CODE_DIR"] = resources.path
     env["LIFE_OWNER_DATA_DIR"] = data.path

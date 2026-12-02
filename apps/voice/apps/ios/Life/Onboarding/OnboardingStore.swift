@@ -16,9 +16,23 @@ final class OnboardingStore {
         self.life = life
     }
 
+    /// Phone accesses applicable to this device.
+    static var activeAccesses: [PhoneAccess] {
+        PhoneAccess.allCases.filter { $0 != .health || AppleHealthReader.isAvailable }
+    }
+
     /// Where each row of "Set up your phone" stands, read from what the phone really has.
     func status(_ access: PhoneAccess) -> PhoneAccess.Status {
-        permissions.status(access, hasPendant: capture.hasKnownPendant, hasNoPendant: record.hasNoPendant)
+        let live = permissions.status(access, hasPendant: capture.hasKnownPendant, hasNoPendant: record.hasNoPendant)
+        if PhoneAccess.isPending(live), record.skippedAccesses.contains(access) {
+            return .skipped
+        }
+        return live
+    }
+
+    /// Only the active phone accesses that are not yet set up.
+    var pendingAccesses: [PhoneAccess] {
+        Self.activeAccesses.filter { PhoneAccess.isPending(status($0)) }
     }
 
     /// The step to ask now: the setup interview once onboarding has begun.
@@ -27,10 +41,32 @@ final class OnboardingStore {
     /// The ones he left that the phone still has no answer for.
     var left: [OnboardingStep] { record.shownLeft() }
 
+    /// Unfinished onboarding steps (unasked or deferred).
+    var pendingSteps: [OnboardingStep] {
+        record.pendingSteps()
+    }
+
+    /// Total unfinished setup items (pending phone accesses + unfinished onboarding steps).
+    var remainingCount: Int {
+        pendingAccesses.count + pendingSteps.count
+    }
+
     /// What iOS and Life answer now: the questions that need no asking.
     func refresh() async {
         await permissions.refresh(noting: life.thread)
         await life.refreshIntegrations()
+    }
+
+    /// Whether the dedicated screen-by-screen onboarding flow should show after a first pairing.
+    /// Existing users who already answered steps before `hasCompletedFlow` existed stay on the thread.
+    var shouldShowFlow: Bool {
+        record.isBegun && !record.hasCompletedFlow && record.answered.isEmpty && !pendingAccesses.isEmpty
+    }
+
+    /// Marks the dedicated screen-by-screen onboarding flow complete so the user lands cleanly in the thread.
+    func completeFlow() {
+        record.hasCompletedFlow = true
+        record.save(.standard)
     }
 
     /// A first pairing began it. The end-to-end flows never meet it.
@@ -39,6 +75,7 @@ final class OnboardingStore {
             if E2E.isOn { return }
         #endif
         record.begin()
+        record.hasCompletedFlow = false
         record.save(.standard)
     }
 
@@ -57,6 +94,14 @@ final class OnboardingStore {
     /// He has a pendant after all, or none: its row reads not asked, or skipped.
     func setNoPendant(_ hasNone: Bool) {
         record.hasNoPendant = hasNone
+        if hasNone { record.skippedAccesses.insert(.pendant) } else { record.skippedAccesses.remove(.pendant) }
+        record.save(.standard)
+    }
+
+    /// Dismisses a single phone access from the setup list (still configurable anytime in Settings).
+    func skip(_ access: PhoneAccess) {
+        record.skippedAccesses.insert(access)
+        if access == .pendant { record.hasNoPendant = true }
         record.save(.standard)
     }
 

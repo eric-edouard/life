@@ -159,7 +159,95 @@
                 Sample("SetupExample") {
                     ForEach(PhoneAccess.allCases, id: \.self) { SetupExample(access: $0) }
                 },
-            ]
+                Sample("SetupDismissButton") { SetupDismissButton(label: "Dismiss") {} },
+                Sample("AllSetInlineCard") { AllSetInlineCard {} },
+                Sample("AirySetupRow") {
+                    AirySetupRow(
+                        access: .notifications,
+                        subtitle: "Get a tap when something needs you",
+                        isFlagged: false,
+                        isApproved: false,
+                        onToggle: {}
+                    ) {
+                        SetupPill(title: "Allow") {}
+                    }
+                },
+                Sample("SkipAccessPill") { SkipAccessPill(title: "Not now") {} },
+                Sample("SpringPressStyle") {
+                    Button("Press") {}.buttonStyle(SpringPressStyle())
+                },
+                Sample("LaunchSplashOverlay") {
+                    LaunchSplashOverlay(replayToken: 0).frame(height: 140)
+                },
+                Sample("OnboardingAmbientGlow") {
+                    OnboardingAmbientGlow().frame(height: 120)
+                },
+                Sample("OnboardingHeroMark") {
+                    HStack(spacing: Metrics.Spacing.l) {
+                        OnboardingHeroMark(kind: .pair)
+                        OnboardingHeroMark(kind: .access(.notifications))
+                        OnboardingHeroMark(kind: .access(.microphone))
+                    }
+                },
+                Sample("AllSetCelebrationMark") { AllSetCelebrationMark(isPresented: true) },
+                Sample("OnboardingActionButton") {
+                    OnboardingActionButton(title: "Allow") {}
+                    OnboardingActionButton(title: "Allow", state: .loading) {}
+                    OnboardingActionButton(title: "Allow", state: .approved) {}
+                },
+                Sample("OnboardingQuietButton") {
+                    OnboardingQuietButton(title: "Not now") {}
+                    OnboardingQuietButton(title: "Other options", look: .pill) {}
+                },
+                Sample("OnboardingPasteButton") { OnboardingPasteButton(refusal: .constant(nil)) },
+                Sample("OnboardingProgressIndicator") {
+                    OnboardingProgressIndicator(currentIndex: 2, totalCount: 6)
+                },
+                Sample("PairMenuBarInstruction") { PairMenuBarInstruction() },
+                Sample("OnboardingPairStage") {
+                    OnboardingPairStage(scannerState: .notAsked, errorMessage: nil) { Color.clear }
+                },
+                Sample("PairOtherOptionsSheet") { PairOtherOptionsSheet {} },
+                Sample("OnboardingCompactPreview") {
+                    ForEach([PhoneAccess.notifications, .location, .microphone, .health], id: \.self) {
+                        OnboardingCompactPreview(access: $0)
+                    }
+                },
+                Sample("OnboardingOptionCard") {
+                    OnboardingOptionCard(title: "Omi", subtitle: "Worn as a necklace", isSelected: true, badge: nil) {}
+                    OnboardingOptionCard(
+                        title: "Limitless", subtitle: "Clipped on clothing", isSelected: false, badge: nil
+                    ) {}
+                },
+                Sample("QRScannerChrome") {
+                    QRScannerChrome(hint: "Point at the QR code on your Mac", errorMessage: nil) {}
+                        .frame(height: 220)
+                },
+                Sample("OnboardingNoteCard") {
+                    OnboardingNoteCard(
+                        icon: .shield,
+                        title: "macbook-pro.local",
+                        message: "End-to-end encrypted.\nYour data stays on your Mac."
+                    )
+                },
+                Sample("ZoomBackdropBlur") { ZoomBackdropBlur(isPresented: true).frame(height: 100) },
+                Sample("ZoomPageShell") { ZoomPageShellSample() },
+            ] + devVariantSamples
+        }
+
+        private var devVariantSamples: [Sample] {
+            #if DEV_VARIANT
+                [
+                    Sample("DevVariantBarPill") {
+                        DevVariantBarPill().environment(DevVariantStore())
+                    },
+                    Sample("DevVariantRailButtons") {
+                        VStack { DevVariantRailButtons() }.environment(DevVariantStore())
+                    },
+                ]
+            #else
+                []
+            #endif
         }
 
         private static let rowStates: [RowState] = [
@@ -181,6 +269,17 @@
                 StateMark(glyph: .flag, word: "Off")
                 RowButton(title: "Open") {}
             }
+        }
+    }
+
+    private struct ZoomPageShellSample: View {
+        @Namespace private var namespace
+
+        var body: some View {
+            ZoomPageShell(sourceID: "sample", namespace: namespace, bottomBar: { EmptyView() }) {
+                Text("Focus page content")
+            }
+            .frame(height: 200)
         }
     }
 #endif

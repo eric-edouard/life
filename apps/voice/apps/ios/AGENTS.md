@@ -33,7 +33,7 @@ The design data (`apps/voice/fixtures/design/`, one JSON file per connector read
   scheme) from the current working tree in Debug, exports an Ad Hoc `.ipa`, and serves it over private tailnet HTTPS
   (`tailscale serve --bg --https=8444`) so the phone installs away from the Mac without touching the daily-driver app.
 - **Write SwiftUI** after reading Xcode's own `swiftui-whats-new-27` and `swiftui-specialist` skills, in
-  `/Applications/Xcode.app/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources/`.
+  `/Applications/Xcode.app/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources/`, and the scoped iOS UI & motion skills in `apps/voice/apps/ios/.skills/` (`apple-motion-feel`, `liquid-glass`, `liquid-glass-motion`, `swiftui-ui-patterns`) when designing or animating interfaces.
 
 ## Worth knowing
 

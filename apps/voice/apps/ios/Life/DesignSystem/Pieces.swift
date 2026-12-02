@@ -36,8 +36,11 @@ struct PillStyle: ButtonStyle {
         .padding(.vertical, Metrics.Spacing.s)
         .frame(maxWidth: .infinity, minHeight: size.rawValue)
         .background(isFilled ? (kind == .done ? Palette.ok : Palette.fg) : Palette.tint, in: shape)
-        .motion(Motion.standard, value: kind == .done)
-        .opacity(isBusy ? 1 : isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+        .scaleEffect(configuration.isPressed && !isBusy ? 0.97 : 1)
+        .motion(Motion.pillPress, value: configuration.isPressed)
+        .motion(Motion.standard, value: kind)
+        .motion(Motion.standard, value: isBusy)
+        .opacity(isBusy ? 1 : isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
         .contentShape(shape)
         .allowsHitTesting(!isBusy)
     }
@@ -272,13 +275,15 @@ struct BadgedIcon: View {
 
     var body: some View {
         Image(systemName: symbol)
+            .offset(x: -2, y: 3)
             .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
             .overlay(alignment: .topTrailing) {
-                Text("\(count)").font(.metaStrong).monospacedDigit().foregroundStyle(Palette.on)
-                    .padding(.horizontal, Metrics.Spacing.xs).frame(
+                Text(count > 99 ? "99+" : "\(count)").font(.metaStrong).monospacedDigit().foregroundStyle(Palette.on)
+                    .padding(.horizontal, Metrics.Spacing.xs + 1).frame(
                         minWidth: Metrics.countBadge, minHeight: Metrics.countBadge
                     )
                     .background(color, in: .capsule).fixedSize()
+                    .offset(x: 4, y: -2)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(title), \(count)")

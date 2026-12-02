@@ -24,13 +24,16 @@ description: >
 ## Look, chrome, and motion
 
 - Life brand wins: pure black dark theme and light theme (both count), cream (`fg`), Manrope, quiet fills, spacious layout (`assets/brand/tokens.css`, `docs/brand.md`).
-- No decorative borders, hairlines, or drop shadows; native iOS Liquid Glass for floating chrome (ask pill, top controls) and native `.soft` scroll edges.
-- Colour always means something: `flag` (needs you), `ai` (agent/guess), `ok` (done).
-- Keep Dynamic Type, accessible 44 pt tap targets, and Reduce Motion (cross-fade instead of travel).
+- **Hard zero-borders rule:** no `.stroke` borders, outlines, hairlines, or drop shadows on cards, option rows, previews, or viewfinders (only the draft's dashed outline and the edge glow are exceptions).
+- **Airy, floaty chrome:** native iOS Liquid Glass for floating controls (ask pill, top bar, back circle) and `.safeAreaBar(edge: .bottom)` + `.scrollEdgeEffectStyle(.soft, for: .vertical)` so footers float over full-bleed blurred scroll edges — never opaque bottom bars slicing scrolled content.
+- **Radical simplicity in motion:** beauty comes from simplicity, never layered rings/gradients/discs. Guided multi-step flows stay on one continuous stage (exit cleanly to invisible before next step enters; never overlap fade-out/fade-in); allow tapping confirmed states to advance early.
+- **Calm semantic colour:** `flag` (needs you), `ai` (agent/guess), `ok` (calm sage green, restrained to the confirmed control/checkmark — never flooding glow + hero + button together). Always match app icons (`Glyph(.mic)` for microphone, vector `LifeLMark` for Life's menu bar icon).
+- Keep Dynamic Type, accessible 44 pt tap targets, generous pill horizontal padding (always wider than vertical), and Reduce Motion (cross-fade instead of travel).
 
 ## Core UX and copy
 
-- Opening screen: greeting + broken items + ≤3 blocking asks plus a pill for the rest.
+- Opening screen: clean Welcome on >5 min return — greeting + broken items + ≤3 blocking asks plus a pill for the rest; hide scrollbars on guided onboarding screens.
+- Direct, zero-fluff copy: never use em dashes (`—`) or en dashes (`–`) in user-facing UI text; control line breaks intentionally on centered titles/captions so words never dangle awkwardly; be explicit that Life on Mac lives in the menu bar.
 - Two or three useful follow-ups only under latest answer; no rotating empty-field suggestions.
 - Semantic blocks only: `document`, `items`, `phrase`, `pictures`, `place`, `question`, `settings`, `table`, `which_person`.
 - Cards: question or verb-first title, what/why/consequence, one full-width primary action, equal secondary pills, ≤3-word button labels, sentence case, never show agent/model/system names.

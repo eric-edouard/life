@@ -8,14 +8,14 @@ public enum OnboardingStep: String, Codable, CaseIterable, Sendable {
     public var why: String {
         switch self {
         case .setupInterview:
-            "Tell me what’s going on in your life right now: what you’re working on, who matters, what you want this year."
+            "Tell me who matters most right now, what you’re working on, and one thing you’d love off your plate today."
         }
     }
 
     /// What it asks.
     public var question: String {
         switch self {
-        case .setupInterview: "Just talk."
+        case .setupInterview: "Just talk. I’ll remember and help."
         }
     }
 
@@ -29,7 +29,7 @@ public enum OnboardingStep: String, Codable, CaseIterable, Sendable {
 
 /// One row of "Set up your phone" (docs/design/2026-11-29-setup-permissions), in its order, and of Settings' "This phone
 /// allows": what it says in each status, why, its example's words, its choice, and how to change it in iOS Settings.
-public enum PhoneAccess: String, CaseIterable, Sendable {
+public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
     case notifications, pendant, location, microphone, health
 
     /// Where a row stands. `half`: While Using granted while Always was asked, iOS's provisional Always, which iOS asks
@@ -78,6 +78,11 @@ public enum PhoneAccess: String, CaseIterable, Sendable {
         return status == .off
     }
 
+    /// Whether this access still needs setup: not asked, half done, limited, or off.
+    public static func isPending(_ status: Status) -> Bool {
+        isWaiting(status) || needsSettings(status)
+    }
+
     /// The line under the title. `paired`: what the pendant says once paired ("battery 92%").
     public func line(_ status: Status, paired: String? = nil) -> String {
         switch (self, status) {
@@ -101,6 +106,18 @@ public enum PhoneAccess: String, CaseIterable, Sendable {
         case (.health, .notAsked): "Sleep and workouts"
         case (.health, .off), (.health, .limited): "Nothing came last night · check in Settings"
         case (.health, _): "Asked · first read tomorrow morning"
+        }
+    }
+
+    /// Concise single-line subtitle for compact setup layouts.
+    public func shortLine(_ status: Status, paired: String? = nil) -> String {
+        switch (self, status) {
+        case (.notifications, .notAsked): "Only when something needs you"
+        case (.pendant, .notAsked), (.pendant, .half): "Records your day over Bluetooth"
+        case (.location, .notAsked): "Places for your conversations"
+        case (.microphone, .notAsked): "Hold the mic to talk"
+        case (.health, .notAsked): "Sleep and workouts"
+        default: line(status, paired: paired)
         }
     }
 
@@ -189,12 +206,16 @@ public enum PhoneAccess: String, CaseIterable, Sendable {
 public struct Onboarding: Codable, Equatable, Sendable {
     /// A first pairing began it.
     public var isBegun = false
+    /// The dedicated screen-by-screen onboarding flow finished (or was skipped to the thread).
+    public var hasCompletedFlow = false
     /// The steps he answered, in the order he met them, each once.
     public var answered: [OnboardingStep] = []
     /// The ones he left: Later.
     public var left: [OnboardingStep] = []
     /// He has no pendant: its row reads skipped.
     public var hasNoPendant = false
+    /// Phone accesses explicitly dismissed/skipped by the owner (still editable anytime in Settings).
+    public var skippedAccesses: Set<PhoneAccess> = []
 
     public init() {}
 
@@ -202,9 +223,12 @@ public struct Onboarding: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         isBegun = try values.decode(Bool.self, forKey: .isBegun)
+        hasCompletedFlow = try values.decodeIfPresent(Bool.self, forKey: .hasCompletedFlow) ?? false
         answered = try values.decode([String].self, forKey: .answered).compactMap(OnboardingStep.init)
         left = try values.decode([String].self, forKey: .left).compactMap(OnboardingStep.init)
         hasNoPendant = try values.decodeIfPresent(Bool.self, forKey: .hasNoPendant) ?? false
+        skippedAccesses = Set(
+            (try values.decodeIfPresent([String].self, forKey: .skippedAccesses) ?? []).compactMap(PhoneAccess.init))
     }
 
     /// The defaults key it is kept under.
@@ -263,6 +287,14 @@ public struct Onboarding: Codable, Equatable, Sendable {
     /// The ones he left that the phone still has no answer for, in the order he met them.
     public func shownLeft(known: Set<OnboardingStep> = []) -> [OnboardingStep] {
         OnboardingStep.allCases.filter { left.contains($0) && !known.contains($0) }
+    }
+
+    /// Steps still unfinished: not known by the phone and either unasked or deferred with Later.
+    public func pendingSteps(known: Set<OnboardingStep> = []) -> [OnboardingStep] {
+        guard isBegun else { return [] }
+        return OnboardingStep.allCases.filter {
+            !known.contains($0) && (!answered.contains($0) || left.contains($0))
+        }
     }
 
     /// What he reads first: what Life already reads on his computer, at most three names in his order.

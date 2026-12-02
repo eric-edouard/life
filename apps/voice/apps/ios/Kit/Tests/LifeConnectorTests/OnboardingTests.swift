@@ -85,7 +85,7 @@ private func freshDefaults() -> UserDefaults {
     #expect(PhoneAccess.pendant.choices?.options[PhoneAccess.noPendantIndex].title == PhoneAccess.noPendant)
     #expect(Onboarding.leaveAny(PhoneAccess.allCases.count) == "Five things so I can help; leave any of them.")
     #expect(OnboardingStep.setupInterview.leftTitle == "Tell Life what’s going on")
-    #expect(OnboardingStep.setupInterview.question == "Just talk.")
+    #expect(OnboardingStep.setupInterview.question == "Just talk. I’ll remember and help.")
 }
 
 @Test func theSetupInterviewIsTheOnlyPostAccessStepAsked() {
@@ -108,4 +108,23 @@ private func freshDefaults() -> UserDefaults {
     // A turn on the screen: his words answer it, not the question it does not draw.
     #expect(Onboarding.screen(thread, asking: .setupInterview, isOpeningShown: false) == thread)
     #expect(Onboarding.screen(thread, asking: nil, isOpeningShown: true) == thread)
+}
+@Test func pendingAccessesAndStepsExcludeCompletedItems() {
+    #expect(PhoneAccess.isPending(.notAsked))
+    #expect(PhoneAccess.isPending(.half))
+    #expect(PhoneAccess.isPending(.off))
+    #expect(PhoneAccess.isPending(.limited(.whileOpen)))
+    #expect(!PhoneAccess.isPending(.allowed))
+    #expect(!PhoneAccess.isPending(.asked))
+    #expect(!PhoneAccess.isPending(.skipped))
+
+    var onboarding = Onboarding()
+    #expect(onboarding.pendingSteps().isEmpty)
+    onboarding.begin()
+    #expect(onboarding.pendingSteps() == [.setupInterview])
+    #expect(onboarding.pendingSteps(known: [.setupInterview]).isEmpty)
+    onboarding.answer(.setupInterview, isLeft: true)
+    #expect(onboarding.pendingSteps() == [.setupInterview])
+    onboarding.answer(.setupInterview, isLeft: false)
+    #expect(onboarding.pendingSteps().isEmpty)
 }
