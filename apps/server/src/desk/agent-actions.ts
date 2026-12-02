@@ -27,7 +27,6 @@ import {
   queuedEvents,
   readNotes,
   resolveNotesPath,
-  SPENDING_STOP,
   siblingOn,
 } from "../host/desk-read";
 import { EVENT_CHANNELS, type EventChannel } from "../host/event-channels";
@@ -62,6 +61,7 @@ import {
   pendingHandedOf,
 } from "./packet-records";
 import { isSecondLifeReading } from "./runtimes/connector-reads-server";
+import { recordSpendingStopCard } from "./spending-stop";
 
 // What a registered agent does at the desk (the door's tools, `door-mcp.ts`, which checks it is active) and how one is
 // registered. Each writes its row
@@ -470,42 +470,6 @@ export function writeNotes(desk: Desk, s: AssignmentRow, text: string) {
  * none, so no other ask's anchor is ever taken back. The line names its assignment and matter, so a stop between the
  * line and the commit leaves the card its owner; never an anchor alone.
  */
-const SPENDING_STOP_DECLINE = /\b(stop|cancel|drop|no|don't|abort|halt)\b/i;
-
-/**
- * Picks the "keep going" (spending-approval) option id of a spending-stop card: prefers `recommended` when it is not a
- * stop/drop/ends option, else the first non-stop option; null if none clearly authorizes continuing.
- */
-function spendingApproveOptionOf(
-  options: readonly {
-    ends?: string;
-    icon?: string;
-    id: string;
-    label: string;
-  }[],
-  recommended?: string
-): string | null {
-  const isStop = (o: {
-    ends?: string;
-    icon?: string;
-    id: string;
-    label: string;
-  }) =>
-    Boolean(o.ends) ||
-    o.icon === "no" ||
-    o.icon === "drop" ||
-    SPENDING_STOP_DECLINE.test(o.label) ||
-    SPENDING_STOP_DECLINE.test(o.id);
-  const nonStop = options.filter((o) => !isStop(o));
-  if (nonStop.length === 0) {
-    return null;
-  }
-  const rec = recommended
-    ? nonStop.find((o) => o.id === recommended)
-    : undefined;
-  return (rec ?? nonStop[0])?.id ?? null;
-}
-
 export async function askDecision(
   desk: Desk,
   s: AssignmentRow,
@@ -577,24 +541,8 @@ export async function askDecision(
         decision,
         home.id,
       ]);
-      const turn = openTurn(db, home.agent_id);
-      if (
-        turn &&
-        turn.assignment_id === home.id &&
-        (turn.cause === SPENDING_STOP || turn.stopped_spending !== null) &&
-        "options" in ask &&
-        Array.isArray(ask.options)
-      ) {
-        const approveOption = spendingApproveOptionOf(
-          ask.options,
-          "recommended" in ask ? ask.recommended : undefined
-        );
-        if (approveOption) {
-          db.run(
-            "insert or replace into spending_stop_card (decision_id, assignment_id, turn_id, approve_option, asked_at) values (?, ?, ?, ?, ?)",
-            [decision, home.id, turn.id, approveOption, clock().toISOString()]
-          );
-        }
+      if ("options" in ask) {
+        recordSpendingStopCard(db, decision, home, ask);
       }
       if (steps.length > 0 && on) {
         db.run(

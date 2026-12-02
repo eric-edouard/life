@@ -27,7 +27,6 @@ import {
   DECISION_EVENTS,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
-  decisionAnswerEventGlobOf,
   decisionAnswerEventIdOf,
   MESSAGE_RECEIVED,
   matcherOf,
@@ -66,6 +65,7 @@ import {
   writeRuntimeBlocks,
 } from "./agent-moves";
 import {
+  deleteStaleDecisionAnswers,
   endLostTurns,
   endUnbegunTurns,
   stopWithdrawn,
@@ -317,18 +317,11 @@ export function pollAnswers({ db }: Desk) {
         // Supersede any stale unconsumed earlier-revision answer rows when a card was undone and re-answered.
         for (const e of read.events) {
           const card = cards.get(e.data.id);
-          if (!card) {
-            continue;
-          }
-          const deliveryId = decisionAnswerEventIdOf(card);
-          if (deliveryId !== `${card.id}.answered`) {
-            db.run(
-              "delete from event where (event_id = ?1 or event_id glob ?2) and event_id <> ?3 and consumed_at is null and dropped_at is null",
-              [
-                `${card.id}.answered`,
-                decisionAnswerEventGlobOf(card.id),
-                deliveryId,
-              ]
+          if (card && (card.voided?.length ?? 0) > 0) {
+            deleteStaleDecisionAnswers(
+              db,
+              card.id,
+              decisionAnswerEventIdOf(card)
             );
           }
         }

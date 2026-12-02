@@ -274,8 +274,14 @@ export const decisionAnswerEventIdOf = (d: Pick<Decision, "id" | "voided">) => {
   return rev === 0 ? `${d.id}.answered` : `${d.id}.answered#v${rev}`;
 };
 
-/** SQLite `GLOB` pattern matching versioned answer event ids of card `id` (`GLOB`, not `LIKE`, since `dec_` has `_`). */
-export const decisionAnswerEventGlobOf = (id: string) => `${id}.answered#v*`;
+/**
+ * The base (`${id}.answered`) and SQLite `GLOB` pattern (`${id}.answered#v*`) matching all answer delivery rows for
+ * card `id` (`GLOB`, not `LIKE`, since `dec_` has `_`). Single source for all `.answered` event matching.
+ */
+export const decisionAnswerEventMatchOf = (id: string) => ({
+  base: `${id}.answered`,
+  glob: `${id}.answered#v*`,
+});
 
 /**
  * The decisions `agent` asked, or that merged one it asked (`cardsHearingOf`), that got his answer (`decision.answered`), lapsed (`decision.lapsed`) or were withdrawn

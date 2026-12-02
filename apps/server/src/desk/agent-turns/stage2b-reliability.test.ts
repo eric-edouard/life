@@ -20,7 +20,11 @@ import {
 import { withdrawAnswer } from "../../memory/decision-after-answer";
 import { recordDelivered } from "../../memory/decision-delivery";
 import { DECISIONS } from "../../memory/decision-lines";
-import { answerDecision, decisionsNow } from "../../memory/decisions";
+import {
+  answerDecision,
+  decisionsNow,
+  recordDoneSeen,
+} from "../../memory/decisions";
 import { askDecision, register, setWait } from "../agent-actions";
 import { askAssignment, readQuestion } from "../agent-questions";
 import { pollAnswers, wakeDue } from "../desk-clock";
@@ -527,4 +531,106 @@ test("wedged begun-turn recovery: reconciles watched begun turn whose transport 
   endedB.resolve({ ok: true });
   exitedB.resolve();
   await Bun.sleep(10);
+});
+
+test("stopWithdrawn preserves doneSeen (state === 'seen') delivery after a prior Undo", async () => {
+  const { desk } = setup();
+  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
+  const s = on(desk, agent);
+  const card = await askDecision(desk, s, spendingCardInput("Payment check"));
+  pollAnswers(desk);
+
+  // Answer v0 then Undo.
+  advance(1000);
+  await answerDecision(card.id, ["keep"]);
+  advance(1000);
+  withdrawAnswer(card.id);
+  // Life later sees the step done itself (state === "seen", answer === undefined, voided has undone).
+  advance(1000);
+  recordDoneSeen(card.id, { state: "seen" });
+  advance(1000);
+  await stopWithdrawn(desk);
+  pollAnswers(desk);
+
+  // Subsequent tick's stopWithdrawn must NOT delete the queued #v1 seen event.
+  advance(1000);
+  await stopWithdrawn(desk);
+  const rows = desk.db
+    .query<{ event_id: string }, [string]>(
+      "select event_id from event where assignment_id = ? and name = 'decision.answered' and consumed_at is null and dropped_at is null"
+    )
+    .all(s.id);
+  expect(rows.map((r) => r.event_id)).toEqual([`${card.id}.answered#v1`]);
+});
+
+test("sessionRuntime.start keeps live held through listInApp when process exit itself resolves run.ended", async () => {
+  const { desk } = setup();
+  const exited = Promise.withResolvers<void>();
+  const ended = Promise.withResolvers<{
+    ok: boolean;
+    usage: {
+      contextFirst: number | null;
+      contextLast: number | null;
+      tokensCached: number;
+      tokensIn: number;
+      tokensOut: number;
+    };
+  }>();
+  const listGate = Promise.withResolvers<void>();
+  let listStarted = false;
+
+  const rt = sessionRuntime(
+    {
+      block: () => Promise.resolve(undefined),
+      link: (ref) => `test://${ref}`,
+      listInApp: async () => {
+        listStarted = true;
+        await listGate.promise;
+      },
+      readSessionState: () => Promise.resolve("idle"),
+    },
+    () =>
+      Promise.resolve({
+        close: () => Promise.resolve(),
+        exited: exited.promise,
+        prompt: () => ({
+          begun: Promise.resolve(),
+          ended: ended.promise,
+        }),
+        ref: "sess_list_race",
+        stop: () => Promise.resolve(),
+      } satisfies Connection)
+  );
+  desk.runtimes = { fake: rt };
+
+  const agent = register(desk, { brief: "Start race agent", runtime: "fake" });
+  await wakeDue(desk);
+  await Bun.sleep(15);
+  const turn = openTurn(desk.db, agent);
+  expect(turn?.begun_at).not.toBeNull();
+
+  // Process exit settles run.ended simultaneously (as native runtimes do).
+  exited.resolve();
+  ended.resolve({
+    ok: true,
+    usage: {
+      contextFirst: 100,
+      contextLast: 100,
+      tokensCached: 0,
+      tokensIn: 50,
+      tokensOut: 25,
+    },
+  });
+  await Bun.sleep(10);
+  expect(listStarted).toBe(true);
+  // While listInApp is still awaiting, live is STILL held so runtime.state is "running" and endLostTurns does not race it!
+  expect(await rt.state("sess_list_race")).toBe("running");
+  await endLostTurns(desk);
+  expect(openTurn(desk.db, agent)?.id).toBe(turn?.id);
+
+  // Once listInApp finishes, live releases and watchTurnRun settles with real usage.
+  listGate.resolve();
+  await Bun.sleep(15);
+  expect(await rt.state("sess_list_race")).toBe("idle");
+  expect(turnOf(desk.db, turn?.id ?? 0)?.outcome).toBe("default_wait");
 });

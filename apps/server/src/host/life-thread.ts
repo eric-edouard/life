@@ -27,7 +27,7 @@ import { undoOf } from "./answer-result";
 import { quietLineOf, quietLineRefOf, readDesk } from "./desk-read";
 import { hasColumn } from "./desk-shape";
 import { estimateOf, HANDED_END, type HandedKind } from "./desk-turn-reads";
-import { decisionAnswerEventGlobOf } from "./events";
+import { decisionAnswerEventMatchOf } from "./events";
 import {
   checkWithEventZones,
   openChecksNow,
@@ -144,13 +144,14 @@ function entriesOf(db: Database, from: string, to: string) {
 /** The cards whose `decision.answered` an asker's turn has not ended on yet. */
 const runningOf = (db: Database, ids: readonly string[]) =>
   new Set(
-    ids.filter((id) =>
-      db
+    ids.filter((id) => {
+      const { base, glob } = decisionAnswerEventMatchOf(id);
+      return db
         .query(
           "select 1 from event where (event_id = ?1 or event_id glob ?2) and consumed_at is null and dropped_at is null"
         )
-        .get(`${id}.answered`, decisionAnswerEventGlobOf(id))
-    )
+        .get(base, glob);
+    })
   );
 
 interface MatterLook {

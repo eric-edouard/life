@@ -346,9 +346,15 @@ export function sessionRuntime(
     const opened = c;
     let isEnded = false;
     // If the child process exits while `run.ended` stays unresolved (lost transport), drop `live` so `state` reflects
-    // reality and `endLostTurns` can reconcile the wedged turn. Normal completion keeps `live` until `afterClose`.
-    c.exited.then(() => {
-      if (!isEnded && live.get(opened.ref) === active) {
+    // reality and `endLostTurns` can reconcile the wedged turn. If exit itself settled `run.ended`, let `run.ended`
+    // hold `live` through `opened.close()` and `afterClose` (`listInApp`).
+    const endedSettled = run.ended.then(() => true);
+    c.exited.then(async () => {
+      const settled = await Promise.race([
+        endedSettled,
+        Promise.resolve(false),
+      ]);
+      if (!(isEnded || settled) && live.get(opened.ref) === active) {
         live.delete(opened.ref);
       }
     });

@@ -6,6 +6,7 @@ import {
   assignmentOf,
   assignmentOfCard,
   openTurn,
+  SPENDING_STOP,
 } from "../host/desk-read";
 import { MOVE_NOTES } from "../host/move-read";
 import { budgetOf, monthBudgetOf, spendingStopOf } from "../host/spending";
@@ -27,6 +28,81 @@ export interface SpendingStop {
 
 /** Whether a turn of cause `cause` may be held or ended at the spending stop: never a move's notes (it can ask no card, and the handover would wait on it). */
 export const isStoppable = (cause: string) => cause !== MOVE_NOTES;
+
+const SPENDING_STOP_DECLINE = /\b(stop|cancel|drop|no|don't|abort|halt)\b/i;
+
+/**
+ * Picks the "keep going" (spending-approval) option id of a spending-stop card: prefers `recommended` when it is not a
+ * stop/drop/ends option, else the first non-stop option; null if none clearly authorizes continuing.
+ */
+function spendingApproveOptionOf(
+  options: readonly {
+    ends?: string;
+    icon?: string;
+    id: string;
+    label: string;
+  }[],
+  recommended?: string
+): string | null {
+  const isStop = (o: {
+    ends?: string;
+    icon?: string;
+    id: string;
+    label: string;
+  }) =>
+    Boolean(o.ends) ||
+    o.icon === "no" ||
+    o.icon === "drop" ||
+    SPENDING_STOP_DECLINE.test(o.label) ||
+    SPENDING_STOP_DECLINE.test(o.id);
+  const nonStop = options.filter((o) => !isStop(o));
+  if (nonStop.length === 0) {
+    return null;
+  }
+  const rec = recommended
+    ? nonStop.find((o) => o.id === recommended)
+    : undefined;
+  return (rec ?? nonStop[0])?.id ?? null;
+}
+
+/**
+ * Binds decision `decision` in `spending_stop_card` when `agentId`'s open turn on `assignmentId` is at a spending stop
+ * (`SPENDING_STOP` or `stopped_spending`). Called inside `askDecision`'s card transaction so `spending_stop_card` has
+ * one module owner.
+ */
+export function recordSpendingStopCard(
+  db: Desk["db"],
+  decision: string,
+  home: { agent_id: string; id: string },
+  ask: {
+    options?: readonly {
+      ends?: string;
+      icon?: string;
+      id: string;
+      label: string;
+    }[];
+    recommended?: string;
+  }
+) {
+  const turn = openTurn(db, home.agent_id);
+  if (
+    !(
+      turn &&
+      turn.assignment_id === home.id &&
+      (turn.cause === SPENDING_STOP || turn.stopped_spending !== null) &&
+      Array.isArray(ask.options)
+    )
+  ) {
+    return;
+  }
+  const approveOption = spendingApproveOptionOf(ask.options, ask.recommended);
+  if (approveOption) {
+    db.run(
+      "insert or replace into spending_stop_card (decision_id, assignment_id, turn_id, approve_option, asked_at) values (?, ?, ?, ?, ?)",
+      [decision, home.id, turn.id, approveOption, clock().toISOString()]
+    );
+  }
+}
 
 /**
  * What assignment `id` was billed across its turns, whether it currently awaits his answer on a visible
