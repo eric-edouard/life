@@ -43,9 +43,10 @@ const waitersOf = (db: Desk["db"]) => {
 };
 
 /**
- * Question `id`, while answerable: kept in the store, so it outlives a restart of the desk helper. One goes once a turn
- * of its assignment that began after it ended, so its agent is never held by it; a turn cut by a restart (`cut`) does
- * not count.
+ * Question `id`, while answerable: kept in the store, so it outlives a restart of the desk helper. Retains rows when a
+ * failed unbegun turn ends (or while its `main_question` event is still pending retry); expires once its assignment
+ * closes, its specific `main_question` event is settled (`consumed_at` / `dropped_at`), or a turn of its assignment
+ * that began after it ended with a non-cut, non-failed outcome.
  */
 function questionRowOf(db: Desk["db"], id: string) {
   // His deletion of the entry it was asked from takes it at once, not at the next tick.
@@ -58,7 +59,11 @@ function questionRowOf(db: Desk["db"], id: string) {
 function dropExpired(db: Desk["db"]) {
   const gone = db
     .query<{ id: string }, []>(
-      "delete from main_question where exists (select 1 from turn t where t.assignment_id = main_question.assignment_id and t.started_at >= main_question.asked_at and t.ended_at is not null and t.outcome is not 'cut') returning id"
+      `delete from main_question where
+        exists (select 1 from assignment s where s.id = main_question.assignment_id and s.closed_at is not null)
+        or exists (select 1 from event e where e.assignment_id = main_question.assignment_id and e.event_id = main_question.id and (e.consumed_at is not null or e.dropped_at is not null))
+        or exists (select 1 from turn t where t.assignment_id = main_question.assignment_id and t.started_at >= main_question.asked_at and t.begun_at is not null and t.ended_at is not null and (t.outcome is null or t.outcome not in ('cut', 'failed')))
+      returning id`
     )
     .all();
   for (const { id } of gone) {

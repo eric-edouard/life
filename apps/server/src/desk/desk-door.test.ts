@@ -345,6 +345,9 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
 test("a project's cap is its latest budget: at it the line offers one more step; his answer gives it; a budget recorded after a stop is its own number", async () => {
   const { setSettings } = await import("../core/settings");
   const { recordInstruction } = await import("../memory/instructions");
+  const { answerDecision } = await import("../memory/decisions");
+  const { recordDelivered } = await import("../memory/decision-delivery");
+  const { askDecision } = await import("./agent-actions");
   setSettings({ budget: { monthlyUsd: 100 } });
   try {
     const id = register(desk, {
@@ -353,7 +356,7 @@ test("a project's cap is its latest budget: at it the line offers one more step;
       project: "test-bakery-site",
       runtime: "fake",
     });
-    const s = on(desk, id).id;
+    const s = on(desk, id);
     const cap = (text: string) =>
       recordInstruction({
         effect: "budget",
@@ -365,7 +368,7 @@ test("a project's cap is its latest budget: at it the line offers one more step;
     const turn = (cause: string) =>
       desk.db.run(
         "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, ?, ?)",
-        [id, s, cause, at]
+        [id, s.id, cause, at]
       ).lastInsertRowid;
     const end = (t: number | bigint, usd: number) =>
       desk.db.run("update turn set cost_usd = ?, ended_at = ? where id = ?", [
@@ -382,8 +385,24 @@ test("a project's cap is its latest budget: at it the line offers one more step;
     expect(await spent(6)).toContain(
       'past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options: keep going, up to 10.00 dollars, and stop here'
     );
+    // Ask and approve the spending-stop card during the stopped turn.
+    const card = await askDecision(desk, s, {
+      ask: "Keep working on the bakery site?",
+      context: "Spent 6.00 of 5.00; next stop 10.00.",
+      deadline: new Date(Date.now() + 86_400_000).toISOString(),
+      follow: [],
+      options: [
+        { id: "keep", label: "Keep going" },
+        { id: "stop", label: "Stop here" },
+      ],
+      question: "Keep working on the bakery site?",
+      recommended: "keep",
+      title: "Bakery site spending stop",
+    });
+    recordDelivered(card.id, { rules: ["test"], verdict: "deliver" });
     end(first, 6);
-    // His answer gives one more step: 6 + 3 is under 10.
+    await answerDecision(card.id, ["keep"]);
+    // His approval gives one more step: 6 + 3 is under 10.
     const answer = turn("answer");
     expect(await spent(3)).toBeNull();
     expect(await spent(5)).toContain("past its spending stop of 10.00");

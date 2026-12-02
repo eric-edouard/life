@@ -265,6 +265,25 @@ const outcomesOf = (
 export const decisionCursorOf = (at: Date) => encode({ at: at.getTime() });
 
 /**
+ * The desk's internal event id for card `d`'s current answer (versioned behind the public `${d.id}.answered` event id
+ * so undoing and re-answering before the next desk tick delivers the new answer instead of colliding with an earlier
+ * row). Revision 0 keeps `${d.id}.answered` for compatibility with existing rows.
+ */
+export const decisionAnswerEventIdOf = (d: Pick<Decision, "id" | "voided">) => {
+  const rev = d.voided?.length ?? 0;
+  return rev === 0 ? `${d.id}.answered` : `${d.id}.answered#v${rev}`;
+};
+
+/**
+ * The base (`${id}.answered`) and SQLite `GLOB` pattern (`${id}.answered#v*`) matching all answer delivery rows for
+ * card `id` (`GLOB`, not `LIKE`, since `dec_` has `_`). Single source for all `.answered` event matching.
+ */
+export const decisionAnswerEventMatchOf = (id: string) => ({
+  base: `${id}.answered`,
+  glob: `${id}.answered#v*`,
+});
+
+/**
  * The decisions `agent` asked, or that merged one it asked (`cardsHearingOf`), that got his answer (`decision.answered`), lapsed (`decision.lapsed`) or were withdrawn
  * because he answered in the chat (`decision.withdrawn`) since `cursor`
  * (none: from now), all of them: an agent has few, so one page. The new cursor is now, the window half-open, so an

@@ -8,7 +8,6 @@ import {
   MainSessionAsk,
   type MainSessionLine,
 } from "../records/main-session-wire";
-import { spendingStopInTurn } from "./desk-clock";
 import type { Desk } from "./desk-store";
 import { doorOf, keyOf } from "./door-keys";
 import { doorServer } from "./door-mcp";
@@ -20,6 +19,7 @@ import {
 } from "./main-session";
 import { readSendFacts } from "./runtimes/host-sessions";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "./send-guard";
+import { spendingStopInTurn } from "./spending-stop";
 
 // The door (the desk spec, 5.2): the desk's HTTP server for its registered agents, on loopback only, at `/mcp/<agt_…>`
 // (its MCP tools in `door-mcp.ts`). An agent is known by its key alone, `HMAC(deskKey, its id)` (`door-keys.ts`):

@@ -61,6 +61,7 @@ import {
   pendingHandedOf,
 } from "./packet-records";
 import { isSecondLifeReading } from "./runtimes/connector-reads-server";
+import { recordSpendingStopCard } from "./spending-stop";
 
 // What a registered agent does at the desk (the door's tools, `door-mcp.ts`, which checks it is active) and how one is
 // registered. Each writes its row
@@ -540,6 +541,9 @@ export async function askDecision(
         decision,
         home.id,
       ]);
+      if ("options" in ask) {
+        recordSpendingStopCard(db, decision, home, ask);
+      }
       if (steps.length > 0 && on) {
         db.run(
           "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",

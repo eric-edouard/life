@@ -224,7 +224,7 @@ test("the main session's question wakes its agent at once; its turn ends only on
     "read it"
   );
   desk.db.run(
-    "insert into turn (agent_id, assignment_id, cause, started_at, ended_at) values (?1, ?2, 'main_question', ?3, ?3)",
+    "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values (?1, ?2, 'main_question', ?3, ?3, ?3, 'waited')",
     [agent, s.id, new Date().toISOString()]
   );
   expect(turnRefusalOf(desk, "finish", "main_question", null, s)).toBeNull();

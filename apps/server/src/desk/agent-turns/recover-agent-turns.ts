@@ -7,7 +7,12 @@ import {
   MAIN_ASK,
   openTurn,
   type TurnRow,
+  turnOf,
 } from "../../host/desk-read";
+import {
+  decisionAnswerEventIdOf,
+  decisionAnswerEventMatchOf,
+} from "../../host/events";
 import { decisionsNow } from "../../memory/decisions";
 import { stopOpenRun } from "../agent-actions";
 import { BEGIN_WITHIN_MS, isBeginLate } from "../agent-wait";
@@ -69,11 +74,76 @@ export async function fenceOpenTurn(
   }
 }
 
+/** Whether open turn `t` can be reconciled against its runtime state (`endLostTurns`). */
+function canReconcileTurn(db: Desk["db"], t: TurnRow) {
+  if (activeTurnOf(db, t.id)?.isReminding) {
+    return null;
+  }
+  const watched = isWatchedTurn(db, t.id);
+  // Watched unbegun turns belong to `endUnbegunTurns`; watched Ask Life turns belong to `MAIN_TURN_LIMIT`.
+  if (watched && !(t.begun_at && t.session && t.cause !== MAIN_ASK)) {
+    return null;
+  }
+  return { watched };
+}
+
+/** Settles an open turn whose runtime reported `"idle"` or `"gone"`, cancelling first when watched. */
+async function settleLostTurn(
+  desk: Desk,
+  a: AgentRow,
+  t: TurnRow,
+  watched: boolean
+) {
+  if (watched) {
+    // Yield once so a normally-finishing turn whose `live.delete` just ran settles via `watchTurnRun` with usage.
+    await Promise.resolve();
+    if (turnOf(desk.db, t.id)?.ended_at) {
+      return;
+    }
+    await activeTurnOf(desk.db, t.id)?.cancel?.();
+  }
+  await settleAgentTurn(desk, t.id, {
+    ok: t.cause !== MAIN_ASK && !!t.outcome,
+    ...(watched && !t.outcome
+      ? { why: "the runtime session ended before the turn settled" }
+      : {}),
+  });
+  // A reminder sent just now runs on: it is watched again.
+  if (!isWatchedTurn(desk.db, t.id)) {
+    await stopOpenRun(desk, a.id, t);
+  }
+}
+
+/** Reconciles one active agent's open turn against its runtime state (`endLostTurns`). */
+async function reconcileOpenTurn(
+  desk: Desk,
+  a: AgentRow,
+  t: TurnRow,
+  runtime: Runtime | undefined
+) {
+  const check = canReconcileTurn(desk.db, t);
+  if (!check) {
+    return;
+  }
+  const state =
+    t.session && runtime
+      ? await runtime.state(t.session).catch(() => null)
+      : "gone";
+  if (
+    activeTurnOf(desk.db, t.id)?.isReminding ||
+    (!check.watched && isWatchedTurn(desk.db, t.id)) ||
+    !(state === "idle" || state === "gone")
+  ) {
+    return;
+  }
+  await settleLostTurn(desk, a, t, check.watched);
+}
+
 /**
- * Ends desk turns this process does not watch and whose runtime runs nothing now: by its outcome when it set a wait or
- * finished, else failed and retried (never `ok: true` for an unwatched `MAIN_ASK` turn); one whose reminder waits for
- * his app's hold is reminded. Rechecks `!isWatchedTurn` after `runtime.state` so a turn that became watched meanwhile
- * is never touched.
+ * Ends desk turns whose runtime runs nothing now: unwatched turns (after a restart or `SessionLive` reminder park),
+ * and watched, already-begun non-`MAIN_ASK` turns that lost their transport while their completion remained unresolved
+ * (leaving healthy quiet background turns whose runtime reports `"running"` or `null` untouched). Settles by outcome
+ * when it set a wait or finished, else failed and retried (never `ok: true` for an unwatched `MAIN_ASK` turn).
  */
 export async function endLostTurns(desk: Desk) {
   await Promise.all(
@@ -87,27 +157,9 @@ export async function endLostTurns(desk: Desk) {
         settleAgentTurn(desk, id, { ok: cause !== MAIN_ASK })
       )
   );
-  await eachOpenTurn(desk, async (a, t, runtime) => {
-    if (isWatchedTurn(desk.db, t.id)) {
-      return;
-    }
-    const state =
-      t.session && runtime
-        ? await runtime.state(t.session).catch(() => null)
-        : "gone";
-    if (isWatchedTurn(desk.db, t.id)) {
-      return;
-    }
-    if (state === "idle" || state === "gone") {
-      await settleAgentTurn(desk, t.id, {
-        ok: t.cause !== MAIN_ASK && !!t.outcome,
-      });
-      // A reminder sent just now runs on: it is watched again.
-      if (!isWatchedTurn(desk.db, t.id)) {
-        await stopOpenRun(desk, a.id, t);
-      }
-    }
-  });
+  await eachOpenTurn(desk, (a, t, runtime) =>
+    reconcileOpenTurn(desk, a, t, runtime)
+  );
 }
 
 /**
@@ -150,21 +202,39 @@ export async function endUnbegunTurns(desk: Desk) {
 }
 
 /**
- * What his Undo took back (an `answer-withdrawn` line, `undoAnswer`), stopped: each card still undone whose
- * `decision.answered` the desk queued and no turn ended on yet has that event removed (so a later answer of his queues
- * anew), and a turn launched on it that has not begun is cancelled/stopped. Returns the cards it reached.
+ * Deletes unconsumed/undropped `decision.answered` rows of card `cardId` other than `keepEventId` (returning affected
+ * `assignment_id`s): shared by `stopWithdrawn` and `pollAnswers`.
+ */
+export function deleteStaleDecisionAnswers(
+  db: Desk["db"],
+  cardId: string,
+  keepEventId = ""
+) {
+  const { base, glob } = decisionAnswerEventMatchOf(cardId);
+  return db
+    .query<{ assignment_id: string }, [string, string, string]>(
+      "delete from event where (event_id = ?1 or event_id glob ?2) and event_id <> ?3 and consumed_at is null and dropped_at is null returning assignment_id"
+    )
+    .all(base, glob, keepEventId);
+}
+
+/**
+ * What his Undo took back (an `answer-withdrawn` line, `undoAnswer`), stopped: each card still undone — or undone and
+ * later answered or seen (`state === "seen"`) before the tick — whose superseded `decision.answered` the desk queued
+ * and no turn ended on yet has that stale event removed (so a later or newer answer queues cleanly), and a turn
+ * launched on it that has not begun is cancelled/stopped. Returns the cards it reached.
  */
 export async function stopWithdrawn(desk: Desk, at = clock()) {
-  const undone = decisionsNow(at).filter(
-    (d) => !d.answer && d.voided?.at(-1)?.undone
+  const candidates = decisionsNow(at).filter((d) =>
+    d.answer || d.state === "seen"
+      ? (d.voided?.length ?? 0) > 0
+      : Boolean(d.voided?.at(-1)?.undone)
   );
   const reached: string[] = [];
-  for (const d of undone) {
-    const rows = desk.db
-      .query<{ assignment_id: string }, [string]>(
-        "delete from event where event_id = ? and consumed_at is null and dropped_at is null returning assignment_id"
-      )
-      .all(`${d.id}.answered`);
+  for (const d of candidates) {
+    const keepEventId =
+      d.answer || d.state === "seen" ? decisionAnswerEventIdOf(d) : "";
+    const rows = deleteStaleDecisionAnswers(desk.db, d.id, keepEventId);
     for (const { assignment_id: id } of rows) {
       const s = assignmentOf(desk.db, id);
       const t = s && openTurn(desk.db, s.agent_id);
