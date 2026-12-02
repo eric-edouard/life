@@ -1,5 +1,12 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LIFE_STATE_DIR } from "../../core/paths";
@@ -231,4 +238,43 @@ test("piRowOf routes fast sessions to fastProvider and background sessions to ch
   expect(bg.env[PI_EXTENSION_ENV.provider]).toContain('"deepinfra/fp8"');
   expect(def.env[PI_EXTENSION_ENV.provider]).toContain('"deepinfra/fp8"');
   expect(fg.env[PI_EXTENSION_ENV.provider]).toContain('"morph/fast"');
+});
+
+test("main session on pi runs with isolated tools, no skills or context files, no web search, and leaves AGENTS.md and results/ intact", async () => {
+  const claude = mkdtempSync(join(tmpdir(), "life-pi-claude-"));
+  writeFileSync(join(claude, "CLAUDE.md"), "His global rules");
+  const place = {
+    claude,
+    dir: mkdtempSync(join(tmpdir(), "life-pi-main-")),
+    provider: provider.providerOf({}),
+  };
+  const agentDir = join(place.dir, "agent");
+  const resultsDir = join(agentDir, "results");
+  mkdirSync(resultsDir, { recursive: true });
+  writeFileSync(join(resultsDir, "kept.txt"), "prior tool output");
+
+  const row = piRowOf(true, place);
+  await row.spawn(agent, "ref-regular", true);
+  const main = await row.spawn(
+    { ...agent, isMainSession: true },
+    "ref-main",
+    true
+  );
+
+  expect(main.command).toContain("--no-context-files");
+  expect(main.command).toContain("--no-skills");
+  expect(main.command.join(" ")).toContain(
+    "--tools bash,read,mcp__desk__*,mcp__life_connector__*"
+  );
+  expect(main.env[PI_EXTENSION_ENV.own]).toBe("1");
+  expect(main.env[PI_EXTENSION_ENV.reads]).toContain('"connector-reads"');
+  expect(main.env[PI_EXTENSION_ENV.search]).toBeUndefined();
+  // Concurrent regular agents' AGENTS.md and results/ stay intact, with no leftover atomic-write temp files.
+  expect(readFileSync(join(agentDir, "AGENTS.md"), "utf8")).toBe(
+    "His global rules"
+  );
+  expect(readFileSync(join(resultsDir, "kept.txt"), "utf8")).toBe(
+    "prior tool output"
+  );
+  expect(readdirSync(agentDir).filter((f) => f.endsWith(".tmp"))).toEqual([]);
 });

@@ -7,6 +7,7 @@ import { fakePiProvider, RECORD } from "./fake-pi-provider";
 import {
   configOfEnv,
   contextOf,
+  isolatedBashEnv,
   PI_EXTENSION_COMMAND,
   PI_EXTENSION_ENV,
   PI_PROVIDER,
@@ -39,7 +40,7 @@ const provider = fakePiProvider((n, a) => {
     ? {
         calls: [
           'imsg send +15550100 "on my way"',
-          'echo "key=$LIFE_PI_KEY"',
+          'echo "key=$LIFE_PI_KEY door=$LIFE_DESK_KEY"',
           "echo refuse-me",
           { args: { url: `${base}/page` }, name: "web_fetch" },
           { args: { task: "[child] send it" }, name: "subagent" },
@@ -189,7 +190,7 @@ test("guards pi's every call (a subagent's too, a tool neither shell nor MCP), r
   expect(ended("c1")?.result?.content[0]?.text).toStartWith(
     "Life's send guard refused this (a send command)"
   );
-  expect(ended("c2")?.result?.content[0]?.text.trim()).toBe("key=");
+  expect(ended("c2")?.result?.content[0]?.text.trim()).toBe("key= door=");
   expect(ended("c3")?.result?.content[0]?.text).toContain("his hook refused");
   expect(ended("c4")?.result?.content[0]?.text).toStartWith(
     `<life-data from="web_fetch">\n404 ${base}/page`
@@ -284,6 +285,8 @@ test("a second Life's extension takes the reads its spawn gave (a frozen copy's)
       [],
     ]);
     expect(process.env[e.reads]).toBeUndefined();
+    expect(process.env[e.doorKey]).toBeUndefined();
+    expect(process.env[e.key]).toBeUndefined();
   } finally {
     for (const k of [
       e.doorKey,
@@ -297,4 +300,15 @@ test("a second Life's extension takes the reads its spawn gave (a frozen copy's)
       delete process.env[k];
     }
   }
+});
+
+test("isolatedBashEnv strips extension secrets and keeps unrelated variables", () => {
+  const e = PI_EXTENSION_ENV;
+  const clean = isolatedBashEnv({
+    PATH: "/usr/bin",
+    [e.doorKey]: "door-secret",
+    [e.key]: "provider-secret",
+    [e.reads]: '{"command":"bun"}',
+  });
+  expect(clean).toEqual({ PATH: "/usr/bin" });
 });

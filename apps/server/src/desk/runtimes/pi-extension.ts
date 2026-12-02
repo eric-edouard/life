@@ -107,18 +107,36 @@ const taken = (name: string) => {
   return value;
 };
 
-/** The extension's config from the spawn's environment (`PI_EXTENSION_ENV`), the key and the reads' entry taken out. */
+/** Environment variables holding extension secrets, stripped from `process.env` and from bash children. */
+const SECRET_ENV_KEYS = [
+  PI_EXTENSION_ENV.doorKey,
+  PI_EXTENSION_ENV.key,
+  PI_EXTENSION_ENV.reads,
+] as const;
+
+/** A copy of `env` with Life's extension secret variables removed (`createBashToolDefinition` `spawnHook`). */
+export function isolatedBashEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const clean = { ...env };
+  for (const k of SECRET_ENV_KEYS) {
+    delete clean[k];
+  }
+  return clean;
+}
+
+/** The extension's config from the spawn's environment (`PI_EXTENSION_ENV`), its secrets taken out. */
 export function configOfEnv(): LifeDeskConfig {
   const env = PI_EXTENSION_ENV;
   const apiKey = required(env.key);
   taken(env.key);
+  const doorKey = required(env.doorKey);
+  taken(env.doorKey);
   const isOwn = process.env[env.own] === "1";
   const reads = taken(env.reads);
   const rules = process.env[env.rules];
   const inForce = process.env[env.inForce];
   return {
     apiKey,
-    door: { key: required(env.doorKey), url: required(env.doorUrl) },
+    door: { key: doorKey, url: required(env.doorUrl) },
     facts: JSON.parse(required(env.facts)),
     hooks: isOwn ? JSON.parse(process.env[env.hooks] ?? "[]") : [],
     ...(inForce ? { inForce } : {}),
@@ -331,96 +349,113 @@ function stopAtSpendingStop(
 }
 
 /** The extension on `config`: the default export's, and each subagent's (`pi-subagent.ts`) with no door or reads. */
-export const lifeDeskOf = (config: LifeDeskConfig) => (pi: ExtensionAPI) => {
-  pi.registerProvider(PI_PROVIDER, {
-    ...config.provider,
-    apiKey: config.apiKey,
-  });
-  // A repo's own `.pi` (extensions, MCP servers, settings) never loads beside this one: it could rewrite a request.
-  pi.on("project_trust", () => ({ trusted: "no" }));
-  if (config.door) {
-    pi.registerMcpServer("desk", {
-      exposure: "direct",
-      headers: { Authorization: `Bearer ${config.door.key}` },
-      url: config.door.url,
+export const lifeDeskOf =
+  (config: LifeDeskConfig) => async (pi: ExtensionAPI) => {
+    pi.registerProvider(PI_PROVIDER, {
+      ...config.provider,
+      apiKey: config.apiKey,
     });
-  }
-  if (config.reads) {
-    pi.registerMcpServer(READS_SERVER, { exposure: "direct", ...config.reads });
-  }
-  pi.registerCommand(PI_EXTENSION_COMMAND, {
-    description: "Life's desk: the send guard, the door and Life's provider",
-    handler: async () => undefined,
-  });
-  if (config.isOwn) {
-    registerWebFetch(pi);
-  }
-  // Only while one of his providers has its key: a search that cannot answer would only cost the agent calls.
-  if (config.isOwn && searchableOf(config.search).length > 0) {
-    registerWebSearch(pi, config.search);
-  }
-  if (config.isOwn && config.door) {
-    registerSubagent(
-      pi,
-      lifeDeskOf({
-        ...config,
-        door: undefined,
-        inForce: undefined,
-        reads: undefined,
-        rules: undefined,
-      })
-    );
-  }
-  const { rules } = config;
-  if (rules) {
-    // A section, not a message: no compaction summarizes it, and pi diffs it, so an unchanged one keeps the cached prefix.
-    pi.on("before_agent_start", (event) => {
-      event.systemPromptOptions.sections[RULES_SECTION] = rules;
-    });
-  }
-  const { door, inForce } = config;
-  pi.on("context", (event) => {
-    const sent = door ? contextOf(event.messages) : undefined;
-    const block = inForce && readInForce(inForce);
-    return block
-      ? { messages: withInForceOf(sent?.messages ?? event.messages, block) }
-      : sent;
-  });
-  if (door) {
-    keepRecordOnCompaction(pi, door, config.apiKey);
-    stopAtSpendingStop(pi, door);
-  }
-  pruneResults(config.results, clock().getTime());
-  pi.on("tool_result", (event) => resultOf(event, config.results));
-  let isSchemaSizeKept = false;
-  pi.on("before_agent_start", (event) => {
-    if (isSchemaSizeKept) {
-      return;
+    // A repo's own `.pi` (extensions, MCP servers, settings) never loads beside this one: it could rewrite a request.
+    pi.on("project_trust", () => ({ trusted: "no" }));
+    if (config.door) {
+      pi.registerMcpServer("desk", {
+        exposure: "direct",
+        headers: { Authorization: `Bearer ${config.door.key}` },
+        url: config.door.url,
+      });
     }
-    isSchemaSizeKept = true;
-    const selected = new Set(event.systemPromptOptions.selectedTools);
-    const tools = pi.getAllTools().filter((t) => selected.has(t.name));
-    pi.appendEntry(TOOL_SCHEMAS, {
-      chars: tools.reduce(
-        (n, t) =>
-          n + t.description.length + JSON.stringify(t.parameters).length,
-        0
-      ),
-      tools: tools.length,
+    if (config.reads) {
+      pi.registerMcpServer(READS_SERVER, {
+        exposure: "direct",
+        ...config.reads,
+      });
+    }
+    pi.registerCommand(PI_EXTENSION_COMMAND, {
+      description: "Life's desk: the send guard, the door and Life's provider",
+      handler: async () => undefined,
     });
-  });
-  // Every call, whatever its name: a tool that comes later (a search's, a server's) is guarded as it comes.
-  pi.on("tool_call", async (event, ctx) => {
-    const call = guardedCallOf(event.toolName, event.input);
-    const why =
-      sendRefusalOf(call, config.facts) ??
-      (call.tool_name === "Bash"
-        ? await runClaudeHooks(config.hooks, { ...call, cwd: ctx.cwd })
-        : undefined);
-    return why ? { block: true, reason: why } : undefined;
-  });
-};
+    if (config.isOwn) {
+      // Override pi's built-in `bash` so its child environment always strips Life's extension secrets (`DOOR_KEY_ENV`).
+      const { createBashToolDefinition } = await import(
+        "@earendil-works/pi-coding-agent"
+      );
+      pi.registerTool(
+        createBashToolDefinition(process.cwd(), {
+          spawnHook: ({ command, cwd, env }) => ({
+            command,
+            cwd,
+            env: isolatedBashEnv(env),
+          }),
+        })
+      );
+      registerWebFetch(pi);
+    }
+    // Only while one of his providers has its key: a search that cannot answer would only cost the agent calls.
+    if (config.isOwn && searchableOf(config.search).length > 0) {
+      registerWebSearch(pi, config.search);
+    }
+    if (config.isOwn && config.door) {
+      registerSubagent(
+        pi,
+        lifeDeskOf({
+          ...config,
+          door: undefined,
+          inForce: undefined,
+          reads: undefined,
+          rules: undefined,
+        })
+      );
+    }
+    const { rules } = config;
+    if (rules) {
+      // A section, not a message: no compaction summarizes it, and pi diffs it, so an unchanged one keeps the cached prefix.
+      pi.on("before_agent_start", (event) => {
+        event.systemPromptOptions.sections[RULES_SECTION] = rules;
+      });
+    }
+    const { door, inForce } = config;
+    pi.on("context", (event) => {
+      const sent = door ? contextOf(event.messages) : undefined;
+      const block = inForce && readInForce(inForce);
+      return block
+        ? { messages: withInForceOf(sent?.messages ?? event.messages, block) }
+        : sent;
+    });
+    if (door) {
+      keepRecordOnCompaction(pi, door, config.apiKey);
+      stopAtSpendingStop(pi, door);
+    }
+    pruneResults(config.results, clock().getTime());
+    pi.on("tool_result", (event) => resultOf(event, config.results));
+    let isSchemaSizeKept = false;
+    pi.on("before_agent_start", (event) => {
+      if (isSchemaSizeKept) {
+        return;
+      }
+      isSchemaSizeKept = true;
+      const selected = new Set(event.systemPromptOptions.selectedTools);
+      const tools = pi.getAllTools().filter((t) => selected.has(t.name));
+      pi.appendEntry(TOOL_SCHEMAS, {
+        chars: tools.reduce(
+          (n, t) =>
+            n + t.description.length + JSON.stringify(t.parameters).length,
+          0
+        ),
+        tools: tools.length,
+      });
+    });
+    // Every call, whatever its name: a tool that comes later (a search's, a server's) is guarded as it comes.
+    pi.on("tool_call", async (event, ctx) => {
+      const call = guardedCallOf(event.toolName, event.input);
+      const why =
+        sendRefusalOf(call, config.facts) ??
+        (call.tool_name === "Bash"
+          ? await runClaudeHooks(config.hooks, { ...call, cwd: ctx.cwd })
+          : undefined);
+      return why ? { block: true, reason: why } : undefined;
+    });
+  };
 
-export default function lifeDesk(pi: ExtensionAPI) {
-  lifeDeskOf(configOfEnv())(pi);
+export default async function lifeDesk(pi: ExtensionAPI) {
+  await lifeDeskOf(configOfEnv())(pi);
 }
