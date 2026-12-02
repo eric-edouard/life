@@ -38,7 +38,8 @@ description: >
 - Semantic blocks only: `document`, `items`, `phrase`, `pictures`, `place`, `question`, `settings`, `table`, `which_person`.
 - Cards: question or verb-first title, what/why/consequence, one full-width primary action, equal secondary pills, ≤3-word button labels, sentence case, never show agent/model/system names.
 - Drafts and sends stay native Swift (`DraftBlock`): exact displayed text, named chat, sent only on his outgoing-option tap.
-- Verify UI changes live on Simulator or device in both light and dark themes; never commit personal data or live screenshots to the repo.
+- Verify UI changes live on Simulator or device in both light and dark themes; stop any on-device automation runner (e.g. `@swmansion/argent` / `agent-device`) when done; never commit personal data or live screenshots to the repo.
+- Review UI/design changes with the owner before building; when proposing A/B/C design variants, make real structural differences (never alignment-only tweaks).
 
 ## Lookup
 
