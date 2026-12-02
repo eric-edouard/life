@@ -166,8 +166,6 @@ export function step(state: Dictation, event: MacEvent): Step {
   };
 }
 
-// The padded start of the dictation in progress or waiting for a neighbour, as of `now`: not yet a
-// range, so the server must not vouch past it.
 // Blocked from the padded instant before `heardAt`: a refused event came after it and may be a
 // dictation's start. An earlier block stands. `lost`: the event was invalid, and the helper drops it.
 export function blocked(

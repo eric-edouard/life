@@ -26,7 +26,7 @@ public struct MacEvent: Codable, Equatable, Sendable {
 }
 
 /// The events the server hasn't acked, oldest first, mirrored in a file: a sensor never loses one. An event leaves
-/// only when the server says it applied it (`{"type":"ack","seq":…}`). Every new socket, and every ping, sends them
+/// only when the server says it applied it (`{"type":"ack","seq":…}`). Every new socket, and every heartbeat, sends them
 /// all again, in order, before anything else.
 public struct Outbox: Codable, Equatable, Sendable {
     public private(set) var events: [MacEvent]
@@ -106,7 +106,7 @@ public struct Outbox: Codable, Equatable, Sendable {
         return object["lastSeq"] as? Int
     }
 
-    /// Every unacked event as a frame, for a socket that just opened or pinged.
+    /// Every unacked event as a frame, for a socket that just opened or sent a heartbeat.
     public func frames(using encoder: JSONEncoder) -> [String] { events.compactMap { $0.frame(using: encoder) } }
 
     /// The seq a `hello` or `heartbeat` sent right after `frames()` vouches through: the last queued event when any

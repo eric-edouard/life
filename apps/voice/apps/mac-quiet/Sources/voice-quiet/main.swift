@@ -319,7 +319,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     // MARK: Events
 
     /// Sends every unacked event on the open socket, oldest first; the server applies each seq once and acks it each
-    /// time. Nothing here retries on a timer: a new socket and every ping send them again.
+    /// time. Nothing here retries on a timer: a new socket and every 10 s heartbeat send them again.
     private func sendEvents(then done: (@Sendable () -> Void)? = nil) {
         let frames = outbox.frames(using: encoder)
         guard let task = socket, fence.isOpen, !frames.isEmpty else {

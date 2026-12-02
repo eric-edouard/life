@@ -196,7 +196,7 @@ dictation rules and answers `{ "type": "ack", "seq": 1792670000120 }`, which als
 no greater than the last applied is a resend, acked and not applied, unless its time as the Mac sent it (`at`, before the cap) is later
 than the last applied event's (`mac_watch.last_at`): then the helper's count went back, and the event is refused (`mac.seq_behind`, close
 code 4409) and blocks, never dropped. The helper keeps an event in its outbox file until the ack and sends the whole
-outbox again, in order, on every new socket and every ping. After its outbox, each socket's first word is
+outbox again, in order, on every new socket and every 10 s heartbeat. After its outbox, each socket's first word is
 
 ```json
 { "type": "hello", "engines": ["claude", "codex"], "running": ["…"] }
