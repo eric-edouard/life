@@ -185,7 +185,7 @@ async function collectVoiceItems(
   const items: AttentionBatchItem[] = [];
   for (const b of readable) {
     for (const l of spoken.get(b.unit.id) ?? []) {
-      const ref = eventKey({ id: l.ref, source: b.unit.source });
+      const { ref } = l;
       if (ref in seen) {
         continue;
       }
@@ -248,6 +248,26 @@ async function runAppointmentReads(
     step.end({ error: (e as Error).message });
     throw e;
   }
+}
+
+function persistSeen(
+  seenPath: string,
+  seen: SeenMap,
+  items: readonly AttentionBatchItem[],
+  candidates: readonly AppointmentCandidate[],
+  now: Date
+) {
+  const nextSeen: SeenMap = { ...seen };
+  const stamp = now.toISOString();
+  for (const item of items) {
+    nextSeen[item.sourceRef] = stamp;
+  }
+  for (const c of candidates) {
+    for (const k of c.keys) {
+      nextSeen[k] = stamp;
+    }
+  }
+  writeWhole(seenPath, `${JSON.stringify(nextSeen, null, 2)}\n`);
 }
 
 export interface ArrivalAttentionResult {
@@ -322,6 +342,7 @@ export async function runAttentionArrival(
 
   let applied = 0;
   let appointmentReads = 0;
+  let allRejected = false;
   if (filter.review) {
     const res = await observeAttention(
       { items, matters: openMatters },
@@ -331,25 +352,18 @@ export async function runAttentionArrival(
       appendAttentionMatter(next, file);
       applied += 1;
     }
-    if (opts.appointments !== false && candidates.length > 0) {
-      appointmentReads = await runAppointmentReads(
-        candidates,
-        opts.where ?? READ_REPLIES
-      );
-    }
+    allRejected = res.applied.length === 0 && res.rejected.length > 0;
+  }
+  if (opts.appointments !== false && candidates.length > 0) {
+    appointmentReads = await runAppointmentReads(
+      candidates,
+      opts.where ?? READ_REPLIES
+    );
   }
 
-  const nextSeen: SeenMap = { ...seen };
-  const stamp = now.toISOString();
-  for (const item of items) {
-    nextSeen[item.sourceRef] = stamp;
+  if (!allRejected) {
+    persistSeen(seenPath, seen, items, candidates, now);
   }
-  for (const c of candidates) {
-    for (const k of c.keys) {
-      nextSeen[k] = stamp;
-    }
-  }
-  writeWhole(seenPath, `${JSON.stringify(nextSeen, null, 2)}\n`);
 
   return {
     applied,

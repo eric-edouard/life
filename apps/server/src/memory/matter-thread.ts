@@ -1,4 +1,5 @@
 import { newestDays } from "../core/lists";
+import { SourceName } from "../core/names";
 import { redact } from "../core/redact";
 import type { Appointment } from "../records/appointment";
 import type { Episode } from "../records/episode";
@@ -95,8 +96,38 @@ export function threadPlanOf(
 ): Planned[] {
   const isRecord = (s: MatterStepNow) =>
     ["episode", "ledger", "todo_item"].includes(s.kind);
+  const syntheticCitesOf = (s: MatterStepNow): Cites | undefined => {
+    if (s.ref.startsWith("msg:")) {
+      const raw = s.ref.slice(4);
+      const bar = raw.indexOf("|");
+      const channel =
+        bar > 0 ? SourceName.safeParse(raw.slice(0, bar)).data : undefined;
+      if (channel) {
+        return {
+          at: s.at,
+          date: s.day,
+          quote: s.quote,
+          source: { channel, ref: raw.slice(bar + 1) },
+          speaker: s.with ?? "person:owner",
+        };
+      }
+    }
+    if (s.ref.includes(":") && s.ref.includes("@")) {
+      return {
+        at: s.at,
+        date: s.day,
+        quote: s.quote,
+        source: { channel: "voice", ref: s.ref },
+        speaker: s.with ?? "person:owner",
+      };
+    }
+    return undefined;
+  };
   const facts = steps.flatMap((s) => {
-    const o = isRecord(s) ? undefined : observationOf(s.ref);
+    if (isRecord(s)) {
+      return [];
+    }
+    const o = observationOf(s.ref) ?? syntheticCitesOf(s);
     return o ? [{ o, ref: s.ref }] : [];
   });
   const cited = [

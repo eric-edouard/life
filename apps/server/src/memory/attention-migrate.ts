@@ -6,9 +6,12 @@ import {
   AttentionMatter,
   type AttentionSource,
   type AttentionStep,
+  AttentionStepKind,
 } from "../records/attention";
-import { slug } from "../records/fields";
+import { FactCheckAnswer } from "../records/fact-check";
+import { PersonRef, slug } from "../records/fields";
 import { LedgerEntry } from "../records/ledger-entry";
+import { LinkBatch } from "../records/link";
 import {
   type DirectionPin,
   MatterBatch,
@@ -16,7 +19,7 @@ import {
   MatterId,
   NextStep,
 } from "../records/matter";
-import { Correction } from "../records/observation";
+import { Correction, Observation, Supersession } from "../records/observation";
 import {
   isOpenTodoItem,
   todoItemsOf,
@@ -32,12 +35,13 @@ import {
 import { chosenProjectsOf, importantIdsOf, pinnedOf } from "./matter-pins";
 import { matterFinderOf } from "./matter-read";
 import { mattersNow } from "./matters";
+import { OWNER } from "./read-truth";
 import { outdatedBy, reopenedAtOf } from "./retirements";
 import { clip } from "./units";
 
 // Pure & dir-scoped one-time migration builders for Phase 4 cutover:
 // 1) Seed currently open legacy matters into `memory/attention-matters.jsonl`,
-//    preserving `matter_*` IDs and `steps[]` anchors without flooding the inbox.
+//    preserving `matter_*` IDs, `steps[]` anchors, people, and owner goals without flooding the inbox.
 // 2) Replace live `what-to-ask` instructions with append-only `suppress` instructions.
 
 /** Minimal shape of a stored instruction needed for `what-to-ask` -> `suppress` migration. */
@@ -97,15 +101,11 @@ const readJsonlList = <T>(
       )
     : [];
 
-function readDirCorrections(dir: string) {
-  const path = join(dir, "memory", "corrections.jsonl");
-  return readJsonlList(path, Correction);
-}
+const readDirCorrections = (dir: string) =>
+  readJsonlList(join(dir, "memory", "corrections.jsonl"), Correction);
 
-function readDirInstructions(dir: string) {
-  const path = join(dir, "memory", "instructions.jsonl");
-  return readJsonlList(path, OwnerInstruction);
-}
+const readDirInstructions = (dir: string) =>
+  readJsonlList(join(dir, "memory", "instructions.jsonl"), OwnerInstruction);
 
 /** Whether `dir` still needs either the open-matters seed or `what-to-ask` -> `suppress` migration. */
 export function hasPendingAttentionMigration(dir: string, now: Date): boolean {
@@ -124,16 +124,139 @@ export function hasPendingAttentionMigration(dir: string, now: Date): boolean {
   return migratedWhatToAskOf(readDirInstructions(dir), deleted, now).length > 0;
 }
 
-function isLegacyMatterOpen(
-  steps: readonly { ref: string }[],
-  closedRefs: ReadonlySet<string>,
-  overAt: string | undefined,
-  reopened: ReadonlyMap<string, string>
-): boolean {
-  if (overAt && !steps.some((s) => (reopened.get(s.ref) ?? "") > overAt)) {
+const ACTIONABLE_OBS = new Set(["promise", "to_do", "waiting_on_someone"]);
+
+interface LegacyContext {
+  byUnit: ReadonlyMap<string, Observation[]>;
+  closedRefs: ReadonlySet<string>;
+  obsById: ReadonlyMap<string, Observation>;
+  reopened: ReadonlyMap<string, string>;
+  todoKeys: ReadonlySet<string>;
+}
+
+function readLegacyContext(
+  dir: string,
+  corrections: Correction[]
+): LegacyContext {
+  const mem = join(dir, "memory");
+  const reopened = reopenedAtOf(corrections);
+  const notReopened = (ref: string, closedAt: string) =>
+    (reopened.get(ref) ?? "") <= closedAt;
+
+  const ledger = readJsonlList(join(mem, "ledger.jsonl"), LedgerEntry);
+  const todos = [...todoItemsOf(ledger).values()];
+  const todoKeys = new Set(todos.map((t) => t.key));
+
+  const latestAnswers = new Map<string, FactCheckAnswer>();
+  for (const a of readJsonlList(
+    join(mem, "fact-check-answers.jsonl"),
+    FactCheckAnswer
+  )) {
+    latestAnswers.set(a.ref, a);
+  }
+  const answeredOutdated = [...latestAnswers.values()]
+    .filter((a) => a.answer === "outdated" && notReopened(a.ref, a.at))
+    .map((a) => a.ref);
+
+  const superseded = readJsonlList(
+    join(mem, "supersessions.jsonl"),
+    Supersession
+  )
+    .filter((s) => notReopened(s.observation, s.at))
+    .map((s) => s.observation);
+
+  const linkedClosed = readJsonlList(
+    join(mem, "links.jsonl"),
+    LinkBatch
+  ).flatMap((b) =>
+    b.links.filter((l) => notReopened(l.earlier, b.at)).map((l) => l.earlier)
+  );
+
+  const closedRefs = new Set([
+    ...todos.filter((t) => !isOpenTodoItem(t)).map((t) => t.key),
+    ...outdatedBy(corrections).map((r) => r.observation),
+    ...answeredOutdated,
+    ...superseded,
+    ...linkedClosed,
+  ]);
+
+  const obs = readJsonlList(join(mem, "observations.jsonl"), Observation);
+  return {
+    byUnit: Map.groupBy(obs, (o) => o.unit),
+    closedRefs,
+    obsById: new Map(obs.map((o) => [o.id, o])),
+    reopened,
+    todoKeys,
+  };
+}
+
+function isStepOpen(ref: string, ctx: LegacyContext): boolean {
+  if (ctx.closedRefs.has(ref)) {
     return false;
   }
-  return steps.some((s) => !closedRefs.has(s.ref));
+  if (ref.startsWith("unit_")) {
+    const unitObs = ctx.byUnit.get(ref) ?? [];
+    if (unitObs.length === 0) {
+      return true;
+    }
+    return unitObs.some(
+      (o) => ACTIONABLE_OBS.has(o.type) && !ctx.closedRefs.has(o.id)
+    );
+  }
+  return true;
+}
+
+function isLegacyMatterOpen(
+  steps: readonly { ref: string }[],
+  ctx: LegacyContext,
+  overAt: string | undefined
+): boolean {
+  if (overAt && !steps.some((s) => (ctx.reopened.get(s.ref) ?? "") > overAt)) {
+    return false;
+  }
+  return steps.some((s) => isStepOpen(s.ref, ctx));
+}
+
+function peopleOfLegacySteps(
+  steps: readonly { ref: string }[],
+  ctx: LegacyContext
+): string[] {
+  const out = new Set<string>();
+  const addObs = (o: Observation) => {
+    for (const r of [o.speaker, ...o.subjects]) {
+      if (r !== OWNER && PersonRef.safeParse(r).success) {
+        out.add(r);
+      }
+    }
+  };
+  for (const s of steps) {
+    const direct = ctx.obsById.get(s.ref);
+    if (direct) {
+      addObs(direct);
+    }
+    for (const uo of ctx.byUnit.get(s.ref) ?? []) {
+      addObs(uo);
+    }
+  }
+  return [...out];
+}
+
+function legacyStepKindOf(
+  ref: string,
+  ctx: LegacyContext
+): AttentionStep["kind"] {
+  if (ctx.todoKeys.has(ref) || ref.startsWith("entry_")) {
+    return "todo_item";
+  }
+  if (ref.startsWith("unit_")) {
+    return "episode";
+  }
+  const obs = ctx.obsById.get(ref);
+  if (obs) {
+    const parsed = AttentionStepKind.safeParse(obs.type);
+    return parsed.success ? parsed.data : "to_do";
+  }
+  return ref.startsWith("obs_") ? "to_do" : "fact";
 }
 
 function seedMatterFromLegacy(
@@ -144,6 +267,7 @@ function seedMatterFromLegacy(
     nextStep?: NextStep;
     project?: string;
   },
+  ctx: LegacyContext,
   rules: Parameters<typeof attentionPolicyHash>[1],
   at: string
 ): AttentionMatter {
@@ -160,7 +284,7 @@ function seedMatterFromLegacy(
     ).values(),
   ].slice(-6);
   const steps: AttentionStep[] = m.steps.map((s) => ({
-    kind: s.ref.startsWith("obs_") ? "to_do" : "fact",
+    kind: legacyStepKindOf(s.ref, ctx),
     ref: s.ref,
   }));
   const areas = m.areas.filter((a) => slug.safeParse(a).success);
@@ -186,7 +310,7 @@ function seedMatterFromLegacy(
     notifiedAt: at,
     notifiedDeadline: null,
     notifiedVersions: sourceVersionsOf(sources),
-    people: [] as string[],
+    people: peopleOfLegacySteps(m.steps, ctx),
     policyHash: "0000000000000000",
     projects,
     rev: 1,
@@ -267,15 +391,23 @@ function latestDirectionsMap(
 ) {
   const out = new Map<
     string,
-    { goal?: string; nextStep?: NextStep; overAt?: string }
+    {
+      goal?: string;
+      goalBy?: "life" | "owner";
+      nextStep?: NextStep;
+      overAt?: string;
+    }
   >();
   for (const [m, p] of pinnedOf(find, directions)) {
     const cur = out.get(m.id) ?? {};
     const nextStep = p.nextStep
       ? NextStep.safeParse(p.nextStep).data
       : undefined;
+    // Match `directionsOf`: an owner's goal is never overwritten by a later Life draft.
+    const keepGoal = p.goal && !(cur.goalBy === "owner" && p.by === "life");
     out.set(m.id, {
-      goal: p.goal ?? cur.goal,
+      goal: keepGoal ? p.goal : cur.goal,
+      goalBy: keepGoal ? p.by : cur.goalBy,
       nextStep: p.nextStep || p.by === "life" ? nextStep : cur.nextStep,
       overAt: p.by === "life" && p.endingRecords?.length ? p.at : undefined,
     });
@@ -311,14 +443,7 @@ function seedOpenMattersInDir(
     readJsonlList(mattersPath, MatterBatch),
     deleted
   ).matters;
-  const ledger = readJsonlList(join(mem, "ledger.jsonl"), LedgerEntry);
-  const closedRefs = new Set([
-    ...[...todoItemsOf(ledger).values()]
-      .filter((t) => !isOpenTodoItem(t))
-      .map((t) => t.key),
-    ...outdatedBy(corrections).map((r) => r.observation),
-  ]);
-  const reopened = reopenedAtOf(corrections);
+  const ctx = readLegacyContext(dir, corrections);
   const pins = readLegacyPinsInDir(dir, corrections);
   const find = matterFinderOf(legacy);
   const importantIds = importantIdsOf(find, pins.important);
@@ -330,7 +455,7 @@ function seedOpenMattersInDir(
       return [];
     }
     const d = dirByMatter.get(m.id);
-    if (!isLegacyMatterOpen(m.steps, closedRefs, d?.overAt, reopened)) {
+    if (!isLegacyMatterOpen(m.steps, ctx, d?.overAt)) {
       return [];
     }
     return [
@@ -342,6 +467,7 @@ function seedOpenMattersInDir(
           nextStep: d?.nextStep,
           project: projectMap.get(m.id),
         },
+        ctx,
         liveRules,
         at
       ),

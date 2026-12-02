@@ -15,6 +15,7 @@ import { dayStart } from "../memory/zones";
 import { Correction } from "../records/observation";
 import {
   canMoveVoiceFolders,
+  migrateAttention,
   migrateSettings,
   migrateVoiceDisk,
   settingsOf,
@@ -276,4 +277,28 @@ test("the voice disk step refuses when LifelogHost runs or when both old and new
   ).rejects.toThrow("both old and new voice paths exist");
   expect(stopped).toBe(0);
   rmSync(root, { force: true, recursive: true });
+});
+
+test("migrateAttention runs idempotently inside dir without touching OWNER_DATA_DIR", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-mig-attn-"));
+  const mem = join(dir, "memory");
+  mkdirSync(mem, { recursive: true });
+  writeFileSync(
+    join(mem, "instructions.jsonl"),
+    `${JSON.stringify({
+      at: "2026-11-25T10:00:00.000Z",
+      effect: "what-to-ask",
+      id: "ins_aaaaaaaaaaaa",
+      said: "Skip routine updates",
+      schemaVersion: 1,
+      scope: "all",
+      text: "Do not ask about routine updates",
+    })}\n`
+  );
+  const now = new Date("2026-12-02T12:00:00.000Z");
+  const first = await migrateAttention(dir, now);
+  expect(first).toEqual({ instructionsMigrated: 1, mattersSeeded: 0 });
+  const second = await migrateAttention(dir, now);
+  expect(second).toBeNull();
+  rmSync(dir, { force: true, recursive: true });
 });

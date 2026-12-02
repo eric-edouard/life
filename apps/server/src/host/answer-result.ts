@@ -392,16 +392,15 @@ async function closingOf(
           )));
   const allOpen = v ? openStepsOf(v) : [];
   const closing = v ? openStepsOf(v, step ? d.subject : undefined) : [];
-  const closesMatterId =
-    v && (!step || (closing.length > 0 && closing.length === allOpen.length))
-      ? v.id
-      : undefined;
+  const closeWhole =
+    !step || (closing.length > 0 && closing.length === allOpen.length);
   const isEnded = book.some((m) =>
     m.steps.some((s) => s.ref === d.subject && s.ending)
   );
   return {
-    closesMatterId,
+    closeWhole,
     closing,
+    matterId: v ? v.id : undefined,
     problem:
       step && closing.length === 0 && !isEnded
         ? `Not done: no open matter holds ${d.subject} open; nothing was closed.`
@@ -434,10 +433,15 @@ async function decisionActOf(
 ) {
   const act =
     known?.state === "open" ? actOf(known, a.options, a.note) : undefined;
-  const { closesMatterId, closing, problem } =
+  const { closeWhole, closing, matterId, problem } =
     known && act === "end"
       ? await closingOf(known, a.options[0] ?? "")
-      : { closesMatterId: undefined, closing: [], problem: undefined };
+      : {
+          closeWhole: true,
+          closing: [],
+          matterId: undefined,
+          problem: undefined,
+        };
   const end: EndByHisWord = async (d) => {
     if (problem) {
       throw new Error(problem);
@@ -448,7 +452,8 @@ async function decisionActOf(
       (ticked, of, key) =>
         report({ at: at(), done: ticked, key, of, step: closedStepOf(false) }),
       false,
-      closesMatterId
+      matterId,
+      closeWhole
     );
   };
   const sendMs = act === "send" && known ? sendLimitMs(known.drafts) : 0;

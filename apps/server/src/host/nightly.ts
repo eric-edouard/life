@@ -259,6 +259,10 @@ export async function nightly(days: number, force = false) {
   let code = 0;
   if (isNight) {
     code = (await locked(() => runNight(days, tick, force))) ?? Number(force);
+    // Unified attention sweep runs outside `memory-lock.ts` (lock-free append-only writes; never holds the lock across LLM calls).
+    await sweepAttentionMatters({ now }).catch((e: Error) =>
+      log("run.error", { ...errorOf(e), step: "attention.sweep" })
+    );
   }
   // The Past calendar follows the episodes each tick, those ending in the last 3 days, and the whole of it after the
   // night (past-calendar.ts); a failure only logs, the next tick tries again.
@@ -548,11 +552,6 @@ export async function runNight(
     }
     const found = await steps.step("episodes", () => episodes(evidence));
     const extracted = await steps.step("extract", () => extract(evidence));
-    // Unified attention sweep over due / policy-stale open matters. A failure is logged and never stops the night.
-    steps.at = "attention sweep";
-    await sweepAttentionMatters({ now }).catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "attention.sweep" })
-    );
     // The matter records are read once for situations; a failure of the read stops neither (each reads them itself).
     const people = await readPeople();
     const records = await readMatterRecords(people).catch(() => undefined);

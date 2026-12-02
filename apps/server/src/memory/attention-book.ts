@@ -167,13 +167,19 @@ function resolveSteps(
     });
   }
   const sourceByRef = new Map(m.sources.map((s) => [s.sourceRef, s]));
+  const hasResolved = (resolved?.steps.length ?? 0) > 0;
   for (const step of m.steps) {
-    if (!byRef.has(step.ref)) {
-      const source = sourceByRef.get(step.ref) ?? m.sources[0];
-      const kind: MatterStepNow["kind"] =
-        step.kind === "fact" ? "news" : step.kind;
-      byRef.set(step.ref, synthesizeStep(m, step.ref, kind, source, step));
+    if (byRef.has(step.ref)) {
+      continue;
     }
+    // Migrated `unit_...` container anchors resolve to episodes/observations in `resolved`: never synthesize a fake step when resolved already holds them.
+    if (step.ref.startsWith("unit_") && hasResolved) {
+      continue;
+    }
+    const source = sourceByRef.get(step.ref) ?? m.sources[0];
+    const kind: MatterStepNow["kind"] =
+      step.kind === "fact" ? "news" : step.kind;
+    byRef.set(step.ref, synthesizeStep(m, step.ref, kind, source, step));
   }
   if (byRef.size === 0) {
     for (const s of m.sources) {
@@ -233,12 +239,14 @@ function projectAttentionMatter(
   const extraWith = m.people.filter(
     (p) => !(owedTo.includes(p) || waitingOn.includes(p))
   );
+  const contentAt =
+    m.sources.reduce((best, s) => (s.at > best ? s.at : best), "") || m.at;
   return {
     areas: uniq([...m.areas, ...(resolved?.areas ?? [])]),
     ...(m.state === "probably_done" && m.closingRefs?.length
       ? { endingRecords: m.closingRefs }
       : {}),
-    goal: { at: m.at, by: "life", text: m.goal },
+    goal: { at: contentAt, by: "life", text: m.goal },
     hasOwnOpenStep: resolved?.hasOwnOpenStep ?? openSteps.length > 0,
     id: m.id,
     important: open && m.impact === "high",
@@ -246,7 +254,7 @@ function projectAttentionMatter(
     name: m.title,
     newestOpenStep: openSteps.at(-1),
     ...(m.nextStep
-      ? { nextStep: { ...m.nextStep, at: m.at, by: "life" as const } }
+      ? { nextStep: { ...m.nextStep, at: contentAt, by: "life" as const } }
       : {}),
     open,
     openSteps,

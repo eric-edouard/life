@@ -131,8 +131,8 @@ test("the night drops run and eval folders past 30 days and log days past a year
   }
 });
 
-test("the night runs the attention sweep after extraction and skips publishUnits when a source failed", async () => {
-  const stopped = new Error("stopped after attention sweep");
+test("the night skips publishUnits when a source failed and publishes before episodes when all succeed", async () => {
+  const stopped = new Error("stopped after extract");
   const mods = {
     contacts: await import("../memory/contact-people"),
     episodes: await import("../memory/episodes"),
@@ -143,7 +143,6 @@ test("the night runs the attention sweep after extraction and skips publishUnits
     models: await import("../models/llm"),
     recorded: await import("../memory/recorded-days"),
     settings: await import("../core/settings"),
-    sweep: await import("../memory/attention-sweep"),
     who: await import("../memory/who"),
     writer: await import("../memory/unit-writer"),
   };
@@ -169,21 +168,13 @@ test("the night runs the attention sweep after extraction and skips publishUnits
     spyOn(mods.recorded, "writeRecordedDays").mockRejectedValue(stopped),
     spyOn(mods.models, "isOnline").mockResolvedValue(false),
   ];
-  const swept = spyOn(mods.sweep, "sweepAttentionMatters").mockResolvedValue({
-    applied: [],
-    checked: 0,
-    failed: [],
-  });
   const records = spyOn(mods.matters, "readMatterRecords").mockResolvedValue(
     {} as never
   );
   const tick = scheduleAt(new Date("2026-11-05T03:00:00Z"), "UTC");
   try {
-    // Attention sweep runs after extraction.
-    await runNight(7, tick, true);
-    expect(swept).toHaveBeenCalledTimes(1);
-    expect(swept.mock.calls[0]?.[0]?.now).toEqual(tick.now);
     // A source failed: no units are published.
+    await runNight(7, tick, true);
     expect(published).not.toHaveBeenCalled();
     // None failed: the night publishes the units, then the episodes step reads the days.
     gathered.mockResolvedValue({ failed: [] } as never);
@@ -198,7 +189,6 @@ test("the night runs the attention sweep after extraction and skips publishUnits
     );
   } finally {
     published.mockRestore();
-    swept.mockRestore();
     records.mockRestore();
     for (const spy of spies) {
       spy.mockRestore();

@@ -501,9 +501,8 @@ const WRITERS: {
     },
   },
   "new matter": {
-    dismiss: async (c, a) => {
-      recordAttentionControl(c.ref, { kind: "dismiss" });
-      return correct(
+    dismiss: async (c, a) =>
+      correct(
         [
           {
             kind: "new-matter-dismissed",
@@ -511,8 +510,7 @@ const WRITERS: {
           },
         ],
         a
-      );
-    },
+      ),
     "edit-goal": async (c, a) => {
       if (!a.note) {
         throw new Error("Not done: give the goal, in his words, as `note`.");

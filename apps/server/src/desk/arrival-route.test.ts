@@ -22,6 +22,7 @@ import {
   type ArrivalFacts,
   arrivalFactsOf,
   arrivalNetsOf,
+  attentionArrivalFactsOf,
   hasAnsweredOf,
   pollArrivals,
 } from "./arrival-route";
@@ -501,4 +502,69 @@ test("he answered after an arrival's newest line: no agent wakes; a line of his 
   } finally {
     setSettings({ desk: null });
   }
+});
+
+test("attentionArrivalFactsOf resolves unit people via refOf and leaves non-chat sources with empty chat", () => {
+  const base = {
+    areas: [],
+    at: "2026-12-02T10:00:00.000Z",
+    deadline: null,
+    delivery: "offer" as const,
+    evidence: "strong" as const,
+    feedback: null,
+    goal: "Reply to P One",
+    id: "matter_111111111111",
+    impact: "high" as const,
+    materialChange: "none" as const,
+    matterKey: "reply:p-one",
+    nextCheck: null,
+    notifiedAt: null,
+    notifiedDeadline: null,
+    notifiedVersions: null,
+    people: ["person:p-one"],
+    policyHash: "0000000000000000",
+    projects: [],
+    rev: 1,
+    schemaVersion: 1 as const,
+    snoozedUntil: null,
+    sources: [
+      {
+        at: "2026-12-02T09:50:00.000Z",
+        channel: "whatsapp",
+        quote: "Need confirmation",
+        sourceRef: "msg:whatsapp|whatsapp:9",
+      },
+    ],
+    state: "open" as const,
+    steps: [{ kind: "to_do" as const, ref: "msg:whatsapp|whatsapp:9" }],
+    title: "Confirmation",
+    unknowns: [],
+  };
+  const resolvedFacts = attentionArrivalFactsOf(base, [unitOf()], (r) =>
+    r === "unknown:Ana" ? "person:p-one" : r
+  );
+  expect(resolvedFacts).toEqual({
+    at: "2026-12-02T10:00:00.000Z",
+    chat: "Test Ana",
+    id: "whatsapp:9",
+    people: ["person:p-one"],
+    source: "whatsapp",
+  });
+
+  const paymentFacts = attentionArrivalFactsOf(
+    {
+      ...base,
+      sources: [
+        {
+          at: "2026-12-02T09:55:00.000Z",
+          channel: "payments",
+          sourceRef: "pay_1",
+        },
+      ],
+    },
+    [unitOf()],
+    (r) => r
+  );
+  expect(paymentFacts?.chat).toBe("");
+  expect(paymentFacts?.source).toBe("agent");
 });

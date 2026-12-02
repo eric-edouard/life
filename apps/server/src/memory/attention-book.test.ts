@@ -6,6 +6,7 @@ import {
   isAttentionMoveHidden,
 } from "./attention-book";
 import type { MatterRecords } from "./matter-read";
+import { threadPlanOf } from "./matter-thread";
 
 const baseRecords = (): MatterRecords => ({
   current: new Set(),
@@ -136,6 +137,46 @@ describe("attentionBookOf", () => {
     });
     expect(v?.important).toBe(false);
     expect(v?.projects).toEqual(["custom-proj"]);
+  });
+
+  test("advancing m.at on non-content revision does not clobber owner nextStep", () => {
+    const m = baseAttention({
+      at: "2026-12-03T09:00:00.000Z",
+      nextStep: { kind: "do", text: "Model old next step" },
+      sources: [
+        {
+          at: "2026-12-01T09:00:00.000Z",
+          channel: "whatsapp",
+          quote: "Please pay the electricity bill by Friday",
+          sourceRef: "msg:whatsapp|m1",
+        },
+      ],
+    });
+    const rec = baseRecords();
+    rec.directions = [
+      {
+        at: "2026-12-02T11:00:00.000Z",
+        by: "owner",
+        matter: m.id,
+        nextStep: { kind: "do", text: "Owner edited next step" },
+        steps: ["msg:whatsapp|m1"],
+      },
+    ];
+    const [v] = attentionBookOf([m], rec, "2026-12-03");
+    expect(v?.nextStep?.by).toBe("owner");
+    expect(v?.nextStep?.text).toBe("Owner edited next step");
+  });
+
+  test("synthetic msg: steps render in threadPlanOf instead of returning an empty thread", () => {
+    const [v] = attentionBookOf([baseAttention()], baseRecords(), "2026-12-02");
+    const plan = threadPlanOf(
+      v?.steps ?? [],
+      () => undefined,
+      () => undefined,
+      []
+    );
+    expect(plan).toHaveLength(1);
+    expect(plan[0]?.kind).toBe("cited");
   });
 });
 

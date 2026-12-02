@@ -1,5 +1,6 @@
 import { clock } from "../core/clock";
 import {
+  endAttentionSteps,
   findAttentionMatter,
   recordAttentionControl,
   reopenAttentionMatter,
@@ -80,7 +81,8 @@ export async function endByHisWord(
   note: string | undefined,
   onClosed?: (done: number, of: number, key: string) => void,
   isDropped = false,
-  matterId?: string
+  matterId?: string,
+  closeWhole = true
 ) {
   const items = open.filter((s) => s.kind === "todo_item").map((s) => s.ref);
   const observations = open
@@ -96,11 +98,18 @@ export async function endByHisWord(
           onClosed
         )
       : [];
-  const attention = matterId
-    ? recordAttentionControl(matterId, {
-        kind: isDropped ? "dismiss" : "handled",
-      })
-    : undefined;
+  let attention: unknown;
+  if (matterId) {
+    attention = closeWhole
+      ? recordAttentionControl(matterId, {
+          kind: isDropped ? "dismiss" : "handled",
+        })
+      : endAttentionSteps(
+          matterId,
+          open.map((s) => s.ref),
+          isDropped
+        );
+  }
   return [
     ...closed,
     ...(observations.length > 0

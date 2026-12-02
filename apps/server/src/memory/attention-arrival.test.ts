@@ -180,4 +180,28 @@ describe("runAttentionArrival", () => {
     ).rejects.toThrow("network down");
     expect(existsSync(seenPath)).toBe(false);
   });
+
+  test("does not persist seen keys when observer rejects all mutations", async () => {
+    const dir = tempDir();
+    const file = join(dir, "attention-matters.jsonl");
+    const seenPath = join(dir, "attention-seen.json");
+    const now = new Date("2026-12-02T10:20:00.000Z");
+
+    const res = await runAttentionArrival(
+      { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+      people,
+      {
+        appointments: false,
+        file,
+        filterAsk: async () => ({ review: true }),
+        now,
+        observerAsk: async () => ({ resolves: [{ bad: true }], upserts: [] }),
+        online: async () => true,
+        readers: stubReaders,
+        seenPath,
+      }
+    );
+    expect(res.applied).toBe(0);
+    expect(existsSync(seenPath)).toBe(false);
+  });
 });

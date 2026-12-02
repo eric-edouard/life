@@ -113,17 +113,26 @@ export function attentionArrivalFactsOf(
   const bar = raw.indexOf("|");
   const id = bar >= 0 ? raw.slice(bar + 1) : raw;
   const channel = newest.channel ?? (bar >= 0 ? raw.slice(0, bar) : undefined);
-  const source =
-    (channel ? SourceName.safeParse(channel).data : undefined) ?? "whatsapp";
-  const matchingUnit = units.find(
-    (u) => u.source === source && m.people.some((p) => u.people.includes(p))
-  );
+  const parsedSource = channel ? SourceName.safeParse(channel).data : undefined;
+  const foldedPeople = new Set(m.people.map((p) => refOf(p)));
+  const matchingUnit = parsedSource
+    ? (units.find(
+        (u) =>
+          u.source === parsedSource &&
+          (u.refs.includes(id) || u.refs.includes(raw))
+      ) ??
+      units.find(
+        (u) =>
+          u.source === parsedSource &&
+          u.people.some((up) => foldedPeople.has(refOf(up)))
+      ))
+    : undefined;
   return {
     at: m.at,
     chat: matchingUnit?.key ?? "",
     id,
-    people: m.people.map((p) => refOf(p)),
-    source,
+    people: [...foldedPeople],
+    source: parsedSource ?? "agent",
   };
 }
 
