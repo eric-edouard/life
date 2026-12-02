@@ -258,3 +258,185 @@ test("diffShadowMatters compares shadow AttentionMatters against legacy Matters 
   expect(diff.shadowOnlyOpen).toHaveLength(1);
   expect(diff.legacyOnly).toHaveLength(1);
 });
+
+test("runAttentionFixture gates offers via shouldInterrupt/markOffered across batches and catches falsely closed initialMatters and split duplicates", async () => {
+  const initialOpen = makeInitialMatter("preexisting-open", "msg:gmail|pre-1");
+  const fixture = AttentionEvalFixture.parse({
+    arm: "engine",
+    batches: [
+      [
+        {
+          at: "2026-12-02T09:00:00Z",
+          channel: "whatsapp",
+          sourceRef: "msg:whatsapp|lease-1",
+          text: "Please sign the lease by Friday.",
+        },
+        {
+          at: "2026-12-02T09:01:00Z",
+          channel: "whatsapp",
+          sourceRef: "msg:whatsapp|low-1",
+          text: "Maybe check out this blog post someday.",
+        },
+      ],
+      [
+        {
+          at: "2026-12-02T09:30:00Z",
+          channel: "whatsapp",
+          sourceRef: "msg:whatsapp|lease-2",
+          text: "Actually the landlord needs it today instead of Friday.",
+        },
+      ],
+      [
+        {
+          at: "2026-12-02T09:45:00Z",
+          channel: "gmail",
+          sourceRef: "msg:gmail|pre-2",
+          text: "Still waiting on pre-1.",
+        },
+      ],
+    ],
+    cohort: 1,
+    expectedClosures: [],
+    expectedMatters: [
+      {
+        critical: true,
+        id: "exp-lease",
+        matterKey: "sign-lease",
+        shouldOffer: true,
+        sourceRefs: ["msg:whatsapp|lease-1"],
+      },
+    ],
+    id: "multi-batch-gate",
+    initialMatters: [initialOpen],
+    name: "Multi-batch delivery gate, benign update, material re-offer, and false close of initialMatter",
+    now: NOW,
+  });
+
+  let batchIdx = 0;
+  const { finalMatters, metrics } = await runAttentionFixture(fixture, {
+    filterAsk: () => Promise.resolve({ review: true }),
+    observerAsk: (payload) => {
+      batchIdx += 1;
+      const p = payload as { matters: { id: string; matterKey: string }[] };
+      const lease = p.matters.find((m) => m.matterKey === "sign-lease");
+      if (batchIdx === 1) {
+        return Promise.resolve({
+          resolves: [],
+          upserts: [
+            {
+              delivery: "offer",
+              evidence: "strong",
+              goal: "Sign lease by Friday",
+              impact: "high",
+              matterKey: "sign-lease",
+              sources: [
+                {
+                  at: "2026-12-02T09:00:00Z",
+                  channel: "whatsapp",
+                  quote: "Please sign the lease by Friday.",
+                  sourceRef: "msg:whatsapp|lease-1",
+                },
+              ],
+              title: "Sign lease",
+            },
+            // Low-impact / uncertain offer: shouldInterrupt suppresses it -> must NOT count as notified/unwanted.
+            {
+              delivery: "offer",
+              evidence: "uncertain",
+              goal: "Read blog post",
+              impact: "low",
+              matterKey: "read-blog",
+              sources: [
+                {
+                  at: "2026-12-02T09:01:00Z",
+                  channel: "whatsapp",
+                  quote: "Maybe check out this blog post someday.",
+                  sourceRef: "msg:whatsapp|low-1",
+                },
+              ],
+              title: "Read blog",
+            },
+          ],
+        });
+      }
+      if (batchIdx === 2 && lease) {
+        // Material change -> legitimate re-offer via shouldInterrupt (0 duplicateNudges).
+        return Promise.resolve({
+          resolves: [],
+          upserts: [
+            {
+              delivery: "offer",
+              evidence: "strong",
+              goal: "Sign lease today",
+              id: lease.id,
+              impact: "high",
+              materialChange: "condition_changed",
+              matterKey: "sign-lease",
+              sources: [
+                {
+                  at: "2026-12-02T09:30:00Z",
+                  channel: "whatsapp",
+                  quote:
+                    "Actually the landlord needs it today instead of Friday.",
+                  sourceRef: "msg:whatsapp|lease-2",
+                },
+              ],
+              title: "Sign lease today",
+            },
+          ],
+        });
+      }
+      // Batch 3: benign update on lease (suppressed by shouldInterrupt) + false close of initialOpen.
+      return Promise.resolve({
+        resolves: [
+          {
+            evidence: "strong",
+            id: initialOpen.id,
+            sources: [
+              {
+                at: "2026-12-02T09:45:00Z",
+                channel: "gmail",
+                quote: "Still waiting on pre-1.",
+                sourceRef: "msg:gmail|pre-2",
+              },
+            ],
+          },
+        ],
+        upserts: lease
+          ? [
+              {
+                delivery: "offer",
+                evidence: "strong",
+                goal: "Sign lease today (reworded)",
+                id: lease.id,
+                impact: "high",
+                materialChange: "none",
+                matterKey: "sign-lease",
+                sources: [
+                  {
+                    at: "2026-12-02T09:45:00Z",
+                    channel: "gmail",
+                    quote: "Still waiting on pre-1.",
+                    sourceRef: "msg:gmail|pre-2",
+                  },
+                ],
+                title: "Sign lease today",
+              },
+            ]
+          : [],
+      });
+    },
+  });
+
+  const leaseFinal = finalMatters.find((m) => m.matterKey === "sign-lease");
+  expect(leaseFinal?.state).toBe("offered");
+  expect(leaseFinal?.notifiedAt).toBe(new Date(NOW).toISOString());
+  expect(metrics.notified).toBe(1);
+  expect(metrics.relevantNotified).toBe(1);
+  expect(metrics.unwanted).toBe(0);
+  expect(metrics.duplicateNudges).toBe(0);
+  // initialOpen was falsely closed even though it wasn't listed in expectedMatters.
+  expect(metrics.falseCloses).toBe(1);
+  // low-impact unexpected matter counts as falsePrepared (not notified).
+  expect(metrics.falsePrepared).toBe(1);
+});

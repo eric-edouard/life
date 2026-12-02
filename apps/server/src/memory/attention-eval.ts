@@ -13,7 +13,12 @@ import {
   type ObserverReaders,
   observeAttention,
 } from "./attention-observer";
-import type { FreshRead } from "./attention-state";
+import {
+  type FreshRead,
+  markOffered,
+  shouldInterrupt,
+} from "./attention-state";
+import { sourceRefOf } from "./deletions";
 
 // Population Precision/Recall evaluation harness for the Unified Attention vertical,
 // modeled on Nod's `evals/src/proactivity.ts` (`summarizePopulation`) with Life's closure
@@ -230,32 +235,47 @@ const isActiveOrClosed = (m: AttentionMatter) =>
 
 function scoreExpectedMatters(
   fixture: AttentionEvalFixture,
-  finalMatters: readonly AttentionMatter[],
-  closureIds: ReadonlySet<string>
+  finalMatters: readonly AttentionMatter[]
 ) {
   let found = 0;
   let criticalMissed = 0;
-  let falseCloses = 0;
   for (const exp of fixture.expectedMatters) {
     const match = finalMatters.find(
       (m) => isActiveOrClosed(m) && matchesExpected(m, exp)
     );
-    if (!match) {
-      if (exp.critical) {
-        criticalMissed += 1;
-      }
-      continue;
-    }
-    found += 1;
-    const isClosed = match.state === "done" || match.state === "probably_done";
-    if (isClosed && !closureIds.has(match.id)) {
-      falseCloses += 1;
+    if (match) {
+      found += 1;
+    } else if (exp.critical) {
+      criticalMissed += 1;
     }
   }
-  return { criticalMissed, falseCloses, found };
+  return { criticalMissed, found };
 }
 
-function scorePreparedMatters(
+function countFalseCloses(
+  fixture: AttentionEvalFixture,
+  finalMatters: readonly AttentionMatter[],
+  closureIds: ReadonlySet<string>
+) {
+  const initialById = new Map(fixture.initialMatters.map((m) => [m.id, m]));
+  let falseCloses = 0;
+  for (const m of finalMatters) {
+    if (m.state !== "done" && m.state !== "probably_done") {
+      continue;
+    }
+    if (closureIds.has(m.id)) {
+      continue;
+    }
+    const init = initialById.get(m.id);
+    if (init && (init.state === "done" || init.state === "probably_done")) {
+      continue;
+    }
+    falseCloses += 1;
+  }
+  return falseCloses;
+}
+
+function scorePreparedAndOffers(
   fixture: AttentionEvalFixture,
   finalMatters: readonly AttentionMatter[],
   offerCounts: ReadonlyMap<string, number>
@@ -267,20 +287,32 @@ function scorePreparedMatters(
       (m.state === "open" || m.state === "offered") &&
       (!initialIds.has(m.id) || (offerCounts.get(m.id) ?? 0) > 0)
   );
+  const matchedExpectedIds = new Set<string>();
   let falsePrepared = 0;
-  let notified = 0;
-  let relevantNotified = 0;
   for (const m of preparedMatters) {
-    const exp = fixture.expectedMatters.find((e) => matchesExpected(m, e));
+    const exp = fixture.expectedMatters.find(
+      (e) => !matchedExpectedIds.has(e.id) && matchesExpected(m, e)
+    );
     const hitsForbidden = m.sources.some((s) => forbidden.has(s.sourceRef));
     if (!exp || hitsForbidden) {
       falsePrepared += 1;
+    } else {
+      matchedExpectedIds.add(exp.id);
     }
-    if (m.delivery === "offer" || (offerCounts.get(m.id) ?? 0) > 0) {
-      notified += 1;
-      if (exp?.shouldOffer && !hitsForbidden) {
-        relevantNotified += 1;
-      }
+  }
+  let notified = 0;
+  let relevantNotified = 0;
+  for (const m of finalMatters) {
+    const wasOffered =
+      (offerCounts.get(m.id) ?? 0) > 0 || m.state === "offered";
+    if (!wasOffered) {
+      continue;
+    }
+    notified += 1;
+    const exp = fixture.expectedMatters.find((e) => matchesExpected(m, e));
+    const hitsForbidden = m.sources.some((s) => forbidden.has(s.sourceRef));
+    if (exp?.shouldOffer && !hitsForbidden) {
+      relevantNotified += 1;
     }
   }
   return {
@@ -314,6 +346,7 @@ export function scoreAttentionRun(
   fixture: AttentionEvalFixture,
   run: {
     costUsd?: number | null;
+    duplicateNudges?: number;
     finalMatters: readonly AttentionMatter[];
     offerCounts: ReadonlyMap<string, number>;
     rejected: readonly ObserveRejection[];
@@ -323,17 +356,20 @@ export function scoreAttentionRun(
 ): AttentionPopulationMetrics {
   const closureIds = new Set(fixture.expectedClosures.map((c) => c.matterId));
   const byId = new Map(run.finalMatters.map((m) => [m.id, m]));
-  const expStats = scoreExpectedMatters(fixture, run.finalMatters, closureIds);
-  const prepStats = scorePreparedMatters(
+  const expStats = scoreExpectedMatters(fixture, run.finalMatters);
+  const falseCloses = countFalseCloses(fixture, run.finalMatters, closureIds);
+  const prepStats = scorePreparedAndOffers(
     fixture,
     run.finalMatters,
     run.offerCounts
   );
   const closeStats = scoreExpectedClosures(fixture, byId);
-  const duplicateNudges = [...run.offerCounts.values()].reduce(
-    (sum, n) => sum + Math.max(0, n - 1),
-    0
-  );
+  const duplicateNudges =
+    run.duplicateNudges ??
+    [...run.offerCounts.values()].reduce(
+      (sum, n) => sum + Math.max(0, n - 1),
+      0
+    );
   const expected = fixture.expectedMatters.length;
   const expectedClosures = fixture.expectedClosures.length;
 
@@ -346,7 +382,7 @@ export function scoreAttentionRun(
     duplicateNudges,
     expected,
     expectedClosures,
-    falseCloses: expStats.falseCloses,
+    falseCloses,
     falsePrepared: prepStats.falsePrepared,
     fixtureId: fixture.id,
     found: expStats.found,
@@ -385,6 +421,7 @@ export async function runAttentionFixture(
   const readers = readersFromFixture(fixture.readers);
   const byId = new Map(fixture.initialMatters.map((m) => [m.id, m]));
   const offerCounts = new Map<string, number>();
+  let duplicateNudges = 0;
   const rejected: ObserveRejection[] = [];
   let totalRounds = 0;
 
@@ -413,13 +450,15 @@ export async function runAttentionFixture(
     rejected.push(...res.rejected);
     for (const m of res.applied) {
       const prev = byId.get(m.id);
-      byId.set(m.id, m);
-      const isOffer =
-        (m.state === "open" || m.state === "offered") &&
-        m.delivery === "offer" &&
-        (!prev || m.materialChange === "none");
-      if (isOffer) {
-        offerCounts.set(m.id, (offerCounts.get(m.id) ?? 0) + 1);
+      if (shouldInterrupt(m, now)) {
+        const offered = markOffered(m, now.toISOString());
+        byId.set(offered.id, offered);
+        offerCounts.set(offered.id, (offerCounts.get(offered.id) ?? 0) + 1);
+        if (prev?.notifiedAt && m.materialChange === "none") {
+          duplicateNudges += 1;
+        }
+      } else {
+        byId.set(m.id, m);
       }
     }
   }
@@ -427,6 +466,7 @@ export async function runAttentionFixture(
   const finalMatters = [...byId.values()];
   const seconds = (performance.now() - started) / 1000;
   const metrics = scoreAttentionRun(fixture, {
+    duplicateNudges,
     finalMatters,
     offerCounts,
     rejected,
@@ -520,7 +560,10 @@ export function diffShadowMatters(
   const refsOfShadow = (m: AttentionMatter) =>
     new Set([
       m.id,
-      ...m.sources.map((s) => s.sourceRef),
+      ...m.sources.flatMap((s) => {
+        const canonical = s.channel ? sourceRefOf(s.channel, s.sourceRef) : "";
+        return canonical ? [s.sourceRef, canonical] : [s.sourceRef];
+      }),
       ...m.steps.map((s) => s.ref),
     ]);
   const refsOfLegacy = (m: Pick<Matter, "id" | "steps">) =>
