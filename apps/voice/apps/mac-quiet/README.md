@@ -8,15 +8,17 @@ transcription. Dictation the phone already transcribed (the Mac was offline) is 
 How it works: macOS knows which process has the microphone open. The helper watches that flag for every process
 using audio and, whenever the set capturing changes, sends it on its socket; before the Mac sleeps it says so. That
 is all it decides: the server's rules (`apps/server/src/dictation.ts`, `docs/sync.md`) turn those facts into quiet
-ranges. Only dictation apps count; calls (FaceTime, WhatsApp, a browser) are conversations. Each dictation is padded
-1 s before and 1.5 s after, dictations less than 5 s apart are one, one over 10 minutes or cut by sleep is dropped,
+ranges. Only dictation apps count; calls (FaceTime, WhatsApp, a browser) are conversations. Each dictation becomes a
+quiet range as soon as its flag turns off, padded 1 s before and 0.5 s after (back-to-back dictations within 1.5 s
+overlap naturally, while longer pauses stay open), one over 10 minutes or cut by sleep is dropped,
 and a flag still on after 10 minutes stops holding the phone back. The server names only dictation apps and counts
 the others; the helper's log (`capturing: …`) names every app it sees, so a missing dictation app shows up there. It
 needs no microphone permission. A cancelled dictation counts like any other: the flag can't tell them apart. Core
-Audio says when a process's flag changes; a read of every flag each second backs it up, since it once missed some.
+Audio says when a process's flag or an input device's running flag changes; a read of every flag every 500 ms backs it
+up, since per-process listeners miss DirectCoreAudio clients.
 
 Events the server hasn't acked wait in `~/Library/Application Support/Life/voice-quiet/outbox.json`, each with its
-`seq`, and go again, in order, on every new socket and every 30 s ping, until the ack comes: a sensor never loses
+`seq`, and go again, in order, on every new socket and every 10 s heartbeat, until the ack comes: a sensor never loses
 one. Each socket waits for the server's welcome (the last seq it applied); a file no welcome has numbered yet (a lost
 one) goes above it, so it never reads as a resend. A server that can't apply one holds the phone back from there
 until one applies. One it refuses as invalid is logged (`the server refused event …`) and dropped, and the capture set

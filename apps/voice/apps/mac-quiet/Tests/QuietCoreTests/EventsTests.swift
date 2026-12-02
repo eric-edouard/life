@@ -126,8 +126,8 @@ private let decoder = {
     let outbox = try Outbox.read(Data(file.utf8), using: decoder)
     let start = try #require(ISO8601DateFormatter().date(from: "2026-10-20T10:00:00Z"))
     #expect(outbox.events.map(\.capturing) == [["com.FluidApp.app"], []])
-    // The server pads them back: 1 s before, 1.5 s after.
-    #expect(outbox.events.map { $0.at.timeIntervalSince(start) } == [1, 10.5])
+    // The server pads them back: 1 s before, 0.5 s after.
+    #expect(outbox.events.map { $0.at.timeIntervalSince(start) } == [1, 11.5])
     #expect(throws: (any Error).self) { try Outbox.read(Data("nonsense".utf8), using: decoder) }
 }
 
@@ -191,6 +191,12 @@ private let decoder = {
     #expect(acked == queued.seq)
     #expect(outbox.events.isEmpty)
     #expect(outbox.proofSeq(acked: acked ?? 0) == queued.seq)
+    // Mic-off right after dictation advances proofSeq once acked so periodic heartbeats vouch past the pause.
+    let stopped = outbox.add(capturing: [], at: Date(timeIntervalSince1970: 1_790_000_005))
+    #expect(outbox.proofSeq(acked: acked ?? 0) == stopped.seq)
+    let ackedStop = outbox.ackSeq(message: #"{"type":"ack","seq":\#(stopped.seq)}"#)
+    #expect(ackedStop == stopped.seq)
+    #expect(outbox.proofSeq(acked: ackedStop ?? 0) == stopped.seq)
 }
 
 @Test func reconnectsBackOffAndAnOpenSocketResetsThem() {

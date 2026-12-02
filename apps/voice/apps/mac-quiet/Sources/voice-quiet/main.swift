@@ -34,9 +34,12 @@ func log(_ message: String) {
 // MARK: Core Audio
 
 enum Audio {
-    static func property(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+    static func property(
+        _ selector: AudioObjectPropertySelector,
+        scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
+    ) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(
-            mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
     /// One object per process using audio.
@@ -48,6 +51,21 @@ enum Audio {
         var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
         return ids
+    }
+
+    /// Audio devices that carry at least one input stream.
+    static func inputDevices() -> [AudioObjectID] {
+        var address = property(kAudioHardwarePropertyDevices)
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
+        var streams = property(kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeInput)
+        return ids.filter { device in
+            var streamSize: UInt32 = 0
+            return AudioObjectGetPropertyDataSize(device, &streams, 0, nil, &streamSize) == noErr && streamSize > 0
+        }
     }
 
     static func bundleID(_ process: AudioObjectID) -> String? {
@@ -105,6 +123,8 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     let queue = DispatchQueue(label: "voice-quiet")
     /// Every process using audio, with its name and listener (needed to remove it).
     private var watched: [AudioObjectID: (name: String, listener: AudioObjectPropertyListenerBlock)] = [:]
+    /// Every input device, with its running-somewhere listener (needed to remove it).
+    private var inputDevices: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
     /// Events the server hasn't acked yet, oldest first, mirrored in `outboxFile`.
     private var outbox = Outbox()
     /// Highest event seq confirmed by the server's `welcome` or `ack` on this connection.
@@ -115,6 +135,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     /// The socket to the server; `nil` while asleep or waiting to reconnect. It counts once it is open.
     private var socket: URLSessionWebSocketTask?
     private var awaitingPong = false
+    private var heartbeats = 0
     private var backoff = Backoff()
     private var reconnecting = false
     private var pinger: DispatchSourceTimer?
@@ -163,26 +184,33 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue) {
                 [self] _, _ in rewatch()
             }
+            var devicesAddress = Audio.property(kAudioHardwarePropertyDevices)
+            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devicesAddress, queue) {
+                [self] _, _ in
+                rewatchDevices()
+                refresh()
+            }
             rewatch()
-            // Each process's input flag has a listener (rewatch), which says when it changes. ponytail: Core Audio
-            // doesn't always call it (missed FluidVoice dictations on 2026-10-10), so a read of the flags each
-            // second backs it up: a missed start then costs at most the server's 1 s padding. No network, only
-            // property reads; slow it or drop it if the listener proves reliable.
+            // Each process's input flag has a listener (rewatch) and each input device's running-somewhere flag has
+            // one (rewatchDevices). Core Audio doesn't always call the per-process listener for DirectCoreAudio
+            // clients (FluidVoice), so a 500 ms read of the flags backs it up when another app already holds the mic:
+            // start and stop lag stay well inside the server's padding.
             let check = DispatchSource.makeTimerSource(queue: queue)
-            check.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(100))
+            check.schedule(
+                deadline: .now() + .milliseconds(500), repeating: .milliseconds(500), leeway: .milliseconds(50))
             check.setEventHandler { [self] in
                 checks += 1
-                // Every 5 s, look for processes launched without the process-list listener firing.
-                if checks % 5 == 0 { rewatch() } else { refresh() }
+                // Every 5 s, look for processes or input devices added without a system listener firing.
+                if checks % 10 == 0 { rewatch() } else { refresh() }
             }
             check.resume()
             checker = check
-            // Protocol pings keep the socket honest: a missing pong means it is dead. The leeway lets macOS batch
-            // the wake-ups.
+            // Ordered heartbeats every 10 s keep the server's privacy watermark fresh; a protocol ping every 30 s
+            // catches a dead socket without dropping on brief server stalls.
             let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(deadline: .now() + 30, repeating: 30, leeway: .seconds(5))
+            timer.schedule(deadline: .now() + 10, repeating: 10, leeway: .seconds(1))
             timer.setEventHandler { [self] in
-                ping()
+                tickHeartbeat()
             }
             timer.resume()
             pinger = timer
@@ -224,6 +252,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
 
     /// Follows the processes using audio as they come and go (launched, quit, updated).
     private func rewatch() {
+        rewatchDevices()
         var current: [AudioObjectID: String] = [:]
         for process in Audio.processes() {
             if let name = watched[process]?.name ?? Audio.name(process) { current[process] = name }
@@ -239,6 +268,21 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             watched[process] = (name, listener)
         }
         refresh()
+    }
+
+    /// Watches each input device's running flag so DirectCoreAudio starts and stops wake `refresh()` immediately.
+    private func rewatchDevices() {
+        let current = Set(Audio.inputDevices())
+        var address = Audio.property(kAudioDevicePropertyDeviceIsRunningSomewhere)
+        for (device, listener) in inputDevices where !current.contains(device) {
+            AudioObjectRemovePropertyListenerBlock(device, &address, queue, listener)
+            inputDevices[device] = nil
+        }
+        for device in current where inputDevices[device] == nil {
+            let listener: AudioObjectPropertyListenerBlock = { [self] _, _ in refresh() }
+            AudioObjectAddPropertyListenerBlock(device, &address, queue, listener)
+            inputDevices[device] = listener
+        }
     }
 
     /// The processes capturing now, by name, sorted and once each.
@@ -343,6 +387,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         queue.async { [self] in
             guard webSocketTask === socket else { return }
             awaitingPong = false
+            heartbeats = 0
             backoff.reset()
             log("socket open; waiting for the welcome")
         }
@@ -373,10 +418,12 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         queue.async { [self] in drop(task, generation: fence.generation, error?.localizedDescription ?? "closed") }
     }
 
-    private func ping() {
+    private func tickHeartbeat() {
         guard let task = socket, fence.isOpen else { return }
         let generation = fence.generation
-        if awaitingPong { return drop(task, generation: generation, "no pong in 30 s") }
+        heartbeats += 1
+        let shouldPing = heartbeats % 3 == 0
+        if shouldPing, awaitingPong { return drop(task, generation: generation, "no pong in 30 s") }
         refresh()
         let seq = outbox.proofSeq(acked: ackedSeq)
         let at = Date.now
@@ -388,6 +435,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
                 queue.async { [self] in drop(task, generation: generation, error.localizedDescription) }
             }
         }
+        guard shouldPing else { return }
         awaitingPong = true
         task.sendPing { [self] error in
             queue.async { [self] in

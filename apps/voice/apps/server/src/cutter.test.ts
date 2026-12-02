@@ -22,7 +22,7 @@ import {
   touchesQuiet,
 } from "./cutter";
 import type { Job } from "./jobs";
-import { quietIn } from "./quiet-ranges";
+import { applyMacEvent, quietIn } from "./quiet-ranges";
 import { services } from "./services";
 import { fakeElevenLabs, OWNER_TOKEN, testConfig, testDb } from "./testing";
 
@@ -730,6 +730,50 @@ test("a quiet range that lands while a block's audio is stored: no job is admitt
     ],
   ]);
   expect(await sentAudio()).toEqual(joinOggOpus([a, c])?.audio);
+});
+
+test("pausing dictation drops dictated audio while preserving non-dictation speech spoken right after (#1957)", async () => {
+  const app = appWith();
+  // Dictation A1 covers fragment `a`; a 4 s pause holds non-dictation fragment `b` shifted to start
+  // 1 s after A1 stops; Dictation A2 starts 1.5 s after `b` ends.
+  const aStart = a.map.segments[0]?.[0] ?? 0;
+  const aEnd = lastEnd(a);
+  const bStart = b.map.segments[0]?.[0] ?? 0;
+  const shiftB = aEnd + 1000 - bStart;
+  const afterPause: Piece = {
+    ...b,
+    map: {
+      ...b.map,
+      segments: b.map.segments.map(([from, to]) => [
+        from + shiftB,
+        to + shiftB,
+      ]),
+    },
+  };
+  const bEnd = lastEnd(afterPause);
+  const micEvents: [number, string[]][] = [
+    [aStart, ["com.FluidApp.app"]],
+    [aEnd, []],
+    [bEnd + 1500, ["com.FluidApp.app"]],
+    [bEnd + 3500, []],
+  ];
+  for (const [index, [at, capturing]] of micEvents.entries()) {
+    applyMacEvent(env.db, {
+      at,
+      capturing,
+      kind: "mic",
+      sent: at,
+      seq: index + 1,
+    });
+  }
+  await putFragment(app, a);
+  await putFragment(app, afterPause);
+  await app.s.worker.work.idle();
+  heard(bEnd + 60_000);
+  await app.s.worker.work();
+  // Real dictation fragment `a` is withdrawn as quiet; speech spoken during the pause closes cleanly.
+  expect(jobs().map((j) => j.pages)).toEqual([afterPause.pages]);
+  expect(await sentAudio()).toEqual(joinOggOpus([afterPause])?.audio);
 });
 
 test("an open fragment counts as uploaded for its conversation", async () => {

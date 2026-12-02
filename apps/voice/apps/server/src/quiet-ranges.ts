@@ -188,15 +188,15 @@ export function blockMac(db: Db, { lost = false } = {}) {
   });
 }
 
-// Time passing on the Mac to `now`: stores a dictation done waiting for a neighbour (at once when
-// `closed`: the socket went), and lets a stuck flag go. Returns the ranges stored.
-export function settleMac(db: Db, now: Date, { closed = false } = {}) {
+// Time passing on the Mac to `now`: drains any legacy finished dictation and lets a stuck flag go.
+// Returns the ranges stored.
+export function settleMac(db: Db, now: Date) {
   return db.transaction((tx) => {
     const row = macRow(tx);
     if (!row) {
       return [];
     }
-    const next = settle(row.state, now.getTime(), closed);
+    const next = settle(row.state, now.getTime());
     if (next.state !== row.state) {
       saveMac(tx, next, row.heardAt);
     }

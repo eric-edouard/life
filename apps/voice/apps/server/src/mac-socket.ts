@@ -14,9 +14,10 @@
 // The watermark: advances strictly from ordered, acknowledged helper proof (an applied event, a
 // hello or heartbeat whose `lastSeq` is already applied, or a legacy ping/pong), capped at server
 // time and held back to a dictation not yet among the ranges. A stalled or closed socket freezes
-// at the last proof heard; it never advances by wall clock alone. The helper sends a heartbeat
-// every 30 s after draining its outbox. A hello means the Mac is awake; it lists the calls the Mac
-// still runs (after a restart here), which count against the slots until they answer.
+// at the last proof heard; it never advances by wall clock alone. The helper sends an ordered
+// heartbeat every 10 s after draining its outbox (and a protocol ping every 30 s). A hello means
+// the Mac is awake; it lists the calls the Mac still runs (after a restart here), which count
+// against the slots until they answer.
 //
 // The same socket carries model calls the other way (providers.ts macProvider): the server sends
 // {type: "llm", id, engine, model, effort, system, prompt, schema, maxTokens, timeoutMs}; the Mac
@@ -633,8 +634,7 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
         gone("the Mac's socket closed", { sent: false });
         logged(db, "mac watch not stored", () => {
           storeMacHeard(db, ws.data.heardAt);
-          // A dictation waiting for a neighbour goes now: a shutdown never holds the watermark.
-          stored(settleMac(db, ws.data.heardAt, { closed: true }));
+          stored(settleMac(db, ws.data.heardAt));
         });
         onState?.();
       },
