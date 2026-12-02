@@ -11,7 +11,7 @@ import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
 import { readSettings, type Settings, setSettings } from "../core/settings";
 import { ShapeReport } from "../core/shape-report";
-import { ownerNamesOf } from "../memory/arrival-reader";
+import { ownerNamesOf } from "../memory/arrival-intake";
 import { DAYS } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
 import { dryRun, importExport, importInstagramExport } from "../memory/imports";
