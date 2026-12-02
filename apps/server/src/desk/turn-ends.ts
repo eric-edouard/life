@@ -20,12 +20,7 @@ import { MOVE_NOTES } from "../host/move-read";
 import { decisionsNow } from "../memory/decisions";
 import { inForceOf } from "../memory/instructions";
 import type { TurnOutcome } from "../records/registered-agent";
-import {
-  commitAgentFiles,
-  keepHanded,
-  rulesOf,
-  stopOpenRun,
-} from "./agent-actions";
+import { commitAgentFiles, rulesOf, stopOpenRun } from "./agent-actions";
 import { MAIN_QUESTION } from "./agent-questions";
 import {
   BEGIN_WITHIN_MS,
@@ -36,6 +31,7 @@ import {
 } from "./agent-wait";
 import { closeAssignmentRow, type Desk, writeWait } from "./desk-store";
 import { doorOf } from "./door-keys";
+import { keepHanded } from "./packet-records";
 import {
   type Run,
   type RunEnd,

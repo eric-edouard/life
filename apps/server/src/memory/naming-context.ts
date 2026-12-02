@@ -37,6 +37,10 @@ const EXPECTED_BEFORE = 6 * HOUR;
 export const PLANNED_WITHIN = 2 * HOUR;
 /** A likeness this strong is Voice's own bar for "sounds like them" (its `isLikely`). */
 export const SOUNDS_LIKE = 0.65;
+/** Parts longer than this many lines are excerpted around unnamed voices before calling the model (`excerptPartOf`). */
+export const MAX_NAMING_LINES = 200;
+/** Context lines kept on each side of a selected turn when excerpting a long part. */
+const CONTEXT_WINDOW = 3;
 
 /**
  * His first rule: the phone calls that overlap [from, to), the ones that matter to who is in the room. A picked-up
@@ -121,6 +125,7 @@ export function whyOf(s: {
   calendar?: string;
   named: boolean;
   onCall: boolean;
+  place?: string;
   plan?: string;
   planned?: SourceEvent;
   sounds: boolean;
@@ -144,6 +149,9 @@ export function whyOf(s: {
   if (s.named) {
     return "Their name is said";
   }
+  if (s.place) {
+    return clip(`At ${s.place}`, WHY_CHARS);
+  }
   return s.sounds ? "Sounds like them" : null;
 }
 
@@ -151,26 +159,33 @@ const isOtherPerson = (ref: string | null | undefined): ref is string =>
   Boolean(ref?.startsWith("person:") && ref !== OWNER);
 
 /**
- * Messages of each person from both one-to-one chats and group chats (`chatGroups`), skipping bulk mail (`!e.bulk`):
- * a one-to-one chat attributes all its messages to that person; a group chat attributes each non-owner message to its
- * resolved sender and attributes the owner's own messages only to participants who also wrote in that group within
- * `EXPECTED_BEFORE` of that message. Used for expected company, nearby messages, and `plannedBeforeOf`.
+ * Messages of each person from one-to-one chats (`direct`) and from both one-to-one and active group chats (`company`),
+ * built in a single `chatGroups` + `chatPerson` pass skipping bulk mail (`!e.bulk`): a one-to-one chat attributes all
+ * its messages to that person in both maps; a group chat attributes each non-owner message to its resolved sender and
+ * attributes the owner's own messages only to participants who also wrote in that group within `EXPECTED_BEFORE` of
+ * that message.
  */
 export function companyMessagesOf(
   events: readonly SourceEvent[],
   resolve: People["resolve"]
 ) {
-  const byPerson = new Map<string, SourceEvent[]>();
-  const add = (ref: string, e: SourceEvent) => {
-    const list = byPerson.get(ref) ?? [];
+  const company = new Map<string, SourceEvent[]>();
+  const direct = new Map<string, SourceEvent[]>();
+  const add = (
+    map: Map<string, SourceEvent[]>,
+    ref: string,
+    e: SourceEvent
+  ) => {
+    const list = map.get(ref) ?? [];
     list.push(e);
-    byPerson.set(ref, list);
+    map.set(ref, list);
   };
   for (const chat of chatGroups(events.filter((e) => !e.bulk)).values()) {
     const one = chatPerson(chat, resolve);
     if (isOtherPerson(one)) {
       for (const e of chat) {
-        add(one, e);
+        add(direct, one, e);
+        add(company, one, e);
       }
       continue;
     }
@@ -182,7 +197,7 @@ export function companyMessagesOf(
       return isOtherPerson(ref) ? [{ at: Date.parse(e.at), e, ref }] : [];
     });
     for (const { e, ref } of others) {
-      add(ref, e);
+      add(company, ref, e);
     }
     for (const e of chat.filter((m) => m.fromMe)) {
       const at = Date.parse(e.at);
@@ -192,11 +207,11 @@ export function companyMessagesOf(
           .map((o) => o.ref)
       );
       for (const ref of active) {
-        add(ref, e);
+        add(company, ref, e);
       }
     }
   }
-  return byPerson;
+  return { company, direct };
 }
 
 /** Up to 3 clipped redacted quotes from other conversations of a recurring voice group. */
@@ -631,4 +646,94 @@ export function voiceGroupsOf(
     return token;
   });
   return { lineTokens, members };
+}
+
+const EXCERPT_TOKEN = /^\[\d+\] \S+ (V\d+): /;
+
+function addExcerptWindow(
+  picked: Set<number>,
+  idx: number,
+  total: number,
+  maxLines: number
+) {
+  const from = Math.max(0, idx - CONTEXT_WINDOW);
+  const to = Math.min(total - 1, idx + CONTEXT_WINDOW);
+  for (let k = from; k <= to && picked.size < maxLines; k += 1) {
+    picked.add(k);
+  }
+}
+
+function firstVoiceTurnsOf(
+  lines: readonly string[],
+  unnamed: readonly boolean[]
+) {
+  const firstByVoice = new Map<string, number>();
+  const unnamedIndices: number[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!unnamed[i]) {
+      continue;
+    }
+    unnamedIndices.push(i);
+    const tok = lines[i]?.match(EXCERPT_TOKEN)?.[1];
+    if (tok && !firstByVoice.has(tok)) {
+      firstByVoice.set(tok, i);
+    }
+  }
+  return { firstByVoice, unnamedIndices };
+}
+
+/**
+ * Excerpt a long part (`> maxLines`) around unnamed voices while preserving original `[n]` line indices:
+ * prioritizes opening turns, each unnamed voice's first turn, name-mention turns, call-boundary turns, then remaining
+ * unnamed-voice turns (evenly spaced when over budget), expanding each selected anchor by `±CONTEXT_WINDOW` lines.
+ */
+export function excerptPartOf(
+  lines: readonly string[],
+  unnamed: readonly boolean[],
+  names: readonly string[] = [],
+  callLines?: ReadonlySet<number>,
+  maxLines = MAX_NAMING_LINES
+): string[] {
+  if (lines.length <= maxLines) {
+    return [...lines];
+  }
+  const picked = new Set<number>();
+  const { firstByVoice, unnamedIndices } = firstVoiceTurnsOf(lines, unnamed);
+  const addAll = (indices: Iterable<number>) => {
+    for (const idx of indices) {
+      if (picked.size >= maxLines) {
+        break;
+      }
+      if (idx >= 0 && idx < lines.length) {
+        addExcerptWindow(picked, idx, lines.length, maxLines);
+      }
+    }
+  };
+  for (
+    let i = 0;
+    i < Math.min(6, lines.length) && picked.size < maxLines;
+    i += 1
+  ) {
+    picked.add(i);
+  }
+  addAll(firstByVoice.values());
+  if (names.length > 0) {
+    addAll(lines.flatMap((l, i) => (isNameSaid([l], names) ? [i] : [])));
+  }
+  if (callLines) {
+    addAll(callLines);
+  }
+  const rest = unnamedIndices.filter((i) => !picked.has(i));
+  const step = Math.max(
+    1,
+    Math.floor(rest.length / Math.max(1, maxLines - picked.size))
+  );
+  addAll(rest.filter((_, k) => k % step === 0));
+  for (const idx of rest) {
+    if (picked.size >= maxLines) {
+      break;
+    }
+    picked.add(idx);
+  }
+  return [...picked].sort((a, b) => a - b).map((i) => lines[i] as string);
 }

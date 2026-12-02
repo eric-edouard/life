@@ -167,6 +167,10 @@ merges, without asking him).
 
 ## Workflow
 
+- **Always aim for the best architecture** (owner's ruling, 2 Dec 2026): Life is still being built; never compromise a
+  design to avoid migrations, backfills, or reshaping existing code. Data-safety invariants (never losing his archive
+  or memory; migrations still ask first) still hold, but architectural choices optimize for the best end state, not
+  minimizing migration work.
 - A branch and a PR per change, small commits. Prefer deleting code to adding it; one way to do each thing
   (`.claude/rules/one-way.md`); docs stay short and written for humans.
 - Design-only PRs need no debt verdict (owner's ruling, 30 Nov): `.work-on-code.json` lists the design paths that skip it.

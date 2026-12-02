@@ -13,15 +13,11 @@ import {
 } from "../sources/store-fixtures";
 import { apply, openStore } from "../sources/voice-server";
 import { readConversationSummaryWork } from "./conversation-summaries";
-import { readReplies } from "./read-replies";
+import type { NamingInput } from "./naming-evidence";
+import { READS, readReplies, storeReply } from "./read-replies";
 import type { Step } from "./run";
 import { unnamedTurnKey } from "./units";
-import {
-  checkedVoices,
-  type NamingInput,
-  readVoiceNamingWork,
-  voiceNaming,
-} from "./voice-naming";
+import { readVoiceNamingWork, voiceNaming } from "./voice-naming";
 
 // Made-up conversation c1: 20 turns of 1,000 characters a minute apart, him then one other voice, in job-1.
 const V1_LINE = /^\[1\] \S+ V1: remark 1/;
@@ -40,6 +36,7 @@ const people = {
   inferred: [],
   isOrganization: () => false,
   nameOf: (s: string) => s.replace("person:", ""),
+  names: new Map([["person:dana", "Dana"]]),
   refOf: (s: string) => s,
   resolve: (name: string) => KNOWN[name] ?? null,
   truth: { organizations: [], people: [] },
@@ -160,7 +157,11 @@ const stepOf = (reply: (i: NamingInput) => unknown) =>
       stamp({ engine: "codex", model: "test" }, prompt, "r1"),
     run: "r1",
   }) as unknown as Step;
-const workOf = async (s: Scene, chats?: SourceEvent[]) => {
+const workOf = async (
+  s: Scene,
+  chats?: SourceEvent[],
+  o?: { again?: boolean; hiding?: boolean }
+) => {
   const found = await readConversationSummaryWork(
     NOW,
     people,
@@ -168,20 +169,13 @@ const workOf = async (s: Scene, chats?: SourceEvent[]) => {
     s.where,
     s.open
   );
-  return readVoiceNamingWork(found, people, s.where, s.open, { chats });
+  return readVoiceNamingWork(found, people, s.where, s.open, { chats, ...o });
 };
 const run = async (s: Scene, reply: (i: NamingInput) => unknown) => {
   asked = [];
   const work = await workOf(s);
   const done = await voiceNaming(work, 40, s.where, stepOf(reply));
   return { done: done as { calls: number; stored: number }, work };
-};
-
-/** What code knows beside the model's input, when it knows nothing. */
-const NOTHING_KNOWN = {
-  evidence: new Map(),
-  members: new Map(),
-  noOne: new Set<string>(),
 };
 
 test("an unnamed voice is a V in the lines; its reply is kept only as far as it checks, stored under the unnamed turn's key; nothing is asked twice", async () => {
@@ -430,119 +424,9 @@ test('the hidden run hides a voice he answered "A stranger" and does not check i
   ]);
 });
 
-test("how sure a stored guess is comes from the signals code counted for that voice and person, never the model's word alone", () => {
-  const stored = (confidence: string, signals: number, elsewhere = false) =>
-    checkedVoices({ voices: [entry({ confidence })] }, input, {
-      ...NOTHING_KNOWN,
-      evidence: new Map([
-        ["V1 person:dana", { elsewhere, signals, why: null }],
-      ]),
-    }).voices[0]?.confidence;
-  expect(stored("sure", 2)).toBe("sure");
-  expect(stored("sure", 2, true)).toBe("likely");
-  expect(stored("sure", 1)).toBe("likely");
-  expect(stored("likely", 0)).toBe("weak");
-  // Nothing counted: weak.
-  expect(
-    checkedVoices({ voices: [entry({})] }, input, NOTHING_KNOWN).voices[0]
-      ?.confidence
-  ).toBe("weak");
-  // Him or no one: as the model said.
-  expect(
-    checkedVoices({ voices: [entry({ person: "me" })] }, input, NOTHING_KNOWN)
-      .voices[0]?.confidence
-  ).toBe("sure");
-});
-
-// His ask of 22 Nov: each guess shows why. Code's reason is stored with it; a reason the model wrote is never kept.
-test("a stored guess carries code's why, never the model's", () => {
-  const why = (person: string) =>
-    checkedVoices(
-      { voices: [entry({ person, why: "the model says so" })] },
-      input,
-      {
-        ...NOTHING_KNOWN,
-        evidence: new Map([
-          [
-            "V1 person:dana",
-            { elsewhere: false, signals: 1, why: "Planned that day: lunch" },
-          ],
-        ]),
-      }
-    ).voices[0] as { why?: string } | undefined;
-  expect(why("person:dana")?.why).toBe("Planned that day: lunch");
-  expect(why("unknown")?.why).toBeUndefined();
-});
-
-test("a group's guess is stored under each of its recording voices, citing that voice's lines, else its first", () => {
-  const grouped = {
-    ...input,
-    lines: [...input.lines.slice(0, 2), "[2] 10:02 V1: yes"],
-  };
-  const { voices } = checkedVoices(
-    { voices: [entry({ confidence: "weak", lines: [1] })] },
-    grouped,
-    {
-      ...NOTHING_KNOWN,
-      members: new Map([
-        [
-          "V1",
-          new Map([
-            ["V1", [1]],
-            ["V2", [2]],
-          ]),
-        ],
-      ]),
-    }
-  );
-  expect(voices as unknown[]).toEqual([
-    entry({ confidence: "weak", lines: [1], voice: "V1" }),
-    entry({ confidence: "weak", lines: [2], voice: "V2" }),
-  ]);
-});
-
 test("an older voice server with no voices route stops the step with a plain message", async () => {
   const s = sceneOf({});
   await expect(workOf(s)).rejects.toThrow("needs a newer voice server");
-});
-
-const input: NamingInput = {
-  calls: [],
-  day: "2026-10-10",
-  lines: ["[0] 10:00 me: hi", "[1] 10:01 V1: hello", "[2] 10:02 V2: yes"],
-  messages: [],
-  people: [{ brief: "", name: "Dana", ref: "person:dana" }],
-  voices: [],
-};
-const entry = (o: Record<string, unknown>) => ({
-  confidence: "sure",
-  lines: [1],
-  person: "person:dana",
-  voice: "V1",
-  ...o,
-});
-
-test("a reply keeps an entry only when its person is offered, me or unknown, its lines are lines of that voice and its confidence is one of three", () => {
-  const kept = (e: Record<string, unknown>) =>
-    checkedVoices({ voices: [entry(e)] }, input, NOTHING_KNOWN).voices.length;
-  expect(kept({})).toBe(1);
-  expect(kept({ person: "me" })).toBe(1);
-  expect(kept({ person: "unknown" })).toBe(1);
-  expect(kept({ person: "person:ghost" })).toBe(0);
-  expect(kept({ lines: [2] })).toBe(0);
-  expect(kept({ lines: [1, 9] })).toBe(0);
-  expect(kept({ confidence: "certain" })).toBe(0);
-  expect(kept({ lines: [1], voice: "Dana" })).toBe(0);
-  const twice = checkedVoices(
-    { voices: [entry({}), entry({})] },
-    input,
-    NOTHING_KNOWN
-  );
-  expect(twice.voices).toHaveLength(1);
-  expect(() => checkedVoices({}, input, NOTHING_KNOWN)).toThrow();
-  expect(unnamedTurnKey("job-1:3", "speaker_1")).toBe(
-    "job-1:3 voice:speaker_1"
-  );
 });
 
 test("a voice he answered as a lifelog id the directory knows only by name still makes that person a possible speaker, keeps their likeness, and a recognized voice of theirs is checked against who could be there", async () => {
@@ -768,4 +652,115 @@ test("queued short conversations are always worth naming, carry recurring eviden
   expect(recInput.voices).toEqual([
     { likeness: [{ person: "person:dana", score: 0.85 }], voice: "V1" },
   ]);
+});
+
+test("skips queueing parts whose unnamed voices all belong to recurring queue groups already at sure consensus, respecting where, again, and hiding", async () => {
+  const sOpen = sceneOf({
+    before: true,
+    queue: (job) => [
+      {
+        clips: [],
+        conversations: 2,
+        evidence: [],
+        id: "q-sure",
+        isLikely: false,
+        kind: "new_person",
+        likely: [],
+        name: null,
+        personId: null,
+        voices: [
+          {
+            conversationId: "c0",
+            jobId: `${job}-0`,
+            speakerLabel: "speaker_1",
+          },
+          { conversationId: "c1", jobId: job, speakerLabel: "speaker_1" },
+        ],
+        words: 100,
+      },
+    ],
+    voices: (job, before) => [row(before), row(job)],
+  });
+  // Seed a sure guess for c0's voice in sOpen.where (never READ_REPLIES).
+  storeReply(
+    {
+      at: "2026-10-09T12:00:00.000Z",
+      madeBy: {
+        engine: "codex",
+        model: "m",
+        prompt: READS.voice_naming.prompt,
+        run: "r-sure",
+      },
+      messages: [
+        `${sOpen.job}-0:0@2026-10-09T10:00:00.000Z person:me`,
+        unnamedTurnKey(
+          `${sOpen.job}-0:1@2026-10-09T10:01:00.000Z`,
+          "speaker_1"
+        ),
+      ],
+      promptDigest: "0123456789abcdef",
+      read: "voice_naming",
+      reply: {
+        voices: [
+          {
+            confidence: "sure",
+            lines: [1],
+            person: "person:dana",
+            voice: "V1",
+          },
+        ],
+      },
+      schemaVersion: 1,
+      starts: [0],
+    },
+    "2026-10-09T10:00:00.000Z",
+    sOpen.where
+  );
+  // Both c0 and c1 belong to q-sure which already has a sure consensus in sOpen.where -> 0 calls queued.
+  const skipped = await workOf(sOpen);
+  expect(skipped.counts.calls).toBe(0);
+  // Bypassed when `again: true`.
+  const againWork = await workOf(sOpen, [], { again: true });
+  expect(againWork.counts.calls).toBeGreaterThanOrEqual(1);
+  // Bypassed when `hiding: true` (on a scene with answered voices).
+  const s = sceneOf({
+    before: true,
+    name: "Dana",
+    queue: (job) => [
+      {
+        clips: [],
+        conversations: 2,
+        evidence: [],
+        id: "q-sure",
+        isLikely: false,
+        kind: "new_person",
+        likely: [],
+        name: null,
+        personId: null,
+        voices: [
+          {
+            conversationId: "c0",
+            jobId: `${job}-0`,
+            speakerLabel: "speaker_1",
+          },
+          { conversationId: "c1", jobId: job, speakerLabel: "speaker_1" },
+        ],
+        words: 100,
+      },
+    ],
+    voices: (job, before) => [
+      row(before, {
+        basis: "owner",
+        personId: "p1",
+        status: "person",
+      }),
+      row(job, {
+        basis: "owner",
+        personId: "p1",
+        status: "person",
+      }),
+    ],
+  });
+  const hidingWork = await workOf(s, [], { hiding: true });
+  expect(hidingWork.counts.calls).toBeGreaterThanOrEqual(1);
 });

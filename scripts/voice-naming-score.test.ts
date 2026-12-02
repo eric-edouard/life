@@ -54,7 +54,7 @@ test("the score counts right and wrong per 100 by voice and by guess, with me, n
   expect(s.byGuess.sure).toEqual({ n: 4, per100: 50, wrong: 2 });
   expect(s.noLikeness.likely).toEqual({ n: 1, per100: 100, wrong: 1 });
   expect(s.meGuesses).toBe(1);
-  expect(s.notRelevant).toEqual({ guessed: 1, voices: 1 });
+  expect(s.notRelevant).toEqual({ guessed: 1, likely: 0, sure: 1, voices: 1 });
   expect(s.leftOut).toEqual({ mixed: 1, turnByTurn: 1 });
   expect(s.doubted).toEqual({ asked: 2, sameAsVoice: 1 });
   // Words of the answered voices: right a, c, e (30) of a, b, c, d, e, f, g (70).
@@ -163,4 +163,34 @@ test("by group reads each turn's newest guess, as the card does: a voice whose t
     shown: 0,
     sure: { n: 0, right: 0 },
   });
+});
+
+test("media and stranger classifications are excluded from person false positives and scored for precision & recall", () => {
+  const s = scoreOf([
+    g("m1", { answer: "not_relevant", confidence: "sure", person: "media" }),
+    g("m2", { answer: "person:ann", confidence: "likely", person: "media" }),
+    g("s1", { answer: "unknown", confidence: "sure", person: "stranger" }),
+    g("s2", { answer: "unknown", confidence: "likely", person: "stranger" }),
+  ]);
+  expect(s.notRelevant).toEqual({ guessed: 0, likely: 0, sure: 0, voices: 1 });
+  expect(s.strangers).toEqual({ likely: 0, sure: 0, voices: 2 });
+  expect(s.media).toEqual({
+    predicted: 2,
+    right: 1,
+    surePredicted: 1,
+    sureRight: 1,
+  });
+  expect(s.stranger).toEqual({
+    predicted: 2,
+    right: 2,
+    surePredicted: 1,
+    sureRight: 1,
+  });
+  const report = reportOf(s).join("\n");
+  expect(report).toContain(
+    "media classification: 1/2 precision (sure: 1/1), 1/1 recall vs not_relevant"
+  );
+  expect(report).toContain(
+    'stranger classification: 2/2 precision (sure: 1/1), 2/2 recall vs "A stranger"'
+  );
 });

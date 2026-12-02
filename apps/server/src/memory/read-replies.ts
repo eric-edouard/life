@@ -28,7 +28,7 @@ export const READS = {
   conversation_summary: { prompt: "memory-conversation-summary.v1" },
   day_record: { prompt: "memory-day-record.v1" },
   mentions: { prompt: "memory-mentions.v1" },
-  voice_naming: { prompt: "memory-voice-naming.v3" },
+  voice_naming: { prompt: "memory-voice-naming.v4" },
 } satisfies Record<ReadName, { prompt: string }>;
 /** The digest of a prompt's text, stored beside its name and never matched on. */
 export const promptDigestOf = (text: string) => digest("sha256", text, 16);

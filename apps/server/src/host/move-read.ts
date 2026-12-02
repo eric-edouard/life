@@ -201,6 +201,18 @@ export const latestMoveOf = (
         )
         .get(on.agent);
 
+/** The newest prior session of `agentId` on `runtime` ended by a runtime switch (`why_ended = 'runtime'`), if any. */
+export const latestSwitchSessionOf = (
+  db: Database,
+  agentId: string,
+  runtime: string
+) =>
+  db
+    .query<{ link: string; ref: string }, [string, string]>(
+      "select ref, link from session where agent_id = ? and runtime = ? and why_ended = 'runtime' order by started_at desc, rowid desc limit 1"
+    )
+    .get(agentId, runtime) ?? null;
+
 /** How open assignment `s`'s holder got it, when by his move (not failed): the agent it came from, and when it moved. */
 export const movedInOf = (
   db: Database,

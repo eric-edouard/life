@@ -1,4 +1,3 @@
-import { digest } from "../core/hash";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { settings } from "../core/settings";
@@ -17,7 +16,6 @@ import { namesOne, relationWordOf } from "../records/relation-words";
 import { type DirectoryParty, firstNameOf, ME } from "../records/truth";
 import type { Unit } from "../records/unit";
 import { contactKeyOf } from "../sources/contacts";
-import { voiceKey } from "../sources/voice-speakers";
 import { readLidPhones } from "../sources/whatsapp";
 import { readAgentReports } from "./agent-source";
 import { type ContactNow, contactsNow } from "./contact-people";
@@ -342,91 +340,6 @@ export const voicePersonOf = (
   id: string | null | undefined,
   name: string | null | undefined
 ) => (id ? resolve(id) : null) ?? (name ? resolve(name) : null);
-
-/** A queue item as a voice card reads it: the voice server's, with the voice naming's guesses (`guessed`) and the names the voice server gives its person ids (`names`), both from `withVoiceGuesses`. */
-interface VoiceCardItem {
-  guessed?: readonly string[];
-  isLikely?: boolean;
-  likely: readonly string[];
-  name: string | null;
-  names?: Readonly<Record<string, string>>;
-  personId: string | null;
-}
-
-/**
- * The person a voice card asks about (`subject`): the one person voice naming guessed (`OWNER` or known today) when
- * not contradicted by a strong sound match (`isLikely && personId`; rough `item.name` never vetoes), else the strong
- * sound match when voice naming has no guess (owner's yes of 2 Dec 2026). Only ever a question ("Is this X?").
- */
-export function voiceSuggestionOf(
-  people: Pick<People, "names" | "refOf" | "resolve">,
-  item: VoiceCardItem
-) {
-  const isKnown = (r: string) => r === OWNER || people.names.has(r);
-  const guessed = new Set(
-    (item.guessed ?? [])
-      .map((g) => (g === "me" ? OWNER : people.refOf(g)))
-      .filter(isKnown)
-  );
-  const sound =
-    item.isLikely && item.personId
-      ? voicePersonOf(
-          people.resolve,
-          item.personId,
-          item.names?.[item.personId]
-        )
-      : null;
-  if (guessed.size === 1) {
-    const [one] = guessed;
-    return sound === null || sound === one ? (one as string) : null;
-  }
-  return guessed.size === 0 && sound && isKnown(sound) ? sound : null;
-}
-
-/**
- * The voice server's person id a voice answer naming `ref` assigns ("Yes", "Someone else…"), each id read as `voicePersonOf`
- * with the name the voice server gives it: the card's own (its person, its `likely`, named in `names`) first, else the one id of
- * `elsewhere` (id → the voice server's name), never one of two; none when the voice server knows them by no such id.
- */
-export function voiceIdOf(
-  people: Pick<People, "resolve">,
-  item: Pick<VoiceCardItem, "likely" | "names" | "personId">,
-  ref: string,
-  elsewhere: Readonly<Record<string, string>> = {}
-) {
-  const isRef = (id: string, name?: string) =>
-    voicePersonOf(people.resolve, id, name) === ref;
-  const own = [item.personId, ...item.likely].find(
-    (id): id is string => !!id && isRef(id, item.names?.[id])
-  );
-  const other = Object.entries(elsewhere).filter(([id, name]) =>
-    isRef(id, name)
-  );
-  return own ?? (other.length === 1 ? other[0]?.[0] : undefined);
-}
-
-/**
- * A voice card's ref: its voice group, the recordings his answer would change (a digest of its voices) and the person
- * it suggests, so an answer reaches only the card he saw (`voiceSuggestionOf`): a group that grew or changed its
- * suggestion is another card.
- */
-export const voiceCardRefOf = (
-  people: Pick<People, "names" | "refOf" | "resolve">,
-  item: VoiceCardItem & {
-    id: string;
-    voices: { jobId: string; speakerLabel: string }[];
-  }
-) => {
-  const voices = [
-    ...new Set(item.voices.map((v) => voiceKey(v.jobId, v.speakerLabel))),
-  ].sort();
-  const suggested = voiceSuggestionOf(people, item);
-  return `voice:${item.id}~${digest("sha256", voices.join("\n"), 8)}${suggested ? `~${suggested}` : ""}`;
-};
-
-/** What a card asks about, its ref less what binds it to the question shown: a voice card's group (`voiceCardRefOf`), else the ref. A push notifies once per subject (`pushNewCards`). */
-export const cardSubjectOf = (ref: string) =>
-  ref.startsWith("voice:") ? (ref.split("~")[0] ?? ref) : ref;
 
 /**
  * The handle or name a fact's author came from: the one it kept (`speakerFrom`), an unknown author's label, or for a

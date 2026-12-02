@@ -146,3 +146,10 @@ private func agents(status: String = "waiting", role: String? = nil, extra: [Str
     #expect(
         MoveReceipt.failure(call: nil, shown: AgentMove(id: "ask_1", phase: .notes), tried: back, offered: back) == nil)
 }
+
+@Test func switchAskDoesNotClaimStartsFresh() {
+    let ask = MoveWords.switchAsk("Halden house agent", to: .codex)
+    #expect(ask.title == "Switch the Halden house agent to Codex?")
+    #expect(!ask.message.contains("starts fresh"))
+    #expect(ask.message.contains("continues on Codex"))
+}

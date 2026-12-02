@@ -194,7 +194,7 @@ public enum MoveWords {
     public static func switchAsk(_ agent: String, to runtime: RuntimeName) -> (title: String, message: String) {
         (
             "Switch the \(agent) to \(runtime.name)?",
-            "It writes its notes on each of its matters, then starts fresh on \(runtime.name). Its cards stay open."
+            "It writes its notes on each of its matters, then continues on \(runtime.name). Its cards stay open."
         )
     }
 

@@ -59,7 +59,14 @@ export const SummaryReply = z
     reply: z.looseObject({ summary: z.string() }),
   })
   .strict();
-/** One voice's guess in a voice naming reply: `voice` is a `V` token of the part's lines, `person` an offered ref, `me` or `unknown`, `lines` the ones that show it, `why` code's reason. */
+/** Unified cross-conversation consensus for a recurring voice group (`voiceGroupConsensusOf`). */
+export interface VoiceGroupConsensus {
+  confidence?: "sure" | "likely";
+  kind: "person" | "media" | "stranger" | "conflict" | "none";
+  person?: string;
+}
+
+/** One voice's guess in a voice naming reply: `voice` is a `V` token of the part's lines, `person` an offered ref, `me`, `media`, `stranger`, or `unknown`, `lines` the ones that show it, `why` code's reason. */
 export const NamedVoice = z.object({
   confidence: z.enum(["sure", "likely", "weak"]),
   lines: z.array(z.int().min(0)).min(1),

@@ -1,51 +1,43 @@
-import { DAY, iso } from "../core/clock";
+import { iso } from "../core/clock";
 import { newestWithin } from "../core/lists";
-import { NamedVoice, VOICE_NAMING_READ } from "../records/read-reply";
+import { VOICE_NAMING_READ } from "../records/read-reply";
 import type { SourceEvent } from "../records/source";
-import { openStore, parseTurnRef, withStore } from "../sources/voice-server";
+import { openStore, parseTurnRef } from "../sources/voice-server";
 import {
-  type NamingQueueItem,
   ownAnswerOf,
-  readNamingQueueNow,
+  readJobMonths,
   readVoices,
   type VoiceRow,
   voiceKey,
-  voiceNamesOf,
 } from "../sources/voice-speakers";
-import {
-  directChats,
-  type HeardTurn,
-  heardTurnsOf,
-  readWithPeople,
-} from "./closeness";
 import type { ConversationSummaryWork } from "./conversation-summaries";
-import { readDetailsOf } from "./details";
 import { withOf } from "./exchange-reads";
 import { READ_REPLIES } from "./memory-files";
 import {
   type Brief,
   CALL_SLACK,
   calendarGuestsOf,
-  companyMessagesOf,
-  type DayEvent,
+  excerptPartOf,
   expectedCompanyOf,
   HEARD_WITHIN,
   isHeardAround,
-  isNameSaid,
   isPlannedBefore,
   messagesAroundOf,
   namingBriefOf,
-  namingConfidenceOf,
   otherEvidenceOf,
   overlappingPhoneCallsOf,
-  plannedBeforeOf,
   possibleSpeakersOf,
-  SOUNDS_LIKE,
   topSoundMatchesOf,
   voiceGroupsOf,
-  whyOf,
 } from "./naming-context";
-import { addTo, readNamingDays } from "./naming-day";
+import { type NamingContext, readNamingContext } from "./naming-day";
+import {
+  checkedVoices,
+  evidenceOf,
+  mediaAppsDuringOf,
+  type NamingInput,
+} from "./naming-evidence";
+import { stayOf } from "./places";
 import {
   type Asked,
   makeReplies,
@@ -59,14 +51,14 @@ import {
   partLine,
   type SpokenPart,
 } from "./spoken-conversations";
-import {
-  callWindowsOf,
-  isAnsweredCall,
-  turnRefOf,
-  unnamedTurnKey,
-  voiceTokensOf,
-} from "./units";
+import { turnRefOf, unnamedTurnKey, voiceTokensOf } from "./units";
 import { shownClipsOf } from "./voice-checks";
+import {
+  readVoiceGuessesOfMonths,
+  type VoiceGuess,
+  voiceGroupConsensusOf,
+  withPriorMonths,
+} from "./voice-guesses";
 import type { People } from "./who";
 import { voicePersonOf } from "./who";
 import { localDate } from "./zones";
@@ -85,253 +77,8 @@ export const VOICE_NAMING_CALLS = 40;
 const MESSAGES_CHARS = 4000;
 const { prompt: PROMPT } = READS.voice_naming;
 
-/** What the model is shown for one part. */
-export interface NamingInput {
-  calls: string[];
-  day: string;
-  /** Each line `[n] HH:MM who: text`, a voice group nobody named as `V1`, `V2`… (`voiceGroupsOf`). */
-  lines: string[];
-  /** The one-to-one messages of the people offered, from 6 hours before the conversation to its end, nearest first. */
-  messages: string[];
-  /** The people offered: who could be there (`possibleSpeakersOf`), each with a short brief and the titles of a chat of theirs in the window. */
-  people: { brief: string; chats?: string[]; name: string; ref: string }[];
-  /** For a voice group: the name Voice heard for it, quotes from its other conversations when recurring, and whom it sounds like among the people offered. */
-  voices: {
-    evidence?: string[];
-    heard?: string;
-    likeness: { person: string; score: number }[];
-    voice: string;
-  }[];
-}
-
-const LINE_WHO = /^\[\d+\] \S+ (\S+): /;
-const TOKEN = /^V\d+$/;
-
-/** What code knows of a part and the model is not shown. */
-interface Known {
-  /** For a group `V` and a person offered (`${voice} ${person}`): the signals code counted, whether one points to someone else, and why it would be guessed (`whyOf`). */
-  evidence: Map<
-    string,
-    { elsewhere: boolean; signals: number; why: string | null }
-  >;
-  /** Each group `V`'s recording voices, by the `V` they are stored as (`voiceTokensOf` of the part's unnamed keys), with their lines; a `V` not here is stored as itself. */
-  members: Map<string, Map<string, number[]>>;
-  /** The group `V`s of the voices his own answer says name no one: stored `unknown`, whatever the model said. */
-  noOne: Set<string>;
-}
-
-/**
- * The model's reply checked against what it was shown: an entry stays only when its voice is a `V` of the lines, its
- * person is one of the refs offered, `me` or `unknown`, every line it cites exists and is a line of that voice, and its
- * confidence is one of sure, likely, weak; a voice is answered once. Anything else is dropped, never kept as a name. A
- * person's confidence is counted by code (`namingConfidenceOf` over `known.evidence`). A voice his own answer says names
- * no one is stored `unknown` at `weak` (nothing for a reader to show), whatever the model said and even when it left the
- * voice out. A group's entry is stored as one entry per recording voice of it (`known.members`), citing its lines of that
- * voice, else that voice's first line. A reply with no list of voices is not a reply (it throws, so it is stored nowhere
- * and asked again).
- */
-export function checkedVoices(
-  reply: unknown,
-  input: NamingInput,
-  known: Known
-) {
-  const { voices } = (reply ?? {}) as { voices?: unknown };
-  if (!Array.isArray(voices)) {
-    throw new Error("the reply has no list of voices");
-  }
-  const offered = new Set(input.people.map((p) => p.ref));
-  const seen = new Set<string>();
-  const kept = voices.flatMap((v) => {
-    const e = NamedVoice.safeParse(v).data;
-    if (
-      !e ||
-      known.noOne.has(e.voice) ||
-      seen.has(e.voice) ||
-      !(e.person === "me" || e.person === "unknown" || offered.has(e.person)) ||
-      !e.lines.every((n) => input.lines[n]?.match(LINE_WHO)?.[1] === e.voice) ||
-      !TOKEN.test(e.voice)
-    ) {
-      return [];
-    }
-    seen.add(e.voice);
-    const found = known.evidence.get(`${e.voice} ${e.person}`);
-    return [
-      offered.has(e.person)
-        ? {
-            ...e,
-            confidence: namingConfidenceOf(
-              e.confidence,
-              found?.signals ?? 0,
-              found?.elsewhere ?? false
-            ),
-            why: found?.why ?? undefined,
-          }
-        : { ...e, why: undefined },
-    ];
-  });
-  const answered = [...known.noOne].flatMap((voice) => {
-    const line = input.lines.findIndex((l) => l.match(LINE_WHO)?.[1] === voice);
-    return line < 0
-      ? []
-      : [
-          {
-            confidence: "weak" as const,
-            lines: [line],
-            person: "unknown",
-            voice,
-          },
-        ];
-  });
-  const stored = [...kept, ...answered].flatMap((e) => {
-    const recorded = known.members.get(e.voice);
-    return recorded
-      ? [...recorded].map(([voice, own]) => {
-          const cited = e.lines.filter((n) => own.includes(n));
-          return {
-            ...e,
-            lines: cited.length > 0 ? cited : own.slice(0, 1),
-            voice,
-          };
-        })
-      : [e];
-  });
-  return { voices: stored };
-}
-
 /** The recording a turn key is of. */
 export const jobOf = (key: string) => parseTurnRef(turnRefOf(key))?.jobId ?? "";
-
-/** What every part is read against, read once for a run. */
-interface Context {
-  /** The timed events of his calendar on the parts' days (`readCalendarDay`). */
-  calendar: DayEvent[];
-  /** The local days each person spoke on a call he picked up, by person ref, sorted. */
-  callDays: Map<string, string[]>;
-  /** The messages of each person's one-to-one and group chats (`companyMessagesOf`). */
-  company: Map<string, SourceEvent[]>;
-  detailsFor: ReturnType<typeof readDetailsOf>;
-  /** The messages of each person's one-to-one chats and mail threads. */
-  direct: Map<string, SourceEvent[]>;
-  events: SourceEvent[];
-  /** Persons in an active fact whose evidence is not a recording, by day. */
-  facts: Map<string, Set<string>>;
-  heard: { at: string; ref: string }[];
-  /** The newest name the voice server gave each person id (`voiceNamesOf`), for the id the directory does not know. */
-  names: Map<string, string>;
-  /** The people who spoke in person, by local day. */
-  onDay: Map<string, Set<string>>;
-  people: People;
-  /** Persons in a photo, by day. */
-  pictured: Map<string, Set<string>>;
-  /** Voice's naming queue item of each voice in one (`voiceKey`): its group. */
-  queue: Map<string, NamingQueueItem>;
-  /** Persons in an active plan for a day (its `when`) whose evidence is not a recording, by that day, each with the plan's words. */
-  scheduled: Map<string, Map<string, string>>;
-}
-
-/** Who spoke in person on each local day. */
-function heardOnDayOf(heard: { at: string; ref: string }[]) {
-  const onDay = new Map<string, Set<string>>();
-  for (const h of heard) {
-    addTo(onDay, localDate(h.at), h.ref);
-  }
-  return onDay;
-}
-
-/**
- * The turns of people he heard in person, of the recordings since `since`: those of a voice his own answer named
- * (the voice server's `owner` basis, from `/speakers/voices` for each day with such a turn) that did not fall inside a phone
- * call he picked up with that same person (`direct`: his one-to-one chats). A match by the voice server's sound never makes
- * anyone possible. The voice server's own kinds (phone, screen) are not read: they cover only the voices it could not name.
- */
-async function readHeardInPerson(
-  turns: HeardTurn[],
-  direct: Map<string, SourceEvent[]>
-) {
-  const answered = new Set<string>();
-  const days = [
-    ...new Set(turns.map((t) => Math.floor(Date.parse(t.at) / DAY) * DAY)),
-  ];
-  for (const group of chunks(days, 8)) {
-    // biome-ignore lint/performance/noAwaitInLoops: a few days at a time
-    const rows = await Promise.all(
-      group.map((d) => readVoices(new Date(d), new Date(d + DAY)))
-    );
-    for (const r of rows.flat()) {
-      const own = ownAnswerOf(r);
-      if (own?.kind === "person") {
-        answered.add(`${r.jobId} ${own.personId}`);
-      }
-    }
-  }
-  // ponytail: a call is of a one-to-one chat; a person on a group call is not caught
-  const onCall = (t: HeardTurn) =>
-    (direct.get(t.ref) ?? []).some((e) => {
-      const at = Date.parse(t.at);
-      return callWindowsOf(e).some(
-        (span) =>
-          (at >= Date.parse(span.at) ||
-            (t.until !== null && Date.parse(t.until) > Date.parse(span.at))) &&
-          at < Date.parse(span.until) &&
-          span.at < span.until
-      );
-    });
-  return turns.filter((t) => answered.has(`${t.job} ${t.id}`) && !onCall(t));
-}
-
-async function readContext(
-  parts: SpokenPart[],
-  people: People,
-  open = openStore,
-  chats?: SourceEvent[]
-): Promise<Context> {
-  const queue = new Map(
-    (await readNamingQueueNow()).flatMap((item) =>
-      item.voices.map((v) => [voiceKey(v.jobId, v.speakerLabel), item] as const)
-    )
-  );
-  const first = parts.reduce(
-    (a, p) => (p.at < a ? p.at : a),
-    parts[0]?.at ?? ""
-  );
-  const since = new Date(Date.parse(first) - HEARD_WITHIN);
-  const sinceIso = since.toISOString();
-  const events = chats
-    ? chats.filter((e) => e.at >= sinceIso)
-    : (await readWithPeople(since)).events;
-  const direct = directChats(events, people.resolve);
-  const turns = await withStore(
-    (store) => heardTurnsOf(store, people.resolve, since),
-    open
-  );
-  const heard = (await readHeardInPerson(turns, direct)).map((t) => ({
-    at: t.at,
-    ref: t.ref,
-  }));
-  const callDays = new Map(
-    [...direct].map(([ref, list]) => [
-      ref,
-      [
-        ...new Set(
-          list.flatMap((e) => (isAnsweredCall(e) ? [localDate(e.at)] : []))
-        ),
-      ].sort(),
-    ])
-  );
-  return {
-    callDays,
-    company: companyMessagesOf(events, people.resolve),
-    ...(await readNamingDays([...new Set(parts.map((p) => p.day))], people)),
-    detailsFor: readDetailsOf(people),
-    direct,
-    events,
-    heard,
-    names: voiceNamesOf(turns),
-    onDay: heardOnDayOf(heard),
-    people,
-    queue,
-  };
-}
 
 /**
  * A person's brief for a part of the conversation running from `began` to `ended`: how he has met them within 90 days of
@@ -342,7 +89,7 @@ function briefOf(
   ref: string,
   part: SpokenPart,
   [began, ended]: [string, string],
-  c: Context,
+  c: NamingContext,
   calendar?: string
 ) {
   if (!ref.startsWith("person:")) {
@@ -386,13 +133,9 @@ function briefOf(
   return namingBriefOf(brief);
 }
 
-/** When a turn began, from its key (`turnRef`'s instant). */
-const turnAtOf = (key: string) =>
-  Date.parse(turnRefOf(key).split("@")[1] ?? "");
-
 /** The phone calls near [from, to), with `CALL_SLACK` either side (the phone's clock and the pendant's differ). */
 const callsNear = (
-  c: Pick<Context, "events" | "people">,
+  c: Pick<NamingContext, "events" | "people">,
   from: string,
   to: string
 ) =>
@@ -404,7 +147,7 @@ const callsNear = (
   );
 
 /** Whether a part holds a voice belonging to an active naming-queue card. */
-const isQueuedPart = (part: SpokenPart, queue?: Context["queue"]) =>
+const isQueuedPart = (part: SpokenPart, queue?: NamingContext["queue"]) =>
   Boolean(
     queue &&
       part.voices.some((v, n) =>
@@ -415,7 +158,7 @@ const isQueuedPart = (part: SpokenPart, queue?: Context["queue"]) =>
 /** Worth a naming read: queued card, long (`isSummarised`), near a call (`callsNear`), or message in `PLANNED_WITHIN`. */
 export function isWorthNaming(
   parts: SpokenPart[],
-  c: Pick<Context, "company" | "events" | "people" | "queue">
+  c: Pick<NamingContext, "company" | "events" | "people" | "queue">
 ) {
   const [began, ended] = [parts[0]?.at ?? "", parts.at(-1)?.until ?? ""];
   return (
@@ -429,98 +172,20 @@ export function isWorthNaming(
 }
 
 /**
- * What code counts for a voice group (its lines `lines`, its recording voices `voices`) and each person offered: the
- * signals (a one-to-one message in the `PLANNED_WITHIN` before its first line; an event of his calendar overlapping the
- * part (`calendarGuestsOf`); a plan for the part's day; a word of their name or chat title said
- * in a line not its own; on a call near the part; its sound like them: its queue item's `isLikely`, else, in no item, its
- * likeness at `SOUNDS_LIKE` or more), and whether a sound points to someone else. Keyed `${voice} ${person}`.
- */
-function evidenceOf(
-  part: SpokenPart,
-  groups: ReturnType<typeof voiceGroupsOf>,
-  o: {
-    c: Context;
-    calendar: Map<string, string>;
-    chats: Map<string, string[]>;
-    onCall: string[];
-    possible: string[];
-    rows: Map<string, VoiceRow>;
-  }
-) {
-  const { c } = o;
-  const refOf = (personId: string) =>
-    voicePersonOf(c.people.resolve, personId, c.names.get(personId));
-  const evidence = new Map<
-    string,
-    { elsewhere: boolean; signals: number; why: string | null }
-  >();
-  for (const [token, voices] of groups.members) {
-    const lines = [...voices.values()].flat();
-    const first = Math.min(...lines.map((n) => turnAtOf(part.keys[n] ?? "")));
-    const others = part.voices.flatMap((v, n) =>
-      lines.includes(n) ? [] : [v.text]
-    );
-    const item = c.queue.get([...voices.keys()][0] ?? "");
-    const likely =
-      item?.isLikely && item.personId ? refOf(item.personId) : null;
-    const strong = new Set(
-      [...voices.keys()].flatMap((v) =>
-        (o.rows.get(v)?.likeness ?? []).flatMap((l) =>
-          l.score >= SOUNDS_LIKE ? (refOf(l.personId) ?? []) : []
-        )
-      )
-    );
-    for (const person of o.possible) {
-      const planned = plannedBeforeOf(c.company.get(person) ?? [], first);
-      const plan = c.scheduled.get(part.day)?.get(person);
-      const calendar = o.calendar.get(person);
-      const named = isNameSaid(others, [
-        c.people.nameOf(person),
-        ...(o.chats.get(person) ?? []),
-      ]);
-      const sounds = item ? likely === person : strong.has(person);
-      evidence.set(`${token} ${person}`, {
-        elsewhere: item
-          ? Boolean(likely && likely !== person)
-          : [...strong].some((r) => r !== person),
-        signals: [
-          planned,
-          calendar,
-          plan,
-          named,
-          o.onCall.includes(person),
-          sounds,
-        ].filter(Boolean).length,
-        why: whyOf({
-          calendar,
-          named,
-          onCall: o.onCall.includes(person),
-          plan,
-          planned,
-          sounds,
-        }),
-      });
-    }
-  }
-  return evidence;
-}
-
-/**
  * A part as the naming read asks it, or null when no voice is left unnamed. `began` and `ended` bound its conversation,
  * `voices` what the voice server says of the voices of its recordings. Who could be there (`possibleSpeakersOf`, with his expected
  * company over the conversation, `expectedCompanyOf`) decides which names to trust: a voice the voice server named by sound as
  * someone who could not be there (`basis: recognized`) is shown as a `V` like an unnamed one, and may be guessed again.
  * A `V` is a voice group (`voiceGroupsOf`, Voice's naming queue items); its guess is stored under the keys of its
  * recording voices (`unnamedTurnKey` for those, the turn's own key for the rest). `hidden` (the score's hidden run,
- * never the night) is voices (`voiceKey`) shown as unnamed whatever the voice server says of them (their likeness stays:
- * the voice server's route already judges it without the span's own exemplars), and whose answers name no one as possible; a part
- * with none of them is null.
+ * never the night) is voices (`voiceKey`) shown as unnamed whatever the voice server says of them, and whose answers
+ * name no one as possible; a part with none of them is null.
  */
 export function namingOf(
   part: SpokenPart,
   [began, ended]: [string, string],
   voices: VoiceRow[],
-  c: Context,
+  c: NamingContext,
   hidden?: Set<string>
 ) {
   const jobAt = (n: number) => jobOf(part.keys[n] as string);
@@ -609,12 +274,25 @@ export function namingOf(
       score: Math.round(score * 100) / 100,
     }));
   };
+  const place = stayOf(part.at, part.until, c.stays)?.place ?? undefined;
+  const mediaApps = mediaAppsDuringOf(c.screen, part.at, part.until);
+  const fullLines = part.voices.map((v, n) =>
+    partLine(n, v, groups.lineTokens[n] ?? v.name ?? "me")
+  );
+  const callLines = new Set(
+    part.voices.flatMap((v, n) =>
+      v.text.startsWith("(over the phone)") ? [n] : []
+    )
+  );
+  const candidateNames = [
+    ...possible.map((ref) => c.people.nameOf(ref)),
+    ...[...chats.values()].flat(),
+  ];
   const input: NamingInput = {
     calls: calls.lines,
     day: part.day,
-    lines: part.voices.map((v, n) =>
-      partLine(n, v, groups.lineTokens[n] ?? v.name ?? "me")
-    ),
+    lines: excerptPartOf(fullLines, unnamed, candidateNames, callLines),
+    ...(mediaApps.length > 0 ? { mediaApps } : {}),
     messages: messagesAroundOf(
       possible,
       [part.at, part.until],
@@ -629,6 +307,7 @@ export function namingOf(
       name: c.people.nameOf(ref),
       ref,
     })),
+    ...(place ? { place } : {}),
     voices: [...groups.members].map(([token, recorded]) => {
       const item = c.queue.get([...recorded.keys()][0] ?? "");
       const evidence = item
@@ -661,15 +340,26 @@ export function namingOf(
       new Map([...recorded].map(([v, lines]) => [stored.get(v) ?? "", lines])),
     ])
   );
-  const evidence = evidenceOf(part, groups, {
-    c,
+  const { evidence, strongSound } = evidenceOf(part, groups, {
     calendar,
     chats,
+    company: c.company,
+    detailsFor: c.detailsFor,
+    names: c.names,
     onCall: calls.people,
+    people: c.people,
+    place,
     possible,
+    queue: c.queue,
     rows,
+    scheduled: c.scheduled,
   });
-  return { input, keys, known: { evidence, members, noOne } };
+  return {
+    groups,
+    input,
+    keys,
+    known: { evidence, members, noOne, strongSound },
+  };
 }
 
 /** The voices (`voiceKey`) he answered whole, a person, not relevant or "A stranger", and not mixed: what the score's hidden run hides. */
@@ -711,6 +401,43 @@ function isStored(part: SpokenPart, index: ReturnType<typeof readReplyIndex>) {
   return Boolean(replyOf(keys, VOICE_NAMING_READ, index));
 }
 
+/** Whether every unnamed voice group in `groups` already belongs to a queue item with a `sure` consensus. */
+function isAlreadySurePart(
+  groups: ReturnType<typeof voiceGroupsOf>,
+  c: NamingContext,
+  existingGuesses: Map<string, VoiceGuess>
+) {
+  if (groups.members.size === 0 || existingGuesses.size === 0) {
+    return false;
+  }
+  const guessValues = [...existingGuesses.values()];
+  for (const recorded of groups.members.values()) {
+    for (const v of recorded.keys()) {
+      const item = c.queue.get(v);
+      if (!item) {
+        return false;
+      }
+      const soundRef =
+        item.isLikely && item.personId
+          ? voicePersonOf(
+              c.people.resolve,
+              item.personId,
+              c.names.get(item.personId)
+            )
+          : null;
+      const consensus = voiceGroupConsensusOf(
+        guessValues,
+        item.voices,
+        soundRef
+      );
+      if (consensus.confidence !== "sure") {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 type NamingAsked = Asked & { queued?: boolean };
 
 /** The parts of one conversation with a voice to name, and the calls due among them (those with no stored reply under their keys now). */
@@ -718,8 +445,9 @@ function namingsOf(
   parts: SpokenPart[],
   due: SpokenPart[],
   voices: VoiceRow[],
-  c: Context,
+  c: NamingContext,
   index: ReturnType<typeof readReplyIndex>,
+  existingGuesses: Map<string, VoiceGuess>,
   { again, hiding }: { again?: boolean; hiding?: boolean }
 ) {
   const hidden = hiding ? hiddenOf(voices) : undefined;
@@ -734,7 +462,11 @@ function namingsOf(
     return n ? [{ n, part }] : [];
   });
   const asked: NamingAsked[] = namings
-    .filter(({ n }) => again || !replyOf(n.keys, VOICE_NAMING_READ, index))
+    .filter(
+      ({ n }) =>
+        (again || !replyOf(n.keys, VOICE_NAMING_READ, index)) &&
+        (again || hiding || !isAlreadySurePart(n.groups, c, existingGuesses))
+    )
     .map(({ n, part }) => ({
       at: part.at,
       call: {
@@ -753,11 +485,9 @@ function namingsOf(
 
 /**
  * The calls due for the parts of the conversations the summaries examine (`readConversationSummaryWork`) that are worth a
- * naming read (`isWorthNaming`): one read of
- * the voice server's voices per conversation, so an older voice server without the route (404) stops it with a clear
- * message. `counts` is what is
- * pending before the night's cap. With `again` a part is due even when a reply is stored (the newest line is the current one). With `hiding` (the score's hidden run) the voices he answered, a person, not relevant or "A stranger",
- * as a whole voice and not mixed, are shown as unnamed (`namingOf`'s `hidden`), and only the parts holding one are asked.
+ * naming read (`isWorthNaming`): one read of the voice server's voices per conversation. With `again` a part is due
+ * even when a reply is stored. With `hiding` (the score's hidden run) his answered voices are shown as unnamed and
+ * already-`sure` skip is bypassed.
  */
 export async function readVoiceNamingWork(
   found: Pick<ConversationSummaryWork, "parts">,
@@ -788,23 +518,53 @@ export async function readVoiceNamingWork(
     }))
     .filter((t) => t.due.length > 0);
   if (talks.length > 0) {
-    const c = await readContext(
+    const c = await readNamingContext(
       talks.flatMap((t) => t.due),
       people,
       open,
       chats
     );
     const worth = talks.filter((t) => isWorthNaming(t.parts, c));
+    let existingGuesses = new Map<string, VoiceGuess>();
+    if (!(again || hiding) && c.queue.size > 0 && worth.length > 0) {
+      const queuedJobs = [
+        ...new Set(
+          worth.flatMap((t) =>
+            t.due.flatMap((p) =>
+              p.voices.flatMap((v, n) => {
+                const item = c.queue.get(
+                  voiceKey(jobOf(p.keys[n] ?? ""), v.label)
+                );
+                return item ? item.voices.map((iv) => iv.jobId) : [];
+              })
+            )
+          )
+        ),
+      ];
+      if (queuedJobs.length > 0) {
+        const months = await readJobMonths(queuedJobs, open);
+        existingGuesses = readVoiceGuessesOfMonths(
+          withPriorMonths(months),
+          people,
+          where
+        );
+      }
+    }
     for (const group of chunks(worth, 8)) {
       // biome-ignore lint/performance/noAwaitInLoops: a few conversations at a time
       const voices = await Promise.all(
         group.map((t) => readConversationVoices(t.parts))
       );
       for (const [i, t] of group.entries()) {
-        const done = namingsOf(t.parts, t.due, voices[i] ?? [], c, index, {
-          again,
-          hiding,
-        });
+        const done = namingsOf(
+          t.parts,
+          t.due,
+          voices[i] ?? [],
+          c,
+          index,
+          existingGuesses,
+          { again, hiding }
+        );
         asked.push(...done.asked);
         named += done.named;
       }

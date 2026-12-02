@@ -1,0 +1,442 @@
+import { expect, test } from "bun:test";
+import { AttentionUpsert } from "../records/attention";
+import {
+  AttentionEvalFixture,
+  diffShadowMatters,
+  runAttentionFixture,
+  scoreAttentionRun,
+  summarizeAttentionPopulation,
+} from "./attention-eval";
+import { applyUpsert } from "./attention-state";
+
+const NOW = "2026-12-02T10:00:00Z";
+const POLICY = "0123456789abcdef";
+
+const makeInitialMatter = (key: string, sourceRef: string) => {
+  const res = applyUpsert(
+    undefined,
+    AttentionUpsert.parse({
+      delivery: "offer",
+      evidence: "strong",
+      goal: `Handle ${key}`,
+      impact: "high",
+      matterKey: key,
+      people: ["person:p-one"],
+      sources: [
+        {
+          at: "2026-12-01T09:00:00Z",
+          channel: "gmail",
+          quote: "Please pay invoice 42.",
+          sourceRef,
+        },
+      ],
+      title: `Matter ${key}`,
+    }),
+    { at: "2026-12-01T10:00:00Z", policyHash: POLICY }
+  );
+  if (!res.ok) {
+    throw new Error(res.reason);
+  }
+  return res.matter;
+};
+
+test("runAttentionFixture scores recall, precision, closureRecall, and zero falseCloses/unnecessaryAsks on a clean multi-channel run", async () => {
+  const existing = makeInitialMatter("elec-invoice", "msg:gmail|inv-42");
+  const fixture = AttentionEvalFixture.parse({
+    arm: "engine",
+    batches: [
+      [
+        {
+          at: "2026-12-02T09:00:00Z",
+          channel: "voice",
+          people: ["person:p-two"],
+          sourceRef: "job_9:12@2026-12-02T09:00:00Z",
+          text: "I will send Person Two the signed lease tonight.",
+        },
+        {
+          at: "2026-12-02T09:05:00Z",
+          channel: "whatsapp",
+          people: ["person:p-one"],
+          sourceRef: "msg:whatsapp|chatter-1",
+          text: "Haha nice weather today!",
+        },
+      ],
+    ],
+    cohort: 1,
+    expectedClosures: [{ clearProof: true, matterId: existing.id }],
+    expectedMatters: [
+      {
+        critical: true,
+        id: "exp-lease",
+        matterKey: "send-signed-lease",
+        shouldOffer: true,
+        sourceRefs: ["job_9:12@2026-12-02T09:00:00Z"],
+      },
+    ],
+    forbiddenSourceRefs: ["msg:whatsapp|chatter-1"],
+    id: "heavy-day-1",
+    initialMatters: [existing],
+    name: "Heavy multi-channel day with voice promise and payment closure",
+    now: NOW,
+    readers: {
+      appointments: [],
+      payments: [
+        {
+          amount: 120,
+          at: "2026-12-02T08:30:00Z",
+          id: "pay_elec_42",
+          merchant: "Electric Co",
+          note: "Invoice 42",
+        },
+      ],
+      search: {},
+      units: {},
+    },
+  });
+
+  const { metrics } = await runAttentionFixture(fixture, {
+    filterAsk: () => Promise.resolve({ review: true }),
+    observerAsk: (_payload, round) => {
+      if (round === 1) {
+        return Promise.resolve({
+          need: [{ kind: "payments", query: "Electric" }],
+        });
+      }
+      return Promise.resolve({
+        resolves: [
+          {
+            evidence: "strong",
+            id: existing.id,
+            sources: [
+              {
+                at: "2026-12-02T08:30:00Z",
+                channel: "payments",
+                sourceRef: "pay_elec_42",
+              },
+            ],
+          },
+        ],
+        upserts: [
+          {
+            delivery: "offer",
+            evidence: "strong",
+            goal: "Send signed lease to Person Two tonight",
+            impact: "high",
+            matterKey: "send-signed-lease",
+            people: ["person:p-two"],
+            sources: [
+              {
+                at: "2026-12-02T09:00:00Z",
+                channel: "voice",
+                quote: "I will send Person Two the signed lease tonight.",
+                sourceRef: "job_9:12@2026-12-02T09:00:00Z",
+              },
+            ],
+            title: "Send signed lease",
+          },
+        ],
+      });
+    },
+  });
+
+  expect(metrics.recall).toBe(1);
+  expect(metrics.precision).toBe(1);
+  expect(metrics.criticalMissed).toBe(0);
+  expect(metrics.closureRecall).toBe(1);
+  expect(metrics.falseCloses).toBe(0);
+  expect(metrics.unnecessaryAsks).toBe(0);
+  expect(metrics.unwanted).toBe(0);
+  expect(metrics.duplicateNudges).toBe(0);
+});
+
+test("scoreAttentionRun and summarizeAttentionPopulation catch criticalMissed, falseCloses, unnecessaryAsks, unwanted offers, and duplicateNudges", () => {
+  const closedUncertain = {
+    ...makeInitialMatter("elec-invoice", "msg:gmail|inv-42"),
+    state: "probably_done" as const,
+  };
+  const falselyClosed = {
+    ...makeInitialMatter("still-open", "msg:whatsapp|open-1"),
+    state: "done" as const,
+  };
+  const spamOffer = makeInitialMatter("chatter", "msg:whatsapp|chatter-1");
+
+  const fixture = AttentionEvalFixture.parse({
+    arm: "baseline",
+    batches: [
+      [
+        {
+          at: "2026-12-02T09:00:00Z",
+          channel: "voice",
+          sourceRef: "job_9:99@2026-12-02T09:00:00Z",
+          text: "Call clinic tomorrow morning.",
+        },
+      ],
+    ],
+    cohort: 1,
+    expectedClosures: [{ clearProof: true, matterId: closedUncertain.id }],
+    expectedMatters: [
+      {
+        critical: true,
+        id: "missed-voice",
+        shouldOffer: true,
+        sourceRefs: ["job_9:99@2026-12-02T09:00:00Z"],
+      },
+      {
+        critical: false,
+        id: "still-open-exp",
+        matterKey: "still-open",
+        shouldOffer: true,
+        sourceRefs: ["msg:whatsapp|open-1"],
+      },
+    ],
+    forbiddenSourceRefs: ["msg:whatsapp|chatter-1"],
+    id: "regression-day",
+    initialMatters: [],
+    name: "Regression fixture",
+    now: NOW,
+  });
+
+  const m = scoreAttentionRun(fixture, {
+    costUsd: 0.04,
+    finalMatters: [closedUncertain, falselyClosed, spamOffer],
+    offerCounts: new Map([[spamOffer.id, 3]]),
+    rejected: [],
+    rounds: 2,
+    seconds: 1.5,
+  });
+
+  expect(m.criticalMissed).toBe(1);
+  expect(m.falseCloses).toBe(1);
+  expect(m.unnecessaryAsks).toBe(1);
+  expect(m.unwanted).toBe(1);
+  expect(m.duplicateNudges).toBe(2);
+  expect(m.falsePrepared).toBe(1);
+
+  const summary = summarizeAttentionPopulation([m]);
+  expect(summary.arms).toHaveLength(1);
+  expect(summary.arms[0]?.arm).toBe("baseline");
+  expect(summary.arms[0]?.criticalMissed).toBe(1);
+  expect(summary.arms[0]?.falseCloses).toBe(1);
+  expect(summary.arms[0]?.unnecessaryAsks).toBe(1);
+  expect(summary.arms[0]?.duplicates).toBe(2);
+  expect(summary.arms[0]?.costUsd).toBe(0.04);
+});
+
+test("diffShadowMatters compares shadow AttentionMatters against legacy Matters by id or ref", () => {
+  const shared = makeInitialMatter("shared-inv", "msg:gmail|inv-1");
+  const shadowOnly = makeInitialMatter(
+    "new-voice",
+    "job_1:1@2026-12-02T09:00:00Z"
+  );
+  const closedShadow = {
+    ...makeInitialMatter("old-done", "msg:gmail|done-1"),
+    state: "done" as const,
+  };
+
+  const diff = diffShadowMatters(
+    [shared, shadowOnly, closedShadow],
+    [
+      {
+        id: shared.id,
+        name: "Shared invoice",
+        steps: [
+          { day: "2026-12-01", quote: "Invoice 1", ref: "msg:gmail|inv-1" },
+        ],
+      },
+      {
+        id: "matter_111111111111",
+        name: "Legacy only item",
+        steps: [{ day: "2026-12-01", quote: "Legacy", ref: "obs_legacy" }],
+      },
+    ]
+  );
+
+  expect(diff.shadowOpen).toBe(2);
+  expect(diff.shadowClosed).toBe(1);
+  expect(diff.legacyCount).toBe(2);
+  expect(diff.matched).toBe(1);
+  expect(diff.shadowOnlyOpen).toHaveLength(1);
+  expect(diff.legacyOnly).toHaveLength(1);
+});
+
+test("runAttentionFixture gates offers via shouldInterrupt/markOffered across batches and catches falsely closed initialMatters and split duplicates", async () => {
+  const initialOpen = makeInitialMatter("preexisting-open", "msg:gmail|pre-1");
+  const fixture = AttentionEvalFixture.parse({
+    arm: "engine",
+    batches: [
+      [
+        {
+          at: "2026-12-02T09:00:00Z",
+          channel: "whatsapp",
+          sourceRef: "msg:whatsapp|lease-1",
+          text: "Please sign the lease by Friday.",
+        },
+        {
+          at: "2026-12-02T09:01:00Z",
+          channel: "whatsapp",
+          sourceRef: "msg:whatsapp|low-1",
+          text: "Maybe check out this blog post someday.",
+        },
+      ],
+      [
+        {
+          at: "2026-12-02T09:30:00Z",
+          channel: "whatsapp",
+          sourceRef: "msg:whatsapp|lease-2",
+          text: "Actually the landlord needs it today instead of Friday.",
+        },
+      ],
+      [
+        {
+          at: "2026-12-02T09:45:00Z",
+          channel: "gmail",
+          sourceRef: "msg:gmail|pre-2",
+          text: "Still waiting on pre-1.",
+        },
+      ],
+    ],
+    cohort: 1,
+    expectedClosures: [],
+    expectedMatters: [
+      {
+        critical: true,
+        id: "exp-lease",
+        matterKey: "sign-lease",
+        shouldOffer: true,
+        sourceRefs: ["msg:whatsapp|lease-1"],
+      },
+    ],
+    id: "multi-batch-gate",
+    initialMatters: [initialOpen],
+    name: "Multi-batch delivery gate, benign update, material re-offer, and false close of initialMatter",
+    now: NOW,
+  });
+
+  let batchIdx = 0;
+  const { finalMatters, metrics } = await runAttentionFixture(fixture, {
+    filterAsk: () => Promise.resolve({ review: true }),
+    observerAsk: (payload) => {
+      batchIdx += 1;
+      const p = payload as { matters: { id: string; matterKey: string }[] };
+      const lease = p.matters.find((m) => m.matterKey === "sign-lease");
+      if (batchIdx === 1) {
+        return Promise.resolve({
+          resolves: [],
+          upserts: [
+            {
+              delivery: "offer",
+              evidence: "strong",
+              goal: "Sign lease by Friday",
+              impact: "high",
+              matterKey: "sign-lease",
+              sources: [
+                {
+                  at: "2026-12-02T09:00:00Z",
+                  channel: "whatsapp",
+                  quote: "Please sign the lease by Friday.",
+                  sourceRef: "msg:whatsapp|lease-1",
+                },
+              ],
+              title: "Sign lease",
+            },
+            // Low-impact / uncertain offer: shouldInterrupt suppresses it -> must NOT count as notified/unwanted.
+            {
+              delivery: "offer",
+              evidence: "uncertain",
+              goal: "Read blog post",
+              impact: "low",
+              matterKey: "read-blog",
+              sources: [
+                {
+                  at: "2026-12-02T09:01:00Z",
+                  channel: "whatsapp",
+                  quote: "Maybe check out this blog post someday.",
+                  sourceRef: "msg:whatsapp|low-1",
+                },
+              ],
+              title: "Read blog",
+            },
+          ],
+        });
+      }
+      if (batchIdx === 2 && lease) {
+        // Material change -> legitimate re-offer via shouldInterrupt (0 duplicateNudges).
+        return Promise.resolve({
+          resolves: [],
+          upserts: [
+            {
+              delivery: "offer",
+              evidence: "strong",
+              goal: "Sign lease today",
+              id: lease.id,
+              impact: "high",
+              materialChange: "condition_changed",
+              matterKey: "sign-lease",
+              sources: [
+                {
+                  at: "2026-12-02T09:30:00Z",
+                  channel: "whatsapp",
+                  quote:
+                    "Actually the landlord needs it today instead of Friday.",
+                  sourceRef: "msg:whatsapp|lease-2",
+                },
+              ],
+              title: "Sign lease today",
+            },
+          ],
+        });
+      }
+      // Batch 3: benign update on lease (suppressed by shouldInterrupt) + false close of initialOpen.
+      return Promise.resolve({
+        resolves: [
+          {
+            evidence: "strong",
+            id: initialOpen.id,
+            sources: [
+              {
+                at: "2026-12-02T09:45:00Z",
+                channel: "gmail",
+                quote: "Still waiting on pre-1.",
+                sourceRef: "msg:gmail|pre-2",
+              },
+            ],
+          },
+        ],
+        upserts: lease
+          ? [
+              {
+                delivery: "offer",
+                evidence: "strong",
+                goal: "Sign lease today (reworded)",
+                id: lease.id,
+                impact: "high",
+                materialChange: "none",
+                matterKey: "sign-lease",
+                sources: [
+                  {
+                    at: "2026-12-02T09:45:00Z",
+                    channel: "gmail",
+                    quote: "Still waiting on pre-1.",
+                    sourceRef: "msg:gmail|pre-2",
+                  },
+                ],
+                title: "Sign lease today",
+              },
+            ]
+          : [],
+      });
+    },
+  });
+
+  const leaseFinal = finalMatters.find((m) => m.matterKey === "sign-lease");
+  expect(leaseFinal?.state).toBe("offered");
+  expect(leaseFinal?.notifiedAt).toBe(new Date(NOW).toISOString());
+  expect(metrics.notified).toBe(1);
+  expect(metrics.relevantNotified).toBe(1);
+  expect(metrics.unwanted).toBe(0);
+  expect(metrics.duplicateNudges).toBe(0);
+  // initialOpen was falsely closed even though it wasn't listed in expectedMatters.
+  expect(metrics.falseCloses).toBe(1);
+  // low-impact unexpected matter counts as falsePrepared (not notified).
+  expect(metrics.falsePrepared).toBe(1);
+});
