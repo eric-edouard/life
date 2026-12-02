@@ -563,10 +563,10 @@ test("stopWithdrawn preserves doneSeen (state === 'seen') delivery after a prior
   expect(rows.map((r) => r.event_id)).toEqual([`${card.id}.answered#v1`]);
 });
 
-test("sessionRuntime.start keeps live held through listInApp when process exit itself resolves run.ended", async () => {
+test("sessionRuntime.start keeps live held through listInApp when process exit resolves a multi-hop run.ended chain", async () => {
   const { desk } = setup();
   const exited = Promise.withResolvers<void>();
-  const ended = Promise.withResolvers<{
+  const done = Promise.withResolvers<{
     ok: boolean;
     usage: {
       contextFirst: number | null;
@@ -576,6 +576,20 @@ test("sessionRuntime.start keeps live held through listInApp when process exit i
       tokensOut: number;
     };
   }>();
+  // Mirror codex-app-runtime's 2-hop chain: exited.then -> resolve -> done.then -> tracked.then.
+  const ended = done.promise.then((r) => r).then((r) => r);
+  exited.promise.then(() => {
+    done.resolve({
+      ok: true,
+      usage: {
+        contextFirst: 100,
+        contextLast: 100,
+        tokensCached: 0,
+        tokensIn: 50,
+        tokensOut: 25,
+      },
+    });
+  });
   const listGate = Promise.withResolvers<void>();
   let listStarted = false;
 
@@ -595,7 +609,7 @@ test("sessionRuntime.start keeps live held through listInApp when process exit i
         exited: exited.promise,
         prompt: () => ({
           begun: Promise.resolve(),
-          ended: ended.promise,
+          ended,
         }),
         ref: "sess_list_race",
         stop: () => Promise.resolve(),
@@ -609,18 +623,8 @@ test("sessionRuntime.start keeps live held through listInApp when process exit i
   const turn = openTurn(desk.db, agent);
   expect(turn?.begun_at).not.toBeNull();
 
-  // Process exit settles run.ended simultaneously (as native runtimes do).
+  // Process exit drives the 2-hop run.ended chain.
   exited.resolve();
-  ended.resolve({
-    ok: true,
-    usage: {
-      contextFirst: 100,
-      contextLast: 100,
-      tokensCached: 0,
-      tokensIn: 50,
-      tokensOut: 25,
-    },
-  });
   await Bun.sleep(10);
   expect(listStarted).toBe(true);
   // While listInApp is still awaiting, live is STILL held so runtime.state is "running" and endLostTurns does not race it!

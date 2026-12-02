@@ -346,15 +346,11 @@ export function sessionRuntime(
     const opened = c;
     let isEnded = false;
     // If the child process exits while `run.ended` stays unresolved (lost transport), drop `live` so `state` reflects
-    // reality and `endLostTurns` can reconcile the wedged turn. If exit itself settled `run.ended`, let `run.ended`
-    // hold `live` through `opened.close()` and `afterClose` (`listInApp`).
-    const endedSettled = run.ended.then(() => true);
+    // reality and `endLostTurns` can reconcile the wedged turn. Yield one macrotask so any multi-hop `run.ended` chain
+    // driven by `c.exited` (e.g. codex's `tracked`) drains and sets `isEnded = true` first.
     c.exited.then(async () => {
-      const settled = await Promise.race([
-        endedSettled,
-        Promise.resolve(false),
-      ]);
-      if (!(isEnded || settled) && live.get(opened.ref) === active) {
+      await Bun.sleep(0);
+      if (!isEnded && live.get(opened.ref) === active) {
         live.delete(opened.ref);
       }
     });
