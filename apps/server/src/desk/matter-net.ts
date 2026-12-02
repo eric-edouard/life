@@ -36,7 +36,7 @@ import type { People } from "../memory/who";
 import { spokenLines } from "../memory/words";
 import { dayNow } from "../memory/zones";
 import type { OpenedBy } from "../records/registered-agent";
-import { closeAssignment } from "./agent-actions";
+import { closeAssignment } from "./agent-turns/recover-agent-turns";
 import { type Desk, endWhenIdle, moveAssignment } from "./desk-store";
 import {
   holdersOf,

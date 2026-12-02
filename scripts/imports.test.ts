@@ -53,6 +53,22 @@ const CAPS: Record<string, number> = {
   "apps/voice/packages/db/src/schema/index.ts": 1064,
 };
 
+/**
+ * Server production files whose total lines (including blanks/comments) pre-date the non-CAPS total-line guard
+ * (they still pass Biome's non-blank 800-line rule, so they are NOT in `biome.json`'s override). Each cap is its exact
+ * length, lowered as it shrinks; once <= 800 it leaves this list.
+ */
+const TOTAL_LINE_CAPS: Record<string, number> = {
+  "apps/server/src/host/http/mcp.ts": 801,
+  "apps/server/src/memory/decisions.ts": 820,
+  "apps/server/src/memory/delete-from-memory.ts": 807,
+  "apps/server/src/memory/memory-files.ts": 829,
+  "apps/server/src/memory/units.ts": 855,
+  "apps/server/src/memory/words.ts": 853,
+  "apps/server/src/sources/matrix.ts": 818,
+  "apps/server/src/sources/voice-server.ts": 848,
+};
+
 let code: Map<string, string> | undefined;
 /** Every .ts file of the server, the scripts and voice, tests included: listed and read once, inside the first test that needs it. */
 const codeOf = () => {
@@ -265,6 +281,23 @@ test("a file over 800 lines never grows: its cap in CAPS is its length, lowered 
     JSON.stringify(o.linter).includes('"noExcessiveLinesPerFile":"off"')
   );
   expect(off?.includes).toEqual(Object.keys(CAPS).toSorted());
+  // Guard total lines (including blanks/comments) on every non-CAPS server production file: none may silently drift past 800.
+  const totalCapEntries = Object.keys(TOTAL_LINE_CAPS).map((path) => {
+    const lines = readFileSync(join(LIFE_CODE_DIR, path), "utf8")
+      .trimEnd()
+      .split(LINE_BREAK).length;
+    return [path, lines, lines > 800];
+  });
+  expect(totalCapEntries).toEqual(
+    Object.entries(TOTAL_LINE_CAPS).map(([path, cap]) => [path, cap, true])
+  );
+  const uncappedOver = [...texts()]
+    .filter(([f]) => !(f in CAPS || f in TOTAL_LINE_CAPS))
+    .flatMap(([f, text]) => {
+      const lines = text.trimEnd().split(LINE_BREAK).length;
+      return lines > 800 ? [`${f}:${lines}`] : [];
+    });
+  expect(uncappedOver).toEqual([]);
 });
 
 // The desk is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the

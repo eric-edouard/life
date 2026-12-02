@@ -19,7 +19,6 @@ import { answerDecision, decisionsNow } from "../memory/decisions";
 import type { EventFilter } from "../records/registered-agent";
 import {
   askDecision,
-  closeAssignment,
   openAssignment,
   pendingCardOf,
   register,
@@ -28,6 +27,7 @@ import {
   writeNotes,
   writeSubject,
 } from "./agent-actions";
+import { closeAssignment } from "./agent-turns/recover-agent-turns";
 import {
   pollAnswers,
   pollMessages,

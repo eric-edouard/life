@@ -29,18 +29,25 @@ import { askDecision, register, setWait } from "../agent-actions";
 import { askAssignment, readQuestion } from "../agent-questions";
 import { pollAnswers, wakeDue } from "../desk-clock";
 import { openDesk } from "../desk-store";
-import { askLifeRefOf, askMainSession, tellAgent } from "../main-session";
+import { askLifeRefOf, askMainSession } from "../main-session";
+import { tellAgent } from "../main-session-handoffs";
 import { type Connection, sessionRuntime } from "../runtimes/session-runtime";
 import { spendingStopInTurn } from "../spending-stop";
 import { advance, on, setup } from "../test-desk";
 import { turnRefusalOf } from "../turn-refusal";
 import {
+  closeAssignment,
   endLostTurns,
   endTurnsCutByRestart,
+  stopAndSettleOpenTurn,
   stopWithdrawn,
 } from "./recover-agent-turns";
 import { claimAgentTurn, selectQueuedEvents } from "./run-agent-turn";
-import { markTurnBegun, settleAgentTurn } from "./settle-agent-turn";
+import {
+  markTurnBegun,
+  settleAgentTurn,
+  trackActiveTurn,
+} from "./settle-agent-turn";
 
 // Stage 2B execution reliability regressions (#1976): durable ask/handoff receipts, durable turn_event membership
 // across restart, versioned card re-answers behind the public event ID, question lifetime across failed unbegun turns,
@@ -637,4 +644,74 @@ test("sessionRuntime.start keeps live held through listInApp when process exit r
   await Bun.sleep(15);
   expect(await rt.state("sess_list_race")).toBe("idle");
   expect(turnOf(desk.db, turn?.id ?? 0)?.outcome).toBe("default_wait");
+});
+
+test("closeAssignment cancels an opening turn without a session and settles it as finished; stopAndSettleOpenTurn closes a stalled turn as failed", async () => {
+  const { desk } = setup();
+  const agentA = register(desk, { brief: "Opening agent", runtime: "fake" });
+  const aA = agentOf(desk.db, agentA);
+  const sA = on(desk, agentA);
+  if (!aA) {
+    throw new Error("Test: missing agentA");
+  }
+  const nowIso = clock().toISOString();
+  desk.db.run(
+    "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'evt_close', 'message.received', '{}', ?)",
+    [sA.id, nowIso]
+  );
+  const turnA = claimAgentTurn(desk.db, {
+    agent: aA,
+    assignmentId: sA.id,
+    cause: "event",
+    selectedEvents: selectQueuedEvents(desk.db, sA.id),
+  });
+  if (turnA === null) {
+    throw new Error("Test: claim failed");
+  }
+  expect(markTurnBegun(desk.db, turnA)).toBe(true);
+  let cancelledA = false;
+  trackActiveTurn(desk.db, turnA, {
+    cancel: () => {
+      cancelledA = true;
+    },
+  });
+  // No session recorded on turnA yet, yet closeAssignment cancels its in-process handle and settles as finished.
+  await closeAssignment(desk, sA.id, "done by test");
+  expect(cancelledA).toBe(true);
+  expect(turnOf(desk.db, turnA)?.outcome).toBe("finished");
+  expect(
+    desk.db
+      .query<{ consumed_at: string | null }, [string]>(
+        "select consumed_at from event where assignment_id = ? and event_id = 'evt_close'"
+      )
+      .get(sA.id)?.consumed_at
+  ).not.toBeNull();
+
+  // stopAndSettleOpenTurn (used by agent-changes.ts stop) cancels and closes a stalled turn as failed directly.
+  const agentB = register(desk, { brief: "Stalled agent", runtime: "fake" });
+  const aB = agentOf(desk.db, agentB);
+  const sB = on(desk, agentB);
+  if (!aB) {
+    throw new Error("Test: missing agentB");
+  }
+  const turnB = claimAgentTurn(desk.db, {
+    agent: aB,
+    assignmentId: sB.id,
+    cause: "deadline",
+  });
+  if (turnB === null) {
+    throw new Error("Test: claimB failed");
+  }
+  let cancelledB = false;
+  trackActiveTurn(desk.db, turnB, {
+    cancel: () => {
+      cancelledB = true;
+    },
+  });
+  await stopAndSettleOpenTurn(desk, agentB, {
+    ok: false,
+    why: "he stopped its agent",
+  });
+  expect(cancelledB).toBe(true);
+  expect(turnOf(desk.db, turnB)?.outcome).toBe("failed");
 });

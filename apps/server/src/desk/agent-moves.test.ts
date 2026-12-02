@@ -19,7 +19,6 @@ import * as readMatters from "../memory/read-matters";
 import type { AgentChange } from "../records/registered-agent";
 import {
   askDecision,
-  closeAssignment,
   hasAsked,
   openAssignment,
   register,
@@ -28,6 +27,7 @@ import {
   writeNotes,
 } from "./agent-actions";
 import { advanceMoves, applyHandOver } from "./agent-moves";
+import { closeAssignment } from "./agent-turns/recover-agent-turns";
 import { cardHomeOf } from "./card-home";
 import { readPeopleOnce, wakeDue } from "./desk-clock";
 import { type Desk, openDesk } from "./desk-store";

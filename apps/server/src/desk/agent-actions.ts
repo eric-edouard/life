@@ -374,7 +374,7 @@ export async function setWait(
 }
 
 /** Closes assignment `s` with `outcome` (its agent ended when it has no other open), and withdraws its open card (the desk asked it, as `desk`). */
-async function closeWithdrawing(
+export async function closeWithdrawing(
   desk: Desk,
   s: { agent_id: string; id: string },
   outcome: string
@@ -409,19 +409,6 @@ export async function stopOpenRun(
         what: "stop",
       })
     );
-}
-
-/** Closes assignment `id` as `finish` does, then stops the run of its open turn, if any: the one way the tick closes one. */
-export async function closeAssignment(desk: Desk, id: string, outcome: string) {
-  const s = assignmentOf(desk.db, id);
-  if (!s) {
-    return;
-  }
-  const open = openTurn(desk.db, s.agent_id);
-  await closeWithdrawing(desk, s, outcome);
-  if (open?.assignment_id === id) {
-    await stopOpenRun(desk, s.agent_id, open);
-  }
 }
 
 /**

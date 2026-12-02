@@ -74,6 +74,13 @@ test("his words go to the desk with his key and screen; each streamed line is re
   });
 });
 
+test("keyed Stop relays { key, stop: true } to the desk and returns { done: true }", async () => {
+  expect(
+    await askDesk({ key: "tap-2", stop: true }, () => undefined, url)
+  ).toEqual({ done: true });
+  expect(asks.at(-1)).toEqual({ key: "tap-2", stop: true });
+});
+
 test("no words is his presence; a desk that is off, ends with no answer, or is gone, answers an error", async () => {
   expect(await askDesk({}, () => undefined, url)).toEqual({ done: true });
   expect(await askDesk({ words: "silent" }, () => undefined, url)).toEqual({

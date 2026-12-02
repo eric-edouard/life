@@ -1,0 +1,142 @@
+import { clock } from "../core/clock";
+import { DESK_AGENT } from "../core/names";
+import { ask as recordAsk } from "../host/asks";
+import {
+  agentOf,
+  assignmentOf,
+  openAssignmentsOf,
+  readNotes,
+} from "../host/desk-read";
+import type { HandedKind } from "../host/desk-turn-reads";
+import { shortNameOf } from "../host/move-read";
+import { pendingCardOf } from "./agent-actions";
+import { askAssignment, QUESTION_WAIT } from "./agent-questions";
+import { type Desk, recordToldWork } from "./desk-store";
+import { askLifeRefOf, entryOfTurn, eyesOn } from "./main-session";
+import { ownAssignmentOf } from "./role-agents";
+
+// Ask Life's agent-handoff and assignment-read door helpers (`tell_agent`, `read_assignment`): routes his words or
+// questions to an active agent's open assignment and reads an assignment's record as data.
+
+/**
+ * Where his words to agent `agent` go: `to` when given (one of its open assignments), else its own, else the one it
+ * works on now; or why not (an agent not active, the main session itself, an assignment it does not hold open).
+ */
+function placeOf(desk: Desk, agent: string, to?: string) {
+  const a = agentOf(desk.db, agent);
+  if (a?.status !== "active" || a.role === "main") {
+    return { error: `Not done: ${agent} is not an active agent of his.` };
+  }
+  const open = openAssignmentsOf(desk.db, agent);
+  if (to && !open.some((s) => s.id === to)) {
+    return { error: `Not done: ${to} is not an open assignment of ${agent}.` };
+  }
+  return (
+    to ??
+    ownAssignmentOf(desk.db, agent) ??
+    open[0]?.id ?? { error: `Not done: ${agent} holds no open assignment.` }
+  );
+}
+
+/**
+ * His words `said` (found in his ask) to agent `agent`, from the main session's `tell_agent`: one ask of the desk in the
+ * ledger with the assignment they go `to` (`to` when given, one of its open ones; else its own, else the one it
+ * works on now), which the spoken-ask intake places there (`toldPlaceOf`) and the agent reads as data
+ * (`read_spoken_ask`). Refused for an agent not active, the main session itself, or an assignment it does not hold open.
+ * Its ref is made from the place they go (`askLifeRefOf` on main session turn `turn`), so the same words to the same
+ * place in one ask are told once, however `to` named it. Work handed on is kept with its `kind` on his thread entry
+ * and on the ask (`after.entry`, `after.kind`: `recordToldWork`, for `estimateOf`, the item under way and `promote`), with
+ * Life's eyes on his words.
+ */
+export function tellAgent(
+  desk: Desk,
+  agent: string,
+  said: string,
+  turn: number | undefined,
+  to?: string,
+  kind: HandedKind = "other"
+) {
+  const place = placeOf(desk, agent, to);
+  if (typeof place !== "string") {
+    return place;
+  }
+  const entry = entryOfTurn(desk, turn);
+  const line = recordAsk(
+    {
+      at: clock().toISOString(),
+      quote: said,
+      ref: askLifeRefOf(desk, turn, "tell_agent", {
+        agent,
+        to: place,
+        words: said,
+      }),
+    },
+    {
+      agent: DESK_AGENT,
+      to: place,
+      ...(entry !== undefined && { entry, kind }),
+    },
+    "connector",
+    "his words through Tell Life to one agent"
+  );
+  recordToldWork(desk.db, line);
+  eyesOn(desk, turn);
+  return { agent, ask: line.id, assignment: place, kind, state: "handed" };
+}
+
+/**
+ * His question `said` (found in his ask) to agent `agent` about its work, from the main session's `tell_agent` with kind
+ * `question` on its turn `turn`: asked of its assignment (`placeOf`, `askAssignment`); its reply, read as data, once the
+ * agent answers within `QUESTION_WAIT`, else none: the main session answers from the record, and the reply lands later
+ * as an entry following his ask.
+ */
+export async function askAgent(
+  desk: Desk,
+  agent: string,
+  said: string,
+  turn: number | undefined,
+  to?: string
+) {
+  const place = placeOf(desk, agent, to);
+  if (typeof place !== "string") {
+    return place;
+  }
+  const entry = entryOfTurn(desk, turn) ?? null;
+  const asked = askAssignment(desk, place, said, entry);
+  if ("error" in asked) {
+    return asked;
+  }
+  const reply = await Promise.race([
+    asked.reply,
+    Bun.sleep(QUESTION_WAIT).then(() => null),
+  ]);
+  if (reply !== null) {
+    return { assignment: place, reply };
+  }
+  asked.late();
+  return {
+    assignment: place,
+    reply: null,
+    why: "No reply within a minute: answer from its record (`read_assignment`) and say its agent's reply will follow.",
+  };
+}
+
+/**
+ * `read_assignment`: what Life records of assignment `id`, for a question about its matter before its agent is asked:
+ * its agent, its matter, whether it is open, its wait and why, its open card and its notes, all as data.
+ */
+export function assignmentRecordOf({ db }: Desk, id: string) {
+  const s = assignmentOf(db, id);
+  const a = s && agentOf(db, s.agent_id);
+  if (!(s && a) || a.role === "main") {
+    return { error: `Not done: ${id} is not an assignment of his agents.` };
+  }
+  return {
+    agent: shortNameOf(a),
+    card: pendingCardOf(db, s)?.id ?? null,
+    closed: s.closed_at ? { at: s.closed_at, outcome: s.outcome } : null,
+    matter: s.matter_id,
+    notes: readNotes(s) || null,
+    wait: { reason: s.wait_reason, until: s.wait_until },
+  };
+}
