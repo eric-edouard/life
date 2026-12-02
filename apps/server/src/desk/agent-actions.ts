@@ -450,7 +450,7 @@ export function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
   }
 }
 
-/** `write_notes`: replaces assignment `s`'s notes file, which opens its next packet and every wake's record (`matterRecordOf`). */
+/** `write_notes`: replaces assignment `s`'s notes file, which opens its next packet and every wake's record (`resumedRecordOf`, `packet-records.ts`). */
 export function writeNotes(desk: Desk, s: AssignmentRow, text: string) {
   const path = resolveNotesPath(s.notes_path);
   mkdirSync(dirname(path), { recursive: true });

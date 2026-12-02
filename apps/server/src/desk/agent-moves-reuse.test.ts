@@ -1,14 +1,14 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { clock, DAY } from "../core/clock";
-import { agentOf, openTurn } from "../host/desk-read";
+import { clock, DAY, MIN } from "../core/clock";
+import { agentOf, assignmentOf, openTurn } from "../host/desk-read";
 import { latestSwitchSessionOf } from "../host/move-read";
 import type { AgentChange } from "../records/registered-agent";
-import { register, setWait, writeNotes } from "./agent-actions";
+import { openAssignment, register, setWait, writeNotes } from "./agent-actions";
 import { advanceMoves, applyHandOver } from "./agent-moves";
 import { wakeDue } from "./desk-clock";
 import type { Desk } from "./desk-store";
 import { fakeRuntime } from "./runtimes/fake-runtime";
-import { ANA, ahead, on, setup } from "./test-desk";
+import { ANA, advance, ahead, on, setup, toDo, withBook } from "./test-desk";
 import { turnEnded } from "./turn-ends";
 
 // Lossless runtime switches: reusing an idle prior session on the target runtime, falling back to fresh when gone or
@@ -288,4 +288,141 @@ test("rolling back a switch that reused a prior session leaves the target's prio
     runtime: "fake",
     session: firstSession,
   });
+});
+
+test("switching a matter holder back to its prior idle session resets handed_step and includes fresh NOTES.md without repeating firstTurnOf", async () => {
+  const matter = { id: "matter_00000000a078", steps: [STEP] };
+  await withBook([toDo(STEP, "I'll fix the boiler")], matter, async () => {
+    const { desk, end, fake, old, other } = await holding();
+    const firstSession = agentOf(desk.db, old)?.session ?? "";
+    const asg = on(desk, old);
+
+    await commitRuntimeSwitch(desk, old, "other", "ask_matter_to_other", () =>
+      end(old)
+    );
+    await wakeDue(desk);
+    await setWait(desk, asg, {
+      events: [ANA],
+      reason: "waiting on other",
+      until: ahead(DAY),
+    });
+    await endOn(desk, other, old);
+    expect(
+      desk.db
+        .query<{ step: string }, [string]>(
+          "select step from handed_step where assignment_id = ?"
+        )
+        .all(asg.id)
+    ).toEqual([{ step: STEP }]);
+
+    await commitRuntimeSwitch(
+      desk,
+      old,
+      "fake",
+      "ask_matter_back",
+      () => endOn(desk, other, old),
+      "Test notes: plumber confirmed Friday"
+    );
+    expect(agentOf(desk.db, old)?.session).toBe(firstSession);
+    expect(
+      desk.db
+        .query<{ step: string }, [string]>(
+          "select step from handed_step where assignment_id = ?"
+        )
+        .all(asg.id)
+    ).toEqual([]);
+
+    await wakeDue(desk);
+    const resumed = fake.said.at(-1);
+    expect(resumed?.ref).toBe(firstSession);
+    expect(resumed?.message).toContain("Test notes: plumber confirmed Friday");
+    expect(resumed?.message).toContain(STEP);
+    expect(resumed?.message).toContain("notes above");
+    expect(resumed?.message).not.toContain("Your first turn");
+  });
+});
+
+test("a secondary isOwn assignment waking after move clears still receives NOTES.md when its previous turn ran on another session", async () => {
+  const { desk, end, fake, old, other } = await holding();
+  const firstSession = agentOf(desk.db, old)?.session ?? "";
+  // Give `other` a distinct session ref sequence from `fake` (real runtimes never share session ids).
+  const baseStart = other.runtime.start;
+  other.runtime.start = async (agent, brief) => {
+    const started = await baseStart(agent, brief);
+    const ref = `other-${started.ref}`;
+    const state = other.sessions.get(started.ref);
+    if (state) {
+      other.sessions.delete(started.ref);
+      other.sessions.set(ref, state);
+    }
+    return { ...started, link: `other://${ref}`, ref };
+  };
+  const ownId = openAssignment(desk, old, { openedBy: "owner" });
+  const own = assignmentOf(desk.db, ownId);
+  if (!own) {
+    throw new Error("missing own assignment");
+  }
+  await setWait(desk, own, {
+    events: [ANA],
+    reason: "own wait",
+    until: ahead(2 * DAY),
+  });
+
+  // Switch to other (notes turns run on both assignments on fake).
+  await commitRuntimeSwitch(
+    desk,
+    old,
+    "other",
+    "ask_sec_to_other",
+    async () => {
+      await end(old);
+      await wakeDue(desk);
+      await end(old);
+    }
+  );
+  await wakeDue(desk);
+  await setWait(desk, on(desk, old), {
+    events: [ANA],
+    reason: "matter wait",
+    until: ahead(DAY),
+  });
+  await endOn(desk, other, old);
+  writeNotes(desk, own, "Test notes: own assignment update from other");
+
+  // Switch back to fake (reusing firstSession): notes turns run on other's distinct session, so own's prevTurn is on other.
+  await commitRuntimeSwitch(desk, old, "fake", "ask_sec_back", async () => {
+    await endOn(desk, other, old);
+    await wakeDue(desk);
+    await endOn(desk, other, old);
+  });
+  expect(agentOf(desk.db, old)?.session).toBe(firstSession);
+  await wakeDue(desk);
+  await setWait(desk, on(desk, old), {
+    events: [ANA],
+    reason: "matter done",
+    until: ahead(5 * DAY),
+  });
+  await endOn(desk, fake, old);
+
+  // Now own wakes with move === null, but prevTurn.session !== firstSession -> must receive NOTES.md.
+  advance(2 * DAY + MIN);
+  await wakeDue(desk);
+  const ownResumed = fake.said.at(-1);
+  expect(ownResumed?.ref).toBe(firstSession);
+  expect(ownResumed?.message).toContain(
+    "Test notes: own assignment update from other"
+  );
+  await setWait(desk, own, {
+    events: [ANA],
+    reason: "own next",
+    until: ahead(DAY),
+  });
+  await endOn(desk, fake, old);
+
+  // Next normal wake on the same session (move === null and prevTurn.session === firstSession) omits NOTES.md.
+  advance(DAY + MIN);
+  await wakeDue(desk);
+  expect(fake.said.at(-1)?.message).not.toContain(
+    "Test notes: own assignment update from other"
+  );
 });
