@@ -30,7 +30,7 @@ import { localDate } from "./zones";
 // The voice guesses (docs/glossary.md, "voice guess"): what the voice naming stored (`memory/voice-naming.ts`), read as
 // a guess for each turn nobody named. A guess is only ever shown: as "probably X" when the words of a conversation are
 // opened (`fetch`, behind his `voiceGuessesShown` setting), and as a voice card's question, "Is this X?", when the voice server's
-// suggestion does not contradict it (`withVoiceGuesses`, who.ts `voiceSuggestionOf`). Nothing here names a turn: it never sets a speaker, reaches
+// suggestion does not contradict it (`withVoiceGuesses`, `voiceSuggestionOf`). Nothing here names a turn: it never sets a speaker, reaches
 // the voice server, makes or folds a person or touches a line any step reads, and these files never import `forward` or the
 // corrections (`scripts/imports.test.ts` checks).
 
@@ -122,20 +122,20 @@ function newestOfFiles(files: readonly (readonly ReadReply[])[]) {
   return now;
 }
 
-/** Drop newest guesses whose person is not known today (`me` and `NON_PERSON` aside). */
+/** Drop newest guesses whose person is not known today (`me` and `NON_PERSON` aside) and canonicalize folded person refs. */
 function filterKnownGuesses(
   now: Map<string, VoiceGuess>,
   people: Pick<People, "names" | "refOf">
 ) {
   for (const [key, g] of now) {
-    if (
-      !(
-        g.person === "me" ||
-        NON_PERSON.has(g.person) ||
-        people.names.has(people.refOf(g.person))
-      )
-    ) {
+    if (g.person === "me" || NON_PERSON.has(g.person)) {
+      continue;
+    }
+    const canonical = people.refOf(g.person);
+    if (!people.names.has(canonical)) {
       now.delete(key);
+    } else if (canonical !== g.person) {
+      now.set(key, { ...g, person: canonical });
     }
   }
   return now;
@@ -221,7 +221,7 @@ export function withGuessesShown<
   people: Pick<People, "names" | "nameOf" | "refOf">,
   where = READ_REPLIES
 ) {
-  if (!settings().voiceGuessesShown) {
+  if (!settings().voiceGuessesShown || lines.length === 0) {
     return lines;
   }
   const ats = lines.flatMap((l) => {
@@ -370,12 +370,13 @@ export async function withVoiceGuesses<I extends NamingQueueItem>(
   monthsOf = readJobMonths,
   namesOf: (
     ids: readonly string[]
-  ) => Promise<Record<string, string>> = readVoiceNames
+  ) => Promise<Record<string, string>> = readVoiceNames,
+  people?: Pick<People, "names" | "refOf">
 ) {
   const jobs = [...new Set(items.flatMap((i) => i.voices.map((v) => v.jobId)))];
   const idsOf = (i: I) =>
     [i.personId, ...i.likely].filter((id): id is string => id !== null);
-  const [guesses, names] = await Promise.all([
+  const [rawGuesses, names] = await Promise.all([
     jobs.length > 0
       ? monthsOf(jobs).then((m) =>
           newestOfFiles(readRepliesOfMonths(withPriorMonths(m), where))
@@ -383,6 +384,9 @@ export async function withVoiceGuesses<I extends NamingQueueItem>(
       : new Map<string, VoiceGuess>(),
     namesOf([...new Set(items.flatMap(idsOf))]),
   ]);
+  const guesses = people
+    ? filterKnownGuesses(new Map(rawGuesses), people)
+    : rawGuesses;
   const guessValues = [...guesses.values()];
   const byVoice = Map.groupBy(guessValues.filter(isNamedGuess), (g) => g.voice);
   return items.map((i) => {

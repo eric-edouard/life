@@ -52,7 +52,7 @@ export interface Guessed {
   apart?: "mixed" | "turn";
   at: string;
   confidence: "sure" | "likely" | "weak";
-  /** The unnamed turn keys it was made for (`unnamedTurnKey`): a card reads the newest guess of each (`voiceGuessedPeopleOf`). */
+  /** The unnamed turn keys it was made for (`unnamedTurnKey`): a card reads the newest guess of each (`voiceGroupConsensusOf`). */
   keys: string[];
   /** Whether the voice server had a likeness to offer for it. */
   likeness: boolean;
@@ -94,7 +94,7 @@ const newestPerVoice = (list: Guessed[]) => [
 ];
 
 /**
- * By group, as a voice card would ask (who.ts `voiceSuggestionOf`): his answered voices of one part with the same answer,
+ * By group, as a voice card would ask (`voice-guesses.ts` `voiceSuggestionOf`): his answered voices of one part with the same answer,
  * a person or no one, as one card; the name it shows is the one person `voiceGroupConsensusOf` names over the newest
  * guess of each turn.
  */

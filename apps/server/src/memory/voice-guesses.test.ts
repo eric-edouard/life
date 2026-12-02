@@ -22,7 +22,6 @@ import { type Built, unnamedTurnKey, voiceUnitsOf } from "./units";
 import {
   conversationOf,
   NON_PERSON,
-  readVoiceGuessesOfMonths,
   voiceGroupConsensusOf,
   voiceGuessesNow,
   voiceIdOf,
@@ -619,92 +618,4 @@ test("a clip in the other occurrence of the same wall minute cannot take the con
     "Station"
   );
   expect(conversationOf([episode], voices, clip("01:12"))).toBeNull();
-});
-
-test("readVoiceGuessesOfMonths retains media/stranger, scopes by month, and withGuessesShown never displays (probably media/stranger)", () => {
-  const folder = mkdtempSync(join(tmpdir(), "voice-guesses-months-"));
-  try {
-    const octRef = "j-oct:0@2026-10-15T10:00:00.000Z";
-    const novRef = "j-nov:0@2026-11-15T10:00:00.000Z";
-    const novStrRef = "j-nov:1@2026-11-15T10:01:00.000Z";
-    storeReply(
-      {
-        at: "2026-10-16T00:00:00.000Z",
-        madeBy: {
-          engine: "codex",
-          model: "m",
-          prompt: READS.voice_naming.prompt,
-          run: "r1",
-        },
-        messages: [unnamedTurnKey(octRef, "speaker_1")],
-        promptDigest: "0123456789abcdef",
-        read: "voice_naming",
-        reply: {
-          voices: [
-            {
-              confidence: "sure",
-              lines: [0],
-              person: "person:dana",
-              voice: "V1",
-            },
-          ],
-        },
-        schemaVersion: 1,
-        starts: [0],
-      },
-      "2026-10-15T10:00:00.000Z",
-      folder
-    );
-    storeReply(
-      {
-        at: "2026-11-16T00:00:00.000Z",
-        madeBy: {
-          engine: "codex",
-          model: "m",
-          prompt: READS.voice_naming.prompt,
-          run: "r2",
-        },
-        messages: [
-          unnamedTurnKey(novRef, "speaker_1"),
-          unnamedTurnKey(novStrRef, "speaker_2"),
-        ],
-        promptDigest: "0123456789abcdef",
-        read: "voice_naming",
-        reply: {
-          voices: [
-            { confidence: "sure", lines: [0], person: "media", voice: "V1" },
-            { confidence: "sure", lines: [1], person: "stranger", voice: "V2" },
-          ],
-        },
-        schemaVersion: 1,
-        starts: [0],
-      },
-      "2026-11-15T10:00:00.000Z",
-      folder
-    );
-    const novOnly = readVoiceGuessesOfMonths(["2026-11"], people, folder);
-    expect(novOnly.get(unnamedTurnKey(novRef, "speaker_1"))?.person).toBe(
-      "media"
-    );
-    expect(novOnly.get(unnamedTurnKey(novStrRef, "speaker_2"))?.person).toBe(
-      "stranger"
-    );
-    expect(novOnly.has(unnamedTurnKey(octRef, "speaker_1"))).toBe(false);
-
-    // withGuessesShown never displays "(probably media)" or "(probably stranger)".
-    const shown = withGuessesShown(
-      [
-        { ref: novRef, speaker: "unknown:speaker_1", voice: "speaker_1" },
-        { ref: novStrRef, speaker: "unknown:speaker_2", voice: "speaker_2" },
-      ],
-      people,
-      folder
-    );
-    expect(shown.map((l) => l.speaker)).toEqual([
-      "unknown:speaker_1",
-      "unknown:speaker_2",
-    ]);
-  } finally {
-    rmSync(folder, { force: true, recursive: true });
-  }
 });

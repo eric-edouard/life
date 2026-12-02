@@ -174,3 +174,36 @@ test("at the day's cap no call is made, and the conversation stays unexamined fo
   expect(capped.made.calls).toBe(0);
   expect(examined.size).toBe(0);
 });
+
+test("an open conversation whose work returns no calls (already sure) is marked examined and does not re-poll on subsequent passes", async () => {
+  const examined = new Set<string>();
+  let workCalls = 0;
+  const voice = voiceRead(false);
+  const outside: Partial<Outside> = {
+    callsToday: () => Promise.resolve(0),
+    isOnline: () => Promise.resolve(true),
+    queue: () => Promise.resolve([itemOf([["job-1", "speaker_1"]])]),
+    spoken: () =>
+      Promise.resolve([
+        partOf("job-1", [["speaker_1", words(LIVE_GROUP_WORDS)]]),
+      ]),
+    voiceNaming: () => Promise.resolve({ calls: 0, stored: 0 }) as never,
+    work: () => {
+      workCalls += 1;
+      return Promise.resolve({
+        asked: [],
+        counts: { calls: 0, parts: 1 },
+      }) as never;
+    },
+  };
+  const people = { resolve: () => null } as never;
+  expect(
+    await nameVoicesOnArrival(voice, people, examined, "unused", outside)
+  ).toBe(0);
+  expect(workCalls).toBe(1);
+  expect(examined.size).toBe(1);
+  expect(
+    await nameVoicesOnArrival(voice, people, examined, "unused", outside)
+  ).toBe(0);
+  expect(workCalls).toBe(1);
+});
