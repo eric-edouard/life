@@ -4,6 +4,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import {
   LIVE,
+  openStore,
   parseTurnRef,
   type Store,
   withStore,
@@ -350,7 +351,7 @@ export async function answerNamingQueue(
  * The UTC months (`YYYY-MM`) a read of these jobs' speech can be filed under (a reply goes in its first message's month):
  * from their first conversation's start to their last turn. A job the store does not hold has none.
  */
-export const readJobMonths = (jobIds: readonly string[]) =>
+export const readJobMonths = (jobIds: readonly string[], open = openStore) =>
   withStore((store) => {
     const span = store.db.query<
       { from: string | null; to: string | null },
@@ -376,4 +377,4 @@ export const readJobMonths = (jobIds: readonly string[]) =>
         })
       ),
     ];
-  });
+  }, open);

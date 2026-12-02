@@ -28,8 +28,13 @@ import { readMatterBook } from "./matters";
 import { recordCorrection } from "./memory-files";
 import { OWNER } from "./read-truth";
 import { samePersonPairOf } from "./same-person";
-import { type GuessedQueueItem, withVoiceGuesses } from "./voice-guesses";
-import { type People, readPeople, voiceCardRefOf, voiceIdOf } from "./who";
+import {
+  type GuessedQueueItem,
+  voiceCardRefOf,
+  voiceIdOf,
+  withVoiceGuesses,
+} from "./voice-guesses";
+import { type People, readPeople } from "./who";
 import { dayNow, dayStart, wall, zoneNow } from "./zones";
 
 // His answer to a check (`answer_check`, `bun life memory answer-check`): one call for every kind. Each option goes to

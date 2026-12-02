@@ -9,13 +9,12 @@ import { plain } from "./doubts";
 import { type Check, LIFE_CHECKS, preTickedOf } from "./life-checks";
 import { deletionsNow } from "./memory-files";
 import { OWNER } from "./read-truth";
-import type { GuessedQueueItem } from "./voice-guesses";
 import {
-  type People,
+  type GuessedQueueItem,
   voiceCardRefOf,
-  voicePersonOf,
   voiceSuggestionOf,
-} from "./who";
+} from "./voice-guesses";
+import { type People, voicePersonOf } from "./who";
 import { localDate } from "./zones";
 
 // The voice checks: each voice the voice server asks him to name, as one of the checks (`checksOf`).

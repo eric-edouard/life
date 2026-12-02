@@ -12,7 +12,7 @@ import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow, requestDecision } from "../memory/decisions";
 import { type Check, LIFE_CHECKS } from "../memory/life-checks";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
-import { voiceCardRefOf } from "../memory/who";
+import { voiceCardRefOf } from "../memory/voice-guesses";
 import type { NamingQueueItem } from "../sources/voice-speakers";
 import { answerWithResult } from "./answer-result";
 import { expectWire } from "./http/wire-fixture";
