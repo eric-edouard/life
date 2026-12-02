@@ -343,6 +343,7 @@ export const piOpenOf =
       }
       if (
         c.isCompacting ||
+        c.isCancelled ||
         !(ended.ok && (c.usage.contextLast ?? 0) > compactAt)
       ) {
         c.resolve(outcomeOf(c, ended));
