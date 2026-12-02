@@ -14,6 +14,7 @@ import {
   atOrganizationRefOf,
   readAtOrganizationPairs,
 } from "./at-organization";
+import { recordAttentionControl } from "./attention-store";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
 import {
   answerDecision,
@@ -362,15 +363,21 @@ const monthEndOf = (now = clock()) => {
   return dayStart(next, zone).toISOString();
 };
 
-/** His Later on check `c`: one `deferred` correction by its ref, until Life's time (`laterOf`). */
+/** His Later on check `c`: one `deferred` correction by its ref, until Life's time (`laterOf`), plus snooze on its `AttentionMatter` if any. */
 const deferOf = (c: Check, a: CheckAnswer) => {
   const instruction = laterInstructionOf(c);
+  const until = laterOf(c, clock(), instruction);
+  const matterId =
+    c.matter?.id ?? (c.group === "new matter" ? c.ref : undefined);
+  if (matterId) {
+    recordAttentionControl(matterId, { kind: "snooze", until });
+  }
   return correct(
     [
       {
         kind: "deferred",
         ref: c.ref,
-        until: laterOf(c, clock(), instruction),
+        until,
         ...(instruction && isHomeLaterOf(instruction) ? { home: true } : {}),
       },
     ],

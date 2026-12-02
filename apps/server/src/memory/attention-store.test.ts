@@ -7,7 +7,9 @@ import { applyUpsert } from "./attention-state";
 import {
   appendAttentionMatter,
   attentionDeletionLayers,
+  endAttentionSteps,
   readAttentionMatters,
+  reopenAttentionMatter,
 } from "./attention-store";
 import { cutOf, deletionsOf, NO_DELETIONS } from "./deletions";
 import { attentionPolicyHash } from "./instructions";
@@ -204,4 +206,73 @@ test("attentionPolicyHash is scoped per subject so unrelated rules do not invali
   expect(attentionPolicyHash({ people: ["person:p-two"] }, withMoreOne)).toBe(
     two1
   );
+});
+
+test("endAttentionSteps closes only named steps on multi-step matters and reopenAttentionMatter rejects all closingRefs", () => {
+  const file = tempFile();
+  const baseUpsert = AttentionUpsert.parse({
+    delivery: "offer",
+    evidence: "strong",
+    goal: "Complete two steps",
+    impact: "medium",
+    matterKey: "multi-step-test",
+    sources: [
+      {
+        at: "2026-12-01T08:00:00.000Z",
+        channel: "whatsapp",
+        quote: "Do both tasks",
+        sourceRef: "msg:whatsapp|w1",
+      },
+    ],
+    steps: [
+      { kind: "to_do", ref: "msg:whatsapp|w1" },
+      { kind: "to_do", ref: "msg:whatsapp|w2" },
+    ],
+    title: "Two tasks",
+  });
+  const created = applyUpsert(undefined, baseUpsert, {
+    at: "2026-12-01T08:00:00.000Z",
+    policyHash: POLICY,
+  });
+  if (!created.ok) {
+    throw new Error("expected upsert ok");
+  }
+  const multi = created.matter;
+  appendAttentionMatter(multi, file);
+
+  const partial = endAttentionSteps(multi.id, ["msg:whatsapp|w1"], false, {
+    file,
+    now: new Date("2026-12-02T10:00:00.000Z"),
+  });
+  expect(partial?.state).toBe("open");
+  expect(partial?.steps.find((s) => s.ref === "msg:whatsapp|w1")?.ending).toBe(
+    "done"
+  );
+  expect(
+    partial?.steps.find((s) => s.ref === "msg:whatsapp|w2")?.ending
+  ).toBeUndefined();
+
+  const full = endAttentionSteps(multi.id, ["msg:whatsapp|w2"], false, {
+    file,
+    now: new Date("2026-12-02T10:05:00.000Z"),
+  });
+  expect(full?.state).toBe("done");
+
+  const prob = {
+    ...multi,
+    closedAt: "2026-12-02T11:00:00.000Z",
+    closingRefs: ["msg:whatsapp|c1", "msg:whatsapp|c2"],
+    id: "matter_444444444444",
+    state: "probably_done" as const,
+  };
+  appendAttentionMatter(prob, file);
+  const reopened = reopenAttentionMatter(prob.id, {
+    file,
+    now: new Date("2026-12-02T11:10:00.000Z"),
+  });
+  expect(reopened?.state).toBe("open");
+  expect(reopened?.rejectedClosures).toEqual([
+    "msg:whatsapp|c1",
+    "msg:whatsapp|c2",
+  ]);
 });

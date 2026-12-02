@@ -1,8 +1,11 @@
 import { join } from "node:path";
+import { clock } from "../core/clock";
 import { appendJsonl, readAppended } from "../core/files";
-import { AttentionMatter } from "../records/attention";
-import { resolveAttentionPeople } from "./attention-state";
+import { type AttentionControl, AttentionMatter } from "../records/attention";
+import { subjectOfMatter } from "./attention-filter";
+import { applyControl, resolveAttentionPeople } from "./attention-state";
 import { type Deletions, isCut, isGone, sourceRefOf } from "./deletions";
+import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import { deletionsNow, MEMORY } from "./memory-files";
 
 // Append-only store for unified attention matters (`memory/attention-matters.jsonl`):
@@ -110,4 +113,136 @@ export function attentionDeletionLayers(
       ]),
     ],
   }));
+}
+
+/** Looks up one live `AttentionMatter` by `id` (or undefined if absent/deleted). */
+export function findAttentionMatter(
+  id: string,
+  file = ATTENTION_MATTERS
+): AttentionMatter | undefined {
+  return readAttentionMatters(deletionsNow(), undefined, file).find(
+    (m) => m.id === id
+  );
+}
+
+/**
+ * Applies an owner `AttentionControl` (`handled`, `dismiss`, `snooze`, `useful`, `not_useful`, `reject_closure`)
+ * to `matterId` if it exists in `file`, persisting one validated revision. Returns the new revision or undefined.
+ */
+export function recordAttentionControl(
+  matterId: string,
+  control: AttentionControl,
+  opts: { file?: string; now?: Date } = {}
+): AttentionMatter | undefined {
+  const file = opts.file ?? ATTENTION_MATTERS;
+  const current = findAttentionMatter(matterId, file);
+  if (!current) {
+    return undefined;
+  }
+  const now = opts.now ?? clock();
+  const policyHash = attentionPolicyHash(
+    subjectOfMatter(current),
+    attentionRulesNow(now)
+  );
+  const next = applyControl(current, control, {
+    at: now.toISOString(),
+    policyHash,
+  });
+  appendAttentionMatter(next, file);
+  return next;
+}
+
+/**
+ * Marks specific `stepRefs` on `matterId` as ended (`done` or `dismissed`) by owner word,
+ * closing the whole matter only when no actionable steps remain open. Returns the new revision or undefined.
+ */
+export function endAttentionSteps(
+  matterId: string,
+  stepRefs: readonly string[],
+  isDropped: boolean,
+  opts: { file?: string; now?: Date } = {}
+): AttentionMatter | undefined {
+  const file = opts.file ?? ATTENTION_MATTERS;
+  const current = findAttentionMatter(matterId, file);
+  if (!current || stepRefs.length === 0) {
+    return undefined;
+  }
+  const refs = new Set(stepRefs);
+  const ending = isDropped ? ("dismissed" as const) : ("done" as const);
+  const updatedSteps = current.steps.map((s) =>
+    refs.has(s.ref) ? { ...s, ending } : s
+  );
+  const actionable = new Set([
+    "promise",
+    "to_do",
+    "todo_item",
+    "waiting_on_someone",
+  ]);
+  const hasOpen = updatedSteps.some((s) => actionable.has(s.kind) && !s.ending);
+  const now = opts.now ?? clock();
+  const at = now.toISOString();
+  const policyHash = attentionPolicyHash(
+    subjectOfMatter(current),
+    attentionRulesNow(now)
+  );
+  const next: AttentionMatter = hasOpen
+    ? {
+        ...current,
+        at,
+        policyHash,
+        rev: current.rev + 1,
+        steps: updatedSteps,
+      }
+    : {
+        ...current,
+        at,
+        closedAt: at,
+        nextCheck: null,
+        policyHash,
+        rev: current.rev + 1,
+        snoozedUntil: null,
+        state: ending,
+        steps: updatedSteps,
+      };
+  appendAttentionMatter(next, file);
+  return next;
+}
+
+/**
+ * Reopens a closed or `probably_done` `AttentionMatter` by owner word: rejects every ref in
+ * `closingRefs` (so none of them can re-close the matter) and appends a clean open revision.
+ */
+export function reopenAttentionMatter(
+  matterId: string,
+  opts: { file?: string; now?: Date } = {}
+): AttentionMatter | undefined {
+  const file = opts.file ?? ATTENTION_MATTERS;
+  const current = findAttentionMatter(matterId, file);
+  if (!current || current.state === "open" || current.state === "offered") {
+    return undefined;
+  }
+  const now = opts.now ?? clock();
+  const policyHash = attentionPolicyHash(
+    subjectOfMatter(current),
+    attentionRulesNow(now)
+  );
+  const rejected = [
+    ...new Set([
+      ...(current.rejectedClosures ?? []),
+      ...(current.closingRefs ?? []),
+    ]),
+  ];
+  const { closedAt: _c, closingRefs: _k, ...openBase } = current;
+  const next: AttentionMatter = {
+    ...openBase,
+    at: now.toISOString(),
+    policyHash,
+    ...(rejected.length > 0 ? { rejectedClosures: rejected } : {}),
+    rev: current.rev + 1,
+    snoozedUntil: null,
+    state: "open",
+    steps: current.steps.map(({ ending: _e, ...s }) => s),
+  };
+  appendAttentionMatter(next, file);
+  return next;
 }

@@ -9,6 +9,7 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { settings } from "../core/settings";
 import { appointments } from "../memory/appointments";
+import { sweepAttentionMatters } from "../memory/attention-sweep";
 import {
   closeness,
   lastYearsOf,
@@ -34,16 +35,9 @@ import {
 import { extract } from "../memory/extract";
 import { gather } from "../memory/gather";
 import { reindex } from "../memory/index-writer";
-import { links, readLinkWork } from "../memory/links";
-import { matterDirections } from "../memory/matter-directions";
 import { pickMatterIcons } from "../memory/matter-icons";
 import { matterSituations } from "../memory/matter-situations";
-import {
-  matters,
-  readMatterBook,
-  readMatterRecords,
-  readMatterWork,
-} from "../memory/matters";
+import { readMatterBook, readMatterRecords } from "../memory/matters";
 import {
   commitMemory,
   isCitedOnlyByFrozen,
@@ -82,7 +76,6 @@ import { situations } from "../memory/situations";
 import { readSourceUse, sourceUseLine } from "../memory/source-use";
 import { enabledSources, keptStores } from "../memory/sources";
 import { forReaders } from "../memory/status-inputs";
-import { stepReadings } from "../memory/step-readings";
 import { publishUnits } from "../memory/unit-writer";
 import type { Built } from "../memory/units";
 import { readVoiceNamingWork, voiceNaming } from "../memory/voice-naming";
@@ -199,7 +192,7 @@ function screenYesterday(day: string, rec: Pick<RunRecorder, "error">) {
           windowRanges({ from: yesterday, to: yesterday }).flatMap(
             ({ from, to }) =>
               readScreen(
-                new Date(from ?? 0),
+                from ? new Date(from) : new Date(0),
                 undefined,
                 undefined,
                 new Date(to)
@@ -266,6 +259,10 @@ export async function nightly(days: number, force = false) {
   let code = 0;
   if (isNight) {
     code = (await locked(() => runNight(days, tick, force))) ?? Number(force);
+    // Unified attention sweep runs outside `memory-lock.ts` (lock-free append-only writes; never holds the lock across LLM calls).
+    await sweepAttentionMatters({ now }).catch((e: Error) =>
+      log("run.error", { ...errorOf(e), step: "attention.sweep" })
+    );
   }
   // The Past calendar follows the episodes each tick, those ending in the last 3 days, and the whole of it after the
   // night (past-calendar.ts); a failure only logs, the next tick tries again.
@@ -384,21 +381,6 @@ export async function readSpokenConversations(now: Date, chats: SourceEvent[]) {
         log("run.error", { ...errorOf(e), step: "memory.voice-naming" })
       );
   }
-}
-
-/** The night's links: what is due (`readLinkWork`), judged. */
-async function judgeLinks() {
-  const people = await readPeople();
-  const pending = await readLinkWork(people);
-  return links(pending);
-}
-
-/** The night's matters: what is due in its days (`readMatterWork`), placed. */
-async function placeMatters(window: Window, failed: string[]) {
-  const people = await readPeople();
-  const records = await readMatterRecords(people);
-  const pending = await readMatterWork(window, people, failed, records);
-  return pending && matters(pending, people, records);
 }
 
 /** A failure while offline is the network's, not the run's: it spends no try and mails nothing; the next online tick runs it again. */
@@ -570,21 +552,10 @@ export async function runNight(
     }
     const found = await steps.step("episodes", () => episodes(evidence));
     const extracted = await steps.step("extract", () => extract(evidence));
-    // The running things of his life. A failure is logged and never stops the night.
-    steps.at = "matters";
-    await placeMatters(window, evidence.failed).catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "memory.matters" })
-    );
-    // Where each running matter is going and what moves it now, drafted again only for a matter with a new step, ending or passed date. A
-    // failure is logged and never stops the night.
-    steps.at = "matter directions";
-    // The matter records are read once for both steps; a failure of the read stops neither (each reads them itself).
+    // The matter records are read once for situations; a failure of the read stops neither (each reads them itself).
     const people = await readPeople();
     const records = await readMatterRecords(people).catch(() => undefined);
-    await matterDirections(people, { records }).catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "memory.matter-directions" })
-    );
-    // Each matter's icon, picked once per name and goal (the goals just drafted). A failure is logged and never stops the night.
+    // Each matter's icon, picked once per name and goal. A failure is logged and never stops the night.
     steps.at = "matter icons";
     const open = await readMatterBook(people, dayNow())
       .then((book) => book.filter((v) => v.open))
@@ -594,12 +565,6 @@ export async function runNight(
       });
     await pickMatterIcons(open).catch((e: Error) =>
       log("run.error", { ...errorOf(e), step: "memory.matter-icons" })
-    );
-    // Whether each open step he owes is his to do here, how soon, and its money: read again only when the step or his
-    // words on it changed (`step-readings.ts`). A failure is logged and never stops the night.
-    steps.at = "step readings";
-    await stepReadings(people, open).catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "memory.step-readings" })
     );
     // Where each matter stands, the page he opens: redone only for a matter whose steps or records changed.
     steps.at = "matter situations";
@@ -663,12 +628,6 @@ export async function runNight(
     await readSpokenConversations(now, everyYear.events);
     steps.at = "index";
     await reindex();
-    // How the open things ended: after the index, which says what is open tonight. A failure is logged and never stops
-    // the night.
-    steps.at = "links";
-    await judgeLinks().catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "memory.links" })
-    );
     // The days the night closed, each written again only when its evidence changed. A failure is logged and never
     // stops the night.
     const closed = closedDays(window, day);

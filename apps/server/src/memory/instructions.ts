@@ -56,12 +56,13 @@ export const InstructionRequest = z
     until: isoDateTime.optional(),
   })
   .strict();
-const Instruction = InstructionRequest.extend({
+export const OwnerInstruction = InstructionRequest.extend({
   at: isoDateTime,
   id: z.string().regex(/^ins_[0-9a-f]{12}$/),
   schemaVersion: z.literal(1),
 }).strict();
-type Instruction = z.infer<typeof Instruction>;
+export type OwnerInstruction = z.infer<typeof OwnerInstruction>;
+type Instruction = OwnerInstruction;
 
 /** Appends his instruction `r`, stamped now; its line. */
 export function recordInstruction(r: z.input<typeof InstructionRequest>) {
@@ -71,14 +72,14 @@ export function recordInstruction(r: z.input<typeof InstructionRequest>) {
     id: newId("ins"),
     schemaVersion: 1,
   };
-  appendJsonl(INSTRUCTIONS, Instruction, [line]);
+  appendJsonl(INSTRUCTIONS, OwnerInstruction, [line]);
   return line;
 }
 
 const readAll = () =>
   readAppended(
     INSTRUCTIONS,
-    Instruction,
+    OwnerInstruction,
     (last?: Instruction[]) => [...(last ?? [])],
     (all, i) => {
       all.push(i);

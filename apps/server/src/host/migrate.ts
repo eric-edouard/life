@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { clock } from "../core/clock";
 import { linesOf, writeWhole } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
 import { log } from "../core/log";
@@ -22,6 +23,10 @@ import {
 import { exec } from "../core/proc";
 import { stopRunning } from "../core/service";
 import { Settings, writeSettings } from "../core/settings";
+import {
+  hasPendingAttentionMigration,
+  runAttentionMigrationInDir,
+} from "../memory/attention-migrate";
 import { commitMemory } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
 import { dayStart } from "../memory/zones";
@@ -346,6 +351,48 @@ export async function migrateVoiceDisk(o: VoiceDiskMove = {}) {
   }
 }
 
+/**
+ * One-time Phase 4 attention migration in `dir`: seeds open legacy matters into `memory/attention-matters.jsonl`
+ * (preserving `matter_*` IDs and `steps[]` anchors) and appends `suppress` replacements for live `what-to-ask`
+ * instructions. Runs under memory's lock, committed before and after when `dir` is a git repo; refuses live data
+ * from a dev checkout.
+ */
+export async function migrateAttention(dir: string, now = clock()) {
+  if (!hasPendingAttentionMigration(dir, now)) {
+    return null;
+  }
+  if (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife(dir)) {
+    throw new Error(
+      'his memory still needs the attention migration: only the new Life.app runs it (.claude/rules/memory.md, "A rename or a new field backfills")'
+    );
+  }
+  const isRepo = existsSync(join(dir, ".git"));
+  const owner = waitFor(LOCK, "attention migration");
+  try {
+    if (!hasPendingAttentionMigration(dir, now)) {
+      return null;
+    }
+    if (isRepo) {
+      await commitMemory(
+        ["memory"],
+        "Memory: before attention matters migration",
+        dir
+      );
+    }
+    const result = runAttentionMigrationInDir(dir, now);
+    if (isRepo) {
+      await commitMemory(
+        ["memory"],
+        "Memory: migrated open matters and what-to-ask rules to attention store",
+        dir
+      );
+    }
+    return result;
+  } finally {
+    releasePath(LOCK, owner);
+  }
+}
+
 /** Every step of this release, on every start (`cli.ts`), before any command reads the settings or his memory. */
 export async function migrateSettings(
   state = LIFE_STATE_DIR,
@@ -353,6 +400,10 @@ export async function migrateSettings(
 ) {
   migrateSettingsFile(state);
   await migrateCorrections(dir);
+  const migratedAttention = await migrateAttention(dir);
+  if (migratedAttention) {
+    log("run.end", { ...migratedAttention, step: "attention.migrate" });
+  }
   const moved = await migrateVoiceDisk({
     canMoveFolders: canMoveVoiceFolders(dir),
     state,

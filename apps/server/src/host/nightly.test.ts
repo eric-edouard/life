@@ -131,8 +131,8 @@ test("the night drops run and eval folders past 30 days and log days past a year
   }
 });
 
-test("the night places matters after extraction, with the evidence's failed sources", async () => {
-  const stopped = new Error("stopped after matters");
+test("the night skips publishUnits when a source failed and publishes before episodes when all succeed", async () => {
+  const stopped = new Error("stopped after extract");
   const mods = {
     contacts: await import("../memory/contact-people"),
     episodes: await import("../memory/episodes"),
@@ -168,17 +168,13 @@ test("the night places matters after extraction, with the evidence's failed sour
     spyOn(mods.recorded, "writeRecordedDays").mockRejectedValue(stopped),
     spyOn(mods.models, "isOnline").mockResolvedValue(false),
   ];
-  const work = spyOn(mods.matters, "readMatterWork").mockResolvedValue(null);
   const records = spyOn(mods.matters, "readMatterRecords").mockResolvedValue(
     {} as never
   );
   const tick = scheduleAt(new Date("2026-11-05T03:00:00Z"), "UTC");
   try {
-    // Matters, given the sources that failed, after extraction.
-    await runNight(7, tick, true);
-    expect(work).toHaveBeenCalledTimes(1);
-    expect(work.mock.calls[0]?.[2]).toEqual(["mail"]);
     // A source failed: no units are published.
+    await runNight(7, tick, true);
     expect(published).not.toHaveBeenCalled();
     // None failed: the night publishes the units, then the episodes step reads the days.
     gathered.mockResolvedValue({ failed: [] } as never);
@@ -193,7 +189,6 @@ test("the night places matters after extraction, with the evidence's failed sour
     );
   } finally {
     published.mockRestore();
-    work.mockRestore();
     records.mockRestore();
     for (const spy of spies) {
       spy.mockRestore();

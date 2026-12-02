@@ -7,8 +7,9 @@ import {
   MatterIconKey,
   MatterIconPick,
 } from "../records/matter-icon";
+import { MATTER_BOOK_READS } from "./attention-book";
 import { type MatterView, matterTextOf } from "./matter-read";
-import { MATTER_BOOK_READS, readMatterBook } from "./matters";
+import { readMatterBook } from "./matters";
 import { MEMORY } from "./memory-files";
 import { isLocked } from "./memory-lock";
 import {
