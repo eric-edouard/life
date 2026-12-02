@@ -30,12 +30,9 @@ final class PlaybackStore {
     @ObservationIgnored private let player = PlaybackStore.makePlayer()
     @ObservationIgnored private var observers: [Any] = []
     @ObservationIgnored private var statusWatch: Task<Void, Never>?
-    @ObservationIgnored private var clipEnd: Task<Void, Never>?
-    /// Where the clip's span ends in the file, to time its end again after a pause.
-    @ObservationIgnored private var spanEnd: Double?
     /// Told when the clip plays to its end; a stop forgets it.
     @ObservationIgnored private var onEnded: (() -> Void)?
-    /// A whole file that plays to its end also lets the audio session go (a clip's span ends through `stop`).
+    /// Fires when the clip reaches its `forwardPlaybackEndTime` or the file's end.
     @ObservationIgnored private var itemEnd: NSObjectProtocol?
     /// Playing out loud, the Pendant hears it: the span is kept from transcription (`PlaybackQuiet`).
     @ObservationIgnored private var quiet = PlaybackQuiet()
@@ -114,7 +111,7 @@ final class PlaybackStore {
         // The app's one session, shared with dictation (the Pendant's capture is Bluetooth, not AVAudioSession).
         // Without its turn at the session nothing plays.
         guard takePlayback() else { return false }
-        let item = AVPlayerItem(url: file)
+        let item = AVPlayerItem.precise(url: file, end: length.map { start + max($0, 0) })
         itemEnd.map(NotificationCenter.default.removeObserver)
         itemEnd = NotificationCenter.default.addObserver(
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
@@ -128,22 +125,9 @@ final class PlaybackStore {
             player.seek(
                 to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         }
-        player.play()
-        spanEnd = length.map { start + $0 }
         onEnded = onEnd
-        endSpan(after: length)
+        player.play()
         return true
-    }
-
-    /// Stops the clip `seconds` from now (`nil`: it plays to the file's end).
-    private func endSpan(after seconds: Double?) {
-        clipEnd?.cancel()
-        clipEnd = seconds.map { seconds in
-            Task { [weak self] in
-                try? await Task.sleep(for: .seconds(seconds))
-                if !Task.isCancelled { self?.end() }
-            }
-        }
     }
 
     /// The clip played to its end (the span's or the file's), as against `stop`: tells whoever asked.
@@ -155,14 +139,12 @@ final class PlaybackStore {
 
     /// Holds the clip where it is: `playingID` and `position` stay, so its words keep their split.
     func pause() {
-        clipEnd?.cancel()
         player.pause()
     }
 
     /// Goes on from where `pause` held it.
     func resume() {
         player.play()
-        endSpan(after: spanEnd.map { max($0 - position, 0) })
     }
 
     func stop() {
@@ -173,7 +155,6 @@ final class PlaybackStore {
             speech.voice.stopSpeaking(at: .immediate)
         }
         onEnded = nil
-        clipEnd?.cancel()
         itemEnd.map(NotificationCenter.default.removeObserver)
         itemEnd = nil
         player.pause()

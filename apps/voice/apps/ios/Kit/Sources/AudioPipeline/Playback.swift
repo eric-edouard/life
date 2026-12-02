@@ -226,3 +226,17 @@ struct StoredWindow: Sendable, Equatable, Codable {
             confidence: confidence, analyzer: analyzer)
     }
 }
+
+extension AVPlayerItem {
+    /// An item backed by an asset with exact timing (`AVURLAssetPreferPreciseDurationAndTimingKey`), so seeking into
+    /// VBR Ogg Opus files reads the Ogg page index instead of a bitrate estimate (which drifts by several seconds).
+    /// When `end` is given, `forwardPlaybackEndTime` stops playback at that media instant rather than a wall-clock timer.
+    public static func precise(url: URL, end: Double? = nil) -> AVPlayerItem {
+        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let item = AVPlayerItem(asset: asset)
+        if let end {
+            item.forwardPlaybackEndTime = CMTime(seconds: max(end, 0), preferredTimescale: 600)
+        }
+        return item
+    }
+}
