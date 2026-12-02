@@ -1,16 +1,28 @@
 import { Hono } from "hono";
 import { integrationsNow } from "../integrations";
-import { HEADERS } from "./http";
+import { NetworkSignIn, signInToNetwork } from "../network-sign-in";
+import { HEADERS, LOCAL_PORT, text } from "./http";
 
-// The app's status reads (`/status/` on the local port, behind its key): the integrations (`host/integrations.ts`), as JSON
-// for Life.app's setup window and menu. Read-only: it changes nothing, sends nothing.
+// The Mac app's local port (`LOCAL_PORT`, loopback only, never exposed to any tunnel or MacLink):
+// - `GET /status/integrations`: the integrations (`host/integrations.ts`), as JSON for Life.app's setup window and menu.
+// - `POST /network/sign-in`: one local bridge sign-in step (`host/network-sign-in.ts`), never on `/mcp`.
+// Every route checks the loopback `Host` (blocks DNS rebinding), rejects any browser `Origin` (blocks CSRF), and
+// requires the local key (`keyRefusal`). Sign-in answers are never echoed in errors or logged.
 
-/** The reads behind `refusal` (`keyRefusal`: the local key the app holds). */
+const isOwnHost = (host: string | null, port: number) =>
+  host === `127.0.0.1:${port}` || host === `localhost:${port}`;
+
+/** The Mac app's local routes behind `refusal` (`keyRefusal`: the local key the app holds). */
 export function createStatusReads(
-  refusal: (req: Request) => Promise<Response | null>
+  refusal: (req: Request) => Promise<Response | null>,
+  port = LOCAL_PORT
 ) {
   return new Hono()
-    .get("/status/*", async (c, next) => {
+    .use("*", async (c, next) => {
+      const host = c.req.header("host") ?? new URL(c.req.url).host;
+      if (!isOwnHost(host, port) || c.req.header("origin")) {
+        return text("local only", 403);
+      }
       const refused = await refusal(c.req.raw);
       if (refused) {
         return refused;
@@ -19,5 +31,37 @@ export function createStatusReads(
     })
     .get("/status/integrations", async () =>
       Response.json(await integrationsNow(), { headers: HEADERS })
-    );
+    )
+    .post("/network/sign-in", async (c) => {
+      let body: unknown;
+      try {
+        body = await c.req.json();
+      } catch {
+        return Response.json(
+          { error: "Not done: invalid sign-in request." },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      const parsed = NetworkSignIn.safeParse(body);
+      if (!parsed.success) {
+        return Response.json(
+          { error: "Not done: invalid sign-in request." },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      try {
+        return Response.json(await signInToNetwork(parsed.data), {
+          headers: HEADERS,
+        });
+      } catch (e) {
+        const message =
+          e instanceof Error && e.message.startsWith("Not done:")
+            ? e.message
+            : "Not done: Life couldn't sign in right now.";
+        return Response.json(
+          { error: message },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+    });
 }

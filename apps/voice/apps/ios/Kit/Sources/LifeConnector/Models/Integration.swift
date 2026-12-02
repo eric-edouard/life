@@ -37,11 +37,6 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
     /// The network it is, for a messaging one (`network:<name>`); nil for anything else.
     public var network: String? { id.hasPrefix("network:") ? String(id.dropFirst("network:".count)) : nil }
 
-    /// Whether he signs in to it from the phone, not on his Mac.
-    public var isSignedInFromPhone: Bool {
-        requirements.contains { $0.kind == "sign_in" && $0.with == "network" }
-    }
-
     /// Whether it is up, or coming up.
     public var isOn: Bool { state == .connecting || state == .working }
 }

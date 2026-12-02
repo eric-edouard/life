@@ -209,8 +209,9 @@ snapshot must date it and mark it stale, and where it is stored is a separate de
 # The menu bar and the setup window
 
 Life.app's menu bar and setup window (`apps/mac/Sources/LifeApp/`), native SwiftUI, read the integrations
-(`/status/integrations`) and act only through the helper's commands (`init`, `ai`, `settings set`, `backup start`,
-`pair`, `voice key`, `connect-google`).
+(`/status/integrations`), run local messaging bridge sign-ins (`POST /network/sign-in` on `LOCAL_PORT`, gated by
+loopback `Host`, no `Origin`, and `local.key`), and act through the helper's commands (`init`, `ai`, `settings set`,
+`backup start`, `pair`, `voice key`, `connect-google`).
 
 - **Code.** `apps/server/src/host/status/snapshot.ts` reads each part that can break (sources, capture, truth, outputs, the
   desk) into cards (`snapshot`, what the nightly reads for its alerts); a source's card is its descriptor's (`SOURCES`:

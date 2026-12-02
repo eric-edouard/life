@@ -168,7 +168,6 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(resumed.entries.count == 1)
     var setup = Onboarding()
     setup.begin()
-    setup.answer(.messaging, isLeft: false)
     let answered = resumed.send(
         "I run a shop", screen: MainSessionScreen(tab: "thread"),
         asking: setup.next(known: []), isInterviewShown: true)
@@ -539,7 +538,6 @@ extension JSONDecoder {
     let thread = LifeThread(api: life)
     var setup = Onboarding()
     setup.begin()
-    setup.answer(.messaging, isLeft: false)
     #expect(
         !thread.send("settings", screen: MainSessionScreen(), asking: setup.next(known: []), isInterviewShown: true))
     #expect(

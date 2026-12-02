@@ -123,23 +123,6 @@
                     }
                     PendantPairingBox(name: "Pendant", pairing: .paired, battery: 80)
                 },
-                Sample("AppsBox") {
-                    AppsBox(
-                        rows: [
-                            .init(network: "whatsapp", name: "WhatsApp", isTicked: true, state: .pick),
-                            .init(network: "imessage", name: "Messages", isTicked: false, state: .pick),
-                        ], buttonTitle: "Connect")
-                    AppsBox(
-                        rows: [
-                            .init(network: "whatsapp", name: "WhatsApp", isTicked: false, state: .pick)
-                        ], buttonTitle: "Later")
-                    AppsBox(
-                        rows: [
-                            .init(network: "mail", name: "Mail", isTicked: true, state: .busy),
-                            .init(network: "imessage", name: "Messages", isTicked: true, state: .on),
-                            .init(network: "whatsapp", name: "WhatsApp", isTicked: true, state: .off("Offline")),
-                        ], buttonTitle: nil)
-                },
                 Sample("SetupRow") {
                     let statuses: [PhoneAccess.Status] = [
                         .notAsked, .allowed, .half, .asked, .off, .skipped, .limited(.quiet),

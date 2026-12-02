@@ -206,13 +206,6 @@ import SwiftUI
                         ForEach(["Sunday", "Saturday", "Neither"], id: \.self) { Text($0) }
                     }
                 },
-                Sample("CredentialField") {
-                    ForEach(["email", "password", "phone_number", "2fa_code", "token", "username", "text"], id: \.self)
-                    {
-                        kind in
-                        CredentialField(label: kind, kind: kind, text: .constant("")).disabled(true)
-                    }
-                },
                 Sample("DictationField") {
                     DictationField.catalogStates
                     DictationField(prompt: "Ask Life", text: .constant("")).disabled(true)

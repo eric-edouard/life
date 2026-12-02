@@ -297,22 +297,11 @@ export function createStepsUI(ctx) {
           return `<button type="button" class="irow" role="checkbox" data-src="${esc(x.id)}" aria-checked="${ticked}"><span class="tk"></span><span class="tx"><b>${esc(x.name)}</b>${value}${why}</span><span class="st">${state}</span></button>`;
         })
         .join("");
-      const names = S.ints
-        .filter((x) => x.group === "messaging")
-        .map((x) => x.name);
-      const last = names.at(-1);
-      const listed =
-        names.length > 1
-          ? `${names.slice(0, -1).join(", ")} and ${last}`
-          : last;
-      const phone = listed
-        ? `<div class="priv">${esc(listed)} connect from your phone, after this.</div>`
-        : "";
       const googleConnected = integrationOf("google")?.state === "working";
       const anotherGoogle = googleConnected
         ? `<div class="tile"><div class="field"><label for="extra-google">Add another Google account</label><input id="extra-google" placeholder="work@example.com" value="${esc(S.extraGoogle)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-add-google>Connect account</button></div>${whyLine(S.rowWhy.google)}</div>`
         : "";
-      return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${anotherGoogle}${phone}`;
+      return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${anotherGoogle}`;
     },
     you() {
       const phoneHint = invalidPhone(S.phone)

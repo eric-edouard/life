@@ -5,17 +5,15 @@ import LifeConnector
 import SwiftUI
 
 /// The first pairing, in the thread under the greeting: Life's line, then "Set up your phone", one list with an Allow per
-/// row (docs/design/2026-11-29-setup-permissions), then his messaging apps and the setup interview, asked in turn. A
-/// row not tapped just waits. This run's turns are not kept: a relaunch shows the list while a row waits, then what is
-/// still to ask, and the ones he left.
+/// row (docs/design/2026-11-29-setup-permissions), then the setup interview. A row not tapped just waits. This run's
+/// turns are not kept: a relaunch shows the list while a row waits, then what is still to ask, and the ones he left.
 struct OnboardingView: View {
-    /// One thing on screen this run: Life's words, his answer, the setup list, or the apps box.
+    /// One thing on screen this run: Life's words, his answer, or the setup list.
     private enum Turn {
         case life(String)
         case interview(String)
         case me(String)
         case setup
-        case apps
     }
 
     /// Whether this run's setup conversation has turns: the opening screen then leaves out what waits on him.
@@ -41,15 +39,6 @@ struct OnboardingView: View {
     /// The pendant's pairing: since it began, and whether it was given up.
     @State private var pairingSince: Date?
     @State private var hasGivenUp = false
-
-    /// The apps he ticked, the list frozen at Connect, and where each row stands while it signs in.
-    @State private var ticked: Set<String> = []
-    @State private var frozen: [Integration]?
-    @State private var rowStates: [String: AppsBox.Row.State] = [:]
-    @State private var isAppsDone = false
-    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @State private var signingIn: Integration?
-    @State private var signInQueue: [Integration] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -93,7 +82,6 @@ struct OnboardingView: View {
             if PhoneAccess.allCases.allSatisfy({ !PhoneAccess.isWaiting(onboarding.status($0)) }) {
                 lifeSays(Onboarding.allOnPhone).appears(Motion.arrives)
             }
-        case .apps: appsBox
         }
     }
 
@@ -112,7 +100,7 @@ struct OnboardingView: View {
     private func leftRow(_ step: OnboardingStep) -> some View {
         ThreadItemRow(
             title: step.leftTitle, state: .later,
-            face: .symbol(step == .messaging ? "bubble.left.and.bubble.right" : "text.bubble"),
+            face: .symbol("text.bubble"),
             line: Onboarding.leftLine, canFold: false,
             toggle: {
                 // Asked again, its words come back.
@@ -132,7 +120,9 @@ struct OnboardingView: View {
         let isWaiting = PhoneAccess.allCases.contains { PhoneAccess.isWaiting(onboarding.status($0)) }
         if turns.isEmpty, onboarding.record.answered.isEmpty || isWaiting {
             let sources =
-                life.integrations.value?.all.filter { $0.group == .sources && $0.isOn }.map(\.name) ?? []
+                life.integrations.value?.all
+                .filter { ($0.group == .sources || $0.group == .messaging) && $0.isOn }
+                .map(\.name) ?? []
             say(Onboarding.introduction(reading: sources) + " " + Onboarding.leaveAny(PhoneAccess.allCases.count))
             turns.append(.setup)
         }
@@ -146,14 +136,12 @@ struct OnboardingView: View {
         let words = step.why + " **" + step.question + "**"
         if step == .setupInterview { turns.append(.interview(words)) } else { say(words) }
         put.insert(step)
-        if step == .messaging { turns.append(.apps) }
     }
 
     @ViewBuilder private func controls(_ step: OnboardingStep) -> some View {
         if step == .setupInterview {
             interview(step)
         }
-        // The messaging step's controls are its box, put as a turn.
     }
 
     /// The setup interview: nothing to grant, so one quiet Later; his first words, in the field, answer it (`RootView`).
@@ -297,70 +285,5 @@ struct OnboardingView: View {
     private func startPairing() async {
         hasGivenUp = false
         await capture.discoverPendant { pairingSince = .now }
-    }
-
-    // MARK: The messaging apps
-
-    private var appsBox: some View {
-        let list = frozen ?? life.integrations.value?.messaging.filter { $0.isSignedInFromPhone && !$0.isOn } ?? []
-        let rows = list.map { integration in
-            let network = integration.network ?? ""
-            return AppsBox.Row(
-                network: network, name: integration.name, note: integration.why,
-                isTicked: ticked.contains(network), state: rowStates[network] ?? .pick)
-        }
-        return AppsBox(
-            rows: rows, buttonTitle: isAppsDone ? nil : ticked.isEmpty ? UICopy.later : "Connect", onTick: tick,
-            onButton: pressed)
-    }
-
-    private func tick(_ network: String) {
-        guard !isAppsDone else { return }
-        if ticked.contains(network) { ticked.remove(network) } else { ticked.insert(network) }
-    }
-
-    /// The box's one button: his Later, or Connect on the ticked rows, kept while each signs in.
-    private func pressed() {
-        guard !isAppsDone else { return }
-        isAppsDone = true
-        guard !ticked.isEmpty else {
-            mine(UICopy.later)
-            return left(.messaging)
-        }
-        frozen = life.integrations.value?.messaging.filter { ticked.contains($0.network ?? "") }
-        signInQueue = frozen ?? []
-        Task { await connectNext() }
-    }
-
-    /// One sign-in at a time, in the box's order.
-    private func connectNext() async {
-        guard !signInQueue.isEmpty else { return finishConnecting() }
-        let next = signInQueue.removeFirst()
-        rowStates[next.network ?? ""] = .busy
-        signingIn = next
-        door?.open(.networkSignIn(SignInAsk(network: next.network ?? "", title: next.name))) {
-            Task { await signedIn() }
-        }
-    }
-
-    /// The sheet is gone: what Life says the network is now, then the next one.
-    private func signedIn() async {
-        guard let done = signingIn else { return }
-        signingIn = nil
-        await life.refreshIntegrations()
-        let network = done.network ?? ""
-        let state: AppsBox.Row.State =
-            life.integrations.value?.integration("network:\(network)")?.isOn == true ? .on : .off("Not yet")
-        rowStates[network] = state
-        await connectNext()
-    }
-
-    private func finishConnecting() {
-        let isConnected = rowStates.values.contains {
-            if case .on = $0 { true } else { false }
-        }
-        guard isConnected else { return left(.messaging) }
-        onboarding.answer(.messaging, isLeft: false)
-        say(Onboarding.chatsArrive)
     }
 }

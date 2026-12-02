@@ -100,8 +100,8 @@ const FOUND_TO_CLOSED: Step[] = [
 
 /**
  * The phone's onboarding after a first pairing (docs/design/2026-11-28-onboarding/phone.html): each permission asked in
- * context, one allowed and one left for later, the pendant left, the messaging apps' sign-in sheet, the rows left, the
- * setup question answered with made-up words.
+ * context, one allowed and one left for later, the pendant left, the rows left, the setup question answered with
+ * made-up words.
  */
 const ONBOARDING: Step[] = [
   {
@@ -134,14 +134,8 @@ const ONBOARDING: Step[] = [
     until: "Do you have one?",
   },
   {
-    name: "the pendant left, the messaging apps",
+    name: "the pendant left, the setup question",
     tapId: "onboarding-Not now",
-    until: "which of these do you use?",
-  },
-  // The apps box's button carries the pills' id scheme: tap it by id, the label "Later" also matches his bubbles.
-  {
-    name: "the messaging apps left, the setup question",
-    tapId: "onboarding-Later",
     until: "Tell me what’s going on",
   },
   {

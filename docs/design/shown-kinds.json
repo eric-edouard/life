@@ -709,20 +709,6 @@
         }
       ]
     },
-    "network sign-in step: cookies": {},
-    "network sign-in step: display_and_wait": {},
-    "network sign-in step: user_input": {
-      "states": [
-        {
-          "name": "Sign back in",
-          "scene": [
-            "[data-k=\"login\"]"
-          ],
-          "part": ".pg.expanded",
-          "planned": "waiting on server"
-        }
-      ]
-    },
     "phone change: location": {},
     "phone change: notifications": {},
     "phone change: microphone": {},
@@ -906,6 +892,14 @@
       ],
       "part": ".pills",
       "planned": "next"
+    },
+    {
+      "name": "Sign back in",
+      "scene": [
+        "[data-k=\"login\"]"
+      ],
+      "part": ".pg.expanded",
+      "planned": "waiting on server"
     }
   ],
   "leftOut": {

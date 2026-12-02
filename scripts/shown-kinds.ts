@@ -4,7 +4,6 @@ import { CheckGroup } from "@life/server/src/core/names";
 import { Push } from "@life/server/src/core/push";
 import { SettingChange } from "@life/server/src/core/settings";
 import { ITEM_STATES } from "@life/server/src/host/life-thread";
-import { NetworkSignIn } from "@life/server/src/host/network-sign-in";
 import { CHANGES, Option } from "@life/server/src/memory/card-request";
 import {
   LINE_KINDS,
@@ -64,7 +63,6 @@ export const SHOWN_KINDS: Record<string, readonly string[]> = {
     "CaptureCondition"
   ),
   "edge state": swiftCasesOf("Life/Edge/EdgeView.swift", "EdgeState"),
-  "network sign-in step": NetworkSignIn.shape.type.unwrap().options,
   "phone change": PHONE_CHANGE_KEYS,
   "phone turn": [
     ...swift("Kit/Sources/LifeConnector/Thread/ThreadTurns.swift").matchAll(
@@ -171,7 +169,6 @@ export const GROUP_OF: Record<string, string> = {
   "main-session act": "The thread",
   "main-session line": "The thread",
   "need kind": "Asks & cards",
-  "network sign-in step": "Connection",
   "option flag": "Asks & cards",
   "phone change": "Settings",
   "phone turn": "The thread",
@@ -198,7 +195,6 @@ const SCHEMA_OF: Record<string, (kind: string) => z.ZodType | undefined> = {
   "answer block": (k) => BLOCKS[k as keyof typeof BLOCKS]?.body,
   "decision line": (k) => Line.options.find((o) => kindOf(o) === k),
   "need kind": (k) => Need.options.find((o) => kindOf(o) === k),
-  "network sign-in step": () => NetworkSignIn,
   "push kind": (k) => Push.options.find((o) => kindOf(o) === k),
 };
 /** The field of a fixture's object that names its kind, by list (else `kind`). */
@@ -206,7 +202,6 @@ const KEY_OF: Record<string, string> = {
   "card change": "changed",
   "check group": "group",
   "item state": "state",
-  "network sign-in step": "type",
   "rating mark": "mark",
 };
 

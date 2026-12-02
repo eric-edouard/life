@@ -10,7 +10,7 @@ const budget = (spent: number, projected: number) => ({
   spent,
 });
 
-test("the fix list: a bridge to sign in (signed out, or never linked), and the month's amount only while its pace would pass it and it is not passed yet", () => {
+test("the fix list: a bridge to sign in (signed out, or never linked) points to the Mac, and the month's amount only while its pace would pass it and it is not passed yet", () => {
   const signIns = [
     { label: "LINE", name: "line", state: "signed-out" as const },
     { label: "Telegram", name: "telegram", state: "never-linked" as const },
@@ -18,17 +18,17 @@ test("the fix list: a bridge to sign in (signed out, or never linked), and the m
   expect(fixesOf(signIns, undefined, "2026-11")).toMatchObject([
     {
       context:
-        "LINE signed Life out, so its messages stop reaching Life until you sign in again.",
+        "LINE signed Life out, so its messages stop reaching Life until you sign back in from the Life menu bar on your Mac.",
       network: "line",
-      options: ["sign-in", "later"],
+      options: ["later"],
+      question: "Sign in to LINE again in Life on your Mac.",
       ref: "fix:signed-out/line",
-      // The prototype's words for a signed-out network (`wafix`).
       title: "Sign LINE back in",
     },
     {
       network: "telegram",
-      options: ["sign-in", "later"],
-      question: "Connect Telegram?",
+      options: ["later"],
+      question: "Connect Telegram in Life on your Mac.",
       ref: "fix:not-linked/telegram",
     },
   ]);
@@ -44,15 +44,12 @@ test("the fix list: a bridge to sign in (signed out, or never linked), and the m
   expect(fixesOf([], undefined, "2026-11")).toEqual([]);
 });
 
-test("a sign-in fix's option names the network his app signs in", () => {
+test("a messaging sign-in fix card offers Later only (cleared automatically once reconnected on Mac)", () => {
   const fixes = fixesOf(
     [{ label: "LINE", name: "line", state: "signed-out" }],
     undefined,
     "2026-11"
   );
   const [card] = checksOf({ ...inputs([]), fixes });
-  expect(card?.options.map(({ id, signsIn }) => ({ id, signsIn }))).toEqual([
-    { id: "sign-in", signsIn: "line" },
-    { id: "later", signsIn: undefined },
-  ]);
+  expect(card?.options.map((o) => o.id)).toEqual(["later"]);
 });

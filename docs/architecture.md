@@ -274,9 +274,10 @@ helper commands `life app` lists as supervised kept running, the nightly every 3
 `~/Library/Application Support/Life`, secrets as the files `SECRETS` names there (`core/secret.ts`). The app never reads
 Life's files: it asks the helper (`app`, `computer`, `settings`, `init`, `ai`, `backup start`, `pair`, `sign-in`), so their
 shape lives in one place. It starts Life at launch. Updates come through Sparkle.
-Its menu bar and setup window are native SwiftUI, reading the integrations from the gateway's local status reads
-(`apps/server/src/host/http/status-reads.ts` on `LOCAL_PORT` (`http.ts`), behind its local key (`keyRefusal`, `local-key.ts`; `LIFE_STATE_DIR/local.key`, mode 600); no tunnel ever points
-there): `docs/status-reads.md`.
+Its menu bar and setup window are native SwiftUI, reading the integrations and running local messaging bridge sign-ins
+against the gateway's local port (`apps/server/src/host/http/status-reads.ts` on `LOCAL_PORT` (`http.ts`), behind loopback
+`Host` checks, no-`Origin` rejection, and its local key (`keyRefusal`, `local-key.ts`; `LIFE_STATE_DIR/local.key`, mode 600);
+no tunnel ever points there): `docs/status-reads.md`.
 
 The app shows no agents list or role names; agent health lives only in Settings' diagnostics (`docs/product.md`).
 

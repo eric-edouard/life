@@ -8,6 +8,9 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { stringify } from "yaml";
+import { forgetCached } from "../core/cached";
+import { oneAtATimeAcross } from "../core/lock";
+import { LIFE_STATE_DIR } from "../core/paths";
 import { bundledBridge, WINDOWS } from "../core/platform";
 import { execOk, untilAnswers } from "../core/proc";
 import { writeSecret } from "../core/secret";
@@ -35,13 +38,16 @@ import {
 } from "../sources/matrix";
 import { NETWORKS, type Network } from "../sources/networks";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
+import { forgetBridgeChecks } from "./bridge-check";
 import { messagingStatus } from "./messaging-status";
 import { hasChrome, signInWithChrome } from "./sign-in-browser";
 
 // `bun life bridge [status]|add|link|remove [network]` (docs/use/bridges.md): the one way to set up and remove a bridge;
-// linked by it or by his app's sign-in (`host/network-sign-in.ts`), both through the network's `loginFlow`. A network is added when its folder holds its config (`MACHINE_DIR/bridges/<network>`). The homeserver and each
+// linked by it or by the Mac app's local sign-in (`host/network-sign-in.ts`), both through the network's `loginFlow`. A network is added when its folder holds its config (`MACHINE_DIR/bridges/<network>`). The homeserver and each
 // bridge run in one job the Mac keeps running (`core/service.ts`, `RUN_BRIDGES`), outside Life.app: the homeserver holds
 // deleted messages until the archive copies them, so it keeps running when Life is closed.
+
+const inBridgeTurn = oneAtATimeAcross(join(LIFE_STATE_DIR, "bridges.lock"));
 
 const SYNAPSE_DIR = join(BRIDGES, "synapse");
 const VENV = join(SYNAPSE_DIR, ".venv", "bin");
@@ -123,24 +129,27 @@ export async function healBridges() {
   if (WINDOWS || !existsSync(HOMESERVER_YAML)) {
     return;
   }
-  for (const n of NETWORKS.filter(isAdded)) {
-    const config = readYaml(configPath(n));
-    const caughtUp = withCatchUp(config);
-    if (!Bun.deepEquals(config, caughtUp)) {
-      writeYaml(configPath(n), caughtUp);
+  await inBridgeTurn(async () => {
+    for (const n of NETWORKS.filter(isAdded)) {
+      const config = readYaml(configPath(n));
+      const caughtUp = withCatchUp(config);
+      if (!Bun.deepEquals(config, caughtUp)) {
+        writeYaml(configPath(n), caughtUp);
+      }
     }
-  }
-  await restartBridges();
-  await Promise.all(
-    NETWORKS.filter(isAdded).map(
-      async (n) =>
-        !(await needsAppKeys(n)) &&
-        (await untilAnswers(
-          async () => hasStates(await readLogins(n.name)) || undefined,
-          `the ${n.label} bridge`
-        ))
-    )
-  );
+    await restartBridges();
+    await Promise.all(
+      NETWORKS.filter(isAdded).map(
+        async (n) =>
+          !(await needsAppKeys(n)) &&
+          (await untilAnswers(
+            async () => hasStates(await readLogins(n.name)) || undefined,
+            `the ${n.label} bridge`
+          ))
+      )
+    );
+    forgetBridgeChecks();
+  });
 }
 
 /**
@@ -292,30 +301,105 @@ async function writeConfig(n: Network, bin: string, dir: string) {
 }
 
 /**
+ * Ensures the homeserver and `n`'s bundled bridge binary/config are installed and running, serialized across processes.
+ * Returns whether the bridge still needs user-supplied app keys before it can answer `whoami`.
+ */
+export async function ensureBridgeAdded(n: Network): Promise<{
+  needsKeys: boolean;
+}> {
+  if (WINDOWS) {
+    throw new Error("Not done: messaging bridges run on macOS only.");
+  }
+  return await inBridgeTurn(async () => {
+    const built = bundledBridge(n.name);
+    if (!(built && existsSync(built))) {
+      throw new Error(
+        `no ${n.label} bridge in this build: bun scripts/bundled-tools.ts <folder>, then LIFE_BRIDGES_DIR=<folder>`
+      );
+    }
+    await addHomeserver();
+    const dir = join(BRIDGES, n.name);
+    const bin = join(dir, "bridge");
+    mkdirSync(dir, { recursive: true });
+    // Copied then renamed: a running bridge keeps its old file until the job restarts it.
+    copyFileSync(built, `${bin}.new`);
+    renameSync(`${bin}.new`, bin);
+    if (!isAdded(n)) {
+      await writeConfig(n, bin, dir);
+    }
+    await restartBridges();
+    const keys = await needsAppKeys(n);
+    if (!keys) {
+      await untilAnswers(() => readLogins(n.name), `the ${n.label} bridge`);
+    }
+    forgetBridgeChecks();
+    return { needsKeys: keys };
+  });
+}
+
+/** Validates submitted app key answers against the pending paths for `n`. */
+export function parseAppKeyValues(
+  n: Network,
+  pending: { isNumber: boolean; path: string }[],
+  answers: Record<string, string>
+): Record<string, number | string> {
+  const allowed = new Set(pending.map((p) => p.path));
+  for (const given of Object.keys(answers)) {
+    if (!allowed.has(given)) {
+      throw new Error(`Not done: unexpected key for ${n.label}.`);
+    }
+  }
+  const values: Record<string, number | string> = {};
+  for (const { isNumber, path } of pending) {
+    const key = path.split(".").pop() as string;
+    const text = (answers[path] ?? "").trim();
+    if (!text) {
+      throw new Error(`Not done: enter ${key}.`);
+    }
+    if (isNumber) {
+      const parsed = Number(text);
+      if (!Number.isFinite(parsed)) {
+        throw new Error(`Not done: ${key} must be a number.`);
+      }
+      values[path] = parsed;
+    } else {
+      values[path] = text;
+    }
+  }
+  return values;
+}
+
+/**
+ * Validates and writes `n`'s pending app keys (strictly allowlisted against `pendingAppKeys(n)`), restarts the bridges
+ * job, and waits for `n`'s bridge to answer. Shared by the CLI and the Mac app's local sign-in.
+ */
+export async function saveAppKeys(
+  n: Network,
+  answers: Record<string, string>
+): Promise<void> {
+  if (WINDOWS) {
+    throw new Error("Not done: messaging bridges run on macOS only.");
+  }
+  await inBridgeTurn(async () => {
+    const pending = await pendingAppKeys(n);
+    if (pending.length === 0) {
+      return;
+    }
+    const values = parseAppKeyValues(n, pending, answers);
+    writeYaml(configPath(n), withKeys(readYaml(configPath(n)), values));
+    await restartBridges();
+    await untilAnswers(() => readLogins(n.name), `the ${n.label} bridge`);
+    forgetBridgeChecks();
+  });
+}
+
+/**
  * Adds a network's bridge, or puts the app's build of it in place again when it is there (an update brings a newer one);
  * links it unless it is linked. The program is built into the app (`bundledBridge`): nothing is built on his computer.
  */
 async function add(n: Network) {
-  const built = bundledBridge(n.name);
-  if (!(built && existsSync(built))) {
-    throw new Error(
-      `no ${n.label} bridge in this build: bun scripts/bundled-tools.ts <folder>, then LIFE_BRIDGES_DIR=<folder>`
-    );
-  }
-  await addHomeserver();
-  const dir = join(BRIDGES, n.name);
-  const bin = join(dir, "bridge");
-  mkdirSync(dir, { recursive: true });
-  // Copied then renamed: a running bridge keeps its old file until the job restarts it.
-  copyFileSync(built, `${bin}.new`);
-  renameSync(`${bin}.new`, bin);
-  if (!isAdded(n)) {
-    await writeConfig(n, bin, dir);
-  }
-  await restartBridges();
-  const keys = await needsAppKeys(n);
+  const { needsKeys: keys } = await ensureBridgeAdded(n);
   if (!keys) {
-    await untilAnswers(() => readLogins(n.name), `the ${n.label} bridge`);
     console.log(`${n.label} bridge running.`);
   }
   if (!(keys || (await readBlock(n.name)))) {
@@ -431,11 +515,13 @@ async function answersOf(step: LoginStep) {
 }
 
 /**
- * After he linked a network (here, or by his app's sign-in): the fix asks read the bridges again, and its source is on.
- * Whether it turned the source on: the archive starts again on the change (`readRunning`).
+ * After he linked a network (here, or by the Mac app's local sign-in): the fix asks and integration bridge checks read
+ * the bridges again, and its source is on. Whether it turned the source on: the archive starts again on the change (`readRunning`).
  */
 export function afterLinked(n: Network) {
   forgetBridgeReads();
+  forgetBridgeChecks();
+  forgetCached("integration mac");
   const { sources } = readSettings();
   if (n.readByItsApp || sources.includes(n.name)) {
     return false;
@@ -451,19 +537,13 @@ async function link(n: Network, flow?: string) {
     console.log(
       `${n.label} needs your own keys, from ${n.appKeys?.opens}. ${n.appKeys?.hint}`
     );
-    const values = Object.fromEntries(
-      pending.map(({ isNumber, path }) => {
+    const answers = Object.fromEntries(
+      pending.map(({ path }) => {
         const key = path.split(".").pop() as string;
-        const text = ask(key, n.appKeys?.secret.includes(path) ?? false).trim();
-        if (!text || (isNumber && Number.isNaN(Number(text)))) {
-          throw new Error(`${key}: nothing usable typed`);
-        }
-        return [path, isNumber ? Number(text) : text];
+        return [path, ask(key, n.appKeys?.secret.includes(path) ?? false)];
       })
     );
-    writeYaml(configPath(n), withKeys(readYaml(configPath(n)), values));
-    await restartBridges();
-    await untilAnswers(() => readLogins(n.name), `the ${n.label} bridge`);
+    await saveAppKeys(n, answers);
   }
   const chosen = flow ?? n.loginFlow;
   console.log(`Linking ${n.label} (${chosen})…`);
@@ -484,17 +564,22 @@ async function link(n: Network, flow?: string) {
  * archive hadn't copied yet is not copied.
  */
 async function remove(n: Network) {
-  await unlinkBridge(n.name).catch((e: Error) =>
-    console.error(`logout: ${e.message}`)
-  );
-  rmSync(join(BRIDGES, n.name), { force: true, recursive: true });
-  if (existsSync(HOMESERVER_YAML)) {
-    setRegistration(n.name, false);
-    await restartBridges();
-  }
-  if (!n.readByItsApp) {
-    setSettings({ sources: settings().sources.filter((s) => s !== n.name) });
-  }
+  await inBridgeTurn(async () => {
+    await unlinkBridge(n.name).catch((e: Error) =>
+      console.error(`logout: ${e.message}`)
+    );
+    rmSync(join(BRIDGES, n.name), { force: true, recursive: true });
+    if (existsSync(HOMESERVER_YAML)) {
+      setRegistration(n.name, false);
+      await restartBridges();
+    }
+    if (!n.readByItsApp) {
+      setSettings({ sources: settings().sources.filter((s) => s !== n.name) });
+    }
+    forgetBridgeReads();
+    forgetBridgeChecks();
+    forgetCached("integration mac");
+  });
   console.log(`${n.label} removed; what Life archived of it stays.`);
 }
 

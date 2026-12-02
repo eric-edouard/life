@@ -33,6 +33,11 @@ export function cached<T>(
   return entry.value;
 }
 
+/** Drops one cached key so the next reader fetches fresh state immediately. */
+export function forgetCached(key: string) {
+  memo.delete(key);
+}
+
 /** A read that may fail: its error, never a throw (one broken store never blanks the status snapshot). */
 export async function safe<T>(read: () => Promise<T> | T) {
   try {

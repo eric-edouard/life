@@ -77,6 +77,7 @@ struct SetupView: View {
     case .ai: AIStep(setup: setup)
     case .langs: LangsStep(setup: setup)
     case .sources: SourcesStep(setup: setup)
+    case .messaging: MessagingStep(setup: setup)
     case .far: FarStep(setup: setup)
     case .backup: BackupStep(setup: setup)
     case .phone: PhoneStep(setup: setup)
@@ -84,7 +85,7 @@ struct SetupView: View {
   }
 }
 
-/// The eight steps of setup, in the order he meets them, each drawn by its own view (`SetupSteps.swift`) and skipped once
+/// The nine steps of setup, in the order he meets them, each drawn by its own view (`SetupSteps.swift`) and skipped once
 /// its answer is known.
 enum SetupStep: String, CaseIterable {
   case computer
@@ -92,6 +93,7 @@ enum SetupStep: String, CaseIterable {
   case ai
   case langs
   case sources
+  case messaging
   case far
   case backup
   case phone
@@ -145,17 +147,17 @@ final class Setup {
   private(set) var rowWhy: [String: String] = [:]
   var extraGoogle = ""
   private var askedFullDiskAccess = false
-  // Step 6: how far back.
+  // Step 7: how far back.
   private(set) var far: String?
   /// What the helper said when it refused a settings write: the step that asked shows it.
   private(set) var saveWhy: String?
-  // Step 7: the copy.
+  // Step 8: the copy.
   private(set) var folders: [CloudFolder] = []
   private(set) var folder: CloudFolder?
   private(set) var backupKey: String?
   private(set) var backupWhy: String?
   private(set) var hasBackup = false
-  // Step 8: his phone.
+  // Step 9: his phone.
   private(set) var qr: NSImage?
   private(set) var pairingCode = ""
   private var codeShown: Task<Void, Never>?
@@ -208,7 +210,7 @@ final class Setup {
       if email.trimmed.isEmpty, let stored = owner.email { email = stored }
       if phone.trimmed.isEmpty, let stored = owner.phone { phone = stored }
     }
-    if step == .sources { askForFullDiskAccess() }
+    if step == .sources || step == .messaging { askForFullDiskAccess() }
     watchPhone()
   }
 
@@ -368,7 +370,7 @@ final class Setup {
     case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
     case .far: return aiIntegration?.howFarBack?.picked != nil
     case .backup: return hasBackup && backupKey == nil
-    case .computer, .langs, .sources, .phone: return false
+    case .computer, .langs, .sources, .messaging, .phone: return false
     }
   }
 
@@ -599,8 +601,16 @@ final class Setup {
     return all.filter { $0.id == "google" } + all.filter { $0.id != "google" }
   }
 
-  /// Whether at least one source is already turned on.
-  var hasEnabledSources: Bool { sourceIntegrations.contains(where: \.isOn) }
+  /// The messaging integrations setup offers on this Mac, WhatsApp first.
+  var messagingIntegrations: [Integration] {
+    let all = supervisor.integrations.filter { $0.group == "messaging" }
+    return all.filter { $0.id == "network:whatsapp" } + all.filter { $0.id != "network:whatsapp" }
+  }
+
+  /// Whether at least one source or messaging app is already turned on.
+  var hasEnabledSources: Bool {
+    sourceIntegrations.contains(where: \.isOn) || messagingIntegrations.contains(where: \.isOn)
+  }
 
   /// Whether Google is already signed in and working.
   var isGoogleConnected: Bool {
@@ -611,9 +621,28 @@ final class Setup {
   var permissionSources: [Integration] { sourceIntegrations.filter(\.needsFullDiskAccess) }
   var otherSources: [Integration] { sourceIntegrations.filter { !$0.needsFullDiskAccess } }
 
-  /// The messaging integrations' names, in the list's order: what connects from his phone, after this.
-  var messagingNames: [String] {
-    supervisor.integrations.filter { $0.group == "messaging" }.map(\.name)
+  /// Whether any messaging app is turned on (WhatsApp reader or a linked bridge).
+  var hasEnabledMessaging: Bool { messagingIntegrations.contains(where: \.isOn) }
+
+  /// Enables WhatsApp's Mac app reader (under Full Disk Access) and restarts the supervisor so it starts reading.
+  func enableWhatsAppReader() async {
+    await readSettings(refreshVoice: false)
+    guard !sources.contains("whatsapp") else { return }
+    let ok = await writeSettings(["sources": sources + ["whatsapp"]])
+    guard ok else { return }
+    await supervisor.restart()
+    await refresh()
+  }
+
+  /// Opens the Mac-native bridge sign-in window for `integration` (WhatsApp send bridge, Telegram, LINE, Instagram, Messenger, LinkedIn).
+  func openNetworkSignIn(_ integration: Integration) {
+    guard let network = integration.network else { return }
+    NetworkSignInWindow.show(network: network, title: integration.name, supervisor: supervisor) { [weak self] in
+      Task {
+        await self?.readSettings(refreshVoice: false)
+        await self?.refresh()
+      }
+    }
   }
 
   /// A source's tick: only while it is off; a row that is on shows ticked and stays.
@@ -687,6 +716,7 @@ final class Setup {
       }
     }
     if !added.isEmpty {
+      await readSettings(refreshVoice: false)
       var patch: [String: Any] = ["sources": sources + added.filter { !sources.contains($0) }]
       if let googleAccount, !hasAppointmentsCalendar {
         patch["appointmentsCalendar"] = ["account": googleAccount, "calendar": "primary"]
@@ -720,7 +750,8 @@ final class Setup {
   /// macOS hasn't granted Full Disk Access to what he ticked: System Settings opens beside the window, and the page says
   /// what to switch, then what macOS asks once it is on.
   private func askForFullDiskAccess() {
-    let waiting = tickedSources.contains {
+    let candidates = step == .messaging ? messagingIntegrations.filter(\.isOn) : tickedSources
+    let waiting = candidates.contains {
       $0.needsFullDiskAccess && ($0.state == .waitingOnUser || $0.state == .broken)
     }
     guard waiting, !askedFullDiskAccess else { return }
@@ -741,7 +772,7 @@ final class Setup {
     NSWorkspace.shared.open(url)
   }
 
-  // MARK: - Step 6: how far back
+  // MARK: - Step 7: how far back
 
   /// The range "How far back" would read from: Life's pick from the server until he picks another.
   var farPicked: Integration.HowFarBack.Choice? {
@@ -749,9 +780,11 @@ final class Setup {
     return choices.first { $0.from == far } ?? choices.first { $0.pick == true } ?? choices[0]
   }
 
-  /// The sources that already hold something, and what: the tile above the ranges.
+  /// The sources and messaging apps that already hold something, and what: the tile above the ranges.
   var holdingSources: [Integration] {
-    supervisor.integrations.filter { $0.group == "sources" && $0.isOn && $0.holds != nil }
+    supervisor.integrations.filter {
+      ($0.group == "sources" || $0.group == "messaging") && $0.isOn && $0.holds != nil
+    }
   }
 
   /// A range tapped: it shows chosen at once, and the answer names it.
@@ -766,7 +799,7 @@ final class Setup {
     advance()
   }
 
-  // MARK: - Step 7: the copy
+  // MARK: - Step 8: the copy
 
   /// The cloud folders this Mac already has (`life backup folders`), the first one picked.
   func readFolders() async {

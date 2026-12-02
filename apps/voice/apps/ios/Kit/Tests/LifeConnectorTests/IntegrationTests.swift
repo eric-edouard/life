@@ -3,7 +3,7 @@ import Testing
 
 @testable import LifeConnector
 
-/// Two integrations as Life sends them: a network he signs in to from the phone, and the voice engine.
+/// Two integrations as Life sends them: a messaging network on his Mac, and the voice engine.
 private let wire = #"""
     [{"id":"network:line","group":"messaging","name":"LINE","icon":"line","privacy":"Chats stay on your Mac.","state":"off",
       "requirements":[{"kind":"sign_in","with":"network","done":false}],"value":{"answer":"a","ask":"b"}},
@@ -15,10 +15,10 @@ private let wire = #"""
     let list = try IntegrationList.parsed(wire)
     #expect(list.all.map(\.id) == ["network:line", "voice"])
     let line = list.all[0]
-    #expect(line.network == "line" && line.isSignedInFromPhone && !line.isOn)
+    #expect(line.network == "line" && !line.isOn)
     #expect(line.requirements.map(\.kind) == ["sign_in"] && line.requirements[0].done == false)
     let voice = list.all[1]
-    #expect(voice.network == nil && !voice.isSignedInFromPhone && voice.isOn)
+    #expect(voice.network == nil && voice.isOn)
     #expect(voice.state == .working && voice.group == .voice)
     #expect(list.messaging == [line])
     #expect(list.integration("voice") == voice && list.integration("network:line") == line)

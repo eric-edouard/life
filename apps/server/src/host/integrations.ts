@@ -244,6 +244,8 @@ export interface HowFarBack {
 export interface Integration {
   /** The backfill's line for a source: "reading 2019, about 3 hours left", or its paused import's. */
   backfill?: string;
+  /** On a messaging integration: whether its bridge holds an active linked session (for WhatsApp, optional sending). */
+  bridgeLinked?: boolean;
   group: "ai" | "voice" | "sources" | "messaging" | "phone";
   /** What a source holds, as one line: "48,000 messages since 2014". */
   holds?: string;
@@ -252,6 +254,8 @@ export interface Integration {
   icon: string;
   id: string;
   name: string;
+  /** On a messaging integration: true only when its bridge needs app keys or signing in on the Mac (never missing FDA or a down store). */
+  needsSignIn?: true;
   privacy: string;
   requirements: MetRequirement[];
   state: IntegrationState;
@@ -262,6 +266,7 @@ export interface Integration {
 /** One integration built from its terms and facts, its state decided once (`integrationHealthOf`). */
 function integrationOf(o: {
   backfill?: string;
+  bridgeLinked?: boolean;
   facts: IntegrationFacts;
   group: Integration["group"];
   holds?: string;
@@ -269,17 +274,20 @@ function integrationOf(o: {
   icon: string;
   id: string;
   name: string;
+  needsSignIn?: true;
   terms: IntegrationTerms;
 }): Integration {
   const h = integrationHealthOf(o.facts);
   return {
     ...(o.backfill ? { backfill: o.backfill } : {}),
+    ...(o.bridgeLinked === undefined ? {} : { bridgeLinked: o.bridgeLinked }),
     group: o.group,
     ...(o.holds ? { holds: o.holds } : {}),
     ...(o.howFarBack ? { howFarBack: o.howFarBack } : {}),
     icon: o.icon,
     id: o.id,
     name: o.name,
+    ...(o.needsSignIn ? { needsSignIn: true } : {}),
     privacy: o.terms.privacy,
     requirements: [...o.facts.requirements],
     state: h.state,
@@ -467,17 +475,20 @@ export const networkIntegrationsOf = (
       (x): x is { d: Descriptor; n: Network } =>
         x.d !== undefined && appHere(x.d)
     )
-    .map(({ d, n }) =>
-      integrationOf({
+    .map(({ d, n }) => {
+      const bridge = reads.bridges.get(n.name);
+      return integrationOf({
         ...linesFor(d),
+        bridgeLinked: bridge?.signedIn === true,
         facts: integrationFactsOf(d, reads),
         group: "messaging",
         icon: n.name,
         id: `network:${n.name}`,
         name: n.label,
+        ...(bridge?.needsSignIn ? { needsSignIn: true as const } : {}),
         terms: n.integration,
-      })
-    );
+      });
+    });
 
 /** The AI's facts, from its engine check and terms: the keys he makes first, then what its terms ask. */
 export function aiFactsOf(

@@ -8,7 +8,23 @@ struct MenuBar: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      ForEach(rows) { IntegrationRow(integration: $0) }
+      ForEach(rows) { integration in
+        IntegrationRow(
+          integration: integration,
+          onSignIn: integration.needsSignIn == true
+            ? {
+              if let network = integration.network {
+                NetworkSignInWindow.show(network: network, title: integration.name, supervisor: supervisor)
+              }
+            } : nil,
+          onOpenFDA: integration.isMissingFullDiskAccess
+            ? {
+              if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+                NSWorkspace.shared.open(url)
+              }
+            } : nil
+        )
+      }
       Color.clear.frame(height: 6)
       actions
     }
@@ -84,20 +100,27 @@ struct MenuBar: View {
   }
 }
 
-/// One integration's row: its state as a dot, its name, and under it why it waits or what it is reading.
+/// One integration's row: its state as a dot, its name, under it why it waits or what it is reading, and any direct Mac fix.
 private struct IntegrationRow: View {
   let integration: Integration
+  var onSignIn: (() -> Void)?
+  var onOpenFDA: (() -> Void)?
 
   var body: some View {
     HStack(alignment: .top, spacing: 10) {
       // A dot, not a word: what needs him is the flag's colour (the design's `.d`).
       Circle().fill(dot).frame(width: 8, height: 8).padding(.top, 6)
-      VStack(alignment: .leading, spacing: 2) {
+      VStack(alignment: .leading, spacing: 4) {
         Text(integration.name)
         if let line {
           Text(line)
             .font(Brand.sans(12))
             .foregroundStyle(integration.state == .broken ? Brand.flag : Brand.muted)
+        }
+        if let onSignIn {
+          Chip(words: "Sign back in", small: true, act: onSignIn)
+        } else if let onOpenFDA {
+          Chip(words: "Open System Settings", small: true, act: onOpenFDA)
         }
       }
       Spacer(minLength: 0)

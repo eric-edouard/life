@@ -21,17 +21,11 @@ final class OnboardingStore {
         permissions.status(access, hasPendant: capture.hasKnownPendant, hasNoPendant: record.hasNoPendant)
     }
 
-    /// The step to ask now: none until Life's integrations came back, so no step is skipped by a read still coming.
-    var next: OnboardingStep? {
-        let phase = life.integrations.phase
-        guard phase != .idle, phase != .loading else { return nil }
-        return record.next(known: Onboarding.known(messaging: life.integrations.value?.messaging))
-    }
+    /// The step to ask now: the setup interview once onboarding has begun.
+    var next: OnboardingStep? { record.next() }
 
     /// The ones he left that the phone still has no answer for.
-    var left: [OnboardingStep] {
-        record.shownLeft(known: Onboarding.known(messaging: life.integrations.value?.messaging))
-    }
+    var left: [OnboardingStep] { record.shownLeft() }
 
     /// What iOS and Life answer now: the questions that need no asking.
     func refresh() async {
