@@ -1,0 +1,177 @@
+import { describe, expect, test } from "bun:test";
+import type { AttentionMatter } from "../records/attention";
+import {
+  attentionBookOf,
+  attentionMoveHiddenOf,
+  isAttentionMoveHidden,
+} from "./attention-book";
+import type { MatterRecords } from "./matter-read";
+
+const baseRecords = (): MatterRecords => ({
+  current: new Set(),
+  directions: [],
+  episodeOf: new Map(),
+  icons: [],
+  important: [],
+  isMailer: () => false,
+  ledger: [],
+  linkEndings: new Map(),
+  observations: [],
+  projects: [],
+  refOf: (r) => r,
+  retired: new Map(),
+  todoItems: [],
+});
+
+const baseAttention = (
+  over: Partial<AttentionMatter> = {}
+): AttentionMatter => ({
+  areas: ["finance"],
+  at: "2026-12-01T10:00:00.000Z",
+  deadline: null,
+  delivery: "offer",
+  evidence: "strong",
+  feedback: null,
+  goal: "Pay the electricity invoice",
+  id: "matter_111111111111",
+  impact: "medium",
+  materialChange: "none",
+  matterKey: "invoice:electric",
+  nextCheck: null,
+  notifiedAt: null,
+  notifiedDeadline: null,
+  notifiedVersions: null,
+  people: ["person:p-one"],
+  policyHash: "0000000000000000",
+  projects: ["home"],
+  rev: 1,
+  schemaVersion: 1,
+  snoozedUntil: null,
+  sources: [
+    {
+      at: "2026-12-01T09:00:00.000Z",
+      channel: "whatsapp",
+      quote: "Please pay the electricity bill by Friday",
+      sourceRef: "msg:whatsapp|m1",
+    },
+  ],
+  state: "open",
+  steps: [{ due: "2026-12-04", kind: "to_do", ref: "msg:whatsapp|m1" }],
+  title: "Electricity bill",
+  unknowns: [],
+  ...over,
+});
+
+describe("attentionBookOf", () => {
+  test("projects synthetic event-key steps and preserves open/status", () => {
+    const m = baseAttention();
+    const book = attentionBookOf([m], baseRecords(), "2026-12-02");
+    expect(book).toHaveLength(1);
+    const [v] = book;
+    expect(v?.id).toBe("matter_111111111111");
+    expect(v?.open).toBe(true);
+    expect(v?.status).toBe("moving");
+    expect(v?.steps).toHaveLength(1);
+    expect(v?.steps[0]?.ref).toBe("msg:whatsapp|m1");
+    expect(v?.goal?.text).toBe("Pay the electricity invoice");
+    expect(v?.with).toEqual(["person:p-one"]);
+  });
+
+  test("maps done, dismissed, and probably_done states cleanly", () => {
+    const done = baseAttention({
+      closedAt: "2026-12-02T08:00:00.000Z",
+      id: "matter_222222222222",
+      state: "done",
+    });
+    const prob = baseAttention({
+      closedAt: "2026-12-02T09:00:00.000Z",
+      closingRefs: ["msg:whatsapp|m2"],
+      id: "matter_333333333333",
+      state: "probably_done",
+    });
+    const book = attentionBookOf([done, prob], baseRecords(), "2026-12-02");
+    const byId = new Map(book.map((v) => [v.id, v]));
+    expect(byId.get("matter_222222222222")?.open).toBe(false);
+    expect(byId.get("matter_222222222222")?.status).toBe("done");
+    expect(byId.get("matter_333333333333")?.open).toBe(false);
+    expect(byId.get("matter_333333333333")?.status).toBe("probably_done");
+    expect(byId.get("matter_333333333333")?.endingRecords).toEqual([
+      "msg:whatsapp|m2",
+    ]);
+  });
+
+  test("owner pins override model goal, important, project, and icon", () => {
+    const m = baseAttention({ impact: "high" });
+    const rec = baseRecords();
+    rec.directions = [
+      {
+        at: "2026-12-02T11:00:00.000Z",
+        by: "owner",
+        goal: "Owner goal",
+        matter: m.id,
+        steps: ["msg:whatsapp|m1"],
+      },
+    ];
+    rec.important = [
+      {
+        at: "2026-12-02T11:00:00.000Z",
+        important: false,
+        matter: m.id,
+        steps: ["msg:whatsapp|m1"],
+      },
+    ];
+    rec.projects = [
+      {
+        at: "2026-12-02T11:00:00.000Z",
+        matter: m.id,
+        project: "custom-proj",
+        steps: ["msg:whatsapp|m1"],
+      },
+    ];
+    const [v] = attentionBookOf([m], rec, "2026-12-02");
+    expect(v?.goal).toEqual({
+      at: "2026-12-02T11:00:00.000Z",
+      by: "owner",
+      text: "Owner goal",
+    });
+    expect(v?.important).toBe(false);
+    expect(v?.projects).toEqual(["custom-proj"]);
+  });
+});
+
+describe("attentionMoveHiddenOf", () => {
+  const now = new Date("2026-12-02T12:00:00.000Z");
+
+  test("hides private, uncertain, low impact, and active snooze; shows offered strong medium", () => {
+    const visible = baseAttention({
+      id: "matter_111111111111",
+      notifiedAt: "2026-12-02T10:00:00.000Z",
+      state: "offered",
+    });
+    const priv = baseAttention({
+      delivery: "private",
+      id: "matter_222222222222",
+    });
+    const uncertain = baseAttention({
+      evidence: "uncertain",
+      id: "matter_333333333333",
+    });
+    const low = baseAttention({ id: "matter_444444444444", impact: "low" });
+    const snoozed = baseAttention({
+      id: "matter_555555555555",
+      snoozedUntil: "2026-12-03T09:00:00.000Z",
+    });
+
+    expect(isAttentionMoveHidden(visible, now)).toBe(false);
+    const isHidden = attentionMoveHiddenOf(
+      [visible, priv, uncertain, low, snoozed],
+      now
+    );
+    expect(isHidden("matter_111111111111")).toBe(false);
+    expect(isHidden("matter_222222222222")).toBe(true);
+    expect(isHidden("matter_333333333333")).toBe(true);
+    expect(isHidden("matter_444444444444")).toBe(true);
+    expect(isHidden("matter_555555555555")).toBe(true);
+    expect(isHidden("matter_999999999999")).toBe(false);
+  });
+});

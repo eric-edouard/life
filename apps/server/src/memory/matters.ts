@@ -23,6 +23,7 @@ import {
   openTodoItemsOf,
   todoItemsOf,
 } from "../todo-list/todo-items-from-ledger";
+import { liveMatterBook } from "./attention-book";
 import { endingsRead } from "./endings";
 import { readHomeArrival } from "./home-arrival";
 import {
@@ -32,27 +33,16 @@ import {
   matterBookOf,
 } from "./matter-read";
 import {
-  CONTACT_PEOPLE,
   CORRECTIONS,
   daysOf,
   deletionsNow,
-  EPISODES,
-  EXTRACTED,
   episodesWhere,
-  FACT_CHECK_ANSWERS,
-  FACT_CHECKS,
-  INFERRED,
-  LEDGER,
-  LINKS,
   MATTER_DIRECTIONS,
   MATTERS,
-  OBSERVATIONS,
   observationStatusOf,
   readBy,
   readLedger,
   readUnitsFor,
-  SUPERSESSIONS,
-  UNRESOLVED,
 } from "./memory-files";
 import { meContext } from "./model-context";
 import { foundQuotes } from "./quote-check";
@@ -63,7 +53,6 @@ import {
   succeedsOf,
   successorsOf,
 } from "./re-read-succession";
-import { TRUTH } from "./read-truth";
 import { outdatedBy, reopenedAtOf } from "./retirements";
 import { begin, readsOf } from "./run";
 import { clip, isMailerHandle, UNKNOWN } from "./units";
@@ -390,48 +379,30 @@ export async function readMatterRecords(people: People) {
   };
 }
 
-/**
- * Every file the matter book is read from, units aside (the watcher writes them every few minutes, and a matter changes
- * only through these): its steps, endings, directions, his word, the to-do items and the people. A reader keyed by a
- * change stamp of the book spreads this list, so a new read here reaches every such key.
- */
-export const MATTER_BOOK_READS = [
-  CONTACT_PEOPLE,
-  CORRECTIONS,
-  EPISODES,
-  EXTRACTED,
-  FACT_CHECK_ANSWERS,
-  FACT_CHECKS,
-  INFERRED,
-  LEDGER,
-  LINKS,
-  MATTER_DIRECTIONS,
-  MATTERS,
-  OBSERVATIONS,
-  SUPERSESSIONS,
-  TRUTH,
-  UNRESOLVED,
-];
-
-/** Every matter on `today`, as the stored lines and the records say now (`matterBookOf`), with the records it was read from. */
+/** Every matter on `today`, with the records it was read from. */
 export async function readMatterBookAndRecords(people: People, today: string) {
   const records = await readMatterRecords(people);
   return {
-    book: matterBookOf(mattersNow(readMatters()), records, today),
+    book: liveMatterBook(records, today, () =>
+      matterBookOf(mattersNow(readMatters()), records, today)
+    ),
     records,
   };
 }
 
-/** The book again on `today` from records already read: the stored lines and his pins read afresh (directions written since included), no history read. */
+/** The book again on `today` from records already read. */
 export const matterBookAgain = (
   records: Awaited<ReturnType<typeof readMatterRecords>>,
   today: string
-) =>
-  matterBookOf(
-    mattersNow(readMatters()),
-    { ...records, ...readMatterPins(successorsOf(records.observations)) },
-    today
+) => {
+  const r = {
+    ...records,
+    ...readMatterPins(successorsOf(records.observations)),
+  };
+  return liveMatterBook(r, today, () =>
+    matterBookOf(mattersNow(readMatters()), r, today)
   );
+};
 
 /** Every matter on `today`, as the stored lines and the records say now (`matterBookOf`). */
 export const readMatterBook = async (people: People, today: string) =>

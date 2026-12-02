@@ -1,5 +1,10 @@
 import { clock } from "../core/clock";
 import {
+  findAttentionMatter,
+  recordAttentionControl,
+  reopenAttentionMatter,
+} from "../memory/attention-store";
+import {
   nextStepContextProblemOf,
   readsOnce,
   type SharedReads,
@@ -74,11 +79,12 @@ export async function endByHisWord(
   open: readonly MatterStepNow[],
   note: string | undefined,
   onClosed?: (done: number, of: number, key: string) => void,
-  isDropped = false
+  isDropped = false,
+  matterId?: string
 ) {
   const items = open.filter((s) => s.kind === "todo_item").map((s) => s.ref);
   const observations = open
-    .filter((s) => s.kind !== "todo_item")
+    .filter((s) => s.kind !== "todo_item" && s.ref.startsWith("obs_"))
     .map((s) => s.ref);
   const closed =
     items.length > 0
@@ -90,6 +96,11 @@ export async function endByHisWord(
           onClosed
         )
       : [];
+  const attention = matterId
+    ? recordAttentionControl(matterId, {
+        kind: isDropped ? "dismiss" : "handled",
+      })
+    : undefined;
   return [
     ...closed,
     ...(observations.length > 0
@@ -102,6 +113,7 @@ export async function endByHisWord(
           }),
         ]
       : []),
+    ...(attention ? [attention] : []),
   ];
 }
 
@@ -135,9 +147,10 @@ async function reopenMatter(
         !s.ending.dropped
     )
     .map((s) => s.ref);
+  const isAttention = Boolean(findAttentionMatter(v.id));
   // ponytail: an item ticked then cleared from his list counts here but is left unticked (`changeMatterTodoItems`);
   // a matter of only such items says reopened and stays closed. Read the item's state here if that ever shows up.
-  if (ticked.length === 0) {
+  if (ticked.length === 0 && !isAttention) {
     const after = await readMatterBook(
       { ...people, corrections: [...people.corrections, line] },
       dayNow()
@@ -160,8 +173,9 @@ async function reopenMatter(
     (done, of, key) => report({ done, key, of, step: "todo_items_reopened" })
   );
   const written = await recordCorrection(line);
+  const reopened = isAttention ? reopenAttentionMatter(v.id) : undefined;
   report({ step: "recorded" });
-  return [...undone, written];
+  return [...undone, written, ...(reopened ? [reopened] : [])];
 }
 
 /**
@@ -232,7 +246,8 @@ export async function correctMatter(
     open,
     typeof said.note === "string" ? said.note : undefined,
     (done, of, key) => report({ done, key, of, step: closedStepOf(isDropped) }),
-    isDropped
+    isDropped,
+    v.id
   );
   report({ step: "recorded" });
   return written;

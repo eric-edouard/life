@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { clock, DAY } from "../core/clock";
 import { readChangeStamp } from "../core/files";
+import { MATTER_BOOK_READS } from "../memory/attention-book";
 import { isInboxCheck } from "../memory/check-urgency";
 import { rateOffersOf } from "../memory/decision-after-answer";
 import { deliveryOf } from "../memory/decision-delivery";
@@ -16,11 +17,7 @@ import {
   readLifeIcons,
 } from "../memory/matter-icons";
 import type { MatterView } from "../memory/matter-read";
-import {
-  laterUntilOf,
-  MATTER_BOOK_READS,
-  readMatterBook,
-} from "../memory/matters";
+import { laterUntilOf, readMatterBook } from "../memory/matters";
 import { deletionsNow } from "../memory/memory-files";
 import { readPeople } from "../memory/who";
 import { dayNow, readEventZone } from "../memory/zones";

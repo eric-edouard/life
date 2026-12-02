@@ -9,12 +9,8 @@ import { isOwnLife } from "../core/platform";
 import { readRunning, untilNewCode } from "../core/proc";
 import { rotateProcessLogs } from "../core/service";
 import { readSettings, setSettings, settings } from "../core/settings";
-import {
-  ownerNamesOf,
-  type RecentVoice,
-  readRecentVoice,
-} from "../memory/arrival-intake";
-import { readArrivals } from "../memory/arrival-reader";
+import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
+import { runAttentionArrival } from "../memory/attention-arrival";
 import { withdrawDraftsAnsweredInChat } from "../memory/decisions";
 import { gather } from "../memory/gather";
 import {
@@ -459,15 +455,9 @@ function startArrivalReader(
   }
   readingArrivals = true;
   voice()
-    .then((v) =>
-      readArrivals(
-        { ...evidence, voice: v },
-        people,
-        ownerNamesOf(people.truth)
-      )
-    )
+    .then((v) => runAttentionArrival({ ...evidence, voice: v }, people))
     // An appointment read made: his calendar now, not at the next half hour.
-    .then((appointmentReads) => appointmentReads > 0 && appointmentsEvery())
+    .then((res) => res.appointmentReads > 0 && appointmentsEvery())
     .catch((e: Error) =>
       log("run.error", { ...errorOf(e), step: "watch.arrivals" })
     )

@@ -1,0 +1,183 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runAttentionArrival } from "./attention-arrival";
+import type { ObserverReaders } from "./attention-observer";
+import { readAttentionMatters } from "./attention-store";
+import { deletionsOf } from "./deletions";
+import type { Built } from "./units";
+
+const dirs: string[] = [];
+const tempDir = () => {
+  const d = mkdtempSync(join(tmpdir(), "life-attn-arr-"));
+  dirs.push(d);
+  return d;
+};
+
+afterEach(() => {
+  for (const d of dirs.splice(0)) {
+    rmSync(d, { force: true, recursive: true });
+  }
+});
+
+const sampleBuilt = (): Built => ({
+  messages: [
+    {
+      at: "2026-12-02T10:00:00.000Z",
+      fromMe: false,
+      id: "m1",
+      sender: "person:p-one",
+      text: "Can you send the signed contract by tomorrow?",
+    },
+  ],
+  text: "Can you send the signed contract by tomorrow?",
+  unit: {
+    date: "2026-12-02",
+    end: "2026-12-02T10:00:00.000Z",
+    hash: "0000000000000000",
+    id: "unit_111111111111",
+    key: "chat-1",
+    people: ["person:p-one"],
+    refs: [],
+    schemaVersion: 1,
+    source: "whatsapp",
+    start: "2026-12-02T10:00:00.000Z",
+    stats: { chars: 45, fromMe: 0, items: 1 },
+    title: "Chat with P One",
+  },
+});
+
+const stubReaders: ObserverReaders = {
+  appointments: async () => ({
+    fresh: {},
+    request: { kind: "appointments" },
+    status: "unavailable",
+  }),
+  payments: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
+  search: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
+  unit: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
+};
+
+const people = {
+  nameOf: (ref: string) => ref,
+  refOf: (ref: string) => ref,
+  resolve: (s: string) => s,
+};
+
+describe("runAttentionArrival", () => {
+  test("runs filter -> observer, persists matter, and skips seen items on next tick", async () => {
+    const dir = tempDir();
+    const file = join(dir, "attention-matters.jsonl");
+    const seenPath = join(dir, "attention-seen.json");
+    const now = new Date("2026-12-02T10:20:00.000Z");
+
+    const res = await runAttentionArrival(
+      { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+      people,
+      {
+        appointments: false,
+        file,
+        filterAsk: async () => ({ review: true }),
+        now,
+        observerAsk: async () => ({
+          upserts: [
+            {
+              areas: [],
+              deadline: "2026-12-03T18:00:00.000Z",
+              delivery: "offer",
+              evidence: "strong",
+              goal: "Send signed contract to P One",
+              impact: "high",
+              materialChange: "none",
+              matterKey: "contract:p-one",
+              nextCheck: null,
+              people: ["person:p-one"],
+              projects: [],
+              sources: [
+                {
+                  at: "2026-12-02T10:00:00.000Z",
+                  channel: "whatsapp",
+                  quote: "Can you send the signed contract by tomorrow?",
+                  sourceRef: "msg:whatsapp|m1",
+                },
+              ],
+              steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
+              title: "Signed contract",
+              unknowns: [],
+            },
+          ],
+        }),
+        online: async () => true,
+        readers: stubReaders,
+        seenPath,
+      }
+    );
+
+    expect(res).toEqual({
+      applied: 1,
+      appointmentReads: 0,
+      items: 1,
+      reviewed: true,
+    });
+    expect(existsSync(seenPath)).toBe(true);
+    const stored = readAttentionMatters(deletionsOf([]), undefined, file);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.title).toBe("Signed contract");
+
+    // Second tick sees no new items.
+    const second = await runAttentionArrival(
+      { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+      people,
+      {
+        appointments: false,
+        file,
+        filterAsk: () =>
+          Promise.reject(new Error("should not run filter on seen item")),
+        now: new Date("2026-12-02T10:25:00.000Z"),
+        online: async () => true,
+        readers: stubReaders,
+        seenPath,
+      }
+    );
+    expect(second).toEqual({
+      applied: 0,
+      appointmentReads: 0,
+      items: 0,
+      reviewed: false,
+    });
+  });
+
+  test("does not persist seen keys when offline or observer throws", async () => {
+    const dir = tempDir();
+    const file = join(dir, "attention-matters.jsonl");
+    const seenPath = join(dir, "attention-seen.json");
+    const now = new Date("2026-12-02T10:20:00.000Z");
+
+    const offlineRes = await runAttentionArrival(
+      { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+      people,
+      { appointments: false, file, now, online: async () => false, seenPath }
+    );
+    expect(offlineRes.items).toBe(0);
+    expect(existsSync(seenPath)).toBe(false);
+
+    await expect(
+      runAttentionArrival(
+        { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+        people,
+        {
+          appointments: false,
+          file,
+          filterAsk: async () => ({ review: true }),
+          now,
+          observerAsk: () => Promise.reject(new Error("network down")),
+          online: async () => true,
+          readers: stubReaders,
+          seenPath,
+        }
+      )
+    ).rejects.toThrow("network down");
+    expect(existsSync(seenPath)).toBe(false);
+  });
+});

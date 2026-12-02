@@ -66,6 +66,8 @@ export interface CheckInputs {
   fixing?: ReadonlyMap<string, BeingFixed>;
   /** Every registered agent's anchors as facts (host's `heldByAgents`), for the hold rule (`isHeldOf`); null while the desk is off or unreadable: then no new matter is offered. */
   heldByAgents: readonly AgentHold[] | null;
+  /** Unified attention-store move-hiding gate (`attentionMoveHiddenOf`). */
+  isAttentionHidden?: YourMoveInputs["isAttentionHidden"];
   /** Whether a matter's next step is not checked yet (`directionDueOf`, by the matter's id): none is offered while it is due. */
   isDirectionDue: (matter: string) => boolean;
   /** Whether the hand-out takes a matter (by its id): `desk.handOut` is set and it is one of his (`isOneOfHis`); it then gets no Start. */

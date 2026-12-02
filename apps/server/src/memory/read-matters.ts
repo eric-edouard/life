@@ -1,5 +1,8 @@
+import { clock } from "../core/clock";
 import type { MatterIconKey } from "../records/matter-icon";
 import { isUnderway, type Project } from "../records/truth";
+import { attentionMoveHiddenOf, isAttentionBookLive } from "./attention-book";
+import { readAttentionMatters } from "./attention-store";
 import { communicationStylesOf } from "./communication-styles";
 import { decisionsNow } from "./decisions";
 import {
@@ -23,7 +26,7 @@ import {
   offerEndOf,
 } from "./matter-read";
 import { readMatterBook, readMatterBookAndRecords } from "./matters";
-import { readDismissedMatterPins } from "./memory-files";
+import { deletionsNow, readDismissedMatterPins } from "./memory-files";
 import type { Party } from "./party";
 import { rankContextOf, rankedMattersOf } from "./read-open-items";
 import { goalsOf } from "./read-truth";
@@ -501,11 +504,23 @@ export async function readHandOutMatters(
       (v) => handsOff.has("all") || handsOff.has(`project:${shown(v)?.id}`)
     )
   );
+  const today = dayNow();
+  const attentionLive = isAttentionBookLive();
+  const attentionMatters = attentionLive
+    ? readAttentionMatters(deletionsNow(), people.refOf)
+    : [];
+  const attentionIds = new Set(attentionMatters.map((m) => m.id));
+  const hiddenByAttention = attentionMoveHiddenOf(attentionMatters, clock());
   const hidden = ids(
     ranked.filter(
-      isMoveHiddenOf({ ...readStepReadings(ranked), today: dayNow() })
+      isMoveHiddenOf(
+        attentionLive
+          ? { isAttentionHidden: hiddenByAttention, today }
+          : { ...readStepReadings(ranked), today }
+      )
     )
   );
+  const legacyDue = directionDueOf(book, records, today);
   return {
     facts: {
       decisions,
@@ -513,7 +528,9 @@ export async function readHandOutMatters(
         matterFinderOf(book),
         readDismissedMatterPins()
       ),
-      isDue: directionDueOf(book, records, dayNow()),
+      isDue: attentionLive
+        ? (id: string) => (attentionIds.has(id) ? false : legacyDue(id))
+        : legacyDue,
       isHandsOff: (id: string) => offIds.has(id),
       isHis: (id: string) => his.has(id),
       isMoveHidden: (id: string) => hidden.has(id),

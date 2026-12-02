@@ -85,6 +85,26 @@ export interface SweepResult {
  * so one bad matter never blocks the remaining due matters, and persists validated revisions
  * via single-line `appendAttentionMatter` (never holding `memory-lock.ts` across LLM calls).
  */
+/** Advances `policyHash` and clears due `nextCheck` on a clean no-op inspection (#1951). */
+function cleanNoOpRevision(
+  m: AttentionMatter,
+  policyHash: string,
+  now: Date
+): AttentionMatter | undefined {
+  const clearCheck =
+    m.nextCheck !== null && Date.parse(m.nextCheck) <= now.getTime();
+  if (!(clearCheck || m.policyHash !== policyHash)) {
+    return undefined;
+  }
+  return {
+    ...m,
+    at: now.toISOString(),
+    nextCheck: clearCheck ? null : m.nextCheck,
+    policyHash,
+    rev: m.rev + 1,
+  };
+}
+
 export async function sweepAttentionMatters(
   opts: {
     ask?: ObserverAsk;
@@ -112,6 +132,12 @@ export async function sweepAttentionMatters(
 
   const applied: AttentionMatter[] = [];
   const failed: string[] = [];
+  const record = (next: AttentionMatter) => {
+    if (opts.persist !== false) {
+      appendAttentionMatter(next, file);
+    }
+    applied.push(next);
+  };
 
   for (const m of due) {
     try {
@@ -126,10 +152,13 @@ export async function sweepAttentionMatters(
         }
       );
       for (const next of res.applied) {
-        if (opts.persist !== false) {
-          appendAttentionMatter(next, file);
+        record(next);
+      }
+      if (res.applied.length === 0 && res.rejected.length === 0) {
+        const advanced = cleanNoOpRevision(m, policyHashFor(m), now);
+        if (advanced) {
+          record(advanced);
         }
-        applied.push(next);
       }
     } catch (e) {
       failed.push(m.id);

@@ -24,6 +24,26 @@ export const ownerNamesOf = (truth: Truth) => {
   ];
 };
 
+/**
+ * Closed voice units of yesterday and today that the owner spoke in (never dropped):
+ * shared by `attention-arrival.ts` and legacy `arrival-reader.ts`.
+ */
+export function readableVoiceOf(
+  voice: { built: Built[]; closed: ReadonlySet<string> },
+  day: string
+) {
+  const his = new Set(
+    voice.built.filter((b) => b.unit.stats.fromMe > 0).map((b) => b.unit.key)
+  );
+  return voice.built.filter(
+    (b) =>
+      b.unit.date >= daysBefore(day, 1) &&
+      !b.unit.drop &&
+      voice.closed.has(b.unit.key) &&
+      his.has(b.unit.key)
+  );
+}
+
 /** What arrival intake reads of voice from one read-only pass over the watcher's store (`readRecentVoice`). */
 export interface RecentVoice {
   built: Built[];

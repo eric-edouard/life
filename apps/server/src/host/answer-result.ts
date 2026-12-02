@@ -390,11 +390,17 @@ async function closingOf(
             [d.subject],
             d.matter
           )));
+  const allOpen = v ? openStepsOf(v) : [];
   const closing = v ? openStepsOf(v, step ? d.subject : undefined) : [];
+  const closesMatterId =
+    v && (!step || (closing.length > 0 && closing.length === allOpen.length))
+      ? v.id
+      : undefined;
   const isEnded = book.some((m) =>
     m.steps.some((s) => s.ref === d.subject && s.ending)
   );
   return {
+    closesMatterId,
     closing,
     problem:
       step && closing.length === 0 && !isEnded
@@ -428,10 +434,10 @@ async function decisionActOf(
 ) {
   const act =
     known?.state === "open" ? actOf(known, a.options, a.note) : undefined;
-  const { closing, problem } =
+  const { closesMatterId, closing, problem } =
     known && act === "end"
       ? await closingOf(known, a.options[0] ?? "")
-      : { closing: [], problem: undefined };
+      : { closesMatterId: undefined, closing: [], problem: undefined };
   const end: EndByHisWord = async (d) => {
     if (problem) {
       throw new Error(problem);
@@ -440,7 +446,9 @@ async function decisionActOf(
       closing,
       `"${d.options.find((o) => o.id === a.options[0])?.label}" on "${d.title}" (${d.id})`,
       (ticked, of, key) =>
-        report({ at: at(), done: ticked, key, of, step: closedStepOf(false) })
+        report({ at: at(), done: ticked, key, of, step: closedStepOf(false) }),
+      false,
+      closesMatterId
     );
   };
   const sendMs = act === "send" && known ? sendLimitMs(known.drafts) : 0;
@@ -563,7 +571,8 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
             of,
             step: closedStepOf(isDropped),
           }),
-        isDropped
+        isDropped,
+        open.matter?.id
       ),
     look: lookForDone,
     onStep: (step, detail) => report({ at: at(), step, ...detail }),

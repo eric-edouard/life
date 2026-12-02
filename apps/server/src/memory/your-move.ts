@@ -38,6 +38,8 @@ type MoveStep = Pick<MatterStepNow, "at" | "day" | "kind" | "when" | "with">;
 
 /** The step readings as the cards and the hand-out read them now (`readStepReadings`), with his day. */
 export interface StepReadings {
+  /** Unified attention-store move-hiding gate (`attentionMoveHiddenOf`): overrides legacy `stepReadings` when set. */
+  isAttentionHidden?: (matter: string) => boolean;
   /** A step's reading (`step-readings.ts`), by its matter's id; none: not read yet (then only its due day counts). */
   stepReadingOf?: (matter: string, s: Step) => StepReading | undefined;
   today: string;
@@ -50,8 +52,8 @@ const NONE: ReadonlySet<string> = new Set();
 /** How each of matter `matter`'s steps is asked (`askOfStep`) over `c`'s readings. Pure. */
 const askOf =
   (c: StepReadings, matter: string) =>
-  (s: Step & MoveStep, due: string | undefined) =>
-    askOfStep(
+  (s: Step & MoveStep, due: string | undefined) => {
+    const base = askOfStep(
       c.stepReadingOf?.(matter, s),
       {
         due,
@@ -61,6 +63,16 @@ const askOf =
       c.whatToAskOf?.(matter, s) ?? NONE,
       c.today
     );
+    if (!c.isAttentionHidden) {
+      return base;
+    }
+    const isMoveHidden = c.isAttentionHidden(matter);
+    return {
+      ...base,
+      isBlocking: !isMoveHidden && base.isBlocking,
+      isMoveHidden,
+    };
+  };
 
 /**
  * His step on a matter, what its card shows: of its open steps he owes (`OWED_BY_HIM`), one asked before one hidden

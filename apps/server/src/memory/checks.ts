@@ -1,3 +1,4 @@
+import { clock } from "../core/clock";
 import { readChangeStamp } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -20,6 +21,13 @@ import {
   atOrganizationPairOf,
   readAtOrganizationPairs,
 } from "./at-organization";
+import {
+  attentionBookOf,
+  attentionMoveHiddenOf,
+  isAttentionBookLive,
+  MATTER_BOOK_READS,
+} from "./attention-book";
+import { readAttentionMatters } from "./attention-store";
 import { planRoleOf } from "./card-problems";
 import { cardAskOf, guessAskOf } from "./check-asks";
 import {
@@ -72,12 +80,7 @@ import {
 import { directionDueOf } from "./matter-direction-due";
 import { MATTER_ICON_PICKS } from "./matter-icons";
 import { isAwaitingHisWord, matterBookOf, matterFinderOf } from "./matter-read";
-import {
-  MATTER_BOOK_READS,
-  mattersNow,
-  readMatterRecords,
-  readMatters,
-} from "./matters";
+import { mattersNow, readMatterRecords, readMatters } from "./matters";
 import {
   APPOINTMENTS,
   CLOSENESS,
@@ -106,7 +109,12 @@ import { readStepReadings, STEP_READINGS } from "./step-readings";
 import { voiceChecksOf } from "./voice-checks";
 import { withConversations, withVoiceGuesses } from "./voice-guesses";
 import { readPeople, readUnresolvedPeople } from "./who";
-import { readPlaces, yourMoveChecksOf, yourMoveStepsOf } from "./your-move";
+import {
+  readPlaces,
+  type StepReadings,
+  yourMoveChecksOf,
+  yourMoveStepsOf,
+} from "./your-move";
 import { dayNow } from "./zones";
 
 // The checks: everything waiting on his word, in one shape, with no limit: a guess of Life's his word would settle,
@@ -569,7 +577,23 @@ async function readChecks(
     readUnresolvedPeople(),
     pagedNow(people),
   ]);
-  const matters = matterBookOf(mattersNow(readMatters()), records, dayNow());
+  const today = dayNow();
+  const attentionLive = isAttentionBookLive();
+  const attentionMatters = attentionLive
+    ? readAttentionMatters(deletionsNow(), people.refOf)
+    : [];
+  const matters = attentionLive
+    ? attentionBookOf(attentionMatters, records, today)
+    : matterBookOf(mattersNow(readMatters()), records, today);
+  const attentionIds = new Set(attentionMatters.map((m) => m.id));
+  const attentionStepRefs = new Set(
+    attentionMatters.flatMap((m) => m.steps.map((s) => s.ref))
+  );
+  const endings = attentionLive
+    ? new Map(
+        [...records.linkEndings].filter(([ref]) => !attentionStepRefs.has(ref))
+      )
+    : records.linkEndings;
   const isParked = isParkedMatterOf(people.truth);
   const parked = new Set(matters.filter(isParked).map((v) => v.id));
   const forHandOut = new Set(
@@ -596,12 +620,16 @@ async function readChecks(
     people,
     unresolved,
   });
-  const today = dayNow();
-  const ask = { ...readStepReadings(matters), today };
+  const ask: StepReadings = attentionLive
+    ? {
+        isAttentionHidden: attentionMoveHiddenOf(attentionMatters, clock()),
+        today,
+      }
+    : { ...readStepReadings(matters), today };
   const steps = shownStepsOf({
     answered,
     doubted,
-    endings: records.linkEndings,
+    endings,
     lines,
     matters,
     today,
@@ -612,6 +640,10 @@ async function readChecks(
     people,
     steps: new Set([...steps, ...yourMoveStepsOf(matters, ask)]),
   });
+  const legacyDue = directionDueOf(matters, records, today);
+  const isDirectionDue = attentionLive
+    ? (id: string) => (attentionIds.has(id) ? false : legacyDue(id))
+    : legacyDue;
   const key = secretIn("pushIdKey");
   const checks = checksOf({
     answered,
@@ -620,11 +652,12 @@ async function readChecks(
     deleted: deletionsNow().refs,
     dismissed: readDismissedMatterPins(),
     doubted,
-    endings: records.linkEndings,
+    endings,
     fixes,
     fixing: fixingOf(held?.complaints?.(all) ?? []),
     heldByAgents: held?.read() ?? null,
-    isDirectionDue: directionDueOf(matters, records, dayNow()),
+    isAttentionHidden: ask.isAttentionHidden,
+    isDirectionDue,
     isForHandOut: (id) => forHandOut.has(id),
     isParked: (id) => parked.has(id),
     // Kept: shown, not retired, at or above KEEP_AT (what `observationStatusOf` calls active).

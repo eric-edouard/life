@@ -131,8 +131,8 @@ test("the night drops run and eval folders past 30 days and log days past a year
   }
 });
 
-test("the night places matters after extraction, with the evidence's failed sources", async () => {
-  const stopped = new Error("stopped after matters");
+test("the night runs the attention sweep after extraction and skips publishUnits when a source failed", async () => {
+  const stopped = new Error("stopped after attention sweep");
   const mods = {
     contacts: await import("../memory/contact-people"),
     episodes: await import("../memory/episodes"),
@@ -143,6 +143,7 @@ test("the night places matters after extraction, with the evidence's failed sour
     models: await import("../models/llm"),
     recorded: await import("../memory/recorded-days"),
     settings: await import("../core/settings"),
+    sweep: await import("../memory/attention-sweep"),
     who: await import("../memory/who"),
     writer: await import("../memory/unit-writer"),
   };
@@ -168,16 +169,20 @@ test("the night places matters after extraction, with the evidence's failed sour
     spyOn(mods.recorded, "writeRecordedDays").mockRejectedValue(stopped),
     spyOn(mods.models, "isOnline").mockResolvedValue(false),
   ];
-  const work = spyOn(mods.matters, "readMatterWork").mockResolvedValue(null);
+  const swept = spyOn(mods.sweep, "sweepAttentionMatters").mockResolvedValue({
+    applied: [],
+    checked: 0,
+    failed: [],
+  });
   const records = spyOn(mods.matters, "readMatterRecords").mockResolvedValue(
     {} as never
   );
   const tick = scheduleAt(new Date("2026-11-05T03:00:00Z"), "UTC");
   try {
-    // Matters, given the sources that failed, after extraction.
+    // Attention sweep runs after extraction.
     await runNight(7, tick, true);
-    expect(work).toHaveBeenCalledTimes(1);
-    expect(work.mock.calls[0]?.[2]).toEqual(["mail"]);
+    expect(swept).toHaveBeenCalledTimes(1);
+    expect(swept.mock.calls[0]?.[0]?.now).toEqual(tick.now);
     // A source failed: no units are published.
     expect(published).not.toHaveBeenCalled();
     // None failed: the night publishes the units, then the episodes step reads the days.
@@ -193,7 +198,7 @@ test("the night places matters after extraction, with the evidence's failed sour
     );
   } finally {
     published.mockRestore();
-    work.mockRestore();
+    swept.mockRestore();
     records.mockRestore();
     for (const spy of spies) {
       spy.mockRestore();

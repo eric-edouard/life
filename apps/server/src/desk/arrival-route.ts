@@ -1,13 +1,22 @@
 import { clock, daysBefore, HOUR } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
+import { SourceName } from "../core/names";
+import { isAttentionBookLive } from "../memory/attention-book";
+import { markOffered, shouldInterrupt } from "../memory/attention-state";
+import {
+  ATTENTION_MATTERS,
+  appendAttentionMatter,
+  readAttentionMatters,
+} from "../memory/attention-store";
 import { wroteSince } from "../memory/draft-send";
-import { readUnitsOf } from "../memory/memory-files";
+import { deletionsNow, readUnitsOf } from "../memory/memory-files";
 import {
   type ConfirmedArrival,
   readConfirmedArrivals,
 } from "../memory/read-replies";
 import { localDate } from "../memory/zones";
+import type { AttentionMatter } from "../records/attention";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import type { Descriptor } from "../sources/contract";
@@ -88,22 +97,70 @@ export const isOwnPromiseWaitingOf = (
   events.find((e) => e.id === f.id)?.fromMe === true &&
   now.getTime() < Date.parse(f.at) + OWN_PROMISE_WAIT;
 
+/** Facts-only arrival projection from an `AttentionMatter` (never passes message words into Desk wakes). */
+export function attentionArrivalFactsOf(
+  m: AttentionMatter,
+  units: readonly Unit[],
+  refOf: (ref: string) => string
+): ArrivalFacts | undefined {
+  const newest = m.sources.at(-1);
+  if (!newest) {
+    return;
+  }
+  const raw = newest.sourceRef.startsWith("msg:")
+    ? newest.sourceRef.slice(4)
+    : newest.sourceRef;
+  const bar = raw.indexOf("|");
+  const id = bar >= 0 ? raw.slice(bar + 1) : raw;
+  const channel = newest.channel ?? (bar >= 0 ? raw.slice(0, bar) : undefined);
+  const source =
+    (channel ? SourceName.safeParse(channel).data : undefined) ?? "whatsapp";
+  const matchingUnit = units.find(
+    (u) => u.source === source && m.people.some((p) => u.people.includes(p))
+  );
+  return {
+    at: m.at,
+    chat: matchingUnit?.key ?? "",
+    id,
+    people: m.people.map((p) => refOf(p)),
+    source,
+  };
+}
+
 /**
  * What was written in each arrival's chat from an hour before its confirm (its lines were read minutes before it), or
- * nothing when a source can't be read now: the arrival then wakes as before.
+ * nothing when a source can't be read now: the arrival then wakes as before. Non-chat items (`chat === ""`) skip `wroteSince`.
  */
 function answersOf(facts: ArrivalFacts[], sources?: Descriptor[]) {
+  const chatIndices: number[] = [];
+  const chatFacts: ArrivalFacts[] = [];
+  for (const [i, f] of facts.entries()) {
+    if (f.chat) {
+      chatIndices.push(i);
+      chatFacts.push(f);
+    }
+  }
+  const out: Pick<SourceEvent, "at" | "fromMe" | "id">[][] = facts.map(
+    () => []
+  );
+  if (chatFacts.length === 0) {
+    return out;
+  }
   try {
-    return wroteSince(
-      facts.map((f) => ({
+    const reads = wroteSince(
+      chatFacts.map((f) => ({
         draft: { channel: f.source, chat: f.chat },
         since: new Date(Date.parse(f.at) - HOUR),
       })),
       ...(sources ? [sources] : [])
     );
+    for (const [j, idx] of chatIndices.entries()) {
+      out[idx] = reads[j] ?? [];
+    }
+    return out;
   } catch (error) {
     log("desk.arrivals", { ...errorOf(error), ok: false });
-    return [];
+    return out;
   }
 }
 
@@ -124,11 +181,66 @@ export const arrivalNetsOf = (
  * agent is woken twice and a restart, or a recipient that closed, routes nothing anew; one with nowhere to go now (the
  * Personal agent stopped, or none can be started) is tried again at the next poll.
  */
+/** Loads arrival facts (from `attention-matters.jsonl` when active, else legacy `readConfirmedArrivals`). */
+function loadArrivalFacts(
+  o: {
+    arrivals?: ConfirmedArrival[];
+    attentionFile?: string;
+    attentionMatters?: AttentionMatter[];
+    units?: Unit[];
+  },
+  since: string,
+  now: Date,
+  refOf: (ref: string) => string
+) {
+  const first = localDate(since);
+  const days = [
+    daysBefore(first, 2),
+    daysBefore(first, 1),
+    first,
+    localDate(now.toISOString()),
+  ];
+  const unitList = o.units ?? readUnitsOf([...new Set(days)]);
+  const matterByEventId = new Map<string, AttentionMatter>();
+  const useAttention =
+    o.arrivals === undefined &&
+    (o.attentionMatters !== undefined ||
+      isAttentionBookLive(o.attentionFile ?? ATTENTION_MATTERS));
+
+  if (useAttention) {
+    const file = o.attentionFile ?? ATTENTION_MATTERS;
+    const offerable = (
+      o.attentionMatters ?? readAttentionMatters(deletionsNow(), refOf, file)
+    ).filter((m) => shouldInterrupt(m, now));
+    const facts = offerable.flatMap((m) => {
+      const f = attentionArrivalFactsOf(m, unitList, refOf);
+      if (!f) {
+        return [];
+      }
+      matterByEventId.set(f.id, m);
+      return [f];
+    });
+    return { facts, matterByEventId };
+  }
+
+  // A low-priority one wakes no one (his decision of 21 Nov 2026); the night still reads its unit.
+  const arrivals = (o.arrivals ?? readConfirmedArrivals(since)).filter(
+    (a) => a.wakes
+  );
+  const units = new Map(unitList.map((u) => [u.id, u]));
+  const facts = arrivals.flatMap(
+    (a) => arrivalFactsOf(a, units.get(a.unit), refOf) ?? []
+  );
+  return { facts, matterByEventId };
+}
+
 export async function pollArrivals(
   desk: Desk,
   readPeopleNow: ReadPeople,
   o: {
     arrivals?: ConfirmedArrival[];
+    attentionFile?: string;
+    attentionMatters?: AttentionMatter[];
     now?: Date;
     /** The chat sources read for his answers (default: the enabled ones). */
     sources?: Descriptor[];
@@ -137,28 +249,29 @@ export async function pollArrivals(
 ) {
   const now = o.now ?? clock();
   const since = new Date(now.getTime() - LOOK_BACK).toISOString();
-  // A low-priority one wakes no one (his decision of 21 Nov 2026); the night still reads its unit.
-  const arrivals = (o.arrivals ?? readConfirmedArrivals(since)).filter(
-    (a) => a.wakes
+  const people = await readPeopleNow();
+  const { facts, matterByEventId } = loadArrivalFacts(
+    o,
+    since,
+    now,
+    people.refOf
   );
-  if (arrivals.length === 0) {
+  if (facts.length === 0) {
     return;
   }
-  const people = await readPeopleNow();
-  // A confirm since `since` (made that day or the next) reads a unit of its day or the day before (yesterday's voice).
-  const first = localDate(since);
-  const days = [
-    daysBefore(first, 2),
-    daysBefore(first, 1),
-    first,
-    localDate(now.toISOString()),
-  ];
-  const units = new Map(
-    (o.units ?? readUnitsOf([...new Set(days)])).map((u) => [u.id, u])
-  );
-  const facts = arrivals.flatMap(
-    (a) => arrivalFactsOf(a, units.get(a.unit), people.refOf) ?? []
-  );
+
+  const markMatterOffered = (eventId: string) => {
+    const m = matterByEventId.get(eventId);
+    if (!m) {
+      return;
+    }
+    matterByEventId.delete(eventId);
+    appendAttentionMatter(
+      markOffered(m, now.toISOString()),
+      o.attentionFile ?? ATTENTION_MATTERS
+    );
+  };
+
   const queued = new Set(
     desk.db
       .query<{ event_id: string }, string[]>(
@@ -167,6 +280,9 @@ export async function pollArrivals(
       .all(...facts.map((f) => f.id))
       .map((r) => r.event_id)
   );
+  for (const id of queued) {
+    markMatterOffered(id);
+  }
   const unqueued = facts.filter((f) => !queued.has(f.id));
   if (unqueued.length === 0) {
     return;
@@ -175,31 +291,42 @@ export async function pollArrivals(
   // confirm, until it leaves the 12-hour look-back; store answered ids if that read shows up.
   const wrote = answersOf(unqueued, o.sources);
   const nets = await netsOf(desk, people);
-  const routed = unqueued.flatMap((f, i) =>
-    hasAnsweredOf(wrote[i] ?? [], f) ||
-    isOwnPromiseWaitingOf(wrote[i] ?? [], f, now)
-      ? []
-      : [{ f, related: arrivalNetsOf(f, nets) }]
-  );
+  const routed = unqueued.flatMap((f, i) => {
+    const events = wrote[i] ?? [];
+    if (hasAnsweredOf(events, f)) {
+      markMatterOffered(f.id);
+      return [];
+    }
+    if (isOwnPromiseWaitingOf(events, f, now)) {
+      return [];
+    }
+    return [{ f, related: arrivalNetsOf(f, nets) }];
+  });
   const toMatters = routed.filter((r) => r.related.length > 0);
   const toPersonal = routed.filter((r) => r.related.length === 0);
   // A matter's arrivals first, alone: `queue` skips an assignment that closed meanwhile, left for the next poll.
-  desk.db.transaction(() =>
-    queue(
-      desk.db,
-      ARRIVAL_CONFIRMED,
-      toMatters.flatMap(({ f, related }) => {
-        const assignment = matterOrPersonalOf(related, undefined);
-        return assignment ? [{ assignment, eventId: f.id, payload: f }] : [];
-      })
-    )
-  )();
+  const queuedMatterIds: string[] = [];
+  desk.db.transaction(() => {
+    const rows = toMatters.flatMap(({ f, related }) => {
+      const assignment = matterOrPersonalOf(related, undefined);
+      if (!assignment) {
+        return [];
+      }
+      queuedMatterIds.push(f.id);
+      return [{ assignment, eventId: f.id, payload: f }];
+    });
+    queue(desk.db, ARRIVAL_CONFIRMED, rows);
+  })();
+  for (const id of queuedMatterIds) {
+    markMatterOffered(id);
+  }
   if (toPersonal.length === 0) {
     return;
   }
   const newest = toPersonal.reduce((a, r) => (r.f.at > a ? r.f.at : a), "");
   const blocked = await roleStartBlockOf(desk, "personal", () => newest);
   try {
+    let personalQueued = false;
     desk.db.transaction(() => {
       const place = roleAssignmentOf(desk, "personal", PERSONAL_BRIEF, blocked);
       if ("assignment" in place) {
@@ -212,8 +339,14 @@ export async function pollArrivals(
             payload: f,
           }))
         );
+        personalQueued = true;
       }
     })();
+    if (personalQueued) {
+      for (const { f } of toPersonal) {
+        markMatterOffered(f.id);
+      }
+    }
   } catch (error) {
     // Registering the Personal agent failed (its home not made): its arrivals wait for the next poll.
     log("desk.arrivals", { ...errorOf(error), ok: false });
