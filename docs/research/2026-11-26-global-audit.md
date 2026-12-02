@@ -115,7 +115,7 @@ purpose, with an issue), **no** (dropped on purpose).
 | `finish` refused while his words are unread | built | `desk/agent-questions.ts` (`main_question`) |
 | A spend stop per piece of work | built | `turn.stopped_spending`, `desk-clock.ts` |
 | Working line rules, reactions both ways | built server-side; the app shows reactions only in its catalog | parity plan |
-| Voice and style re-sent on every request | built | `inForceOf`, `turn-ends.ts`, `pi-extension.ts:194` |
+| Voice and style re-sent on every request | built | `inForceOf`, `agent-turns/settle-agent-turn.ts`, `pi-extension.ts:194` |
 | Suggested asks as his own words (`follow`) | built | `memory/card-request.ts` |
 | Trust check for what gets past the send guard | later, no issue of its own found | `nod.md` "Later"; `SECURITY.md` |
 | Learned procedures (skills) | later | #1380 |

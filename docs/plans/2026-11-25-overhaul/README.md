@@ -22,7 +22,7 @@ directory, the send guard, the desk's store), each named under its bundle; the r
 | A | Agents and asks | fast | 1,500 | `memory/card-request.ts`, `card-problems.ts`, `decision-lines.ts`, `decisions.ts` (the `asked` line only, `:509`), new `memory/instructions.ts`, new `prompts/life-voice.md`, `host/inbox.ts`, `memory/held-matters.ts`, `read-matters.ts`, `desk/first-turns.ts`, `role-agents.ts`, `arrival-route.ts`, `event-queue.ts`, `agent-actions.ts`, `hand-out*.ts`, `matter-net.ts` |
 | B | The main session and its answers | fast | 1,500 | `desk/main-session.ts`, `desk-door.ts`, `desk-store.ts` and its store step, `records/main-session-wire.ts`, new `records/answer-blocks.ts`, `host/http/mcp-main-session.ts`, `host/desk-turn-reads.ts` |
 | C | The runtime, and the ground | fast | 800 | `desk/runtimes/*`, `desk/send-guard.ts`, `models/llm.ts`; the failing tests; `docs/plans/tests-owed.md` |
-| D | The Life thread and answering | fast | 1,500 | new `host/life-thread.ts`, `host/http/mcp.ts`, `mcp-projects.ts`, `wire-fixture.ts`, `host/answer-result.ts`, `memory/answer-check.ts`, `memory/decisions.ts`, `records/observation.ts`, `memory/your-move.ts`, `memory/matters.ts` (`:183-241`), `memory/checks.ts`, `check-context.ts`, `host/correct-matter.ts`, `memory/draft-send.ts`, `draft-contest.ts`, `sources/matrix*.ts`, `sources/github.ts`, `desk/turn-ends.ts`, `host/migrate.ts`, `SECURITY.md` |
+| D | The Life thread and answering | fast | 1,500 | new `host/life-thread.ts`, `host/http/mcp.ts`, `mcp-projects.ts`, `wire-fixture.ts`, `host/answer-result.ts`, `memory/answer-check.ts`, `memory/decisions.ts`, `records/observation.ts`, `memory/your-move.ts`, `memory/matters.ts` (`:183-241`), `memory/checks.ts`, `check-context.ts`, `host/correct-matter.ts`, `memory/draft-send.ts`, `draft-contest.ts`, `sources/matrix*.ts`, `sources/github.ts`, `desk/agent-turns/recover-agent-turns.ts`, `host/migrate.ts`, `SECURITY.md` |
 | E | Delivery | fast | 1,500 | new `desk/gate.ts`, new `host/owner-state.ts`, the heartbeat's route in `apps/lifelog/apps/server/`, new `prompts/desk-gate.v1.md`, new `memory/fix-checks.ts`, `desk/desk-clock.ts`, `host/card-push.ts`, `memory/check-urgency.ts`, `host/spending*.ts`, `core/settings.ts`, `scripts/imports.test.ts` (`MODEL_CALL_FILES`), `apps/lifelog/apps/server/src/apns.ts` |
 | P1 | The old phone screens go | ultrafast | −13,500 | the old folders of `Lifelog/`, Kit's old wire models and their tests, `scripts/design-system.test.ts` |
 | P2 | The app: the thread and answers | ultrafast | 3,000 | new `Lifelog/Thread/`, `Field/`, `Edge/`, Kit's thread and answer models |
@@ -53,7 +53,7 @@ Wave 2: D owns `memory/decisions.ts` (every new line and writer: `delivered`, `r
 `deliveryOf`), `memory/checks.ts` (the Later migration runs through it, `:569`) and `host/migrate.ts` (both stored
 changes: `your-move-not-now` to `deferred`, and the `notifications` setting dropped from the file). E only calls
 them. E's joins, made after D has landed: one line in `checksNow` calling `fixChecksNow` from E's new
-`memory/fix-checks.ts`; one line in the desk's tick calling D's `stopWithdrawn` (`desk/turn-ends.ts`), so `host/`
+`memory/fix-checks.ts`; one line in the desk's tick calling D's `stopWithdrawn` (`desk/agent-turns/recover-agent-turns.ts`), so `host/`
 never imports the desk; the `notifications` key removed from the settings schema, once D's step has dropped it
 from the file; the held cards counted in `desk/hand-out-tick.ts` (A's, landed); and `change_setting`, registered
 in `host/http/mcp.ts` and the door (D's and B's, landed).
@@ -541,7 +541,7 @@ The second review said reshape; every finding was checked in the code and held. 
 derives held-until from the `delivered` lines, read by `decisionsNow`, the tick and the hand-out's count; only the
 readings and the position are record-only. (5) Each open question now says which bundle waits on it and what is
 built on a no; question 22 is E's. (6) `recordInstruction` joins the synchronous-append exceptions, and both
-invariant lists are in question 5. Lesser. Undo's stop is `stopWithdrawn` in `desk/turn-ends.ts`, called by the
+invariant lists are in question 5. Lesser. Undo's stop is `stopWithdrawn` in `desk/agent-turns/recover-agent-turns.ts`, called by the
 tick; A lists the `asked` line (`decisions.ts:509`); E lists its prompt file, `MODEL_CALL_FILES` and the held
 count; the push is stated as `pushId` only; D deletes the four old connector tools with their fixtures; the
 thread's hiding is in `host/life-thread.ts` and its copy of the owner's words is stated in `SECURITY.md`

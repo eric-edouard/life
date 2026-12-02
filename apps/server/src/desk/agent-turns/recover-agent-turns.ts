@@ -14,10 +14,10 @@ import {
   decisionAnswerEventMatchOf,
 } from "../../host/events";
 import { decisionsNow } from "../../memory/decisions";
-import { stopOpenRun } from "../agent-actions";
+import { closeWithdrawing, stopOpenRun } from "../agent-actions";
 import { BEGIN_WITHIN_MS, isBeginLate } from "../agent-wait";
 import type { Desk } from "../desk-store";
-import type { Runtime } from "../runtimes/contract";
+import type { RunEnd, Runtime } from "../runtimes/contract";
 import {
   activeTurnOf,
   closeTurnInTx,
@@ -58,8 +58,45 @@ export async function cancelOpenTurn(
 }
 
 /**
- * The fence before a move commit or rollback: cancels and stops `agent`'s open turn on what moves (`isMoving`), then
- * settles it through the unified lifecycle before transferring its assignment.
+ * Cancels any in-process handle, settles `agentId`'s open turn (`turn`, read before whatever closes it) with `end`
+ * atomically, then stops its runtime run (`stopOpenRun` after settlement so `runtime.stop` triggering `watchTurnRun`
+ * cannot beat the caller's `end`): shared by `fenceOpenTurn`, `closeAssignment`, `endUnbegunTurns`, and
+ * `agent-changes.ts` (agent `stop`).
+ */
+export async function stopAndSettleOpenTurn(
+  desk: Desk,
+  agentId: string,
+  end: RunEnd,
+  turn = openTurn(desk.db, agentId)
+) {
+  if (!turn) {
+    return;
+  }
+  await activeTurnOf(desk.db, turn.id)?.cancel?.();
+  await settleAgentTurn(desk, turn.id, end);
+  await stopOpenRun(desk, agentId, turn);
+}
+
+/**
+ * Closes assignment `id` as `finish` does, then cancels, stops, and settles its open turn (if any) via
+ * `stopAndSettleOpenTurn` with `ok: true` (preserving `finished` / `notes` outcome and event consumption): the one way
+ * the tick closes an assignment.
+ */
+export async function closeAssignment(desk: Desk, id: string, outcome: string) {
+  const s = assignmentOf(desk.db, id);
+  if (!s) {
+    return;
+  }
+  const open = openTurn(desk.db, s.agent_id);
+  await closeWithdrawing(desk, s, outcome);
+  if (open?.assignment_id === id) {
+    await stopAndSettleOpenTurn(desk, s.agent_id, { ok: true }, open);
+  }
+}
+
+/**
+ * The fence before a move commit or rollback: cancels, stops, and settles `agent`'s open turn on what moves
+ * (`isMoving`) through the unified lifecycle before transferring its assignment.
  */
 export async function fenceOpenTurn(
   desk: Desk,
@@ -69,8 +106,7 @@ export async function fenceOpenTurn(
 ) {
   const open = openTurn(desk.db, agent);
   if (open && isMoving(open.assignment_id)) {
-    await cancelOpenTurn(desk, agent, open);
-    await settleAgentTurn(desk, open.id, { ok: false, why });
+    await stopAndSettleOpenTurn(desk, agent, { ok: false, why }, open);
   }
 }
 
@@ -192,12 +228,15 @@ export async function endUnbegunTurns(desk: Desk) {
     ) {
       return;
     }
-    await activeTurnOf(desk.db, t.id)?.cancel?.();
-    await settleAgentTurn(desk, t.id, {
-      ok: false,
-      why: `it did not begin within ${BEGIN_WITHIN_MS / MIN} minutes`,
-    });
-    await stopOpenRun(desk, a.id, t);
+    await stopAndSettleOpenTurn(
+      desk,
+      a.id,
+      {
+        ok: false,
+        why: `it did not begin within ${BEGIN_WITHIN_MS / MIN} minutes`,
+      },
+      t
+    );
   });
 }
 

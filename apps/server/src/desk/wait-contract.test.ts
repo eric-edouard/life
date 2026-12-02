@@ -39,7 +39,7 @@ const holds = (desk: Desk, step: string, at = "") =>
   Boolean(isHeldOf(heldByAgents(desk.db))({ steps: [{ at, ref: step }] }));
 
 // The wait contract's cases (the desk spec, section 6, W1 to W20): a fake runtime, the clock faked, made-up agents and
-// chats. The test plays each agent: its door calls (`setWait`, `finish`) and its turn's end (`turnEnded`).
+// chats. The test plays each agent: its door calls (`setWait`, `finish`) and its turn's end (`settleAgentTurn`).
 
 afterEach(() => {
   setSystemTime();

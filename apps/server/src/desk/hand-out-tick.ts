@@ -23,7 +23,8 @@ import {
 } from "../memory/read-matters";
 import { loadTruth } from "../memory/read-truth";
 import { dayNow, dayStart, zoneNow } from "../memory/zones";
-import { closeAssignment, hasAsked, openAssignment } from "./agent-actions";
+import { hasAsked, openAssignment } from "./agent-actions";
+import { closeAssignment } from "./agent-turns/recover-agent-turns";
 import { type Desk, saveCursor } from "./desk-store";
 import {
   handOutOf,
