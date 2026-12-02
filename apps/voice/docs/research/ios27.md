@@ -300,6 +300,7 @@ swift-format **[V-local]**:
 **Memory-bounded playback**
 - `AVPlayer`/`AVPlayerItem` streams from the file and doesn't load it whole.
 - For hour-long files, one `AVPlayerItem` per file and `seek(to:)` is enough. Avoid `AVAudioPlayer` with `Data` **[U]**.
+- **VBR Ogg/Opus seeking requires `AVURLAssetPreferPreciseDurationAndTimingKey: true`** (`AVPlayerItem.precise(url:end:)`): without it, `AVPlayerItem(url:)` estimates duration and seek offsets from average bitrate, landing several seconds off in speech/silence recordings **[V-local]**.
 
 **Now Playing and remote commands** **[V-local]**
 - Set `MPNowPlayingInfoCenter.default().nowPlayingInfo` with title, duration, elapsed time and rate.
