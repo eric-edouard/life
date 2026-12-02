@@ -6,6 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { writeWhole } from "../../core/files";
 import { LIFE_CODE_DIR, PI_DIR } from "../../core/paths";
 import { HOME, isOwnLife } from "../../core/platform";
 import { exec } from "../../core/proc";
@@ -239,9 +240,12 @@ const escapedOf = (env: Record<string, string>): Record<string, string> =>
   );
 
 /** The connector's reads as pi's MCP entry: pi reads `$NAME` and a leading `!` in its values, so each is escaped. */
-export const piReadsOf = () => {
+export const piReadsOf = (withSecrets = true) => {
   const { secrets, ...r } = connectorReadsOf();
-  return { ...r, env: escapedOf({ ...r.env, ...secrets }) };
+  return {
+    ...r,
+    env: escapedOf(withSecrets ? { ...r.env, ...secrets } : r.env),
+  };
 };
 
 /** How deep `@` imports are followed, as Claude Code follows them. */
@@ -281,6 +285,57 @@ export const readClaudeHooks = (claude: string): ClaudeHookGroup[] => {
     return [];
   }
 };
+
+/** CLI flags isolating pi's tools, skills and context files for the main session and for a second Life's agents. */
+function isolationFlagsOf(isOwn: boolean, isMainSession?: boolean): string[] {
+  if (!isOwn) {
+    // Its door's and its reads' tools alone: no built-in tool, no extension tool (`web_fetch`, `subagent`).
+    return [
+      "--no-context-files",
+      "--no-skills",
+      "--tools",
+      [
+        "mcp__desk__*",
+        ...(isSecondLifeReading() ? [`mcp__${READS_SERVER}__*`] : []),
+      ].join(","),
+    ];
+  }
+  if (isMainSession) {
+    // The main session: Life's door and reads plus bash and read, none of his skills or CLAUDE.md (`MAIN_SESSION_TOOLS`).
+    return [
+      "--no-context-files",
+      "--no-skills",
+      "--tools",
+      `bash,read,mcp__desk__*,mcp__${READS_SERVER}__*`,
+    ];
+  }
+  return [];
+}
+
+/** Writes `settings.json` and (for non-main sessions) `AGENTS.md` atomically inside `agentDir`, preserving `results/`. */
+function writeAgentFiles(
+  agentDir: string,
+  claude: string,
+  isOwn: boolean,
+  isMainSession: boolean | undefined,
+  window: number | undefined
+) {
+  mkdirSync(agentDir, { recursive: true });
+  writeWhole(
+    join(agentDir, "settings.json"),
+    JSON.stringify(settingsOf(isOwn ? claude : undefined, window))
+  );
+  // The main session passes `--no-context-files`, so it leaves `AGENTS.md` untouched for concurrent agents.
+  if (isMainSession) {
+    return;
+  }
+  const instructions = isOwn ? readClaudeInstructions(claude) : undefined;
+  if (instructions) {
+    writeWhole(join(agentDir, "AGENTS.md"), instructions);
+  } else {
+    rmSync(join(agentDir, "AGENTS.md"), { force: true });
+  }
+}
 
 /**
  * pi's row for his own Life, or a second Life's (`isOwn` false: no login environment, context file, skill or built-in
@@ -398,21 +453,8 @@ export function piRowOf(
       isNew,
       isAsk
     );
-    mkdirSync(agentDir, { recursive: true });
+    writeAgentFiles(agentDir, place.claude, isOwn, a.isMainSession, window);
     const inForceFile = join(place.dir, "in-force", `${ref}.md`);
-    writeFileSync(
-      join(agentDir, "settings.json"),
-      JSON.stringify(settingsOf(isOwn ? place.claude : undefined, window))
-    );
-    // His global instructions, as his Claude sessions read them; a second Life's agent reads none.
-    const instructions = isOwn
-      ? readClaudeInstructions(place.claude)
-      : undefined;
-    if (instructions) {
-      writeFileSync(join(agentDir, "AGENTS.md"), instructions);
-    } else {
-      rmSync(join(agentDir, "AGENTS.md"), { force: true });
-    }
     return {
       command: [
         process.execPath,
@@ -430,18 +472,7 @@ export function piRowOf(
         ...(effort ? ["--thinking", effort] : []),
         "-e",
         extension,
-        ...(isOwn
-          ? []
-          : // Its door's and its reads' tools alone: no built-in tool, no extension tool (`web_fetch`, `subagent`).
-            [
-              "--no-context-files",
-              "--no-skills",
-              "--tools",
-              [
-                "mcp__desk__*",
-                ...(isSecondLifeReading() ? [`mcp__${READS_SERVER}__*`] : []),
-              ].join(","),
-            ]),
+        ...isolationFlagsOf(isOwn, a.isMainSession),
       ],
       env: {
         BUN_BE_BUN: "1",
@@ -458,7 +489,11 @@ export function piRowOf(
         [PI_EXTENSION_ENV.inForce]: inForceFile,
         // His own Life's agents read it, and a frozen copy's read that copy (`isSecondLifeReading`); a demo's, none.
         ...(isOwn || isSecondLifeReading()
-          ? { [PI_EXTENSION_ENV.reads]: JSON.stringify(piReadsOf()) }
+          ? {
+              [PI_EXTENSION_ENV.reads]: JSON.stringify(
+                piReadsOf(!a.isMainSession)
+              ),
+            }
           : {}),
         ...(isOwn
           ? {
@@ -466,9 +501,13 @@ export function piRowOf(
                 readClaudeHooks(place.claude)
               ),
               [PI_EXTENSION_ENV.own]: "1",
-              [PI_EXTENSION_ENV.search]: JSON.stringify(
-                settings().desk?.webSearch ?? WEB_SEARCH_CHAIN
-              ),
+              ...(a.isMainSession
+                ? { [PI_EXTENSION_ENV.main]: "1" }
+                : {
+                    [PI_EXTENSION_ENV.search]: JSON.stringify(
+                      settings().desk?.webSearch ?? WEB_SEARCH_CHAIN
+                    ),
+                  }),
             }
           : {}),
         [PI_EXTENSION_ENV.key]: process.env[KEY] ?? "",
