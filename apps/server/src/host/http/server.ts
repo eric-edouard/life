@@ -36,7 +36,8 @@ export function serve() {
   const local = listenWithRetry(
     LOCAL_PORT,
     createStatusReads(keyRefusal()).notFound(notFound),
-    { maxRequestBodySize: BODY }
+    // Disable Bun's 10 s default idle timeout: `/network/sign-in` holds display-and-wait polls (25 s) and first-time Synapse setup.
+    { idleTimeout: 0, maxRequestBodySize: BODY }
   );
   const why = off("connector");
   if (why) {
@@ -61,6 +62,7 @@ export function listenWithRetry(
   port: number,
   app: Hono,
   options: {
+    idleTimeout?: number;
     maxDelayMs?: number;
     maxRequestBodySize?: number;
     startDelayMs?: number;
@@ -79,7 +81,12 @@ export function listenWithRetry(
       return;
     }
     try {
-      server = listen(port, app, options.maxRequestBodySize);
+      server = listen(
+        port,
+        app,
+        options.maxRequestBodySize,
+        options.idleTimeout
+      );
     } catch (e) {
       const { message } = e as Error;
       if (message !== lastError) {
@@ -111,12 +118,18 @@ export function listenWithRetry(
 const notFound = () => new Response("not found", { status: 404 });
 
 /** One listener on loopback, for `app`'s routes; a port it can't take throws. */
-function listen(port: number, app: Hono, maxRequestBodySize?: number) {
+function listen(
+  port: number,
+  app: Hono,
+  maxRequestBodySize?: number,
+  idleTimeout?: number
+) {
   const server = Bun.serve({
     // No stack traces or source in an error page: much of this answers before a token.
     development: false,
     fetch: app.fetch,
     hostname: "127.0.0.1",
+    ...(idleTimeout === undefined ? {} : { idleTimeout }),
     ...(maxRequestBodySize ? { maxRequestBodySize } : {}),
     port,
   });

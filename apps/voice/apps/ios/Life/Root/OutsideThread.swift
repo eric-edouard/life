@@ -17,10 +17,6 @@ enum OutsideThread {
     case pendantPair, pendantReplace
     /// "Are you sure?" before an act that can't be taken back.
     case confirm(Confirmation)
-    /// A network's sign-in during setup, one network after another.
-    case networkSignIn(SignInAsk)
-    /// A network's own sign-in web page: an app can't put a web sign-in in its thread.
-    case networkPage(SignInStep.Cookies, title: String, caught: ([String: String]) -> Void)
     /// iOS's Files picker, for a folder.
     case filesPicker(picked: (Result<URL, any Error>) -> Void)
     #if DEBUG
@@ -135,11 +131,6 @@ private struct DoorLevel: ViewModifier {
                 door.open(.pendantPair)
             }
             .sheetStack()
-        case .networkSignIn(let ask): NetworkSignInSheet(ask: ask)
-        case .networkPage(let step, let title, let caught):
-            SignInWebView(step: step, caught: caught)
-                .sheetBars { SheetHeader(title: title) { door.close(from: level) } }
-                .presentationBackground(Palette.sheet)
         case .confirm, .filesPicker: EmptyView()
         #if DEBUG
             case .gallery: CatalogView { door.close(from: level) }

@@ -133,7 +133,7 @@ export function connector() {
     resource: `${origin}/mcp`,
   };
 }
-/** The app's status reads alone, by its local key: no tunnel ever points here. */
+/** The Mac app's local routes (`/status/integrations` and `/network/sign-in`), by its local key: no tunnel ever points here. */
 export const LOCAL_PORT = PUBLIC_PORT + 1;
 /** The desk's door (`desk/desk-door.ts`): its registered agents' MCP, on loopback only, one key per agent. */
 export const DOOR_PORT = PUBLIC_PORT + 2;

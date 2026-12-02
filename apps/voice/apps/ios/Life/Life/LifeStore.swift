@@ -69,8 +69,6 @@ final class LifeStore {
         let who: String
     }
 
-    /// The sign-in a fix card's tap asked for (`Check.Option.signsIn`): that card draws it in place of its answers.
-    var signingIn: SignInAsk?
     /// A pairing link he opened (the Camera, a paste): the pairing turn asks it, then checks it (`PairingCard`). A link
     /// could come from anywhere, so nothing is kept until he says so there.
     var pairOffer: PairOffer?
@@ -506,13 +504,6 @@ final class LifeStore {
     /// `life`: the Life it was decided for, when his tap was not on the screen now (a notification's button); else the
     /// one paired at this tap.
     func answer(_ request: AnswerRequest, for life: PairedLife? = nil) async {
-        // A sign-in option is never an answer (`answer_check` refuses it): it opens the network's sign-in in its card.
-        if let check = ask(request.ref)?.check,
-            let network = check.options.first(where: { request.options.contains($0.id) })?.signsIn
-        {
-            signingIn = SignInAsk(network: network, title: check.title, ref: check.ref)
-            return
-        }
         // A send in flight is never replaced or queued over: the old and the new would both go out.
         guard !state(of: .answer(ref: request.ref)).isRunning else { return }
         if life == nil, isOutOfReach, let origin = pairedOrigin, !request.isUndo {
@@ -529,11 +520,6 @@ final class LifeStore {
             try? await Task.sleep(for: .seconds(1))
         }
         await refreshItems()
-    }
-
-    /// One sign-in to `network`, step by step, on the Life paired now.
-    func signIn(_ network: String) -> NetworkSignIn {
-        NetworkSignIn(network: network) { [api] in try await api.signInToNetwork($0) }
     }
 
     /// His answer to a voice ask: who it is (`who`, for the line above the next one) or no one (`who` nil).

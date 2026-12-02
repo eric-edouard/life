@@ -102,8 +102,6 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   his words, carried by Ask Life's answer and set by his phone on receipt, never on spoken words; 30 Nov 2026). A
   security setting (Face ID before send) is turned down only with his Face ID on the phone, as a send asks it; turned up,
   at once
-- `sign_in_to_network` (his token: one bridge login step, passed on loopback, kept nowhere; only for a signed-out
-  network; 26 Nov 2026)
 - `ask_main_session` (his token, over the door's loopback, keeping nothing); his complaint reaches the caretaker only
   this way
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session at the door on his words; preview,
@@ -114,7 +112,7 @@ Its message poll first hears voice notes with no line (`hearVoiceNotes`): readin
 ## Life serves no page
 
 Only `/mcp`, its OAuth, the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
-`voice-forward.ts`), the status reads behind the local key, and the desk's door on loopback (one key per agent;
+`voice-forward.ts`), the status reads and local messaging sign-in (`POST /network/sign-in`) behind the local key (loopback `Host`, no `Origin`), and the desk's door on loopback (one key per agent;
 `/guard`, `/spending`, `/session` by a loopback `Host` only; `/main-session` behind the local key). Never take the
 local key on the public port (`docs/architecture.md`, "Pages").
 

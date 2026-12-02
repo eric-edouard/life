@@ -6,6 +6,8 @@ import SwiftUI
 struct Integration: Decodable, Identifiable {
   /// The backfill's line for a source: "reading 2019, about 3 hours left", or its paused import's.
   let backfill: String?
+  /// On a messaging integration: whether its bridge holds an active linked session (for WhatsApp, optional sending).
+  let bridgeLinked: Bool?
   /// "ai", "voice", "sources", "messaging" or "phone": the group setup's steps walk.
   let group: String
   /// What it holds, as one line: "48,000 messages since 2014".
@@ -16,6 +18,8 @@ struct Integration: Decodable, Identifiable {
   let icon: String
   let id: String
   let name: String
+  /// On a messaging integration: true only when its bridge needs app keys or signing in on this Mac.
+  let needsSignIn: Bool?
   /// What leaves the Mac for it, in one sentence.
   let privacy: String
   /// What it takes of his, in the order he meets it.
@@ -30,6 +34,11 @@ struct Integration: Decodable, Identifiable {
   /// Whether he turned it on: anything but off has a row in the menu.
   var isOn: Bool { state != .off }
 
+  /// The network name for a messaging integration (`network:<name>`), else nil.
+  var network: String? {
+    id.hasPrefix("network:") ? String(id.dropFirst("network:".count)) : nil
+  }
+
   /// Its Full Disk Access requirement, which macOS grants by hand in System Settings: none when it needs none.
   var fullDiskAccessRequirement: Requirement? {
     requirements.first { $0.kind == "permission" && $0.check == "full_disk_access" }
@@ -37,6 +46,9 @@ struct Integration: Decodable, Identifiable {
 
   /// Whether it can't be read without Full Disk Access.
   var needsFullDiskAccess: Bool { fullDiskAccessRequirement != nil }
+
+  /// Whether its Full Disk Access requirement is still missing.
+  var isMissingFullDiskAccess: Bool { fullDiskAccessRequirement?.done == false }
 
   /// The app's own icon while this Mac has that app, else a rounded square with the name's first letter: an integration
   /// wears what he knows it by.
@@ -65,6 +77,9 @@ struct Integration: Decodable, Identifiable {
     "phone": "/System/Applications/FaceTime.app",
     "screen": "/System/Applications/System Settings.app",
     "whatsapp": "/Applications/WhatsApp.app",
+    "telegram": "/Applications/Telegram.app",
+    "line": "/Applications/LINE.app",
+    "messenger": "/Applications/Messenger.app",
     "claude": "/Applications/Claude.app",
   ]
 

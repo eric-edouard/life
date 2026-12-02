@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { NETWORKS } from "./networks";
 
-test("every network says how it signs in from the phone: its bridge's login flow", () => {
+test("every network says how it signs in on the Mac: its bridge's login flow", () => {
   for (const n of NETWORKS) {
     expect(n.loginFlow.trim()).not.toBe("");
   }

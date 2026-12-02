@@ -25,13 +25,13 @@ export interface SignIn {
 }
 
 /**
- * One fix ask: its ref (stable while the cause lasts), its words, which of the fix's options it offers, and the network
- * its sign-in option signs in (his app opens the sign-in sheet on it: `sign_in_to_network`).
+ * One fix ask: its ref (stable while the cause lasts), its words, and which of the fix's options it offers.
+ * Messaging sign-in fixes point to Life on his Mac and clear automatically once the bridge reconnects.
  */
 export interface Fix {
   context: string;
   network?: string;
-  options: readonly ("keep" | "later" | "raise" | "sign-in")[];
+  options: readonly ("keep" | "later" | "raise")[];
   question: string;
   ref: string;
   title: string;
@@ -43,18 +43,18 @@ const dollars = (n: number) => `$${n.toFixed(n < 10 ? 2 : 0)}`;
 const signInFixOf = (n: SignIn): Fix =>
   n.state === "signed-out"
     ? {
-        context: `${n.label} signed Life out, so its messages stop reaching Life until you sign in again.`,
+        context: `${n.label} signed Life out, so its messages stop reaching Life until you sign back in from the Life menu bar on your Mac.`,
         network: n.name,
-        options: ["sign-in", "later"],
-        question: `Sign in to ${n.label} again?`,
+        options: ["later"],
+        question: `Sign in to ${n.label} again in Life on your Mac.`,
         ref: `fix:signed-out/${n.name}`,
         title: `Sign ${n.label} back in`,
       }
     : {
-        context: `Life reads and sends your ${n.label} messages once you sign in.`,
+        context: `Life reads and sends your ${n.label} messages once you sign in from the Life menu bar on your Mac.`,
         network: n.name,
-        options: ["sign-in", "later"],
-        question: `Connect ${n.label}?`,
+        options: ["later"],
+        question: `Connect ${n.label} in Life on your Mac.`,
         ref: `fix:not-linked/${n.name}`,
         title: `Connect ${n.label}`,
       };

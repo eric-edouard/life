@@ -301,7 +301,7 @@ interface Login {
 /** Why a bridge with these logins isn't working: never linked, or a login in a state it won't leave by itself. */
 export function blockOf(bridge: string, logins: Login[]) {
   if (logins.length === 0) {
-    return `${bridge} bridge not linked: sign in from the card on your phone`;
+    return `${bridge} bridge not linked: sign in in Life on your Mac`;
   }
   const down = logins.find(
     (l) => !PASSING.includes(l.state?.state_event ?? "")
@@ -315,7 +315,7 @@ export function blockOf(bridge: string, logins: Login[]) {
 const SIGNED_OUT = ["BAD_CREDENTIALS", "LOGGED_OUT"];
 
 /**
- * Whether he must sign the bridge in (the one rule, for the fix asks and `sign_in_to_network`): a login signed out, or
+ * Whether he must sign the bridge in (the one rule, for the fix asks and the Mac's local sign-in): a login signed out, or
  * none ever; none while every login works or is coming back by itself.
  */
 export function signInOf(

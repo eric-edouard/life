@@ -3,17 +3,24 @@
 // found, refreshed in the background (`latestBridgeChecks`).
 
 import { enabledSources } from "../memory/sources";
-import { isBridgeAdded, isBridgeLinked, readBlock } from "../sources/matrix";
+import {
+  blockOf,
+  isBridgeAdded,
+  isBridgeLinked,
+  readLogins,
+  signInOf,
+} from "../sources/matrix";
 import { NETWORKS, type Network } from "../sources/networks";
 import { needsAppKeys } from "./app-keys";
 
 /**
- * One network's bridge, as last checked: what it found, the command that fixes it, whether it waits on his keys, and
- * whether he is signed in (its bridge linked); none when the check itself failed.
+ * One network's bridge, as last checked: what it found, the command that fixes it, whether it waits on his keys or a
+ * sign-in (`needsSignIn`), and whether he is signed in (its bridge has an active login); none when the check itself failed.
  */
 interface BridgeCheck {
   command?: string;
   needsKeys?: true;
+  needsSignIn?: true;
   ok: boolean;
   signedIn?: boolean;
   text: string;
@@ -21,14 +28,14 @@ interface BridgeCheck {
 
 /**
  * Whether a network's bridge can read now: none needed for a network its own app is read from, its keys first when it
- * has app keys pending, then its bridge's live block check.
+ * has app keys pending, then its bridge's live login check.
  */
 async function readBridgeCheck(n: Network): Promise<BridgeCheck | undefined> {
   // A network its own app is read from (WhatsApp) has a bridge only for sending: no bridge is no problem.
   if (n.readByItsApp && !isBridgeAdded(n.name)) {
     return;
   }
-  return { ...(await bridgeStateOf(n)), signedIn: isBridgeLinked(n.name) };
+  return await bridgeStateOf(n);
 }
 
 /** What a network's bridge says now; the CLI's words go to `command`, alone. */
@@ -36,7 +43,9 @@ async function bridgeStateOf(n: Network): Promise<BridgeCheck> {
   if (!isBridgeAdded(n.name)) {
     return {
       command: `bun life bridge add ${n.name}`,
+      needsSignIn: true,
       ok: false,
+      signedIn: false,
       text: "no bridge",
     };
   }
@@ -44,12 +53,31 @@ async function bridgeStateOf(n: Network): Promise<BridgeCheck> {
     return {
       command: `bun life bridge link ${n.name}`,
       needsKeys: true,
+      needsSignIn: true,
       ok: false,
+      signedIn: false,
       text: "needs your app keys",
     };
   }
-  const why = await readBlock(n.name);
-  return why ? { ok: false, text: why } : { ok: true, text: "bridge running" };
+  try {
+    const logins = await readLogins(n.name);
+    const needsSignIn = signInOf(logins) !== undefined;
+    const why = blockOf(n.name, logins);
+    return why
+      ? {
+          ...(needsSignIn ? { needsSignIn: true as const } : {}),
+          ok: false,
+          signedIn: logins.length > 0 && !needsSignIn,
+          text: why,
+        }
+      : { ok: true, signedIn: true, text: "bridge running" };
+  } catch (e) {
+    return {
+      ok: false,
+      signedIn: isBridgeLinked(n.name),
+      text: `${n.name} bridge not answering: ${(e as Error).message}`,
+    };
+  }
 }
 
 /** Every network with something to check: its source is on, or its bridge is added. */
@@ -77,24 +105,37 @@ async function bridgeChecksNow() {
 let bridges = new Map<string, BridgeCheck>();
 let checkedAt = Number.NEGATIVE_INFINITY;
 let check: Promise<void> | undefined;
+let generation = 0;
+
+/** Drops the cached bridge state so the next integration read waits for a fresh check (after add, app keys, or sign-in). */
+export function forgetBridgeChecks() {
+  generation += 1;
+  check = undefined;
+  checkedAt = Number.NEGATIVE_INFINITY;
+}
 
 /**
  * Every network's bridge check as last found: the menu and setup read every 3 s and a check may take 10 s, so a stale
- * one starts a fresh one in the background (every 15 s at most). Only a process's first read waits for one (10 s at
- * most, once), so a fresh process, like the tick's source alert, sees its bridges.
+ * one starts a fresh one in the background (every 15 s at most). Only a process's first read (or after `forgetBridgeChecks`)
+ * waits for one (10 s at most, once), so setup and menu bar see a just-linked bridge immediately.
  */
 export async function latestBridgeChecks(): Promise<Map<string, BridgeCheck>> {
   if (!check && performance.now() - checkedAt > 15_000) {
+    const started = generation;
     // In a promise from the start: a check that throws at once never stops the snapshot or the next check.
     check = Promise.resolve()
       .then(() => bridgeChecksNow())
       .then((m) => {
-        bridges = m;
+        if (generation === started) {
+          bridges = m;
+          checkedAt = performance.now();
+        }
       })
       .catch(() => undefined)
       .finally(() => {
-        check = undefined;
-        checkedAt = performance.now();
+        if (generation === started) {
+          check = undefined;
+        }
       });
   }
   if (checkedAt === Number.NEGATIVE_INFINITY) {

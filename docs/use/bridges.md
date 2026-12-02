@@ -27,13 +27,14 @@ cookies another browser signed in for). Without Chrome, it asks you to paste one
 the developer tools' Network tab); LinkedIn revokes those within minutes. A linked network is turned on as a
 source, and Life starts copying it within seconds.
 
-## Sign in from your phone
+## Sign in from Life on your Mac
 
-When a bridge signs you out, or one is added and not linked yet, a card asks you to sign in ("Sign in to LINE again?",
-"Connect LINE?"). Its Sign in opens the network's own sign-in in Life's app, one step at a time: its web page, a short
-form, or a code to type in the network's app (the sheet waits while you switch to it). The sign-in goes from your phone
-to the bridge on your Mac; Life keeps none of it. Each network signs in one way (its `loginFlow`); the CLI uses the same.
-A network that is signed in already can't be signed in again from the phone. Telegram's own keys stay a Mac step.
+During Mac setup ("Any messaging apps?") or later from Life's menu bar ("Sign back in"), Life signs a bridge in locally
+on your Mac (`POST /network/sign-in` on `LOCAL_PORT`), one step at a time: a QR code (with phone fallback for WhatsApp
+and Telegram), Telegram's API keys, a short form and phone PIN (LINE), or a non-persistent web window (Instagram,
+Messenger, LinkedIn — macOS Passwords and 1Password autofill work, and the session is never written to disk). When a
+bridge signs you out, the phone card tells you to sign back in in Life on your Mac. A network that is already signed in
+can't be signed in again through this flow.
 
 While a bridge was signed out, its network keeps your messages: once it is back, the bridge catches up on them (up to
 500 a chat), and Life copies them as usual. They arrive late; one from a day already read is read at night.

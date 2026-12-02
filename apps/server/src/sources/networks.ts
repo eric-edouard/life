@@ -46,7 +46,7 @@ export function lineCallOf(text: string): CallNotice | undefined {
  * Every network on a bridge (`bun life bridge`, docs/use/bridges.md), each a source of its own (`memory/sources.ts`):
  * what he calls it, the bridge's repository, its release tag (`tag`, the one it is built from) and command to build, how
  * its notices say a call (`callOf`), the config keys he must fill in himself (`appKeys`), the bridge's login flow he signs
- * in with, from his phone or the CLI (`loginFlow`, required: `networks.test.ts`), and whether its app is what Life reads
+ * in with on his Mac or the CLI (`loginFlow`, required: `networks.test.ts`, plus optional `fallbackLoginFlow`), and whether its app is what Life reads
  * (`readByItsApp`: WhatsApp's). The one list.
  */
 export const NETWORKS = [
@@ -119,6 +119,7 @@ export const NETWORKS = [
         ? `https://t.me/${handle.replace("@", "")}`
         : undefined,
     cmd: "cmd/mautrix-telegram",
+    fallbackLoginFlow: "phone",
     integration: {
       privacy:
         "Signed in through Life's bridge on this computer: your Telegram messages come straight to it, then what Life reads goes to the AI you chose.",
@@ -129,7 +130,7 @@ export const NETWORKS = [
       },
     },
     label: "Telegram",
-    loginFlow: "phone",
+    loginFlow: "qr",
     name: "telegram",
     repo: "mautrix/telegram",
     tag: "v0.2611.0",
@@ -153,6 +154,7 @@ export const NETWORKS = [
   },
   {
     cmd: "cmd/mautrix-whatsapp",
+    fallbackLoginFlow: "phone",
     integration: {
       privacy:
         "Read from the WhatsApp app on this Mac; its bridge on this computer only sends what you approve. What Life reads goes to the AI you chose.",
@@ -163,7 +165,7 @@ export const NETWORKS = [
       },
     },
     label: "WhatsApp",
-    loginFlow: "phone",
+    loginFlow: "qr",
     name: "whatsapp",
     // Its reading stays the Mac app's source (`sources/whatsapp.ts`); the bridge is how Life sends and opens chats.
     readByItsApp: true,
@@ -185,5 +187,6 @@ export type Network = (typeof NETWORKS)[number] & {
   };
   callOf?: (text: string) => CallNotice | undefined;
   chatLinkOf?: (handle: string) => string | undefined;
+  fallbackLoginFlow?: string;
   readByItsApp?: true;
 };

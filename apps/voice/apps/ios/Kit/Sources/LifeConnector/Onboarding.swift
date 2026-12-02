@@ -1,14 +1,12 @@
 import Foundation
 
-/// What the first pairing asks after the phone's setup list (`PhoneAccess`): his messaging apps, then the setup
-/// interview that ends it.
+/// What the first pairing asks after the phone's setup list (`PhoneAccess`): the setup interview that ends it.
 public enum OnboardingStep: String, Codable, CaseIterable, Sendable {
-    case messaging, setupInterview
+    case setupInterview
 
     /// Why he would want it.
     public var why: String {
         switch self {
-        case .messaging: "So I can read your chats and draft your replies:"
         case .setupInterview:
             "Tell me what’s going on in your life right now: what you’re working on, who matters, what you want this year."
         }
@@ -17,7 +15,6 @@ public enum OnboardingStep: String, Codable, CaseIterable, Sendable {
     /// What it asks.
     public var question: String {
         switch self {
-        case .messaging: "which of these do you use?"
         case .setupInterview: "Just talk."
         }
     }
@@ -25,7 +22,6 @@ public enum OnboardingStep: String, Codable, CaseIterable, Sendable {
     /// What the thread says once he left it.
     public var leftTitle: String {
         switch self {
-        case .messaging: "Connect your messaging apps"
         case .setupInterview: "Tell Life what’s going on"
         }
     }
@@ -243,7 +239,7 @@ public struct Onboarding: Codable, Equatable, Sendable {
     public mutating func begin() { isBegun = true }
 
     /// The step to ask now: the first he has not answered and the phone has no answer for; none before it begins.
-    public func next(known: Set<OnboardingStep>) -> OnboardingStep? {
+    public func next(known: Set<OnboardingStep> = []) -> OnboardingStep? {
         guard isBegun else { return nil }
         return OnboardingStep.allCases.first { !answered.contains($0) && !known.contains($0) }
     }
@@ -265,15 +261,8 @@ public struct Onboarding: Codable, Equatable, Sendable {
     }
 
     /// The ones he left that the phone still has no answer for, in the order he met them.
-    public func shownLeft(known: Set<OnboardingStep>) -> [OnboardingStep] {
+    public func shownLeft(known: Set<OnboardingStep> = []) -> [OnboardingStep] {
         OnboardingStep.allCases.filter { left.contains($0) && !known.contains($0) }
-    }
-
-    /// The steps the phone already has an answer for, never asked: messaging once nothing is left to connect from the
-    /// phone, or when Life's list could not be read (nil), so an empty box is never asked; a later launch reads it
-    /// again. The setup interview is never known: only he answers it, or leaves it.
-    public static func known(messaging: [Integration]?) -> Set<OnboardingStep> {
-        messaging?.contains(where: { $0.isSignedInFromPhone && !$0.isOn }) ?? false ? [] : [.messaging]
     }
 
     /// What he reads first: what Life already reads on his computer, at most three names in his order.
@@ -301,6 +290,4 @@ public struct Onboarding: Codable, Equatable, Sendable {
     public static let allOnPhone = "That’s all I need on your phone."
     public static let waits = "Sure. It waits with the rest, never a reminder."
     public static let leftLine = "From setup · Later"
-    public static let chatsArrive = "Done. Your chats arrive over the next hour."
-    public static let sendNever = "Nothing is sent in your name unless you say Send."
 }

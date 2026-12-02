@@ -10,13 +10,14 @@ import {
   submitLoginStep,
 } from "../sources/matrix";
 import { NETWORKS, type Network } from "../sources/networks";
-import { afterLinked } from "./bridges";
+import { pendingAppKeys } from "./app-keys";
+import { afterLinked, ensureBridgeAdded, saveAppKeys } from "./bridges";
 
-// His app's sign-in to a messaging network (`sign_in_to_network`, docs/plans/2026-11-26-sign-in-from-phone.md): one
-// bridge login step per call, by the network's `loginFlow`, on loopback. Life keeps no login of its own: the phone
-// carries `loginId`, `stepId` and `type` between calls, and the answers live only in the call (never logged, never
-// stored). The one thing held here is a display-and-wait step's call to the bridge, which blocks while he types the
-// code in the network's app: iOS cuts a request when the app leaves the screen, so the wait outlives his request.
+// The Mac app's local sign-in to a messaging network (`POST /network/sign-in` on `LOCAL_PORT`, never `/mcp`):
+// one bridge login step per call, by the network's `loginFlow` (or `fallbackLoginFlow`), on loopback. Life keeps no
+// login of its own: the app carries `loginId`, `stepId` and `type` between calls, and the answers live only in the call
+// (never logged, never stored). A display-and-wait step's call to the bridge is held in `waits` so short HTTP polls
+// observe QR scans / PIN confirmations without duplicating bridge calls.
 
 /** An id the bridge gave, sent back in its URL's path: one segment, never `.` or `..`. */
 const StepId = z.string().regex(/^(?!\.{1,2}$)[\w.:-]{1,200}$/);
@@ -27,21 +28,24 @@ export const NetworkSignIn = z
       .record(z.string(), z.string())
       .optional()
       .describe(
-        "The step's values by field id: a form's, or a cookie step's (cookies, headers, `extract_js` results); none for `display_and_wait`"
+        "The step's values by field id: app keys, a form's, or a cookie step's (cookies, headers, `extract_js` results); none for `display_and_wait`"
       ),
+    flow: StepId.optional().describe(
+      "Optional login flow override (must match the network's `loginFlow` or `fallbackLoginFlow`)"
+    ),
     loginId: StepId.optional().describe("The `loginId` of the step answered"),
     network: z.enum(NETWORKS.map((n) => n.name) as [Network["name"]]),
     stepId: StepId.optional().describe("The `stepId` of the step answered"),
     type: z
-      .enum(["cookies", "display_and_wait", "user_input"])
+      .enum(["app_keys", "cookies", "display_and_wait", "user_input"])
       .optional()
       .describe("The `type` of the step answered"),
   })
   .strict();
 type NetworkSignIn = z.infer<typeof NetworkSignIn>;
 
-/** One step as the phone draws it: only what it draws, never the bridge's whole answer. */
-const stepOf = (s: LoginStep) => ({
+/** One step as the Mac app draws it: only what it draws, never the bridge's whole answer. */
+const stepOf = (s: LoginStep, fallbackFlow?: string) => ({
   ...(s.cookies && {
     cookies: {
       extractJs: s.cookies.extract_js,
@@ -63,6 +67,7 @@ const stepOf = (s: LoginStep) => ({
   ...(s.display_and_wait && {
     display: { data: s.display_and_wait.data, type: s.display_and_wait.type },
   }),
+  ...(fallbackFlow ? { fallbackFlow } : {}),
   ...(s.user_input && {
     fields: (s.user_input.fields ?? []).map((f) => ({
       description: f.description,
@@ -77,8 +82,8 @@ const stepOf = (s: LoginStep) => ({
   type: s.type,
 });
 
-/** How long one request holds a display step's wait before answering `waiting`; and its progress pings. */
-export const HOLD = { ms: MIN, pingMs: 10_000 };
+/** How long one local HTTP request holds a display step's wait before answering `waiting`; and its progress pings. */
+export const HOLD = { ms: 25_000, pingMs: 10_000 };
 /** A wait nobody came back for is dropped: the bridge's own call ends at 10 minutes. */
 const WAIT_KEPT = 15 * MIN;
 
@@ -91,6 +96,9 @@ const waits = new Map<
 /** What the bridge said, in his words: a refusal, a wait past its time, or a bridge that can't be reached. */
 function refusalOf(e: unknown, n: Network) {
   const { message, name } = e as Error;
+  if (message.startsWith("Not done:")) {
+    return new Error(message);
+  }
   if (name === "TimeoutError") {
     return new Error("Not done: that took too long. Try again.");
   }
@@ -101,6 +109,23 @@ function refusalOf(e: unknown, n: Network) {
     `Not done: Life can't reach the ${n.label} bridge on your Mac right now.`
   );
 }
+
+/** Validates an optional flow override against the network's own primary and fallback login flows. */
+function flowOf(n: Network, requested?: string) {
+  if (!requested) {
+    return n.loginFlow;
+  }
+  if (requested === n.loginFlow || requested === n.fallbackLoginFlow) {
+    return requested;
+  }
+  throw new Error(`Not done: ${n.label} doesn't support that sign-in method.`);
+}
+
+/** The alternate flow to offer in the UI when the current flow isn't already the fallback. */
+const fallbackFor = (n: Network, chosen: string) =>
+  n.fallbackLoginFlow && chosen !== n.fallbackLoginFlow
+    ? n.fallbackLoginFlow
+    : undefined;
 
 /** Only a network he must sign in (signed out, or never linked): never one whose login works, so no account is swapped. */
 async function gate(n: Network) {
@@ -129,13 +154,13 @@ const linkedOf = (n: Network, step: Promise<LoginStep>) =>
     }
   );
 
-/** The answer to the phone: the next step, or done (the network linked, its source on). */
-const answerOf = (n: Network, step: LoginStep) =>
+/** The answer to the Mac app: the next step, or done (the network linked, its source on). */
+const answerOf = (n: Network, step: LoginStep, fallbackFlow?: string) =>
   step.type === "complete"
     ? { network: n.name, status: "done" }
-    : { status: "step", step: stepOf(step) };
+    : { status: "step", step: stepOf(step, fallbackFlow) };
 
-/** A display step: its wait, started once, held for `HOLD.ms` with pings; `waiting` when he is still in the other app. */
+/** A display step: its wait, started once, held for `HOLD.ms`; `waiting` while he has not scanned/confirmed yet. */
 async function heldWait(
   n: Network,
   step: { login_id: string; step_id: string },
@@ -195,23 +220,102 @@ async function heldWait(
   }
 }
 
+/** Synthesizes the `app_keys` step when a bridge (Telegram) needs user-supplied API credentials before it can start. */
+const appKeyFieldType = (isSecret: boolean, isNumber: boolean) => {
+  if (isSecret) {
+    return "password";
+  }
+  return isNumber ? "number" : "text";
+};
+
+const noop = () => undefined;
+
+function appKeysStepOf(
+  n: Network,
+  pending: { isNumber: boolean; path: string }[],
+  chosenFlow: string
+) {
+  const keys = n.appKeys;
+  if (!keys) {
+    return;
+  }
+  return {
+    status: "step" as const,
+    step: {
+      ...(fallbackFor(n, chosenFlow)
+        ? { fallbackFlow: fallbackFor(n, chosenFlow) }
+        : {}),
+      fields: pending.map(({ isNumber, path }) => ({
+        id: path,
+        name: path.split(".").pop() ?? path,
+        type: appKeyFieldType(keys.secret.includes(path), isNumber),
+      })),
+      instructions: `${n.label} needs your own keys from ${keys.opens}. ${keys.hint}`,
+      loginId: "app_keys",
+      opens: keys.opens,
+      stepId: "app_keys",
+      type: "app_keys" as const,
+    },
+  };
+}
+
+/** Optional dependency hooks for tests; production uses the real bridge helpers. */
+export interface SignInDeps {
+  ensureBridgeAdded?: typeof ensureBridgeAdded;
+  pendingAppKeys?: typeof pendingAppKeys;
+  saveAppKeys?: typeof saveAppKeys;
+}
+
 /**
- * `sign_in_to_network`: `{network}` starts its `loginFlow` (only while he must sign it in); with `loginId`, `stepId`,
- * `type` and `answers`, one step answered. The answer is the next step, `waiting` (ask again with the same step), or
- * `done`.
+ * Local host sign-in (`POST /network/sign-in`): `{network, flow?}` adds the bridge if needed, asks for `app_keys` if
+ * pending, then starts its `loginFlow` (only while he must sign it in); with `loginId`, `stepId`, `type` and `answers`,
+ * one step answered. The answer is the next step, `waiting` (ask again with the same step), or `done`.
  */
 export async function signInToNetwork(
   a: NetworkSignIn,
-  report: (step: Record<string, unknown>) => void
+  report: (step: Record<string, unknown>) => void = noop,
+  deps: SignInDeps = {}
 ) {
   const n = NETWORKS.find((x) => x.name === a.network) as Network;
+  const ensure = deps.ensureBridgeAdded ?? ensureBridgeAdded;
+  const pendingOf = deps.pendingAppKeys ?? pendingAppKeys;
+  const saveKeys = deps.saveAppKeys ?? saveAppKeys;
   if (!(a.loginId || a.stepId || a.type || a.answers)) {
+    const chosen = flowOf(n, a.flow);
+    if (!isBridgeAdded(n.name)) {
+      await ensure(n).catch((e: unknown) => {
+        throw refusalOf(e, n);
+      });
+    }
+    const pending = await pendingOf(n).catch(() => []);
+    if (pending.length > 0) {
+      const step = appKeysStepOf(n, pending, chosen);
+      if (step) {
+        return step;
+      }
+    }
     await gate(n);
-    return answerOf(n, await linkedOf(n, startLogin(n.name, n.loginFlow)));
+    return answerOf(
+      n,
+      await linkedOf(n, startLogin(n.name, chosen)),
+      fallbackFor(n, chosen)
+    );
   }
   if (!(a.loginId && a.stepId && a.type)) {
     throw new Error(
       "Not done: a step needs its `loginId`, `stepId` and `type`."
+    );
+  }
+  if (a.type === "app_keys") {
+    const chosen = flowOf(n, a.flow);
+    await saveKeys(n, a.answers ?? {}).catch((e: unknown) => {
+      throw refusalOf(e, n);
+    });
+    await gate(n);
+    return answerOf(
+      n,
+      await linkedOf(n, startLogin(n.name, chosen)),
+      fallbackFor(n, chosen)
     );
   }
   const step = { login_id: a.loginId, step_id: a.stepId };

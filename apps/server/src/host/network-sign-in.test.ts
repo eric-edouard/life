@@ -1,0 +1,313 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { readSettings, setSettings } from "../core/settings";
+import { BRIDGES } from "../sources/matrix";
+import { HOLD, NetworkSignIn, signInToNetwork } from "./network-sign-in";
+
+// Local host messaging sign-in (`host/network-sign-in.ts`): auto-adds missing bridges, handles Telegram app_keys
+// before `readLogins`, validates fallback flows, holds display-and-wait polls, and never echoes submitted credentials.
+
+const PASSWORD = "made-up-pw-7731";
+const noop = () => undefined;
+const seen: { body: string; path: string }[] = [];
+let state = "LOGGED_OUT";
+let refuseStep = false;
+let release: (() => void) | undefined;
+
+const bridge = Bun.serve({
+  async fetch(req) {
+    const path = new URL(req.url).pathname.replace(
+      "/_matrix/provision/v3/",
+      ""
+    );
+    seen.push({ body: await req.text(), path });
+    if (path === "whoami") {
+      return Response.json({
+        logins: [{ state: { state_event: state } }],
+      });
+    }
+    if (path.startsWith("login/start/")) {
+      return Response.json({
+        instructions: "Sign in with your LINE email.",
+        login_id: "L1",
+        step_id: "s1",
+        type: "user_input",
+        unknown_to_the_host: "dropped",
+        user_input: {
+          fields: [
+            { id: "email", name: "Email", type: "email" },
+            { id: "password", name: "Password", type: "password" },
+          ],
+        },
+      });
+    }
+    if (path === "login/step/L1/s1/user_input") {
+      return refuseStep
+        ? Response.json({ error: `bad password ${PASSWORD}` }, { status: 400 })
+        : Response.json({
+            display_and_wait: { data: "482913", type: "code" },
+            instructions: "Enter this PIN in LINE.",
+            login_id: "L1",
+            step_id: "s2",
+            type: "display_and_wait",
+          });
+    }
+    await new Promise<void>((done) => {
+      release = done;
+    });
+    return Response.json({
+      complete: { user_login_id: "u1" },
+      login_id: "L1",
+      step_id: "s3",
+      type: "complete",
+    });
+  },
+  port: 0,
+});
+
+const dir = join(BRIDGES, "line");
+const config = join(dir, "config.yaml");
+const kept = existsSync(config) ? readFileSync(config, "utf8") : undefined;
+const tgDir = join(BRIDGES, "telegram");
+const tgConfig = join(tgDir, "config.yaml");
+const tgKept = existsSync(tgConfig)
+  ? readFileSync(tgConfig, "utf8")
+  : undefined;
+const { sources } = readSettings();
+const hold = { ...HOLD };
+
+beforeAll(() => {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    config,
+    `appservice:\n  port: ${bridge.port}\nprovisioning:\n  shared_secret: s3cret\n`
+  );
+  mkdirSync(tgDir, { recursive: true });
+  writeFileSync(
+    tgConfig,
+    `appservice:\n  port: ${bridge.port}\nprovisioning:\n  shared_secret: s3cret\n`
+  );
+  setSettings({ sources: sources.filter((s) => s !== "line") });
+  HOLD.ms = 100;
+});
+
+afterAll(() => {
+  bridge.stop(true);
+  if (kept === undefined) {
+    rmSync(config, { force: true });
+  } else {
+    writeFileSync(config, kept);
+  }
+  if (tgKept === undefined) {
+    rmSync(tgConfig, { force: true });
+  } else {
+    writeFileSync(tgConfig, tgKept);
+  }
+  setSettings({ sources });
+  Object.assign(HOLD, hold);
+});
+
+test("schema rejects path-traversal step ids before any bridge call", () => {
+  for (const loginId of ["..", ".", "a/b"]) {
+    expect(
+      NetworkSignIn.safeParse({
+        loginId,
+        network: "line",
+        stepId: "s1",
+        type: "user_input",
+      }).success
+    ).toBe(false);
+  }
+});
+
+test("a network whose login works is never signed in again: no account swapped", async () => {
+  state = "CONNECTED";
+  await expect(signInToNetwork({ network: "line" })).rejects.toThrow(
+    "Not done: LINE doesn't need signing in now."
+  );
+  state = "LOGGED_OUT";
+  expect(seen.some((s) => s.path.startsWith("login/"))).toBe(false);
+});
+
+test("unsupported flow override is refused; Telegram defaults to qr with phone fallback", async () => {
+  await expect(
+    signInToNetwork({ flow: "phone", network: "line" })
+  ).rejects.toThrow("Not done: LINE doesn't support that sign-in method.");
+
+  const qrStart = await signInToNetwork({ network: "telegram" }, noop, {
+    pendingAppKeys: () => Promise.resolve([]),
+  });
+  expect(seen.at(-1)?.path).toBe("login/start/qr");
+  expect(qrStart).toMatchObject({
+    status: "step",
+    step: { fallbackFlow: "phone" },
+  });
+
+  const phoneStart = await signInToNetwork(
+    { flow: "phone", network: "telegram" },
+    noop,
+    { pendingAppKeys: () => Promise.resolve([]) }
+  );
+  expect(seen.at(-1)?.path).toBe("login/start/phone");
+  expect(phoneStart.status).toBe("step");
+  expect(JSON.stringify(phoneStart)).not.toContain("fallbackFlow");
+});
+
+test("Telegram pending app_keys are returned before reading logins, then saved and login starts", async () => {
+  const beforeWhoami = seen.filter((s) => s.path === "whoami").length;
+  const saved: Record<string, string>[] = [];
+  const step = await signInToNetwork({ network: "telegram" }, noop, {
+    pendingAppKeys: () =>
+      Promise.resolve([
+        { isNumber: true, path: "network.api_id" },
+        { isNumber: false, path: "network.api_hash" },
+      ]),
+  });
+  // Must NOT call whoami before returning app_keys (exiting Telegram bridge would fail whoami).
+  expect(seen.filter((s) => s.path === "whoami").length).toBe(beforeWhoami);
+  expect(step).toEqual({
+    status: "step",
+    step: {
+      fallbackFlow: "phone",
+      fields: [
+        { id: "network.api_id", name: "api_id", type: "number" },
+        { id: "network.api_hash", name: "api_hash", type: "password" },
+      ],
+      instructions:
+        "Telegram needs your own keys from https://my.telegram.org. Log in with your phone number, then open API development tools.",
+      loginId: "app_keys",
+      opens: "https://my.telegram.org",
+      stepId: "app_keys",
+      type: "app_keys",
+    },
+  });
+
+  const next = await signInToNetwork(
+    {
+      answers: {
+        "network.api_hash": "hash123",
+        "network.api_id": "42",
+      },
+      flow: "phone",
+      loginId: "app_keys",
+      network: "telegram",
+      stepId: "app_keys",
+      type: "app_keys",
+    },
+    noop,
+    {
+      saveAppKeys: (_n, answers) => {
+        saved.push(answers);
+        return Promise.resolve();
+      },
+    }
+  );
+  expect(saved).toEqual([
+    { "network.api_hash": "hash123", "network.api_id": "42" },
+  ]);
+  expect(seen.at(-1)?.path).toBe("login/start/phone");
+  expect(next).toMatchObject({ status: "step" });
+});
+
+test("missing bridge is auto-added on start via ensureBridgeAdded", async () => {
+  const added: string[] = [];
+  const res = await signInToNetwork({ network: "messenger" }, noop, {
+    ensureBridgeAdded: (n) => {
+      added.push(n.name);
+      return Promise.reject(new Error("Not done: no messenger binary"));
+    },
+  }).catch((e: Error) => e.message);
+  expect(added).toEqual(["messenger"]);
+  expect(res).toBe("Not done: no messenger binary");
+});
+
+test("a refused step says so in his words, never with what he typed", async () => {
+  refuseStep = true;
+  const err = await signInToNetwork({
+    answers: { email: "mia@example.com", password: PASSWORD },
+    loginId: "L1",
+    network: "line",
+    stepId: "s1",
+    type: "user_input",
+  }).catch((e: Error) => e.message);
+  refuseStep = false;
+  expect(err).toBe("Not done: LINE didn't accept that. Try again.");
+  expect(err).not.toContain(PASSWORD);
+});
+
+test("signed out: loginFlow starts, display_and_wait holds across polls, then done turns source on", async () => {
+  const first = await signInToNetwork({ network: "line" });
+  expect(seen.at(-1)?.path).toBe(
+    "login/start/dev.highest.matrix.line.email_login"
+  );
+  expect(first).toMatchObject({
+    status: "step",
+    step: {
+      fields: [
+        { id: "email", name: "Email", type: "email" },
+        { id: "password", name: "Password", type: "password" },
+      ],
+      instructions: "Sign in with your LINE email.",
+      loginId: "L1",
+      stepId: "s1",
+      type: "user_input",
+    },
+  });
+
+  const pin = await signInToNetwork({
+    answers: { email: "mia@example.com", password: PASSWORD },
+    loginId: "L1",
+    network: "line",
+    stepId: "s1",
+    type: "user_input",
+  });
+  expect(JSON.parse(seen.at(-1)?.body ?? "")).toEqual({
+    email: "mia@example.com",
+    password: PASSWORD,
+  });
+  expect(pin).toMatchObject({
+    status: "step",
+    step: {
+      display: { data: "482913", type: "code" },
+      type: "display_and_wait",
+    },
+  });
+
+  const waitStep = {
+    loginId: "L1",
+    network: "line" as const,
+    stepId: "s2",
+    type: "display_and_wait" as const,
+  };
+  expect(await signInToNetwork(waitStep)).toEqual({
+    loginId: "L1",
+    status: "waiting",
+    stepId: "s2",
+  });
+  expect((await signInToNetwork(waitStep)).status).toBe("waiting");
+  expect(
+    seen.filter((s) => s.path === "login/step/L1/s2/display_and_wait").length
+  ).toBe(1);
+
+  release?.();
+  await Bun.sleep(50);
+  expect(readSettings().sources).toContain("line");
+  expect(await signInToNetwork(waitStep)).toEqual({
+    network: "line",
+    status: "done",
+  });
+  // Back after wait dropped, linked meanwhile: done.
+  state = "CONNECTED";
+  expect(await signInToNetwork(waitStep)).toEqual({
+    network: "line",
+    status: "done",
+  });
+  state = "LOGGED_OUT";
+});

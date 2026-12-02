@@ -28,10 +28,7 @@ with the device token only when its Apple Health source is enabled.
 ## Where secrets live
 
 - **The iPhone:** its device token in the Keychain, this device only (`AfterFirstUnlockThisDeviceOnly`); the server's
-  address in the app's defaults. Signing a messaging network back in (`NetworkSignInSteps`), the app opens the network's
-  sign-in page in a web view with no stored data (a non-persistent `WKWebsiteDataStore`, gone with its sheet); the
-  cookies, passwords and codes it reads or he types stay in memory, go once to Life's `sign_in_to_network`, and are
-  never written to disk, the Keychain or a log (a credential field is never dictated).
+  address in the app's defaults. Messaging bridge sign-in happens only in Life on the Mac (never on iPhone).
 - **The Mac:** `~/Library/Application Support/Life/voice-quiet/secrets.json` (mode 0600 in a 0700 folder) holds the
   tokens Life.app's voice mints, the ElevenLabs key and the helper's
   Claude sign-in; Codex's sign-in is in the helper's own Codex home beside it. `~/Library/Application Support/Life/voice/server.env` (mode 0600; Life refuses to start the server

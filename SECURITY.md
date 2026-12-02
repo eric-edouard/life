@@ -260,9 +260,11 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
 - On Windows, the update check: `life.exe` reads `releases.win.json` and downloads its package from `github.com`, at
   start and every 6 hours, while `updateChecks` is on (Velopack's `Update.exe` applies it on this PC; no Velopack server
   is involved). The file's sha256 and size are checked against the feed before it is installed.
-- To a messaging network, through its bridge, on his sign-in from his app (`sign_in_to_network`): the cookies, password
-  and codes he gives there, once, from his phone over his tailnet to the bridge on loopback; Life stores none and logs
-  none; the bridge keeps its session as when he links on the Mac (his yes of 26 Nov 2026).
+- To a messaging network, through its bridge, on his sign-in from Life on his Mac (`POST /network/sign-in` on
+  `LOCAL_PORT`, never `/mcp`): the cookies, password and codes he gives there, once, on loopback from `Life.app` to the
+  bridge (with cookie steps running in a non-persistent `WKWebsiteDataStore` torn down on close); Life stores none and
+  logs none; the bridge keeps its session as when he links via the CLI (his yes of 26 Nov 2026; moved to host-only on
+  2 Dec 2026).
 
 ## Known risks
 
@@ -277,9 +279,9 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
 - The phone's notification extension reads the app's tokens (Life's and the voice server's: one Keychain group), to read a card
   for its notification (`NotificationService`). A draft sent from a notification, on the phone or the Watch, rests on
   that device being unlocked, and on Face ID at that tap only when his setting asks for it (`NotificationContent`).
-- The connector's `sign_in_to_network` signs a messaging network's bridge in, owner's token only, and only while it is
-  signed out or never linked. A client holding his token (a paired assistant) could be steered into signing a
-  signed-out network in to another account.
+- Local messaging sign-in (`POST /network/sign-in`) is served only on `LOCAL_PORT` (`127.0.0.1`), gated by `Host`
+  validation, no-`Origin` rejection, and `LIFE_STATE_DIR/local.key`, and only signs in a network that is signed out or
+  never linked. It is not exposed on `/mcp` or to paired phones or assistants.
 - A one-off project's backup carries its working files, not its git history (life#1607), and leaves out any file starting `.env`. A secret kept in another file is in the backup; no scan runs. A vault for project secrets is life#1601.
 - The Mac link's relay forwards the iPhone app's traffic when a direct path fails. It is encrypted end to end between
   the Mac's and the phone's keys, so the relay can't read it. It sees metadata: the devices' IP addresses, when they

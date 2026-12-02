@@ -237,7 +237,7 @@ function voiceHealthOf(f: VoiceFacts): IntegrationHealth {
 const SIGN_IN_WHY: Record<"google" | "network" | "claude", string> = {
   claude: "Sign in to Claude.",
   google: "Sign in with Google.",
-  network: "Sign in from your phone.",
+  network: "Sign in in Life on your Mac.",
 };
 
 /** A requirement he meets by a step of his own: every kind but a device. */

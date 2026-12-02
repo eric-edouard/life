@@ -94,7 +94,6 @@ import { deleteFromMemoryTool } from "./mcp-deletions";
 import { designCatalogTool } from "./mcp-design-catalog";
 import { integrationsTool } from "./mcp-integrations";
 import { mainSessionTool } from "./mcp-main-session";
-import { networkSignInTool } from "./mcp-network-sign-in";
 import { personPicturesTool } from "./mcp-people";
 import { spendingTool } from "./mcp-spending";
 import {
@@ -316,7 +315,6 @@ export function buildServer(readsOnly = false) {
     spendingTool(server, NOT_HIS);
     deleteFromMemoryTool(server, NOT_HIS);
     mainSessionTool(server, NOT_HIS);
-    networkSignInTool(server, NOT_HIS);
     tool(
       server,
       "read_resource_samples",

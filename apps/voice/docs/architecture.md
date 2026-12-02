@@ -128,9 +128,7 @@ count, so the app writes the notification's text from the connector and sets the
 Everyone a read names is a `Party`, kept by ref in `LifeStore.parties` (a `PartyBook`: the newest read of each wins,
 and a read begun before a new pairing changes nothing), whose pictures `PictureCache` fetches in batches; every screen draws a person or an organization with `DesignSystem/PartyPieces.swift` (`PartyDisc` and the
 row, pick and chip built on it), never initials of its own; a draft's chat strip names its senders and marks its
-network the chat's way (`DesignSystem/DraftBlock.swift`). A fix card's sign-in sets `LifeStore.signingIn`, which
-that card draws in place as `NetworkSignInSteps` (the network's own web page alone is a sheet); its `NetworkSignIn` (Kit)
-holds the one sign-in's step while it shows, nothing kept after it.
+network the chat's way (`DesignSystem/DraftBlock.swift`). Messaging bridge sign-in lives on the Mac host (`Life.app`), never on iPhone.
 
 **Databases.** `source.sqlite` is the audio itself and gates ACK: losing a row there loses recordings.
 `library.sqlite` is what the owner sees and edits. `timeline.sqlite` is the scanned timeline, and `upload.sqlite` how far uploads went: one cursor;

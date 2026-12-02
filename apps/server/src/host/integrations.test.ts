@@ -73,7 +73,7 @@ test("every source, network and engine that needs something of him carries its t
   }
 });
 
-test("a network's requirements: its app keys first, then signing in from his phone", () => {
+test("a network's requirements: its app keys first, then signing in on the Mac", () => {
   const telegram = sourceOf("telegram");
   expect(requirementsOf(telegram)).toEqual([
     { kind: "key", name: "telegram", opens: "https://my.telegram.org" },

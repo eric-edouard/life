@@ -182,6 +182,36 @@ struct Status: Decodable {
 
   /// Every integration, in the order a user meets them: what the setup window and the menu show.
   func integrations() async -> [Integration]? { await read("status/integrations") }
+
+  /// One local messaging sign-in step (`POST /network/sign-in` on `LOCAL_PORT`, never `/mcp`).
+  /// Uses a 900 s timeout so first-time Synapse setup (`uv venv` + `uv pip install`) and held waits never time out early.
+  func signInToNetwork(_ request: SignInRequest) async throws -> SignInReply {
+    guard let endpoint = URL(string: url + "network/sign-in") else {
+      throw NetworkSignInError.unreachable
+    }
+    var req = URLRequest(url: endpoint)
+    req.httpMethod = "POST"
+    req.timeoutInterval = 900
+    req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    req.httpBody = try JSONEncoder().encode(request)
+    let data: Data
+    let res: URLResponse
+    do {
+      (data, res) = try await URLSession.shared.data(for: req)
+    } catch {
+      throw NetworkSignInError.unreachable
+    }
+    let status = (res as? HTTPURLResponse)?.statusCode ?? 0
+    if status == 200 {
+      return try SignInReply.parsed(data)
+    }
+    struct ErrorBody: Decodable { let error: String? }
+    if let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error, !message.isEmpty {
+      throw NetworkSignInError.refused(message)
+    }
+    throw NetworkSignInError.unreachable
+  }
 }
 
 /// The app's few secrets, as generic passwords under `service`.

@@ -22,8 +22,6 @@
   {"count": 3, "detail": "\"checkmark\"", "file": "apps/voice/apps/ios/Life/DesignSystem/DraftBlock.swift", "rule": "system symbol", "view": "DraftBlock"},
   {"count": 1, "detail": "\"person.text.rectangle\"", "file": "apps/voice/apps/ios/Life/DesignSystem/NetworkMark.swift", "rule": "system symbol", "view": "NetworkMark"},
   {"count": 1, "detail": "network == \"phone\" ? \"phone\" : \"bubble.left\"", "file": "apps/voice/apps/ios/Life/DesignSystem/NetworkMark.swift", "rule": "system symbol", "view": "NetworkMark"},
-  {"count": 1, "detail": "\"lock\"", "file": "apps/voice/apps/ios/Life/DesignSystem/OnboardingBlocks.swift", "rule": "system symbol", "view": "AppsBox"},
-  {"count": 2, "detail": "\"checkmark\"", "file": "apps/voice/apps/ios/Life/DesignSystem/OnboardingBlocks.swift", "rule": "system symbol", "view": "AppsBox"},
   {"count": 1, "detail": "\"chevron.right\"", "file": "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift", "rule": "system symbol", "view": "TextLink"},
   {"count": 1, "detail": "symbol", "file": "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift", "rule": "system symbol", "view": "QuietChip"},
   {"count": 1, "detail": "symbol", "file": "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift", "rule": "system symbol", "view": "SegmentedChoice"},
