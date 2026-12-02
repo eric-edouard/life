@@ -366,7 +366,6 @@ function handleStreamEvent(
   ev: {
     content_block?: {
       id?: string;
-      input?: unknown;
       name?: string;
       type?: string;
     };
@@ -379,17 +378,11 @@ function handleStreamEvent(
     ev.type === "content_block_start" &&
     ev.content_block?.type === "tool_use"
   ) {
+    // Full `input` arrives on the completed `assistant` `tool_use` block; mark begun here and emit `working` there.
     turn.onBegun();
-    const id = ev.content_block.id ?? "";
-    const title = ev.content_block.name ?? "";
-    turn.toolTitles.set(id, title);
-    turn.onUpdate?.({
-      args: ev.content_block.input,
-      id,
-      kind: "working",
-      state: "in_progress",
-      title,
-    });
+    if (ev.content_block.id && ev.content_block.name) {
+      turn.toolTitles.set(ev.content_block.id, ev.content_block.name);
+    }
     return;
   }
   if (ev.type !== "content_block_delta") {
@@ -404,19 +397,38 @@ function handleStreamEvent(
   }
 }
 
-function handleAssistantUsage(message: unknown, turn: ActiveTurn) {
+function handleAssistantMessage(message: unknown, turn: ActiveTurn) {
   turn.onBegun();
-  const u = (
-    message as
-      | {
-          usage?: {
-            cache_creation_input_tokens?: number;
-            cache_read_input_tokens?: number;
-            input_tokens?: number;
-          };
-        }
-      | undefined
-  )?.usage;
+  const msg = message as
+    | {
+        content?: {
+          id?: string;
+          input?: unknown;
+          name?: string;
+          type?: string;
+        }[];
+        usage?: {
+          cache_creation_input_tokens?: number;
+          cache_read_input_tokens?: number;
+          input_tokens?: number;
+        };
+      }
+    | undefined;
+  if (Array.isArray(msg?.content)) {
+    for (const block of msg.content) {
+      if (block.type === "tool_use" && block.id && block.name) {
+        turn.toolTitles.set(block.id, block.name);
+        turn.onUpdate?.({
+          args: block.input,
+          id: block.id,
+          kind: "working",
+          state: "in_progress",
+          title: block.name,
+        });
+      }
+    }
+  }
+  const u = msg?.usage;
   if (!u) {
     return;
   }
@@ -465,7 +477,7 @@ function handleSdkMessage(msg: SDKMessage, turn: ActiveTurn) {
   if (msg.type === "stream_event" && msg.parent_tool_use_id === null) {
     handleStreamEvent(msg.event as never, turn);
   } else if (msg.type === "assistant" && msg.parent_tool_use_id === null) {
-    handleAssistantUsage(msg.message, turn);
+    handleAssistantMessage(msg.message, turn);
   } else if (msg.type === "user" && msg.parent_tool_use_id === null) {
     handleUserToolResults(msg.message, turn);
   } else if (msg.type === "result") {

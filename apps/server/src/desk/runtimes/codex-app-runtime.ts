@@ -210,7 +210,8 @@ function itemUpdateOf(
         id,
         kind: "working",
         state,
-        title: `${String(item.server ?? "mcp")}.${String(item.tool ?? "")}`,
+        // `__` separator matches `stepOf`'s `title.split("__").at(-1)` in `main-session-lines.ts`.
+        title: `mcp__${String(item.server ?? "mcp")}__${String(item.tool ?? "")}`,
       };
     case "fileChange":
       return { id, kind: "working", state, title: "fileChange" };
@@ -363,6 +364,7 @@ function dispatchRpcLine(
   ctx: {
     current: () => ActiveTurn | undefined;
     isOwn: boolean;
+    onResumeTotal: (total: TokenBreakdown) => void;
     pending: Map<
       number,
       {
@@ -406,6 +408,14 @@ function dispatchRpcLine(
   const turn = msg.method ? ctx.current() : undefined;
   if (msg.method && turn) {
     handleNotification(msg.method, msg.params, turn);
+  } else if (msg.method === "thread/tokenUsage/updated") {
+    // Capture lifetime thread totals replayed during `thread/resume` before the first turn starts.
+    const total = (
+      msg.params?.tokenUsage as { total?: TokenBreakdown } | undefined
+    )?.total;
+    if (total) {
+      ctx.onResumeTotal(total);
+    }
   }
 }
 
@@ -461,9 +471,18 @@ const openOf =
       sendLine({ method, ...(params ? { params } : {}) });
     };
 
+    let lastThreadTotal: TokenBreakdown | undefined;
     let buffer = "";
     child.stdout.setEncoding("utf8");
-    const rpcCtx = { current: () => turns.current, isOwn, pending, sendLine };
+    const rpcCtx = {
+      current: () => turns.current,
+      isOwn,
+      onResumeTotal: (total: TokenBreakdown) => {
+        lastThreadTotal = total;
+      },
+      pending,
+      sendLine,
+    };
     child.stdout.on("data", (chunk: string) => {
       buffer += chunk;
       const lines = buffer.split("\n");
@@ -521,7 +540,6 @@ const openOf =
       [notStarted]
     );
 
-    let lastThreadTotal: TokenBreakdown | undefined;
     const prompt = (message: string, onUpdate?: (u: Update) => void): Run => {
       const { begun, ended, turn } = turns.begin(onUpdate, {
         prevTotal: lastThreadTotal,
@@ -535,6 +553,13 @@ const openOf =
         .then((res) => {
           const t = res.turn as { id?: string } | undefined;
           if (!t?.id) {
+            if (turn.isCancelled) {
+              turn.resolve({
+                end: { ok: false, why: "cancelled" },
+                isAnswered: false,
+                logged: { error: "cancelled" },
+              });
+            }
             return;
           }
           turn.turnId = t.id;
@@ -546,12 +571,9 @@ const openOf =
           }
         })
         .catch((error) => {
-          if (turn.isCancelled) {
-            return;
-          }
           turn.resolve({
             end: { ok: false, why: (error as Error).message || String(error) },
-            isAnswered: true,
+            isAnswered: !turn.isCancelled,
             logged: errorOf(fromModel(error)),
           });
         });

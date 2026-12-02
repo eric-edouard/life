@@ -78,11 +78,24 @@ process.stdin.on("data", (chunk) => {
       threadCounter += 1;
       send({ id: msg.id, result: { thread: { id: "thr_" + threadCounter } } });
     } else if (msg.method === "thread/resume") {
+      // Simulate lifetime cumulative thread totals replayed from rollout during thread/resume.
+      cumInput = 1000;
+      cumCached = 200;
+      cumOutput = 100;
+      cumReasoning = 20;
+      send({ method: "thread/tokenUsage/updated", params: { threadId: msg.params.threadId, tokenUsage: { last: { cachedInputTokens: 200, cacheWriteInputTokens: 0, inputTokens: 1000, outputTokens: 100, reasoningOutputTokens: 20, totalTokens: 1100 }, modelContextWindow: 200000, total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId: "prev_turn" } });
       send({ id: msg.id, result: { thread: { id: msg.params.threadId } } });
     } else if (msg.method === "turn/start") {
       turnCounter += 1;
       const turnId = "turn_" + turnCounter;
       const text = msg.params.input?.[0]?.text ?? "";
+      if (text.includes("[slow-start]")) {
+        activeTurn = { threadId: msg.params.threadId, turnId };
+        setTimeout(() => {
+          send({ id: msg.id, result: { turn: { id: turnId, status: "inProgress" } } });
+        }, 40);
+        continue;
+      }
       send({ id: msg.id, result: { turn: { id: turnId, status: "inProgress" } } });
       if (text.includes("[hang]")) {
         activeTurn = { threadId: msg.params.threadId, turnId };
@@ -98,6 +111,8 @@ process.stdin.on("data", (chunk) => {
       cumCached += 10;
       cumOutput += 8;
       cumReasoning += 3;
+      send({ method: "item/started", params: { item: { arguments: { query: "coffee" }, id: "mcp_1", server: "life_connector", tool: "search", type: "mcpToolCall" }, threadId: msg.params.threadId, turnId } });
+      send({ method: "item/completed", params: { item: { arguments: { query: "coffee" }, id: "mcp_1", server: "life_connector", status: "completed", tool: "search", type: "mcpToolCall" }, threadId: msg.params.threadId, turnId } });
       send({ method: "item/agentMessage/delta", params: { delta: "codex:" + text, itemId: "i1", threadId: msg.params.threadId, turnId } });
       send({ method: "thread/tokenUsage/updated", params: { threadId: msg.params.threadId, tokenUsage: { last: { cachedInputTokens: 10, cacheWriteInputTokens: 0, inputTokens: 60, outputTokens: 8, reasoningOutputTokens: 3, totalTokens: 68 }, modelContextWindow: 200000, total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId } });
       send({ method: "turn/completed", params: { threadId: msg.params.threadId, turn: { error: null, id: turnId, status: "completed" } } });
@@ -257,8 +272,21 @@ test("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, a
   await rt.cancel(s1.ref);
   expect(await tHang.ended).toEqual({ ok: false, why: "cancelled" });
   expect(t1.ref).toBe(s1.ref);
+  expect(updates).toContainEqual({
+    args: { query: "coffee" },
+    id: "mcp_1",
+    kind: "working",
+    state: "in_progress",
+    title: "mcp__life_connector__search",
+  });
   expect(updates).toContainEqual({ kind: "words", text: "codex:follow up" });
   await rt.stop(t1.ref);
+
+  // Stop racing an in-flight delayed `turn/start` (before `begun`) sends `turn/interrupt` once `turn.id` arrives and returns cancelled promptly.
+  const slow = await rt.start(agent, "[slow-start]");
+  await rt.stop(slow.ref);
+  expect(await slow.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(rt.paused?.()).toBeUndefined();
 
   // Stop on an active background turn returns cancelled and does not arm providerPause.
   const bg = await rt.start(agent, "[hang]");

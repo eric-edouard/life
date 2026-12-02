@@ -274,6 +274,82 @@ function fakeQueryFactory(captured: Options[], stats = { interrupts: 0 }) {
           }
           continue;
         }
+        if (text.includes("[tool]")) {
+          emit({
+            event: {
+              content_block: {
+                id: "tu_1",
+                input: {},
+                name: "mcp__life_connector__search",
+                type: "tool_use",
+              },
+              type: "content_block_start",
+            },
+            parent_tool_use_id: null,
+            session_id: next.value.session_id,
+            type: "stream_event",
+            uuid: "00000000-0000-0000-0000-000000000007",
+          } as unknown as SDKMessage);
+          emit({
+            message: {
+              content: [
+                {
+                  id: "tu_1",
+                  input: { query: "coffee" },
+                  name: "mcp__life_connector__search",
+                  type: "tool_use",
+                },
+              ],
+              usage: {
+                cache_creation_input_tokens: 0,
+                cache_read_input_tokens: 0,
+                input_tokens: 10,
+                output_tokens: 5,
+              },
+            },
+            parent_tool_use_id: null,
+            session_id: next.value.session_id,
+            type: "assistant",
+            uuid: "00000000-0000-0000-0000-000000000008",
+          } as unknown as SDKMessage);
+          emit({
+            message: {
+              content: [
+                {
+                  is_error: false,
+                  tool_use_id: "tu_1",
+                  type: "tool_result",
+                },
+              ],
+            },
+            parent_tool_use_id: null,
+            session_id: next.value.session_id,
+            type: "user",
+            uuid: "00000000-0000-0000-0000-000000000009",
+          } as unknown as SDKMessage);
+          emit({
+            duration_api_ms: 10,
+            duration_ms: 10,
+            is_error: false,
+            modelUsage: {},
+            num_turns: 1,
+            permission_denials: [],
+            result: "done",
+            session_id: next.value.session_id,
+            stop_reason: "end_turn",
+            subtype: "success",
+            total_cost_usd: 0,
+            type: "result",
+            usage: {
+              cache_creation_input_tokens: 0,
+              cache_read_input_tokens: 0,
+              input_tokens: 10,
+              output_tokens: 5,
+            },
+            uuid: "00000000-0000-0000-0000-000000000010",
+          } as unknown as SDKMessage);
+          continue;
+        }
         if (text.includes("[fail]")) {
           emit({
             duration_api_ms: 10,
@@ -418,6 +494,28 @@ test("claudeSdkRuntime drives start, talk (kept session), cancel, stop, usage ac
   expect(t2.ref).toBe(t1.ref);
   expect(updates).toContainEqual({ kind: "words", text: "echo:first" });
   expect(updates).toContainEqual({ kind: "words", text: "echo:second" });
+  // Tool calls emit full `args` from the completed `assistant` `tool_use` block (never empty `{}` from `content_block_start`).
+  const toolUpdates: Update[] = [];
+  const tTool = await rt.talk(agent, t1.ref, "[tool]", (u) =>
+    toolUpdates.push(u)
+  );
+  await tTool.ended;
+  expect(toolUpdates).toEqual([
+    {
+      args: { query: "coffee" },
+      id: "tu_1",
+      kind: "working",
+      state: "in_progress",
+      title: "mcp__life_connector__search",
+    },
+    {
+      id: "tu_1",
+      kind: "working",
+      state: "completed",
+      title: "mcp__life_connector__search",
+    },
+  ]);
+
   // Closing an idle kept session does NOT call q.interrupt().
   await rt.stop(t1.ref);
   expect(stats.interrupts).toBe(1);

@@ -270,7 +270,7 @@ test("main session on pi runs with isolated tools, no skills or context files, n
   expect(main.env[PI_EXTENSION_ENV.main]).toBe("1");
   expect(main.env[PI_EXTENSION_ENV.reads]).toContain('"connector-reads"');
   expect(main.env[PI_EXTENSION_ENV.search]).toBeUndefined();
-  // Main session omits reader secrets from LIFE_CONNECTOR_READS (parity with ACP).
+  // Main session omits reader secrets from LIFE_CONNECTOR_READS (parity with Claude/Codex).
   const prevVoiceToken = process.env.VOICE_TOKEN;
   process.env.VOICE_TOKEN = "made-up-voice-token";
   try {
