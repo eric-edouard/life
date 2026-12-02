@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import {
   AttentionControl,
+  type AttentionMatter,
   AttentionResolve,
   AttentionUpsert,
 } from "../records/attention";
+import { attentionBookOf } from "./attention-book";
 import {
   applyControl,
   applyResolve,
@@ -14,6 +16,9 @@ import {
   sourceVersionsOf,
   verifySources,
 } from "./attention-state";
+import { attentionConfirmedUnitIds, toExtract } from "./extract";
+import { ledger, unit, verdict } from "./record-fixtures";
+import type { Built } from "./units";
 
 const POLICY = "0123456789abcdef";
 const T0 = "2026-12-01T10:00:00Z";
@@ -462,4 +467,245 @@ test("links-2-late-answer: an open wait answered months later still resolves cle
   if (resolved.ok) {
     expect(resolved.matter.state).toBe("done");
   }
+});
+
+test("links-1-made-unneeded: a step made pointless by a later outcome resolves cleanly and stays closed", () => {
+  const opened = applyUpsert(
+    undefined,
+    baseUpsert({
+      goal: "Send proof of address for the bank card replacement",
+      matterKey: "bank-card-proof",
+      sources: [
+        {
+          at: "2026-11-10T09:00:00Z",
+          channel: "whatsapp",
+          quote: "Bank needs proof of address for the card",
+          sourceRef: "msg:whatsapp|nov10",
+        },
+      ],
+      steps: [{ kind: "to_do", ref: "msg:whatsapp|nov10" }],
+    }),
+    { at: "2026-11-10T09:00:00Z", policyHash: "policy-v1" }
+  );
+  if (!opened.ok) {
+    throw new Error("expected ok");
+  }
+  expect(opened.matter.policyHash).toBe("policy-v1");
+  const resolved = applyResolve(
+    opened.matter,
+    AttentionResolve.parse({
+      evidence: "uncertain",
+      id: opened.matter.id,
+      sources: [
+        {
+          at: "2026-11-16T10:00:00Z",
+          channel: "whatsapp",
+          quote: "The replacement card arrived today",
+          sourceRef: "msg:whatsapp|nov16",
+        },
+      ],
+    }),
+    {
+      at: "2026-11-16T10:05:00Z",
+      policyHash: "policy-v2",
+      readInRun: new Map([
+        ["msg:whatsapp|nov16", { text: "The replacement card arrived today" }],
+      ]),
+    }
+  );
+  expect(resolved.ok).toBe(true);
+  if (resolved.ok) {
+    expect(resolved.matter.state).toBe("probably_done");
+    expect(resolved.matter.closingRefs).toEqual(["msg:whatsapp|nov16"]);
+  }
+});
+
+test("stale-next-step-old-prompt-dormant: a life nextStep updates on refresh, while an owner direction correction wins", () => {
+  const opened = applyUpsert(
+    undefined,
+    baseUpsert({
+      nextStep: { kind: "do", text: "Ask for the invoice" },
+      sources: [
+        {
+          at: "2026-10-20T09:00:00Z",
+          channel: "whatsapp",
+          quote: "Invoice needed",
+          sourceRef: "msg:whatsapp|oct20",
+        },
+      ],
+      steps: [{ kind: "to_do", ref: "msg:whatsapp|oct20" }],
+    }),
+    { at: "2026-10-20T09:00:00Z", policyHash: "policy-v1" }
+  );
+  if (!opened.ok) {
+    throw new Error("expected ok");
+  }
+  const refreshed = applyUpsert(
+    opened.matter,
+    baseUpsert({
+      id: opened.matter.id,
+      nextStep: { kind: "do", text: "Pay the received invoice" },
+      sources: [
+        {
+          at: "2026-10-20T09:00:00Z",
+          channel: "whatsapp",
+          quote: "Invoice needed",
+          sourceRef: "msg:whatsapp|oct20",
+        },
+      ],
+    }),
+    { at: "2026-11-12T09:00:00Z", policyHash: "policy-v2" }
+  );
+  if (!refreshed.ok) {
+    throw new Error("expected ok");
+  }
+  expect(refreshed.matter.nextStep?.text).toBe("Pay the received invoice");
+  // An owner-authored direction pin wins over any refreshed life nextStep.
+  const book = attentionBookOf(
+    [refreshed.matter],
+    {
+      current: new Set(),
+      directions: [
+        {
+          at: "2026-11-12T10:00:00Z",
+          by: "owner",
+          matter: refreshed.matter.id,
+          nextStep: { kind: "do", text: "Hold until Friday" },
+          steps: ["msg:whatsapp|oct20"],
+        },
+      ],
+      episodeOf: new Map(),
+      icons: [],
+      important: [],
+      isMailer: () => false,
+      ledger: [],
+      linkEndings: new Map(),
+      observations: [],
+      projects: [],
+      refOf: (r) => r,
+      retired: new Map(),
+      todoItems: [],
+    },
+    "2026-11-13"
+  );
+  const view = book.find((v) => v.id === refreshed.matter.id);
+  expect(view?.nextStep?.by).toBe("owner");
+  expect(view?.nextStep?.text).toBe("Hold until Friday");
+});
+
+test("attentionConfirmedUnitIds lets low-importance real-time attention arrivals bypass KEEP_AT", () => {
+  const U1 = "unit_000000000001";
+  const U2 = "unit_000000000002";
+  const U3 = "unit_000000000003";
+  const chat: Built = {
+    messages: [
+      {
+        at: "2026-10-15T10:00:00Z",
+        fromMe: false,
+        id: "m-prom-1",
+        sender: "person:sam",
+        text: "Can you send the invoice?",
+      },
+    ],
+    text: "",
+    unit: unit({ date: "2026-10-15", id: U1, source: "whatsapp" }),
+  };
+  const dismissedChat: Built = {
+    messages: [
+      {
+        at: "2026-10-15T11:00:00Z",
+        fromMe: false,
+        id: "m-dismissed",
+        sender: "person:sam",
+        text: "Promo blast",
+      },
+    ],
+    text: "",
+    unit: unit({ date: "2026-10-15", id: U2, source: "whatsapp" }),
+  };
+  const voice: Built = {
+    messages: [],
+    text: "",
+    unit: unit({
+      date: "2026-10-15",
+      end: "2026-10-15T12:30:00Z",
+      id: U3,
+      source: "voice",
+      start: "2026-10-15T12:00:00Z",
+    }),
+  };
+  const makeMatter = (
+    over: Partial<AttentionMatter>,
+    upsertOver: Parameters<typeof baseUpsert>[0]
+  ): AttentionMatter => {
+    const r = applyUpsert(undefined, baseUpsert(upsertOver), {
+      at: "2026-10-15T10:00:00Z",
+      policyHash: POLICY,
+    });
+    if (!r.ok) {
+      throw new Error("expected ok");
+    }
+    return { ...r.matter, ...over };
+  };
+  const matters: AttentionMatter[] = [
+    makeMatter(
+      { id: "matter_0000000000a1", state: "open" },
+      {
+        sources: [
+          {
+            at: "2026-10-15T10:00:00Z",
+            channel: "whatsapp",
+            quote: "Can you send the invoice?",
+            sourceRef: "msg:whatsapp|m-prom-1",
+          },
+        ],
+        steps: [{ kind: "to_do", ref: "msg:whatsapp|m-prom-1" }],
+      }
+    ),
+    makeMatter(
+      { id: "matter_0000000000a2", state: "dismissed" },
+      {
+        sources: [
+          {
+            at: "2026-10-15T11:00:00Z",
+            channel: "whatsapp",
+            sourceRef: "msg:whatsapp|m-dismissed",
+          },
+        ],
+        steps: [],
+      }
+    ),
+    makeMatter(
+      { id: "matter_0000000000a3", state: "open" },
+      {
+        sources: [
+          {
+            at: "2026-10-15T12:15:00Z",
+            channel: "voice",
+            sourceRef: "job1:3@2026-10-15T12:15:00Z",
+          },
+        ],
+        steps: [],
+      }
+    ),
+  ];
+  const confirmed = attentionConfirmedUnitIds(
+    [chat, dismissedChat, voice],
+    matters
+  );
+  expect([...confirmed].sort()).toEqual([U1, U3]);
+  const verdicts = ledger([
+    verdict(chat.unit, { importance: 1 }),
+    verdict(dismissedChat.unit, { importance: 1 }),
+    verdict(voice.unit, { importance: 1 }),
+  ]);
+  const plan = toExtract(
+    [chat, dismissedChat, voice],
+    verdicts,
+    new Map(),
+    "memory-extract.v1",
+    new Map(),
+    confirmed
+  );
+  expect(plan.kept.map((k) => k.b.unit.id).sort()).toEqual([U1, U3]);
 });

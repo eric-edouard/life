@@ -21,10 +21,10 @@ paths:
   - the wait's pattern (`text_matches`; `EventFilter`, `matcherOf`, shared with the connector's poll) on a message as
     its readers see it, a payment's merchant, category and note, or an arrival's line (20 Nov 2026).
   - closeness in meaning to its matter (`desk/matter-net.ts`, the Mac's embedder; 18 Nov 2026).
-  - the arrival reader's confirmed ask, promise or wait for him, or his word that he will do something
-    (`memory/arrival-reader.ts`, `confirmedArrivalsOf`; 20 Nov 2026). Apple's on-device yes alone never wakes; a low
-    priority wakes no one (21 Nov 2026). It wakes one agent, chosen in code (`matterOrPersonalOf`, `desk/event-queue.ts`); a message is queued for one agent at most, and
-    for none once he wrote in its chat after another person's lines.
+  - the attention pipeline's real-time arrival observer (`memory/attention-arrival.ts`, `memory/attention-observer.ts`,
+    `desk/arrival-route.ts`): an open attention matter with `shouldInterrupt: true` wakes one agent, chosen in code
+    (`matterOrPersonalOf`, `desk/event-queue.ts`); a message is queued for one agent at most, and for none once he wrote
+    in its chat after another person's lines.
 - His spoken ask (`wakeOf` high, `host/hear.ts`) wakes no agent: it is an ask of the main session, like Ask Life
   (`desk/spoken-ask-intake.ts`; 27 Nov 2026), which hands work on with `tell_agent` (`ask.spoken`: facts only).
 - An ended call (`call.ended`, 19 Nov 2026) is queued when its recorded window has ended and overlapping Voice turns have settled. The desk checks ends in the past seven days. Sources with hangup readers (`readEnded` on `Descriptor`: Phone/FaceTime, WhatsApp, LINE, Instagram, Messenger) are queried by hangup; chat readers that only query starts look back eight days. Conflicting or unverified WhatsApp timing supplies no window. The wake carries turn refs.

@@ -20,16 +20,12 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   `instructionsFor` and `inForceOf`.
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
 - `publications.jsonl`: `publishUnits`.
-- `matter-icons.jsonl`: `pickMatterIcons`; `matter-directions.jsonl`: `memory/matter-directions.ts`. His
-  `matter-icon` or `matter-direction` correction wins. `step-readings.jsonl`: `stepReadings`.
-- `links.jsonl`: `memory/links.ts`, read through `endingsRead` (`memory/endings.ts`): a link ends its step "probably"
-  until his word.
-- `matters.jsonl`: `memory/matters.ts`. Only the current prompt's lines are read, so a prompt bump changes every matter
-  id: ask first. A line holds steps, never a status (`matterOf` works it out at read).
+- `matter-icons.jsonl`: `pickMatterIcons`. His `matter-icon` or `matter-direction` correction wins.
 - `attention-matters.jsonl`: `appendAttentionMatter` (`memory/attention-store.ts`), single-line synchronous appends
   outside `memory-lock.ts`; `readAttentionMatters` projects the latest revision per id not citing a deleted/cut source.
-- `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, the
-  arrival reader and voice naming on arrival (his yes of 20 and 21 Nov 2026).
+  (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are legacy read-only logs retired in Phase 5.)
+- `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
+  on arrival and appointment extraction.
 - `decisions.jsonl`: `requestDecision`, `answerDecision` (sends: `sendOnAnswer`, `memory/decision-send.ts`),
   `withdrawDraftsAnsweredInChat`, `withdrawDeletedCards`, `recordDoneSeen`, the gate's `recordDelivered`,
   `withdrawAnswer` and `rateDecision` (`memory/decision-after-answer.ts`; the rest `memory/decisions.ts`). Older schema

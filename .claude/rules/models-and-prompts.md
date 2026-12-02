@@ -20,10 +20,8 @@ Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` c
   of 28 Oct 2026) and OpenRouter, only on hosts it lists as keeping no data (his decision of 8 Nov 2026); never another provider. The bench uses the same providers, on a copy of the data.
   (`docs/operations.md`, "Model engines"). One model runs on the Mac instead of a provider: photo descriptions, Qwen3.5-9B
   under llama.cpp (`models/describer.ts`), his decision of 11 Nov 2026. The image never leaves the Mac; the description
-  then reaches his provider inside the photo lines like the rest of the line. A second: the arrival reader's trigger,
-  Apple's on-device model (Foundation Models, `SystemLanguageModel.default`, never Private Cloud Compute) through the
-  app's helper (`models/foundation-model.ts`), his decision of 20 Nov 2026; since his decision of 21 Nov 2026 it only
-  sieves mail: a mail it calls a person's (or a meeting, or one it refuses) goes to his engine; chats, voice and Thai
-  go to his engine straight.
+  then reaches his provider inside the photo lines like the rest of the line. Real-time arrivals (mail, chat, voice)
+  go through the two-stage attention pipeline (`memory/attention-filter.ts` -> `memory/attention-observer.ts`) on his
+  chosen provider.
 
 - Codex is pinned in `apps/server/package.json` and runs with its own `CODEX_HOME` (`docs/operations.md`).

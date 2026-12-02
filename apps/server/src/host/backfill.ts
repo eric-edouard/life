@@ -167,12 +167,7 @@ export interface BackfillSteps {
   extract: (evidence: Evidence) => Promise<{ failed: number }>;
   /** The chat voice notes of the week heard (`hearChatVoiceNotes`), before its messages are cut into units. */
   hear: (window: Window) => Promise<unknown>;
-  /** A week of phase B: its matters placed, the weeks before it read. */
-  matters: (
-    window: Window,
-    engine: Engine | undefined
-  ) => Promise<{ failed: number }>;
-  /** The conversation summaries from a day on, a night's share of them: `true` once none is left (phase B's last step). */
+  /** The conversation summaries from a day on, a night's share of them: `true` once none is left (phase B). */
   summaries: (from: string, engine: Engine | undefined) => Promise<boolean>;
   /** The zones of the whole range, derived once before its first week. */
   zones: (window: Window) => Promise<ZoneReport>;
@@ -204,7 +199,6 @@ const STEPS: BackfillSteps = {
     }),
   extract: (evidence) => extract(evidence),
   hear: (window) => hearChatVoiceNotes(window),
-  matters: () => Promise.resolve({ failed: 0 }),
   summaries: async (from, engine) => {
     const { calls } = await conversationSummaries(
       await readConversationSummaryWork(clock(), await readPeople(), { from }),
@@ -242,7 +236,7 @@ function newestMonthFirst(weeks: Window[]) {
 
 /**
  * Where the backfill stands: the weeks read and how long they take (their mean), the year it is reading, and the hours
- * left for phase A and phase B. Pure: the progress, the picked day and today.
+ * left for phase A. Pure: the progress, the picked day and today.
  */
 export function backfillProgressOf(
   state: BackfillState | undefined,
@@ -256,20 +250,10 @@ export function backfillProgressOf(
   const nextA = newestMonthFirst(weeks).find(
     (w) => state?.weeks[w.from] === undefined
   );
-  const phaseB = state?.phaseB;
-  const nextB =
-    phaseB && phaseB !== "done"
-      ? weeks.find((w) => w.from >= phaseB)
-      : undefined;
-  const leftB =
-    phaseB === "done"
-      ? 0
-      : weeks.filter((w) => !nextB || w.from >= nextB.from).length;
   return {
     doneWeeks: done.length,
-    hoursLeft:
-      Math.round(((weeks.length - done.length + leftB) * mean) / 360) / 10,
-    reading: (nextA ?? nextB ?? weeks.at(-1) ?? { from }).from.slice(0, 4),
+    hoursLeft: Math.round(((weeks.length - done.length) * mean) / 360) / 10,
+    reading: (nextA ?? weeks.at(-1) ?? { from }).from.slice(0, 4),
     totalWeeks: weeks.length,
   };
 }
@@ -338,8 +322,7 @@ async function backfillRange(
 }
 
 /**
- * Phase B, once every week is read: the matters week by week, oldest first (each sees the ones before), then the
- * conversation summaries over the whole range. Stops like phase A does.
+ * Phase B, once every week is read: the conversation summaries over the whole range. Stops like phase A does.
  */
 async function backfillLater(
   weeks: Window[],
@@ -348,40 +331,19 @@ async function backfillLater(
   mayStart: () => Promise<boolean>,
   steps: BackfillSteps
 ) {
-  const engine = readBackfillEngine();
-  const { phaseB } = state;
-  const started =
-    phaseB === undefined ? 0 : weeks.findIndex((w) => w.from === phaseB);
-  for (
-    let i = Math.max(started, 0);
-    i < weeks.length && phaseB !== "done";
-    i += 1
-  ) {
-    const week = weeks[i] as Window;
-    // biome-ignore lint/performance/noAwaitInLoops: a week's matters see the matters of the weeks before it
-    if (!(await mayStart())) {
-      return;
-    }
-    if ((await locked(() => steps.matters(week, engine))) === null) {
-      return;
-    }
-    // The last week's turn is the summaries', which need the whole range read: only then is phase B done.
-    const next = weeks[i + 1];
-    if (next) {
-      state.phaseB = next.from;
-      writeJson(STATE, state);
-      continue;
-    }
-    if (!(await mayStart())) {
-      return;
-    }
-    // A night's share of summaries per turn: the lock is never holding for all of them at once.
-    if ((await locked(() => steps.summaries(from, engine))) !== true) {
-      return;
-    }
-    state.phaseB = "done";
-    writeJson(STATE, state);
+  if (weeks.length === 0 || state.phaseB === "done") {
+    return;
   }
+  const engine = readBackfillEngine();
+  if (!(await mayStart())) {
+    return;
+  }
+  // A night's share of summaries per turn: the lock is never held for all of them at once.
+  if ((await locked(() => steps.summaries(from, engine))) !== true) {
+    return;
+  }
+  state.phaseB = "done";
+  writeJson(STATE, state);
 }
 
 /**

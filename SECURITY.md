@@ -39,7 +39,7 @@ agents that act for him. This page says what it protects and what it does not.
 Model calls that read his data run with no tools and no instruction files, and return JSON checked by schemas, with
 every quote checked against its source. The text goes to the provider the owner chose (his subscriptions, or
 OpenRouter and allmodels.io with his keys, through the hosts he chose; OpenRouter's only when it lists them as keeping no data). Photos of his Photos library are described on the Mac by
-a local model (llama.cpp, `describePhotos` setting): none of those images goes to a provider. Today's arriving mail is sieved first by Apple's on-device model (Foundation Models, never Private Cloud Compute): nothing leaves the Mac for it, and a mail it calls automated goes no further by day. The rest (a person's mail, any it refuses, Thai mail, every mail when this Mac has no Apple model) and today's arriving chat lines, mail and chat alike with their sitting (the thread's earlier lines that day), and the turns of a closed voice conversation he spoke in go to his provider, like the night's. A file inside a
+a local model (llama.cpp, `describePhotos` setting): none of those images goes to a provider. Today's arriving mail and chat lines (with their sitting: the thread's earlier lines that day) and the turns of a closed voice conversation he spoke in go to his chosen provider through the two-stage attention pipeline (`attention-filter.ts` -> `attention-observer.ts`), like the night's. A file inside a
 message (a photo, a PDF's pages) is described by the provider's fast model: that image goes to the provider, once,
 when its message arrives or at night (his word of 19 Nov 2026).
 
@@ -138,9 +138,7 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   photo; never an image, a face or a face print of the Photos source. The images of the files in his messages (a
   photo, a PDF's pages), once each, when the message arrives or at night (his word of 19 Nov 2026). The episodes call also sees the email addresses
   of the people its day involves (his directory and Contacts cards), so a legal name can be tied to a nickname (his yes
-  of 20 Nov 2026). A voice note's words, as text, like the rest. With payments on, the matter directions call also sees,
-  for each matter it drafts that holds an open step, at most 5 of his payments in its window sharing a word of its name:
-  amount, currency, merchant, the money app's category and his note (matter evidence; on his yes to this line).
+  of 20 Nov 2026). A voice note's words, as text, like the rest.
   The voice naming also sees, for a part of a spoken conversation, the events of his calendar (`appointmentsCalendar`'s,
   read only, Life's own left out) that overlap it: each guest it offers as a possible speaker (a name, or an address no
   one is known by), with the event's title and time in their brief (his yes of 22 Nov 2026: that provider already gets his
