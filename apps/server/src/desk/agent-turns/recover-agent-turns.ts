@@ -133,7 +133,11 @@ export function endTurnsCutByRestart(desk: Desk) {
 export async function endUnbegunTurns(desk: Desk) {
   const at = clock().getTime();
   await eachOpenTurn(desk, async (a, t, runtime) => {
-    if (!(runtime && isBeginLate(t, at))) {
+    // Watched Ask Life turns are bounded by `main-session.ts`'s own `MAIN_TURN_LIMIT` so `thread_entry` settles atomically.
+    if (
+      !(runtime && isBeginLate(t, at)) ||
+      (t.cause === MAIN_ASK && isWatchedTurn(desk.db, t.id))
+    ) {
       return;
     }
     await activeTurnOf(desk.db, t.id)?.cancel?.();

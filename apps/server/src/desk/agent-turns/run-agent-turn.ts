@@ -6,6 +6,7 @@ import {
   openTurn,
   type TurnRow,
   turnModelOf,
+  turnOf,
 } from "../../host/desk-read";
 import type { TurnOutcome } from "../../records/registered-agent";
 import { type Desk, recordSession } from "../desk-store";
@@ -223,7 +224,7 @@ export type RunAgentTurnResult =
   | { kind: "started"; turn: number }
   | { end: RunEnd; kind: "settled"; turn: number };
 
-/** Finishes a launched run: records any fresh session, updates cancel hook, then watches or awaits settlement. */
+/** Finishes a launched run: stops and exits cleanly if cancelled/closed during dispatch, else records any fresh session and watches or awaits settlement. */
 async function finishLaunchedTurn(
   desk: Desk,
   options: RunAgentTurnOptions,
@@ -232,6 +233,27 @@ async function finishLaunchedTurn(
   dispatched: Extract<DispatchResult, { kind: "launched" }>
 ): Promise<RunAgentTurnResult> {
   const { isFresh, run, session } = dispatched;
+  const alreadyClosed = Boolean(turnOf(desk.db, turn)?.ended_at);
+  if (controller.signal.aborted || alreadyClosed) {
+    if (dispatched.cancel) {
+      await dispatched.cancel();
+    } else {
+      const ref = session?.ref ?? options.agent.session;
+      if (ref) {
+        await desk.runtimes[options.agent.runtime]
+          ?.stop(ref)
+          .catch(() => undefined);
+      }
+    }
+    const end: RunEnd = { ok: false, why: "cancelled" };
+    if (alreadyClosed) {
+      unwatchTurn(desk.db, turn);
+    } else {
+      const settleInTx = await options.prepareSettleInTx?.(end, turn);
+      await settleAgentTurn(desk, turn, end, { settleInTx });
+    }
+    return { end, kind: "settled", turn };
+  }
   if (dispatched.cancel) {
     const cancelRun = dispatched.cancel;
     trackActiveTurn(desk.db, turn, {

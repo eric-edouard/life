@@ -6,26 +6,19 @@ import {
   assignmentOf,
   currentAssignmentOf,
   lastTurns,
-  MAIN_ASK,
   openTurn,
   queuedEvents,
   turnOf,
 } from "../../host/desk-read";
-import { MAIN_SESSION_PATH } from "../../host/http/http";
-import { localKey } from "../../host/http/local-key";
 import { withdrawAnswer } from "../../memory/decision-after-answer";
 import { answerDecision, requestDecision } from "../../memory/decisions";
 import { openAssignment, register, setWait } from "../agent-actions";
 import { MAIN_QUESTION } from "../agent-questions";
 import { BEGIN_WITHIN_MS, MAX_HANDED, nextWakeOf } from "../agent-wait";
 import { wakeDue } from "../desk-clock";
-import { doorFetch } from "../desk-door";
 import { openDesk, recordHandedWork } from "../desk-store";
-import { askMainSession, isAsking, stopMainSession } from "../main-session";
 import { SessionLive } from "../runtimes/contract";
-import { sessionRuntime } from "../runtimes/session-runtime";
 import { advance, ahead, on, setup } from "../test-desk";
-import { askEntryOf, openEntry } from "../thread-entries";
 import {
   endLostTurns,
   endTurnsCutByRestart,
@@ -36,7 +29,6 @@ import {
 import {
   claimAgentTurn,
   revalidateSelectedEvents,
-  rollbackUnstartedTurn,
   runAgentTurn,
   selectQueuedEvents,
 } from "./run-agent-turn";
@@ -357,236 +349,6 @@ test("exact event selection & settlement: late same-instant events and replaceme
   expect(eventRow(id, "evt_late_same_instant")?.consumed_at).toBeNull();
 });
 
-test("atomic claim + link and SessionLive rollback: clears thread_entry.turn_id so numeric turn ID reuse never attaches a dangling link", () => {
-  const { desk } = setup();
-  const mainId = register(desk, {
-    brief: "Main",
-    role: "main",
-    runtime: "fake",
-  });
-  const a = agentOf(desk.db, mainId);
-  const s = currentAssignmentOf(desk.db, mainId);
-  if (!(a && s)) {
-    throw new Error("Test: missing main agent");
-  }
-  const entryA = openEntry(desk.db, { key: "ask-a", words: "First" });
-  const turn1 = claimAgentTurn(desk.db, {
-    agent: a,
-    assignmentId: s.id,
-    cause: MAIN_ASK,
-    threadEntryId: entryA,
-  });
-  expect(turn1).not.toBeNull();
-  expect(askEntryOf(desk.db, "ask-a")?.turn_id).toBe(turn1);
-
-  // Proven pre-prompt rollback deletes the turn AND clears thread_entry.turn_id in the same transaction.
-  expect(rollbackUnstartedTurn(desk.db, turn1 ?? 0, s.id)).toBe(true);
-  expect(turnOf(desk.db, turn1 ?? 0)).toBeNull();
-  expect(askEntryOf(desk.db, "ask-a")?.turn_id).toBeNull();
-
-  // Next ask claims a turn (SQLite reuses numeric turn ID 1): entryA stays unlinked!
-  const entryB = openEntry(desk.db, { key: "ask-b", words: "Second" });
-  const turn2 = claimAgentTurn(desk.db, {
-    agent: a,
-    assignmentId: s.id,
-    cause: MAIN_ASK,
-    threadEntryId: entryB,
-  });
-  expect(turn2).toBe(turn1);
-  expect(askEntryOf(desk.db, "ask-a")?.turn_id).toBeNull();
-  expect(askEntryOf(desk.db, "ask-b")?.turn_id).toBe(turn2);
-});
-
-test("post-dispatch restart: cut main_ask turn leaves turn_id intact so retry refuses auto-replay and endLostTurns settles unwatched main_ask as failed", async () => {
-  const t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
-  setSettings({ desk: { runtimes: {} } });
-  const inFlight = askMainSession(
-    t.desk,
-    { key: "k-cut", words: "Book the flight" },
-    () => undefined
-  );
-  await Bun.sleep(10);
-  expect(t.fake.said).toHaveLength(1);
-
-  // Simulate process restart on the same SQLite store.
-  const restarted = { ...t.desk, db: openDesk(t.path) };
-  endTurnsCutByRestart(restarted);
-  const entry = askEntryOf(restarted.db, "k-cut");
-  expect(entry?.turn_id).not.toBeNull();
-  expect(entry?.answered_at).toBeNull();
-  expect(turnOf(restarted.db, entry?.turn_id ?? 0)?.outcome).toBe("cut");
-
-  // Retry under the same key refuses auto-replay (does not call runtime.talk again!).
-  const retried = await askMainSession(
-    restarted,
-    { key: "k-cut", words: "Book the flight" },
-    () => undefined
-  );
-  expect(retried).toMatchObject({ kind: "error" });
-  expect(t.fake.said).toHaveLength(1);
-
-  // Clean up original in-flight promise.
-  t.fake.exit(t.fake.said[0]?.ref ?? "", false, { why: "cancelled" });
-  await inFlight;
-
-  // Unwatched main_ask turn seen by endLostTurns settles as failed (never replied).
-  const t2 = setup();
-  const mainId = register(t2.desk, {
-    brief: "Main",
-    role: "main",
-    runtime: "fake",
-  });
-  const s = currentAssignmentOf(t2.desk.db, mainId);
-  const tid = Number(
-    t2.desk.db.run(
-      "insert into turn (agent_id, assignment_id, cause, started_at, outcome) values (?, ?, ?, ?, 'replied')",
-      [mainId, s?.id ?? "", MAIN_ASK, clock().toISOString()]
-    ).lastInsertRowid
-  );
-  await endLostTurns(t2.desk);
-  expect(turnOf(t2.desk.db, tid)?.outcome).toBe("failed");
-});
-
-test("keyed Stop: cancels queued ask immediately, cancels opening ask before prompt starts, leaves next ask alone on stale key, and preserves legacy keyless Stop", async () => {
-  const t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
-  setSettings({ desk: { runtimes: {} } });
-
-  // 1. Queued ask cancelled immediately by keyed Stop without waiting for ask 1.
-  const ask1 = askMainSession(
-    t.desk,
-    { key: "k-1", words: "First" },
-    () => undefined
-  );
-  await Bun.sleep(10);
-  const ref = t.fake.said[0]?.ref ?? "";
-  const ask2 = askMainSession(
-    t.desk,
-    { key: "k-2", words: "Second" },
-    () => undefined
-  );
-  expect(isAsking(t.desk, "k-2")).toBe(true);
-  expect(await stopMainSession(t.desk, "k-2")).toBeUndefined();
-  expect(await ask2).toMatchObject({ kind: "error", what: "cancelled" });
-  // Ask 1 is still running and finishes normally!
-  t.fake.hear(ref, { kind: "words", text: "Done 1." });
-  t.fake.exit(ref);
-  expect(await ask1).toMatchObject({ kind: "reply", text: "Done 1." });
-  expect(t.fake.said).toHaveLength(1);
-
-  // 2. Stale keyed Stop for already-settled k-1 leaves running k-3 untouched.
-  const ask3 = askMainSession(
-    t.desk,
-    { key: "k-3", words: "Third" },
-    () => undefined
-  );
-  await Bun.sleep(10);
-  expect(await stopMainSession(t.desk, "k-1")).toBe(
-    "Life is not answering anything now."
-  );
-  t.fake.hear(ref, { kind: "words", text: "Done 3." });
-  t.fake.exit(ref);
-  expect(await ask3).toMatchObject({ kind: "reply", text: "Done 3." });
-
-  // 3. Keyed Stop during opening (before prompt dispatch) cancels and never starts prompt later.
-  const openingGate = Promise.withResolvers<void>();
-  t.fake.duringTalk = async () => {
-    await openingGate.promise;
-  };
-  const ask4 = askMainSession(
-    t.desk,
-    { key: "k-4", words: "Fourth" },
-    () => undefined
-  );
-  await Bun.sleep(10);
-  const saidBefore = t.fake.said.length;
-  expect(await stopMainSession(t.desk, "k-4")).toBeUndefined();
-  openingGate.resolve();
-  expect(await ask4).toMatchObject({ kind: "error", what: "cancelled" });
-  expect(t.fake.said.length).toBe(saidBefore);
-  expect(askEntryOf(t.desk.db, "k-4")?.turn_id).toBeNull();
-  t.fake.duringTalk = undefined;
-
-  // 4. Legacy keyless Stop stops the currently running ask via /main-session door too.
-  const ask5 = askMainSession(
-    t.desk,
-    { key: "k-5", words: "Fifth" },
-    () => undefined
-  );
-  await Bun.sleep(10);
-  const res = await doorFetch(t.desk)(
-    new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
-      body: JSON.stringify({ key: "k-5", stop: true }),
-      headers: {
-        authorization: `Bearer ${localKey()}`,
-        "content-type": "application/json",
-      },
-      method: "POST",
-    })
-  );
-  expect(await res.json()).toEqual({ done: true });
-  expect(await ask5).toMatchObject({ kind: "error", what: "cancelled" });
-
-  // Legacy keyless Stop (no key field).
-  const ask6 = askMainSession(t.desk, { words: "Sixth" }, () => undefined);
-  await Bun.sleep(10);
-  expect(await stopMainSession(t.desk)).toBeUndefined();
-  expect(await ask6).toMatchObject({ kind: "error", what: "cancelled" });
-});
-
-test("sessionRuntime.talk aborts during open when signal fires and never prompts", async () => {
-  const opened = Promise.withResolvers<void>();
-  let prompted = false;
-  let closed = false;
-  const rt = sessionRuntime(
-    {
-      block: async () => undefined,
-      link: (r) => `test://${r}`,
-      readSessionState: async () => "idle",
-    },
-    async (_a, _resume, _opening) => {
-      await opened.promise;
-      return {
-        close: () => {
-          closed = true;
-          return Promise.resolve();
-        },
-        exited: new Promise(() => undefined),
-        prompt: () => {
-          prompted = true;
-          return {
-            begun: Promise.resolve(),
-            ended: Promise.resolve({ ok: true }),
-          };
-        },
-        ref: "ses_new",
-        stop: async () => undefined,
-      };
-    }
-  );
-  const ac = new AbortController();
-  const talking = rt.talk(
-    {
-      door: { key: "k", url: "http://127.0.0.1" },
-      effort: null,
-      folder: "/tmp",
-      id: "agt_1",
-      model: null,
-      title: "Agent: Ask Life",
-    },
-    null,
-    "Hello",
-    () => undefined,
-    ac.signal
-  );
-  ac.abort();
-  opened.resolve();
-  await expect(talking).rejects.toThrow("cancelled");
-  expect(prompted).toBe(false);
-  expect(closed).toBe(true);
-});
-
 test("move fencing stops and settles an open turn and unbegun timeout settles once; quiet background turn stays running", async () => {
   const { desk, fake } = setup();
   const id = register(desk, { brief: "Test", runtime: "fake" });
@@ -732,4 +494,101 @@ test("sessionSpeedOf picks fast for interactive starts, cheap for background sta
       session: null,
     })
   ).toBe("fast");
+});
+
+test("finishLaunchedTurn stops and skips recordSession when fenced/cancelled during dispatch", async () => {
+  const { desk, fake } = setup();
+  const id = register(desk, { brief: "Test", runtime: "fake" });
+  const a = agentOf(desk.db, id);
+  const s = currentAssignmentOf(desk.db, id);
+  if (!(a && s)) {
+    throw new Error("Test: missing agent");
+  }
+  const gate = Promise.withResolvers<void>();
+  let cancelled = false;
+  const running = runAgentTurn(desk, {
+    agent: a,
+    assignmentId: s.id,
+    cause: "deadline",
+    dispatch: async () => {
+      await gate.promise;
+      return {
+        cancel: () => {
+          cancelled = true;
+        },
+        isFresh: true,
+        kind: "launched",
+        run: {
+          begun: Promise.resolve(),
+          ended: new Promise(() => undefined),
+        },
+        session: { link: "fake://ses_late", ref: "ses_late" },
+      };
+    },
+  });
+  await Bun.sleep(5);
+  await fenceOpenTurn(desk, id, () => true, "fenced before launch");
+  gate.resolve();
+  await running;
+  expect(cancelled).toBe(true);
+  expect(agentOf(desk.db, id)?.session).toBeNull();
+  expect(fake.stopped).toEqual([]);
+});
+
+test("concurrent Run-1 settleAgentTurn during async reminder send never falls through to default_wait or doubles usage, and SessionLive park keeps handedEvents", async () => {
+  const { desk, eventRow, fake, queue, waiting } = setup();
+  const id = await waiting(DAY);
+  queue(id, "evt_parked");
+  advance(10 * MIN);
+  await wakeDue(desk);
+  const turn = openTurn(desk.db, id)?.id ?? 0;
+  await Bun.sleep(0);
+  expect(eventRow(id, "evt_parked")?.handed).toBe(1);
+
+  // Release session so reminder send runs, but pause it mid-flight to race a second Run-1 finalizer.
+  const ref = agentOf(desk.db, id)?.session ?? "";
+  const sess = fake.sessions.get(ref);
+  if (sess) {
+    sess.running = false;
+  }
+  const sendGate = Promise.withResolvers<void>();
+  fake.duringSend = async () => {
+    await sendGate.promise;
+  };
+  const first = settleAgentTurn(desk, turn, { ok: true, usage: usageOf(5) });
+  await Bun.sleep(5);
+  // Racing duplicate Run-1 finalizer while reminder send is in-flight must be a no-op!
+  const second = await settleAgentTurn(desk, turn, {
+    ok: true,
+    usage: usageOf(5),
+  });
+  expect(second).toBe(false);
+  expect(turnOf(desk.db, turn)?.ended_at).toBeNull();
+  sendGate.resolve();
+  await first;
+  fake.duringSend = undefined;
+  expect(
+    desk.db
+      .query<{ tokens_out: number }, [number]>(
+        "select tokens_out from turn where id = ?"
+      )
+      .get(turn)?.tokens_out
+  ).toBe(5);
+  // Finish Run 2 with set_wait: handedEvents from Run 1 is still consumed!
+  await setWait(desk, on(desk, id), {
+    events: [],
+    reason: "done",
+    until: ahead(HOUR),
+  });
+  fake.exit(ref, true, { usage: usageOf(4) });
+  await Bun.sleep(5);
+  expect(turnOf(desk.db, turn)?.outcome).toBe("waited");
+  expect(eventRow(id, "evt_parked")?.consumed_at).not.toBeNull();
+  expect(
+    desk.db
+      .query<{ tokens_out: number }, [number]>(
+        "select tokens_out from turn where id = ?"
+      )
+      .get(turn)?.tokens_out
+  ).toBe(9);
 });

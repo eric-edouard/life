@@ -112,6 +112,7 @@ import { openOneOffProjects } from "./one-off-projects";
 import { resumedRecordOf } from "./packet-records";
 import { standUp } from "./role-agents";
 import { blockOf, runnableAgentOf } from "./runtime-fallback";
+import { PrePromptCancelled } from "./runtimes/contract";
 import { receiveSpokenAsks } from "./spoken-ask-intake";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 
@@ -484,7 +485,10 @@ async function wake(
     },
     cause: due.cause,
     dispatch: isNotes
-      ? async () => {
+      ? async ({ signal }) => {
+          if (signal.aborted) {
+            throw new PrePromptCancelled("cancelled");
+          }
           const session = state === "gone" ? null : due.a.session;
           const rt = desk.runtimes[due.a.runtime];
           if (!(session && rt)) {
@@ -497,7 +501,7 @@ async function wake(
             run: await rt.send(agent, session, msg),
           };
         }
-      : async ({ events, turn }) =>
+      : async ({ events, signal, turn }) =>
           await dispatchWake(
             desk,
             {
@@ -507,6 +511,7 @@ async function wake(
               move: due.move,
               s,
               said: due.cause === SPENDING_STOP ? stop?.line : undefined,
+              signal,
               turn,
             },
             state
@@ -528,6 +533,7 @@ async function dispatchWake(
     move,
     s,
     said,
+    signal,
     turn,
   }: {
     a: AgentRow;
@@ -537,10 +543,14 @@ async function dispatchWake(
     s: AssignmentRow;
     /** A line the desk says on this wake (the spending stop's). */
     said?: string;
+    signal: AbortSignal;
     turn: number;
   },
   state: "running" | "idle" | "gone" | null
 ) {
+  if (signal.aborted) {
+    throw new PrePromptCancelled("cancelled");
+  }
   const { db } = desk;
   const runtime = desk.runtimes[a.runtime];
   if (!runtime) {
@@ -563,6 +573,9 @@ async function dispatchWake(
   const record = isFresh
     ? null
     : await resumedRecordOf(desk, a, s, turn, { isOwn, move, session });
+  if (signal.aborted) {
+    throw new PrePromptCancelled("cancelled");
+  }
   const agent = sessionAgentFor(db, a, {
     assignmentId: s.id,
     cause,
@@ -575,6 +588,9 @@ async function dispatchWake(
       ...sinceLineOf(since),
       ...unreadLinesOf(db, s),
     ].join("\n\n");
+    if (signal.aborted) {
+      throw new PrePromptCancelled("cancelled");
+    }
     const started = await runtime.start(agent, packet);
     return {
       isFresh: true,

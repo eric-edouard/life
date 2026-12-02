@@ -68,6 +68,10 @@ export interface ActiveTurn {
   cancel?: () => Promise<void> | void;
   /** Exact event rows whose `handed` count was incremented when this turn began. */
   handedEvents?: SelectedEvent[];
+  /** True while `tryRemind` is awaiting `runtime.send` for this turn's reminder continuation. */
+  isReminding?: boolean;
+  /** True while this process actively watches a run for this turn (false while parked on `SessionLive`). */
+  isWatched?: boolean;
   /** Exact event rows revalidated and handed to this turn's prompt. */
   selectedEvents?: SelectedEvent[];
 }
@@ -195,7 +199,11 @@ export function trackActiveTurn(
 ) {
   const map = activeIn(db);
   const current = map.get(turn) ?? {};
-  const next = { ...current, ...patch };
+  const next: ActiveTurn = {
+    ...current,
+    isWatched: current.isWatched ?? true,
+    ...patch,
+  };
   map.set(turn, next);
   return next;
 }
@@ -203,8 +211,10 @@ export function trackActiveTurn(
 export const activeTurnOf = (db: Desk["db"], turn: number) =>
   activeByDb.get(db)?.get(turn);
 
-export const isWatchedTurn = (db: Desk["db"], turn: number) =>
-  activeByDb.get(db)?.has(turn) === true;
+export const isWatchedTurn = (db: Desk["db"], turn: number) => {
+  const active = activeByDb.get(db)?.get(turn);
+  return Boolean(active?.isWatched || active?.isReminding);
+};
 
 export const unwatchTurn = (db: Desk["db"], turn: number) => {
   activeByDb.get(db)?.delete(turn);
@@ -249,7 +259,7 @@ export const markTurnBegun = (db: Desk["db"], turn: number) =>
 
 /** Watches `run` of turn `turn`, marking begun and settling when it ends. */
 export function watchTurnRun(desk: Desk, turn: number, run: Run) {
-  trackActiveTurn(desk.db, turn);
+  trackActiveTurn(desk.db, turn, { isReminding: false, isWatched: true });
   const begun = run.begun.then(
     () => markTurnBegun(desk.db, turn),
     () => false
@@ -387,7 +397,7 @@ async function tryRemind(
   const decision = db.transaction(() => {
     const cur = turnOf(db, t.id);
     const curAgent = agentOf(db, a.id);
-    if (!cur || cur.ended_at) {
+    if (!cur || cur.ended_at || activeTurnOf(db, t.id)?.isReminding) {
       return { kind: "closed" as const };
     }
     const runtime = curAgent && desk.runtimes[curAgent.runtime];
@@ -407,6 +417,7 @@ async function tryRemind(
       return { kind: "closed" as const };
     }
     applyUsage(db, cur, usage);
+    trackActiveTurn(db, t.id, { isReminding: true });
     return {
       agent: curAgent,
       kind: "send" as const,
@@ -435,6 +446,7 @@ async function tryRemind(
     // Another finalizer (e.g. move fencing) may have closed the turn while `runtime.send` was awaiting.
     const after = turnOf(db, t.id);
     if (!after || after.ended_at) {
+      unwatchTurn(db, t.id);
       await stopOpenRun(desk, decision.agent.id, {
         ...t,
         session: decision.session,
@@ -451,11 +463,15 @@ async function tryRemind(
           [t.id]
         );
         if (changes > 0) {
+          // Keep `ActiveTurn.handedEvents` intact while parked in this process; mark unwatched so `endLostTurns` resumes it.
+          trackActiveTurn(db, t.id, { isReminding: false, isWatched: false });
+        } else {
           unwatchTurn(db, t.id);
         }
       })();
       return "reminded";
     }
+    trackActiveTurn(db, t.id, { isReminding: false });
     log("desk.runtime", {
       agent: decision.agent.id,
       ...errorOf(error),
@@ -483,6 +499,7 @@ export async function settleAgentTurn(
   const a = t && !t.ended_at && agentOf(db, t.agent_id);
   const s = a && assignmentOf(db, t.assignment_id);
   if (!(t && a && s)) {
+    unwatchTurn(db, turn);
     return false;
   }
   const { usage } = end;

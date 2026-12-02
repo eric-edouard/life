@@ -72,7 +72,8 @@ import {
 // The main session (Ask Life, his decisions of 21 Nov 2026; the study of that day): the registered agent in role
 // `main`, registered by the desk from its start (`standUp`), its session made on his first words, woken only by them
 // (never by the clock: `dueOf`). Each ask is one thread entry (`thread_entry`, the desk's store) and one desk turn (cause
-// `main_ask`, outcome `replied` from its start: `turnEnded` closes it with its usage, no reminder, no wait) on one session
+// `main_ask`, claimed with `outcome = null` via `runAgentTurn` and settled as `replied` on completion via `settleAgentTurn`,
+// with its usage, no reminder, no wait) on one session
 // the runtime keeps open across asks (`Runtime.talk`), made again once gone (deleted, archived) or outgrown
 // (`main-session-fresh.ts`, its first message then opening with his last exchanges): its brief is never a
 // message but its standing instructions, sent from code on every open (`mainAgentOf`), so a brief changed by an update
