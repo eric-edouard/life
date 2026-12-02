@@ -93,20 +93,21 @@ test("a project's agent is handed its people's ids and handles and its chats' ke
   );
 });
 
-test("the packet holds the agent's rules unless its runtime pins them", async () => {
-  expect(await packet("test-empty")).toContain("Test brief\n\nYou are agt_");
-  const { fake } = desk.runtimes;
-  desk.runtimes.fake = {
-    ...(fake as NonNullable<typeof fake>),
-    pinsRules: true,
-  };
-  try {
-    const text = await packet("test-empty");
-    expect(text).not.toContain("Test brief");
-    expect(text).not.toContain("a registered agent of the owner's desk");
-  } finally {
-    desk.runtimes.fake = fake as NonNullable<typeof fake>;
-  }
+test("read_packet includes the agent's rules (for sessions outside the desk); a desk turn's packet omits them since every runtime pins rules natively", async () => {
+  const s = on(
+    desk,
+    register(desk, {
+      brief: "Test brief",
+      project: "test-empty",
+      runtime: "fake",
+    })
+  );
+  expect(await readPacket(desk, s, true)).toContain(
+    "Test brief\n\nYou are agt_"
+  );
+  const text = await readPacket(desk, s, true, 1);
+  expect(text).not.toContain("Test brief");
+  expect(text).not.toContain("a registered agent of the owner's desk");
 });
 
 test("a project with neither says what to do", async () => {

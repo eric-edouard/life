@@ -615,7 +615,7 @@ async function launch(
     }
   } catch (error) {
     // His app took the session between `wake`'s read and the send: the turn never ran, so it goes and the wake waits.
-    // ponytail: one taken after the send's own read, in the milliseconds before ACP resumes it, still runs beside it.
+    // ponytail: one taken after the send's own read, in the milliseconds before the runtime resumes it, still runs beside it.
     if (error instanceof SessionLive) {
       db.run("delete from turn where id = ? and begun_at is null", [turn]);
       return false;

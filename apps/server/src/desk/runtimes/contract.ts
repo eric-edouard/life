@@ -1,7 +1,7 @@
-// The runtime contract: what the desk needs from the program a registered agent's sessions run in (`claude`, `codex`:
-// one row each, `runtime-rows.ts`, driven by `acp-runtime.ts`). Each turn is one run the runtime starts: one adapter
-// process speaking ACP, whose prompt reply is the run's end (`ended`), which the desk's clock takes as the turn's end
-// (`turnEnded`, `desk-clock.ts`). The main session's runs (`talk`) share one process kept open across them.
+// The runtime contract: what the desk needs from the program a registered agent's sessions run in (`claude` via
+// `claude-sdk-runtime.ts`, `codex` via `codex-app-runtime.ts`, `pi` via `pi-runtime.ts`, all driven by
+// `session-runtime.ts`). Each turn is one run the runtime starts: one subprocess whose turn end (`ended`) the desk's
+// clock takes as the turn's end (`turnEnded`, `desk-clock.ts`). The main session's runs (`talk`) share one process kept open across them.
 
 /** The variable a runtime's process gets its door's key in (Claude expands it in the door's header; pi's extension reads it). */
 export const DOOR_KEY_ENV = "LIFE_DESK_KEY";
@@ -75,14 +75,15 @@ export interface Agent {
   inForce?: string;
   /**
    * The main session's (role `main`): kept small and quick, for his phone. It reads Life through the connector's reads
-   * over stdio (not his connectors, a cloud round trip each), and on Claude starts with none of his skills, CLAUDE.md or
-   * connectors and only `MAIN_SESSION_TOOLS` of Claude Code's own (`runtime-rows.ts`).
+   * over stdio (not his connectors, a cloud round trip each), and on Claude and pi starts with none of his skills,
+   * global instruction files or connectors and only shell/read tools (`MAIN_SESSION_TOOLS` in `claude-sdk-runtime.ts`;
+   * `bash`/`read` + `LIFE_PI_MAIN` in `pi-runtime.ts` / `pi-extension.ts`).
    */
   isMainSession?: boolean;
   model: string | null;
   /** OpenRouter/pi routing speed sticky to the session (`fast` for interactive & follow-throughs, `cheap` for background). */
   routeSpeed?: "cheap" | "fast";
-  /** What every session of the agent must always hold (`rulesOf`: its brief, the door's contract; the main session's: its brief alone), held as standing instructions by a runtime that pins it (`pinsRules`) and by every runtime on an ask's open (`Open`'s `isAsk`). */
+  /** What every session of the agent must always hold (`rulesOf`: its brief, the door's contract; the main session's: its brief alone), pinned natively by every runtime (`claude`, `codex`, `pi`) as standing instructions. */
   rules?: string;
   title: string;
 }
@@ -107,8 +108,6 @@ export interface Runtime {
    * they may run. Read only by the desk's wake of a due turn: his own asks, starts and moves never wait on it.
    */
   paused?: () => string | undefined;
-  /** Holds `Agent.rules` as standing instructions on every run (pi), so a fresh session's first message leaves them out (`readPacket`). */
-  pinsRules?: boolean;
   /** Launches `message` in the session now, answering once the run is launched (`Run.begun` says when the turn is under way); refused with `SessionLive` while anything else runs it. */
   send: (agent: Agent, ref: string, message: string) => Promise<Run>;
   /** Starts a session in `agent.folder` with `brief` as its first message, answering once its run is launched: its ref, and a link that opens it. */

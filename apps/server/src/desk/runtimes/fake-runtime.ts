@@ -123,7 +123,12 @@ export function fakeRuntime() {
         startedCount += 1;
         const ref = `${agent.id}-${startedCount}`;
         sessions.set(ref, { running: true });
-        fake.said.push({ message: brief, ref, title: agent.title });
+        fake.said.push({
+          message: brief,
+          ref,
+          rules: agent.rules,
+          title: agent.title,
+        });
         return Promise.resolve({ ...run(ref), link: `fake://${ref}`, ref });
       },
       state(ref) {

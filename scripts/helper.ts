@@ -5,14 +5,12 @@ import { CODEX } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 
 // The app's helper: Life compiled to one binary (`bun build --compile`), and the files it reads at run time (prompts,
-// every page's assets, the pinned codex, the two ACP adapters, pi and Life's pi extension) beside it, at the paths the code reads them from, for the app to pass as `LIFE_CODE_DIR`. Usage:
+// every page's assets, the pinned codex, pi and Life's pi extension) beside it, at the paths the code reads them from, for the app to pass as `LIFE_CODE_DIR`. Usage:
 // `bun scripts/helper.ts [out]` (default dist/helper). `scripts/windows.ts` builds the same tree for Windows' `life.exe`
 // (`buildResources`).
 
 const ROOT = join(import.meta.dir, "..");
 const PI = join("node_modules", "@earendil-works", "pi-coding-agent");
-/** The ACP adapters, each bundled whole for bun at the path `runtime-rows.ts` runs it from. */
-const ADAPTERS = ["claude-agent-acp", "codex-acp"];
 /** Life's own bundles the helper runs as separate processes: the send guard's hook, its pi extension and its Terminal launcher. */
 const BUNDLES = [
   "desk/send-guard-hook",
@@ -21,33 +19,13 @@ const BUNDLES = [
 ];
 
 /**
- * The files `LIFE_CODE_DIR` holds, into `resources`: the bundles above and the ACP adapters (each built for bun), pi and
+ * The files `LIFE_CODE_DIR` holds, into `resources`: the bundles above (each built for bun), pi and
  * the jiti it loads Life's extension with, the prompts, the assets and the skills, and the pinned codex at `codex` — the
  * Windows one for `scripts/windows.ts` — left out only when that other system's build isn't here; this system's must be.
  */
 export async function buildResources(resources: string, codex = CODEX) {
   await mkdir(join(resources, "docs"), { recursive: true });
   await Promise.all([
-    ...ADAPTERS.map((name) => {
-      const at = join(
-        "node_modules",
-        "@agentclientprotocol",
-        name,
-        "dist",
-        "index.js"
-      );
-      return execOk(
-        [
-          "bun",
-          "build",
-          "--target=bun",
-          join(ROOT, at),
-          "--outfile",
-          join(resources, at),
-        ],
-        { timeout: 300_000 }
-      );
-    }),
     // pi hands its extensions its own copy of its SDK (a subagent's), so the extension leaves it out.
     ...BUNDLES.map((at) =>
       execOk(

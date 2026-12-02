@@ -12,7 +12,7 @@ const PS = `
   101   100  10.5 102400 /Applications/Life.app/Contents/Helpers/life watch HOME=/x
   102   101   4.5  20480 /usr/bin/git status HOME=/x
   103   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life desk HOME=/x
-  104   103  30.0 204800 node claude-agent-acp HOME=/x LIFE_DESK_AGENT=agt_0a0a0a0a0a0a
+  104   103  30.0 204800 claude --output-format stream-json HOME=/x LIFE_DESK_AGENT=agt_0a0a0a0a0a0a
   105   104   5.0  10240 /bin/zsh -c ls HOME=/x LIFE_DESK_AGENT=agt_0a0a0a0a0a0a
   107   104   1.0  10240 /usr/bin/grep LIFE_DESK_AGENT=agt_0c0c0c0c0c0c x HOME=/x LIFE_DESK_AGENT=agt_0a0a0a0a0a0a
   106   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life-foundation-model HOME=/x

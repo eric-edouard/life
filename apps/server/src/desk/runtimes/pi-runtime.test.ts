@@ -65,7 +65,6 @@ test("a turn that ends past its compaction point compacts its session before it 
   expect(provider.asked.length - before).toBe(2);
   expect(ended.usage?.billedUsd).toBe(0.002);
   expect(ended.usage?.contextLast).toBe(COMPACT_AT + 3);
-  expect(pi.pinsRules).toBe(true);
   const { env } = await row.spawn(
     { ...agent, rules: "Made-up rules." },
     run.ref,

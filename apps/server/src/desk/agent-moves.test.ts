@@ -505,7 +505,7 @@ test("a notes turn whose send fails ends without stopping the tick; each of a sw
   await advanceMoves(desk);
   await wakeDue(desk);
   send.mockRestore();
-  expect(fake.said.some((x) => x.message.includes("Test brief: another"))).toBe(
+  expect(fake.said.some((x) => x.rules?.includes("Test brief: another"))).toBe(
     true
   );
   expect(agentOf(desk.db, other)?.session).toBeTruthy();

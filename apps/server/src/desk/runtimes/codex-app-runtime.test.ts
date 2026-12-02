@@ -1,0 +1,333 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { RULES_HEADING } from "../../core/names";
+import { CODEX_HOME } from "../../models/llm";
+import { doorOf } from "../door-keys";
+import {
+  approvalReplyOf,
+  codexAppRuntime,
+  codexHooksArgOf,
+  codexSessionSpecOf,
+  SECOND_LIFE_CODEX,
+} from "./codex-app-runtime";
+import { type Agent, READS_SERVER, type Update } from "./contract";
+import { CODEX_GUARD_KEY } from "./host-sessions";
+
+const agent: Agent = {
+  door: doorOf("agt_0123456789ab"),
+  effort: "low",
+  folder: tmpdir(),
+  id: "agt_0123456789ab",
+  model: "gpt-5.4",
+  rules: "Follow the brief.",
+  title: "Agent: Test",
+};
+
+let fakeDir = "";
+let fakeCodex = "";
+let logFile = "";
+const shellWas = process.env.SHELL;
+
+beforeAll(() => {
+  fakeDir = mkdtempSync(join(tmpdir(), "life-codex-app-"));
+  logFile = join(fakeDir, "rpc.jsonl");
+  const shell = join(fakeDir, "shell.sh");
+  writeFileSync(
+    shell,
+    `#!/bin/sh\nCODEX_API_KEY=sk-codex OPENAI_API_KEY=sk-openai LIFE_TEST_LOGIN=ok exec sh -c "$2"\n`
+  );
+  chmodSync(shell, 0o755);
+  process.env.SHELL = shell;
+
+  // Fake codex app-server script run by Bun: records every incoming JSON-RPC message + LIFE_DESK_AGENT and replies.
+  fakeCodex = join(fakeDir, "fake-codex");
+  writeFileSync(
+    fakeCodex,
+    `#!${process.execPath}
+import { appendFileSync } from "node:fs";
+const log = ${JSON.stringify(logFile)};
+let threadCounter = 0;
+let turnCounter = 0;
+let cumInput = 0;
+let cumCached = 0;
+let cumOutput = 0;
+let cumReasoning = 0;
+let activeTurn = null;
+let buffer = "";
+process.stdin.setEncoding("utf8");
+const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  const lines = buffer.split("\\n");
+  buffer = lines.pop() ?? "";
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const msg = JSON.parse(line);
+    appendFileSync(log, JSON.stringify({ agent: process.env.LIFE_DESK_AGENT, argv: process.argv.slice(2), msg }) + "\\n");
+    if (msg.method === "initialize") {
+      send({ id: msg.id, result: { userAgent: "fake-codex/1" } });
+    } else if (msg.method === "thread/start") {
+      threadCounter += 1;
+      send({ id: msg.id, result: { thread: { id: "thr_" + threadCounter } } });
+    } else if (msg.method === "thread/resume") {
+      // Simulate lifetime cumulative thread totals replayed from rollout during thread/resume.
+      cumInput = 1000;
+      cumCached = 200;
+      cumOutput = 100;
+      cumReasoning = 20;
+      send({ method: "thread/tokenUsage/updated", params: { threadId: msg.params.threadId, tokenUsage: { last: { cachedInputTokens: 200, cacheWriteInputTokens: 0, inputTokens: 1000, outputTokens: 100, reasoningOutputTokens: 20, totalTokens: 1100 }, modelContextWindow: 200000, total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId: "prev_turn" } });
+      send({ id: msg.id, result: { thread: { id: msg.params.threadId } } });
+    } else if (msg.method === "turn/start") {
+      turnCounter += 1;
+      const turnId = "turn_" + turnCounter;
+      const text = msg.params.input?.[0]?.text ?? "";
+      if (text.includes("[slow-start]")) {
+        activeTurn = { threadId: msg.params.threadId, turnId };
+        setTimeout(() => {
+          send({ id: msg.id, result: { turn: { id: turnId, status: "inProgress" } } });
+        }, 40);
+        continue;
+      }
+      send({ id: msg.id, result: { turn: { id: turnId, status: "inProgress" } } });
+      if (text.includes("[hang]")) {
+        activeTurn = { threadId: msg.params.threadId, turnId };
+        send({ method: "item/agentMessage/delta", params: { delta: "working...", itemId: "i1", threadId: msg.params.threadId, turnId } });
+        continue;
+      }
+      if (text.includes("[fail]")) {
+        send({ method: "turn/completed", params: { threadId: msg.params.threadId, turn: { error: { message: "provider down" }, id: turnId, status: "failed" } } });
+        continue;
+      }
+      // OpenAI/Codex token semantics: inputTokens (60) includes cachedInputTokens (10); outputTokens (8) includes reasoningOutputTokens (3).
+      cumInput += 60;
+      cumCached += 10;
+      cumOutput += 8;
+      cumReasoning += 3;
+      send({ method: "item/started", params: { item: { arguments: { query: "coffee" }, id: "mcp_1", server: "life_connector", tool: "search", type: "mcpToolCall" }, threadId: msg.params.threadId, turnId } });
+      send({ method: "item/completed", params: { item: { arguments: { query: "coffee" }, id: "mcp_1", server: "life_connector", status: "completed", tool: "search", type: "mcpToolCall" }, threadId: msg.params.threadId, turnId } });
+      send({ method: "item/agentMessage/delta", params: { delta: "codex:" + text, itemId: "i1", threadId: msg.params.threadId, turnId } });
+      send({ method: "thread/tokenUsage/updated", params: { threadId: msg.params.threadId, tokenUsage: { last: { cachedInputTokens: 10, cacheWriteInputTokens: 0, inputTokens: 60, outputTokens: 8, reasoningOutputTokens: 3, totalTokens: 68 }, modelContextWindow: 200000, total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId } });
+      send({ method: "turn/completed", params: { threadId: msg.params.threadId, turn: { error: null, id: turnId, status: "completed" } } });
+    } else if (msg.method === "turn/interrupt") {
+      send({ id: msg.id, result: {} });
+      if (activeTurn && activeTurn.turnId === msg.params.turnId) {
+        const t = activeTurn;
+        activeTurn = null;
+        send({ method: "turn/completed", params: { threadId: t.threadId, turn: { error: null, id: t.turnId, status: "interrupted" } } });
+      }
+    }
+  }
+});
+`
+  );
+  chmodSync(fakeCodex, 0o755);
+});
+
+afterAll(() => {
+  process.env.SHELL = shellWas;
+  if (fakeDir) {
+    rmSync(fakeDir, { force: true, recursive: true });
+  }
+});
+
+test("codexHooksArgOf formats startup -c hooks=... matching CODEX_GUARD_KEY", () => {
+  const arg = codexHooksArgOf({
+    [CODEX_GUARD_KEY]: { trusted_hash: "sha256:abc" },
+  });
+  expect(arg).toContain("hooks={PreToolUse=[");
+  expect(arg).toContain(JSON.stringify(CODEX_GUARD_KEY));
+  expect(arg).toContain('trusted_hash="sha256:abc"');
+});
+
+test("codexSessionSpecOf configures own Life vs second Life isolation, hooks, mcp_servers, and developerInstructions", async () => {
+  const own = await codexSessionSpecOf(agent, true, {
+    readCodexGuardTrust: async () => ({
+      [CODEX_GUARD_KEY]: { trusted_hash: "sha256:abc" },
+    }),
+    readProgram: () => "/usr/local/bin/codex",
+  });
+  expect(own.command[0]).toBe("/usr/local/bin/codex");
+  expect(own.command[1]).toBe("app-server");
+  expect(own.command[2]).toBe("-c");
+  expect(own.command[3]).toContain("hooks={PreToolUse=[");
+  expect(own.env.NO_BROWSER).toBe("1");
+  expect(own.env.CODEX_API_KEY).toBeUndefined();
+  expect(own.env.OPENAI_API_KEY).toBeUndefined();
+  expect(own.env.LIFE_SEND_GUARD).toBeTruthy();
+  expect(own.threadParams.approvalPolicy).toBe("never");
+  expect(own.threadParams.sandbox).toBe("danger-full-access");
+  expect(own.threadParams.developerInstructions).toBe(
+    `${RULES_HEADING}\n\n${agent.rules}`
+  );
+  expect(
+    (own.threadParams.config as { mcp_servers: Record<string, unknown> })
+      .mcp_servers.desk
+  ).toEqual({
+    http_headers: { Authorization: `Bearer ${agent.door.key}` },
+    url: agent.door.url,
+  });
+
+  // Second Life in a frozen copy: CODEX_HOME, SECOND_LIFE_CODEX, workspace-write + on-request, desk + life_connector.
+  const wasNow = process.env.LIFE_NOW;
+  try {
+    process.env.LIFE_NOW = "2026-11-10T09:00:00Z";
+    const second = await codexSessionSpecOf(agent, false, {
+      readProgram: () => "/usr/local/bin/codex",
+    });
+    expect(second.command).toEqual(["/usr/local/bin/codex", "app-server"]);
+    expect(second.env.CODEX_HOME).toBe(CODEX_HOME);
+    expect(second.env.LIFE_SEND_GUARD).toBeUndefined();
+    expect(second.threadParams.approvalPolicy).toBe("on-request");
+    expect(second.threadParams.sandbox).toBe("workspace-write");
+    expect(second.threadParams.config).toMatchObject(SECOND_LIFE_CODEX);
+    expect(
+      (second.threadParams.config as { mcp_servers: Record<string, unknown> })
+        .mcp_servers[READS_SERVER]
+    ).toBeDefined();
+  } finally {
+    if (wasNow === undefined) {
+      delete process.env.LIFE_NOW;
+    } else {
+      process.env.LIFE_NOW = wasNow;
+    }
+  }
+});
+
+test("approvalReplyOf accepts for own Life and declines all approvals for second Life", () => {
+  expect(
+    approvalReplyOf("item/commandExecution/requestApproval", {}, true)
+  ).toEqual({ result: { decision: "accept" } });
+  expect(
+    approvalReplyOf("item/commandExecution/requestApproval", {}, false)
+  ).toEqual({ result: { decision: "decline" } });
+  expect(approvalReplyOf("item/fileChange/requestApproval", {}, false)).toEqual(
+    { result: { decision: "decline" } }
+  );
+  expect(
+    approvalReplyOf(
+      "item/permissions/requestApproval",
+      { permissions: { fs: true } },
+      false
+    )
+  ).toEqual({ result: { permissions: {}, scope: "turn" } });
+});
+
+test("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, and LIFE_DESK_AGENT against fake app-server", async () => {
+  const rt = codexAppRuntime(false, 5000, 5000, {
+    readProgram: () => fakeCodex,
+  });
+
+  // Start a new thread (tokensIn = inputTokens - cachedInputTokens = 50; tokensOut = outputTokens = 8, not double-counting reasoning).
+  const s1 = await rt.start(agent, "hello");
+  await s1.begun;
+  const e1 = await s1.ended;
+  expect(e1).toEqual({
+    ok: true,
+    usage: {
+      contextFirst: 68,
+      contextLast: 68,
+      tokensCached: 10,
+      tokensIn: 50,
+      tokensOut: 8,
+    },
+  });
+
+  // Talk resumes the thread (with mcp_servers + developerInstructions), subtracts cumulative thread totals per turn, and supports cancel().
+  const updates: Update[] = [];
+  const t1 = await rt.talk(agent, s1.ref, "follow up", (u) => updates.push(u));
+  expect(await t1.ended).toEqual({
+    ok: true,
+    usage: {
+      contextFirst: 68,
+      contextLast: 68,
+      tokensCached: 10,
+      tokensIn: 50,
+      tokensOut: 8,
+    },
+  });
+  const t2 = await rt.talk(agent, s1.ref, "second turn", (u) =>
+    updates.push(u)
+  );
+  // Cumulative thread total is now 2x, so per-turn delta must still be 1x (50 in, 10 cached, 8 out).
+  expect(await t2.ended).toEqual({
+    ok: true,
+    usage: {
+      contextFirst: 68,
+      contextLast: 68,
+      tokensCached: 10,
+      tokensIn: 50,
+      tokensOut: 8,
+    },
+  });
+  const tHang = await rt.talk(agent, s1.ref, "[hang]", (u) => updates.push(u));
+  await tHang.begun;
+  await rt.cancel(s1.ref);
+  expect(await tHang.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(t1.ref).toBe(s1.ref);
+  expect(updates).toContainEqual({
+    args: { query: "coffee" },
+    id: "mcp_1",
+    kind: "working",
+    state: "in_progress",
+    title: "mcp__life_connector__search",
+  });
+  expect(updates).toContainEqual({ kind: "words", text: "codex:follow up" });
+  await rt.stop(t1.ref);
+
+  // Stop racing an in-flight delayed `turn/start` (before `begun`) sends `turn/interrupt` once `turn.id` arrives and returns cancelled promptly.
+  const slow = await rt.start(agent, "[slow-start]");
+  await rt.stop(slow.ref);
+  expect(await slow.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(rt.paused?.()).toBeUndefined();
+
+  // Stop on an active background turn returns cancelled and does not arm providerPause.
+  const bg = await rt.start(agent, "[hang]");
+  await bg.begun;
+  await rt.stop(bg.ref);
+  expect(await bg.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(rt.paused?.()).toBeUndefined();
+
+  // Verify RPC log: initialize had experimentalApi: true, thread/resume carried mcp_servers.desk + developerInstructions, and LIFE_DESK_AGENT was set.
+  const entries = readFileSync(logFile, "utf8")
+    .trim()
+    .split("\n")
+    .map(
+      (l) =>
+        JSON.parse(l) as {
+          agent?: string;
+          msg: { method?: string; params?: Record<string, unknown> };
+        }
+    );
+  expect(entries.every((e) => e.agent === agent.id)).toBe(true);
+  expect(
+    entries.some(
+      (e) =>
+        e.msg.method === "initialize" &&
+        (
+          e.msg.params?.capabilities as
+            | { experimentalApi?: boolean }
+            | undefined
+        )?.experimentalApi === true
+    )
+  ).toBe(true);
+  const resumed = entries.find((e) => e.msg.method === "thread/resume");
+  expect(resumed?.msg.params?.threadId).toBe(s1.ref);
+  expect(resumed?.msg.params?.developerInstructions).toBe(
+    `${RULES_HEADING}\n\n${agent.rules}`
+  );
+  expect(
+    (
+      resumed?.msg.params?.config as
+        | { mcp_servers?: Record<string, unknown> }
+        | undefined
+    )?.mcp_servers?.desk
+  ).toBeDefined();
+});

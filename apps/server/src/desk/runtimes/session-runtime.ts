@@ -5,15 +5,18 @@ import { cliEnv } from "../../core/platform";
 import {
   type Agent,
   type Run,
+  type RunEnd,
   type Runtime,
   SessionLive,
   type Update,
 } from "./contract";
-import type { Row } from "./runtime-rows";
+import type { SessionState } from "./host-sessions";
+import type { providerPause } from "./provider-pause";
 
 // The one runtime (`contract.ts`): runs, warm sessions and the live map over a connection that one program process holds
-// on one session (`Connection`), opened by the runtime's own protocol (`Open`: ACP's in `acp-runtime.ts`, pi's RPC in
-// `pi-runtime.ts`). One process per turn, closed when the run ends: a turn is one run, his app may open the session
+// on one session (`Connection`), opened by the runtime's own protocol (`Open`: Claude Agent SDK in
+// `claude-sdk-runtime.ts`, Codex app-server in `codex-app-runtime.ts`, pi's RPC in `pi-runtime.ts`). One process per
+// turn, closed when the run ends: a turn is one run, his app may open the session
 // between turns. The one exception is `talk` (the main session, Ask Life): its process is kept open across prompts, so
 // his next words pay no start, and closed after `KEEP_WARM_MS` without one. Nothing is written to disk: `live` holds the
 // runs this process drives, and a desk restart ends a running turn (its process dies with its pipe), which the desk's
@@ -121,16 +124,138 @@ export function spawnFor(
   return { child, close, exited, stopping };
 }
 
-/** What the one runtime reads of a runtime's row: whether it can run, a session's state when no run of the desk holds it, its link, its open on his Mac, its listing in his app. */
-export type SessionRow = Pick<
-  Row,
-  "block" | "continueOnMac" | "link" | "listInApp" | "readSessionState"
->;
+/** Races `ready` (plus any extra fatal promises) against a `ms` launch deadline, running `onFail` before rethrowing. */
+export async function withinLaunch(
+  ready: Promise<unknown>,
+  label: string,
+  ms: number,
+  onFail: () => Promise<void> | void,
+  extra: Promise<never>[] = []
+) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`${label} did not answer within ${ms / 1000} s`)),
+      ms
+    );
+  });
+  try {
+    await Promise.race([ready, late, ...extra]);
+  } catch (error) {
+    await onFail();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface TurnOutcome {
+  end: RunEnd;
+  isAnswered: boolean;
+  logged: Record<string, unknown>;
+}
+
+export interface ActiveTurnBase {
+  first: number | null;
+  isCancelled: boolean;
+  last: number | null;
+  onBegun: () => void;
+  onUpdate?: (u: Update) => void;
+  resolve: (r: TurnOutcome) => void;
+}
+
+/** Shared active-turn state (`current`, `ended`, `cancel`) and `{ begun, ended }` + `providerPause` lifecycle for a native runtime connection. */
+export function turnSlot<T extends ActiveTurnBase>(
+  agentId: string,
+  isAsk: boolean | undefined,
+  pause: ReturnType<typeof providerPause>
+) {
+  let current: T | undefined;
+  let ended: Promise<RunEnd> | undefined;
+  return {
+    begin<E extends object>(
+      onUpdate: ((u: Update) => void) | undefined,
+      extra: E
+    ): { begun: Promise<void>; ended: Promise<RunEnd>; turn: T } {
+      let beginOk: () => void = () => undefined;
+      let beginFail: (e: Error) => void = () => undefined;
+      const begun = new Promise<void>((ok, fail) => {
+        beginOk = ok;
+        beginFail = fail;
+      });
+      begun.catch(() => undefined);
+      let resolveTurn: (r: TurnOutcome) => void = () => undefined;
+      const done = new Promise<TurnOutcome>((resolve) => {
+        resolveTurn = resolve;
+      });
+      const turnEnded = done.then(({ end, isAnswered, logged }) => {
+        if (end.ok || (isAnswered && !isAsk)) {
+          pause.heard(!end.ok);
+        }
+        beginFail(new Error(end.why ?? "it ended before the turn began"));
+        if (!end.ok) {
+          log("desk.runtime", {
+            agent: agentId,
+            ...logged,
+            ok: false,
+            what: "turn",
+          });
+        }
+        return end;
+      });
+      const turn = {
+        ...extra,
+        first: null,
+        isCancelled: false,
+        last: null,
+        onBegun: beginOk,
+        onUpdate,
+        resolve: (r: TurnOutcome) => {
+          if (current === turn) {
+            current = undefined;
+          }
+          resolveTurn(
+            turn.isCancelled
+              ? {
+                  end: { ok: false, why: "cancelled" },
+                  isAnswered: false,
+                  logged: { error: "cancelled" },
+                }
+              : r
+          );
+        },
+      } as unknown as T;
+      current = turn;
+      ended = turnEnded;
+      return { begun, ended: turnEnded, turn };
+    },
+    cancel() {
+      if (current) {
+        current.isCancelled = true;
+      }
+    },
+    get current() {
+      return current;
+    },
+    get ended() {
+      return ended;
+    },
+  };
+}
+
+/** What the one runtime reads of a runtime's host row: whether it can run, a session's state when no run of the desk holds it, its link, its open on his Mac, its listing in his app. */
+export interface SessionRow {
+  block: () => Promise<string | undefined>;
+  continueOnMac?: (a: Agent, ref: string) => Promise<void>;
+  link: (ref: string) => string;
+  listInApp?: (a: Agent, ref: string) => Promise<void>;
+  readSessionState: (ref: string) => Promise<SessionState>;
+}
 
 /**
  * Opens a process on session `resume` (none: a new one) for agent `a`; `opening.kill` kills it while it opens. `isAsk`:
- * it answers the owner (`talk`), so it thinks at an ask's effort when the agent names none, and holds `a.rules` as
- * standing instructions sent on every open (ACP: `systemPrompt`).
+ * it answers the owner (`talk`), so it thinks at an ask's effort when the agent names none, and re-renders standing
+ * instructions fresh on every open.
  */
 export type Open = (
   a: Agent,

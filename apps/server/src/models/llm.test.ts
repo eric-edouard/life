@@ -457,10 +457,10 @@ const STARTS_MODEL = [
 ];
 const RUNS_PROGRAMS = /Bun\.spawn|Bun\.\$|\bexec\(|spawnSync|child_process/;
 
-// Life's own model calls are llm.ts's; the desk's runtime rows and pi runtime start his registered agents' sessions (.claude/rules/desk.md);
+// Life's own model calls are llm.ts's; the desk's runtimes start his registered agents' sessions (.claude/rules/desk.md);
 // voice.ts starts voice's Mac helper (its summaries on the pinned Codex) and that Codex's own sign-in;
 // host/sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
-test("only llm.ts, the desk's runtime rows and voice start the model CLIs", async () => {
+test("only llm.ts, the desk's runtimes and voice start the model CLIs", async () => {
   const code = repoFiles(
     LIFE_CODE_DIR,
     ["apps/server/src", "scripts"],
@@ -477,7 +477,6 @@ test("only llm.ts, the desk's runtime rows and voice start the model CLIs", asyn
     )
   ).toEqual([
     "apps/server/src/desk/runtimes/pi-runtime.ts",
-    "apps/server/src/desk/runtimes/runtime-rows.ts",
     "apps/server/src/host/sign-in.ts",
     "apps/server/src/host/voice.ts",
     "apps/server/src/models/llm.ts",

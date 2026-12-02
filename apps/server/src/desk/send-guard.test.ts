@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { AGENT_POST_SIGNATURE } from "../core/names";
 import { CODEX } from "../core/platform";
 import { exec } from "../core/proc";
-import { readCodexGuardTrust } from "./runtimes/runtime-rows";
+import { readCodexGuardTrust } from "./runtimes/host-sessions";
 import { type GuardedCall, SEND_GUARD_HOOK, sendRefusalOf } from "./send-guard";
 
 const SHA256 = /^sha256:[0-9a-f]{64}$/;

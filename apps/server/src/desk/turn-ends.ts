@@ -526,7 +526,7 @@ export function endTurnsCutByRestart(desk: Desk) {
 
 /**
  * Ends each desk turn launched and not begun within `BEGIN_WITHIN_MS` (`isBeginLate`): a hung launch (a door that never
- * connects, a stuck adapter). The turn is ended first (a first turn: its agent not started, its matter freed; a later
+ * connects, a stuck runtime). The turn is ended first (a first turn: its agent not started, its matter freed; a later
  * one failed, retried), then its run stopped, whose end then finds the turn closed.
  */
 export async function endUnbegunTurns(desk: Desk) {

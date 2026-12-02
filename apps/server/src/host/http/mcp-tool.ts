@@ -6,7 +6,7 @@ import { IDS, refusalClassOf } from "../../core/log-line";
 import { clip } from "../../memory/units";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
-// The connector (`mcp.ts`) and the desk's door (`desk/desk-door.ts`) both register theirs through `tool()`.
+// The connector (`mcp.ts`) and the desk's door (`desk/door-mcp.ts`) both register theirs through `tool()`.
 
 export const READ_ONLY = {
   destructiveHint: false,

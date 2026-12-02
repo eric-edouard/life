@@ -1,0 +1,534 @@
+import { expect, test } from "bun:test";
+import { tmpdir } from "node:os";
+import type {
+  HookCallback,
+  Options,
+  Query,
+  SDKMessage,
+  SDKUserMessage,
+} from "@anthropic-ai/claude-agent-sdk";
+import { RULES_HEADING } from "../../core/names";
+import { doorOf } from "../door-keys";
+import {
+  claudeQueryOptionsOf,
+  claudeSdkRuntime,
+  MAIN_SESSION_TOOLS,
+  sendGuardHookOf,
+  supportsInitializeMcpVersion,
+} from "./claude-sdk-runtime";
+import {
+  type Agent,
+  DOOR_KEY_ENV,
+  READS_SERVER,
+  type Update,
+} from "./contract";
+
+const agent: Agent = {
+  door: doorOf("agt_0123456789ab"),
+  effort: "low",
+  folder: tmpdir(),
+  id: "agt_0123456789ab",
+  model: "claude-sonnet-4-6",
+  rules: "Follow the brief.",
+  title: "Agent: Test",
+};
+
+test("supportsInitializeMcpVersion gates mcpServersDelivery at Claude Code 2.1.261", () => {
+  expect(supportsInitializeMcpVersion("2.1.260 (Claude Code)")).toBe(false);
+  expect(supportsInitializeMcpVersion("2.1.261 (Claude Code)")).toBe(true);
+  expect(supportsInitializeMcpVersion("2.1.333 (Claude Code)")).toBe(true);
+  expect(supportsInitializeMcpVersion("2.2.0")).toBe(true);
+  expect(supportsInitializeMcpVersion("3.0.0")).toBe(true);
+  expect(supportsInitializeMcpVersion("unknown")).toBe(false);
+});
+
+test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpServersDelivery, snapshot: false only on isAsk, and LIFE_DESK_AGENT", async () => {
+  const bg = await claudeQueryOptionsOf(agent, {
+    isAsk: false,
+    isOwn: true,
+    program: "/usr/local/bin/claude",
+    ref: "sess-1",
+    useInitializeMcp: true,
+  });
+  expect(bg.permissionMode).toBe("bypassPermissions");
+  expect(bg.allowDangerouslySkipPermissions).toBe(true);
+  expect(bg.canUseTool).toBeUndefined();
+  expect(bg.hooks?.PreToolUse).toHaveLength(1);
+  expect(bg.env?.LIFE_DESK_AGENT).toBe(agent.id);
+  // In "initialize" mode, door key is sent in header off argv and NOT placed in subprocess env.
+  expect(bg.mcpServersDelivery).toBe("initialize");
+  expect(bg.env?.[DOOR_KEY_ENV]).toBeUndefined();
+  expect(bg.mcpServers?.desk).toEqual({
+    headers: { Authorization: `Bearer ${agent.door.key}` },
+    type: "http",
+    url: agent.door.url,
+  });
+  // Background turn keeps prompt caching (no snapshot: false) and preserves RULES_HEADING.
+  expect(bg.systemPrompt).toEqual({
+    append: `${RULES_HEADING}\n\n${agent.rules}`,
+    preset: "claude_code",
+    type: "preset",
+  });
+  expect(bg.sessionId).toBe("sess-1");
+  expect(bg.extraArgs?.name).toBe(agent.title);
+
+  // Ask turn sets snapshot: false.
+  const ask = await claudeQueryOptionsOf(
+    { ...agent, isMainSession: true },
+    {
+      isAsk: true,
+      isOwn: true,
+      program: "/usr/local/bin/claude",
+      ref: "sess-1",
+      resume: "sess-1",
+      useInitializeMcp: false,
+    }
+  );
+  expect(ask.systemPrompt).toEqual({
+    append: `${RULES_HEADING}\n\n${agent.rules}`,
+    preset: "claude_code",
+    snapshot: false,
+    type: "preset",
+  });
+  // Older CLI fallback uses "argv" + ${LIFE_DESK_KEY} in header + DOOR_KEY_ENV in env.
+  expect(ask.mcpServersDelivery).toBe("argv");
+  expect(ask.env?.[DOOR_KEY_ENV]).toBe(agent.door.key);
+  expect(
+    (ask.mcpServers?.desk as { headers?: Record<string, string> } | undefined)
+      ?.headers?.Authorization
+  ).toBe(`Bearer \${${DOOR_KEY_ENV}}`);
+  // Main session isolation: strictMcpConfig, MAIN_SESSION_TOOLS, disable-slash-commands, no CLAUDE.md, stdio connector-reads.
+  expect(ask.strictMcpConfig).toBe(true);
+  expect(ask.tools).toEqual(MAIN_SESSION_TOOLS);
+  expect(ask.extraArgs?.["disable-slash-commands"]).toBeNull();
+  expect(ask.env?.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1");
+  expect(ask.mcpServers?.[READS_SERVER]).toBeDefined();
+  expect(ask.resume).toBe("sess-1");
+  expect(ask.sessionId).toBeUndefined();
+});
+
+test("claudeQueryOptionsOf isolates a second Life and forwards loopback replay proxy only in frozen copy", async () => {
+  const wasNow = process.env.LIFE_NOW;
+  const wasBase = process.env.ANTHROPIC_BASE_URL;
+  try {
+    process.env.LIFE_NOW = "2026-11-10T09:00:00Z";
+    process.env.ANTHROPIC_BASE_URL = "http://127.0.0.1:9999";
+    const opts = await claudeQueryOptionsOf(agent, {
+      isOwn: false,
+      program: "/usr/local/bin/claude",
+      ref: "sess-2",
+      useInitializeMcp: true,
+    });
+    expect(opts.permissionMode).toBe("default");
+    expect(opts.settingSources).toEqual([]);
+    expect(opts.strictMcpConfig).toBe(true);
+    expect(opts.tools).toEqual([]);
+    expect(opts.allowedTools).toEqual(["mcp__desk", `mcp__${READS_SERVER}`]);
+    expect(opts.mcpServers?.[READS_SERVER]).toBeDefined();
+    expect(opts.env?.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:9999");
+    expect(opts.env?.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
+    expect(opts.env?.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1");
+    expect(opts.env?.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBe("1");
+  } finally {
+    if (wasNow === undefined) {
+      delete process.env.LIFE_NOW;
+    } else {
+      process.env.LIFE_NOW = wasNow;
+    }
+    if (wasBase === undefined) {
+      delete process.env.ANTHROPIC_BASE_URL;
+    } else {
+      process.env.ANTHROPIC_BASE_URL = wasBase;
+    }
+  }
+});
+
+test("sendGuardHookOf denies sends under bypassPermissions, fails closed on error, and restricts second-Life tools", async () => {
+  const ownHook = sendGuardHookOf(true, { ownAddresses: [], postRepos: [] });
+  const sig = new AbortController().signal;
+  const call = (hook: HookCallback, tool_name: string, tool_input: unknown) =>
+    hook(
+      {
+        cwd: tmpdir(),
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        tool_input,
+        tool_name,
+        tool_use_id: "t1",
+        transcript_path: "",
+      } as never,
+      "t1",
+      { signal: sig }
+    );
+
+  // Refuses send command even under bypassPermissions.
+  const refused = await call(ownHook, "Bash", {
+    command: 'imsg send +15550100 "hi"',
+  });
+  expect(refused).toMatchObject({
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+    },
+  });
+  // Allows safe shell command.
+  expect(await call(ownHook, "Bash", { command: "ls -la" })).toEqual({});
+
+  // Second Life allows only mcp__desk__<bare> tools.
+  const secondHook = sendGuardHookOf(
+    false,
+    { ownAddresses: [], postRepos: [] },
+    ["mcp__desk__"]
+  );
+  expect(await call(secondHook, "mcp__desk__set_wait", {})).toEqual({});
+  expect(await call(secondHook, "Bash", { command: "ls" })).toMatchObject({
+    hookSpecificOutput: { permissionDecision: "deny" },
+  });
+
+  // Fails closed if facts are invalid / throw.
+  const brokenHook = sendGuardHookOf(true, null as never);
+  expect(
+    await call(brokenHook, "Bash", { command: "gh issue comment 1" })
+  ).toMatchObject({
+    hookSpecificOutput: { permissionDecision: "deny" },
+  });
+});
+
+/** Fake SDK Query that consumes streaming user messages and emits synthetic SDKMessages. */
+function fakeQueryFactory(captured: Options[], stats = { interrupts: 0 }) {
+  return (params: {
+    options?: Options;
+    prompt: string | AsyncIterable<SDKUserMessage>;
+  }): Query => {
+    if (params.options) {
+      captured.push(params.options);
+    }
+    let closed = false;
+    let pendingCancel: (() => void) | undefined;
+    const promptIter = (params.prompt as AsyncIterable<SDKUserMessage>)[
+      Symbol.asyncIterator
+    ]();
+    const outQueue: SDKMessage[] = [];
+    let outWait: ((r: IteratorResult<SDKMessage>) => void) | undefined;
+    const emit = (m: SDKMessage) => {
+      if (outWait) {
+        const w = outWait;
+        outWait = undefined;
+        w({ done: false, value: m });
+      } else {
+        outQueue.push(m);
+      }
+    };
+    const finish = () => {
+      closed = true;
+      pendingCancel?.();
+      outWait?.({ done: true, value: undefined });
+      outWait = undefined;
+    };
+
+    (async () => {
+      while (!closed) {
+        // biome-ignore lint/performance/noAwaitInLoops: sequential streaming prompts
+        const next = await promptIter.next();
+        if (next.done || closed) {
+          break;
+        }
+        const text = String(next.value.message.content);
+        if (text.includes("[hang]")) {
+          emit({
+            event: {
+              delta: { text: "starting...", type: "text_delta" },
+              type: "content_block_delta",
+            },
+            parent_tool_use_id: null,
+            session_id: next.value.session_id,
+            type: "stream_event",
+            uuid: "00000000-0000-0000-0000-000000000005",
+          } as unknown as SDKMessage);
+          await new Promise<void>((resolve) => {
+            pendingCancel = resolve;
+          });
+          pendingCancel = undefined;
+          if (!closed) {
+            emit({
+              duration_api_ms: 10,
+              duration_ms: 10,
+              is_error: false,
+              modelUsage: {},
+              num_turns: 1,
+              permission_denials: [],
+              result: "",
+              session_id: next.value.session_id,
+              stop_reason: "interrupted",
+              subtype: "success",
+              total_cost_usd: 0,
+              type: "result",
+              usage: {
+                cache_creation_input_tokens: 0,
+                cache_read_input_tokens: 0,
+                input_tokens: 0,
+                output_tokens: 0,
+              },
+              uuid: "00000000-0000-0000-0000-000000000006",
+            } as unknown as SDKMessage);
+          }
+          continue;
+        }
+        if (text.includes("[tool]")) {
+          emit({
+            event: {
+              content_block: {
+                id: "tu_1",
+                input: {},
+                name: "mcp__life_connector__search",
+                type: "tool_use",
+              },
+              type: "content_block_start",
+            },
+            parent_tool_use_id: null,
+            session_id: next.value.session_id,
+            type: "stream_event",
+            uuid: "00000000-0000-0000-0000-000000000007",
+          } as unknown as SDKMessage);
+          emit({
+            message: {
+              content: [
+                {
+                  id: "tu_1",
+                  input: { query: "coffee" },
+                  name: "mcp__life_connector__search",
+                  type: "tool_use",
+                },
+              ],
+              usage: {
+                cache_creation_input_tokens: 0,
+                cache_read_input_tokens: 0,
+                input_tokens: 10,
+                output_tokens: 5,
+              },
+            },
+            parent_tool_use_id: null,
+            session_id: next.value.session_id,
+            type: "assistant",
+            uuid: "00000000-0000-0000-0000-000000000008",
+          } as unknown as SDKMessage);
+          emit({
+            message: {
+              content: [
+                {
+                  is_error: false,
+                  tool_use_id: "tu_1",
+                  type: "tool_result",
+                },
+              ],
+            },
+            parent_tool_use_id: null,
+            session_id: next.value.session_id,
+            type: "user",
+            uuid: "00000000-0000-0000-0000-000000000009",
+          } as unknown as SDKMessage);
+          emit({
+            duration_api_ms: 10,
+            duration_ms: 10,
+            is_error: false,
+            modelUsage: {},
+            num_turns: 1,
+            permission_denials: [],
+            result: "done",
+            session_id: next.value.session_id,
+            stop_reason: "end_turn",
+            subtype: "success",
+            total_cost_usd: 0,
+            type: "result",
+            usage: {
+              cache_creation_input_tokens: 0,
+              cache_read_input_tokens: 0,
+              input_tokens: 10,
+              output_tokens: 5,
+            },
+            uuid: "00000000-0000-0000-0000-000000000010",
+          } as unknown as SDKMessage);
+          continue;
+        }
+        if (text.includes("[fail]")) {
+          emit({
+            duration_api_ms: 10,
+            duration_ms: 10,
+            errors: ["rate_limit"],
+            is_error: true,
+            modelUsage: {},
+            num_turns: 1,
+            permission_denials: [],
+            session_id: next.value.session_id,
+            stop_reason: "error",
+            subtype: "error_during_execution",
+            total_cost_usd: 0,
+            type: "result",
+            usage: {
+              cache_creation_input_tokens: 0,
+              cache_read_input_tokens: 0,
+              input_tokens: 0,
+              output_tokens: 0,
+            },
+            uuid: "00000000-0000-0000-0000-000000000001",
+          } as unknown as SDKMessage);
+          continue;
+        }
+        emit({
+          event: {
+            delta: { text: `echo:${text}`, type: "text_delta" },
+            type: "content_block_delta",
+          },
+          parent_tool_use_id: null,
+          session_id: next.value.session_id,
+          type: "stream_event",
+          uuid: "00000000-0000-0000-0000-000000000002",
+        } as unknown as SDKMessage);
+        emit({
+          message: {
+            content: [{ text: `echo:${text}`, type: "text" }],
+            usage: {
+              cache_creation_input_tokens: 5,
+              cache_read_input_tokens: 20,
+              input_tokens: 100,
+              output_tokens: 10,
+            },
+          },
+          parent_tool_use_id: null,
+          session_id: next.value.session_id,
+          type: "assistant",
+          uuid: "00000000-0000-0000-0000-000000000003",
+        } as unknown as SDKMessage);
+        emit({
+          duration_api_ms: 10,
+          duration_ms: 10,
+          is_error: false,
+          modelUsage: {},
+          num_turns: 1,
+          permission_denials: [],
+          result: `echo:${text}`,
+          session_id: next.value.session_id,
+          stop_reason: "end_turn",
+          subtype: "success",
+          total_cost_usd: 0,
+          type: "result",
+          usage: {
+            cache_creation_input_tokens: 5,
+            cache_read_input_tokens: 20,
+            input_tokens: 100,
+            output_tokens: 10,
+          },
+          uuid: "00000000-0000-0000-0000-000000000004",
+        } as unknown as SDKMessage);
+      }
+      finish();
+    })();
+
+    return {
+      [Symbol.asyncIterator]() {
+        return {
+          next() {
+            const m = outQueue.shift();
+            if (m) {
+              return Promise.resolve({ done: false, value: m });
+            }
+            if (closed) {
+              return Promise.resolve({ done: true, value: undefined });
+            }
+            return new Promise((resolve) => {
+              outWait = resolve;
+            });
+          },
+        };
+      },
+      close() {
+        finish();
+      },
+      initializationResult: () =>
+        Promise.resolve({ mcp_servers_applied: true } as never),
+      interrupt: () => {
+        stats.interrupts += 1;
+        pendingCancel?.();
+        return Promise.resolve(undefined);
+      },
+    } as unknown as Query;
+  };
+}
+
+test("claudeSdkRuntime drives start, talk (kept session), cancel, stop, usage accounting, and providerPause", async () => {
+  const captured: Options[] = [];
+  const stats = { interrupts: 0 };
+  const rt = claudeSdkRuntime(false, 5000, 5000, {
+    query: fakeQueryFactory(captured, stats),
+    readProgram: () => "/usr/local/bin/claude",
+    supportsInitialize: async () => true,
+  });
+
+  // Start a turn and verify usage + begun.
+  const run = await rt.start(agent, "hello");
+  await run.begun;
+  const end = await run.ended;
+  expect(end).toEqual({
+    ok: true,
+    usage: {
+      contextFirst: 125,
+      contextLast: 125,
+      tokensCached: 20,
+      tokensIn: 105,
+      tokensOut: 10,
+    },
+  });
+
+  // Talk reuses one kept session across prompts; cancel() cancels mid-turn with why "cancelled" and keeps session alive.
+  const updates: Update[] = [];
+  const t1 = await rt.talk(agent, null, "first", (u) => updates.push(u));
+  await t1.ended;
+  const tHang = await rt.talk(agent, t1.ref, "[hang]", (u) => updates.push(u));
+  await tHang.begun;
+  await rt.cancel(t1.ref);
+  expect(await tHang.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(stats.interrupts).toBe(1);
+  // Session is still kept open for the next prompt.
+  const t2 = await rt.talk(agent, t1.ref, "second", (u) => updates.push(u));
+  await t2.ended;
+  expect(t2.ref).toBe(t1.ref);
+  expect(updates).toContainEqual({ kind: "words", text: "echo:first" });
+  expect(updates).toContainEqual({ kind: "words", text: "echo:second" });
+  // Tool calls emit full `args` from the completed `assistant` `tool_use` block (never empty `{}` from `content_block_start`).
+  const toolUpdates: Update[] = [];
+  const tTool = await rt.talk(agent, t1.ref, "[tool]", (u) =>
+    toolUpdates.push(u)
+  );
+  await tTool.ended;
+  expect(toolUpdates).toEqual([
+    {
+      args: { query: "coffee" },
+      id: "tu_1",
+      kind: "working",
+      state: "in_progress",
+      title: "mcp__life_connector__search",
+    },
+    {
+      id: "tu_1",
+      kind: "working",
+      state: "completed",
+      title: "mcp__life_connector__search",
+    },
+  ]);
+
+  // Closing an idle kept session does NOT call q.interrupt().
+  await rt.stop(t1.ref);
+  expect(stats.interrupts).toBe(1);
+
+  // Stopping a background turn returns { ok: false, why: "cancelled" } and does NOT arm providerPause.
+  const bg = await rt.start(agent, "[hang]");
+  await bg.begun;
+  await rt.stop(bg.ref);
+  expect(await bg.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(rt.paused?.()).toBeUndefined();
+
+  // Background failure returns ok: false.
+  const fail1 = await rt.start(agent, "[fail]");
+  expect((await fail1.ended).ok).toBe(false);
+  expect(captured.length).toBeGreaterThanOrEqual(4);
+});
