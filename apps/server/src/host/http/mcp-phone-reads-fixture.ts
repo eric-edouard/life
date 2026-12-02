@@ -270,7 +270,6 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
       whyNotStarted: null,
     },
   ],
-  isDirectionDue: () => false,
   isForHandOut: () => false,
   isParked: () => false,
   kept: new Set(lines.map((l) => l.id)),

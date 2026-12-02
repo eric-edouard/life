@@ -102,7 +102,6 @@ const matterOf = (id: string, at = AT) => ({
 const OPEN = {
   decisions: [],
   dismissed: new Set<string>(),
-  isDue: () => false,
   isHis: () => true,
   isParked: () => false,
 };

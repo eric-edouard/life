@@ -134,9 +134,7 @@ test("an open decision on a matter that is not running is an oddity", () => {
 test("coverage counts the matters to do and those an active agent holds, then names the first gate each other fails, no_agent last", () => {
   const wait = matter("w", { nextStep: { kind: "wait_owner" } as never });
   const ids = (...x: string[]) => new Set(x);
-  const matters = ["p", "d", "x", "h", "s", "r", "v", "n"].map((id) =>
-    matter(id)
-  );
+  const matters = ["p", "x", "h", "s", "r", "v", "n"].map((id) => matter(id));
   const HOLDS: Record<string, AgentHold> = {
     h: hold("agt_1", "obs_h"),
     s: hold("agt_2", "obs_s", { status: "stopped" }),
@@ -145,7 +143,6 @@ test("coverage counts the matters to do and those an active agent holds, then na
     agentFor: (v) => (v.id === "n" ? undefined : "agt_1"),
     decisions: [],
     dismissed: ids("x"),
-    isDue: (id) => id === "d" || id === "p",
     isHeld: (v) => HOLDS[v.id],
     isHis: (id) => id !== "v",
     isParked: (id) => id === "p",
@@ -155,10 +152,9 @@ test("coverage counts the matters to do and those an active agent holds, then na
     {
       name: "Agent coverage",
       relation:
-        "8 of 9 running matters have a next step to do · 1 held by an active agent",
+        "7 of 8 running matters have a next step to do · 1 held by an active agent",
     },
     { name: "Agent coverage · project parked", relation: "1: Matter p" },
-    { name: "Agent coverage · direction due", relation: "1: Matter d" },
     { name: "Agent coverage · dismissed", relation: "1: Matter x" },
     {
       name: "Agent coverage · held by a stopped or ended agent",

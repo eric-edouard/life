@@ -128,7 +128,6 @@ export const decisionOnIdleMatterOf = (
 /** What `coverageOf` calls each reason a matter to do is not handed out, in the order of the gates (an array: key order carries no meaning), ending with a matter that passes them all. */
 const REASONS: readonly [HandOutGate | null, string][] = [
   ["project_parked", "project parked"],
-  ["direction_due", "direction due"],
   ["dismissed", "dismissed"],
   ["held", "held by a stopped or ended agent"],
   ["hands_off", "its project is hands-off: Life helps there only when asked"],

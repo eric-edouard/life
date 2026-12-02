@@ -13,6 +13,7 @@ import type { Unit } from "../records/unit";
 import { openTodoItemKeysOf } from "../todo-list/todo-items-from-ledger";
 import {
   attentionDeletionLayers,
+  attentionShownLayers,
   readAttentionMatters,
 } from "./attention-store";
 import { decisionsNow, withdrawDeletedCards } from "./decisions";
@@ -471,17 +472,13 @@ export const readShownSituations = async () => {
       const id = f.slice(0, -".json".length);
       const stored = Situation.safeParse(readJson(join(dir, f)));
       return stored.success
-        ? [
-            {
-              id: key(id),
-              units: [...also(id), ...stored.data.shown],
-            },
-          ]
+        ? [{ id: key(id), units: [...also(id), ...stored.data.shown] }]
         : [];
     });
   return [
     ...(await of(PROJECT_SITUATIONS, shownKeyOf.projectSituation, () => [])),
     ...(await of(MATTER_SITUATIONS, shownKeyOf.matterSituation, (id) => [id])),
+    ...attentionShownLayers(),
   ];
 };
 

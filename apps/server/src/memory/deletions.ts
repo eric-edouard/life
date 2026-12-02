@@ -189,6 +189,7 @@ export const deletedEventsOf = (
   });
 /** The key a derived read is known by in a deletion's `shown`: a persona, a history's month or story, a situation (a person's, a project's, a matter's). */
 export const shownKeyOf = {
+  attention: (matter: string) => `attention:${matter}`,
   history: (ref: string, month: string) => `history:${ref}:${month}`,
   matterSituation: (matter: string) => `matter-situation:${matter}`,
   persona: (ref: string) => `persona:${ref}`,

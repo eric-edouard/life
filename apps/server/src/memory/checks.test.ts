@@ -12,7 +12,6 @@ import {
   about,
   DANA_ID,
   decision,
-  ELSEWHERE,
   holdOn,
   inputs,
   line,
@@ -568,8 +567,8 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
         ),
       ],
     }).filter((c) => c.group === "new matter"),
-    // Card sort (28 Nov 2026): its your move card hidden (his own work done elsewhere), it is never offered either.
-    none({ matters: [asked], stepReadingOf: () => ELSEWHERE }).filter(
+    // Card sort (28 Nov 2026): its your move card hidden by attention gate, it is never offered either.
+    none({ isAttentionHidden: () => true, matters: [asked] }).filter(
       (c) => c.kind !== "your move"
     ),
   ]) {
@@ -689,17 +688,12 @@ test("a matter whose direction looks over, or is not checked against what happen
     waitingOn: [],
     with: [],
   };
-  const offered = (
-    m: typeof matter | Omit<typeof matter, "nextStep">,
-    due = false
-  ) =>
-    checksOf(inputs([], { isDirectionDue: () => due, matters: [m] })).filter(
+  const offered = (m: typeof matter | Omit<typeof matter, "nextStep">) =>
+    checksOf(inputs([], { matters: [m] })).filter(
       (c) => c.group === "new matter"
     ).length;
   expect(offered(matter)).toBe(1);
-  // An outside record since the draft: the next step waits for its redraft.
-  expect(offered(matter, true)).toBe(0);
-  // The draft said it looks over (`directionsOf` leaves no next step).
+  // The draft said it looks over (no next step).
   const { nextStep: _gone, ...over } = matter;
   expect(offered(over)).toBe(0);
 });

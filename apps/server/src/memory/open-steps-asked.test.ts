@@ -105,17 +105,8 @@ test("every open step of his is asked, or has a recorded ending", () => {
   const checks = checksOf(
     inputs([], {
       heldByAgents: [holdOn(byStopped.id, { status: "stopped" })],
+      isAttentionHidden: (id) => id === matter(4, [quiet.id]).id,
       matters: book,
-      // The quiet step read as someone else's (card sort, 28 Nov 2026): hidden from his inbox, still on its matter's page.
-      stepReadingOf: (_, s) =>
-        s.ref === quiet.id
-          ? {
-              by: null,
-              handledBy: "someone_else",
-              money: "none",
-              urgency: "normal",
-            }
-          : undefined,
       today: TODAY,
     })
   );

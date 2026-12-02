@@ -32,10 +32,6 @@ import { dayNow } from "./zones";
 const NIGHT_CHARS = 120_000;
 const SHOWN_STEPS = 12;
 const SHOWN_CHARS = 200;
-const NO_EVIDENCE = {
-  payments: [] as { id: string }[],
-  units: [] as { id: string; source: "memory" }[],
-};
 
 const matterShownOf = (
   v: MatterView,
@@ -83,13 +79,12 @@ const matterShownOf = (
   today,
 });
 
-// `bun life memory matter-situations`: the matter situation step (docs/glossary.md: matter situation), run at night after
-// the matter directions. For each matter of two steps or more whose steps, open steps, goal or later records changed,
-// one call reads them as the direction call is shown them (`matterShownOf`) with the units and payments found near its words
-// (`readEvidence`), and writes the page he sees when opening the matter, as Markdown parts to him, each citing what it
-// rests on (`situation-parts.ts`). A matter of one step gets no call: its step is its page. The digest holds refs and
-// words only, never a name, a status, the evidence (a search's) or the clock, so a matter with nothing new costs no call.
-// Those with no reading yet first, then the newest, within the night's size (`NIGHT_CHARS`), like the directions. Nothing is sent.
+// `bun life memory matter-situations`: the matter situation step (docs/glossary.md: matter situation), run at night.
+// For each matter of two steps or more whose steps, open steps, goal or later records changed,
+// one call reads them (`matterShownOf`) and writes the page he sees when opening the matter, as Markdown parts to him,
+// each citing what it rests on (`situation-parts.ts`). A matter of one step gets no call: its step is its page. The
+// digest holds refs and words only, never a name, a status or the clock, so a matter with nothing new costs no call.
+// Those with no reading yet first, then the newest, within the night's size (`NIGHT_CHARS`). Nothing is sent.
 
 /** The matters that have a page of their own: two steps or more. */
 const isPaged = (v: MatterView) => v.steps.length >= 2;
@@ -171,27 +166,20 @@ export async function matterSituations(
   await inBatches(chosen, step, (m, dir) =>
     step.attempt(
       async () => {
-        const found = NO_EVIDENCE;
-        const input = { matter: { ...m.input, ...found } };
-        const ids = [
+        const input = { matter: m.input };
+        const shown = [
           ...m.input.steps.map((s) => s.id),
           ...m.input.open.map((s) => s.id),
           ...m.input.later.map((o) => o.id),
         ].filter((id): id is string => id !== undefined);
-        const shown = [
-          ...ids,
-          ...found.units.map((u) => u.id),
-          ...found.payments.map((p) => p.id),
-        ];
         const reply = await step.ask({
           context: meContext(people.truth),
           dir,
           input,
           prompt: PROMPT,
-          reads: readsOf([
-            ...ids.map((unit) => ({ source: "memory" as const, unit })),
-            ...found.units.map((u) => ({ source: u.source, unit: u.id })),
-          ]),
+          reads: readsOf(
+            shown.map((unit) => ({ source: "memory" as const, unit }))
+          ),
         });
         const situation: Situation = {
           built: step.now.toISOString(),

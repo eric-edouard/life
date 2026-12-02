@@ -3,8 +3,20 @@ import { clock } from "../core/clock";
 import { appendJsonl, readAppended } from "../core/files";
 import { type AttentionControl, AttentionMatter } from "../records/attention";
 import { subjectOfMatter } from "./attention-filter";
-import { applyControl, resolveAttentionPeople } from "./attention-state";
-import { type Deletions, isCut, isGone, sourceRefOf } from "./deletions";
+import {
+  applyControl,
+  markOffered,
+  resolveAttentionPeople,
+  shouldInterrupt,
+} from "./attention-state";
+import {
+  type Deletions,
+  isCut,
+  isGone,
+  isHiddenUntilRedone,
+  shownKeyOf,
+  sourceRefOf,
+} from "./deletions";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import { deletionsNow, MEMORY } from "./memory-files";
 
@@ -42,7 +54,10 @@ export function isAttentionRevisionDeleted(
   m: AttentionMatter,
   d: Deletions
 ): boolean {
-  if (isGone(m.id, d)) {
+  if (
+    isGone(m.id, d) ||
+    isHiddenUntilRedone(shownKeyOf.attention(m.id), m.at, d)
+  ) {
     return true;
   }
   for (const s of m.sources) {
@@ -91,6 +106,25 @@ export function readAttentionMatters(
 }
 
 /**
+ * Advances `notifiedAt` / `notifiedVersions` / `state: "offered"` for offerable attention matters
+ * when Desk is off, so inbox-only users do not re-trigger `shouldInterrupt` indefinitely.
+ */
+export function markOfferedForInbox(
+  now: Date = clock(),
+  file = ATTENTION_MATTERS
+): number {
+  let count = 0;
+  const at = now.toISOString();
+  for (const m of readAttentionMatters(deletionsNow(), undefined, file)) {
+    if (shouldInterrupt(m, now)) {
+      appendAttentionMatter(markOffered(m, at), file);
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
  * Attention matters as `DeletionLayers["matters"]` for `planDeletion`:
  * lists each live matter's `steps[].ref` and `sources[].sourceRef` (channel-qualified too)
  * so deleting a message, voice turn, observation, or matter previews every reached attention matter.
@@ -114,6 +148,16 @@ export function attentionDeletionLayers(
     ],
   }));
 }
+
+/** Attention matters as `DeletionLayers["shown"]` so deleting any unit/observation hides citing attention revisions. */
+export const attentionShownLayers = (
+  d: Deletions = deletionsNow(),
+  file = ATTENTION_MATTERS
+) =>
+  attentionDeletionLayers(d, file).map((m) => ({
+    id: shownKeyOf.attention(m.id),
+    units: [m.id, ...m.steps],
+  }));
 
 /** Looks up one live `AttentionMatter` by `id` (or undefined if absent/deleted). */
 export function findAttentionMatter(

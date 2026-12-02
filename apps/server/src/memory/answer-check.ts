@@ -14,7 +14,10 @@ import {
   atOrganizationRefOf,
   readAtOrganizationPairs,
 } from "./at-organization";
-import { recordAttentionControl } from "./attention-store";
+import {
+  recordAttentionControl,
+  reopenAttentionMatter,
+} from "./attention-store";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
 import {
   answerDecision,
@@ -432,12 +435,24 @@ const WRITERS: {
       ),
   },
   ending: {
-    false: async (c, a) => [
-      await recordFactCheckAnswer(c.ref, "false", a.note),
-    ],
-    outdated: async (c, a) => [
-      await recordFactCheckAnswer(c.ref, "outdated", a.note),
-    ],
+    false: async (c, a) => {
+      if (c.ref.startsWith("matter_")) {
+        const reopened = reopenAttentionMatter(c.ref);
+        if (reopened) {
+          return [reopened];
+        }
+      }
+      return [await recordFactCheckAnswer(c.ref, "false", a.note)];
+    },
+    outdated: async (c, a) => {
+      if (c.ref.startsWith("matter_")) {
+        const confirmed = recordAttentionControl(c.ref, { kind: "handled" });
+        if (confirmed) {
+          return [confirmed];
+        }
+      }
+      return [await recordFactCheckAnswer(c.ref, "outdated", a.note)];
+    },
   },
   // A fix ask: Raise doubles the monthly amount (his `change_setting`); Keep holds it until the month's end; Later, Life's
   // time. Messaging sign-ins happen on his Mac and clear the card automatically once the bridge reconnects.

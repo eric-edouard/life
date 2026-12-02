@@ -316,7 +316,6 @@ const open: HandOutFacts = {
   agentFor: () => "agt_000000000001",
   decisions: [],
   dismissed: new Set(),
-  isDue: () => false,
   isHeld: () => undefined,
   isHis: () => true,
   isParked: () => false,
@@ -329,21 +328,17 @@ test("a matter that passes every gate has none", () => {
 });
 
 // Card sort (28 Nov 2026): his own work done elsewhere, or someone else's, is never handed to an agent; no reading, no gate.
-test("a matter whose your move card is hidden is not handed out, after a hands-off project and before a due direction", () => {
+test("a matter whose your move card is hidden is not handed out, after a hands-off project", () => {
   expect(gate({ isMoveHidden: () => true })).toBe("move_hidden");
   expect(gate({ isHandsOff: () => true, isMoveHidden: () => true })).toBe(
     "hands_off"
   );
-  expect(gate({ isDue: () => true, isMoveHidden: () => true })).toBe(
-    "move_hidden"
-  );
   expect(gate({ isMoveHidden: () => false })).toBeNull();
 });
 
-test("each gate names itself, in order: not_do, project_parked, direction_due, dismissed, held, not_his, no_agent", () => {
+test("each gate names itself, in order: not_do, project_parked, dismissed, held, not_his, no_agent", () => {
   const all = {
     dismissed: new Set(["m1"]),
-    isDue: () => true,
     isHeld: () => ({}) as never,
     isHis: () => false,
     isParked: () => true,
@@ -351,15 +346,11 @@ test("each gate names itself, in order: not_do, project_parked, direction_due, d
   const wait = matterOf("m1", { nextStep: { kind: "wait_event" } as never });
   expect(gate(all, wait)).toBe("not_do");
   expect(gate(all)).toBe("project_parked");
-  expect(gate({ ...all, isParked: () => false })).toBe("direction_due");
-  expect(gate({ ...all, isDue: () => false, isParked: () => false })).toBe(
-    "dismissed"
-  );
+  expect(gate({ ...all, isParked: () => false })).toBe("dismissed");
   expect(
     gate({
       ...all,
       dismissed: new Set(),
-      isDue: () => false,
       isParked: () => false,
     })
   ).toBe("held");
