@@ -13,6 +13,7 @@ import {
 } from "../host/desk-read";
 import {
   assignmentOnMatter,
+  latestSwitchSessionOf,
   type MatterOfRefs,
   MOVE_REASONS,
   type MoveFailure,
@@ -278,9 +279,15 @@ function commitMatterMove(
   })();
 }
 
-/** A runtime switch's commit: what a rollback restores kept, its runtime set, its model, effort and session cleared (the next turn starts fresh from its packet), its current assignment due now. */
-function commitSwitch(desk: Desk, m: MoveRow, a: AgentRow) {
+/** A runtime switch's commit: what a rollback restores kept, its runtime set, its model and effort cleared, its session reused from a verified idle prior session (`reusable`) or cleared for a fresh packet, its current assignment due now. */
+function commitSwitch(
+  desk: Desk,
+  m: MoveRow,
+  a: AgentRow,
+  reusable: { link: string; ref: string } | null
+) {
   const { db } = desk;
+  const toRuntime = m.to_runtime ?? a.runtime;
   if (runtimeBlocksOf(db)[m.to_runtime ?? ""]) {
     return fail(db, m, "target_blocked");
   }
@@ -289,11 +296,17 @@ function commitSwitch(desk: Desk, m: MoveRow, a: AgentRow) {
       "update move set from_runtime = ?, from_model = ?, from_effort = ?, from_session = ?, from_link = ?, moved_at = ? where ask = ?",
       [a.runtime, a.model, a.effort, a.session, a.link, now(), m.ask]
     );
-    setRuntime(db, a.id, m.to_runtime ?? a.runtime);
+    setRuntime(db, a.id, toRuntime, reusable);
     db.run(
       "update session set ended_at = ?, why_ended = 'runtime' where agent_id = ? and ended_at is null",
       [now(), a.id]
     );
+    if (reusable) {
+      db.run(
+        "update session set ended_at = null, why_ended = null where agent_id = ? and ref = ? and runtime = ? and why_ended = 'runtime'",
+        [a.id, reusable.ref, toRuntime]
+      );
+    }
     db.run(
       "delete from handed_step where assignment_id in (select id from assignment where agent_id = ?)",
       [a.id]
@@ -359,7 +372,17 @@ async function advanceNotes(desk: Desk, m: MoveRow) {
   }
   // A switch keeps its agent's id and door: its old session must be seen stopped first.
   if (await isSessionDone(desk, a)) {
-    commitSwitch(desk, m, a);
+    const toRuntime = m.to_runtime ?? a.runtime;
+    const prior = runtimeBlocksOf(db)[m.to_runtime ?? ""]
+      ? null
+      : latestSwitchSessionOf(db, a.id, toRuntime);
+    const reusable =
+      prior &&
+      (await desk.runtimes[toRuntime]?.state(prior.ref).catch(() => null)) ===
+        "idle"
+        ? prior
+        : null;
+    commitSwitch(desk, m, a, reusable);
   }
 }
 
@@ -387,12 +410,12 @@ function rollback(desk: Desk, m: MoveRow, failure: MoveFailure) {
         ]
       );
       db.run(
-        "update session set ended_at = ?, why_ended = 'rolled back' where agent_id = ? and ended_at is null",
-        [now(), m.agent_id]
+        "update session set ended_at = ?, why_ended = case when started_at < ? or exists (select 1 from turn where agent_id = session.agent_id and session = session.ref and (move is null or move <> ?)) then 'runtime' else 'rolled back' end where agent_id = ? and ended_at is null",
+        [now(), m.moved_at, m.ask, m.agent_id]
       );
       db.run(
-        "update session set ended_at = null, why_ended = null where agent_id = ? and ref = ? and why_ended = 'runtime'",
-        [m.agent_id, m.from_session]
+        "update session set ended_at = null, why_ended = null where agent_id = ? and runtime = ? and ref = ? and why_ended = 'runtime'",
+        [m.agent_id, m.from_runtime, m.from_session]
       );
       dueNow(
         db,

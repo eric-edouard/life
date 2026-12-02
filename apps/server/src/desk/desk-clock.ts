@@ -58,7 +58,7 @@ import {
   withStore,
 } from "../sources/voice-server";
 import { recordingsOf } from "../sources/voice-server-speech";
-import { matterRecordOf, readPacket } from "./agent-actions";
+import { readPacket } from "./agent-actions";
 import { applyAgentChanges } from "./agent-changes";
 import {
   advanceMoves,
@@ -85,7 +85,6 @@ import {
   unreadLinesOf,
   type WakeWhy,
 } from "./event-queue";
-import { firstTurnOf } from "./first-turns";
 import { gateCards } from "./gate";
 import {
   endAgentsWithoutCard,
@@ -102,6 +101,7 @@ import {
   relatedMessages,
 } from "./matter-net";
 import { openOneOffProjects } from "./one-off-projects";
+import { resumedRecordOf } from "./packet-records";
 import { standUp } from "./role-agents";
 import { blockOf, runnableAgentOf } from "./runtime-fallback";
 import { SessionLive } from "./runtimes/contract";
@@ -368,7 +368,7 @@ const sinceLineOf = (since?: string) =>
       ]
     : [];
 
-/** The message that wakes a session: why, what it is woken on (its matter's record, or `sinceLineOf`), the channels it waits on that cannot be read (`unreadLinesOf`), and each queued event's facts (who, where, when, the id to read). */
+/** The message that wakes a session: why, what it is woken on (its matter's record, or `sinceLineOf` and handoff notes on a switched own wake), the channels it waits on that cannot be read (`unreadLinesOf`), and each queued event's facts (who, where, when, the id to read). */
 const wakeMessageOf = (
   cause: string,
   events: EventRow[],
@@ -433,9 +433,10 @@ function dueOf(db: Desk["db"], agent: string, assignment: string) {
 /**
  * Starts a turn of `a` on its assignment `s`, or leaves a session running a turn of his alone (false: the wake comes
  * after it). The turn is written before the runtime is called, so the turn's end, however soon, finds it; its queued
- * events count a try once it begins (`markBegun`). It always resumes its one session, whose runtime compacts it when
- * full; only a session that is gone is replaced, by a fresh one from its packet (the old one's link kept). A runtime that
- * fails ends it failed, tried again later.
+ * events count a try once it begins (`markBegun`). It resumes its current session (including a verified idle prior
+ * session reopened by a runtime switch), whose runtime compacts it when full; only a session that is absent or gone is
+ * replaced by a fresh one from its packet (the old one's link kept). A runtime that fails ends it failed, tried again
+ * later.
  */
 async function wake(
   desk: Desk,
@@ -582,15 +583,11 @@ async function launch(
       ...(said ? [said] : []),
     ];
     // A fresh session's packet holds the whole matter, read once for what it shows and what the turn is shown; a matter
-    // given to a session already open (handed out, or his Start) opens with what its first turn does.
-    const isFirst = !lastTurns(db, s.id).some((t) => t.id < turn);
-    const record =
-      isOwn || isFresh
-        ? null
-        : [
-            await matterRecordOf(desk, s, turn),
-            ...(isFirst ? [firstTurnOf(db, a, s).trim()] : []),
-          ].join("\n");
+    // given to a session already open (handed out, or his Start) opens with what its first turn does. A resumed own
+    // wake after a runtime switch (or whose last turn ran on another session) carries `NOTES.md` so `"notes above"` holds.
+    const record = isFresh
+      ? null
+      : await resumedRecordOf(desk, a, s, turn, { isOwn, move, session });
     const agent = sessionAgentFor(db, a, {
       assignmentId: s.id,
       cause,
@@ -611,7 +608,7 @@ async function launch(
       const msg = wakeMessageOf(
         cause,
         events,
-        record ? [record, ...moved] : [...sinceLineOf(since), ...moved],
+        [...sinceLineOf(since), ...(record ? [record] : []), ...moved],
         unreadLinesOf(db, s)
       );
       watch(desk, turn, await runtime.send(agent, session, msg));

@@ -25,11 +25,16 @@ export async function startBlockOf(desk: Desk, runtime: string) {
   return pi && `${why}; ${BUILT_IN_RUNTIME}: ${pi}`;
 }
 
-/** Agent `id` on `runtime`, with its model, effort, session and link cleared: the next turn starts fresh there (his runtime switch's commit, and the fallback). */
-export const setRuntime = (db: Desk["db"], id: string, runtime: string) =>
+/** Agent `id` on `runtime`, with its model and effort cleared and its session/link set to `session` (reused on a runtime switch) or cleared (fresh turn on a switch or fallback). */
+export const setRuntime = (
+  db: Desk["db"],
+  id: string,
+  runtime: string,
+  session?: { link: string; ref: string } | null
+) =>
   db.run(
-    "update agent set runtime = ?, model = null, effort = null, session = null, link = null where id = ?",
-    [runtime, id]
+    "update agent set runtime = ?, model = null, effort = null, session = ?, link = ? where id = ?",
+    [runtime, session?.ref ?? null, session?.link ?? null, id]
   );
 
 /**
