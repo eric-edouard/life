@@ -157,20 +157,20 @@ export interface TurnOutcome {
 
 export interface ActiveTurnBase {
   first: number | null;
+  isCancelled: boolean;
   last: number | null;
   onBegun: () => void;
   onUpdate?: (u: Update) => void;
   resolve: (r: TurnOutcome) => void;
 }
 
-/** Shared active-turn state (`current`, `isPrompted`, `ended`) and `{ begun, ended }` + `providerPause` lifecycle for a native runtime connection. */
+/** Shared active-turn state (`current`, `ended`, `cancel`) and `{ begun, ended }` + `providerPause` lifecycle for a native runtime connection. */
 export function turnSlot<T extends ActiveTurnBase>(
   agentId: string,
   isAsk: boolean | undefined,
   pause: ReturnType<typeof providerPause>
 ) {
   let current: T | undefined;
-  let isPrompted = false;
   let ended: Promise<RunEnd> | undefined;
   return {
     begin<E extends object>(
@@ -206,6 +206,7 @@ export function turnSlot<T extends ActiveTurnBase>(
       const turn = {
         ...extra,
         first: null,
+        isCancelled: false,
         last: null,
         onBegun: beginOk,
         onUpdate,
@@ -213,22 +214,31 @@ export function turnSlot<T extends ActiveTurnBase>(
           if (current === turn) {
             current = undefined;
           }
-          resolveTurn(r);
+          resolveTurn(
+            turn.isCancelled
+              ? {
+                  end: { ok: false, why: "cancelled" },
+                  isAnswered: false,
+                  logged: { error: "cancelled" },
+                }
+              : r
+          );
         },
       } as unknown as T;
       current = turn;
-      isPrompted = true;
       ended = turnEnded;
       return { begun, ended: turnEnded, turn };
+    },
+    cancel() {
+      if (current) {
+        current.isCancelled = true;
+      }
     },
     get current() {
       return current;
     },
     get ended() {
       return ended;
-    },
-    get isPrompted() {
-      return isPrompted;
     },
   };
 }

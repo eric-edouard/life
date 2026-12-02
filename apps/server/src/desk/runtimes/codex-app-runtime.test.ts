@@ -1,5 +1,11 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RULES_HEADING } from "../../core/names";
@@ -49,6 +55,12 @@ beforeAll(() => {
 import { appendFileSync } from "node:fs";
 const log = ${JSON.stringify(logFile)};
 let threadCounter = 0;
+let turnCounter = 0;
+let cumInput = 0;
+let cumCached = 0;
+let cumOutput = 0;
+let cumReasoning = 0;
+let activeTurn = null;
 let buffer = "";
 process.stdin.setEncoding("utf8");
 const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
@@ -68,17 +80,34 @@ process.stdin.on("data", (chunk) => {
     } else if (msg.method === "thread/resume") {
       send({ id: msg.id, result: { thread: { id: msg.params.threadId } } });
     } else if (msg.method === "turn/start") {
+      turnCounter += 1;
+      const turnId = "turn_" + turnCounter;
       const text = msg.params.input?.[0]?.text ?? "";
-      send({ id: msg.id, result: { turn: { id: "turn_1", status: "inProgress" } } });
-      if (text.includes("[fail]")) {
-        send({ method: "turn/completed", params: { threadId: msg.params.threadId, turn: { error: { message: "provider down" }, id: "turn_1", status: "failed" } } });
+      send({ id: msg.id, result: { turn: { id: turnId, status: "inProgress" } } });
+      if (text.includes("[hang]")) {
+        activeTurn = { threadId: msg.params.threadId, turnId };
+        send({ method: "item/agentMessage/delta", params: { delta: "working...", itemId: "i1", threadId: msg.params.threadId, turnId } });
         continue;
       }
-      send({ method: "item/agentMessage/delta", params: { delta: "codex:" + text, itemId: "i1", threadId: msg.params.threadId, turnId: "turn_1" } });
-      send({ method: "thread/tokenUsage/updated", params: { threadId: msg.params.threadId, tokenUsage: { last: { cachedInputTokens: 10, cacheWriteInputTokens: 0, inputTokens: 50, outputTokens: 5, reasoningOutputTokens: 0, totalTokens: 65 }, modelContextWindow: 200000, total: { cachedInputTokens: 10, cacheWriteInputTokens: 2, inputTokens: 50, outputTokens: 5, reasoningOutputTokens: 3, totalTokens: 70 } }, turnId: "turn_1" } });
-      send({ method: "turn/completed", params: { threadId: msg.params.threadId, turn: { error: null, id: "turn_1", status: "completed" } } });
+      if (text.includes("[fail]")) {
+        send({ method: "turn/completed", params: { threadId: msg.params.threadId, turn: { error: { message: "provider down" }, id: turnId, status: "failed" } } });
+        continue;
+      }
+      // OpenAI/Codex token semantics: inputTokens (60) includes cachedInputTokens (10); outputTokens (8) includes reasoningOutputTokens (3).
+      cumInput += 60;
+      cumCached += 10;
+      cumOutput += 8;
+      cumReasoning += 3;
+      send({ method: "item/agentMessage/delta", params: { delta: "codex:" + text, itemId: "i1", threadId: msg.params.threadId, turnId } });
+      send({ method: "thread/tokenUsage/updated", params: { threadId: msg.params.threadId, tokenUsage: { last: { cachedInputTokens: 10, cacheWriteInputTokens: 0, inputTokens: 60, outputTokens: 8, reasoningOutputTokens: 3, totalTokens: 68 }, modelContextWindow: 200000, total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId } });
+      send({ method: "turn/completed", params: { threadId: msg.params.threadId, turn: { error: null, id: turnId, status: "completed" } } });
     } else if (msg.method === "turn/interrupt") {
       send({ id: msg.id, result: {} });
+      if (activeTurn && activeTurn.turnId === msg.params.turnId) {
+        const t = activeTurn;
+        activeTurn = null;
+        send({ method: "turn/completed", params: { threadId: t.threadId, turn: { error: null, id: t.turnId, status: "interrupted" } } });
+      }
     }
   }
 });
@@ -89,6 +118,9 @@ process.stdin.on("data", (chunk) => {
 
 afterAll(() => {
   process.env.SHELL = shellWas;
+  if (fakeDir) {
+    rmSync(fakeDir, { force: true, recursive: true });
+  }
 });
 
 test("codexHooksArgOf formats startup -c hooks=... matching CODEX_GUARD_KEY", () => {
@@ -178,28 +210,62 @@ test("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, a
     readProgram: () => fakeCodex,
   });
 
-  // Start a new thread.
+  // Start a new thread (tokensIn = inputTokens - cachedInputTokens = 50; tokensOut = outputTokens = 8, not double-counting reasoning).
   const s1 = await rt.start(agent, "hello");
   await s1.begun;
   const e1 = await s1.ended;
   expect(e1).toEqual({
     ok: true,
     usage: {
-      contextFirst: 65,
-      contextLast: 65,
+      contextFirst: 68,
+      contextLast: 68,
       tokensCached: 10,
-      tokensIn: 52,
+      tokensIn: 50,
       tokensOut: 8,
     },
   });
 
-  // Talk resumes the thread (with mcp_servers + developerInstructions) and streams updates.
+  // Talk resumes the thread (with mcp_servers + developerInstructions), subtracts cumulative thread totals per turn, and supports cancel().
   const updates: Update[] = [];
   const t1 = await rt.talk(agent, s1.ref, "follow up", (u) => updates.push(u));
-  await t1.ended;
+  expect(await t1.ended).toEqual({
+    ok: true,
+    usage: {
+      contextFirst: 68,
+      contextLast: 68,
+      tokensCached: 10,
+      tokensIn: 50,
+      tokensOut: 8,
+    },
+  });
+  const t2 = await rt.talk(agent, s1.ref, "second turn", (u) =>
+    updates.push(u)
+  );
+  // Cumulative thread total is now 2x, so per-turn delta must still be 1x (50 in, 10 cached, 8 out).
+  expect(await t2.ended).toEqual({
+    ok: true,
+    usage: {
+      contextFirst: 68,
+      contextLast: 68,
+      tokensCached: 10,
+      tokensIn: 50,
+      tokensOut: 8,
+    },
+  });
+  const tHang = await rt.talk(agent, s1.ref, "[hang]", (u) => updates.push(u));
+  await tHang.begun;
+  await rt.cancel(s1.ref);
+  expect(await tHang.ended).toEqual({ ok: false, why: "cancelled" });
   expect(t1.ref).toBe(s1.ref);
   expect(updates).toContainEqual({ kind: "words", text: "codex:follow up" });
   await rt.stop(t1.ref);
+
+  // Stop on an active background turn returns cancelled and does not arm providerPause.
+  const bg = await rt.start(agent, "[hang]");
+  await bg.begun;
+  await rt.stop(bg.ref);
+  expect(await bg.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(rt.paused?.()).toBeUndefined();
 
   // Verify RPC log: initialize had experimentalApi: true, thread/resume carried mcp_servers.desk + developerInstructions, and LIFE_DESK_AGENT was set.
   const entries = readFileSync(logFile, "utf8")

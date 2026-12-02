@@ -3,7 +3,6 @@ import { RULES_HEADING } from "../../core/names";
 import { isOwnLife } from "../../core/platform";
 import { readProgram } from "../../core/proc";
 import { CODEX_AGENT_OFF, CODEX_HOME, CODEX_OFF } from "../../models/llm";
-import { SEND_GUARD_HOOK } from "../send-guard";
 import {
   type Agent,
   READS_SERVER,
@@ -13,6 +12,7 @@ import {
   type Usage,
 } from "./contract";
 import {
+  codexGuardHooksBody,
   guardEnv,
   loginEnvLess,
   readCliBlock,
@@ -34,7 +34,7 @@ import {
 
 // Codex native runtime over per-turn `codex app-server` (JSON-RPC 2.0 over stdio NDJSON): one process per turn
 // (`start`, `send`) via `spawnFor` (which sets `LIFE_DESK_AGENT` for per-agent resource accounting), or kept open
-// across prompts (`talk`, `keep`). Passes `GUARD_HOOKS` + trust via startup `-c hooks=...` so `CODEX_GUARD_KEY`
+// across prompts (`talk`, `keep`). Passes Life's send guard + trust via startup `-c hooks=...` so `CODEX_GUARD_KEY`
 // matches, `a.rules` via native `developerInstructions`, and `mcp_servers` on both `thread/start` and `thread/resume`.
 
 const CODEX_ENGINE_KEYS = ["CODEX_API_KEY", "OPENAI_API_KEY"];
@@ -52,18 +52,17 @@ export const SECOND_LIFE_CODEX = {
   web_search: "disabled",
 };
 
-/** Formats `GUARD_HOOKS` + `hooks.state` for `codex app-server -c hooks=...` so `CODEX_GUARD_KEY` matches. */
+/** Formats Life's send-guard hook + `hooks.state` for `codex app-server -c hooks=...` so `CODEX_GUARD_KEY` matches. */
 export function codexHooksArgOf(
   trust: Record<string, { trusted_hash?: string }>
 ) {
-  const { command, matcher } = SEND_GUARD_HOOK;
   const state = Object.entries(trust)
     .map(
       ([k, v]) =>
         `${JSON.stringify(k)}={trusted_hash=${JSON.stringify(v.trusted_hash)}}`
     )
     .join(",");
-  return `hooks={PreToolUse=[{matcher=${JSON.stringify(matcher)},hooks=[{type="command",command=${JSON.stringify(command)}}]}],state={${state}}}`;
+  return `hooks={${codexGuardHooksBody()},state={${state}}}`;
 }
 
 export interface CodexAppDeps {
@@ -187,6 +186,7 @@ export function approvalReplyOf(
 }
 
 interface ActiveTurn extends ActiveTurnBase {
+  prevTotal?: TokenBreakdown;
   total?: TokenBreakdown;
   turnId?: string;
 }
@@ -238,11 +238,8 @@ function handleTokenUsage(params: Record<string, unknown>, turn: ActiveTurn) {
   }
   const { last, total } = tu;
   if (last) {
-    const used =
-      last.totalTokens ??
-      (last.inputTokens ?? 0) +
-        (last.cachedInputTokens ?? 0) +
-        (last.cacheWriteInputTokens ?? 0);
+    // OpenAI/Codex `inputTokens` already includes `cachedInputTokens`.
+    const used = last.totalTokens ?? last.inputTokens ?? 0;
     if (used > 0) {
       turn.first ??= used;
       turn.last = used;
@@ -253,6 +250,33 @@ function handleTokenUsage(params: Record<string, unknown>, turn: ActiveTurn) {
   }
 }
 
+/** Per-turn `Usage` from Codex's cumulative thread totals (`inputTokens` includes cached; `outputTokens` includes reasoning). */
+function codexTurnUsageOf(
+  total: TokenBreakdown,
+  prev: TokenBreakdown | undefined,
+  first: number | null,
+  last: number | null
+): Usage {
+  const delta = (now?: number, before?: number) =>
+    Math.max(0, (now ?? 0) - (before ?? 0));
+  const input = delta(total.inputTokens, prev?.inputTokens);
+  const cached = delta(total.cachedInputTokens, prev?.cachedInputTokens);
+  const cacheWrite = delta(
+    total.cacheWriteInputTokens,
+    prev?.cacheWriteInputTokens
+  );
+  const output = delta(total.outputTokens, prev?.outputTokens);
+  return {
+    contextFirst: first,
+    contextLast: last,
+    tokensCached: cached,
+    // `spendOfTurn` adds `tokensIn + tokensCached`, so `tokensIn` excludes cached reads.
+    tokensIn: Math.max(0, input - cached) + cacheWrite,
+    // Codex `outputTokens` already includes `reasoningOutputTokens`.
+    tokensOut: output,
+  };
+}
+
 function handleTurnCompleted(
   params: Record<string, unknown>,
   turn: ActiveTurn
@@ -260,16 +284,9 @@ function handleTurnCompleted(
   const t = params.turn as
     | { error?: { message?: string } | null; status?: string }
     | undefined;
-  const { total } = turn;
-  const usage: Usage | undefined = total
-    ? {
-        contextFirst: turn.first,
-        contextLast: turn.last,
-        tokensCached: total.cachedInputTokens ?? 0,
-        tokensIn: (total.inputTokens ?? 0) + (total.cacheWriteInputTokens ?? 0),
-        tokensOut:
-          (total.outputTokens ?? 0) + (total.reasoningOutputTokens ?? 0),
-      }
+  const { prevTotal, total } = turn;
+  const usage = total
+    ? codexTurnUsageOf(total, prevTotal, turn.first, turn.last)
     : undefined;
   if (t?.status === "completed") {
     turn.resolve({ end: { ok: true, usage }, isAnswered: true, logged: {} });
@@ -504,8 +521,11 @@ const openOf =
       [notStarted]
     );
 
+    let lastThreadTotal: TokenBreakdown | undefined;
     const prompt = (message: string, onUpdate?: (u: Update) => void): Run => {
-      const { begun, ended, turn } = turns.begin(onUpdate, {});
+      const { begun, ended, turn } = turns.begin(onUpdate, {
+        prevTotal: lastThreadTotal,
+      });
       request("turn/start", {
         input: [{ text: message, text_elements: [], type: "text" }],
         threadId: ref,
@@ -514,25 +534,42 @@ const openOf =
       })
         .then((res) => {
           const t = res.turn as { id?: string } | undefined;
-          if (t?.id) {
-            turn.turnId = t.id;
+          if (!t?.id) {
+            return;
+          }
+          turn.turnId = t.id;
+          if (turn.isCancelled) {
+            return request("turn/interrupt", {
+              threadId: ref,
+              turnId: t.id,
+            });
           }
         })
         .catch((error) => {
+          if (turn.isCancelled) {
+            return;
+          }
           turn.resolve({
             end: { ok: false, why: (error as Error).message || String(error) },
             isAnswered: true,
             logged: errorOf(fromModel(error)),
           });
         });
-      return { begun, ended };
+      const tracked = ended.then((end) => {
+        if (turn.total) {
+          lastThreadTotal = turn.total;
+        }
+        return end;
+      });
+      return { begun, ended: tracked };
     };
 
     const stop = async () => {
-      if (!turns.isPrompted) {
+      if (!turns.current) {
         return;
       }
-      if (turns.current?.turnId) {
+      turns.cancel();
+      if (turns.current.turnId) {
         await request("turn/interrupt", {
           threadId: ref,
           turnId: turns.current.turnId,

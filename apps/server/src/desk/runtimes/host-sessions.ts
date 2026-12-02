@@ -93,11 +93,14 @@ interface HookList {
   result?: { data?: { hooks?: { currentHash?: string; key?: string }[] }[] };
 }
 
-/** Codex's startup `-c hooks=...` TOML value for Life's send guard. */
-export const codexGuardHooksToml = () => {
+/** The inner `PreToolUse=[...]` TOML body for Life's send guard, shared by trust hashing and Codex startup flags. */
+export const codexGuardHooksBody = () => {
   const { command, matcher } = SEND_GUARD_HOOK;
-  return `{PreToolUse=[{matcher=${JSON.stringify(matcher)},hooks=[{type="command",command=${JSON.stringify(command)}}]}]}`;
+  return `PreToolUse=[{matcher=${JSON.stringify(matcher)},hooks=[{type="command",command=${JSON.stringify(command)}}]}]`;
 };
+
+/** Codex's startup `-c hooks=...` TOML value for Life's send guard. */
+export const codexGuardHooksToml = () => `{${codexGuardHooksBody()}}`;
 
 /**
  * The trust Codex needs to run the guard, a hook of the session's flags: the hash `program` gives it (`hooks/list` of

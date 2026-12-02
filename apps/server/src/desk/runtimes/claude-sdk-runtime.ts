@@ -553,9 +553,10 @@ const openOf =
     };
 
     const stop = async () => {
-      if (!turns.isPrompted) {
+      if (!turns.current) {
         return;
       }
+      turns.cancel();
       await q.interrupt().catch(() => undefined);
       const kill = setTimeout(() => {
         input.end();

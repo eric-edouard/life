@@ -195,7 +195,7 @@ test("sendGuardHookOf denies sends under bypassPermissions, fails closed on erro
 });
 
 /** Fake SDK Query that consumes streaming user messages and emits synthetic SDKMessages. */
-function fakeQueryFactory(captured: Options[]) {
+function fakeQueryFactory(captured: Options[], stats = { interrupts: 0 }) {
   return (params: {
     options?: Options;
     prompt: string | AsyncIterable<SDKUserMessage>;
@@ -204,7 +204,7 @@ function fakeQueryFactory(captured: Options[]) {
       captured.push(params.options);
     }
     let closed = false;
-    let interrupted = false;
+    let pendingCancel: (() => void) | undefined;
     const promptIter = (params.prompt as AsyncIterable<SDKUserMessage>)[
       Symbol.asyncIterator
     ]();
@@ -221,6 +221,7 @@ function fakeQueryFactory(captured: Options[]) {
     };
     const finish = () => {
       closed = true;
+      pendingCancel?.();
       outWait?.({ done: true, value: undefined });
       outWait = undefined;
     };
@@ -233,6 +234,46 @@ function fakeQueryFactory(captured: Options[]) {
           break;
         }
         const text = String(next.value.message.content);
+        if (text.includes("[hang]")) {
+          emit({
+            event: {
+              delta: { text: "starting...", type: "text_delta" },
+              type: "content_block_delta",
+            },
+            parent_tool_use_id: null,
+            session_id: next.value.session_id,
+            type: "stream_event",
+            uuid: "00000000-0000-0000-0000-000000000005",
+          } as unknown as SDKMessage);
+          await new Promise<void>((resolve) => {
+            pendingCancel = resolve;
+          });
+          pendingCancel = undefined;
+          if (!closed) {
+            emit({
+              duration_api_ms: 10,
+              duration_ms: 10,
+              is_error: false,
+              modelUsage: {},
+              num_turns: 1,
+              permission_denials: [],
+              result: "",
+              session_id: next.value.session_id,
+              stop_reason: "interrupted",
+              subtype: "success",
+              total_cost_usd: 0,
+              type: "result",
+              usage: {
+                cache_creation_input_tokens: 0,
+                cache_read_input_tokens: 0,
+                input_tokens: 0,
+                output_tokens: 0,
+              },
+              uuid: "00000000-0000-0000-0000-000000000006",
+            } as unknown as SDKMessage);
+          }
+          continue;
+        }
         if (text.includes("[fail]")) {
           emit({
             duration_api_ms: 10,
@@ -330,20 +371,19 @@ function fakeQueryFactory(captured: Options[]) {
       initializationResult: () =>
         Promise.resolve({ mcp_servers_applied: true } as never),
       interrupt: () => {
-        interrupted = true;
+        stats.interrupts += 1;
+        pendingCancel?.();
         return Promise.resolve(undefined);
-      },
-      get wasInterrupted() {
-        return interrupted;
       },
     } as unknown as Query;
   };
 }
 
-test("claudeSdkRuntime drives start, talk (kept session), usage accounting, and providerPause", async () => {
+test("claudeSdkRuntime drives start, talk (kept session), cancel, stop, usage accounting, and providerPause", async () => {
   const captured: Options[] = [];
+  const stats = { interrupts: 0 };
   const rt = claudeSdkRuntime(false, 5000, 5000, {
-    query: fakeQueryFactory(captured),
+    query: fakeQueryFactory(captured, stats),
     readProgram: () => "/usr/local/bin/claude",
     supportsInitialize: async () => true,
   });
@@ -363,19 +403,34 @@ test("claudeSdkRuntime drives start, talk (kept session), usage accounting, and 
     },
   });
 
-  // Talk reuses one kept session across two prompts.
+  // Talk reuses one kept session across prompts; cancel() cancels mid-turn with why "cancelled" and keeps session alive.
   const updates: Update[] = [];
   const t1 = await rt.talk(agent, null, "first", (u) => updates.push(u));
   await t1.ended;
+  const tHang = await rt.talk(agent, t1.ref, "[hang]", (u) => updates.push(u));
+  await tHang.begun;
+  await rt.cancel(t1.ref);
+  expect(await tHang.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(stats.interrupts).toBe(1);
+  // Session is still kept open for the next prompt.
   const t2 = await rt.talk(agent, t1.ref, "second", (u) => updates.push(u));
   await t2.ended;
   expect(t2.ref).toBe(t1.ref);
   expect(updates).toContainEqual({ kind: "words", text: "echo:first" });
   expect(updates).toContainEqual({ kind: "words", text: "echo:second" });
+  // Closing an idle kept session does NOT call q.interrupt().
   await rt.stop(t1.ref);
+  expect(stats.interrupts).toBe(1);
 
-  // Background failure trips providerPause once repeated.
+  // Stopping a background turn returns { ok: false, why: "cancelled" } and does NOT arm providerPause.
+  const bg = await rt.start(agent, "[hang]");
+  await bg.begun;
+  await rt.stop(bg.ref);
+  expect(await bg.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(rt.paused?.()).toBeUndefined();
+
+  // Background failure returns ok: false.
   const fail1 = await rt.start(agent, "[fail]");
   expect((await fail1.ended).ok).toBe(false);
-  expect(captured.length).toBeGreaterThanOrEqual(3);
+  expect(captured.length).toBeGreaterThanOrEqual(4);
 });

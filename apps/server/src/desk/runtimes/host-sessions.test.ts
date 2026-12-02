@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  rmSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -42,6 +43,9 @@ beforeAll(() => {
 });
 afterAll(() => {
   process.env.SHELL = shellWas;
+  if (fakeDir) {
+    rmSync(fakeDir, { force: true, recursive: true });
+  }
 });
 
 const a = {
@@ -176,25 +180,35 @@ test("readClaudeSessionState and readCodexSessionState report gone, idle, and ru
 
   // Made-up Claude transcript under HOME/.claude/projects
   const claudeRef = `test-claude-${Date.now()}`;
-  const claudeDir = join(HOME, ".claude", "projects", "test-proj");
-  mkdirSync(claudeDir, { recursive: true });
+  const claudeDir = join(
+    HOME,
+    ".claude",
+    "projects",
+    `test-proj-${Date.now()}`
+  );
   const claudeFile = join(claudeDir, `${claudeRef}.jsonl`);
-  writeFileSync(claudeFile, "{}\n");
-  expect(await readClaudeSessionState(claudeRef)).toBe("idle");
-
   // Made-up Codex rollout under CODEX_HOME/sessions
   const codexRef = `test-codex-${Date.now()}`;
   const codexDir = join(CODEX_HOME, "sessions", "2026", "12", "02");
-  mkdirSync(codexDir, { recursive: true });
   const codexFile = join(codexDir, `rollout-2026-12-02-${codexRef}.jsonl`);
-  writeFileSync(
-    codexFile,
-    `${JSON.stringify({ payload: { type: "task_started" } })}\n`
-  );
-  expect(await readCodexSessionState(codexRef, false)).toBe("running");
+  try {
+    mkdirSync(claudeDir, { recursive: true });
+    writeFileSync(claudeFile, "{}\n");
+    expect(await readClaudeSessionState(claudeRef)).toBe("idle");
 
-  // Stale (>10m old) open rollout reads idle.
-  const old = new Date(Date.now() - 20 * 60 * 1000);
-  utimesSync(codexFile, old, old);
-  expect(await readCodexSessionState(codexRef, false)).toBe("idle");
+    mkdirSync(codexDir, { recursive: true });
+    writeFileSync(
+      codexFile,
+      `${JSON.stringify({ payload: { type: "task_started" } })}\n`
+    );
+    expect(await readCodexSessionState(codexRef, false)).toBe("running");
+
+    // Stale (>10m old) open rollout reads idle.
+    const old = new Date(Date.now() - 20 * 60 * 1000);
+    utimesSync(codexFile, old, old);
+    expect(await readCodexSessionState(codexRef, false)).toBe("idle");
+  } finally {
+    rmSync(claudeDir, { force: true, recursive: true });
+    rmSync(codexFile, { force: true });
+  }
 });
