@@ -203,15 +203,14 @@ export function settleMac(db: Db, now: Date) {
 }
 
 // The Mac heard at `heardAt` (a hello, ping or pong, sent after everything it sent before), and
-// awake when it said hello. Returns the ranges stored.
+// awake when it said hello.
 export function storeMacHeard(db: Db, heardAt: Date, { awake = false } = {}) {
-  return db.transaction((tx) => {
+  db.transaction((tx) => {
     const state = macRow(tx)?.state ?? idle;
     const next = awake
       ? step(state, { at: heardAt.getTime(), kind: "wake" })
       : { ranges: [], state };
     saveMac(tx, next, heardAt);
-    return next.ranges;
   });
 }
 

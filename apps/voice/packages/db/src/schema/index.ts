@@ -589,6 +589,7 @@ export const macWatch = sqliteTable("mac_watch", {
   // a resend, acked and not applied, unless it was sent later (quiet-ranges.ts `applyMacEvent`).
   lastAt: instant("last_at"),
   lastSeq: integer("last_seq").notNull().default(0),
+  // SQL default keeps "finished":null to match committed migration 20261022145553_mac_watch_state.sql.
   state: json<Dictation>("state")
     .notNull()
     .default(

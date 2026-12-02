@@ -360,14 +360,6 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
     );
   };
 
-  const stored = (ranges: DictatedRange[]) => {
-    for (const r of ranges) {
-      record(db, "quiet_range.stored", {
-        seconds: (r.endedAt - r.startedAt) / 1000,
-        source: r.source,
-      });
-    }
-  };
   // Records an applied event. Only dictation apps are named: the other processes capturing (calls,
   // browsers) are counted, never stored. The helper's own log names them, to find a missing app.
   const told = (fact: MacReport, ranges: DictatedRange[]) => {
@@ -378,7 +370,12 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
       kind: fact.kind,
       others: capturing.length - dictating.length,
     });
-    stored(ranges);
+    for (const r of ranges) {
+      record(db, "quiet_range.stored", {
+        seconds: (r.endedAt - r.startedAt) / 1000,
+        source: r.source,
+      });
+    }
   };
   // Settles the dictation rules strictly up to `known` (acknowledged helper proof, never wall clock).
   const settleAt = (known: Date) => {
@@ -524,9 +521,9 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
         blockMac(db);
       });
       ws.data.heardAt = macRow(db)?.heardAt ?? clock();
-      logged(db, "mac watch not stored", () =>
-        stored(storeMacHeard(db, ws.data.heardAt, { awake: true }))
-      );
+      logged(db, "mac watch not stored", () => {
+        storeMacHeard(db, ws.data.heardAt, { awake: true });
+      });
       if (!wasAble && able()) {
         onAble?.();
       }
@@ -541,9 +538,9 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
       Math.max(helloAt, ws.data.heardAt.getTime(), row?.heardAt.getTime() ?? 0)
     );
     // A hello means the Mac is awake: it opens a socket only then.
-    logged(db, "mac watch not stored", () =>
-      stored(storeMacHeard(db, ws.data.heardAt, { awake: true }))
-    );
+    logged(db, "mac watch not stored", () => {
+      storeMacHeard(db, ws.data.heardAt, { awake: true });
+    });
     settleAt(ws.data.heardAt);
     if (!wasAble && able()) {
       onAble?.();

@@ -117,16 +117,15 @@ export function step(state: Dictation, event: MacEvent): Step {
   }
   const source = event.capturing.find(isDictationApp) ?? null;
   if (source === null) {
-    const ranges =
-      s.open && event.at - s.open.start <= MAX_MS
-        ? [
-            {
-              endedAt: event.at + AFTER_MS,
-              source: s.open.source,
-              startedAt: s.open.start - BEFORE_MS,
-            },
-          ]
-        : [];
+    const ranges = s.open
+      ? [
+          {
+            endedAt: event.at + AFTER_MS,
+            source: s.open.source,
+            startedAt: s.open.start - BEFORE_MS,
+          },
+        ]
+      : [];
     return { ranges, state: { ...s, interrupted: false, open: null } };
   }
   if (s.open || s.interrupted) {

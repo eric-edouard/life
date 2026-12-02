@@ -49,7 +49,7 @@ const CAPS: Record<string, number> = {
   "apps/voice/apps/server/src/jobs.test.ts": 1102,
   "apps/voice/apps/server/src/people.test.ts": 988,
   "apps/voice/apps/server/src/people.ts": 1177,
-  "apps/voice/packages/db/src/schema/index.ts": 1063,
+  "apps/voice/packages/db/src/schema/index.ts": 1064,
 };
 
 let code: Map<string, string> | undefined;
