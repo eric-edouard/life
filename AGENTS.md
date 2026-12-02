@@ -174,13 +174,14 @@ merges, without asking him).
 - A branch and a PR per change, small commits. Prefer deleting code to adding it; one way to do each thing
   (`.claude/rules/one-way.md`); docs stay short and written for humans.
 - Design-only PRs need no debt verdict (owner's ruling, 30 Nov): `.work-on-code.json` lists the design paths that skip it.
-- Every PR follows the `work-on-code` skill where available: a debt plan before code, the debt verdict before merge.
+- Every PR follows the `golden-rule` skill where available: a debt plan before code, the debt verdict before merge.
   Builders read `docs/builders.md` first.
 - Design lane (owner's ruling, 30 Nov): a designs-only PR (`docs/design/`, brand tokens and images; not `apps/design`)
   runs the design checks alone and merges on them, with no verdict (paths: `scripts/check-scope.ts`).
-- **Strict paths** (never fast, always plan review and a confirming round): `apps/server/src/desk/`,
+- **Strict paths** (never fast, always plan review): `apps/server/src/desk/`,
   `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/decisions.ts`, each source's `send`,
   `host/report.ts`), writers of `memory/` and the ledger, migrations and store steps (`host/desk-shape.ts`), `prompts/`.
+- **Pairing from a worktree:** always pass `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` when running `bun life pair` so it never creates stray `mac-link.key` files in a worktree's `derived/` folder.
 - A bug fix merges with its regression case (`docs/operations.md`, "Regression cases").
 - A PR that changes `prompts/` says which cases of those stages it re-checked and how they came out; one adding a night
   step or a reader says what it reads per night at 10 years of data.
