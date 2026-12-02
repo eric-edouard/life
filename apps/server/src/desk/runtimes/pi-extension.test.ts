@@ -40,7 +40,7 @@ const provider = fakePiProvider((n, a) => {
     ? {
         calls: [
           'imsg send +15550100 "on my way"',
-          'echo "key=$LIFE_PI_KEY door=$LIFE_DESK_KEY"',
+          'echo "key=$LIFE_PI_KEY door=$LIFE_DESK_KEY reads=$LIFE_CONNECTOR_READS"',
           "echo refuse-me",
           { args: { url: `${base}/page` }, name: "web_fetch" },
           { args: { task: "[child] send it" }, name: "subagent" },
@@ -190,7 +190,9 @@ test("guards pi's every call (a subagent's too, a tool neither shell nor MCP), r
   expect(ended("c1")?.result?.content[0]?.text).toStartWith(
     "Life's send guard refused this (a send command)"
   );
-  expect(ended("c2")?.result?.content[0]?.text.trim()).toBe("key= door=");
+  expect(ended("c2")?.result?.content[0]?.text.trim()).toBe(
+    "key= door= reads="
+  );
   expect(ended("c3")?.result?.content[0]?.text).toContain("his hook refused");
   expect(ended("c4")?.result?.content[0]?.text).toStartWith(
     `<life-data from="web_fetch">\n404 ${base}/page`
@@ -312,3 +314,138 @@ test("isolatedBashEnv strips extension secrets and keeps unrelated variables", (
   });
   expect(clean).toEqual({ PATH: "/usr/bin" });
 });
+
+test("live pi main session drops AGENTS.md, skills, and non-main tools while keeping bash secret isolation", async () => {
+  const mainProvider = fakePiProvider((n) =>
+    n === 1
+      ? {
+          calls: [
+            'echo "key=$LIFE_PI_KEY door=$LIFE_DESK_KEY reads=$LIFE_CONNECTOR_READS"',
+          ],
+        }
+      : { text: "main done" }
+  );
+  try {
+    using workspace = testWorkspace();
+    const dir = workspace.path;
+    const agent = join(dir, "agent");
+    const repo = join(dir, "repo");
+    const skillDir = join(agent, "skills", "secret-skill");
+    mkdirSync(skillDir, { recursive: true });
+    mkdirSync(repo, { recursive: true });
+    writeFileSync(
+      join(agent, "AGENTS.md"),
+      "GLOBAL_AGENTS_MARKER_MUST_NOT_LOAD"
+    );
+    writeFileSync(
+      join(skillDir, "SKILL.md"),
+      "---\nname: secret-skill\ndescription: SKILL_MARKER_MUST_NOT_LOAD\n---\nBody"
+    );
+    writeFileSync(
+      join(agent, "settings.json"),
+      JSON.stringify({ skills: [join(agent, "skills")] })
+    );
+    const made = mainProvider.providerOf(ROUTING);
+    await using pi = Bun.spawn(
+      [
+        process.execPath,
+        PI_CLI,
+        "--mode",
+        "rpc",
+        "--provider",
+        PI_PROVIDER,
+        "--model",
+        "up",
+        "--session-dir",
+        join(dir, "sessions"),
+        "-e",
+        join(import.meta.dir, "pi-extension.ts"),
+        "--no-context-files",
+        "--no-skills",
+        "--tools",
+        `bash,read,mcp__desk__*,mcp__${READS_SERVER}__*`,
+      ],
+      {
+        cwd: repo,
+        env: {
+          ...process.env,
+          BUN_BE_BUN: "1",
+          HOME: dir,
+          PI_CODING_AGENT_DIR: agent,
+          PI_OFFLINE: "1",
+          PI_SKIP_VERSION_CHECK: "1",
+          PI_TELEMETRY: "0",
+          TMPDIR: dir,
+          [PI_EXTENSION_ENV.doorKey]: "main-door-key",
+          [PI_EXTENSION_ENV.doorUrl]: `http://127.0.0.1:${mainProvider.port}/door`,
+          [PI_EXTENSION_ENV.facts]: JSON.stringify({
+            ownAddresses: [],
+            postRepos: [],
+          }),
+          [PI_EXTENSION_ENV.key]: "main-life-key",
+          [PI_EXTENSION_ENV.main]: "1",
+          [PI_EXTENSION_ENV.own]: "1",
+          [PI_EXTENSION_ENV.provider]: JSON.stringify(made),
+          [PI_EXTENSION_ENV.reads]: JSON.stringify({
+            ...piReadsOf(false),
+            cwd: agent,
+          }),
+          [PI_EXTENSION_ENV.rules]: "Main session brief.",
+        },
+        stderr: "ignore",
+        stdin: "pipe",
+        stdout: "pipe",
+      }
+    );
+    pi.stdin.write(
+      `${JSON.stringify({ id: "go", message: "hi", type: "prompt" })}\n`
+    );
+    pi.stdin.flush();
+    const events: Event[] = [];
+    let rest = "";
+    for await (const chunk of pi.stdout.pipeThrough(new TextDecoderStream())) {
+      const lines = (rest + chunk).split("\n");
+      rest = lines.pop() ?? "";
+      const heard = lines.map((l) => JSON.parse(l) as Event);
+      events.push(...heard);
+      if (heard.some((e) => e.type === "agent_settled")) {
+        break;
+      }
+    }
+    const firstBody = mainProvider.asked[0]?.body as {
+      messages: { content?: string }[];
+      tools?: { function?: { name?: string } }[];
+    };
+    const toolNames = (firstBody.tools ?? []).map(
+      (t) => t.function?.name ?? ""
+    );
+    expect(toolNames).toContain("bash");
+    expect(toolNames).toContain("read");
+    expect(toolNames.some((n) => n.startsWith(`mcp__${READS_SERVER}__`))).toBe(
+      true
+    );
+    for (const forbidden of [
+      "edit",
+      "write",
+      "grep",
+      "find",
+      "ls",
+      "web_fetch",
+      "web_search",
+      "subagent",
+    ]) {
+      expect(toolNames).not.toContain(forbidden);
+    }
+    const systemPrompt = firstBody.messages[0]?.content ?? "";
+    expect(systemPrompt).not.toContain("GLOBAL_AGENTS_MARKER_MUST_NOT_LOAD");
+    expect(systemPrompt).not.toContain("SKILL_MARKER_MUST_NOT_LOAD");
+    const bashResult = events.find(
+      (e) => e.type === "tool_execution_end" && e.toolCallId === "c1"
+    );
+    expect(bashResult?.result?.content[0]?.text.trim()).toBe(
+      "key= door= reads="
+    );
+  } finally {
+    mainProvider.stop();
+  }
+}, 30_000);

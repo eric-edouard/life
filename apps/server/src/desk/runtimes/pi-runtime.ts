@@ -240,9 +240,12 @@ const escapedOf = (env: Record<string, string>): Record<string, string> =>
   );
 
 /** The connector's reads as pi's MCP entry: pi reads `$NAME` and a leading `!` in its values, so each is escaped. */
-export const piReadsOf = () => {
+export const piReadsOf = (withSecrets = true) => {
   const { secrets, ...r } = connectorReadsOf();
-  return { ...r, env: escapedOf({ ...r.env, ...secrets }) };
+  return {
+    ...r,
+    env: escapedOf(withSecrets ? { ...r.env, ...secrets } : r.env),
+  };
 };
 
 /** How deep `@` imports are followed, as Claude Code follows them. */
@@ -486,7 +489,11 @@ export function piRowOf(
         [PI_EXTENSION_ENV.inForce]: inForceFile,
         // His own Life's agents read it, and a frozen copy's read that copy (`isSecondLifeReading`); a demo's, none.
         ...(isOwn || isSecondLifeReading()
-          ? { [PI_EXTENSION_ENV.reads]: JSON.stringify(piReadsOf()) }
+          ? {
+              [PI_EXTENSION_ENV.reads]: JSON.stringify(
+                piReadsOf(!a.isMainSession)
+              ),
+            }
           : {}),
         ...(isOwn
           ? {
@@ -495,7 +502,7 @@ export function piRowOf(
               ),
               [PI_EXTENSION_ENV.own]: "1",
               ...(a.isMainSession
-                ? {}
+                ? { [PI_EXTENSION_ENV.main]: "1" }
                 : {
                     [PI_EXTENSION_ENV.search]: JSON.stringify(
                       settings().desk?.webSearch ?? WEB_SEARCH_CHAIN

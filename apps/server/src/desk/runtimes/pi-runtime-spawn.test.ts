@@ -267,8 +267,22 @@ test("main session on pi runs with isolated tools, no skills or context files, n
     "--tools bash,read,mcp__desk__*,mcp__life_connector__*"
   );
   expect(main.env[PI_EXTENSION_ENV.own]).toBe("1");
+  expect(main.env[PI_EXTENSION_ENV.main]).toBe("1");
   expect(main.env[PI_EXTENSION_ENV.reads]).toContain('"connector-reads"');
   expect(main.env[PI_EXTENSION_ENV.search]).toBeUndefined();
+  // Main session omits reader secrets from LIFE_CONNECTOR_READS (parity with ACP).
+  const prevVoiceToken = process.env.VOICE_TOKEN;
+  process.env.VOICE_TOKEN = "made-up-voice-token";
+  try {
+    expect(piReadsOf(true).env.VOICE_TOKEN).toBe("made-up-voice-token");
+    expect(piReadsOf(false).env.VOICE_TOKEN).toBeUndefined();
+  } finally {
+    if (prevVoiceToken === undefined) {
+      delete process.env.VOICE_TOKEN;
+    } else {
+      process.env.VOICE_TOKEN = prevVoiceToken;
+    }
+  }
   // Concurrent regular agents' AGENTS.md and results/ stay intact, with no leftover atomic-write temp files.
   expect(readFileSync(join(agentDir, "AGENTS.md"), "utf8")).toBe(
     "His global rules"

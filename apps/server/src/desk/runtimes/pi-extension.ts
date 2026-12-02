@@ -44,6 +44,8 @@ export const PI_EXTENSION_ENV = {
   /** The file holding what is in force on every request (`Agent.inForce`), rewritten by the runtime before each prompt. */
   inForce: "LIFE_PI_IN_FORCE",
   key: "LIFE_PI_KEY",
+  /** `1` for the main session (`Agent.isMainSession`): no `web_fetch`, `web_search` or `subagent`. */
+  main: "LIFE_PI_MAIN",
   /** `1` for an agent of his own Life: his hooks and the web tools; a second Life's agent gets neither. */
   own: "LIFE_PI_OWN",
   provider: "LIFE_PI_PROVIDER",
@@ -79,6 +81,8 @@ export interface LifeDeskConfig {
   hooks: ClaudeHookGroup[];
   /** The file of what is in force on every request (`PI_EXTENSION_ENV.inForce`); none in a subagent. */
   inForce?: string;
+  /** The main session (`Agent.isMainSession`): skips `web_fetch`, `web_search` and `subagent`. */
+  isMainSession?: boolean;
   /** An agent of his own Life: his hooks, `web_fetch`, the connector's reads and subagents. */
   isOwn: boolean;
   provider: PiProvider;
@@ -131,6 +135,7 @@ export function configOfEnv(): LifeDeskConfig {
   const doorKey = required(env.doorKey);
   taken(env.doorKey);
   const isOwn = process.env[env.own] === "1";
+  const isMainSession = process.env[env.main] === "1";
   const reads = taken(env.reads);
   const rules = process.env[env.rules];
   const inForce = process.env[env.inForce];
@@ -140,6 +145,7 @@ export function configOfEnv(): LifeDeskConfig {
     facts: JSON.parse(required(env.facts)),
     hooks: isOwn ? JSON.parse(process.env[env.hooks] ?? "[]") : [],
     ...(inForce ? { inForce } : {}),
+    ...(isMainSession ? { isMainSession } : {}),
     isOwn,
     provider: JSON.parse(required(env.provider)),
     // Given by the spawn only where its agents read (`pi-runtime.ts`).
@@ -388,23 +394,25 @@ export const lifeDeskOf =
           }),
         })
       );
+    }
+    if (config.isOwn && !config.isMainSession) {
       registerWebFetch(pi);
-    }
-    // Only while one of his providers has its key: a search that cannot answer would only cost the agent calls.
-    if (config.isOwn && searchableOf(config.search).length > 0) {
-      registerWebSearch(pi, config.search);
-    }
-    if (config.isOwn && config.door) {
-      registerSubagent(
-        pi,
-        lifeDeskOf({
-          ...config,
-          door: undefined,
-          inForce: undefined,
-          reads: undefined,
-          rules: undefined,
-        })
-      );
+      // Only while one of his providers has its key: a search that cannot answer would only cost the agent calls.
+      if (searchableOf(config.search).length > 0) {
+        registerWebSearch(pi, config.search);
+      }
+      if (config.door) {
+        registerSubagent(
+          pi,
+          lifeDeskOf({
+            ...config,
+            door: undefined,
+            inForce: undefined,
+            reads: undefined,
+            rules: undefined,
+          })
+        );
+      }
     }
     const { rules } = config;
     if (rules) {

@@ -58,7 +58,7 @@ import { FIRST_TURN_WAIT } from "./hand-out";
 import { intentionLineOf, othersOnProjectsOf } from "./packet-records";
 import { isSecondLifeReading } from "./runtimes/connector-reads-server";
 
-// What a registered agent does at the desk (the door's tools, `desk-door.ts`, which checks it is active) and how one is
+// What a registered agent does at the desk (the door's tools, `door-mcp.ts`, which checks it is active) and how one is
 // registered. Each writes its row
 // at once; a desk turn running notes that it was heard from (`heard_at`) and how it will end.
 
