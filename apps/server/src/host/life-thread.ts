@@ -27,6 +27,7 @@ import { undoOf } from "./answer-result";
 import { quietLineOf, quietLineRefOf, readDesk } from "./desk-read";
 import { hasColumn } from "./desk-shape";
 import { estimateOf, HANDED_END, type HandedKind } from "./desk-turn-reads";
+import { decisionAnswerEventGlobOf } from "./events";
 import {
   checkWithEventZones,
   openChecksNow,
@@ -146,9 +147,9 @@ const runningOf = (db: Database, ids: readonly string[]) =>
     ids.filter((id) =>
       db
         .query(
-          "select 1 from event where event_id = ? and consumed_at is null and dropped_at is null"
+          "select 1 from event where (event_id = ?1 or event_id glob ?2) and consumed_at is null and dropped_at is null"
         )
-        .get(`${id}.answered`)
+        .get(`${id}.answered`, decisionAnswerEventGlobOf(id))
     )
   );
 

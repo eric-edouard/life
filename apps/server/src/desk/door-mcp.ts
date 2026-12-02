@@ -162,7 +162,7 @@ export function doorServer(desk: Desk, id: string) {
   };
   /** The main session's `said`, found in his words of its turn (`hisWordsIn`), as he said them. */
   const hisWordsOf = (turn: { id: number } | null | undefined, said?: string) =>
-    hisWordsIn(desk, turn?.id ?? -1, said ?? "");
+    hisWordsIn(desk, turn?.id, said ?? "");
   const door = <S extends z.ZodObject>(
     name: string,
     description: string,
@@ -291,7 +291,7 @@ export function doorServer(desk: Desk, id: string) {
       hisWordsOf(turn, said);
       const asked = await requestDecision(OWNER_ASKER, {
         ...ask,
-        changed: changedOn(desk, turn?.id ?? -1, ask.changed),
+        changed: changedOn(desk, turn?.id, ask.changed),
       });
       if (!(ask.withdraw || ask.keep)) {
         acted(turn, { card: asked.id, kind: "card" });
@@ -315,7 +315,7 @@ export function doorServer(desk: Desk, id: string) {
         { ...change, said: words },
         undefined,
         WAIT_MS,
-        askLifeRefOf(turn?.id ?? -1, "change_registered_agent", {
+        askLifeRefOf(desk, turn?.id, "change_registered_agent", {
           change,
           words,
         })
@@ -343,9 +343,9 @@ export function doorServer(desk: Desk, id: string) {
     async ({ agent, kind, said, to }, _, turn) => {
       const words = hisWordsOf(turn, said);
       if (kind === "question") {
-        return await askAgent(desk, agent, words, turn?.id ?? -1, to);
+        return await askAgent(desk, agent, words, turn?.id, to);
       }
-      const told = tellAgent(desk, agent, words, turn?.id ?? -1, to, kind);
+      const told = tellAgent(desk, agent, words, turn?.id, to, kind);
       if (!("error" in told)) {
         acted(turn, { agent: agentNameOf(agent), kind: "agent", told: words });
       }
@@ -458,7 +458,7 @@ export function doorServer(desk: Desk, id: string) {
     }),
     ({ phone, said, ...change }, _, turn) => {
       hisWordsOf(turn, said);
-      if (phone && isSpokenTurn(desk, turn?.id ?? -1)) {
+      if (phone && isSpokenTurn(desk, turn?.id)) {
         throw new Error(
           "Not done: his phone sets a setting only from an answer in Ask Life; tell him to ask there."
         );
@@ -543,7 +543,7 @@ export function doorServer(desk: Desk, id: string) {
       ) {
         const made = await writeOneOffProject(
           desk,
-          askLifeRefOf(turn.id, "change_directory_entry", {
+          askLifeRefOf(desk, turn.id, "change_directory_entry", {
             project: addedIdOf(change),
           }),
           entry,
@@ -594,7 +594,7 @@ export function doorServer(desk: Desk, id: string) {
         hisWordsOf(turn, said),
         card,
         report ?? false,
-        `tell-life:${turn?.id}:${card ?? ""}`
+        askLifeRefOf(desk, turn?.id, "complain", { card: card ?? "" })
       );
       acted(turn, { kind: "fix" });
       return reached;

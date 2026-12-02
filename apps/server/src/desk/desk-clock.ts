@@ -17,6 +17,7 @@ import {
   openAssignments,
   openTurn,
   readCursor,
+  SPENDING_STOP,
 } from "../host/desk-read";
 import { isOnOrAfter } from "../host/event-channels";
 import {
@@ -26,6 +27,8 @@ import {
   DECISION_EVENTS,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
+  decisionAnswerEventGlobOf,
+  decisionAnswerEventIdOf,
   MESSAGE_RECEIVED,
   matcherOf,
   messageMatchableOf,
@@ -39,15 +42,13 @@ import {
   moveOn,
   notesTurnsOf,
 } from "../host/move-read";
-import { budgetOf, monthBudgetOf, spendingStopOf } from "../host/spending";
+import { monthBudgetOf } from "../host/spending";
 import { MAX_PAGE } from "../memory/changes";
 import { decisionsNow } from "../memory/decisions";
 import { onlyDraftOf } from "../memory/draft";
 import { CONTEST_WAIT, cardsHearingOf } from "../memory/draft-contest";
-import { readMatterBook } from "../memory/matters";
 import { enabledSources } from "../memory/sources";
 import { type People, readPeople } from "../memory/who";
-import { dayNow } from "../memory/zones";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
 import {
   readStore,
@@ -99,7 +100,7 @@ import {
   handOutNext,
   openIntentions,
 } from "./hand-out-tick";
-import { MAIN_BRIEF } from "./main-session";
+import { MAIN_BRIEF } from "./main-session-prompt";
 import {
   endAgentsOnOverMatters,
   foldAssignments,
@@ -113,6 +114,11 @@ import { resumedRecordOf } from "./packet-records";
 import { standUp } from "./role-agents";
 import { blockOf, runnableAgentOf } from "./runtime-fallback";
 import { PrePromptCancelled } from "./runtimes/contract";
+import {
+  isStoppable,
+  type SpendingStop,
+  spendingStopNow,
+} from "./spending-stop";
 import { receiveSpokenAsks } from "./spoken-ask-intake";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 
@@ -307,18 +313,42 @@ export function pollAnswers({ db }: Desk) {
     });
   for (const { name, read } of reads) {
     db.transaction(() => {
+      if (name === DECISION_ANSWERED) {
+        // Supersede any stale unconsumed earlier-revision answer rows when a card was undone and re-answered.
+        for (const e of read.events) {
+          const card = cards.get(e.data.id);
+          if (!card) {
+            continue;
+          }
+          const deliveryId = decisionAnswerEventIdOf(card);
+          if (deliveryId !== `${card.id}.answered`) {
+            db.run(
+              "delete from event where (event_id = ?1 or event_id glob ?2) and event_id <> ?3 and consumed_at is null and dropped_at is null",
+              [
+                `${card.id}.answered`,
+                decisionAnswerEventGlobOf(card.id),
+                deliveryId,
+              ]
+            );
+          }
+        }
+      }
       queue(
         db,
         name,
         read.events.flatMap((e) => {
           const card = cards.get(e.data.id);
+          const deliveryId =
+            name === DECISION_ANSWERED && card
+              ? decisionAnswerEventIdOf(card)
+              : e.eventId;
           const [, ...merged] = card ? cardsHearingOf(card, all) : [];
           return [
-            ...wakesOf([e.data.id], e.eventId, e.data),
+            ...wakesOf([e.data.id], deliveryId, e.data),
             // The merged card's agent hears his answer, never the holder's words or its `onSilence`.
             ...wakesOf(
               merged.map((m) => m.id),
-              e.eventId,
+              deliveryId,
               { ...e.data, onSilence: null, question: undefined }
             ),
           ];
@@ -611,111 +641,8 @@ async function dispatchWake(
   };
 }
 
-/** A wake that asks him about a piece of work at its spending stop. */
-const SPENDING_STOP = "spending_stop";
 /** How much later a wake that is not his answer comes once the month's amount is passed. */
 const SLOW_BY = HOUR;
-
-/** A wake at the spending stop, with what the desk tells the agent. */
-interface SpendingStop {
-  line: string;
-}
-
-/**
- * What assignment `id`'s turns were billed, how many asked at its stop (a wake at it, or a turn it ended inside,
- * `stopped_spending`) since its budget was recorded (`since`, its `at`: a new budget is its own number, not one more
- * step), and the last of those and of his answers (one the stop ended inside answers nothing).
- */
-const spentOf = (db: Desk["db"], id: string, since = "") =>
-  db
-    .query<
-      {
-        answered: number | null;
-        asked: number | null;
-        stops: number;
-        usd: number;
-      },
-      [string, string, string]
-    >(
-      "select coalesce(sum(cost_usd), 0) + coalesce(sum(search_usd), 0) as usd, coalesce(sum((cause = ?1 or stopped_spending is not null) and coalesce(ended_at, ?3) >= ?3), 0) as stops, max(case when cause = ?1 or stopped_spending is not null then id end) as asked, max(case when cause = 'answer' and stopped_spending is null then id end) as answered from turn where assignment_id = ?2"
-    )
-    .get(SPENDING_STOP, id, since);
-
-/** Whether a turn of cause `cause` may be held or ended at the spending stop: never a move's notes (it can ask no card, and the handover would wait on it). */
-const isStoppable = (cause: string) => cause !== MOVE_NOTES;
-
-/**
- * Where assignment `s` stands against its spending stop (`spendingStopOf`), for a wake that is not his answer: `waits`
- * once it asked him at its stop and he has not answered; a stop to ask at when what its turns were billed, and
- * `turnUsd` (a running turn's so far, `spendingStopInTurn`), reached the stop again (each answer to a stop gives it one
- * more); null otherwise.
- */
-async function spendingStopNow(
-  db: Desk["db"],
-  s: AssignmentRow,
-  monthly: number | undefined,
-  turnUsd = 0
-): Promise<SpendingStop | "waits" | null> {
-  const instruction = budgetOf(
-    s.matter_id ?? undefined,
-    s.matter_id ? undefined : (agentOf(db, s.agent_id)?.project ?? undefined)
-  );
-  const spent = spentOf(db, s.id, instruction?.at);
-  if (!spent) {
-    return null;
-  }
-  const r = { ...spent, usd: spent.usd + turnUsd };
-  if (r.asked !== null && r.asked > (r.answered ?? 0)) {
-    return "waits";
-  }
-  const budget = instruction?.text;
-  const base = spendingStopOf(monthly, false, budget);
-  if (base === undefined || r.usd < base * (r.stops + 1)) {
-    return null;
-  }
-  // Read only at the stop: whether he marked its matter important, which triples it.
-  const isImportant =
-    !budget &&
-    s.matter_id !== null &&
-    (await readMatterBook(await readPeople(), dayNow())).some(
-      (v) => v.id === s.matter_id && v.important
-    );
-  const step = spendingStopOf(monthly, isImportant, budget) ?? base;
-  const stop = step * (r.stops + 1);
-  return r.usd < stop
-    ? null
-    : {
-        line: `This work has been billed ${r.usd.toFixed(2)} dollars, past its spending stop of ${stop.toFixed(2)}. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options: keep going, up to ${(stop + step).toFixed(2)} dollars, and stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If he picks stop here, \`finish\` with what you have.`,
-      };
-}
-
-/**
- * The spending stop inside agent `agent`'s running turn (pi's extension asks after each tool call: `/spending`), `usd`
- * what the turn was billed so far: the stop's line, which ends the turn (the extension then runs only the door's tools,
- * for its notes and its card), when its assignment reached its stop; null otherwise, and for the main session or no
- * turn. The turn keeps its cause and counts as asked at its stop (`stopped_spending`), so only his answer wakes the work.
- */
-export async function spendingStopInTurn(
-  { db }: Desk,
-  agent: string,
-  usd: number
-) {
-  const t = openTurn(db, agent);
-  const s = t && assignmentOf(db, t.assignment_id);
-  if (
-    !(t && s && isStoppable(t.cause)) ||
-    agentOf(db, agent)?.role === "main"
-  ) {
-    return null;
-  }
-  const stop = await spendingStopNow(db, s, monthBudgetOf()?.monthly, usd);
-  if (!stop || stop === "waits") {
-    return null;
-  }
-  db.run("update turn set stopped_spending = 1 where id = ?", [t.id]);
-  log("desk.turn", { agent, turn: t.id, what: "spending_stop.in_turn" });
-  return stop.line;
-}
 
 /**
  * Starts the turns due now: his answers and new assignments' first turns first, then the oldest deadline, until 3 have
@@ -788,9 +715,9 @@ export async function tick(desk: Desk, isPollDue = true) {
   }
   await handOutNext(desk);
   blankDeletedThreadEntries(desk.db);
-  pollAnswers(desk);
-  // His Undo of an answer stops what it started; then the gate reads each new card (a failure delivers nothing yet).
+  // His Undo (or Undo + rapid re-answer) stops any unbegun turn on the superseded answer before new answers queue.
   await stopWithdrawn(desk);
+  pollAnswers(desk);
   await endUnbegunTurns(desk);
   await wakeDue(desk);
   await gateCards(desk).catch((error: unknown) =>

@@ -6,7 +6,7 @@ import { LIFE_CODE_DIR, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { setSettings } from "../core/settings";
 import { designCatalogAt } from "../host/design-catalog-store";
 import { agentInRole } from "../host/desk-read";
-import { MAIN_BRIEF } from "./main-session";
+import { MAIN_BRIEF } from "./main-session-prompt";
 import { askedOf, callDoorOf, setup } from "./test-desk";
 
 const COMMAND = /\(not shell syntax\): (.+?)\. On his words/;

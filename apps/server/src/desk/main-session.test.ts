@@ -39,9 +39,8 @@ import {
   askMainSession,
   endWithinLimit,
   keepMainSession,
-  MAIN_BRIEF,
-  SETUP_INTERVIEW,
 } from "./main-session";
+import { MAIN_BRIEF, SETUP_INTERVIEW } from "./main-session-prompt";
 import { ownAssignmentOf } from "./role-agents";
 import { SessionLive } from "./runtimes/contract";
 import { readSpokenAsk, receiveSpokenAsks } from "./spoken-ask-intake";

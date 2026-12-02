@@ -315,7 +315,12 @@ export function sessionRuntime(
    * One run on a session of its own process (`send`, `start`): the process is closed when the run ends, so his app may
    * open the session between turns. A resumed session is in `live` from the first synchronous step, else once it exists.
    */
-  async function launch(a: Agent, message: string, resume?: string) {
+  async function launch(
+    a: Agent,
+    message: string,
+    resume?: string,
+    afterClose?: (ref: string) => Promise<void> | void
+  ) {
     let c: Connection | undefined;
     const opening = openingOf();
     const active: Active = {
@@ -339,9 +344,21 @@ export function sessionRuntime(
     live.set(c.ref, active);
     const run = c.prompt(promptOf(c, a, message));
     const opened = c;
+    let isEnded = false;
+    // If the child process exits while `run.ended` stays unresolved (lost transport), drop `live` so `state` reflects
+    // reality and `endLostTurns` can reconcile the wedged turn. Normal completion keeps `live` until `afterClose`.
+    c.exited.then(() => {
+      if (!isEnded && live.get(opened.ref) === active) {
+        live.delete(opened.ref);
+      }
+    });
     const ended = run.ended.then(async (end) => {
+      isEnded = true;
       await opened.close();
-      live.delete(opened.ref);
+      await afterClose?.(opened.ref);
+      if (live.get(opened.ref) === active) {
+        live.delete(opened.ref);
+      }
       return end;
     });
     return { begun: run.begun, ended, ref: c.ref };
@@ -507,14 +524,14 @@ export function sessionRuntime(
       return await launch(a, message, ref);
     },
     async start(a, brief) {
-      const { begun, ended, ref } = await launch(a, brief);
+      // Listed in his app once Life's process closed it, before `live` releases and the turn ends, so no next turn
+      // opens beside the import and `endLostTurns` never races `listInApp`.
+      const { begun, ended, ref } = await launch(a, brief, undefined, (r) =>
+        row.listInApp?.(a, r)
+      );
       return {
         begun,
-        // Listed in his app once Life's process closed it, before the turn ends, so no next turn opens beside the import.
-        ended: ended.then(async (end) => {
-          await row.listInApp?.(a, ref);
-          return end;
-        }),
+        ended,
         link: row.link(ref),
         ref,
       };

@@ -355,7 +355,7 @@ test("W15: while he runs the session himself, the agent waits; its old wait stil
   expect(turns(id).at(-1)).toEqual({ cause: "deadline", outcome: null });
 });
 
-test("a run's end ends its turn, once: the lost-turn check leaves a watched run alone", async () => {
+test("a run's end ends its turn, once: the lost-turn check leaves a healthy watched run alone", async () => {
   const { desk, fake, turns, waiting } = setup();
   const id = await waiting();
   advance(HOUR);
@@ -366,10 +366,6 @@ test("a run's end ends its turn, once: the lost-turn check leaves a watched run 
     reason: "r",
     until: ahead(HOUR),
   });
-  const s = fake.sessions.get(ref);
-  if (s) {
-    s.running = false;
-  }
   await endLostTurns(desk);
   expect(openTurn(desk.db, id)).not.toBeNull();
   fake.exit(ref);

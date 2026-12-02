@@ -105,6 +105,8 @@ export interface TurnRow {
   reminded_at: string | null;
   session: string | null;
   started_at: string;
+  /** 1 when the spending stop ended this turn inside (`spendingStopInTurn`), null otherwise. */
+  stopped_spending?: number | null;
 }
 
 /** A queued event's row: not yet consumed or dropped. */
@@ -118,6 +120,9 @@ export interface EventRow {
 
 /** A main session turn's cause: his words through Ask Life. */
 export const MAIN_ASK = "main_ask";
+
+/** A wake that asks him about a piece of work at its spending stop. */
+export const SPENDING_STOP = "spending_stop";
 
 /** The most agents the desk keeps active, and of each other kind a read lists: every read of them is bounded by it. */
 export const MAX_ACTIVE = 50;

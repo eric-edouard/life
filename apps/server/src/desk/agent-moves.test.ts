@@ -29,10 +29,11 @@ import {
 } from "./agent-actions";
 import { advanceMoves, applyHandOver } from "./agent-moves";
 import { cardHomeOf } from "./card-home";
-import { readPeopleOnce, spendingStopInTurn, wakeDue } from "./desk-clock";
+import { readPeopleOnce, wakeDue } from "./desk-clock";
 import { type Desk, openDesk } from "./desk-store";
 import { foldAssignments } from "./matter-net";
 import { fakeRuntime } from "./runtimes/fake-runtime";
+import { spendingStopInTurn } from "./spending-stop";
 import { stepMoves } from "./store-step";
 import {
   ANA,

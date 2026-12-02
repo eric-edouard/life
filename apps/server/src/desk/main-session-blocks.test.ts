@@ -12,7 +12,7 @@ import { readCorrections } from "../memory/memory-files";
 import * as openByIdModule from "../memory/open-by-id";
 import { BLOCKS, blockGuideOf } from "../records/answer-blocks";
 import { openAssignment, register } from "./agent-actions";
-import { MAIN_BRIEF } from "./main-session";
+import { MAIN_BRIEF } from "./main-session-prompt";
 import { ownAssignmentOf } from "./role-agents";
 import { askedOf, callDoorOf, setup } from "./test-desk";
 

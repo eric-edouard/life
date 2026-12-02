@@ -66,8 +66,6 @@ export interface SelectedEvent {
 export interface ActiveTurn {
   /** Cancels an opening or running turn (used by Stop, move fencing, unbegun timeout, agent stop). */
   cancel?: () => Promise<void> | void;
-  /** Exact event rows whose `handed` count was incremented when this turn began. */
-  handedEvents?: SelectedEvent[];
   /** True while `tryRemind` is awaiting `runtime.send` for this turn's reminder continuation. */
   isReminding?: boolean;
   /** True while this process actively watches a run for this turn (false while parked on `SessionLive`). */
@@ -222,8 +220,9 @@ export const unwatchTurn = (db: Desk["db"], turn: number) => {
 
 /**
  * Marks turn `turn` under way, once, and increments `handed` ONLY on the exact event rows frozen and dispatched to this
- * turn (`active.selectedEvents`): no timestamp-based acknowledgment. Records the actually incremented rows on
- * `active.handedEvents` so settlement touches only them.
+ * turn (`active.selectedEvents`): no timestamp-based acknowledgment. Persists the actually incremented rows in
+ * `turn_event` in the same transaction so settlement touches only them — live, across `SessionLive` parks, and after a
+ * restart.
  */
 export const markTurnBegun = (db: Desk["db"], turn: number) =>
   db.transaction(() => {
@@ -238,20 +237,20 @@ export const markTurnBegun = (db: Desk["db"], turn: number) =>
     db.run("update turn set begun_at = ? where id = ?", [now(), turn]);
     log("desk.turn", { assignment: t.assignment_id, phase: "begun", turn });
     if (t.cause !== MOVE_NOTES) {
-      const active = activeTurnOf(db, turn);
-      const selected = active?.selectedEvents;
-      if (active && selected && selected.length > 0) {
-        const handed: SelectedEvent[] = [];
+      const selected = activeTurnOf(db, turn)?.selectedEvents;
+      if (selected && selected.length > 0) {
         for (const e of selected) {
           const { changes } = db.run(
             "update event set handed = handed + 1 where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null",
             [e.assignmentId, e.rowid, e.eventId, e.receivedAt]
           );
           if (changes > 0) {
-            handed.push(e);
+            db.run(
+              "insert or ignore into turn_event (turn_id, assignment_id, event_rowid, event_id, received_at) values (?, ?, ?, ?, ?)",
+              [turn, e.assignmentId, e.rowid, e.eventId, e.receivedAt]
+            );
           }
         }
-        active.handedEvents = handed;
       }
     }
     return true;
@@ -317,9 +316,9 @@ export interface SettleOptions {
 }
 
 /**
- * Ends turn `t` once inside the caller's transaction: records usage, settles only the exact `handedEvents` rows handed
- * to this live turn (post-restart recovery leaves uncertain deliveries unresolved), updates `handed_step`, and runs
- * `settleInTx`. Returns true only for the single winning terminal transition.
+ * Ends turn `t` once inside the caller's transaction: records usage, settles only the exact `turn_event` rows handed
+ * to this turn (legacy rows with no `turn_event` membership stay unresolved on restart), clears `turn_event`, updates
+ * `handed_step`, and runs `settleInTx`. Returns true only for the single winning terminal transition.
  */
 export function closeTurnInTx(
   db: Desk["db"],
@@ -328,7 +327,6 @@ export function closeTurnInTx(
   usage: Usage | undefined,
   options?: SettleOptions
 ) {
-  const active = activeTurnOf(db, t.id);
   unwatchTurn(db, t.id);
   const at = now();
   const ended = db.run(
@@ -339,6 +337,20 @@ export function closeTurnInTx(
   if (ended === 0) {
     return false;
   }
+  const handed = db
+    .query<
+      {
+        assignment_id: string;
+        event_id: string;
+        event_rowid: number;
+        received_at: string;
+      },
+      [number]
+    >(
+      "select assignment_id, event_rowid, event_id, received_at from turn_event where turn_id = ?"
+    )
+    .all(t.id);
+  db.run("delete from turn_event where turn_id = ?", [t.id]);
   applyUsage(db, t, usage);
   if (outcome !== "notes") {
     log("desk.turn", {
@@ -349,13 +361,19 @@ export function closeTurnInTx(
       tokensOut: usage?.tokensOut,
       turn: t.id,
     });
-    if (outcome !== "cut" && active?.handedEvents?.length) {
+    if (outcome !== "cut" && handed.length > 0) {
       const sql =
         outcome === "waited" || outcome === "finished"
           ? "update event set consumed_at = ? where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null"
           : `update event set dropped_at = ? where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and handed >= ${MAX_HANDED} and consumed_at is null and dropped_at is null`;
-      for (const e of active.handedEvents) {
-        db.run(sql, [at, e.assignmentId, e.rowid, e.eventId, e.receivedAt]);
+      for (const e of handed) {
+        db.run(sql, [
+          at,
+          e.assignment_id,
+          e.event_rowid,
+          e.event_id,
+          e.received_at,
+        ]);
       }
     }
   }
@@ -463,7 +481,7 @@ async function tryRemind(
           [t.id]
         );
         if (changes > 0) {
-          // Keep `ActiveTurn.handedEvents` intact while parked in this process; mark unwatched so `endLostTurns` resumes it.
+          // `turn_event` persists handed rows across parks and restarts; mark unwatched so `endLostTurns` resumes it.
           trackActiveTurn(db, t.id, { isReminding: false, isWatched: false });
         } else {
           unwatchTurn(db, t.id);

@@ -157,6 +157,14 @@ create table if not exists turn (
 create index if not exists turn_by_agent on turn (agent_id, id);
 create index if not exists turn_by_assignment on turn (assignment_id, id);
 create index if not exists turn_by_ended on turn (ended_at);
+create table if not exists turn_event (
+  turn_id integer not null,
+  assignment_id text not null,
+  event_rowid integer not null,
+  event_id text not null,
+  received_at text not null,
+  primary key (turn_id, event_rowid)
+);
 create table if not exists cursor (name text primary key, value text not null);
 create table if not exists anchor (
   assignment_id text not null,
@@ -186,6 +194,14 @@ create table if not exists card (
   decision_id text primary key,
   assignment_id text not null
 );
+create table if not exists spending_stop_card (
+  decision_id text primary key,
+  assignment_id text not null,
+  turn_id integer not null,
+  approve_option text not null,
+  asked_at text not null
+);
+create index if not exists spending_stop_card_by_assignment on spending_stop_card (assignment_id, turn_id);
 create table if not exists main_question (
   id text primary key,
   assignment_id text not null,

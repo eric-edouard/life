@@ -70,6 +70,7 @@ import {
   readDesk,
 } from "./desk-read";
 import { lookForDone } from "./done-seen";
+import { decisionAnswerEventIdOf } from "./events";
 import type { ToolCall } from "./http/mcp-tool";
 import { openCheckOf } from "./inbox";
 
@@ -104,7 +105,7 @@ function askerOf(d: Decision) {
   const read = readDesk(
     (db) => {
       const s = assignmentOf(db, assignmentOfCard(db, d) ?? "");
-      const heard = eventHeard(db, s?.id ?? "", `${d.id}.answered`);
+      const heard = eventHeard(db, s?.id ?? "", decisionAnswerEventIdOf(d));
       // Told to the agent whose turn took it, else the one holding its card now (after a fold or a move), whoever asked it.
       return { holder: heard.by ?? s?.agent_id ?? agent, told: heard.told };
     },
@@ -652,7 +653,7 @@ const isTakenOf = (d: Decision) => {
         .query<{ n: number }, [string]>(
           "select count(*) as n from event where event_id = ? and handed > 0"
         )
-        .get(`${d.id}.answered`)?.n ?? 0,
+        .get(decisionAnswerEventIdOf(d))?.n ?? 0,
     0
   );
   return r.state === "ok" && r.value > 0;

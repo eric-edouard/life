@@ -13,6 +13,7 @@ import {
   requestDecision,
 } from "../memory/decisions";
 import { undoAnswer, undoOf } from "./answer-result";
+import { decisionAnswerEventIdOf } from "./events";
 
 // His Undo (`undoAnswer`): made-up cards and chats throughout.
 
@@ -71,7 +72,7 @@ test("Undo before its agent acted: the answer is withdrawn and the card open aga
   );
   db.run(
     "insert into event values ('asg_test', ?, 'decision.answered', '{}', '2026-11-18T09:00:00.000Z', 1, null, null)",
-    [`${id}.answered`]
+    [decisionAnswerEventIdOf(read(id))]
   );
   try {
     const before = readFileSync(DECISIONS, "utf8");
