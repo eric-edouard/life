@@ -51,10 +51,6 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
     new RegExp(`${AT}/Life\\.app/Contents/Helpers/voice-(server|quiet)\\b`),
     (m) => `voice.${m[1]}`,
   ],
-  [
-    new RegExp(`${AT}/Life\\.app/Contents/Helpers/life-foundation-model\\b`),
-    () => "foundation",
-  ],
   [new RegExp(`${AT}/Life\\.app/Contents/`), () => "life.app"],
   [/^\S*bun \S*\/life-entry\.ts (\S+)/, commandOf],
   [new RegExp(`${AT}/identity/venv/bin/python3? `), () => "voice.identity"],

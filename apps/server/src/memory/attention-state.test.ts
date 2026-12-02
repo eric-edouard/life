@@ -414,3 +414,52 @@ test("resolveAttentionPeople folds people dynamically via refOf and verifySource
     ).ok
   ).toBe(false);
 });
+
+test("links-2-late-answer: an open wait answered months later still resolves cleanly with no day cap", () => {
+  const opened = applyUpsert(
+    undefined,
+    baseUpsert({
+      goal: "Receive repayment from Person One",
+      matterKey: "late-answer-wait",
+      sources: [
+        {
+          at: "2026-09-08T10:00:00Z",
+          channel: "whatsapp",
+          quote: "Will send the transfer once it clears",
+          sourceRef: "msg:whatsapp|sep8",
+        },
+      ],
+      steps: [{ kind: "waiting_on_someone", ref: "msg:whatsapp|sep8" }],
+    }),
+    { at: "2026-09-08T10:00:00Z", policyHash: POLICY }
+  );
+  if (!opened.ok) {
+    throw new Error("expected ok");
+  }
+  const resolved = applyResolve(
+    opened.matter,
+    AttentionResolve.parse({
+      evidence: "strong",
+      id: opened.matter.id,
+      sources: [
+        {
+          at: "2026-11-13T14:00:00Z",
+          channel: "whatsapp",
+          quote: "Transfer sent today",
+          sourceRef: "msg:whatsapp|nov13",
+        },
+      ],
+    }),
+    {
+      at: "2026-11-13T14:05:00Z",
+      policyHash: POLICY,
+      readInRun: new Map([
+        ["msg:whatsapp|nov13", { text: "Transfer sent today" }],
+      ]),
+    }
+  );
+  expect(resolved.ok).toBe(true);
+  if (resolved.ok) {
+    expect(resolved.matter.state).toBe("done");
+  }
+});

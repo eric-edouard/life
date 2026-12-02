@@ -77,7 +77,6 @@ import {
   LIFE_CHECKS,
   preTickedOf,
 } from "./life-checks";
-import { directionDueOf } from "./matter-direction-due";
 import { MATTER_ICON_PICKS } from "./matter-icons";
 import { isAwaitingHisWord, matterBookOf, matterFinderOf } from "./matter-read";
 import { mattersNow, readMatterRecords, readMatters } from "./matters";
@@ -105,7 +104,6 @@ import {
   samePersonPairsOf,
 } from "./same-person";
 import { PROJECT_SITUATIONS } from "./situation-parts";
-import { readStepReadings, STEP_READINGS } from "./step-readings";
 import { voiceChecksOf } from "./voice-checks";
 import { withConversations, withVoiceGuesses } from "./voice-guesses";
 import { readPeople, readUnresolvedPeople } from "./who";
@@ -498,7 +496,6 @@ const CHECKS_READ = [
   PAGES,
   PERSON_PICTURES_INDEX,
   PROJECT_SITUATIONS,
-  STEP_READINGS,
   ZONES,
 ];
 
@@ -590,7 +587,6 @@ async function readChecks(
   const matters = attentionLive
     ? attentionBookOf(attentionMatters, records, today)
     : matterBookOf(mattersNow(readMatters()), records, today);
-  const attentionIds = new Set(attentionMatters.map((m) => m.id));
   const attentionStepRefs = new Set(
     attentionMatters.flatMap((m) => m.steps.map((s) => s.ref))
   );
@@ -625,12 +621,12 @@ async function readChecks(
     people,
     unresolved,
   });
-  const ask: StepReadings = attentionLive
-    ? {
-        isAttentionHidden: attentionMoveHiddenOf(attentionMatters, clock()),
-        today,
-      }
-    : { ...readStepReadings(matters), today };
+  const ask: StepReadings = {
+    isAttentionHidden: attentionLive
+      ? attentionMoveHiddenOf(attentionMatters, clock())
+      : undefined,
+    today,
+  };
   const steps = shownStepsOf({
     answered,
     doubted,
@@ -645,10 +641,7 @@ async function readChecks(
     people,
     steps: new Set([...steps, ...yourMoveStepsOf(matters, ask)]),
   });
-  const legacyDue = directionDueOf(matters, records, today);
-  const isDirectionDue = attentionLive
-    ? (id: string) => (attentionIds.has(id) ? false : legacyDue(id))
-    : legacyDue;
+  const isDirectionDue = () => false;
   const key = secretIn("pushIdKey");
   const checks = checksOf({
     answered,

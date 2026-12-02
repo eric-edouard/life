@@ -13,8 +13,7 @@ import { appendJsonl, readAppended } from "../core/files";
 import { CheckGroup } from "../core/names";
 import { isoDateTime } from "../records/fields";
 import { complaintOf, type LedgerEntry } from "../records/ledger-entry";
-import { LINKS_PROMPT } from "./links";
-import { MATTERS_PROMPT } from "./matters";
+import { ATTENTION_OBSERVER_PROMPT } from "./attention-observer";
 import { MEMORY, readInferred } from "./memory-files";
 
 // The complaint record (`memory/complaints.jsonl`): one row per complaint (his words through Ask Life, an ask in the ledger), what
@@ -32,16 +31,22 @@ const STAGES: Record<CheckGroup, { prompt: string | null; stage: string }> = {
   "contacts card": { prompt: null, stage: "contacts" },
   // An agent's card takes no complaint; a row of one would be a bug's.
   decision: { prompt: null, stage: "unknown" },
-  ending: { prompt: LINKS_PROMPT, stage: "links" },
+  ending: { prompt: ATTENTION_OBSERVER_PROMPT, stage: "attention-observer" },
   // Written by code from a fixed list (`fix-checks.ts`), no model.
   fix: { prompt: null, stage: "fixes" },
   // Its prompt is the guess's own (`guessPromptOf`), never the episodes prompt now.
   "guessed person": { prompt: null, stage: "episodes" },
   name: { prompt: null, stage: "names" },
-  "new matter": { prompt: MATTERS_PROMPT, stage: "matters" },
+  "new matter": {
+    prompt: ATTENTION_OBSERVER_PROMPT,
+    stage: "attention-observer",
+  },
   "same person": { prompt: null, stage: "names" },
   voice: { prompt: null, stage: "voice naming" },
-  "your move": { prompt: MATTERS_PROMPT, stage: "matters" },
+  "your move": {
+    prompt: ATTENTION_OBSERVER_PROMPT,
+    stage: "attention-observer",
+  },
 };
 
 export const ComplaintRow = z

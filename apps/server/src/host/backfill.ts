@@ -21,7 +21,6 @@ import {
 } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
 import { prepareHistoricalZones } from "../memory/historical-zones";
-import { mattersOver } from "../memory/matters";
 import { OUT } from "../memory/memory-files";
 import { locked } from "../memory/memory-lock";
 import { spareQuota, weeksFrom } from "../memory/schedule";
@@ -205,7 +204,7 @@ const STEPS: BackfillSteps = {
     }),
   extract: (evidence) => extract(evidence),
   hear: (window) => hearChatVoiceNotes(window),
-  matters: (window, engine) => mattersOver([window], { engine, write: true }),
+  matters: () => Promise.resolve({ failed: 0 }),
   summaries: async (from, engine) => {
     const { calls } = await conversationSummaries(
       await readConversationSummaryWork(clock(), await readPeople(), { from }),

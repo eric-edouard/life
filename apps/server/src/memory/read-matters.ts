@@ -12,7 +12,6 @@ import {
   type StandingAgent,
 } from "./held-matters";
 import { instructionsFor } from "./instructions";
-import { directionDueOf } from "./matter-direction-due";
 import { matterEndOf } from "./matter-end";
 import { iconNow, readLifeIcons } from "./matter-icons";
 import { dismissedIdsOf } from "./matter-pins";
@@ -35,7 +34,6 @@ import {
   readProjectSituationNow,
   situationBlock,
 } from "./situation-parts";
-import { readStepReadings } from "./step-readings";
 import { nameKey } from "./units";
 import { meant, type People, readPeople } from "./who";
 import { isMoveHiddenOf, type StepReadings } from "./your-move";
@@ -485,7 +483,7 @@ export async function readHandOutMatters(
   /** The people, when the caller read them already. */
   given?: People
 ) {
-  const { book, decisions, people, ranked, records } = await rankedMatters(
+  const { book, decisions, people, ranked } = await rankedMatters(
     {},
     read,
     given
@@ -509,18 +507,15 @@ export async function readHandOutMatters(
   const attentionMatters = attentionLive
     ? readAttentionMatters(deletionsNow(), people.refOf)
     : [];
-  const attentionIds = new Set(attentionMatters.map((m) => m.id));
   const hiddenByAttention = attentionMoveHiddenOf(attentionMatters, clock());
   const hidden = ids(
     ranked.filter(
-      isMoveHiddenOf(
-        attentionLive
-          ? { isAttentionHidden: hiddenByAttention, today }
-          : { ...readStepReadings(ranked), today }
-      )
+      isMoveHiddenOf({
+        isAttentionHidden: attentionLive ? hiddenByAttention : undefined,
+        today,
+      })
     )
   );
-  const legacyDue = directionDueOf(book, records, today);
   return {
     facts: {
       decisions,
@@ -528,9 +523,7 @@ export async function readHandOutMatters(
         matterFinderOf(book),
         readDismissedMatterPins()
       ),
-      isDue: attentionLive
-        ? (id: string) => (attentionIds.has(id) ? false : legacyDue(id))
-        : legacyDue,
+      isDue: () => false,
       isHandsOff: (id: string) => offIds.has(id),
       isHis: (id: string) => his.has(id),
       isMoveHidden: (id: string) => hidden.has(id),

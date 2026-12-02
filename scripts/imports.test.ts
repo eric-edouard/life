@@ -41,7 +41,6 @@ const MODEL_CALL_FILES = [
   "apps/server/src/desk/runtimes/host-sessions.ts",
   "apps/server/src/desk/runtimes/pi-runtime.ts",
   "apps/server/src/models/describer.ts",
-  "apps/server/src/models/foundation-model.ts",
   "apps/server/src/models/llm.ts",
   "apps/server/src/models/routers.ts",
 ];
@@ -304,9 +303,6 @@ test("every model call is made in a known file, and every memory call goes throu
   expect(importers(["startDescriber"], "describer", withScripts())).toEqual([
     "apps/server/src/host/describe-photos.ts",
   ]);
-  expect(
-    importers(["askFoundationModel"], "foundation-model", withScripts())
-  ).toEqual(["apps/server/src/memory/arrival-reader.ts"]);
   expect(running(MODEL_SPAWN, withScripts()).toSorted()).toEqual(
     MODEL_CALL_FILES
   );

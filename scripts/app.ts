@@ -167,10 +167,10 @@ await rm(join(framework, "Versions", "B", "XPCServices"), {
   force: true,
   recursive: true,
 });
-for (const helper of ["life-eventkit", "life-foundation-model"]) {
-  // biome-ignore lint/performance/noAwaitInLoops: two small copies
-  await cp(join(bin, helper), join(contents, "Helpers", helper));
-}
+await cp(
+  join(bin, "life-eventkit"),
+  join(contents, "Helpers", "life-eventkit")
+);
 
 // llama.cpp's server for the describer (photo descriptions), with the libraries it loads from beside it, signed.
 await bundleLlama(
@@ -351,7 +351,7 @@ await run([
   entitlements,
   join(helpers, "voice-server"),
 ]);
-for (const tool of ["life-foundation-model", "voice-quiet", "restic", "uv"]) {
+for (const tool of ["voice-quiet", "restic", "uv"]) {
   // biome-ignore lint/performance/noAwaitInLoops: signing order matters
   await sign(join(helpers, tool));
 }

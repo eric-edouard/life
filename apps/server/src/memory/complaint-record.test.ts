@@ -8,7 +8,7 @@ import { INFERRED } from "./memory-files";
 // The complaint record: one row per complaint in ledger order, a torn last line dropped first, a bad row (earlier, or
 // whole and last) shown, never rewritten. Made-up asks.
 
-const LINKS_PROMPT = /^memory-links\./;
+const OBSERVER_PROMPT = /^memory-attention-observer\./;
 const complaint = (n: number, card: unknown): LedgerEntry => ({
   after: {
     agent: "desk",
@@ -50,8 +50,8 @@ test("a row per complaint, once, in ledger order; a torn last line is dropped an
     expect(recordComplaints([one])).toEqual([
       expect.objectContaining({
         kind: "ending",
-        prompt: expect.stringMatching(LINKS_PROMPT),
-        stage: "links",
+        prompt: expect.stringMatching(OBSERVER_PROMPT),
+        stage: "attention-observer",
       }),
     ]);
     appendFileSync(COMPLAINTS, '{"ask":"entry_0000000');

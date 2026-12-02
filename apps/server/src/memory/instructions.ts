@@ -124,10 +124,6 @@ export const intentionsNow = (now = clock()) =>
 export const instructionsHolding = (holds: HoldsDeleted, now = clock()) =>
   liveOf(now).flatMap((i) => (holds([i.said, i.text], []) ? [i.id] : []));
 
-/** His `what-to-ask` instructions in force now, oldest first: read once, then each step's (`instructionsOn`). */
-export const whatToAskNow = (now = clock()) =>
-  liveOf(now).filter((i) => i.effect === "what-to-ask");
-
 /** His `suppress` and `catch` attention rules in force now, oldest first. */
 export const attentionRulesNow = (now = clock()) =>
   liveOf(now).filter((i) => i.effect === "suppress" || i.effect === "catch");

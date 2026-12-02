@@ -186,19 +186,6 @@ function observationCandidates(
   return { hashes, held };
 }
 
-/** The units best for a query: AND holds every word (search), OR any (matter evidence). */
-export function rankedUnitIds(
-  db: Database,
-  q: string,
-  range: DayRange,
-  vector: number[] | undefined,
-  op: "AND" | "OR" = "AND"
-) {
-  const c = unitCandidates(db, q, range, !!vector, op);
-  const [near = []] = readNearestGroups(vector, [c.hashes]);
-  return rankedIds(near, c.held);
-}
-
 /** The units of `ids`, in their order (skipping any deleted since the last rebuild). */
 export const unitRowsOf = (
   db: Database,
