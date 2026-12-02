@@ -3,6 +3,7 @@ import { clock, daysBefore } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { packed } from "../core/lists";
 import { isPromptVersion } from "../models/prompt-parts";
+import type { AttentionMatter } from "../records/attention";
 import type { Episode } from "../records/episode";
 import {
   Extracted,
@@ -13,7 +14,9 @@ import {
 import { KEEP_AT, SEARCHABLE_AT } from "../records/unit";
 import { isActivity } from "../sources/contract";
 import type { VoiceConversation } from "../sources/voice-server";
+import { readAttentionMatters } from "./attention-store";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
+import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
 import {
   EXTRACTED,
@@ -387,6 +390,74 @@ export const ownContinued = (
   continued: ReadonlyMap<string, number>
 ) => new Set(g.units.map((b) => b.unit.id).filter((id) => continued.has(id)));
 
+function collectAttentionRefs(matters: readonly AttentionMatter[]) {
+  const refs = new Set<string>();
+  const voiceInstants: string[] = [];
+  for (const m of matters) {
+    if (m.state === "dismissed") {
+      continue;
+    }
+    for (const s of m.sources) {
+      refs.add(s.sourceRef);
+      const qualified = sourceRefOf(s.channel, s.sourceRef);
+      if (qualified) {
+        refs.add(qualified);
+      }
+      if (s.channel === "voice" || s.sourceRef.includes("@")) {
+        voiceInstants.push(s.at);
+      }
+    }
+    for (const step of m.steps) {
+      refs.add(step.ref);
+    }
+  }
+  return { refs, voiceInstants };
+}
+
+function unitMatchesAttention(
+  b: Built,
+  refs: ReadonlySet<string>,
+  voiceInstants: readonly string[]
+) {
+  if (refs.has(b.unit.id)) {
+    return true;
+  }
+  if (
+    b.messages.some(
+      (msg) =>
+        refs.has(msg.id) ||
+        refs.has(`${b.unit.source}|${msg.id}`) ||
+        refs.has(sourceRefOf(b.unit.source, msg.id))
+    )
+  ) {
+    return true;
+  }
+  return (
+    kindOf(b.unit.source) === "voice" &&
+    voiceInstants.some((at) => at >= b.unit.start && at <= b.unit.end)
+  );
+}
+
+/**
+ * Unit ids among `built` whose messages, voice turns, or unit id are cited by a live (non-dismissed)
+ * attention matter, so real-time attention arrivals bypass `extract`'s importance gate even when
+ * `episodes` scored them below `KEEP_AT`.
+ */
+export function attentionConfirmedUnitIds(
+  built: readonly Built[],
+  matters: readonly AttentionMatter[]
+): Set<string> {
+  const { refs, voiceInstants } = collectAttentionRefs(matters);
+  if (refs.size === 0 && voiceInstants.length === 0) {
+    return new Set();
+  }
+  return new Set(
+    built
+      .filter((b) => unitMatchesAttention(b, refs, voiceInstants))
+      .map((b) => b.unit.id)
+  );
+}
+
 /** Extracts the kept units of `evidence` (its window, `gather`) not read yet by this prompt. */
 export async function extract(evidence: Evidence) {
   const step = await begin(
@@ -423,11 +494,12 @@ export async function extract(evidence: Evidence) {
     standing,
     EXTRACT_PROMPT,
     rereads,
-    new Set(
-      readConfirmedArrivals(
+    new Set([
+      ...readConfirmedArrivals(
         inWindow.map((b) => b.unit.start).sort()[0] ?? clock().toISOString()
-      ).map((a) => a.unit)
-    )
+      ).map((a) => a.unit),
+      ...attentionConfirmedUnitIds(inWindow, readAttentionMatters()),
+    ])
   );
   const unitOf = new Map(known.map((o) => [o.id, o.unit]));
   const shown = known.flatMap((o) => {

@@ -2,7 +2,6 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { stamp } from "../models/llm";
 import type { ReadReply } from "../records/read-reply";
 import { READS, readConfirmedArrivals, storeReply } from "./read-replies";
 
@@ -17,11 +16,12 @@ test("a confirm filed in last month's file (its first message's month) is still 
   storeReply(
     {
       at: "2026-11-01T00:10:00.000Z",
-      madeBy: stamp(
-        { engine: "codex", model: "test" },
-        READS.arrival_confirm.prompt,
-        "r1"
-      ),
+      madeBy: {
+        engine: "codex",
+        model: "test",
+        prompt: READS.arrival_confirm.prompt,
+        run: "r1",
+      },
       messages: ["whatsapp|whatsapp:edge"],
       people: [],
       promptDigest: "0123456789abcdef",
@@ -92,11 +92,12 @@ test("a confirm counts when something is left for him; one left only low is kept
     storeReply(
       {
         at: "2026-11-01T01:00:00.000Z",
-        madeBy: stamp(
-          { engine: "codex", model: "test" },
-          READS.arrival_confirm.prompt,
-          "r1"
-        ),
+        madeBy: {
+          engine: "codex",
+          model: "test",
+          prompt: READS.arrival_confirm.prompt,
+          run: "r1",
+        },
         messages: [`whatsapp|whatsapp:${chat}`],
         people: [],
         promptDigest: "0123456789abcdef",

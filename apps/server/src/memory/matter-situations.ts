@@ -1,16 +1,15 @@
 import { newestWithin } from "../core/lists";
+import type { Observation } from "../records/observation";
 import type { Situation } from "../records/situation";
 import { shownKeyOf } from "./deletions";
-import { matterShownOf, NIGHT_CHARS, NO_EVIDENCE } from "./matter-directions";
-import { readEvidence } from "./matter-evidence";
-import { laterShownOf, type MatterView } from "./matter-read";
+import { laterShownOf, type MatterView, matterPeopleOf } from "./matter-read";
 import {
   matterBookAgain,
   readMatterBookAndRecords,
   type readMatterRecords,
 } from "./matters";
 import { meContext } from "./model-context";
-import { readMayKeep } from "./read-truth";
+import { OWNER, readMayKeep } from "./read-truth";
 import {
   begin,
   derivedRecordWriter,
@@ -26,8 +25,63 @@ import {
   promptNameNow,
   readStoredSituation,
 } from "./situation-parts";
+import { clip } from "./units";
 import type { People } from "./who";
 import { dayNow } from "./zones";
+
+const NIGHT_CHARS = 120_000;
+const SHOWN_STEPS = 12;
+const SHOWN_CHARS = 200;
+const NO_EVIDENCE = {
+  payments: [] as { id: string }[],
+  units: [] as { id: string; source: "memory" }[],
+};
+
+const matterShownOf = (
+  v: MatterView,
+  id: string,
+  today: string,
+  nameOf: (ref: string) => string,
+  later: readonly Pick<
+    Observation,
+    "date" | "id" | "speaker" | "text" | "type"
+  >[],
+  idOf: (ref: string) => { id?: string }
+) => ({
+  id,
+  name: v.name,
+  ...(v.goal
+    ? {
+        goal: {
+          by: v.goal.by === "owner" ? "owner" : "draft",
+          text: v.goal.text,
+        },
+      }
+    : {}),
+  later: later.map((o) => ({
+    day: o.date,
+    id: o.id,
+    kind: o.type,
+    said_by: o.speaker === OWNER ? "me" : nameOf(o.speaker),
+    text: clip(o.text, SHOWN_CHARS),
+  })),
+  open: v.openSteps.map((s) => ({
+    ...idOf(s.ref),
+    ...(s.when ? { due: s.when } : {}),
+    kind: s.kind,
+    text: clip(s.text, SHOWN_CHARS),
+  })),
+  people: matterPeopleOf(v).map(nameOf),
+  projects: v.projects,
+  steps: v.steps.slice(-SHOWN_STEPS).map((s) => ({
+    ...idOf(s.ref),
+    day: s.day,
+    kind: s.kind,
+    text: clip(s.text, SHOWN_CHARS),
+    ...(s.ending ? { ended: true } : {}),
+  })),
+  today,
+});
 
 // `bun life memory matter-situations`: the matter situation step (docs/glossary.md: matter situation), run at night after
 // the matter directions. For each matter of two steps or more whose steps, open steps, goal or later records changed,
@@ -112,13 +166,12 @@ export async function matterSituations(
     at: (m) => `${m.hasReading ? "" : "~"}${m.v.steps.at(-1)?.at ?? ""}`,
     size: (m) => JSON.stringify(m.input).length,
   });
-  const evidence = await readEvidence(chosen, today);
   const step = await begin("matter-situation", "main", { prompt: PROMPT });
   const writer = derivedRecordWriter();
   await inBatches(chosen, step, (m, dir) =>
     step.attempt(
       async () => {
-        const found = evidence.get(m.v.id) ?? NO_EVIDENCE;
+        const found = NO_EVIDENCE;
         const input = { matter: { ...m.input, ...found } };
         const ids = [
           ...m.input.steps.map((s) => s.id),

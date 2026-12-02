@@ -21,10 +21,7 @@ import { readsOnce } from "../memory/find-refs";
 import { DAYS, gather, hearChatVoiceNotes } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
 import { reindex } from "../memory/index-writer";
-import { links, readLinkWork } from "../memory/links";
-import { dueDirectionsOf, matterDirections } from "../memory/matter-directions";
 import { matterSituations } from "../memory/matter-situations";
-import { matterLines, mattersOver } from "../memory/matters";
 import { locked } from "../memory/memory-lock";
 import { readMentions } from "../memory/mentions";
 import { openById } from "../memory/open-by-id";
@@ -36,7 +33,6 @@ import { area, topicsOf } from "../memory/read-area-page";
 import { day } from "../memory/read-day";
 import { writeRecordedDays } from "../memory/recorded-days";
 import { runs } from "../memory/run-log";
-import { weeksFrom } from "../memory/schedule";
 import { search } from "../memory/search";
 import { situations } from "../memory/situations";
 import { readSourceUse, sourceUseText } from "../memory/source-use";
@@ -342,51 +338,7 @@ const HANDLERS: Record<string, Handler> = {
     await reindex();
     return 0;
   },
-  /**
-   * `links [--force]`: what the links step would judge (matters, open steps, calls, a token ceiling), with
-   * no model; `--force` judges, as the night does.
-   */
-  async links(values, rest) {
-    const people = await readPeople();
-    return step(async () => {
-      const pending = await readLinkWork(people);
-      return values.force ? links(pending) : { ...pending.counts, failed: 0 };
-    })(values, rest);
-  },
-  /**
-   * `matter-directions [--force] [--all]`: how many running matters are due a direction tonight, with no model;
-   * `--force` drafts them as the night does, `--all` every due one past the night's size (the first fill).
-   */
-  "matter-directions": step(async (values) => {
-    const people = await readPeople();
-    return values.force
-      ? await matterDirections(people, { all: values.all })
-      : {
-          due: (await dueDirectionsOf(people, dayNow())).length,
-          failed: 0,
-        };
-  }),
   "matter-situations": step(async () => matterSituations(await readPeople())),
-  /**
-   * `matters [list] [--force] [--since YYYY-MM-DD]`: what the matters step would place in the night's days (calls,
-   * episodes, to-do items), with no model; `--force` places it, as the night does;
-   * `--since` places every week from that day to today, in order (each week sees the matters of the weeks before);
-   * `list` prints each matter.
-   */
-  matters(values, rest) {
-    if (rest[0] === "list") {
-      return printed(matterLines().join("\n") || "(no matters)");
-    }
-    const today = dayNow();
-    if (values.since !== undefined && !isDay(values.since)) {
-      return usage();
-    }
-    const spans = values.since
-      ? weeksFrom(values.since, today)
-      : [lastDays(clock(), DAYS)];
-    const write = Boolean(values.force || values.since);
-    return step(() => mattersOver(spans, { write }))(values, rest);
-  },
   /** `mentions`: the kept mentions (the night's) counted by how they are placed, as of today. Counts only, never a word. */
   mentions: async () => {
     const kept = readMentions();
@@ -478,7 +430,7 @@ const HANDLERS: Record<string, Handler> = {
 
 function usage() {
   console.error(
-    "usage: bun life memory episodes [--days 7 | --from d [--to d]] | extract [--days 7 | --from d [--to d]] | appointments | historical-units [--from d --to d] | hear-voice-notes --from d [--to d] | passages [--from d --to d] | closeness | communication-styles | contact-people | exchange-counts | exchange-reads [--days 7] [--force] | conversation-summaries [--from d] [--force] | voice-naming [--from d] [--force] [--again] | mentions | recorded-days | histories [--from YYYY-MM] [--force] | links [--force] | matters [list] [--force] [--since YYYY-MM-DD] | matter-directions [--force] [--all] | personas | pages [--only <id>] [--rebuild] | nightly [--force] | index | correct '<json>' | delete '<json>' [--dry] | answer-check <ref> <option> [why] [--person person:<id>] | search <words> [--from d] [--to d] | fetch <id> [--from-turn n] [--limit n] [--at instant] [--until instant] | day <YYYY-MM-DD> | person [name] [--before d] [--part now|latest|reach|page|persona|story|year|month|evidence] [--span YYYY[-MM] | <accounts to skip, for reach>] | places --at <instant|date> | --place <name> | --latitude n --longitude n [--radius m] [--from d] [--to d] | area <id> | chats --who <name|handle> | --chat <id> [--from d] [--to d] [--before instant] | topics [tag] [--person <id>] | checks | status | runs [--steps a,b] [--cursor c] [--limit n] | source-use [--days 7] [--json] | changes [--types a,b] [--about ref] [--run r] [--since iso] [--cursor c] [--limit n] | observation <obs_id>"
+    "usage: bun life memory episodes [--days 7 | --from d [--to d]] | extract [--days 7 | --from d [--to d]] | appointments | historical-units [--from d --to d] | hear-voice-notes --from d [--to d] | passages [--from d --to d] | closeness | communication-styles | contact-people | exchange-counts | exchange-reads [--days 7] [--force] | conversation-summaries [--from d] [--force] | voice-naming [--from d] [--force] [--again] | mentions | recorded-days | histories [--from YYYY-MM] [--force] | personas | pages [--only <id>] [--rebuild] | nightly [--force] | index | correct '<json>' | delete '<json>' [--dry] | answer-check <ref> <option> [why] [--person person:<id>] | search <words> [--from d] [--to d] | fetch <id> [--from-turn n] [--limit n] [--at instant] [--until instant] | day <YYYY-MM-DD> | person [name] [--before d] [--part now|latest|reach|page|persona|story|year|month|evidence] [--span YYYY[-MM] | <accounts to skip, for reach>] | places --at <instant|date> | --place <name> | --latitude n --longitude n [--radius m] [--from d] [--to d] | area <id> | chats --who <name|handle> | --chat <id> [--from d] [--to d] [--before instant] | topics [tag] [--person <id>] | checks | status | runs [--steps a,b] [--cursor c] [--limit n] | source-use [--days 7] [--json] | changes [--types a,b] [--about ref] [--run r] [--since iso] [--cursor c] [--limit n] | observation <obs_id>"
   );
   return Promise.resolve(2);
 }

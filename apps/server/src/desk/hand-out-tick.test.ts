@@ -662,25 +662,6 @@ test("a matter agent with a wait, an open card and notes is folded: the agent th
   );
 });
 
-// Finding 8 of the action pipeline review (20 Nov 2026): steps change only at night, so the hand-out could start on a
-// next step that today's news had already overtaken. A step the direction was not drafted on makes it due again.
-test("a matter whose direction is due (a step its next step was not drafted on) is not a matter to do", async () => {
-  const [first, second] = ["obs_00000000f011", "obs_00000000f012"];
-  await withBook(
-    [toDo(first, "I'll pay the plumber"), toDo(second, "pay him by Friday")],
-    { id: "matter_00000000f011", steps: [first, second] },
-    async () => {
-      await recordCorrection({
-        goal: "The plumber is paid",
-        kind: "matter-direction",
-        nextStep: { kind: "do", text: "Pay the plumber" },
-        steps: [first],
-      });
-      expect((await readToDo()).matters).toEqual([]);
-    }
-  );
-});
-
 // Finding 5 of the action pipeline review (20 Nov 2026): a lone matter leaves the book once it closes, so its agent was
 // never found on a matter, never ended, and its card came back.
 test("an assignment on a lone matter that closed is closed; one on a step no matter holds that is still open is not; their agent stays", async () => {

@@ -47,7 +47,6 @@ import { onlyHisWithOf } from "./person-units";
 import { OWNER, TRUTH } from "./read-truth";
 import { kindOf } from "./sources";
 import { forReaders } from "./status-inputs";
-import { STEP_READINGS } from "./step-readings";
 import { TOLD_LIFE } from "./told-life";
 import { observationsNow, type People, readPeople, unitNow } from "./who";
 import { localDate } from "./zones";
@@ -365,7 +364,6 @@ const NOT_INDEXED = [
   basename(LEDGER),
   basename(MATTER_ICON_PICKS),
   basename(PUBLICATIONS),
-  basename(STEP_READINGS),
   basename(TOLD_LIFE),
 ];
 

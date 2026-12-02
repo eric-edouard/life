@@ -166,7 +166,6 @@ afterAll(() => {
 /** Made-up steps: nothing read or written, and each week a step was called for is kept, in order. */
 function madeUp(over: Partial<BackfillSteps> = {}) {
   const heard: string[] = [];
-  const mattered: string[] = [];
   const summarized: string[] = [];
   const steps: BackfillSteps = {
     canStart: () => Promise.resolve(true),
@@ -183,10 +182,6 @@ function madeUp(over: Partial<BackfillSteps> = {}) {
       heard.push(window.from);
       return Promise.resolve();
     },
-    matters: (window) => {
-      mattered.push(window.from);
-      return Promise.resolve({ failed: 0 });
-    },
     summaries: (from) => {
       summarized.push(from);
       return Promise.resolve(true);
@@ -194,7 +189,7 @@ function madeUp(over: Partial<BackfillSteps> = {}) {
     zones: () => Promise.resolve({ deferred: [], gaps: [], runs: [] }),
     ...over,
   };
-  return { heard, mattered, steps, summarized };
+  return { heard, steps, summarized };
 }
 
 test("phase A reads the weeks newest month first, each recorded with its seconds; a resumed turn skips the weeks read", async () => {
@@ -233,19 +228,18 @@ test("a turn stops at the reserve or the month's amount, and once its twenty min
   expect(slow.heard).toEqual(["2024-01-03"]);
 });
 
-test("phase B places the matters oldest first once every week is read, then writes the summaries once", async () => {
+test("phase B writes the summaries once every week is read", async () => {
   setSettings({ backfillFrom: FROM });
   writeJson(STATE, done(...WEEKS));
   const phaseB = madeUp();
   await backfill(NOW, phaseB.steps);
   expect(phaseB.heard).toEqual([]);
-  expect(phaseB.mattered).toEqual(WEEKS);
   expect(phaseB.summarized).toEqual([FROM]);
   expect(readBackfillState()?.phaseB).toBe("done");
   // Read once: a later turn has nothing left.
   const again = madeUp();
   await backfill(NOW, again.steps);
-  expect([again.heard, again.mattered, again.summarized]).toEqual([[], [], []]);
+  expect([again.heard, again.summarized]).toEqual([[], []]);
 });
 
 test("a failing week logs and stops the turn, and the next turn reads it again", async () => {
@@ -266,15 +260,15 @@ test("a failing week logs and stops the turn, and the next turn reads it again",
   expect(readBackfillState()?.weeks).toEqual({});
 });
 
-test("progress: the mean of the weeks read, the year being read, and the hours left for both phases", () => {
-  // A mean of 15 minutes a week: 3 weeks of phase A and all 5 of phase B still to read.
+test("progress: the mean of the weeks read, the year being read, and the hours left for phase A", () => {
+  // A mean of 15 minutes a week: 3 weeks of phase A still to read (0.75h -> 0.8h).
   const quarter = {
     from: FROM,
     weeks: { "2023-12-13": 900, "2024-01-03": 900 },
   };
   expect(backfillProgressOf(quarter, FROM, DAY)).toEqual({
     doneWeeks: 2,
-    hoursLeft: 2,
+    hoursLeft: 0.8,
     reading: "2023",
     totalWeeks: 5,
   });
@@ -311,7 +305,7 @@ test("the zones are derived under the memory lock, and the range's end is fixed 
   const later = madeUp();
   await backfill(new Date("2024-02-10T05:00:00.000Z"), later.steps);
   expect(later.heard).toEqual([]);
-  expect(later.mattered).toEqual([]);
+  expect(later.summarized).toEqual([]);
 });
 
 test("a deferred day's units are neither collected nor read by the episodes or the extract", async () => {
@@ -336,20 +330,26 @@ test("a deferred day's units are neither collected nor read by the episodes or t
   expect(read[0]).toEqual(["2024-01-03"]);
 });
 
-test("a new pick after phase B places the matters again from its first week; summaries left over keep phase B open", async () => {
+test("a new pick after phase B runs summaries again; summaries left over keep phase B open", async () => {
   setSettings({ backfillFrom: FROM });
   writeJson(STATE, {
     ...done(...WEEKS),
     from: "2023-12-20",
     phaseB: "done",
   });
-  const repick = madeUp({ summaries: () => Promise.resolve(false) });
+  let calls = 0;
+  const repick = madeUp({
+    summaries: () => {
+      calls += 1;
+      return Promise.resolve(false);
+    },
+  });
   await backfill(NOW, repick.steps);
   expect(repick.heard).toEqual([]);
-  expect(repick.mattered).toEqual(WEEKS);
-  expect(readBackfillState()?.phaseB).toBe("2024-01-03");
+  expect(calls).toBe(1);
+  expect(readBackfillState()?.phaseB).toBeUndefined();
   const rest = madeUp();
   await backfill(NOW, rest.steps);
-  expect(rest.mattered).toEqual(["2024-01-03"]);
+  expect(rest.summarized).toEqual([FROM]);
   expect(readBackfillState()?.phaseB).toBe("done");
 });
