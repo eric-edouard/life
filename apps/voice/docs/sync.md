@@ -164,7 +164,7 @@ covers. How ids are made and how a block maps back to capture time: `docs/format
 ## The Mac helper's socket
 
 The Mac helper (`apps/mac-quiet`) opens one WebSocket at `GET /quiet-ranges/socket?protocol=2` with the Mac's token
-as a bearer (`MAC_TOKEN_HASH`). It pings every 30 s. The server's side is `mac-socket.ts`. Another protocol (a
+as a bearer (`MAC_TOKEN_HASH`). It sends an ordered heartbeat every 10 s and pings every 30 s. The server's side is `mac-socket.ts`. Another protocol (a
 helper older or newer than the server; no `protocol` is 1) gets `426` with what to install, and `mac.refused`.
 
 The helper is a sensor and a runner: it reports raw facts and runs what it is told; every rule is the server's.
@@ -196,7 +196,7 @@ dictation rules and answers `{ "type": "ack", "seq": 1792670000120 }`, which als
 no greater than the last applied is a resend, acked and not applied, unless its time as the Mac sent it (`at`, before the cap) is later
 than the last applied event's (`mac_watch.last_at`): then the helper's count went back, and the event is refused (`mac.seq_behind`, close
 code 4409) and blocks, never dropped. The helper keeps an event in its outbox file until the ack and sends the whole
-outbox again, in order, on every new socket and every ping. After its outbox, each socket's first word is
+outbox again, in order, on every new socket and every 10 s heartbeat. After its outbox, each socket's first word is
 
 ```json
 { "type": "hello", "engines": ["claude", "codex"], "running": ["…"] }
@@ -205,13 +205,13 @@ outbox again, in order, on every new socket and every ping. After its outbox, ea
 A hello means the Mac is awake. `running` lists the model calls the Mac still runs from before this socket; after a
 server restart they hold their slots until they answer.
 
-The dictation rules (`dictation.ts`, the owner's of 10 October): only the dictation apps listed there count (Mac
+The dictation rules (`dictation.ts`): only the dictation apps listed there count (Mac
 bundle ids and their helper processes; Windows images, `*.exe` in any case, from their own table; calls are
-conversations, so FaceTime and browsers don't); each dictation is padded 1 s before and 1.5 s after; dictations less
-than 5 s apart are one; one over 10 minutes, or cut by sleep, is dropped; a flag on past 10 minutes stops holding the
-watermark at once and counts again only once off. A dictation done waiting for a neighbour becomes a quiet range 5 s
-after it ends, or at once when the socket closes (one that comes after is its own range). The state (a dictation open,
-or finished and waiting, a block, and whether the Mac sleeps) is in `mac_watch`, so a restart loses nothing. Only
+conversations, so FaceTime and browsers don't); each dictation becomes a quiet range as soon as its microphone flag
+turns off, padded 1 s before and 0.5 s after (back-to-back dictations within 1.5 s overlap naturally, while longer
+pauses stay open for non-dictation speech); one over 10 minutes, or cut by sleep, is dropped; a flag on past 10
+minutes stops holding the watermark at once and counts again only once off. The state (a dictation open, a block, and
+whether the Mac sleeps) is in `mac_watch`, so a restart loses nothing. Only
 dictation apps are named on the server: `mac.event` counts the other processes capturing (`others`), and the helper's
 own log names them, to find a missing dictation app.
 

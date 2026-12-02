@@ -354,15 +354,15 @@ test("a Mac clock running ahead never vouches for, holds or stores in the future
   send(ws, ahead);
   expect(await acked(got, ahead.seq)).toBe(true);
   await closed(ws);
-  // Closing stored it, ending no later than the server's now plus its padding.
+  // Closing after mic-off already stored it, ending no later than the server's now plus its padding.
   expect(stored()).toHaveLength(1);
-  expect(stored()[0]?.ended_at).toBeLessThanOrEqual(Date.now() + 1500);
+  expect(stored()[0]?.ended_at).toBeLessThanOrEqual(Date.now() + 500);
   const frozen = await macInFeed();
   expect(Date.parse(String(frozen?.heardAt))).toBeLessThanOrEqual(Date.now());
   expect(through(frozen)).toBeLessThanOrEqual(Date.now());
 });
 
-test("a dictation app's microphone becomes a padded range once the merge gap passed; other apps are counted, never named", async () => {
+test("a dictation app's microphone becomes a padded range at once when it turns off; other apps are counted, never named", async () => {
   const ws = await open();
   const got = frames(ws);
   hello(ws);
@@ -376,11 +376,11 @@ test("a dictation app's microphone becomes a padded range once the merge gap pas
   const off = mic(ago(50_000), "com.apple.FaceTime");
   send(ws, off);
   expect(await acked(got, off.seq)).toBe(true);
-  // Its gap passed long ago: stored at once, and the watermark is free.
+  // Stored at once on mic-off without waiting for a heartbeat or merge gap.
   await feedWhen((m) => Date.now() - through(m) < 1000);
   expect(stored()).toEqual([
     {
-      ended_at: Date.parse(off.at) + 1500,
+      ended_at: Date.parse(off.at) + 500,
       source: "com.FluidApp.app",
       started_at: Date.parse(on.at) - 1000,
     },
@@ -434,18 +434,37 @@ test("a socket dropped mid-dictation never vouches past it, through the reconnec
   await closed(second);
 });
 
-test("a socket closing stores a dictation still waiting for a neighbour at once", async () => {
+test("a dictation ending stores its quiet range immediately without waiting for a heartbeat or socket close (#1957)", async () => {
   const ws = await open();
-  hello(ws);
+  const got = frames(ws);
+  ws.send(
+    JSON.stringify({
+      at: ago(5000),
+      engines: ["claude"],
+      lastSeq: 0,
+      type: "hello",
+    })
+  );
+  await feedWhen((m) => m !== null);
   const on = mic(ago(2000), "com.FluidApp.app");
   const off = mic(ago(1000));
-  send(ws, on, off);
+  send(ws, on);
+  expect(await acked(got, on.seq)).toBe(true);
   await feedWhen((m) => through(m) === Date.parse(on.at) - 1000);
   expect(stored()).toHaveLength(0);
+  // As soon as mic turns off, the range is stored and the watermark advances past it.
+  send(ws, off);
+  expect(await acked(got, off.seq)).toBe(true);
+  expect(stored()).toEqual([
+    {
+      ended_at: Date.parse(off.at) + 500,
+      source: "com.FluidApp.app",
+      started_at: Date.parse(on.at) - 1000,
+    },
+  ]);
+  const watch = await feedWhen((m) => through(m) >= Date.parse(off.at));
+  expect(watch?.watchedThrough).toBe(watch?.heardAt);
   await closed(ws);
-  expect(stored()).toHaveLength(1);
-  const frozen = await macInFeed();
-  expect(frozen?.watchedThrough).toBe(frozen?.heardAt);
 });
 
 test("an invalid event blocks the watermark however long the Mac is silent, and the span it was dropped from becomes a range", async () => {
@@ -484,7 +503,7 @@ test("an invalid event blocks the watermark however long the Mac is silent, and 
   expect(unknown?.started_at).toBe(since?.getTime() ?? -1);
   expect(unknown?.ended_at).toBeGreaterThanOrEqual(Date.parse(t2.at));
   await closed(second);
-  // The dictation it was in goes too, once the socket closes.
+  // Both ranges are stored: the unknown span from the dropped event, and the dictation it closed.
   expect(
     stored()
       .map((r) => r.source)

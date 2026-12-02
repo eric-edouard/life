@@ -1,7 +1,8 @@
 // Turns the Mac helper's raw facts (which processes have the microphone on, sleep and wake: its
-// socket, mac-socket.ts) into quiet ranges, the owner's rules of 10 October 2026: only the
-// dictation apps below count; dictations less than MERGE_GAP_MS apart are one; each range is
-// padded BEFORE_MS and AFTER_MS; one longer than MAX_MS (a stuck flag) or cut by sleep is dropped.
+// socket, mac-socket.ts) into quiet ranges: only the dictation apps below count; each dictation
+// becomes a range as soon as its microphone flag turns off, padded BEFORE_MS and AFTER_MS (adjacent
+// dictations within BEFORE_MS + AFTER_MS overlap naturally, while longer pauses stay open for
+// non-dictation speech); one longer than MAX_MS (a stuck flag) or cut by sleep is dropped.
 // A flag on past MAX_MS stops holding the watermark at once, and nothing counts until it goes off.
 // A cancelled dictation can't be told apart, so it counts like any other. Pure: the socket keeps
 // the state in `mac_watch` (quiet-ranges.ts `applyMacEvent`).
@@ -9,8 +10,7 @@ import { type Dictation, quietRanges } from "@voice/db/schema";
 import { ne } from "drizzle-orm";
 
 const BEFORE_MS = 1000;
-const AFTER_MS = 1500;
-const MERGE_GAP_MS = 5000;
+const AFTER_MS = 500;
 const MAX_MS = 10 * 60_000;
 
 // Apps whose microphone means the owner is talking to the Mac: dictation apps and the AI apps'
@@ -90,31 +90,34 @@ interface Step {
   state: Dictation;
 }
 
-// The finished dictation, padded, once MERGE_GAP_MS has passed with no other (`force`: now, for
-// sleep); none while it may still grow, or when it lasted over MAX_MS.
-const flush = (state: Dictation, now: number, force = false): Step => {
-  const done = state.finished;
-  if (!done || (!force && now - done.end < MERGE_GAP_MS)) {
-    return { ranges: [], state };
-  }
-  const ranges =
-    done.end - done.start <= MAX_MS
-      ? [
-          {
-            endedAt: done.end + AFTER_MS,
-            source: done.source,
-            startedAt: done.start - BEFORE_MS,
-          },
-        ]
-      : [];
-  return { ranges, state: { ...state, finished: null } };
-};
+// One closed dictation, padded, or none when it lasted over MAX_MS (a stuck flag).
+const rangeOf = (done: {
+  end: number;
+  source: string;
+  start: number;
+}): DictatedRange[] =>
+  done.end - done.start <= MAX_MS
+    ? [
+        {
+          endedAt: done.end + AFTER_MS,
+          source: done.source,
+          startedAt: done.start - BEFORE_MS,
+        },
+      ]
+    : [];
 
-// Time passing to `now`: a waiting dictation is flushed, a flag on past MAX_MS is let go.
-// `force`: the socket closed, so a dictation waiting for a neighbour goes now (one that comes later is
-// its own range).
-export function settle(state: Dictation, now: number, force = false): Step {
-  const flushed = flush(state, now, force);
+// Drains any legacy `finished` dictation stored before immediate flush.
+const flush = (state: Dictation): Step =>
+  state.finished
+    ? {
+        ranges: rangeOf(state.finished),
+        state: { ...state, finished: null },
+      }
+    : { ranges: [], state };
+
+// Time passing to `now`: drains any legacy `finished` dictation, and lets a flag on past MAX_MS go.
+export function settle(state: Dictation, now: number): Step {
+  const flushed = flush(state);
   const { open } = flushed.state;
   if (open && now - open.start > MAX_MS) {
     return {
@@ -133,36 +136,36 @@ export function step(state: Dictation, event: MacEvent): Step {
     return { ...settled, state: { ...s, asleep: false } };
   }
   if (event.kind === "sleep") {
-    // The dictation in progress is dropped; one already finished goes now.
-    const cut = { ...s, asleep: true, interrupted: s.interrupted || !!s.open };
-    const flushed = flush({ ...cut, open: null }, event.at, true);
+    // The dictation in progress is dropped.
     return {
-      ranges: [...settled.ranges, ...flushed.ranges],
-      state: flushed.state,
+      ...settled,
+      state: {
+        ...s,
+        asleep: true,
+        interrupted: s.interrupted || !!s.open,
+        open: null,
+      },
     };
   }
   const source = event.capturing.find(isDictationApp) ?? null;
   if (source === null) {
-    const finished = s.open
-      ? { end: event.at, source: s.open.source, start: s.open.start }
-      : s.finished;
+    const closed = s.open
+      ? rangeOf({ end: event.at, source: s.open.source, start: s.open.start })
+      : [];
     return {
-      ...settled,
-      state: { ...s, finished, interrupted: false, open: null },
+      ranges: [...settled.ranges, ...closed],
+      state: { ...s, interrupted: false, open: null },
     };
   }
   if (s.open || s.interrupted) {
     return settled;
   }
-  // A dictation still waiting is less than MERGE_GAP_MS old (`settle` kept it): this one joins it.
-  const open = s.finished
-    ? { source: s.finished.source, start: s.finished.start }
-    : { source, start: event.at };
-  return { ...settled, state: { ...s, finished: null, open } };
+  return {
+    ...settled,
+    state: { ...s, open: { source, start: event.at } },
+  };
 }
 
-// The padded start of the dictation in progress or waiting for a neighbour, as of `now`: not yet a
-// range, so the server must not vouch past it.
 // Blocked from the padded instant before `heardAt`: a refused event came after it and may be a
 // dictation's start. An earlier block stands. `lost`: the event was invalid, and the helper drops it.
 export function blocked(
@@ -206,11 +209,11 @@ export function heldFrom(state: Dictation, now: number): number | null {
     : held;
 }
 
-// When time alone next changes the state (`settle`): a finished dictation done waiting for a
-// neighbour, or a flag on past MAX_MS. Null when nothing waits.
+// When time alone next changes the state (`settle`): a legacy finished dictation ready to drain,
+// or a flag on past MAX_MS. Null when nothing waits.
 export function nextChange({ finished, open }: Dictation): number | null {
   if (finished) {
-    return finished.end + MERGE_GAP_MS;
+    return finished.end;
   }
   return open ? open.start + MAX_MS + 1 : null;
 }

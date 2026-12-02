@@ -44,37 +44,56 @@ const mic = (at: number, ...capturing: string[]): MacEvent => ({
 const dictations = (...spans: [number, number][]) =>
   spans.flatMap(([from, to]) => [mic(from, app), mic(to)]);
 
-test("pads each dictation", () => {
-  expect(run(dictations([10, 20])).spans).toEqual([[9, 21.5]]);
-  const [range] = step(step(step(idle, mic(10, app)).state, mic(20)).state, {
-    at: s(30),
-    kind: "wake",
-  }).ranges;
-  expect(range?.source).toBe(app);
-});
-
-test("merges dictations less than five seconds apart", () => {
-  expect(run(dictations([10, 20], [24, 30], [40, 50])).spans).toEqual([
-    [9, 31.5],
-    [39, 51.5],
+test("pads each dictation and emits it as soon as the flag turns off", () => {
+  expect(run(dictations([10, 20])).spans).toEqual([[9, 20.5]]);
+  const opened = step(idle, mic(10, app));
+  expect(opened.ranges).toEqual([]);
+  const closed = step(opened.state, mic(20));
+  expect(closed.ranges).toEqual([
+    { endedAt: s(20.5), source: app, startedAt: s(9) },
   ]);
+  expect(closed.state).toEqual(idle);
 });
 
-test("waits for the merge gap before a range is ready", () => {
-  const waiting = step(step(idle, mic(0, app)).state, mic(10)).state;
+test("keeps pauses open for non-dictation speech while adjacent dictations still overlap without a gap", () => {
+  // 4.2 s pause between dictations: stays open so non-dictation speech spoken in the pause survives.
+  expect(run(dictations([5.6, 13.8], [18, 19.9])).spans).toEqual([
+    [4.6, 14.3],
+    [17, 20.4],
+  ]);
+  // 1.1 s pause: padded ranges overlap (37.9 > 37.5), leaving zero gap between them.
+  const backToBack = run(dictations([32.6, 37.4], [38.5, 46.3])).spans;
+  expect(backToBack).toEqual([
+    [31.6, 37.9],
+    [37.5, 46.8],
+  ]);
+  expect(backToBack[0]?.[1]).toBeGreaterThan(backToBack[1]?.[0] ?? 0);
+});
+
+test("drains a legacy finished dictation on the first settle or event without a migration", () => {
+  const legacy: Dictation = {
+    ...idle,
+    finished: { end: s(10), source: app, start: s(0) },
+  };
   expect(nextChange(step(idle, mic(0, app)).state)).toBe(s(600) + 1);
-  expect(nextChange(waiting)).toBe(s(15));
+  expect(nextChange(legacy)).toBe(s(10));
   expect(nextChange(idle)).toBeNull();
-  expect(settle(waiting, s(14)).ranges).toEqual([]);
-  expect(settle(waiting, s(14)).state.finished).not.toBeNull();
-  expect(
-    settle(waiting, s(15)).ranges.map((r) => [r.startedAt, r.endedAt])
-  ).toEqual([[s(-1), s(11.5)]]);
+  expect(heldFrom(legacy, s(10))).toBe(s(-1));
+  const drained = settle(legacy, s(10));
+  expect(drained.ranges.map((r) => [r.startedAt, r.endedAt])).toEqual([
+    [s(-1), s(10.5)],
+  ]);
+  expect(drained.state.finished).toBeNull();
+  expect(heldFrom(drained.state, s(10))).toBeNull();
 });
 
 test("drops dictations over ten minutes", () => {
   expect(run(dictations([0, 601])).spans).toEqual([]);
-  expect(run(dictations([0, 300], [303, 700])).spans).toEqual([]); // merged, it is too long
+  const legacyLong: Dictation = {
+    ...idle,
+    finished: { end: s(700), source: app, start: s(0) },
+  };
+  expect(settle(legacyLong, s(700)).ranges).toEqual([]);
 });
 
 test("drops a dictation cut by sleep, and the flag counts again once off", () => {
@@ -82,10 +101,10 @@ test("drops a dictation cut by sleep, and the flag counts again once off", () =>
   const wake: MacEvent = { at: s(106), kind: "wake" };
   expect(
     run([mic(0, app), mic(10), mic(100, app), sleep, wake, mic(110)]).spans
-  ).toEqual([[-1, 11.5]]);
+  ).toEqual([[-1, 10.5]]);
   expect(
     run([mic(100, app), sleep, wake, mic(110), ...dictations([120, 130])]).spans
-  ).toEqual([[119, 131.5]]);
+  ).toEqual([[119, 130.5]]);
 });
 
 test("a flag stuck past ten minutes stops holding, and counts again once off", () => {
@@ -96,15 +115,18 @@ test("a flag stuck past ten minutes stops holding, and counts again once off", (
   const { state: stuck } = run([mic(601, app)], state);
   expect(step(stuck, mic(700)).ranges).toEqual([]);
   expect(run([mic(700), ...dictations([900, 910])], stuck).spans).toEqual([
-    [899, 911.5],
+    [899, 910.5],
   ]); // never sent; the next one is
 });
 
-test("sleep sends a dictation still waiting for a neighbour", () => {
-  const waiting = step(step(idle, mic(0, app)).state, mic(10)).state;
-  const asleep = step(waiting, { at: s(12), kind: "sleep" });
+test("sleep drains a legacy finished dictation and wake clears asleep", () => {
+  const legacy: Dictation = {
+    ...idle,
+    finished: { end: s(10), source: app, start: s(0) },
+  };
+  const asleep = step(legacy, { at: s(12), kind: "sleep" });
   expect(asleep.ranges.map((r) => [r.startedAt, r.endedAt])).toEqual([
-    [s(-1), s(11.5)],
+    [s(-1), s(10.5)],
   ]);
   expect(asleep.state).toEqual({ ...idle, asleep: true });
   expect(step(asleep.state, { at: s(20), kind: "wake" }).state.asleep).toBe(
@@ -112,25 +134,23 @@ test("sleep sends a dictation still waiting for a neighbour", () => {
   );
 });
 
-test("holds from a dictation until it is a range", () => {
+test("holds from a dictation until it turns off", () => {
   expect(heldFrom(idle, s(0))).toBeNull(); // nothing held: the server vouches through now
   const dictating = step(idle, mic(10, app)).state;
   expect(dictatingSince(dictating, s(11))).toBe(s(10));
   expect(heldFrom(dictating, s(11))).toBe(s(9)); // the open dictation's padded start
-  const waiting = step(dictating, mic(20)).state;
-  expect(dictatingSince(waiting, s(21))).toBeNull(); // stopped: no longer dictating
-  expect(heldFrom(waiting, s(21))).toBe(s(9)); // still waiting for a neighbour
-  expect(heldFrom(waiting, s(30))).toBe(s(9)); // due, but held until stored
-  const stored = settle(waiting, s(30)).state;
-  expect(heldFrom(stored, s(30))).toBeNull();
+  const closed = step(dictating, mic(20));
+  expect(dictatingSince(closed.state, s(21))).toBeNull();
+  expect(heldFrom(closed.state, s(21))).toBeNull(); // emitted at once: watermark is free
+  expect(closed.ranges).toEqual([
+    { endedAt: s(20.5), source: app, startedAt: s(9) },
+  ]);
   // A refused event blocks from the padded instant before the Mac was last heard, whatever its age;
   // an earlier block or dictation stands.
-  const stuck = blocked(stored, s(50));
+  const stuck = blocked(closed.state, s(50));
   expect(heldFrom(stuck, s(100_000))).toBe(s(49));
   expect(blocked(stuck, s(80)).blockedSince).toBe(s(49));
   expect(heldFrom(blocked(dictating, s(50)), s(51))).toBe(s(9));
-  // Closed, a dictation waiting for a neighbour goes at once.
-  expect(settle(waiting, s(21), true).ranges).toHaveLength(1);
 });
 
 test("the first dictation app capturing is the source; other apps and their helpers don't count", () => {
@@ -159,7 +179,7 @@ test("the first dictation app capturing is the source; other apps and their help
   // A call keeps the microphone, a dictation app stops: the dictation ends.
   expect(
     run([mic(0, app, "com.apple.FaceTime"), mic(5, "com.apple.FaceTime")]).spans
-  ).toEqual([[-1, 6.5]]);
+  ).toEqual([[-1, 5.5]]);
 });
 
 test("Windows images match their own table, case-insensitively, never by the Mac prefix rule", () => {
@@ -190,7 +210,7 @@ test("a dropped invalid event leaves its span as a range of unknown source; anot
   expect(lost).toMatchObject({ blockedSince: s(9), lostFrom: s(9) });
   const cleared = unblocked(lost, s(20));
   expect(cleared.ranges).toEqual([
-    { endedAt: s(21.5), source: "unknown", startedAt: s(9) },
+    { endedAt: s(20.5), source: "unknown", startedAt: s(9) },
   ]);
   expect(cleared.state).toEqual(idle);
   // A database failure: the same event comes again, so nothing was lost.
