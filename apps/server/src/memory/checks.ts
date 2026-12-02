@@ -265,11 +265,15 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
             },
             said: saidOfQuote(m.goal, null),
             since: saidOfQuote(quote, null),
-            subject: m.title,
+            subject: null,
             title: LIFE_CHECKS.ending.title,
           },
           day: closingSource?.at ?? m.at,
           matter: m.id,
+          quote: {
+            text: quote,
+            where: closingSource?.channel,
+          },
         },
       ];
     }),

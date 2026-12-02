@@ -13,7 +13,6 @@ import {
   type Deletions,
   isCut,
   isGone,
-  isHiddenUntilRedone,
   shownKeyOf,
   sourceRefOf,
 } from "./deletions";
@@ -54,10 +53,7 @@ export function isAttentionRevisionDeleted(
   m: AttentionMatter,
   d: Deletions
 ): boolean {
-  if (
-    isGone(m.id, d) ||
-    isHiddenUntilRedone(shownKeyOf.attention(m.id), m.at, d)
-  ) {
+  if (isGone(m.id, d) || d.hidden.has(shownKeyOf.attention(m.id, m.rev))) {
     return true;
   }
   for (const s of m.sources) {
@@ -124,6 +120,18 @@ export function markOfferedForInbox(
   return count;
 }
 
+const revisionRefsOf = (m: AttentionMatter) => [
+  ...new Set([
+    ...m.steps.map((s) => s.ref),
+    ...m.sources.flatMap((s) => {
+      const qualified = sourceRefOf(s.channel, s.sourceRef);
+      return qualified && qualified !== s.sourceRef
+        ? [s.sourceRef, qualified]
+        : [s.sourceRef];
+    }),
+  ]),
+];
+
 /**
  * Attention matters as `DeletionLayers["matters"]` for `planDeletion`:
  * lists each live matter's `steps[].ref` and `sources[].sourceRef` (channel-qualified too)
@@ -135,28 +143,18 @@ export function attentionDeletionLayers(
 ): { id: string; steps: string[] }[] {
   return readAttentionMatters(d, undefined, file).map((m) => ({
     id: m.id,
-    steps: [
-      ...new Set([
-        ...m.steps.map((s) => s.ref),
-        ...m.sources.flatMap((s) => {
-          const qualified = sourceRefOf(s.channel, s.sourceRef);
-          return qualified && qualified !== s.sourceRef
-            ? [s.sourceRef, qualified]
-            : [s.sourceRef];
-        }),
-      ]),
-    ],
+    steps: revisionRefsOf(m),
   }));
 }
 
-/** Attention matters as `DeletionLayers["shown"]` so deleting any unit/observation hides citing attention revisions. */
-export const attentionShownLayers = (
-  d: Deletions = deletionsNow(),
-  file = ATTENTION_MATTERS
-) =>
-  attentionDeletionLayers(d, file).map((m) => ({
-    id: shownKeyOf.attention(m.id),
-    units: [m.id, ...m.steps],
+/**
+ * Attention matter revisions as `DeletionLayers["shown"]` keyed per `(id, rev)` so deleting
+ * a unit/observation hides only revisions citing it and falls back cleanly to earlier unaffected revisions.
+ */
+export const attentionShownLayers = (file = ATTENTION_MATTERS) =>
+  readAllRevisions(file).map((m) => ({
+    id: shownKeyOf.attention(m.id, m.rev),
+    units: [m.id, ...revisionRefsOf(m)],
   }));
 
 /** Looks up one live `AttentionMatter` by `id` (or undefined if absent/deleted). */

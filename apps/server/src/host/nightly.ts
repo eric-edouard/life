@@ -9,6 +9,7 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { settings } from "../core/settings";
 import { appointments } from "../memory/appointments";
+import { markOfferedForInbox } from "../memory/attention-store";
 import { sweepAttentionMatters } from "../memory/attention-sweep";
 import {
   closeness,
@@ -226,6 +227,15 @@ export async function archiveLine(since: string) {
   return `Archive: ${listed.length > 0 ? `FAILED: ${listed.join("; ")}` : "no failure"}`;
 }
 
+async function runNightlyAttentionSweep(now: Date) {
+  await sweepAttentionMatters({ now }).catch((e: Error) =>
+    log("run.error", { ...errorOf(e), step: "attention.sweep" })
+  );
+  if (!settings().desk) {
+    markOfferedForInbox(now);
+  }
+}
+
 /**
  * Repo map, episodes (who the unknown people are too), extract, pages, index, then one commit "Memory: <date>" and one report email. A failed
  * step stops the run with nothing committed; the next run resumes (every step caches). launchd starts it every 30
@@ -260,9 +270,7 @@ export async function nightly(days: number, force = false) {
   if (isNight) {
     code = (await locked(() => runNight(days, tick, force))) ?? Number(force);
     // Unified attention sweep runs outside `memory-lock.ts` (lock-free append-only writes; never holds the lock across LLM calls).
-    await sweepAttentionMatters({ now }).catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "attention.sweep" })
-    );
+    await runNightlyAttentionSweep(now);
   }
   // The Past calendar follows the episodes each tick, those ending in the last 3 days, and the whole of it after the
   // night (past-calendar.ts); a failure only logs, the next tick tries again.
