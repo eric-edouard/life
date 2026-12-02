@@ -533,19 +533,50 @@ test("finishLaunchedTurn stops and skips recordSession when fenced/cancelled dur
   expect(cancelled).toBe(true);
   expect(agentOf(desk.db, id)?.session).toBeNull();
   expect(fake.stopped).toEqual([]);
+
+  // Without custom `cancel`, `finishLaunchedTurn` stops `session.ref` via `runtime.stop` (matching `desk-clock.ts`).
+  const id2 = register(desk, { brief: "Test 2", runtime: "fake" });
+  const a2 = agentOf(desk.db, id2);
+  const s2 = currentAssignmentOf(desk.db, id2);
+  if (!(a2 && s2)) {
+    throw new Error("Test: missing agent 2");
+  }
+  const gate2 = Promise.withResolvers<void>();
+  const running2 = runAgentTurn(desk, {
+    agent: a2,
+    assignmentId: s2.id,
+    cause: "deadline",
+    dispatch: async () => {
+      await gate2.promise;
+      return {
+        isFresh: true,
+        kind: "launched",
+        run: {
+          begun: Promise.resolve(),
+          ended: new Promise(() => undefined),
+        },
+        session: { link: "fake://ses_stop_me", ref: "ses_stop_me" },
+      };
+    },
+  });
+  await Bun.sleep(5);
+  await fenceOpenTurn(desk, id2, () => true, "fenced before launch 2");
+  gate2.resolve();
+  await running2;
+  expect(fake.stopped).toContain("ses_stop_me");
+  expect(agentOf(desk.db, id2)?.session).toBeNull();
 });
 
-test("concurrent Run-1 settleAgentTurn during async reminder send never falls through to default_wait or doubles usage, and SessionLive park keeps handedEvents", async () => {
+test("concurrent Run-1 settleAgentTurn during async reminder send never falls through to default_wait or doubles usage", async () => {
   const { desk, eventRow, fake, queue, waiting } = setup();
   const id = await waiting(DAY);
-  queue(id, "evt_parked");
+  queue(id, "evt_reminded");
   advance(10 * MIN);
   await wakeDue(desk);
   const turn = openTurn(desk.db, id)?.id ?? 0;
   await Bun.sleep(0);
-  expect(eventRow(id, "evt_parked")?.handed).toBe(1);
+  expect(eventRow(id, "evt_reminded")?.handed).toBe(1);
 
-  // Release session so reminder send runs, but pause it mid-flight to race a second Run-1 finalizer.
   const ref = agentOf(desk.db, id)?.session ?? "";
   const sess = fake.sessions.get(ref);
   if (sess) {
@@ -557,7 +588,6 @@ test("concurrent Run-1 settleAgentTurn during async reminder send never falls th
   };
   const first = settleAgentTurn(desk, turn, { ok: true, usage: usageOf(5) });
   await Bun.sleep(5);
-  // Racing duplicate Run-1 finalizer while reminder send is in-flight must be a no-op!
   const second = await settleAgentTurn(desk, turn, {
     ok: true,
     usage: usageOf(5),
@@ -574,13 +604,56 @@ test("concurrent Run-1 settleAgentTurn during async reminder send never falls th
       )
       .get(turn)?.tokens_out
   ).toBe(5);
-  // Finish Run 2 with set_wait: handedEvents from Run 1 is still consumed!
   await setWait(desk, on(desk, id), {
     events: [],
     reason: "done",
     until: ahead(HOUR),
   });
   fake.exit(ref, true, { usage: usageOf(4) });
+  await Bun.sleep(5);
+  expect(turnOf(desk.db, turn)?.outcome).toBe("waited");
+  expect(eventRow(id, "evt_reminded")?.consumed_at).not.toBeNull();
+  expect(
+    desk.db
+      .query<{ tokens_out: number }, [number]>(
+        "select tokens_out from turn where id = ?"
+      )
+      .get(turn)?.tokens_out
+  ).toBe(9);
+});
+
+test("SessionLive reminder park preserves handedEvents in-process so Run 2 still consumes the handed event", async () => {
+  const { desk, eventRow, fake, queue, waiting } = setup();
+  const id = await waiting(DAY);
+  queue(id, "evt_parked");
+  advance(10 * MIN);
+  await wakeDue(desk);
+  const turn = openTurn(desk.db, id)?.id ?? 0;
+  await Bun.sleep(0);
+  expect(eventRow(id, "evt_parked")?.handed).toBe(1);
+
+  // Keep session running so reminder send throws SessionLive and parks the turn.
+  const ref = agentOf(desk.db, id)?.session ?? "";
+  await settleAgentTurn(desk, turn, { ok: true, usage: usageOf(5) });
+  expect(turnOf(desk.db, turn)?.reminded_at).toBeNull();
+  expect(turnOf(desk.db, turn)?.outcome).toBe("default_wait");
+  expect(turnOf(desk.db, turn)?.ended_at).toBeNull();
+  // While running, endLostTurns leaves it parked.
+  await endLostTurns(desk);
+  expect(turnOf(desk.db, turn)?.reminded_at).toBeNull();
+
+  // Release session: endLostTurns resumes Run 2, and set_wait + exit consumes evt_parked!
+  const sess = fake.sessions.get(ref);
+  if (sess) {
+    sess.running = false;
+  }
+  await endLostTurns(desk);
+  await setWait(desk, on(desk, id), {
+    events: [],
+    reason: "done after park",
+    until: ahead(HOUR),
+  });
+  fake.exit(ref, true, { usage: usageOf(3) });
   await Bun.sleep(5);
   expect(turnOf(desk.db, turn)?.outcome).toBe("waited");
   expect(eventRow(id, "evt_parked")?.consumed_at).not.toBeNull();
@@ -590,5 +663,5 @@ test("concurrent Run-1 settleAgentTurn during async reminder send never falls th
         "select tokens_out from turn where id = ?"
       )
       .get(turn)?.tokens_out
-  ).toBe(9);
+  ).toBe(8);
 });
