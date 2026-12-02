@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Life: what two days bought you (1–2 Dec 2026)</title>
+<link rel="stylesheet" href="/brand.css">
+<style>
+  .wrap{max-width:960px;margin:0 auto;padding:72px 20px 140px}
+  .tag{font-size:12px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+  h1{font-size:clamp(36px,7vw,68px);font-weight:200;letter-spacing:-.035em;line-height:1.02;margin:14px 0 20px}
+  h1 b{font-weight:700}
+  .lead{font-size:18px;color:var(--muted);max-width:620px;margin:0 0 48px;line-height:1.55}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border-radius:var(--radius);overflow:hidden;margin-bottom:56px}
+  .kpi{background:var(--card);padding:22px 22px 18px}
+  .kpi .v{font-size:40px;font-weight:200;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1}
+  .kpi .l{font-size:12.5px;color:var(--muted);margin-top:8px}
+  @media(max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}}
+
+  /* timeline */
+  .tl{background:var(--card);border-radius:var(--radius);padding:22px 20px 14px;margin-bottom:12px;position:relative}
+  .tl svg{display:block;width:100%;height:auto;overflow:visible}
+  .tl .day{fill:var(--faint);font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase}
+  .tl .hr{fill:var(--faint);font-size:10px;font-variant-numeric:tabular-nums}
+  .tl line{stroke:var(--line)}
+  .dot{fill:var(--fg);opacity:.55;transition:opacity .2s,fill .2s}
+  .tl.focus .dot{opacity:.08}
+  .tl.focus .dot.on{opacity:1;fill:var(--ai)}
+  .tlnote{font-size:12px;color:var(--faint);margin:0 0 64px}
+  .tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:12.5px;max-width:300px;opacity:0;transition:opacity .1s;z-index:2}
+  .tip b{display:block;font-weight:650;margin-bottom:2px}
+  .tip span{color:var(--muted)}
+
+  /* alert */
+  .alert{border:1px solid var(--flag);border-radius:var(--radius);padding:22px 24px;margin:0 0 72px;display:grid;grid-template-columns:auto 1fr;gap:16px}
+  .alert .i{width:10px;height:10px;border-radius:50%;background:var(--flag);margin-top:8px}
+  .alert h3{margin:0 0 6px;font-size:17px;font-weight:650}
+  .alert p{margin:0 0 8px;color:var(--muted);line-height:1.55}
+  .alert p:last-child{margin:0}
+
+  /* themes */
+  h2.sec{font-size:13px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);margin:0 0 20px}
+  .themes{display:grid;gap:14px}
+  .theme{background:var(--card);border-radius:var(--radius);padding:28px 28px 24px;display:grid;grid-template-columns:200px 1fr;gap:28px;cursor:default;transition:transform .2s}
+  .theme:hover{transform:translateY(-1px)}
+  @media(max-width:720px){.theme{grid-template-columns:1fr;gap:14px}}
+  .theme .num{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+  .theme h3{font-size:22px;font-weight:650;letter-spacing:-.015em;margin:6px 0 10px;line-height:1.2}
+  .theme .meta{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .meter{height:4px;border-radius:99px;background:color-mix(in srgb,var(--fg) 8%,transparent);margin-top:12px;overflow:hidden}
+  .meter i{display:block;height:100%;background:var(--ai);border-radius:99px}
+  .gain{font-size:17px;line-height:1.5;margin:0 0 14px}
+  .gain em{font-style:normal;background:color-mix(in srgb,var(--ai) 18%,transparent);padding:0 3px;border-radius:4px}
+  ul.pts{margin:0 0 16px;padding:0;list-style:none;display:grid;gap:8px}
+  ul.pts li{padding-left:18px;position:relative;color:var(--muted);line-height:1.5;font-size:14.5px}
+  ul.pts li::before{content:"";position:absolute;left:2px;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--faint)}
+  ul.pts b{color:var(--fg);font-weight:600}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chips a{font-size:11.5px;font-variant-numeric:tabular-nums;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:99px;padding:3px 9px;transition:border-color .15s,color .15s}
+  .chips a:hover{border-color:var(--fg);color:var(--fg)}
+
+  .verdict{margin-top:80px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:720px){.verdict{grid-template-columns:1fr}}
+  .verdict .card{background:var(--card);border-radius:var(--radius);padding:24px 26px}
+  .verdict h3{font-size:15px;font-weight:650;margin:0 0 12px}
+  .verdict ol{margin:0;padding-left:18px;color:var(--muted);line-height:1.6;font-size:14.5px}
+  .verdict ol b{color:var(--fg);font-weight:600}
+  .foot{margin-top:56px;font-size:12px;color:var(--faint)}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="tag">Life · 1–2 December 2026</div>
+  <h1>Two days, <b>74 merges</b>.<br>Here's what you actually got.</h1>
+  <p class="lead">Every PR merged on 1 and 2 December, read for its intent and grouped by what it changes for you. Three big moves: the phone stopped losing the Mac, the "what needs your attention" brain was rebuilt from scratch, and agents now run on native Claude and Codex runtimes.</p>
+
+  <div class="kpis">
+    <div class="kpi"><div class="v">74</div><div class="l">PRs merged (53 + 21)</div></div>
+    <div class="kpi"><div class="v">+73k</div><div class="l">lines added</div></div>
+    <div class="kpi"><div class="v">−36k</div><div class="l">lines deleted</div></div>
+    <div class="kpi"><div class="v">304</div><div class="l">issues closed since 1 Dec</div></div>
+  </div>
+
+  <div class="tl" id="tl"><svg id="tlsvg" viewBox="0 0 900 150"></svg><div class="tip" id="tip"></div></div>
+  <p class="tlnote">Each dot is one merge, sized by lines changed, by hour (Bangkok time). Hover a theme below to light up its PRs.</p>
+
+  <div class="alert">
+    <div class="i"></div>
+    <div>
+      <h3>Most of day 2 isn't running on your Mac yet</h3>
+      <p>The Life.app in /Applications was built at <b>12:03 on 2 Dec</b>. The attention cutover, the new agent runtimes, the cinematic onboarding and the desk reliability work all merged after that. Your memory has no <code>attention-matters.jsonl</code> yet, so the new attention pipeline and its one-time migration have never run on your real data.</p>
+      <p>Next step: rebuild and install Life.app from main, then check the migration ran and the inbox didn't re-ping old matters.</p>
+    </div>
+  </div>
+
+  <h2 class="sec">What improved, by area</h2>
+  <div class="themes" id="themes"></div>
+
+  <div class="verdict">
+    <div class="card">
+      <h3>Net effect, honestly</h3>
+      <ol>
+        <li><b>Real wins you'll feel:</b> no more "Your Mac isn't answering", faster dictation start, voices named correctly, dates right after travel.</li>
+        <li><b>Big bets, not yet proven live:</b> the attention rebuild and the native agent runtimes. Both are well-tested but unrun on your data.</li>
+        <li><b>Debt went down:</b> about 36k lines deleted, two whole subsystems gone (Apple Foundation Models, ACP), a second-opinion audit's 18 findings turned into a roadmap and mostly shipped.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h3>Worth a careful look</h3>
+      <ol>
+        <li><b>#1979 attention migration</b>: one-time rewrite of open matters. Check it on the first run.</li>
+        <li><b>#1993 onboarding</b>: +13k lines in one PR, the biggest of the two days.</li>
+        <li><b>#1969 runtimes</b>: every agent turn now goes through new code. Watch the first few runs.</li>
+        <li><b>#1907 lifelog → voice rename</b>: moves folders on disk at first launch.</li>
+      </ol>
+    </div>
+  </div>
+
+  <p class="foot">Source: GitHub merged PRs on eric-edouard/life, 1 Dec 00:00 UTC to 2 Dec 14:18 UTC, read from each PR's summary. Built 3 Dec 2026.</p>
+</main>
+
+<script>
+const R = "https://github.com/eric-edouard/life/pull/";
+const PRS = [[1775,"2026-12-01T00:12:30Z",20],[1776,"2026-12-01T00:09:39Z",205],[1777,"2026-12-01T00:32:51Z",183],[1785,"2026-12-01T10:18:04Z",4],[1789,"2026-12-01T10:14:16Z",71],[1791,"2026-12-01T15:20:53Z",3011],[1794,"2026-12-01T10:22:58Z",145],[1799,"2026-12-01T10:20:49Z",18],[1815,"2026-12-01T10:40:18Z",346],[1833,"2026-12-01T00:24:42Z",3731],[1839,"2026-12-01T00:52:18Z",1410],[1840,"2026-12-01T02:21:39Z",3545],[1841,"2026-12-01T01:03:27Z",270],[1844,"2026-12-01T01:47:17Z",317],[1849,"2026-12-01T01:32:34Z",788],[1853,"2026-12-01T03:03:57Z",2581],[1860,"2026-12-01T03:18:14Z",4],[1861,"2026-12-01T04:10:06Z",4541],[1865,"2026-12-01T06:14:16Z",2119],[1868,"2026-12-01T07:13:39Z",1125],[1870,"2026-12-01T09:05:19Z",3944],[1874,"2026-12-01T10:43:52Z",184],[1876,"2026-12-01T10:51:58Z",65],[1879,"2026-12-01T11:52:36Z",527],[1880,"2026-12-01T13:49:22Z",676],[1881,"2026-12-01T14:25:06Z",2811],[1883,"2026-12-01T14:07:09Z",385],[1884,"2026-12-01T15:06:46Z",3619],[1885,"2026-12-01T15:56:32Z",2575],[1906,"2026-12-01T16:01:47Z",643],[1907,"2026-12-01T17:29:25Z",2911],[1910,"2026-12-01T17:29:47Z",48],[1911,"2026-12-01T18:06:35Z",283],[1913,"2026-12-01T21:35:21Z",248],[1914,"2026-12-01T18:31:48Z",323],[1915,"2026-12-01T18:40:32Z",717],[1916,"2026-12-01T18:50:46Z",334],[1917,"2026-12-01T19:01:45Z",749],[1918,"2026-12-01T19:06:34Z",627],[1919,"2026-12-01T19:10:36Z",417],[1920,"2026-12-01T19:32:59Z",627],[1921,"2026-12-01T19:36:39Z",1526],[1922,"2026-12-01T19:56:27Z",428],[1923,"2026-12-01T19:48:45Z",338],[1924,"2026-12-01T19:57:58Z",936],[1925,"2026-12-01T20:08:57Z",777],[1926,"2026-12-01T20:20:23Z",1497],[1929,"2026-12-01T21:03:52Z",1049],[1930,"2026-12-01T21:03:14Z",608],[1933,"2026-12-01T21:59:40Z",2151],[1934,"2026-12-01T22:00:46Z",688],[1940,"2026-12-01T22:09:26Z",402],[1941,"2026-12-01T22:52:36Z",1537],[1945,"2026-12-02T00:35:47Z",1863],[1946,"2026-12-02T00:41:33Z",4403],[1947,"2026-12-02T00:51:40Z",1844],[1958,"2026-12-02T03:12:59Z",438],[1960,"2026-12-02T05:25:28Z",214],[1966,"2026-12-02T06:25:58Z",1168],[1967,"2026-12-02T06:24:55Z",4],[1968,"2026-12-02T07:22:23Z",781],[1969,"2026-12-02T07:48:53Z",5423],[1971,"2026-12-02T07:33:49Z",3238],[1972,"2026-12-02T07:30:29Z",142],[1977,"2026-12-02T08:13:58Z",374],[1979,"2026-12-02T08:37:09Z",3011],[1981,"2026-12-02T09:30:01Z",4098],[1982,"2026-12-02T09:26:21Z",6825],[1993,"2026-12-02T09:31:46Z",13847],[1994,"2026-12-02T10:19:58Z",1627],[1995,"2026-12-02T10:31:13Z",10],[1997,"2026-12-02T10:58:22Z",573],[1998,"2026-12-02T10:42:03Z",42],[2000,"2026-12-02T14:18:26Z",686]];
+
+const THEMES = [
+ {k:"phone",t:"The phone stops losing the Mac",
+  gain:"The <em>“Your Mac isn't answering”</em> error came from Life's server freezing 2–15 s at a time while it did batch work. The phone's path in now has its own process, so batch work can't block it.",
+  pts:["<b>Gateway process</b>: the connector, pairing, voice and status reads served apart from the batch timers.","<b>Search off the main thread</b>: one scan, on a worker, under the phone's 10 s limit.","<b>Freezers removed</b>: git and GitHub left Life entirely; the index stopped rebuilding after every file message; memory commits no longer block.","<b>Dictation starts ~2 s faster</b>: a speech token is minted ahead of time.","<b>Pairing fixed</b>: first-run completion, partial retries, reconnect flush, and a new Mac's data can't be overwritten by the old one's.","The phone now logs its own outages, so the next one is visible."],
+  prs:[1777,1849,1833,1775,1844,1922,1923,1920,1776,1799]},
+ {k:"attn",t:"“What needs you” rebuilt from scratch",
+  gain:"The old 5-step pipeline deciding which matters reach you was replaced by <em>one attention model</em> with a strict state machine: it only offers something when evidence is strong and impact isn't low.",
+  pts:["<b>Phase 1–2</b>: schema, append-only store, a cheap filter stage, then an observer that reads more only when it needs to.","<b>Phase 3</b>: a precision/recall eval harness on frozen test days, so changes are measured instead of guessed.","<b>Phase 4</b>: cutover of every reader, plus a one-time migration that keeps matter ids and won't re-ping you.","<b>Phase 5</b>: the legacy pipeline and the Apple Foundation Models helper deleted (−6k lines).","Deleting a message now hides only the attention revisions that cited it."],
+  prs:[1941,1947,1966,1979,1982,2000,1876]},
+ {k:"desk",t:"Agents run on native runtimes",
+  gain:"Your registered agents now run on the <em>native Claude Agent SDK and Codex app-server</em> instead of the ACP wrappers, and every agent turn follows one lifecycle that can't lose or double-settle work.",
+  pts:["<b>One turn lifecycle</b> for Ask Life and the desk clock, with atomic settlement and a reliable Stop.","<b>Durable receipts</b>: card re-answers are versioned, spend approvals are bound to the exact request, wedged turns recover.","<b>Session reuse</b> when switching runtime, so an agent keeps its context.","<b>Two model tiers</b>: fast endpoints for anything you're waiting on, cheap ones for background memory work.","Pi runtime hardened: atomic config writes, the desk key stripped from its child processes."],
+  prs:[1969,1981,1994,1997,1968,1977,1945,1940,1879]},
+ {k:"voice",t:"Voice: who said what, and when",
+  gain:"Naming speakers got much smarter (<em>v4</em>: it now tells people from TV, strangers and unknowns), and calls are matched to recordings precisely so a phone call is never mistaken for an in-person talk.",
+  pts:["<b>Naming v3 → v4</b>: group-chat context, priority for queued voices, cross-conversation consensus.","<b>Wrong-person button fixed</b>: “It's X” now shows Life's actual guess; “Is this you?” works.","<b>Clips in sync</b>: playback was 5–12 s off on some recordings; now exact.","<b>Calls</b>: WhatsApp call windows verified by native ids, late LINE calls recovered, call notices paired with context.","<b>Dictation privacy</b>: quiet ranges flush on mic-off and stop swallowing nearby speech; ordered privacy watermark.","lifelog → voice rename finished across folders, disk and env."],
+  prs:[1971,1934,1913,1911,1972,1791,1815,1880,1958,1960,1917,1907]},
+ {k:"design",t:"The iPhone app reads better and restyles live",
+  gain:"The thread got a calmer, larger reading type and smoother scrolling, and its <em>type, spacing and building blocks are now served by Life</em>: a look can change from Ask Life without a new build.",
+  pts:["<b>Thread</b>: approved 17 pt reading size, real gaps between turns, scroll that follows then stops at the answer's first line.","<b>Polish</b>: Liquid Glass ask pill, soft scroll edges, italics and code in markdown, a pairing crash fixed.","<b>Design catalog</b> moved onto Google's A2UI v1.0 standard: 16 primitives, one schema for server and app.","Component gallery in Settings; design checks for tap targets, accessibility sizes and reflow.","Old design variants deleted (−4k lines), keeping the picked ones."],
+  prs:[1865,1841,1883,1868,1870,1885,1839,1840,1861]},
+ {k:"onb",t:"Setup is closer to App Store ready",
+  gain:"A new <em>single-stage cinematic onboarding</em> on iPhone with the sage green brand, and every messaging sign-in moved to the Mac, removing the iPhone web view that captured cookies.",
+  pts:["<b>iPhone</b>: splash → Pair → Notifications → Pendant → Location → Mic → Health → done, as one continuous stage, with an inline QR viewfinder.","<b>Mac setup</b> steps advance and recover properly; “Set up Life…” in the menu bar; sensible defaults and skips.","<b>Bridges</b> (WhatsApp, Telegram, LINE, Instagram, Messenger, LinkedIn) sign in on the Mac.","Beeper Desktop dropped as a fallback; Life's own bridges only."],
+  prs:[1993,1933,1946,1906]},
+ {k:"travel",t:"Dates stay right when you travel",
+  gain:"Past days, search, spending, Screen Time and appointments now use <em>the timezone you were actually in</em>, including across DST.",
+  pts:["Historical timezone ranges shared by every reader.","Nightly runs scheduled in the right local time.","Calendar events keep their confirmed start after you move zones; edits, removes and undo stay consistent."],
+  prs:[1881,1884]},
+ {k:"safe",t:"Data-safety audit, closed in one evening",
+  gain:"A batch of audit findings fixed between 01:30 and 03:30 on 2 Dec: <em>deletions no longer leak</em>, locks can't wedge Life, and backups don't mistake a partial snapshot for a good one.",
+  pts:["<b>Deletion</b>: deleting one line inside a chat or voice span now cascades everywhere it was read; refs qualified by source.","<b>Locks</b>: atomic, ownership-fenced, crash-safe; appends survive torn writes.","<b>Concurrency</b>: OAuth and to-do writes serialized across processes.","<b>Archive</b>: Gmail, WhatsApp and Notes catch-up hardened with no schema change; edit-then-revert of a message is kept.","<b>Backups</b>: Restic partial snapshots stay retryable and never prune.","A <code>/voice//voices</code> path trick blocked; the voice import refuses a non-empty destination."],
+  prs:[1921,1915,1918,1916,1919,1924,1930,1926,1925,1914,1794]},
+ {k:"dev",t:"Building faster, with less debt",
+  gain:"Faster builds and tests for every future change, and the remaining work written down instead of sitting in GitHub issues.",
+  pts:["iPhone simulator build 90 s → 41 s (29 s in a second worktree); slow desk tests split across workers.","<b>LifeDev</b>: a second iPhone app installs over Tailscale beside your real Life.","Refactor roadmap from the 30 Nov audit; 51 parked ideas moved to docs/backlog.md.","Your ruling recorded: always aim for the best architecture."],
+  prs:[1860,1853,1929,1874,1789,1998,1967,1995,1910,1785]}
+];
+
+const byNum = Object.fromEntries(PRS.map(p=>[p[0],p]));
+const themeOf = {}; THEMES.forEach(t=>t.prs.forEach(n=>themeOf[n]=t));
+const total = PRS.reduce((s,p)=>s+p[2],0);
+
+// themes
+const host = document.getElementById("themes");
+THEMES.forEach((t,i)=>{
+  const lines = t.prs.reduce((s,n)=>s+(byNum[n]?.[2]||0),0);
+  const el = document.createElement("article");
+  el.className="theme"; el.dataset.k=t.k;
+  el.innerHTML = `<div><div class="num">${String(i+1).padStart(2,"0")}</div><h3>${t.t}</h3>
+    <div class="meta">${t.prs.length} PRs · ${(lines/1000).toFixed(1)}k lines</div>
+    <div class="meter"><i style="width:${Math.max(3,lines/total*100*2.2).toFixed(1)}%"></i></div></div>
+    <div><p class="gain">${t.gain}</p><ul class="pts">${t.pts.map(p=>`<li>${p}</li>`).join("")}</ul>
+    <div class="chips">${t.prs.map(n=>`<a href="${R}${n}" target="_blank" rel="noopener">#${n}</a>`).join("")}</div></div>`;
+  host.appendChild(el);
+});
+
+// timeline: 1 Dec 00:00 → 2 Dec 24:00 Bangkok (UTC+7)
+const svg = document.getElementById("tlsvg"), tl = document.getElementById("tl"), tip = document.getElementById("tip");
+const W=900, X0=10, X1=890, Y=86, start=Date.parse("2026-11-30T17:00:00Z"), span=48*3600e3;
+const x = t => X0 + (t-start)/span*(X1-X0);
+let s = `<line x1="${X0}" x2="${X1}" y1="${Y}" y2="${Y}"/>`;
+for(let h=0;h<=48;h+=6){const xx=x(start+h*3600e3);s+=`<line x1="${xx}" x2="${xx}" y1="${Y-4}" y2="${Y+4}"/><text class="hr" x="${xx}" y="${Y+22}" text-anchor="middle">${String(h%24).padStart(2,"0")}:00</text>`}
+s+=`<text class="day" x="${X0}" y="14">Tue 1 Dec</text><text class="day" x="${x(start+24*3600e3)}" y="14">Wed 2 Dec</text>`;
+s+=`<line x1="${x(start+24*3600e3)}" x2="${x(start+24*3600e3)}" y1="22" y2="${Y+4}" stroke-dasharray="2 3"/>`;
+const used=[];
+PRS.slice().sort((a,b)=>b[2]-a[2]).forEach(p=>{
+  const cx=x(Date.parse(p[1])), r=3+Math.sqrt(p[2])/6; let cy=Y;
+  for(let k=0;k<12;k++){cy=Y-(k%2?1:-1)*Math.ceil(k/2)*9; if(cy>Y)cy=Y-(cy-Y); if(!used.some(u=>Math.hypot(u[0]-cx,u[1]-cy)<u[2]+r+1))break}
+  used.push([cx,cy,r]);
+  s+=`<circle class="dot" data-n="${p[0]}" data-k="${themeOf[p[0]]?.k}" cx="${cx.toFixed(1)}" cy="${cy}" r="${r.toFixed(1)}"/>`;
+});
+svg.innerHTML=s;
+
+svg.addEventListener("mousemove",e=>{
+  const c=e.target.closest(".dot"); if(!c){tip.style.opacity=0;return}
+  const p=byNum[c.dataset.n], t=themeOf[p[0]];
+  const d=new Date(Date.parse(p[1])+7*3600e3);
+  tip.innerHTML=`<b>#${p[0]} · ${t?t.t:""}</b><span>${d.toISOString().slice(5,16).replace("T"," ")} · ${p[2].toLocaleString()} lines</span>`;
+  const b=tl.getBoundingClientRect(); tip.style.left=Math.min(e.clientX-b.left+12,b.width-310)+"px"; tip.style.top=(e.clientY-b.top-50)+"px"; tip.style.opacity=1;
+});
+svg.addEventListener("mouseleave",()=>tip.style.opacity=0);
+svg.addEventListener("click",e=>{const c=e.target.closest(".dot"); if(c) open(R+c.dataset.n,"_blank")});
+document.querySelectorAll(".theme").forEach(el=>{
+  el.addEventListener("mouseenter",()=>{tl.classList.add("focus");svg.querySelectorAll(".dot").forEach(d=>d.classList.toggle("on",d.dataset.k===el.dataset.k))});
+  el.addEventListener("mouseleave",()=>tl.classList.remove("focus"));
+});
+if(Object.keys(themeOf).length!==PRS.length) console.warn("unthemed PRs", PRS.filter(p=>!themeOf[p[0]]).map(p=>p[0]));
+</script>
+</body>
+</html>
