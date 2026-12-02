@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { z } from "zod";
 import { clock, daysBefore } from "../core/clock";
 import type { Engine } from "../core/names";
@@ -5,6 +6,7 @@ import { payments } from "../payments/backend";
 import {
   type AttentionMatter,
   AttentionResolve,
+  type AttentionSource,
   AttentionUpsert,
 } from "../records/attention";
 import type { MadeBy } from "../records/fields";
@@ -17,14 +19,17 @@ import {
 import {
   applyResolve,
   applyUpsert,
+  attentionMatterIdOf,
   type FreshRead,
   verifySources,
 } from "./attention-state";
 import { sourceRefOf } from "./deletions";
+import { findUnit } from "./find-refs";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import { begin, readsOf } from "./run";
 import { search } from "./search";
-import { fetchOf } from "./words";
+import { readPeople } from "./who";
+import { fetchOf, unitLines } from "./words";
 import { dayNow } from "./zones";
 
 // Stage 2 Bounded Read-Request Matter Observer:
@@ -63,8 +68,8 @@ export type ReadRequest = z.infer<typeof ReadRequest>;
 const ObserverTurn = z
   .object({
     need: z.array(ReadRequest).max(MAX_READS_PER_ROUND).optional(),
-    resolves: z.array(AttentionResolve).optional(),
-    upserts: z.array(AttentionUpsert).optional(),
+    resolves: z.array(z.unknown()).optional(),
+    upserts: z.array(z.unknown()).optional(),
   })
   .strict();
 
@@ -95,8 +100,52 @@ const unavailable = (request: ReadRequest): ObserverReadResult => ({
   status: "unavailable",
 });
 
+const FETCH_MISSING =
+  /^\((?:not found|nothing found|no words:|no conversation|no unit)/m;
+
+const isTurnRef = (id: string) => id.includes(":") && id.includes("@");
+
+async function readUnitForObserver(
+  req: Extract<ReadRequest, { kind: "unit" }>
+): Promise<ObserverReadResult> {
+  try {
+    const text = await fetchOf(req.unitId);
+    if (FETCH_MISSING.test(text)) {
+      return unavailable(req);
+    }
+    const fresh: Record<string, FreshRead> = {};
+    const sourceRefs: string[] = [];
+    if (req.unitId.startsWith("unit_")) {
+      const found = await findUnit(req.unitId);
+      if ("why" in found || !found.unit) {
+        return unavailable(req);
+      }
+      const lines = unitLines(found.unit, await readPeople());
+      for (const m of lines?.built.messages ?? []) {
+        const ref = sourceRefOf(found.unit.source, m.id);
+        if (ref.length > 0) {
+          fresh[ref] = { text: m.text };
+          sourceRefs.push(ref);
+        }
+      }
+    } else if (isTurnRef(req.unitId)) {
+      fresh[req.unitId] = { text };
+      sourceRefs.push(req.unitId);
+    }
+    return {
+      fresh,
+      payload: { sourceRefs, text: text.slice(0, 12_000) },
+      request: req,
+      status: "ok",
+    };
+  } catch {
+    return unavailable(req);
+  }
+}
+
 /** Default read-only lookups backed by Life's own deletion-aware readers (offline-safe, no network). */
-export function defaultObserverReaders(): ObserverReaders {
+export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
+  const today = dayNow(now);
   return {
     appointments: () => {
       try {
@@ -124,7 +173,6 @@ export function defaultObserverReaders(): ObserverReaders {
         if (!backend) {
           return unavailable(req);
         }
-        const today = dayNow();
         const list = await backend.between(
           req.from ?? daysBefore(today, 30),
           req.to ?? today
@@ -168,19 +216,7 @@ export function defaultObserverReaders(): ObserverReaders {
         return unavailable(req);
       }
     },
-    unit: async (req) => {
-      try {
-        const text = await fetchOf(req.unitId);
-        return {
-          fresh: { [req.unitId]: { text } },
-          payload: text.slice(0, 12_000),
-          request: req,
-          status: "ok",
-        };
-      } catch {
-        return unavailable(req);
-      }
-    },
+    unit: readUnitForObserver,
   };
 }
 
@@ -208,7 +244,7 @@ export type ObserverAsk = (input: unknown, round: number) => Promise<unknown>;
 
 export interface ObserveRejection {
   id?: string;
-  kind: "resolve" | "upsert";
+  kind: "parse" | "resolve" | "upsert";
   missing?: string[];
   reason: string;
 }
@@ -218,6 +254,9 @@ export interface ObserveResult {
   rejected: ObserveRejection[];
   rounds: number;
 }
+
+const sourceKeyOf = (s: AttentionSource) =>
+  `${s.sourceRef}\0${s.at}\0${s.channel ?? ""}\0${s.quote ?? ""}`;
 
 /** Records supplied batch items into `readInRun` under both raw and canonical `sourceRefOf` keys. */
 function seedFreshReads(
@@ -238,7 +277,7 @@ interface MutationContext {
   at: string;
   madeBy?: MadeBy;
   policyHashFor: (m: AttentionMatter) => string;
-  policyHashOfUpsert: (u: AttentionUpsert) => string;
+  policyHashOfUpsert: (u: AttentionUpsert, resolvedId: string) => string;
   readInRun: ReadonlyMap<string, FreshRead>;
 }
 
@@ -249,14 +288,18 @@ function applyOneUpsert(
 ):
   | { matter: AttentionMatter; ok: true }
   | { ok: false; rejection: ObserveRejection } {
-  const quoteSources = upsert.sources.filter((s) => s.quote !== undefined);
-  if (quoteSources.length > 0) {
-    const checked = verifySources(quoteSources, opts.readInRun);
+  const existing = upsert.id
+    ? byId.get(upsert.id)
+    : [...byId.values()].find((m) => m.matterKey === upsert.matterKey);
+  const carried = new Set((existing?.sources ?? []).map(sourceKeyOf));
+  const newSources = upsert.sources.filter((s) => !carried.has(sourceKeyOf(s)));
+  if (newSources.length > 0) {
+    const checked = verifySources(newSources, opts.readInRun);
     if (!checked.ok) {
       return {
         ok: false,
         rejection: {
-          id: upsert.id,
+          id: existing?.id ?? upsert.id,
           kind: "upsert",
           missing: checked.missing,
           reason: "unverified_sources",
@@ -264,19 +307,18 @@ function applyOneUpsert(
       };
     }
   }
-  const existing = upsert.id
-    ? byId.get(upsert.id)
-    : [...byId.values()].find((m) => m.matterKey === upsert.matterKey);
+  const resolvedId =
+    existing?.id ?? upsert.id ?? attentionMatterIdOf(upsert.matterKey);
   const res = applyUpsert(existing, upsert, {
     at: opts.at,
     madeBy: opts.madeBy,
-    policyHash: opts.policyHashOfUpsert(upsert),
+    policyHash: opts.policyHashOfUpsert(upsert, resolvedId),
   });
   if (!res.ok) {
     return {
       ok: false,
       rejection: {
-        id: existing?.id ?? upsert.id,
+        id: resolvedId,
         kind: "upsert",
         reason: res.reason,
       },
@@ -320,12 +362,15 @@ function applyOneResolve(
 }
 
 function applyTurnMutations(
-  turn: z.infer<typeof ObserverTurn>,
+  turn: z.infer<typeof ObserverTurn> | undefined,
   byId: Map<string, AttentionMatter>,
   opts: MutationContext
 ): { applied: AttentionMatter[]; rejected: ObserveRejection[] } {
   const applied: AttentionMatter[] = [];
   const rejected: ObserveRejection[] = [];
+  if (!turn) {
+    return { applied, rejected };
+  }
   const record = (
     r:
       | { matter: AttentionMatter; ok: true }
@@ -338,11 +383,21 @@ function applyTurnMutations(
       rejected.push(r.rejection);
     }
   };
-  for (const upsert of turn.upserts ?? []) {
-    record(applyOneUpsert(upsert, byId, opts));
+  for (const rawUpsert of turn.upserts ?? []) {
+    const parsed = AttentionUpsert.safeParse(rawUpsert);
+    if (!parsed.success) {
+      rejected.push({ kind: "upsert", reason: "invalid_schema" });
+      continue;
+    }
+    record(applyOneUpsert(parsed.data, byId, opts));
   }
-  for (const resolve of turn.resolves ?? []) {
-    record(applyOneResolve(resolve, byId, opts));
+  for (const rawResolve of turn.resolves ?? []) {
+    const parsed = AttentionResolve.safeParse(rawResolve);
+    if (!parsed.success) {
+      rejected.push({ kind: "resolve", reason: "invalid_schema" });
+      continue;
+    }
+    record(applyOneResolve(parsed.data, byId, opts));
   }
   return { applied, rejected };
 }
@@ -360,16 +415,28 @@ const roundPayloadOf = (
 ) => ({
   items: input.items,
   matters: input.matters.map((m) => ({
+    areas: m.areas,
+    benefit: m.benefit ?? null,
     closedAt: m.closedAt ?? null,
     deadline: m.deadline,
+    delayCost: m.delayCost ?? null,
+    delivery: m.delivery,
+    evidence: m.evidence,
     feedback: m.feedback,
     goal: m.goal,
     id: m.id,
+    impact: m.impact,
     matterKey: m.matterKey,
+    nextCheck: m.nextCheck,
+    nextStep: m.nextStep ?? null,
     people: m.people,
+    projects: m.projects,
+    snoozedUntil: m.snoozedUntil,
+    sources: m.sources,
     state: m.state,
     steps: m.steps,
     title: m.title,
+    unknowns: m.unknowns,
   })),
   now: at,
   reads: reads.map((r) => ({
@@ -409,25 +476,26 @@ export async function observeAttention(
   const rules = attentionRulesNow(now);
   const policyHashFor = (m: AttentionMatter) =>
     attentionPolicyHash(subjectOfMatter(m), rules);
-  const policyHashOfUpsert = (u: AttentionUpsert) =>
+  const policyHashOfUpsert = (u: AttentionUpsert, resolvedId: string) =>
     attentionPolicyHash(
       {
         channels: [
           ...new Set(u.sources.flatMap((s) => (s.channel ? [s.channel] : []))),
         ],
-        ...(u.id ? { matter: u.id } : {}),
+        matter: resolvedId,
         people: u.people,
         projects: u.projects,
       },
       rules
     );
-  const readers = opts.readers ?? defaultObserverReaders();
+  const readers = opts.readers ?? defaultObserverReaders(now);
   const readInRun = new Map<string, FreshRead>();
   seedFreshReads(input.items, readInRun);
 
   const byId = new Map(input.matters.map((m) => [m.id, m]));
   const reads: ObserverReadResult[] = [];
-  let finalTurn: z.infer<typeof ObserverTurn> = {};
+  let finalTurn: z.infer<typeof ObserverTurn> | undefined;
+  let parseFailed = false;
   let rounds = 0;
 
   const step = opts.ask
@@ -452,7 +520,7 @@ export async function observeAttention(
     opts.ask
       ? opts.ask(payload, round)
       : step?.ask({
-          dir: step.dir,
+          dir: join(step.dir, `round-${round}`),
           input: payload,
           prompt: ATTENTION_OBSERVER_PROMPT,
           reads: readsOf(
@@ -470,6 +538,8 @@ export async function observeAttention(
       const raw = await askOnceRound(payload, round);
       const parsed = ObserverTurn.safeParse(raw);
       if (!parsed.success) {
+        finalTurn = undefined;
+        parseFailed = true;
         break;
       }
       finalTurn = parsed.data;
@@ -487,7 +557,7 @@ export async function observeAttention(
         }
       }
     }
-    step?.end({ ok: 1, rounds });
+    step?.end({ ok: parseFailed ? 0 : 1, rounds });
   } catch (e) {
     step?.end({ ok: 0, rounds });
     throw e;
@@ -495,10 +565,13 @@ export async function observeAttention(
 
   const { applied, rejected } = applyTurnMutations(finalTurn, byId, {
     at,
-    madeBy: opts.madeBy,
+    madeBy: opts.madeBy ?? step?.madeBy(ATTENTION_OBSERVER_PROMPT),
     policyHashFor,
     policyHashOfUpsert,
     readInRun,
   });
+  if (parseFailed) {
+    rejected.push({ kind: "parse", reason: "invalid_turn_json" });
+  }
   return { applied, rejected, rounds };
 }

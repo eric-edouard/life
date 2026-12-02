@@ -38,19 +38,60 @@ Do not repeat a read already returned in `reads`. Once you have enough evidence 
 
 ## Output
 
-Either request more reads (rounds 1–2 only):
+Return ONLY a JSON object.
+
+Option A — request more reads (rounds 1–2 only; omit `upserts` and `resolves`):
 ```json
 {
   "need": [
-    { "kind": "search", "query": "electricity invoice" }
+    { "kind": "search", "query": "electricity invoice", "from": "2026-11-01", "to": "2026-12-02" }
   ]
 }
 ```
+Allowed `need` shapes:
+- `{ "kind": "unit", "unitId": "unit_…" }`
+- `{ "kind": "search", "query": "…", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD" }` (`from`/`to` optional)
+- `{ "kind": "payments", "query": "…", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD" }` (`query`/`from`/`to` optional)
+- `{ "kind": "appointments" }`
 
-Or return final mutations (empty arrays when nothing changes):
+Option B — final mutations (empty arrays when nothing changes; omit `need`):
 ```json
 {
-  "upserts": [],
-  "resolves": []
+  "upserts": [
+    {
+      "id": "att_…",
+      "matterKey": "stable-short-key",
+      "title": "Short title",
+      "goal": "What needs to happen",
+      "impact": "high | medium | low",
+      "evidence": "strong | uncertain",
+      "delivery": "private | offer",
+      "materialChange": "none | deadline_advanced | condition_changed | new_option",
+      "deadline": "2026-12-10T17:00:00Z",
+      "nextCheck": "2026-12-04T09:00:00Z",
+      "nextStep": "Optional concrete next step",
+      "benefit": "Optional concrete benefit",
+      "delayCost": "Optional cost of waiting",
+      "people": ["person:…"],
+      "projects": ["project:…"],
+      "areas": ["area:…"],
+      "steps": [{ "what": "Step text", "who": "person:…", "when": "2026-12-05", "ref": "msg:whatsapp|123" }],
+      "unknowns": ["Optional unresolved question"],
+      "sources": [
+        { "sourceRef": "msg:whatsapp|123", "at": "2026-12-02T08:00:00Z", "channel": "whatsapp", "quote": "verbatim quote" }
+      ]
+    }
+  ],
+  "resolves": [
+    {
+      "id": "att_…",
+      "evidence": "strong | uncertain",
+      "sources": [
+        { "sourceRef": "pay_123", "at": "2026-12-02T09:00:00Z", "channel": "payments" }
+      ]
+    }
+  ]
 }
 ```
+Required fields on each `upserts[]` item: `matterKey`, `title`, `goal`, `impact`, `evidence`, `sources` (1–6 entries; each needs `sourceRef` and ISO datetime `at`; `channel` and `quote` optional). All other fields on `upserts[]` are optional (`id` only when updating an existing matter; `deadline`/`nextCheck` are ISO datetimes or `null`; `people`/`projects`/`areas`/`steps`/`unknowns` default to `[]`). Do not add extra keys.
+Required fields on each `resolves[]` item: `id`, `evidence`, `sources` (1–6 fresh entries read in this run). Do not add extra keys.

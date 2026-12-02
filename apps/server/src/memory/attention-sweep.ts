@@ -17,6 +17,7 @@ import {
 } from "./attention-store";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import { deletionsNow } from "./memory-files";
+import { readPeople } from "./who";
 
 // Nightly / periodic attention sweep: selects open/offered matters whose `nextCheck <= now`
 // or whose scoped `policyHash` is stale within the 14-day lookback window, ordered
@@ -93,11 +94,13 @@ export async function sweepAttentionMatters(
     now?: Date;
     persist?: boolean;
     readers?: ObserverReaders;
+    refOf?: (ref: string) => string;
   } = {}
 ): Promise<SweepResult> {
   const now = opts.now ?? clock();
   const file = opts.file ?? ATTENTION_MATTERS;
-  const matters = readAttentionMatters(deletionsNow(), undefined, file);
+  const refOf = opts.refOf ?? (await readPeople()).refOf;
+  const matters = readAttentionMatters(deletionsNow(), refOf, file);
   const rules = attentionRulesNow(now);
   const policyHashFor = (m: AttentionMatter) =>
     attentionPolicyHash(subjectOfMatter(m), rules);

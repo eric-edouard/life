@@ -8,16 +8,18 @@ import {
   filterAttentionBatch,
   isPolicyStale,
   shouldBypassFilter,
+  subjectOfMatter,
 } from "./attention-filter";
 import {
   MAX_OBSERVER_ROUNDS,
   type ObserverReaders,
   observeAttention,
 } from "./attention-observer";
-import { applyUpsert } from "./attention-state";
+import { applyUpsert, attentionMatterIdOf } from "./attention-state";
 import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
 import { dueAttentionMatters, sweepAttentionMatters } from "./attention-sweep";
 import { NO_DELETIONS } from "./deletions";
+import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 
 const dirs: string[] = [];
 const tempFile = () => {
@@ -377,4 +379,197 @@ test("sweepAttentionMatters orders due matters deterministically, enforces cap, 
   expect(sweep2.applied[0]?.state).toBe("done");
   const stored = readAttentionMatters(NO_DELETIONS, undefined, file);
   expect(stored.find((x) => x.id === m1.id)?.state).toBe("done");
+});
+
+test("Stage 2 observer: parse failure clears prior round, per-item validation, carried vs fabricated sources, keyless matter policyHash, and upsert+resolve", async () => {
+  const item: AttentionBatchItem = {
+    at: "2026-12-02T09:00:00Z",
+    channel: "whatsapp",
+    people: ["person:p-one"],
+    sourceRef: "msg:whatsapp|m1",
+    text: "Please pay invoice 42 today.",
+  };
+  // 1. Round-2 parse failure after round-1 need + speculative upsert applies nothing and reports parse failure.
+  const badRound2 = await observeAttention(
+    { items: [item], matters: [] },
+    {
+      ask: (_payload, round) => {
+        if (round === 1) {
+          return Promise.resolve({
+            need: [{ kind: "appointments" }],
+            upserts: [
+              {
+                evidence: "strong",
+                goal: "Pay bill",
+                impact: "high",
+                matterKey: "speculative-key",
+                sources: [
+                  {
+                    at: "2026-12-02T09:00:00Z",
+                    channel: "whatsapp",
+                    quote: "Please pay invoice 42 today.",
+                    sourceRef: "msg:whatsapp|m1",
+                  },
+                ],
+                title: "Speculative",
+              },
+            ],
+          });
+        }
+        return Promise.resolve("not-an-object");
+      },
+      now: NOW,
+      readers: fakeReaders(),
+    }
+  );
+  expect(badRound2.applied).toHaveLength(0);
+  expect(badRound2.rejected).toEqual([
+    { kind: "parse", reason: "invalid_turn_json" },
+  ]);
+
+  // 2. Per-item schema validation: one bad upsert does not drop a valid sibling upsert;
+  //    keyless upsert computes policyHash with derived matter id matching subjectOfMatter.
+  const partial = await observeAttention(
+    { items: [item], matters: [] },
+    {
+      ask: () =>
+        Promise.resolve({
+          resolves: [],
+          upserts: [
+            { title: "Missing required fields" },
+            {
+              evidence: "strong",
+              goal: "Pay invoice 42",
+              impact: "high",
+              matterKey: "keyless-invoice-42",
+              sources: [
+                {
+                  at: "2026-12-02T09:00:00Z",
+                  channel: "whatsapp",
+                  quote: "Please pay invoice 42 today.",
+                  sourceRef: "msg:whatsapp|m1",
+                },
+              ],
+              title: "Pay invoice 42",
+            },
+          ],
+        }),
+      now: NOW,
+      readers: fakeReaders(),
+    }
+  );
+  expect(partial.rejected).toEqual([
+    { kind: "upsert", reason: "invalid_schema" },
+  ]);
+  expect(partial.applied).toHaveLength(1);
+  const [created] = partial.applied;
+  if (!created) {
+    throw new Error("expected created matter");
+  }
+  expect(created.id).toBe(attentionMatterIdOf("keyless-invoice-42"));
+  const rules = attentionRulesNow(NOW);
+  expect(
+    isPolicyStale(created, NOW, (m) =>
+      attentionPolicyHash(subjectOfMatter(m), rules)
+    )
+  ).toBe(false);
+
+  // 3. Carried-over quoted source on existing matter succeeds even with items: [],
+  //    while a fabricated unquoted new source is rejected with unverified_sources.
+  const carryRes = await observeAttention(
+    { items: [], matters: [created] },
+    {
+      ask: () =>
+        Promise.resolve({
+          resolves: [],
+          upserts: [
+            {
+              evidence: "strong",
+              goal: "Pay invoice 42 soon",
+              id: created.id,
+              impact: "high",
+              matterKey: created.matterKey,
+              sources: created.sources,
+              title: created.title,
+            },
+          ],
+        }),
+      now: NOW,
+      readers: fakeReaders(),
+    }
+  );
+  expect(carryRes.rejected).toHaveLength(0);
+  expect(carryRes.applied).toHaveLength(1);
+
+  const fabricatedUnquoted = await observeAttention(
+    { items: [], matters: [created] },
+    {
+      ask: () =>
+        Promise.resolve({
+          resolves: [],
+          upserts: [
+            {
+              evidence: "strong",
+              goal: "Reopen with fake unquoted source",
+              id: created.id,
+              impact: "high",
+              matterKey: created.matterKey,
+              sources: [
+                ...created.sources,
+                {
+                  at: "2026-12-02T09:50:00Z",
+                  channel: "gmail",
+                  sourceRef: "msg:gmail|fabricated-id",
+                },
+              ],
+              title: created.title,
+            },
+          ],
+        }),
+      now: NOW,
+      readers: fakeReaders(),
+    }
+  );
+  expect(fabricatedUnquoted.applied).toHaveLength(0);
+  expect(fabricatedUnquoted.rejected[0]?.reason).toBe("unverified_sources");
+
+  // 4. Upsert + resolve on the same matter in one turn applies both in order.
+  const sameTurn = await observeAttention(
+    { items: [item], matters: [created] },
+    {
+      ask: () =>
+        Promise.resolve({
+          resolves: [
+            {
+              evidence: "strong",
+              id: created.id,
+              sources: [
+                {
+                  at: "2026-12-02T09:00:00Z",
+                  channel: "whatsapp",
+                  quote: "Please pay invoice 42 today.",
+                  sourceRef: "msg:whatsapp|m1",
+                },
+              ],
+            },
+          ],
+          upserts: [
+            {
+              evidence: "strong",
+              goal: "Updated before resolve",
+              id: created.id,
+              impact: "high",
+              matterKey: created.matterKey,
+              sources: created.sources,
+              title: created.title,
+            },
+          ],
+        }),
+      now: NOW,
+      readers: fakeReaders(),
+    }
+  );
+  expect(sameTurn.rejected).toHaveLength(0);
+  expect(sameTurn.applied).toHaveLength(2);
+  expect(sameTurn.applied[1]?.state).toBe("done");
 });
