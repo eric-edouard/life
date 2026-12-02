@@ -327,15 +327,9 @@ The file also holds earlier versions' lines, kept and skipped for good: the old 
 before 2 Nov 2026: Life's old fact checks, what he answered on that page, his loops' decisions) and the cards before
 titles (schemaVersion 2, with `recommended` and `why`; none in his data on 18 Nov 2026).
 
-## links.jsonl
+## links.jsonl (legacy)
 
-The links step's judged batches (`memory/links.ts`), one line each, append-only:
-`subject` (a matter's id, `matter_<12 hex>`, since v2; the first lines hold a `person:<id>` from v1, still read), `open` (the ids
-of the matter's open steps shown: promises, waits and his to-dos), `offered` (the ids of its later records judged (`laterRecordsOf`, `memory/matter-read.ts`; since v3 also its people's notes no matter holds; a full matter's wherever held, `isOutOfReach`)
-against those), `links` (each `earlier`, `later` (an observation id, or an episode id), `relation` `ends`, and `quote`,
-words found in the later step's own quote), `at`, `madeBy`,
-`schemaVersion`. A pair in a line is not judged again by the same prompt, whatever the subject (`madeBy.prompt`; a new prompt asks every still-open step again). A link deletes nothing: what it ends is worked out when read
-(`endingsOf`, `memory/endings.ts`: the first link whose two ends are both current and that he did not call wrong in a fact check). The readers read it (a link ends its step "probably" until his word).
+Retired in Phase 5 (replaced by `attention-matters.jsonl` `closingRefs` and `rejectedClosures`). Historical lines remain read-only for one-time migration.
 
 ## attention-matters.jsonl
 
@@ -351,36 +345,18 @@ time), `projects`, `areas`, `steps` (`obs_…`, to-do ledger keys, or canonical 
 Read via `readAttentionMatters`: any revision whose `id`, `sources[].sourceRef`, or `steps[].ref` is deleted or cut
 under `deletionsNow()` is skipped, falling back to an earlier unaffected revision or hiding the matter whole.
 
-## matters.jsonl
+## matters.jsonl (legacy)
 
-The matters step's calls (`memory/matters.ts`), one line each, append-only: `matters`
-(each `id`, `matter_` and 12 hex, minted by code; `name`; `areas`, ids of his areas, possibly none; `projects`, ids of his projects;
-`steps`, each a `ref` (a unit id, an observation id or a to-do item's ledger key, never an episode id: a day's episodes
-are rewritten), its `day` and a `quote`, words found in that record's own text), `offered` (every unit, observation and
-to-do item key the call was asked to place: one placed nowhere is so known as asked, and is not asked again), `at`,
-`madeBy`, `schemaVersion`. Only the lines of the code's matters prompt (`madeBy.prompt`) are read: a new prompt
-version is a new grouping, every record offered again and every matter a new id, the older lines kept as stored (a
-bump re-groups his whole history: ask first). A matter is worked out when read (`mattersNow`): the latest line naming it gives its name,
-areas and projects, its steps are the union over the lines, a later line's placement of a record winning. A line holds
-its steps only, never a status. What is open, a matter's status, newest open step and people by role are worked out when read (`matterOf`); the readers are `read_matters`, `read_matter`, `read_day`'s Due, a person's page and `bun life memory matters list`.
+Retired in Phase 5 (replaced by `attention-matters.jsonl`). Historical lines remain read-only for one-time migration (`migrateAttention`).
 
 ## matter-directions.jsonl (legacy)
 
 Retired in Phase 5 (replaced by `attention-matters.jsonl`, which holds `goal`, `nextStep`, and `closingRefs` directly). Historical lines remain read-only for one-time migration.
-append-only: `directions` (each `goal`, one line: where the matter is going; `nextStep`, what moves it now: `kind`
-`do`, `wait_event` or `wait_owner`, `text`, one line, `waitsOn`, what a wait waits on, and since v3 an optional `context`, Markdown as a card's, a context whose `life:` links open nothing dropped before the line is written (since v2 `nextStep` is optional: a matter that looks over has none and gives `endingRecords` instead, at most 3 ids of later records, possibly none, which the links step then reaches; exactly one of the two); `laterShown` (since v2, optional: the ids of the later records the draft was shown, the newest 12; a line without it is a blind one); `steps`, the matter's step
-ids when drafted: the pin, so a re-group keeps it; `matter`, from 21 Nov 2026 optional, its id when drafted, which only breaks
-a tie between matters holding as many of its steps), `at`, `madeBy`, `schemaVersion`. A running matter is
-drafted when it has none, or once it has a step, or a step's ending, newer than its latest pin, or, when that is Life's, once when it has no `laterShown`, or in its first 7 days (`NEW_MATTER_DAYS`) when one of its newest 12 later records is not in `laterShown`
-(`isDirectionDue`), and once when its latest pin is a Life draft of an older prompt (`DIRECTIONS_PROMPT`, `memory/matter-direction-due.ts`); a dormant matter holding an open step he owes is drafted like a running one. Read with his `matter-direction` corrections into each matter's
-`goal` and `nextStep` (`directionsOf`, `memory/matter-read.ts`): a pin belongs to the matter holding the most of its
-steps (`matterFinderOf`); his goal wins over every draft, his next step until the next draft. `wait_decision` (his decision open on one of
-its steps) is worked out when read (`nextStepNow`), never stored.
 
 ## matter-icons.jsonl
 
-Life's picks of the matters' icons (`memory/matter-icons.ts`, its only writer, `pickMatterIcons`: the night after the
-directions, and the watcher for open matters with none), one line per matter text, append-only: `inputs` (the 16-hex
+Life's picks of the matters' icons (`memory/matter-icons.ts`, its only writer, `pickMatterIcons`: the night and
+the watcher for open matters with none), one line per matter text, append-only: `inputs` (the 16-hex
 `iconInputsOf`: the matter's name and goal, the keys' lines shown and the prompt version, never the words), `icon` (a
 key of `MATTER_ICONS`, or null when none fits), `at`, `madeBy`, `schemaVersion`. The newest line for an `inputs` wins
 (`readLifeIcons`); a new name or goal, line or prompt version is a new `inputs`, asked once, the older lines kept,
@@ -389,14 +365,6 @@ unread. His `matter-icon` correction wins over it (`iconNow`).
 ## step-readings.jsonl (legacy)
 
 Retired in Phase 5 (replaced by `attention-matters.jsonl` delivery/evidence/impact gating). Historical files are no longer written or read.
-after the icons), one line per step version, append-only: `inputs` (the 16-hex `stepInputsOf`: the step's matter, words,
-kind, person, whom he owes, due day and the prompt version), `guidance` (the 16-hex digest of his `what-to-ask` instructions
-in force on it when read), `step` (its ref), `handledBy` (`owner`, `owner_elsewhere` or `someone_else`), `urgency`
-(`low`, `normal`, `high`), `money` (`none`, `some`, `due_on_receipt`), `by` (the id of the instruction
-shown that says not to ask it, else null), `reason` (one line, in his memory language), `at`, `madeBy`, `schemaVersion`. The
-newest line for an `inputs` wins; a step is read again when its version or his words on it change. Whether it is
-hidden or blocks, and whether its `by` is still in force, are worked out when read (`askOfStep`), never stored; a line
-read under other words than his now reads `owner` (`readStepReadings`).
 
 ## read-replies/<YYYY-MM>.jsonl
 

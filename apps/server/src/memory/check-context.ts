@@ -1,5 +1,6 @@
 import type { CheckGroup } from "../core/names";
 import { LIFE_ASKER } from "../core/names";
+import type { AttentionMatter } from "../records/attention";
 import type { InferredPerson } from "../records/observation";
 import type { AtOrganization } from "./at-organization";
 import type { Quote } from "./check-quotes";
@@ -68,8 +69,6 @@ export interface CheckInputs {
   heldByAgents: readonly AgentHold[] | null;
   /** Unified attention-store move-hiding gate (`attentionMoveHiddenOf`). */
   isAttentionHidden?: YourMoveInputs["isAttentionHidden"];
-  /** Whether a matter's next step is not checked yet (`directionDueOf`, by the matter's id): none is offered while it is due. */
-  isDirectionDue: (matter: string) => boolean;
   /** Whether the hand-out takes a matter (by its id): `desk.handOut` is set and it is one of his (`isOneOfHis`); it then gets no Start. */
   isForHandOut: (matter: string) => boolean;
   /** Whether a matter (by its id) is of a parked or done project (`isParkedMatterOf`): the hand-out starts none, nor is one offered, nor is his move asked. */
@@ -128,18 +127,16 @@ export interface CheckInputs {
     >[];
   };
   places?: YourMoveInputs["places"];
+  /** Attention matters closed with uncertain evidence (`probably_done`), surfaced as `"ending"` checks until confirmed or rejected. */
+  probablyDoneAttention?: readonly AttentionMatter[];
   /** The guesses that may be someone else (`samePersonPairsOf`), worked out once by the reader. */
   samePersons: ReturnType<typeof samePersonPairsOf>;
-  /** Each step's reading (`step-readings.ts`), by its matter's id: how his your move cards are asked (`askOfStep`). */
-  stepReadingOf?: YourMoveInputs["stepReadingOf"];
   /** The chat or thread a unit is in, by unit id: where a step was said (`to`); only the units the steps of endings and new matters are in. */
   titles: ReadonlyMap<string, string>;
   /** His day now (`dayNow`): a new matter is offered for `NEW_MATTER_DAYS` from its first step's day. */
   today: string;
   /** The voices the voice server asks him to name (`readNamingQueue`), with the voice naming's guesses (`withVoiceGuesses`). */
   voices: readonly GuessedQueueItem[];
-  /** The ids of his `what-to-ask` instructions in force on a step, by its matter's id. */
-  whatToAskOf?: YourMoveInputs["whatToAskOf"];
   /** Where a record that is not a line was said: units and episodes, by id. */
   where: ReadonlyMap<string, Where>;
 }

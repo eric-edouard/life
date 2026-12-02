@@ -391,7 +391,6 @@ export type HandOutGate =
   | "project_parked"
   | "hands_off"
   | "move_hidden"
-  | "direction_due"
   | "dismissed"
   | "held"
   | "not_his"
@@ -407,7 +406,6 @@ export interface HandOutFacts {
   agentFor?: (v: HandOutMatter) => string | undefined;
   decisions: Parameters<typeof nextStepNow>[1];
   dismissed: ReadonlySet<string>;
-  isDue: (id: string) => boolean;
   /** Whether his `hands-off` instruction holds on the matter's project: Life helps there only when asked (absent: none). */
   isHandsOff?: (id: string) => boolean;
   isHeld: (v: HandOutMatter) => AgentHold | undefined;
@@ -440,9 +438,6 @@ export function handOutGateOf(
   }
   if (f.isMoveHidden?.(v.id)) {
     return "move_hidden";
-  }
-  if (f.isDue(v.id)) {
-    return "direction_due";
   }
   if (f.dismissed.has(v.id)) {
     return "dismissed";
@@ -523,7 +518,6 @@ export async function readHandOutMatters(
         matterFinderOf(book),
         readDismissedMatterPins()
       ),
-      isDue: () => false,
       isHandsOff: (id: string) => offIds.has(id),
       isHis: (id: string) => his.has(id),
       isMoveHidden: (id: string) => hidden.has(id),
@@ -637,7 +631,6 @@ export function newMatterOffersOf(
     decisions: HandOutFacts["decisions"];
     dismissed: readonly (readonly string[])[];
     heldByAgents: readonly AgentHold[] | null;
-    isDirectionDue: (matter: string) => boolean;
     isForHandOut: (matter: string) => boolean;
     isParked: (matter: string) => boolean;
     matters: readonly (HandOutMatter &
@@ -657,7 +650,6 @@ export function newMatterOffersOf(
   const facts = {
     decisions: c.decisions,
     dismissed: dismissedIdsOf(matterFinderOf(c.matters), c.dismissed),
-    isDue: c.isDirectionDue,
     isHeld: isHeldOf(c.heldByAgents ?? []),
     isHis: () => true,
     isMoveHidden: (id: string) => hidden.has(id),

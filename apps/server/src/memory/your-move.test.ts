@@ -228,28 +228,13 @@ const REFACTOR = {
   ref: "obs_000000000086",
   text: "Refactor the invoice exporter",
 };
-const PROMISE = {
-  ...OWN,
-  kind: "promise" as const,
-  ref: "obs_000000000087",
-  text: "Send Dana the fence measurements",
-  with: "person:dana",
-};
-const elsewhere = {
-  stepReadingOf: (_: string, step: { ref: string }) =>
-    step.ref === REFACTOR.ref
-      ? {
-          by: null,
-          handledBy: "owner_elsewhere" as const,
-          money: "none" as const,
-          urgency: "normal" as const,
-        }
-      : undefined,
+const hiddenByAttention = {
+  isAttentionHidden: (id: string) => id === MATTER.id,
 };
 
-test("card sort: his own refactor is on its matter's page only, with no Start; a promise on the same matter is what its card asks", () => {
+test("card sort: an attention-hidden matter is on its matter's page only, with no Start", () => {
   const solo = { matters: [{ ...MATTER, openSteps: [REFACTOR, WAIT] }] };
-  const [card] = moves({ ...solo, ...elsewhere });
+  const [card] = moves({ ...solo, ...hiddenByAttention });
   expect(card).toMatchObject({ subject: REFACTOR.ref });
   expect(card?.[HOW_ASKED]?.isMoveHidden).toBe(true);
   // Never on the wire: `urgency` says what blocks.
@@ -257,13 +242,7 @@ test("card sort: his own refactor is on its matter's page only, with no Start; a
   expect(isInboxCheck(card as Check)).toBe(false);
   expect(checksOnMatterOf([card as Check], MATTER.id)).toHaveLength(1);
   expect(idsOf(card)).toEqual(["done", "not-now", "drop"]);
-  const [both] = moves({
-    ...elsewhere,
-    matters: [{ ...MATTER, openSteps: [REFACTOR, PROMISE, WAIT] }],
-  });
-  expect(both).toMatchObject({ subject: PROMISE.ref });
-  expect(both?.[HOW_ASKED]?.isMoveHidden).toBe(false);
-  // No reading yet: as before, asked.
+  // Not hidden: asked as before.
   expect(moves(solo)[0]?.[HOW_ASKED]?.isMoveHidden).toBe(false);
 });
 

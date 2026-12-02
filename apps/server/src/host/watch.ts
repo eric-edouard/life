@@ -11,6 +11,7 @@ import { rotateProcessLogs } from "../core/service";
 import { readSettings, setSettings, settings } from "../core/settings";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
 import { runAttentionArrival } from "../memory/attention-arrival";
+import { markOfferedForInbox } from "../memory/attention-store";
 import { withdrawDraftsAnsweredInChat } from "../memory/decisions";
 import { gather } from "../memory/gather";
 import {
@@ -456,8 +457,13 @@ function startArrivalReader(
   readingArrivals = true;
   voice()
     .then((v) => runAttentionArrival({ ...evidence, voice: v }, people))
-    // An appointment read made: his calendar now, not at the next half hour.
-    .then((res) => res.appointmentReads > 0 && appointmentsEvery())
+    .then((res) => {
+      if (!settings().desk) {
+        markOfferedForInbox();
+      }
+      // An appointment read made: his calendar now, not at the next half hour.
+      return res.appointmentReads > 0 && appointmentsEvery();
+    })
     .catch((e: Error) =>
       log("run.error", { ...errorOf(e), step: "watch.arrivals" })
     )

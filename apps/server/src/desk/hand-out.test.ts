@@ -59,7 +59,6 @@ const pick = (
       agentFor: () => "agt_000000000001",
       decisions: [],
       dismissed: dismissedIdsOf(matterFinderOf(matters), over.dismissed ?? []),
-      isDue: () => false,
       isHeld: over.isHeld ?? heldOn(),
       isHis: () => true,
       isParked: () => false,

@@ -199,9 +199,9 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
         matter: d.matter,
       }));
   },
-  /** Every open step a link says ended and he has not answered, unless the link rests on his own later words. */
-  ending: (c) =>
-    [...c.endings].flatMap(([ref, link]) => {
+  /** Every open step a link says ended and he has not answered, plus uncertain (`probably_done`) attention closures. */
+  ending: (c) => [
+    ...[...c.endings].flatMap(([ref, link]) => {
       const o = c.byId.get(ref);
       const later = c.byId.get(link.later);
       return o && isEndingOpen(ref, c, later)
@@ -227,6 +227,57 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
           ).map((r) => ({ ...r, basis: link.later }))
         : [];
     }),
+    ...(c.probablyDoneAttention ?? []).flatMap((m) => {
+      const closingRef = m.closingRefs?.[0];
+      if (!closingRef || c.deleted.has(m.id) || c.answered.has(m.id)) {
+        return [];
+      }
+      const closingSource = m.sources.find((s) => s.sourceRef === closingRef);
+      const quote = closingSource?.quote ?? m.title;
+      return [
+        {
+          basis: closingRef,
+          check: {
+            about: [],
+            asker: LIFE_ASKER,
+            at: closingSource?.at ?? m.at,
+            clips: [],
+            context: LIFE_CHECKS.ending.context,
+            deadline: null,
+            draft: null,
+            goal: null,
+            group: "ending" as const,
+            kind: "ending" as const,
+            likelyPeople: [],
+            links: [],
+            notSent: null,
+            onMatters: [],
+            onSilence: null,
+            options: [...LIFE_CHECKS.ending.options],
+            preTicked: preTickedOf({ group: "ending", kind: "ending" }),
+            question: "Is this done?",
+            ref: m.id,
+            ridesOn: {
+              matterIds: [m.id],
+              matters: 1,
+              observations: 0,
+              pages: 0,
+            },
+            said: saidOfQuote(m.goal, null),
+            since: saidOfQuote(quote, null),
+            subject: null,
+            title: LIFE_CHECKS.ending.title,
+          },
+          day: closingSource?.at ?? m.at,
+          matter: m.id,
+          quote: {
+            text: quote,
+            where: closingSource?.channel,
+          },
+        },
+      ];
+    }),
+  ],
   /** Each fix ask (`fixesOf`): what is broken and needs him, with only its own options. */
   fix: (c) =>
     (c.fixes ?? []).map((f) => ({
@@ -641,7 +692,6 @@ async function readChecks(
     people,
     steps: new Set([...steps, ...yourMoveStepsOf(matters, ask)]),
   });
-  const isDirectionDue = () => false;
   const key = secretIn("pushIdKey");
   const checks = checksOf({
     answered,
@@ -655,7 +705,6 @@ async function readChecks(
     fixing: fixingOf(held?.complaints?.(all) ?? []),
     heldByAgents: held?.read() ?? null,
     isAttentionHidden: ask.isAttentionHidden,
-    isDirectionDue,
     isForHandOut: (id) => forHandOut.has(id),
     isParked: (id) => parked.has(id),
     // Kept: shown, not retired, at or above KEEP_AT (what `observationStatusOf` calls active).
@@ -681,12 +730,13 @@ async function readChecks(
     payWith: settings().payments?.payWith,
     people,
     places: readPlaces(),
+    probablyDoneAttention: attentionMatters.filter(
+      (m) => m.state === "probably_done" && (m.closingRefs?.length ?? 0) > 0
+    ),
     samePersons: samePersonPairsOf(people),
-    stepReadingOf: ask.stepReadingOf,
     titles,
     today,
     voices,
-    whatToAskOf: ask.whatToAskOf,
     where: new Map([
       ...where,
       ...records.episodes.map((m): [string, Where] => [

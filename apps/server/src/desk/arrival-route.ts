@@ -2,7 +2,6 @@ import { clock, daysBefore, HOUR } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { SourceName } from "../core/names";
-import { isAttentionBookLive } from "../memory/attention-book";
 import { markOffered, shouldInterrupt } from "../memory/attention-state";
 import {
   ATTENTION_MATTERS,
@@ -211,10 +210,7 @@ function loadArrivalFacts(
   ];
   const unitList = o.units ?? readUnitsOf([...new Set(days)]);
   const matterByEventId = new Map<string, AttentionMatter>();
-  const useAttention =
-    o.arrivals === undefined &&
-    (o.attentionMatters !== undefined ||
-      isAttentionBookLive(o.attentionFile ?? ATTENTION_MATTERS));
+  const useAttention = o.arrivals === undefined;
 
   if (useAttention) {
     const file = o.attentionFile ?? ATTENTION_MATTERS;

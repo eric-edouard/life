@@ -67,9 +67,9 @@ export const MATTER_BOOK_READS = [
   UNRESOLVED,
 ];
 
-/** Whether `memory/attention-matters.jsonl` is active as the live matter store. */
+/** Whether `memory/attention-matters.jsonl` is active as the live matter store (always true on fresh installs without legacy `matters.jsonl`). */
 export const isAttentionBookLive = (file = ATTENTION_MATTERS) =>
-  existsSync(file);
+  existsSync(file) || !existsSync(MATTERS);
 
 /** Projects the live matter book from `attention-matters.jsonl` when active, else calls `legacy()`. */
 export const liveMatterBook = (

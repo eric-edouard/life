@@ -3,15 +3,27 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AttentionUpsert } from "../records/attention";
+import { attentionBookOf } from "./attention-book";
 import { applyUpsert } from "./attention-state";
 import {
   appendAttentionMatter,
   attentionDeletionLayers,
+  attentionShownLayers,
   endAttentionSteps,
+  markOfferedForInbox,
   readAttentionMatters,
   reopenAttentionMatter,
 } from "./attention-store";
-import { cutOf, deletionsOf, NO_DELETIONS } from "./deletions";
+import { isInboxCheck } from "./check-urgency";
+import { checksOf, checksOnMatterOf } from "./checks";
+import { inputs } from "./checks-test-inputs";
+import {
+  cutOf,
+  deletionsOf,
+  dependentsOf,
+  NO_DELETIONS,
+  shownKeyOf,
+} from "./deletions";
 import { attentionPolicyHash } from "./instructions";
 
 const dirs: string[] = [];
@@ -275,4 +287,198 @@ test("endAttentionSteps closes only named steps on multi-step matters and reopen
     "msg:whatsapp|c1",
     "msg:whatsapp|c2",
   ]);
+});
+
+test("unit-deletion shown key hides only citing attention revisions and falls back to rev1 (#1943)", () => {
+  const file = tempFile();
+  const rev1 = applyUpsert(
+    undefined,
+    AttentionUpsert.parse({
+      delivery: "offer",
+      evidence: "strong",
+      goal: "Send contract",
+      impact: "medium",
+      matterKey: "obs-only-step",
+      sources: [
+        {
+          at: "2026-12-01T08:00:00.000Z",
+          channel: "whatsapp",
+          quote: "Contract ready",
+          sourceRef: "msg:whatsapp|keep1",
+        },
+      ],
+      steps: [{ kind: "to_do", ref: "msg:whatsapp|keep1" }],
+      title: "Contract",
+    }),
+    { at: "2026-12-01T08:00:00.000Z", policyHash: POLICY }
+  );
+  if (!rev1.ok) {
+    throw new Error("expected ok");
+  }
+  const rev2 = applyUpsert(
+    rev1.matter,
+    AttentionUpsert.parse({
+      delivery: "offer",
+      evidence: "strong",
+      goal: "Send signed contract",
+      id: rev1.matter.id,
+      impact: "medium",
+      matterKey: "obs-only-step",
+      sources: [
+        {
+          at: "2026-12-01T09:00:00.000Z",
+          channel: "whatsapp",
+          quote: "Signed copy attached",
+          sourceRef: "obs_000000000099",
+        },
+      ],
+      steps: [{ kind: "to_do", ref: "obs_000000000099" }],
+      title: "Contract",
+    }),
+    { at: "2026-12-01T09:00:00.000Z", policyHash: POLICY }
+  );
+  if (!rev2.ok) {
+    throw new Error("expected ok");
+  }
+  appendAttentionMatter(rev1.matter, file);
+  appendAttentionMatter(rev2.matter, file);
+  const reached = dependentsOf(["unit_000000000099"], {
+    cards: [],
+    matters: attentionDeletionLayers(NO_DELETIONS, file),
+    observations: [
+      {
+        id: "obs_000000000099",
+        source: "msg:whatsapp|deleted99",
+        unit: "unit_000000000099",
+      },
+    ],
+    shown: attentionShownLayers(file),
+    todoItems: [],
+    units: [{ id: "unit_000000000099", refs: ["msg:whatsapp|deleted99"] }],
+  });
+  expect(reached.shown).toEqual([
+    shownKeyOf.attention(rev2.matter.id, rev2.matter.rev),
+  ]);
+  const d = deletionsOf([
+    {
+      at: "2026-12-01T10:00:00.000Z",
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: ["unit_000000000099"],
+      said: "0123456789abcdef",
+      schemaVersion: 1,
+      shown: reached.shown,
+      withSources: false,
+    },
+  ]);
+  const live = readAttentionMatters(d, undefined, file);
+  expect(live).toHaveLength(1);
+  expect(live[0]?.rev).toBe(1);
+  expect(live[0]?.goal).toBe("Send contract");
+});
+
+test("markOfferedForInbox advances state and notifiedAt when Desk is off (#1980)", () => {
+  const file = tempFile();
+  const created = applyUpsert(
+    undefined,
+    AttentionUpsert.parse({
+      delivery: "offer",
+      evidence: "strong",
+      goal: "Reply to Person One",
+      impact: "medium",
+      matterKey: "inbox-offer",
+      sources: [
+        {
+          at: "2026-12-01T08:00:00.000Z",
+          channel: "whatsapp",
+          quote: "Can you reply today?",
+          sourceRef: "msg:whatsapp|m1",
+        },
+      ],
+      steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
+      title: "Reply to Person One",
+    }),
+    { at: "2026-12-01T08:00:00.000Z", policyHash: POLICY }
+  );
+  if (!created.ok) {
+    throw new Error("expected ok");
+  }
+  appendAttentionMatter(created.matter, file);
+  const now = new Date("2026-12-01T08:05:00.000Z");
+  expect(markOfferedForInbox(now, file)).toBe(1);
+  // Second pass does not re-offer the same unchanged revision.
+  expect(markOfferedForInbox(now, file)).toBe(0);
+  const [live] = readAttentionMatters(NO_DELETIONS, undefined, file);
+  expect(live?.state).toBe("offered");
+  expect(live?.notifiedAt).toBe(now.toISOString());
+});
+
+test("probably_done attention matter emits an ending check (#1988)", () => {
+  const created = applyUpsert(
+    undefined,
+    AttentionUpsert.parse({
+      delivery: "offer",
+      evidence: "strong",
+      goal: "Pay water bill",
+      impact: "medium",
+      matterKey: "water-bill",
+      sources: [
+        {
+          at: "2026-12-01T08:00:00.000Z",
+          channel: "whatsapp",
+          quote: "Water bill paid?",
+          sourceRef: "msg:whatsapp|wb1",
+        },
+        {
+          at: "2026-12-02T09:00:00.000Z",
+          channel: "whatsapp",
+          quote: "Looks sorted",
+          sourceRef: "msg:whatsapp|wb2",
+        },
+      ],
+      steps: [{ kind: "to_do", ref: "msg:whatsapp|wb1" }],
+      title: "Water bill",
+    }),
+    { at: "2026-12-01T08:00:00.000Z", policyHash: POLICY }
+  );
+  if (!created.ok) {
+    throw new Error("expected ok");
+  }
+  const prob = {
+    ...created.matter,
+    closedAt: "2026-12-02T09:05:00.000Z",
+    closingRefs: ["msg:whatsapp|wb2"],
+    state: "probably_done" as const,
+  };
+  const book = attentionBookOf(
+    [prob],
+    {
+      current: new Set(),
+      directions: [],
+      episodeOf: new Map(),
+      icons: [],
+      important: [],
+      isMailer: () => false,
+      ledger: [],
+      linkEndings: new Map(),
+      observations: [],
+      projects: [],
+      refOf: (r) => r,
+      retired: new Map(),
+      todoItems: [],
+    },
+    "2026-12-02"
+  );
+  const checks = checksOf(
+    inputs([], { matters: book, probablyDoneAttention: [prob] })
+  );
+  const ending = checks.find((c) => c.group === "ending" && c.ref === prob.id);
+  expect(ending).toBeDefined();
+  expect(ending?.question).toBe("Is this done?");
+  expect(ending?.matter?.id).toBe(prob.id);
+  expect(ending && isInboxCheck(ending)).toBe(false);
+  expect(checksOnMatterOf(checks, prob.id).map((c) => c.ref)).toContain(
+    prob.id
+  );
 });

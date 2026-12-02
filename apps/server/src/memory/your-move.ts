@@ -7,7 +7,7 @@ import { readAppointments } from "./appointments";
 import { locationOf, mapUrlsOf } from "./calendar-events";
 import { literalOf, type Quote } from "./check-quotes";
 import { saidOfLine, saidOfQuote, whereOf } from "./check-sentences";
-import { askOfStep, HOW_ASKED, type StepReading } from "./check-urgency";
+import { askOfStep, HOW_ASKED } from "./check-urgency";
 import { plain } from "./doubts";
 import { type AgentHold, isHeldOf } from "./held-matters";
 import { type Check, LIFE_CHECKS } from "./life-checks";
@@ -36,31 +36,27 @@ const dueOf = (when?: string) =>
 
 type MoveStep = Pick<MatterStepNow, "at" | "day" | "kind" | "when" | "with">;
 
-/** The step readings as the cards and the hand-out read them now (`readStepReadings`), with his day. */
+/** How your-move cards and the hand-out gate open steps, with his day. */
 export interface StepReadings {
-  /** Unified attention-store move-hiding gate (`attentionMoveHiddenOf`): overrides legacy `stepReadings` when set. */
+  /** Unified attention-store move-hiding gate (`attentionMoveHiddenOf`). */
   isAttentionHidden?: (matter: string) => boolean;
-  /** A step's reading (`step-readings.ts`), by its matter's id; none: not read yet (then only its due day counts). */
-  stepReadingOf?: (matter: string, s: Step) => StepReading | undefined;
   today: string;
-  /** The ids of his `what-to-ask` instructions in force on a step, by its matter's id. */
-  whatToAskOf?: (matter: string, s: Step) => ReadonlySet<string>;
 }
 
 const NONE: ReadonlySet<string> = new Set();
 
-/** How each of matter `matter`'s steps is asked (`askOfStep`) over `c`'s readings. Pure. */
+/** How each of matter `matter`'s steps is asked (`askOfStep`) over `c`'s attention gate. Pure. */
 const askOf =
   (c: StepReadings, matter: string) =>
   (s: Step & MoveStep, due: string | undefined) => {
     const base = askOfStep(
-      c.stepReadingOf?.(matter, s),
+      undefined,
       {
         due,
         first: s.day,
         isPromiseToPerson: s.kind === "promise" && Boolean(s.with),
       },
-      c.whatToAskOf?.(matter, s) ?? NONE,
+      NONE,
       c.today
     );
     if (!c.isAttentionHidden) {
