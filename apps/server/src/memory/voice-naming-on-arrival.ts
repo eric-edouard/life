@@ -7,7 +7,7 @@ import {
   readNamingQueue,
   voiceKey,
 } from "../sources/voice-speakers";
-import type { RecentVoice } from "./arrival-reader";
+import type { RecentVoice } from "./arrival-intake";
 import { exchangesOf } from "./exchanges";
 import { READ_REPLIES } from "./memory-files";
 import { isLocked } from "./memory-lock";

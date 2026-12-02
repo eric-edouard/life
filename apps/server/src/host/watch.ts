@@ -12,9 +12,9 @@ import { readSettings, setSettings, settings } from "../core/settings";
 import {
   ownerNamesOf,
   type RecentVoice,
-  readArrivals,
   readRecentVoice,
-} from "../memory/arrival-reader";
+} from "../memory/arrival-intake";
+import { readArrivals } from "../memory/arrival-reader";
 import { withdrawDraftsAnsweredInChat } from "../memory/decisions";
 import { gather } from "../memory/gather";
 import {

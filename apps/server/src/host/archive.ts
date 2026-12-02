@@ -9,7 +9,7 @@ import { LIFE_CODE_DIR } from "../core/paths";
 import { isAppArchive, WINDOWS } from "../core/platform";
 import { exec, readRunning } from "../core/proc";
 import { openReadOnly, openWritable } from "../core/sqlite";
-import { ownerNamesOf } from "../memory/arrival-reader";
+import { ownerNamesOf } from "../memory/arrival-intake";
 import { loadTruth } from "../memory/read-truth";
 import { ARCHIVED, type Archived, keptStores } from "../memory/sources";
 import { wallClockAt } from "../memory/zones";

@@ -25,14 +25,13 @@ import {
   type ReadReply,
 } from "../records/read-reply";
 import { eventKey } from "../records/source";
-import { firstNameOf, ownerIn } from "../records/truth";
-import { readStore, type VoiceTurn, withStore } from "../sources/voice-server";
+import type { VoiceTurn } from "../sources/voice-server";
 import { checkedAppointmentReply } from "./arrival-appointments";
 import { type ArrivalReads, arrivalsDue } from "./arrival-gate";
+import type { RecentVoice } from "./arrival-intake";
 import { EXCHANGE_ENDS_AFTER, exchangesOf, isFinished } from "./exchanges";
-import { closedConversations } from "./extract";
-import { type Evidence, voiceUnits } from "./gather";
-import { keptConversations, READ_REPLIES } from "./memory-files";
+import type { Evidence } from "./gather";
+import { READ_REPLIES } from "./memory-files";
 import { filesDueOnArrival, readFiles } from "./message-files";
 import type { SourceLine } from "./quote-check";
 import {
@@ -43,19 +42,11 @@ import {
   readRepliesSince,
   storeReply,
 } from "./read-replies";
-import { OWNER, type Truth } from "./read-truth";
+import { OWNER } from "./read-truth";
 import { begin, readsOf } from "./run";
 import { readCallsToday } from "./run-log";
 import { isDirect, kindOf } from "./sources";
-import { voiceUnitId } from "./unit-ids";
-import {
-  applyRules,
-  type Built,
-  conversationKeyOf,
-  type Resolve,
-  turnsByDayOf,
-  UNKNOWN,
-} from "./units";
+import { type Built, conversationKeyOf, type Resolve, UNKNOWN } from "./units";
 import { chatLines, messageLine, turnLines } from "./words";
 import { dayNow, dayStart, localDate, time, zoneNow } from "./zones";
 
@@ -70,17 +61,6 @@ const THAI = /\p{Script=Thai}/u;
 /** How much of each new mail Apple's sieve is shown: its start. */
 const SIEVE_CHARS = 600;
 const TRIGGER = READS.arrival_trigger.prompt;
-
-/** His names as a group's line may say them: his name, its first word, what he is called and his aliases. */
-export const ownerNamesOf = (truth: Truth) => {
-  const owner = ownerIn(truth.people);
-  return [
-    owner.name,
-    firstNameOf(owner.name),
-    ...(owner.called ? [owner.called] : []),
-    ...owner.aliases,
-  ];
-};
 
 /** One read due: the unit, the keys of the lines it shows, and those lines. */
 export interface ArrivalRead {
@@ -687,37 +667,3 @@ function pendingConfirms(
       : [];
   });
 }
-
-/** What the reader reads of voice, from one read of the watcher's store (`readRecentVoice`). */
-export interface RecentVoice {
-  built: Built[];
-  /** The conversations the voice server has closed (`closedConversations`). */
-  closed: ReadonlySet<string>;
-  /** Each unit's turns, by unit id: who spoke and when, as the same read saw them. */
-  turns: ReadonlyMap<string, VoiceTurn[]>;
-}
-
-/**
- * The voice units of yesterday and today as the gather builds them (the code rules applied, chapter units left out),
- * the conversations the voice server has closed and each unit's turns, all from one read-only read of the watcher's store, so
- * closure, speakers and turns agree. Yesterday's too, so a conversation that ran past midnight is read whole.
- */
-export const readRecentVoice = (
-  day: string,
-  truth: Truth
-): Promise<RecentVoice> =>
-  withStore(async (store) => {
-    const v = await voiceUnits(store, dayStart(daysBefore(day, 1)), truth);
-    return {
-      built: applyRules(v.built, keptConversations()),
-      closed: closedConversations(v.conversations),
-      turns: new Map(
-        v.conversations.flatMap((c) =>
-          [...turnsByDayOf(c)].map(([date, turns]) => [
-            voiceUnitId(c.id, date),
-            turns,
-          ])
-        )
-      ),
-    };
-  }, readStore);

@@ -8,7 +8,8 @@ import {
   voiceServer,
 } from "../sources/store-fixtures";
 import { apply, openStore, WATCH } from "../sources/voice-server";
-import { CONFIRMS_A_DAY, readRecentVoice } from "./arrival-reader";
+import { readRecentVoice } from "./arrival-intake";
+import { CONFIRMS_A_DAY } from "./arrival-reader";
 import {
   ASK,
   ago,
