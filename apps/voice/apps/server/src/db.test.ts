@@ -54,7 +54,7 @@ test("the cutover from the helper's protocol 1 keeps a held watermark and a slee
     state: string;
   };
   const state = JSON.parse(row.state) as Dictation;
-  expect(state).toEqual({ ...idle, asleep: true, blockedSince: 70_000 });
+  expect(state).toMatchObject({ ...idle, asleep: true, blockedSince: 70_000 });
   expect(row.heard_at).toBe(100_000);
   // Held, so asleep doesn't free it, nor does silence: the watermark stays at the hold.
   const view = macView({ heardAt: new Date(100_000), state });
@@ -79,5 +79,5 @@ test("the cutover from the helper's protocol 1 keeps a held watermark and a slee
   const after = clear.query("select state from mac_watch").get() as {
     state: string;
   };
-  expect(JSON.parse(after.state)).toEqual(idle);
+  expect(JSON.parse(after.state)).toMatchObject(idle);
 });

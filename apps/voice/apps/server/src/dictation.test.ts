@@ -9,7 +9,6 @@ import {
   isDictationApp,
   type MacEvent,
   nextChange,
-  settle,
   step,
   unblocked,
 } from "./dictation";
@@ -17,7 +16,7 @@ import {
 const app = "com.FluidApp.app";
 const s = (seconds: number) => seconds * 1000;
 
-// Feeds the events in order, then lets a long time pass; returns every range, in seconds.
+// Feeds the events in order; returns every range, in seconds, and the final state.
 function run(events: MacEvent[], state: Dictation = idle) {
   const ranges: DictatedRange[] = [];
   let current = state;
@@ -26,12 +25,8 @@ function run(events: MacEvent[], state: Dictation = idle) {
     ranges.push(...next.ranges);
     current = next.state;
   }
-  const last = settle(current, s(100_000));
   return {
-    spans: [...ranges, ...last.ranges].map((r) => [
-      r.startedAt / 1000,
-      r.endedAt / 1000,
-    ]),
+    spans: ranges.map((r) => [r.startedAt / 1000, r.endedAt / 1000]),
     state: current,
   };
 }
@@ -70,30 +65,10 @@ test("keeps pauses open for non-dictation speech while adjacent dictations still
   expect(backToBack[0]?.[1]).toBeGreaterThan(backToBack[1]?.[0] ?? 0);
 });
 
-test("drains a legacy finished dictation on the first settle or event without a migration", () => {
-  const legacy: Dictation = {
-    ...idle,
-    finished: { end: s(10), source: app, start: s(0) },
-  };
+test("drops dictations over ten minutes and reports nextChange only while open", () => {
   expect(nextChange(step(idle, mic(0, app)).state)).toBe(s(600) + 1);
-  expect(nextChange(legacy)).toBe(s(10));
   expect(nextChange(idle)).toBeNull();
-  expect(heldFrom(legacy, s(10))).toBe(s(-1));
-  const drained = settle(legacy, s(10));
-  expect(drained.ranges.map((r) => [r.startedAt, r.endedAt])).toEqual([
-    [s(-1), s(10.5)],
-  ]);
-  expect(drained.state.finished).toBeNull();
-  expect(heldFrom(drained.state, s(10))).toBeNull();
-});
-
-test("drops dictations over ten minutes", () => {
   expect(run(dictations([0, 601])).spans).toEqual([]);
-  const legacyLong: Dictation = {
-    ...idle,
-    finished: { end: s(700), source: app, start: s(0) },
-  };
-  expect(settle(legacyLong, s(700)).ranges).toEqual([]);
 });
 
 test("drops a dictation cut by sleep, and the flag counts again once off", () => {
@@ -119,15 +94,9 @@ test("a flag stuck past ten minutes stops holding, and counts again once off", (
   ]); // never sent; the next one is
 });
 
-test("sleep drains a legacy finished dictation and wake clears asleep", () => {
-  const legacy: Dictation = {
-    ...idle,
-    finished: { end: s(10), source: app, start: s(0) },
-  };
-  const asleep = step(legacy, { at: s(12), kind: "sleep" });
-  expect(asleep.ranges.map((r) => [r.startedAt, r.endedAt])).toEqual([
-    [s(-1), s(10.5)],
-  ]);
+test("sleep sets asleep and wake clears it", () => {
+  const asleep = step(idle, { at: s(12), kind: "sleep" });
+  expect(asleep.ranges).toEqual([]);
   expect(asleep.state).toEqual({ ...idle, asleep: true });
   expect(step(asleep.state, { at: s(20), kind: "wake" }).state.asleep).toBe(
     false

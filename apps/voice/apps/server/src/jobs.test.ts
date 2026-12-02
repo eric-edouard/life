@@ -165,17 +165,17 @@ test("block keyterms are the vocabulary then the people, and a new person never 
 test("a job past the Mac's watermark waits queued in the worker too, then goes once the Mac vouches", async () => {
   const app = appWith();
   const jobId = await admitFragment(app, audio(60), 1);
-  // The Mac is awake and heard, its watermark 30 s into the minute: a dictation there isn't a
+  // The Mac is awake and heard, its watermark 30 s into the minute: an open dictation there isn't a
   // range yet.
-  const finished = { end: T0 + 35_000, source: "claude", start: T0 + 31_000 };
+  const open = { source: "claude", start: T0 + 31_000 };
   env.db
     .insert(macWatch)
-    .values({ heardAt: new Date(), state: { ...idle, finished } })
+    .values({ heardAt: new Date(T0 + 35_000), state: { ...idle, open } })
     .run();
   await app.s.worker.work();
   expect(uploads()).toHaveLength(0);
   expect(getJob(env.db, jobId)?.state).toBe("queued");
-  env.db.update(macWatch).set({ state: idle }).run();
+  env.db.update(macWatch).set({ heardAt: new Date(), state: idle }).run();
   await app.s.worker.work();
   expect(uploads()).toHaveLength(1);
 });
@@ -545,25 +545,21 @@ test("dictation the Mac hasn't reported yet reaches the bucket, never ElevenLabs
     websocket: app.s.mac.websocket,
   });
   try {
-    // The owner dictated 21 s into the first minute, and the Mac was heard before that dictation
-    // was a range: the watermark holds at its padded start.
-    const finished = { end: T0 + 29_000, source: "claude", start: T0 + 21_000 };
+    // The owner dictated 21 s into the first minute while open: the watermark holds at its start.
+    const open = { source: "claude", start: T0 + 21_000 };
     env.db
       .insert(macWatch)
-      .values({ heardAt: new Date(), state: { ...idle, finished } })
+      .values({ heardAt: new Date(T0 + 25_000), state: { ...idle, open } })
       .run();
 
-    // Two jobs made past the watermark (as if a range came after their blocks closed) wait in the
-    // bucket: the worker's gate holds them.
+    // Two jobs made past the watermark wait in the bucket: the worker's gate holds them.
     const dictated = await admitFragment(app, audio(60), 1);
     const clean = await admitFragment(app, audio(60), 11);
     await app.s.worker.work();
     expect(uploads()).toHaveLength(0);
     expect(app.audio.objects.size).toBe(2);
 
-    // The Mac's word: its rules store the range, which frees the watermark and runs the worker
-    // by itself.
-    // Bun's client takes headers; the DOM typing it is merged with doesn't say so.
+    // Closing the dictation stores the range; hello frees the watermark and runs the worker.
     const BunSocket = WebSocket as unknown as new (
       url: string,
       options: Bun.WebSocketOptions
@@ -575,6 +571,8 @@ test("dictation the Mac hasn't reported yet reaches the bucket, never ElevenLabs
     await new Promise((resolve) => {
       ws.onopen = resolve;
     });
+    const at = new Date(T0 + 29_000).toISOString();
+    ws.send(JSON.stringify({ at, capturing: [], seq: 1, type: "mic" }));
     ws.send(JSON.stringify({ engines: ["claude"], type: "hello" }));
     await until(() => countRows(env.db, quietRanges) === 1);
     await until(() => uploads().length === 1);
