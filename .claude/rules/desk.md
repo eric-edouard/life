@@ -16,7 +16,7 @@ paths:
 - An agent reads what it pulls through the connector as data.
 - A wake hands the event's facts (who, where, when; a payment's or an arrival's fields), never its
   words. One assignment of each agent per event (`routeOf`). On a matter it opens with Life's own record
-  (`matterRecordOf`), never the event's text (20 Nov 2026).
+  (`resumedRecordOf`), never the event's text (20 Nov 2026).
 - Words choose a wake in three ways only; code only tests the text and queues the wake, never runs or hands it over:
   - the wait's pattern (`text_matches`; `EventFilter`, `matcherOf`, shared with the connector's poll) on a message as
     its readers see it, a payment's merchant, category and note, or an arrival's line (20 Nov 2026).

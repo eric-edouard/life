@@ -21,7 +21,6 @@ import {
   anchorsOf,
   assignmentOf,
   assignmentOfCard,
-  handedSteps,
   isFull,
   openTurn,
   queuedEvents,
@@ -39,7 +38,7 @@ import { decisionsNow, requestDecision } from "../memory/decisions";
 import { onlyDraftOf } from "../memory/draft";
 import { isPending } from "../memory/draft-contest";
 import { lifeVoice } from "../memory/instructions";
-import { oneMatter, readPacketMatter } from "../memory/read-matters";
+import { readPacketMatter } from "../memory/read-matters";
 import {
   loadTruth,
   PROJECT_NOTES_MAX,
@@ -55,17 +54,16 @@ import { cardHomeOf } from "./card-home";
 import { closeAssignmentRow, type Desk, writeWait } from "./desk-store";
 import { firstTurnOf } from "./first-turns";
 import { FIRST_TURN_WAIT } from "./hand-out";
-import { intentionLineOf, othersOnProjectsOf } from "./packet-records";
+import {
+  intentionLineOf,
+  othersOnProjectsOf,
+  pendingHandedOf,
+} from "./packet-records";
 import { isSecondLifeReading } from "./runtimes/connector-reads-server";
 
 // What a registered agent does at the desk (the door's tools, `door-mcp.ts`, which checks it is active) and how one is
 // registered. Each writes its row
 // at once; a desk turn running notes that it was heard from (`heard_at`) and how it will end.
-
-/** A matter's record on a wake (`matterRecordOf`): its newest steps since the last turn, each step's text, and its notes, at most. */
-const RECORD_STEPS = 8;
-const RECORD_STEP_CHARS = 200;
-const RECORD_NOTES_CHARS = 1500;
 
 /** The cards of assignment `s.id`, else of every assignment agent `s.agent_id` holds (`assignmentOfCard`): a card folded with its assignment is its new agent's. */
 export function cardsOf(
@@ -122,7 +120,7 @@ export function writeSubject(
   ]);
   db.run("delete from anchor where assignment_id = ?", [assignment]);
   db.run("delete from handed_step where assignment_id = ?", [assignment]);
-  pendingOf(db).delete(assignment);
+  pendingHandedOf(db).delete(assignment);
   for (const step of s.steps ?? []) {
     db.run(
       "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
@@ -452,7 +450,7 @@ export function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
   }
 }
 
-/** `write_notes`: replaces assignment `s`'s notes file, which opens its next packet and every wake's record (`matterRecordOf`). */
+/** `write_notes`: replaces assignment `s`'s notes file, which opens its next packet and every wake's record (`resumedRecordOf`, `packet-records.ts`). */
 export function writeNotes(desk: Desk, s: AssignmentRow, text: string) {
   const path = resolveNotesPath(s.notes_path);
   mkdirSync(dirname(path), { recursive: true });
@@ -718,7 +716,7 @@ export async function readPacket(
     s.matter_id ?? undefined
   );
   if (turn !== undefined && steps.length > 0) {
-    pendingOf(db).set(s.id, {
+    pendingHandedOf(db).set(s.id, {
       steps: (matter?.steps ?? []).map((x) => x.ref),
       turn,
     });
@@ -746,88 +744,4 @@ export async function readPacket(
     `Events waiting:\n${events.join("\n") || "(none)"}`,
     `Your open decision: ${pendingCardOf(db, s)?.id ?? "none"}`,
   ].join("\n\n");
-}
-
-/**
- * The matter steps the turn on each assignment was shown (`matterRecordOf`), by assignment, in this process: kept as
- * shown (`handed_step`) once that turn ends unfailed (`keepHanded`), forgotten on a re-point (`writeSubject`). Lost on a
- * restart: those steps are then shown again.
- */
-const pending = new WeakMap<
-  Desk["db"],
-  Map<string, { steps: string[]; turn: number }>
->();
-function pendingOf(db: Desk["db"]) {
-  const turns =
-    pending.get(db) ?? new Map<string, { steps: string[]; turn: number }>();
-  pending.set(db, turns);
-  return turns;
-}
-
-/** Keeps as shown the steps turn `t` was shown when `isKept` (it ended unfailed), and forgets them: a failed turn shows them again. */
-export function keepHanded(
-  db: Desk["db"],
-  t: { assignment_id: string; id: number },
-  isKept: boolean
-) {
-  const p = pendingOf(db).get(t.assignment_id);
-  if (p?.turn !== t.id) {
-    return;
-  }
-  for (const step of isKept ? p.steps : []) {
-    db.run(
-      "insert or ignore into handed_step (assignment_id, step) values (?, ?)",
-      [t.assignment_id, step]
-    );
-  }
-  pendingOf(db).delete(t.assignment_id);
-}
-
-/**
- * What every wake of a matter assignment `s` opens with, from code (his word of 20 Nov 2026: nothing rests on the
- * agent's memory): the matter as Life reads it now (its id and name, where it stands, its goal and next step), its steps
- * the assignment was never shown (`handedSteps`: a step Life learned late about an earlier hour included; the newest
- * `RECORD_STEPS`, and how many more), its notes, and where to read more; a few thousand characters at most. Life's own
- * reading of the matter, never an event's words. Turn `turn` is shown the steps listed (`keepHanded`); a fresh session's
- * packet holds the whole matter instead (`readPacket`).
- */
-export async function matterRecordOf(
-  { db }: Desk,
-  s: AssignmentRow,
-  turn: number
-) {
-  const anchors = anchorsOf(db, s.id);
-  const intention = intentionLineOf(anchors);
-  if (intention) {
-    return `${intention}\nYour notes on it:\n${clip(readNotes(s), RECORD_NOTES_CHARS) || "(none yet)"}`;
-  }
-  const m = await oneMatter(anchors, { prefer: s.matter_id ?? undefined });
-  const handed = handedSteps(db, s.id);
-  const fresh = (m?.steps ?? []).filter((x) => !handed.has(x.ref));
-  const shown = fresh.slice(-RECORD_STEPS);
-  pendingOf(db).set(s.id, { steps: shown.map((x) => x.ref), turn });
-  return [
-    `Your matter, as Life reads it now (\`read_matter\` with ${m?.id ?? anchors[0] ?? "its step"} reads it whole; your notes file: ${resolveNotesPath(s.notes_path)}):`,
-    m
-      ? JSON.stringify({
-          goal: m.goal?.text,
-          id: m.id,
-          name: m.name,
-          nextStep: m.nextStep?.text,
-          status: m.status,
-        })
-      : `No matter holds ${anchors.join(", ")} now.`,
-    "Its steps new to you (never shown to you before):",
-    ...shown.map(
-      (x) =>
-        `- ${x.at} ${x.ref} (${x.kind}): ${clip(x.text, RECORD_STEP_CHARS)}`
-    ),
-    ...(fresh.length === 0 ? ["(none)"] : []),
-    ...(fresh.length > shown.length
-      ? [
-          `(and ${fresh.length - shown.length} older, listed next time: \`read_matter\`)`,
-        ]
-      : []),
-    `Your notes on it:\n${clip(readNotes(s), RECORD_NOTES_CHARS) || "(none yet)"}`,
-  ].join("\n");
 }
