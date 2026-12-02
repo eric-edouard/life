@@ -30,7 +30,7 @@ import { askAssignment, readQuestion } from "../agent-questions";
 import { pollAnswers, wakeDue } from "../desk-clock";
 import { openDesk } from "../desk-store";
 import { askLifeRefOf, askMainSession } from "../main-session";
-import { tellAgent } from "../main-session-handoffs";
+import { tellAgent } from "../main-session-handed-work";
 import { type Connection, sessionRuntime } from "../runtimes/session-runtime";
 import { spendingStopInTurn } from "../spending-stop";
 import { advance, on, setup } from "../test-desk";
@@ -39,6 +39,7 @@ import {
   closeAssignment,
   endLostTurns,
   endTurnsCutByRestart,
+  fenceOpenTurn,
   stopAndSettleOpenTurn,
   stopWithdrawn,
 } from "./recover-agent-turns";
@@ -714,4 +715,55 @@ test("closeAssignment cancels an opening turn without a session and settles it a
   });
   expect(cancelledB).toBe(true);
   expect(turnOf(desk.db, turnB)?.outcome).toBe("failed");
+
+  // Live watchTurnRun with a recorded session: closeAssignment settles as "finished" and consumes handed events
+  // before stopOpenRun triggers run.ended({ ok: false }), and fenceOpenTurn preserves its `why`.
+  const agentC = register(desk, {
+    brief: "Live watched agent",
+    runtime: "fake",
+  });
+  const sC = on(desk, agentC);
+  desk.db.run(
+    "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'evt_live_close', 'message.received', '{}', ?)",
+    [sC.id, nowIso]
+  );
+  await wakeDue(desk);
+  await Bun.sleep(15);
+  const liveTurnC = openTurn(desk.db, agentC);
+  expect(liveTurnC?.session).not.toBeNull();
+  expect(liveTurnC?.begun_at).not.toBeNull();
+  await closeAssignment(desk, sC.id, "done while live");
+  await Bun.sleep(10);
+  expect(turnOf(desk.db, liveTurnC?.id ?? 0)?.outcome).toBe("finished");
+  expect(
+    desk.db
+      .query<{ consumed_at: string | null }, [string]>(
+        "select consumed_at from event where assignment_id = ? and event_id = 'evt_live_close'"
+      )
+      .get(sC.id)?.consumed_at
+  ).not.toBeNull();
+
+  const agentD = register(desk, {
+    brief: "Live unbegun agent",
+    runtime: "fake",
+  });
+  const sD = on(desk, agentD);
+  const { fake } = setup();
+  fake.holdBegun();
+  desk.runtimes = { fake: fake.runtime };
+  await wakeDue(desk);
+  await Bun.sleep(15);
+  const liveTurnD = openTurn(desk.db, agentD);
+  expect(liveTurnD?.session).not.toBeNull();
+  expect(liveTurnD?.begun_at).toBeNull();
+  await fenceOpenTurn(desk, agentD, (id) => id === sD.id, "moved to codex");
+  await Bun.sleep(10);
+  expect(turnOf(desk.db, liveTurnD?.id ?? 0)?.outcome).toBe("failed");
+  expect(
+    desk.db
+      .query<{ why_not_started: string | null }, [string]>(
+        "select why_not_started from assignment where id = ?"
+      )
+      .get(sD.id)?.why_not_started
+  ).toBe("moved to codex");
 });

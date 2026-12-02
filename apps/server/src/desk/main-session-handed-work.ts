@@ -15,7 +15,7 @@ import { type Desk, recordToldWork } from "./desk-store";
 import { askLifeRefOf, entryOfTurn, eyesOn } from "./main-session";
 import { ownAssignmentOf } from "./role-agents";
 
-// Ask Life's agent-handoff and assignment-read door helpers (`tell_agent`, `read_assignment`): routes his words or
+// Ask Life's handed-work and assignment-read door helpers (`tell_agent`, `read_assignment`): routes his words or
 // questions to an active agent's open assignment and reads an assignment's record as data.
 
 /**

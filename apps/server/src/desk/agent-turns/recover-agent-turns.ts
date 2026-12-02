@@ -58,8 +58,10 @@ export async function cancelOpenTurn(
 }
 
 /**
- * Cancels, stops, and settles `agentId`'s open turn (`turn`, read before whatever closes it) with `end` through the
- * unified lifecycle: shared by `fenceOpenTurn`, `closeAssignment`, and `agent-changes.ts` (agent `stop`).
+ * Cancels any in-process handle, settles `agentId`'s open turn (`turn`, read before whatever closes it) with `end`
+ * atomically, then stops its runtime run (`stopOpenRun` after settlement so `runtime.stop` triggering `watchTurnRun`
+ * cannot beat the caller's `end`): shared by `fenceOpenTurn`, `closeAssignment`, `endUnbegunTurns`, and
+ * `agent-changes.ts` (agent `stop`).
  */
 export async function stopAndSettleOpenTurn(
   desk: Desk,
@@ -70,8 +72,9 @@ export async function stopAndSettleOpenTurn(
   if (!turn) {
     return;
   }
-  await cancelOpenTurn(desk, agentId, turn);
+  await activeTurnOf(desk.db, turn.id)?.cancel?.();
   await settleAgentTurn(desk, turn.id, end);
+  await stopOpenRun(desk, agentId, turn);
 }
 
 /**
@@ -225,12 +228,15 @@ export async function endUnbegunTurns(desk: Desk) {
     ) {
       return;
     }
-    await activeTurnOf(desk.db, t.id)?.cancel?.();
-    await settleAgentTurn(desk, t.id, {
-      ok: false,
-      why: `it did not begin within ${BEGIN_WITHIN_MS / MIN} minutes`,
-    });
-    await stopOpenRun(desk, a.id, t);
+    await stopAndSettleOpenTurn(
+      desk,
+      a.id,
+      {
+        ok: false,
+        why: `it did not begin within ${BEGIN_WITHIN_MS / MIN} minutes`,
+      },
+      t
+    );
   });
 }
 
