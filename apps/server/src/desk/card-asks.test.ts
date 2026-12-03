@@ -118,6 +118,64 @@ test("a plan is an optional body of any card: its steps and what they were gathe
   setSystemTime();
 });
 
+test("his mode on the matter: `tell` refuses a draft, `out` refuses a card Life started itself", async () => {
+  const { desk } = setup();
+  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
+  const s = assignmentOf(
+    desk.db,
+    openAssignment(desk, agent, { openedBy: "desk", steps: ["obs_test_kit"] })
+  );
+  if (!s) {
+    throw new Error("no assignment");
+  }
+  const views = [matterView("mat_test_kit", ["obs_test_kit"])];
+  const card = (over: Record<string, unknown> = {}) => ({
+    ...FIELDS,
+    context: "Kit asked for the deposit.",
+    deadline: ahead(DAY),
+    draft: { channel: "whatsapp", text: "Hi Kit", to: "person:kit" },
+    onSilence: null,
+    options: [
+      { id: "go", label: "Send it", outgoing: true },
+      { id: "no", label: "Not now" },
+    ],
+    question: "Pay the deposit?",
+    subject: "obs_test_kit",
+    title: "Mend the watch",
+    ...over,
+  });
+  recordInstruction({
+    effect: "tell",
+    said: "made-up words of his",
+    scope: "matter:mat_test_kit",
+    text: "Just tell me",
+  });
+  await expect(
+    withMatters(views, () => askDecision(desk, s, card()))
+  ).rejects.toThrow("his mode here is tell");
+  recordInstruction({
+    effect: "out",
+    said: "made-up words of his",
+    scope: "matter:mat_test_kit",
+    text: "Stay out of it",
+  });
+  await expect(
+    withMatters(views, () =>
+      askDecision(
+        desk,
+        s,
+        card({
+          draft: undefined,
+          options: [
+            { id: "go", label: "Go" },
+            { id: "no", label: "Not now" },
+          ],
+        })
+      )
+    )
+  ).rejects.toThrow("his mode here is out");
+});
+
 test("his `no-drafts` refuses a draft to that person; the same subject unanswered is asked again only with `changed`", async () => {
   const { desk } = setup();
   const agent = register(desk, { brief: "Test brief", runtime: "fake" });

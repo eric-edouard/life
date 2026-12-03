@@ -518,7 +518,7 @@ export async function askDecision(
   const { instructions, problem, sourceVersions } = agentCardOf(
     ask,
     all.filter((d) => d.state === "lapsed" || own.has(d.id)),
-    { matter, project }
+    { isAsked: s.opened_by === "owner", matter, project }
   );
   if (problem) {
     throw new Error(`Not done: ${problem}.`);

@@ -174,7 +174,13 @@ export type AttentionResolve = z.infer<typeof AttentionResolve>;
 /** Owner action applied to an attention matter. */
 export const AttentionControl = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("handled") }).strict(),
-  z.object({ kind: z.literal("dismiss") }).strict(),
+  z
+    .object({
+      /** What closed it when not his tap: his standing rule's id (`ins_…`), kept as its `closingRefs`. */
+      by: z.string().min(1).optional(),
+      kind: z.literal("dismiss"),
+    })
+    .strict(),
   z.object({ kind: z.literal("snooze"), until: isoDateTime }).strict(),
   z.object({ kind: z.literal("useful") }).strict(),
   z.object({ kind: z.literal("not_useful") }).strict(),

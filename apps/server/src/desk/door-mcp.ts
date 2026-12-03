@@ -46,6 +46,7 @@ import { CARD, DecisionRequest } from "../memory/card-request";
 import { requestDecision } from "../memory/decisions";
 import { DeletionRequest } from "../memory/delete-from-memory";
 import { InstructionRequest, recordInstruction } from "../memory/instructions";
+import { applyRuleToOpenMatters } from "../memory/rule-matches";
 import { isToldLife } from "../memory/sources";
 import { recordToldLife, TellLife } from "../memory/told-life";
 import { AppointmentId } from "../records/appointment";
@@ -511,12 +512,12 @@ export function doorServer(desk: Desk, id: string) {
   );
   door(
     "record_instruction",
-    "The main session only, on his words (`said`, his own words of this ask, verbatim): how he wants Life to behave from now on. `scope`: `all`, or `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `text`: the instruction as Life holds it, one or two lines; `effect`, when code enforces it: `quiet` or `interrupt` (pushes), `batch` (held to set moments), `later` (what Later means), `drafts` or `no-drafts`, `hands-off` (Life helps on that project only when asked), `intention`, `style` (how Life talks to him), `sensitive` (a subject never brought up), `budget`, `suppress` (do not create attention matters or interrupt about this topic), `catch` (always catch and surface this topic in attention matters); `until`, when it ends (ISO); `replaces`, the id of one it corrects. Returns the line kept.",
+    "The main session only, on his words (`said`, his own words of this ask, verbatim): how he wants Life to behave from now on. `scope`: `all`, or `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `text`: the instruction as Life holds it, one or two lines; `effect`, when code enforces it: `quiet` or `interrupt` (pushes), `batch` (held to set moments), `later` (what Later means), `drafts` or `no-drafts`, a mode, what Life may do there unasked: `handle` (the next step its powers allow; the default), `prepare` (stops at a draft or the facts he needs), `tell` (tells him what he asked, once) or `out` (nothing unasked), `intention`, `style` (how Life talks to him), `sensitive` (a subject never brought up), `budget`, `suppress` (do not create attention matters or interrupt about this topic), `catch` (always catch and surface this topic in attention matters); `until`, when it ends (ISO); `replaces`, the id of one it corrects. A `suppress` closes at once every open matter it covers. Returns the line kept and the matters it closed: tell him both; his Undo reopens a matter (never closed by this rule again) or replaces the line.",
     InstructionRequest,
-    ({ said, ...r }, _, turn) => {
+    async ({ said, ...r }, _, turn) => {
       const line = recordInstruction({ ...r, said: hisWordsOf(turn, said) });
       acted(turn, { kind: "done" });
-      return line;
+      return { closed: await applyRuleToOpenMatters(line), line };
     }
   );
   door(

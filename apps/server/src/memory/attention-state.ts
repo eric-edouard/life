@@ -419,6 +419,7 @@ export function applyControl(
     case "dismiss":
       return {
         ...base,
+        ...(control.by ? { closingRefs: [control.by] } : {}),
         closedAt: opts.at,
         nextCheck: null,
         snoozedUntil: null,

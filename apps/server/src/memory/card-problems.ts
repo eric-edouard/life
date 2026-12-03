@@ -5,6 +5,7 @@ import { isOn } from "../core/outputs";
 import { permissionsHelperPath } from "../core/platform";
 import { isLifeActIcon } from "../records/answer-icon";
 import type { AttentionSource } from "../records/attention";
+import { subjectOfMatter } from "./attention-filter";
 import { sourceVersionsOf } from "./attention-state";
 import { findAttentionMatter } from "./attention-store";
 import {
@@ -15,7 +16,7 @@ import {
 } from "./card-request";
 import type { Decision } from "./decision-lines";
 import { draftsOf } from "./draft";
-import { effectOf, instructionsFor } from "./instructions";
+import { effectOf, instructionsFor, modeOf } from "./instructions";
 import { type MatterStepNow, openStepsOf } from "./matter-read";
 import { accessOf, eventOf, NEED_KINDS, payeeWordsOf } from "./needs";
 
@@ -419,6 +420,26 @@ const draftsProblemOf = (
   "he asked Life to draft no replies here: ask what you need without a `draft`, or leave the reply to him";
 
 /**
+ * What refuses a card where his mode on it (`modeOf`) says Life does less: under `out` any card he did not ask for
+ * (`isAsked`: his Start, his words), under `tell` a draft; false otherwise.
+ */
+const modeProblemOf = (
+  ask: Pick<z.infer<typeof Ask>, "draft" | "drafts">,
+  inForce: Parameters<typeof modeOf>[0],
+  isAsked: boolean
+) => {
+  const mode = modeOf(inForce);
+  return (
+    (mode === "out" &&
+      !isAsked &&
+      "his mode here is out: Life does nothing unasked, so `finish` without a card") ||
+    (mode === "tell" &&
+      draftsOf(ask).length > 0 &&
+      "his mode here is tell: tell him what he asked, without a `draft`")
+  );
+};
+
+/**
  * What refuses an agent's card at the desk's door beyond `cardProblemOf`, and the ids of his instructions in force on it
  * (`instructionsFor`: its matter, its agent's `project`, its draft's channel, chat and person), kept on its line: a field
  * every agent's card writes missing, a draft he refused, a subject asked again unanswered with no real change (`earlier`:
@@ -428,25 +449,32 @@ export function agentCardOf(
   ask: Parameters<typeof askFieldsProblemOf>[0] &
     Pick<z.infer<typeof Ask>, "changed" | "draft" | "drafts" | "subject">,
   earlier: Parameters<typeof repeatProblemOf>[1],
-  on: { matter?: string; project?: string | null }
+  on: { isAsked?: boolean; matter?: string; project?: string | null }
 ) {
   const drafts = draftsOf(ask);
-  const sources = on.matter
-    ? findAttentionMatter(on.matter)?.sources
-    : undefined;
+  const matter = on.matter ? findAttentionMatter(on.matter) : undefined;
+  const sources = matter?.sources;
+  const projects = on.project ? [on.project] : [];
   const inForce = instructionsFor({
     channels: drafts.flatMap((d) =>
       [d.channel, d.to].filter((c) => c !== undefined)
     ),
     matter: on.matter,
     people: drafts.flatMap((d) => (d.to.startsWith("person:") ? [d.to] : [])),
-    projects: on.project ? [on.project] : [],
+    projects,
+  });
+  // The mode holds on the matter as every reader sees it (`subjectOfMatter`), and on its agent's project.
+  const of = matter ? subjectOfMatter(matter) : { matter: on.matter };
+  const onMatter = instructionsFor({
+    ...of,
+    projects: [...(of.projects ?? []), ...projects],
   });
   return {
-    instructions: inForce.map((i) => i.id),
+    instructions: [...new Set([...inForce, ...onMatter].map((i) => i.id))],
     problem:
       askFieldsProblemOf(ask) ||
       draftsProblemOf(ask, inForce) ||
+      modeProblemOf(ask, onMatter, Boolean(on.isAsked)) ||
       repeatProblemOf(ask, earlier, on.matter, sources),
     sourceVersions: sources && sourceVersionsOf(sources),
   };

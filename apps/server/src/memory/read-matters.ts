@@ -2,6 +2,7 @@ import { clock } from "../core/clock";
 import type { MatterIconKey } from "../records/matter-icon";
 import { isUnderway, type Project } from "../records/truth";
 import { attentionMoveHiddenOf } from "./attention-book";
+import { subjectOfMatter } from "./attention-filter";
 import { readAttentionMatters } from "./attention-store";
 import { communicationStylesOf } from "./communication-styles";
 import { decisionsNow } from "./decisions";
@@ -11,7 +12,7 @@ import {
   isHeldOf,
   type StandingAgent,
 } from "./held-matters";
-import { instructionsFor } from "./instructions";
+import { instructionsNow, instructionsOn, modeOf } from "./instructions";
 import { matterEndOf } from "./matter-end";
 import { iconNow, readLifeIcons } from "./matter-icons";
 import { dismissedIdsOf } from "./matter-pins";
@@ -389,7 +390,7 @@ const ids = (list: readonly { id: string }[]) => new Set(list.map((v) => v.id));
 export type HandOutGate =
   | "not_do"
   | "project_parked"
-  | "hands_off"
+  | "out"
   | "move_hidden"
   | "dismissed"
   | "held"
@@ -406,18 +407,18 @@ export interface HandOutFacts {
   agentFor?: (v: HandOutMatter) => string | undefined;
   decisions: Parameters<typeof nextStepNow>[1];
   dismissed: ReadonlySet<string>;
-  /** Whether his `hands-off` instruction holds on the matter's project: Life helps there only when asked (absent: none). */
-  isHandsOff?: (id: string) => boolean;
   isHeld: (v: HandOutMatter) => AgentHold | undefined;
   isHis: (id: string) => boolean;
   /** Whether the matter's your move card is hidden, every step he owes on it on its page only (`isMoveHiddenOf`; absent or no reading: no). */
   isMoveHidden?: (id: string) => boolean;
+  /** Whether his mode on the matter is `out` (`modeOf`): Life does nothing there unasked (absent: no). */
+  isOut?: (id: string) => boolean;
   isParked: (id: string) => boolean;
 }
 
 /**
  * The first gate a running matter fails for the hand-out, or null when it passes every one: its next step is not `do`
- * as it reads now (`nextStepNow`), its project is parked or hands off (his `hands-off` instruction), its your move card is
+ * as it reads now (`nextStepNow`), its project is parked, his mode on it is `out` (`modeOf`), its your move card is
  * hidden (`isMoveHiddenOf`), its direction is due (news may have overtaken it), he
  * dismissed it, an agent holds it, it is not one of his (`isOneOfHis`, so a stranger's matter reads "not his"), no
  * agent takes it (`agentFor`: no agent of its project and no Personal agent). The one rule of the hand-out, the new
@@ -433,8 +434,8 @@ export function handOutGateOf(
   if (f.isParked(v.id)) {
     return "project_parked";
   }
-  if (f.isHandsOff?.(v.id)) {
-    return "hands_off";
+  if (f.isOut?.(v.id)) {
+    return "out";
   }
   if (f.isMoveHidden?.(v.id)) {
     return "move_hidden";
@@ -486,22 +487,20 @@ export async function readHandOutMatters(
   const isParked = isParkedMatterOf(people.truth);
   const his = ids(ranked.filter((v) => isOneOfHis(v, people)));
   const parked = ids(ranked.filter(isParked));
-  const shown = projectOf(people.truth);
-  const handsOff = new Set(
-    instructionsFor({ projects: people.truth.projects.map((p) => p.id) })
-      .filter((i) => i.effect === "hands-off")
-      .map((i) => i.scope)
-  );
-  const offIds = ids(
-    ranked.filter(
-      (v) => handsOff.has("all") || handsOff.has(`project:${shown(v)?.id}`)
-    )
+  const attention = readAttentionMatters(deletionsNow(), people.refOf);
+  const byId = new Map(attention.map((m) => [m.id, m]));
+  const live = instructionsNow();
+  const outIds = ids(
+    ranked.filter((v) => {
+      const m = byId.get(v.id);
+      const subject = m
+        ? subjectOfMatter(m)
+        : { matter: v.id, people: v.with, projects: v.projects };
+      return modeOf(instructionsOn(live, subject)) === "out";
+    })
   );
   const today = dayNow();
-  const hiddenByAttention = attentionMoveHiddenOf(
-    readAttentionMatters(deletionsNow(), people.refOf),
-    clock()
-  );
+  const hiddenByAttention = attentionMoveHiddenOf(attention, clock());
   const hidden = ids(
     ranked.filter(
       isMoveHiddenOf({
@@ -517,9 +516,9 @@ export async function readHandOutMatters(
         matterFinderOf(book),
         readDismissedMatterPins()
       ),
-      isHandsOff: (id: string) => offIds.has(id),
       isHis: (id: string) => his.has(id),
       isMoveHidden: (id: string) => hidden.has(id),
+      isOut: (id: string) => outIds.has(id),
       isParked: (id: string) => parked.has(id),
     },
     matters: ranked,

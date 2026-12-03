@@ -7,6 +7,7 @@ import {
   INSTRUCTIONS,
   inForceOf,
   instructionsFor,
+  modeOf,
   recordInstruction,
 } from "./instructions";
 
@@ -125,7 +126,7 @@ test("what is in force on every request: the voice, then every style and sensiti
     text: "The lawsuit",
   });
   recordInstruction({
-    effect: "hands-off",
+    effect: "out",
     said,
     scope: "project:boat",
     text: "Leave it",
@@ -136,4 +137,59 @@ test("what is in force on every request: the voice, then every style and sensiti
   expect(block).toContain("(person:kit): The lawsuit");
   expect(block).not.toContain("Leave it");
   expect(block).not.toContain("{{owner}}");
+});
+
+test("the mode: none is handle; the narrowest scope decides, its latest line; across its scopes the most restrained", () => {
+  const line = (effect: string, scope: string, at: string) =>
+    ({ at, effect, scope }) as Parameters<typeof modeOf>[0][number];
+  expect(modeOf([])).toBe("handle");
+  expect(
+    modeOf([
+      line("out", "all", "2026-01-01T00:00:00.000Z"),
+      line("prepare", "matter:m1", "2026-01-02T00:00:00.000Z"),
+    ])
+  ).toBe("prepare");
+  expect(
+    modeOf([
+      line("tell", "matter:m1", "2026-01-01T00:00:00.000Z"),
+      line("handle", "matter:m1", "2026-01-02T00:00:00.000Z"),
+    ])
+  ).toBe("handle");
+  expect(
+    modeOf([
+      line("handle", "person:kit", "2026-01-02T00:00:00.000Z"),
+      line("out", "channel:imessage", "2026-01-01T00:00:00.000Z"),
+    ])
+  ).toBe("out");
+});
+
+test("a newer scoped grant leaves older restrictions elsewhere intact", () => {
+  recordInstruction({
+    effect: "no-drafts",
+    said,
+    scope: "person:kit",
+    text: "Never draft to Kit",
+  });
+  recordInstruction({
+    effect: "out",
+    said,
+    scope: "project:boat",
+    text: "Leave the boat",
+  });
+  recordInstruction({
+    effect: "handle",
+    said,
+    scope: "matter:m1",
+    text: "Handle it",
+  });
+  const m1 = instructionsFor({
+    matter: "m1",
+    people: ["kit"],
+    projects: ["house"],
+  });
+  expect(modeOf(m1)).toBe("handle");
+  expect(effectOf(m1, "drafts", "no-drafts")).toBe(false);
+  expect(modeOf(instructionsFor({ matter: "m2", projects: ["boat"] }))).toBe(
+    "out"
+  );
 });

@@ -1,0 +1,125 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AttentionUpsert } from "../records/attention";
+import { reopenAttentionMatter } from "./attention-controls";
+import { applyUpsert } from "./attention-state";
+import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
+import { NO_DELETIONS } from "./deletions";
+import type { OwnerInstruction } from "./instructions";
+import { applyRuleToOpenMatters } from "./rule-matches";
+
+// A standing rule closes the open work it covers at once; the rest stays. Made-up suppliers and shops.
+
+const dirs: string[] = [];
+const tempFile = () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-rule-matches-"));
+  dirs.push(dir);
+  return join(dir, "attention-matters.jsonl");
+};
+afterEach(() => {
+  for (const d of dirs.splice(0)) {
+    rmSync(d, { force: true, recursive: true });
+  }
+});
+
+const matterOf = (n: number, title: string) => {
+  const r = applyUpsert(
+    undefined,
+    AttentionUpsert.parse({
+      evidence: "strong",
+      goal: `${title} is done`,
+      impact: "low",
+      matterKey: `m-${n}`,
+      people: [],
+      sources: [{ at: `2026-12-0${n}T08:00:00Z`, sourceRef: `msg:mail|m${n}` }],
+      steps: [{ kind: "to_do", ref: `obs_00000000000${n}` }],
+      title,
+    }),
+    { at: `2026-12-0${n}T09:00:00Z`, policyHash: "abcdef0123456789" }
+  );
+  if (!r.ok) {
+    throw new Error("expected a matter");
+  }
+  return r.matter;
+};
+
+const rule = (effect: OwnerInstruction["effect"]): OwnerInstruction => ({
+  at: "2026-12-05T09:00:00.000Z",
+  effect,
+  id: "ins_00000000000a",
+  said: "Close and don't ask me about the shop's supplier orders, Noa does them",
+  schemaVersion: 1,
+  scope: "all",
+  text: "The shop's supplier orders are Noa's",
+});
+
+test("a suppress closes the matters it covers, citing itself; the others stay; his Undo holds against it", async () => {
+  const file = tempFile();
+  const [order1, rent, order2] = [
+    matterOf(1, "Order tea from the supplier"),
+    matterOf(2, "Pay the shop's rent"),
+    matterOf(3, "Restock cups from the supplier"),
+  ];
+  for (const m of [order1, rent, order2]) {
+    appendAttentionMatter(m, file);
+  }
+  const match = (_r: unknown, live: readonly { id: string }[]) =>
+    Promise.resolve(live.filter((m) => m.id !== rent.id) as (typeof order1)[]);
+  const closed = await applyRuleToOpenMatters(rule("suppress"), {
+    file,
+    match,
+  });
+  expect(closed.map((c) => c.id).toSorted()).toEqual(
+    [order1.id, order2.id].toSorted()
+  );
+  const after = new Map(
+    readAttentionMatters(NO_DELETIONS, undefined, file).map((m) => [m.id, m])
+  );
+  expect(after.get(order1.id)?.state).toBe("dismissed");
+  expect(after.get(order1.id)?.closingRefs).toEqual(["ins_00000000000a"]);
+  expect(after.get(rent.id)?.state).toBe("open");
+
+  // His Undo: the reopened matter is never closed by that rule again.
+  reopenAttentionMatter(order1.id, { file });
+  const again = await applyRuleToOpenMatters(rule("suppress"), { file, match });
+  expect(again).toEqual([]);
+});
+
+test("only a suppress closes anything", async () => {
+  const file = tempFile();
+  appendAttentionMatter(matterOf(1, "Order tea from the supplier"), file);
+  let asked = false;
+  const match = () => {
+    asked = true;
+    return Promise.resolve([]);
+  };
+  expect(await applyRuleToOpenMatters(rule("catch"), { file, match })).toEqual(
+    []
+  );
+  expect(asked).toBe(false);
+});
+
+test("a failed call closes nothing, and a rule scoped elsewhere never reaches the call", async () => {
+  const file = tempFile();
+  const tea = matterOf(1, "Order tea from the supplier");
+  appendAttentionMatter(tea, file);
+  const failing = () => Promise.reject(new Error("made-up outage"));
+  expect(
+    await applyRuleToOpenMatters(rule("suppress"), { file, match: failing })
+  ).toEqual([]);
+  let shown = -1;
+  const count = (_r: unknown, live: readonly unknown[]) => {
+    shown = live.length;
+    return Promise.resolve([]);
+  };
+  await applyRuleToOpenMatters(
+    { ...rule("suppress"), scope: "project:boat" },
+    { file, match: count }
+  );
+  expect(shown).toBe(0);
+  expect(readAttentionMatters(NO_DELETIONS, undefined, file)[0]?.state).toBe(
+    "open"
+  );
+});
