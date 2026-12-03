@@ -260,8 +260,20 @@ test("low importance and weak evidence never push; weak evidence is sent back on
   ).toMatchObject({ silent: true });
 });
 
-test("a bad moment holds a card until it ends", () => {
+test('a bad moment holds a card until it ends, never stretched by the model\'s own "not now"', () => {
   expect(verdict({}, { badUntil: now.getTime() + 2 * HOUR })).toBe("hold");
+  expect(
+    gateVerdictOf({
+      badUntil: now.getTime() + HOUR / 4,
+      deadline: at(48),
+      now,
+      readings: { ...fine, goodMoment: false },
+      wasSentBack: false,
+    })
+  ).toMatchObject({
+    rules: ["bad moment"],
+    until: iso(now.getTime() + HOUR / 4),
+  });
   expect(
     verdict({ urgency: "high" }, { badUntil: now.getTime() + 2 * HOUR })
   ).toBe("deliver");
@@ -371,7 +383,8 @@ test("a bad moment's hold that ended is read again in code, on its stored readin
     title: "Book the plumber",
   });
   recordDelivered(d.id, {
-    readings: fine,
+    // Its moment readings were of the bad moment: they never hold it again.
+    readings: { ...fine, canActNow: false, goodMoment: false },
     rules: ["bad moment"],
     until: iso(clock().getTime() - 1000),
     verdict: "hold",

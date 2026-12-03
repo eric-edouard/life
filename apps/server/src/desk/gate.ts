@@ -164,7 +164,11 @@ function holdsWantedOf(f: GateFacts, r: GateReadings | null) {
     ...(r && f.replyAt !== undefined && f.replyAt - now <= MAX_HOLD
       ? [{ at: f.replyAt, rule: "reply time" }]
       : []),
-    ...(!r || (r.goodMoment && r.canActNow) || f.isAppOpen
+    // A bad moment read from his signals replaces the model's own "not now", never stacks on it.
+    ...(!r ||
+    (r.goodMoment && r.canActNow) ||
+    f.isAppOpen ||
+    f.badUntil !== undefined
       ? []
       : [{ at: now + HOLD_FOR[r.urgency], rule: "not now" }]),
   ];
@@ -358,6 +362,15 @@ export async function gateCards(desk: Desk, now = clock()) {
   );
 }
 
+/**
+ * A bad moment's hold read again: code only, on the readings it had (`deliveryOf`), never a second call; their moment
+ * readings were of that bad moment, so only `ownerMomentNow` says now. None stored (a failed call): none.
+ */
+function momentReadAgainOf(stored: unknown): GateReadings | null {
+  const r = GateReadings.safeParse(stored).data;
+  return r ? { ...r, canActNow: true, goodMoment: true } : null;
+}
+
 /** The gate on one pending card `d`: its verdict, one `delivered` line, and a send-back's wake. */
 async function gateCard(
   desk: Desk,
@@ -375,14 +388,9 @@ async function gateCard(
     drafts: d.drafts,
     matter: d.matter,
   });
-  // A bad moment's hold read again: code only, on the readings it had (`deliveryOf`), never a second call.
-  const again = d.delivered?.rules?.includes("bad moment")
-    ? (GateReadings.safeParse(d.delivered.readings).data ?? null)
-    : undefined;
-  const readings =
-    again === undefined
-      ? await readGate(gateCardOf(d), instructions, waiting, moment.line)
-      : again;
+  const readings = d.delivered?.rules?.includes("bad moment")
+    ? momentReadAgainOf(d.delivered.readings)
+    : await readGate(gateCardOf(d), instructions, waiting, moment.line);
   const assignment = assignmentOfCard(desk.db, d);
   const wasSentBack = all.some(
     (o) =>
