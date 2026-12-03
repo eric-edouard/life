@@ -215,12 +215,12 @@ async function clearRakazoChat() {
   const email = (
     await Bun.$`op read ${`${RAKAZO_ITEM}/username`}`.text()
   ).trim();
-  const post = (path: string, body: unknown, cookie = "") =>
+  const post = (path: string, body: unknown, session = "") =>
     fetch(`${RAKAZO_URL}${path}`, {
       body: JSON.stringify(body),
       headers: {
         "content-type": "application/json",
-        cookie,
+        cookie: session,
         origin: RAKAZO_URL,
       },
       method: "POST",
