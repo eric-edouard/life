@@ -15,6 +15,7 @@ import { Correction } from "../records/observation";
 import { todoItemsOf } from "../todo-list/todo-items-from-ledger";
 import { liveMatterBook } from "./attention-book";
 import { readHomeArrival } from "./home-arrival";
+import { matterNowOf } from "./matter-folds";
 import { episodeAt, matterBookOf } from "./matter-read";
 import {
   CORRECTIONS,
@@ -186,8 +187,15 @@ export function readMatterPins(
   };
 }
 
+const MOVE = "move:";
 const MOVE_STEP = /^(move:[^/]*)\/.*$/;
-const laterKeyOf = (ref: string) => ref.replace(MOVE_STEP, "$1");
+/** The key his Later holds on: a your move check's matter (`move:<matter>`, the matter it was folded into since), else the check. */
+const laterKeyOf = (ref: string) => {
+  const key = ref.replace(MOVE_STEP, "$1");
+  return key.startsWith(MOVE)
+    ? `${MOVE}${matterNowOf(key.slice(MOVE.length))}`
+    : key;
+};
 
 /** Until when his Later holds check `ref` at `now` (its latest `deferred`), or undefined once it passed. */
 export function laterUntilOf(ref: string, now = clock()) {

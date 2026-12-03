@@ -96,6 +96,8 @@ export const AttentionMatter = z
     delivery: AttentionDelivery,
     evidence: AttentionEvidence,
     feedback: AttentionFeedback.nullable().default(null),
+    /** The matter this one was folded into (same ending, `memory/matter-endings.ts`): read as gone, its steps held there. */
+    foldedInto: MatterId.optional(),
     goal: GoalText,
     id: MatterId,
     impact: AttentionImpact,
@@ -121,7 +123,8 @@ export const AttentionMatter = z
     rev: z.int().min(1),
     schemaVersion: z.literal(1),
     snoozedUntil: isoDateTime.nullable().default(null),
-    sources: z.array(AttentionSource).min(1).max(6),
+    /** Six a model gives (`AttentionSources`); a fold keeps every matter's. */
+    sources: z.array(AttentionSource).min(1),
     state: AttentionState,
     steps: z.array(AttentionStep),
     title: text(160),

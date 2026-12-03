@@ -55,6 +55,7 @@ import {
 } from "./draft-contest";
 import { resolveDraft, sendDraft, sendLimitMs, wroteSince } from "./draft-send";
 import { cardRefsProblemOf, readsOnce } from "./find-refs";
+import { matterNowOf } from "./matter-folds";
 import { isAwaitingHisWord, matterOfSteps, openStepsOf } from "./matter-read";
 import { apifyRunOf, eventOf } from "./needs";
 
@@ -214,7 +215,12 @@ export type EndByHisWord = (d: Omit<Decision, "state">) => Promise<unknown>;
 export function decisionsNow(now = clock()): Decision[] {
   const own = [...readAll().values()].map((d) => {
     const o = withOutcomeOf(d, now);
-    return { ...o, state: stateOf(o, now) };
+    // A card asked on a matter since folded rides on the matter it went into.
+    return {
+      ...o,
+      state: stateOf(o, now),
+      ...(o.matter ? { matter: matterNowOf(o.matter) } : {}),
+    };
   });
   const byId = new Map(own.map((d) => [d.id, d]));
   const mergers = new Map(

@@ -4,7 +4,7 @@ import type {
   AttentionSource,
   AttentionStep,
 } from "../records/attention";
-import { ATTENTION_MATTERS, readAttentionMatters } from "./attention-store";
+import { readAttentionMatters } from "./attention-store";
 import {
   chosenIconsOf,
   chosenProjectsOf,
@@ -21,6 +21,7 @@ import {
   STUCK_DAYS,
 } from "./matter-read";
 import {
+  ATTENTION_MATTERS,
   CONTACT_PEOPLE,
   CORRECTIONS,
   deletionsNow,

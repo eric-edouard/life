@@ -1,0 +1,205 @@
+import { join } from "node:path";
+import { z } from "zod";
+import { callCharsOf } from "../models/llm";
+import type { AttentionMatter } from "../records/attention";
+import type { MadeBy } from "../records/fields";
+import { GoalText } from "../records/matter";
+import { sourceVersionsOf } from "./attention-state";
+import { begin, chunks, readsOf } from "./run";
+import { clip } from "./units";
+
+// Group by ending (docs/glossary.md: fold): a matter is one outcome the owner can recognise as finished, so open
+// matters that end in the same outcome become one. The model judges which do (`groupByEnding`, one call over every
+// open matter); code folds each group (`foldOf`): the oldest matter keeps its id and takes every step and source, each
+// other one gets a last revision `foldedInto` it and reads as gone (`readAttentionMatters`). Steps keep their refs, so
+// cards, desk anchors, pins and deletions, all keyed by step, follow them. Run once by the fold migration on the
+// owner's OK of the exact list (`host/migrate.ts`).
+
+export const ENDINGS_PROMPT = "memory-matter-endings.v1";
+const CALL_ID = /^m(\d+)$/;
+/** The characters of a matter's primary quote a call is shown. */
+const QUOTE_CHARS = 160;
+
+/** One group the model gave: two or more open matters with one ending, its name and goal. Matters as ids, the survivor first. */
+export const FoldGroup = z
+  .object({
+    goal: GoalText,
+    matters: z.array(z.string()).min(2),
+    title: z.string().trim().min(1).max(160),
+  })
+  .strict();
+export type FoldGroup = z.infer<typeof FoldGroup>;
+
+const isOpen = (m: AttentionMatter) =>
+  m.state === "open" || m.state === "offered";
+
+/** What a call is shown of one matter: words, people and places it belongs, never its sources' ids. Pure. */
+const shownOf = (m: AttentionMatter, i: number) => {
+  const quote =
+    m.sources.find((s) => s.sourceRef === m.primarySource)?.quote ??
+    m.sources[0]?.quote;
+  return {
+    goal: m.goal,
+    id: `m${i + 1}`,
+    title: m.title,
+    ...(m.nextStep ? { next: m.nextStep.text } : {}),
+    ...(quote ? { quote: clip(quote, QUOTE_CHARS) } : {}),
+    ...(m.people.length ? { people: m.people } : {}),
+    ...(m.projects.length ? { projects: m.projects } : {}),
+    ...(m.areas.length ? { areas: m.areas } : {}),
+    steps: m.steps.length,
+  };
+};
+
+/**
+ * The groups of `open` (live, in the store's order: oldest first) the model says end in one outcome, each matter in at
+ * most one group, its ids real and the oldest first. Matters a call is shown together: all of them, cut in calls by
+ * area only past what one call holds. Writes nothing.
+ */
+export async function groupByEnding(live: readonly AttentionMatter[]) {
+  const open = live.filter(isOpen);
+  const step = await begin("matter-endings", "main", {
+    prompt: ENDINGS_PROMPT,
+  });
+  const order = new Map(open.map((m, i) => [m.id, i]));
+  const chars = JSON.stringify(open.map(shownOf)).length;
+  // ponytail: past one call the matters are cut by area, so two of one ending filed under two areas are never compared.
+  const calls =
+    chars <= callCharsOf(step.llm)
+      ? [open]
+      : chunks(
+          open.toSorted((a, b) =>
+            (a.areas[0] ?? "").localeCompare(b.areas[0] ?? "")
+          ),
+          Math.ceil(open.length / Math.ceil(chars / callCharsOf(step.llm)))
+        );
+  const groups: FoldGroup[] = [];
+  const placed = new Set<string>();
+  for (const [n, batch] of calls.entries()) {
+    // biome-ignore lint/performance/noAwaitInLoops: rarely more than one call; each is the whole store's
+    await step.attempt(async () => {
+      const reply = await step.ask({
+        dir: join(step.dir, `call-${n + 1}`),
+        input: { matters: batch.map(shownOf) },
+        prompt: ENDINGS_PROMPT,
+        reads: readsOf(batch.map((m) => ({ source: "memory", unit: m.id }))),
+      });
+      const list = (reply as { groups?: unknown } | null)?.groups;
+      for (const raw of Array.isArray(list) ? list : []) {
+        const g = FoldGroup.safeParse(raw);
+        if (!g.success) {
+          continue;
+        }
+        const ids = [
+          ...new Set(
+            g.data.matters.flatMap((key) => {
+              const m = batch[Number(CALL_ID.exec(key)?.[1]) - 1];
+              return m && !placed.has(m.id) ? [m.id] : [];
+            })
+          ),
+        ].toSorted((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+        if (ids.length >= 2) {
+          for (const id of ids) {
+            placed.add(id);
+          }
+          groups.push({ ...g.data, matters: ids });
+        }
+      }
+    });
+  }
+  await step.end({ groups: groups.length });
+  return { groups, madeBy: step.madeBy(ENDINGS_PROMPT) };
+}
+
+const union = <T>(lists: readonly (readonly T[])[]) => [
+  ...new Set(lists.flat()),
+];
+const earliest = (values: (string | null)[]) =>
+  values.filter((v): v is string => v !== null).toSorted()[0] ?? null;
+const latest = (values: (string | null)[]) =>
+  values
+    .filter((v): v is string => v !== null)
+    .toSorted()
+    .at(-1) ?? null;
+
+/**
+ * The revisions that fold `group` over `live`: the survivor's (its id, key and primary source; the group's title and
+ * goal; every step, source, person, project and area; the earliest deadline and check, the latest snooze; the highest
+ * impact, strong evidence and offer when any has them; every rejected closure; its policy hash anew; offered,
+ * and never offered again for the fold itself, when any was) and one `foldedInto` revision per other matter. None when
+ * any of its matters is no longer live and open, or it holds fewer than two. Pure.
+ */
+export function foldOf(
+  group: FoldGroup,
+  live: readonly AttentionMatter[],
+  at: string,
+  madeBy: MadeBy,
+  policyHashOf: (m: AttentionMatter) => string
+): AttentionMatter[] {
+  const byId = new Map(live.map((m) => [m.id, m]));
+  const members = group.matters.map((id) => byId.get(id));
+  const [survivor, ...absorbed] = members;
+  if (
+    !survivor ||
+    absorbed.length === 0 ||
+    members.some((m) => !(m && isOpen(m)))
+  ) {
+    return [];
+  }
+  const all = members as AttentionMatter[];
+  const steps = [
+    ...new Map(all.flatMap((m) => m.steps).map((s) => [s.ref, s])).values(),
+  ];
+  const sources = [
+    ...new Map(
+      all.flatMap((m) => m.sources).map((s) => [`${s.sourceRef}\0${s.at}`, s])
+    ).values(),
+  ];
+  const notifiedAt = earliest(all.map((m) => m.notifiedAt));
+  const folded: AttentionMatter = {
+    ...survivor,
+    areas: union(all.map((m) => m.areas)),
+    at,
+    deadline: earliest(all.map((m) => m.deadline)),
+    delivery: all.some((m) => m.delivery === "offer") ? "offer" : "private",
+    evidence: all.some((m) => m.evidence === "strong") ? "strong" : "uncertain",
+    goal: group.goal,
+    impact: (["high", "medium", "low"] as const).find((i) =>
+      all.some((m) => m.impact === i)
+    ) as AttentionMatter["impact"],
+    madeBy,
+    materialChange: "none",
+    nextCheck: earliest(all.map((m) => m.nextCheck)),
+    people: union(all.map((m) => m.people)),
+    projects: union(all.map((m) => m.projects)),
+    rev: survivor.rev + 1,
+    snoozedUntil: latest(all.map((m) => m.snoozedUntil)),
+    sources,
+    steps,
+    title: group.title,
+    unknowns: union(all.map((m) => m.unknowns)).slice(0, 8),
+    ...(notifiedAt
+      ? {
+          notifiedAt,
+          notifiedDeadline: earliest(all.map((m) => m.notifiedDeadline)),
+          notifiedVersions: sourceVersionsOf(sources),
+          state: "offered" as const,
+        }
+      : {}),
+  };
+  const rejected = union(all.map((m) => m.rejectedClosures ?? []));
+  if (rejected.length > 0) {
+    folded.rejectedClosures = rejected;
+  }
+  folded.policyHash = policyHashOf(folded);
+  return [
+    folded,
+    ...(absorbed as AttentionMatter[]).map((m) => ({
+      ...m,
+      at,
+      foldedInto: survivor.id,
+      madeBy,
+      rev: m.rev + 1,
+    })),
+  ];
+}

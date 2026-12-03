@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { clock } from "../core/clock";
 import { appendJsonl, readAppended } from "../core/files";
 import { type AttentionControl, AttentionMatter } from "../records/attention";
@@ -17,14 +16,12 @@ import {
   sourceRefOf,
 } from "./deletions";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
-import { deletionsNow, MEMORY } from "./memory-files";
+import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
 
 // Append-only store for unified attention matters (`memory/attention-matters.jsonl`):
 // single-line synchronous appends (never holding memory-lock across LLM calls),
 // and read-time projection that hides any revision citing a deleted or cut source
 // so deleted words never leak through model-authored paraphrases.
-
-export const ATTENTION_MATTERS = join(MEMORY, "attention-matters.jsonl");
 
 /** Single-line synchronous append of one validated `AttentionMatter` revision. */
 export function appendAttentionMatter(
@@ -72,6 +69,9 @@ export function isAttentionRevisionDeleted(
  * Current attention matters projected from `file` (latest unaffected revision per `id`):
  * any revision citing a deleted/cut source is skipped, falling back to an earlier
  * unaffected revision if one exists (and `id` itself is not deleted), else hidden whole.
+ * A matter whose last revision folds it into another (`foldedInto`) is hidden while that one is deleted or its live
+ * revision holds the fold (is as new as it); when a deletion takes the survivor back before its fold, the folded
+ * matter reads again as it was. A later revision of its own (the same arrival again) brings it back.
  * When `refOf` is provided, `people[]` are dynamically folded at read time.
  */
 export function readAttentionMatters(
@@ -85,17 +85,22 @@ export function readAttentionMatters(
     list.push(m);
     byId.set(m.id, list);
   }
+  const latestOf = (revs: readonly AttentionMatter[] = []) =>
+    revs.findLast((r) => !isAttentionRevisionDeleted(r, d));
   const live: AttentionMatter[] = [];
   for (const [id, revs] of byId) {
     if (isGone(id, d)) {
       continue;
     }
-    for (let i = revs.length - 1; i >= 0; i -= 1) {
-      const rev = revs[i];
-      if (rev && !isAttentionRevisionDeleted(rev, d)) {
-        live.push(refOf ? resolveAttentionPeople(rev, refOf) : rev);
-        break;
-      }
+    const fold = revs.at(-1)?.foldedInto ? revs.at(-1) : undefined;
+    const into = fold?.foldedInto ?? "";
+    const holder = latestOf(byId.get(into));
+    if (fold && (isGone(into, d) || (holder && holder.at >= fold.at))) {
+      continue;
+    }
+    const rev = latestOf(revs.filter((r) => !r.foldedInto));
+    if (rev) {
+      live.push(refOf ? resolveAttentionPeople(rev, refOf) : rev);
     }
   }
   return live;
