@@ -360,3 +360,33 @@ test("concurrent appendJsonl racers on a torn tail preserve all committed rows a
   expect(readFileSync(`${path}.torn`, "utf8")).toBe('{"by":"torn","n":99\n');
   expect(existsSync(`${path}.repair.lock`)).toBe(false);
 });
+
+// Regression (3 Dec 2026): the attention migration's check read the corrections as a list, then the desk's matter pins
+// got that list back from the cache and crashed on `reopened` every tick.
+test("two readers folding the same file differently each get their own fold", () => {
+  const path = tempFile();
+  writeFileSync(path, "1\n2\n");
+  const asList = () =>
+    readAppended(
+      path,
+      z.number(),
+      (last?: number[]) => [...(last ?? [])],
+      (all, n) => {
+        all.push(n);
+      }
+    );
+  const asSum = () =>
+    readAppended(
+      path,
+      z.number(),
+      (last?: { sum: number }) => ({ sum: last?.sum ?? 0 }),
+      (acc, n) => {
+        acc.sum += n;
+      }
+    );
+  expect(asList()).toEqual([1, 2]);
+  expect(asSum()).toEqual({ sum: 3 });
+  appendFileSync(path, "3\n");
+  expect(asSum()).toEqual({ sum: 6 });
+  expect(asList()).toEqual([1, 2, 3]);
+});
