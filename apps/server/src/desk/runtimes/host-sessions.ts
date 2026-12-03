@@ -101,16 +101,22 @@ interface HookList {
  * refused, a block reads as a failed command; Codex 0.172), so a shell's or an MCP server's result but the door's gets
  * `OUTSIDE_NOTICE` beside it. Its web search runs at OpenAI, where no hook sees it.
  */
-const CODEX_NOTICE_HOOK = {
-  // No single quote in the notice: it sits in the shell's quotes.
-  command: `grep -q '"tool_name":"${DOOR_TOOL}' || printf '%s' '${JSON.stringify(
-    {
-      hookSpecificOutput: {
-        additionalContext: OUTSIDE_NOTICE,
-        hookEventName: "PostToolUse",
-      },
-    }
-  )}'`,
+export const CODEX_NOTICE_HOOK = {
+  // The call's JSON parsed for its tool's name alone (its input and result are content); no single quote in the script,
+  // which sits in the shell's quotes.
+  command: `BUN_BE_BUN=1 "$LIFE_BUN" -e '${[
+    "const c = JSON.parse(await Bun.stdin.text());",
+    `if (!String(c.tool_name).startsWith(${JSON.stringify(DOOR_TOOL)})) {`,
+    `process.stdout.write(${JSON.stringify(
+      JSON.stringify({
+        hookSpecificOutput: {
+          additionalContext: OUTSIDE_NOTICE,
+          hookEventName: "PostToolUse",
+        },
+      })
+    )});`,
+    "}",
+  ].join(" ")}'`,
   matcher: "Bash|mcp__.*",
 };
 
