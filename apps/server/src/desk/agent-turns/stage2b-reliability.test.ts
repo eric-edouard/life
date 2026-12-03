@@ -767,3 +767,23 @@ test("closeAssignment cancels an opening turn without a session and settles it a
       .get(sD.id)?.why_not_started
   ).toBe("moved to codex");
 });
+
+test("a plan runtime's turns count toward the spending stop at their model's list price (R2)", async () => {
+  const { desk } = setup();
+  setSettings({ budget: { monthlyUsd: 100 } });
+  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
+  const s = on(desk, agent);
+  const at = clock().toISOString();
+  // A Claude turn on his plan: no bill (`cost_usd` null), a million output tokens of Opus.
+  desk.db.run(
+    "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome, model, tokens_in, tokens_cached, tokens_out) values (?, ?, 'deadline', ?, ?, ?, 'finished', 'claude:opus', 0, 0, 1000000)",
+    [agent, s.id, at, at, at]
+  );
+  desk.db.run(
+    "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'deadline', ?)",
+    [agent, s.id, clock().toISOString()]
+  );
+  expect(await spendingStopInTurn(desk, agent, 0)).toContain(
+    "past its spending stop"
+  );
+});

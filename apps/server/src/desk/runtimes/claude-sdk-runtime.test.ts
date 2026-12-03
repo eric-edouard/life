@@ -60,6 +60,8 @@ test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpSer
     "Bash|WebFetch|WebSearch|mcp__.*"
   );
   expect(bg.env?.LIFE_DESK_AGENT).toBe(agent.id);
+  // A model silent on a request past `SILENT_MODEL_MS` is asked again by Claude itself, as pi does.
+  expect(bg.env?.CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS).toBe("30000");
   // In "initialize" mode, door key is sent in header off argv and NOT placed in subprocess env.
   expect(bg.mcpServersDelivery).toBe("initialize");
   expect(bg.env?.[DOOR_KEY_ENV]).toBeUndefined();
@@ -165,6 +167,24 @@ test("sendGuardHookOf denies sends under bypassPermissions, fails closed on erro
       "t1",
       { signal: sig }
     );
+
+  // A helper's (a subagent's: `agent_id`) call to the door is refused; the agent's own goes through.
+  const helperDoor = await ownHook(
+    {
+      agent_id: "sub1",
+      cwd: tmpdir(),
+      hook_event_name: "PreToolUse",
+      session_id: "s1",
+      tool_input: {},
+      tool_name: "mcp__desk__finish",
+      tool_use_id: "t1",
+      transcript_path: "",
+    } as never,
+    "t1",
+    { signal: sig }
+  );
+  expect(JSON.stringify(helperDoor)).toContain("a helper at the door");
+  expect(await call(ownHook, "mcp__desk__finish", {})).toEqual({});
 
   // Refuses send command even under bypassPermissions.
   const refused = await call(ownHook, "Bash", {
@@ -530,7 +550,7 @@ test("claudeSdkRuntime drives start, talk (kept session), cancel, stop, usage ac
   await bg.begun;
   await rt.stop(bg.ref);
   expect(await bg.ended).toEqual({ ok: false, why: "cancelled" });
-  expect(rt.paused?.()).toBeUndefined();
+  expect(rt.paused?.(agent.model)).toBeUndefined();
 
   // Background failure returns ok: false.
   const fail1 = await rt.start(agent, "[fail]");

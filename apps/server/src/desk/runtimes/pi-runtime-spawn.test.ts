@@ -292,3 +292,39 @@ test("main session on pi runs with isolated tools, no skills or context files, n
   );
   expect(readdirSync(agentDir).filter((f) => f.endsWith(".tmp"))).toEqual([]);
 });
+
+test("the failures stop counts only invalid calls and resets on a success (bug A)", () => {
+  const c: Parameters<typeof runHeard>[0] = {
+    onBegun: () => undefined,
+    usage: {
+      contextFirst: null,
+      contextLast: null,
+      tokensCached: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+    },
+  };
+  const end = (isError: boolean, text: string) =>
+    runHeard(c, {
+      isError,
+      result: { content: [{ text }] },
+      toolName: "bash",
+      type: "tool_execution_end",
+    });
+  // Failing commands and guard refusals are answers, never a loop.
+  for (let i = 0; i < 6; i += 1) {
+    end(true, "Command exited with code 1");
+  }
+  end(true, "Life's send guard refused this call.");
+  expect(c.stopWhy).toBeUndefined();
+  for (let i = 0; i < 4; i += 1) {
+    end(true, 'Validation failed for tool "bash":\n  - command: required');
+  }
+  end(false, "ok");
+  for (let i = 0; i < 4; i += 1) {
+    end(true, 'Tool "bash" not found');
+  }
+  expect(c.stopWhy).toBeUndefined();
+  end(true, 'Invalid arguments for tool "bash": bad JSON');
+  expect(c.stopWhy).toBe("bash was called wrong 5 times");
+});

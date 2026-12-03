@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENT_POST_SIGNATURE } from "../core/names";
@@ -229,6 +229,51 @@ test("the hook's own command: exit 2 with the reason for a send, 0 for a read, 2
   expect(
     (await run(bash("ls"), { ...withFacts, LIFE_SEND_GUARD: "" })).code
   ).toBe(2);
+});
+
+test("a helper's call to the door is refused, the agent's own and a helper's other calls are not", async () => {
+  const door = { tool_input: {}, tool_name: "mcp__desk__finish" };
+  expect(sendRefusalOf({ ...door, isHelper: true }, facts)).toContain(
+    "a helper at the door"
+  );
+  expect(sendRefusalOf(door, facts)).toBeUndefined();
+  // Codex runs the guard on every tool its matcher names: MCP servers' too, the door's and any other.
+  for (const tool of ["mcp__desk__finish", "mcp__made_up__send", "Bash"]) {
+    expect(new RegExp(`^(${SEND_GUARD_HOOK.matcher})$`).test(tool)).toBe(true);
+  }
+  expect(
+    sendRefusalOf({ ...bash("ls"), isHelper: true }, facts)
+  ).toBeUndefined();
+  // Codex: the hook tells a helper by its session file's first line, which names its parent thread.
+  const dir = mkdtempSync(join(tmpdir(), "life-codex-session-"));
+  const fileOf = (meta: object) => {
+    const file = join(dir, `${crypto.randomUUID()}.jsonl`);
+    writeFileSync(
+      file,
+      `${JSON.stringify({ payload: meta, type: "session_meta" })}\n`
+    );
+    return file;
+  };
+  const run = (transcript_path: string) =>
+    exec(["sh", "-c", SEND_GUARD_HOOK.command], {
+      env: {
+        LIFE_BUN: process.execPath,
+        LIFE_SEND_FACTS: JSON.stringify(facts),
+        LIFE_SEND_GUARD: join(import.meta.dir, "send-guard-hook.ts"),
+        PATH: process.env.PATH ?? "",
+      },
+      stdin: JSON.stringify({ ...door, transcript_path }),
+    });
+  const helper = fileOf({
+    id: "t2",
+    parent_thread_id: "t1",
+    thread_source: "subagent",
+  });
+  expect((await run(helper)).code).toBe(2);
+  expect((await run(fileOf({ id: "t1", parent_thread_id: null }))).code).toBe(
+    0
+  );
+  expect((await run(join(dir, "missing.jsonl"))).code).toBe(0);
 });
 
 test.skipIf(!(await Bun.file(CODEX).exists()))(

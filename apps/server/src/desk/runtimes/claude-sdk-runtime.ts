@@ -17,14 +17,15 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { cliEnv, isOwnLife, WINDOWS } from "../../core/platform";
 import { exec, readProgram } from "../../core/proc";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
+import { denyPreToolUse, turnHooksOf } from "./claude-turn-hooks";
 import { isSecondLifeReading } from "./connector-reads-server";
 import {
   type Agent,
   DOOR_KEY_ENV,
   READS_SERVER,
   type Run,
-  type RunEnd,
   type Runtime,
+  SILENT_MODEL_MS,
   type Update,
   type Usage,
 } from "./contract";
@@ -46,9 +47,11 @@ import {
   type Open,
   type SessionRow,
   sessionRuntime,
+  type TurnOutcome,
   turnSlot,
   withinLaunch,
 } from "./session-runtime";
+import { inTurnSpendingStop } from "./spending-in-turn";
 import { pruneResults, resultTextOf } from "./tool-results";
 
 // Claude Code native runtime over `@anthropic-ai/claude-agent-sdk` (`query()`): one subprocess per turn (`start`,
@@ -109,14 +112,6 @@ function supportsInitializeMcp(program: string): Promise<boolean> {
   return check;
 }
 
-const denyPreToolUse = (reason: string) => ({
-  hookSpecificOutput: {
-    hookEventName: "PreToolUse" as const,
-    permissionDecision: "deny" as const,
-    permissionDecisionReason: reason,
-  },
-});
-
 /**
  * The `PreToolUse` hook enforcing Life's send guard (for `isOwn`) or the second-Life tool prefix allowlist (for
  * `!isOwn`). Runs under `bypassPermissions` and fails closed on any unexpected error.
@@ -144,7 +139,11 @@ export function sendGuardHookOf(
             );
       }
       const why = sendRefusalOf(
-        { tool_input: input.tool_input, tool_name: input.tool_name },
+        {
+          isHelper: input.agent_id !== undefined,
+          tool_input: input.tool_input,
+          tool_name: input.tool_name,
+        },
         facts
       );
       return why ? denyPreToolUse(why) : {};
@@ -284,6 +283,7 @@ async function claudeEnvOf(
     ...cliEnv(),
     ...(isOwn ? await loginEnvLess(CLAUDE_ENGINE_KEYS) : {}),
     ...(reads ? reads.processEnv : {}),
+    CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS: String(SILENT_MODEL_MS),
     LIFE_DESK_AGENT: a.id,
     ...(isMcpArgv ? { [DOOR_KEY_ENV]: a.door.key } : {}),
     ...(isOwn && a.isMainSession
@@ -309,10 +309,13 @@ export async function claudeQueryOptionsOf(
     program: string;
     ref: string;
     resume?: string;
+    /** The connection's own hooks on the running turn (`turnHooksOf`): its spending stop, his context again. */
+    turnHooks?: { post: HookCallback; pre: HookCallback };
     useInitializeMcp: boolean;
   }
 ): Promise<Options> {
-  const { isAsk, isOwn, program, ref, resume, useInitializeMcp } = opts;
+  const { isAsk, isOwn, program, ref, resume, turnHooks, useInitializeMcp } =
+    opts;
   const isMcpArgv = !useInitializeMcp;
   const reads = readsStdioOf(a, isOwn, isMcpArgv);
   const allowedPrefixes = isOwn
@@ -334,8 +337,12 @@ export async function claudeQueryOptionsOf(
     hooks: {
       PostToolUse: [
         { hooks: [resultHookOf(CLAUDE_RESULTS)], matcher: OUTSIDE_MATCHER },
+        ...(turnHooks ? [{ hooks: [turnHooks.post], matcher: ".*" }] : []),
       ],
-      PreToolUse: [{ hooks: [hook], matcher: SEND_GUARD_HOOK.matcher }],
+      PreToolUse: [
+        { hooks: [hook], matcher: SEND_GUARD_HOOK.matcher },
+        ...(turnHooks ? [{ hooks: [turnHooks.pre], matcher: ".*" }] : []),
+      ],
     },
     includePartialMessages: true,
     mcpServers: claudeMcpServersOf(a, reads, isMcpArgv),
@@ -422,13 +429,38 @@ function userMessageQueue() {
 }
 
 interface ActiveTurn extends ActiveTurnBase {
+  /** The last API error an answer of the turn carried (`SDKAssistantMessage.error`). */
+  apiError?: string;
+  /** The main thread's tool calls so far (`IN_FORCE_EVERY`). */
+  calls: number;
+  /** Each answer's usage by its message id (an answer comes once per block, with the same usage). */
+  spent: Map<string, Usage>;
   toolTitles: Map<string, string>;
 }
 
-function resultOf(
+/** Claude's answer errors that are its provider's: the account, the plan's limits, an overload, the API's own fault. */
+const CLAUDE_PROVIDER_ERRORS = new Set([
+  "account_on_hold",
+  "authentication_failed",
+  "billing_error",
+  "cloud_credential_error",
+  "oauth_org_not_allowed",
+  "overloaded",
+  "rate_limit",
+  "server_error",
+]);
+
+/** Claude's turn endings that are its provider's (`terminal_reason`); max turns, a budget, a prompt too long are not. */
+const CLAUDE_PROVIDER_ENDS = new Set([
+  "api_error",
+  "blocking_limit",
+  "rapid_refill_breaker",
+]);
+
+export function claudeTurnOutcomeOf(
   msg: SDKResultMessage,
-  heard: { first: number | null; last: number | null }
-): { end: RunEnd; isAnswered: boolean; logged: Record<string, unknown> } {
+  heard: { apiError?: string; first: number | null; last: number | null }
+): TurnOutcome {
   const u = msg.usage;
   const usage: Usage | undefined = u
     ? {
@@ -440,7 +472,7 @@ function resultOf(
       }
     : undefined;
   if (msg.subtype === "success" && !msg.is_error) {
-    return { end: { ok: true, usage }, isAnswered: true, logged: {} };
+    return { end: { ok: true, usage }, isProviderError: false, logged: {} };
   }
   const why =
     msg.subtype === "success"
@@ -448,7 +480,9 @@ function resultOf(
       : msg.errors.join("; ") || msg.subtype;
   return {
     end: { ok: false, why },
-    isAnswered: true,
+    isProviderError:
+      CLAUDE_PROVIDER_ERRORS.has(heard.apiError ?? "") ||
+      CLAUDE_PROVIDER_ENDS.has(msg.terminal_reason ?? ""),
     logged: { error: why },
   };
 }
@@ -492,6 +526,7 @@ function handleAssistantMessage(message: unknown, turn: ActiveTurn) {
   turn.onBegun();
   const msg = message as
     | {
+        id?: string;
         content?: {
           id?: string;
           input?: unknown;
@@ -502,6 +537,7 @@ function handleAssistantMessage(message: unknown, turn: ActiveTurn) {
           cache_creation_input_tokens?: number;
           cache_read_input_tokens?: number;
           input_tokens?: number;
+          output_tokens?: number;
         };
       }
     | undefined;
@@ -519,10 +555,29 @@ function handleAssistantMessage(message: unknown, turn: ActiveTurn) {
       }
     }
   }
-  const u = msg?.usage;
-  if (!u) {
-    return;
+  if (msg?.usage) {
+    usageHeard(turn, msg.id ?? crypto.randomUUID(), msg.usage);
   }
+}
+
+/** An answer's `usage` (Claude's API counts): its spend so far, and the context it filled. */
+function usageHeard(
+  turn: ActiveTurn,
+  id: string,
+  u: {
+    cache_creation_input_tokens?: number;
+    cache_read_input_tokens?: number;
+    input_tokens?: number;
+    output_tokens?: number;
+  }
+) {
+  turn.spent.set(id, {
+    contextFirst: null,
+    contextLast: null,
+    tokensCached: u.cache_read_input_tokens ?? 0,
+    tokensIn: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
+    tokensOut: u.output_tokens ?? 0,
+  });
   const used =
     (u.input_tokens ?? 0) +
     (u.cache_read_input_tokens ?? 0) +
@@ -568,11 +623,12 @@ function handleSdkMessage(msg: SDKMessage, turn: ActiveTurn) {
   if (msg.type === "stream_event" && msg.parent_tool_use_id === null) {
     handleStreamEvent(msg.event as never, turn);
   } else if (msg.type === "assistant" && msg.parent_tool_use_id === null) {
+    turn.apiError = msg.error;
     handleAssistantMessage(msg.message, turn);
   } else if (msg.type === "user" && msg.parent_tool_use_id === null) {
     handleUserToolResults(msg.message, turn);
   } else if (msg.type === "result") {
-    turn.resolve(resultOf(msg, turn));
+    turn.resolve(claudeTurnOutcomeOf(msg, turn));
   }
 }
 
@@ -589,12 +645,24 @@ const openOf =
       deps.supportsInitialize ?? supportsInitializeMcp
     )(program);
     const ref = resume ?? randomUUID();
+    const spending = inTurnSpendingStop(a.door);
+    let inForce = "";
+    const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
     const options = await claudeQueryOptionsOf(a, {
       isAsk,
       isOwn,
       program,
       ref,
       resume,
+      turnHooks: turnHooksOf(
+        a,
+        () => turns.current,
+        () => inForce,
+        spending,
+        () => {
+          q.interrupt().catch(() => undefined);
+        }
+      ),
       useInitializeMcp,
     });
     const input = userMessageQueue();
@@ -618,8 +686,6 @@ const openOf =
       q.close();
     });
 
-    const turns = turnSlot<ActiveTurn>(a.id, isAsk, pause);
-
     const exited = (async () => {
       try {
         for await (const msg of q) {
@@ -630,20 +696,23 @@ const openOf =
       } catch (error) {
         turns.current?.resolve({
           end: { ok: false, why: (error as Error).message || String(error) },
-          isAnswered: false,
+          isProviderError: false,
           logged: errorOf(fromModel(error)),
         });
       } finally {
         turns.current?.resolve({
           end: { ok: false, why: "Claude exited before finishing the turn" },
-          isAnswered: false,
+          isProviderError: false,
           logged: { error: "exited" },
         });
       }
     })();
 
     const prompt = (message: string, onUpdate?: (u: Update) => void): Run => {
+      spending.begin();
       const { begun, ended } = turns.begin(onUpdate, {
+        calls: 0,
+        spent: new Map(),
         toolTitles: new Map(),
       });
       input.push({
@@ -674,7 +743,16 @@ const openOf =
       await Promise.race([exited, Bun.sleep(EXIT_WITHIN_MS)]);
     };
 
-    return { close, exited, prompt, ref, stop };
+    return {
+      close,
+      exited,
+      inForce: (text: string) => {
+        inForce = text;
+      },
+      prompt,
+      ref,
+      stop,
+    };
   };
 
 /** Claude Code's host row (`SessionRow`). */
@@ -693,7 +771,7 @@ export const claudeSdkRuntime = (
   keepWarm?: number,
   deps: ClaudeSdkDeps = {}
 ): Runtime => {
-  const pause = providerPause();
+  const pause = providerPause("claude");
   return {
     ...sessionRuntime(
       claudeSessionRow(isOwn),

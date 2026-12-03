@@ -4,7 +4,7 @@ import { log } from "../../core/log";
 import type { Agent, CallUsage, RunEnd, Update, Usage } from "./contract";
 import { PI_EXTENSION_COMMAND, TOOL_SCHEMAS } from "./pi-extension";
 import { SPENDING_TOOLS, type SpentDetails } from "./pi-subagent";
-import type { providerPause } from "./provider-pause";
+import { isProviderFailure, type providerPause } from "./provider-pause";
 import {
   type ActiveTurnBase,
   type Connection,
@@ -73,7 +73,7 @@ export interface PiLine {
 
 /** The run in progress on a connection: what it heard so far, and how to settle it. */
 interface ActiveTurn extends ActiveTurnBase {
-  /** Failed calls by tool: at `FAILED_CALLS_STOP` of one, the turn stops (`stopWhy`). */
+  /** Invalid calls by tool since its last success: at `FAILED_CALLS_STOP` of one, the turn stops (`stopWhy`). */
   failed?: Map<string, number>;
   /** It ended past its compaction point (`compactAtOf`): its session is compacting before it ends. */
   isCompacting?: boolean;
@@ -91,8 +91,16 @@ type HeardTurn = Pick<
   "failed" | "onBegun" | "onUpdate" | "stop" | "stopWhy" | "usage" | "why"
 >;
 
-/** A turn stops once one tool has failed this many times in it (the v4 plan, bundle C, after Nod's `toolProgress`). */
+/** A turn stops once one tool was called wrong this many times with no success between (after Nod's `toolProgress`). */
 const FAILED_CALLS_STOP = 5;
+
+/**
+ * pi's refusal of a call it could not make (an unknown tool, arguments that don't parse or fit its schema; Nod's
+ * `invalidToolCall`): only these count. A command that exits non-zero, a refusal of the send guard or the spending stop
+ * is an answer the agent can act on, never a loop.
+ */
+const INVALID_CALL =
+  /^(?:Validation failed for tool |Invalid (?:arguments for tool |[\w ]+ (?:input[.:]|arguments(?: at|[.:])))|Tool \S+ not found)/;
 
 /** What a pi line tells the run's listener, if anything. */
 function updateOf(l: PiLine): Update | undefined {
@@ -161,13 +169,21 @@ function spentOf(l: PiLine): CallUsage[] {
 const isSpendingToolEnd = (l: PiLine) =>
   l.type === "tool_execution_end" && SPENDING_TOOLS.includes(l.toolName ?? "");
 
-/** A failed tool call: at `FAILED_CALLS_STOP` of one tool, the turn is to stop (`stopWhy`). */
-function failedHeard(c: HeardTurn, tool: string) {
+/** A tool call's end: a success clears its tool's count, an invalid call adds one; at `FAILED_CALLS_STOP`, the turn is to stop (`stopWhy`). */
+function toolEndHeard(c: HeardTurn, l: PiLine) {
+  const tool = l.toolName ?? "";
   c.failed ??= new Map();
+  if (!l.isError) {
+    c.failed.delete(tool);
+    return;
+  }
+  if (!INVALID_CALL.test(l.result?.content?.[0]?.text ?? "")) {
+    return;
+  }
   const n = (c.failed.get(tool) ?? 0) + 1;
   c.failed.set(tool, n);
   if (n >= FAILED_CALLS_STOP) {
-    c.stopWhy ??= `${tool} failed ${n} times`;
+    c.stopWhy ??= `${tool} was called wrong ${n} times`;
   }
 }
 
@@ -191,8 +207,8 @@ export function runHeard(c: HeardTurn, l: PiLine): RunEnd | undefined {
   if (l.type === "message_update") {
     c.onBegun();
   }
-  if (l.type === "tool_execution_end" && l.isError) {
-    failedHeard(c, l.toolName ?? "");
+  if (l.type === "tool_execution_end") {
+    toolEndHeard(c, l);
   }
   if (l.type === "message_end" && l.message?.role === "assistant") {
     addUsage(c.usage, l.message.usage);
@@ -285,10 +301,20 @@ function eventHeard(
   return ended;
 }
 
+/** The HTTP status at the head of pi's error message (`429 …`, `… status code 503`), if it names one. */
+const STATUS = /^(\d{3})\b|status(?: code)?:? (\d{3})\b/i;
+
+/** Whether pi's error message `why` is its provider's (`isProviderFailure`): by its status when it names one. */
+export const isPiProviderError = (why = "") => {
+  const m = STATUS.exec(why);
+  const status = m ? Number(m[1] ?? m[2]) : undefined;
+  return isProviderFailure(status, why);
+};
+
 /** Outcome passed to `turnSlot`: logged by its stop reason only, a code word (pi's error message can echo the call). */
 const outcomeOf = (c: ActiveTurn, end: RunEnd): TurnOutcome => ({
   end,
-  isAnswered: c.stop === "error",
+  isProviderError: c.stop === "error" && isPiProviderError(c.why),
   logged: { error: c.stop ?? "ended" },
 });
 
@@ -317,7 +343,7 @@ export const piOpenOf =
       opening
     );
     const answers = new Map<string, (l: PiLine) => void>();
-    const turns = turnSlot<ActiveTurn>(a.id, isAsk, pause);
+    const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
     let asked = 0;
     const send = (line: object) =>
       child.stdin.write(`${JSON.stringify(line)}\n`);
@@ -370,7 +396,7 @@ export const piOpenOf =
       const c = turns.current;
       c?.resolve({
         end: { ok: false, why: "pi exited" },
-        isAnswered: false,
+        isProviderError: false,
         logged: { error: c.stop ?? "ended" },
       });
     });
@@ -416,7 +442,7 @@ export const piOpenOf =
         if (why) {
           turn.resolve({
             end: { ok: false, why },
-            isAnswered: false,
+            isProviderError: false,
             logged: { error: turn.stop ?? "ended" },
           });
         }
@@ -435,5 +461,13 @@ export const piOpenOf =
       mkdirSync(dirname(inForceFile), { recursive: true });
       writeFileSync(inForceFile, text, { mode: 0o600 });
     };
-    return { close, exited, inForce, prompt, ref, stop };
+    return {
+      close,
+      exited,
+      inForce,
+      isInForceOnEveryRequest: true,
+      prompt,
+      ref,
+      stop,
+    };
   };

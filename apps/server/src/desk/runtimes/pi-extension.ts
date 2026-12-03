@@ -14,6 +14,7 @@ import { SEND_FACTS_ENV, type SendFacts, sendRefusalOf } from "../send-guard";
 import { type ClaudeHookGroup, runClaudeHooks } from "./claude-hooks";
 import { DOOR_KEY_ENV, READS_SERVER } from "./contract";
 import { registerSubagent } from "./pi-subagent";
+import { inTurnSpendingStop } from "./spending-in-turn";
 import { DOOR_TOOL, pruneResults, resultTextOf } from "./tool-results";
 import { registerWebFetch, registerWebSearch } from "./web-tools";
 
@@ -340,56 +341,22 @@ const turnBilledOf = (entries: readonly SessionEntry[]) =>
       0
     );
 
-/** How many calls past the spending stop are refused before the turn is aborted. */
-const REFUSALS_AT_STOP = 5;
-
-/**
- * The spending stop inside a turn (the v4.1 plan): after each tool call, what the turn was billed goes to the door
- * (`POST /spending/<agent>`); once the desk answers a stop, every later call but the door's (its notes, its card, its
- * wait) is refused with the desk's line, so the turn ends there; at the `REFUSALS_AT_STOP`th refusal the turn is
- * aborted. A door that cannot answer stops nothing.
- * ponytail: the turn's spending tools (subagents, searches) are not counted here; the desk counts them at the turn's end.
- */
+/** The spending stop inside a turn (`spending-in-turn.ts`): what the turn was billed goes to the door after each call. */
 function stopAtSpendingStop(
   pi: ExtensionAPI,
   door: { key: string; url: string }
 ) {
-  const url = door.url.replace("/mcp/", "/spending/");
-  let stop: string | undefined;
-  let refused = 0;
-  pi.on("agent_start", () => {
-    stop = undefined;
-    refused = 0;
-  });
+  const stop = inTurnSpendingStop(door);
+  pi.on("agent_start", () => stop.begin());
   pi.on("tool_result", async (_event, ctx) => {
-    if (stop) {
-      return;
-    }
-    const usd = turnBilledOf(ctx.sessionManager.getBranch());
-    const r = await fetch(url, {
-      body: JSON.stringify({ usd }),
-      headers: {
-        authorization: `Bearer ${door.key}`,
-        "content-type": "application/json",
-      },
-      method: "POST",
-    }).catch(() => undefined);
-    const answer =
-      r?.status === 200
-        ? ((await r.json()) as { stop: string | null })
-        : undefined;
-    stop = answer?.stop ?? undefined;
+    await stop.heard(turnBilledOf(ctx.sessionManager.getBranch()));
   });
   pi.on("tool_call", (event, ctx) => {
-    if (!stop || event.toolName.startsWith(DOOR_TOOL)) {
-      return;
-    }
-    refused += 1;
-    // An agent that keeps calling past the stop is ended there.
-    if (refused >= REFUSALS_AT_STOP) {
+    const { isEnd, why } = stop.callOf(event.toolName);
+    if (isEnd) {
       ctx.abort();
     }
-    return { block: true, reason: stop };
+    return why ? { block: true, reason: why } : undefined;
   });
 }
 

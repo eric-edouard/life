@@ -6,6 +6,17 @@
 /** The variable a runtime's process gets its door's key in (Claude expands it in the door's header; pi's extension reads it). */
 export const DOOR_KEY_ENV = "LIFE_DESK_KEY";
 
+/**
+ * A model silent this long on a request (no header) fails it, which the runtime's own retry asks again (the v4 plan,
+ * bundle C): pi's `httpIdleTimeoutMs`, Claude's `CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS` (its stream-idle watchdog is on
+ * by default, 5 min at least). Codex keeps its own `stream_idle_timeout_ms` (5 min): 0.172 refuses to change a
+ * built-in provider's.
+ */
+export const SILENT_MODEL_MS = 30_000;
+
+/** Every this many tool calls of a turn's own thread, `Agent.inForce` is said again (Claude, Codex), so a long turn keeps his context fresh. */
+export const IN_FORCE_EVERY = 20;
+
 /** The MCP server name of the connector's reads in an agent's session (`mcp__life_connector__<tool>`); `life` is the door's in his own sessions. */
 export const READS_SERVER = "life_connector";
 
@@ -107,10 +118,11 @@ export interface Runtime {
   /** Keeps session `ref` open for `agent` with no prompt (his presence on Ask Life), as `talk` keeps it; refused with `SessionLive` while anything else runs it. */
   keep: (agent: Agent, ref: string) => Promise<void>;
   /**
-   * Why background turns wait now though the program runs (its model provider failing, `provider-pause.ts`); none when
-   * they may run. Read only by the desk's wake of a due turn: his own asks, starts and moves never wait on it.
+   * Why background turns on `model` (`Agent.model`) wait now though the program runs (its model provider failing,
+   * `provider-pause.ts`); none when they may run. Read only by the desk's wake of a due turn: his own asks, starts and
+   * moves never wait on it.
    */
-  paused?: () => string | undefined;
+  paused?: (model: string | null) => string | undefined;
   /** Launches `message` in the session now, answering once the run is launched (`Run.begun` says when the turn is under way); refused with `SessionLive` while anything else runs it. */
   send: (agent: Agent, ref: string, message: string) => Promise<Run>;
   /** Starts a session in `agent.folder` with `brief` as its first message, answering once its run is launched: its ref, and a link that opens it. */

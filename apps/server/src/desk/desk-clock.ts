@@ -14,6 +14,7 @@ import {
   type EventRow,
   filtersOf,
   lastTurns,
+  modelOf,
   openAssignments,
   openTurn,
   readCursor,
@@ -685,7 +686,10 @@ export async function wakeDue(desk: Desk) {
         : null;
     if (
       stop !== "waits" &&
-      !((await blockOnce(a.runtime)) || desk.runtimes[a.runtime]?.paused?.())
+      !(
+        (await blockOnce(a.runtime)) ||
+        desk.runtimes[a.runtime]?.paused?.(modelOf(a).model)
+      )
     ) {
       started += (await wake(desk, a, d.s, stop ?? undefined)) ? 1 : 0;
     }

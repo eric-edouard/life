@@ -137,11 +137,12 @@ export const codexHooksToml = () => `{${codexHooksBody()}}`;
 
 /**
  * The trust Codex needs to run Life's hooks, hooks of the session's flags: the hashes `program` gives them (`hooks/list`
- * of its app server, asked once per process), as `hooks.state`. Throws when it gives none for the guard: no agent runs
- * unguarded.
+ * of its app server), as `hooks.state`, checked at each start: asked again whenever the program changed (an update),
+ * else from this process's last answer. Throws when it gives none for the guard: no agent runs unguarded.
  */
 export function readCodexHooksTrust(program: string, env = cliEnv()) {
-  const asked = codexTrust.get(program);
+  const at = `${program}@${statSync(program, { throwIfNoEntry: false })?.mtimeMs}`;
+  const asked = codexTrust.get(at);
   if (asked) {
     return asked;
   }
@@ -169,14 +170,14 @@ export function readCodexHooksTrust(program: string, env = cliEnv()) {
         .map((h) => [h.key, { trusted_hash: h.currentHash as string }])
     );
     if (!hashes[CODEX_GUARD_KEY]) {
-      codexTrust.delete(program);
+      codexTrust.delete(at);
       throw new Error(
         "Codex gave no hash for Life's send guard: no agent starts unguarded"
       );
     }
     return hashes;
   })();
-  codexTrust.set(program, trust);
+  codexTrust.set(at, trust);
   return trust;
 }
 

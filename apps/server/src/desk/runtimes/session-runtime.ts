@@ -69,8 +69,10 @@ export interface Connection {
   close: () => Promise<void>;
   /** Settles when the adapter's process is gone. */
   exited: Promise<void>;
-  /** Sets what holds on every request of the session (`Agent.inForce`); none: the runtime puts it ahead of each message. */
+  /** Sets what holds on every request of the session (`Agent.inForce`), set before each prompt. */
   inForce?: (text: string) => void;
+  /** The runtime puts `inForce` on every request itself (pi); else it leads each message. */
+  isInForceOnEveryRequest?: boolean;
   /** Sends `message` as one run on the session; `onUpdate` hears what its model says and does. */
   prompt: (message: string, onUpdate?: (u: Update) => void) => Run;
   ref: string;
@@ -152,7 +154,8 @@ export async function withinLaunch(
 
 export interface TurnOutcome {
   end: RunEnd;
-  isAnswered: boolean;
+  /** It failed on its model provider (`isProviderFailure`): a background turn's opens the pause. */
+  isProviderError: boolean;
   logged: Record<string, unknown>;
 }
 
@@ -167,7 +170,7 @@ export interface ActiveTurnBase {
 
 /** Shared active-turn state (`current`, `ended`, `cancel`) and `{ begun, ended }` + `providerPause` lifecycle for a native runtime connection. */
 export function turnSlot<T extends ActiveTurnBase>(
-  agentId: string,
+  a: Agent,
   isAsk: boolean | undefined,
   pause: ReturnType<typeof providerPause>
 ) {
@@ -189,14 +192,16 @@ export function turnSlot<T extends ActiveTurnBase>(
       const done = new Promise<TurnOutcome>((resolve) => {
         resolveTurn = resolve;
       });
-      const turnEnded = done.then(({ end, isAnswered, logged }) => {
-        if (end.ok || (isAnswered && !isAsk)) {
-          pause.heard(!end.ok);
+      const turnEnded = done.then(({ end, isProviderError, logged }) => {
+        if (end.ok) {
+          pause.heard(a.model, "ok");
+        } else if (isProviderError && !isAsk) {
+          pause.heard(a.model, "provider");
         }
         beginFail(new Error(end.why ?? "it ended before the turn began"));
         if (!end.ok) {
           log("desk.runtime", {
-            agent: agentId,
+            agent: a.id,
             ...logged,
             ok: false,
             what: "turn",
@@ -219,7 +224,7 @@ export function turnSlot<T extends ActiveTurnBase>(
             turn.isCancelled
               ? {
                   end: { ok: false, why: "cancelled" },
-                  isAnswered: false,
+                  isProviderError: false,
                   logged: { error: "cancelled" },
                 }
               : r
@@ -265,13 +270,12 @@ export type Open = (
   isAsk?: boolean
 ) => Promise<Connection>;
 
-/** `message` as the session is sent it: on a runtime that adds `Agent.inForce` itself, as it is; else after it. */
+/** `message` as the session is sent it: on a runtime that adds `Agent.inForce` to every request itself, as it is; else after it. */
 function promptOf(c: Connection, a: Agent, message: string) {
-  if (c.inForce) {
-    c.inForce(a.inForce ?? "");
-    return message;
-  }
-  return a.inForce ? `${a.inForce}\n\n${message}` : message;
+  c.inForce?.(a.inForce ?? "");
+  return a.inForce && !c.isInForceOnEveryRequest
+    ? `${a.inForce}\n\n${message}`
+    : message;
 }
 
 /** Logs an ask's timings (`desk.runtime`, `what: "ask"`): to its first step, its first words and its whole answer, in ms; nothing waits on them. */

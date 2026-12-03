@@ -25,7 +25,12 @@ import {
   connectorReadsOf,
   isSecondLifeReading,
 } from "./connector-reads-server";
-import { type Agent, READS_SERVER, type Runtime } from "./contract";
+import {
+  type Agent,
+  READS_SERVER,
+  type Runtime,
+  SILENT_MODEL_MS,
+} from "./contract";
 import {
   GATED_KEYS,
   loginEnvLess,
@@ -181,9 +186,6 @@ const PI_RESERVE_TOKENS = 16_384;
 export const compactAtOf = (window: number | undefined) =>
   window ? Math.floor(window * COMPACT_SHARE) : Number.POSITIVE_INFINITY;
 
-/** A model silent this long (no header, no byte) fails its request, which pi's own retry asks again (the v4 plan, bundle C). */
-const SILENT_RETRY_MS = 30_000;
-
 /** The settings of Life's agent folder for pi, written whole at each spawn: `window` is the model's context, if known. */
 const settingsOf = (
   claude: string | undefined,
@@ -206,7 +208,7 @@ const settingsOf = (
     "-builtin:tool-search",
     "-builtin:llama.cpp",
   ],
-  httpIdleTimeoutMs: SILENT_RETRY_MS,
+  httpIdleTimeoutMs: SILENT_MODEL_MS,
   quietStartup: true,
   // Life's own skills (the engineering playbook), then his where Claude Code reads them, beside `~/.agents/skills`, which
   // pi reads itself.
@@ -527,7 +529,7 @@ export const piRuntime = (
   launchWithin = LAUNCH_WITHIN_MS,
   keepWarm?: number
 ): Runtime => {
-  const pause = providerPause();
+  const pause = providerPause("pi");
   return {
     ...sessionRuntime(row, piOpenOf(row, launchWithin, pause), keepWarm),
     paused: pause.block,

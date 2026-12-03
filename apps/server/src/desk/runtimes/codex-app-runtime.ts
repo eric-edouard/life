@@ -5,6 +5,7 @@ import { readProgram } from "../../core/proc";
 import { CODEX_AGENT_OFF, CODEX_HOME, CODEX_OFF } from "../../models/llm";
 import {
   type Agent,
+  IN_FORCE_EVERY,
   READS_SERVER,
   type Run,
   type Runtime,
@@ -20,7 +21,7 @@ import {
   readCodexSessionState,
   readsStdioOf,
 } from "./host-sessions";
-import { providerPause } from "./provider-pause";
+import { isProviderFailure, providerPause } from "./provider-pause";
 import {
   type ActiveTurnBase,
   LAUNCH_WITHIN_MS,
@@ -31,6 +32,7 @@ import {
   turnSlot,
   withinLaunch,
 } from "./session-runtime";
+import { inTurnSpendingStop, runningUsdOf } from "./spending-in-turn";
 
 // Codex native runtime over per-turn `codex app-server` (JSON-RPC 2.0 over stdio NDJSON): one process per turn
 // (`start`, `send`) via `spawnFor` (which sets `LIFE_DESK_AGENT` for per-agent resource accounting), or kept open
@@ -186,6 +188,10 @@ export function approvalReplyOf(
 }
 
 interface ActiveTurn extends ActiveTurnBase {
+  /** The tools its own thread started so far (`IN_FORCE_EVERY`). */
+  calls: number;
+  /** The spending stop's line was steered into it. */
+  isStopSteered?: boolean;
   prevTotal?: TokenBreakdown;
   total?: TokenBreakdown;
   turnId?: string;
@@ -278,30 +284,67 @@ function codexTurnUsageOf(
   };
 }
 
+/** Codex's `codexErrorInfo` values that are its provider's: limits, an overload, auth, its own fault. */
+const CODEX_PROVIDER_ERRORS = new Set([
+  "apiKeySpendLimitExceeded",
+  "flexUnavailable",
+  "internalServerError",
+  "organizationSpendLimitExceeded",
+  "projectSpendLimitExceeded",
+  "rateLimitExceeded",
+  "serverOverloaded",
+  "unauthorized",
+  "usageLimitExceeded",
+]);
+
+/** Whether a failed turn's `codexErrorInfo` is its provider's; a connection failure is by its status (`isProviderFailure`), one with none is. */
+export function isCodexProviderError(info: unknown) {
+  if (typeof info === "string") {
+    return CODEX_PROVIDER_ERRORS.has(info);
+  }
+  const lost = Object.values((info ?? {}) as object)[0] as
+    | { httpStatusCode?: number | null }
+    | undefined;
+  if (!(info && typeof lost === "object" && lost && "httpStatusCode" in lost)) {
+    return false;
+  }
+  return (
+    lost.httpStatusCode === null ||
+    isProviderFailure(lost.httpStatusCode ?? undefined)
+  );
+}
+
 function handleTurnCompleted(
   params: Record<string, unknown>,
   turn: ActiveTurn
 ) {
   const t = params.turn as
-    | { error?: { message?: string } | null; status?: string }
+    | {
+        error?: { codexErrorInfo?: unknown; message?: string } | null;
+        status?: string;
+      }
     | undefined;
   const { prevTotal, total } = turn;
   const usage = total
     ? codexTurnUsageOf(total, prevTotal, turn.first, turn.last)
     : undefined;
   if (t?.status === "completed") {
-    turn.resolve({ end: { ok: true, usage }, isAnswered: true, logged: {} });
+    turn.resolve({
+      end: { ok: true, usage },
+      isProviderError: false,
+      logged: {},
+    });
   } else if (t?.status === "interrupted") {
     turn.resolve({
       end: { ok: false, why: "cancelled" },
-      isAnswered: false,
+      isProviderError: false,
       logged: { error: "cancelled" },
     });
   } else {
     const why = t?.error?.message ?? t?.status ?? "failed";
     turn.resolve({
       end: { ok: false, why },
-      isAnswered: true,
+      isProviderError: isCodexProviderError(t?.error?.codexErrorInfo),
       logged: { error: why },
     });
   }
@@ -364,6 +407,12 @@ function dispatchRpcLine(
   ctx: {
     current: () => ActiveTurn | undefined;
     isOwn: boolean;
+    /** Heard after the turn handled a notification (`watchTurnOf`). */
+    onNotified: (
+      method: string,
+      params: Record<string, unknown>,
+      turn: ActiveTurn
+    ) => void;
     onResumeTotal: (total: TokenBreakdown) => void;
     pending: Map<
       number,
@@ -408,6 +457,7 @@ function dispatchRpcLine(
   const turn = msg.method ? ctx.current() : undefined;
   if (msg.method && turn) {
     handleNotification(msg.method, msg.params, turn);
+    ctx.onNotified(msg.method, msg.params ?? {}, turn);
   } else if (msg.method === "thread/tokenUsage/updated") {
     // Capture lifetime thread totals replayed during `thread/resume` before the first turn starts.
     const total = (
@@ -417,6 +467,65 @@ function dispatchRpcLine(
       ctx.onResumeTotal(total);
     }
   }
+}
+
+/**
+ * A Codex turn's spending stop and his context (its hooks are commands, so the turn is told by `turn/steer`): its
+ * running tokens priced at each usage update, the stop's line steered in once, the `REFUSALS_AT_STOP`th tool past it
+ * (the door's never) interrupts; every `IN_FORCE_EVERY` tools of its own thread (a helper's skipped), `inForce` again.
+ */
+export function watchTurnOf(
+  a: Agent,
+  thread: () => string,
+  inForce: () => string,
+  spending: ReturnType<typeof inTurnSpendingStop>,
+  request: (method: string, params: Record<string, unknown>) => Promise<unknown>
+) {
+  const steer = (turn: ActiveTurn, text: string) => {
+    if (turn.turnId) {
+      request("turn/steer", {
+        expectedTurnId: turn.turnId,
+        input: [{ text, text_elements: [], type: "text" }],
+        threadId: thread(),
+      }).catch(() => undefined);
+    }
+  };
+  return (
+    method: string,
+    params: Record<string, unknown>,
+    turn: ActiveTurn
+  ) => {
+    if (params.threadId !== thread()) {
+      return;
+    }
+    if (method === "thread/tokenUsage/updated" && turn.total) {
+      const usage = codexTurnUsageOf(turn.total, turn.prevTotal, null, null);
+      spending.heard(runningUsdOf("codex", a.model, [usage])).then((line) => {
+        if (line && !turn.isStopSteered) {
+          turn.isStopSteered = true;
+          steer(turn, line);
+        }
+      });
+      return;
+    }
+    const item = params.item as Record<string, unknown> | undefined;
+    const u =
+      method === "item/started" && item ? itemUpdateOf(item, "") : undefined;
+    if (u?.kind !== "working") {
+      return;
+    }
+    turn.calls += 1;
+    if (spending.callOf(u.title).isEnd && turn.turnId) {
+      request("turn/interrupt", {
+        threadId: thread(),
+        turnId: turn.turnId,
+      }).catch(() => undefined);
+    }
+    const text = inForce();
+    if (text && turn.calls % IN_FORCE_EVERY === 0) {
+      steer(turn, text);
+    }
+  };
 }
 
 const openOf =
@@ -450,7 +559,7 @@ const openOf =
         resolve: (r: Record<string, unknown>) => void;
       }
     >();
-    const turns = turnSlot<ActiveTurn>(a.id, isAsk, pause);
+    const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
 
     const sendLine = (msg: Record<string, unknown>) => {
       if (!child.stdin.destroyed) {
@@ -472,11 +581,21 @@ const openOf =
     };
 
     let lastThreadTotal: TokenBreakdown | undefined;
+    let ref = resume ?? "";
+    let inForce = "";
+    const spending = inTurnSpendingStop(a.door);
     let buffer = "";
     child.stdout.setEncoding("utf8");
     const rpcCtx = {
       current: () => turns.current,
       isOwn,
+      onNotified: watchTurnOf(
+        a,
+        () => ref,
+        () => inForce,
+        spending,
+        request
+      ),
       onResumeTotal: (total: TokenBreakdown) => {
         lastThreadTotal = total;
       },
@@ -499,12 +618,11 @@ const openOf =
       pending.clear();
       turns.current?.resolve({
         end: { ok: false, why: "codex app-server exited" },
-        isAnswered: false,
+        isProviderError: false,
         logged: { error: "exited" },
       });
     });
 
-    let ref = resume ?? "";
     const setup = (async () => {
       await request("initialize", {
         capabilities: { experimentalApi: true },
@@ -541,7 +659,9 @@ const openOf =
     );
 
     const prompt = (message: string, onUpdate?: (u: Update) => void): Run => {
+      spending.begin();
       const { begun, ended, turn } = turns.begin(onUpdate, {
+        calls: 0,
         prevTotal: lastThreadTotal,
       });
       request("turn/start", {
@@ -556,7 +676,7 @@ const openOf =
             if (turn.isCancelled) {
               turn.resolve({
                 end: { ok: false, why: "cancelled" },
-                isAnswered: false,
+                isProviderError: false,
                 logged: { error: "cancelled" },
               });
             }
@@ -573,7 +693,7 @@ const openOf =
         .catch((error) => {
           turn.resolve({
             end: { ok: false, why: (error as Error).message || String(error) },
-            isAnswered: !turn.isCancelled,
+            isProviderError: false,
             logged: errorOf(fromModel(error)),
           });
         });
@@ -600,7 +720,16 @@ const openOf =
       await stopping(turns.ended);
     };
 
-    return { close: closeProcess, exited, prompt, ref, stop };
+    return {
+      close: closeProcess,
+      exited,
+      inForce: (text: string) => {
+        inForce = text;
+      },
+      prompt,
+      ref,
+      stop,
+    };
   };
 
 /** Codex's host row (`SessionRow`). */
@@ -617,7 +746,7 @@ export const codexAppRuntime = (
   keepWarm?: number,
   deps: CodexAppDeps = {}
 ): Runtime => {
-  const pause = providerPause();
+  const pause = providerPause("codex");
   return {
     ...sessionRuntime(
       codexSessionRow(isOwn),

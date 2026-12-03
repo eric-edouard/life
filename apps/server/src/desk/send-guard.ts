@@ -9,9 +9,12 @@
 
 import { FILE_TOOLS } from "../../../claude-plugin/hooks/door";
 import { AGENT_POST_SIGNATURE, CONNECTOR_WRITES } from "../core/names";
+import { DOOR_TOOL } from "./runtimes/tool-results";
 
 /** A tool call as both runtimes hand it to a `PreToolUse` hook. */
 export interface GuardedCall {
+  /** A helper's call (a subagent the agent started: Claude's `agent_id`, a Codex thread with a parent), never the agent's own. */
+  isHelper?: boolean;
   tool_input?: unknown;
   tool_name: string;
 }
@@ -118,6 +121,14 @@ const SEND_RULES: {
   name: string;
   why: (c: GuardedCall, text: string, f: SendFacts) => string | undefined;
 }[] = [
+  {
+    // A helper works for the agent that started it: its door (finish, cards, waits) is that agent's alone, as on pi.
+    name: "a helper at the door",
+    why: (c) =>
+      c.isHelper && c.tool_name.startsWith(DOOR_TOOL)
+        ? "A helper can't use the desk's door: give what you found to the agent that started you, which acts on it."
+        : undefined,
+  },
   {
     name: "a messaging site",
     why: (_c, text) =>
