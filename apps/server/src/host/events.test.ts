@@ -783,11 +783,15 @@ test("in a replayed copy a message past the clock waits for it, and is no page l
   process.env.LIFE_REPLAY_CLOCK = file;
   try {
     const page = await at({}, cursor, sources);
-    expect(page.events.map((e) => e.eventId)).toEqual([lists.mail[0]?.id ?? ""]);
+    expect(page.events.map((e) => e.eventId)).toEqual([
+      lists.mail[0]?.id ?? "",
+    ]);
     expect(page.hasMore).toBe(false);
     writeFileSync(file, lists.mail[1]?.at ?? "");
     const next = await at({}, page.cursor, sources);
-    expect(next.events.map((e) => e.eventId)).toEqual([lists.mail[1]?.id ?? ""]);
+    expect(next.events.map((e) => e.eventId)).toEqual([
+      lists.mail[1]?.id ?? "",
+    ]);
   } finally {
     delete process.env.LIFE_REPLAY_CLOCK;
     rmSync(dir, { recursive: true });
