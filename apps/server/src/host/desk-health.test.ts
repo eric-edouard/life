@@ -166,7 +166,7 @@ test("coverage counts the matters to do and those an active agent holds, then na
       relation: "1: Matter n",
     },
     {
-      name: "Agent coverage · ready: waits for the hand-out's pace or his Start",
+      name: "Agent coverage · ready: the hand-out takes it once fewer are at work",
       relation: "1: Matter r",
     },
   ]);

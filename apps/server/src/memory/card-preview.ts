@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { z } from "zod";
 import { type Ask, CARD_SELF_CHECK } from "./card-request";
-import { onlyDraftOf, type StoredDraft } from "./draft";
+import { draftsOf, onlyDraftOf, type StoredDraft } from "./draft";
+import { type HisMail, readHisMailTo } from "./draft-send";
 import { needLineOf } from "./needs";
 
 // The card preview: a card as his phone shows it, in text, handed to the asking agent before it is asked (the door's
@@ -21,10 +22,14 @@ export class CardPreview extends Error {
   }
 }
 
-/** The digest of a checked card and its drafts as Life resolved them (their chats' last messages included). */
-export const cardDigestOf = (ask: z.infer<typeof Ask>, drafts: StoredDraft[]) =>
+/** The digest of a checked card and its drafts as Life resolved them (their chats' last messages included), with his own mail to them (`readHisMailTo`). */
+export const cardDigestOf = (
+  ask: z.infer<typeof Ask>,
+  drafts: StoredDraft[],
+  hisMail: readonly HisMail[] = []
+) =>
   createHash("sha256")
-    .update(JSON.stringify([ask, drafts]))
+    .update(JSON.stringify([ask, drafts, ...(hisMail.length ? [hisMail] : [])]))
     .digest("hex")
     .slice(0, 12);
 
@@ -41,11 +46,38 @@ const draftLinesOf = (d: StoredDraft) => [
   `  > ${d.reaction ?? d.text ?? ""}`,
 ];
 
+/** His own mail to a draft's recipients, before the card: the agent reads it before asking him to send the same. */
+const hisMailLinesOf = (hisMail: readonly HisMail[]) =>
+  hisMail.length === 0
+    ? []
+    : [
+        "He already wrote to them himself, from one of his inboxes: read it (`fetch`) first; if it already does what this draft does, ask nothing: finish, or wait on their reply.",
+        ...hisMail.map(
+          (m) =>
+            `  ${m.at.slice(0, 16)}: "${m.subject}" (msg:${m.source}|${m.id})`
+        ),
+      ];
+
+/** Throws the card's preview, his own mail to its recipients first (`readHisMailTo`), unless `seen` is its digest: asked again as seen, it is asked. */
+export function previewUnlessSeen(
+  ask: z.infer<typeof Ask>,
+  drafts: StoredDraft[],
+  seen: string | null,
+  now: Date
+) {
+  const hisMail = readHisMailTo(draftsOf(ask), now);
+  const digest = cardDigestOf(ask, drafts, hisMail);
+  if (digest !== seen) {
+    throw new CardPreview(cardPreviewOf(ask, drafts, digest, hisMail), digest);
+  }
+}
+
 /** The card in text, in his app's order, then the self-check and how to ask it. */
 export function cardPreviewOf(
   ask: z.infer<typeof Ask>,
   drafts: StoredDraft[],
-  digest: string
+  digest: string,
+  hisMail: readonly HisMail[] = []
 ) {
   const draft = onlyDraftOf({ drafts });
   const [first, ...rest] = ask.options;
@@ -58,6 +90,7 @@ export function cardPreviewOf(
     ...(ask.needs ?? []).map(needLineOf),
   ];
   return [
+    ...hisMailLinesOf(hisMail),
     "Here is the card as he will see it. Nothing is asked yet.",
     `Push: ${ask.title} / ${draft ? (draft.reaction ?? draft.text ?? "") : ask.question}`,
     `Card: ${ask.question}`,

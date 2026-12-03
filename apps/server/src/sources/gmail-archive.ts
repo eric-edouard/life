@@ -17,12 +17,14 @@ import {
   ARCHIVE,
   archiveCheckpointPath,
   archiveDb,
+  archivedMessageId,
   matrixArchive,
   newestArchived,
   openArchive,
   type Row,
   readArchived,
 } from "./archived";
+import { isSentToAny, type SentMail } from "./contract";
 import {
   isToSelf,
   ownWordsOf,
@@ -601,6 +603,53 @@ export function readGmail(
     }),
     before
   );
+}
+
+/** His own mail since `since`, of the accounts Gmail reads, to any of `addresses` (`SentMail`); none before its first copy. */
+export function readGmailSentTo(
+  addresses: readonly string[],
+  since: Date,
+  archive = ARCHIVE
+): SentMail[] {
+  const accounts = accountsIn(archive);
+  const kept = readGmailAccounts(accounts);
+  if (!kept.length) {
+    return [];
+  }
+  const mine = [...new Set([...readOwnMailAddresses(), ...accounts])];
+  const db = openReadOnly(archiveDb("gmail", archive));
+  try {
+    return db
+      .query<
+        {
+          at: string;
+          chat: string;
+          chatName: string | null;
+          id: string;
+          recipients: string;
+        },
+        [string]
+      >(
+        `select m.id, m.chat, m.at, m.chatName, m.recipients from messages m
+          where m.at >= ? and m.recipients is not null and m.sender in (${sqlTextOf(mine)})
+            and m.account in (${sqlTextOf(kept)})
+            and m.rowid = (select min(x.rowid) from messages x where x.id = m.id)`
+      )
+      .all(since.toISOString())
+      .flatMap((r) =>
+        isSentToAny(r.recipients, addresses)
+          ? [
+              {
+                at: r.at,
+                id: archivedMessageId("gmail", r.chat, r.id),
+                subject: r.chatName ?? "",
+              },
+            ]
+          : []
+      );
+  } finally {
+    db.close();
+  }
 }
 
 /** Its newest message, for its card. */

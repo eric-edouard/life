@@ -9,7 +9,7 @@ import {
 } from "../host/desk-read";
 import type { HandedKind } from "../host/desk-turn-reads";
 import { shortNameOf } from "../host/move-read";
-import { pendingCardOf } from "./agent-actions";
+import { pendingCardsOf } from "./agent-actions";
 import { askAssignment, QUESTION_WAIT } from "./agent-questions";
 import { type Desk, recordToldWork } from "./desk-store";
 import { askLifeRefOf, entryOfTurn, eyesOn } from "./main-session";
@@ -123,7 +123,7 @@ export async function askAgent(
 
 /**
  * `read_assignment`: what Life records of assignment `id`, for a question about its matter before its agent is asked:
- * its agent, its matter, whether it is open, its wait and why, its open card and its notes, all as data.
+ * its agent, its matter, whether it is open, its wait and why, its open cards and its notes, all as data.
  */
 export function assignmentRecordOf({ db }: Desk, id: string) {
   const s = assignmentOf(db, id);
@@ -133,7 +133,7 @@ export function assignmentRecordOf({ db }: Desk, id: string) {
   }
   return {
     agent: shortNameOf(a),
-    card: pendingCardOf(db, s)?.id ?? null,
+    cards: pendingCardsOf(db, s).map((d) => d.id),
     closed: s.closed_at ? { at: s.closed_at, outcome: s.outcome } : null,
     matter: s.matter_id,
     notes: readNotes(s) || null,

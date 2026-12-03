@@ -7,17 +7,20 @@ import {
   answersScoreOf,
   baselineOf,
   groupScoreOf,
-  isAsked,
-  isUsefulIntent,
   keptOf,
   ownTailsOf,
   ReplayCases,
   ruleScoreOf,
-  scoresOf,
   sizesOf,
   timelineOf,
 } from "./replay";
 import { readEpisodeUnitsAt } from "./replay-log";
+import {
+  handleReportOf,
+  isAsked,
+  isUsefulIntent,
+  scoresOf,
+} from "./replay-scores";
 
 // Made-up cases: two outcomes, one his answers cover.
 const cases = ReplayCases.parse({
@@ -334,4 +337,48 @@ test("a close earns nothing before the row's evidence shows a step done, then co
       closeAt("2026-03-04T18:00:00.000Z"),
     ])[0]?.rows[0]
   ).toMatchObject({ at: "2026-03-04T18:00:00.000Z", mark: "ahead" });
+});
+
+test("the handle report: each handle row's best result, and cards given up for another, Life's own column included", () => {
+  const life = (at: string, tool: string, args: object) =>
+    intent(at, tool, args, "agt_x");
+  const [column] = handleReportOf(
+    cases.rows,
+    [
+      life("2026-03-02T09:00:00.000Z", "set_wait", {
+        reason: "the plumber's quote on matter_bbbbbbbbbbbb",
+      }),
+      // Its preview, then the card asked as seen.
+      life("2026-03-03T08:59:00.000Z", "request_decision", {
+        question: "matter_bbbbbbbbbbbb",
+      }),
+      life("2026-03-03T09:00:00.000Z", "request_decision", {
+        draft: { text: "Hi" },
+        previewed: "abc",
+        subject: "matter_bbbbbbbbbbbb",
+      }),
+      life("2026-03-03T10:00:00.000Z", "request_decision", {
+        why: "the bill goes first",
+        withdraw: "dec_aaaaaaaaaaaa",
+      }),
+      life("2026-03-03T10:00:05.000Z", "request_decision", {
+        previewed: "def",
+        question: "Pay the bill?",
+      }),
+      // A withdrawal with no card after it gives up nothing for another.
+      life("2026-03-03T12:00:00.000Z", "request_decision", {
+        why: "done",
+        withdraw: "dec_bbbbbbbbbbbb",
+      }),
+      // The gift row is not labelled handle: never counted.
+      life("2026-03-04T09:00:00.000Z", "finish", {
+        outcome: "obs_cccccccccccc",
+      }),
+    ].filter(isAsked)
+  );
+  expect(column).toEqual({
+    agent: "life",
+    counts: { ready: 1 },
+    withdrawnForSlot: 1,
+  });
 });

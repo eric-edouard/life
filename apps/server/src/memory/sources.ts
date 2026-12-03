@@ -28,7 +28,12 @@ import { bridgedSource } from "../sources/bridged";
 import type { AppStore, Descriptor } from "../sources/contract";
 import { newestGithub, readGithub } from "../sources/github";
 import { gmailSend } from "../sources/gmail";
-import { copyGmail, newestGmail, readGmail } from "../sources/gmail-archive";
+import {
+  copyGmail,
+  newestGmail,
+  readGmail,
+  readGmailSentTo,
+} from "../sources/gmail-archive";
 import {
   DB,
   handleOf,
@@ -49,6 +54,7 @@ import {
   readMail,
   readMailAt,
   readMailHolding,
+  readMailSentTo,
 } from "../sources/mail";
 import { matrixSend } from "../sources/matrix";
 import { messagesAppSend } from "../sources/messages-app";
@@ -269,6 +275,7 @@ const LISTED: Descriptor[] = [
     name: "mail",
     newest: newestMail,
     read: (since, before) => readMail(since, undefined, undefined, before),
+    readSentTo: (addresses, since) => readMailSentTo(addresses, since),
     send: gmailSend(),
     silentAfter: 12 * HOUR,
   },
@@ -293,6 +300,7 @@ const LISTED: Descriptor[] = [
     name: "gmail",
     newest: newestGmail,
     read: (since, before) => readGmail(since, undefined, before),
+    readSentTo: (addresses, since) => readGmailSentTo(addresses, since),
     send: gmailSend(),
     silentAfter: 12 * HOUR,
     store: { copies: "messages", copy: copyGmail },

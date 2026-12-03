@@ -362,7 +362,6 @@ export function writeMeasuredSettings(file: string) {
       ...kept.desk,
       agentsRepo: undefined,
       defaultRuntime: "claude",
-      handOut: undefined,
       roleRuntimes: undefined,
     };
   }

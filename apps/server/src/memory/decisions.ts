@@ -4,7 +4,7 @@ import { clock, MIN } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { newId } from "../core/hash";
 import { log } from "../core/log";
-import { CardPreview, cardDigestOf, cardPreviewOf } from "./card-preview";
+import { previewUnlessSeen } from "./card-preview";
 import {
   cardProblemOf,
   endsProblemOf,
@@ -419,9 +419,10 @@ interface Held {
   seen?: string | null;
 }
 
-/** Whose a card is (the desk's claim): handed the subject Life will store, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
+/** Whose a card is (the desk's claim): handed the subject Life will store, the matter it files the card under, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
 type Claim = (
   subject: string | undefined,
+  matter: string | undefined,
   id: string,
   replacing: string | undefined,
   write: (stamps: Pick<Asked, "assignment" | "sourceVersions">) => void
@@ -453,7 +454,7 @@ async function askCard(
   now: Date,
   readChat: typeof resolveDraft,
   {
-    claim = (_subject, _id, _replacing, write) => write({}),
+    claim = (_subject, _matter, _id, _replacing, write) => write({}),
     instructions = [],
     prefer,
     seen,
@@ -505,9 +506,8 @@ async function askCard(
   const subject =
     matter && matter.id === ask.subject ? newest?.ref : ask.subject;
   const drafts = await resolveDrafts(ask, readChat, now);
-  const digest = seen !== undefined && cardDigestOf(ask, drafts);
-  if (digest && digest !== seen) {
-    throw new CardPreview(cardPreviewOf(ask, drafts, digest), digest);
+  if (seen !== undefined) {
+    previewUnlessSeen(ask, drafts, seen, now);
   }
   const { contests, merged, replacing } = contestOfAsk(ask, asker, drafts, now);
   const id = newId("dec");
@@ -532,7 +532,7 @@ async function askCard(
         schemaVersion: DECISIONS_VERSION,
       },
     ]);
-  claim(subject, id, merged?.held.id, write);
+  claim(subject, matter?.id, id, merged?.held.id, write);
   logAsked(ask, asker, id, drafts.length > 0, [
     ...(merged ? [merged.held, merged.waiting] : (replacing ?? [])),
   ]);

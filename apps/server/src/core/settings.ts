@@ -178,8 +178,6 @@ export const Settings = z
      * `roleRuntimes`: per standing role (`AgentRole`), the runtime its agent starts on when the start names none; a role
      * left out, and every project's agent, takes `defaultRuntime` (the owner's word of 22 Nov 2026). A runtime named here
      * that can't run falls to pi (`desk/runtime-fallback.ts`).
-     * `handOut`: the desk starts an agent itself on a running matter from the top of his ranking (`desk/hand-out.ts`),
-     * only while fewer than `cardsWaiting` agent cards wait for him and fewer than `aDay` started on his day; absent means off.
      * `agentPostRepos`: the GitHub repos (`owner/name`) where an agent of his own Life may comment, open an issue or review
      * by itself, each post ending with `AGENT_POST_SIGNATURE` (`desk/send-guard.ts`); absent means none.
      * `agentsRepo`: his agents' git repo (an absolute path): each assignment's notes file, under `assignments/`, and each
@@ -202,13 +200,6 @@ export const Settings = z
           .optional(),
         claudeApp: z.string().refine(isAbsolute, "an absolute path").optional(),
         defaultRuntime: RuntimeName.optional(),
-        handOut: z
-          .object({
-            aDay: z.number().int().positive(),
-            cardsWaiting: z.number().int().positive(),
-          })
-          .strict()
-          .optional(),
         roleRuntimes: z.partialRecord(AgentRole, RuntimeName).optional(),
         runtimes: z
           .partialRecord(
@@ -339,10 +330,19 @@ export const Settings = z
   .strict();
 export type Settings = z.infer<typeof Settings>;
 
+/** A key Life no longer reads, dropped at the read so an older file still parses and its next write loses it: the hand-out's pace, `desk.handOut` (4 Dec 2026: the desk on is the hand-out on). */
+const withoutRetiredOf = (raw: { desk?: { handOut?: unknown } }) => {
+  if (!(raw.desk && "handOut" in raw.desk)) {
+    return raw;
+  }
+  const { handOut: _retired, ...desk } = raw.desk;
+  return { ...raw, desk };
+};
+
 /** The settings in `path`; a missing file is every default, a corrupt one throws (never a silent switch of engine). */
 export function readSettings(path = SETTINGS): Settings {
   const raw = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
-  return Settings.parse(raw);
+  return Settings.parse(withoutRetiredOf(raw));
 }
 
 /** Whole or not at all: a reader never parses half a file (a bad one stops the watcher and the nightly). */

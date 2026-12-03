@@ -1,17 +1,12 @@
 import { clock, MIN } from "../core/clock";
 import { log } from "../core/log";
-import { DESK_AGENT } from "../core/names";
-import { settings } from "../core/settings";
 import {
   handedOutActive,
-  handedOutSince,
   heldByAgents,
   readCursor,
   standingAgents,
 } from "../host/desk-read";
-import { openChecksNow } from "../host/inbox";
 import { monthBudgetOf } from "../host/spending";
-import { deliveryOf } from "../memory/decision-delivery";
 import { decisionsNow } from "../memory/decisions";
 import { isHeldOf } from "../memory/held-matters";
 import { intentionsNow } from "../memory/instructions";
@@ -22,20 +17,20 @@ import {
   readHandOutMatters,
 } from "../memory/read-matters";
 import { loadTruth } from "../memory/read-truth";
-import { dayNow, dayStart, zoneNow } from "../memory/zones";
 import { hasAsked, openAssignment } from "./agent-actions";
 import { closeAssignment } from "./agent-turns/recover-agent-turns";
 import { type Desk, saveCursor } from "./desk-store";
 import {
   handOutOf,
   isCardOverdue,
+  isWorkingOf,
   NO_CARD_OUTCOME,
-  paceRefusalOf,
+  WORKING_AT_ONCE,
 } from "./hand-out";
 
-// The hand-out's step of the desk's tick (`hand-out.ts` decides): at most one assignment per look, a look at most every
-// `LOOK_EVERY`, each gate cheaper than the next, so a look under a cap reads no matter book. It starts no agent: it
-// gives the matter to the agent that takes it (`agentForOf`).
+// The hand-out's step of the desk's tick (`hand-out.ts` decides): a look at most every `LOOK_EVERY`, opening as many
+// assignments as `WORKING_AT_ONCE` leaves room for, each gate cheaper than the next, so a look with no room reads no
+// matter book. It starts no agent: it gives each matter to the agent that takes it (`agentForOf`).
 
 const CURSOR = "hand_out";
 const LOOK_EVERY = 10 * MIN;
@@ -45,15 +40,6 @@ interface HandOutBook {
   facts: Omit<HandOutFacts, "agentFor" | "isHeld">;
   matters: readonly HandOutMatter[];
 }
-
-/** How many of the agents' cards wait for him: his inbox's decisions a registered agent asked (`openChecksNow`), and those the gate holds for a better moment (`deliveryOf`), which his inbox hides. */
-const readCardsShown = async () =>
-  (await openChecksNow()).filter(
-    (c) => c.kind === "decision" && c.asker === DESK_AGENT
-  ).length +
-  decisionsNow().filter(
-    (d) => d.asker === DESK_AGENT && deliveryOf(d).state === "held"
-  ).length;
 
 /** Each assignment ever anchored on a standing intention (an instruction's id), and whether it is open. */
 const intentionAssignmentsOf = (db: Desk["db"]) =>
@@ -101,52 +87,49 @@ export async function openIntentions(desk: Desk) {
   }
 }
 
-/** Gives the top matter that qualifies to the agent that takes it, when his settings allow and his pace has room: an assignment the desk opened. Returns its id. */
+/** Gives the top matters that qualify to the agents that take them, while fewer than `WORKING_AT_ONCE` of its own are at work (`isWorkingOf`) and the month's amount is not passed: assignments the desk opened. Returns their ids. */
 export async function handOutNext(
   desk: Desk,
   read: () => Promise<HandOutBook> = readHandOutMatters
 ) {
   const { db } = desk;
-  const pace = settings().desk?.handOut;
   // Past the month's amount, Life starts no new work by itself (`monthBudgetOf`).
-  if (!pace || monthBudgetOf()?.isPassed) {
-    return;
+  if (monthBudgetOf()?.isPassed) {
+    return [];
   }
   const last = readCursor(db, CURSOR);
   if (last && clock().getTime() - Date.parse(last) < LOOK_EVERY) {
-    return;
+    return [];
   }
   saveCursor(db, CURSOR, clock().toISOString());
-  const standing = standingAgents(db);
+  const decisions = decisionsNow();
+  const working = handedOutActive(db).filter((s) =>
+    isWorkingOf(s, hasAsked(db, s, decisions))
+  ).length;
+  const standing = WORKING_AT_ONCE > working ? standingAgents(db) : [];
   if (standing.length === 0) {
-    return;
-  }
-  const startedToday = handedOutSince(
-    db,
-    dayStart(dayNow(), zoneNow()).toISOString()
-  );
-  // The day's count first: over it, his inbox is not read.
-  if (
-    paceRefusalOf(pace, { cardsOpen: 0, startedToday }) ||
-    paceRefusalOf(pace, { cardsOpen: await readCardsShown(), startedToday })
-  ) {
-    return;
+    return [];
   }
   const { facts, matters } = await read();
   const agentFor = agentForMatterOf(standing, await loadTruth());
   const isHeld = isHeldOf(heldByAgents(db));
-  const matter = handOutOf({ facts: { ...facts, agentFor, isHeld }, matters });
-  const agent = matter && agentFor(matter);
-  if (!agent) {
-    return;
-  }
-  const assignment = openAssignment(desk, agent, {
-    matter: matter.id,
-    openedBy: "desk",
-    steps: matter.steps.map((s) => s.ref),
+  return handOutOf({
+    facts: { ...facts, agentFor, isHeld },
+    matters,
+    room: WORKING_AT_ONCE - working,
+  }).flatMap((matter) => {
+    const agent = agentFor(matter);
+    if (!agent) {
+      return [];
+    }
+    const assignment = openAssignment(desk, agent, {
+      matter: matter.id,
+      openedBy: "desk",
+      steps: matter.steps.map((s) => s.ref),
+    });
+    log("desk.hand_out", { agent, assignment, matter: matter.id });
+    return [assignment];
   });
-  log("desk.hand_out", { agent, assignment, matter: matter.id });
-  return assignment;
 }
 
 /**

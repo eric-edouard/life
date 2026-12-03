@@ -540,6 +540,8 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
     none({ isForHandOut: (id) => id === matter.id }),
     none({ dismissed: [["obs_000000000071"]] }),
     none({ isParked: () => true }),
+    // It waits on its expected fact until its next check: neither handed out nor offered.
+    none({ isWaiting: (id) => id === matter.id }),
     none({ matters: [{ ...matter, goal: undefined }] }),
     none({ matters: [{ ...matter, nextStep: wait }] }),
     none({ matters: [{ ...matter, lone: true }] }),
