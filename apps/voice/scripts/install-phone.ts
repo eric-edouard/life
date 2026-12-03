@@ -50,7 +50,7 @@ const products = `${derived}/Build/Products`;
 // The build number, the UTC build time (`buildNumber`): computed once, so the phone's and the watch's builds carry the same one.
 const stamp = buildNumber();
 const build = (scheme: string, udid: string, ...extra: string[]) =>
-  $`xcodebuild -project Life.xcodeproj -scheme ${scheme} -configuration Release -destination ${`id=${udid}`} -derivedDataPath ${derived} -allowProvisioningUpdates ${extra} ${`CURRENT_PROJECT_VERSION=${stamp}`} -quiet build`.cwd(
+  $`xcodebuild -project Life.xcodeproj -scheme ${scheme} -configuration Release -destination ${`id=${udid}`} -derivedDataPath ${derived} -allowProvisioningUpdates -skipPackagePluginValidation ${extra} ${`CURRENT_PROJECT_VERSION=${stamp}`} -quiet build`.cwd(
     ios
   );
 const step = async <T>(name: string, run: () => Promise<T>) => {
