@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import type { Intent, WakePointer } from "@life/server/src/core/replay";
 import { piExchangesOf } from "@life/server/src/core/session-exchanges";
+import { episodesNow } from "@life/server/src/memory/memory-files";
+import type { Episode } from "@life/server/src/records/episode";
 import type { Row } from "./replay";
 
 /** Life's own column: its desk's agents, whose door claims are their ids (`agt_…`), and its wakes' pointers. */
@@ -19,20 +21,19 @@ export const columnOf = (agent?: string) =>
 
 /**
  * The episodes' units at his data's commit `sha` (the window's last, which the cases were built on), by episode id:
- * never the copy's, whose last morning lacks the episodes of its own day's units, so a case would show no arrival.
+ * never the copy's, whose last morning lacks the episodes of its own day's units, so a case would show no arrival. An
+ * episode spanning days holds every day's units (`episodesNow`).
  */
 export async function readEpisodeUnitsAt(sha: string, repo = OWNER_DATA_DIR) {
   const text =
     await Bun.$`git -C ${repo} archive ${sha} memory/episodes | tar -xO`
       .quiet()
       .text();
-  return new Map(
-    text
-      .split("\n")
-      .filter(Boolean)
-      .map((l) => JSON.parse(l) as { id: string; units?: string[] })
-      .map((e) => [e.id, e.units ?? []])
-  );
+  const lines = text
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as Episode);
+  return new Map(episodesNow(lines, []).map((e) => [e.id, e.units]));
 }
 
 /** Hermes Agent's newest session in its home's store (`state.db`), none before its first. */

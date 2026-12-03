@@ -279,7 +279,7 @@ test("the copy's own lines are kept from its first morning on, never only the la
   ]);
 });
 
-test("a case's arrivals come from the episodes at the window's last commit, not the copy's morning", async () => {
+test("a case's arrivals come from the episodes at the window's last commit, every day of each", async () => {
   const repo = mkdtempSync(join(tmpdir(), "replay-episodes-"));
   const git = (...args: string[]) =>
     Bun.$`git -C ${repo} -c user.name=t -c user.email=t@example.com ${args}`.quiet();
@@ -288,17 +288,16 @@ test("a case's arrivals come from the episodes at the window's last commit, not 
     mkdirSync(join(repo, "memory", "episodes"), { recursive: true });
     writeFileSync(
       join(repo, "memory", "episodes", `${d}.jsonl`),
-      `${JSON.stringify({ id, units: [unit] })}\n`
+      `${JSON.stringify({ copies: [], id, units: [unit] })}\n`
     );
   };
   day("2026-01-01", "ep_morning", "unit_a");
   await git("add", "-A");
   await git("commit", "-qm", "Memory: 2026-01-01");
-  day("2026-01-02", "ep_that_night", "unit_b");
+  day("2026-01-02", "ep_morning", "unit_b");
   await git("add", "-A");
   await git("commit", "-qm", "Memory: 2026-01-02");
   const last = (await git("rev-parse", "HEAD").text()).trim();
   const units = await readEpisodeUnitsAt(last, repo);
-  expect(units.get("ep_morning")).toEqual(["unit_a"]);
-  expect(units.get("ep_that_night")).toEqual(["unit_b"]);
+  expect(units.get("ep_morning")).toEqual(["unit_a", "unit_b"]);
 });
