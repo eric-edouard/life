@@ -193,8 +193,9 @@ export function effectsOf(
   const batch = decidingOf(list, ["batch"]).at(-1);
   return {
     batchAt: batch ? nextBatchAtOf(batch.text, now) : undefined,
-    effect:
-      interrupt === undefined ? undefined : interrupt ? "interrupt" : "quiet",
+    ...(interrupt === undefined
+      ? {}
+      : { effect: interrupt ? "interrupt" : "quiet" }),
   };
 }
 
