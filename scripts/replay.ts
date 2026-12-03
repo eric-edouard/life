@@ -11,6 +11,7 @@
 
 import { randomBytes } from "node:crypto";
 import {
+  closeSync,
   cpSync,
   mkdirSync,
   openSync,
@@ -427,6 +428,7 @@ async function runReplay(
       }
       writeFileSync(join(dir, "clock"), e.at);
       for (const a of agents) {
+        const log = openSync(join(dir, `${a.name}.log`), "a");
         const child = Bun.spawn(["sh", "-c", a.command], {
           env: {
             ...process.env,
@@ -434,12 +436,12 @@ async function runReplay(
             LIFE_REPLAY_MCP_TOKEN: tokenOf.get(a.name),
             LIFE_REPLAY_MCP_URL: connector?.url,
           },
-          stderr: openSync(join(dir, `${a.name}.log`), "a"),
+          stderr: log,
           stdin: new Blob([JSON.stringify(e)]),
           stdout: "ignore",
         });
         // biome-ignore lint/performance/noAwaitInLoops: agents take each event in turn, on one copy
-        await child.exited;
+        await child.exited.finally(() => closeSync(log));
       }
     }
     const intents = rowsOf(

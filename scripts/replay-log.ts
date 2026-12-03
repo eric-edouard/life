@@ -120,7 +120,12 @@ export function decisionLogOf({
   unitsOf: Map<string, string[]>;
   wakes: ReadWake[];
 }) {
-  const agents = [...new Set(wakes.map((w) => w.agent))].toSorted();
+  const agents = [
+    ...new Set([
+      ...wakes.map((w) => w.agent),
+      ...intents.map((i) => i.agent ?? "his app"),
+    ]),
+  ].toSorted();
   const out = [`# Decision log, replay run ${run}`, ""];
   for (const r of rows) {
     const ids = [
@@ -153,7 +158,7 @@ export function decisionLogOf({
       const own = wakes.filter((w) => w.agent === agent);
       const lines = [
         ...intents
-          .filter((i) => i.agent === agent && cites(i.args))
+          .filter((i) => (i.agent ?? "his app") === agent && cites(i.args))
           .map((i) => ({
             at: i.at,
             text: intentLineOf(i),
@@ -164,7 +169,10 @@ export function decisionLogOf({
             (w) =>
               w.arrivals.some((u) => units.includes(u)) &&
               !intents.some(
-                (i) => i.agent === agent && i.at === w.at && cites(i.args)
+                (i) =>
+                  (i.agent ?? "his app") === agent &&
+                  i.at === w.at &&
+                  cites(i.args)
               )
           )
           .map((w) => ({

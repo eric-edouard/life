@@ -4,9 +4,9 @@
 // claim, so `tool()` keeps every write as that agent's intent. It first brings the morning's copy to today's shape
 // (`replay-upgrade.ts`). Prints its port on its first line.
 
-import { timingSafeEqual } from "node:crypto";
 import { isReplayedCopy } from "@life/server/src/core/clock";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
+import { same } from "@life/server/src/core/secret";
 import { SCOPE, type Verify } from "@life/server/src/host/http/auth";
 import { createMcp } from "@life/server/src/host/http/mcp";
 import { upgradeCopy } from "./replay-upgrade";
@@ -15,11 +15,7 @@ import { upgradeCopy } from "./replay-upgrade";
 export const replayTokens =
   (tokens: Record<string, string>): Verify =>
   (token: string) => {
-    const given = Buffer.from(token);
-    const agent = Object.entries(tokens).find(
-      ([t]) =>
-        t.length === token.length && timingSafeEqual(Buffer.from(t), given)
-    )?.[1];
+    const agent = Object.entries(tokens).find(([t]) => same(token, t))?.[1];
     return Promise.resolve(
       agent
         ? { clientId: "replay", extra: { agent }, scopes: [SCOPE] }

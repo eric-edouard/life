@@ -23,7 +23,7 @@ test("the replay's connector takes only the run's tokens, each with its agent's 
   expect(await verify("token-a")).toMatchObject({ extra: { agent: "hermes" } });
   expect(await verify("token-b")).toMatchObject({ extra: { agent: "rakazo" } });
   const wrongs = await Promise.all(
-    ["", "token-c", "token-a ", "token"].map((t) => verify(t))
+    ["", "token-c", "token-a ", "token", "token-é"].map((t) => verify(t))
   );
   for (const w of wrongs) {
     expect(w).toMatchObject({ refusal: "invalid" });

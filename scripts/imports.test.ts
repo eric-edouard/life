@@ -244,6 +244,18 @@ test("no importance is compared with or capped at a bare number: KEEP_AT, SEARCH
   expect(linesMatching(BARE_IMPORTANCE, [])).toEqual([]);
 });
 
+// 3 Dec 2026: a token check compared character lengths before `timingSafeEqual`, and threw on a multi-byte token.
+test("a secret is compared only through same(), in core/secret.ts", () => {
+  expect(
+    linesMatching(
+      /timingSafeEqual/,
+      ["apps/server/src/core/secret.ts"],
+      false,
+      withScripts()
+    )
+  ).toEqual([]);
+});
+
 // docs/helpers.md: now is `clock()`, in voice too (78 direct reads until 8 Nov 2026).
 test("now is read only through clock()", () => {
   expect(
