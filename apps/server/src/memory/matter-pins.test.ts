@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { appendJsonl } from "../core/files";
-import { MatterDirectionBatch } from "../records/matter";
 import { Correction, type Observation } from "../records/observation";
 import { chosenIconsOf } from "./matter-pins";
 import {
@@ -180,28 +179,9 @@ afterEach(() => {
   rmSync(MATTER_DIRECTIONS, { force: true });
 });
 
-test("one read of his corrections gives every pin: Life's drafts first, his partial direction, a false mark, his icons", () => {
+test("one read of his corrections gives every pin: his partial direction, a false mark, his icons; never the legacy drafts", () => {
   const at = (day: string) => `2026-10-${day}T09:00:00.000Z`;
   const steps = [promise.id];
-  appendJsonl(MATTER_DIRECTIONS, MatterDirectionBatch, [
-    {
-      at: at("12"),
-      directions: [
-        {
-          goal: "The watch is back",
-          nextStep: { kind: "do", text: "Call the shop" },
-          steps,
-        },
-      ],
-      madeBy: {
-        engine: "claude",
-        model: "m",
-        prompt: "memory-matter-directions.v1",
-        run: "r",
-      },
-      schemaVersion: 1,
-    },
-  ]);
   // Written out of order: the instants decide, never the order of the lines.
   appendJsonl(CORRECTIONS, Correction, [
     {
@@ -243,19 +223,13 @@ test("one read of his corrections gives every pin: Life's drafts first, his part
   ]);
   const pins = readMatterPins();
   expect(pins.directions.map((d) => [d.by, d.goal, d.nextStep?.text])).toEqual([
-    ["life", "The watch is back", "Call the shop"],
     ["owner", "Gran wears it again", undefined],
-  ]);
-  expect(pins.directions.map((d) => d.prompt)).toEqual([
-    "memory-matter-directions.v1",
-    undefined,
   ]);
   expect(pins.important.map((p) => p.important)).toEqual([true, false]);
   expect(pins.icons.map((p) => p.icon)).toEqual(["tools", null]);
   expect(pins.projects.map((p) => p.project)).toEqual(["watches"]);
   const v = bookOf(pins.important, { ...pins, id: "matter_bbbbbbbbbbbb" });
   expect(v?.goal).toMatchObject({ by: "owner", text: "Gran wears it again" });
-  expect(v?.nextStep).toMatchObject({ by: "life", text: "Call the shop" });
   expect(v?.important).toBe(false);
   expect(v?.ownerIcon).toBe("tools");
   expect(v?.projects).toEqual(["watches"]);

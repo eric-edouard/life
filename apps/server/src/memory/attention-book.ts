@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import type {
   AttentionMatter,
   AttentionSource,
@@ -31,9 +30,6 @@ import {
   FACT_CHECKS,
   INFERRED,
   LEDGER,
-  LINKS,
-  MATTER_DIRECTIONS,
-  MATTERS,
   OBSERVATIONS,
   SUPERSESSIONS,
   UNRESOLVED,
@@ -59,32 +55,19 @@ export const MATTER_BOOK_READS = [
   FACT_CHECKS,
   INFERRED,
   LEDGER,
-  LINKS,
-  MATTER_DIRECTIONS,
-  MATTERS,
   OBSERVATIONS,
   SUPERSESSIONS,
   TRUTH,
   UNRESOLVED,
 ];
 
-/** Whether `memory/attention-matters.jsonl` is active as the live matter store (always true on fresh installs without legacy `matters.jsonl`). */
-export const isAttentionBookLive = (file = ATTENTION_MATTERS) =>
-  existsSync(file) || !existsSync(MATTERS);
-
-/** Projects the live matter book from `attention-matters.jsonl` when active, else calls `legacy()`. */
-export const liveMatterBook = (
-  records: MatterRecords,
-  today: string,
-  legacy: () => MatterView[]
-) =>
-  isAttentionBookLive()
-    ? attentionBookOf(
-        readAttentionMatters(deletionsNow(), records.refOf),
-        records,
-        today
-      )
-    : legacy();
+/** The live matter book: `attention-matters.jsonl` projected with his pins and the records. */
+export const liveMatterBook = (records: MatterRecords, today: string) =>
+  attentionBookOf(
+    readAttentionMatters(deletionsNow(), records.refOf),
+    records,
+    today
+  );
 
 /** Whether `m` is hidden from inbox interruptions (matter page only: private, uncertain, low impact, or snoozed). */
 export function isAttentionMoveHidden(
