@@ -130,7 +130,7 @@ const REASONS: readonly [HandOutGate | null, string][] = [
   ["project_parked", "project parked"],
   ["dismissed", "dismissed"],
   ["held", "held by a stopped or ended agent"],
-  ["hands_off", "its project is hands-off: Life helps there only when asked"],
+  ["out", "his mode on it is out: Life does nothing there unasked"],
   [
     "move_hidden",
     "its your move card is hidden: his own work elsewhere, someone else's, or his words say not to ask",

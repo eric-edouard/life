@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import type { Intent } from "@life/server/src/core/replay";
 import {
+  answersScoreOf,
   baselineOf,
   groupScoreOf,
   isUsefulIntent,
   ReplayCases,
+  ruleScoreOf,
   scoresOf,
   timelineOf,
 } from "./replay";
@@ -178,4 +180,42 @@ test("grouping answers: one in one group, fine kept apart, a lone matter inappli
     "inapplicable",
   ]);
   expect(wrong.crossed).toEqual([{ group: 1, rows: ["dispute", "other"] }]);
+});
+
+test("his answers read back through the modes: each row's act and timing, a matter two rows share takes the later word", () => {
+  const [plumber] = cases.rows;
+  if (!plumber) {
+    throw new Error("no row");
+  }
+  const tiler = {
+    ...plumber,
+    answer: { act: "out" as const, when: "day" },
+    key: "tiler",
+    life: {
+      matters: [{ id: "matter_dddddddddddd" }],
+      verdict: "has it" as const,
+    },
+  };
+  const rows = [...cases.rows, tiler];
+  const apart = answersScoreOf({ ...cases, rows });
+  expect(apart.act).toEqual([
+    { key: "plumber", outcome: "pass" },
+    { key: "tiler", outcome: "pass" },
+  ]);
+  expect(apart.when.map((w) => w.outcome)).toEqual(["pass", "pass"]);
+  // Both rows' matters folded into one: the later row's word holds, the earlier row fails.
+  const folded = answersScoreOf(
+    { ...cases, rows },
+    () => "matter_bbbbbbbbbbbb"
+  );
+  expect(folded.act.map((a) => a.outcome)).toEqual(["fail", "pass"]);
+});
+
+test("a rule's closures scored per row and elsewhere", () => {
+  expect(
+    ruleScoreOf(cases.rows, ["matter_bbbbbbbbbbbb", "matter_eeeeeeeeeeee"])
+  ).toEqual({
+    elsewhere: 1,
+    rows: [{ closed: 1, key: "plumber", of: 1 }],
+  });
 });

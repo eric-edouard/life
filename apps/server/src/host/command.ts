@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { addOnOf } from "../core/add-ons";
-import { clock } from "../core/clock";
+import { clock, isMeasuredCopy } from "../core/clock";
 import { answerCheck } from "../memory/answer-check";
 import { appointments } from "../memory/appointments";
 import { changeFeed, readObservation } from "../memory/changes";
@@ -21,6 +21,7 @@ import { readsOnce } from "../memory/find-refs";
 import { DAYS, gather, hearChatVoiceNotes } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
 import { reindex } from "../memory/index-writer";
+import { OwnerInstruction } from "../memory/instructions";
 import { writeFoldList } from "../memory/matter-endings";
 import { matterSituations } from "../memory/matter-situations";
 import { locked } from "../memory/memory-lock";
@@ -33,6 +34,7 @@ import { projectSituations } from "../memory/project-situations";
 import { area, topicsOf } from "../memory/read-area-page";
 import { day } from "../memory/read-day";
 import { writeRecordedDays } from "../memory/recorded-days";
+import { applyRuleToOpenMatters } from "../memory/rule-matches";
 import { runs } from "../memory/run-log";
 import { search } from "../memory/search";
 import { situations } from "../memory/situations";
@@ -386,6 +388,15 @@ const HANDLERS: Record<string, Handler> = {
   "project-situations": step(async () => projectSituations(await readPeople())),
   /** `recorded-days`: asks the voice server again which days the pendant recorded (the night does; this is its first build and a replay). */
   "recorded-days": step(writeRecordedDays),
+  /** `rule-matches <instruction line>`: his recorded rule applied to the open matters as the door applies it (`applyRuleToOpenMatters`); a measured copy's only (the replay, `scripts/replay.ts --rules`). */
+  "rule-matches": (_values, rest) =>
+    isMeasuredCopy()
+      ? json(
+          applyRuleToOpenMatters(
+            OwnerInstruction.parse(JSON.parse(words(rest)))
+          )
+        )
+      : usage(),
   runs: (v) =>
     json(
       runs({ cursor: v.cursor, limit: count(v.limit), steps: list(v.steps) })

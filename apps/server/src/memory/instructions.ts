@@ -26,7 +26,10 @@ export const EFFECTS = [
   "later",
   "drafts",
   "no-drafts",
-  "hands-off",
+  "handle",
+  "prepare",
+  "tell",
+  "out",
   "intention",
   "style",
   "sensitive",
@@ -114,7 +117,7 @@ const isLiveOf = (i: Instruction, replaced: ReadonlySet<string>, now: Date) =>
   !(replaced.has(i.id) || (i.until && Date.parse(i.until) <= now.getTime()));
 
 /** Every instruction in force now, oldest first: one he deleted (a `deleted` correction naming its id) is none. */
-function liveOf(now: Date) {
+export function instructionsNow(now = clock()) {
   const all = readInstructions();
   const replaced = new Set(all.flatMap((i) => i.replaces ?? []));
   const d = deletionsNow();
@@ -134,15 +137,19 @@ function liveOf(now: Date) {
 
 /** His standing intentions in force now, oldest first: each opens one assignment (`openIntentions`, the desk's hand-out tick). */
 export const intentionsNow = (now = clock()) =>
-  liveOf(now).filter((i) => i.effect === "intention");
+  instructionsNow(now).filter((i) => i.effect === "intention");
 
 /** The ids of the instructions in force whose words (`said`, `text`) hold what a deletion removes: the door's preview. */
 export const instructionsHolding = (holds: HoldsDeleted, now = clock()) =>
-  liveOf(now).flatMap((i) => (holds([i.said, i.text], []) ? [i.id] : []));
+  instructionsNow(now).flatMap((i) =>
+    holds([i.said, i.text], []) ? [i.id] : []
+  );
 
 /** His `suppress` and `catch` attention rules in force now, oldest first. */
 export const attentionRulesNow = (now = clock()) =>
-  liveOf(now).filter((i) => i.effect === "suppress" || i.effect === "catch");
+  instructionsNow(now).filter(
+    (i) => i.effect === "suppress" || i.effect === "catch"
+  );
 
 /** Per-subject 16-hex SHA-256 over the live `suppress`/`catch` rules matching `subject` (`instructionsOn`). Pure when `rules` is given. */
 export function attentionPolicyHash(
@@ -173,7 +180,7 @@ export function instructionsOn<I extends Pick<Instruction, "scope">>(
 
 /** The instructions in force now on `subject`, oldest first: of a scope it names (`all` always), not replaced, not past `until`. */
 export const instructionsFor = (subject: InstructionSubject, now = clock()) =>
-  instructionsOn(liveOf(now), subject);
+  instructionsOn(instructionsNow(now), subject);
 
 /** How narrow a scope is, by its kind: a matter's, then a person's or a channel's, then a project's, then everything. */
 const NARROWNESS: Record<string, number> = {
@@ -223,6 +230,23 @@ export function effectOf(
     : !deciding.some((i) => i.effect === refusal);
 }
 
+/**
+ * What Life may do on a matter unasked, by his word (a mode, the most restrained first): `out` stays silent, `tell`
+ * delivers what he asked once, `prepare` stops at a draft or the facts he needs, `handle` does the next step its powers
+ * allow. Sends stay his tap and payments his in every mode.
+ */
+export const MODES = ["out", "tell", "prepare", "handle"] as const;
+export type Mode = (typeof MODES)[number];
+
+/**
+ * The mode in force among `list` (`decidingOf`): across the deciding scopes the most restrained; `handle` when he gave
+ * none (he wants everything handled, his word of 3 Dec 2026). Other effects (`no-drafts`, `quiet`) are untouched by a
+ * mode: each is its own precedence. Pure.
+ */
+export const modeOf = (list: readonly Ranked[]): Mode =>
+  MODES.find((m) => decidingOf(list, MODES).some((i) => i.effect === m)) ??
+  "handle";
+
 /** Life's voice (`prompts/life-voice.md`), his name in it: how Life talks to him, an ask in the same voice as an answer. */
 export const lifeVoice = () =>
   readFileSync(join(LIFE_CODE_DIR, "prompts", "life-voice.md"), "utf8")
@@ -236,7 +260,7 @@ export const lifeVoice = () =>
 export const inForceOf = (now = clock()) =>
   [
     lifeVoice(),
-    ...liveOf(now).flatMap((i) =>
+    ...instructionsNow(now).flatMap((i) =>
       i.effect === "style" || i.effect === "sensitive"
         ? [
             `${i.effect === "sensitive" ? "Never bring this up yourself" : "How to talk to {{owner}}"}${i.scope === "all" ? "" : ` (${i.scope})`}: ${i.text}`.replaceAll(

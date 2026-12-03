@@ -328,11 +328,9 @@ test("a matter that passes every gate has none", () => {
 });
 
 // Card sort (28 Nov 2026): his own work done elsewhere, or someone else's, is never handed to an agent; no reading, no gate.
-test("a matter whose your move card is hidden is not handed out, after a hands-off project", () => {
+test("a matter whose your move card is hidden is not handed out, after one whose mode is out", () => {
   expect(gate({ isMoveHidden: () => true })).toBe("move_hidden");
-  expect(gate({ isHandsOff: () => true, isMoveHidden: () => true })).toBe(
-    "hands_off"
-  );
+  expect(gate({ isMoveHidden: () => true, isOut: () => true })).toBe("out");
   expect(gate({ isMoveHidden: () => false })).toBeNull();
 });
 
