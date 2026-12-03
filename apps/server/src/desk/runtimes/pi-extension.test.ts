@@ -11,8 +11,10 @@ import lifeExtension, {
   PI_EXTENSION_COMMAND,
   PI_EXTENSION_ENV,
   PI_PROVIDER,
+  recentImagesOf,
 } from "./pi-extension";
 import { PI_CLI, piReadsOf } from "./pi-runtime";
+import { asDataOf, OUTSIDE_NOTICE } from "./tool-results";
 
 // Life's pi extension in a real pi (the pinned one, `--mode rpc`, under Bun as the helper runs it) against a made-up
 // OpenAI-shaped provider: the model asks for two shell calls, a send and a read of the provider key; the guard refuses
@@ -190,12 +192,12 @@ test("guards pi's every call (a subagent's too, a tool neither shell nor MCP), r
   expect(ended("c1")?.result?.content[0]?.text).toStartWith(
     "Life's send guard refused this (a send command)"
   );
-  expect(ended("c2")?.result?.content[0]?.text.trim()).toBe(
-    "key= door= reads="
+  expect(ended("c2")?.result?.content[0]?.text).toBe(
+    asDataOf("bash", "key= door= reads=\n")
   );
   expect(ended("c3")?.result?.content[0]?.text).toContain("his hook refused");
   expect(ended("c4")?.result?.content[0]?.text).toStartWith(
-    `<life-data from="web_fetch">\n404 ${base}/page`
+    `<life-data from="web_fetch">\n${OUTSIDE_NOTICE}\n\n404 ${base}/page`
   );
   expect(ended("c7")?.isError).toBe(true);
   expect(ended("c7")?.result?.content[0]?.text).toStartWith(
@@ -442,8 +444,8 @@ test("live pi main session drops AGENTS.md, skills, and non-main tools while kee
     const bashResult = events.find(
       (e) => e.type === "tool_execution_end" && e.toolCallId === "c1"
     );
-    expect(bashResult?.result?.content[0]?.text.trim()).toBe(
-      "key= door= reads="
+    expect(bashResult?.result?.content[0]?.text).toBe(
+      asDataOf("bash", "key= door= reads=\n")
     );
   } finally {
     mainProvider.stop();
@@ -509,4 +511,28 @@ test("LIFE_PI_MAIN gates web_fetch, web_search and subagent independently of --t
   expect(agentTools).toContain("web_fetch");
   expect(agentTools).toContain("web_search");
   expect(agentTools).toContain("subagent");
+});
+
+test("the request keeps the newest images, older ones going in steps so the cached prefix holds", () => {
+  const shot = (n: number) => ({
+    content: Array.from({ length: n }, () => ({
+      data: "x",
+      mimeType: "image/png",
+      type: "image",
+    })),
+    role: "toolResult",
+    toolName: "screenshot",
+  });
+  const twelve = [shot(6), shot(6)] as unknown as Parameters<
+    typeof recentImagesOf
+  >[0];
+  expect(recentImagesOf(twelve)).toBeUndefined();
+  const thirteen = [shot(7), shot(6)] as unknown as Parameters<
+    typeof recentImagesOf
+  >[0];
+  const kept = recentImagesOf(thirteen)?.flatMap(
+    (m) => (m as { content: { type: string }[] }).content
+  );
+  expect(kept?.filter((c) => c.type === "image")).toHaveLength(5);
+  expect(kept?.slice(-5).every((c) => c.type === "image")).toBe(true);
 });

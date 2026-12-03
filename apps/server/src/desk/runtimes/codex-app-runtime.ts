@@ -12,11 +12,11 @@ import {
   type Usage,
 } from "./contract";
 import {
-  codexGuardHooksBody,
+  codexHooksBody,
   guardEnv,
   loginEnvLess,
   readCliBlock,
-  readCodexGuardTrust,
+  readCodexHooksTrust,
   readCodexSessionState,
   readsStdioOf,
 } from "./host-sessions";
@@ -52,7 +52,7 @@ export const SECOND_LIFE_CODEX = {
   web_search: "disabled",
 };
 
-/** Formats Life's send-guard hook + `hooks.state` for `codex app-server -c hooks=...` so `CODEX_GUARD_KEY` matches. */
+/** Formats Life's hooks (the send guard, the outside-result notice) + `hooks.state` for `codex app-server -c hooks=...` so `CODEX_GUARD_KEY` matches. */
 export function codexHooksArgOf(
   trust: Record<string, { trusted_hash?: string }>
 ) {
@@ -62,11 +62,11 @@ export function codexHooksArgOf(
         `${JSON.stringify(k)}={trusted_hash=${JSON.stringify(v.trusted_hash)}}`
     )
     .join(",");
-  return `hooks={${codexGuardHooksBody()},state={${state}}}`;
+  return `hooks={${codexHooksBody()},state={${state}}}`;
 }
 
 export interface CodexAppDeps {
-  readCodexGuardTrust?: (
+  readCodexHooksTrust?: (
     program: string
   ) => Promise<Record<string, { trusted_hash?: string }>>;
   readProgram?: (name: string) => string;
@@ -102,7 +102,7 @@ export async function codexSessionSpecOf(
       ? [
           "-c",
           codexHooksArgOf(
-            await (deps.readCodexGuardTrust ?? readCodexGuardTrust)(program)
+            await (deps.readCodexHooksTrust ?? readCodexHooksTrust)(program)
           ),
         ]
       : []),

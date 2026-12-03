@@ -149,7 +149,7 @@ test("codexHooksArgOf formats startup -c hooks=... matching CODEX_GUARD_KEY", ()
 
 test("codexSessionSpecOf configures own Life vs second Life isolation, hooks, mcp_servers, and developerInstructions", async () => {
   const own = await codexSessionSpecOf(agent, true, {
-    readCodexGuardTrust: async () => ({
+    readCodexHooksTrust: async () => ({
       [CODEX_GUARD_KEY]: { trusted_hash: "sha256:abc" },
     }),
     readProgram: () => "/usr/local/bin/codex",

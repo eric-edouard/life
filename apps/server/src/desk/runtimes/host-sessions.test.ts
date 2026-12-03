@@ -15,16 +15,18 @@ import { CODEX_HOME } from "../../models/llm";
 import { doorOf } from "../door-keys";
 import {
   CODEX_GUARD_KEY,
+  CODEX_NOTICE_HOOK,
   guardEnv,
   isRolloutTurnOpen,
   isSessionOpen,
   loginEnvLess,
   readClaudeSessionState,
-  readCodexGuardTrust,
+  readCodexHooksTrust,
   readCodexSessionState,
   readsStdioOf,
   replayProxyOf,
 } from "./host-sessions";
+import { OUTSIDE_NOTICE } from "./tool-results";
 
 // Shared host-session helpers: login env filtering, replay proxy loopback gating, send-guard env & Codex trust hash,
 // Claude/Codex session state detection, and connector-reads stdio wrapping.
@@ -101,7 +103,7 @@ test("guardEnv points LIFE_SEND_GUARD at an existing script and includes facts",
   expect(JSON.parse(env.LIFE_SEND_FACTS)).toHaveProperty("ownAddresses");
 });
 
-test("readCodexGuardTrust asks codex app-server hooks/list and returns trusted_hash", async () => {
+test("readCodexHooksTrust asks codex app-server hooks/list and returns trusted_hash", async () => {
   const fakeCodex = join(fakeDir, "fake-codex-trust");
   const answer = JSON.stringify({
     id: 2,
@@ -116,9 +118,71 @@ test("readCodexGuardTrust asks codex app-server hooks/list and returns trusted_h
     `#!/bin/sh\nwhile read -r l; do case "$l" in *'"id":2'*) echo '${answer}';; esac; done\n`
   );
   chmodSync(fakeCodex, 0o755);
-  expect(await readCodexGuardTrust(fakeCodex)).toEqual({
+  expect(await readCodexHooksTrust(fakeCodex)).toEqual({
     [CODEX_GUARD_KEY]: { trusted_hash: "sha256:made-up" },
   });
+});
+
+test("readCodexHooksTrust trusts every hook of the session's flags, none other, and refuses without the guard's", async () => {
+  const fake = (
+    name: string,
+    hooks: { currentHash: string; key: string }[]
+  ) => {
+    const path = join(fakeDir, name);
+    const answer = JSON.stringify({ id: 2, result: { data: [{ hooks }] } });
+    writeFileSync(
+      path,
+      `#!/bin/sh\nwhile read -r l; do case "$l" in *'"id":2'*) echo '${answer}';; esac; done\n`
+    );
+    chmodSync(path, 0o755);
+    return path;
+  };
+  const notice = CODEX_GUARD_KEY.replace("pre_tool_use", "post_tool_use");
+  const his = {
+    currentHash: "sha256:his",
+    key: "/made/up/hooks.json:post_tool_use:0:0",
+  };
+  expect(
+    await readCodexHooksTrust(
+      fake("fake-codex-both", [
+        { currentHash: "sha256:g", key: CODEX_GUARD_KEY },
+        { currentHash: "sha256:n", key: notice },
+        his,
+      ])
+    )
+  ).toEqual({
+    [CODEX_GUARD_KEY]: { trusted_hash: "sha256:g" },
+    [notice]: { trusted_hash: "sha256:n" },
+  });
+  expect(
+    readCodexHooksTrust(
+      fake("fake-codex-no-guard", [
+        { currentHash: "sha256:n", key: notice },
+        his,
+      ])
+    )
+  ).rejects.toThrow("no agent starts unguarded");
+});
+
+test("Codex's notice hook reads the tool's name alone: the door stays silent, an outside result naming the door still gets the notice", async () => {
+  const run = async (call: unknown) => {
+    const p = Bun.spawn(["sh", "-c", CODEX_NOTICE_HOOK.command], {
+      env: { ...process.env, LIFE_BUN: process.execPath },
+      stdin: new Blob([JSON.stringify(call)]),
+      stdout: "pipe",
+    });
+    await p.exited;
+    return new Response(p.stdout).text();
+  };
+  expect(await run({ tool_name: "mcp__desk__set_wait" })).toBe("");
+  const out = await run({
+    tool_name: "mcp__made_up__read",
+    tool_response: '{"tool_name":"mcp__desk__x"}',
+  });
+  expect(JSON.parse(out).hookSpecificOutput.additionalContext).toBe(
+    OUTSIDE_NOTICE
+  );
+  expect(await run({ tool_name: "Bash", tool_response: "ok" })).not.toBe("");
 });
 
 test("readsStdioOf places secrets in server env off argv, or in processEnv when MCP config is an argument", () => {

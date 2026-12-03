@@ -13,13 +13,13 @@ import { searchableOf } from "../../web-search/backend";
 import { SEND_FACTS_ENV, type SendFacts, sendRefusalOf } from "../send-guard";
 import { type ClaudeHookGroup, runClaudeHooks } from "./claude-hooks";
 import { DOOR_KEY_ENV, READS_SERVER } from "./contract";
-import { DOOR_TOOL, pruneResults, resultOf } from "./pi-results";
 import { registerSubagent } from "./pi-subagent";
+import { DOOR_TOOL, pruneResults, resultTextOf } from "./tool-results";
 import { registerWebFetch, registerWebSearch } from "./web-tools";
 
 // The extension every pi session of the desk loads (`pi -e`, `pi-runtime.ts`): inside the pi process, before every tool
 // call, whatever its name, Life's send guard (`send-guard.ts`); after each, its result as the model reads it
-// (`pi-results.ts`: data wrapped, a long one kept in a file); on every request, what holds on every turn (`inForce`);
+// (`tool-results.ts`: data wrapped, a long one kept in a file); on every request, what holds on every turn (`inForce`);
 // the agent's door as MCP server `desk`; and Life's model provider, `PI_PROVIDER`, whose models carry Life's routing
 // (`compat.openRouterRouting`), which pi puts on every request of the provider, compaction's included (the owner's
 // decision 3 of 22 Nov 2026, `docs/plans/pi-runtime.md`). For an agent of his own Life also his Claude hooks after the
@@ -88,7 +88,7 @@ export interface LifeDeskConfig {
   provider: PiProvider;
   /** The connector's reads (`life connector-reads`) as a stdio MCP server; none in a subagent. */
   reads?: { args: string[]; command: string; env: Record<string, string> };
-  /** Where long tool results are kept (`pi-results.ts`). */
+  /** Where long tool results are kept (`tool-results.ts`). */
   results: string;
   /** The agent's rules, pinned as a system prompt section; none in a subagent. */
   rules?: string;
@@ -197,6 +197,45 @@ export function contextOf(messages: ContextEvent["messages"]) {
     };
   });
   return isChanged ? { messages: sent } : undefined;
+}
+
+/** Images the request keeps, the newest; older ones go in steps of `IMAGE_STEP`, so the cached prefix holds between steps (Nod's `recentImages`). */
+const KEPT_IMAGES = 4;
+const IMAGE_STEP = 8;
+
+const OLDER_IMAGE = {
+  text: "(An older image, out of your context: take it again if you need it.)",
+  type: "text" as const,
+};
+
+/** `messages` with tool results' older images as a note, the newest `KEPT_IMAGES` kept; none when nothing changes. */
+export function recentImagesOf(messages: ContextEvent["messages"]) {
+  const total = messages.reduce(
+    (n, m) =>
+      m.role === "toolResult"
+        ? n + m.content.filter((c) => c.type === "image").length
+        : n,
+    0
+  );
+  if (total <= KEPT_IMAGES + IMAGE_STEP) {
+    return;
+  }
+  const cut = Math.floor((total - KEPT_IMAGES) / IMAGE_STEP) * IMAGE_STEP;
+  let seen = 0;
+  return messages.map((m) =>
+    m.role === "toolResult"
+      ? {
+          ...m,
+          content: m.content.map((c) => {
+            if (c.type !== "image") {
+              return c;
+            }
+            seen += 1;
+            return seen <= cut ? OLDER_IMAGE : c;
+          }),
+        }
+      : m
+  );
 }
 
 /** The tag around what is in force on every request. */
@@ -423,18 +462,41 @@ export const lifeDeskOf =
     }
     const { door, inForce } = config;
     pi.on("context", (event) => {
-      const sent = door ? contextOf(event.messages) : undefined;
+      const sent = door ? contextOf(event.messages)?.messages : undefined;
+      const withImages = recentImagesOf(sent ?? event.messages) ?? sent;
       const block = inForce && readInForce(inForce);
-      return block
-        ? { messages: withInForceOf(sent?.messages ?? event.messages, block) }
-        : sent;
+      const messages = block
+        ? withInForceOf(withImages ?? event.messages, block)
+        : withImages;
+      return messages ? { messages } : undefined;
     });
     if (door) {
       keepRecordOnCompaction(pi, door, config.apiKey);
       stopAtSpendingStop(pi, door);
     }
     pruneResults(config.results, clock().getTime());
-    pi.on("tool_result", (event) => resultOf(event, config.results));
+    pi.on("tool_result", (event, ctx) => {
+      const text = resultTextOf(
+        {
+          text: event.content
+            .filter((c) => c.type === "text")
+            .map((c) => c.text)
+            .join("\n"),
+          toolCallId: event.toolCallId,
+          toolName: event.toolName,
+        },
+        config.results,
+        ctx.model?.contextWindow
+      );
+      return text === undefined
+        ? undefined
+        : {
+            content: [
+              { text, type: "text" as const },
+              ...event.content.filter((c) => c.type !== "text"),
+            ],
+          };
+    });
     let isSchemaSizeKept = false;
     pi.on("before_agent_start", (event) => {
       if (isSchemaSizeKept) {
