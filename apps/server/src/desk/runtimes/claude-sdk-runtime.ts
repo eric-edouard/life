@@ -24,6 +24,7 @@ import {
   READS_SERVER,
   type Run,
   type Runtime,
+  SILENT_MODEL_MS,
   type Update,
   type Usage,
 } from "./contract";
@@ -288,6 +289,7 @@ async function claudeEnvOf(
     ...cliEnv(),
     ...(isOwn ? await loginEnvLess(CLAUDE_ENGINE_KEYS) : {}),
     ...(reads ? reads.processEnv : {}),
+    CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS: String(SILENT_MODEL_MS),
     LIFE_DESK_AGENT: a.id,
     ...(isMcpArgv ? { [DOOR_KEY_ENV]: a.door.key } : {}),
     ...(isOwn && a.isMainSession

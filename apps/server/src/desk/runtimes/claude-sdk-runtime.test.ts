@@ -60,6 +60,8 @@ test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpSer
     "Bash|WebFetch|WebSearch|mcp__.*"
   );
   expect(bg.env?.LIFE_DESK_AGENT).toBe(agent.id);
+  // A model silent on a request past `SILENT_MODEL_MS` is asked again by Claude itself, as pi does.
+  expect(bg.env?.CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS).toBe("30000");
   // In "initialize" mode, door key is sent in header off argv and NOT placed in subprocess env.
   expect(bg.mcpServersDelivery).toBe("initialize");
   expect(bg.env?.[DOOR_KEY_ENV]).toBeUndefined();
