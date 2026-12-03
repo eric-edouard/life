@@ -34,7 +34,6 @@ import { findMessage, findTurn } from "./find-refs";
 import { gather } from "./gather";
 import { reindex } from "./index-writer";
 import { instructionsHolding } from "./instructions";
-import { mattersNow, readMatters } from "./matters";
 import {
   deletionsNow,
   HISTORIES,
@@ -342,10 +341,6 @@ async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
       return named("file", file.description ?? file.text ?? ref.file);
     }
     case "matter": {
-      const matter = mattersNow(readMatters()).matters.find((m) => m.id === id);
-      if (matter) {
-        return named("matter", matter.name);
-      }
       const attention = readAttentionMatters().find((m) => m.id === id);
       if (!attention) {
         throw new Error(`Not done: no matter ${id}.`);
@@ -547,16 +542,8 @@ export async function planDeletion(
   const units = readUnitsOf(days);
   const extraUnitRefs = extraUnitRefsOf(resolved, units);
   const matterLayers = new Map(
-    mattersNow(readMatters()).matters.map((m) => [
-      m.id,
-      m.steps.map((s) => s.ref),
-    ])
+    attentionDeletionLayers().map((m) => [m.id, m.steps])
   );
-  for (const m of attentionDeletionLayers()) {
-    matterLayers.set(m.id, [
-      ...new Set([...(matterLayers.get(m.id) ?? []), ...m.steps]),
-    ]);
-  }
   const layers: DeletionLayers = {
     cards: [...decisionsNow()].map((d) => ({
       id: d.id,

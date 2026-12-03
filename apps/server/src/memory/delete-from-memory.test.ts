@@ -9,11 +9,7 @@ import { Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { Unit } from "../records/unit";
 import { applyUpsert } from "./attention-state";
-import {
-  ATTENTION_MATTERS,
-  appendAttentionMatter,
-  readAttentionMatters,
-} from "./attention-store";
+import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
 import { DECISIONS } from "./decision-lines";
 import { decisionsNow, requestDecision } from "./decisions";
 import {
@@ -27,6 +23,7 @@ import {
 import { cutOf, dependentsOf, shownKeyOf } from "./deletions";
 import { buildIndex } from "./index-writer";
 import {
+  ATTENTION_MATTERS,
   CORRECTIONS,
   INDEX,
   OBSERVATIONS,

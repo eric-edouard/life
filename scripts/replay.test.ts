@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { Intent } from "@life/server/src/core/replay";
 import {
   baselineOf,
+  groupScoreOf,
   isUsefulIntent,
   ReplayCases,
   scoresOf,
@@ -135,4 +136,46 @@ test("each agent's first useful result on a row, against his first step by hand"
   expect(orbit?.counts).toEqual({ ahead: 1, none: 1 });
   expect(orbit?.rows[0]).toMatchObject({ manual: "2026-03-03", mark: "ahead" });
   expect(other?.counts).toEqual({ late: 1, none: 1 });
+});
+
+test("grouping answers: one in one group, fine kept apart, a lone matter inapplicable, a group across rows crossed", () => {
+  const rowOf = (
+    key: string,
+    group: "fine" | "one" | undefined,
+    ids: string[]
+  ) => ({
+    answer: group ? { group } : {},
+    items: [],
+    key,
+    life: { matters: ids.map((id) => ({ id })), verdict: "split" as const },
+  });
+  const { rows } = ReplayCases.parse({
+    ...cases,
+    rows: [
+      rowOf("card", "one", ["matter_000000000001", "matter_000000000002"]),
+      rowOf("dispute", "fine", ["matter_000000000003", "matter_000000000004"]),
+      rowOf("call", "one", ["matter_000000000005"]),
+      rowOf("other", undefined, ["matter_000000000006"]),
+    ],
+  });
+  const open = [1, 2, 3, 4, 5, 6].map((n) => `matter_00000000000${n}`);
+  const groups = (lists: number[][]) =>
+    lists.map((l) => ({
+      matters: l.map((n) => ({ id: `matter_00000000000${n}` })),
+    }));
+  expect(groupScoreOf(rows, { groups: groups([[1, 2]]), open })).toEqual({
+    answered: [
+      { group: "one", key: "card", outcome: "pass" },
+      { group: "fine", key: "dispute", outcome: "pass" },
+      { group: "one", key: "call", outcome: "inapplicable" },
+    ],
+    crossed: [],
+  });
+  const wrong = groupScoreOf(rows, { groups: groups([[1], [3, 4, 6]]), open });
+  expect(wrong.answered.map((a) => a.outcome)).toEqual([
+    "fail",
+    "fail",
+    "inapplicable",
+  ]);
+  expect(wrong.crossed).toEqual([{ group: 1, rows: ["dispute", "other"] }]);
 });

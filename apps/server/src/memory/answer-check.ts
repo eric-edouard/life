@@ -17,7 +17,7 @@ import {
 import {
   recordAttentionControl,
   reopenAttentionMatter,
-} from "./attention-store";
+} from "./attention-controls";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
 import {
   answerDecision,

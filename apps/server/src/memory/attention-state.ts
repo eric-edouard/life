@@ -373,7 +373,7 @@ export function applyResolve(
         s,
       ])
     ).values(),
-  ].slice(-6);
+  ];
   return {
     matter: {
       ...current,

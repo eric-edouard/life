@@ -7,7 +7,6 @@ import {
   type ImportantPin,
   type Matter,
   MatterBatch,
-  MatterDirectionBatch,
   type MatterStep,
   type ProjectPin,
 } from "../records/matter";
@@ -15,12 +14,12 @@ import { Correction } from "../records/observation";
 import { todoItemsOf } from "../todo-list/todo-items-from-ledger";
 import { liveMatterBook } from "./attention-book";
 import { readHomeArrival } from "./home-arrival";
-import { episodeAt, matterBookOf } from "./matter-read";
+import { readMatterNow } from "./matter-folds";
+import { episodeAt } from "./matter-read";
 import {
   CORRECTIONS,
   deletionsNow,
   episodesWhere,
-  MATTER_DIRECTIONS,
   MATTERS,
   observationStatusOf,
   readBy,
@@ -36,13 +35,12 @@ import { outdatedBy, reopenedAtOf } from "./retirements";
 import { isMailerHandle, UNKNOWN } from "./units";
 import { observationsNow, type People } from "./who";
 
-// Read-only matter book & pin helpers: reads `attention-matters.jsonl` via `liveMatterBook`
-// (falling back to legacy `matters.jsonl` only for unmigrated fixtures / tests) and folds
+// Read-only matter book & pin helpers: reads `attention-matters.jsonl` via `liveMatterBook` and folds
 // owner pins (`matter-direction`, `matter-important`, `matter-icon`, `matter-project`, `deferred`).
 
 export const MATTERS_PROMPT = "memory-matters.v2";
 
-/** Every stored legacy line, in the order written (used by one-time migration and legacy fixtures). */
+/** Every stored legacy line, in the order written: the attention migration's alone, deleted with it. */
 export const readMatters = () =>
   readAppended(
     MATTERS,
@@ -53,7 +51,7 @@ export const readMatters = () =>
     }
   );
 
-/** Legacy matters projected from `matters.jsonl` (used by one-time migration and unmigrated fixtures). */
+/** Legacy matters projected from `matters.jsonl`: the attention migration's alone, deleted with it. */
 export function mattersNow(all: MatterBatch[], deleted = deletionsNow().refs) {
   const batches = all.filter((b) =>
     isPromptVersion(b.madeBy.prompt, MATTERS_PROMPT)
@@ -102,7 +100,7 @@ function addDeferred(
   pins: HisPins,
   c: Extract<Correction, { kind: "deferred" }>
 ) {
-  const key = laterKeyOf(c.ref);
+  const key = c.ref.replace(MOVE_STEP, "$1");
   pins.deferred.set(key, c.until);
   if (c.home) {
     pins.deferredHome.set(key, c.at);
@@ -126,16 +124,6 @@ export function readMatterPins(
       ...p,
       steps: p.steps.flatMap((r) => [r, ...(successors.get(r) ?? [])]),
     }));
-  const drafts = readAppended(
-    MATTER_DIRECTIONS,
-    MatterDirectionBatch,
-    (last?: DirectionPin[]) => [...(last ?? [])],
-    (all, b) => {
-      for (const d of b.directions) {
-        all.push({ at: b.at, by: "life", prompt: b.madeBy.prompt, ...d });
-      }
-    }
-  );
   const his = readAppended(
     CORRECTIONS,
     Correction,
@@ -169,25 +157,42 @@ export function readMatterPins(
       }
     }
   );
-  const reopened = reopenedAtOf(his.reopened);
-  const standing = pinned(drafts).filter(
-    (d) =>
-      !(
-        d.endingRecords &&
-        d.steps.some((ref) => (reopened.get(ref) ?? "") > d.at)
-      )
-  );
+  // Read outside the cached fold above, which sees only the corrections file: a fold since moves his Later along.
+  const matterNow = readMatterNow();
+  const now = <V>(
+    m: ReadonlyMap<string, V>,
+    isNewer: (a: V, b: V) => boolean
+  ) => {
+    const out = new Map<string, V>();
+    for (const [k, v] of m) {
+      const key = laterKeyOf(k, matterNow);
+      const had = out.get(key);
+      if (had === undefined || isNewer(v, had)) {
+        out.set(key, v);
+      }
+    }
+    return out;
+  };
   return {
     ...his,
-    directions: [...standing, ...pinned(his.directions)],
+    deferred: now(his.deferred, (a, b) => a > b),
+    deferredHome: now(his.deferredHome, (a, b) => a > b),
+    directions: pinned(his.directions),
     icons: pinned(his.icons),
     important: pinned(his.important),
     projects: pinned(his.projects),
   };
 }
 
+const MOVE = "move:";
 const MOVE_STEP = /^(move:[^/]*)\/.*$/;
-const laterKeyOf = (ref: string) => ref.replace(MOVE_STEP, "$1");
+/** The key his Later holds on: a your move check's matter (`move:<matter>`, the matter it was folded into since), else the check. */
+const laterKeyOf = (ref: string, matterNow = readMatterNow()) => {
+  const key = ref.replace(MOVE_STEP, "$1");
+  return key.startsWith(MOVE)
+    ? `${MOVE}${matterNow(key.slice(MOVE.length))}`
+    : key;
+};
 
 /** Until when his Later holds check `ref` at `now` (its latest `deferred`), or undefined once it passed. */
 export function laterUntilOf(ref: string, now = clock()) {
@@ -262,9 +267,7 @@ export async function readMatterRecords(people: People) {
 export async function readMatterBookAndRecords(people: People, today: string) {
   const records = await readMatterRecords(people);
   return {
-    book: liveMatterBook(records, today, () =>
-      matterBookOf(mattersNow(readMatters()), records, today)
-    ),
+    book: liveMatterBook(records, today),
     records,
   };
 }
@@ -278,9 +281,7 @@ export const matterBookAgain = (
     ...records,
     ...readMatterPins(successorsOf(records.observations)),
   };
-  return liveMatterBook(r, today, () =>
-    matterBookOf(mattersNow(readMatters()), r, today)
-  );
+  return liveMatterBook(r, today);
 };
 
 /** Every matter on `today`, as the stored lines and the records say now. */

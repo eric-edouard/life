@@ -11,11 +11,19 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { APP_FOLDERS } from "../core/platform";
+import { applyUpsert } from "../memory/attention-state";
+import {
+  appendAttentionMatter,
+  readAttentionMatters,
+} from "../memory/attention-store";
+import { NO_DELETIONS } from "../memory/deletions";
 import { dayStart } from "../memory/zones";
+import { AttentionUpsert } from "../records/attention";
 import { Correction } from "../records/observation";
 import {
   canMoveVoiceFolders,
   migrateAttention,
+  migrateFolds,
   migrateSettings,
   migrateVoiceDisk,
   settingsOf,
@@ -304,5 +312,62 @@ test("migrateAttention runs idempotently inside dir without touching OWNER_DATA_
   });
   const second = await migrateAttention(dir, now);
   expect(second).toBeNull();
+  rmSync(dir, { force: true, recursive: true });
+});
+
+test("migrateFolds applies the approved plan once: a group still open folds, one gone does nothing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-mig-fold-"));
+  mkdirSync(join(dir, "memory"), { recursive: true });
+  mkdirSync(join(dir, "docs"), { recursive: true });
+  const file = join(dir, "memory", "attention-matters.jsonl");
+  const [a, b, c, e] = [1, 2, 3, 4].map((n) => {
+    const r = applyUpsert(
+      undefined,
+      AttentionUpsert.parse({
+        evidence: "strong",
+        goal: `Service ${n} is paid`,
+        impact: "low",
+        matterKey: `service-${n}`,
+        sources: [
+          { at: `2026-12-0${n}T08:00:00Z`, sourceRef: `msg:mail|m${n}` },
+        ],
+        steps: [{ kind: "to_do", ref: `obs_00000000000${n}` }],
+        title: `Pay service ${n}`,
+      }),
+      { at: `2026-12-0${n}T09:00:00Z`, policyHash: "abcdef0123456789" }
+    );
+    if (!r.ok) {
+      throw new Error("expected a matter");
+    }
+    appendAttentionMatter(r.matter, file);
+    return r.matter;
+  });
+  const madeBy = { engine: "claude", model: "m", prompt: "p", run: "r" };
+  writeFileSync(
+    join(dir, "docs", "matter-folds-2026-12-03.json"),
+    JSON.stringify({
+      groups: [
+        {
+          goal: "The card works",
+          matters: [a?.id, b?.id],
+          title: "Fix the card",
+        },
+        { goal: "g", matters: [c?.id, "matter_000000000000"], title: "t" },
+        // A matter in an earlier group, repeated, or gone folds no further: c and e still fold.
+        { goal: "g", matters: [a?.id, c?.id, c?.id, e?.id], title: "t2" },
+      ],
+      madeBy,
+    })
+  );
+  const now = new Date("2026-12-04T09:00:00.000Z");
+  expect(await migrateFolds(dir, now)).toEqual({
+    folded: 2,
+    groups: 2,
+    planned: 3,
+  });
+  expect(await migrateFolds(dir, now)).toBeNull();
+  expect(
+    readAttentionMatters(NO_DELETIONS, undefined, file).map((m) => m.id)
+  ).toEqual([a?.id ?? "", c?.id ?? ""]);
   rmSync(dir, { force: true, recursive: true });
 });

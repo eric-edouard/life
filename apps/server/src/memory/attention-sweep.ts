@@ -11,13 +11,9 @@ import {
   type ObserverReaders,
   observeAttention,
 } from "./attention-observer";
-import {
-  ATTENTION_MATTERS,
-  appendAttentionMatter,
-  readAttentionMatters,
-} from "./attention-store";
+import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
-import { deletionsNow } from "./memory-files";
+import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
 import { readPeople } from "./who";
 
 // Nightly / periodic attention sweep: selects open/offered matters due (`dueAtOf`)

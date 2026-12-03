@@ -6,12 +6,12 @@ import { clock, DAY, HOUR, iso } from "../core/clock";
 import { agentOf, currentAssignmentOf, openTurn } from "../host/desk-read";
 import type { Messaging } from "../host/events";
 import { answerDecision } from "../memory/decisions";
-import { MATTERS_PROMPT } from "../memory/matters";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
 import * as memoryFiles from "../memory/memory-files";
-import { CORRECTIONS, MATTERS as MATTERS_FILE } from "../memory/memory-files";
+import { ATTENTION_MATTERS, CORRECTIONS } from "../memory/memory-files";
 import { OWNER } from "../memory/read-truth";
 import { dayNow } from "../memory/zones";
+import { AttentionMatter } from "../records/attention";
 import type { MainSessionLine } from "../records/main-session-wire";
 import type { Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
@@ -279,35 +279,33 @@ export async function withBook(
   line: { id: string; projects?: string[]; steps: string[] } | null,
   f: () => Promise<void>
 ) {
-  mkdirSync(dirname(MATTERS_FILE), { recursive: true });
+  mkdirSync(dirname(ATTENTION_MATTERS), { recursive: true });
+  const at = clock().toISOString();
   writeFileSync(
-    MATTERS_FILE,
-    `${JSON.stringify({
-      at: clock().toISOString(),
-      madeBy: {
-        engine: "claude",
-        model: "test",
-        prompt: MATTERS_PROMPT,
-        run: "t",
-      },
-      matters: line
-        ? [
-            {
-              areas: [],
-              id: line.id,
-              name: "Pay the plumber",
-              projects: line.projects ?? [],
-              steps: line.steps.map((ref) => ({
-                day: dayNow(),
-                quote: "pay the plumber",
-                ref,
-              })),
-            },
-          ]
-        : [],
-      offered: observations.map((o) => o.id),
-      schemaVersion: 1,
-    })}\n`
+    ATTENTION_MATTERS,
+    line
+      ? `${JSON.stringify(
+          AttentionMatter.parse({
+            areas: [],
+            at,
+            delivery: "offer",
+            evidence: "strong",
+            goal: "The plumber is paid",
+            id: line.id,
+            impact: "medium",
+            matterKey: "pay-the-plumber",
+            people: [],
+            policyHash: "0000000000000000",
+            projects: line.projects ?? [],
+            rev: 1,
+            schemaVersion: 1,
+            sources: [{ at, sourceRef: "msg:test|plumber" }],
+            state: "open",
+            steps: line.steps.map((ref) => ({ kind: "to_do", ref })),
+            title: "Pay the plumber",
+          })
+        )}\n`
+      : ""
   );
   const read = spyOn(memoryFiles, "readObservations").mockResolvedValue(
     observations
@@ -320,7 +318,7 @@ export async function withBook(
   } finally {
     read.mockRestore();
     live.mockRestore();
-    rmSync(MATTERS_FILE, { force: true });
+    rmSync(ATTENTION_MATTERS, { force: true });
     rmSync(CORRECTIONS, { force: true });
   }
 }

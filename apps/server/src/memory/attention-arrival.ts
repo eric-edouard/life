@@ -27,15 +27,11 @@ import {
   type ObserverReaders,
   observeAttention,
 } from "./attention-observer";
-import {
-  ATTENTION_MATTERS,
-  appendAttentionMatter,
-  readAttentionMatters,
-} from "./attention-store";
+import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
 import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
 import { attentionRulesNow } from "./instructions";
-import { deletionsNow, READ_REPLIES } from "./memory-files";
+import { ATTENTION_MATTERS, deletionsNow, READ_REPLIES } from "./memory-files";
 import { filesDueOnArrival, readFiles } from "./message-files";
 import type { SourceLine } from "./quote-check";
 import { type Asked, makeReplies } from "./read-replies";
