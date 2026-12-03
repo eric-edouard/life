@@ -90,7 +90,7 @@ export function wakeTextOf(w: Wake) {
 export function onLifeRoute(
   body: Record<string, unknown>,
   route = piRouteOf()
-) {
+): Record<string, unknown> {
   return {
     ...body,
     model: route.model,

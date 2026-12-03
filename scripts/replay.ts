@@ -1,8 +1,8 @@
 // `bun scripts/replay.ts --baseline` | `--run --agent <name>=<command> … [--until <instant>] [--keep]`: his matters replay
 // (docs/operations.md, "The replay"), the question cases' sibling (`question-cases.ts`: its settings strip and lock).
-// A replayed copy of his Life, in Life's folder on this Mac, reads as of a clock the driver moves: memory/ and truth/
-// from his data repo's nightly commit at or before the clock (`git archive`, .git read only), his deletions of today
-// laid over, the index, passages and vectors copied (search ends at the clock's day). The driver walks the window's
+// A replayed copy of his Life, in Life's folder on this Mac, reads as of a clock the driver moves: memory/ from his data
+// repo's nightly commit at or before the clock (`git archive`, .git read only), truth/ from the window's last (his
+// directory is never migrated, so an older one may not parse), his deletions of today laid over, the index, passages and vectors copied (search ends at the clock's day). The driver walks the window's
 // arrivals in time order, each morning's commit swapped in, his answers fed at their recorded instant, and runs each
 // agent's command per event (the event as JSON on stdin, the copy in its environment). Every write an agent calls is
 // kept as an intent (`core/replay.ts`), nothing outward ever goes. The cases (`docs/evals/matters-replay.json` in his
@@ -37,6 +37,7 @@ import {
   PASSAGES,
   VECTORS,
 } from "@life/server/src/memory/memory-files";
+import { ARCHIVE } from "@life/server/src/sources/archived";
 import { z } from "zod";
 import { alone, writeMeasuredSettings } from "./question-cases";
 import { decisionLogOf, SESSION_READERS, WakePointer } from "./replay-log";
@@ -240,13 +241,18 @@ async function nightlyAt(at: string) {
   return sha;
 }
 
-/** The copy's memory/ and truth/ as commit `sha` holds them, his deletions of today laid over (`deleted` corrections). */
-async function unpackAt(data: string, sha: string) {
+/**
+ * The copy's memory/ as commit `sha` holds it and truth/ as `truthSha` does (the window's last: `truth/` is never
+ * migrated, so an older one may not parse with today's code), his deletions of today laid over (`deleted` corrections).
+ */
+// ponytail: a person he added to truth/ later is known from the first morning; only memory/ is as of the clock.
+async function unpackAt(data: string, sha: string, truthSha: string) {
   for (const p of ["memory", "truth"]) {
     rmSync(join(data, p), { force: true, recursive: true });
   }
   mkdirSync(data, { recursive: true });
-  await Bun.$`git -C ${OWNER_DATA_DIR} archive ${sha} memory truth | tar -x -C ${data}`.quiet();
+  await Bun.$`git -C ${OWNER_DATA_DIR} archive ${sha} memory | tar -x -C ${data}`.quiet();
+  await Bun.$`git -C ${OWNER_DATA_DIR} archive ${truthSha} truth | tar -x -C ${data}`.quiet();
   const copied = join(data, "memory", "corrections.jsonl");
   const kept = new Set(linesOf(copied));
   const deletions = linesOf(CORRECTIONS).filter(
@@ -259,8 +265,17 @@ async function unpackAt(data: string, sha: string) {
   }
 }
 
-/** A new replayed copy at `dir`: its state (measured settings, the index, passages and vectors; no desk store yet), its clock file. */
+/**
+ * A new replayed copy at `dir`: its state (measured settings, the index, passages and vectors; no desk store yet), the
+ * archive's stores its units' words are read from (`VACUUM INTO`, his archive opened read-only), its clock file.
+ */
+// ponytail: the archive is today's, so a chat read past the clock can see later messages; media is left out.
 function makeCopy(dir: string, at: string) {
+  const archive = join(dir, "archive");
+  mkdirSync(archive, { mode: 0o700, recursive: true });
+  for (const f of readdirSync(ARCHIVE).filter((n) => n.endsWith(".sqlite"))) {
+    copyDb(join(ARCHIVE, f), join(archive, f));
+  }
   const state = join(dir, "state");
   mkdirSync(state, { mode: 0o700, recursive: true });
   cpSync(join(LIFE_STATE_DIR, "settings.json"), join(state, "settings.json"));
@@ -405,7 +420,7 @@ async function runReplay(
       if (sha !== unpacked) {
         connector?.child.kill();
         await connector?.child.exited;
-        await unpackAt(join(dir, "data"), sha);
+        await unpackAt(join(dir, "data"), sha, last);
         unpacked = sha;
         writeFileSync(join(dir, "clock"), e.at);
         connector = await startConnector(dir, tokens);

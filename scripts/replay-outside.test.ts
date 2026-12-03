@@ -7,6 +7,7 @@ import type { ReplayEvent } from "./replay";
 import { replayTokens } from "./replay-connector";
 import { decisionLogOf, readHermesSession } from "./replay-log";
 import { onLifeRoute, wakeOf, wakeTextOf } from "./replay-outside";
+import { voiceLineOf } from "./replay-upgrade";
 
 // Made-up arrivals, people and drafts.
 const arrival = (id: string, at: string): ReplayEvent => ({
@@ -207,4 +208,18 @@ test("the decision log: per case, his steps and arrivals, then each agent's deci
   expect(gift).toContain(
     "2026-03-02T14:00:00.000Z: saw its arrival, stayed quiet\n  - why: [SILENT]"
   );
+});
+
+test("a replayed copy's old voice lines read with today's source name, other lines byte for byte", () => {
+  expect(
+    voiceLineOf("units", '{"id":"unit_1","source":"lifelog","text":"lifelog"}')
+  ).toBe('{"id":"unit_1","source":"voice","text":"lifelog"}');
+  expect(
+    voiceLineOf(
+      "read-replies",
+      '{"messages":["lifelog|c1|m1","whatsapp|c2|m2"]}'
+    )
+  ).toBe('{"messages":["voice|c1|m1","whatsapp|c2|m2"]}');
+  const other = '{ "source": "lifelog" }';
+  expect(voiceLineOf("people-inferred.jsonl", other)).toBe(other);
 });

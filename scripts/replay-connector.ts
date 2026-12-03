@@ -1,12 +1,15 @@
 // `bun scripts/replay-connector.ts`, run by `scripts/replay.ts` in a replayed copy's environment: the copy's connector
 // (`createMcp`, the same tools Life serves) on a loopback port of its own, for outside agents (docs/operations.md, "The
 // replay"). It takes only the run's tokens (`LIFE_REPLAY_TOKENS`: `{token: agent}`), each call carrying its agent's
-// claim, so `tool()` keeps every write as that agent's intent. Prints its port on its first line.
+// claim, so `tool()` keeps every write as that agent's intent. It first brings the morning's copy to today's shape
+// (`replay-upgrade.ts`). Prints its port on its first line.
 
 import { timingSafeEqual } from "node:crypto";
 import { isReplayedCopy } from "@life/server/src/core/clock";
+import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { SCOPE, type Verify } from "@life/server/src/host/http/auth";
 import { createMcp } from "@life/server/src/host/http/mcp";
+import { upgradeCopy } from "./replay-upgrade";
 
 /** The run's tokens as a connector check: a known token is its agent's, any other is refused. Pure. */
 export const replayTokens =
@@ -28,6 +31,8 @@ if (import.meta.main) {
   if (!isReplayedCopy()) {
     throw new Error("the replay's connector serves a replayed copy only");
   }
+  // Each morning's commit is unpacked just before this starts: brought to today's shape first.
+  await upgradeCopy(OWNER_DATA_DIR);
   const tokens = JSON.parse(process.env.LIFE_REPLAY_TOKENS ?? "{}") as Record<
     string,
     string

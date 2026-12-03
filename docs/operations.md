@@ -468,10 +468,12 @@ first.
   and outside ones the same way on his matters replay (`docs/evals/matters-replay.json` in his data: each outcome he can
   recognise as finished, its steps with their evidence and how he did them, Life's coverage on the last day, his
   answers; `docs/plans/2026-12-03-matters-rebuilt.md`). `--baseline` counts the cases as labelled. `--run` makes a
-  replayed copy in Life's folder on this Mac (`MACHINE_DIR/replay/<run>/`, removed after unless `--keep`): memory/ and
-  truth/ from his data repo's nightly commit at or before its clock (`git archive`, .git read only), his `deleted`
-  corrections of today laid over, the question-case snapshot's settings strip, the index, passages and vectors copied
-  (a replayed copy's `search` ends at the clock's day). Its driver walks the window's arrivals (the last commit's units
+  replayed copy in Life's folder on this Mac (`MACHINE_DIR/replay/<run>/`, removed after unless `--keep`): memory/
+  from his data repo's nightly commit at or before its clock (`git archive`, .git read only), truth/ from the window's
+  last (never migrated, an older one may not parse), each morning brought to today's shape (`scripts/replay-upgrade.ts`:
+  the deleted steps its window spans, then today's), his `deleted` corrections of today laid over, the question-case
+  snapshot's settings strip, the index, passages and vectors copied (a replayed copy's `search` ends at the clock's
+  day), and the archive's stores without media (today's: a chat read past the clock can see later messages). Its driver walks the window's arrivals (the last commit's units
   but the screen's, each at its end) and his answers at their recorded instant, in time order: each morning's commit
   swapped in, the clock file moved, each agent's command run on the event (JSON on stdin; the copy's
   `LIFE_OWNER_DATA_DIR`, `LIFE_STATE_DIR`, `LIFE_MACHINE_DIR` and `LIFE_REPLAY_CLOCK` in its environment). In a

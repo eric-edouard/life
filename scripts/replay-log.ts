@@ -23,7 +23,10 @@ export type WakePointer = z.infer<typeof WakePointer>;
 
 /** Hermes Agent's newest session in its home's store (`state.db`), none before its first. */
 export function latestHermesSession(home: string) {
-  const db = new Database(join(home, "state.db"), { readonly: true });
+  const db = new Database(join(home, "state.db"), {
+    create: false,
+    readwrite: true,
+  });
   try {
     const row = db
       .query<{ id: string }, []>(
@@ -44,7 +47,7 @@ export interface SessionRead {
 
 /** One Hermes Agent session from its store: each tool it called, then its final answer (`[SILENT]` when it stayed quiet). */
 export function readHermesSession(path: string, session: string): SessionRead {
-  const db = new Database(path, { readonly: true });
+  const db = new Database(path, { create: false, readwrite: true });
   try {
     const rows = db
       .query<
