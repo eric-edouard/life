@@ -227,6 +227,8 @@ test("a rule's closures scored per row and elsewhere", () => {
     elsewhere: 1,
     rows: [{ closed: 1, key: "plumber", of: 1 }],
   });
+});
+
 test("a morning's swap keeps what the copy appended since the last: a grown file's tail, a new file whole, never a rewrite", () => {
   const dir = mkdtempSync(join(tmpdir(), "replay-own-"));
   mkdirSync(join(dir, "episodes"));
