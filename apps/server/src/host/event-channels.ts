@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { daysBefore, HOUR, iso, MIN } from "../core/clock";
 import { digest } from "../core/hash";
@@ -281,10 +282,19 @@ export async function readWatched(watch: string) {
   if (!isAbsolute(watch)) {
     return await webFetch(watch);
   }
-  const f = Bun.file(watch);
-  return (await f.exists())
-    ? `${f.size} bytes\n\n${await f.slice(0, FILE_BYTES).text()}`
-    : "missing";
+  const info = await stat(watch).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") {
+      return null;
+    }
+    throw error;
+  });
+  if (!info) {
+    return "missing";
+  }
+  if (!info.isFile()) {
+    throw new Error(`${watch} is not a file`);
+  }
+  return `${info.size} bytes\n\n${await Bun.file(watch).slice(0, FILE_BYTES).text()}`;
 }
 
 /** A watch whose text has a new digest as an event: what and when, never its text (only tested, by `text_matches`); one per change, a page that changes back included. */
@@ -320,10 +330,10 @@ export const pagesChannelOf = (
   read: (watch: string) => Promise<string> = readWatched
 ): EventChannel => ({
   about:
-    "a page or a file changed (`page.changed`): name it whole with `watch`, an http(s) address or a file's absolute path; read every 10 minutes by code, no model, a page's text or a file's size and words compared with the last read (the first read is the baseline); `text_matches` tests the new text; read it yourself",
+    "a page or a file changed (`watch.changed`): name it whole with `watch`, an http(s) address or a file's absolute path; read every 10 minutes by code, no model, a page's text or a file's size and words compared with the last read (the first read is the baseline); `text_matches` tests the new text; read it yourself",
   beat: 10 * MIN,
   block: () => null,
-  event: "page.changed",
+  event: "watch.changed",
   hasPoint: false,
   isWatched: true,
   name: "pages",

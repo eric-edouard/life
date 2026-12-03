@@ -20,7 +20,7 @@ paths:
 - Words choose a wake in three ways only; code only tests the text and queues the wake, never runs or hands it over:
   - the wait's pattern (`text_matches`; `EventFilter`, `matcherOf`, shared with the connector's poll) on a message as
     its readers see it, a payment's merchant, category and note, an arrival's line (20 Nov 2026), or a watched page's or file's new text
-    (`page.changed`, read by code on its beat, 3 Dec 2026).
+    (`watch.changed`, read by code on its beat, 3 Dec 2026).
   - closeness in meaning to its matter (`desk/matter-net.ts`, the Mac's embedder; 18 Nov 2026).
   - the attention pipeline's real-time arrival observer (`memory/attention-arrival.ts`, `memory/attention-observer.ts`,
     `desk/arrival-route.ts`): an open attention matter with `shouldInterrupt: true` wakes one agent, chosen in code

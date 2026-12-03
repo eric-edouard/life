@@ -1,7 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { HOUR, MIN } from "../core/clock";
 import { queuedEvents, readCursor } from "../host/desk-read";
 import { pagesChannelOf, readWatched } from "../host/event-channels";
@@ -74,7 +74,7 @@ test("the first read is the baseline; a change wakes once, a page read the same 
   await poll();
   await poll();
   const rows = queued();
-  expect(rows.map((e) => e.name)).toEqual(["page.changed"]);
+  expect(rows.map((e) => e.name)).toEqual(["watch.changed"]);
   const facts = JSON.parse(rows[0]?.payload ?? "{}");
   expect(Object.keys(facts).sort()).toEqual([
     "at",
@@ -110,7 +110,7 @@ test("the last read survives a restart, so a change while Life was down still wa
   restart();
   pages[PAGE] = "On sale";
   await poll();
-  expect(queued().map((e) => e.name)).toEqual(["page.changed"]);
+  expect(queued().map((e) => e.name)).toEqual(["watch.changed"]);
 });
 
 test("`text_matches` tests the new text: a change that lacks the words wakes nothing", async () => {
@@ -184,7 +184,7 @@ test("the last reads are dropped once no wait watches, so a later watch starts f
   expect(queued()).toEqual([]);
 });
 
-test("a wait refuses `pages` without `watch`, `watch` without `pages`, and a watch that is no address or absolute path", async () => {
+test("a wait refuses `pages` without `watch`, `watch` beside any other channel, and a watch that is no address or absolute path", async () => {
   const { rewait } = await waitingOn({ channels: ["pages"], watch: PAGE });
   const refusals = async (...filters: Partial<EventFilter>[]) =>
     (await Promise.all(filters.map((f) => rewait(f)))).map((r) =>
@@ -194,22 +194,25 @@ test("a wait refuses `pages` without `watch`, `watch` without `pages`, and a wat
     await refusals(
       { channels: ["pages"] },
       { watch: PAGE },
+      { channels: ["pages", "whatsapp"], watch: PAGE },
       { channels: ["pages"], watch: "tickets.html" },
       { channels: ["pages"], watch: "https://ana:secret@shop.example.com/" },
       { channels: ["pages"], watch: "/Users/test/notes.md" }
     )
   ).toEqual([
     "`pages` needs `watch`: the page or file",
-    "`watch` needs `channels` naming `pages`",
+    "`watch` needs `channels` naming only `pages`",
+    "`watch` needs `channels` naming only `pages`",
     "`watch` is an http(s) address or a file's absolute path",
     "`watch` is an http(s) address or a file's absolute path",
     null,
   ]);
 });
 
-test("a watched file reads as `missing` until it is made, then by its size and words", async () => {
+test("a watched file reads as `missing` until it is made, then by its size and words; a directory fails", async () => {
   const path = join(mkdtempSync(join(tmpdir(), "pages-")), "status.txt");
   expect(await readWatched(path)).toBe("missing");
   writeFileSync(path, "ready");
   expect(await readWatched(path)).toBe("5 bytes\n\nready");
+  expect(readWatched(dirname(path))).rejects.toThrow("is not a file");
 });
