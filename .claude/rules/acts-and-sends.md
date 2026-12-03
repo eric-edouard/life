@@ -95,7 +95,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   card (`endByHisWord`), a new directory entry
 - `change_registered_agent`: his word, as an ask of the desk
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes
-  them on Drop, unticks them on `matter-reopened` (22 Nov 2026)
+  them on Drop, unticks them on `matter-reopened` (22 Nov 2026), keeps his `matter-feedback` on its attention matter
+  (`recordAttentionControl`; his rating mark on an entry citing a matter does the same, `reactToEntry`)
 - `change_appointment` (his token: Remove, Undo); `change_setting` (his monthly amount and the edge's look; his token
   or the main session; 25, 26 Nov 2026; and, the main session only, his phone settings (`PHONE_SETTINGS`): thread
   layout, appearance, Face ID before send, the halo, dictation, transcription and the pendant's reminder and warnings, on

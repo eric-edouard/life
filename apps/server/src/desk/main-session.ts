@@ -4,9 +4,11 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { agentOf, assignmentOf, MAIN_ASK, openTurn } from "../host/desk-read";
 import { MOVE_REASONS } from "../host/move-read";
+import { recordAttentionControl } from "../memory/attention-store";
 import { type CHANGES, isRedraftOf } from "../memory/card-request";
 import { locate } from "../memory/quote-check";
 import { lifeRefsOf } from "../memory/refs";
+import type { AttentionFeedback } from "../records/attention";
 import type {
   MainSessionAct,
   MainSessionAnswer,
@@ -509,11 +511,36 @@ export const isAsking = (desk: Desk, key: string) => {
   return Boolean(h && h.phase !== "settled");
 };
 
-/** His reaction to Life's entry `entry`: kept on it, never his word for an act or an answer; it starts no turn. Why not, when it can't be. */
-export const reactToEntry = (desk: Desk, entry: number, r: string) =>
-  react(desk.db, entry, "owner", r)
-    ? undefined
-    : `No entry ${entry} to react to.`;
+/** His marks that rate what Life brought him: 👎 not useful, 👍 and 🤩 useful (the app's three). */
+const FEEDBACK_OF: Record<string, AttentionFeedback> = {
+  "👍": "useful",
+  "👎": "not_useful",
+  "🤩": "useful",
+};
+
+/**
+ * His reaction to Life's entry `entry`: kept on it, never his word for an act or an answer; it starts no turn. Put on
+ * an entry citing attention matters, a rating mark is his feedback on each. Why not, when it can't be.
+ */
+export function reactToEntry(desk: Desk, entry: number, r: string) {
+  const done = react(desk.db, entry, "owner", r);
+  if (!done) {
+    return `No entry ${entry} to react to.`;
+  }
+  const feedback = FEEDBACK_OF[r];
+  if (done === "put" && feedback) {
+    const refs = desk.db
+      .query<{ refs: string }, [number]>(
+        "select refs from thread_entry where id = ?"
+      )
+      .get(entry)?.refs;
+    for (const ref of JSON.parse(refs ?? "[]") as string[]) {
+      if (ref.startsWith("matter_")) {
+        recordAttentionControl(ref, { kind: feedback });
+      }
+    }
+  }
+}
 
 /**
  * His Stop: when `key` is given, binds to that exact queued, opening, or running ask (late keyed Stop leaves the next

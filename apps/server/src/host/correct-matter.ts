@@ -20,6 +20,7 @@ import { readMatterBook } from "../memory/matters";
 import { recordCorrection } from "../memory/memory-files";
 import { type People, readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
+import { AttentionFeedback } from "../records/attention";
 import { Correction } from "../records/observation";
 import { changeMatterTodoItems, TICK_LIMIT_MS } from "./change-todo-item";
 import type { ToolCall } from "./http/mcp-tool";
@@ -191,7 +192,8 @@ async function reopenMatter(
  * `outdated`: the matter is done, or with `outcome` `dropped` won't be done (his Drop), and every step still open, or
  * ended only by a link (until his word, as on a Looks done matter), closes (`endByHisWord`). `matter-direction` (his goal or next step), `matter-important` (his mark, on or off),
  * `matter-icon` (his icon, or null: Life picks again) and `matter-project` (a project of his directory): pinned to
- * every step the matter holds; the line written is the new state. Returns what was written, reporting its plan and steps
+ * every step the matter holds; the line written is the new state. `matter-feedback` (`feedback` `useful` or
+ * `not_useful`): his word on whether Life bringing it up was worth it, on its attention matter. Returns what was written, reporting its plan and steps
  * (`report`, `mcp-tool.ts`): one per to-do item ticked (removed when dropped), then `recorded`.
  */
 export async function correctMatter(
@@ -229,9 +231,20 @@ export async function correctMatter(
   if (said.kind === "matter-reopened") {
     return await reopenMatter(v, said, people, report);
   }
+  if (said.kind === "matter-feedback") {
+    const feedback = AttentionFeedback.safeParse(said.feedback);
+    if (!feedback.success) {
+      throw new Error("Not done: `feedback` is `useful` or `not_useful`.");
+    }
+    const written = recordAttentionControl(v.id, { kind: feedback.data });
+    if (!written) {
+      throw new Error(`Not done: ${v.id} has no attention judgment.`);
+    }
+    return [written];
+  }
   if (said.kind !== "outdated") {
     throw new Error(
-      "Not done: `matter` goes with kind `outdated` (it is done), `matter-reopened`, `matter-direction`, `matter-important`, `matter-icon` or `matter-project`."
+      "Not done: `matter` goes with kind `outdated` (it is done), `matter-reopened`, `matter-feedback`, `matter-direction`, `matter-important`, `matter-icon` or `matter-project`."
     );
   }
   const open = openStepsOf(v);

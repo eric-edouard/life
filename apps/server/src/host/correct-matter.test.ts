@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import {
+  ATTENTION_MATTERS,
+  findAttentionMatter,
+} from "../memory/attention-store";
 import { chosenIconsOf, importantIdsOf } from "../memory/matter-pins";
 import {
   directionsOf,
@@ -481,4 +486,50 @@ test("a closed matter reopened by its id: its ticked to-do items unticked, then 
     "nothing of matter_aaaaaaaaaaaa can reopen"
   );
   expect(readCorrections()).toHaveLength(1);
+});
+
+test("his word that bringing a matter up was useful or not is kept on its attention matter; anything else is refused", async () => {
+  mkdirSync(dirname(ATTENTION_MATTERS), { recursive: true });
+  const at = "2026-11-10T10:00:00.000Z";
+  writeFileSync(
+    ATTENTION_MATTERS,
+    `${JSON.stringify({
+      areas: [],
+      at,
+      delivery: "offer",
+      evidence: "strong",
+      goal: "Mend the boiler",
+      id: matter.id,
+      impact: "medium",
+      matterKey: matter.id,
+      people: [],
+      policyHash: "0000000000000000",
+      projects: [],
+      rev: 1,
+      schemaVersion: 1,
+      sources: [{ at, sourceRef: "obs_000000000001" }],
+      state: "open",
+      steps: [],
+      title: "Mend the boiler",
+    })}\n`
+  );
+  try {
+    const said = (feedback: string) => ({
+      correction: { feedback, kind: "matter-feedback", matter: matter.id },
+      kind: "memory" as const,
+    });
+    expect(await correct(said("not_useful"))).toMatchObject({
+      done: [{ feedback: "not_useful", id: matter.id }],
+    });
+    expect(findAttentionMatter(matter.id)?.feedback).toBe("not_useful");
+    await expect(correct(said("meh"))).rejects.toThrow(
+      "`feedback` is `useful` or `not_useful`"
+    );
+    await expect(correct(said("useful"), "agt_000000000001")).rejects.toThrow(
+      "an agent's words are not his"
+    );
+    expect(findAttentionMatter(matter.id)?.feedback).toBe("not_useful");
+  } finally {
+    rmSync(ATTENTION_MATTERS, { force: true });
+  }
 });

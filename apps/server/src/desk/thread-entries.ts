@@ -63,33 +63,40 @@ export const endEntryWith = (
     [why, isEnded ? clock().toISOString() : null, entry]
   );
 
-/** Puts reaction `r` by `by` on entry `entry`'s words (Life's) or answer (his), once each. Whether it was put. */
+/**
+ * Puts reaction `r` by `by` on entry `entry`'s words (Life's) or answer (his). Life's are kept once each; his are one
+ * per entry: a new one replaces his old, the same again removes it. What happened, undefined when nothing did.
+ */
 export function react(
   db: Desk["db"],
   entry: number,
   by: "life" | "owner",
   r: string
-) {
+): "put" | "removed" | undefined {
   const row = db
     .query<{ reactions: string }, [number]>(
       "select reactions from thread_entry where id = ? and deleted_at is null"
     )
     .get(entry);
   if (!row) {
-    return false;
+    return;
   }
   const reactions = JSON.parse(row.reactions) as {
     at: string;
     by: string;
     with: string;
   }[];
-  if (reactions.some((x) => x.by === by && x.with === r)) {
-    return false;
+  const isSame = reactions.some((x) => x.by === by && x.with === r);
+  if (isSame && by === "life") {
+    return;
   }
-  reactions.push({ at: clock().toISOString(), by, with: r });
+  const kept = reactions.filter((x) => x.by !== by || by === "life");
+  if (!isSame) {
+    kept.push({ at: clock().toISOString(), by, with: r });
+  }
   db.run("update thread_entry set reactions = ? where id = ?", [
-    JSON.stringify(reactions),
+    JSON.stringify(kept),
     entry,
   ]);
-  return true;
+  return isSame ? "removed" : "put";
 }

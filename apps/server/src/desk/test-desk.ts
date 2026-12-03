@@ -271,7 +271,7 @@ export const toDo = (id: string, quote: string): Observation =>
   }) as Observation;
 
 /** One open attention matter `id` holding `steps` (to-dos of his), as the observer would have stored it. */
-const attentionMatterOf = (
+export const attentionMatterOf = (
   id: string,
   steps: string[],
   projects: string[] = []
