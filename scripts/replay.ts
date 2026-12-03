@@ -666,13 +666,14 @@ async function runRules(c: ReplayCases, keep: boolean) {
       i.at > c.from &&
       i.at <= ([c.to, c.answeredAt].toSorted().at(-1) ?? c.to)
   );
+  const last = await nightlyAt(c.to);
   const applied: { closed: string[]; rule: string; score: unknown }[] = [];
   for (const rule of rules) {
     const dir = join(COPIES, `${run}-${rule.id}`);
     try {
       makeCopy(dir, rule.at);
       // biome-ignore lint/performance/noAwaitInLoops: one copy at a time
-      await unpackAt(join(dir, "data"), await nightlyAt(rule.at));
+      await unpackAt(join(dir, "data"), await nightlyAt(rule.at), last);
       const out =
         await Bun.$`bun life memory rule-matches ${JSON.stringify(rule)}`
           .env({ ...process.env, ...envOf(dir) })
