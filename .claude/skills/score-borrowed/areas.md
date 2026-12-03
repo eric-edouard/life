@@ -105,6 +105,16 @@ Trace concretely: can one yes from the owner drive two payments? Can an agent lo
 - A hard monthly spending cap: the owner chose a soft one (23 Nov, `docs/product.md`).
 - pi's SDK in process, CodeMode, the Docker sandbox, Nod's trained classifier, settings pages, Nod's memory (`nod.md` "No").
 - Repeated statistical gates on evals: a pass/fail set is enough for one owner.
-- Credential handover (area 7, item 6): the owner left it out (3 Dec); #981 stays parked.
-- Suggested asks on agent cards (Nod `schedule-ideas.ts`, Life's card `follow`): stored but never shown, so dropped
-  (3 Dec plan). Ask Life's answers keep their own follow-ups.
+- Suggested asks on agent cards (Nod `schedule-ideas.ts`, Life's card `follow`): the owner chose to drop them
+  (3 Dec, #2006).
+
+## Owned by the owner's later plans (score n/a, 3 Dec)
+
+These are separate features the owner will build later; never count them here.
+
+- Trust & Safety Enforcement: area 7 items 1, 2 and 3 (trust check, login codes and links, owner-started gate).
+- Execution Reliability: area 6 items 1 to 5, 7 and 8.
+- Procedural Skill Memory, Aggregate Recall & Eval Rigor: area 7 items 4, 5 and 7.
+- Zero-Secret Credential Handoff: area 7 item 6.
+
+What is left to score in areas 6 and 7: spending on every runtime (6.6) and wake checks with no model (7.8).

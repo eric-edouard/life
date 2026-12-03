@@ -5,6 +5,10 @@ Explanation: how well Life implements what it took from Nod (n8n-io/nod, `d651cf
 `score-borrowed` skill (`.claude/skills/score-borrowed/`); rerun it to update this. The fixes are planned in
 `docs/plans/2026-12-03-borrowed-to-nine.md`. Findings marked (checked) were confirmed on the live Mac.
 
+Scope (3 Dec, the owner): most of areas 6 and 7 belongs to four later plans of the owner's (Trust & Safety, Execution
+Reliability, Procedural Skill Memory with Aggregate Recall and Eval Rigor, Credential Handoff). Those items stay in
+the tables below for the record but no longer count; see the skill's `areas.md`.
+
 | Area | From | Mean |
 |---|---|---|
 | 1. When to tell the owner something | Nod | 6.2 |
