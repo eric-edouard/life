@@ -344,13 +344,14 @@ const makeSnapshot = (name: string) =>
 
 /**
  * A measured copy's settings, rewritten in place at `file`: no writer outward (his to-do list, calendars, mail,
- * backup) and its desk with no hand-out, no agents repo, every agent on Claude, whose model requests the proxy answers.
+ * backup), no connector of his (a copy's is served on loopback, never his tunnel) and its desk with no hand-out, no agents repo, every agent on Claude, whose model requests the proxy answers.
  * The question cases' snapshot and the replay's copy (`replay.ts`) share it.
  */
 export function writeMeasuredSettings(file: string) {
   const {
     appointmentsCalendar: _a,
     backup: _b,
+    connector: _c,
     mail: _m,
     pastCalendar: _p,
     todoList: _t,
