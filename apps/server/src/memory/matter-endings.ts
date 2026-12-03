@@ -9,7 +9,7 @@ import { sourceVersionsOf } from "./attention-state";
 import { readAttentionMatters } from "./attention-store";
 import type { Decision } from "./decision-lines";
 import { decisionsNow } from "./decisions";
-import { begin, chunks, readsOf } from "./run";
+import { begin, readsOf } from "./run";
 import { clip } from "./units";
 
 // Group by ending (docs/glossary.md: fold): a matter is one outcome the owner can recognise as finished, so open
@@ -56,9 +56,26 @@ const shownOf = (m: AttentionMatter, i: number) => {
 };
 
 /**
+ * Every open matter in one call, never cut by a size: two parts of one ending in two calls are never compared, so they
+ * stay two matters. Past `limit` the quotes and next steps go; past it still, it throws. Pure.
+ */
+export function oneCallOf(open: readonly AttentionMatter[], limit: number) {
+  const full = open.map(shownOf);
+  if (JSON.stringify(full).length <= limit) {
+    return full;
+  }
+  const short = full.map(({ next: _n, quote: _q, ...rest }) => rest);
+  if (JSON.stringify(short).length <= limit) {
+    return short;
+  }
+  throw new Error(
+    `${open.length} open matters exceed one call (${limit} characters): grouping by ending needs them all in one`
+  );
+}
+
+/**
  * The groups of `open` (live, in the store's order: oldest first) the model says end in one outcome, each matter in at
- * most one group, its ids real and the oldest first. Matters a call is shown together: all of them, cut in calls by
- * area only past what one call holds. Writes nothing.
+ * most one group, its ids real and the oldest first, all in one call (`oneCallOf`). Writes nothing.
  */
 export async function groupByEnding(live: readonly AttentionMatter[]) {
   const open = live.filter(isOpen);
@@ -66,51 +83,38 @@ export async function groupByEnding(live: readonly AttentionMatter[]) {
     prompt: ENDINGS_PROMPT,
   });
   const order = new Map(open.map((m, i) => [m.id, i]));
-  const chars = JSON.stringify(open.map(shownOf)).length;
-  // ponytail: past one call the matters are cut by area, so two of one ending filed under two areas are never compared.
-  const calls =
-    chars <= callCharsOf(step.llm)
-      ? [open]
-      : chunks(
-          open.toSorted((a, b) =>
-            (a.areas[0] ?? "").localeCompare(b.areas[0] ?? "")
-          ),
-          Math.ceil(open.length / Math.ceil(chars / callCharsOf(step.llm)))
-        );
+  const shown = oneCallOf(open, callCharsOf(step.llm));
   const groups: FoldGroup[] = [];
   const placed = new Set<string>();
-  for (const [n, batch] of calls.entries()) {
-    // biome-ignore lint/performance/noAwaitInLoops: rarely more than one call; each is the whole store's
-    await step.attempt(async () => {
-      const reply = await step.ask({
-        dir: join(step.dir, `call-${n + 1}`),
-        input: { matters: batch.map(shownOf) },
-        prompt: ENDINGS_PROMPT,
-        reads: readsOf(batch.map((m) => ({ source: "memory", unit: m.id }))),
-      });
-      const list = (reply as { groups?: unknown } | null)?.groups;
-      for (const raw of Array.isArray(list) ? list : []) {
-        const g = FoldGroup.safeParse(raw);
-        if (!g.success) {
-          continue;
-        }
-        const ids = [
-          ...new Set(
-            g.data.matters.flatMap((key) => {
-              const m = batch[Number(CALL_ID.exec(key)?.[1]) - 1];
-              return m && !placed.has(m.id) ? [m.id] : [];
-            })
-          ),
-        ].toSorted((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
-        if (ids.length >= 2) {
-          for (const id of ids) {
-            placed.add(id);
-          }
-          groups.push({ ...g.data, matters: ids });
-        }
-      }
+  await step.attempt(async () => {
+    const reply = await step.ask({
+      dir: join(step.dir, "call-1"),
+      input: { matters: shown },
+      prompt: ENDINGS_PROMPT,
+      reads: readsOf(open.map((m) => ({ source: "memory", unit: m.id }))),
     });
-  }
+    const list = (reply as { groups?: unknown } | null)?.groups;
+    for (const raw of Array.isArray(list) ? list : []) {
+      const g = FoldGroup.safeParse(raw);
+      if (!g.success) {
+        continue;
+      }
+      const ids = [
+        ...new Set(
+          g.data.matters.flatMap((key) => {
+            const m = open[Number(CALL_ID.exec(key)?.[1]) - 1];
+            return m && !placed.has(m.id) ? [m.id] : [];
+          })
+        ),
+      ].toSorted((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+      if (ids.length >= 2) {
+        for (const id of ids) {
+          placed.add(id);
+        }
+        groups.push({ ...g.data, matters: ids });
+      }
+    }
+  });
   await step.end({ groups: groups.length });
   return { groups, madeBy: step.madeBy(ENDINGS_PROMPT) };
 }

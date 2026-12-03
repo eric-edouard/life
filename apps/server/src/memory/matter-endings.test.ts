@@ -6,7 +6,7 @@ import { type AttentionMatter, AttentionUpsert } from "../records/attention";
 import { applyUpsert } from "./attention-state";
 import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
 import { deletionsOf, NO_DELETIONS } from "./deletions";
-import { foldOf } from "./matter-endings";
+import { foldOf, oneCallOf } from "./matter-endings";
 import { matterNowOf } from "./matter-folds";
 
 const dirs: string[] = [];
@@ -170,4 +170,66 @@ test("the absorbed matter's own later revision brings it back", () => {
     )
   ).toBe(true);
   expect(matterNowOf(b.id, file)).toBe(b.id);
+});
+
+// Regression (the legacy matters step, 19 Nov handover "Seen, not fixed"): a size cap opened new matters for one ending.
+test("no size cap splits one ending: a long store goes in one call, a long matter folds whole", () => {
+  const many = Array.from({ length: 60 }, (_, i) => {
+    const n = (i % 9) + 1;
+    return matterOf(n, {
+      sources: [
+        {
+          at: `2026-12-0${n}T08:00:00Z`,
+          quote: "The renewal failed again, the card was declined.",
+          sourceRef: `msg:mail|m${n}`,
+        },
+      ],
+    });
+  });
+  const full = JSON.stringify(oneCallOf(many, 1e9)).length;
+  expect(oneCallOf(many, full - 1)).toHaveLength(60);
+  expect(() => oneCallOf(many, 10)).toThrow();
+  const steps = Array.from({ length: 45 }, (_, i) => ({
+    kind: "to_do" as const,
+    ref: `obs_9${String(i).padStart(11, "0")}`,
+  }));
+  const areas = ["home", "money", "work", "health", "travel"];
+  const [a, b] = [matterOf(1, { areas, steps }), matterOf(2, { areas })];
+  const [survivor, absorbed] = foldOf(
+    { goal: "g", matters: [a.id, b.id], title: "t" },
+    [a, b],
+    FOLD_AT,
+    MADE_BY,
+    () => POLICY
+  );
+  expect(survivor?.steps).toHaveLength(46);
+  expect(survivor?.areas).toEqual(areas);
+  expect(absorbed?.foldedInto).toBe(a.id);
+});
+
+// Regression (same handover): a step brought its unit's whole episode, so one matter collected unrelated ones.
+test("a step joins a matter only on its own ending, never because it shares a source with one", () => {
+  const file = tempFile();
+  const shared = { at: "2026-12-01T08:00:00Z", sourceRef: "msg:mail|m1" };
+  const a = matterOf(1);
+  const b = matterOf(2);
+  const rider = matterOf(3, { sources: [shared] });
+  for (const m of [a, b, rider]) {
+    appendAttentionMatter(m, file);
+  }
+  for (const r of foldOf(
+    { goal: "g", matters: [a.id, b.id], title: "t" },
+    [a, b, rider],
+    FOLD_AT,
+    MADE_BY,
+    () => POLICY
+  )) {
+    appendAttentionMatter(r, file);
+  }
+  const live = readAttentionMatters(NO_DELETIONS, undefined, file);
+  expect(live.find((m) => m.id === a.id)?.steps.map((s) => s.ref)).toEqual([
+    "obs_000000000001",
+    "obs_000000000002",
+  ]);
+  expect(live.find((m) => m.id === rider.id)?.steps).toEqual(rider.steps);
 });
