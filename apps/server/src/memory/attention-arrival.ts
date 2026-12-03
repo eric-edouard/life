@@ -336,6 +336,47 @@ export interface ArrivalAttentionResult {
 }
 
 /**
+ * One chunk through both stages, its revisions appended. Seen once screened out, once anything applied or nothing
+ * was refused, or once out of tries.
+ */
+async function screenChunk(
+  chunk: AttentionBatchItem[],
+  file: string,
+  refOf: (ref: string) => string,
+  opts: {
+    filterAsk?: FilterAsk;
+    now: Date;
+    observerAsk?: ObserverAsk;
+    readers?: ObserverReaders;
+  }
+): Promise<{ applied: number; isSeen: boolean; reviewed: boolean }> {
+  // Read again per chunk: the previous chunk's revisions are what this one must see.
+  const all = readAttentionMatters(deletionsNow(), refOf, file);
+  const filter = await filterAttentionBatch(chunk, all, {
+    ask: opts.filterAsk,
+    now: opts.now,
+    refOf,
+  });
+  if (!filter.review) {
+    return { applied: 0, isSeen: true, reviewed: false };
+  }
+  const res = await observeAttention(
+    {
+      items: chunk,
+      lookup: all,
+      matters: relevantMattersOf(chunk, all, opts.now),
+    },
+    { ask: opts.observerAsk, now: opts.now, readers: opts.readers }
+  );
+  for (const next of res.applied) {
+    appendAttentionMatter(next, file);
+  }
+  const isSeen =
+    res.applied.length > 0 || res.rejected.length === 0 || isOutOfTries(chunk);
+  return { applied: res.applied.length, isSeen, reviewed: true };
+}
+
+/**
  * Runs one real-time attention pass over today's gathered chat/mail/voice arrivals, at most
  * `MAX_CHUNKS_PER_TICK` chunks. A chunk's items are seen once Stage 1 (+ Stage 2 when triggered) completes, or
  * once every change it proposed was rejected `MAX_REJECTED_TRIES` times; offline or failed runs retry on the
@@ -398,32 +439,11 @@ export async function runAttentionArrival(
   let applied = 0;
   let reviewed = false;
   for (const chunk of chunksOf(items).slice(0, MAX_CHUNKS_PER_TICK)) {
-    // Read again per chunk: the previous chunk's revisions are what this one must see.
-    const all = readAttentionMatters(deletionsNow(), people.refOf, file);
-    const matters = relevantMattersOf(chunk, all, now);
     // biome-ignore lint/performance/noAwaitInLoops: chunks run in order, each seeing the last one's revisions
-    const filter = await filterAttentionBatch(chunk, all, {
-      ask: opts.filterAsk,
-      now,
-      refOf: people.refOf,
-    });
-    let isSeen = true;
-    if (filter.review) {
-      reviewed = true;
-      const res = await observeAttention(
-        { items: chunk, lookup: all, matters },
-        { ask: opts.observerAsk, now, readers: opts.readers }
-      );
-      for (const next of res.applied) {
-        appendAttentionMatter(next, file);
-        applied += 1;
-      }
-      isSeen =
-        res.applied.length > 0 ||
-        res.rejected.length === 0 ||
-        isOutOfTries(chunk);
-    }
-    if (isSeen) {
+    const res = await screenChunk(chunk, file, people.refOf, { ...opts, now });
+    applied += res.applied;
+    reviewed ||= res.reviewed;
+    if (res.isSeen) {
       for (const item of chunk) {
         nextSeen[item.sourceRef] = stamp;
       }

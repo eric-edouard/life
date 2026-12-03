@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { clock, daysBefore } from "../core/clock";
-import type { Engine } from "../core/names";
+import type { Engine, SourceName } from "../core/names";
 import { payments } from "../payments/backend";
 import {
   type AttentionMatter,
@@ -46,6 +46,7 @@ export const MAX_OBSERVER_ROUNDS = 3;
 export const MAX_READS = 12;
 /** Matters one `matter` read returns. */
 export const MAX_LOOKED_UP_MATTERS = 8;
+const WHITESPACE = /\s+/;
 
 const isoDay = z.iso.date();
 
@@ -523,7 +524,7 @@ function lookUpMatters(
 ): ObserverReadResult {
   const words = (req.query ?? "")
     .toLowerCase()
-    .split(/\s+/)
+    .split(WHITESPACE)
     .filter((w) => w.length > 0);
   const found = lookup
     .filter((m) => {
@@ -546,6 +547,40 @@ function lookUpMatters(
     request: req,
     status: "ok",
   };
+}
+
+/**
+ * What one run may act on by id: the matters shown in full, then every other open matter, listed in `openIndex`
+ * (the shown ones lead, never listed twice).
+ */
+function inReachOf(
+  matters: readonly AttentionMatter[],
+  lookup: readonly AttentionMatter[]
+) {
+  const byId = new Map(matters.map((m) => [m.id, m]));
+  const openIndex = openIndexOf(lookup).filter((x) => !byId.has(x.id));
+  const indexed = new Set(openIndex.map((x) => x.id));
+  for (const m of lookup.filter((x) => indexed.has(x.id))) {
+    byId.set(m.id, m);
+  }
+  return { byId, openIndex };
+}
+
+/** The sources a run reads, for its ledger line: the items', else the swept matters', else the sweep itself. */
+function readItemsOf(input: {
+  items: readonly AttentionBatchItem[];
+  matters: readonly AttentionMatter[];
+}): { source: SourceName | "memory"; unit: string }[] {
+  if (input.items.length > 0) {
+    return input.items.map((i) => ({
+      source: sourceOfChannel(i.channel),
+      unit: i.unitId ?? i.sourceRef,
+    }));
+  }
+  if (input.matters.length > 0) {
+    return input.matters.map((m) => ({ source: "memory", unit: m.id }));
+  }
+  return [{ source: "memory", unit: "attention-sweep" }];
 }
 
 /**
@@ -590,15 +625,7 @@ export async function observeAttention(
   const readInRun = new Map<string, FreshRead>();
   seedFreshReads(input.items, readInRun);
 
-  const byId = new Map(input.matters.map((m) => [m.id, m]));
-  // Every open matter is listed (`openIndex`) and so in reach by its id; the shown ones lead.
-  const openIndex = openIndexOf(lookup).filter((x) => !byId.has(x.id));
-  const indexed = new Set(openIndex.map((x) => x.id));
-  for (const m of lookup) {
-    if (indexed.has(m.id)) {
-      byId.set(m.id, m);
-    }
-  }
+  const { byId, openIndex } = inReachOf(input.matters, lookup);
   const reads: ObserverReadResult[] = [];
   let finalTurn: z.infer<typeof ObserverTurn> | undefined;
   let parseFailed = false;
@@ -612,16 +639,7 @@ export async function observeAttention(
         { items: input.items.length, matters: input.matters.length },
         opts.engine
       );
-  const readItems =
-    input.items.length > 0
-      ? input.items.map((i) => ({
-          source: sourceOfChannel(i.channel),
-          unit: i.unitId ?? i.sourceRef,
-        }))
-      : input.matters.map((m) => ({
-          source: "memory" as const,
-          unit: m.id,
-        }));
+  const sourceReads = readsOf(readItemsOf(input));
   const askOnceRound = (payload: unknown, round: number) =>
     opts.ask
       ? opts.ask(payload, round)
@@ -629,11 +647,7 @@ export async function observeAttention(
           dir: join(step.dir, `round-${round}`),
           input: payload,
           prompt: ATTENTION_OBSERVER_PROMPT,
-          reads: readsOf(
-            readItems.length > 0
-              ? readItems
-              : [{ source: "memory", unit: "attention-sweep" }]
-          ),
+          reads: sourceReads,
         });
 
   try {

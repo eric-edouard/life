@@ -202,9 +202,9 @@ describe("runAttentionArrival", () => {
           file,
           filterAsk: async () => ({ review: true }),
           now,
-          observerAsk: async () => {
+          observerAsk: () => {
             observed += 1;
-            return { resolves: [{ bad: true }], upserts: [] };
+            return Promise.resolve({ resolves: [{ bad: true }], upserts: [] });
           },
           online: async () => true,
           readers: stubReaders,
