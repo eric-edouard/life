@@ -341,7 +341,10 @@ time), `projects`, `areas`, `steps` (`obs_…`, to-do ledger keys, or canonical 
 `delayCost`, `unknowns`, `sources` (1–6 canonical `sourceRef`s with `at`, optional `channel` and `quote`), `state`
 (`open` | `offered` | `probably_done` | `done` | `dismissed`), `materialChange`, `deadline`, `nextCheck`,
 `snoozedUntil`, `notifiedAt`, `notifiedDeadline`, `notifiedVersions`, `closedAt`, `closingRefs`, `rejectedClosures`,
-`policyHash` (per-subject 16-hex SHA-256 of live `suppress`/`catch` rules), `feedback`, `at`, `madeBy`, `schemaVersion`.
+`policyHash` (per-subject 16-hex SHA-256 of live `suppress`/`catch` rules), `feedback`, `primarySource` (the source
+record the matter is about; with `matterKey` its identity, and a new matter's id hashes both; absent on matters made
+before 3 Dec 2026, whose ids hash the key alone), `at`, `madeBy`, `schemaVersion`. A matter with no `nextCheck` is
+re-checked 1 to 14 days after its last revision, the day fixed by its id (`dueAtOf`).
 Read via `readAttentionMatters`: any revision whose `id`, `sources[].sourceRef`, or `steps[].ref` is deleted or cut
 under `deletionsNow()` is skipped, falling back to an earlier unaffected revision or hiding the matter whole.
 

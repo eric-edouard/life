@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { clock, daysBefore } from "../core/clock";
-import type { Engine } from "../core/names";
+import type { Engine, SourceName } from "../core/names";
 import { payments } from "../payments/backend";
 import {
   type AttentionMatter,
@@ -13,6 +13,7 @@ import type { MadeBy } from "../records/fields";
 import { readAppointments } from "./appointments";
 import {
   type AttentionBatchItem,
+  openIndexOf,
   sourceOfChannel,
   subjectOfMatter,
 } from "./attention-filter";
@@ -21,6 +22,7 @@ import {
   applyUpsert,
   attentionMatterIdOf,
   type FreshRead,
+  primarySourceOf,
   verifySources,
 } from "./attention-state";
 import { sourceRefOf } from "./deletions";
@@ -34,12 +36,17 @@ import { dayNow } from "./zones";
 
 // Stage 2 Bounded Read-Request Matter Observer:
 // TypeScript-driven JSON read-request loop over `begin`/`run.ask`/`readsOf` (zero native tools,
-// hard cap 3 rounds / 6 reads per round). Executes bounded read-only lookups (`unit` via `fetchOf`,
-// `search`, `payments`, local `readAppointments`) and validates every mutation through `attention-state.ts`.
+// hard cap 3 rounds / 12 reads per run, Nod's `readLimit`). Executes bounded read-only lookups (`unit` via
+// `fetchOf`, `search`, `payments`, local `readAppointments`, `matter` over the whole attention store) and
+// validates every mutation through `attention-state.ts`.
 
-export const ATTENTION_OBSERVER_PROMPT = "memory-attention-observer.v1";
+export const ATTENTION_OBSERVER_PROMPT = "memory-attention-observer.v2";
 export const MAX_OBSERVER_ROUNDS = 3;
-export const MAX_READS_PER_ROUND = 6;
+/** Reads one run may make across its rounds (Nod's `readLimit`). */
+export const MAX_READS = 12;
+/** Matters one `matter` read returns. */
+export const MAX_LOOKED_UP_MATTERS = 8;
+const WHITESPACE = /\s+/;
 
 const isoDay = z.iso.date();
 
@@ -62,12 +69,20 @@ export const ReadRequest = z.discriminatedUnion("kind", [
     })
     .strict(),
   z.object({ kind: z.literal("appointments") }).strict(),
+  z
+    .object({
+      kind: z.literal("matter"),
+      person: z.string().trim().min(1).max(200).optional(),
+      query: z.string().trim().min(1).max(200).optional(),
+    })
+    .strict()
+    .refine((r) => r.query !== undefined || r.person !== undefined),
 ]);
 export type ReadRequest = z.infer<typeof ReadRequest>;
 
 const ObserverTurn = z
   .object({
-    need: z.array(ReadRequest).max(MAX_READS_PER_ROUND).optional(),
+    need: z.array(ReadRequest).optional(),
     resolves: z.array(z.unknown()).optional(),
     upserts: z.array(z.unknown()).optional(),
   })
@@ -221,7 +236,7 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
 }
 
 async function runRead(
-  req: ReadRequest,
+  req: Exclude<ReadRequest, { kind: "matter" }>,
   readers: ObserverReaders
 ): Promise<ObserverReadResult> {
   switch (req.kind) {
@@ -275,10 +290,39 @@ function seedFreshReads(
 
 interface MutationContext {
   at: string;
+  /** Every live matter in the store, closed ones included: where an upsert without an id finds its matter. */
+  lookup: readonly AttentionMatter[];
   madeBy?: MadeBy;
   policyHashFor: (m: AttentionMatter) => string;
   policyHashOfUpsert: (u: AttentionUpsert, resolvedId: string) => string;
   readInRun: ReadonlyMap<string, FreshRead>;
+}
+
+const keyOf = (key: string) => key.trim().toLowerCase();
+
+/**
+ * The matter an upsert without an id is about: same `matterKey` and, when both have one, same primary source
+ * (Nod's identity); an open one before a closed one, then the newest. Searching closed ones too keeps the
+ * reopen guard in front of every key, whatever matters the call was shown.
+ */
+function sameMatterOf(
+  upsert: AttentionUpsert,
+  matters: Iterable<AttentionMatter>
+): AttentionMatter | undefined {
+  const key = keyOf(upsert.matterKey);
+  const primary = primarySourceOf(upsert);
+  const isOpen = (m: AttentionMatter) =>
+    m.state === "open" || m.state === "offered";
+  return [...matters]
+    .filter(
+      (m) =>
+        keyOf(m.matterKey) === key &&
+        (m.primarySource === undefined || m.primarySource === primary)
+    )
+    .toSorted(
+      (a, b) =>
+        Number(isOpen(b)) - Number(isOpen(a)) || b.at.localeCompare(a.at)
+    )[0];
 }
 
 function applyOneUpsert(
@@ -288,9 +332,16 @@ function applyOneUpsert(
 ):
   | { matter: AttentionMatter; ok: true }
   | { ok: false; rejection: ObserveRejection } {
+  if (upsert.id && !byId.has(upsert.id)) {
+    return {
+      ok: false,
+      rejection: { id: upsert.id, kind: "upsert", reason: "unknown_id" },
+    };
+  }
   const existing = upsert.id
     ? byId.get(upsert.id)
-    : [...byId.values()].find((m) => m.matterKey === upsert.matterKey);
+    : (sameMatterOf(upsert, byId.values()) ??
+      sameMatterOf(upsert, opts.lookup));
   const carried = new Set((existing?.sources ?? []).map(sourceKeyOf));
   const newSources = upsert.sources.filter((s) => !carried.has(sourceKeyOf(s)));
   if (newSources.length > 0) {
@@ -308,7 +359,9 @@ function applyOneUpsert(
     }
   }
   const resolvedId =
-    existing?.id ?? upsert.id ?? attentionMatterIdOf(upsert.matterKey);
+    existing?.id ??
+    upsert.id ??
+    attentionMatterIdOf(upsert.matterKey, primarySourceOf(upsert));
   const res = applyUpsert(existing, upsert, {
     at: opts.at,
     madeBy: opts.madeBy,
@@ -402,48 +455,55 @@ function applyTurnMutations(
   return { applied, rejected };
 }
 
+/** What the model sees of one matter. */
+const matterViewOf = (m: AttentionMatter) => ({
+  areas: m.areas,
+  benefit: m.benefit ?? null,
+  closedAt: m.closedAt ?? null,
+  deadline: m.deadline,
+  delayCost: m.delayCost ?? null,
+  delivery: m.delivery,
+  evidence: m.evidence,
+  feedback: m.feedback,
+  goal: m.goal,
+  id: m.id,
+  impact: m.impact,
+  matterKey: m.matterKey,
+  nextCheck: m.nextCheck,
+  nextStep: m.nextStep ?? null,
+  people: m.people,
+  primarySource: m.primarySource ?? null,
+  projects: m.projects,
+  snoozedUntil: m.snoozedUntil,
+  sources: m.sources,
+  state: m.state,
+  steps: m.steps,
+  title: m.title,
+  unknowns: m.unknowns,
+});
+
 /** Builds the JSON payload sent to Stage 2 Observer for one round. */
 const roundPayloadOf = (
   input: {
     items: readonly AttentionBatchItem[];
     matters: readonly AttentionMatter[];
   },
+  openIndex: ReturnType<typeof openIndexOf>,
   reads: readonly ObserverReadResult[],
   rules: ReturnType<typeof attentionRulesNow>,
   at: string,
   round: number
 ) => ({
   items: input.items,
-  matters: input.matters.map((m) => ({
-    areas: m.areas,
-    benefit: m.benefit ?? null,
-    closedAt: m.closedAt ?? null,
-    deadline: m.deadline,
-    delayCost: m.delayCost ?? null,
-    delivery: m.delivery,
-    evidence: m.evidence,
-    feedback: m.feedback,
-    goal: m.goal,
-    id: m.id,
-    impact: m.impact,
-    matterKey: m.matterKey,
-    nextCheck: m.nextCheck,
-    nextStep: m.nextStep ?? null,
-    people: m.people,
-    projects: m.projects,
-    snoozedUntil: m.snoozedUntil,
-    sources: m.sources,
-    state: m.state,
-    steps: m.steps,
-    title: m.title,
-    unknowns: m.unknowns,
-  })),
+  matters: input.matters.map(matterViewOf),
   now: at,
+  openIndex,
   reads: reads.map((r) => ({
     payload: r.payload ?? null,
     request: r.request,
     status: r.status,
   })),
+  readsRemaining: MAX_READS - reads.length,
   round,
   roundsRemaining: MAX_OBSERVER_ROUNDS - round,
   rules: rules.map((r) => ({
@@ -454,13 +514,85 @@ const roundPayloadOf = (
 });
 
 /**
+ * A `matter` read: the store's matters (closed ones included) whose title, goal or key hold every word of `query`,
+ * or whose people hold `person`. Found ones become updatable in this run (`byId`).
+ */
+function lookUpMatters(
+  req: Extract<ReadRequest, { kind: "matter" }>,
+  lookup: readonly AttentionMatter[],
+  byId: Map<string, AttentionMatter>
+): ObserverReadResult {
+  const words = (req.query ?? "")
+    .toLowerCase()
+    .split(WHITESPACE)
+    .filter((w) => w.length > 0);
+  const found = lookup
+    .filter((m) => {
+      const text = `${m.title} ${m.goal} ${m.matterKey}`.toLowerCase();
+      return (
+        words.every((w) => text.includes(w)) &&
+        (req.person === undefined || m.people.includes(req.person))
+      );
+    })
+    .toSorted((a, b) => b.at.localeCompare(a.at))
+    .slice(0, MAX_LOOKED_UP_MATTERS);
+  for (const m of found) {
+    if (!byId.has(m.id)) {
+      byId.set(m.id, m);
+    }
+  }
+  return {
+    fresh: {},
+    payload: found.map(matterViewOf),
+    request: req,
+    status: "ok",
+  };
+}
+
+/**
+ * What one run may act on by id: the matters shown in full, then every other open matter, listed in `openIndex`
+ * (the shown ones lead, never listed twice).
+ */
+function inReachOf(
+  matters: readonly AttentionMatter[],
+  lookup: readonly AttentionMatter[]
+) {
+  const byId = new Map(matters.map((m) => [m.id, m]));
+  const openIndex = openIndexOf(lookup).filter((x) => !byId.has(x.id));
+  const indexed = new Set(openIndex.map((x) => x.id));
+  for (const m of lookup.filter((x) => indexed.has(x.id))) {
+    byId.set(m.id, m);
+  }
+  return { byId, openIndex };
+}
+
+/** The sources a run reads, for its ledger line: the items', else the swept matters', else the sweep itself. */
+function readItemsOf(input: {
+  items: readonly AttentionBatchItem[];
+  matters: readonly AttentionMatter[];
+}): { source: SourceName | "memory"; unit: string }[] {
+  if (input.items.length > 0) {
+    return input.items.map((i) => ({
+      source: sourceOfChannel(i.channel),
+      unit: i.unitId ?? i.sourceRef,
+    }));
+  }
+  if (input.matters.length > 0) {
+    return input.matters.map((m) => ({ source: "memory", unit: m.id }));
+  }
+  return [{ source: "memory", unit: "attention-sweep" }];
+}
+
+/**
  * Runs the Stage 2 Bounded Read-Request Observer over `items` and `matters`:
- * at most `MAX_OBSERVER_ROUNDS` (3) calls, at most `MAX_READS_PER_ROUND` (6) reads per round,
- * zero native tools, and server-enforced validation via `attention-state.ts`.
+ * at most `MAX_OBSERVER_ROUNDS` (3) calls and `MAX_READS` (12) reads, zero native tools, and server-enforced
+ * validation via `attention-state.ts`. `lookup` is the whole store (default `matters`): what a `matter` read
+ * searches and where an upsert without an id finds its matter.
  */
 export async function observeAttention(
   input: {
     items: readonly AttentionBatchItem[];
+    lookup?: readonly AttentionMatter[];
     matters: readonly AttentionMatter[];
   },
   opts: {
@@ -473,6 +605,7 @@ export async function observeAttention(
 ): Promise<ObserveResult> {
   const now = opts.now ?? clock();
   const at = now.toISOString();
+  const lookup = input.lookup ?? input.matters;
   const rules = attentionRulesNow(now);
   const policyHashFor = (m: AttentionMatter) =>
     attentionPolicyHash(subjectOfMatter(m), rules);
@@ -492,7 +625,7 @@ export async function observeAttention(
   const readInRun = new Map<string, FreshRead>();
   seedFreshReads(input.items, readInRun);
 
-  const byId = new Map(input.matters.map((m) => [m.id, m]));
+  const { byId, openIndex } = inReachOf(input.matters, lookup);
   const reads: ObserverReadResult[] = [];
   let finalTurn: z.infer<typeof ObserverTurn> | undefined;
   let parseFailed = false;
@@ -506,16 +639,7 @@ export async function observeAttention(
         { items: input.items.length, matters: input.matters.length },
         opts.engine
       );
-  const readItems =
-    input.items.length > 0
-      ? input.items.map((i) => ({
-          source: sourceOfChannel(i.channel),
-          unit: i.unitId ?? i.sourceRef,
-        }))
-      : input.matters.map((m) => ({
-          source: "memory" as const,
-          unit: m.id,
-        }));
+  const sourceReads = readsOf(readItemsOf(input));
   const askOnceRound = (payload: unknown, round: number) =>
     opts.ask
       ? opts.ask(payload, round)
@@ -523,17 +647,13 @@ export async function observeAttention(
           dir: join(step.dir, `round-${round}`),
           input: payload,
           prompt: ATTENTION_OBSERVER_PROMPT,
-          reads: readsOf(
-            readItems.length > 0
-              ? readItems
-              : [{ source: "memory", unit: "attention-sweep" }]
-          ),
+          reads: sourceReads,
         });
 
   try {
     for (let round = 1; round <= MAX_OBSERVER_ROUNDS; round += 1) {
       rounds = round;
-      const payload = roundPayloadOf(input, reads, rules, at, round);
+      const payload = roundPayloadOf(input, openIndex, reads, rules, at, round);
       // biome-ignore lint/performance/noAwaitInLoops: sequential read-request loop capped at 3 rounds
       const raw = await askOnceRound(payload, round);
       const parsed = ObserverTurn.safeParse(raw);
@@ -543,12 +663,16 @@ export async function observeAttention(
         break;
       }
       finalTurn = parsed.data;
-      if (!parsed.data.need?.length || round === MAX_OBSERVER_ROUNDS) {
+      const batch = (parsed.data.need ?? []).slice(0, MAX_READS - reads.length);
+      if (batch.length === 0 || round === MAX_OBSERVER_ROUNDS) {
         break;
       }
-      const batch = parsed.data.need.slice(0, MAX_READS_PER_ROUND);
       const results = await Promise.all(
-        batch.map((req) => runRead(req, readers))
+        batch.map((req) =>
+          req.kind === "matter"
+            ? lookUpMatters(req, lookup, byId)
+            : runRead(req, readers)
+        )
       );
       for (const r of results) {
         reads.push(r);
@@ -565,6 +689,7 @@ export async function observeAttention(
 
   const { applied, rejected } = applyTurnMutations(finalTurn, byId, {
     at,
+    lookup,
     madeBy: opts.madeBy ?? step?.madeBy(ATTENTION_OBSERVER_PROMPT),
     policyHashFor,
     policyHashOfUpsert,

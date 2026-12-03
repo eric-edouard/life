@@ -32,9 +32,15 @@ export function sourceVersionsOf(sources: readonly AttentionSource[]): string {
   return digest("sha256", JSON.stringify(pairs), 16);
 }
 
-/** Deterministic `matter_<12 hex>` id derived from `matterKey` when creating a new matter. */
-export const attentionMatterIdOf = (matterKey: string) =>
-  `matter_${digest("sha256", matterKey.trim().toLowerCase(), 12)}`;
+/** The upsert's primary source: its `primary` when it is one of its sources, else its first source. */
+export const primarySourceOf = (upsert: AttentionUpsert) =>
+  upsert.sources.find((s) => s.sourceRef === upsert.primary)?.sourceRef ??
+  upsert.sources[0]?.sourceRef ??
+  "";
+
+/** Deterministic `matter_<12 hex>` id of a new matter: its primary source and `matterKey` (Nod's identity). Ids made before 3 Dec 2026 hashed the key alone and stay as they are. */
+export const attentionMatterIdOf = (matterKey: string, primary: string) =>
+  `matter_${digest("sha256", `${primary}\0${matterKey.trim().toLowerCase()}`, 12)}`;
 
 /** One source verified as read fresh in the current Observer run. */
 export interface FreshRead {
@@ -219,7 +225,11 @@ function carriedMatterOf(
   upsert: AttentionUpsert,
   isClosed: boolean
 ) {
-  const id = current?.id ?? upsert.id ?? attentionMatterIdOf(upsert.matterKey);
+  const primarySource = current?.primarySource ?? primarySourceOf(upsert);
+  const id =
+    current?.id ??
+    upsert.id ??
+    attentionMatterIdOf(upsert.matterKey, primarySource);
   const rev = (current?.rev ?? 0) + 1;
   const feedback = current?.feedback ?? null;
   const isReopening = isClosed || current?.state === "probably_done";
@@ -234,6 +244,7 @@ function carriedMatterOf(
       notifiedAt: null,
       notifiedDeadline: null,
       notifiedVersions: null,
+      primarySource,
       rev,
       snoozedUntil: null,
       state: "open" as const,
@@ -246,6 +257,7 @@ function carriedMatterOf(
     notifiedAt: current.notifiedAt,
     notifiedDeadline: current.notifiedDeadline,
     notifiedVersions: current.notifiedVersions,
+    primarySource,
     rev,
     snoozedUntil: current.snoozedUntil,
     state:

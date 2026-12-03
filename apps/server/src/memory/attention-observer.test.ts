@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DAY } from "../core/clock";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { AttentionResolve, AttentionUpsert } from "../records/attention";
 import {
@@ -101,7 +102,7 @@ const fakeReaders = (
   ...overrides,
 });
 
-test("Stage 1 filter bypasses on folded open-matter match, due nextCheck, and 14-day policyHash change; fails open on errors", async () => {
+test("Stage 1 filter bypasses only on a folded open-matter touch; policy staleness keeps its 14-day window; fails open on errors", async () => {
   const m = makeMatter("inv-1", { people: ["person:inf_aaa"] });
   const item: AttentionBatchItem = {
     at: "2026-12-02T09:50:00Z",
@@ -113,12 +114,16 @@ test("Stage 1 filter bypasses on folded open-matter match, due nextCheck, and 14
 
   // Folded person match bypasses Stage 1 without calling the model.
   expect(
-    shouldBypassFilter([item], [m], {
-      now: NOW,
-      policyHashFor: () => POLICY,
-      refOf: (r) => (r === "person:inf_aaa" ? "person:p-one" : r),
-    })
-  ).toEqual({ bypass: true, reason: "open_matter_match" });
+    shouldBypassFilter([item], [m], (r) =>
+      r === "person:inf_aaa" ? "person:p-one" : r
+    )
+  ).toBe(true);
+  // A matter merely due, untouched by the items, never skips the filter.
+  const due = {
+    ...makeMatter("due-1", { people: ["person:p-two"] }),
+    nextCheck: "2026-12-01T00:00:00Z",
+  };
+  expect(shouldBypassFilter([item], [due])).toBe(false);
 
   // Policy staleness respects 14-day lookback window.
   const oldMatter = makeMatter("old-1", {}, "2026-11-01T10:00:00Z");
@@ -342,8 +347,14 @@ test("sweepAttentionMatters orders due matters deterministically, enforces cap, 
   // m1 had no read round before resolve -> rejected if unverified; verify sweep ran both without crashing.
   expect(sweep.checked).toBe(2);
   expect(sweep.failed).toEqual([m2.id]);
+  // The rejected resolve pushed m1's next look a day on: not due again the same night.
+  expect(
+    readAttentionMatters(NO_DELETIONS, undefined, file).find(
+      (x) => x.id === m1.id
+    )?.nextCheck
+  ).toBe(new Date(NOW.getTime() + DAY).toISOString());
 
-  // Now run with a 2-round resolve for m1 to verify persistence.
+  // A day later, a 2-round resolve for m1 persists.
   const sweep2 = await sweepAttentionMatters({
     ask: (payload, round) => {
       const p = payload as { matters: { id: string }[] };
@@ -365,7 +376,7 @@ test("sweepAttentionMatters orders due matters deterministically, enforces cap, 
       });
     },
     file,
-    now: NOW,
+    now: new Date(NOW.getTime() + DAY + 1000),
     readers: fakeReaders({
       payments: (req) =>
         Promise.resolve({
@@ -467,7 +478,10 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
   if (!created) {
     throw new Error("expected created matter");
   }
-  expect(created.id).toBe(attentionMatterIdOf("keyless-invoice-42"));
+  expect(created.id).toBe(
+    attentionMatterIdOf("keyless-invoice-42", "msg:whatsapp|m1")
+  );
+  expect(created.primarySource).toBe("msg:whatsapp|m1");
   const rules = attentionRulesNow(NOW);
   expect(
     isPolicyStale(created, NOW, (m) =>
@@ -575,9 +589,9 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
   expect(sameTurn.applied[1]?.state).toBe("done");
 });
 
-test("memory-attention-observer.v1 prompt JSON examples validate against strict Zod schemas", () => {
+test("memory-attention-observer.v2 prompt JSON examples validate against strict Zod schemas", () => {
   const prompt = readFileSync(
-    join(LIFE_CODE_DIR, "prompts", "memory-attention-observer.v1.md"),
+    join(LIFE_CODE_DIR, "prompts", "memory-attention-observer.v2.md"),
     "utf8"
   );
   const blocks = [...prompt.matchAll(/```json\n([\s\S]*?)```/g)].map(

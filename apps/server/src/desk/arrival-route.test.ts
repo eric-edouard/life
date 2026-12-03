@@ -567,4 +567,22 @@ test("attentionArrivalFactsOf resolves unit people via refOf and leaves non-chat
   );
   expect(paymentFacts?.chat).toBe("");
   expect(paymentFacts?.source).toBe("agent");
+
+  // The newest source by time names the event, wherever the list put it (a re-offer's new source).
+  const reordered = attentionArrivalFactsOf(
+    {
+      ...base,
+      sources: [
+        {
+          at: "2026-12-02T09:58:00.000Z",
+          channel: "whatsapp",
+          sourceRef: "msg:whatsapp|whatsapp:12",
+        },
+        ...base.sources,
+      ],
+    },
+    [unitOf()],
+    (r) => r
+  );
+  expect(reordered?.id).toBe("whatsapp:12");
 });

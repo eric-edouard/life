@@ -113,6 +113,8 @@ export const AttentionMatter = z
       .default(null),
     people: z.array(PersonRef),
     policyHash: z.string().regex(/^[0-9a-f]{16}$/),
+    /** The source record the matter is about (Nod's `primary`): with `matterKey`, its identity. Absent on matters made before 3 Dec 2026. */
+    primarySource: z.string().min(1).max(400).optional(),
     projects: z.array(slug),
     /** Source refs whose closure of this matter the owner rejected: blocks only `(matterId, closingRef)`. */
     rejectedClosures: z.array(z.string().min(1)).optional(),
@@ -145,6 +147,8 @@ export const AttentionUpsert = z
     nextCheck: isoDateTime.nullable().default(null),
     nextStep: NextStep.optional(),
     people: z.array(PersonRef).default([]),
+    /** The `sourceRef` among `sources` the matter is about; the first source when left out. */
+    primary: z.string().min(1).max(400).optional(),
     projects: z.array(slug).default([]),
     sources: AttentionSources,
     steps: z.array(AttentionStep).default([]),

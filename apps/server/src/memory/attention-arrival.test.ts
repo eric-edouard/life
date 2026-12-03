@@ -1,8 +1,19 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runAttentionArrival } from "./attention-arrival";
+import {
+  MAX_CHUNK_ITEMS,
+  MAX_CHUNKS_PER_TICK,
+  MAX_REJECTED_TRIES,
+  runAttentionArrival,
+} from "./attention-arrival";
 import type { ObserverReaders } from "./attention-observer";
 import { readAttentionMatters } from "./attention-store";
 import { deletionsOf } from "./deletions";
@@ -181,27 +192,117 @@ describe("runAttentionArrival", () => {
     expect(existsSync(seenPath)).toBe(false);
   });
 
-  test("does not persist seen keys when observer rejects all mutations", async () => {
+  test("an all-rejected chunk runs again up to MAX_REJECTED_TRIES, then its items are seen", async () => {
     const dir = tempDir();
     const file = join(dir, "attention-matters.jsonl");
     const seenPath = join(dir, "attention-seen.json");
     const now = new Date("2026-12-02T10:20:00.000Z");
+    let observed = 0;
+    const run = () =>
+      runAttentionArrival(
+        { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+        people,
+        {
+          appointments: false,
+          file,
+          filterAsk: async () => ({ review: true }),
+          now,
+          observerAsk: () => {
+            observed += 1;
+            return Promise.resolve({ resolves: [{ bad: true }], upserts: [] });
+          },
+          online: async () => true,
+          readers: stubReaders,
+          seenPath,
+        }
+      );
+    const seenCount = () =>
+      Object.keys(JSON.parse(readFileSync(seenPath, "utf8"))).length;
+    for (let i = 1; i < MAX_REJECTED_TRIES; i += 1) {
+      // biome-ignore lint/performance/noAwaitInLoops: each run must see the last one's seen file
+      expect((await run()).applied).toBe(0);
+      expect(seenCount()).toBe(0);
+    }
+    await run();
+    expect(seenCount()).toBeGreaterThan(0);
+    expect(observed).toBe(MAX_REJECTED_TRIES);
+    expect((await run()).items).toBe(0);
+  });
 
-    const res = await runAttentionArrival(
-      { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
-      people,
-      {
-        appointments: false,
-        file,
-        filterAsk: async () => ({ review: true }),
-        now,
-        observerAsk: async () => ({ resolves: [{ bad: true }], upserts: [] }),
-        online: async () => true,
-        readers: stubReaders,
+  test("an item seen under other attention rules is screened again; an entry from before the rules print stays seen", async () => {
+    const dir = tempDir();
+    const seenPath = join(dir, "attention-seen.json");
+    const now = new Date("2026-12-02T10:20:00.000Z");
+    const run = () =>
+      runAttentionArrival(
+        { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+        people,
+        {
+          appointments: false,
+          file: join(dir, "attention-matters.jsonl"),
+          filterAsk: async () => ({ review: false }),
+          now,
+          online: async () => true,
+          readers: stubReaders,
+          seenPath,
+        }
+      );
+    expect((await run()).items).toBe(1);
+    const seen = JSON.parse(readFileSync(seenPath, "utf8")) as Record<
+      string,
+      string
+    >;
+    const rewrite = (value: (v: string) => string) =>
+      writeFileSync(
         seenPath,
-      }
-    );
-    expect(res.applied).toBe(0);
-    expect(existsSync(seenPath)).toBe(false);
+        JSON.stringify(
+          Object.fromEntries(
+            Object.entries(seen).map(([k, v]) => [k, value(v)])
+          )
+        )
+      );
+    rewrite((v) => `${v.split(" ")[0]} ffffffffffffffff`);
+    expect((await run()).items).toBe(1);
+    rewrite((v) => v.split(" ")[0] ?? v);
+    expect((await run()).items).toBe(0);
+  });
+
+  test("a unit longer than one tick's chunks screens only its unseen lines on the next tick", async () => {
+    const dir = tempDir();
+    const count = MAX_CHUNK_ITEMS * MAX_CHUNKS_PER_TICK + 1;
+    const base = sampleBuilt();
+    const long: Built = {
+      ...base,
+      messages: Array.from({ length: count }, (_, i) => ({
+        at: new Date(
+          Date.parse("2026-12-02T08:00:00.000Z") + i * 1000
+        ).toISOString(),
+        fromMe: false,
+        id: `m${i}`,
+        sender: "person:p-one",
+        text: `Line ${i}`,
+      })),
+      unit: {
+        ...base.unit,
+        stats: { chars: count * 7, fromMe: 0, items: count },
+      },
+    };
+    const run = () =>
+      runAttentionArrival(
+        { built: [long], fileEvents: [], fileLines: new Map() },
+        people,
+        {
+          appointments: false,
+          file: join(dir, "attention-matters.jsonl"),
+          filterAsk: async () => ({ review: false }),
+          now: new Date("2026-12-02T10:20:00.000Z"),
+          online: async () => true,
+          readers: stubReaders,
+          seenPath: join(dir, "attention-seen.json"),
+        }
+      );
+    expect((await run()).items).toBe(count);
+    expect((await run()).items).toBe(1);
+    expect((await run()).items).toBe(0);
   });
 });

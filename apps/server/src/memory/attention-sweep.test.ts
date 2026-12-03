@@ -2,11 +2,14 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DAY } from "../core/clock";
 import type { AttentionMatter } from "../records/attention";
+import { subjectOfMatter } from "./attention-filter";
 import type { ObserverReaders } from "./attention-observer";
 import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
-import { sweepAttentionMatters } from "./attention-sweep";
+import { dueAtOf, sweepAttentionMatters } from "./attention-sweep";
 import { deletionsOf } from "./deletions";
+import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 
 const dirs: string[] = [];
 const tempFile = () => {
@@ -101,7 +104,7 @@ describe("sweepAttentionMatters (#1951)", () => {
     expect(second.checked).toBe(0);
   });
 
-  test("does NOT clear nextCheck or advance policyHash when observer rejects a mutation", async () => {
+  test("a rejected inspection pushes nextCheck a day on instead of staying due every night", async () => {
     const file = tempFile();
     const now = new Date("2026-12-02T12:00:00.000Z");
     appendAttentionMatter(dueMatter(), file);
@@ -115,9 +118,83 @@ describe("sweepAttentionMatters (#1951)", () => {
       refOf: (r) => r,
     });
     expect(res.checked).toBe(1);
-    expect(res.applied).toHaveLength(0);
+    expect(res.applied).toHaveLength(1);
     const [latest] = readAttentionMatters(deletionsOf([]), undefined, file);
-    expect(latest?.rev).toBe(1);
-    expect(latest?.nextCheck).toBe("2026-12-02T08:00:00.000Z");
+    expect(latest?.rev).toBe(2);
+    expect(latest?.nextCheck).toBe("2026-12-03T12:00:00.000Z");
+  });
+
+  test("a matter with no nextCheck comes due 1 to 14 days after its last revision, spread by id, then moves on", async () => {
+    const file = tempFile();
+    const base = { ...dueMatter(), nextCheck: null };
+    const unscheduled = {
+      ...base,
+      policyHash: attentionPolicyHash(
+        subjectOfMatter(base),
+        attentionRulesNow()
+      ),
+    };
+    const at = Date.parse(unscheduled.at);
+    const dueAt = dueAtOf(unscheduled);
+    expect(dueAt).toBeGreaterThanOrEqual(at + DAY);
+    expect(dueAt).toBeLessThanOrEqual(at + 14 * DAY);
+    expect(dueAtOf({ ...unscheduled, id: "matter_222222222222" })).not.toBe(
+      dueAt
+    );
+    appendAttentionMatter(unscheduled, file);
+
+    const sweepAt = (ms: number) =>
+      sweepAttentionMatters({
+        ask: async () => ({ resolves: [], upserts: [] }),
+        file,
+        now: new Date(ms),
+        readers: stubReaders,
+        refOf: (r) => r,
+      });
+    expect((await sweepAt(dueAt - 1000)).checked).toBe(0);
+    expect((await sweepAt(dueAt)).checked).toBe(1);
+    // The clean look bumped its revision: it is not due again the same night.
+    expect((await sweepAt(dueAt + 1000)).checked).toBe(0);
+  });
+
+  test("a matter revised by an earlier look in the same sweep is not looked at again from its stale revision", async () => {
+    const file = tempFile();
+    const now = new Date("2026-12-02T12:00:00.000Z");
+    const first = dueMatter();
+    const second: AttentionMatter = {
+      ...dueMatter(),
+      at: "2026-11-30T10:00:00.000Z",
+      id: "matter_222222222222",
+      matterKey: "parcel:2",
+      title: "Second parcel",
+    };
+    appendAttentionMatter(first, file);
+    appendAttentionMatter(second, file);
+    const shown: string[] = [];
+    const res = await sweepAttentionMatters({
+      ask: (input) => {
+        const { matters } = input as { matters: { id: string }[] };
+        shown.push(...matters.map((m) => m.id));
+        return Promise.resolve({
+          upserts: [
+            {
+              evidence: "strong",
+              goal: "Follow up on the second parcel",
+              id: second.id,
+              impact: "medium",
+              matterKey: second.matterKey,
+              sources: second.sources,
+              title: "Second parcel, chased",
+            },
+          ],
+        });
+      },
+      file,
+      now,
+      readers: stubReaders,
+      refOf: (r) => r,
+    });
+    expect(shown).toHaveLength(1);
+    expect(res.applied.map((m) => m.id)).toEqual([second.id]);
   });
 });

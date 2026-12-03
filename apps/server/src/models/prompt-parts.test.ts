@@ -227,7 +227,7 @@ test("the owner is called by their `called`, else their name's first word", () =
 });
 
 test("every prompt says to name a person by their name or who they are to the owner, never a family word from his notes (his pass of 21 Nov 2026)", () => {
-  for (const prompt of ["memory-extract.v8", "memory-attention-observer.v1"]) {
+  for (const prompt of ["memory-extract.v8", "memory-attention-observer.v2"]) {
     expect(promptText(prompt)).toContain(
       'never by a family word copied from notes, to-dos, chats or a ref\'s id ("Mum", "Dad", "Grandpa", `person:dad`)'
     );

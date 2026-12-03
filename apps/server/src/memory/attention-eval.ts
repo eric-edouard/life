@@ -6,6 +6,7 @@ import {
   type AttentionBatchItem,
   type FilterAsk,
   filterAttentionBatch,
+  relevantMattersOf,
 } from "./attention-filter";
 import {
   type ObserveRejection,
@@ -428,6 +429,8 @@ export async function runAttentionFixture(
   for (const rawBatch of fixture.batches) {
     const batch: AttentionBatchItem[] = rawBatch;
     const current = [...byId.values()];
+    // What the arrival shows each call (`relevantMattersOf`), the rest in reach through a `matter` read.
+    const matters = relevantMattersOf(batch, current, now);
     // biome-ignore lint/performance/noAwaitInLoops: batches represent chronological arrivals in one fixture
     const filtered = await filterAttentionBatch(batch, current, {
       ask: opts.filterAsk,
@@ -438,7 +441,7 @@ export async function runAttentionFixture(
       continue;
     }
     const res = await observeAttention(
-      { items: batch, matters: current },
+      { items: batch, lookup: current, matters },
       {
         ask: opts.observerAsk,
         engine: opts.engine,

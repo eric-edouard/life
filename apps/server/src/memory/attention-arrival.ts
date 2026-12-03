@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { clock, DAY } from "../core/clock";
 import { writeWhole } from "../core/files";
+import { digest } from "../core/hash";
 import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { isOnline } from "../models/llm";
@@ -19,6 +20,7 @@ import {
   type AttentionBatchItem,
   type FilterAsk,
   filterAttentionBatch,
+  relevantMattersOf,
 } from "./attention-filter";
 import {
   type ObserverAsk,
@@ -32,6 +34,7 @@ import {
 } from "./attention-store";
 import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
+import { attentionRulesNow } from "./instructions";
 import { deletionsNow, READ_REPLIES } from "./memory-files";
 import { filesDueOnArrival, readFiles } from "./message-files";
 import type { SourceLine } from "./quote-check";
@@ -43,16 +46,37 @@ import { chatLines, messageLine, turnLines } from "./words";
 import { dayNow, localDate, time, zoneNow } from "./zones";
 
 // Real-time arrival entry point for `host/watch.ts`: collects quiet-window-ready chat, mail,
-// and closed-voice items into `AttentionBatchItem[]`, runs Stage 1 (`filterAttentionBatch`) ->
-// Stage 2 (`observeAttention`), persists validated revisions via single-line `appendAttentionMatter`
+// and closed-voice items into `AttentionBatchItem[]`, cuts them into bounded chunks, runs Stage 1
+// (`filterAttentionBatch`) -> Stage 2 (`observeAttention`) on each with only the matters it touches
+// (`relevantMattersOf`), persists validated revisions via single-line `appendAttentionMatter`
 // (never holding `memory-lock.ts`), and preserves real-time `arrival_appointment` calendar sync.
 
 const SEEN_RETENTION_MS = 7 * DAY;
 const DEFAULT_SEEN_PATH = join(LIFE_STATE_DIR, "watch", "attention-seen.json");
 
+/** Items one call reads, and their words' total (Nod reads at most 96,000 characters per check; the matters share it). */
+export const MAX_CHUNK_ITEMS = 40;
+export const MAX_CHUNK_CHARS = 48_000;
+/** Chunks one watcher tick runs; the rest stay unseen for the next tick. */
+export const MAX_CHUNKS_PER_TICK = 4;
+/** Times a chunk whose every change was rejected runs again before its items count as seen. */
+export const MAX_REJECTED_TRIES = 3;
+
+/** Seen source refs: `<when seen> <rules print>` (an entry from before 3 Dec 2026 holds the time alone). */
 type SeenMap = Record<string, string>;
 
-function readSeen(path: string, now: Date): SeenMap {
+/** A print of his attention rules in force: an item seen under other rules is screened again (Nod's `screen_policy`). */
+export const rulesPrintOf = (rules: ReturnType<typeof attentionRulesNow>) =>
+  digest(
+    "sha256",
+    JSON.stringify(rules.map((r) => [r.id, r.until ?? null])),
+    16
+  );
+
+// ponytail: in-process count, lost when the watcher restarts (at most MAX_REJECTED_TRIES more runs then).
+const rejectedTries = new Map<string, number>();
+
+function readSeen(path: string, now: Date, print: string): SeenMap {
   if (!existsSync(path)) {
     return {};
   }
@@ -64,7 +88,14 @@ function readSeen(path: string, now: Date): SeenMap {
     const cutoff = now.getTime() - SEEN_RETENTION_MS;
     const kept: SeenMap = {};
     for (const [k, v] of Object.entries(raw)) {
-      if (typeof v === "string" && Date.parse(v) >= cutoff) {
+      if (typeof v !== "string") {
+        continue;
+      }
+      const [stamp = "", seenUnder] = v.split(" ");
+      if (
+        Date.parse(stamp) >= cutoff &&
+        (seenUnder === undefined || seenUnder === print)
+      ) {
         kept[k] = v;
       }
     }
@@ -77,6 +108,8 @@ function readSeen(path: string, now: Date): SeenMap {
 interface AppointmentCandidate {
   at: string;
   firstAt: string;
+  /** Its items' `sourceRef`s: its appointment read runs once they are all seen. */
+  itemRefs: string[];
   keys: string[];
   lines: string[];
   source: Built["unit"]["source"];
@@ -123,6 +156,7 @@ function collectChatItems(
     }
     const formatted: string[] = [];
     const keys: string[] = [];
+    const itemRefs: string[] = [];
     for (const l of lines) {
       const rawKey = eventKey({ id: l.ref, source: a.unit.unit.source });
       const ref = sourceRefOf(a.unit.unit.source, l.ref) || rawKey;
@@ -133,6 +167,11 @@ function collectChatItems(
       );
       formatted.push(lineText);
       keys.push(rawKey);
+      itemRefs.push(ref);
+      // A line an earlier tick screened stays out; its unit waits for the rest (`itemRefs`) before its keys are seen.
+      if (ref in seen) {
+        continue;
+      }
       items.push({
         at: l.at,
         channel: a.unit.unit.source,
@@ -151,6 +190,7 @@ function collectChatItems(
     candidates.push({
       at: lines.at(-1)?.at ?? a.unit.unit.end,
       firstAt: lines[0]?.at ?? a.unit.unit.start,
+      itemRefs,
       keys,
       lines: formatted,
       source: a.unit.unit.source,
@@ -250,24 +290,46 @@ async function runAppointmentReads(
   }
 }
 
-function persistSeen(
-  seenPath: string,
-  seen: SeenMap,
-  items: readonly AttentionBatchItem[],
-  candidates: readonly AppointmentCandidate[],
-  now: Date
-) {
-  const nextSeen: SeenMap = { ...seen };
-  const stamp = now.toISOString();
+/** Cuts `items` in order into chunks of at most `MAX_CHUNK_ITEMS` items and `MAX_CHUNK_CHARS` characters of words. */
+export function chunksOf(
+  items: readonly AttentionBatchItem[]
+): AttentionBatchItem[][] {
+  const chunks: AttentionBatchItem[][] = [];
+  let chunk: AttentionBatchItem[] = [];
+  let chars = 0;
   for (const item of items) {
-    nextSeen[item.sourceRef] = stamp;
+    if (
+      chunk.length > 0 &&
+      (chunk.length >= MAX_CHUNK_ITEMS ||
+        chars + item.text.length > MAX_CHUNK_CHARS)
+    ) {
+      chunks.push(chunk);
+      chunk = [];
+      chars = 0;
+    }
+    chunk.push(item);
+    chars += item.text.length;
   }
-  for (const c of candidates) {
-    for (const k of c.keys) {
-      nextSeen[k] = stamp;
+  if (chunk.length > 0) {
+    chunks.push(chunk);
+  }
+  return chunks;
+}
+
+/** Whether a chunk whose every change was rejected has had its tries: counts one more for each of its items. */
+function isOutOfTries(chunk: readonly AttentionBatchItem[]): boolean {
+  let isOut = true;
+  for (const item of chunk) {
+    const tries = (rejectedTries.get(item.sourceRef) ?? 0) + 1;
+    rejectedTries.set(item.sourceRef, tries);
+    isOut &&= tries >= MAX_REJECTED_TRIES;
+  }
+  if (isOut) {
+    for (const item of chunk) {
+      rejectedTries.delete(item.sourceRef);
     }
   }
-  writeWhole(seenPath, `${JSON.stringify(nextSeen, null, 2)}\n`);
+  return isOut;
 }
 
 export interface ArrivalAttentionResult {
@@ -278,9 +340,51 @@ export interface ArrivalAttentionResult {
 }
 
 /**
- * Runs one real-time attention pass over today's gathered chat/mail/voice arrivals.
- * Persists seen keys only after Stage 1 (+ Stage 2 when triggered) completes cleanly,
- * so offline or failed runs retry on the next watcher tick.
+ * One chunk through both stages, its revisions appended. Seen once screened out, once anything applied or nothing
+ * was refused, or once out of tries.
+ */
+async function screenChunk(
+  chunk: AttentionBatchItem[],
+  file: string,
+  refOf: (ref: string) => string,
+  opts: {
+    filterAsk?: FilterAsk;
+    now: Date;
+    observerAsk?: ObserverAsk;
+    readers?: ObserverReaders;
+  }
+): Promise<{ applied: number; isSeen: boolean; reviewed: boolean }> {
+  // Read again per chunk: the previous chunk's revisions are what this one must see.
+  const all = readAttentionMatters(deletionsNow(), refOf, file);
+  const filter = await filterAttentionBatch(chunk, all, {
+    ask: opts.filterAsk,
+    now: opts.now,
+    refOf,
+  });
+  if (!filter.review) {
+    return { applied: 0, isSeen: true, reviewed: false };
+  }
+  const res = await observeAttention(
+    {
+      items: chunk,
+      lookup: all,
+      matters: relevantMattersOf(chunk, all, opts.now),
+    },
+    { ask: opts.observerAsk, now: opts.now, readers: opts.readers }
+  );
+  for (const next of res.applied) {
+    appendAttentionMatter(next, file);
+  }
+  const isSeen =
+    res.applied.length > 0 || res.rejected.length === 0 || isOutOfTries(chunk);
+  return { applied: res.applied.length, isSeen, reviewed: true };
+}
+
+/**
+ * Runs one real-time attention pass over today's gathered chat/mail/voice arrivals, at most
+ * `MAX_CHUNKS_PER_TICK` chunks. A chunk's items are seen once Stage 1 (+ Stage 2 when triggered) completes, or
+ * once every change it proposed was rejected `MAX_REJECTED_TRIES` times; offline or failed runs retry on the
+ * next watcher tick.
  */
 export async function runAttentionArrival(
   evidence: Pick<Evidence, "built" | "fileEvents"> &
@@ -314,7 +418,8 @@ export async function runAttentionArrival(
   }
   const seenPath = opts.seenPath ?? DEFAULT_SEEN_PATH;
   const file = opts.file ?? ATTENTION_MATTERS;
-  const seen = readSeen(seenPath, now);
+  const print = rulesPrintOf(attentionRulesNow(now));
+  const seen = readSeen(seenPath, now, print);
   const { candidates, items: chatItems } = collectChatItems(
     evidence,
     people,
@@ -333,42 +438,36 @@ export async function runAttentionArrival(
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }
 
-  const openMatters = readAttentionMatters(deletionsNow(), people.refOf, file);
-  const filter = await filterAttentionBatch(items, openMatters, {
-    ask: opts.filterAsk,
-    now,
-    refOf: people.refOf,
-  });
-
+  const stamp = `${now.toISOString()} ${print}`;
+  const nextSeen: SeenMap = { ...seen };
   let applied = 0;
-  let appointmentReads = 0;
-  let allRejected = false;
-  if (filter.review) {
-    const res = await observeAttention(
-      { items, matters: openMatters },
-      { ask: opts.observerAsk, now, readers: opts.readers }
-    );
-    for (const next of res.applied) {
-      appendAttentionMatter(next, file);
-      applied += 1;
+  let reviewed = false;
+  for (const chunk of chunksOf(items).slice(0, MAX_CHUNKS_PER_TICK)) {
+    // biome-ignore lint/performance/noAwaitInLoops: chunks run in order, each seeing the last one's revisions
+    const res = await screenChunk(chunk, file, people.refOf, { ...opts, now });
+    applied += res.applied;
+    reviewed ||= res.reviewed;
+    if (res.isSeen) {
+      for (const item of chunk) {
+        nextSeen[item.sourceRef] = stamp;
+      }
     }
-    allRejected = res.applied.length === 0 && res.rejected.length > 0;
-  }
-  if (opts.appointments !== false && candidates.length > 0) {
-    appointmentReads = await runAppointmentReads(
-      candidates,
-      opts.where ?? READ_REPLIES
-    );
   }
 
-  if (!allRejected) {
-    persistSeen(seenPath, seen, items, candidates, now);
+  // A unit's appointment read runs once all its items are seen; its keys are then seen too.
+  const ready = candidates.filter((c) =>
+    c.itemRefs.every((r) => nextSeen[r] === stamp || r in seen)
+  );
+  const appointmentReads =
+    opts.appointments !== false && ready.length > 0
+      ? await runAppointmentReads(ready, opts.where ?? READ_REPLIES)
+      : 0;
+  for (const c of ready) {
+    for (const k of c.keys) {
+      nextSeen[k] = stamp;
+    }
   }
+  writeWhole(seenPath, `${JSON.stringify(nextSeen, null, 2)}\n`);
 
-  return {
-    applied,
-    appointmentReads,
-    items: items.length,
-    reviewed: filter.review,
-  };
+  return { applied, appointmentReads, items: items.length, reviewed };
 }
