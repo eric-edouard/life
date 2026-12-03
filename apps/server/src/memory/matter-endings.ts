@@ -1,10 +1,14 @@
 import { join } from "node:path";
 import { z } from "zod";
+import { writeJson } from "../core/files";
 import { callCharsOf } from "../models/llm";
 import type { AttentionMatter } from "../records/attention";
 import type { MadeBy } from "../records/fields";
 import { GoalText } from "../records/matter";
 import { sourceVersionsOf } from "./attention-state";
+import { readAttentionMatters } from "./attention-store";
+import type { Decision } from "./decision-lines";
+import { decisionsNow } from "./decisions";
 import { begin, chunks, readsOf } from "./run";
 import { clip } from "./units";
 
@@ -202,4 +206,47 @@ export function foldOf(
       rev: m.rev + 1,
     })),
   ];
+}
+
+/** One matter as the fold list shows it: its id, words, state, steps and the open cards on it. */
+const listedOf = (m: AttentionMatter, cards: readonly Decision[]) => ({
+  cards: cards
+    .filter(
+      (d) =>
+        d.state === "open" &&
+        (d.matter === m.id || m.steps.some((s) => s.ref === d.subject))
+    )
+    .map((d) => d.id),
+  goal: m.goal,
+  id: m.id,
+  state: m.state,
+  steps: m.steps.map((s) => s.ref),
+  title: m.title,
+});
+
+/**
+ * The fold list, before and after, written to `out` (never in memory/): every open matter's id, then each group the
+ * model gave, its title and goal and each of its matters as it reads now (steps, open cards). What the owner OKs; run
+ * on a copy (`scripts/replay.ts --group`); `only`: those matters alone, a small sample first.
+ */
+export async function writeFoldList(out: string, only?: readonly string[]) {
+  const live = readAttentionMatters().filter(
+    (m) => !only || only.includes(m.id)
+  );
+  const cards = decisionsNow();
+  const { groups, madeBy } = await groupByEnding(live);
+  const byId = new Map(live.map((m) => [m.id, m]));
+  writeJson(out, {
+    groups: groups.map((g) => ({
+      goal: g.goal,
+      matters: g.matters.flatMap((id) => {
+        const m = byId.get(id);
+        return m ? [listedOf(m, cards)] : [];
+      }),
+      title: g.title,
+    })),
+    madeBy,
+    open: live.filter(isOpen).map((m) => m.id),
+  });
+  return { failed: 0, groups: groups.length };
 }
