@@ -64,6 +64,7 @@ import {
   columnOf,
   decisionLogOf,
   LIFE_COLUMN,
+  readEpisodeUnitsAt,
   SESSION_READERS,
 } from "./replay-log";
 
@@ -388,22 +389,10 @@ const envOf = (dir: string) => ({
   LIFE_STATE_DIR: join(dir, "state"),
 });
 
-/** The episodes' units in the copy's memory (the last morning's), by episode id. */
-function unitsOfEpisodes(data: string) {
-  const dir = join(data, "memory", "episodes");
-  const episodes = readdirSync(dir).flatMap((f) =>
-    linesOf(join(dir, f)).map(
-      (l) => JSON.parse(l) as { id: string; units?: string[] }
-    )
-  );
-  return new Map(episodes.map((e) => [e.id, e.units ?? []]));
-}
-
 /** The run's decision log (`replay-log.ts`), from its intents and its wakes' sessions, beside its scores in his data. */
-function writeDecisionLog(
+async function writeDecisionLog(
   c: ReplayCases,
-  dir: string,
-  run: string,
+  { dir, last, run }: { dir: string; last: string; run: string },
   events: ReplayEvent[],
   intents: Intent[]
 ) {
@@ -424,7 +413,7 @@ function writeDecisionLog(
     intents,
     rows: c.rows,
     run,
-    unitsOf: unitsOfEpisodes(join(dir, "data")),
+    unitsOf: await readEpisodeUnitsAt(last),
     wakes,
   });
   mkdirSync(join(RESULTS, run), { recursive: true });
@@ -553,7 +542,7 @@ async function runReplay(
     ).filter(isAsked);
     const scores = scoresOf(c.rows, intents);
     writeJson(join(RESULTS, `${run}.json`), { events: events.length, scores });
-    writeDecisionLog(c, dir, run, events, intents);
+    await writeDecisionLog(c, { dir, last, run }, events, intents);
     console.table({ events: events.length, intents: intents.length });
     console.table(Object.fromEntries(scores.map((s) => [s.agent, s.counts])));
     for (const [name, n] of failed) {

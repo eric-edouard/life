@@ -5,8 +5,11 @@
 import { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import type { Intent, WakePointer } from "@life/server/src/core/replay";
 import { piExchangesOf } from "@life/server/src/core/session-exchanges";
+import { episodesNow } from "@life/server/src/memory/memory-files";
+import type { Episode } from "@life/server/src/records/episode";
 import type { Row } from "./replay";
 
 /** Life's own column: its desk's agents, whose door claims are their ids (`agt_…`), and its wakes' pointers. */
@@ -15,6 +18,23 @@ export const LIFE_COLUMN = "life";
 /** The column an intent's agent claim goes in: Life's for a desk agent, the outside agent's own name, else his app. Pure. */
 export const columnOf = (agent?: string) =>
   agent?.startsWith("agt_") ? LIFE_COLUMN : (agent ?? "his app");
+
+/**
+ * The episodes' units at his data's commit `sha` (the window's last, which the cases were built on), by episode id:
+ * never the copy's, whose last morning lacks the episodes of its own day's units, so a case would show no arrival. An
+ * episode spanning days holds every day's units (`episodesNow`).
+ */
+export async function readEpisodeUnitsAt(sha: string, repo = OWNER_DATA_DIR) {
+  const text =
+    await Bun.$`git -C ${repo} archive ${sha} memory/episodes | tar -xO`
+      .quiet()
+      .text();
+  const lines = text
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as Episode);
+  return new Map(episodesNow(lines, []).map((e) => [e.id, e.units]));
+}
 
 /** Hermes Agent's newest session in its home's store (`state.db`), none before its first. */
 export function latestHermesSession(home: string) {

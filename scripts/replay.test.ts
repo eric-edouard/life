@@ -17,6 +17,7 @@ import {
   sizesOf,
   timelineOf,
 } from "./replay";
+import { readEpisodeUnitsAt } from "./replay-log";
 
 // Made-up cases: two outcomes, one his answers cover.
 const cases = ReplayCases.parse({
@@ -276,4 +277,27 @@ test("the copy's own lines are kept from its first morning on, never only the la
     ["decisions.jsonl", "a\nb\n"],
     ["instructions.jsonl", "c\n"],
   ]);
+});
+
+test("a case's arrivals come from the episodes at the window's last commit, every day of each", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "replay-episodes-"));
+  const git = (...args: string[]) =>
+    Bun.$`git -C ${repo} -c user.name=t -c user.email=t@example.com ${args}`.quiet();
+  await git("init", "-q");
+  const day = (d: string, id: string, unit: string) => {
+    mkdirSync(join(repo, "memory", "episodes"), { recursive: true });
+    writeFileSync(
+      join(repo, "memory", "episodes", `${d}.jsonl`),
+      `${JSON.stringify({ copies: [], id, units: [unit] })}\n`
+    );
+  };
+  day("2026-01-01", "ep_morning", "unit_a");
+  await git("add", "-A");
+  await git("commit", "-qm", "Memory: 2026-01-01");
+  day("2026-01-02", "ep_morning", "unit_b");
+  await git("add", "-A");
+  await git("commit", "-qm", "Memory: 2026-01-02");
+  const last = (await git("rev-parse", "HEAD").text()).trim();
+  const units = await readEpisodeUnitsAt(last, repo);
+  expect(units.get("ep_morning")).toEqual(["unit_a", "unit_b"]);
 });
