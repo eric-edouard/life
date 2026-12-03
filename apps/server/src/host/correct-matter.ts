@@ -244,6 +244,9 @@ export async function correctMatter(
     return [written];
   }
   if (said.kind === "matter-holder") {
+    if (!v.open) {
+      throw new Error(`Not done: ${v.id} is closed; reopen it first.`);
+    }
     return [holdByHisWord(v.id, said.holder)];
   }
   if (said.kind === "matter-reopened") {

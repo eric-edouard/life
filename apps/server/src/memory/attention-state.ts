@@ -591,7 +591,7 @@ export function applyControl(
         snoozedUntil: null,
       };
     case "take":
-      return current.ownerHoldsSince
+      return current.ownerHoldsSince || !isOpen(current)
         ? current
         : { ...base, ownerHoldsSince: opts.at };
     case "hand_back": {

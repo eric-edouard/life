@@ -48,3 +48,19 @@ export function readMatterNow(
     return now;
   };
 }
+
+/**
+ * Whether he holds a matter now (`ownerHoldsSince`), read once: a folded id answers for the matter it went into
+ * (`readMatterNow`), so an assignment still naming it keeps his hold.
+ */
+export function readIsOwnerHolding(file = ATTENTION_MATTERS) {
+  const d = deletionsNow();
+  const held = new Set(
+    readAttentionMatters(d, undefined, file)
+      .filter((m) => m.ownerHoldsSince)
+      .map((m) => m.id)
+  );
+  const matterNow = readMatterNow(d, file);
+  return (id: string | null | undefined) =>
+    Boolean(id && held.has(matterNow(id)));
+}

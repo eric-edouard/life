@@ -10,6 +10,7 @@ import {
 import type { HandedKind } from "../host/desk-turn-reads";
 import { shortNameOf } from "../host/move-read";
 import { requestDecision } from "../memory/decisions";
+import { readMatterNow } from "../memory/matter-folds";
 import { pendingCardsOf } from "./agent-actions";
 import { askAssignment, QUESTION_WAIT } from "./agent-questions";
 import { type Desk, recordToldWork } from "./desk-store";
@@ -101,8 +102,10 @@ async function withdrawStaleDrafts(desk: Desk, id: string) {
   if (!s?.matter_id) {
     return;
   }
+  // A card's matter is read where it is now (`decisionsNow`): the assignment's id too, so a fold keeps them equal.
+  const matter = readMatterNow()(s.matter_id);
   for (const d of pendingCardsOf(desk.db, s)) {
-    if (d.matter === s.matter_id) {
+    if (d.matter === matter) {
       // biome-ignore lint/performance/noAwaitInLoops: one append at a time
       await requestDecision(DESK_AGENT, {
         agent: d.agent,

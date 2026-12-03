@@ -39,11 +39,11 @@ import {
 import { moveOn } from "../host/move-read";
 import { ownerMomentNow } from "../host/owner-state";
 import { monthBudgetOf } from "../host/spending";
-import { findAttentionMatter } from "../memory/attention-store";
 import { MAX_PAGE } from "../memory/changes";
 import { decisionsNow } from "../memory/decisions";
 import { onlyDraftOf } from "../memory/draft";
 import { CONTEST_WAIT, cardsHearingOf } from "../memory/draft-contest";
+import { readIsOwnerHolding } from "../memory/matter-folds";
 import { enabledSources } from "../memory/sources";
 import { type People, readPeople } from "../memory/who";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
@@ -399,9 +399,14 @@ const wakeMessageOf = (
 /**
  * When assignment `s` of agent `a` is next due and why (`nextWakeOf`), as read now, with its rank: his answer 0, a first
  * turn 1, any other 2. Null unless `a` is active and holds `s`, `s` is open and `a` runs no desk turn (its session takes
- * one at a time). The one due rule: the tick's choice (`wakeDue`) and the turn's write (`wake`) both read it.
+ * one at a time; `isOwnerHolding` read once a tick). The one due rule: the tick's choice (`wakeDue`) and the turn's write (`wake`) both read it.
  */
-function dueOf(db: Desk["db"], agent: string, assignment: string) {
+function dueOf(
+  db: Desk["db"],
+  agent: string,
+  assignment: string,
+  isOwnerHolding = readIsOwnerHolding()
+) {
   const a = agentOf(db, agent);
   const s = assignmentOf(db, assignment);
   if (
@@ -421,13 +426,8 @@ function dueOf(db: Desk["db"], agent: string, assignment: string) {
   const turns = lastTurns(db, s.id);
   // On a matter he holds, only his own words or answer wake it and are handed: no deadline, no arrival; the rest stays
   // queued for after his hand-back.
-  const isOwnerHolding = Boolean(
-    s.matter_id && findAttentionMatter(s.matter_id)?.ownerHoldsSince
-  );
-  const selectedEvents = wakingEventsOf(
-    selectQueuedEvents(db, s.id),
-    isOwnerHolding
-  );
+  const isHeld = isOwnerHolding(s.matter_id);
+  const selectedEvents = wakingEventsOf(selectQueuedEvents(db, s.id), isHeld);
   const events: EventRow[] = selectedEvents.map((e) => ({
     event_id: e.eventId,
     handed: e.handed,
@@ -435,8 +435,7 @@ function dueOf(db: Desk["db"], agent: string, assignment: string) {
     payload: e.payload,
     received_at: e.receivedAt,
   }));
-  const d =
-    isOwnerHolding && events.length === 0 ? null : nextWakeOf(s, turns, events);
+  const d = isHeld && events.length === 0 ? null : nextWakeOf(s, turns, events);
   if (!d) {
     return null;
   }
@@ -623,9 +622,10 @@ export async function wakeDue(desk: Desk) {
   const month = monthBudgetOf();
   // Past the month's amount, background work slows: his answers still wake at once (recording and answering never stop).
   const slowBy = month?.isPassed ? SLOW_BY : 0;
+  const isOwnerHolding = readIsOwnerHolding();
   const due = openAssignments(desk.db)
     .flatMap((s) => {
-      const d = dueOf(desk.db, s.agent_id, s.id);
+      const d = dueOf(desk.db, s.agent_id, s.id, isOwnerHolding);
       return d && d.at + (d.rank > 0 ? slowBy : 0) <= t ? [d] : [];
     })
     .toSorted((x, y) => x.rank - y.rank || x.at - y.at);

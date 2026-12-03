@@ -32,7 +32,8 @@ export function recordAttentionControl(
     at: now.toISOString(),
     policyHash,
   });
-  return appendAttentionMatter(next, file);
+  // A control that changes nothing (his second take, a hand-back of what Life holds) writes no revision.
+  return next === current ? current : appendAttentionMatter(next, file);
 }
 
 /**

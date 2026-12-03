@@ -482,3 +482,67 @@ test("a closed matter reopened by its id: its ticked to-do items unticked, then 
   );
   expect(readCorrections()).toHaveLength(1);
 });
+
+// Who moves next (plan step 6, 3 Dec 2026): his "I'm handling it" holds an open matter of the attention store, his
+// hand-back frees it; the same word twice writes nothing more; a bad holder, an agent or a closed matter is refused.
+test("his matter-holder word holds and hands back a matter Life works on; nothing is written twice; a bad holder, an agent or a closed matter is refused", async () => {
+  const { appendAttentionMatter, findAttentionMatter } = await import(
+    "../memory/attention-store"
+  );
+  const { ATTENTION_MATTERS } = await import("../memory/memory-files");
+  const { readFileSync } = await import("node:fs");
+  rmSync(ATTENTION_MATTERS, { force: true });
+  const at = "2026-11-18T10:00:00.000Z";
+  appendAttentionMatter({
+    areas: [],
+    at,
+    deadline: null,
+    delivery: "offer",
+    evidence: "strong",
+    feedback: null,
+    goal: "The boiler works",
+    id: matter.id,
+    impact: "medium",
+    materialChange: "none",
+    matterKey: matter.id,
+    nextCheck: null,
+    notifiedAt: null,
+    notifiedDeadline: null,
+    notifiedVersions: null,
+    people: [],
+    policyHash: "0123456789abcdef",
+    projects: [],
+    rev: 1,
+    schemaVersion: 1,
+    snoozedUntil: null,
+    sources: [{ at, sourceRef: "msg:gmail|c002" }],
+    state: "open",
+    steps: [],
+    title: "Boiler",
+    unknowns: [],
+  });
+  const word = (holder: string) => ({
+    correction: { holder, kind: "matter-holder", matter: matter.id },
+    kind: "memory" as const,
+  });
+  const lines = () =>
+    readFileSync(ATTENTION_MATTERS, "utf8").trimEnd().split("\n").length;
+  try {
+    await correct(word("owner"));
+    expect(findAttentionMatter(matter.id)?.ownerHoldsSince).toBeDefined();
+    await correct(word("owner"));
+    expect(lines()).toBe(2);
+    await correct(word("life"));
+    expect(findAttentionMatter(matter.id)?.ownerHoldsSince).toBeUndefined();
+    expect(lines()).toBe(3);
+    await expect(correct(word("someone"))).rejects.toThrow("`owner` or `life`");
+    await expect(correct(word("owner"), "agt_000000000001")).rejects.toThrow(
+      "an agent's words are not his"
+    );
+    book.mockResolvedValue([{ ...matter, open: false }] as never);
+    await expect(correct(word("owner"))).rejects.toThrow("is closed");
+    expect(lines()).toBe(3);
+  } finally {
+    rmSync(ATTENTION_MATTERS, { force: true });
+  }
+});

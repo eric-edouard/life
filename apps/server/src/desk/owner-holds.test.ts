@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
@@ -9,6 +9,7 @@ import {
   findAttentionMatter,
 } from "../memory/attention-store";
 import { decisionsNow } from "../memory/decisions";
+import { readIsOwnerHolding } from "../memory/matter-folds";
 import { ATTENTION_MATTERS } from "../memory/memory-files";
 import type { AttentionMatter } from "../records/attention";
 import { askDecision, finish, register } from "./agent-actions";
@@ -60,7 +61,10 @@ const matter = (over: Partial<AttentionMatter> = {}): AttentionMatter => ({
 });
 const OPTS = { at: "2026-11-18T10:00:00.000Z", policyHash: "0123456789abcdef" };
 
-afterEach(() => rmSync(ATTENTION_MATTERS, { force: true }));
+afterEach(() => {
+  rmSync(ATTENTION_MATTERS, { force: true });
+  setSystemTime();
+});
 
 test("take holds a matter for him, once; hand_back alone frees it; a held matter interrupts no one", () => {
   const m = matter();
@@ -72,10 +76,10 @@ test("take holds a matter for him, once; hand_back alone frees it; a held matter
   const back = applyControl(held, { kind: "hand_back" }, OPTS);
   expect(back.ownerHoldsSince).toBeUndefined();
   expect(applyControl(back, { kind: "hand_back" }, OPTS)).toBe(back);
-  // Closing it ends his hold with it.
-  expect(
-    applyControl(held, { kind: "handled" }, OPTS).ownerHoldsSince
-  ).toBeUndefined();
+  // Closing it ends his hold with it; a closed matter is never taken.
+  const closed = applyControl(held, { kind: "handled" }, OPTS);
+  expect(closed.ownerHoldsSince).toBeUndefined();
+  expect(applyControl(closed, { kind: "take" }, OPTS)).toBe(closed);
 });
 
 test("on a matter he holds, its agent wakes on his words alone, handed only them; the rest waits for his hand-back", async () => {
@@ -99,6 +103,22 @@ test("on a matter he holds, its agent wakes on his words alone, handed only them
   expect(findAttentionMatter(MATTER)?.ownerHoldsSince).toBeDefined();
 });
 
+test("a matter folded into one he holds keeps his hold for the assignment still naming it", () => {
+  appendAttentionMatter(matter({ ownerHoldsSince: clock().toISOString() }));
+  appendAttentionMatter(
+    matter({
+      foldedInto: MATTER,
+      id: "matter_00000000b603",
+      matterKey: "matter_00000000b603",
+    })
+  );
+  const isHolding = readIsOwnerHolding();
+  expect(isHolding("matter_00000000b603")).toBe(true);
+  expect(isHolding(MATTER)).toBe(true);
+  expect(isHolding("matter_00000000b604")).toBe(false);
+  expect(isHolding(null)).toBe(false);
+});
+
 test("a worker never asks or finishes while his words wait unread; withdraw stays open, his session on the Mac is never refused", async () => {
   const { desk, queue } = setup();
   const id = register(desk, {
@@ -107,7 +127,6 @@ test("a worker never asks or finishes while his words wait unread; withdraw stay
     runtime: "fake",
   });
   await wakeDue(desk);
-  queue(id, "ask_2", ASK_SPOKEN);
   const card = {
     ...cardFields("yes"),
     context: "A made-up card.",
@@ -119,9 +138,27 @@ test("a worker never asks or finishes while his words wait unread; withdraw stay
     question: "Go ahead?",
     title: "a test card",
   };
+  const { id: asked } = await askDecision(desk, on(desk, id), card);
+  queue(id, "ask_2", ASK_SPOKEN);
   await expect(askDecision(desk, on(desk, id), card)).rejects.toThrow(
     "he said more"
   );
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow(
+    "he said more"
+  );
+  // Withdrawing what it asked stays open: it takes nothing new to him.
+  await askDecision(desk, on(desk, id), {
+    ...card,
+    why: "he said more",
+    withdraw: asked,
+  } as never);
+  // Work the main session handed on since the turn began counts, before the intake queues it.
+  desk.db.run("update event set handed = 1 where event_id = 'ask_2'");
+  desk.db.run(
+    "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (1, ?, 'redraft', ?)",
+    [asgOf(desk, id), new Date(clock().getTime() + MIN).toISOString()]
+  );
+  advance(2 * MIN);
   await expect(finish(desk, on(desk, id), "done")).rejects.toThrow(
     "he said more"
   );
