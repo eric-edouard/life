@@ -1,6 +1,12 @@
-import type { HookCallback } from "@anthropic-ai/claude-agent-sdk";
 import { type Agent, IN_FORCE_EVERY, type Usage } from "./contract";
 import { runningUsdOf, type spendingStopOf } from "./spending-in-turn";
+
+/** What these hooks read of Claude's hook input (the SDK's `HookInput`; this file stays off the SDK, `MODEL_SPAWN`). */
+interface HookHeard {
+  agent_id?: string;
+  hook_event_name: string;
+  tool_name?: string;
+}
 
 /** A `PreToolUse` hook's refusal of the call, with `reason`. */
 export const denyPreToolUse = (reason: string) => ({
@@ -19,8 +25,8 @@ export function turnHooksOf(
   stop: ReturnType<typeof spendingStopOf>,
   end: () => void
 ) {
-  // biome-ignore lint/suspicious/useAwait: SDK HookCallback returns Promise<HookJSONOutput>
-  const post: HookCallback = async (input) => {
+  // biome-ignore lint/suspicious/useAwait: a hook returns a promise (the SDK's HookCallback)
+  const post = async (input: HookHeard) => {
     const t = current();
     if (input.hook_event_name !== "PostToolUse" || !t || input.agent_id) {
       return {};
@@ -36,13 +42,13 @@ export function turnHooksOf(
         }
       : {};
   };
-  const pre: HookCallback = async (input) => {
+  const pre = async (input: HookHeard) => {
     const t = current();
     if (input.hook_event_name !== "PreToolUse" || !t) {
       return {};
     }
     await stop.heard(runningUsdOf("claude", a.model, [...t.spent.values()]));
-    const { isEnd, why } = stop.callOf(input.tool_name);
+    const { isEnd, why } = stop.callOf(input.tool_name ?? "");
     if (isEnd) {
       end();
     }
