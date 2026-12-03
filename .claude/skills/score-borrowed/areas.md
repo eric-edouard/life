@@ -105,6 +105,8 @@ Trace concretely: can one yes from the owner drive two payments? Can an agent lo
 - A hard monthly spending cap: the owner chose a soft one (23 Nov, `docs/product.md`).
 - pi's SDK in process, CodeMode, the Docker sandbox, Nod's trained classifier, settings pages, Nod's memory (`nod.md` "No").
 - Repeated statistical gates on evals: a pass/fail set is enough for one owner.
+- Suggested asks on agent cards (Nod `schedule-ideas.ts`, Life's card `follow`): the owner chose to drop them
+  (3 Dec, #2006).
 
 ## Owned by the owner's later plans (score n/a, 3 Dec)
 

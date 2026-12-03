@@ -19,7 +19,9 @@ own is out of scope (listed at the end).
 
 - [ ] **A1, bounded and unfrozen.**
   - The observer gets only relevant matters: those whose people, chats or sources the batch touches, plus the due
-    ones, capped at 30. Closed matters only inside the reopen window.
+    ones; closed matters only inside the reopen window. A new "matter" read lets the model look up any other matter
+    by words or person, so none is out of reach (Nod's `index` plus lookup). A size ceiling on the list is the safety
+    net, not the rule (the owner's choice, 3 Dec, over a fixed 30).
   - Batches are capped and chunked.
   - A run with every change rejected still saves its seen list, with a retry cap.
   - The sweep treats a missing `nextCheck` as due, spread by id. No migration is needed for that.
@@ -108,7 +110,8 @@ own is out of scope (listed at the end).
   - Fix checks keep the last good read; an unreadable reply counts as a failure.
   - Rules in code for the agents' `doing` line: 80 characters, no links, no tool names. The `search` step stops
     showing the raw query.
-  - The card `follow` (a suggested next ask, stored but never shown): the owner decides to show it or drop it.
+  - **Deletes** the card `follow` requirement (a suggested next ask, stored but never shown): the owner chose to
+    drop it (3 Dec, #2006).
 
 ## Left to the owner's later plans (not scored here)
 
@@ -137,6 +140,6 @@ Shape: one result pipeline for all runtimes; one bad-moment function; one preced
 source-version check for cards and attention; the guard endpoint as the
 single place every guard check passes through.
 State: per-model provider pause (on disk); attention feedback; page-watch waits; restored deadlines (migration).
-Deletes: the lone-matter path, the door's `what-to-ask`, the model-written notes turn, the
+Deletes: the lone-matter path, the door's `what-to-ask`, the card `follow` requirement, the model-written notes turn, the
 stdio bridge duplicate, the keyless session route, branches on runtime names, the fixed 20k result cap.
 Net lines: about +2,500 / −2,000. Page watching is most of the growth; every fix-only PR aims at zero or below.
