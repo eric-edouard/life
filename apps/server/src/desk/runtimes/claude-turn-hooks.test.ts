@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { turnHooksOf } from "./claude-turn-hooks";
 import type { Agent, Usage } from "./contract";
-import { spendingStopOf } from "./spending-in-turn";
+import { inTurnSpendingStop } from "./spending-in-turn";
 
 const asked: number[] = [];
 const door = Bun.serve({
@@ -42,7 +42,7 @@ test("Claude: past the spending stop every call but the door's is refused, the 5
     agent,
     () => turn,
     () => "His rules.",
-    spendingStopOf(agent.door),
+    inTurnSpendingStop(agent.door),
     () => {
       ended += 1;
     }
@@ -67,4 +67,41 @@ test("Claude: past the spending stop every call but the door's is refused, the 5
   expect(
     outs.filter((o) => JSON.stringify(o).includes("His rules.")).length
   ).toBe(1);
+});
+
+test("the spending stop is asked once for parallel calls, and an answer landing after the next turn began is dropped (R2)", async () => {
+  let answer: (stop: string | null) => void = () => undefined;
+  let asks = 0;
+  const slow = Bun.serve({
+    fetch: () => {
+      asks += 1;
+      return new Promise<Response>((done) => {
+        answer = (line) => done(Response.json({ stop: line }));
+      });
+    },
+    port: 0,
+  });
+  const stop = inTurnSpendingStop({
+    key: "k",
+    url: `http://127.0.0.1:${slow.port}/mcp/agt_x`,
+  });
+  stop.begin();
+  const both = Promise.all([stop.heard(2), stop.heard(2)]);
+  await Bun.sleep(30);
+  answer("Past the spending stop.");
+  expect(await both).toEqual([
+    "Past the spending stop.",
+    "Past the spending stop.",
+  ]);
+  expect(asks).toBe(1);
+
+  stop.begin();
+  const late = stop.heard(2);
+  await Bun.sleep(30);
+  stop.begin();
+  answer("Past the spending stop.");
+  expect(await late).toBeUndefined();
+  expect(stop.callOf("Bash").isEnd).toBe(false);
+  expect(stop.callOf("Bash").why).toBeUndefined();
+  slow.stop(true);
 });

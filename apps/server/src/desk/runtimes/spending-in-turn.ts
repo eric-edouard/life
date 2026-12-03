@@ -34,13 +34,19 @@ async function askSpendingStop(
 }
 
 /** One turn's spending stop at a time, on the door `door`; `begin` at each turn. */
-export function spendingStopOf(door: { key: string; url: string }) {
+export function inTurnSpendingStop(door: { key: string; url: string }) {
   let stop: string | undefined;
   let refused = 0;
+  /** The ask in flight: parallel calls wait on it rather than ask again (the desk answers a stop once). */
+  let asking: Promise<string | undefined> | undefined;
+  /** Which turn an answer belongs to: one landing after `begin` is the last turn's, dropped. */
+  let turn = 0;
   return {
     begin() {
       stop = undefined;
       refused = 0;
+      asking = undefined;
+      turn += 1;
     },
     /** A call to `tool` now: refused with the stop's line past it (the door's never), and whether the turn is to end. */
     callOf(tool: string): { isEnd: boolean; why?: string } {
@@ -50,10 +56,20 @@ export function spendingStopOf(door: { key: string; url: string }) {
       refused += 1;
       return { isEnd: refused >= REFUSALS_AT_STOP, why: stop };
     },
-    /** The turn has cost `usd` so far: the stop's line, once the desk answers one (asked again only until then). */
-    async heard(usd: number) {
-      stop ??= await askSpendingStop(door, usd);
-      return stop;
+    /** The turn has cost `usd` so far: the stop's line, once the desk answers one (asked again only until then, one ask at a time). */
+    heard(usd: number): Promise<string | undefined> {
+      if (stop) {
+        return Promise.resolve(stop);
+      }
+      const asked = turn;
+      asking ??= askSpendingStop(door, usd).then((line) => {
+        if (asked === turn) {
+          stop ??= line;
+          asking = undefined;
+        }
+        return asked === turn ? stop : undefined;
+      });
+      return asking;
     },
   };
 }

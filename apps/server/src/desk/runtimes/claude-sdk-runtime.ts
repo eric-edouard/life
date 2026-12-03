@@ -51,7 +51,7 @@ import {
   turnSlot,
   withinLaunch,
 } from "./session-runtime";
-import { spendingStopOf } from "./spending-in-turn";
+import { inTurnSpendingStop } from "./spending-in-turn";
 import { pruneResults, resultTextOf } from "./tool-results";
 
 // Claude Code native runtime over `@anthropic-ai/claude-agent-sdk` (`query()`): one subprocess per turn (`start`,
@@ -457,7 +457,7 @@ const CLAUDE_PROVIDER_ENDS = new Set([
   "rapid_refill_breaker",
 ]);
 
-function resultOf(
+export function claudeTurnOutcomeOf(
   msg: SDKResultMessage,
   heard: { apiError?: string; first: number | null; last: number | null }
 ): TurnOutcome {
@@ -623,12 +623,12 @@ function handleSdkMessage(msg: SDKMessage, turn: ActiveTurn) {
   if (msg.type === "stream_event" && msg.parent_tool_use_id === null) {
     handleStreamEvent(msg.event as never, turn);
   } else if (msg.type === "assistant" && msg.parent_tool_use_id === null) {
-    turn.apiError = msg.error ?? turn.apiError;
+    turn.apiError = msg.error;
     handleAssistantMessage(msg.message, turn);
   } else if (msg.type === "user" && msg.parent_tool_use_id === null) {
     handleUserToolResults(msg.message, turn);
   } else if (msg.type === "result") {
-    turn.resolve(resultOf(msg, turn));
+    turn.resolve(claudeTurnOutcomeOf(msg, turn));
   }
 }
 
@@ -645,7 +645,7 @@ const openOf =
       deps.supportsInitialize ?? supportsInitializeMcp
     )(program);
     const ref = resume ?? randomUUID();
-    const spending = spendingStopOf(a.door);
+    const spending = inTurnSpendingStop(a.door);
     let inForce = "";
     const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
     const options = await claudeQueryOptionsOf(a, {

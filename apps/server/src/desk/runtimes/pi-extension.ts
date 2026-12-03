@@ -14,7 +14,7 @@ import { SEND_FACTS_ENV, type SendFacts, sendRefusalOf } from "../send-guard";
 import { type ClaudeHookGroup, runClaudeHooks } from "./claude-hooks";
 import { DOOR_KEY_ENV, READS_SERVER } from "./contract";
 import { registerSubagent } from "./pi-subagent";
-import { spendingStopOf } from "./spending-in-turn";
+import { inTurnSpendingStop } from "./spending-in-turn";
 import { DOOR_TOOL, pruneResults, resultTextOf } from "./tool-results";
 import { registerWebFetch, registerWebSearch } from "./web-tools";
 
@@ -346,7 +346,7 @@ function stopAtSpendingStop(
   pi: ExtensionAPI,
   door: { key: string; url: string }
 ) {
-  const stop = spendingStopOf(door);
+  const stop = inTurnSpendingStop(door);
   pi.on("agent_start", () => stop.begin());
   pi.on("tool_result", async (_event, ctx) => {
     await stop.heard(turnBilledOf(ctx.sessionManager.getBranch()));

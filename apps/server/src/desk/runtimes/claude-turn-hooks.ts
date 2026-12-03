@@ -1,5 +1,5 @@
 import { type Agent, IN_FORCE_EVERY, type Usage } from "./contract";
-import { runningUsdOf, type spendingStopOf } from "./spending-in-turn";
+import { type inTurnSpendingStop, runningUsdOf } from "./spending-in-turn";
 
 /** What these hooks read of Claude's hook input (the SDK's `HookInput`; this file stays off the SDK, `MODEL_SPAWN`). */
 interface HookHeard {
@@ -22,7 +22,7 @@ export function turnHooksOf(
   a: Agent,
   current: () => { calls: number; spent: Map<string, Usage> } | undefined,
   inForce: () => string,
-  stop: ReturnType<typeof spendingStopOf>,
+  stop: ReturnType<typeof inTurnSpendingStop>,
   end: () => void
 ) {
   // biome-ignore lint/suspicious/useAwait: a hook returns a promise (the SDK's HookCallback)

@@ -108,9 +108,7 @@ export function recordSpendingStopCard(
 
 /** What turn `t` cost: what its provider billed (pi on OpenRouter, its searches too), else its model's list price (a plan's runtime: Claude, Codex). */
 const turnUsdOf = (t: TurnSpent) =>
-  t.cost_usd === null
-    ? (spendOfTurn(t).equivalentUsd ?? 0)
-    : t.cost_usd + (t.search_usd ?? 0);
+  (t.cost_usd ?? spendOfTurn(t).equivalentUsd ?? 0) + (t.search_usd ?? 0);
 
 /**
  * What assignment `id` cost across its turns (billed, else its models' list price), whether it currently awaits his answer on a visible

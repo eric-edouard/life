@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { watchTurnOf } from "./codex-app-runtime";
 import type { Agent } from "./contract";
-import { spendingStopOf } from "./spending-in-turn";
+import { inTurnSpendingStop } from "./spending-in-turn";
 
 const door = Bun.serve({
   fetch: async (r) => {
@@ -32,7 +32,7 @@ test("Codex: the spending stop's line is steered in once, the 5th tool past it (
     agent,
     () => "thr_1",
     () => "His rules.",
-    spendingStopOf(agent.door),
+    inTurnSpendingStop(agent.door),
     (method, params) => {
       sent.push([method, params]);
       return Promise.resolve({});

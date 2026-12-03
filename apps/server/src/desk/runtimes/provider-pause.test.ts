@@ -2,6 +2,7 @@ import { afterAll, expect, setSystemTime, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { claudeTurnOutcomeOf } from "./claude-sdk-runtime";
 import { isCodexProviderError } from "./codex-app-runtime";
 import { isPiProviderError } from "./pi-connection";
 import { isProviderFailure, providerPause } from "./provider-pause";
@@ -81,4 +82,28 @@ test("a frozen copy's pause still clears after its real duration: it runs on the
     true,
     null,
   ]);
+});
+
+test("Claude: an overload or an API end is its provider's, a max-turns end is not; an error it recovered from is forgotten (R2)", () => {
+  const failed = (terminal_reason?: string) =>
+    ({
+      errors: ["x"],
+      subtype: "error_during_execution",
+      terminal_reason,
+    }) as never;
+  const heard = { first: null, last: null };
+  expect(
+    claudeTurnOutcomeOf(failed(), { ...heard, apiError: "overloaded" })
+      .isProviderError
+  ).toBe(true);
+  expect(claudeTurnOutcomeOf(failed("api_error"), heard).isProviderError).toBe(
+    true
+  );
+  expect(claudeTurnOutcomeOf(failed("max_turns"), heard).isProviderError).toBe(
+    false
+  );
+  expect(
+    claudeTurnOutcomeOf(failed(), { ...heard, apiError: "invalid_request" })
+      .isProviderError
+  ).toBe(false);
 });

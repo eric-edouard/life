@@ -32,7 +32,7 @@ import {
   turnSlot,
   withinLaunch,
 } from "./session-runtime";
-import { runningUsdOf, spendingStopOf } from "./spending-in-turn";
+import { inTurnSpendingStop, runningUsdOf } from "./spending-in-turn";
 
 // Codex native runtime over per-turn `codex app-server` (JSON-RPC 2.0 over stdio NDJSON): one process per turn
 // (`start`, `send`) via `spawnFor` (which sets `LIFE_DESK_AGENT` for per-agent resource accounting), or kept open
@@ -478,7 +478,7 @@ export function watchTurnOf(
   a: Agent,
   thread: () => string,
   inForce: () => string,
-  spending: ReturnType<typeof spendingStopOf>,
+  spending: ReturnType<typeof inTurnSpendingStop>,
   request: (method: string, params: Record<string, unknown>) => Promise<unknown>
 ) {
   const steer = (turn: ActiveTurn, text: string) => {
@@ -583,7 +583,7 @@ const openOf =
     let lastThreadTotal: TokenBreakdown | undefined;
     let ref = resume ?? "";
     let inForce = "";
-    const spending = spendingStopOf(a.door);
+    const spending = inTurnSpendingStop(a.door);
     let buffer = "";
     child.stdout.setEncoding("utf8");
     const rpcCtx = {
