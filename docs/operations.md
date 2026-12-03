@@ -484,7 +484,8 @@ first.
   delete, his to-do list, his calendars, an Apify run, a report, a write to the voice server). The score, per agent, in his data
   (`docs/evals/matters-replay/<run>.json`): on each row its first useful intent (a draft for his tap, a to-do item
   done, a matter closed; an offer, a wake or a reminder alone earns nothing) citing one of the row's ids, against his
-  first step by hand: `ahead`, `late` or `none`. About 1.5 minutes for the 15 days with a no-op agent, no model.
+  first step by hand: `ahead`, `late` or `none`; a matter closed before the row's evidence shows a step done earns
+  nothing. About 1.5 minutes for the 15 days with a no-op agent, no model.
   `--until <instant>` cuts the window short (prove an agent on a day first); the run ends with an `end` event.
   **Outside agents** reach the copy only through its connector: the driver serves it on a loopback port for the run
   (`scripts/replay-connector.ts`, `createMcp` in the copy's environment, restarted each morning), each agent with its
@@ -502,6 +503,9 @@ first.
   agents' route and key; its door's writes are intents (claims `agt_…`, the `life` column) and run in the copy, which
   each morning's swap keeps (the copy's own appended lines laid back over the new commit). A pointer per turn (pi's own
   session file, its lines before the turn), or an empty one for an arrival it woke no turn on: it stayed quiet.
+  `bun scripts/replay-checks.ts --rows <keys> [--defer <keys>]` sweeps those rows' matters on a copy at the window's last commit (`bun life
+  memory sweep-matters`, measured copies only; the `--defer` rows' matters given his Not now first) and keeps each
+  one's state, wait, next check and deferral (`checks-<run>.json`); it costs observer calls.
 - To trace a wrong observation to its step: `bun life memory observation <obs_id>`, and `day` for an episode.
 
 ## Audits

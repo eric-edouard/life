@@ -51,6 +51,7 @@ import { lookForAccessDone, lookForPaymentsDone } from "./done-seen";
 import { HEALTH, type Health, polling, readHealth } from "./health";
 import { hear, speechIn } from "./hear";
 import { inbound } from "./inbound";
+import { lookForMatterWaitsLogged } from "./matter-waits";
 import { lockReport, sendReport } from "./report";
 import { sampleResources } from "./resource-sample";
 
@@ -661,6 +662,7 @@ function minute() {
   lookForAccessDone().catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.access-seen" })
   );
+  lookForMatterWaitsLogged();
   pushNewCardsIfChanged();
   if (isOwnLife()) {
     rotateProcessLogs();

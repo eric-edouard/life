@@ -365,13 +365,25 @@ const monthEndOf = (now = clock()) => {
   return dayStart(next, zone).toISOString();
 };
 
-/** His Later on check `c`: one `deferred` correction by its ref, until Life's time (`laterOf`), plus snooze on its `AttentionMatter` if any. */
+/**
+ * His Later on check `c`: one `deferred` correction by its ref, plus its `AttentionMatter` if any held the same way. A
+ * Later with a time of its own (his time of day, home, or the check's deadline) snoozes the matter until Life's time
+ * (`laterOf`); one with none defers it (plan step 3, "Not now"): no lapse brings it back, only new evidence, and the
+ * check waits for the matter's private recheck instead of tomorrow 9:00.
+ */
 const deferOf = (c: Check, a: CheckAnswer) => {
   const instruction = laterInstructionOf(c);
-  const until = laterOf(c, clock(), instruction);
+  const isHome = Boolean(instruction && isHomeLaterOf(instruction));
+  const isDated =
+    isHome || Boolean(instruction && laterTimeOf(instruction)) || !!c.deadline;
   const matterId =
     c.matter?.id ?? (c.group === "new matter" ? c.ref : undefined);
-  if (matterId) {
+  const deferred =
+    matterId && !isDated
+      ? recordAttentionControl(matterId, { kind: "defer" })
+      : undefined;
+  const until = deferred?.nextCheck ?? laterOf(c, clock(), instruction);
+  if (matterId && !deferred) {
     recordAttentionControl(matterId, { kind: "snooze", until });
   }
   return correct(
@@ -380,7 +392,7 @@ const deferOf = (c: Check, a: CheckAnswer) => {
         kind: "deferred",
         ref: c.ref,
         until,
-        ...(instruction && isHomeLaterOf(instruction) ? { home: true } : {}),
+        ...(isHome ? { home: true } : {}),
       },
     ],
     a

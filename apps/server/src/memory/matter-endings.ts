@@ -133,7 +133,8 @@ const latest = (values: (string | null)[]) =>
 /**
  * The revisions that fold `group` over `live`: the survivor's (its id, key and primary source; the group's title and
  * goal; every step, source, person, project and area; the earliest deadline and check, the latest snooze; the highest
- * impact, strong evidence and offer when any has them; every rejected closure; its policy hash anew; offered,
+ * impact, strong evidence and offer when any has them; every rejected closure; the survivor's wait, else the first
+ * member's; deferred only when every member is; its policy hash anew; offered,
  * and never offered again for the fold itself, when any was) and one `foldedInto` revision per other matter. None when
  * any of its matters is no longer live and open, or it holds fewer than two. Pure.
  */
@@ -199,6 +200,15 @@ export function foldOf(
   if (rejected.length > 0) {
     folded.rejectedClosures = rejected;
   }
+  // The survivor's wait, else the first member's; deferred only while every member is (one not deferred still asks).
+  const wait = survivor.wait ?? all.find((m) => m.wait)?.wait;
+  if (wait) {
+    folded.wait = wait;
+  }
+  const deferredAt = all.every((m) => m.deferredAt)
+    ? latest(all.map((m) => m.deferredAt ?? null))
+    : null;
+  folded.deferredAt = deferredAt ?? undefined;
   folded.policyHash = policyHashOf(folded);
   return [
     folded,

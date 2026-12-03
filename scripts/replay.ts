@@ -10,7 +10,7 @@
 // data) are scored per agent: its first useful result on each row against his first step by hand. `--baseline`
 // counts the cases as labelled (rows, Life's coverage, his action labels); `--rules` reads his answers back through the
 // modes and applies each of his rules on a copy at its instant (`runRules`); `--group` scores the fold list made on a copy
-// against his grouping answers (`groupScoreOf`). Prints counts, never his words.
+// against his grouping answers (`groupScoreOf`). `replay-checks.ts` runs step 3's evidence checks and waits on a copy. Prints counts, never his words.
 
 import { randomBytes } from "node:crypto";
 import {
@@ -69,11 +69,11 @@ import {
 } from "./replay-log";
 
 /** His replay cases: his data, never this repo. */
-const CASES = join(OWNER_DATA_DIR, "docs/evals/matters-replay.json");
+export const CASES = join(OWNER_DATA_DIR, "docs/evals/matters-replay.json");
 /** Where each run's scores go: his data. */
-const RESULTS = join(OWNER_DATA_DIR, "docs/evals/matters-replay");
+export const RESULTS = join(OWNER_DATA_DIR, "docs/evals/matters-replay");
 /** The replayed copies, in Life's folder on this Mac: never in a checkout. */
-const COPIES = join(MACHINE_DIR, "replay");
+export const COPIES = join(MACHINE_DIR, "replay");
 /** A unit's sources that are not arrivals: the Mac's own screen time. */
 const NOT_ARRIVALS = new Set(["screen"]);
 
@@ -83,6 +83,7 @@ const Item = z.looseObject({
   dates: z.array(Day),
   evidence: z.array(z.string()),
   how: z.enum(["by hand", "with an AI session", "not done"]),
+  outcome: z.string().optional(),
 });
 /**
  * One outcome he can recognise as finished: its steps, Life's coverage on the replay's last day (`verdict`, the matters
@@ -221,9 +222,22 @@ const firstManualOf = (r: Row) =>
     .flatMap((i) => i.dates)
     .toSorted()[0];
 
+/** A matter closed: an `outdated` correction naming it. */
+const isClose = (i: Intent) =>
+  (i.args as { correction?: { kind?: string } } | undefined)?.correction
+    ?.kind === "outdated";
+
+/** The first day a row's evidence shows a step done: a close before it rests on nothing yet (the gift, refused later). */
+const firstDoneOf = (r: Row) =>
+  r.items
+    .filter((i) => i.outcome === "done")
+    .flatMap((i) => i.dates)
+    .toSorted()[0];
+
 /**
  * Each agent's score over the rows: per row, its first useful intent citing one of the row's ids (its steps' evidence,
- * its matters) against his first manual step, and as counts `ahead` (on or before his day), `late` and `none`. Pure.
+ * its matters) against his first manual step, and as counts `ahead` (on or before his day), `late` and `none`. A close
+ * earns nothing before the row's evidence shows a step done (`firstDoneOf`). Pure.
  */
 // ponytail: a row is matched by the ids an intent's arguments cite; an intent citing none of them is not scored.
 export function scoresOf(rows: Row[], intents: Intent[]) {
@@ -237,9 +251,11 @@ export function scoresOf(rows: Row[], intents: Intent[]) {
         ...r.items.flatMap((i) => i.evidence),
         ...r.life.matters.map((m) => m.id),
       ];
+      const done = firstDoneOf(r);
       const first = useful.find((i) => {
         const args = JSON.stringify(i.args);
-        return ids.some((id) => args.includes(id));
+        const isEarlyClose = isClose(i) && !(done && i.at.slice(0, 10) >= done);
+        return !isEarlyClose && ids.some((id) => args.includes(id));
       });
       const manual = firstManualOf(r);
       const isAhead = first && (!manual || first.at.slice(0, 10) <= manual);
@@ -268,7 +284,7 @@ const daysOf = (c: ReplayCases) => {
 const NIGHTLY = "^Memory: 20";
 
 /** His data repo's nightly commit (`Memory: <day>`) at or before `at`. */
-async function nightlyAt(at: string) {
+export async function nightlyAt(at: string) {
   const sha = (
     await Bun.$`git -C ${OWNER_DATA_DIR} log -1 --format=%H --before=${at} --grep=${NIGHTLY}`.text()
   ).trim();
@@ -359,7 +375,7 @@ export async function unpackAt(
  * archive's stores its units' words are read from (`VACUUM INTO`, his archive opened read-only), its clock file.
  */
 // ponytail: the archive is today's, read only up to the clock (`readEndOf`); media is left out.
-function makeCopy(dir: string, at: string) {
+export function makeCopy(dir: string, at: string) {
   const archive = join(dir, "archive");
   mkdirSync(archive, { mode: 0o700, recursive: true });
   for (const f of readdirSync(ARCHIVE).filter((n) => n.endsWith(".sqlite"))) {
@@ -382,7 +398,7 @@ function makeCopy(dir: string, at: string) {
 }
 
 /** The copy's environment: a second Life of its own, its clock the driver's. */
-const envOf = (dir: string) => ({
+export const envOf = (dir: string) => ({
   LIFE_MACHINE_DIR: dir,
   LIFE_OWNER_DATA_DIR: join(dir, "data"),
   LIFE_REPLAY_CLOCK: join(dir, "clock"),

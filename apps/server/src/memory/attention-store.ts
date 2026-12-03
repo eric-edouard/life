@@ -5,6 +5,7 @@ import {
   markOffered,
   resolveAttentionPeople,
   shouldInterrupt,
+  withNextCheck,
 } from "./attention-state";
 import {
   type Deletions,
@@ -20,12 +21,14 @@ import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
 // and read-time projection that hides any revision citing a deleted or cut source
 // so deleted words never leak through model-authored paraphrases.
 
-/** Single-line synchronous append of one validated `AttentionMatter` revision. */
+/** Single-line synchronous append of one validated `AttentionMatter` revision, an open one with its next check (`withNextCheck`); returns it as stored. */
 export function appendAttentionMatter(
   m: AttentionMatter,
   file = ATTENTION_MATTERS
 ) {
-  appendJsonl(file, AttentionMatter, [m]);
+  const stored = withNextCheck(m);
+  appendJsonl(file, AttentionMatter, [stored]);
+  return stored;
 }
 
 const readAllRevisions = (file = ATTENTION_MATTERS) =>

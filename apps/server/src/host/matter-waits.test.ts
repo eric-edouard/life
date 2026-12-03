@@ -1,0 +1,73 @@
+import { expect, test } from "bun:test";
+import type { AttentionMatter } from "../records/attention";
+import { matchesOf, waitingOf } from "./matter-waits";
+
+// The code that runs matters' waits (plan step 3): made-up chats and amounts.
+
+const SINCE = "2026-11-28T10:00:00.000Z";
+
+const matter = (
+  id: string,
+  events: NonNullable<AttentionMatter["wait"]>["events"],
+  ends = false
+) =>
+  ({
+    id,
+    state: "open",
+    wait: { ends, events, expects: "a fact", since: SINCE },
+  }) as unknown as AttentionMatter;
+
+const message = (chat: string, at: string, id = `${chat}-${at}`) => ({
+  matchable: { channel: "whatsapp", chat, fromMe: false, text: "on my way" },
+  source: { at, channel: "whatsapp", sourceRef: `msg:whatsapp|${id}` },
+});
+
+const payment = (eur: number, id: string) => ({
+  matchable: {
+    channel: "payments",
+    isNamedOnly: true,
+    quantities: { eur_out: eur },
+  },
+  source: { at: "2026-11-29T08:00:00.000Z", sourceRef: `payments:${id}` },
+});
+
+const DEPOSIT = [
+  {
+    above: 249.995,
+    below: 250.005,
+    channels: ["payments"],
+    from_me: false,
+    quantity: "eur_out",
+  },
+];
+
+test("a matter's wait matches the first event from its chat at or after its since, never an earlier one or another chat", () => {
+  const waiting = waitingOf([
+    matter("matter_000000000001", [{ chat: "chat-locksmith", from_me: false }]),
+  ]);
+  const found = matchesOf(waiting, [
+    message("chat-locksmith", "2026-11-28T09:00:00.000Z"),
+    message("chat-other", "2026-11-28T11:00:00.000Z"),
+    message("chat-locksmith", "2026-11-28T12:00:00.000Z", "r1"),
+    message("chat-locksmith", "2026-11-28T13:00:00.000Z", "r2"),
+  ]);
+  expect(found.get("matter_000000000001")?.sourceRef).toBe("msg:whatsapp|r1");
+});
+
+test("silence matches nothing; a payment by its amount settles one matter only, and never one already claimed", () => {
+  const waiting = waitingOf([
+    matter("matter_000000000002", DEPOSIT, true),
+    matter("matter_000000000003", DEPOSIT, true),
+  ]);
+  expect(matchesOf(waiting, []).size).toBe(0);
+  const one = matchesOf(waiting, [payment(250, "p1"), payment(80, "p2")]);
+  expect([...one.keys()]).toEqual(["matter_000000000002"]);
+  const two = matchesOf(waiting, [payment(250, "p1"), payment(250, "p3")]);
+  expect(two.get("matter_000000000003")?.sourceRef).toBe("payments:p3");
+  const claimed = matchesOf(
+    waiting,
+    [payment(250, "p1")],
+    new Set(["payments:p1"])
+  );
+  expect(claimed.size).toBe(0);
+});

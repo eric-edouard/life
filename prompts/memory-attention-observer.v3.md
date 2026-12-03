@@ -38,7 +38,17 @@ Do not repeat a read already returned in `reads`. Once you have enough evidence 
 - `impact`: `"high"` (material consequence), `"medium"` (real commitment or useful effort saved), `"low"` (stays private).
 - `evidence`: `"strong"` (current verified support, clear connection to {{owner}}, no defeating unknown) or `"uncertain"`.
 - `sources`: 1 to 6 canonical `sourceRef` entries (`msg:<source>|<id>`, voice turn `job:turn@at`, payment id, or to-do key) with exact `at` and verbatim `quote` for text sources.
-- `resolves`: close a matter ONLY with fresh sources read in this run. Use `evidence: "strong"` for clear proof (booked payment, explicit confirmation, ticked to-do, explicit completion in thread) and `evidence: "uncertain"` for indirect clues.
+- `resolves`: close a matter ONLY with fresh sources read in this run, or with sources the matter already cites. Use `evidence: "strong"` for clear proof (booked payment, explicit confirmation, ticked to-do, explicit completion in thread) and `evidence: "uncertain"` for indirect clues.
+- Before keeping a matter open, compare its own `sources` and steps with its `goal`: when one it already cites shows the goal reached (a confirmation, a reply that does what was asked), resolve it on that source instead of keeping or offering it.
+
+## The wait
+
+Every open matter you upsert carries a `wait`: what {{owner}} or Life now waits for before the next move. Code watches it, never a model:
+- `expects`: the expected fact in words ("the seller confirms the laptop is erased", "the deposit of 250 EUR is paid").
+- `events`: 1 to 5 filters that can supply it. A message: `{ "person": "person:<slug>" }` or `{ "chat": "<chat key>" }`, optionally `"text_matches"` (a regular expression) and `"from_me": true` for {{owner}}'s own message. A payment: `{ "channels": ["payments"], "quantity": "eur_out", "above": 249.99, "below": 250.01 }`. Nothing else is watched.
+- `ends`: `true` ONLY when the matched event is itself the goal reached with nothing left to judge (a payment of the exact amount, the awaited person's answer when the goal is that answer). Then each filter must name a person or chat, or a payment's amount between `above` and `below`. Otherwise `false`: a match only makes the matter due so it is read again (a locksmith's reply to a booking request).
+- `nextCheck`: when to look again if nothing arrives (the due review). Without a date of its own, leave it `null`: Life keeps a private recheck. A check coming due is never itself a reason to interrupt {{owner}}.
+
 - Never reopen a `done` matter without `materialChange: "condition_changed"` and a strictly newer source. Never reopen a `dismissed` matter without `"condition_changed"` or `"new_option"` and a strictly newer source.
 
 ## Output
@@ -84,6 +94,7 @@ Option B — final mutations (empty arrays when nothing changes; omit `need`):
       "areas": ["finance"],
       "steps": [{ "kind": "to_do", "ref": "msg:whatsapp|123", "due": "2026-12-05" }],
       "unknowns": ["Optional unresolved question"],
+      "wait": { "expects": "Example One confirms the date", "events": [{ "person": "person:example-one" }], "ends": false },
       "sources": [
         { "sourceRef": "msg:whatsapp|123", "at": "2026-12-02T08:00:00Z", "channel": "whatsapp", "quote": "verbatim quote" }
       ]
@@ -100,5 +111,5 @@ Option B — final mutations (empty arrays when nothing changes; omit `need`):
   ]
 }
 ```
-Required fields on each `upserts[]` item: `matterKey`, `title`, `goal`, `impact` (`"high" | "medium" | "low"`), `evidence` (`"strong" | "uncertain"`), `sources` (1–6 entries; each needs `sourceRef` and ISO datetime `at`; `channel` and `quote` optional). All other fields on `upserts[]` are optional: `id` (`"matter_<12 hex>"`, only when updating a matter from `matters`, `openIndex` or a `matter` read), `primary` (one of its `sources[].sourceRef`; the first source when omitted), `delivery` (`"private" | "offer"`), `materialChange` (`"none" | "deadline_advanced" | "condition_changed" | "new_option"`), `deadline`/`nextCheck` (ISO datetime or `null`), `nextStep` (`{ "kind": "do" | "wait_event" | "wait_owner", "text": "…", "waitsOn": "…" }` where `waitsOn` is required for `wait_*`), `people` (`"person:<slug>"` array), `projects`/`areas` (lowercase slug arrays, no prefixes), `steps` (`{ "kind": "to_do" | "promise" | "waiting_on_someone" | "todo_item" | "episode" | "fact", "ref": "…", "due": "YYYY-MM-DD" }`), `unknowns` (string array). Do not add extra keys.
-Required fields on each `resolves[]` item: `id` (`"matter_<12 hex>"`), `evidence` (`"strong" | "uncertain"`), `sources` (1–6 fresh entries read in this run). Do not add extra keys.
+Required fields on each `upserts[]` item: `matterKey`, `title`, `goal`, `impact` (`"high" | "medium" | "low"`), `evidence` (`"strong" | "uncertain"`), `sources` (1–6 entries; each needs `sourceRef` and ISO datetime `at`; `channel` and `quote` optional). All other fields on `upserts[]` are optional: `id` (`"matter_<12 hex>"`, only when updating a matter from `matters`, `openIndex` or a `matter` read), `primary` (one of its `sources[].sourceRef`; the first source when omitted), `delivery` (`"private" | "offer"`), `materialChange` (`"none" | "deadline_advanced" | "condition_changed" | "new_option"`), `deadline`/`nextCheck` (ISO datetime or `null`), `nextStep` (`{ "kind": "do" | "wait_event" | "wait_owner", "text": "…", "waitsOn": "…" }` where `waitsOn` is required for `wait_*`), `people` (`"person:<slug>"` array), `projects`/`areas` (lowercase slug arrays, no prefixes), `steps` (`{ "kind": "to_do" | "promise" | "waiting_on_someone" | "todo_item" | "episode" | "fact", "ref": "…", "due": "YYYY-MM-DD" }`), `unknowns` (string array), `wait` (`{ "expects": "…", "events": [ … ], "ends": true | false }`, on every open matter). Do not add extra keys.
+Required fields on each `resolves[]` item: `id` (`"matter_<12 hex>"`), `evidence` (`"strong" | "uncertain"`), `sources` (1–6 entries read in this run or already cited by the matter). Do not add extra keys.

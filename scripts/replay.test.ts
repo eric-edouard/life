@@ -301,3 +301,37 @@ test("a case's arrivals come from the episodes at the window's last commit, ever
   const units = await readEpisodeUnitsAt(last, repo);
   expect(units.get("ep_morning")).toEqual(["unit_a", "unit_b"]);
 });
+
+test("a close earns nothing before the row's evidence shows a step done, then counts", () => {
+  const { rows } = ReplayCases.parse({
+    ...cases,
+    rows: [
+      {
+        answer: {},
+        items: [
+          {
+            dates: ["2026-03-04"],
+            evidence: ["obs_dddddddddddd"],
+            how: "by hand",
+            outcome: "done",
+          },
+        ],
+        key: "refusal",
+        life: { matters: [{ id: "matter_eeeeeeeeeeee" }], verdict: "has it" },
+      },
+    ],
+  });
+  const closeAt = (at: string) =>
+    intent(at, "correct_memory", {
+      correction: { kind: "outdated", matter: "matter_eeeeeeeeeeee" },
+    });
+  expect(
+    scoresOf(rows, [closeAt("2026-03-02T09:00:00.000Z")])[0]?.counts
+  ).toEqual({ none: 1 });
+  expect(
+    scoresOf(rows, [
+      closeAt("2026-03-02T09:00:00.000Z"),
+      closeAt("2026-03-04T18:00:00.000Z"),
+    ])[0]?.rows[0]
+  ).toMatchObject({ at: "2026-03-04T18:00:00.000Z", mark: "ahead" });
+});

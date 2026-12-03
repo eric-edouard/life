@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isoDate, isoDateTime, MadeBy, PersonRef, slug } from "./fields";
 import { GoalText, MatterId, NextStep } from "./matter";
+import { EventFilter } from "./registered-agent";
 
 // Unified attention matters (memory/attention-matters.jsonl, docs/SCHEMA.md):
 // append-only revisions of concrete unhandled obligations and owner-requested watches,
@@ -83,6 +84,45 @@ export const AttentionSources = z
     ).values(),
   ]);
 
+/** The event channels a matter's wait is never matched on (`host/matter-waits.ts` reads messages and payments only). */
+const UNWATCHED_CHANNELS = ["pages", "places"];
+
+/** Whether `f` names who or what alone can supply the ending: a person or a chat, or a payment's amount within bounds. */
+const isNarrowFilter = (f: EventFilter) =>
+  Boolean(f.person || f.chat) ||
+  (Boolean(f.channels?.includes("payments")) &&
+    Boolean(f.quantity) &&
+    f.above !== undefined &&
+    f.below !== undefined);
+
+/**
+ * What a matter waits for (docs/glossary.md, "matter wait"), as the observer sets it: the expected fact in words, who or
+ * what can supply it (the agent wait's own filters, run by `matcherOf`), and whether a match is the ending itself
+ * (`ends`: code closes the matter with no model call) or only a reason to look again (the observer rereads).
+ */
+const MatterWaitFields = z
+  .object({
+    ends: z.boolean().default(false),
+    events: z.array(EventFilter).min(1).max(5),
+    expects: text(200),
+  })
+  .strict();
+export const MatterWait = MatterWaitFields.refine(
+  (w) =>
+    w.events.every(
+      (f) => !f.channels?.some((c) => UNWATCHED_CHANNELS.includes(c))
+    ),
+  "a matter's wait reads messages and payments only"
+).refine(
+  (w) => !w.ends || w.events.every(isNarrowFilter),
+  "`ends: true` needs each filter to name a person or chat, or a payment's amount with `above` and `below`"
+);
+export type MatterWait = z.infer<typeof MatterWait>;
+
+/** A matter's wait as stored: since when it holds, so only an event at or after it can match. */
+export const StoredMatterWait = MatterWaitFields.extend({ since: isoDateTime });
+export type StoredMatterWait = z.infer<typeof StoredMatterWait>;
+
 /** One stored revision in `memory/attention-matters.jsonl` (latest non-deleted revision per `id` wins). */
 export const AttentionMatter = z
   .object({
@@ -92,6 +132,8 @@ export const AttentionMatter = z
     closedAt: isoDateTime.optional(),
     closingRefs: z.array(z.string().min(1)).optional(),
     deadline: isoDateTime.nullable().default(null),
+    /** When his Not now with no date of his own deferred it: no lapse brings it back, only new evidence. */
+    deferredAt: isoDateTime.optional(),
     delayCost: text(600).optional(),
     delivery: AttentionDelivery,
     evidence: AttentionEvidence,
@@ -129,6 +171,7 @@ export const AttentionMatter = z
     steps: z.array(AttentionStep),
     title: text(160),
     unknowns: z.array(text(500)).max(8).default([]),
+    wait: StoredMatterWait.optional(),
   })
   .strict();
 export type AttentionMatter = z.infer<typeof AttentionMatter>;
@@ -157,6 +200,7 @@ export const AttentionUpsert = z
     steps: z.array(AttentionStep).default([]),
     title: text(160),
     unknowns: z.array(text(500)).max(8).default([]),
+    wait: MatterWait.optional(),
   })
   .strict();
 export type AttentionUpsert = z.infer<typeof AttentionUpsert>;
@@ -182,6 +226,7 @@ export const AttentionControl = z.discriminatedUnion("kind", [
     })
     .strict(),
   z.object({ kind: z.literal("snooze"), until: isoDateTime }).strict(),
+  z.object({ kind: z.literal("defer") }).strict(),
   z.object({ kind: z.literal("useful") }).strict(),
   z.object({ kind: z.literal("not_useful") }).strict(),
   z
