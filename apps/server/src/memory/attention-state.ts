@@ -412,7 +412,10 @@ export function sourcesCheckedOf(
   const unread: string[] = [];
   for (const s of given) {
     const isFresh = verifySources([s], readInRun).ok;
-    const stored = m?.sources.find((x) => x.sourceRef === s.sourceRef);
+    // The exact version it cites first: a matter may hold two versions of one ref.
+    const stored =
+      m?.sources.find((x) => x.sourceRef === s.sourceRef && x.at === s.at) ??
+      m?.sources.find((x) => x.sourceRef === s.sourceRef);
     const kept = isFresh ? s : stored;
     if (kept) {
       sources.set(`${kept.sourceRef}\0${kept.at}`, kept);

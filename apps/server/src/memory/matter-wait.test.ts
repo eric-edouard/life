@@ -244,3 +244,15 @@ test("a source read fresh in the run stays as read, so a newer version of a cite
   expect(sourcesCheckedOf(m, [newer], read).sources).toEqual([newer]);
   expect(sourcesCheckedOf(m, [newer], new Map()).sources).toEqual([cited]);
 });
+
+test("two stored versions of one source, given back unread, stay two", () => {
+  const m = created();
+  const cited = m.sources[0] as AttentionMatter["sources"][number];
+  const both = {
+    ...m,
+    sources: [cited, { at: T2, sourceRef: cited.sourceRef }],
+  };
+  expect(sourcesCheckedOf(both, both.sources, new Map()).sources).toEqual(
+    both.sources
+  );
+});
