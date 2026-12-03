@@ -216,19 +216,18 @@
                         ChatLinkRow(
                             title: "Reply to Sam about Saturday",
                             summary: "Sam: “Are we still on for lunch at 12:30?”",
-                            statusLine: "Sam · today",
                             marker: .urgent
-                        ) {}
+                        ) { _ in }
                         ChatLinkRow(
                             title: "Bangkok trip",
                             summary: "Hotel booked, flight return still open.",
                             marker: .bullet
-                        ) {}
+                        ) { _ in }
                         ChatLinkRow(
                             title: "Send invoice to Alex",
-                            statusLine: "Sent to Alex",
+                            summary: "Sent to Alex",
                             marker: .settled
-                        ) {}
+                        ) { _ in }
                     }
                 },
             ] + devVariantSamples

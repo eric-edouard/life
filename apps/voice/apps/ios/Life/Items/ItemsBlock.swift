@@ -11,7 +11,7 @@ struct ItemsBlock: View {
     var body: some View {
         let asks = refs.compactMap { life.ask($0) }.filter { $0.check?.group != .voice }
         let hasVoices = refs.contains { life.ask($0)?.check?.group == .voice } || refs.contains(OpeningScreen.voices)
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(asks) {
                 ItemRow(ask: $0, isOnTheirMatter: isOnTheirMatter)
             }

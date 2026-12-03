@@ -103,7 +103,7 @@ struct ThreadView<Top: View, Field: View>: View {
 
     @ViewBuilder private func rowBlock(_ refs: [String]) -> some View {
         if !refs.isEmpty {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            VStack(alignment: .leading, spacing: 0) {
                 ForEach(refs, id: \.self) { ref in
                     if ref == OpeningScreen.voices {
                         VoicesRow().id(ref).appears(Motion.arrives)

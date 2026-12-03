@@ -29,8 +29,8 @@ struct AskPresentation: Identifiable {
     }
 }
 
-/// Full-screen Ask view: renders every Ask kind cleanly outside the chat thread, with Draft Messages given a spacious
-/// focused layout and floating bottom action bar. Never auto-opens the keyboard on appear.
+/// Full-screen Ask view: clean editorial hierarchy with zero duplicated lines and zero generic icon-disc clutter.
+/// Draft Messages open with a spacious chat strip and floating bottom action bar. Never auto-opens the keyboard.
 struct AskFullScreenView: View {
     let presentation: AskPresentation
     @Environment(LifeStore.self) private var life
@@ -50,7 +50,6 @@ struct AskFullScreenView: View {
     @State private var earlierDraft: String?
     @State private var editing: String?
     @State private var keptCheck: Check?
-    @State private var keptIcon: Glyph.Mark?
     @State private var keptTo: String?
 
     private var activeRef: String? {
@@ -63,10 +62,21 @@ struct AskFullScreenView: View {
         activeRef.flatMap { life.ask($0) }
     }
 
+    private var topRightMeta: String? {
+        guard let ask else { return nil }
+        if let deadline = ask.check?.deadline {
+            return when(deadline)
+        }
+        if ask.check?.draft != nil {
+            return "Draft"
+        }
+        return nil
+    }
+
     var body: some View {
         switch presentation.kind {
         case .voices(let selectedRef):
-            ZoomPageShell(sourceID: presentation.sourceID, namespace: zoomNamespace, title: "Voices") {
+            ZoomPageShell(sourceID: presentation.sourceID, namespace: zoomNamespace, trailingLabel: "Voices") {
                 VoicesFullScreenContent(initialRef: selectedRef)
             }
             .onAppear { resignKeyboard() }
@@ -89,7 +99,7 @@ struct AskFullScreenView: View {
         ZoomPageShell(
             sourceID: presentation.sourceID,
             namespace: zoomNamespace,
-            title: ask?.check?.draft != nil ? "Draft" : nil,
+            trailingLabel: topRightMeta,
             bottomBar: { floatingActions }
         ) {
             if let ask {
@@ -168,36 +178,31 @@ struct AskFullScreenView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    // MARK: Content
+    // MARK: Editorial Content
 
     @ViewBuilder private func askBody(_ ask: ThreadAsk) -> some View {
         let check = ask.check
         let look = check.map(AskLook.init)
         let title = look?.title(fallback: ask.title) ?? ask.title
         let state = itemState(of: ask)
-        let line = statusLine(of: ask, look: look)
         let key = LifeStore.ActionKey.answer(ref: ask.ref)
         let action = life.state(of: key)
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            if check?.draft != nil {
-                draftHeader(title: title, line: line, state: state)
-            } else {
-                standardHeader(ask: ask, look: look, title: title, line: line, state: state)
-            }
+            editorialHeader(ask: ask, look: look, title: title, state: state)
 
             if let earlierDraft, ask.isAnswerable {
-                EarlierDraftRow(words: earlierDraft, face: face(of: ask, look: look), icon: icon(of: ask))
+                EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
             }
 
             if let check, check.draft != nil {
                 draftContent(ask: ask, check: check)
             } else if let check, ask.isAnswerable, !life.isQueued(ask.ref) {
-                nonDraftContent(ask: ask, check: check, look: look)
-            } else if !ask.question.isEmpty {
+                nonDraftContent(ask: ask, check: check, look: look, title: title)
+            } else if !ask.question.isEmpty, ask.question != title {
                 Text(ask.question)
                     .font(.threadBody)
-                    .foregroundStyle(Palette.muted)
+                    .foregroundStyle(Palette.fg)
             }
 
             if case .failed(let failure, _) = action, let why = reason(of: failure) {
@@ -241,46 +246,44 @@ struct AskFullScreenView: View {
                 .appears()
             }
         }
+        .padding(.top, Metrics.Spacing.s)
         .onChange(of: ask.check?.draft?.text) { old, new in
             if let old, new != nil, old != new { Motion.animate { earlierDraft = old } }
         }
         .onChange(of: ask.check?.ref, initial: true) {
             if let check = ask.check { keptCheck = check }
             if let to = ask.check?.draft?.to { keptTo = to }
-            let computed = icon(of: ask)
-            if ask.check != nil, computed != .doc { keptIcon = computed }
         }
         .motion(Motion.standard, value: ask.state)
         .motion(Motion.standard, value: action.isRunning)
     }
 
-    private func draftHeader(title: String, line: String?, state: ItemState) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            Text(title)
-                .font(.header)
-                .foregroundStyle(Palette.fg)
-                .fixedSize(horizontal: false, vertical: true)
-            if let line, !line.isEmpty {
-                statusSubtitle(line: line, state: state)
-            }
-        }
-    }
-
-    private func standardHeader(
-        ask: ThreadAsk, look: AskLook?, title: String, line: String?, state: ItemState
+    @ViewBuilder private func editorialHeader(
+        ask: ThreadAsk, look: AskLook?, title: String, state: ItemState
     ) -> some View {
-        HStack(alignment: .top, spacing: Metrics.Spacing.m) {
-            ItemDisc(face: face(of: ask, look: look), icon: icon(of: ask), isExpanded: true)
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                Text(title)
-                    .font(.header)
-                    .foregroundStyle(Palette.fg)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let line, !line.isEmpty {
-                    statusSubtitle(line: line, state: state)
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            // Only show a real person's face or network mark when meaningful (never a generic icon disc).
+            if ask.check?.draft == nil {
+                if case .party(let party)? = look?.face {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Face(party: party, size: Metrics.Spacing.xl)
+                        Text(party.name)
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                    }
+                } else if case .network(let network)? = look?.face {
+                    NetworkMark(network: network, size: Metrics.Spacing.xl)
                 }
             }
-            Spacer(minLength: 0)
+
+            Text(title)
+                .font(.profileName)
+                .foregroundStyle(Palette.fg)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let badge = stateBadgeLine(of: ask, look: look, state: state) {
+                statusSubtitle(line: badge, state: state)
+            }
         }
     }
 
@@ -304,7 +307,7 @@ struct AskFullScreenView: View {
     }
 
     @ViewBuilder private func draftContent(ask: ThreadAsk, check: Check) -> some View {
-        let whyText = why(check)
+        let whyText = check.context?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         if let draft = DraftBlock(
             check: check,
             delivery: ask.closed?.sent != nil ? .sent : .notSent,
@@ -326,16 +329,30 @@ struct AskFullScreenView: View {
         }
     }
 
-    @ViewBuilder private func nonDraftContent(ask: ThreadAsk, check: Check, look: AskLook?) -> some View {
+    @ViewBuilder private func nonDraftContent(
+        ask: ThreadAsk, check: Check, look: AskLook?, title: String
+    ) -> some View {
         let key = LifeStore.ActionKey.answer(ref: ask.ref)
         let action = life.state(of: key)
         let options = answers(of: check)
         let wordsOption = options.first { $0.takes == .note || $0.takes == .personOrName }
 
-        if let whyText = why(check) {
-            MarkdownView(text: whyText, paragraph: .body15)
+        // Deduplicated lead statement (shown once, in crisp readable body type).
+        let questionText = check.question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let showsLeadQuestion = !questionText.isEmpty && questionText != title && check.group != .ending
+        if showsLeadQuestion {
+            Text(questionText)
+                .font(.threadBody)
+                .foregroundStyle(Palette.fg)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        // Supporting context/evidence below, deduplicated against the title and lead statement.
+        if let contextText = deduplicatedContext(of: check, excluding: [title, questionText]) {
+            MarkdownView(text: contextText, paragraph: .body15)
                 .foregroundStyle(Palette.muted)
         }
+
         if let look {
             look.body { party in
                 guard let request = check.answer(naming: .person(party.ref)) else { return }
@@ -343,6 +360,7 @@ struct AskFullScreenView: View {
                 Task { await life.answer(request) }
             }
         }
+
         if let wordsOption {
             let isFailed = { if case .failed = action { true } else { false } }()
             let label = isFailed && wordsOption.id == tapped ? "Not sent" : (look?.label(wordsOption) ?? wordsOption.label)
@@ -359,6 +377,23 @@ struct AskFullScreenView: View {
                 .disabled(words.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
+    }
+
+    /// Strips any leading line of `check.context` that merely repeats `title` or `question`.
+    private func deduplicatedContext(of check: Check, excluding: [String]) -> String? {
+        guard let raw = check.context?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        let normalizedExcluded = Set(
+            excluding
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .filter { !$0.isEmpty }
+        )
+        let paragraphs = raw.components(separatedBy: "\n\n").filter { block in
+            let clean = block.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return !clean.isEmpty && !normalizedExcluded.contains(clean)
+        }
+        return paragraphs.joined(separator: "\n\n").nilIfEmpty
     }
 
     // MARK: Floating Bottom Actions
@@ -457,13 +492,6 @@ struct AskFullScreenView: View {
         }
     }
 
-    private func why(_ check: Check) -> String? {
-        [check.group == .yourMove ? check.question.nilIfEmpty : nil, check.context]
-            .compactMap(\.self)
-            .joined(separator: "\n\n")
-            .nilIfEmpty
-    }
-
     private func reason(of failure: ActionFailure) -> String? {
         if let by = failure.wrote?.by { return "\(by) wrote since." }
         return failure.reason.lowercased().hasPrefix("not sent") ? "It did not go. Nothing was sent." : failure.reason
@@ -503,19 +531,19 @@ struct AskFullScreenView: View {
         }
     }
 
-    private func statusLine(of ask: ThreadAsk, look: AskLook?) -> String? {
+    /// Only shown when the ask has an active state badge (settled, queued, later, waiting, outdated, or live outcome).
+    /// Never duplicates `check.question` under the title.
+    private func stateBadgeLine(of ask: ThreadAsk, look: AskLook?, state: ItemState) -> String? {
         if let outcome = outcome(of: ask) { return outcome.line }
         if life.isQueued(ask.ref) { return UICopy.queued }
         let recipient = ask.check?.draft?.to ?? keptTo
         return switch ask.state {
-        case .needsYou, .unknown:
-            [look?.line, ask.check?.deadline.map { when($0) }].compactMap(\.self).joined(separator: " · ").nilIfEmpty
+        case .needsYou, .unknown: nil
         case .later: ask.later.map { "\(UICopy.later) · \(when($0, withTime: true))" } ?? UICopy.later
-        case .waitingOnSomeone:
-            waitingLine(ask: ask, look: look)
+        case .waitingOnSomeone: waitingLine(ask: ask, look: look)
         case .settled: ask.closed?.sent == nil ? "Done" : recipient.map { "Sent to \($0)" } ?? "Sent"
         case .outdated: ask.closed?.withdrawn?.why ?? "Out of date"
-        case .underWay: nil
+        case .underWay: "Under way"
         }
     }
 
@@ -529,32 +557,6 @@ struct AskFullScreenView: View {
     private func when(_ date: Date, withTime: Bool = false) -> String {
         let day = DeadlineWords.day(date, now: life.now())
         return withTime ? "\(day) \(date.clock)" : day
-    }
-
-    private func face(of ask: ThreadAsk, look: AskLook?) -> ItemFace? {
-        let recipient = ask.check?.draft?.to ?? keptTo
-        let matter = ask.check?.matter ?? ask.check?.onMatters?.first
-        let matterFace: ItemFace? =
-            switch matter?.icon {
-            case "bank": .mark(.bank)
-            case "place": .mark(.pin)
-            default: matter?.symbol.map { .symbol($0) }
-            }
-        return look?.face ?? recipient.flatMap { $0.first }.map { .initial(String($0)) } ?? matterFace
-    }
-
-    private func icon(of ask: ThreadAsk) -> Glyph.Mark {
-        if let check = ask.check {
-            if check.draft != nil { return .bubble }
-            if check.group == .voice { return .wave }
-            if check.group == .fix { return .life }
-            if check.payCode != nil || check.needs?.contains(where: { $0.kind == .amount }) == true { return .card }
-            if check.options.contains(where: { $0.takes == .person || $0.takes == .personOrName }) { return .person }
-            if check.needs?.contains(where: { $0.kind == .event }) == true { return .calendar }
-            if check.needs?.contains(where: { $0.kind == .apify }) == true { return .search }
-            if check.needs?.contains(where: { $0.kind == .link }) == true { return .pin }
-        }
-        return ask.closed?.sent != nil ? .bubble : keptIcon ?? .doc
     }
 
     private func hasRating(_ ask: ThreadAsk) -> Bool {

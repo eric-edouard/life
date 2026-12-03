@@ -64,16 +64,14 @@ struct ProfileView: View {
     /// Their running matters, each opening its full-screen Matter view.
     @ViewBuilder private func matters(_ open: [MatterRow]) -> some View {
         if !open.isEmpty {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 ForEach(open, id: \.id) { matter in
-                    let sourceID = "profile.matter.\(matter.id)"
                     ChatLinkRow(
                         title: matter.name,
                         summary: matter.needsYou == true ? "Needs you" : nil,
-                        marker: matter.needsYou == true ? .urgent : .bullet,
-                        sourceID: sourceID
-                    ) {
-                        door?.open(.matter(MatterPresentation(matterId: matter.id, title: matter.name, sourceID: sourceID)))
+                        marker: matter.needsYou == true ? .urgent : .bullet
+                    ) { zoomID in
+                        door?.open(.matter(MatterPresentation(matterId: matter.id, title: matter.name, sourceID: zoomID)))
                     }
                 }
             }

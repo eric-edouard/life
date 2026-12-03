@@ -119,11 +119,10 @@ struct RootView: View {
         .overlay { if aura.isOn { halo } }
         .environment(\.designCatalog, life.designCatalog)
         .environment(\.sendFlight, sendFlight)
-        .environment(\.zoomNamespace, zoomNamespace)
         #if DEV_VARIANT
             .environment(devVariants)
         #endif
-        .outsideThreadDoor(door)
+        .outsideThreadDoor(door, zoomNamespace: zoomNamespace)
         .onChange(of: thread.latestLandedAnswer) {
             Task { await life.refreshDesignCatalog() }
         }

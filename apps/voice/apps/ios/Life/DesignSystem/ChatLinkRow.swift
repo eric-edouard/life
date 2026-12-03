@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Text-first inline link row inside chat for an ask, matter, or voice item:
-/// - Leading bullet dot (coral when urgent/today, sage tick when settled, quiet dot otherwise)
-/// - Bold underlined title that opens the full-screen zoom view on tap
-/// - Optional trailing chevron that smoothly unfolds a muted two-line preview underneath
-/// - Zero borders, zero card boxes; matches `ZoomPageShell` via `.matchedTransitionSource` when a `sourceID` is given.
+/// Text-first bulleted link row inside chat for an ask, matter, or voice item:
+/// - Normal crisp white Markdown bullet (`•`, coral when urgent/today, sage tick when settled)
+/// - Bold underlined title in matching foreground color, with ZERO subtitle shown by default
+/// - Compact vertically-centered chevron (`›` → `⌄`) that unfolds a quiet 2-line muted preview underneath
+/// - Tight natural line spacing like real Markdown prose, with a unique per-instance `.matchedTransitionSource`
+///   so tapping scales smoothly into `ZoomPageShell`.
 struct ChatLinkRow: View {
     enum Marker: Equatable {
         case bullet
@@ -16,14 +17,14 @@ struct ChatLinkRow: View {
 
     let title: String
     var summary: String?
-    var statusLine: String?
     var marker: Marker = .bullet
     var isFaded: Bool = false
-    var sourceID: String?
     var accessibilityID: String?
-    let onOpen: () -> Void
+    /// Receives this row's unique zoom `sourceID` so the full-screen cover zooms directly out of this row.
+    let onOpen: (String) -> Void
 
     @State private var isExpanded = false
+    @State private var zoomID = UUID().uuidString
     @Environment(\.zoomNamespace) private var zoomNamespace
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -34,27 +35,22 @@ struct ChatLinkRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
-                Button(action: onOpen) {
+            HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+                Button {
+                    onOpen(zoomID)
+                } label: {
                     HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                         leadingMarker
-                        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                            Text(title)
-                                .font(.threadStrong)
-                                .foregroundStyle(Palette.fg)
-                                .underline(true, color: Palette.muted.opacity(0.6))
-                                .multilineTextAlignment(.leading)
-                                .lineLimit(typeSize > .large ? nil : 2)
-                            if let statusLine, !statusLine.isEmpty, !isExpanded {
-                                Text(statusLine)
-                                    .font(.line)
-                                    .foregroundStyle(Palette.muted)
-                                    .lineLimit(typeSize > .large ? nil : 1)
-                            }
-                        }
-                        Spacer(minLength: 0)
+                        Text(title)
+                            .font(.threadStrong)
+                            .foregroundStyle(Palette.fg)
+                            .underline(true, color: Palette.fg)
+                            .lineSpacing(2)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(minHeight: Metrics.tapTarget, alignment: .leading)
+                    .padding(.vertical, Metrics.Spacing.xs)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -64,10 +60,10 @@ struct ChatLinkRow: View {
                     Button {
                         Motion.animate(Motion.standard) { isExpanded.toggle() }
                     } label: {
-                        Glyph(.fold, size: 15)
+                        Glyph(.fold, size: 13)
                             .foregroundStyle(Palette.muted)
-                            .rotationEffect(.degrees(isExpanded ? 0 : 180))
-                            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                            .rotationEffect(.degrees(isExpanded ? 180 : 90))
+                            .frame(width: 28, height: 32)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -77,10 +73,13 @@ struct ChatLinkRow: View {
             }
 
             if isExpanded, let summary, !summary.isEmpty {
-                Button(action: onOpen) {
+                Button {
+                    onOpen(zoomID)
+                } label: {
                     Text(summary)
                         .font(.line)
                         .foregroundStyle(Palette.muted)
+                        .lineSpacing(2)
                         .multilineTextAlignment(.leading)
                         .lineLimit(typeSize > .large ? nil : 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -93,7 +92,7 @@ struct ChatLinkRow: View {
             }
         }
         .opacity(isFaded ? Metrics.Opacity.faded : 1)
-        .modifier(OptionalZoomSource(sourceID: sourceID, namespace: zoomNamespace))
+        .modifier(OptionalZoomSource(sourceID: zoomID, namespace: zoomNamespace))
         .motion(Motion.standard, value: isExpanded)
     }
 
@@ -102,38 +101,33 @@ struct ChatLinkRow: View {
         case .settled:
             Glyph(.tick, size: 13)
                 .foregroundStyle(Palette.ok)
-                .frame(width: Metrics.Spacing.m)
         case .underWay(let progress):
             StillRing(progress: progress, size: Metrics.pieSmall)
-                .frame(width: Metrics.Spacing.m)
         case .urgent:
-            Circle()
-                .fill(Palette.flag)
-                .frame(width: Metrics.Spacing.xs + 2, height: Metrics.Spacing.xs + 2)
-                .frame(width: Metrics.Spacing.m)
+            Text("•")
+                .font(.threadStrong)
+                .foregroundStyle(Palette.flag)
                 .accessibilityHidden(true)
         case .muted:
-            Circle()
-                .fill(Palette.faint)
-                .frame(width: Metrics.Spacing.xs + 1, height: Metrics.Spacing.xs + 1)
-                .frame(width: Metrics.Spacing.m)
+            Text("•")
+                .font(.threadStrong)
+                .foregroundStyle(Palette.muted)
                 .accessibilityHidden(true)
         case .bullet:
-            Circle()
-                .fill(Palette.muted)
-                .frame(width: Metrics.Spacing.xs + 1, height: Metrics.Spacing.xs + 1)
-                .frame(width: Metrics.Spacing.m)
+            Text("•")
+                .font(.threadStrong)
+                .foregroundStyle(Palette.fg)
                 .accessibilityHidden(true)
         }
     }
 }
 
 private struct OptionalZoomSource: ViewModifier {
-    let sourceID: String?
+    let sourceID: String
     let namespace: Namespace.ID?
 
     func body(content: Content) -> some View {
-        if let sourceID, let namespace {
+        if let namespace {
             content.matchedTransitionSource(id: sourceID, in: namespace)
         } else {
             content

@@ -8,7 +8,6 @@ struct VoicesRow: View {
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
     private var asks: [ThreadAsk] { life.voiceAsks }
-    private var sourceID: String { "ask.\(OpeningScreen.voices)" }
 
     var body: some View {
         if !asks.isEmpty {
@@ -16,12 +15,10 @@ struct VoicesRow: View {
             ChatLinkRow(
                 title: title,
                 summary: "Voices heard in your recent conversations",
-                statusLine: "From your conversations",
                 marker: .bullet,
-                sourceID: sourceID,
                 accessibilityID: AID.voicesRow
-            ) {
-                door?.open(.ask(.voices(selectedRef: asks.first?.ref, sourceID: sourceID)))
+            ) { zoomID in
+                door?.open(.ask(.voices(selectedRef: asks.first?.ref, sourceID: zoomID)))
             }
         }
     }

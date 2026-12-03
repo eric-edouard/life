@@ -253,8 +253,8 @@ const checks: Record<string, () => void> = {
     );
   },
   "zoom-full-screen-asks": () => {
-    const shell = app("DesignSystem/ZoomPageShell");
-    expect(shell).toContain(".navigationTransition(.zoom(");
+    const door = app("Root/OutsideThread");
+    expect(door).toContain(".navigationTransition(.zoom(");
     const ask = app("Items/AskFullScreenView");
     expect(ask).toContain("struct AskFullScreenView");
     expect(ask).toContain("resignKeyboard()");

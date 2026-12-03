@@ -2,9 +2,9 @@ import LifeConnector
 import SwiftUI
 
 /// Text-first ask link row in the chat thread (`ChatLinkRow`):
-/// - Bold underlined title (tapping opens the full-screen Ask zoom view)
-/// - Optional trailing chevron that smoothly unfolds a quiet two-line preview
-/// - Never renders an inline `AskCard` inside the chat thread.
+/// - Crisp white Markdown bullet + bold underlined title (zero subtitle by default)
+/// - Optional compact chevron unfolds a quiet two-line preview underneath
+/// - Tapping zooms smoothly into `AskFullScreenView`.
 struct ItemRow: View {
     let ask: ThreadAsk
     /// On its matter's page: the row's title is its question (the page's title is the matter's name).
@@ -19,8 +19,6 @@ struct ItemRow: View {
     private var title: String {
         isOnTheirMatter && !ask.question.isEmpty ? ask.question : look?.title(fallback: ask.title) ?? ask.title
     }
-
-    private var sourceID: String { "ask.\(ask.ref)" }
 
     private var isQueued: Bool { life.isQueued(ask.ref) }
 
@@ -41,41 +39,29 @@ struct ItemRow: View {
         }
     }
 
-    private var statusLine: String? {
-        if isQueued { return UICopy.queued }
-        let recipient = ask.check?.draft?.to
-        return switch ask.state {
-        case .needsYou, .unknown:
-            [look?.line, ask.check?.deadline.map { when($0) }].compactMap(\.self).joined(separator: " · ").nilIfEmpty
-        case .later: ask.later.map { "\(UICopy.later) · \(when($0, withTime: true))" } ?? UICopy.later
-        case .waitingOnSomeone: waitingLine
-        case .settled: ask.closed?.sent == nil ? "Done" : recipient.map { "Sent to \($0)" } ?? "Sent"
-        case .outdated: ask.closed?.withdrawn?.why ?? "Out of date"
-        case .underWay: "Under way"
-        }
-    }
-
-    private var waitingLine: String {
-        let on = look?.face.flatMap { face in if case .party(let party) = face { party.name } else { nil } }
-        let day = ask.at.map { when($0) }
-        return [on.map { "Waiting on \($0)" } ?? "Waiting for a reply", day]
-            .compactMap(\.self).joined(separator: " · ")
-    }
-
-    /// Quiet two-line preview unfolded by the chevron: draft snippet, context, or question.
+    /// Quiet two-line preview revealed ONLY when the chevron is tapped.
     private var previewSummary: String? {
+        if isQueued { return UICopy.queued }
+        if ask.state == .settled {
+            let recipient = ask.check?.draft?.to
+            return ask.closed?.sent == nil ? "Done" : recipient.map { "Sent to \($0)" } ?? "Sent"
+        }
+        if ask.state == .outdated {
+            return ask.closed?.withdrawn?.why ?? "Out of date"
+        }
         if let draftText = ask.check?.draft?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !draftText.isEmpty {
             let who = ask.check?.draft?.to
             return who.map { "\($0): “\(draftText)”" } ?? "“\(draftText)”"
-        }
-        if let context = ask.check?.context?.trimmingCharacters(in: .whitespacesAndNewlines), !context.isEmpty {
-            return context
         }
         let question = ask.question.trimmingCharacters(in: .whitespacesAndNewlines)
         if !question.isEmpty, question != title {
             return question
         }
-        return statusLine
+        if let context = ask.check?.context?.trimmingCharacters(in: .whitespacesAndNewlines), !context.isEmpty {
+            return context
+        }
+        return [look?.line, ask.check?.deadline.map { DeadlineWords.day($0, now: life.now()) }]
+            .compactMap(\.self).joined(separator: " · ").nilIfEmpty
     }
 
     private var lead: String? {
@@ -87,11 +73,6 @@ struct ItemRow: View {
         }
     }
 
-    private func when(_ date: Date, withTime: Bool = false) -> String {
-        let day = DeadlineWords.day(date, now: life.now())
-        return withTime ? "\(day) \(date.clock)" : day
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             if let lead {
@@ -101,13 +82,11 @@ struct ItemRow: View {
             ChatLinkRow(
                 title: title,
                 summary: previewSummary,
-                statusLine: statusLine,
                 marker: marker,
                 isFaded: ask.state == .outdated,
-                sourceID: sourceID,
                 accessibilityID: AID.askRow(ask.ref)
-            ) {
-                door?.open(.ask(.ref(ask.ref, sourceID: sourceID)))
+            ) { zoomID in
+                door?.open(.ask(.ref(ask.ref, sourceID: zoomID)))
             }
         }
         .id(ask.ref)

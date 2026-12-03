@@ -18,7 +18,7 @@ struct MatterFullScreenView: View {
     @State private var read = ReadState<Matter>()
 
     var body: some View {
-        ZoomPageShell(sourceID: presentation.sourceID, namespace: zoomNamespace, title: "Matter") {
+        ZoomPageShell(sourceID: presentation.sourceID, namespace: zoomNamespace, trailingLabel: "Matter") {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 if let matter = read.value {
                     Text(matter.row.name)

@@ -3,8 +3,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // Everything presented over the chat thread goes through `OutsideThreadDoor` and is presented here by
-// `outsideThreadDoor()` on the root; `scripts/thread-covers.test.ts` enforces that no other file under `Life/` calls
-// `.sheet`, `.fullScreenCover`, `.alert`, `.popover`, `.confirmationDialog`, `.inspector`, or file pickers.
+// `outsideThreadDoor(_:zoomNamespace:)` on the root; `scripts/thread-covers.test.ts` enforces that no other file under
+// `Life/` calls `.sheet`, `.fullScreenCover`, `.alert`, `.popover`, `.confirmationDialog`, `.inspector`, or file pickers.
 
 /// What may open over the thread: sheets (Settings, Pendant, Pairing options), full-screen zoom views (Ask, Matter,
 /// Profile), confirmations, and iOS system pickers.
@@ -48,15 +48,18 @@ enum OutsideThread {
         }
     }
 
-    /// True when this cover uses a matched zoom source over the thread and needs `ZoomBackdropBlur`.
-    var usesZoomBackdrop: Bool {
+    /// The matched zoom source id for native `.navigationTransition(.zoom)`, if opened from a chat row.
+    var zoomSourceID: String? {
         switch self {
-        case .ask(let p): p.sourceID != nil
-        case .matter(let p): p.sourceID != nil
-        case .profile(let p): p.sourceID != nil
-        default: false
+        case .ask(let p): p.sourceID
+        case .matter(let p): p.sourceID
+        case .profile(let p): p.sourceID
+        default: nil
         }
     }
+
+    /// True when this cover uses a matched zoom source over the thread and needs `ZoomBackdropBlur`.
+    var usesZoomBackdrop: Bool { zoomSourceID != nil }
 }
 
 /// What is open over the thread, bottom to top: each level is presented over the one under it.
@@ -113,15 +116,18 @@ enum OutsideThread {
 }
 
 extension View {
-    /// The one place anything is presented over the thread: on the root, holding the door.
-    func outsideThreadDoor(_ door: OutsideThreadDoor) -> some View {
-        modifier(DoorLevel(level: 0)).environment(door)
+    /// The one place anything is presented over the thread: on the root, holding the door and zoom namespace.
+    func outsideThreadDoor(_ door: OutsideThreadDoor, zoomNamespace: Namespace.ID) -> some View {
+        modifier(DoorLevel(level: 0, zoomNamespace: zoomNamespace))
+            .environment(door)
+            .environment(\.zoomNamespace, zoomNamespace)
     }
 }
 
 /// One level of the door: what is open at `level`, presented as its kind; each presentation carries the next level.
 private struct DoorLevel: ViewModifier {
     let level: Int
+    let zoomNamespace: Namespace.ID
     @Environment(OutsideThreadDoor.self) private var door
 
     private var top: OutsideThreadDoor.Shown? { door.shown.indices.contains(level) ? door.shown[level] : nil }
@@ -158,11 +164,15 @@ private struct DoorLevel: ViewModifier {
             content
             .fullScreenCover(item: Binding(get: { fullScreen }, set: { if $0 == nil { door.close(from: level) } })) {
                 shown in
-                AnyView(page(shown.what).modifier(DoorLevel(level: level + 1)))
+                // Apply `.navigationTransition(.zoom)` and `.presentationBackground` directly on the cover root
+                // (never inside `AnyView`) so native iOS zoom expand + interactive swipe/drag scale-down work reliably.
+                fullScreenPage(shown.what)
+                    .modifier(DoorLevel(level: level + 1, zoomNamespace: zoomNamespace))
+                    .modifier(CoverZoomPresentation(sourceID: shown.what.zoomSourceID, namespace: zoomNamespace))
             }
             .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.close(from: level) } })) { shown in
                 // Type-erased: a level holds the next one.
-                AnyView(page(shown.what).modifier(DoorLevel(level: level + 1)))
+                AnyView(sheetPage(shown.what).modifier(DoorLevel(level: level + 1, zoomNamespace: zoomNamespace)))
             }
             .alert(confirmation?.title ?? "", isPresented: isShown(confirmation != nil), presenting: confirmation) {
                 c in
@@ -176,12 +186,18 @@ private struct DoorLevel: ViewModifier {
             }
     }
 
-    @ViewBuilder private func page(_ what: OutsideThread) -> some View {
+    @ViewBuilder private func fullScreenPage(_ what: OutsideThread) -> some View {
         switch what {
-        case .settings(let initial): SettingsScreen(initial: initial)
         case .ask(let presentation): AskFullScreenView(presentation: presentation)
         case .matter(let presentation): MatterFullScreenView(presentation: presentation)
         case .profile(let presentation): ProfileFullScreenView(presentation: presentation)
+        default: EmptyView()
+        }
+    }
+
+    @ViewBuilder private func sheetPage(_ what: OutsideThread) -> some View {
+        switch what {
+        case .settings(let initial): SettingsScreen(initial: initial)
         case .pendant: PendantView().sheetStack()
         case .pendantPair: PairPendantSheet().sheetStack()
         case .pendantReplace:
@@ -195,10 +211,26 @@ private struct DoorLevel: ViewModifier {
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Palette.sheet)
-        case .confirm, .filesPicker: EmptyView()
+        case .ask, .matter, .profile, .confirm, .filesPicker: EmptyView()
         #if DEBUG
             case .gallery: CatalogView { door.close(from: level) }
         #endif
+        }
+    }
+}
+
+private struct CoverZoomPresentation: ViewModifier {
+    let sourceID: String?
+    let namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        if let sourceID {
+            content
+                .presentationBackground(.clear)
+                .navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+        } else {
+            content
+                .presentationBackground(Palette.bg)
         }
     }
 }
