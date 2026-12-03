@@ -81,6 +81,13 @@ export const EventFilter = z
       .refine(isPattern, "not a regular expression")
       .optional()
       .describe("A regular expression its text must match, any case"),
+    watch: z
+      .string()
+      .max(2000)
+      .optional()
+      .describe(
+        'With `channels: ["pages"]`: the page (an http(s) address) or file (its absolute path) whose change wakes you'
+      ),
   })
   .strict();
 export type EventFilter = z.infer<typeof EventFilter>;

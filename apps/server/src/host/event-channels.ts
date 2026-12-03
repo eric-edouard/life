@@ -1,4 +1,9 @@
+import { isAbsolute } from "node:path";
 import { daysBefore, HOUR, iso, MIN } from "../core/clock";
+import { digest } from "../core/hash";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
+import { webFetch } from "../core/web-fetch";
 import { paymentDayOf, paymentWordsOf } from "../memory/payments";
 import { localDate } from "../memory/zones";
 import { payments } from "../payments/backend";
@@ -28,6 +33,8 @@ export interface Matchable {
   point?: { latitude: number; longitude: number };
   quantities?: Record<string, number>;
   text?: string;
+  /** The page or file a watched channel's event is about: a filter's `watch` matches it whole. */
+  watch?: string;
 }
 
 /** Whether an event came at or after the instant `since`: by its own instant when known, else by its local day against `since`'s. */
@@ -56,11 +63,23 @@ export interface EventChannel {
   event: string;
   /** Whether its events hold a point (`Matchable.point`): only then may a filter on it take coordinates. */
   hasPoint: boolean;
+  /** Whether each filter on it names what it reads, by `watch` (`Matchable.watch`), and only such a filter may take one. */
+  isWatched: boolean;
   name: string;
   /** The quantities its events hold, by name. */
   quantities: string[];
   /** Its events over its look-back to `now`, given the open waits' filters that name it; throws when it cannot be read. */
-  read: (now: number, filters?: EventFilter[]) => Promise<ChannelEvent[]>;
+  read: (
+    now: number,
+    filters?: EventFilter[],
+    memo?: ChannelMemo
+  ) => Promise<ChannelEvent[]>;
+}
+
+/** What a channel keeps between its reads, in the desk's store (`pollChannels`), so a restart forgets nothing; dropped when no wait names it. */
+export interface ChannelMemo {
+  read: () => string | undefined;
+  save: (value: string) => void;
 }
 
 const PAYMENTS_OFF = "payments are off in his settings";
@@ -149,6 +168,7 @@ export const paymentsChannelOf = (
   block: () => (backend() ? null : PAYMENTS_OFF),
   event: "payment.booked",
   hasPoint: false,
+  isWatched: false,
   name: "payments",
   quantities: ["eur_out", "eur_in"],
   read: async (now) => {
@@ -222,6 +242,7 @@ export const placesChannelOf = (
   block: () => null,
   event: "stay.arrived",
   hasPoint: true,
+  isWatched: false,
   name: "places",
   quantities: [],
   read: async (now) => {
@@ -234,4 +255,119 @@ export const placesChannelOf = (
   },
 });
 
-export const EVENT_CHANNELS = [paymentsChannelOf(payments), placesChannelOf()];
+const WEB_ADDRESS = /^https?:\/\/[^\s/]+/i;
+
+/** Whether `watch` names what the pages channel can read: an http(s) address with no login in it, or a file's absolute path. */
+export function isWatchable(watch: string) {
+  if (!WEB_ADDRESS.test(watch)) {
+    return isAbsolute(watch);
+  }
+  // An address carrying a login would send it: refused, the page must be public.
+  const url = URL.parse(watch);
+  return Boolean(url && !url.username && !url.password);
+}
+
+/** The most of a file a read compares; its size is compared whole. */
+const FILE_BYTES = 2_000_000;
+
+/**
+ * What a watch reads now, as text: a page's status and text (`webFetch`), or a file's size and its first `FILE_BYTES`
+ * (`missing` when there is none, so its making is a change); throws when it cannot be read (a network error, a
+ * directory).
+ */
+export async function readWatched(watch: string) {
+  // Privacy: a plain GET of the address a wait watches, from the Mac, no cookie or key (SECURITY.md, "What leaves the
+  // Mac"); off: no wait watches a page.
+  if (!isAbsolute(watch)) {
+    return await webFetch(watch);
+  }
+  const f = Bun.file(watch);
+  return (await f.exists())
+    ? `${f.size} bytes\n\n${await f.slice(0, FILE_BYTES).text()}`
+    : "missing";
+}
+
+/** A watch whose text has a new digest as an event: what and when, never its text (only tested, by `text_matches`); one per change, a page that changes back included. */
+function changeOf(
+  watch: string,
+  text: string,
+  sha: string,
+  now: number
+): ChannelEvent {
+  const at = iso(now);
+  const id = `pages:${watch}@${at}`;
+  return {
+    at,
+    day: localDate(at),
+    eventId: id,
+    matchable: { channel: "pages", isNamedOnly: true, text, watch },
+    payload: { at, digest: sha, id, source: "pages", watch },
+  };
+}
+
+/**
+ * The pages channel: each page or file a wait watches, read on its beat, its text's digest compared with the last one
+ * kept (the memo, by watch); a different one is a change. A watch's first read is its baseline and wakes nothing, so
+ * a watch begins at the read after its wait is set. A watch no wait names any more is dropped from the memo. A watch
+ * that fails keeps its last digest, queues nothing and is logged; when every one fails, the read throws (the wakes' "could
+ * not be read" line).
+ * ponytail: that line is the channel's, so one failing watch beside a healthy one is only logged; per-watch lines if an
+ * agent ever misses one.
+ * ponytail: a page whose text moves on every load (a clock, a counter) wakes at every beat; `text_matches` on the words
+ * awaited narrows it. The upgrade, if one bites: a selector or a pattern the digest is taken over.
+ */
+export const pagesChannelOf = (
+  read: (watch: string) => Promise<string> = readWatched
+): EventChannel => ({
+  about:
+    "a page or a file changed (`page.changed`): name it whole with `watch`, an http(s) address or a file's absolute path; read every 10 minutes by code, no model, a page's text or a file's size and words compared with the last read (the first read is the baseline); `text_matches` tests the new text; read it yourself",
+  beat: 10 * MIN,
+  block: () => null,
+  event: "page.changed",
+  hasPoint: false,
+  isWatched: true,
+  name: "pages",
+  quantities: [],
+  read: async (now, filters, memo) => {
+    const last: Record<string, string> = JSON.parse(memo?.read() ?? "{}");
+    const watches = [...new Set((filters ?? []).flatMap((f) => f.watch ?? []))];
+    const reads = await Promise.allSettled(watches.map(read));
+    const kept: Record<string, string> = {};
+    const events: ChannelEvent[] = [];
+    reads.forEach((r, i) => {
+      const watch = watches[i] as string;
+      const before = last[watch];
+      if (r.status === "rejected") {
+        log("desk.runtime", {
+          ...errorOf(r.reason),
+          ok: false,
+          watch,
+          what: "pages",
+        });
+        if (before) {
+          kept[watch] = before;
+        }
+        return;
+      }
+      const sha = digest("sha256", r.value, 16);
+      kept[watch] = sha;
+      if (before && before !== sha) {
+        events.push(changeOf(watch, r.value, sha, now));
+      }
+    });
+    memo?.save(JSON.stringify(kept));
+    const failed = reads.flatMap((r) =>
+      r.status === "rejected" ? [r.reason] : []
+    );
+    if (watches.length > 0 && failed.length === watches.length) {
+      throw failed[0];
+    }
+    return events;
+  },
+});
+
+export const EVENT_CHANNELS = [
+  paymentsChannelOf(payments),
+  placesChannelOf(),
+  pagesChannelOf(),
+];

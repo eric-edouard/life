@@ -180,6 +180,10 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   no shorter term for queries), the Brave Search API (`api.search.brave.com`), then Perplexity's Search API (`api.perplexity.ai`); SerpAPI
   (`serpapi.com`) only when he names it. With no key for any, no search leaves. Each
   paid search's price counts in the agent's turn.
+- To the page a waiting agent of his watches (`watch` on the `pages` channel, `host/event-channels.ts`): a plain GET of
+  that address from the Mac every 10 minutes while a wait names it, with no cookie, key or word of his (the address is
+  the agent's, which could fetch it itself). Only its digest is kept, in the desk's store; the text is tested by the
+  wait's pattern and never handed on. Off: no wait watches a page.
 - To Apify (`api.apify.com`), with the token he gave Life's Mac app: his agents' store searches (`find_apify_actors`,
   a query), and, only on his pick of a card's `runs` option alone, that card's actor and input exactly as he saw
   them, held under the card's dollar cap by Apify (his word of 22 Nov 2026: "don't waste his credits without him
@@ -187,7 +191,7 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   agents get. An agent of his own Life that finds a token elsewhere (a skill, an MCP server, 1Password) is held only
   by its brief.
 - To an assistant he connected, and to his agents: what they read through the connector or on the Mac; a wait's own
-  coordinates (`near` in `wakesOn`) are in the reads `read_registered_agents` and `read_matter`. A question
+  coordinates (`near` in `wakesOn`) and watched pages (`watch`) are in the reads `read_registered_agents` and `read_matter`. A question
   case asks a frozen copy's main session: its Claude turns, what they read included, go to Anthropic (`api.anthropic.com`)
   on his Claude login, through the replay proxy on this Mac's loopback only (`ANTHROPIC_BASE_URL`, refused anywhere
   else), which keeps their replies beside the copy. People's pictures, to any app he paired, never to a paired agent

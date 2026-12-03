@@ -6,6 +6,7 @@ import {
   anchorsOf,
   filtersOf,
   openAssignments,
+  readCursor,
 } from "../host/desk-read";
 import {
   EVENT_CHANNELS,
@@ -14,7 +15,7 @@ import {
 } from "../host/event-channels";
 import { matcherOf } from "../host/events";
 import type { People } from "../memory/who";
-import type { Desk } from "./desk-store";
+import { type Desk, saveCursor } from "./desk-store";
 
 // Queueing an agent's events (the desk's clock, `desk-clock.ts`, polls): the one insert, which assignment of each agent an
 // event wakes (`routeOf`), and the poll of the event channels a wait names.
@@ -192,7 +193,14 @@ export async function pollChannels(desk: Desk, readPeopleNow: ReadPeople) {
   for (const c of desk.channels ?? EVENT_CHANNELS) {
     const last = reads.get(c.name);
     const naming = filters.filter((f) => f.channels?.includes(c.name));
-    if (naming.length === 0 || (last && t - last.at < c.beat)) {
+    const memoName = `channel:${c.name}`;
+    if (naming.length === 0) {
+      if (readCursor(db, memoName) !== null) {
+        saveCursor(db, memoName, null);
+      }
+      continue;
+    }
+    if (last && t - last.at < c.beat) {
       continue;
     }
     const failed = (why: string) =>
@@ -209,10 +217,22 @@ export async function pollChannels(desk: Desk, readPeopleNow: ReadPeople) {
     // biome-ignore lint/performance/noAwaitInLoops: one channel at a time, each read bounded by its own timeout
     const people = await readPeopleNow();
     try {
-      const events = await c.read(t, naming);
+      let memo: string | undefined;
+      const events = await c.read(t, naming, {
+        read: () => readCursor(db, memoName) ?? undefined,
+        save: (value) => {
+          memo = value;
+        },
+      });
       reads.set(c.name, { at: t });
       const wakes = agentWakesOf(db, assignments, people, events);
-      db.transaction(() => queue(db, c.event, wakes))();
+      // The memo with its wakes, at once: a crash between them never loses a change.
+      db.transaction(() => {
+        queue(db, c.event, wakes);
+        if (memo !== undefined) {
+          saveCursor(db, memoName, memo);
+        }
+      })();
     } catch (error) {
       const why = errorOf(error);
       failed(why.error);

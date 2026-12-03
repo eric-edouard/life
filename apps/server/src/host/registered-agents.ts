@@ -63,7 +63,7 @@ import { agentMoveReadOf, matterMoveReadOf } from "./move-read";
 
 /**
  * One line of what will wake an agent (`wakesOnOf`), beside its deadline (`wait.until`): `kind` is `message` (a message,
- * and with `calls` the calls of the same people or chat), an event channel's name (`payments`, `places`), `answer` (his answer to
+ * and with `calls` the calls of the same people or chat), an event channel's name (`payments`, `places`, `pages`), `answer` (his answer to
  * its open card, or its deadline) or `wide_net` (anything new close to its matter). Only the fields a kind has.
  */
 interface ListenLine {
@@ -85,6 +85,8 @@ interface ListenLine {
   /** The filter's `person` as the agent wrote it, always beside `party`: the words to show when it no longer resolves. */
   personAsWritten?: string;
   quantity?: string;
+  /** The page or file a watched channel's line is about (`pages`). */
+  watch?: string;
   words?: string;
 }
 
@@ -177,6 +179,7 @@ function eventLinesOf(
       ...(f.quantity && f.below !== undefined ? { below: f.below } : {}),
       kind: x.name,
       ...(near ? { near } : {}),
+      ...(f.watch ? { watch: f.watch } : {}),
       ...(f.text_matches ? { words: f.text_matches } : {}),
     }));
 }
