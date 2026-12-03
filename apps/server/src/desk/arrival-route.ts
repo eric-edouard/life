@@ -2,7 +2,12 @@ import { clock, daysBefore, HOUR } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { SourceName } from "../core/names";
-import { markOffered, shouldInterrupt } from "../memory/attention-state";
+import { ownerMomentNow } from "../host/owner-state";
+import {
+  isHeldForMomentOf,
+  markOffered,
+  shouldInterrupt,
+} from "../memory/attention-state";
 import {
   ATTENTION_MATTERS,
   appendAttentionMatter,
@@ -252,6 +257,8 @@ export async function pollArrivals(
     arrivals?: ConfirmedArrival[];
     attentionFile?: string;
     attentionMatters?: AttentionMatter[];
+    /** What he is doing now (default: `ownerMomentNow`): at a bad moment a matter waits (`isHeldForMomentOf`). */
+    moment?: (now: Date) => Promise<{ badUntil?: number }>;
     now?: Date;
     /** The chat sources read for his answers (default: the enabled ones). */
     sources?: Descriptor[];
@@ -261,12 +268,15 @@ export async function pollArrivals(
   const now = o.now ?? clock();
   const since = new Date(now.getTime() - LOOK_BACK).toISOString();
   const people = await readPeopleNow();
-  const { facts, matterByEventId } = loadArrivalFacts(
-    o,
-    since,
-    now,
-    people.refOf
-  );
+  const loaded = loadArrivalFacts(o, since, now, people.refOf);
+  const { matterByEventId } = loaded;
+  // Attention passes readings only: whether now is the moment is D1's one bad-moment function, read once.
+  const { badUntil } =
+    matterByEventId.size > 0 ? await (o.moment ?? ownerMomentNow)(now) : {};
+  const facts = loaded.facts.filter((f) => {
+    const m = matterByEventId.get(f.id);
+    return !(m && isHeldForMomentOf(m, badUntil));
+  });
   if (facts.length === 0) {
     return;
   }

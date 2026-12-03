@@ -160,14 +160,19 @@ function resolveNextCheck(
 
 /**
  * Server-enforced delivery gate: returns true iff `m` should interrupt the inbox or wake an agent at `now`.
- * Requires `delivery === "offer"`, `evidence === "strong"`, `impact !== "low"`, not snoozed, and either
- * never offered before, snooze just ended, or a real material change with new source versions.
+ * Requires `delivery === "offer"`, `evidence === "strong"`, `impact !== "low"`, not marked not useful by him, not
+ * snoozed, and either never offered before, snooze just ended, or a real material change with new source versions.
  */
 export function shouldInterrupt(m: AttentionMatter, now: Date): boolean {
   if (m.state !== "open" && m.state !== "offered") {
     return false;
   }
-  if (m.delivery !== "offer" || m.evidence !== "strong" || m.impact === "low") {
+  if (
+    m.delivery !== "offer" ||
+    m.evidence !== "strong" ||
+    m.impact === "low" ||
+    m.feedback === "not_useful"
+  ) {
     return false;
   }
   const nowMs = now.getTime();
@@ -393,6 +398,22 @@ export function applyResolve(
     ok: true,
   };
 }
+
+/**
+ * Whether a matter that would interrupt waits out a bad moment for him (`badUntil`, D1's `ownerMomentNow`): always,
+ * unless its impact is high and its deadline comes first (Nod's deadline exception). Held, it stays unoffered and is
+ * offered on the first look after (pending delivery). Pure.
+ */
+export const isHeldForMomentOf = (
+  m: Pick<AttentionMatter, "deadline" | "impact">,
+  badUntil: number | undefined
+) =>
+  badUntil !== undefined &&
+  !(
+    m.impact === "high" &&
+    m.deadline !== null &&
+    Date.parse(m.deadline) <= badUntil
+  );
 
 /** Pure reducer applying an owner control (`handled`, `dismiss`, `snooze`, `useful`, `not_useful`, `reject_closure`). */
 export function applyControl(

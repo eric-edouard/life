@@ -73,6 +73,10 @@ test("delivery gate interrupts only on offer + strong + medium/high, respects sn
     false
   );
   expect(shouldInterrupt({ ...m, impact: "low" }, new Date(T0))).toBe(false);
+  // A matter he marked not useful never interrupts again.
+  expect(shouldInterrupt({ ...m, feedback: "not_useful" }, new Date(T0))).toBe(
+    false
+  );
 
   // After offering, same source versions do not re-interrupt.
   const offered = markOffered(m, T0);

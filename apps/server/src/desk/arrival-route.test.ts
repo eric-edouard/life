@@ -3,10 +3,12 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, daysBefore, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
@@ -585,4 +587,70 @@ test("attentionArrivalFactsOf resolves unit people via refOf and leaves non-chat
     (r) => r
   );
   expect(reordered?.id).toBe("whatsapp:12");
+});
+
+test("at a bad moment a matter waits unoffered, unless its impact is high and its deadline comes first; once the moment passes it is offered", async () => {
+  const s = setup();
+  const agent = await s.waiting();
+  s.desk.db.run("update agent set role = 'personal' where id = ?", [agent]);
+  const dir = mkdtempSync(join(tmpdir(), "life-arrival-moment-"));
+  const attentionFile = join(dir, "attention-matters.jsonl");
+  const now = clock();
+  const at = (minutes: number) =>
+    new Date(now.getTime() + minutes * MIN).toISOString();
+  const matter = (n: number, o: object) => ({
+    areas: [],
+    at: at(-5),
+    deadline: null,
+    delivery: "offer" as const,
+    evidence: "strong" as const,
+    feedback: null,
+    goal: "Pay the roofer",
+    id: `matter_00000000000${n}`,
+    impact: "medium" as const,
+    materialChange: "none" as const,
+    matterKey: `roofer-${n}`,
+    nextCheck: null,
+    notifiedAt: null,
+    notifiedDeadline: null,
+    notifiedVersions: null,
+    people: [],
+    policyHash: "0000000000000000",
+    projects: [],
+    rev: 1,
+    schemaVersion: 1 as const,
+    snoozedUntil: null,
+    sources: [{ at: at(-5), channel: "payments", sourceRef: `pay_${n}` }],
+    state: "open" as const,
+    steps: [],
+    title: "Roofer",
+    unknowns: [],
+    ...o,
+  });
+  const ordinary = matter(1, {});
+  const urgent = matter(2, { deadline: at(30), impact: "high" });
+  const woken = () =>
+    queuedEvents(s.desk.db, asgOf(s.desk, agent))
+      .filter((e) => e.name === ARRIVAL_CONFIRMED)
+      .map((e) => (JSON.parse(e.payload) as { id: string }).id);
+  try {
+    const poll = (badUntil?: number) =>
+      pollArrivals(s.desk, readPeopleOnce(), {
+        attentionFile,
+        attentionMatters: [ordinary, urgent],
+        moment: async () => (badUntil ? { badUntil } : {}),
+        units: [],
+      });
+    // A Focus on for the next hour: only the high-impact one whose deadline comes first goes.
+    await poll(now.getTime() + 60 * MIN);
+    expect(woken()).toEqual(["pay_2"]);
+    expect(
+      existsSync(attentionFile) ? readFileSync(attentionFile, "utf8") : ""
+    ).not.toContain(ordinary.id);
+    // The moment passed: the ordinary one is offered now.
+    await poll();
+    expect(woken().toSorted()).toEqual(["pay_1", "pay_2"]);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });
