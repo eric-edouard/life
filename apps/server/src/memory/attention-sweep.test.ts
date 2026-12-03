@@ -2,11 +2,14 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DAY } from "../core/clock";
 import type { AttentionMatter } from "../records/attention";
 import type { ObserverReaders } from "./attention-observer";
 import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
-import { sweepAttentionMatters } from "./attention-sweep";
+import { subjectOfMatter } from "./attention-filter";
+import { dueAtOf, sweepAttentionMatters } from "./attention-sweep";
 import { deletionsOf } from "./deletions";
+import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 
 const dirs: string[] = [];
 const tempFile = () => {
@@ -119,5 +122,35 @@ describe("sweepAttentionMatters (#1951)", () => {
     const [latest] = readAttentionMatters(deletionsOf([]), undefined, file);
     expect(latest?.rev).toBe(2);
     expect(latest?.nextCheck).toBe("2026-12-03T12:00:00.000Z");
+  });
+
+  test("a matter with no nextCheck comes due 1 to 14 days after its last revision, spread by id, then moves on", async () => {
+    const file = tempFile();
+    const base = { ...dueMatter(), nextCheck: null };
+    const unscheduled = {
+      ...base,
+      policyHash: attentionPolicyHash(subjectOfMatter(base), attentionRulesNow()),
+    };
+    const at = Date.parse(unscheduled.at);
+    const dueAt = dueAtOf(unscheduled);
+    expect(dueAt).toBeGreaterThanOrEqual(at + DAY);
+    expect(dueAt).toBeLessThanOrEqual(at + 14 * DAY);
+    expect(
+      dueAtOf({ ...unscheduled, id: "matter_222222222222" })
+    ).not.toBe(dueAt);
+    appendAttentionMatter(unscheduled, file);
+
+    const sweepAt = (ms: number) =>
+      sweepAttentionMatters({
+        ask: async () => ({ resolves: [], upserts: [] }),
+        file,
+        now: new Date(ms),
+        readers: stubReaders,
+        refOf: (r) => r,
+      });
+    expect((await sweepAt(dueAt - 1000)).checked).toBe(0);
+    expect((await sweepAt(dueAt)).checked).toBe(1);
+    // The clean look bumped its revision: it is not due again the same night.
+    expect((await sweepAt(dueAt + 1000)).checked).toBe(0);
   });
 });

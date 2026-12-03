@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { LIFE_CODE_DIR } from "../core/paths";
 import { AttentionUpsert } from "../records/attention";
 import {
   AttentionEvalFixture,
@@ -441,4 +444,26 @@ test("runAttentionFixture gates offers via shouldInterrupt/markOffered across ba
   expect(metrics.falseCloses).toBe(1);
   // low-impact unexpected matter counts as falsePrepared (not notified).
   expect(metrics.falsePrepared).toBe(1);
+});
+
+test("the committed made-up fixtures (scripts/attention-fixtures, the model-judged eval's sample) parse and score in code", async () => {
+  const folder = join(LIFE_CODE_DIR, "scripts", "attention-fixtures");
+  const names = readdirSync(folder).filter((n) => n.endsWith(".json"));
+  expect(names.length).toBeGreaterThanOrEqual(2);
+  for (const name of names) {
+    const fixture = AttentionEvalFixture.parse(
+      JSON.parse(readFileSync(join(folder, name), "utf8"))
+    );
+    // An observer that proposes nothing: code alone never invents, closes or nudges again.
+    // biome-ignore lint/performance/noAwaitInLoops: one fixture at a time keeps failures readable
+    const { metrics } = await runAttentionFixture(fixture, {
+      filterAsk: () => Promise.resolve({ review: true }),
+      observerAsk: () => Promise.resolve({ resolves: [], upserts: [] }),
+    });
+    expect(metrics.criticalMissed).toBe(
+      fixture.expectedMatters.filter((m) => m.critical).length
+    );
+    expect(metrics.falseCloses).toBe(0);
+    expect(metrics.duplicateNudges).toBe(0);
+  }
 });

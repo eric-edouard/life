@@ -14,6 +14,7 @@ import {
 } from "./attention-filter";
 import {
   MAX_OBSERVER_ROUNDS,
+  MAX_READS,
   type ObserverReaders,
   observeAttention,
 } from "./attention-observer";
@@ -602,4 +603,145 @@ test("memory-attention-observer.v2 prompt JSON examples validate against strict 
   expect(mutations.resolves).toHaveLength(1);
   expect(() => AttentionUpsert.parse(mutations.upserts[0])).not.toThrow();
   expect(() => AttentionResolve.parse(mutations.resolves[0])).not.toThrow();
+});
+
+test("an upsert naming an id the run was never shown is refused, never made into a new matter", async () => {
+  const res = await observeAttention(
+    {
+      items: [
+        {
+          at: "2026-12-02T09:00:00Z",
+          channel: "gmail",
+          people: [],
+          sourceRef: "msg:gmail|inv-9",
+          text: "Please pay invoice 9.",
+        },
+      ],
+      matters: [],
+    },
+    {
+      ask: async () => ({
+        upserts: [
+          {
+            evidence: "strong",
+            goal: "Pay invoice 9",
+            id: "matter_0123456789ab",
+            impact: "high",
+            matterKey: "invoice-9",
+            sources: [
+              {
+                at: "2026-12-02T09:00:00Z",
+                quote: "Please pay invoice 9.",
+                sourceRef: "msg:gmail|inv-9",
+              },
+            ],
+            title: "Pay invoice 9",
+          },
+        ],
+      }),
+      now: NOW,
+      readers: fakeReaders(),
+    }
+  );
+  expect(res.applied).toEqual([]);
+  expect(res.rejected).toEqual([
+    { id: "matter_0123456789ab", kind: "upsert", reason: "unknown_id" },
+  ]);
+});
+
+test("a key the call was not shown still finds its closed matter in the store, so the reopen guard holds (the sweep's colliding key)", async () => {
+  const closed = {
+    ...makeMatter("parcel-refund"),
+    closedAt: "2026-12-01T12:00:00Z",
+    state: "done" as const,
+  };
+  const res = await observeAttention(
+    { items: [], lookup: [closed], matters: [] },
+    {
+      ask: async () => ({
+        upserts: [
+          {
+            evidence: "strong",
+            goal: "Handle parcel-refund",
+            impact: "high",
+            matterKey: "parcel-refund",
+            sources: [
+              {
+                at: "2026-12-01T09:00:00Z",
+                channel: "gmail",
+                quote: "Please handle this invoice",
+                sourceRef: "msg:gmail|parcel-refund",
+              },
+            ],
+            title: "Matter parcel-refund",
+          },
+        ],
+      }),
+      now: NOW,
+      readers: fakeReaders(),
+    }
+  );
+  expect(res.applied).toEqual([]);
+  expect(res.rejected.map((r) => r.reason)).toEqual(["reopen_blocked"]);
+});
+
+test("a matter read finds any matter by words or person and lets the run update it; reads stop at MAX_READS", async () => {
+  const hidden = makeMatter("dentist-bill", { people: ["person:p-two"] });
+  const other = makeMatter("garden-hose");
+  const reads: number[] = [];
+  const res = await observeAttention(
+    {
+      items: [
+        {
+          at: "2026-12-02T09:00:00Z",
+          channel: "gmail",
+          people: [],
+          sourceRef: "msg:gmail|dentist-2",
+          text: "Reminder: the dentist bill is due Friday.",
+        },
+      ],
+      lookup: [hidden, other],
+      matters: [],
+    },
+    {
+      ask: async (payload, round) => {
+        const p = payload as { reads: unknown[]; readsRemaining: number };
+        reads.push(p.readsRemaining);
+        if (round === 1) {
+          return {
+            need: [
+              { kind: "matter", query: "Dentist bill" },
+              ...Array.from({ length: MAX_READS + 3 }, () => ({
+                kind: "appointments",
+              })),
+            ],
+          };
+        }
+        return {
+          upserts: [
+            {
+              evidence: "strong",
+              goal: "Pay the dentist bill by Friday",
+              id: hidden.id,
+              impact: "high",
+              matterKey: hidden.matterKey,
+              sources: [
+                {
+                  at: "2026-12-02T09:00:00Z",
+                  quote: "the dentist bill is due Friday",
+                  sourceRef: "msg:gmail|dentist-2",
+                },
+              ],
+              title: "Pay the dentist bill",
+            },
+          ],
+        };
+      },
+      now: NOW,
+      readers: fakeReaders(),
+    }
+  );
+  expect(reads).toEqual([MAX_READS, 0]);
+  expect(res.rejected).toEqual([]);
+  expect(res.applied.map((m) => [m.id, m.rev])).toEqual([[hidden.id, 2]]);
 });

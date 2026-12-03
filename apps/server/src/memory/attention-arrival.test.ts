@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_REJECTED_TRIES, runAttentionArrival } from "./attention-arrival";
@@ -215,6 +221,42 @@ describe("runAttentionArrival", () => {
     await run();
     expect(seenCount()).toBeGreaterThan(0);
     expect(observed).toBe(MAX_REJECTED_TRIES);
+    expect((await run()).items).toBe(0);
+  });
+
+  test("an item seen under other attention rules is screened again; an entry from before the rules print stays seen", async () => {
+    const dir = tempDir();
+    const seenPath = join(dir, "attention-seen.json");
+    const now = new Date("2026-12-02T10:20:00.000Z");
+    const run = () =>
+      runAttentionArrival(
+        { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+        people,
+        {
+          appointments: false,
+          file: join(dir, "attention-matters.jsonl"),
+          filterAsk: async () => ({ review: false }),
+          now,
+          online: async () => true,
+          readers: stubReaders,
+          seenPath,
+        }
+      );
+    expect((await run()).items).toBe(1);
+    const seen = JSON.parse(readFileSync(seenPath, "utf8")) as Record<
+      string,
+      string
+    >;
+    const rewrite = (value: (v: string) => string) =>
+      writeFileSync(
+        seenPath,
+        JSON.stringify(
+          Object.fromEntries(Object.entries(seen).map(([k, v]) => [k, value(v)]))
+        )
+      );
+    rewrite((v) => `${v.split(" ")[0]} ffffffffffffffff`);
+    expect((await run()).items).toBe(1);
+    rewrite((v) => v.split(" ")[0] ?? v);
     expect((await run()).items).toBe(0);
   });
 });

@@ -1,0 +1,68 @@
+{
+  "id": "paid-invoice-closes",
+  "name": "An open invoice matter closes on a booked payment, read fresh",
+  "now": "2026-12-02T10:00:00Z",
+  "batches": [
+    [
+      {
+        "at": "2026-12-02T09:30:00Z",
+        "channel": "gmail",
+        "people": [],
+        "sourceRef": "msg:gmail|receipt-42",
+        "text": "09:30 Power Co: Thank you, we received your payment for invoice 42."
+      }
+    ]
+  ],
+  "initialMatters": [
+    {
+      "areas": [],
+      "at": "2026-11-28T10:00:00.000Z",
+      "deadline": null,
+      "delivery": "offer",
+      "evidence": "strong",
+      "feedback": null,
+      "goal": "Pay Power Co invoice 42",
+      "id": "matter_0000000000a1",
+      "impact": "medium",
+      "materialChange": "none",
+      "matterKey": "power-co-invoice-42",
+      "nextCheck": null,
+      "notifiedAt": "2026-11-28T10:00:00.000Z",
+      "notifiedDeadline": null,
+      "notifiedVersions": null,
+      "people": [],
+      "policyHash": "0000000000000000",
+      "projects": [],
+      "rev": 1,
+      "schemaVersion": 1,
+      "snoozedUntil": null,
+      "sources": [
+        {
+          "at": "2026-11-28T09:00:00.000Z",
+          "channel": "gmail",
+          "quote": "Invoice 42 is due on 5 December.",
+          "sourceRef": "msg:gmail|invoice-42"
+        }
+      ],
+      "state": "offered",
+      "steps": [],
+      "title": "Power Co invoice 42",
+      "unknowns": []
+    }
+  ],
+  "expectedClosures": [{ "clearProof": true, "matterId": "matter_0000000000a1" }],
+  "readers": {
+    "appointments": [],
+    "payments": [
+      {
+        "amount": 84,
+        "at": "2026-12-02T08:00:00Z",
+        "id": "pay_power_42",
+        "merchant": "Power Co",
+        "note": "Invoice 42"
+      }
+    ],
+    "search": {},
+    "units": {}
+  }
+}

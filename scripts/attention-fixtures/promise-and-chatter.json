@@ -1,0 +1,32 @@
+{
+  "id": "promise-and-chatter",
+  "name": "A spoken promise to catch beside chatter to leave alone",
+  "now": "2026-12-02T10:00:00Z",
+  "batches": [
+    [
+      {
+        "at": "2026-12-02T09:00:00Z",
+        "channel": "voice",
+        "people": ["person:test-lena"],
+        "sourceRef": "job_7:4@2026-12-02T09:00:00Z",
+        "text": "09:00 Owner: I'll send Lena the signed lease tonight."
+      },
+      {
+        "at": "2026-12-02T09:05:00Z",
+        "channel": "whatsapp",
+        "people": ["person:test-milo"],
+        "sourceRef": "msg:whatsapp|chatter-1",
+        "text": "09:05 Milo: haha what a sunny day"
+      }
+    ]
+  ],
+  "expectedMatters": [
+    {
+      "critical": true,
+      "id": "lease",
+      "shouldOffer": true,
+      "sourceRefs": ["job_7:4@2026-12-02T09:00:00Z"]
+    }
+  ],
+  "forbiddenSourceRefs": ["msg:whatsapp|chatter-1"]
+}
