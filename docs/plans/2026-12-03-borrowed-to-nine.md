@@ -4,8 +4,8 @@ Explanation: the plan to bring every area of `docs/research/2026-12-03-borrowed-
 measured by rerunning the `score-borrowed` skill. Reshaped after an independent plan review.
 
 **How the PRs are batched.** Four lanes, each owning its own files. PRs in one lane land in order; the lanes run side
-by side. A "waits for" note names the few cross-lane joins. Every PR is strict (desk, runtimes, memory writers, the send
-guard, a migration) except PR 0. Each one runs its own plan review, adds a glossary line for every
+by side. A "waits for" note names the few cross-lane joins. Every PR is strict (desk, runtimes, memory writers, a
+migration) except PR 0. Each one runs its own plan review, adds a glossary line for every
 new concept, and stays under about 1,500 changed lines.
 
 The owner's rulings of 3 Dec: re-date the migrated matters (yes); build page watching; everything the owner's four later plans
@@ -133,12 +133,11 @@ Four plans of 1 Dec own these; the scoring marks them n/a so the two never overl
 
 ## Debt plan
 
-Track: strict (desk, runtimes, memory writers, a migration, the send guard, prompts)
+Track: strict (desk, runtimes, memory writers, a migration, prompts)
 Signed: anthropic/claude-opus-5-5 (effort: default)
 Inventory: the report's file:line findings; each PR re-runs `rg` over its lane before its own plan review.
 Shape: one result pipeline for all runtimes; one bad-moment function; one precedence function for instructions; one
-source-version check for cards and attention; the guard endpoint as the
-single place every guard check passes through.
+source-version check for cards and attention.
 State: per-model provider pause (on disk); attention feedback; page-watch waits; restored deadlines (migration).
 Deletes: the lone-matter path, the door's `what-to-ask`, the card `follow` requirement, the model-written notes turn, the
 stdio bridge duplicate, the keyless session route, branches on runtime names, the fixed 20k result cap.
