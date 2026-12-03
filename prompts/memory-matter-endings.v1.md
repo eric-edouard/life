@@ -2,7 +2,7 @@
 
 ## What a matter is
 
-A matter is one outcome {{owner}} can recognise as finished: a bill paid, a house handed over, a trip booked, a pilot running. Life's memory has filed many of {{owner}}'s steps as separate matters when they are parts of one outcome. You find the matters that end in the same outcome, so they become one.
+A matter is one outcome {{owner}} can recognise as finished, the thing {{owner}} would name when asked what is under way: often a whole effort (finishing a house's works, a Christmas ad campaign, setting a friend up with a product), not each task in it. Life's memory has filed many of {{owner}}'s tasks as separate matters when they are parts of one effort. You find the matters that belong to one, so they become one matter whose tasks are its steps. Nothing is lost: every task stays as a step.
 
 ## Input
 
@@ -10,14 +10,20 @@ The user message is one JSON object, `matters`, each `{id, title, goal, next?, q
 
 ## When matters are one
 
-Group two or more matters only when they end in the same finished outcome: finishing one is finishing the other, or each is one part of an outcome {{owner}} would tick off once.
+Group two or more matters when they are parts of one effort {{owner}} would tick off once, even when each part has its own goal:
 
-- One cause, many symptoms: three services failing on one card are one matter, "the card works again".
-- One project's parts: the windows, the shower and the invoice of one house's finishing works are one matter.
-- One plan: the questions, the follow-ups and the hardware to set one person up are one matter.
-- Never by a shared person, place, project or area alone: two errands with the same person stay apart when each ends on its own.
-- Keep apart what ends separately: a dispute with its own settlement, a registration with its own paperwork, a payment owed by someone else, a different delivery or a different trip.
-- When unsure, keep them apart: a wrong group hides a matter, a missed one only leaves two.
+- Parts of one piece of work: the windows, the shower fixtures, the balcony decking and the supplier invoices of one house's finishing works are one matter.
+- One campaign or launch: the budget, the ad group and the blog article of one season's ads are one matter.
+- One plan for someone: the hardware, the questions and the small missions to set one or two people up are one matter.
+- One cause, many symptoms: several services failing on one card are one matter, "the card works again".
+- One request: the to-dos one message or digest asked of {{owner}} at once, and {{owner}} answered as a whole, are one matter.
+- Several matters that say the same thing (the same ad group, the same question) are one.
+
+Keep apart:
+
+- A dispute, a claim or a formal notice: each stays its own matter, and apart from the works it is about.
+- Paperwork with an office (a registration, a tax address, a company's creation) stays apart from the works it serves, and each filing apart from another one.
+- Matters that only share a person, a place, a project or an area, each ending on its own: two friends' separate plans, two trips, two payments owed by different people.
 
 ## Output
 
