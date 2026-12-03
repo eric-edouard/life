@@ -6,7 +6,6 @@ import { payments } from "../payments/backend";
 import {
   type AttentionMatter,
   AttentionResolve,
-  type AttentionSource,
   AttentionUpsert,
 } from "../records/attention";
 import type { MadeBy } from "../records/fields";
@@ -23,7 +22,7 @@ import {
   attentionMatterIdOf,
   type FreshRead,
   primarySourceOf,
-  verifySources,
+  sourcesCheckedOf,
 } from "./attention-state";
 import { sourceRefOf } from "./deletions";
 import { findUnit } from "./find-refs";
@@ -40,7 +39,7 @@ import { dayNow } from "./zones";
 // `fetchOf`, `search`, `payments`, local `readAppointments`, `matter` over the whole attention store) and
 // validates every mutation through `attention-state.ts`.
 
-export const ATTENTION_OBSERVER_PROMPT = "memory-attention-observer.v2";
+export const ATTENTION_OBSERVER_PROMPT = "memory-attention-observer.v3";
 export const MAX_OBSERVER_ROUNDS = 3;
 /** Reads one run may make across its rounds (Nod's `readLimit`). */
 export const MAX_READS = 12;
@@ -270,9 +269,6 @@ export interface ObserveResult {
   rounds: number;
 }
 
-const sourceKeyOf = (s: AttentionSource) =>
-  `${s.sourceRef}\0${s.at}\0${s.channel ?? ""}\0${s.quote ?? ""}`;
-
 /** Records supplied batch items into `readInRun` under both raw and canonical `sourceRefOf` keys. */
 function seedFreshReads(
   items: readonly AttentionBatchItem[],
@@ -326,38 +322,34 @@ function sameMatterOf(
 }
 
 function applyOneUpsert(
-  upsert: AttentionUpsert,
+  given: AttentionUpsert,
   byId: Map<string, AttentionMatter>,
   opts: MutationContext
 ):
   | { matter: AttentionMatter; ok: true }
   | { ok: false; rejection: ObserveRejection } {
-  if (upsert.id && !byId.has(upsert.id)) {
+  if (given.id && !byId.has(given.id)) {
     return {
       ok: false,
-      rejection: { id: upsert.id, kind: "upsert", reason: "unknown_id" },
+      rejection: { id: given.id, kind: "upsert", reason: "unknown_id" },
     };
   }
-  const existing = upsert.id
-    ? byId.get(upsert.id)
-    : (sameMatterOf(upsert, byId.values()) ??
-      sameMatterOf(upsert, opts.lookup));
-  const carried = new Set((existing?.sources ?? []).map(sourceKeyOf));
-  const newSources = upsert.sources.filter((s) => !carried.has(sourceKeyOf(s)));
-  if (newSources.length > 0) {
-    const checked = verifySources(newSources, opts.readInRun);
-    if (!checked.ok) {
-      return {
-        ok: false,
-        rejection: {
-          id: existing?.id ?? upsert.id,
-          kind: "upsert",
-          missing: checked.missing,
-          reason: "unverified_sources",
-        },
-      };
-    }
+  const existing = given.id
+    ? byId.get(given.id)
+    : (sameMatterOf(given, byId.values()) ?? sameMatterOf(given, opts.lookup));
+  const checked = sourcesCheckedOf(existing, given.sources, opts.readInRun);
+  if (checked.unread.length > 0) {
+    return {
+      ok: false,
+      rejection: {
+        id: existing?.id ?? given.id,
+        kind: "upsert",
+        missing: checked.unread,
+        reason: "unverified_sources",
+      },
+    };
   }
+  const upsert = { ...given, sources: checked.sources };
   const resolvedId =
     existing?.id ??
     upsert.id ??
@@ -480,6 +472,7 @@ const matterViewOf = (m: AttentionMatter) => ({
   steps: m.steps,
   title: m.title,
   unknowns: m.unknowns,
+  wait: m.wait ?? null,
 });
 
 /** Builds the JSON payload sent to Stage 2 Observer for one round. */

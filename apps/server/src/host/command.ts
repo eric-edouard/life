@@ -3,6 +3,7 @@ import { addOnOf } from "../core/add-ons";
 import { clock, isMeasuredCopy } from "../core/clock";
 import { answerCheck } from "../memory/answer-check";
 import { appointments } from "../memory/appointments";
+import { writeWaitChecks } from "../memory/attention-sweep";
 import { changeFeed, readObservation } from "../memory/changes";
 import { checksText } from "../memory/checks-text";
 import { closeness, readWithPeople } from "../memory/closeness";
@@ -69,6 +70,7 @@ const OPTIONS = {
   chat: { type: "string" },
   cursor: { type: "string" },
   days: { type: "string" },
+  defer: { type: "string" },
   dry: { type: "boolean" },
   force: { type: "boolean" },
   from: { type: "string" },
@@ -417,6 +419,11 @@ const HANDLERS: Record<string, Handler> = {
       : printed(readSourceUse(days).then((u) => sourceUseText(u, days)));
   },
   status: () => json(lifeStatus()),
+  /** `sweep-matters <out> --only <ids> [--defer <ids>]`: a measured copy's matters looked at now, their waits written to `out` (`writeWaitChecks`). */
+  "sweep-matters": (values, [out = ""]) =>
+    out && values.only
+      ? json(writeWaitChecks(out, list(values.only) ?? [], list(values.defer)))
+      : usage(),
   topics: (values, rest) =>
     printed(topicsOf(words(rest) || undefined, values.person)),
   /**

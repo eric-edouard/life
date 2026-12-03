@@ -1,0 +1,197 @@
+import { join } from "node:path";
+import { clock } from "../core/clock";
+import { readJson, writeJson } from "../core/files";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
+import { LIFE_STATE_DIR } from "../core/paths";
+import { subjectOfMatter } from "../memory/attention-filter";
+import { onWaitMatched } from "../memory/attention-state";
+import {
+  appendAttentionMatter,
+  readAttentionMatters,
+} from "../memory/attention-store";
+import { MAX_PAGE } from "../memory/changes";
+import { sourceRefOf } from "../memory/deletions";
+import { attentionPolicyHash, attentionRulesNow } from "../memory/instructions";
+import { type People, readPeople } from "../memory/who";
+import type { AttentionMatter, AttentionSource } from "../records/attention";
+import {
+  type ChannelEvent,
+  EVENT_CHANNELS,
+  type EventChannel,
+  isOnOrAfter,
+  type Matchable,
+} from "./event-channels";
+import { matcherOf, messageMatchableOf, readMessageEvents } from "./events";
+
+// A matter's evidence checks, run by code (plan step 3, docs/glossary.md "matter wait"): on the watcher's minute, the new
+// messages and, while a wait names them, the payments, each tested against every open matter's wait by the one matcher
+// (`matcherOf`). A match ends the matter when its wait says so, else makes it due now for the observer to reread; no
+// model call either way. Writes only `attention-matters.jsonl`, by its one single-line appender; nothing leaves the Mac.
+
+const CURSOR = join(LIFE_STATE_DIR, "watch", "matter-waits.json");
+const PAYMENTS = EVENT_CHANNELS.find(
+  (c) => c.name === "payments"
+) as EventChannel;
+
+export interface Waiting {
+  isMatch: (x: Matchable) => boolean;
+  matter: AttentionMatter;
+}
+
+/** The open matters with a wait, each with its matcher: a filter naming no one Life knows matches nothing. */
+export const waitingOf = (
+  matters: readonly AttentionMatter[],
+  people?: People
+) =>
+  matters.flatMap((matter): Waiting[] => {
+    if (matter.state !== "open" && matter.state !== "offered") {
+      return [];
+    }
+    const matchers = (matter.wait?.events ?? []).flatMap(
+      (f) => matcherOf(f, people) ?? []
+    );
+    return matchers.length > 0
+      ? [{ isMatch: (x) => matchers.some((m) => m(x)), matter }]
+      : [];
+  });
+
+/** An event as a wait sees it: what a filter tests, the source it would cite, and when it happened (a payment booked
+ * without an instant: its day alone, `when`). */
+export interface WaitEvent {
+  matchable: Matchable;
+  source: AttentionSource;
+  when?: { at?: string; day: string };
+}
+
+/**
+ * The first event each waiting matter's wait matches, at or after its `since` (by day when the event has no instant),
+ * in the events' order: one event per matter; a message may answer every matter waiting on it, a payment settles one.
+ * The one place a wait's `since` is tested. Pure.
+ */
+export function matchesOf(
+  waiting: readonly Waiting[],
+  events: readonly WaitEvent[],
+  claimed: ReadonlySet<string> = new Set()
+) {
+  const taken = new Set(claimed);
+  const found = new Map<string, AttentionSource>();
+  for (const e of events) {
+    const isPayment = e.matchable.channel === PAYMENTS.name;
+    for (const x of waiting) {
+      if (isPayment && taken.has(e.source.sourceRef)) {
+        break;
+      }
+      if (
+        !found.has(x.matter.id) &&
+        isOnOrAfter(e.when ?? e.source, x.matter.wait?.since ?? "") &&
+        x.isMatch(e.matchable)
+      ) {
+        found.set(x.matter.id, e.source);
+        if (isPayment) {
+          taken.add(e.source.sourceRef);
+        }
+      }
+    }
+  }
+  return found;
+}
+
+/** A payment as a matter's source: its channel event's id (`payments:<id>`), the one ref a deletion of it names. */
+const paymentSourceOf = (e: ChannelEvent): AttentionSource => ({
+  at: e.at ?? `${e.day}T00:00:00.000Z`,
+  channel: PAYMENTS.name,
+  sourceRef: e.eventId,
+});
+
+let paymentsReadAt = Number.NEGATIVE_INFINITY;
+let looking = false;
+
+/** The payments since the channel's last read here (at most once a beat), none when no wait names them or they are off. */
+async function readPaymentsFor(
+  waiting: readonly Waiting[],
+  now: number
+): Promise<WaitEvent[]> {
+  const named = waiting.some((w) =>
+    w.matter.wait?.events.some((f) => f.channels?.includes(PAYMENTS.name))
+  );
+  if (!named || now - paymentsReadAt < PAYMENTS.beat || PAYMENTS.block()) {
+    return [];
+  }
+  paymentsReadAt = now;
+  return (await PAYMENTS.read(now)).map(
+    (e): WaitEvent => ({
+      matchable: e.matchable,
+      source: paymentSourceOf(e),
+      when: { at: e.at, day: e.day },
+    })
+  );
+}
+
+/**
+ * The watcher's minute for matter waits: one at a time; with no open matter waiting, nothing is read and the message
+ * cursor starts again at now. Each match is one revision (`onWaitMatched`).
+ */
+export async function lookForMatterWaits(now = clock()) {
+  if (looking) {
+    return;
+  }
+  looking = true;
+  try {
+    const matters = readAttentionMatters();
+    const people = await readPeople();
+    const waiting = waitingOf(
+      matters.filter((m) => m.wait),
+      people
+    );
+    if (waiting.length === 0) {
+      writeJson(CURSOR, { cursor: null });
+      return;
+    }
+    const read = await readMessageEvents(
+      readJson<{ cursor: string | null }>(CURSOR)?.cursor ?? null,
+      MAX_PAGE,
+      people,
+      (m, e) => ({
+        matchable: messageMatchableOf(m, e),
+        source: {
+          at: m.at,
+          channel: m.source,
+          sourceRef: sourceRefOf(m.source, m.id),
+        },
+      })
+    );
+    const claimed = new Set(matters.flatMap((m) => m.closingRefs ?? []));
+    const events = [
+      ...read.items,
+      ...(await readPaymentsFor(waiting, now.getTime())),
+    ];
+    const at = now.toISOString();
+    const rules = attentionRulesNow(now);
+    for (const [id, source] of matchesOf(waiting, events, claimed)) {
+      const m = waiting.find((w) => w.matter.id === id)?.matter;
+      const next =
+        m &&
+        onWaitMatched(m, source, {
+          at,
+          policyHash: attentionPolicyHash(subjectOfMatter(m), rules),
+        });
+      if (next) {
+        appendAttentionMatter(next);
+        log("matter.wait_matched", {
+          ended: next.state !== "open" && next.state !== "offered",
+          matter: id,
+        });
+      }
+    }
+    writeJson(CURSOR, { cursor: read.cursor });
+  } finally {
+    looking = false;
+  }
+}
+
+/** `lookForMatterWaits` with its failure logged, never thrown: the watcher's minute goes on. */
+export const lookForMatterWaitsLogged = () =>
+  lookForMatterWaits().catch((e: Error) =>
+    log("run.error", { ...errorOf(e), step: "watch.matter-waits" })
+  );

@@ -6,6 +6,7 @@ import { DAY } from "../core/clock";
 import type { AttentionMatter } from "../records/attention";
 import { subjectOfMatter } from "./attention-filter";
 import type { ObserverReaders } from "./attention-observer";
+import { recheckOf } from "./attention-state";
 import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
 import { dueAtOf, sweepAttentionMatters } from "./attention-sweep";
 import { deletionsOf } from "./deletions";
@@ -72,7 +73,7 @@ const dueMatter = (): AttentionMatter => ({
 });
 
 describe("sweepAttentionMatters (#1951)", () => {
-  test("advances policyHash and clears due nextCheck on clean no-op inspection", async () => {
+  test("advances policyHash and moves a due nextCheck to its private recheck on clean no-op inspection", async () => {
     const file = tempFile();
     const now = new Date("2026-12-02T12:00:00.000Z");
     appendAttentionMatter(dueMatter(), file);
@@ -87,8 +88,12 @@ describe("sweepAttentionMatters (#1951)", () => {
     expect(res.checked).toBe(1);
     expect(res.failed).toEqual([]);
     expect(res.applied).toHaveLength(1);
-    expect(res.applied[0]?.nextCheck).toBeNull();
-    expect(res.applied[0]?.rev).toBe(2);
+    const [applied] = res.applied;
+    expect(applied?.nextCheck).toBe(
+      applied && recheckOf({ at: now.toISOString(), id: applied.id })
+    );
+    expect(Date.parse(applied?.nextCheck ?? "")).toBeGreaterThan(now.getTime());
+    expect(applied?.rev).toBe(2);
 
     // Second sweep sees nothing due.
     const second = await sweepAttentionMatters({
