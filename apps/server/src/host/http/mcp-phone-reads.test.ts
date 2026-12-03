@@ -144,7 +144,6 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
   };
   const view = (over: object) => ({
     areas: [],
-    lone: false,
     open: true,
     openSteps: [],
     owedTo: [],

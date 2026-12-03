@@ -81,7 +81,6 @@ export interface CheckInputs {
     MatterView,
     | "goal"
     | "id"
-    | "lone"
     | "name"
     | "newestOpenStep"
     | "nextStep"

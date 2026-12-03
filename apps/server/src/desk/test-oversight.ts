@@ -86,7 +86,6 @@ export function setupOversight() {
 
 export const NO_ONE = {
   areas: [],
-  lone: false,
   open: true,
   openSteps: [],
   owedTo: [],

@@ -32,7 +32,6 @@ const lines = [
   line("obs_000000000008", "Sam fixed the strap"),
 ];
 const matter = {
-  lone: false,
   open: true,
   owedTo: [],
   projects: [] as string[],

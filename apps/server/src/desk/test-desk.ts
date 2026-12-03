@@ -5,11 +5,11 @@ import { dirname, join } from "node:path";
 import { clock, DAY, HOUR, iso } from "../core/clock";
 import { agentOf, currentAssignmentOf, openTurn } from "../host/desk-read";
 import type { Messaging } from "../host/events";
+import { ATTENTION_MATTERS } from "../memory/attention-store";
 import { answerDecision } from "../memory/decisions";
-import { MATTERS_PROMPT } from "../memory/matters";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
 import * as memoryFiles from "../memory/memory-files";
-import { CORRECTIONS, MATTERS as MATTERS_FILE } from "../memory/memory-files";
+import { CORRECTIONS } from "../memory/memory-files";
 import { OWNER } from "../memory/read-truth";
 import { dayNow } from "../memory/zones";
 import type { MainSessionLine } from "../records/main-session-wire";
@@ -208,7 +208,6 @@ export const matterView = (
   hasOwnOpenStep: true,
   id,
   important: false,
-  lone: false,
   name: `Matter ${id}`,
   nextStep: { at, by: "life", kind: "do", text: `Next step of ${id}` },
   open: true,
@@ -271,44 +270,52 @@ export const toDo = (id: string, quote: string): Observation =>
     when: null,
   }) as Observation;
 
+/** One open attention matter `id` holding `steps` (to-dos of his), as the observer would have stored it. */
+const attentionMatterOf = (
+  id: string,
+  steps: string[],
+  projects: string[] = []
+) => ({
+  areas: [],
+  at: clock().toISOString(),
+  delivery: "offer",
+  evidence: "strong",
+  goal: "Pay the plumber",
+  id,
+  impact: "medium",
+  matterKey: id,
+  people: [],
+  policyHash: "0000000000000000",
+  projects,
+  rev: 1,
+  schemaVersion: 1,
+  sources: [{ at: clock().toISOString(), sourceRef: steps[0] ?? id }],
+  state: "open",
+  steps: steps.map((ref) => ({ kind: "to_do", ref })),
+  title: "Pay the plumber",
+});
+
 /**
- * Runs `f` over the real matter book made of `observations` and, when given, one matter line holding `steps` (its id
- * `matterId`); only the observations' and the live units' reads are faked. Cleans every file it wrote.
+ * Runs `f` over the real matter book made of `observations`: one attention matter holding `steps` (its id `line.id`)
+ * when `line` is given, and one of its own for each other observation (`matter_` and the observation's hex); only the
+ * observations' and the live units' reads are faked. Cleans every file it wrote.
  */
 export async function withBook(
   observations: Observation[],
   line: { id: string; projects?: string[]; steps: string[] } | null,
   f: () => Promise<void>
 ) {
-  mkdirSync(dirname(MATTERS_FILE), { recursive: true });
+  mkdirSync(dirname(ATTENTION_MATTERS), { recursive: true });
+  const held = new Set(line?.steps);
+  const matters = [
+    ...(line ? [attentionMatterOf(line.id, line.steps, line.projects)] : []),
+    ...observations
+      .filter((o) => !held.has(o.id))
+      .map((o) => attentionMatterOf(`matter_${o.id.slice(4)}`, [o.id])),
+  ];
   writeFileSync(
-    MATTERS_FILE,
-    `${JSON.stringify({
-      at: clock().toISOString(),
-      madeBy: {
-        engine: "claude",
-        model: "test",
-        prompt: MATTERS_PROMPT,
-        run: "t",
-      },
-      matters: line
-        ? [
-            {
-              areas: [],
-              id: line.id,
-              name: "Pay the plumber",
-              projects: line.projects ?? [],
-              steps: line.steps.map((ref) => ({
-                day: dayNow(),
-                quote: "pay the plumber",
-                ref,
-              })),
-            },
-          ]
-        : [],
-      offered: observations.map((o) => o.id),
-      schemaVersion: 1,
-    })}\n`
+    ATTENTION_MATTERS,
+    matters.map((m) => `${JSON.stringify(m)}\n`).join("")
   );
   const read = spyOn(memoryFiles, "readObservations").mockResolvedValue(
     observations
@@ -321,7 +328,7 @@ export async function withBook(
   } finally {
     read.mockRestore();
     live.mockRestore();
-    rmSync(MATTERS_FILE, { force: true });
+    rmSync(ATTENTION_MATTERS, { force: true });
     rmSync(CORRECTIONS, { force: true });
   }
 }

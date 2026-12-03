@@ -24,7 +24,6 @@ let desk: Desk;
 let personal = "";
 const NO_ONE = {
   areas: [],
-  lone: false,
   open: true,
   openSteps: [],
   owedTo: [],

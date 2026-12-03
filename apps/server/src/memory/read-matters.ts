@@ -1,7 +1,7 @@
 import { clock } from "../core/clock";
 import type { MatterIconKey } from "../records/matter-icon";
 import { isUnderway, type Project } from "../records/truth";
-import { attentionMoveHiddenOf, isAttentionBookLive } from "./attention-book";
+import { attentionMoveHiddenOf } from "./attention-book";
 import { readAttentionMatters } from "./attention-store";
 import { communicationStylesOf } from "./communication-styles";
 import { decisionsNow } from "./decisions";
@@ -498,15 +498,14 @@ export async function readHandOutMatters(
     )
   );
   const today = dayNow();
-  const attentionLive = isAttentionBookLive();
-  const attentionMatters = attentionLive
-    ? readAttentionMatters(deletionsNow(), people.refOf)
-    : [];
-  const hiddenByAttention = attentionMoveHiddenOf(attentionMatters, clock());
+  const hiddenByAttention = attentionMoveHiddenOf(
+    readAttentionMatters(deletionsNow(), people.refOf),
+    clock()
+  );
   const hidden = ids(
     ranked.filter(
       isMoveHiddenOf({
-        isAttentionHidden: attentionLive ? hiddenByAttention : undefined,
+        isAttentionHidden: hiddenByAttention,
         today,
       })
     )
@@ -634,10 +633,7 @@ export function newMatterOffersOf(
     isForHandOut: (matter: string) => boolean;
     isParked: (matter: string) => boolean;
     matters: readonly (HandOutMatter &
-      Pick<
-        MatterView,
-        "goal" | "lone" | "newestOpenStep" | "open" | "status"
-      > & {
+      Pick<MatterView, "goal" | "newestOpenStep" | "open" | "status"> & {
         important?: boolean;
         openSteps?: Parameters<
           ReturnType<typeof isMoveHiddenOf>
@@ -666,7 +662,6 @@ export function newMatterOffersOf(
         v.status !== "stuck" &&
         v.goal &&
         next &&
-        !v.lone &&
         isRunning(v) &&
         handOutGateOf(v, facts) === null &&
         !c.isForHandOut(v.id)

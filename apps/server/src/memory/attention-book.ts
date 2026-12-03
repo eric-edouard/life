@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import type {
   AttentionMatter,
   AttentionSource,
@@ -67,23 +66,13 @@ export const MATTER_BOOK_READS = [
   UNRESOLVED,
 ];
 
-/** Whether `memory/attention-matters.jsonl` is active as the live matter store (always true on fresh installs without legacy `matters.jsonl`). */
-export const isAttentionBookLive = (file = ATTENTION_MATTERS) =>
-  existsSync(file) || !existsSync(MATTERS);
-
-/** Projects the live matter book from `attention-matters.jsonl` when active, else calls `legacy()`. */
-export const liveMatterBook = (
-  records: MatterRecords,
-  today: string,
-  legacy: () => MatterView[]
-) =>
-  isAttentionBookLive()
-    ? attentionBookOf(
-        readAttentionMatters(deletionsNow(), records.refOf),
-        records,
-        today
-      )
-    : legacy();
+/** The live matter book, projected from `attention-matters.jsonl`. */
+export const liveMatterBook = (records: MatterRecords, today: string) =>
+  attentionBookOf(
+    readAttentionMatters(deletionsNow(), records.refOf),
+    records,
+    today
+  );
 
 /** Whether `m` is hidden from inbox interruptions (matter page only: private, uncertain, low impact, or snoozed). */
 export function isAttentionMoveHidden(
@@ -100,7 +89,7 @@ export function isAttentionMoveHidden(
   return m.snoozedUntil !== null && Date.parse(m.snoozedUntil) > now.getTime();
 }
 
-/** Shared move-hiding predicate for `checks.ts` and `read-matters.ts` (one gate, no split-brain). */
+/** Shared move-hiding predicate for `checks.ts` and `read-matters.ts` (one gate, no split-brain): a matter no attention matter has had no attention judgment, so it is hidden. */
 export function attentionMoveHiddenOf(
   matters: readonly AttentionMatter[],
   now: Date
@@ -108,7 +97,7 @@ export function attentionMoveHiddenOf(
   const byId = new Map(matters.map((m) => [m.id, m]));
   return (matterId: string) => {
     const m = byId.get(matterId);
-    return m ? isAttentionMoveHidden(m, now) : false;
+    return m ? isAttentionMoveHidden(m, now) : true;
   };
 }
 
@@ -250,7 +239,6 @@ function projectAttentionMatter(
     hasOwnOpenStep: resolved?.hasOwnOpenStep ?? openSteps.length > 0,
     id: m.id,
     important: open && m.impact === "high",
-    lone: false,
     name: m.title,
     newestOpenStep: openSteps.at(-1),
     ...(m.nextStep
@@ -268,7 +256,7 @@ function projectAttentionMatter(
 }
 
 /**
- * Projects `attentionMatters` plus any unheld lone open observations / to-do items into `MatterView[]`,
+ * Projects `attentionMatters` into `MatterView[]` (a record no attention matter holds is no matter),
  * folding owner pins (`matter-direction`, `matter-important`, `matter-icon`, `matter-project`) on top.
  * Pure.
  */
@@ -277,7 +265,7 @@ export function attentionBookOf(
   rec: MatterRecords,
   today: string
 ): MatterView[] {
-  // Reuse `matterBookOf` for step resolution and lone matters, then overlay `AttentionMatter` state.
+  // Reuse `matterBookOf` for step resolution, then overlay `AttentionMatter` state.
   const seedLines = attentionMatters.map((m) => ({
     areas: m.areas,
     id: m.id,
@@ -290,17 +278,10 @@ export function attentionBookOf(
     rec,
     today
   );
-  const resolvedById = new Map(
-    legacyBook.filter((v) => !v.lone).map((v) => [v.id, v])
-  );
-  const projected = attentionMatters.map((m) =>
+  const resolvedById = new Map(legacyBook.map((v) => [v.id, v]));
+  const book = attentionMatters.map((m) =>
     projectAttentionMatter(m, resolvedById.get(m.id) ?? null, today)
   );
-  const held = new Set(projected.flatMap((v) => v.steps.map((s) => s.ref)));
-  const lones = legacyBook.filter(
-    (v) => v.lone && !v.steps.some((s) => held.has(s.ref))
-  );
-  const book = [...projected, ...lones];
   const find = matterFinderOf(book);
 
   // Fold owner pins on top of AttentionMatter defaults (owner word wins over model output).

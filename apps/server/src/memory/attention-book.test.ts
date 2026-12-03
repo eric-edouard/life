@@ -213,6 +213,6 @@ describe("attentionMoveHiddenOf", () => {
     expect(isHidden("matter_333333333333")).toBe(true);
     expect(isHidden("matter_444444444444")).toBe(true);
     expect(isHidden("matter_555555555555")).toBe(true);
-    expect(isHidden("matter_999999999999")).toBe(false);
+    expect(isHidden("matter_999999999999")).toBe(true);
   });
 });

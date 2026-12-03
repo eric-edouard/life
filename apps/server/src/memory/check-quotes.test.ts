@@ -48,7 +48,6 @@ test("an ending quotes its later words: an episode's where plain and dated, a la
   const later = line({ quote: "Sent it today.", unit: "unit_000000000002" });
   const matter = {
     id: "matter_aaaaaaaaaaaa",
-    lone: false,
     name: "Send the quote",
     open: true,
     owedTo: [],

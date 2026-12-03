@@ -176,7 +176,6 @@ test("a name's card shows a line that holds the name, never the newest line when
   const rows = [nameRow("Bastien", held.id), nameRow("bastien", newer.id)];
   const matter = {
     id: "matter_aaaaaaaaaaaa",
-    lone: false,
     name: "Kitchen quote",
     open: true,
     owedTo: [],

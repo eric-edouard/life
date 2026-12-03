@@ -16,7 +16,6 @@ const NAMES: Record<string, string> = {
   [PARTNER]: "Partner",
   [SHOP]: "Shopkeeper",
 };
-const nameOf = (r: string) => NAMES[r] ?? r;
 
 const obs = (n: number, day: string, over: Partial<Observation>) =>
   ({
@@ -260,53 +259,20 @@ test("a matter's status: done when every open step is ended, stuck when the next
   });
 });
 
-test("a lone open observation or to-do item is a matter of one; a to-do item made from it joins it", () => {
-  const todo = (n: number, over: object, ref?: string) => ({
+test("an open observation or to-do item no matter holds is no matter: every matter has had the attention judgment", () => {
+  const open = obs(21, "2026-10-18", { text: "Send Ana the plans" });
+  const item = {
     at: "2026-10-18T12:00:00.000Z",
-    fields: { title: `Item ${n}`, ...over },
-    key: `entry_${pad(n)}`,
-    ref,
-  });
-  const lone = [
-    obs(21, "2026-10-18", { text: "Send Ana the plans" }),
-    obs(22, "2026-10-18", { speaker: GRAN, text: "Gran wants a lift" }),
-    obs(23, "2026-10-18", { importance: 2, text: "A small to-do" }),
-    obs(24, "2026-10-18", { text: "Ended promise", type: "promise" }),
-    obs(25, "2026-10-18", { importance: 2, type: "waiting_on_someone" }),
-    obs(26, "2026-10-18", { importance: 1, type: "promise" }),
-  ];
-  const all = matterBookOf(
-    stored([]),
-    records({
-      observations: lone,
-      retired: gone(lone[3]?.id as string),
-      todoItems: [
-        todo(1, { urgent: true }, lone[0]?.id),
-        todo(2, {}),
-        todo(3, { completed: true }),
-      ],
-    }),
-    "2026-10-19"
-  );
-  const first = obs(21, "", {}).id;
-  const b = all.find((v) => v.id === first);
-  // His own to-dos and promises at any importance (not Gran's request, not a rated-2 wait, not the ended promise) and the open items.
-  const ids = all.map((v) => v.id.slice(-2));
-  expect(ids.toSorted()).toEqual(["02", "21", "23", "26"]);
-  expect(b).toMatchObject({
-    lone: true,
-    newestOpenStep: { kind: "todo_item" },
-  });
-  expect(b?.steps.map((s) => s.ref)).toEqual([first, `entry_${pad(1)}`]);
-  const ranked = openItems(matterItems(all, nameOf, "2026-10-19"), {
-    date: "2026-10-19",
-    today: "2026-10-19",
-  });
-  // Undated: shown the day after it was said (18 Oct); the urgent one first.
-  expect(ranked.map((i) => i.id.slice(-2))).toEqual(["21", "26", "23", "02"]);
-  expect(dayLines({ due: ranked.map((i) => i.line) })[0]).toStartWith(
-    "Due (open items"
-  );
+    fields: { title: "Item 1", urgent: true },
+    key: `entry_${pad(1)}`,
+  };
+  expect(
+    matterBookOf(
+      stored([]),
+      records({ observations: [open], todoItems: [item] }),
+      "2026-10-19"
+    )
+  ).toEqual([]);
 });
 
 test("an episode and an observation of one day order by instant, in his zone", () => {
@@ -348,7 +314,7 @@ test("an episode and an observation of one day order by instant, in his zone", (
 });
 
 // audit-1-apple-open-loop: a plan he said aloud to no one (call the shop before buying the train) had no owner, so no
-// one nudged him. `read_day` lists it as due on its day, as a matter of one; never someone else's to-do, a sender's or
+// one nudged him. `read_day` lists it as due on its day, from its matter; never someone else's to-do, a sender's or
 // one already ended. Up to a week late it is still listed, labelled (a missed daily review), and what he waits on, on
 // its day (#99).
 
@@ -396,8 +362,20 @@ test("audit-1-apple-open-loop: day lists the open to-dos and promises of the day
     loop(16, { when: null }),
     loop(17, { date: "2026-10-17", when: null }),
   ];
+  // Each in a matter of its own, as the attention pipeline holds them (someone else's to-do, 3 and 4, is no matter).
   const all = matterBookOf(
-    stored([]),
+    stored(
+      loops
+        .slice(0, 2)
+        .concat(loops.slice(4))
+        .map((o) => ({
+          areas: [],
+          id: `matter_${o.id.slice(4)}`,
+          name: o.text,
+          projects: [],
+          steps: [{ ref: o.id }],
+        }))
+    ),
     records({
       episodeOf: new Map(),
       observations: loops,
@@ -482,7 +460,15 @@ test("a unit no episode holds still gives its observations; a retired one is end
     text: "Mend the gate",
   });
   const [other] = matterBookOf(
-    stored([]),
+    stored([
+      {
+        areas: [],
+        id: "matter_dddddddddddd",
+        name: "Gate",
+        projects: [],
+        steps: [{ ref: mine.id }],
+      },
+    ]),
     records({ observations: [mine] }),
     "2026-10-19"
   );
@@ -654,7 +640,7 @@ test("matters-study P5: owed to never names a no-reply sender or his agents' rep
     records({ observations: [bill, report] }),
     "2026-10-19"
   );
-  // His own top to-dos only are lone matters; build them as a stored matter to read their people.
+  // Build them as a stored matter to read their people.
   const [view] = matterBookOf(
     stored([
       {

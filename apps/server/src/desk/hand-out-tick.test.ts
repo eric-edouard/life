@@ -12,7 +12,7 @@ import { setSettings, settings } from "../core/settings";
 import { answerWithResult } from "../host/answer-result";
 import { agentOf, assignmentOf, readNotes } from "../host/desk-read";
 import { DECISION_ANSWERED } from "../host/events";
-
+import { recordAttentionControl } from "../memory/attention-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../memory/checks";
 import { DECISIONS } from "../memory/decision-lines";
@@ -661,9 +661,9 @@ test("a matter agent with a wait, an open card and notes is folded: the agent th
   );
 });
 
-// Finding 5 of the action pipeline review (20 Nov 2026): a lone matter leaves the book once it closes, so its agent was
-// never found on a matter, never ended, and its card came back.
-test("an assignment on a lone matter that closed is closed; one on a step no matter holds that is still open is not; their agent stays", async () => {
+// Finding 5 of the action pipeline review (20 Nov 2026): an assignment on a matter's step is ended once that matter
+// closes, so its card never comes back.
+test("an assignment on a step of a matter that closed is closed; one on a step of a matter still open is not; their agent stays", async () => {
   const desk = deskOf();
   const [lone, open] = ["obs_00000000f021", "obs_00000000f022"];
   await withBook(
@@ -674,11 +674,7 @@ test("an assignment on a lone matter that closed is closed; one on a step no mat
         openAssignment(desk, personal, { openedBy: "desk", steps: [step] });
       const ended = startOn(lone);
       const stays = startOn(open);
-      await recordCorrection({
-        kind: "outdated",
-        note: "test: done",
-        observations: [lone],
-      });
+      recordAttentionControl(`matter_${lone.slice(4)}`, { kind: "handled" });
       await endAgentsOnOverMatters(desk, readPeopleOnce());
       expect(byId(desk, ended).outcome).toBe(MATTER_DONE_OUTCOME);
       expect(byId(desk, stays).closed_at).toBeNull();

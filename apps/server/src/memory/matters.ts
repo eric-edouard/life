@@ -15,7 +15,7 @@ import { Correction } from "../records/observation";
 import { todoItemsOf } from "../todo-list/todo-items-from-ledger";
 import { liveMatterBook } from "./attention-book";
 import { readHomeArrival } from "./home-arrival";
-import { episodeAt, matterBookOf } from "./matter-read";
+import { episodeAt } from "./matter-read";
 import {
   CORRECTIONS,
   deletionsNow,
@@ -262,9 +262,7 @@ export async function readMatterRecords(people: People) {
 export async function readMatterBookAndRecords(people: People, today: string) {
   const records = await readMatterRecords(people);
   return {
-    book: liveMatterBook(records, today, () =>
-      matterBookOf(mattersNow(readMatters()), records, today)
-    ),
+    book: liveMatterBook(records, today),
     records,
   };
 }
@@ -278,9 +276,7 @@ export const matterBookAgain = (
     ...records,
     ...readMatterPins(successorsOf(records.observations)),
   };
-  return liveMatterBook(r, today, () =>
-    matterBookOf(mattersNow(readMatters()), r, today)
-  );
+  return liveMatterBook(r, today);
 };
 
 /** Every matter on `today`, as the stored lines and the records say now. */

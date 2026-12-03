@@ -17,7 +17,7 @@ import {
 } from "../records/matter";
 import type { MatterIconKey } from "../records/matter-icon";
 import type { Observation } from "../records/observation";
-import { KEEP_AT, TOP_AT } from "../records/unit";
+import { KEEP_AT } from "../records/unit";
 import {
   isOpenTodoItem,
   type LedgerTodoItem,
@@ -38,8 +38,8 @@ import { dayStart, localDate } from "./zones";
 // stored line (its steps, `matters.ts`) and the records as they stand, never stored. One rule for "open": a matter is
 // open while any of its to-dos, promises or waits has no ending; one with none of them (a trip, an event) is open until
 // it has been quiet `QUIET_DAYS` past its last step and date. Life's latest direction reading it over, with nothing newer,
-// closes it as probably done (`matterBookOf`). A lone open observation or to-do item that no matter holds
-// is a matter of one.
+// closes it as probably done (`matterBookOf`). A record no matter holds is no matter: every matter has had the
+// attention judgment (`attention-book.ts`).
 
 const STATUSES = [
   "done",
@@ -153,8 +153,6 @@ export interface MatterView {
   id: string;
   /** Open and marked important by his word (`importantIdsOf`): ranks with his urgent flag, and keeps it running while open. */
   important: boolean;
-  /** A matter of one: no matter line holds its record. */
-  lone: boolean;
   name: string;
   /** The newest open step: a record, never what to do (that is `nextStep`). */
   newestOpenStep?: MatterStepNow;
@@ -408,8 +406,7 @@ const isGoingOn = (steps: MatterStepNow[], today: string) =>
 export function matterOf(
   line: Line,
   ix: Index,
-  today: string,
-  lone = false
+  today: string
 ): MatterView | null {
   const { rec } = ix;
   const records = recordsOf(line, ix);
@@ -447,7 +444,6 @@ export function matterOf(
     id: line.id,
     // Only the book reads his marks (`matterBookOf`).
     important: false,
-    lone,
     name: line.name,
     newestOpenStep,
     open,
@@ -470,7 +466,7 @@ export function matterOf(
   };
 }
 
-/** `refs` read as one matter on `today` (`matterOf`) when every step it holds has ended, else none: steps no matter holds now (a lone matter that closed leaves the book). Pure. */
+/** `refs` read as one matter on `today` (`matterOf`) when every step it holds has ended, else none: steps no matter holds now. Pure. */
 export function endedStepsOf(
   refs: readonly string[],
   rec: MatterRecords,
@@ -480,8 +476,7 @@ export function endedStepsOf(
   const v = matterOf(
     { ...line, steps: refs.map((ref) => ({ ref })) },
     indexOf(rec, new Set()),
-    today,
-    true
+    today
   );
   return v?.steps.every(isEnded) ? v : undefined;
 }
@@ -503,12 +498,6 @@ export const isRunning = (
   v: Pick<MatterView, "open" | "status"> &
     Partial<Pick<MatterView, "important">>
 ) => v.open && (v.status !== "dormant" || v.important === true);
-
-/** What a lone observation is: his own promise or to-do at any importance (his decision of 27 Nov 2026: every open one gets a row), or a wait at the top importance. */
-const isOpenKind = (o: StepObservation) =>
-  o.type === "promise" ||
-  (o.type === "to_do" && o.speaker === OWNER) ||
-  (o.type === "waiting_on_someone" && o.importance === TOP_AT);
 
 /** What a matter is to its finder: its id and its steps' ids. */
 
@@ -716,10 +705,7 @@ export function nextStepNow(
     : v.nextStep;
 }
 
-/**
- * Every matter as it reads on `today`, the newest step first: the stored ones (`mattersNow`'s), then a matter of one for each
- * open observation and open to-do item no matter holds (a to-do item made from an observation joins it). Pure.
- */
+/** Every stored matter (`mattersNow`'s) as it reads on `today`, the newest step first. Pure. */
 export function matterBookOf(
   {
     matters: lines,
@@ -729,33 +715,7 @@ export function matterBookOf(
   today: string
 ) {
   const ix = indexOf(rec, offered);
-  const views = lines.flatMap((l) => matterOf(l, ix, today) ?? []);
-  const held = new Set(views.flatMap((v) => v.steps.map((s) => s.ref)));
-  const lone = (id: string, name: string) => {
-    const view = matterOf(
-      {
-        areas: [],
-        id,
-        name: name.slice(0, 120),
-        projects: [],
-        steps: [{ ref: id }],
-      },
-      ix,
-      today,
-      true
-    );
-    for (const s of view?.steps ?? []) {
-      held.add(s.ref);
-    }
-    return view?.open ? [view] : [];
-  };
-  const loneObservations = rec.observations
-    .filter((o) => isOpenKind(o) && !held.has(o.id) && !rec.retired.has(o.id))
-    .flatMap((o) => lone(o.id, o.text));
-  const loneItems = rec.todoItems
-    .filter((t) => isOpenTodoItem(t) && !held.has(t.key))
-    .flatMap((t) => lone(t.key, String(t.fields.title ?? "")));
-  const book = [...views, ...loneObservations, ...loneItems];
+  const book = lines.flatMap((l) => matterOf(l, ix, today) ?? []);
   const find = matterFinderOf(book);
   const directions = directionsOf(find, rec.directions);
   const marked = importantIdsOf(find, rec.important);

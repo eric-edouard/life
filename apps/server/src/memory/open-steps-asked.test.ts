@@ -48,7 +48,7 @@ const quiet = step(4, { at: "2026-08-01T09:00:00.000Z", date: "2026-08-01" });
 const mailer = step(5, { speaker: "unknown:no-reply@shop.test" });
 const overNoProof = step(6);
 const byStopped = step(7, { type: "promise" });
-// A lone step no matter holds, at the lowest importance: a matter of one all the same.
+// A step no matter holds: no matter (the attention pipeline makes its matter, Stage 0), so never asked here.
 const lone = step(8, { importance: 1 });
 const ITEM = "entry_000000000009";
 
@@ -119,13 +119,13 @@ test("every open step of his is asked, or has a recorded ending", () => {
       .filter((s) => OWED_BY_HIM.includes(s.kind) && !s.ending)
       .map((s) => [s.ref, asked.has(v.id)] as const)
   );
-  // Each step of his the records hold is in the book, open, and its matter asked.
+  // Each step of his a matter holds is in the book, open, and its matter asked; the step and item no matter holds are not.
   expect(his.toSorted()).toEqual(
-    [reread, missed, quiet, mailer, overNoProof, byStopped, lone]
+    [reread, missed, quiet, mailer, overNoProof, byStopped]
       .map((o) => [o.id, true] as const)
-      .concat([[ITEM, true]])
       .toSorted()
   );
+  expect(his.some(([ref]) => ref === lone.id || ref === ITEM)).toBe(false);
   // A missed day asks with it as the deadline.
   expect(
     checks.find((c) => c.subject === missed.id)?.deadline?.slice(0, 10)

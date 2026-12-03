@@ -334,7 +334,6 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
           { id: "no", label: "Skip" },
         ],
         question: "Keep WhatsApp beacon?",
-        subject: waObs.id,
         title: "WhatsApp beacon",
       },
       now
@@ -350,7 +349,6 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
           { id: "no", label: "Skip" },
         ],
         question: "Keep iMessage beacon?",
-        subject: imObs.id,
         title: "iMessage beacon",
       },
       now

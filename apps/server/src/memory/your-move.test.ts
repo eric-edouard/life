@@ -44,7 +44,6 @@ const MATTER = {
     text: "The garden fence is painted",
   },
   id: "matter_000000000081",
-  lone: false,
   name: "Garden fence",
   newestOpenStep: WAIT,
   nextStep: {
