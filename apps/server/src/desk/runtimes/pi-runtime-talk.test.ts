@@ -23,7 +23,8 @@ test("a cancel ends what a talk runs and keeps its session open", async () => {
   );
   await pi.cancel(one.ref);
   expect(await hung.ended).toEqual({ ok: false, why: "cancelled" });
-  expect(await pi.state(one.ref)).toBe("running");
+  // Kept, idle: a desk turn may use the warm process.
+  expect(await pi.state(one.ref)).toBe("idle");
   await pi.stop(one.ref);
 });
 
@@ -33,7 +34,7 @@ test("talk keeps one pi across prompts and tells what its model says", async () 
   const one = await pi.talk(agent, null, "Hi.", (u) => heard.push(u));
   expect((await one.ended).ok).toBe(true);
   expect(heard).toContainEqual({ kind: "words", text: "hello" });
-  expect(await pi.state(one.ref)).toBe("running");
+  expect(await pi.state(one.ref)).toBe("idle");
   const two = await pi.talk(agent, null, "Again.", () => undefined);
   expect(two.ref).toBe(one.ref);
   expect((await two.ended).ok).toBe(true);
@@ -84,15 +85,24 @@ test("an answer holding a line separator is heard whole", async () => {
   expect(heard).toContainEqual({ kind: "words", text: "one\u2028two" });
 });
 
-test("a session another process keeps reads as running, and is never sent beside it", async () => {
-  const keeper = piRuntime(row);
-  const held = await keeper.talk(agent, null, "Hi.", () => undefined);
+test("a session another process holds reads as running, and is never sent beside it; Life's own warm one lets it go", async () => {
+  const pi = piRuntime(row);
+  const held = await pi.talk(agent, null, "Hi.", () => undefined);
   await held.ended;
-  const other = piRuntime(row);
-  expect(await other.state(held.ref)).toBe("running");
-  await expect(other.send(agent, held.ref, "A wake.")).rejects.toThrow();
-  await keeper.stop(held.ref);
-  expect(await other.state(held.ref)).toBe("idle");
+  expect(await pi.state(held.ref)).toBe("idle");
+  // Another process on the session (his terminal), not a child of Life's: bash exits, its pi-named sleep is orphaned.
+  Bun.spawnSync([
+    "bash",
+    "-c",
+    `(exec -a "pi --session ${held.ref}" sleep 30) >/dev/null 2>&1 &`,
+  ]);
+  try {
+    expect(await pi.state(held.ref)).toBe("running");
+    await expect(pi.send(agent, held.ref, "A wake.")).rejects.toThrow();
+  } finally {
+    Bun.spawnSync(["pkill", "-f", `pi --session ${held.ref}`]);
+  }
+  expect(await pi.state(held.ref)).toBe("idle");
 });
 
 test("a prompt pi takes as a command ends its turn at once", async () => {

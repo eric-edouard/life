@@ -82,7 +82,9 @@ export function readOpenSessionRecords(
     for (const n of names) {
       try {
         const r = recordOf(readFileSync(join(dir, n), "utf8"));
-        if (r) {
+        // His app's or a terminal's record wins over the agent SDK's on the same session: it is the one that holds it.
+        const had = r && live.get(r.sessionId);
+        if (r && !(had && !had.entrypoint.startsWith("sdk-"))) {
           live.set(r.sessionId, r);
         }
       } catch {

@@ -314,7 +314,7 @@ export function doorServer(desk: Desk, id: string) {
   );
   door(
     "change_registered_agent",
-    "The main session only, on his words (`said`, his own words of this ask, verbatim): his word about his registered agents, as the connector's tool takes it. Start one (on a matter's `step`: it goes to the agent that takes it, his words its goal; on a `project`; or `role` `personal`), `stop`, `resume`, `re_point`, `rename`, `change_model`, or `hand_over` (decision 78: `step` with `agent`, the matter to that agent; `step` with `runtime`, the matter to a new agent of its own there; `agent` with `runtime`, the whole agent there; its old agent writes its notes first, and the move's phase is then on `read_matter`). Never on the main session itself. The same change twice in one ask is done once. Returns what the desk did, or why not.",
+    "The main session only, on his words (`said`, his own words of this ask, verbatim): his word about his registered agents, as the connector's tool takes it. Start one (on a matter's `step`: it goes to the agent that takes it, his words its goal; on a `project`; or `role` `personal`), `stop`, `resume`, `re_point`, `rename`, `change_model`, or `hand_over` (decision 78: `step` with `agent`, the matter to that agent; `step` with `runtime`, the matter to a new agent of its own there; `agent` with `runtime`, the whole agent there; the new holder is told what the old session did since its notes, and the move's phase is then on `read_matter`). Never on the main session itself. The same change twice in one ask is done once. Returns what the desk did, or why not.",
     RegisteredAgentChange,
     async ({ said, ...change }, _, turn) => {
       if (change.agent === id) {

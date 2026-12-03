@@ -121,6 +121,8 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
   const t = setup();
   t.desk.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
+  // The queue's Stop: a runtime that can't steer, so the second ask waits its turn.
+  t.fake.isSteerless = true;
 
   const ask1 = askMainSession(
     t.desk,
@@ -206,6 +208,7 @@ test("sessionRuntime.talk aborts during open when signal fires and never prompts
     {
       block: async () => undefined,
       link: (r) => `test://${r}`,
+      readExchanges: () => Promise.resolve([]),
       readSessionState: async () => "idle",
     },
     async (_a, _resume, _opening) => {
@@ -224,6 +227,7 @@ test("sessionRuntime.talk aborts during open when signal fires and never prompts
           };
         },
         ref: "ses_new",
+        steer: () => Promise.resolve(false),
         stop: async () => undefined,
       };
     }

@@ -764,5 +764,5 @@ of the desk it applied: the agent it touched or why not, once), `report_line` (o
 move, decision 78, keyed by his ask: the agent it moves from or switches, the matter's `assignment_id` (none: a runtime
 switch), `to_agent` and `to_runtime`, a switch's `from_*` (runtime, model, effort, session, link) for its rollback,
 `asked_at`, `moved_at`, `failed_at` and `failed` (a `MoveFailure` code); its phase is worked out from it and its turns),
-`turn.move` (the move a notes turn, or a turn after the commit until one begins, belongs to), `runtime_block` (why each runtime
+`turn.move` (the move a turn after the commit belongs to, until one begins), `runtime_block` (why each runtime
 could not run at the desk's last look, `why` null when it could) and `runtime_fallback` (an agent on pi by the runtime fallback: its home `from_runtime` and `at`, one row per agent, deleted when it goes back or his move takes it elsewhere). Never deleted by hand.

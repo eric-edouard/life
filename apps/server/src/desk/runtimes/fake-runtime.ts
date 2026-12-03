@@ -6,6 +6,7 @@ import {
   SessionLive,
   type Update,
 } from "./contract";
+import type { Exchange } from "./session-exchanges";
 
 // A runtime for tests: sessions in memory. The test plays the agent (its door calls and its turn's end) and sets what
 // the runtime does: fail, forget a session, run a turn of his, end a run (with the usage it reports).
@@ -37,6 +38,8 @@ export function fakeRuntime() {
     lastRuns.set(ref, r);
     return r;
   };
+  /** Each session's exchanges, as its file would hold them (`readExchanges`). */
+  const exchanges = new Map<string, Exchange[]>();
   const fake = {
     /** Settles the session's last run as under way (after `holdBegun`). */
     begin(ref: string) {
@@ -48,10 +51,13 @@ export function fakeRuntime() {
     continued: [] as string[],
     /** Runs inside `send` before it answers: a turn that calls the door before its runtime's CLI returns. */
     duringSend: undefined as (() => Promise<void>) | undefined,
+    /** Runs inside `steer` before it answers: a steer on its way. */
+    duringSteer: undefined as (() => Promise<void>) | undefined,
     /** Runs inside `talk` while opening (before prompting): lets tests race Stop against session opening. */
     duringTalk: undefined as
       | ((signal?: AbortSignal) => Promise<void>)
       | undefined,
+    exchanges,
     /** Ends the session's last run, as its process exiting: with the `usage` it reports and, failed, its `why`; `isBegunLate`: its `begun` settles just after, as a transcript poll does. */
     exit(
       ref: string,
@@ -83,6 +89,8 @@ export function fakeRuntime() {
     },
     /** While set, `start` and `send` throw, as a CLI that fails. */
     isFailing: false as boolean,
+    /** It refuses every steer, as a runtime that can't. */
+    isSteerless: false as boolean,
     /** The sessions `keep` kept, in order. */
     kept: [] as string[],
     runtime: {
@@ -108,6 +116,7 @@ export function fakeRuntime() {
         fake.kept.push(ref);
         return Promise.resolve();
       },
+      readExchanges: (ref: string) => Promise.resolve(exchanges.get(ref) ?? []),
       async send(_agent, ref, message) {
         const s = sessions.get(ref);
         if (s?.running) {
@@ -142,6 +151,15 @@ export function fakeRuntime() {
           return Promise.resolve("gone");
         }
         return Promise.resolve(s.running ? "running" : "idle");
+      },
+      async steer(ref, text) {
+        await fake.duringSteer?.();
+        // A runtime that can't steer (`isSteerless`), or no run: refused.
+        if (fake.isSteerless || !sessions.get(ref)?.running) {
+          return false;
+        }
+        fake.steered.push({ ref, text });
+        return true;
       },
       stop(ref: string) {
         fake.stopped.push(ref);
@@ -182,6 +200,8 @@ export function fakeRuntime() {
       title?: string;
     }[],
     sessions,
+    /** Every steer it took, in order. */
+    steered: [] as { ref: string; text: string }[],
     /** The sessions `stop` was called for, in order. */
     stopped: [] as string[],
   };

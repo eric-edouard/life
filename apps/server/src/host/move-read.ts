@@ -10,7 +10,6 @@ import {
   agentOf,
   anchorsOf,
   openAssignmentOfMatter,
-  openAssignmentsOf,
   runtimeOf,
   type TurnRow,
 } from "./desk-read";
@@ -42,9 +41,6 @@ export interface MoveRow {
   to_agent: string | null;
   to_runtime: string | null;
 }
-
-/** The cause of a move's notes turn: the old agent writes its notes, then the move commits. */
-export const MOVE_NOTES = "move_notes";
 
 /** Why a move failed after apply: its first turn never began, its holder was stopped, the matter closed, the agent he named ended, the runtime could not run, the desk was full. */
 export type MoveFailure =
@@ -81,14 +77,11 @@ export const MOVE_REASONS = {
   withAgent: (name: string) => `It is already with the ${name} agent.`,
 } as const;
 
-export const moveOf = (db: Database, ask: string) =>
-  db.query<MoveRow, [string]>("select * from move where ask = ?").get(ask);
-
 /** The moves not over, oldest first: applied (its ask not refused), not failed, its first turn not begun. A move is serialized per agent and assignment, so they are few. */
 export const unfinishedMoves = (db: Database) =>
   db
     .query<MoveRow, []>(
-      `select m.* from move m join agent_change c on c.ask = m.ask where c.error is null and m.failed is null and not exists (select 1 from turn t where t.agent_id = coalesce(m.to_agent, m.agent_id) and t.move = m.ask and t.cause <> '${MOVE_NOTES}' and t.begun_at is not null) order by m.asked_at`
+      "select m.* from move m join agent_change c on c.ask = m.ask where c.error is null and m.failed is null and not exists (select 1 from turn t where t.agent_id = coalesce(m.to_agent, m.agent_id) and t.move = m.ask and t.begun_at is not null) order by m.asked_at"
     )
     .all();
 
@@ -101,25 +94,11 @@ export const moveOn = (
     m.assignment_id ? m.assignment_id === s.id : m.agent_id === s.agent_id
   );
 
-/** The assignments a move covers: the matter's, or each open one of the agent it switches. */
-export const moveScopeOf = (db: Database, m: MoveRow) =>
-  m.assignment_id
-    ? [m.assignment_id]
-    : openAssignmentsOf(db, m.agent_id).map((r) => r.id);
-
-/** A move's notes turns (cause `move_notes`, the old agent's, one per assignment). */
-export const notesTurnsOf = (db: Database, m: MoveRow) =>
-  db
-    .query<TurnRow, [string, string]>(
-      `select * from turn where agent_id = ? and move = ? and cause = '${MOVE_NOTES}' order by id`
-    )
-    .all(m.agent_id, m.ask);
-
 /** A move's newest turn after its commit (its holder's, on the matter or, for a switch, on any assignment), if written: a switch whose reopened session failed has a fresh one after it. */
 export const moveLatestTurnOf = (db: Database, m: MoveRow) =>
   db
     .query<TurnRow, [string, string]>(
-      `select * from turn t where agent_id = ? and move = ? and cause <> '${MOVE_NOTES}' and not exists (select 1 from session s where s.agent_id = t.agent_id and s.ref = t.session and s.why_ended = 'resume failed') order by id desc limit 1`
+      `select * from turn t where agent_id = ? and move = ? and not exists (select 1 from session s where s.agent_id = t.agent_id and s.ref = t.session and s.why_ended = 'resume failed') order by id desc limit 1`
     )
     .get(m.to_agent ?? m.agent_id, m.ask) ?? null;
 
@@ -147,8 +126,8 @@ function failureWordsOf(db: Database, m: MoveRow) {
 
 /**
  * Where move `m` stands, worked out from its row, its ask's `agent_change` and its turns: `failed` (refused at apply, or
- * failed after, with its sentence), `done` (its first turn began), `starting` (committed), or `notes` (how many of its
- * assignments' notes turns ended, of how many); with when it ended, for a read that shows it an hour after.
+ * failed after, with its sentence), `done` (its first turn began), or `starting` (under way: committed or about to be);
+ * with when it ended, for a read that shows it an hour after.
  */
 export function movePhaseOf(db: Database, m: MoveRow) {
   const refused = agentChangeOf(db, m.ask);
@@ -170,19 +149,8 @@ export function movePhaseOf(db: Database, m: MoveRow) {
   if (latest?.begun_at) {
     return { at: latest.begun_at, phase: "done" as const };
   }
-  if (m.moved_at) {
-    return { at: null, phase: "starting" as const };
-  }
-  const written = new Set(
-    notesTurnsOf(db, m).flatMap((t) => (t.ended_at ? [t.assignment_id] : []))
-  );
-  const scope = moveScopeOf(db, m);
-  return {
-    at: null,
-    done: scope.filter((id) => written.has(id)).length,
-    phase: "notes" as const,
-    total: scope.length,
-  };
+  // Before its commit too: what it moves goes once a turn running on it ends (`agent-moves.ts`).
+  return { at: null, phase: "starting" as const };
 }
 
 /** The newest move on assignment `id` (a matter move), or of agent `agent` (a runtime switch). */
@@ -413,7 +381,7 @@ export function matterMoveReadOf(
   };
 }
 
-/** What an agent's read shows of its names and its runtime switch (decision 78): `name`, `short`, `moveTo` or `moveBlocked`, and its newest `switch` (with how many notes are written while in `notes`). */
+/** What an agent's read shows of its names and its runtime switch (decision 78): `name`, `short`, `moveTo` or `moveBlocked`, and its newest `switch`. */
 export function agentMoveReadOf(db: Database, id: string, now: number) {
   const a = agentOf(db, id);
   if (!a) {
@@ -421,18 +389,12 @@ export function agentMoveReadOf(db: Database, id: string, now: number) {
   }
   const m = latestMoveOf(db, { agent: id });
   const shown = shownMoveOf(db, m, now);
-  const phase = m && shown ? movePhaseOf(db, m) : null;
   return {
     ...namesOf(a),
     ...moveToOf(db, a),
     ...(shown
       ? {
-          switch: {
-            ...shown,
-            ...(phase?.phase === "notes"
-              ? { done: phase.done, total: phase.total }
-              : {}),
-          },
+          switch: shown,
         }
       : {}),
   };

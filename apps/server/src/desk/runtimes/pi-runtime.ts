@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { clock, DAY } from "../../core/clock";
-import { writeWhole } from "../../core/files";
+import { linesOf, writeWhole } from "../../core/files";
 import { LIFE_CODE_DIR, PI_DIR } from "../../core/paths";
 import { HOME, isOwnLife } from "../../core/platform";
 import { exec } from "../../core/proc";
@@ -33,6 +33,7 @@ import {
 } from "./contract";
 import {
   GATED_KEYS,
+  isRunByAnother,
   loginEnvLess,
   readSendFacts,
   type SessionState,
@@ -42,6 +43,7 @@ import { PI_EXTENSION_ENV, PI_PROVIDER, type PiProvider } from "./pi-extension";
 import { closeDanglingCalls } from "./pi-session-repair";
 import type { PiTerminalLaunch } from "./pi-terminal";
 import { providerPause } from "./provider-pause";
+import { piExchangesOf } from "./session-exchanges";
 import { LAUNCH_WITHIN_MS, sessionRuntime } from "./session-runtime";
 
 /** The session file of `ref` under `sessions`, if pi wrote one (`<time>_<ref>.jsonl`). */
@@ -412,15 +414,16 @@ export function piRowOf(
       : undefined,
     // pi has no app to open: its session stays in pi's own file on the Mac.
     link: () => "",
+    // biome-ignore lint/suspicious/useAwait: async, so a read that throws is a rejected read
+    async readExchanges(ref) {
+      const file = piSessionFileOf(sessions, ref);
+      return file ? piExchangesOf(linesOf(file)) : [];
+    },
     async readSessionState(ref): Promise<SessionState> {
       // A pi on this session that the desk does not drive (his terminal, an orphaned run): never a second one beside it.
-      const { code } = await exec([
-        "pgrep",
-        "-f",
-        "--",
-        `--session(-id)?[= ][^ ]*${ref}`,
-      ]);
-      if (code === 0) {
+      if (
+        await isRunByAnother(["-f", "--", `--session(-id)?[= ][^ ]*${ref}`])
+      ) {
         return "running";
       }
       return piSessionFileOf(sessions, ref) ? "idle" : "gone";

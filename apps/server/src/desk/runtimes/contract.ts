@@ -3,6 +3,8 @@
 // `session-runtime.ts`). Each turn is one run the runtime starts: one subprocess whose turn end (`ended`) the desk's
 // turn lifecycle settles (`settleAgentTurn`, `desk/agent-turns/settle-agent-turn.ts`). The main session's runs (`talk`) share one process kept open across them.
 
+import type { Exchange } from "./session-exchanges";
+
 /** The variable a runtime's process gets its door's key in (Claude expands it in the door's header; pi's extension reads it). */
 export const DOOR_KEY_ENV = "LIFE_DESK_KEY";
 
@@ -123,6 +125,8 @@ export interface Runtime {
    * moves never wait on it.
    */
   paused?: (model: string | null) => string | undefined;
+  /** Session `ref`'s exchanges as its own file holds them (`session-exchanges.ts`), read for a move's delta; none when it has no file. */
+  readExchanges: (ref: string) => Promise<Exchange[]>;
   /** Launches `message` in the session now, answering once the run is launched (`Run.begun` says when the turn is under way); refused with `SessionLive` while anything else runs it. */
   send: (agent: Agent, ref: string, message: string) => Promise<Run>;
   /** Starts a session in `agent.folder` with `brief` as its first message, answering once its run is launched: its ref, and a link that opens it. */
@@ -132,6 +136,11 @@ export interface Runtime {
   ) => Promise<Run & { link: string; ref: string }>;
   /** Whether the session is live now (the desk's turn, or his app or CLI running it, between his turns too), idle, or no longer known (deleted, archived). */
   state: (ref: string) => Promise<"running" | "idle" | "gone">;
+  /**
+   * Gives what session `ref`'s `talk` runs `text` mid-run, as Nod steers (3 Dec 2026): Claude at its next step
+   * (`priority: "next"`), Codex by `turn/steer`, pi by its `steer`. True once the runtime took it; false when no talk runs.
+   */
+  steer: (ref: string, text: string) => Promise<boolean>;
   /** Stops the desk's own run of the session, if one runs (never his app's process), and closes it if kept. */
   stop: (ref: string) => Promise<void>;
   /**

@@ -17,7 +17,12 @@ import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
 import type { Desk } from "./desk-store";
 import { carriedOf, freshenSession, isOutgrown } from "./main-session-fresh";
 import { hearAnswer } from "./main-session-lines";
-import { type Ask, MAIN_BRIEF, messageOf } from "./main-session-prompt";
+import {
+  type Ask,
+  MAIN_BRIEF,
+  messageOf,
+  steeredOf,
+} from "./main-session-prompt";
 import {
   roleAssignmentOf,
   roleStartBlockOf,
@@ -71,7 +76,11 @@ type AskPhase = "queued" | "opening" | "running" | "settled";
 interface ActiveAsk {
   abort: AbortController;
   cancelRun?: () => Promise<void>;
+  /** Its answer, once its turn is under way. */
+  ended?: Promise<MainSessionAnswer>;
   phase: AskPhase;
+  /** Gives its running turn his next ask's words (`Runtime.steer`): whether the runtime took them. */
+  steer?: (next: Ask) => Promise<boolean>;
 }
 
 interface Heard extends ActiveAsk {
@@ -94,7 +103,8 @@ interface TurnState {
   /** His words are what he tapped (`MainSessionAsk.tap`). */
   isTap: boolean;
   say: (l: MainSessionLine) => void;
-  words: string;
+  /** His words of the ask, then of each ask steered into its turn. */
+  words: string[];
 }
 const turnsOf = new WeakMap<Desk["db"], Map<number, TurnState>>();
 const turnsIn = (db: Desk["db"]) => {
@@ -111,7 +121,7 @@ const turnsIn = (db: Desk["db"]) => {
 export function hisWordsIn(desk: Desk, turn: number | undefined, said: string) {
   const words =
     turn === undefined ? undefined : turnsIn(desk.db).get(turn)?.words;
-  const found = words === undefined ? null : locate(said, [words]);
+  const found = words === undefined ? null : locate(said, words);
   if (!found) {
     throw new Error(
       "Not done: `said` must be his own words of this ask, verbatim (8 characters at least)."
@@ -255,9 +265,27 @@ async function answer(
   const { db } = desk;
   const q = queueOf.get(db) ?? { last: Promise.resolve(), waiting: 0 };
   queueOf.set(db, q);
-  // A second ask while one runs waits its turn: Life's eyes on his words at once, with no model turn.
+  // A second ask while one runs: Life's eyes on his words at once. Written words go into the running turn when its
+  // runtime takes them (Nod's steering, 3 Dec 2026); else, and behind a queued ask, they wait their turn.
   if (q.waiting > 0) {
     lifeReacts(desk, entry, EYES, say);
+  }
+  const running = currentAskOf.get(db);
+  if (
+    q.waiting === 1 &&
+    !ask.spoken &&
+    running?.phase === "running" &&
+    running.ended &&
+    (await running.steer?.(ask))
+  ) {
+    asked();
+    handle.phase = "running";
+    handle.cancelRun = running.cancelRun;
+    // A Stop that came while the steer was on its way stops the turn it went into.
+    if (handle.abort.signal.aborted) {
+      await handle.cancelRun?.();
+    }
+    return steeredEnd(db, entry, await running.ended);
   }
   const before = q.last;
   const slot = Promise.withResolvers<void>();
@@ -275,13 +303,31 @@ async function answer(
   handle.phase = "opening";
   currentAskOf.set(db, handle);
   try {
-    return await answerNow(desk, ask, entry, say, handle, asked);
+    handle.ended = answerNow(desk, ask, entry, say, handle, asked);
+    return await handle.ended;
   } finally {
     if (currentAskOf.get(db) === handle) {
       currentAskOf.delete(db);
     }
     slot.resolve();
   }
+}
+
+/**
+ * How an ask steered into a running turn ends, with that turn: its words answered there (a reaction alone here), or the
+ * same failure.
+ */
+function steeredEnd(
+  db: Desk["db"],
+  entry: number,
+  ran: MainSessionAnswer
+): MainSessionAnswer {
+  if (ran.kind !== "reply") {
+    endEntryWith(db, entry, ran.what, true);
+    return { entry, kind: "error", what: ran.what };
+  }
+  answerEntry(db, entry, { refs: [], text: "" });
+  return { acts: [], entry, kind: "reply", reaction: EYES, refs: [], text: "" };
 }
 
 /**
@@ -360,7 +406,7 @@ async function answerNow(
     isSpoken: ask.spoken !== undefined,
     isTap: ask.tap === true,
     say,
-    words: ask.words ?? "",
+    words: [ask.words ?? ""],
   };
   const heard = hearAnswer(desk, entry, ask.catalog, say, (emoji) =>
     lifeReacts(desk, entry, emoji, say)
@@ -397,6 +443,18 @@ async function answerNow(
         const cancelRun = () => runtime.cancel(run.ref).catch(() => undefined);
         handle.phase = "running";
         handle.cancelRun = cancelRun;
+        handle.steer = async (next) => {
+          // His words of the steered ask count as this ask's (`hisWordsIn`) from before the turn can act on them.
+          const words = next.words ?? "";
+          state.words.push(words);
+          const isTaken = await runtime
+            .steer(run.ref, steeredOf(db, next))
+            .catch(() => false);
+          if (!isTaken) {
+            state.words.splice(state.words.lastIndexOf(words), 1);
+          }
+          return isTaken;
+        };
         if (signal.aborted) {
           await cancelRun();
         }

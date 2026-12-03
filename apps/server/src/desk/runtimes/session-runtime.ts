@@ -14,26 +14,21 @@ import {
 import type { SessionState } from "./host-sessions";
 import type { providerPause } from "./provider-pause";
 
-// The one runtime (`contract.ts`): runs, warm sessions and the live map over a connection that one program process holds
-// on one session (`Connection`), opened by the runtime's own protocol (`Open`: Claude Agent SDK in
-// `claude-sdk-runtime.ts`, Codex app-server in `codex-app-runtime.ts`, pi's RPC in `pi-runtime.ts`). One process per
-// turn, closed when the run ends: a turn is one run, his app may open the session
-// between turns. The one exception is `talk` (the main session, Ask Life): its process is kept open across prompts, so
-// his next words pay no start, and closed after `KEEP_WARM_MS` without one. Nothing is written to disk: `live` holds the
-// runs this process drives, and a desk restart ends a running turn (its process dies with its pipe), which the desk's
-// retry covers. This file names no runtime and no protocol.
+// The one runtime (`contract.ts`): runs and warm sessions over a connection that one program process holds on one
+// session (`Connection`), opened by the runtime's own protocol (`Open`: Claude Agent SDK in `claude-sdk-runtime.ts`,
+// Codex app-server in `codex-app-runtime.ts`, pi's RPC in `pi-runtime.ts`). Each agent's process is kept open across its
+// runs (a desk turn's `send` and `start`, the main session's `talk`), so its next turn pays no start, and closed after
+// `KEEP_WARM_MS` without one (3 Dec 2026, after Nod's warm runtimes). A kept session idle reads idle; the moment another
+// process holds it (his app opened it) Life's is closed and it reads running, so his app never shares it. Nothing is
+// written to disk: `kept` holds the processes this one drives, and a desk restart ends a running turn (its process dies
+// with its pipe), which the desk's retry covers. This file names no runtime and no protocol.
 
 /** Everything from the spawn to the prompt being sent must finish within this, else the process is killed and the launch fails. */
 export const LAUNCH_WITHIN_MS = 30_000;
-/** How long a session kept open by `talk` or `keep` stays open without a prompt (the study's presence, 21 Nov 2026). */
-const KEEP_WARM_MS = 5 * MIN;
+/** How long a kept session stays open without a prompt (the study's presence, 21 Nov 2026). */
+export const KEEP_WARM_MS = 5 * MIN;
 /** A closed run's process has this long to exit before it is killed. */
 export const EXIT_WITHIN_MS = 5000;
-
-/** A run this process drives, or a session it keeps open (`talk`): a way to stop it. */
-interface Active {
-  stop: () => Promise<void>;
-}
 
 /** A way to kill an adapter while `open` runs: a kill asked before its spawn kills it at its spawn. */
 export interface Opening {
@@ -50,14 +45,17 @@ export const openingOf = (): Opening => {
   return o;
 };
 
-/** A session kept open across prompts (`talk`, `keep`), reserved in `kept` and `live` before it opens (`ready`). */
+/** A session kept open across prompts, reserved in `kept` before it opens (`ready`). */
 interface Kept {
-  active: Active;
   /** Its agent, while its session is new: listed in his app (`listInApp`) once Life's process lets it go. ponytail: in memory, so a restart before that close drops this one listing. */
   agentToList?: Agent;
   c?: Connection;
   id: string;
+  /** It answers him (`talk`, `keep`): opened at an ask's effort; a desk turn's is not. */
+  isAsk: boolean;
   isPrompting: boolean;
+  /** The agent's model and effort it was opened with: a change (`change_model`) opens it again. */
+  model: string;
   opening: Opening;
   ready: Promise<Connection>;
   ref?: string;
@@ -76,17 +74,19 @@ export interface Connection {
   /** Sends `message` as one run on the session; `onUpdate` hears what its model says and does. */
   prompt: (message: string, onUpdate?: (u: Update) => void) => Run;
   ref: string;
+  /** Gives the running prompt `text` as his words mid-run (`Runtime.steer`): true once the runtime took it. */
+  steer: (text: string) => Promise<boolean>;
   /** Cancels the running prompt and waits for its end, its process killed after `EXIT_WITHIN_MS`; never prompted, nothing. */
   stop: () => Promise<void>;
 }
 
 /**
- * A runtime's process for agent `a`'s session, in its folder: a stop while it opens kills it (the open fails); `exited`
- * settles when it is gone; `close` ends its input and kills it past `EXIT_WITHIN_MS`; `stopping` waits for a stopped
- * run's end and kills it past `EXIT_WITHIN_MS`.
+ * A runtime's process for agent `a`'s session (none: a server of every agent's, Codex's), in its folder: a stop while it
+ * opens kills it (the open fails); `exited` settles when it is gone; `close` ends its input and kills it past
+ * `EXIT_WITHIN_MS`; `stopping` waits for a stopped run's end and kills it past `EXIT_WITHIN_MS`.
  */
 export function spawnFor(
-  a: Agent,
+  a: { folder: string; id?: string },
   command: string[],
   env: Record<string, string>,
   opening: Opening
@@ -94,7 +94,7 @@ export function spawnFor(
   const child = spawn(command[0] ?? "", command.slice(1), {
     cwd: a.folder,
     // `LIFE_DESK_AGENT`: the resource sample sums the runtime and every tool it runs under its agent (`agentPidsOf`).
-    env: { ...cliEnv(), ...env, LIFE_DESK_AGENT: a.id },
+    env: { ...cliEnv(), ...env, ...(a.id ? { LIFE_DESK_AGENT: a.id } : {}) },
     // Its stderr goes to the desk's own process log (~/Library/Logs), never the event log: it quotes the agent.
     stdio: ["pipe", "pipe", "inherit"],
   });
@@ -255,6 +255,7 @@ export interface SessionRow {
   continueOnMac?: (a: Agent, ref: string) => Promise<void>;
   link: (ref: string) => string;
   listInApp?: (a: Agent, ref: string) => Promise<void>;
+  readExchanges: Runtime["readExchanges"];
   readSessionState: (ref: string) => Promise<SessionState>;
 }
 
@@ -311,73 +312,16 @@ export function sessionRuntime(
   open: Open,
   keepWarm = KEEP_WARM_MS
 ): Runtime {
-  const live = new Map<string, Active>();
-  /** The sessions kept open across prompts (`talk`), by agent, each closed after `KEEP_WARM_MS` without a prompt. */
+  /** The sessions kept open across prompts, by agent, each closed after `keepWarm` without a prompt. */
   const kept = new Map<string, Kept>();
+  /** The kept session on `ref`. */
+  const keptOn = (ref: string) => [...kept.values()].find((k) => k.ref === ref);
 
-  /**
-   * One run on a session of its own process (`send`, `start`): the process is closed when the run ends, so his app may
-   * open the session between turns. A resumed session is in `live` from the first synchronous step, else once it exists.
-   */
-  async function launch(
-    a: Agent,
-    message: string,
-    resume?: string,
-    afterClose?: (ref: string) => Promise<void> | void
-  ) {
-    let c: Connection | undefined;
-    const opening = openingOf();
-    const active: Active = {
-      stop: () => {
-        if (c) {
-          return c.stop();
-        }
-        opening.kill(); // still launching: the launch fails
-        return Promise.resolve();
-      },
-    };
-    if (resume) {
-      live.set(resume, active);
-    }
-    try {
-      c = await open(a, resume, opening);
-    } catch (error) {
-      live.delete(resume ?? "");
-      throw error;
-    }
-    live.set(c.ref, active);
-    const run = c.prompt(promptOf(c, a, message));
-    const opened = c;
-    let isEnded = false;
-    // If the child process exits while `run.ended` stays unresolved (lost transport), drop `live` so `state` reflects
-    // reality and `endLostTurns` can reconcile the wedged turn. Yield one macrotask so any multi-hop `run.ended` chain
-    // driven by `c.exited` (e.g. codex's `tracked`) drains and sets `isEnded = true` first.
-    c.exited.then(async () => {
-      await Bun.sleep(0);
-      if (!isEnded && live.get(opened.ref) === active) {
-        live.delete(opened.ref);
-      }
-    });
-    const ended = run.ended.then(async (end) => {
-      isEnded = true;
-      await opened.close();
-      await afterClose?.(opened.ref);
-      if (live.get(opened.ref) === active) {
-        live.delete(opened.ref);
-      }
-      return end;
-    });
-    return { begun: run.begun, ended, ref: c.ref };
-  }
-
-  /** Forgets kept session `k`, if it is still the one kept: its timer, its place in `kept` and in `live`. */
+  /** Forgets kept session `k`, if it is still the one kept: its timer and its place in `kept`. */
   const forget = (k: Kept) => {
     clearTimeout(k.timer);
     if (kept.get(k.id) === k) {
       kept.delete(k.id);
-    }
-    if (k.ref && live.get(k.ref) === k.active) {
-      live.delete(k.ref);
     }
   };
 
@@ -391,10 +335,6 @@ export function sessionRuntime(
     }
     await k.c.stop();
     await k.c.close();
-    // A new session is listed in his app once no process of Life's runs it, once (a resumed one is listed already).
-    if (k.agentToList) {
-      await row.listInApp?.(k.agentToList, k.c.ref);
-    }
   };
 
   /** Closes kept session `k` once it has had no prompt for `keepWarm`. */
@@ -442,63 +382,109 @@ export function sessionRuntime(
     }
   }
 
+  const modelKeyOf = (a: Agent) => `${a.model ?? ""}|${a.effort ?? ""}`;
+
   /**
-   * Agent `a`'s kept session on `ref` (null: the one kept, else a new one), opened when none is kept. It is reserved in
-   * `kept` and `live` in the same synchronous step as the checks, so a `send`, a `keep` or a `talk` racing it waits on
-   * it or is refused; a session his app runs is refused, as `send` refuses it. A kept session on another ref is closed,
-   * unless it is answering.
+   * Agent `a`'s kept session on `ref` (null: the one kept, or with `isNew` a new one), opened when none fits. It is
+   * reserved in `kept` in the same synchronous step as the checks, so a `send`, a `keep` or a `talk` racing it waits on it
+   * or is refused; a session another process runs is refused. A kept session on another ref, or opened at another effort or model,
+   * is closed first, unless it is answering.
    */
-  async function keptOf(a: Agent, ref: string | null, signal?: AbortSignal) {
+  async function keptOf(
+    a: Agent,
+    ref: string | null,
+    {
+      isAsk,
+      isNew = false,
+      signal,
+    }: { isAsk: boolean; isNew?: boolean; signal?: AbortSignal }
+  ) {
     if (signal?.aborted) {
       throw new PrePromptCancelled("cancelled");
     }
     const k = kept.get(a.id);
-    if (k && (ref === null || k.ref === ref)) {
+    if (
+      k &&
+      !isNew &&
+      (ref === null || k.ref === ref) &&
+      k.isAsk === isAsk &&
+      k.model === modelKeyOf(a)
+    ) {
       await awaitReady(k.ready, signal);
       return k;
     }
     if (k?.isPrompting) {
       throw new SessionLive(`session ${k.ref} is answering`);
     }
-    if (ref && live.has(ref)) {
+    // Another agent's kept session on it: never two processes on one session.
+    if (ref && keptOn(ref) && keptOn(ref) !== k) {
       throw new SessionLive(`session ${ref} is running`);
     }
     const made = {
       // Only a session this call makes is new; one resumed was listed when it was.
       agentToList: ref === null ? a : undefined,
       id: a.id,
+      isAsk,
       isPrompting: false,
+      model: modelKeyOf(a),
       opening: openingOf(),
       ref: ref ?? undefined,
     } as Kept;
-    made.active = { stop: () => closeKept(made) };
+    // The one before it is let go first: its process gone before another opens.
+    const closing = k ? closeKept(k).catch(() => undefined) : undefined;
     kept.set(a.id, made);
-    if (ref) {
-      live.set(ref, made.active);
-    }
-    if (k) {
-      closeKept(k).catch(() => undefined);
-    }
     made.ready = (async () => {
+      await closing;
       if (ref && (await row.readSessionState(ref)) === "running") {
         throw new SessionLive(`session ${ref} is running`);
       }
-      // A kept session answers him (`talk`, `keep`): it thinks at an ask's effort.
-      const c = await open(a, ref ?? undefined, made.opening, true);
+      const c = await open(a, ref ?? undefined, made.opening, isAsk);
       made.c = c;
       made.ref = c.ref;
       if (kept.get(a.id) !== made) {
         await c.close();
         throw new SessionLive(`session ${c.ref} was closed while it opened`);
       }
-      live.set(c.ref, made.active);
-      // A process that dies (a crash, a kill) is no longer kept: the next talk opens another.
-      c.exited.then(() => forget(made));
+      // A process gone (closed, crashed, killed) is no longer kept: the next run opens another. A new session is listed
+      // in his app then, once no process of Life's runs it (a resumed one is listed already).
+      c.exited.then(async () => {
+        forget(made);
+        if (made.agentToList) {
+          await row.listInApp?.(made.agentToList, c.ref);
+        }
+      });
       return c;
     })();
     made.ready.catch(() => forget(made));
     await awaitReady(made.ready, signal, made);
     return made;
+  }
+
+  /** Prompts kept session `k` with `message` as one run: it stays kept, its `keepWarm` counted from the run's end. */
+  function promptOn(
+    k: Kept,
+    a: Agent,
+    message: string,
+    onUpdate?: (u: Update) => void,
+    onEnded?: (ok: boolean) => void
+  ) {
+    const { c } = k;
+    // A stop between its open and here closed it: refused as a session not taken.
+    if (!c || k.isPrompting || kept.get(a.id) !== k) {
+      throw new SessionLive(`session ${k.ref} is answering or closed`);
+    }
+    k.isPrompting = true;
+    clearTimeout(k.timer);
+    const run = c.prompt(promptOf(c, a, message), onUpdate);
+    const ended = run.ended.then((end) => {
+      onEnded?.(end.ok);
+      k.isPrompting = false;
+      if (kept.get(k.id) === k) {
+        keepFor(k);
+      }
+      return end;
+    });
+    return { begun: run.begun, ended, link: row.link(c.ref), ref: c.ref };
   }
 
   /** The kept session on `ref` while its talk runs. */
@@ -510,69 +496,73 @@ export function sessionRuntime(
     async cancel(ref) {
       await answeringOn(ref)?.c?.stop();
     },
-    continueOnMac: row.continueOnMac,
+    continueOnMac:
+      row.continueOnMac &&
+      (async (a, ref) => {
+        // His app takes the session: Life's warm process lets it go first.
+        const k = keptOn(ref);
+        if (k) {
+          await closeKept(k);
+        }
+        await row.continueOnMac?.(a, ref);
+      }),
     async keep(a, ref) {
-      const k = await keptOf(a, ref);
+      const k = await keptOf(a, ref, { isAsk: true });
       if (!k.isPrompting) {
         keepFor(k);
       }
     },
+    readExchanges: row.readExchanges,
     async send(a, ref, message) {
-      // A turn running beside his would branch the conversation. After the awaited read, `live` is looked at again and
-      // set in the same synchronous step (`launch`'s first), so two sends can't both pass.
-      if (
-        live.has(ref) ||
-        (await runtime.state(ref)) === "running" ||
-        live.has(ref)
-      ) {
+      // A turn running beside his would branch the conversation: one kept idle reads idle unless another process holds it.
+      if ((await runtime.state(ref)) === "running") {
         throw new SessionLive(`session ${ref} is running`);
       }
-      return await launch(a, message, ref);
+      return promptOn(await keptOf(a, ref, { isAsk: false }), a, message);
     },
     async start(a, brief) {
-      // Listed in his app once Life's process closed it, before `live` releases and the turn ends, so no next turn
-      // opens beside the import and `endLostTurns` never races `listInApp`.
-      const { begun, ended, ref } = await launch(a, brief, undefined, (r) =>
-        row.listInApp?.(a, r)
+      // A new session is listed in his app once Life's process lets it go (`closeKept`).
+      return promptOn(
+        await keptOf(a, null, { isAsk: false, isNew: true }),
+        a,
+        brief
       );
-      return {
-        begun,
-        ended,
-        link: row.link(ref),
-        ref,
-      };
     },
-    state: (ref) =>
-      live.has(ref) ? Promise.resolve("running") : row.readSessionState(ref),
+    async state(ref) {
+      const k = keptOn(ref);
+      if (!k) {
+        return row.readSessionState(ref);
+      }
+      if (k.isPrompting || !k.c) {
+        return "running";
+      }
+      // Idle in Life's process: free, unless another holds it too (his app opened it), and then Life's lets it go.
+      if ((await row.readSessionState(ref)) !== "running") {
+        return "idle";
+      }
+      if (!k.isPrompting) {
+        await closeKept(k);
+      }
+      return "running";
+    },
+    steer: async (ref, text) =>
+      (await answeringOn(ref)?.c?.steer(text)) ?? false,
     async stop(ref) {
-      await live.get(ref)?.stop();
+      const k = keptOn(ref);
+      if (k) {
+        await closeKept(k);
+      }
     },
     async talk(a, ref, message, onUpdate, signal) {
       if (signal?.aborted) {
         throw new PrePromptCancelled("cancelled");
       }
-      const k = await keptOf(a, ref, signal);
+      const k = await keptOf(a, ref, { isAsk: true, signal });
       if (signal?.aborted) {
         throw new PrePromptCancelled("cancelled");
       }
-      const { c } = k;
-      // A stop between its open and here closed it: refused as a session not taken (the ask keeps no retry key).
-      if (!c || k.isPrompting || kept.get(a.id) !== k) {
-        throw new SessionLive(`session ${k.ref} is answering or closed`);
-      }
-      k.isPrompting = true;
-      clearTimeout(k.timer);
       const timed = timedAsk(a.id, onUpdate);
-      const run = c.prompt(promptOf(c, a, message), timed.onUpdate);
-      const ended = run.ended.then((end) => {
-        timed.ended(end.ok);
-        k.isPrompting = false;
-        if (kept.get(k.id) === k) {
-          keepFor(k);
-        }
-        return end;
-      });
-      return { begun: run.begun, ended, link: row.link(c.ref), ref: c.ref };
+      return promptOn(k, a, message, timed.onUpdate, timed.ended);
     },
   };
   return runtime;

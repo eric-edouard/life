@@ -15,7 +15,6 @@ import {
   type TurnRow,
   turnOf,
 } from "../../host/desk-read";
-import { MOVE_NOTES } from "../../host/move-read";
 import { inForceOf } from "../../memory/instructions";
 import type { TurnOutcome } from "../../records/registered-agent";
 import { commitAgentFiles, rulesOf, stopOpenRun } from "../agent-actions";
@@ -236,20 +235,18 @@ export const markTurnBegun = (db: Desk["db"], turn: number) =>
     }
     db.run("update turn set begun_at = ? where id = ?", [now(), turn]);
     log("desk.turn", { assignment: t.assignment_id, phase: "begun", turn });
-    if (t.cause !== MOVE_NOTES) {
-      const selected = activeTurnOf(db, turn)?.selectedEvents;
-      if (selected && selected.length > 0) {
-        for (const e of selected) {
-          const { changes } = db.run(
-            "update event set handed = handed + 1 where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null",
-            [e.assignmentId, e.rowid, e.eventId, e.receivedAt]
+    const selected = activeTurnOf(db, turn)?.selectedEvents;
+    if (selected && selected.length > 0) {
+      for (const e of selected) {
+        const { changes } = db.run(
+          "update event set handed = handed + 1 where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null",
+          [e.assignmentId, e.rowid, e.eventId, e.receivedAt]
+        );
+        if (changes > 0) {
+          db.run(
+            "insert or ignore into turn_event (turn_id, assignment_id, event_rowid, event_id, received_at) values (?, ?, ?, ?, ?)",
+            [turn, e.assignmentId, e.rowid, e.eventId, e.receivedAt]
           );
-          if (changes > 0) {
-            db.run(
-              "insert or ignore into turn_event (turn_id, assignment_id, event_rowid, event_id, received_at) values (?, ?, ?, ?, ?)",
-              [turn, e.assignmentId, e.rowid, e.eventId, e.receivedAt]
-            );
-          }
         }
       }
     }
@@ -352,29 +349,27 @@ export function closeTurnInTx(
     .all(t.id);
   db.run("delete from turn_event where turn_id = ?", [t.id]);
   applyUsage(db, t, usage);
-  if (outcome !== "notes") {
-    log("desk.turn", {
-      assignment: t.assignment_id,
-      ok: outcome !== "failed",
-      outcome,
-      phase: "ended",
-      tokensOut: usage?.tokensOut,
-      turn: t.id,
-    });
-    if (outcome !== "cut" && handed.length > 0) {
-      const sql =
-        outcome === "waited" || outcome === "finished"
-          ? "update event set consumed_at = ? where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null"
-          : `update event set dropped_at = ? where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and handed >= ${MAX_HANDED} and consumed_at is null and dropped_at is null`;
-      for (const e of handed) {
-        db.run(sql, [
-          at,
-          e.assignment_id,
-          e.event_rowid,
-          e.event_id,
-          e.received_at,
-        ]);
-      }
+  log("desk.turn", {
+    assignment: t.assignment_id,
+    ok: outcome !== "failed",
+    outcome,
+    phase: "ended",
+    tokensOut: usage?.tokensOut,
+    turn: t.id,
+  });
+  if (outcome !== "cut" && handed.length > 0) {
+    const sql =
+      outcome === "waited" || outcome === "finished"
+        ? "update event set consumed_at = ? where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null"
+        : `update event set dropped_at = ? where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and handed >= ${MAX_HANDED} and consumed_at is null and dropped_at is null`;
+    for (const e of handed) {
+      db.run(sql, [
+        at,
+        e.assignment_id,
+        e.event_rowid,
+        e.event_id,
+        e.received_at,
+      ]);
     }
   }
   options?.settleInTx?.(db, t, outcome);
@@ -522,11 +517,7 @@ export async function settleAgentTurn(
   }
   const { usage } = end;
   let closed = false;
-  if (t.cause === MOVE_NOTES) {
-    closed = db.transaction(() =>
-      closeTurnInTx(db, t, "notes", usage, options)
-    )();
-  } else if (!end.ok) {
+  if (!end.ok) {
     closed = db.transaction(() => {
       const ok = closeTurnInTx(db, t, "failed", usage, options);
       if (

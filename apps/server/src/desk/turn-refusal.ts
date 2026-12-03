@@ -6,7 +6,6 @@ import {
   MAIN_ASK,
   openTurn,
 } from "../host/desk-read";
-import { MOVE_NOTES } from "../host/move-read";
 import { hasUnreadQuestion } from "./agent-questions";
 import type { Desk } from "./desk-store";
 
@@ -14,8 +13,8 @@ import type { Desk } from "./desk-store";
 // themselves (`agent-actions.ts`).
 
 /**
- * Why the door refuses tool `name` on a desk turn of cause `cause` (none outside one) of `a` on `s`: a move's notes turn only writes its notes
- * (`agent-moves.ts`); the main session's acts are its own; and a turn waits or finishes only once it read his question
+ * Why the door refuses tool `name` on a desk turn of cause `cause` (none outside one) of `a` on `s`: the main session's
+ * acts are its own; and a turn waits or finishes only once it read his question
  * to it (`hasUnreadQuestion`). Null: it may go.
  */
 export function turnRefusalOf(
@@ -25,13 +24,6 @@ export function turnRefusalOf(
   a: AgentRow | null,
   s: AssignmentRow
 ) {
-  if (
-    cause === MOVE_NOTES &&
-    name !== "write_notes" &&
-    name !== "read_packet"
-  ) {
-    return "Not done: this turn only writes your notes before the move (`write_notes`), then stops.";
-  }
   // The main session (Ask Life): on a turn of his words, a card (`request_decision`), its reads of the desk and its acts,
   // each act of his words (`said`); nothing else of the door, and no other agent has them.
   if (cause === MAIN_ASK || a?.role === "main") {

@@ -50,14 +50,14 @@ private func agents(status: String = "waiting", role: String? = nil, extra: [Str
     let read = try agents(extra: [
         "name": "Halden house agent", "short": "Halden house",
         "moveBlocked": ["runtime": "codex", "reason": "Codex can't run on your Mac right now."],
-        "switch": ["id": "ask_2", "phase": "notes", "done": 1, "total": 3],
+        "switch": ["id": "ask_2", "phase": "starting"],
     ])
     let agent = try #require(read.agents.first)
     #expect(agent.name == "Halden house agent")
     #expect(agent.moveBlocked?.reason == "Codex can't run on your Mac right now.")
-    #expect(agent.switch == AgentMove(id: "ask_2", phase: .notes, done: 1, total: 3))
+    #expect(agent.switch == AgentMove(id: "ask_2", phase: .starting))
     #expect(read.refused?.first?.error == "No agent holds this matter.")
-    #expect(MoveWords.underWay(try #require(agent.switch), runtime: .codex) == "Writing notes, 2 of 3…")
+    #expect(MoveWords.underWay(try #require(agent.switch), runtime: .codex) == "Starting on Codex…")
 }
 
 @Test func theMoveOfferedIsBackToAnAgentAtWorkElseToTheOtherProgram() throws {
@@ -89,9 +89,10 @@ private func agents(status: String = "waiting", role: String? = nil, extra: [Str
     #expect(
         AgentMove.shown(receipt: receipt, read: older, refused: refused, now: at)
             == AgentMove(id: "ask_1", phase: .failed, reason: "No agent holds this matter."))
-    // Asked, not applied yet: its notes, then, past its patience, the read again (never a spinner for good).
+    // Asked, not applied yet: starting, then, past its patience, the read again (never a spinner for good).
     #expect(
-        AgentMove.shown(receipt: receipt, read: older, refused: [], now: at) == AgentMove(id: "ask_1", phase: .notes))
+        AgentMove.shown(receipt: receipt, read: older, refused: [], now: at) == AgentMove(id: "ask_1", phase: .starting)
+    )
     let late = at.addingTimeInterval(MoveReceipt.patience)
     #expect(AgentMove.shown(receipt: receipt, read: older, refused: [], now: late) == older)
     #expect(AgentMove.shown(receipt: receipt, read: nil, refused: [], now: late) == nil)
@@ -100,7 +101,7 @@ private func agents(status: String = "waiting", role: String? = nil, extra: [Str
 @Test func aReceiptSettlesOnceByWhatTheReadShows() {
     let at = Date(timeIntervalSince1970: 1_800_000_000)
     let receipt = MoveReceipt(id: "ask_1", at: at)
-    #expect(receipt.settled(by: AgentMove(id: "ask_1", phase: .notes), read: nil) == .kept)
+    #expect(receipt.settled(by: AgentMove(id: "ask_1", phase: .starting), read: nil) == .kept)
     #expect(receipt.settled(by: AgentMove(id: "ask_1", phase: .done), read: nil) == .done)
     // A failed move the read holds stays the read's; one only a refusal holds is said.
     let failed = AgentMove(id: "ask_1", phase: .failed, reason: "The agent is stopped.")
@@ -115,17 +116,17 @@ private func agents(status: String = "waiting", role: String? = nil, extra: [Str
     let at = Date(timeIntervalSince1970: 1_800_000_000)
     let lost = MoveReceipt(id: nil, at: at)
     let earlier = AgentMove(id: "ask_0", phase: .done)
-    // Before the desk applies it: its notes, kept, within its patience; then the read's again.
+    // Before the desk applies it: starting, kept, within its patience; then the read's again.
     let pending = AgentMove.shown(receipt: lost, read: earlier, refused: [], now: at)
-    #expect(pending?.phase == .notes)
+    #expect(pending?.phase == .starting)
     #expect(lost.settled(by: pending, read: earlier) == .kept)
     let late = at.addingTimeInterval(MoveReceipt.patience)
     #expect(AgentMove.shown(receipt: lost, read: earlier, refused: [], now: late) == earlier)
     #expect(lost.settled(by: earlier, read: earlier) == .gone)
     // A first move: no read move yet, it still waits.
-    #expect(AgentMove.shown(receipt: lost, read: nil, refused: [], now: at)?.phase == .notes)
+    #expect(AgentMove.shown(receipt: lost, read: nil, refused: [], now: at)?.phase == .starting)
     // The desk applied it: the move under way is his.
-    let applied = AgentMove(id: "ask_1", phase: .notes)
+    let applied = AgentMove(id: "ask_1", phase: .starting)
     let shown = AgentMove.shown(receipt: lost, read: applied, refused: [], now: at)
     #expect(shown == applied)
     #expect(lost.settled(by: shown, read: applied) == .found(MoveReceipt(id: "ask_1", at: at)))
@@ -144,7 +145,8 @@ private func agents(status: String = "waiting", role: String? = nil, extra: [Str
     let mayHaveGone = ActionFailure(reason: "The connection dropped.", retry: .allowed, mayHaveHappened: true)
     #expect(MoveReceipt.failure(call: mayHaveGone, shown: nil, tried: back, offered: back)?.retry == nil)
     #expect(
-        MoveReceipt.failure(call: nil, shown: AgentMove(id: "ask_1", phase: .notes), tried: back, offered: back) == nil)
+        MoveReceipt.failure(call: nil, shown: AgentMove(id: "ask_1", phase: .starting), tried: back, offered: back)
+            == nil)
 }
 
 @Test func switchAskDoesNotClaimStartsFresh() {
