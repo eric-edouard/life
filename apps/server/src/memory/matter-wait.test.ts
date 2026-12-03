@@ -12,6 +12,7 @@ import {
   onWaitMatched,
   recheckOf,
   shouldInterrupt,
+  sourcesCheckedOf,
   withNextCheck,
 } from "./attention-state";
 
@@ -172,13 +173,13 @@ test("the observer may close on a source the matter already cites, with no fresh
     { at: T1, policyHash: POLICY, readInRun: new Map() }
   );
   expect(fresh.ok).toBe(false);
-  // A step's record (Life's own observation) counts as cited too: the repair's update named its step.
+  // A step's ref is not a source: unread, it closes nothing.
   const stepped = {
     ...m,
     steps: [{ kind: "fact" as const, ref: "obs_000000000001" }],
-  };
+  } as AttentionMatter;
   const onStep = applyResolve(
-    stepped as AttentionMatter,
+    stepped,
     {
       evidence: "strong",
       id: m.id,
@@ -186,7 +187,14 @@ test("the observer may close on a source the matter already cites, with no fresh
     },
     { at: T1, policyHash: POLICY, readInRun: new Map() }
   );
-  expect(onStep.ok && onStep.matter.state).toBe("done");
+  expect(onStep.ok).toBe(false);
+  // A cited source given back with another instant closes on the stored one, never a second copy of it.
+  const drifted = applyResolve(
+    m,
+    { evidence: "strong", id: m.id, sources: [{ ...cited, at: T2 }] },
+    { at: T1, policyHash: POLICY, readInRun: new Map() }
+  );
+  expect(drifted.ok && drifted.matter.sources).toEqual(m.sources);
 });
 
 test("Not now with no date defers: no lapse brings it back, only new evidence that changed something; offering ends the deferral", () => {
@@ -226,4 +234,13 @@ test("Not now with no date defers: no lapse brings it back, only new evidence th
   expect(
     changed.ok && markOffered(changed.matter, T2).deferredAt
   ).toBeUndefined();
+});
+
+test("a source read fresh in the run stays as read, so a newer version of a cited one advances the matter", () => {
+  const m = created();
+  const cited = m.sources[0] as AttentionMatter["sources"][number];
+  const newer = { at: T2, sourceRef: cited.sourceRef };
+  const read = new Map([[cited.sourceRef, { verifiedRecord: true }]]);
+  expect(sourcesCheckedOf(m, [newer], read).sources).toEqual([newer]);
+  expect(sourcesCheckedOf(m, [newer], new Map()).sources).toEqual([cited]);
 });

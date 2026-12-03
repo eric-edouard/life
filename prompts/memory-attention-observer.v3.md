@@ -37,7 +37,7 @@ Do not repeat a read already returned in `reads`. Once you have enough evidence 
 - `delivery`: `"private"` for needed work that can wait; `"offer"` ONLY when a concrete consequence makes interrupting {{owner}} now worth it.
 - `impact`: `"high"` (material consequence), `"medium"` (real commitment or useful effort saved), `"low"` (stays private).
 - `evidence`: `"strong"` (current verified support, clear connection to {{owner}}, no defeating unknown) or `"uncertain"`.
-- `sources`: only refs you read in this run or the matter already cites (in its `sources` or `steps`): 1 to 6 canonical `sourceRef` entries (`msg:<source>|<id>`, voice turn `job:turn@at`, payment id, or to-do key) with exact `at` and verbatim `quote` for text sources.
+- `sources`: only refs you read in this run or in the matter's own `sources` (a step's `ref` is not a source unless you read it): 1 to 6 canonical `sourceRef` entries (`msg:<source>|<id>`, voice turn `job:turn@at`, payment id, or to-do key) with exact `at` and verbatim `quote` for text sources.
 - `resolves`: close a matter ONLY with fresh sources read in this run, or with sources the matter already cites. Use `evidence: "strong"` for clear proof (booked payment, explicit confirmation, ticked to-do, explicit completion in thread) and `evidence: "uncertain"` for indirect clues.
 - Before keeping a matter open, compare its own `sources` and steps with its `goal`: when one it already cites shows the goal reached (a confirmation, a reply that does what was asked), resolve it on that source instead of keeping or offering it.
 

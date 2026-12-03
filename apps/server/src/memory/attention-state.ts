@@ -399,15 +399,29 @@ export type ResolveResult =
     };
 
 /**
- * Source `s` as matter `m` already cites it: its own stored source (whatever `at` or quote the model gave back), or `s`
- * when it is one of `m`'s steps (Life's own record); none when it is new and must be read in the run. Pure.
+ * The sources a model gave for matter `m`, as checked: one read fresh in this run stays as read (a newer version
+ * advances the matter's versions); one not read but already in `m.sources` is taken as stored (whatever instant or
+ * quote came back); `unread` lists the rest, which must not be used. One per `(sourceRef, at)`. Pure.
  */
-export const citedSourceOf = (
-  m: AttentionMatter,
-  s: AttentionSource
-): AttentionSource | undefined =>
-  m.sources.find((x) => x.sourceRef === s.sourceRef) ??
-  (m.steps.some((x) => x.ref === s.sourceRef) ? s : undefined);
+export function sourcesCheckedOf(
+  m: AttentionMatter | undefined,
+  given: readonly AttentionSource[],
+  readInRun: ReadonlyMap<string, FreshRead>
+) {
+  const sources = new Map<string, AttentionSource>();
+  const unread: string[] = [];
+  for (const s of given) {
+    const isFresh = verifySources([s], readInRun).ok;
+    const stored = m?.sources.find((x) => x.sourceRef === s.sourceRef);
+    const kept = isFresh ? s : stored;
+    if (kept) {
+      sources.set(`${kept.sourceRef}\0${kept.at}`, kept);
+    } else {
+      unread.push(s.sourceRef);
+    }
+  }
+  return { sources: [...sources.values()], unread };
+}
 
 /** `m` without what only an open matter holds: its wait and his deferral. */
 const openPartsDropped = (m: AttentionMatter) => {
@@ -473,19 +487,16 @@ export function applyResolve(
   if (resolve.sources.some((s) => rejected.has(s.sourceRef))) {
     return { ok: false, reason: "closure_rejected" };
   }
-  const check = verifySources(
-    resolve.sources.filter((s) => !citedSourceOf(current, s)),
-    opts.readInRun
-  );
-  if (!check.ok) {
+  const checked = sourcesCheckedOf(current, resolve.sources, opts.readInRun);
+  if (checked.unread.length > 0) {
     return {
-      missing: check.missing,
+      missing: checked.unread,
       ok: false,
       reason: "unverified_sources",
     };
   }
   return {
-    matter: closedRevisionOf(current, resolve.sources, {
+    matter: closedRevisionOf(current, checked.sources, {
       at: opts.at,
       evidence: resolve.evidence,
       madeBy: opts.madeBy,

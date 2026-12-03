@@ -20,10 +20,9 @@ import {
   applyResolve,
   applyUpsert,
   attentionMatterIdOf,
-  citedSourceOf,
   type FreshRead,
   primarySourceOf,
-  verifySources,
+  sourcesCheckedOf,
 } from "./attention-state";
 import { sourceRefOf } from "./deletions";
 import { findUnit } from "./find-refs";
@@ -338,30 +337,19 @@ function applyOneUpsert(
   const existing = given.id
     ? byId.get(given.id)
     : (sameMatterOf(given, byId.values()) ?? sameMatterOf(given, opts.lookup));
-  // A source the matter already cites is taken as stored; only a new one must have been read in this run.
-  const upsert = existing
-    ? {
-        ...given,
-        sources: given.sources.map((s) => citedSourceOf(existing, s) ?? s),
-      }
-    : given;
-  const newSources = existing
-    ? upsert.sources.filter((s) => !citedSourceOf(existing, s))
-    : upsert.sources;
-  if (newSources.length > 0) {
-    const checked = verifySources(newSources, opts.readInRun);
-    if (!checked.ok) {
-      return {
-        ok: false,
-        rejection: {
-          id: existing?.id ?? upsert.id,
-          kind: "upsert",
-          missing: checked.missing,
-          reason: "unverified_sources",
-        },
-      };
-    }
+  const checked = sourcesCheckedOf(existing, given.sources, opts.readInRun);
+  if (checked.unread.length > 0) {
+    return {
+      ok: false,
+      rejection: {
+        id: existing?.id ?? given.id,
+        kind: "upsert",
+        missing: checked.unread,
+        reason: "unverified_sources",
+      },
+    };
   }
+  const upsert = { ...given, sources: checked.sources };
   const resolvedId =
     existing?.id ??
     upsert.id ??
