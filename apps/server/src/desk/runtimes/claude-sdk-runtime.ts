@@ -555,11 +555,23 @@ function handleAssistantMessage(message: unknown, turn: ActiveTurn) {
       }
     }
   }
-  const u = msg?.usage;
-  if (!u) {
-    return;
+  if (msg?.usage) {
+    usageHeard(turn, msg.id ?? crypto.randomUUID(), msg.usage);
   }
-  turn.spent.set(msg?.id ?? crypto.randomUUID(), {
+}
+
+/** An answer's `usage` (Claude's API counts): its spend so far, and the context it filled. */
+function usageHeard(
+  turn: ActiveTurn,
+  id: string,
+  u: {
+    cache_creation_input_tokens?: number;
+    cache_read_input_tokens?: number;
+    input_tokens?: number;
+    output_tokens?: number;
+  }
+) {
+  turn.spent.set(id, {
     contextFirst: null,
     contextLast: null,
     tokensCached: u.cache_read_input_tokens ?? 0,
