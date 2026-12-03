@@ -15,6 +15,7 @@ import type {
   SentMail,
 } from "../sources/contract";
 import { isMailAddress } from "../sources/gmail";
+import { messageIdOfMail } from "../sources/mail";
 import { directOf } from "./closeness";
 import {
   draftProblemOf,
@@ -391,7 +392,10 @@ export function readHisMailTo(
       return [];
     }
   });
-  return [...new Map(found.map((m) => [m.id, m])).values()]
+  // One mail read by two sources (Mail and the Gmail archive) is one: keyed by its Message-ID.
+  return [
+    ...new Map(found.map((m) => [messageIdOfMail(m.id) ?? m.id, m])).values(),
+  ]
     .filter((m) => m.at <= end)
     .toSorted((a, b) => b.at.localeCompare(a.at))
     .slice(0, 3);

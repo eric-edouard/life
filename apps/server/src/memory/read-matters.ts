@@ -507,10 +507,7 @@ export async function readHandOutMatters(
       return modeOf(instructionsOn(live, subject)) === "out";
     })
   );
-  const now = clock().getTime();
-  const waiting = new Set(
-    attention.flatMap((m) => (m.wait && dueAtOf(m) > now ? [m.id] : []))
-  );
+  const waiting = waitingIdsOf(attention, clock());
   const today = dayNow();
   const hiddenByAttention = attentionMoveHiddenOf(attention, clock());
   const hidden = ids(
@@ -637,6 +634,17 @@ export async function oneMatter<A, S = undefined>(
  * by no agent (`isHeldOf`), not dismissed, and, while the hand-out is on, not one of his own (`isOneOfHis`); none while
  * the desk is off or unreadable. Pure.
  */
+/** The matters waiting on their expected fact: a stored `wait` whose next check is ahead (`dueAtOf`). Pure. */
+export const waitingIdsOf = (
+  attention: readonly Parameters<typeof dueAtOf>[0][],
+  now: Date
+) =>
+  new Set(
+    attention.flatMap((m) =>
+      m.wait && dueAtOf(m) > now.getTime() ? [m.id] : []
+    )
+  );
+
 export function newMatterOffersOf(
   c: StepReadings & {
     decisions: HandOutFacts["decisions"];
@@ -644,6 +652,7 @@ export function newMatterOffersOf(
     heldByAgents: readonly AgentHold[] | null;
     isForHandOut: (matter: string) => boolean;
     isParked: (matter: string) => boolean;
+    isWaiting?: (matter: string) => boolean;
     matters: readonly (HandOutMatter &
       Pick<
         MatterView,
@@ -665,6 +674,7 @@ export function newMatterOffersOf(
     isHis: () => true,
     isMoveHidden: (id: string) => hidden.has(id),
     isParked: c.isParked,
+    isWaiting: c.isWaiting,
   };
   return new Map(
     c.matters.flatMap((v) => {

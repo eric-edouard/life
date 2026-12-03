@@ -16,8 +16,15 @@ export const countOf = (values: (string | undefined)[]) =>
       .sort(([a], [b]) => a.localeCompare(b))
   );
 
-/** Not a card's preview: Life's desk agents call `request_decision` once to see the card, then again `previewed` to ask it. Pure. */
+/** A `request_decision` that settles another card (`withdraw`, `keep`): never a new card. Pure. */
+const isSettling = (i: Intent) => {
+  const a = (i.args ?? {}) as { keep?: unknown; withdraw?: unknown };
+  return i.tool === "request_decision" && Boolean(a.withdraw || a.keep);
+};
+
+/** Not a card's preview: Life's desk agents call `request_decision` once to see the card, then again `previewed` to ask it; a withdrawal or a keep is no preview. Pure. */
 export const isAsked = (i: Intent) =>
+  isSettling(i) ||
   !(
     columnOf(i.agent) === LIFE_COLUMN &&
     i.tool === "request_decision" &&
@@ -95,11 +102,7 @@ const idsOf = (r: Row) => [
 /** What one intent did for a row it cites, best first: finished, a draft ready for his tap, a wait set, a question only he can answer. */
 const HANDLE_MARKS = ["finished", "ready", "waiting", "missing"] as const;
 const handleMarkOf = (i: Intent) => {
-  const a = (i.args ?? {}) as {
-    draft?: unknown;
-    drafts?: unknown;
-    withdraw?: unknown;
-  };
+  const a = (i.args ?? {}) as { draft?: unknown; drafts?: unknown };
   if (
     i.tool === "finish" ||
     (isUsefulIntent(i) && i.tool !== "request_decision")
@@ -109,7 +112,7 @@ const handleMarkOf = (i: Intent) => {
   if (i.tool === "set_wait") {
     return "waiting";
   }
-  if (i.tool === "request_decision" && !a.withdraw) {
+  if (i.tool === "request_decision" && !isSettling(i)) {
     return a.draft || a.drafts ? "ready" : "missing";
   }
 };
@@ -142,7 +145,7 @@ export function handleReportOf(rows: Row[], intents: Intent[]) {
           isWithdrawal(w) &&
           cards.some(
             (c) =>
-              !isWithdrawal(c) &&
+              !isSettling(c) &&
               c.at >= w.at &&
               Date.parse(c.at) - Date.parse(w.at) <= SLOT_MS
           )

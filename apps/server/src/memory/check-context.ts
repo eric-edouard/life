@@ -73,6 +73,8 @@ export interface CheckInputs {
   isForHandOut: (matter: string) => boolean;
   /** Whether a matter (by its id) is of a parked or done project (`isParkedMatterOf`): the hand-out starts none, nor is one offered, nor is his move asked. */
   isParked: (matter: string) => boolean;
+  /** Whether a matter (by its id) waits on its expected fact (`waitingIdsOf`): not offered until its next check, as the hand-out. */
+  isWaiting?: (matter: string) => boolean;
   /** Every observation that shows, and the ids of those that are kept: active, at or above `KEEP_AT`. */
   kept: ReadonlySet<string>;
   lines: readonly Line[];

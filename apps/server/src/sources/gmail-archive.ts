@@ -17,6 +17,7 @@ import {
   ARCHIVE,
   archiveCheckpointPath,
   archiveDb,
+  archivedMessageId,
   matrixArchive,
   newestArchived,
   openArchive,
@@ -620,17 +621,30 @@ export function readGmailSentTo(
   try {
     return db
       .query<
-        { at: string; chatName: string | null; id: string; recipients: string },
+        {
+          at: string;
+          chat: string;
+          chatName: string | null;
+          id: string;
+          recipients: string;
+        },
         [string]
       >(
-        `select min(id) as id, min(at) as at, min(chatName) as chatName, min(recipients) as recipients from messages
-          where at >= ? and recipients is not null and sender in (${sqlTextOf(mine)}) and account in (${sqlTextOf(kept)})
-          group by id`
+        `select m.id, m.chat, m.at, m.chatName, m.recipients from messages m
+          where m.at >= ? and m.recipients is not null and m.sender in (${sqlTextOf(mine)})
+            and m.account in (${sqlTextOf(kept)})
+            and m.rowid = (select min(x.rowid) from messages x where x.id = m.id)`
       )
       .all(since.toISOString())
       .flatMap((r) =>
         isSentToAny(r.recipients, addresses)
-          ? [{ at: r.at, id: r.id, subject: r.chatName ?? "" }]
+          ? [
+              {
+                at: r.at,
+                id: archivedMessageId("gmail", r.chat, r.id),
+                subject: r.chatName ?? "",
+              },
+            ]
           : []
       );
   } finally {

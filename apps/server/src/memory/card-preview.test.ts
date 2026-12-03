@@ -89,7 +89,7 @@ test("a mail draft's preview lists his own mail to its recipients first, and cha
   }
 });
 
-test("his own mail to a draft: mail drafts only, from every mail source, newest first, three at most; a source that fails says nothing", () => {
+test("his own mail to a draft: mail drafts only, from every mail source, one mail read by two sources once, newest first, three at most; a source that fails says nothing", () => {
   const sent = (at: string, id: string) => ({ at, id, subject: id });
   const sources = [
     {
@@ -98,8 +98,8 @@ test("his own mail to a draft: mail drafts only, from every mail source, newest 
       readSentTo: (to: readonly string[]) =>
         to.includes("ana@example.test")
           ? [
-              sent("2026-11-10T09:00:00.000Z", "a"),
-              sent("2026-11-12T09:00:00.000Z", "b"),
+              sent("2026-11-10T09:00:00.000Z", "mail:a@x.test"),
+              sent("2026-11-12T09:00:00.000Z", "mail:b@x.test"),
             ]
           : [],
     },
@@ -107,9 +107,9 @@ test("his own mail to a draft: mail drafts only, from every mail source, newest 
       kind: "mail",
       name: "gmail",
       readSentTo: () => [
-        sent("2026-11-11T09:00:00.000Z", "c"),
-        sent("2026-11-13T09:00:00.000Z", "d"),
-        sent("2026-11-12T09:00:00.000Z", "b"),
+        sent("2026-11-11T09:00:00.000Z", "gmail:t1/c@x.test"),
+        sent("2026-11-13T09:00:00.000Z", "gmail:t2/d@x.test"),
+        sent("2026-11-12T09:00:00.000Z", "gmail:t3/b@x.test"),
       ],
     },
     {
@@ -125,7 +125,7 @@ test("his own mail to a draft: mail drafts only, from every mail source, newest 
     readHisMailTo([d as never], NOW, sources).map((m) => m.id);
   expect(
     ids({ cc: "bo@example.test", channel: "mail", to: "ana@example.test" })
-  ).toEqual(["d", "b", "c"]);
+  ).toEqual(["gmail:t2/d@x.test", "gmail:t3/b@x.test", "gmail:t1/c@x.test"]);
   expect(ids({ channel: "whatsapp", to: "Ana" })).toEqual([]);
   expect(ids({ channel: "mail", to: "Ana" })).toEqual([]);
 });
