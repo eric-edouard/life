@@ -80,7 +80,7 @@ test("stopping a background turn guarantees cancelled and never arms providerPau
       } else if (m.type === "prompt") {
         console.log(JSON.stringify({ id: m.id, type: "response", success: true }));
         if (m.message.includes("[err]")) {
-          console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "upstream 500" } }));
+          console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "500 upstream" } }));
           console.log(JSON.stringify({ type: "agent_settled" }));
         } else if (m.message.includes("[ok]")) {
           console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop" } }));
@@ -102,15 +102,15 @@ test("stopping a background turn guarantees cancelled and never arms providerPau
   await stopped.begun;
   await pi.stop(stopped.ref);
   expect(await stopped.ended).toEqual({ ok: false, why: "cancelled" });
-  expect(pi.paused?.()).toBeUndefined();
+  expect(pi.paused?.(agent.model)).toBeUndefined();
 
   const failed = await pi.start(agent, "[err]");
-  expect(await failed.ended).toEqual({ ok: false, why: "upstream 500" });
-  expect(pi.paused?.()).toBeDefined();
+  expect(await failed.ended).toEqual({ ok: false, why: "500 upstream" });
+  expect(pi.paused?.(agent.model)).toBeDefined();
 
   const ok = await pi.start(agent, "[ok]");
   expect((await ok.ended).ok).toBe(true);
-  expect(pi.paused?.()).toBeUndefined();
+  expect(pi.paused?.(agent.model)).toBeUndefined();
 });
 
 test("withinLaunch rejects and kills pi when get_commands omits Life's extension without exiting", async () => {
@@ -146,7 +146,7 @@ test("talk error leaves providerPause unarmed and cancelled turn past compactAt 
       } else if (m.type === "prompt") {
         console.log(JSON.stringify({ id: m.id, type: "response", success: true }));
         if (m.message.includes("[err]")) {
-          console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "upstream 500" } }));
+          console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "500 upstream" } }));
           console.log(JSON.stringify({ type: "agent_settled" }));
         } else {
           console.log(JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "working" } }));
@@ -169,8 +169,8 @@ test("talk error leaves providerPause unarmed and cancelled turn past compactAt 
   const pi = piRuntime(row);
 
   const talkErr = await pi.talk(agent, null, "[err]", () => undefined);
-  expect(await talkErr.ended).toEqual({ ok: false, why: "upstream 500" });
-  expect(pi.paused?.()).toBeUndefined();
+  expect(await talkErr.ended).toEqual({ ok: false, why: "500 upstream" });
+  expect(pi.paused?.(agent.model)).toBeUndefined();
   await pi.stop(talkErr.ref);
 
   const run = await pi.start(agent, "[big-cancel]");

@@ -20,7 +20,7 @@ import {
   readCodexSessionState,
   readsStdioOf,
 } from "./host-sessions";
-import { providerPause } from "./provider-pause";
+import { isProviderFailure, providerPause } from "./provider-pause";
 import {
   type ActiveTurnBase,
   LAUNCH_WITHIN_MS,
@@ -278,30 +278,67 @@ function codexTurnUsageOf(
   };
 }
 
+/** Codex's `codexErrorInfo` values that are its provider's: limits, an overload, auth, its own fault. */
+const CODEX_PROVIDER_ERRORS = new Set([
+  "apiKeySpendLimitExceeded",
+  "flexUnavailable",
+  "internalServerError",
+  "organizationSpendLimitExceeded",
+  "projectSpendLimitExceeded",
+  "rateLimitExceeded",
+  "serverOverloaded",
+  "unauthorized",
+  "usageLimitExceeded",
+]);
+
+/** Whether a failed turn's `codexErrorInfo` is its provider's; a connection failure is by its status (`isProviderFailure`), one with none is. */
+export function isCodexProviderError(info: unknown) {
+  if (typeof info === "string") {
+    return CODEX_PROVIDER_ERRORS.has(info);
+  }
+  const lost = Object.values((info ?? {}) as object)[0] as
+    | { httpStatusCode?: number | null }
+    | undefined;
+  if (!(info && typeof lost === "object" && lost && "httpStatusCode" in lost)) {
+    return false;
+  }
+  return (
+    lost.httpStatusCode === null ||
+    isProviderFailure(lost.httpStatusCode ?? undefined)
+  );
+}
+
 function handleTurnCompleted(
   params: Record<string, unknown>,
   turn: ActiveTurn
 ) {
   const t = params.turn as
-    | { error?: { message?: string } | null; status?: string }
+    | {
+        error?: { codexErrorInfo?: unknown; message?: string } | null;
+        status?: string;
+      }
     | undefined;
   const { prevTotal, total } = turn;
   const usage = total
     ? codexTurnUsageOf(total, prevTotal, turn.first, turn.last)
     : undefined;
   if (t?.status === "completed") {
-    turn.resolve({ end: { ok: true, usage }, isAnswered: true, logged: {} });
+    turn.resolve({
+      end: { ok: true, usage },
+      isProviderError: false,
+      logged: {},
+    });
   } else if (t?.status === "interrupted") {
     turn.resolve({
       end: { ok: false, why: "cancelled" },
-      isAnswered: false,
+      isProviderError: false,
       logged: { error: "cancelled" },
     });
   } else {
     const why = t?.error?.message ?? t?.status ?? "failed";
     turn.resolve({
       end: { ok: false, why },
-      isAnswered: true,
+      isProviderError: isCodexProviderError(t?.error?.codexErrorInfo),
       logged: { error: why },
     });
   }
@@ -450,7 +487,7 @@ const openOf =
         resolve: (r: Record<string, unknown>) => void;
       }
     >();
-    const turns = turnSlot<ActiveTurn>(a.id, isAsk, pause);
+    const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
 
     const sendLine = (msg: Record<string, unknown>) => {
       if (!child.stdin.destroyed) {
@@ -499,7 +536,7 @@ const openOf =
       pending.clear();
       turns.current?.resolve({
         end: { ok: false, why: "codex app-server exited" },
-        isAnswered: false,
+        isProviderError: false,
         logged: { error: "exited" },
       });
     });
@@ -556,7 +593,7 @@ const openOf =
             if (turn.isCancelled) {
               turn.resolve({
                 end: { ok: false, why: "cancelled" },
-                isAnswered: false,
+                isProviderError: false,
                 logged: { error: "cancelled" },
               });
             }
@@ -573,7 +610,7 @@ const openOf =
         .catch((error) => {
           turn.resolve({
             end: { ok: false, why: (error as Error).message || String(error) },
-            isAnswered: !turn.isCancelled,
+            isProviderError: false,
             logged: errorOf(fromModel(error)),
           });
         });
@@ -617,7 +654,7 @@ export const codexAppRuntime = (
   keepWarm?: number,
   deps: CodexAppDeps = {}
 ): Runtime => {
-  const pause = providerPause();
+  const pause = providerPause("codex");
   return {
     ...sessionRuntime(
       codexSessionRow(isOwn),

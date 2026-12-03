@@ -4,7 +4,7 @@ import { log } from "../../core/log";
 import type { Agent, CallUsage, RunEnd, Update, Usage } from "./contract";
 import { PI_EXTENSION_COMMAND, TOOL_SCHEMAS } from "./pi-extension";
 import { SPENDING_TOOLS, type SpentDetails } from "./pi-subagent";
-import type { providerPause } from "./provider-pause";
+import { isProviderFailure, type providerPause } from "./provider-pause";
 import {
   type ActiveTurnBase,
   type Connection,
@@ -301,10 +301,20 @@ function eventHeard(
   return ended;
 }
 
+/** The HTTP status at the head of pi's error message (`429 …`, `… status code 503`), if it names one. */
+const STATUS = /^(\d{3})\b|status(?: code)?:? (\d{3})\b/i;
+
+/** Whether pi's error message `why` is its provider's (`isProviderFailure`): by its status when it names one. */
+export const isPiProviderError = (why = "") => {
+  const m = STATUS.exec(why);
+  const status = m ? Number(m[1] ?? m[2]) : undefined;
+  return isProviderFailure(status, why);
+};
+
 /** Outcome passed to `turnSlot`: logged by its stop reason only, a code word (pi's error message can echo the call). */
 const outcomeOf = (c: ActiveTurn, end: RunEnd): TurnOutcome => ({
   end,
-  isAnswered: c.stop === "error",
+  isProviderError: c.stop === "error" && isPiProviderError(c.why),
   logged: { error: c.stop ?? "ended" },
 });
 
@@ -333,7 +343,7 @@ export const piOpenOf =
       opening
     );
     const answers = new Map<string, (l: PiLine) => void>();
-    const turns = turnSlot<ActiveTurn>(a.id, isAsk, pause);
+    const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
     let asked = 0;
     const send = (line: object) =>
       child.stdin.write(`${JSON.stringify(line)}\n`);
@@ -386,7 +396,7 @@ export const piOpenOf =
       const c = turns.current;
       c?.resolve({
         end: { ok: false, why: "pi exited" },
-        isAnswered: false,
+        isProviderError: false,
         logged: { error: c.stop ?? "ended" },
       });
     });
@@ -432,7 +442,7 @@ export const piOpenOf =
         if (why) {
           turn.resolve({
             end: { ok: false, why },
-            isAnswered: false,
+            isProviderError: false,
             logged: { error: turn.stop ?? "ended" },
           });
         }

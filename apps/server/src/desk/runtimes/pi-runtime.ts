@@ -527,7 +527,7 @@ export const piRuntime = (
   launchWithin = LAUNCH_WITHIN_MS,
   keepWarm?: number
 ): Runtime => {
-  const pause = providerPause();
+  const pause = providerPause("pi");
   return {
     ...sessionRuntime(row, piOpenOf(row, launchWithin, pause), keepWarm),
     paused: pause.block,

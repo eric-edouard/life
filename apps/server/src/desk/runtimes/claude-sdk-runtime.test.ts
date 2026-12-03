@@ -530,7 +530,7 @@ test("claudeSdkRuntime drives start, talk (kept session), cancel, stop, usage ac
   await bg.begun;
   await rt.stop(bg.ref);
   expect(await bg.ended).toEqual({ ok: false, why: "cancelled" });
-  expect(rt.paused?.()).toBeUndefined();
+  expect(rt.paused?.(agent.model)).toBeUndefined();
 
   // Background failure returns ok: false.
   const fail1 = await rt.start(agent, "[fail]");

@@ -152,7 +152,8 @@ export async function withinLaunch(
 
 export interface TurnOutcome {
   end: RunEnd;
-  isAnswered: boolean;
+  /** It failed on its model provider (`isProviderFailure`): a background turn's opens the pause. */
+  isProviderError: boolean;
   logged: Record<string, unknown>;
 }
 
@@ -167,7 +168,7 @@ export interface ActiveTurnBase {
 
 /** Shared active-turn state (`current`, `ended`, `cancel`) and `{ begun, ended }` + `providerPause` lifecycle for a native runtime connection. */
 export function turnSlot<T extends ActiveTurnBase>(
-  agentId: string,
+  a: Agent,
   isAsk: boolean | undefined,
   pause: ReturnType<typeof providerPause>
 ) {
@@ -189,14 +190,16 @@ export function turnSlot<T extends ActiveTurnBase>(
       const done = new Promise<TurnOutcome>((resolve) => {
         resolveTurn = resolve;
       });
-      const turnEnded = done.then(({ end, isAnswered, logged }) => {
-        if (end.ok || (isAnswered && !isAsk)) {
-          pause.heard(!end.ok);
+      const turnEnded = done.then(({ end, isProviderError, logged }) => {
+        if (end.ok) {
+          pause.heard(a.model, "ok");
+        } else if (isProviderError && !isAsk) {
+          pause.heard(a.model, "provider");
         }
         beginFail(new Error(end.why ?? "it ended before the turn began"));
         if (!end.ok) {
           log("desk.runtime", {
-            agent: agentId,
+            agent: a.id,
             ...logged,
             ok: false,
             what: "turn",
@@ -219,7 +222,7 @@ export function turnSlot<T extends ActiveTurnBase>(
             turn.isCancelled
               ? {
                   end: { ok: false, why: "cancelled" },
-                  isAnswered: false,
+                  isProviderError: false,
                   logged: { error: "cancelled" },
                 }
               : r

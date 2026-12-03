@@ -107,10 +107,11 @@ export interface Runtime {
   /** Keeps session `ref` open for `agent` with no prompt (his presence on Ask Life), as `talk` keeps it; refused with `SessionLive` while anything else runs it. */
   keep: (agent: Agent, ref: string) => Promise<void>;
   /**
-   * Why background turns wait now though the program runs (its model provider failing, `provider-pause.ts`); none when
-   * they may run. Read only by the desk's wake of a due turn: his own asks, starts and moves never wait on it.
+   * Why background turns on `model` (`Agent.model`) wait now though the program runs (its model provider failing,
+   * `provider-pause.ts`); none when they may run. Read only by the desk's wake of a due turn: his own asks, starts and
+   * moves never wait on it.
    */
-  paused?: () => string | undefined;
+  paused?: (model: string | null) => string | undefined;
   /** Launches `message` in the session now, answering once the run is launched (`Run.begun` says when the turn is under way); refused with `SessionLive` while anything else runs it. */
   send: (agent: Agent, ref: string, message: string) => Promise<Run>;
   /** Starts a session in `agent.folder` with `brief` as its first message, answering once its run is launched: its ref, and a link that opens it. */

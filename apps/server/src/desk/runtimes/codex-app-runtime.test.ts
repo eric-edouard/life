@@ -286,14 +286,14 @@ test("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, a
   const slow = await rt.start(agent, "[slow-start]");
   await rt.stop(slow.ref);
   expect(await slow.ended).toEqual({ ok: false, why: "cancelled" });
-  expect(rt.paused?.()).toBeUndefined();
+  expect(rt.paused?.(agent.model)).toBeUndefined();
 
   // Stop on an active background turn returns cancelled and does not arm providerPause.
   const bg = await rt.start(agent, "[hang]");
   await bg.begun;
   await rt.stop(bg.ref);
   expect(await bg.ended).toEqual({ ok: false, why: "cancelled" });
-  expect(rt.paused?.()).toBeUndefined();
+  expect(rt.paused?.(agent.model)).toBeUndefined();
 
   // Verify RPC log: initialize had experimentalApi: true, thread/resume carried mcp_servers.desk + developerInstructions, and LIFE_DESK_AGENT was set.
   const entries = readFileSync(logFile, "utf8")

@@ -23,7 +23,6 @@ import {
   DOOR_KEY_ENV,
   READS_SERVER,
   type Run,
-  type RunEnd,
   type Runtime,
   type Update,
   type Usage,
@@ -46,6 +45,7 @@ import {
   type Open,
   type SessionRow,
   sessionRuntime,
+  type TurnOutcome,
   turnSlot,
   withinLaunch,
 } from "./session-runtime";
@@ -422,13 +422,34 @@ function userMessageQueue() {
 }
 
 interface ActiveTurn extends ActiveTurnBase {
+  /** The last API error an answer of the turn carried (`SDKAssistantMessage.error`). */
+  apiError?: string;
   toolTitles: Map<string, string>;
 }
 
+/** Claude's answer errors that are its provider's: the account, the plan's limits, an overload, the API's own fault. */
+const CLAUDE_PROVIDER_ERRORS = new Set([
+  "account_on_hold",
+  "authentication_failed",
+  "billing_error",
+  "cloud_credential_error",
+  "oauth_org_not_allowed",
+  "overloaded",
+  "rate_limit",
+  "server_error",
+]);
+
+/** Claude's turn endings that are its provider's (`terminal_reason`); max turns, a budget, a prompt too long are not. */
+const CLAUDE_PROVIDER_ENDS = new Set([
+  "api_error",
+  "blocking_limit",
+  "rapid_refill_breaker",
+]);
+
 function resultOf(
   msg: SDKResultMessage,
-  heard: { first: number | null; last: number | null }
-): { end: RunEnd; isAnswered: boolean; logged: Record<string, unknown> } {
+  heard: { apiError?: string; first: number | null; last: number | null }
+): TurnOutcome {
   const u = msg.usage;
   const usage: Usage | undefined = u
     ? {
@@ -440,7 +461,7 @@ function resultOf(
       }
     : undefined;
   if (msg.subtype === "success" && !msg.is_error) {
-    return { end: { ok: true, usage }, isAnswered: true, logged: {} };
+    return { end: { ok: true, usage }, isProviderError: false, logged: {} };
   }
   const why =
     msg.subtype === "success"
@@ -448,7 +469,9 @@ function resultOf(
       : msg.errors.join("; ") || msg.subtype;
   return {
     end: { ok: false, why },
-    isAnswered: true,
+    isProviderError:
+      CLAUDE_PROVIDER_ERRORS.has(heard.apiError ?? "") ||
+      CLAUDE_PROVIDER_ENDS.has(msg.terminal_reason ?? ""),
     logged: { error: why },
   };
 }
@@ -568,6 +591,7 @@ function handleSdkMessage(msg: SDKMessage, turn: ActiveTurn) {
   if (msg.type === "stream_event" && msg.parent_tool_use_id === null) {
     handleStreamEvent(msg.event as never, turn);
   } else if (msg.type === "assistant" && msg.parent_tool_use_id === null) {
+    turn.apiError = msg.error ?? turn.apiError;
     handleAssistantMessage(msg.message, turn);
   } else if (msg.type === "user" && msg.parent_tool_use_id === null) {
     handleUserToolResults(msg.message, turn);
@@ -618,7 +642,7 @@ const openOf =
       q.close();
     });
 
-    const turns = turnSlot<ActiveTurn>(a.id, isAsk, pause);
+    const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
 
     const exited = (async () => {
       try {
@@ -630,13 +654,13 @@ const openOf =
       } catch (error) {
         turns.current?.resolve({
           end: { ok: false, why: (error as Error).message || String(error) },
-          isAnswered: false,
+          isProviderError: false,
           logged: errorOf(fromModel(error)),
         });
       } finally {
         turns.current?.resolve({
           end: { ok: false, why: "Claude exited before finishing the turn" },
-          isAnswered: false,
+          isProviderError: false,
           logged: { error: "exited" },
         });
       }
@@ -693,7 +717,7 @@ export const claudeSdkRuntime = (
   keepWarm?: number,
   deps: ClaudeSdkDeps = {}
 ): Runtime => {
-  const pause = providerPause();
+  const pause = providerPause("claude");
   return {
     ...sessionRuntime(
       claudeSessionRow(isOwn),
