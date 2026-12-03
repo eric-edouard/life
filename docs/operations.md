@@ -468,10 +468,12 @@ first.
   and outside ones the same way on his matters replay (`docs/evals/matters-replay.json` in his data: each outcome he can
   recognise as finished, its steps with their evidence and how he did them, Life's coverage on the last day, his
   answers; `docs/plans/2026-12-03-matters-rebuilt.md`). `--baseline` counts the cases as labelled. `--run` makes a
-  replayed copy in Life's folder on this Mac (`MACHINE_DIR/replay/<run>/`, removed after unless `--keep`): memory/ and
-  truth/ from his data repo's nightly commit at or before its clock (`git archive`, .git read only), his `deleted`
-  corrections of today laid over, the question-case snapshot's settings strip, the index, passages and vectors copied
-  (a replayed copy's `search` ends at the clock's day). Its driver walks the window's arrivals (the last commit's units
+  replayed copy in Life's folder on this Mac (`MACHINE_DIR/replay/<run>/`, removed after unless `--keep`): memory/
+  from his data repo's nightly commit at or before its clock (`git archive`, .git read only), truth/ from the window's
+  last (never migrated, an older one may not parse), each morning brought to today's shape (`scripts/replay-upgrade.ts`:
+  the deleted steps its window spans, then today's), his `deleted` corrections of today laid over, the question-case
+  snapshot's settings strip, the index, passages and vectors copied (a replayed copy's `search` ends at the clock's
+  day), and the archive's stores without media (today's: a chat read past the clock can see later messages). Its driver walks the window's arrivals (the last commit's units
   but the screen's, each at its end) and his answers at their recorded instant, in time order: each morning's commit
   swapped in, the clock file moved, each agent's command run on the event (JSON on stdin; the copy's
   `LIFE_OWNER_DATA_DIR`, `LIFE_STATE_DIR`, `LIFE_MACHINE_DIR` and `LIFE_REPLAY_CLOCK` in its environment). In a
@@ -483,6 +485,19 @@ first.
   (`docs/evals/matters-replay/<run>.json`): on each row its first useful intent (a draft for his tap, a to-do item
   done, a matter closed; an offer, a wake or a reminder alone earns nothing) citing one of the row's ids, against his
   first step by hand: `ahead`, `late` or `none`. About 1.5 minutes for the 15 days with a no-op agent, no model.
+  `--until <instant>` cuts the window short (prove an agent on a day first); the run ends with an `end` event.
+  **Outside agents** reach the copy only through its connector: the driver serves it on a loopback port for the run
+  (`scripts/replay-connector.ts`, `createMcp` in the copy's environment, restarted each morning), each agent with its
+  own random token whose claim is the agent's name (`LIFE_REPLAY_MCP_URL`, `LIFE_REPLAY_MCP_TOKEN`); a connector write
+  is only kept, never applied to the copy, so an agent never sees its own earlier writes there. `bun
+  scripts/replay-outside.ts <agent>` is that agent's command (Hermes Agent today: `uv tool install
+  'hermes-agent[mcp]'`): it wakes the agent every `LIFE_REPLAY_WAKE_HOURS` (3) of replay time, on his answers and at
+  the end, with one wake text, on Life's pi route (SECURITY.md), and keeps a pointer per wake (`wakes.jsonl` in the
+  copy: agent, arrivals, session id and path, cost). The run's **decision log** (`docs/evals/matters-replay/<run>/decisions.md`
+  in his data, `scripts/replay-log.ts`): per case his steps and its arrivals, then per agent each decision (a draft in
+  full with its recipient, a card, any other write) and each wake that saw its arrival and stayed quiet, with the
+  agent's last words from its own session (one reader per log format). Life's own column waits on its desk running in
+  the copy (#2042).
 - To trace a wrong observation to its step: `bun life memory observation <obs_id>`, and `day` for an episode.
 
 ## Audits

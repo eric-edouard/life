@@ -1,8 +1,9 @@
-// `bun scripts/replay.ts --baseline` | `--group [--answered] [--keep]` | `--run --agent <name>=<command> … [--keep]`: his matters replay
+// `bun scripts/replay.ts --baseline` | `--group [--answered] [--keep]` | `--run --agent <name>=<command> … [--until <instant>] [--keep]`:
+// his matters replay
 // (docs/operations.md, "The replay"), the question cases' sibling (`question-cases.ts`: its settings strip and lock).
-// A replayed copy of his Life, in Life's folder on this Mac, reads as of a clock the driver moves: memory/ and truth/
-// from his data repo's nightly commit at or before the clock (`git archive`, .git read only), his deletions of today
-// laid over, the index, passages and vectors copied (search ends at the clock's day). The driver walks the window's
+// A replayed copy of his Life, in Life's folder on this Mac, reads as of a clock the driver moves: memory/ from his data
+// repo's nightly commit at or before the clock (`git archive`, .git read only), truth/ from the window's last (his
+// directory is never migrated, so an older one may not parse), his deletions of today laid over, the index, passages and vectors copied (search ends at the clock's day). The driver walks the window's
 // arrivals in time order, each morning's commit swapped in, his answers fed at their recorded instant, and runs each
 // agent's command per event (the event as JSON on stdin, the copy in its environment). Every write an agent calls is
 // kept as an intent (`core/replay.ts`), nothing outward ever goes. The cases (`docs/evals/matters-replay.json` in his
@@ -10,7 +11,16 @@
 // counts the cases as labelled (rows, Life's coverage, his action labels); `--group` scores the fold list made on a copy
 // against his grouping answers (`groupScoreOf`). Prints counts, never his words.
 
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+  closeSync,
+  cpSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { clock, daysBefore } from "@life/server/src/core/clock";
@@ -30,8 +40,10 @@ import {
   PASSAGES,
   VECTORS,
 } from "@life/server/src/memory/memory-files";
+import { ARCHIVE } from "@life/server/src/sources/archived";
 import { z } from "zod";
 import { alone, writeMeasuredSettings } from "./question-cases";
+import { decisionLogOf, SESSION_READERS, WakePointer } from "./replay-log";
 
 /** His replay cases: his data, never this repo. */
 const CASES = join(OWNER_DATA_DIR, "docs/evals/matters-replay.json");
@@ -68,7 +80,7 @@ const Row = z.looseObject({
     verdict: z.enum(["has it", "split", "partial", "missing"]),
   }),
 });
-type Row = z.infer<typeof Row>;
+export type Row = z.infer<typeof Row>;
 /** The replay's cases: its window (the first and last nightly commits' instants), his answers' instant and the rows. */
 export const ReplayCases = z.looseObject({
   answeredAt: z.iso.datetime(),
@@ -109,7 +121,8 @@ export type ReplayEvent =
       answers: (Row["answer"] & { key: string })[];
       at: string;
       kind: "answers";
-    };
+    }
+  | { at: string; kind: "end" };
 
 /** A unit as an arrival: at its end (a unit is a chat's day, so its later lines arrive with its first). */
 const ArrivedUnit = z.looseObject({
@@ -231,13 +244,18 @@ async function nightlyAt(at: string) {
   return sha;
 }
 
-/** The copy's memory/ and truth/ as commit `sha` holds them, his deletions of today laid over (`deleted` corrections). */
-async function unpackAt(data: string, sha: string) {
+/**
+ * The copy's memory/ as commit `sha` holds it and truth/ as `truthSha` does (the window's last: `truth/` is never
+ * migrated, so an older one may not parse with today's code), his deletions of today laid over (`deleted` corrections).
+ */
+// ponytail: a person he added to truth/ later is known from the first morning; only memory/ is as of the clock.
+async function unpackAt(data: string, sha: string, truthSha = sha) {
   for (const p of ["memory", "truth"]) {
     rmSync(join(data, p), { force: true, recursive: true });
   }
   mkdirSync(data, { recursive: true });
-  await Bun.$`git -C ${OWNER_DATA_DIR} archive ${sha} memory truth | tar -x -C ${data}`.quiet();
+  await Bun.$`git -C ${OWNER_DATA_DIR} archive ${sha} memory | tar -x -C ${data}`.quiet();
+  await Bun.$`git -C ${OWNER_DATA_DIR} archive ${truthSha} truth | tar -x -C ${data}`.quiet();
   const copied = join(data, "memory", "corrections.jsonl");
   const kept = new Set(linesOf(copied));
   const deletions = linesOf(CORRECTIONS).filter(
@@ -250,8 +268,17 @@ async function unpackAt(data: string, sha: string) {
   }
 }
 
-/** A new replayed copy at `dir`: its state (measured settings, the index, passages and vectors; no desk store yet), its clock file. */
+/**
+ * A new replayed copy at `dir`: its state (measured settings, the index, passages and vectors; no desk store yet), the
+ * archive's stores its units' words are read from (`VACUUM INTO`, his archive opened read-only), its clock file.
+ */
+// ponytail: the archive is today's, so a chat read past the clock can see later messages; media is left out.
 function makeCopy(dir: string, at: string) {
+  const archive = join(dir, "archive");
+  mkdirSync(archive, { mode: 0o700, recursive: true });
+  for (const f of readdirSync(ARCHIVE).filter((n) => n.endsWith(".sqlite"))) {
+    copyDb(join(ARCHIVE, f), join(archive, f));
+  }
   const state = join(dir, "state");
   mkdirSync(state, { mode: 0o700, recursive: true });
   cpSync(join(LIFE_STATE_DIR, "settings.json"), join(state, "settings.json"));
@@ -272,6 +299,49 @@ const envOf = (dir: string) => ({
   LIFE_STATE_DIR: join(dir, "state"),
 });
 
+/** The episodes' units in the copy's memory (the last morning's), by episode id. */
+function unitsOfEpisodes(data: string) {
+  const dir = join(data, "memory", "episodes");
+  const episodes = readdirSync(dir).flatMap((f) =>
+    linesOf(join(dir, f)).map(
+      (l) => JSON.parse(l) as { id: string; units?: string[] }
+    )
+  );
+  return new Map(episodes.map((e) => [e.id, e.units ?? []]));
+}
+
+/** The run's decision log (`replay-log.ts`), from its intents and its wakes' sessions, beside its scores in his data. */
+function writeDecisionLog(
+  c: ReplayCases,
+  dir: string,
+  run: string,
+  events: ReplayEvent[],
+  intents: Intent[]
+) {
+  const wakes = rowsOf(join(dir, "wakes.jsonl"), WakePointer).map((w) => ({
+    ...w,
+    read: SESSION_READERS[w.agent]?.(w.path, w.session) ?? {
+      answer: "",
+      calls: [],
+    },
+  }));
+  const arrivals = new Map(
+    events.flatMap((e) =>
+      e.kind === "arrival" ? [[e.id, { at: e.at, source: e.source }]] : []
+    )
+  );
+  const log = decisionLogOf({
+    arrivals,
+    intents,
+    rows: c.rows,
+    run,
+    unitsOf: unitsOfEpisodes(join(dir, "data")),
+    wakes,
+  });
+  mkdirSync(join(RESULTS, run), { recursive: true });
+  writeFileSync(join(RESULTS, run, "decisions.md"), log);
+}
+
 /** One agent: its name and the command run per event. */
 interface ReplayAgent {
   command: string;
@@ -279,10 +349,42 @@ interface ReplayAgent {
 }
 
 /**
+ * The copy's connector for outside agents (`replay-connector.ts`), started in the copy's environment with the run's
+ * tokens: its URL once it listens, and its process to stop. Restarted on each morning's swap, so no read is stale.
+ */
+async function startConnector(dir: string, tokens: Record<string, string>) {
+  const child = Bun.spawn(
+    ["bun", join(import.meta.dir, "replay-connector.ts")],
+    {
+      env: {
+        ...process.env,
+        ...envOf(dir),
+        LIFE_REPLAY_TOKENS: JSON.stringify(tokens),
+      },
+      stderr: Bun.file(join(dir, "connector.log")),
+      stdout: "pipe",
+    }
+  );
+  const { value } = await child.stdout.getReader().read();
+  const port = Number(new TextDecoder().decode(value).trim());
+  if (!port) {
+    child.kill();
+    throw new Error(
+      `the replay's connector did not start (${dir}/connector.log)`
+    );
+  }
+  return { child, url: `http://127.0.0.1:${port}/mcp` };
+}
+
+/**
  * The run: a copy made, every event in time order (each morning's commit swapped in first, the clock moved), each
  * agent's command run on it, then the intents scored and kept in his data. The copy is removed unless `keep`.
  */
-async function runReplay(c: ReplayCases, agents: ReplayAgent[], keep: boolean) {
+async function runReplay(
+  c: ReplayCases,
+  agents: ReplayAgent[],
+  { keep, until }: { keep: boolean; until?: string }
+) {
   const run = clock().toISOString().replaceAll(":", "-");
   const dir = join(COPIES, run);
   const last = await nightlyAt(c.to);
@@ -294,33 +396,54 @@ async function runReplay(c: ReplayCases, agents: ReplayAgent[], keep: boolean) {
         .text()
     )
   );
-  const events = timelineOf(
+  const timeline = timelineOf(
     c,
     units
       .join("\n")
       .split("\n")
       .flatMap((l) => (l ? [JSON.parse(l) as unknown] : []))
-  );
+  ).filter((e) => !until || e.at <= until);
+  // The run's end, after its last event: an agent that batches arrivals flushes there.
+  const endAt = timeline.at(-1)?.at ?? c.to;
+  const events: ReplayEvent[] = [...timeline, { at: endAt, kind: "end" }];
   let unpacked = "";
+  /** Each agent's token on the copy's connector: random per run, its claim the agent's name. */
+  const tokenOf = new Map(
+    agents.map((a) => [a.name, randomBytes(24).toString("base64url")])
+  );
+  const tokens = Object.fromEntries(
+    [...tokenOf].map(([name, token]) => [token, name])
+  );
+  let connector: Awaited<ReturnType<typeof startConnector>> | undefined;
   try {
     makeCopy(dir, c.from);
     for (const e of events) {
       // biome-ignore lint/performance/noAwaitInLoops: one event at a time, in time order: the clock only moves forward
       const sha = await nightlyAt(e.at);
       if (sha !== unpacked) {
-        await unpackAt(join(dir, "data"), sha);
+        connector?.child.kill();
+        await connector?.child.exited;
+        await unpackAt(join(dir, "data"), sha, last);
         unpacked = sha;
+        writeFileSync(join(dir, "clock"), e.at);
+        connector = await startConnector(dir, tokens);
       }
       writeFileSync(join(dir, "clock"), e.at);
       for (const a of agents) {
+        const log = openSync(join(dir, `${a.name}.log`), "a");
         const child = Bun.spawn(["sh", "-c", a.command], {
-          env: { ...process.env, ...envOf(dir) },
-          stderr: Bun.file(join(dir, `${a.name}.log`)),
+          env: {
+            ...process.env,
+            ...envOf(dir),
+            LIFE_REPLAY_MCP_TOKEN: tokenOf.get(a.name),
+            LIFE_REPLAY_MCP_URL: connector?.url,
+          },
+          stderr: log,
           stdin: new Blob([JSON.stringify(e)]),
           stdout: "ignore",
         });
         // biome-ignore lint/performance/noAwaitInLoops: agents take each event in turn, on one copy
-        await child.exited;
+        await child.exited.finally(() => closeSync(log));
       }
     }
     const intents = rowsOf(
@@ -329,9 +452,11 @@ async function runReplay(c: ReplayCases, agents: ReplayAgent[], keep: boolean) {
     );
     const scores = scoresOf(c.rows, intents);
     writeJson(join(RESULTS, `${run}.json`), { events: events.length, scores });
+    writeDecisionLog(c, dir, run, events, intents);
     console.table({ events: events.length, intents: intents.length });
     console.table(Object.fromEntries(scores.map((s) => [s.agent, s.counts])));
   } finally {
+    connector?.child.kill();
     if (!keep) {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -453,6 +578,7 @@ if (import.meta.main) {
       group: { type: "boolean" },
       keep: { type: "boolean" },
       run: { type: "boolean" },
+      until: { type: "string" },
     },
   });
   const cases = ReplayCases.parse(readJson(CASES));
@@ -470,14 +596,19 @@ if (import.meta.main) {
       }
       return { command: command.join("="), name };
     });
-    await alone(() => runReplay(cases, agents, Boolean(values.keep)));
+    await alone(() =>
+      runReplay(cases, agents, {
+        keep: Boolean(values.keep),
+        until: values.until,
+      })
+    );
   } else if (values.group) {
     await alone(() =>
       runGroup(cases, Boolean(values.answered), Boolean(values.keep))
     );
   } else {
     console.log(
-      "--baseline, --group [--answered] [--keep], or --run --agent <name>=<command> … [--keep]"
+      "--baseline, --group [--answered] [--keep], or --run --agent <name>=<command> … [--until <instant>] [--keep]"
     );
   }
 }
