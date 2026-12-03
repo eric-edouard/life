@@ -57,7 +57,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [],
         "notSent": null,
@@ -177,7 +176,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [],
         "notSent": null,
@@ -262,7 +260,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [],
         "notSent": null,
@@ -323,7 +320,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [],
         "notSent": null,
@@ -384,7 +380,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [],
         "notSent": null,
@@ -461,7 +456,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [],
         "notSent": null,
@@ -524,7 +518,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [],
         "notSent": null,
@@ -585,7 +578,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [],
         "notSent": null,
@@ -648,7 +640,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [
           {
@@ -724,7 +715,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [
           {
@@ -785,7 +775,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [
           {
@@ -849,7 +838,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [
           {
@@ -923,7 +911,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [],
         "notSent": null,
@@ -1005,7 +992,6 @@
         "doneSeen": null,
         "doneSeenBy": "payment",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [
           {
@@ -1101,7 +1087,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [],
         "notSent": null,
@@ -1154,7 +1139,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [
           {
@@ -1215,7 +1199,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [
           {
@@ -1276,7 +1259,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [
           {
@@ -1337,7 +1319,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [
           {
@@ -1398,7 +1379,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [
           {
@@ -1459,7 +1439,6 @@
         "doneSeen": null,
         "doneSeenBy": "tap",
         "edits": null,
-        "follow": [],
         "gathered": null,
         "needs": [
           {

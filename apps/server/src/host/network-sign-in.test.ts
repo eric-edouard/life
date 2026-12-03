@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { readSettings, setSettings } from "../core/settings";
-import { BRIDGES } from "../sources/matrix";
+import { BRIDGES, readLogins } from "../sources/matrix";
 import { HOLD, NetworkSignIn, signInToNetwork } from "./network-sign-in";
 
 // Local host messaging sign-in (`host/network-sign-in.ts`): auto-adds missing bridges, handles Telegram app_keys
@@ -19,6 +19,7 @@ const noop = () => undefined;
 const seen: { body: string; path: string }[] = [];
 let state = "LOGGED_OUT";
 let refuseStep = false;
+let unreadableWhoami = false;
 let release: (() => void) | undefined;
 
 const bridge = Bun.serve({
@@ -29,6 +30,9 @@ const bridge = Bun.serve({
     );
     seen.push({ body: await req.text(), path });
     if (path === "whoami") {
+      if (unreadableWhoami) {
+        return new Response("<html>proxy page</html>");
+      }
       return Response.json({
         logins: [{ state: { state_event: state } }],
       });
@@ -343,4 +347,14 @@ test("QR refresh preserves fallbackFlow on display_and_wait steps", async () => 
       type: "display_and_wait",
     },
   });
+});
+
+test('an unreadable whoami (a 200 that is not its JSON) is a failed read, never "no logins" (a false never-linked ask)', async () => {
+  unreadableWhoami = true;
+  try {
+    await expect(readLogins("line")).rejects.toThrow("200");
+  } finally {
+    unreadableWhoami = false;
+  }
+  expect(await readLogins("line")).toHaveLength(1);
 });

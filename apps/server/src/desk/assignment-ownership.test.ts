@@ -128,7 +128,6 @@ test("a card whose owner row never committed stays with the assignment that aske
     ask: "Decide it",
     context: "A made-up reason to ask.",
     deadline: iso(clock().getTime() + DAY),
-    follow: [],
     options: [
       { id: "yes", label: "Yes" },
       { id: "no", label: "No" },
@@ -169,7 +168,6 @@ test("a fold onto an agent leaves its own older card on its own assignment", asy
         ask: "Decide it",
         context: "A made-up reason to ask.",
         deadline: iso(clock().getTime() + DAY),
-        follow: [],
         options: [
           { id: "yes", label: "Yes" },
           { id: "no", label: "No" },
@@ -248,7 +246,6 @@ test("a fold shows its card as asked by the new holder, and the agent it emptied
         ask: "Decide it",
         context: "A made-up reason to ask.",
         deadline: iso(clock().getTime() + DAY),
-        follow: [],
         options: [
           { id: "yes", label: "Yes" },
           { id: "no", label: "No" },
@@ -293,7 +290,6 @@ test("each open card is its own assignment's, so an agent holding two shows each
           ask: "Decide it",
           context: "A made-up reason to ask.",
           deadline: iso(clock().getTime() + DAY),
-          follow: [],
           options: [
             { id: "yes", label: "Yes" },
             { id: "no", label: "No" },
@@ -364,7 +360,6 @@ const askOn = (
     ask: "Decide it",
     context: "A made-up reason to ask.",
     deadline: iso(clock().getTime() + DAY),
-    follow: [],
     options: [
       { id: "yes", label: "Yes" },
       { id: "no", label: "No" },

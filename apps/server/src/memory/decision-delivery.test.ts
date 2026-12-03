@@ -22,7 +22,6 @@ const card = (over = {}) =>
       ask: "Pick a day for the plumber",
       context: "A made-up reason to ask.",
       deadline: later(2 * DAY).toISOString(),
-      follow: [],
       onSilence: null,
       options: [
         { id: "tue", label: "Tuesday" },

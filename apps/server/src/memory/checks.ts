@@ -120,7 +120,7 @@ import { dayNow } from "./zones";
 // new matter Life offers an agent for. Derived when read, never stored: his answer (`answerCheck`) goes to its kind's own
 // store: a correction, a fact-check answer, the decision's answer, the voice server's naming queue, or the desk (a Start).
 
-/** What a decision's card holds beyond every check's shape (`checks.ts`): its `ask` line, its `recommended` option, his suggested next asks (`follow`), a draft's quick `edits`, what a replacing card `changed`, its needs with their lines (an access need's steps with their status, from `access`, the Mac's statuses read once per inbox), how and whether Life saw it done, its plan's steps and what they were gathered from, its options with what each takes (and, on a plan card, its `role`: its id), its last send that did not go, the older card it replaces ("Replaces an older draft"). */
+/** What a decision's card holds beyond every check's shape (`checks.ts`): its `ask` line, its `recommended` option, a draft's quick `edits`, what a replacing card `changed`, its needs with their lines (an access need's steps with their status, from `access`, the Mac's statuses read once per inbox), how and whether Life saw it done, its plan's steps and what they were gathered from, its options with what each takes (and, on a plan card, its `role`: its id), its last send that did not go, the older card it replaces ("Replaces an older draft"). */
 export const decisionCardOf = (
   d: Decision,
   access: AccessStatuses = { statuses: {} },
@@ -131,7 +131,6 @@ export const decisionCardOf = (
   doneSeen: doneSeenShownOf(d.doneSeen, d.needs),
   doneSeenBy: doneSeenByOf(d),
   edits: d.edits ?? null,
-  follow: d.follow ?? null,
   gathered: d.gathered ?? null,
   needs: needsShownOf(d.needs, access, payWith),
   notSent: notSentOf(d),

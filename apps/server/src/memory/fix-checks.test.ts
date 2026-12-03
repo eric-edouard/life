@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { checksOf } from "./checks";
 import { inputs } from "./checks-test-inputs";
-import { fixesOf } from "./fix-checks";
+import { fixesOf, signInsOf } from "./fix-checks";
 
 const budget = (spent: number, projected: number) => ({
   isPassed: spent >= 50,
@@ -52,4 +52,23 @@ test("a messaging sign-in fix card offers Later only (cleared automatically once
   );
   const [card] = checksOf({ ...inputs([]), fixes });
   expect(card?.options.map((o) => o.id)).toEqual(["later"]);
+});
+
+test("a failed bridge read is never a change: it keeps the network's last good sign-in, and a read sees it gone only from the bridge's own word", () => {
+  const signedOut = {
+    label: "LINE",
+    name: "line",
+    state: "signed-out" as const,
+  };
+  const read = (logins?: { state?: { state_event?: string } }[]) => [
+    { label: "LINE", logins, name: "line" },
+  ];
+  expect(signInsOf([signedOut], read(undefined))).toEqual([signedOut]);
+  expect(signInsOf([], read(undefined))).toEqual([]);
+  expect(
+    signInsOf([signedOut], read([{ state: { state_event: "CONNECTED" } }]))
+  ).toEqual([]);
+  expect(signInsOf([], read([]))).toEqual([
+    { label: "LINE", name: "line", state: "never-linked" },
+  ]);
 });

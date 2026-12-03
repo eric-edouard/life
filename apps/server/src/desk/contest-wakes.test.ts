@@ -52,7 +52,6 @@ const card = (agent: string, over = {}) => ({
     text: "See you at seven",
     to: "Climbing group",
   },
-  follow: [],
   options: [
     { id: "send", label: "Send it", outgoing: true },
     { id: "skip", label: "Skip" },

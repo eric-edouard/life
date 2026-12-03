@@ -327,7 +327,6 @@ test("a moved matter stays with its new agent: the fold leaves it, and its new h
       ask: "Decide it",
       context: "A made-up reason to ask.",
       deadline: iso(clock().getTime() + DAY),
-      follow: [],
       options: [
         { id: "start", label: "Start the plan" },
         { id: "decline", label: "Not this plan" },
@@ -538,7 +537,6 @@ test("after a move, a card seen done before it does not count as asked, and a de
       ask: "Decide it",
       context: "A made-up reason to ask.",
       deadline: iso(clock().getTime() + DAY),
-      follow: [],
       options: [
         { id: "yes", label: "Yes" },
         { id: "no", label: "No" },
@@ -564,7 +562,6 @@ test("after a move, a card seen done before it does not count as asked, and a de
       ask: "Approve the plan",
       context: "## Fix the boiler",
       deadline: iso(clock().getTime() + DAY),
-      follow: [],
       onSilence: null,
       options: [
         { id: "go", label: "Go ahead" },

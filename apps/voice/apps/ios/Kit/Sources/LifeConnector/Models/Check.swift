@@ -348,8 +348,6 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     public let replacedBy: String?
     /// A draft card's quick edits, a few words each ("More concise"): a tap redrafts (`MainSessionRequest.tap`).
     public let edits: [String]?
-    /// His next asks, in his own voice ("Book the earliest one").
-    public let follow: [String]?
     /// What a card that replaces an earlier one on its subject says changed; a redraft says how he asked it.
     public let changed: [Change]?
 

@@ -346,7 +346,6 @@ test("How am I doing? shows on the first card he answered in the app that day, w
       ask: "Pick a day for the plumber",
       context: "A made-up reason to ask.",
       deadline: new Date(Date.now() + 2 * 86_400_000).toISOString(),
-      follow: [],
       onSilence: null,
       options: [
         { id: "tue", label: "Tuesday" },
@@ -376,7 +375,6 @@ test("an old open card shows only on the first page; after it closes it belongs 
     {
       context: "A made-up reason to ask.",
       deadline: new Date(Date.now() + 2 * 86_400_000).toISOString(),
-      follow: [],
       onSilence: null,
       options: [
         { id: "yes", label: "Yes" },

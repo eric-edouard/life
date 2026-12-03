@@ -95,12 +95,25 @@ export const AgentWait = z
   .strict();
 export type AgentWait = z.infer<typeof AgentWait>;
 
+/** A link in a line he reads: a web address or a Life ref, bare or as Markdown. */
+const LINK = /https?:\/\/|www\.|life:|\]\(/i;
+/** A tool's name in a line he reads: a `snake_case` word (`set_wait`, `mcp__life__fetch`). */
+const TOOL_NAME = /\b[a-z][a-z0-9]*_[a-z0-9_]+\b/i;
+
 /** An assignment's quiet line (docs/glossary.md): what its agent does now and when it expects the work done, given on `set_wait` or `write_notes`; `doing` given replaces both. */
 export const QuietLine = z.object({
   doing: z
     .string()
     .min(1)
-    .max(120)
+    .max(80)
+    .refine(
+      (t) => !LINK.test(t),
+      "`doing` holds no link: say what you do in plain words"
+    )
+    .refine(
+      (t) => !TOOL_NAME.test(t),
+      "`doing` names no tool: say what you do in plain words"
+    )
     .optional()
     .describe(
       "What you are doing now, in a few plain words he reads on his phone (`Sorting 2023`); replaces your last line with `eta`"

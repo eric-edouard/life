@@ -306,7 +306,6 @@ test("an agent's card pushes once the gate delivered it, never before, and never
       ask: `Pay invoice ${n}`,
       context: "A made-up reason to ask.",
       deadline: later(2).toISOString(),
-      follow: [],
       options: [
         { id: "yes", label: "Pay it" },
         { id: "no", label: "Wait" },

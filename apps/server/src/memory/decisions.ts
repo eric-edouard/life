@@ -418,12 +418,12 @@ interface Held {
   seen?: string | null;
 }
 
-/** Whose a card is (the desk's claim): handed the subject Life will store, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is), or refuses by throwing. */
+/** Whose a card is (the desk's claim): handed the subject Life will store, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
 type Claim = (
   subject: string | undefined,
   id: string,
   replacing: string | undefined,
-  write: (stamps: Pick<Asked, "assignment">) => void
+  write: (stamps: Pick<Asked, "assignment" | "sourceVersions">) => void
 ) => void;
 
 /** A card's drafts, each with its chat resolved now (`readChat`); refused when two go into one chat. */
@@ -511,7 +511,7 @@ async function askCard(
   const { contests, merged, replacing } = contestOfAsk(ask, asker, drafts, now);
   const id = newId("dec");
   const { draft: _one, drafts: _batch, ...given } = ask; // Stored as Life resolved them.
-  const write = (stamps: Pick<Asked, "assignment">) =>
+  const write = (stamps: Pick<Asked, "assignment" | "sourceVersions">) =>
     appendJsonl(DECISIONS, Line, [
       ...mergeWithdrawalsOf(merged, id, now, replacing), // In the same append as its card.
       {
