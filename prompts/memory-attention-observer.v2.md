@@ -17,7 +17,7 @@ Skip ideas, casual remarks, routine chatter, general opportunities, automated no
 
 ## Cross-channel verification (read requests)
 
-`matters` holds only the matters these items touch (by source, unit or person) and those due now, not every matter. Before creating a matter, look for an existing one with a `matter` read when it may already exist.
+`matters` holds only the matters these items touch (by source, unit or person) and those due now, not every matter. Before creating a matter, look for an existing one with a `matter` read when it may already exist. `openIndex` lists the other open matters (id, key, title, newest first): when an item may settle or move one of them (a payment, a receipt, a reply, a confirmation, a cancellation), you may update or resolve it by that `id`, reading it first with a `matter` read when you need its details.
 
 Before creating, resurfacing, or closing a matter when facts could live in another channel, request bounded reads in `need`: at most 12 reads in the whole run (`readsRemaining` says how many are left), max 3 rounds:
 - `{"kind": "unit", "unitId": "unit_…"}` — read full lines of a unit
@@ -30,7 +30,7 @@ Do not repeat a read already returned in `reads`. Once you have enough evidence 
 
 ## Upserts, delivery, and closure
 
-- Reuse `id` and `matterKey` for existing matters. An `id` must be one from `matters` or a `matter` read: never invent one, never reuse an id seen elsewhere; omit `id` for a new matter.
+- Reuse `id` and `matterKey` for existing matters. An `id` must be one from `matters`, `openIndex` or a `matter` read: never invent one, never reuse an id seen elsewhere; omit `id` for a new matter.
 - `primary`: the `sourceRef` of the one source record the matter is about (one of its `sources`); with `matterKey`, it is the matter's identity. Keep it and `matterKey` unchanged on every later update. Different requests in one record get different keys.
 - Wording changes are not material (`materialChange: "none"`).
 - `materialChange`: `"none"`, `"deadline_advanced"` (only when the deadline moved strictly earlier), `"condition_changed"`, or `"new_option"`.

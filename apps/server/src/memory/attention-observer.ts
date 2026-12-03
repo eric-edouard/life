@@ -13,6 +13,7 @@ import type { MadeBy } from "../records/fields";
 import { readAppointments } from "./appointments";
 import {
   type AttentionBatchItem,
+  openIndexOf,
   sourceOfChannel,
   subjectOfMatter,
 } from "./attention-filter";
@@ -486,6 +487,7 @@ const roundPayloadOf = (
     items: readonly AttentionBatchItem[];
     matters: readonly AttentionMatter[];
   },
+  openIndex: ReturnType<typeof openIndexOf>,
   reads: readonly ObserverReadResult[],
   rules: ReturnType<typeof attentionRulesNow>,
   at: string,
@@ -494,6 +496,7 @@ const roundPayloadOf = (
   items: input.items,
   matters: input.matters.map(matterViewOf),
   now: at,
+  openIndex,
   reads: reads.map((r) => ({
     payload: r.payload ?? null,
     request: r.request,
@@ -588,6 +591,14 @@ export async function observeAttention(
   seedFreshReads(input.items, readInRun);
 
   const byId = new Map(input.matters.map((m) => [m.id, m]));
+  // Every open matter is listed (`openIndex`) and so in reach by its id; the shown ones lead.
+  const openIndex = openIndexOf(lookup).filter((x) => !byId.has(x.id));
+  const indexed = new Set(openIndex.map((x) => x.id));
+  for (const m of lookup) {
+    if (indexed.has(m.id)) {
+      byId.set(m.id, m);
+    }
+  }
   const reads: ObserverReadResult[] = [];
   let finalTurn: z.infer<typeof ObserverTurn> | undefined;
   let parseFailed = false;
@@ -628,7 +639,7 @@ export async function observeAttention(
   try {
     for (let round = 1; round <= MAX_OBSERVER_ROUNDS; round += 1) {
       rounds = round;
-      const payload = roundPayloadOf(input, reads, rules, at, round);
+      const payload = roundPayloadOf(input, openIndex, reads, rules, at, round);
       // biome-ignore lint/performance/noAwaitInLoops: sequential read-request loop capped at 3 rounds
       const raw = await askOnceRound(payload, round);
       const parsed = ObserverTurn.safeParse(raw);

@@ -50,7 +50,9 @@
       "unknowns": []
     }
   ],
-  "expectedClosures": [{ "clearProof": true, "matterId": "matter_0000000000a1" }],
+  "expectedClosures": [
+    { "clearProof": true, "matterId": "matter_0000000000a1" }
+  ],
   "readers": {
     "appointments": [],
     "payments": [

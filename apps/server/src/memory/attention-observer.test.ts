@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { DAY } from "../core/clock";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DAY } from "../core/clock";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { AttentionResolve, AttentionUpsert } from "../records/attention";
 import {
@@ -103,7 +103,7 @@ const fakeReaders = (
   ...overrides,
 });
 
-test("Stage 1 filter bypasses on folded open-matter match, due nextCheck, and 14-day policyHash change; fails open on errors", async () => {
+test("Stage 1 filter bypasses only on a folded open-matter touch; policy staleness keeps its 14-day window; fails open on errors", async () => {
   const m = makeMatter("inv-1", { people: ["person:inf_aaa"] });
   const item: AttentionBatchItem = {
     at: "2026-12-02T09:50:00Z",
@@ -115,12 +115,16 @@ test("Stage 1 filter bypasses on folded open-matter match, due nextCheck, and 14
 
   // Folded person match bypasses Stage 1 without calling the model.
   expect(
-    shouldBypassFilter([item], [m], {
-      now: NOW,
-      policyHashFor: () => POLICY,
-      refOf: (r) => (r === "person:inf_aaa" ? "person:p-one" : r),
-    })
-  ).toEqual({ bypass: true, reason: "open_matter_match" });
+    shouldBypassFilter([item], [m], (r) =>
+      r === "person:inf_aaa" ? "person:p-one" : r
+    )
+  ).toBe(true);
+  // A matter merely due, untouched by the items, never skips the filter.
+  const due = {
+    ...makeMatter("due-1", { people: ["person:p-two"] }),
+    nextCheck: "2026-12-01T00:00:00Z",
+  };
+  expect(shouldBypassFilter([item], [due])).toBe(false);
 
   // Policy staleness respects 14-day lookback window.
   const oldMatter = makeMatter("old-1", {}, "2026-11-01T10:00:00Z");
@@ -646,6 +650,66 @@ test("an upsert naming an id the run was never shown is refused, never made into
   expect(res.applied).toEqual([]);
   expect(res.rejected).toEqual([
     { id: "matter_0123456789ab", kind: "upsert", reason: "unknown_id" },
+  ]);
+});
+
+test("an open matter the call was not shown is listed in openIndex and updatable by its id; a closed one is not", async () => {
+  const open = makeMatter("power-co-invoice", { people: ["person:p-two"] });
+  const closed = {
+    ...makeMatter("old-invoice"),
+    closedAt: "2026-12-01T12:00:00Z",
+    state: "done" as const,
+  };
+  let shown: unknown;
+  const upsertOf = (id: string, key: string) => ({
+    evidence: "strong",
+    goal: "Pay it",
+    id,
+    impact: "medium",
+    matterKey: key,
+    sources: [
+      {
+        at: "2026-12-02T09:00:00Z",
+        quote: "We received your payment.",
+        sourceRef: "msg:gmail|receipt",
+      },
+    ],
+    title: "Invoice",
+  });
+  const res = await observeAttention(
+    {
+      items: [
+        {
+          at: "2026-12-02T09:00:00Z",
+          channel: "gmail",
+          people: [],
+          sourceRef: "msg:gmail|receipt",
+          text: "We received your payment.",
+        },
+      ],
+      lookup: [open, closed],
+      matters: [],
+    },
+    {
+      ask: async (input) => {
+        shown = (input as { openIndex: unknown }).openIndex;
+        return {
+          upserts: [
+            upsertOf(open.id, open.matterKey),
+            upsertOf(closed.id, closed.matterKey),
+          ],
+        };
+      },
+      now: NOW,
+      readers: fakeReaders(),
+    }
+  );
+  expect(shown).toEqual([
+    { id: open.id, matterKey: open.matterKey, title: open.title },
+  ]);
+  expect(res.applied.map((m) => m.id)).toEqual([open.id]);
+  expect(res.rejected).toEqual([
+    { id: closed.id, kind: "upsert", reason: "unknown_id" },
   ]);
 });
 

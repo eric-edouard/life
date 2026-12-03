@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY } from "../core/clock";
 import type { AttentionMatter } from "../records/attention";
+import { subjectOfMatter } from "./attention-filter";
 import type { ObserverReaders } from "./attention-observer";
 import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
-import { subjectOfMatter } from "./attention-filter";
 import { dueAtOf, sweepAttentionMatters } from "./attention-sweep";
 import { deletionsOf } from "./deletions";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
@@ -129,15 +129,18 @@ describe("sweepAttentionMatters (#1951)", () => {
     const base = { ...dueMatter(), nextCheck: null };
     const unscheduled = {
       ...base,
-      policyHash: attentionPolicyHash(subjectOfMatter(base), attentionRulesNow()),
+      policyHash: attentionPolicyHash(
+        subjectOfMatter(base),
+        attentionRulesNow()
+      ),
     };
     const at = Date.parse(unscheduled.at);
     const dueAt = dueAtOf(unscheduled);
     expect(dueAt).toBeGreaterThanOrEqual(at + DAY);
     expect(dueAt).toBeLessThanOrEqual(at + 14 * DAY);
-    expect(
-      dueAtOf({ ...unscheduled, id: "matter_222222222222" })
-    ).not.toBe(dueAt);
+    expect(dueAtOf({ ...unscheduled, id: "matter_222222222222" })).not.toBe(
+      dueAt
+    );
     appendAttentionMatter(unscheduled, file);
 
     const sweepAt = (ms: number) =>

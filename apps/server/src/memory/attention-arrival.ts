@@ -33,8 +33,8 @@ import {
   readAttentionMatters,
 } from "./attention-store";
 import { sourceRefOf } from "./deletions";
-import { attentionRulesNow } from "./instructions";
 import type { Evidence } from "./gather";
+import { attentionRulesNow } from "./instructions";
 import { deletionsNow, READ_REPLIES } from "./memory-files";
 import { filesDueOnArrival, readFiles } from "./message-files";
 import type { SourceLine } from "./quote-check";
@@ -400,9 +400,9 @@ export async function runAttentionArrival(
   for (const chunk of chunksOf(items).slice(0, MAX_CHUNKS_PER_TICK)) {
     // Read again per chunk: the previous chunk's revisions are what this one must see.
     const all = readAttentionMatters(deletionsNow(), people.refOf, file);
-    const { matters, screened } = relevantMattersOf(chunk, all, now);
+    const matters = relevantMattersOf(chunk, all, now);
     // biome-ignore lint/performance/noAwaitInLoops: chunks run in order, each seeing the last one's revisions
-    const filter = await filterAttentionBatch(chunk, screened, {
+    const filter = await filterAttentionBatch(chunk, all, {
       ask: opts.filterAsk,
       now,
       refOf: people.refOf,

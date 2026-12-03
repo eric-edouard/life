@@ -430,9 +430,9 @@ export async function runAttentionFixture(
     const batch: AttentionBatchItem[] = rawBatch;
     const current = [...byId.values()];
     // What the arrival shows each call (`relevantMattersOf`), the rest in reach through a `matter` read.
-    const { matters, screened } = relevantMattersOf(batch, current, now);
+    const matters = relevantMattersOf(batch, current, now);
     // biome-ignore lint/performance/noAwaitInLoops: batches represent chronological arrivals in one fixture
-    const filtered = await filterAttentionBatch(batch, screened, {
+    const filtered = await filterAttentionBatch(batch, current, {
       ask: opts.filterAsk,
       engine: opts.engine,
       now,

@@ -227,7 +227,9 @@ function carriedMatterOf(
 ) {
   const primarySource = current?.primarySource ?? primarySourceOf(upsert);
   const id =
-    current?.id ?? upsert.id ?? attentionMatterIdOf(upsert.matterKey, primarySource);
+    current?.id ??
+    upsert.id ??
+    attentionMatterIdOf(upsert.matterKey, primarySource);
   const rev = (current?.rev ?? 0) + 1;
   const feedback = current?.feedback ?? null;
   const isReopening = isClosed || current?.state === "probably_done";
@@ -240,9 +242,9 @@ function carriedMatterOf(
       feedback,
       id,
       notifiedAt: null,
-      primarySource,
       notifiedDeadline: null,
       notifiedVersions: null,
+      primarySource,
       rev,
       snoozedUntil: null,
       state: "open" as const,

@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendJsonl } from "../core/files";
-import { MatterBatch, MatterDirectionBatch } from "../records/matter";
 import { AttentionMatter } from "../records/attention";
+import { MatterBatch, MatterDirectionBatch } from "../records/matter";
 import { Correction, Observation } from "../records/observation";
 import {
   hasPendingAttentionMigration,

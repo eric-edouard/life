@@ -177,7 +177,9 @@ export function restoredMatterOf(
     };
   });
   const ahead = steps
-    .flatMap((step) => (step.due && !step.ending ? [dayDeadlineOf(step.due)] : []))
+    .flatMap((step) =>
+      step.due && !step.ending ? [dayDeadlineOf(step.due)] : []
+    )
     .filter((ms) => ms > nowMs);
   const deadline =
     m.deadline ?? (ahead.length > 0 ? iso(Math.min(...ahead)) : null);
@@ -206,7 +208,9 @@ const liveRulesOf = (
   deleted: ReadonlySet<string>,
   now: Date
 ) => {
-  const replaced = new Set(all.flatMap((i) => (i.replaces ? [i.replaces] : [])));
+  const replaced = new Set(
+    all.flatMap((i) => (i.replaces ? [i.replaces] : []))
+  );
   return all.filter(
     (i) =>
       (i.effect === "suppress" || i.effect === "catch") &&

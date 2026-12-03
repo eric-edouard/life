@@ -251,7 +251,9 @@ describe("runAttentionArrival", () => {
       writeFileSync(
         seenPath,
         JSON.stringify(
-          Object.fromEntries(Object.entries(seen).map(([k, v]) => [k, value(v)]))
+          Object.fromEntries(
+            Object.entries(seen).map(([k, v]) => [k, value(v)])
+          )
         )
       );
     rewrite((v) => `${v.split(" ")[0]} ffffffffffffffff`);

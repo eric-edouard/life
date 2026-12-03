@@ -75,7 +75,7 @@ test("relevantMattersOf shows a call only the matters its items touch, then the 
     people: ["person:ana-test"],
     state: "dismissed",
   });
-  const { matters, screened } = relevantMattersOf(
+  const matters = relevantMattersOf(
     [item],
     [untouched, due, byPerson, longClosed, recentlyClosed, byRef],
     NOW
@@ -86,12 +86,6 @@ test("relevantMattersOf shows a call only the matters its items touch, then the 
     recentlyClosed.id,
     due.id,
   ]);
-  // The filter's bypass weighs only what the items touch: a matter merely due elsewhere never skips it.
-  expect(screened.map((m) => m.id)).toEqual([
-    byRef.id,
-    byPerson.id,
-    recentlyClosed.id,
-  ]);
 });
 
 test("relevantMattersOf keeps at most MAX_MATTERS_PER_CALL, those touched by ref first", () => {
@@ -101,7 +95,7 @@ test("relevantMattersOf keeps at most MAX_MATTERS_PER_CALL, those touched by ref
   const byRef = matterOf(1, {
     sources: [{ at: item.at, sourceRef: item.sourceRef }],
   });
-  const { matters } = relevantMattersOf([item], [...many, byRef], NOW);
+  const matters = relevantMattersOf([item], [...many, byRef], NOW);
   expect(matters).toHaveLength(MAX_MATTERS_PER_CALL);
   expect(matters[0]?.id).toBe(byRef.id);
 });

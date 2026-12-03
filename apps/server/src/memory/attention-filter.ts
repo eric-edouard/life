@@ -3,11 +3,7 @@ import { clock, DAY } from "../core/clock";
 import { type Engine, SourceName } from "../core/names";
 import type { AttentionMatter } from "../records/attention";
 import { sourceRefOf } from "./deletions";
-import {
-  attentionPolicyHash,
-  attentionRulesNow,
-  type InstructionSubject,
-} from "./instructions";
+import { attentionRulesNow, type InstructionSubject } from "./instructions";
 import { begin, readsOf } from "./run";
 
 // Stage 1 cross-platform Attention Filter (replaces macOS-only life-foundation-model
@@ -99,20 +95,20 @@ const isActive = (m: AttentionMatter) =>
  * The matters one call sees, most relevant first, at most `MAX_MATTERS_PER_CALL`: those whose sources or steps the
  * items cite or whose unit they come from (`touched`), then those sharing a person with them, then those with a
  * due `nextCheck`. A closed one only when the items touch it within `REOPEN_WINDOW_MS` of its closing. Any other
- * matter stays in reach through the observer's `matter` read. `screened` is what the filter's bypass weighs: the
- * ones the items touch, never one merely due.
+ * matter stays in reach through the observer's `matter` read.
  */
 export function relevantMattersOf(
   items: readonly AttentionBatchItem[],
   all: readonly AttentionMatter[],
   now: Date
-): { matters: AttentionMatter[]; screened: AttentionMatter[] } {
+): AttentionMatter[] {
   const nowMs = now.getTime();
   const touches = touchOf(items);
   const ranked = all.flatMap((m) => {
     const touch = touches(m);
     if (!isActive(m)) {
-      const isRecent = nowMs - Date.parse(m.closedAt ?? m.at) <= REOPEN_WINDOW_MS;
+      const isRecent =
+        nowMs - Date.parse(m.closedAt ?? m.at) <= REOPEN_WINDOW_MS;
       return touch && isRecent ? [{ m, rank: touch === "ref" ? 0 : 1 }] : [];
     }
     if (touch) {
@@ -122,65 +118,49 @@ export function relevantMattersOf(
       ? [{ m, rank: 2 }]
       : [];
   });
-  const kept = ranked
+  return ranked
     .toSorted((a, b) => a.rank - b.rank || b.m.at.localeCompare(a.m.at))
-    .slice(0, MAX_MATTERS_PER_CALL);
-  return {
-    matters: kept.map((x) => x.m),
-    screened: kept.filter((x) => x.rank < 2).map((x) => x.m),
-  };
+    .slice(0, MAX_MATTERS_PER_CALL)
+    .map((x) => x.m);
 }
 
-export type BypassResult =
-  | { bypass: false }
-  | {
-      bypass: true;
-      reason: "next_check_due" | "open_matter_match" | "policy_changed";
-    };
-
 /**
- * Pure deterministic bypass before calling Stage 1: skips the classifier straight to Stage 2
- * when any item matches an open matter's source refs, steps, or folded people, or when an open
- * matter has a due `nextCheck` or a stale scoped `policyHash` within the 14-day lookback window.
+ * Pure deterministic bypass before calling Stage 1: skips the classifier straight to Stage 2 when the items touch an
+ * open matter (`touchOf`). A matter merely due or under changed rules elsewhere never skips it: the sweep inspects
+ * those, and an item seen under other rules is screened again on arrival.
  */
 export function shouldBypassFilter(
   items: readonly AttentionBatchItem[],
   openMatters: readonly AttentionMatter[],
-  opts: {
-    now: Date;
-    policyHashFor: (m: AttentionMatter) => string;
-    refOf?: (ref: string) => string;
-  }
-): BypassResult {
-  const active = openMatters.filter(
-    (m) => m.state === "open" || m.state === "offered"
+  refOf?: (ref: string) => string
+): boolean {
+  const touches = touchOf(items, refOf);
+  return openMatters.some(
+    (m) =>
+      (m.state === "open" || m.state === "offered") && touches(m) !== undefined
   );
-  if (active.length === 0) {
-    return { bypass: false };
-  }
-  const nowMs = opts.now.getTime();
-  const touches = touchOf(items, opts.refOf);
-
-  for (const m of active) {
-    if (touches(m)) {
-      return { bypass: true, reason: "open_matter_match" };
-    }
-    if (m.nextCheck !== null && Date.parse(m.nextCheck) <= nowMs) {
-      return { bypass: true, reason: "next_check_due" };
-    }
-    if (isPolicyStale(m, opts.now, opts.policyHashFor)) {
-      return { bypass: true, reason: "policy_changed" };
-    }
-  }
-  return { bypass: false };
 }
+
+/** Open matters indexed at most, newest first: enough to know a reply to one when it lands. */
+const MAX_OPEN_INDEX = 200;
+
+/**
+ * The index of open matters both stages see beside the batch: id, key and title only, newest first, at most
+ * `MAX_OPEN_INDEX`. How a receipt or a reply reaches a matter it doesn't cite or share a person with.
+ */
+export const openIndexOf = (matters: readonly AttentionMatter[]) =>
+  matters
+    .filter((m) => m.state === "open" || m.state === "offered")
+    .toSorted((a, b) => b.at.localeCompare(a.at))
+    .slice(0, MAX_OPEN_INDEX)
+    .map((m) => ({ id: m.id, matterKey: m.matterKey, title: m.title }));
 
 const FilterReply = z.object({ review: z.boolean() }).strict();
 
 export type FilterAsk = (input: unknown) => Promise<unknown>;
 
 export interface FilterResult {
-  bypassed?: "next_check_due" | "open_matter_match" | "policy_changed";
+  bypassed?: true;
   failedOpen?: boolean;
   review: boolean;
 }
@@ -209,15 +189,8 @@ export async function filterAttentionBatch(
   }
   const now = opts.now ?? clock();
   const rules = attentionRulesNow(now);
-  const policyHashFor = (m: AttentionMatter) =>
-    attentionPolicyHash(subjectOfMatter(m), rules);
-  const bypassed = shouldBypassFilter(items, openMatters, {
-    now,
-    policyHashFor,
-    refOf: opts.refOf,
-  });
-  if (bypassed.bypass) {
-    return { bypassed: bypassed.reason, review: true };
+  if (shouldBypassFilter(items, openMatters, opts.refOf)) {
+    return { bypassed: true, review: true };
   }
   const input = {
     items: items.map((i) => ({
@@ -228,9 +201,7 @@ export async function filterAttentionBatch(
       text: i.text,
     })),
     now: now.toISOString(),
-    openMatters: openMatters
-      .filter((m) => m.state === "open" || m.state === "offered")
-      .map((m) => ({ id: m.id, matterKey: m.matterKey, title: m.title })),
+    openMatters: openIndexOf(openMatters),
     rules: rules.map((r) => ({
       effect: r.effect,
       scope: r.scope,
