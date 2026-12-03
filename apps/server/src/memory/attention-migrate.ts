@@ -1,7 +1,13 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { DAY, iso, MIN } from "../core/clock";
-import { appendJsonl, readAppended, writeWhole } from "../core/files";
+import {
+  appendJsonl,
+  readAppended,
+  writeJson,
+  writeWhole,
+} from "../core/files";
 import { newId } from "../core/hash";
 import {
   AttentionMatter,
@@ -10,7 +16,7 @@ import {
   AttentionStepKind,
 } from "../records/attention";
 import { FactCheckAnswer } from "../records/fact-check";
-import { isoDate, PersonRef, slug } from "../records/fields";
+import { isoDate, MadeBy, PersonRef, slug } from "../records/fields";
 import { LedgerEntry } from "../records/ledger-entry";
 import { LinkBatch } from "../records/link";
 import {
@@ -27,13 +33,14 @@ import {
 } from "../todo-list/todo-items-from-ledger";
 import { subjectOfMatter } from "./attention-filter";
 import { sourceVersionsOf } from "./attention-state";
-import { readAttentionMatters } from "./attention-store";
+import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
 import { deletionsOf } from "./deletions";
 import {
   attentionPolicyHash,
   InstructionRequest,
   OwnerInstruction,
 } from "./instructions";
+import { FoldGroup, foldOf } from "./matter-endings";
 import { chosenProjectsOf, importantIdsOf, pinnedOf } from "./matter-pins";
 import { matterFinderOf } from "./matter-read";
 import { mattersNow } from "./matters";
@@ -658,4 +665,48 @@ export function runAttentionMigrationInDir(
     mattersRestored,
     mattersSeeded,
   };
+}
+
+/** The fold list he approved (life#2035, 3 Dec 2026) in his data repo, and what applying it did, written once it ran. */
+export const FOLD_PLAN = join("docs", "matter-folds-2026-12-03.json");
+export const FOLD_APPLIED = join(
+  "docs",
+  "matter-folds-2026-12-03.applied.json"
+);
+const FoldPlan = z
+  .object({ groups: z.array(FoldGroup), madeBy: MadeBy })
+  .strict();
+
+export const hasPendingFoldPlan = (dir: string) =>
+  existsSync(join(dir, FOLD_PLAN)) && !existsSync(join(dir, FOLD_APPLIED));
+
+/**
+ * Folds each group of the approved plan in `dir` (`foldOf`; caller holds `memory-lock.ts`, after the attention
+ * migration): a group whose matters are no longer all live and open folds what is, or nothing under two. What it did
+ * goes to `FOLD_APPLIED`, so it runs once.
+ */
+export function runFoldPlanInDir(dir: string, now: Date) {
+  const path = join(dir, FOLD_PLAN);
+  const plan = FoldPlan.parse(JSON.parse(readFileSync(path, "utf8")));
+  const file = join(dir, "memory", "attention-matters.jsonl");
+  const deletions = deletionsOf(readDirCorrections(dir));
+  const rules = liveRulesOf(readDirInstructions(dir), deletions.refs, now);
+  const live = readAttentionMatters(deletions, undefined, file);
+  let groups = 0;
+  let folded = 0;
+  for (const g of plan.groups) {
+    const revs = foldOf(g, live, now.toISOString(), plan.madeBy, (m) =>
+      attentionPolicyHash(subjectOfMatter(m), rules)
+    );
+    for (const r of revs) {
+      appendAttentionMatter(r, file);
+    }
+    if (revs.length > 0) {
+      groups += 1;
+      folded += revs.length - 1;
+    }
+  }
+  const result = { folded, groups, planned: plan.groups.length };
+  writeJson(join(dir, FOLD_APPLIED), { ...result, at: now.toISOString() });
+  return result;
 }
