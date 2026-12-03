@@ -6,9 +6,15 @@ import { digest } from "../core/hash";
 import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { isOnline } from "../models/llm";
+import type { AttentionMatter } from "../records/attention";
 import { ARRIVAL_APPOINTMENT_READ } from "../records/read-reply";
 import { eventKey } from "../records/source";
 import type { VoiceTurn } from "../sources/voice-server";
+import {
+  isOpenTodoItem,
+  type LedgerTodoItem,
+  todoItemsOf,
+} from "../todo-list/todo-items-from-ledger";
 import { checkedAppointmentReply } from "./arrival-appointments";
 import { arrivalsDue } from "./arrival-gate";
 import {
@@ -20,6 +26,7 @@ import {
   type AttentionBatchItem,
   type FilterAsk,
   filterAttentionBatch,
+  POLICY_LOOKBACK_DAYS,
   relevantMattersOf,
 } from "./attention-filter";
 import {
@@ -35,7 +42,7 @@ import {
 import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
 import { attentionRulesNow } from "./instructions";
-import { deletionsNow, READ_REPLIES } from "./memory-files";
+import { deletionsNow, READ_REPLIES, readLedger } from "./memory-files";
 import { filesDueOnArrival, readFiles } from "./message-files";
 import type { SourceLine } from "./quote-check";
 import { type Asked, makeReplies } from "./read-replies";
@@ -51,7 +58,10 @@ import { dayNow, localDate, time, zoneNow } from "./zones";
 // (`relevantMattersOf`), persists validated revisions via single-line `appendAttentionMatter`
 // (never holding `memory-lock.ts`), and preserves real-time `arrival_appointment` calendar sync.
 
-const SEEN_RETENTION_MS = 7 * DAY;
+/** How long a seen ref is kept: the reach of a new `catch` rule's re-check (`POLICY_LOOKBACK_DAYS`). */
+const SEEN_RETENTION_MS = POLICY_LOOKBACK_DAYS * DAY;
+/** A `catch` rule whose re-check of the last 14 days is done: its key in the seen map, kept whatever the rules. */
+const CATCH_DONE = "catch:";
 const DEFAULT_SEEN_PATH = join(LIFE_STATE_DIR, "watch", "attention-seen.json");
 
 /** Items one call reads, and their words' total (Nod reads at most 96,000 characters per check; the matters share it). */
@@ -93,8 +103,9 @@ function readSeen(path: string, now: Date, print: string): SeenMap {
       }
       const [stamp = "", seenUnder] = v.split(" ");
       if (
-        Date.parse(stamp) >= cutoff &&
-        (seenUnder === undefined || seenUnder === print)
+        k.startsWith(CATCH_DONE) ||
+        (Date.parse(stamp) >= cutoff &&
+          (seenUnder === undefined || seenUnder === print))
       ) {
         kept[k] = v;
       }
@@ -116,6 +127,81 @@ interface AppointmentCandidate {
   unitId: string;
 }
 
+const isOpenMatter = (m: AttentionMatter) =>
+  m.state === "open" || m.state === "offered";
+
+/** Whether an open matter holds a unit: it cites the unit or one of its lines, or shares a person with it. */
+export function isHeldByOpenMatterOf(
+  matters: readonly AttentionMatter[],
+  refOf: (ref: string) => string
+): (b: Built) => boolean {
+  const open = matters.filter(isOpenMatter);
+  const refs = new Set(
+    open.flatMap((m) => [
+      ...m.sources.map((s) => s.sourceRef),
+      ...m.steps.map((s) => s.ref),
+    ])
+  );
+  const people = new Set(open.flatMap((m) => m.people.map(refOf)));
+  people.delete(OWNER);
+  return (b) =>
+    refs.has(b.unit.id) ||
+    b.messages.some((m) => refs.has(sourceRefOf(b.unit.source, m.id))) ||
+    b.unit.people.some((p) => people.has(refOf(p)));
+}
+
+/**
+ * Stage 0's to-do items: his open ones no matter holds (as a step or a source, or by the record it was made from) and
+ * not screened under these rules, each one item (its key, its words): every to-do item gets the attention judgment.
+ */
+export function todoItemBatchOf(
+  items: readonly LedgerTodoItem[],
+  matters: readonly AttentionMatter[],
+  seen: Readonly<SeenMap>
+): AttentionBatchItem[] {
+  const held = new Set(
+    matters.flatMap((m) => [
+      ...m.steps.map((s) => s.ref),
+      ...m.sources.map((s) => s.sourceRef),
+    ])
+  );
+  return items
+    .filter(
+      (it) =>
+        isOpenTodoItem(it) &&
+        !held.has(it.key) &&
+        !(it.ref && held.has(it.ref)) &&
+        !(it.key in seen)
+    )
+    .map((it) => {
+      const f = it.fields;
+      const said = [
+        `To-do item: ${String(f.title ?? "")}`,
+        ...(f.notes ? [`notes: ${String(f.notes)}`] : []),
+        ...(f.due ? [`due: ${String(f.due)}`] : []),
+        ...(f.urgent ? ["urgent"] : []),
+      ];
+      return {
+        at: it.at,
+        channel: "todo_item",
+        people: [],
+        sourceRef: it.key,
+        text: said.join("; "),
+      };
+    });
+}
+
+/** His `catch` rules in force whose 14-day re-check is not done yet (`CATCH_DONE` in the seen map at `seenPath`). */
+export function catchRulesUncheckedOf(
+  now = clock(),
+  seenPath = DEFAULT_SEEN_PATH
+): string[] {
+  const seen = readSeen(seenPath, now, "");
+  return attentionRulesNow(now)
+    .filter((r) => r.effect === "catch" && !(`${CATCH_DONE}${r.id}` in seen))
+    .map((r) => r.id);
+}
+
 function collectChatItems(
   evidence: Pick<Evidence, "built" | "fileEvents"> &
     Partial<Pick<Evidence, "fileLines">>,
@@ -126,7 +212,8 @@ function collectChatItems(
     truth?: Truth;
   },
   seen: SeenMap,
-  now: Date
+  now: Date,
+  isHeld: (b: Built) => boolean
 ): { candidates: AppointmentCandidate[]; items: AttentionBatchItem[] } {
   const waiting = new Set(
     filesDueOnArrival(
@@ -137,7 +224,7 @@ function collectChatItems(
   );
   const readSet = new Set([...Object.keys(seen), ...waiting]);
   const ownerNames = people.truth ? ownerNamesOf(people.truth) : [];
-  const due = arrivalsDue(evidence, { ownerNames, read: readSet }, now);
+  const due = arrivalsDue(evidence, { isHeld, ownerNames, read: readSet }, now);
   const items: AttentionBatchItem[] = [];
   const candidates: AppointmentCandidate[] = [];
 
@@ -246,6 +333,17 @@ async function collectVoiceItems(
     }
   }
   return items;
+}
+
+/** Writes the seen map with the re-checks `checked` done, when any. */
+function writeSeenIfChecked(
+  path: string,
+  seen: SeenMap,
+  checked: Record<string, string>
+) {
+  if (Object.keys(checked).length > 0) {
+    writeWhole(path, `${JSON.stringify({ ...seen, ...checked }, null, 2)}\n`);
+  }
 }
 
 async function runAppointmentReads(
@@ -403,7 +501,11 @@ export async function runAttentionArrival(
     observerAsk?: ObserverAsk;
     online?: typeof isOnline;
     readers?: ObserverReaders;
+    /** The `catch` rules whose 14-day re-check this pass makes (`evidence` then holds the last 14 days). */
+    recheck?: readonly string[];
     seenPath?: string;
+    /** His to-do items (default: the ledger's). */
+    todoItems?: readonly LedgerTodoItem[];
     spoken?: (
       turns: Map<string, VoiceTurn[]>,
       conversations: string[]
@@ -420,11 +522,13 @@ export async function runAttentionArrival(
   const file = opts.file ?? ATTENTION_MATTERS;
   const print = rulesPrintOf(attentionRulesNow(now));
   const seen = readSeen(seenPath, now, print);
+  const matters = readAttentionMatters(deletionsNow(), people.refOf, file);
   const { candidates, items: chatItems } = collectChatItems(
     evidence,
     people,
     seen,
-    now
+    now,
+    isHeldByOpenMatterOf(matters, people.refOf)
   );
   const voiceItems = await collectVoiceItems(
     evidence.voice,
@@ -433,16 +537,35 @@ export async function runAttentionArrival(
     dayNow(now),
     opts.spoken ?? ((t, convs) => turnLines(t, convs, people.resolve))
   );
-  const items = [...chatItems, ...voiceItems];
+  const todoItems = todoItemBatchOf(
+    opts.todoItems ?? [...todoItemsOf(readLedger()).values()],
+    matters,
+    seen
+  );
+  // Today's first: a re-check's older days never hold back what arrives now.
+  const today = dayNow(now);
+  const all = [...chatItems, ...voiceItems, ...todoItems];
+  const items = [
+    ...all.filter((i) => localDate(i.at) >= today),
+    ...all.filter((i) => localDate(i.at) < today),
+  ];
+  const chunks = chunksOf(items);
+  const stamp = `${now.toISOString()} ${print}`;
+  // A re-check is done once one pass reaches every item it holds.
+  const checked = Object.fromEntries(
+    chunks.length <= MAX_CHUNKS_PER_TICK
+      ? (opts.recheck ?? []).map((id) => [`${CATCH_DONE}${id}`, stamp])
+      : []
+  );
   if (items.length === 0) {
+    writeSeenIfChecked(seenPath, seen, checked);
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }
 
-  const stamp = `${now.toISOString()} ${print}`;
-  const nextSeen: SeenMap = { ...seen };
+  const nextSeen: SeenMap = { ...seen, ...checked };
   let applied = 0;
   let reviewed = false;
-  for (const chunk of chunksOf(items).slice(0, MAX_CHUNKS_PER_TICK)) {
+  for (const chunk of chunks.slice(0, MAX_CHUNKS_PER_TICK)) {
     // biome-ignore lint/performance/noAwaitInLoops: chunks run in order, each seeing the last one's revisions
     const res = await screenChunk(chunk, file, people.refOf, { ...opts, now });
     applied += res.applied;

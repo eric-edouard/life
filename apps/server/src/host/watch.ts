@@ -1,4 +1,4 @@
-import { clock, DAY, HOUR, MIN } from "../core/clock";
+import { clock, DAY, daysBefore, HOUR, MIN } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { hold } from "../core/lock";
 import { log } from "../core/log";
@@ -10,7 +10,11 @@ import { readRunning, untilNewCode } from "../core/proc";
 import { rotateProcessLogs } from "../core/service";
 import { readSettings, setSettings, settings } from "../core/settings";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
-import { runAttentionArrival } from "../memory/attention-arrival";
+import {
+  catchRulesUncheckedOf,
+  runAttentionArrival,
+} from "../memory/attention-arrival";
+import { POLICY_LOOKBACK_DAYS } from "../memory/attention-filter";
 import { markOfferedForInbox } from "../memory/attention-store";
 import { withdrawDraftsAnsweredInChat } from "../memory/decisions";
 import { gather } from "../memory/gather";
@@ -443,8 +447,30 @@ export function startFileDescriptions(events: SourceEvent[]) {
 
 let readingArrivals = false;
 /**
- * Starts the arrival reader on today's units, un-awaited (Apple's calls take seconds each): one pass at a time. A
- * failure is logged and stops nothing; the night reads every unit as it does today.
+ * The units the arrival reader reads: today's, or, while one of his new `catch` rules has not re-checked the last 14
+ * days (`catchRulesUncheckedOf`), those 14 days (files and voice left out), never the whole archive.
+ * ponytail: gathers the 14 days on every tick until the re-check is done (a few ticks); keep them if that ever shows.
+ */
+async function arrivalEvidenceOf(
+  today: Awaited<ReturnType<typeof gather>>,
+  people: Awaited<ReturnType<typeof readPeople>>
+) {
+  const recheck = catchRulesUncheckedOf();
+  if (recheck.length === 0) {
+    return { evidence: today, recheck };
+  }
+  const day = dayNow();
+  const evidence = await gather(
+    { from: daysBefore(day, POLICY_LOOKBACK_DAYS - 1), to: day },
+    people,
+    { files: false, log: quietly, voice: false }
+  );
+  return { evidence, recheck };
+}
+
+/**
+ * Starts the arrival reader on today's units (`arrivalEvidenceOf`), un-awaited (Apple's calls take seconds each): one
+ * pass at a time. A failure is logged and stops nothing; the night reads every unit as it does today.
  */
 function startArrivalReader(
   evidence: Awaited<ReturnType<typeof gather>>,
@@ -455,8 +481,12 @@ function startArrivalReader(
     return;
   }
   readingArrivals = true;
-  voice()
-    .then((v) => runAttentionArrival({ ...evidence, voice: v }, people))
+  Promise.all([voice(), arrivalEvidenceOf(evidence, people)])
+    .then(([v, read]) =>
+      runAttentionArrival({ ...read.evidence, voice: v }, people, {
+        recheck: read.recheck,
+      })
+    )
     .then((res) => {
       if (!settings().desk) {
         markOfferedForInbox();

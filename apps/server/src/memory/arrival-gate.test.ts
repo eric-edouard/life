@@ -122,6 +122,18 @@ test("mail is due at once whoever sent it, a stranger's chat too; an automated m
   expect(
     gate([msg({ chat: "33600000002@s.whatsapp.net", sender: "33600000002" })])
   ).toEqual(["due"]);
+  // A dropped unit an open matter holds is read all the same (the receipt of an invoice he owes)...
+  const held = reads({ isHeld: () => true });
+  expect(gate([mail({ sender: "no-reply@shop.example" })], held)).toEqual([
+    "due",
+  ]);
+  // ...but never a login code, nor Life's own output.
+  expect(
+    gate(
+      [mail({ chatName: "Your sign-in code", text: "Your code is 123456" })],
+      held
+    )
+  ).toEqual(["dropped"]);
 });
 
 /** The texts the gate lets a read show, for the one unit of `events`. */

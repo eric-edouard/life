@@ -8,11 +8,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { AttentionMatter } from "../records/attention";
 import {
+  isHeldByOpenMatterOf,
   MAX_CHUNK_ITEMS,
   MAX_CHUNKS_PER_TICK,
   MAX_REJECTED_TRIES,
   runAttentionArrival,
+  todoItemBatchOf,
 } from "./attention-arrival";
 import type { ObserverReaders } from "./attention-observer";
 import { readAttentionMatters } from "./attention-store";
@@ -305,4 +308,107 @@ describe("runAttentionArrival", () => {
     expect((await run()).items).toBe(1);
     expect((await run()).items).toBe(0);
   });
+});
+
+const openMatter = (o: Partial<AttentionMatter> = {}): AttentionMatter => ({
+  areas: [],
+  at: "2026-12-01T10:00:00.000Z",
+  deadline: null,
+  delivery: "offer",
+  evidence: "strong",
+  feedback: null,
+  goal: "Pay the roofer",
+  id: "matter_000000000001",
+  impact: "medium",
+  materialChange: "none",
+  matterKey: "roofer",
+  nextCheck: null,
+  notifiedAt: null,
+  notifiedDeadline: null,
+  notifiedVersions: null,
+  people: [],
+  policyHash: "aaaaaaaaaaaaaaaa",
+  projects: [],
+  rev: 1,
+  schemaVersion: 1,
+  snoozedUntil: null,
+  sources: [{ at: "2026-12-01T10:00:00.000Z", sourceRef: "msg:mail|r1" }],
+  state: "open",
+  steps: [],
+  title: "Roofer",
+  unknowns: [],
+  ...o,
+});
+
+const todo = (key: string, fields: object, ref?: string) => ({
+  at: "2026-11-20T10:00:00.000Z",
+  fields,
+  key,
+  ref,
+  target: `reminders:${key}`,
+  tried: new Set<string>(),
+});
+
+test("Stage 0: an open to-do item no matter holds, not seen under these rules, is one item; held, closed or seen ones are not", () => {
+  const items = [
+    todo("entry_000000000001", { due: "2026-12-05", title: "Renew passport" }),
+    todo("entry_000000000002", { title: "Held as a step" }),
+    todo("entry_000000000003", { completed: true, title: "Done" }),
+    todo("entry_000000000004", { title: "Seen" }),
+    todo("entry_000000000005", { title: "From a held record" }, "obs_held"),
+  ];
+  const matter = openMatter({
+    steps: [
+      { kind: "todo_item", ref: "entry_000000000002" },
+      { kind: "to_do", ref: "obs_held" },
+    ],
+  });
+  expect(todoItemBatchOf(items, [matter], { entry_000000000004: "x" })).toEqual(
+    [
+      {
+        at: "2026-11-20T10:00:00.000Z",
+        channel: "todo_item",
+        people: [],
+        sourceRef: "entry_000000000001",
+        text: "To-do item: Renew passport; due: 2026-12-05",
+      },
+    ]
+  );
+});
+
+test("a unit is held by an open matter that cites it or shares its person; a closed matter holds nothing", () => {
+  const b = sampleBuilt();
+  const byPerson = openMatter({ people: ["person:p-one"] });
+  expect(isHeldByOpenMatterOf([byPerson], (r) => r)(b)).toBe(true);
+  const byRef = openMatter({
+    sources: [{ at: b.unit.end, sourceRef: "msg:whatsapp|m1" }],
+  });
+  expect(isHeldByOpenMatterOf([byRef], (r) => r)(b)).toBe(true);
+  expect(
+    isHeldByOpenMatterOf([{ ...byPerson, state: "done" }], (r) => r)(b)
+  ).toBe(false);
+});
+
+test("a new catch rule's re-check is marked done once one pass reaches every item, and kept whatever the rules", async () => {
+  const dir = tempDir();
+  const seenPath = join(dir, "attention-seen.json");
+  const run = (built: Built[]) =>
+    runAttentionArrival(
+      { built, fileEvents: [], fileLines: new Map() },
+      people,
+      {
+        appointments: false,
+        file: join(dir, "attention-matters.jsonl"),
+        filterAsk: async () => ({ review: false }),
+        now: new Date("2026-12-02T10:20:00.000Z"),
+        online: async () => true,
+        readers: stubReaders,
+        recheck: ["ins_000000000001"],
+        seenPath,
+        todoItems: [],
+      }
+    );
+  await run([]);
+  const seen = JSON.parse(readFileSync(seenPath, "utf8"));
+  expect(Object.keys(seen)).toContain("catch:ins_000000000001");
 });

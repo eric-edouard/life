@@ -705,7 +705,7 @@ const lifeMail = (t: Thread) =>
   kindOf(t.unit.source) === "mail" &&
   t.messages.every((m) => isLifeMail(m.sender, t.unit.title));
 /** A login code: a short message that says so, or a mail whose subject says it is one (a long mail with a promo code in it is not). */
-const isOneTimeCodeOf = (
+export const isOneTimeCodeOf = (
   m: Pick<Message, "text">,
   unit: Pick<Unit, "source" | "title">
 ) =>

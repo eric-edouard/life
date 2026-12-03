@@ -3,7 +3,13 @@ import { eventKey } from "../records/source";
 import type { Unit } from "../records/unit";
 import type { Evidence } from "./gather";
 import { isDirect, kindOf, sourceOf } from "./sources";
-import { type Built, holdsName, isAgentReport, isAutomatedOf } from "./units";
+import {
+  type Built,
+  holdsName,
+  isAgentReport,
+  isAutomatedOf,
+  isOneTimeCodeOf,
+} from "./units";
 
 // The arrival gate (docs/glossary.md): which of today's units hold an arrival (new lines no read has shown) worth the
 // arrival reader now. Model-free and pure: it decides *when* a unit is read, never *whether*; a unit it holds back waits
@@ -14,8 +20,10 @@ export const ARRIVAL_QUIET = 2 * MIN;
 /** …unless its first unread line has waited this long. */
 export const ARRIVAL_AT_MOST = 10 * MIN;
 
-/** What a caller already holds: the message keys a read has shown, and who he is. */
+/** What a caller already holds: the message keys a read has shown, who he is, and which units an open matter holds. */
 export interface ArrivalReads {
+  /** Whether an open matter holds the unit (a cited ref or a shared person): a dropped one is read all the same. */
+  isHeld?: (b: Built) => boolean;
   /** His name and aliases: a group's line that names him is for him. */
   ownerNames: string[];
   /** The keys (`eventKey`) of the messages a read has shown, or that wait for their file's line. */
@@ -29,6 +37,7 @@ export type GateAnswer =
 interface Seen {
   b: Built;
   fresh: Built["messages"];
+  isHeld: boolean;
   now: number;
   read: ArrivalReads;
 }
@@ -44,19 +53,23 @@ const isArriving = (source: Unit["source"]) =>
 /** Through whatever the rules below say: his words to Life. */
 const isAlwaysThrough = ({ b }: Seen) => Boolean(b.unit.marked?.length);
 
+/** Drops never undone, even for a held unit: Life's own output never re-enters memory, and a login code is no matter's. */
+const NEVER_HELD = new Set(["life-output", "one-time-code"]);
+
 /**
  * The lines a read may show, per message (true for anyone, never per thread): not one a read showed, not his agents'
- * report, not an automated message (`isAutomatedOf`), and not another person's line he answered (written before his
- * last line). His own lines stay: never an ask, they are context and where his promises are.
+ * report, not an automated message (`isAutomatedOf`; but for a unit an open matter holds, only a login code), and not
+ * another person's line he answered (written before his last line). His own lines stay: never an ask, they are context
+ * and where his promises are.
  */
-function freshOf(b: Built, read: ArrivalReads) {
+function freshOf(b: Built, read: ArrivalReads, isHeld: boolean) {
   const hisLast = b.messages.findLast((m) => m.fromMe)?.at ?? "";
   return b.messages.filter(
     (m) =>
       !(
         read.read.has(eventKey({ id: m.id, source: b.unit.source })) ||
         isAgentReport(m.sender) ||
-        isAutomatedOf(m, b.unit)
+        (isHeld ? isOneTimeCodeOf(m, b.unit) : isAutomatedOf(m, b.unit))
       ) &&
       (m.fromMe || m.at > hisLast)
   );
@@ -93,15 +106,17 @@ export function arrivalsDue(
   now: Date
 ): GateAnswer[] {
   return built.map((b): GateAnswer => {
-    const fresh = freshOf(b, read);
-    const wait = waitOf({ b, fresh, now: now.getTime(), read });
+    const isHeld =
+      !NEVER_HELD.has(b.unit.drop ?? "") && (read.isHeld?.(b) ?? false);
+    const fresh = freshOf(b, read, isHeld);
+    const wait = waitOf({ b, fresh, isHeld, now: now.getTime(), read });
     return wait ? { unit: b, wait } : { due: true, fresh, unit: b };
   });
 }
 
-/** The rule that holds a unit for the night, or nothing when it is due. */
+/** The rule that holds a unit for the night, or nothing when it is due: a dropped unit an open matter holds is read. */
 function waitOf(seen: Seen) {
-  if (seen.b.unit.drop) {
+  if (seen.b.unit.drop && !seen.isHeld) {
     return "dropped";
   }
   if (!isArriving(seen.b.unit.source)) {
