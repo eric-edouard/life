@@ -398,6 +398,17 @@ export type ResolveResult =
       reason: "already_closed" | "closure_rejected" | "unverified_sources";
     };
 
+/**
+ * Source `s` as matter `m` already cites it: its own stored source (whatever `at` or quote the model gave back), or `s`
+ * when it is one of `m`'s steps (Life's own record); none when it is new and must be read in the run. Pure.
+ */
+export const citedSourceOf = (
+  m: AttentionMatter,
+  s: AttentionSource
+): AttentionSource | undefined =>
+  m.sources.find((x) => x.sourceRef === s.sourceRef) ??
+  (m.steps.some((x) => x.ref === s.sourceRef) ? s : undefined);
+
 /** `m` without what only an open matter holds: its wait and his deferral. */
 const openPartsDropped = (m: AttentionMatter) => {
   const { deferredAt: _d, wait: _w, ...rest } = m;
@@ -462,9 +473,8 @@ export function applyResolve(
   if (resolve.sources.some((s) => rejected.has(s.sourceRef))) {
     return { ok: false, reason: "closure_rejected" };
   }
-  const cited = new Set(current.sources.map((s) => s.sourceRef));
   const check = verifySources(
-    resolve.sources.filter((s) => !cited.has(s.sourceRef)),
+    resolve.sources.filter((s) => !citedSourceOf(current, s)),
     opts.readInRun
   );
   if (!check.ok) {

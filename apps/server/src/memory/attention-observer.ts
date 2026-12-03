@@ -6,7 +6,6 @@ import { payments } from "../payments/backend";
 import {
   type AttentionMatter,
   AttentionResolve,
-  type AttentionSource,
   AttentionUpsert,
 } from "../records/attention";
 import type { MadeBy } from "../records/fields";
@@ -21,6 +20,7 @@ import {
   applyResolve,
   applyUpsert,
   attentionMatterIdOf,
+  citedSourceOf,
   type FreshRead,
   primarySourceOf,
   verifySources,
@@ -270,9 +270,6 @@ export interface ObserveResult {
   rounds: number;
 }
 
-const sourceKeyOf = (s: AttentionSource) =>
-  `${s.sourceRef}\0${s.at}\0${s.channel ?? ""}\0${s.quote ?? ""}`;
-
 /** Records supplied batch items into `readInRun` under both raw and canonical `sourceRefOf` keys. */
 function seedFreshReads(
   items: readonly AttentionBatchItem[],
@@ -326,24 +323,31 @@ function sameMatterOf(
 }
 
 function applyOneUpsert(
-  upsert: AttentionUpsert,
+  given: AttentionUpsert,
   byId: Map<string, AttentionMatter>,
   opts: MutationContext
 ):
   | { matter: AttentionMatter; ok: true }
   | { ok: false; rejection: ObserveRejection } {
-  if (upsert.id && !byId.has(upsert.id)) {
+  if (given.id && !byId.has(given.id)) {
     return {
       ok: false,
-      rejection: { id: upsert.id, kind: "upsert", reason: "unknown_id" },
+      rejection: { id: given.id, kind: "upsert", reason: "unknown_id" },
     };
   }
-  const existing = upsert.id
-    ? byId.get(upsert.id)
-    : (sameMatterOf(upsert, byId.values()) ??
-      sameMatterOf(upsert, opts.lookup));
-  const carried = new Set((existing?.sources ?? []).map(sourceKeyOf));
-  const newSources = upsert.sources.filter((s) => !carried.has(sourceKeyOf(s)));
+  const existing = given.id
+    ? byId.get(given.id)
+    : (sameMatterOf(given, byId.values()) ?? sameMatterOf(given, opts.lookup));
+  // A source the matter already cites is taken as stored; only a new one must have been read in this run.
+  const upsert = existing
+    ? {
+        ...given,
+        sources: given.sources.map((s) => citedSourceOf(existing, s) ?? s),
+      }
+    : given;
+  const newSources = existing
+    ? upsert.sources.filter((s) => !citedSourceOf(existing, s))
+    : upsert.sources;
   if (newSources.length > 0) {
     const checked = verifySources(newSources, opts.readInRun);
     if (!checked.ok) {

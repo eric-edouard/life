@@ -172,6 +172,21 @@ test("the observer may close on a source the matter already cites, with no fresh
     { at: T1, policyHash: POLICY, readInRun: new Map() }
   );
   expect(fresh.ok).toBe(false);
+  // A step's record (Life's own observation) counts as cited too: the repair's update named its step.
+  const stepped = {
+    ...m,
+    steps: [{ kind: "fact" as const, ref: "obs_000000000001" }],
+  };
+  const onStep = applyResolve(
+    stepped as AttentionMatter,
+    {
+      evidence: "strong",
+      id: m.id,
+      sources: [{ at: T1, sourceRef: "obs_000000000001" }],
+    },
+    { at: T1, policyHash: POLICY, readInRun: new Map() }
+  );
+  expect(onStep.ok && onStep.matter.state).toBe("done");
 });
 
 test("Not now with no date defers: no lapse brings it back, only new evidence that changed something; offering ends the deferral", () => {
