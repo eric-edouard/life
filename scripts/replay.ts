@@ -508,6 +508,8 @@ async function runReplay(
     [...tokenOf].map(([name, token]) => [token, name])
   );
   let connector: Awaited<ReturnType<typeof startConnector>> | undefined;
+  /** Events each agent's command failed on: a failing agent leaves its column empty, so the run says so. */
+  const failed = new Map<string, number>();
   try {
     makeCopy(dir, c.from);
     for (const e of events) {
@@ -539,7 +541,8 @@ async function runReplay(
           stdout: "ignore",
         });
         // biome-ignore lint/performance/noAwaitInLoops: agents take each event in turn, on one copy
-        await child.exited.finally(() => closeSync(log));
+        const code = await child.exited.finally(() => closeSync(log));
+        failed.set(a.name, (failed.get(a.name) ?? 0) + Number(code !== 0));
       }
     }
     const intents = rowsOf(
@@ -551,6 +554,12 @@ async function runReplay(
     writeDecisionLog(c, dir, run, events, intents);
     console.table({ events: events.length, intents: intents.length });
     console.table(Object.fromEntries(scores.map((s) => [s.agent, s.counts])));
+    for (const [name, n] of [...failed].filter(([, k]) => k > 0)) {
+      console.error(
+        `${name} failed on ${n} of ${events.length} events (${dir}/${name}.log)`
+      );
+      process.exitCode = 1;
+    }
   } finally {
     connector?.child.kill();
     if (!keep) {
