@@ -135,14 +135,6 @@ export const isFull = (db: Database) =>
     )
     .get()?.n ?? 0) >= MAX_ACTIVE;
 
-/** How many assignments the desk opened itself (the hand-out) from `since` on (an ISO instant). */
-export const handedOutSince = (db: Database, since: string) =>
-  db
-    .query<{ n: number }, [string]>(
-      "select count(*) as n from assignment where opened_by = 'desk' and opened_at >= ?"
-    )
-    .get(since)?.n ?? 0;
-
 /** The assignments the desk opened itself from `since` on: when each closed, and why its first turn never began. */
 export const handOutsSince = (db: Database, since: string) =>
   db

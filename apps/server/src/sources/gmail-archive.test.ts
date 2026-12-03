@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openReadOnly } from "../core/sqlite";
 import { archiveCheckpointPath, archiveDb, incomingArchived } from "./archived";
-import { gmailCopier, readGmail, readGmailAccounts } from "./gmail-archive";
+import {
+  gmailCopier,
+  readGmail,
+  readGmailAccounts,
+  readGmailSentTo,
+} from "./gmail-archive";
 
 afterAll(() => setSystemTime());
 
@@ -388,7 +393,7 @@ test("a mail from his other address reads as his, not as the account it was copi
   ]);
 });
 
-test("recipients are To, Cc and Bcc one a line; a self-mail with someone else on it is no note to himself", async () => {
+test("recipients are To, Cc and Bcc one a line; a self-mail with someone else on it is no note to himself; his mail by whom it went to", async () => {
   const g = fakeGog();
   g.live.set(ME, ["g1", "g2"]);
   g.messages.set(
@@ -411,6 +416,10 @@ test("recipients are To, Cc and Bcc one a line; a self-mail with someone else on
     undefined,
     true,
   ]);
+  expect(
+    readGmailSentTo(["ANA@example.com"], EPOCH, archive).map((m) => m.id)
+  ).toEqual(["g1.mid@mail.example.com"]);
+  expect(readGmailSentTo(["kit@example.com"], EPOCH, archive)).toEqual([]);
   expect(storedRows(archive)).toEqual([
     {
       fromMe: 0,

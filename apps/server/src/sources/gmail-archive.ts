@@ -23,6 +23,7 @@ import {
   type Row,
   readArchived,
 } from "./archived";
+import { isSentToAny, type SentMail } from "./contract";
 import {
   isToSelf,
   ownWordsOf,
@@ -601,6 +602,40 @@ export function readGmail(
     }),
     before
   );
+}
+
+/** His own mail since `since`, of the accounts Gmail reads, to any of `addresses` (`SentMail`); none before its first copy. */
+export function readGmailSentTo(
+  addresses: readonly string[],
+  since: Date,
+  archive = ARCHIVE
+): SentMail[] {
+  const accounts = accountsIn(archive);
+  const kept = readGmailAccounts(accounts);
+  if (!kept.length) {
+    return [];
+  }
+  const mine = [...new Set([...readOwnMailAddresses(), ...accounts])];
+  const db = openReadOnly(archiveDb("gmail", archive));
+  try {
+    return db
+      .query<
+        { at: string; chatName: string | null; id: string; recipients: string },
+        [string]
+      >(
+        `select min(id) as id, min(at) as at, min(chatName) as chatName, min(recipients) as recipients from messages
+          where at >= ? and recipients is not null and sender in (${sqlTextOf(mine)}) and account in (${sqlTextOf(kept)})
+          group by id`
+      )
+      .all(since.toISOString())
+      .flatMap((r) =>
+        isSentToAny(r.recipients, addresses)
+          ? [{ at: r.at, id: r.id, subject: r.chatName ?? "" }]
+          : []
+      );
+  } finally {
+    db.close();
+  }
 }
 
 /** Its newest message, for its card. */

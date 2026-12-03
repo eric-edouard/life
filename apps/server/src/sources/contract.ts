@@ -196,6 +196,8 @@ export type Descriptor = {
       read?: (since: Date, before?: Date) => SourceEvent[];
       /** Optional hangup-indexed call reader for desk recovery when a call's start predates its end window. */
       readEnded?: (since: Date, through: Date) => SourceEvent[];
+      /** Mail only: his own mail since `since`, from any of his accounts, to any of `addresses` (a draft's check, `readHisMailTo`). */
+      readSentTo?: (addresses: readonly string[], since: Date) => SentMail[];
     }
   /** Recorded conversations: their units come from the watcher's store, their words from the voice server. */
   | { kind: "voice" }
@@ -206,6 +208,22 @@ export const isActivity = (kind: Descriptor["kind"]) =>
   kind === "screen" ||
   kind === "physical" ||
   kind === "photos";
+
+/** A mail he sent, as a draft's check reads it: when, its id (`read`'s), its subject; never its words. */
+export interface SentMail {
+  at: string;
+  id: string;
+  subject: string;
+}
+
+/** Whether `recipients` (one address a line, as Mail and the Gmail archive keep them) holds any of `addresses`, case aside. */
+export const isSentToAny = (
+  recipients: string | null,
+  addresses: readonly string[]
+) => {
+  const to = new Set(recipients?.toLowerCase().split("\n") ?? []);
+  return addresses.some((a) => to.has(a.toLowerCase()));
+};
 
 /** Whether an item is in a `read`'s window: from `since` on, before `before`. */
 export const isWithin = (since: Date, before?: Date) => {

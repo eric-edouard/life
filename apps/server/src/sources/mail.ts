@@ -11,8 +11,8 @@ import { errorOf } from "../core/log-line";
 import { HOME } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
-import type { Holding, MessageAt, Newest, NewRow } from "./contract";
-import { sourceFile } from "./contract";
+import type { Holding, MessageAt, Newest, NewRow, SentMail } from "./contract";
+import { isSentToAny, sourceFile } from "./contract";
 
 // Apple Mail's local store, every account Mail.app syncs, opened read-only. Never written.
 
@@ -688,12 +688,12 @@ export function readMail(
   return events;
 }
 
-/** Raw Date headers of the owner's sent mail, sharing the read-once message cache; a missing one is undefined and says nothing. */
-export function readSentMailDates(
+/** His own mail between `since` and `before`, each message once (a copy in a skipped mailbox skips it everywhere). */
+function ownSentRows(
   since: Date,
-  before: Date,
-  root = mailRoot(),
-  accountsDb = ACCOUNTS_DB
+  before: Date | undefined,
+  root: string,
+  accountsDb: string
 ) {
   const mine = new Set(
     readOwnMailAddresses(undefined, readMailAddresses(root, accountsDb))
@@ -713,8 +713,39 @@ export function readSentMailDates(
       return [];
     }
     seen.add(id);
-    const path = emlxPath(root, r.mailbox, r.rowid);
-    const read = path ? (parsed.get(path) ?? parse(path, id)) : undefined;
-    return [{ date: read?.date }];
+    return [{ id, r }];
   });
 }
+
+/** Raw Date headers of the owner's sent mail, sharing the read-once message cache; a missing one is undefined and says nothing. */
+export const readSentMailDates = (
+  since: Date,
+  before: Date,
+  root = mailRoot(),
+  accountsDb = ACCOUNTS_DB
+) =>
+  ownSentRows(since, before, root, accountsDb).map(({ id, r }) => {
+    const path = emlxPath(root, r.mailbox, r.rowid);
+    return {
+      date: (path ? (parsed.get(path) ?? parse(path, id)) : undefined)?.date,
+    };
+  });
+
+/** His own mail since `since`, from any of his accounts, to any of `addresses` (To, Cc or Bcc): `SentMail`. */
+export const readMailSentTo = (
+  addresses: readonly string[],
+  since: Date,
+  root = mailRoot(),
+  accountsDb = ACCOUNTS_DB
+): SentMail[] =>
+  ownSentRows(since, undefined, root, accountsDb).flatMap(({ id, r }) =>
+    isSentToAny(r.recipients, addresses)
+      ? [
+          {
+            at: new Date(r.received * 1000).toISOString(),
+            id,
+            subject: `${r.prefix ?? ""}${r.subject ?? ""}`,
+          },
+        ]
+      : []
+  );

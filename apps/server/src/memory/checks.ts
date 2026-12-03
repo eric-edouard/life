@@ -640,7 +640,7 @@ async function readChecks(
   const isParked = isParkedMatterOf(people.truth);
   const parked = new Set(matters.filter(isParked).map((v) => v.id));
   const forHandOut = new Set(
-    settings().desk?.handOut
+    settings().desk
       ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
       : []
   );

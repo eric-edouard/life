@@ -150,7 +150,7 @@ test("the door refuses a wrong key, another agent's key and an unknown agent ali
   expect(AgentWait.safeParse(copy).success).toBe(true);
 });
 
-test("request_decision asks as the desk, stamped with the agent and its link; one open at a time; only its own withdrawn", async () => {
+test("request_decision asks as the desk, stamped with the agent and its link; cards on no matter never wait on one another; only its own withdrawn", async () => {
   const id = agent();
   const other = agent();
   const { key } = doorOf(id);
@@ -163,7 +163,7 @@ test("request_decision asks as the desk, stamped with the agent and its link; on
     links: [`fake://${id}`],
   });
   const second = await askCard(id, key, planAsk("Test: again?"));
-  expect(second.result?.isError).toBe(true);
+  expect(second.result?.isError).toBe(false);
   const stolen = await call(other, doorOf(other).key, "request_decision", {
     why: "not mine",
     withdraw: dec,

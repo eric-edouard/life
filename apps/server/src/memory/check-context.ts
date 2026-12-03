@@ -69,7 +69,7 @@ export interface CheckInputs {
   heldByAgents: readonly AgentHold[] | null;
   /** Unified attention-store move-hiding gate (`attentionMoveHiddenOf`). */
   isAttentionHidden?: YourMoveInputs["isAttentionHidden"];
-  /** Whether the hand-out takes a matter (by its id): `desk.handOut` is set and it is one of his (`isOneOfHis`); it then gets no Start. */
+  /** Whether the hand-out takes a matter (by its id): the desk is on and it is one of his (`isOneOfHis`); it then gets no Start. */
   isForHandOut: (matter: string) => boolean;
   /** Whether a matter (by its id) is of a parked or done project (`isParkedMatterOf`): the hand-out starts none, nor is one offered, nor is his move asked. */
   isParked: (matter: string) => boolean;

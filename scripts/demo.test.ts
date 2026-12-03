@@ -33,7 +33,7 @@ test("every fact and episode the README and the examples cite is in the demo scr
   expect(cited.filter((id) => !written.includes(`"id":"${id}"`))).toEqual([]);
 });
 
-test("the demo's inbox offers its new matter, the one `bun run e2e:demo` starts an agent on", () => {
+test("the demo's new matter is his, so the hand-out takes it (the one `bun run e2e:demo` follows): no Start offer, its your move card", () => {
   const checks = Bun.spawnSync(
     [
       "bun",
@@ -51,8 +51,8 @@ test("the demo's inbox offers its new matter, the one `bun run e2e:demo` starts 
       },
     }
   );
-  expect(checks.stdout.toString()).toContain("[new matter] matter_");
-  expect(checks.stdout.toString()).toContain("Start an agent on this?");
+  expect(checks.stdout.toString()).toContain("[your move] move:matter_");
+  expect(checks.stdout.toString()).not.toContain("Start an agent on this?");
 });
 
 test("the demo refuses a folder inside his own data", () => {

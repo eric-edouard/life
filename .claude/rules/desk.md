@@ -49,9 +49,11 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   closed when replaced or past `until`).
 - A matter is never an agent: it is an assignment of the agent that takes it (`agentForOf`, his `matter-project` word
   first).
-- An agent gets a matter on his Start, or from the hand-out within his `desk.handOut` pace, only one of his
-  (`isOneOfHis`, `handOutOf`, `desk/hand-out.ts`; 20 Nov 2026). With the hand-out on, his own new matter gets no Start
-  card; another's waits for his Start.
+- An agent gets a matter on his Start, or from the hand-out, only one of his (`isOneOfHis`, `handOutOf`,
+  `desk/hand-out.ts`; 20 Nov 2026), while fewer than `WORKING_AT_ONCE` handed-out assignments still work and within
+  the month's amount; no pace setting (4 Dec 2026, #2038). His own new matter gets no Start card; another's waits for
+  his Start. A matter waiting on its expected fact (its `wait`, before its next check) is not handed out.
+- Cards never block one another: an agent keeps one pending card per matter, any number across matters.
 - The fold (20 Nov 2026): a matter's open assignment moves to its agent; an agent left with nothing open ends. A
   project's agent holds only what is assigned to it.
 - A matter he moved (`hand_over`) stays put (`pinnedAssignmentsOf`); a move whose new holder never begins is rolled back.

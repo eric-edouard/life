@@ -10,6 +10,7 @@ import {
   mailRoot,
   ownWordsOf,
   readMail,
+  readMailSentTo,
   readSentMailDates,
 } from "./mail";
 
@@ -205,6 +206,16 @@ test("readMail reads every account, dedupes, skips junk and drafts, and knows th
       join(base, "none.sqlite")
     )
   ).toEqual([{ date: "Fri, 9 Oct 2026 15:01:00 +0700" }]);
+  // His own mail by whom it went to, case aside: his reply went to his other address only.
+  const sentTo = (to: string) =>
+    readMailSentTo(
+      [to],
+      new Date("2026-10-08T00:00:00Z"),
+      root,
+      join(base, "none.sqlite")
+    ).map((m) => m.at);
+  expect(sentTo("ME@other.test")).toHaveLength(1);
+  expect(sentTo("ana@example.com")).toEqual([]);
   writeFileSync(
     join(sentDir, "1003.emlx"),
     emlx("Date: Fri, 9 Oct 2026 10:01:00 +0200\n\n")

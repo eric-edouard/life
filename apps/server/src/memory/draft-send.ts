@@ -8,7 +8,13 @@ import { redact } from "../core/redact";
 import { refuseOutwardInCopy } from "../core/replay";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { takesWordsOf } from "../sources/chat-takes";
-import type { Descriptor, Outgoing, SendPath } from "../sources/contract";
+import type {
+  Descriptor,
+  Outgoing,
+  SendPath,
+  SentMail,
+} from "../sources/contract";
+import { isMailAddress } from "../sources/gmail";
 import { directOf } from "./closeness";
 import {
   draftProblemOf,
@@ -340,6 +346,55 @@ export async function resolveDraft(
     throw new Error(`Not done: ${s.label} can't send this: ${refusal}.`);
   }
   return stored;
+}
+
+/** A mail he sent, with the source that read it: `msg:<source>|<id>` opens it. */
+export type HisMail = SentMail & { source: string };
+
+/** How far back a mail draft's check reads his own mail to its recipients (`readHisMailTo`). */
+const HIS_MAIL_DAYS = 14;
+
+/**
+ * His own mail to any of a mail draft's recipients (`to`, `cc`) in the last `HIS_MAIL_DAYS`, from every source that
+ * reads his sent mail (`readSentTo`: Mail's every account, the Gmail archive's), newest first, at most 3; none for a
+ * chat draft. Read before a card is asked, so he is never asked to send what he already sent from another inbox (the
+ * shop report, 3 Dec 2026). A source that can't read now says nothing.
+ */
+export function readHisMailTo(
+  drafts: readonly MessageDraft[],
+  now = clock(),
+  sources = enabledSources()
+): HisMail[] {
+  const addresses = drafts.flatMap((d) =>
+    sources.some((x) => x.name === d.channel && x.kind === "mail")
+      ? [d.to, d.cc ?? ""]
+          .flatMap((a) => a.split(","))
+          .map((a) => a.trim())
+          .filter(isMailAddress)
+      : []
+  );
+  if (addresses.length === 0) {
+    return [];
+  }
+  const since = new Date(now.getTime() - HIS_MAIL_DAYS * DAY);
+  const end = readEndOf(now)?.toISOString() ?? now.toISOString();
+  const found = sources.flatMap((x) => {
+    try {
+      return x.kind === "mail"
+        ? (x.readSentTo?.(addresses, since) ?? []).map((m) => ({
+            ...m,
+            source: x.name,
+          }))
+        : [];
+    } catch {
+      // A mail store it can't read now (no Full Disk Access, no archive yet): it says nothing.
+      return [];
+    }
+  });
+  return [...new Map(found.map((m) => [m.id, m])).values()]
+    .filter((m) => m.at <= end)
+    .toSorted((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 3);
 }
 
 /**

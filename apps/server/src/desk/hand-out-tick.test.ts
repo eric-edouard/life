@@ -19,7 +19,6 @@ import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
 import { readCorrections, recordCorrection } from "../memory/memory-files";
 import { handOutGateOf, readHandOutMatters } from "../memory/read-matters";
-import { dayNow, dayStart, zoneNow } from "../memory/zones";
 import {
   askDecision,
   finish,
@@ -31,7 +30,7 @@ import {
 } from "./agent-actions";
 import { pollAnswers, readPeopleOnce, wakeDue } from "./desk-clock";
 import { writeWait } from "./desk-store";
-import { NO_CARD_OUTCOME } from "./hand-out";
+import { NO_CARD_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
 import { endAgentsWithoutCard, handOutNext } from "./hand-out-tick";
 import {
   endAgentsOnOverMatters,
@@ -58,11 +57,7 @@ let hidden = new Set<string>();
 let inbox: ReturnType<typeof spyOn>;
 beforeEach(() => {
   setSettings({
-    desk: {
-      defaultRuntime: "claude",
-      handOut: { aDay: 2, cardsWaiting: 1000 },
-      runtimes: {},
-    },
+    desk: { defaultRuntime: "claude", runtimes: {} },
   });
   hidden = new Set();
   // His inbox, made up: the open decisions it shows, as the desk asked them.
@@ -152,111 +147,60 @@ const countOf = (desk: ReturnType<typeof deskOf>, table: string) =>
   desk.db.query<{ n: number }, []>(`select count(*) as n from ${table}`).get()
     ?.n;
 
-test("the top matter goes to the agent that takes it, as an assignment the desk opened, and none again within 10 minutes", async () => {
+test("a look gives the top matters to the agent that takes them, as assignments the desk opened, and none again within 10 minutes", async () => {
   const desk = deskOf();
   const { read, reads } = book();
-  const id = await handOutNext(desk, read);
-  expect(id).toBeTruthy();
-  expect(handedOf(desk)).toEqual([{ agent_id: personal, id: id ?? "" }]);
-  const anchored = desk.db
-    .query<{ step: string }, [string]>(
-      "select step from anchor where assignment_id = ?"
-    )
-    .all(id ?? "");
-  expect(anchored).toEqual([{ step: "obs_a1" }]);
+  const ids = await handOutNext(desk, read);
+  expect(handedOf(desk)).toEqual(ids.map((id) => ({ agent_id: personal, id })));
+  const anchored = (id: string) =>
+    desk.db
+      .query<{ step: string }, [string]>(
+        "select step from anchor where assignment_id = ?"
+      )
+      .all(id)
+      .map((r) => r.step);
+  expect(ids.map(anchored)).toEqual([["obs_a1"], ["obs_b1"]]);
   setSystemTime(new Date(clock().getTime() + 9 * MIN));
-  expect(await handOutNext(desk, read)).toBeUndefined();
+  expect(await handOutNext(desk, read)).toEqual([]);
   expect(reads.n).toBe(1);
-  setSystemTime(new Date(clock().getTime() + 2 * MIN));
-  // The first matter is held now: the next look takes the second.
-  const second = await handOutNext(desk, read);
-  expect(second).toBeTruthy();
-  expect(handedOf(desk)).toHaveLength(2);
 });
 
-// Regression (the agents and matters plan, PR 3): the hand-out only assigns.
-test("ten hand-outs make no agent row and no session", async () => {
-  setSettings({
-    desk: {
-      defaultRuntime: "claude",
-      handOut: { aDay: 10, cardsWaiting: 1000 },
-      runtimes: {},
-    },
-  });
+// Regression (the agents and matters plan, PR 3): the hand-out only assigns. And the work in flight is its one bound
+// (his yes of 3 Dec 2026: no pace of cards or of his day): `WORKING_AT_ONCE` at work, a look with no room reads no book.
+test("ten matters: a look opens WORKING_AT_ONCE, no agent row and no session; a full look reads nothing; a card frees a slot", async () => {
   const desk = deskOf();
   const agents = countOf(desk, "agent");
   MATTERS = Array.from({ length: 10 }, (_, i) => matterOf(`mat_${i}`));
   try {
-    for (let i = 0; i < 10; i += 1) {
-      // biome-ignore lint/performance/noAwaitInLoops: one look at a time
-      expect(await handOutNext(desk, book().read)).toBeTruthy();
-      setSystemTime(new Date(clock().getTime() + 11 * MIN));
-    }
+    const { read, reads } = book();
+    const first = await handOutNext(desk, read);
+    expect(first).toHaveLength(WORKING_AT_ONCE);
+    expect(countOf(desk, "agent")).toBe(agents);
+    expect(countOf(desk, "session")).toBe(0);
+    setSystemTime(new Date(clock().getTime() + 11 * MIN));
+    expect(await handOutNext(desk, read)).toEqual([]);
+    expect(reads.n).toBe(1);
+    // A card asked: that one is done working, so the next look takes one more, however many cards wait for him.
+    await ask(desk, first[0] ?? "");
+    setSystemTime(new Date(clock().getTime() + 11 * MIN));
+    expect(await handOutNext(desk, read)).toHaveLength(1);
   } finally {
     MATTERS = [matterOf("mat_a"), matterOf("mat_b")];
   }
-  expect(handedOf(desk)).toHaveLength(10);
-  expect(countOf(desk, "agent")).toBe(agents);
-  expect(countOf(desk, "session")).toBe(0);
-});
-
-test("with no setting the hand-out is off and reads nothing", async () => {
-  setSettings({ desk: { defaultRuntime: "claude", runtimes: {} } });
-  const desk = deskOf();
-  const { read, reads } = book();
-  expect(await handOutNext(desk, read)).toBeUndefined();
-  expect(reads.n).toBe(0);
-  expect(handedOf(desk)).toHaveLength(0);
-});
-
-test("a look under the daily cap reads no matter book", async () => {
-  const desk = deskOf();
-  const { read, reads } = book();
-  await handOutNext(desk, read);
-  setSystemTime(new Date(clock().getTime() + 11 * MIN));
-  await handOutNext(desk, read);
-  expect(handedOf(desk)).toHaveLength(2);
-  const before = reads.n;
-  setSystemTime(new Date(clock().getTime() + 11 * MIN));
-  expect(await handOutNext(desk, read)).toBeUndefined();
-  expect(reads.n).toBe(before);
+  expect(handedOf(desk)).toHaveLength(WORKING_AT_ONCE + 1);
 });
 
 test("with no agent that takes matters nothing is handed out, no book is read, and the look still counts", async () => {
   const desk = deskOf();
   desk.db.run("update agent set status = 'stopped' where id = ?", [personal]);
   const { read, reads } = book();
-  expect(await handOutNext(desk, read)).toBeUndefined();
+  expect(await handOutNext(desk, read)).toEqual([]);
   expect(reads.n).toBe(0);
   desk.db.run("update agent set status = 'active' where id = ?", [personal]);
   setSystemTime(new Date(clock().getTime() + 9 * MIN));
-  expect(await handOutNext(desk, read)).toBeUndefined();
+  expect(await handOutNext(desk, read)).toEqual([]);
   setSystemTime(new Date(clock().getTime() + 2 * MIN));
-  expect(await handOutNext(desk, read)).toBeTruthy();
-});
-
-test("the daily count follows his day: a hand-out before his day began is not counted", async () => {
-  setSettings({
-    desk: {
-      defaultRuntime: "claude",
-      handOut: { aDay: 1, cardsWaiting: 1000 },
-      runtimes: {},
-    },
-  });
-  const desk = deskOf();
-  const { read, reads } = book();
-  const old = register(desk, { brief: "Test brief", runtime: "claude" });
-  const since = dayStart(dayNow(), zoneNow());
-  const markAt = (id: string, at: number) =>
-    desk.db.run(
-      "update assignment set opened_by = 'desk', opened_at = ? where agent_id = ?",
-      [new Date(at).toISOString(), id]
-    );
-  markAt(old, since.getTime() - MIN);
-  expect(await handOutNext(desk, read)).toBeTruthy();
-  setSystemTime(new Date(clock().getTime() + 11 * MIN));
-  expect(await handOutNext(desk, read)).toBeUndefined();
-  expect(reads.n).toBe(1);
+  expect(await handOutNext(desk, read)).toHaveLength(2);
 });
 
 /** The made-up matters as the book holds them. */
@@ -281,63 +225,20 @@ const ask = (desk: ReturnType<typeof deskOf>, id: string) =>
       title: "a test",
     })
   );
-const paced = (cardsWaiting: number) =>
-  setSettings({
-    desk: {
-      defaultRuntime: "claude",
-      handOut: { aDay: 5, cardsWaiting },
-      runtimes: {},
-    },
-  });
-
-test("a look under the cards cap reads no matter book", async () => {
-  const desk = deskOf();
-  const { read, reads } = book();
-  paced(1);
-  const id = await handOutNext(desk, read);
-  await ask(desk, id ?? "");
-  setSystemTime(new Date(clock().getTime() + 11 * MIN));
-  expect(await handOutNext(desk, read)).toBeUndefined();
-  expect(reads.n).toBe(1);
-});
-
-// Finding 1 of the action pipeline review (20 Nov 2026): a card his inbox hides (its matter closed) still counted
-// against the pace, so two of them stopped every hand-out with nothing he could see.
-test("cards his inbox hides do not count against the pace: only the ones he is shown do", async () => {
-  const desk = deskOf();
-  paced(2);
-  MATTERS = ["mat_a", "mat_b", "mat_c", "mat_d"].map((id) => matterOf(id));
-  try {
-    const a = (await handOutNext(desk, book().read)) ?? "";
-    setSystemTime(new Date(clock().getTime() + 11 * MIN));
-    const b = (await handOutNext(desk, book().read)) ?? "";
-    hidden = new Set([(await ask(desk, a)).id, (await ask(desk, b)).id]);
-    setSystemTime(new Date(clock().getTime() + 11 * MIN));
-    const c = (await handOutNext(desk, book().read)) ?? "";
-    expect(c).toBeTruthy();
-    await ask(desk, c);
-    hidden = new Set([...hidden].slice(1));
-    setSystemTime(new Date(clock().getTime() + 11 * MIN));
-    expect(await handOutNext(desk, book().read)).toBeUndefined();
-  } finally {
-    MATTERS = [matterOf("mat_a"), matterOf("mat_b")];
-  }
-});
-
 // Finding 3 of the action pipeline review (20 Nov 2026): a hand-out that ended held its matter 7 days, then the same
 // matter, unchanged, was handed out again and he was asked the same thing twice.
 test("a matter whose hand-out ended is not handed out again a week later without a new step, and is after one", async () => {
   const desk = deskOf();
-  const first = (await handOutNext(desk, book().read)) ?? "";
+  const [first = ""] = await handOutNext(desk, book().read);
   await finish(desk, byId(desk, first), "nothing left for me");
   expect(agentOf(desk.db, personal)?.status).toBe("active");
   MATTERS = [matterOf("mat_a")];
   try {
     setSystemTime(new Date(clock().getTime() + 8 * DAY));
-    expect(await handOutNext(desk, book().read)).toBeUndefined();
+    expect(await handOutNext(desk, book().read)).toEqual([]);
     MATTERS = [matterOf("mat_a", clock().toISOString())];
     setSystemTime(new Date(clock().getTime() + 11 * MIN));
-    expect(await handOutNext(desk, book().read)).toBeTruthy();
+    expect(await handOutNext(desk, book().read)).toHaveLength(1);
   } finally {
     MATTERS = [matterOf("mat_a"), matterOf("mat_b")];
   }
@@ -345,7 +246,7 @@ test("a matter whose hand-out ended is not handed out again a week later without
 
 test("a handed-out agent's packet says Life handed it the matter, a plain agent's that he gave it; neither asks a plan card", async () => {
   const desk = deskOf();
-  const handed = await handOutNext(desk, book().read);
+  const [handed] = await handOutNext(desk, book().read);
   const plain = register(desk, {
     brief: "Test brief",
     runtime: "claude",
@@ -409,7 +310,7 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
         steps: [step],
       });
       expect((await readToDo()).matters.map((m) => m.id)).toEqual([matterId]);
-      const handed = (await handOutNext(desk, readToDo)) ?? "";
+      const [handed = ""] = await handOutNext(desk, readToDo);
       await wakeDue(desk);
       // The desk reads his answers from here on.
       pollAnswers(desk);
@@ -689,9 +590,8 @@ test("an assignment on a lone matter that closed is closed; one on a step no mat
 
 // The give-back: a handed-out assignment that asked no card in time is closed; its agent stays.
 
-/** A hand-out whose first turn began now: its assignment's id. */
-const handedOut = async (desk: ReturnType<typeof deskOf>) => {
-  const id = (await handOutNext(desk, book().read)) ?? "";
+/** Hand-out `id`'s first turn, begun now: its assignment's id. */
+const begin = async (desk: ReturnType<typeof deskOf>, id: string) => {
   // A session already open is shown its matter's record, read from the book.
   await withMatters(views(), () => wakeDue(desk));
   desk.db.run("update turn set begun_at = ? where assignment_id = ?", [
@@ -704,7 +604,8 @@ const handedOut = async (desk: ReturnType<typeof deskOf>) => {
 test("a card asked in time keeps the assignment; none at 2 hours closes it with its outcome and stops its run; the agent stays", async () => {
   const t = setup();
   const desk = deskOf(t);
-  const asked = await handedOut(desk);
+  const [first = "", second = ""] = await handOutNext(desk, book().read);
+  const asked = await begin(desk, first);
   await ask(desk, asked);
   // Its turn ends with a wait set (none set, it would be reminded): the agent takes one turn at a time.
   desk.db.run(
@@ -713,7 +614,7 @@ test("a card asked in time keeps the assignment; none at 2 hours closes it with 
   );
   await t.end(personal);
   setSystemTime(new Date(clock().getTime() + 11 * MIN));
-  const silent = await handedOut(desk);
+  const silent = await begin(desk, second);
   // Its first turn began on the agent's session.
   expect(countOf(desk, `turn where assignment_id = '${silent}'`)).toBe(1);
   setSystemTime(new Date(clock().getTime() + 2 * HOUR));
@@ -742,13 +643,16 @@ test("an agent he started himself is never ended for asking no card", async () =
 test("a hand-out whose first turn never began is not picked again", async () => {
   const desk = deskOf();
   const { read } = book();
-  const first = (await handOutNext(desk, read)) ?? "";
+  MATTERS = [matterOf("mat_a")];
+  const [first = ""] = await handOutNext(desk, read);
   desk.db.run(
     "update assignment set closed_at = ?, why_not_started = 'test' where id = ?",
     [clock().toISOString(), first]
   );
+  MATTERS = [matterOf("mat_a"), matterOf("mat_b")];
   setSystemTime(new Date(clock().getTime() + 11 * MIN));
-  const second = (await handOutNext(desk, read)) ?? "";
+  const [second = "", ...more] = await handOutNext(desk, read);
+  expect(more).toEqual([]);
   const steps = (id: string) =>
     desk.db
       .query<{ step: string }, [string]>(
@@ -762,7 +666,7 @@ test("a hand-out whose first turn never began is not picked again", async () => 
 
 test("the 2 hours run from the first turn's beginning, not the agent's creation", async () => {
   const desk = deskOf();
-  const id = (await handOutNext(desk, book().read)) ?? "";
+  const [id = ""] = await handOutNext(desk, book().read);
   setSystemTime(new Date(clock().getTime() + HOUR));
   await wakeDue(desk);
   desk.db.run("update turn set begun_at = ? where assignment_id = ?", [

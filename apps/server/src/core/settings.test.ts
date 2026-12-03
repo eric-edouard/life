@@ -84,13 +84,13 @@ test("the historical GitHub allowlist remains readable in settings", () => {
   ]);
 });
 
-test("the desk's hand-out is off when absent and strict when set", () => {
-  const handOut = (h: object) => Settings.safeParse({ desk: { handOut: h } });
-  expect(Settings.safeParse({ desk: {} }).data?.desk?.handOut).toBeUndefined();
-  expect(handOut({ aDay: 3, cardsWaiting: 5 }).success).toBe(true);
-  expect(handOut({ aDay: 3 }).success).toBe(false);
-  expect(handOut({ aDay: 0, cardsWaiting: 5 }).success).toBe(false);
-  expect(handOut({ aDay: 3, cardsWaiting: 5, more: 1 }).success).toBe(false);
+test("a settings file that still holds the retired hand-out pace parses, without it", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "life-settings-")), "s.json");
+  writeFileSync(
+    path,
+    JSON.stringify({ desk: { handOut: { aDay: 3, cardsWaiting: 5 } } })
+  );
+  expect(readSettings(path).desk).toEqual({ runtimes: {} });
 });
 
 test("his change_setting writes the monthly amount and keeps every other part; nothing else, and no amount of zero, is taken", () => {

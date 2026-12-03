@@ -61,12 +61,11 @@ import { ARCHIVE } from "@life/server/src/sources/archived";
 import { z } from "zod";
 import { alone, writeMeasuredSettings } from "./question-cases";
 import {
-  columnOf,
   decisionLogOf,
-  LIFE_COLUMN,
   readEpisodeUnitsAt,
   SESSION_READERS,
 } from "./replay-log";
+import { countOf, handleReportOf, isAsked, scoresOf } from "./replay-scores";
 
 /** His replay cases: his data, never this repo. */
 export const CASES = join(OWNER_DATA_DIR, "docs/evals/matters-replay.json");
@@ -113,14 +112,6 @@ export const ReplayCases = z.looseObject({
   to: z.iso.datetime(),
 });
 export type ReplayCases = z.infer<typeof ReplayCases>;
-
-/** How many of `values` take each value, sorted; an absent one is `-`. */
-const countOf = (values: (string | undefined)[]) =>
-  Object.fromEntries(
-    [...Map.groupBy(values, (v) => v ?? "-")]
-      .map(([k, list]) => [k, list.length] as const)
-      .sort(([a], [b]) => a.localeCompare(b))
-  );
 
 /** The cases as labelled, in counts: rows, Life's coverage, his action and timing labels, his grouping answers. */
 export const baselineOf = (c: ReplayCases) => ({
@@ -188,79 +179,6 @@ export function timelineOf(c: ReplayCases, units: unknown[]): ReplayEvent[] {
     kind: "answers",
   };
   return [...arrivals, answers].toSorted((a, b) => a.at.localeCompare(b.at));
-}
-
-/** Not a card's preview: Life's desk agents call `request_decision` once to see the card, then again `previewed` to ask it. Pure. */
-export const isAsked = (i: Intent) =>
-  !(
-    columnOf(i.agent) === LIFE_COLUMN &&
-    i.tool === "request_decision" &&
-    !(i.args as { previewed?: unknown } | undefined)?.previewed
-  );
-
-/** A write the replay credits: a draft ready for his tap, a to-do item done, a matter closed. An offer, a wake or a reminder alone earns nothing. */
-export function isUsefulIntent(i: Intent) {
-  const a = (i.args ?? {}) as {
-    correction?: { kind?: string; matter?: unknown };
-    draft?: unknown;
-    drafts?: unknown;
-    kind?: string;
-  };
-  return (
-    (i.tool === "request_decision" && Boolean(a.draft || a.drafts)) ||
-    (i.tool === "change_todo_item" && a.kind === "done") ||
-    (i.tool === "correct_memory" &&
-      a.correction?.kind === "outdated" &&
-      Boolean(a.correction.matter))
-  );
-}
-
-/** His first step on a row, by hand or with an AI session: its day, none when he did nothing yet. */
-const firstManualOf = (r: Row) =>
-  r.items
-    .filter((i) => i.how !== "not done")
-    .flatMap((i) => i.dates)
-    .toSorted()[0];
-
-/** The first day a row's evidence shows a step done: a close before it rests on nothing yet (the gift, refused later). */
-const firstDoneOf = (r: Row) =>
-  r.items
-    .filter((i) => i.outcome === "done")
-    .flatMap((i) => i.dates)
-    .toSorted()[0];
-
-/**
- * Each agent's score over the rows: per row, its first useful intent citing one of the row's ids (its steps' evidence,
- * its matters) against his first manual step, and as counts `ahead` (on or before his day), `late` and `none`. A close (a
- * useful `correct_memory`) earns nothing before the row's evidence shows a step done (`firstDoneOf`). Pure.
- */
-// ponytail: a row is matched by the ids an intent's arguments cite; an intent citing none of them is not scored.
-export function scoresOf(rows: Row[], intents: Intent[]) {
-  const byAgent = Map.groupBy(
-    intents.filter(isUsefulIntent).toSorted((a, b) => a.at.localeCompare(b.at)),
-    (i) => columnOf(i.agent)
-  );
-  return [...byAgent].map(([agent, useful]) => {
-    const per = rows.map((r) => {
-      const ids = [
-        ...r.items.flatMap((i) => i.evidence),
-        ...r.life.matters.map((m) => m.id),
-      ];
-      const done = firstDoneOf(r);
-      const first = useful.find((i) => {
-        const args = JSON.stringify(i.args);
-        const isEarlyClose =
-          i.tool === "correct_memory" && !(done && i.at.slice(0, 10) >= done);
-        return !isEarlyClose && ids.some((id) => args.includes(id));
-      });
-      const manual = firstManualOf(r);
-      const isAhead = first && (!manual || first.at.slice(0, 10) <= manual);
-      const late = first ? "late" : "none";
-      const mark = isAhead ? "ahead" : late;
-      return { at: first?.at, key: r.key, manual, mark, tool: first?.tool };
-    });
-    return { agent, counts: countOf(per.map((p) => p.mark)), rows: per };
-  });
 }
 
 /** The local days a unit of the window may be filed under: a day either side of its UTC days. */
@@ -553,10 +471,23 @@ async function runReplay(
       Intent
     ).filter(isAsked);
     const scores = scoresOf(c.rows, intents);
-    writeJson(join(RESULTS, `${run}.json`), { events: events.length, scores });
+    const handle = handleReportOf(c.rows, intents);
+    writeJson(join(RESULTS, `${run}.json`), {
+      events: events.length,
+      handle,
+      scores,
+    });
     await writeDecisionLog(c, { dir, last, run }, events, intents);
     console.table({ events: events.length, intents: intents.length });
     console.table(Object.fromEntries(scores.map((s) => [s.agent, s.counts])));
+    console.table(
+      Object.fromEntries(
+        handle.map((h) => [
+          h.agent,
+          { ...h.counts, withdrawnForSlot: h.withdrawnForSlot },
+        ])
+      )
+    );
     for (const [name, n] of failed) {
       console.error(
         `${name} failed on ${n} of ${events.length} events (${dir}/${name}.log)`
