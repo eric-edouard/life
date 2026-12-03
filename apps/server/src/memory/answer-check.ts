@@ -25,7 +25,7 @@ import {
   type LookForDone,
 } from "./decisions";
 import { recordFactCheckAnswer } from "./fact-checks";
-import { instructionsFor } from "./instructions";
+import { decidingOf, instructionsFor } from "./instructions";
 import type { Check, LIFE_CHECKS } from "./life-checks";
 import { matterOfSteps } from "./matter-read";
 import { readMatterBook } from "./matters";
@@ -313,9 +313,8 @@ export function laterTimeOf(text: string) {
 
 /** His newest `later` instruction in force on check `c`, its words. */
 const laterInstructionOf = (c: Pick<Check, "matter">, now = clock()) =>
-  instructionsFor({ matter: c.matter?.id }, now)
-    .filter((i) => i.effect === "later")
-    .at(-1)?.text;
+  decidingOf(instructionsFor({ matter: c.matter?.id }, now), ["later"]).at(-1)
+    ?.text;
 
 /** Life's time for his Later before a deadline: 3 hours before it, never sooner than 30 minutes from now. */
 const BEFORE_DEADLINE_MS = 3 * 3_600_000;

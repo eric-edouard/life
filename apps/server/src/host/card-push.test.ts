@@ -127,10 +127,32 @@ test("a delivered card's push: time-sensitive within 3 hours of its deadline, el
   const at = (hours: number) => ({
     deadline: new Date(now.getTime() + hours * 3_600_000).toISOString(),
   });
-  expect(pushLevelOf(at(2), ["quiet"], now)).toBe("time-sensitive");
+  const quiet = {
+    at: "2026-12-01T09:00:00.000Z",
+    effect: "quiet",
+    scope: "all",
+  } as const;
+  const interrupt = {
+    ...quiet,
+    at: "2026-12-02T09:00:00.000Z",
+    effect: "interrupt",
+  } as const;
+  expect(pushLevelOf(at(2), [quiet], now)).toBe("time-sensitive");
   expect(pushLevelOf(at(5), [], now)).toBe("active");
-  expect(pushLevelOf(at(5), ["quiet", "interrupt"], now)).toBe("passive");
-  expect(pushLevelOf(at(5), ["interrupt"], now)).toBe("time-sensitive");
+  expect(pushLevelOf(at(5), [quiet], now)).toBe("passive");
+  // Later on the same scope, his `interrupt` corrects his `quiet`; on a narrower one it wins whenever given.
+  expect(pushLevelOf(at(5), [quiet, interrupt], now)).toBe("time-sensitive");
+  expect(
+    pushLevelOf(
+      at(5),
+      [
+        { ...interrupt, at: quiet.at, scope: "matter:visa" },
+        { ...quiet, at: interrupt.at },
+      ],
+      now
+    )
+  ).toBe("time-sensitive");
+  expect(pushLevelOf(at(5), [interrupt], now)).toBe("time-sensitive");
   expect(pushLevelOf({ deadline: null }, [], now)).toBe("active");
 });
 

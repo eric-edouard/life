@@ -22,8 +22,16 @@ const TALKING_WITHIN = 5 * MIN;
 const ARRIVED_WITHIN = 15 * MIN;
 /** His last ask of Life this recently: Life's app is open in his hand, so now is free. */
 const APP_OPEN_WITHIN = 2 * MIN;
+/** A bad moment with no end of its own (a Focus, a call, talking) is read again after this long. */
+const READ_AGAIN = 15 * MIN;
 /** One signal waits this long at most: the gate has 10 seconds in all. */
 const SIGNAL_MS = 4000;
+
+/** One signal: its words for a model and, when it makes now a bad moment, until when (`badUntil`). */
+interface Signal {
+  badUntil?: number;
+  line: string;
+}
 
 const within = <T>(p: Promise<T>) =>
   Promise.race([
@@ -34,7 +42,7 @@ const within = <T>(p: Promise<T>) =>
   ]);
 
 /** A calendar event under way now, from his calendar Life is given (`appointmentsCalendar`), Life's own left out. */
-async function calendarLine(now: Date) {
+async function calendarSignal(now: Date): Promise<Signal | null> {
   const cal = settings().appointmentsCalendar;
   if (!cal) {
     return null;
@@ -51,13 +59,14 @@ async function calendarLine(now: Date) {
       e.end?.dateTime &&
       e.extendedProperties?.private?.lifeOutput === undefined
   );
-  return on?.end?.dateTime
-    ? `in a calendar event until ${time(iso(Date.parse(on.end.dateTime)))}`
+  const end = on?.end?.dateTime ? Date.parse(on.end.dateTime) : undefined;
+  return end
+    ? { badUntil: end, line: `in a calendar event until ${time(iso(end))}` }
     : null;
 }
 
 /** The phone's last report, when fresh: a Focus on, a call connected. */
-async function phoneLines(now: Date) {
+async function phoneSignals(now: Date): Promise<Signal[]> {
   const beat = (await readVoiceServerStatus()).phoneHeartbeat;
   if (
     !beat?.observedAt ||
@@ -65,35 +74,44 @@ async function phoneLines(now: Date) {
   ) {
     return [];
   }
+  const badUntil = now.getTime() + READ_AGAIN;
   return [
     ...(beat.focus
-      ? ["a Focus is on (asleep, driving or do not disturb)"]
+      ? [
+          {
+            badUntil,
+            line: "a Focus is on (asleep, driving or do not disturb)",
+          },
+        ]
       : []),
-    ...(beat.onCall ? ["on a phone call"] : []),
+    ...(beat.onCall ? [{ badUntil, line: "on a phone call" }] : []),
   ];
 }
 
 /** Talking with someone: the pendant heard speech in the last minutes. */
-async function talkingLine(now: Date) {
+async function talkingSignal(now: Date): Promise<Signal | null> {
   const at = await newestTurn();
   return at && now.getTime() - Date.parse(at) <= TALKING_WITHIN
-    ? `talking with someone (speech heard at ${time(at)})`
+    ? {
+        badUntil: now.getTime() + READ_AGAIN,
+        line: `talking with someone (speech heard at ${time(at)})`,
+      }
     : null;
 }
 
 /** Just arrived somewhere, or between places (no stay now). */
-async function placeLine(now: Date) {
+async function placeSignal(now: Date): Promise<Signal | null> {
   const [stay] = await whereAt(now.toISOString());
   if (!stay) {
-    return "between places";
+    return { line: "between places" };
   }
   return now.getTime() - Date.parse(stay.arrivedAt) <= ARRIVED_WITHIN
-    ? `just arrived somewhere (${time(stay.arrivedAt)})`
+    ? { line: `just arrived somewhere (${time(stay.arrivedAt)})` }
     : null;
 }
 
 /** When he last asked Life from his phone (the newest thread entry), if within `APP_OPEN_WITHIN` of `now`; the desk off or unread, none. */
-export function appOpenSinceOf(now = clock()) {
+function appOpenSinceOf(now = clock()) {
   const read = readDesk(
     (db) =>
       db
@@ -110,26 +128,43 @@ export function appOpenSinceOf(now = clock()) {
 }
 
 /**
- * What he is doing now, as one line for a model: the local time where he is, Life's app open (`appOpenSinceOf`: free),
- * then each signal that holds (a calendar event, a Focus, a call, talking, just arrived or between places). Never throws: a signal that fails is left out.
+ * What he is doing now (the owner state), the one bad-moment function: `line` for a model (the local time where he is,
+ * Life's app open (`appOpenSinceOf`: free), then each signal that holds: a calendar event, a Focus, a call, talking,
+ * just arrived or between places) and, when now is a bad moment, `badUntil`: in a calendar event until its end; a Focus,
+ * a call or talking until read again in 15 minutes. Life's app open is never a bad moment; no fixed quiet hours. Never
+ * throws: a signal that fails is left out.
  */
-export async function ownerStateNow(now = clock()) {
+export async function ownerMomentNow(now = clock()) {
   const isVoice = !voiceServerMissing();
   const read = await Promise.allSettled([
-    within(calendarLine(now)),
-    isVoice ? within(phoneLines(now)) : Promise.resolve([]),
-    isVoice ? within(talkingLine(now)) : Promise.resolve(null),
-    isVoice ? within(placeLine(now)) : Promise.resolve(null),
+    within(calendarSignal(now)),
+    isVoice ? within(phoneSignals(now)) : Promise.resolve([]),
+    isVoice ? within(talkingSignal(now)) : Promise.resolve(null),
+    isVoice ? within(placeSignal(now)) : Promise.resolve(null),
   ]);
   const signals = read.flatMap((r) =>
     r.status === "fulfilled" && r.value ? [r.value].flat() : []
   );
   const open = appOpenSinceOf(now);
-  return [
+  return ownerMomentOf(signals, now, open);
+}
+
+/** The owner moment from its read `signals` (pure): see `ownerMomentNow`. */
+export function ownerMomentOf(
+  signals: readonly Signal[],
+  now: Date,
+  appOpenSince?: string
+): { appOpenSince?: string; badUntil?: number; line: string } {
+  const bad = signals.flatMap((s) => (s.badUntil ? [s.badUntil] : []));
+  const line = [
     `local time ${localTime(now.toISOString())}`,
-    ...(open
-      ? [`has Life's app open (asked Life at ${time(open)}): free`]
+    ...(appOpenSince
+      ? [`has Life's app open (asked Life at ${time(appOpenSince)}): free`]
       : []),
-    ...signals,
+    ...signals.map((s) => s.line),
   ].join("; ");
+  if (appOpenSince) {
+    return { appOpenSince, line };
+  }
+  return bad.length === 0 ? { line } : { badUntil: Math.max(...bad), line };
 }

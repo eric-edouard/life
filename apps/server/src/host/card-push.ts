@@ -10,7 +10,7 @@ import { deliveryOf } from "../memory/decision-delivery";
 import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
 import { draftsOf, type StoredDraft } from "../memory/draft";
-import { instructionsFor } from "../memory/instructions";
+import { effectOf, instructionsFor } from "../memory/instructions";
 import { isLocked } from "../memory/memory-lock";
 import { cardSubjectOf } from "../memory/voice-guesses";
 import { dayNow } from "../memory/zones";
@@ -91,11 +91,11 @@ export const cardInstructionsOf = (c: {
 
 /**
  * A delivered card's push, the one rule: time-sensitive within 3 hours of its deadline; else raised by an `interrupt`
- * instruction on it, lowered by a `quiet` one (a refusal beats a grant), active otherwise.
+ * instruction on it, lowered by a `quiet` one (the narrowest, then latest, decides: `effectOf`), active otherwise.
  */
 export function pushLevelOf(
   c: { deadline: string | null },
-  effects: readonly (string | undefined)[],
+  instructions: Parameters<typeof effectOf>[0],
   now: Date
 ): PushLevel {
   if (
@@ -104,10 +104,11 @@ export function pushLevelOf(
   ) {
     return "time-sensitive";
   }
-  if (effects.includes("quiet")) {
-    return "passive";
+  const interrupt = effectOf(instructions, "interrupt", "quiet");
+  if (interrupt === undefined) {
+    return "active";
   }
-  return effects.includes("interrupt") ? "time-sensitive" : "active";
+  return interrupt ? "time-sensitive" : "passive";
 }
 
 /**
@@ -160,7 +161,7 @@ async function pushNew(open: Open[], whole: boolean, now = clock()) {
               cardInstructionsOf({
                 drafts: draftsOf(c),
                 matter: c.matter?.id,
-              }).map((i) => i.effect),
+              }),
               now
             ),
             pushId: c.pushId,

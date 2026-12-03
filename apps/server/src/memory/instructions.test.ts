@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import {
+  decidingOf,
   type EFFECTS,
   effectOf,
   INSTRUCTIONS,
@@ -48,8 +49,10 @@ test("the reader holds an instruction to its scope, its `until` and what replace
   ).toThrow();
 });
 
-test("a refusal beats a grant within a scope; the narrowest scope given decides", () => {
+test("the narrowest scope given decides; within a scope the latest line; across its scopes a refusal beats a grant", () => {
+  let n = 0;
   const i = (effect: (typeof EFFECTS)[number], scope: string) => ({
+    at: `2026-12-0${(n += 1)}T09:00:00.000Z`,
     effect,
     scope,
   });
@@ -57,6 +60,11 @@ test("a refusal beats a grant within a scope; the narrowest scope given decides"
   expect(effectOf([i("drafts", "person:kit")], "drafts", "no-drafts")).toBe(
     true
   );
+  const refused = i("no-drafts", "person:kit");
+  const granted = i("drafts", "person:kit");
+  // He refused, then granted again with no `replaces`: the later line stands (the report's "stuck refusal").
+  expect(effectOf([refused, granted], "drafts", "no-drafts")).toBe(true);
+  expect(effectOf([granted, refused], "drafts", "no-drafts")).toBe(true);
   expect(
     effectOf(
       [i("drafts", "person:kit"), i("no-drafts", "person:kit")],
@@ -64,6 +72,28 @@ test("a refusal beats a grant within a scope; the narrowest scope given decides"
       "no-drafts"
     )
   ).toBe(false);
+  // Two scopes as narrow: a refusal on one beats a grant on the other.
+  expect(
+    effectOf(
+      [i("no-drafts", "channel:whatsapp"), i("drafts", "person:kit")],
+      "drafts",
+      "no-drafts"
+    )
+  ).toBe(false);
+  // "Quiet this week" on everything, "always interrupt me about the visa" on its matter: the matter decides.
+  expect(
+    effectOf(
+      [i("interrupt", "matter:visa"), i("quiet", "all")],
+      "interrupt",
+      "quiet"
+    )
+  ).toBe(true);
+  expect(
+    decidingOf(
+      [i("batch", "all"), i("batch", "all"), i("later", "all")],
+      ["batch"]
+    ).map((x) => x.at)
+  ).toEqual([`2026-12-0${n - 1}T09:00:00.000Z`]);
   expect(
     effectOf(
       [i("no-drafts", "all"), i("drafts", "person:kit")],

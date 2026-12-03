@@ -5,10 +5,12 @@ import { daysBefore } from "../core/clock";
 import { writeWhole } from "../core/files";
 import { LOG_DIR } from "../core/log";
 import { LIFE_STATE_DIR } from "../core/paths";
+import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
 import { ZONES } from "../memory/memory-files";
 import { dayStart, noteZones } from "../memory/zones";
 import {
   apifySpendsOf,
+  budgetOf,
   readSpendingDay,
   spendingStopOf,
   writeSpendingDays,
@@ -203,5 +205,23 @@ test("nightly spending charges the two visits to a local date and the gap only o
       rmSync(join(LOG_DIR, `${date}.jsonl`), { force: true });
       rmSync(join(LIFE_STATE_DIR, "spending", `${date}.json`), { force: true });
     }
+  }
+});
+
+test("a piece of work's budget: its matter's, else its project's, else everything's, the latest of each", () => {
+  const said = "a made-up budget";
+  const budget = (scope: string, text: string) =>
+    recordInstruction({ effect: "budget", said, scope, text });
+  try {
+    budget("all", "$9");
+    expect(budgetOf("m1", "boat")?.text).toBe("$9");
+    budget("project:boat", "$5");
+    expect(budgetOf("m1", "boat")?.text).toBe("$5");
+    budget("matter:m1", "$2");
+    budget("matter:m1", "$3");
+    expect(budgetOf("m1", "boat")?.text).toBe("$3");
+    expect(budgetOf(undefined, "boat")?.text).toBe("$5");
+  } finally {
+    rmSync(INSTRUCTIONS, { force: true });
   }
 });
