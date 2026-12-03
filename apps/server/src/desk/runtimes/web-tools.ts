@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { htmlTextOf } from "../../core/html-text";
 import type { WebSearchProviderName } from "../../core/names";
+import { webFetch } from "../../core/web-fetch";
 import { webSearch } from "../../web-search/backend";
 import type { WebResult } from "../../web-search/contract";
 
@@ -10,55 +10,13 @@ import type { WebResult } from "../../web-search/contract";
 // zero-retention routing does not cover. Each paid search comes back as a call's usage of no tokens, added to the
 // turn's billed dollars (`pi-runtime.ts`).
 
-/** The most `web_fetch` reads of a body, and gives back as text. */
-const FETCH_BYTES = 2_000_000;
+/** The most `web_fetch` gives back as text. */
 const FETCH_CHARS = 100_000;
-const FETCH_WITHIN_MS = 30_000;
-
-/** Bodies `web_fetch` reads as text: any `text/`, JSON, XML, JavaScript. */
-const TEXTUAL = /^text\/|json|xml|javascript/;
 
 const answer = (t: string) => ({
   content: [{ text: t.slice(0, FETCH_CHARS), type: "text" as const }],
   details: {},
 });
-
-/** The tool call's signal, ended also past `FETCH_WITHIN_MS`. */
-const withinOf = (signal: AbortSignal | undefined) =>
-  AbortSignal.any([
-    ...(signal ? [signal] : []),
-    AbortSignal.timeout(FETCH_WITHIN_MS),
-  ]);
-
-/** The first `FETCH_BYTES` of a body, as text. */
-async function readCapped(body: ReadableStream<Uint8Array> | null) {
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of body ?? []) {
-    parts.push(chunk);
-    size += chunk.length;
-    if (size >= FETCH_BYTES) {
-      break;
-    }
-  }
-  return new TextDecoder().decode(
-    Buffer.concat(parts).subarray(0, FETCH_BYTES)
-  );
-}
-
-/** `url`'s status and text: a page's text, a textual body as it is, any other body by its type alone. */
-export async function webFetch(url: string, signal?: AbortSignal) {
-  const r = await fetch(url, {
-    signal: withinOf(signal),
-  });
-  const type = r.headers.get("content-type") ?? "";
-  if (!TEXTUAL.test(type)) {
-    await r.body?.cancel();
-    return `${r.status} ${url}\n\nNot text: ${type || "no type"}, ${r.headers.get("content-length") ?? "unknown"} bytes`;
-  }
-  const body = await readCapped(r.body);
-  return `${r.status} ${url}\n\n${type.includes("html") ? htmlTextOf(body) : body}`;
-}
 
 /** Registers `web_fetch`. */
 export function registerWebFetch(pi: ExtensionAPI) {

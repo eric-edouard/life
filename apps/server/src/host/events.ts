@@ -107,6 +107,7 @@ const argumentsOf = (channels: string[]) =>
     longitude: true,
     quantity: true,
     radius_m: true,
+    watch: true,
   })
     .extend({
       channels: z
@@ -433,7 +434,7 @@ const wantedOf = (filter: EventFilter, people?: People) =>
 /**
  * Whether an event is one `filter` wants, decided here only (the connector's polls and the desk's agent waits), by the
  * rules of `Matchable`: by app or channel, chat, his own or others', who (a message's writer, or who was on a call,
- * whoever placed it), a pattern on its text, a quantity's range and a place: the event's own point within `radius_m`
+ * whoever placed it), a pattern on its text, a quantity's range, the page or file watched, and a place: the event's own point within `radius_m`
  * weighs each fix's accuracy). Null when its person is no one Life knows (none are needed for a filter with no person).
  */
 export function matcherOf(filter: EventFilter, people?: People) {
@@ -453,6 +454,7 @@ export function matcherOf(filter: EventFilter, people?: People) {
     // ponytail: a backtracking pattern stalls the desk's message poll for every agent (200 characters and a compile check bound its size, not its match time; the author is his own agent or paired app). A linear-time engine at this one call if it ever bites.
     (!text || (x.text !== undefined && text.test(x.text))) &&
     (!quantity || isInRange(x.quantities?.[quantity], above, below)) &&
+    (!filter.watch || x.watch === filter.watch) &&
     isNear(x.point, filter);
 }
 
