@@ -1,0 +1,57 @@
+# T3 sessions woken by Life's events
+
+**Proof of concept: not part of Life, owner-only, delete or graduate after #2039.** Life.app never ships it, never
+depends on it, and nothing in `apps/` imports it. It talks to Life only through the connector, like any outside agent
+(#2044).
+
+## What it is
+
+- **Main session** (one T3 thread, `briefs/main.md`): reads his life through the Life connector and opens or reuses
+  one T3 session per outcome worth following.
+- **Outcome sessions** (`briefs/outcome.md`): work one outcome; anything sent in his name goes only as a
+  `request_decision` card he taps. Before ending each turn a session saves its wait: Life's event filters, the
+  matters it owns, an optional deadline.
+- **Watcher** (`poc.ts watch`, no model, a LaunchAgent): every 5 s polls the connector's `events/poll` past each
+  wait's own cursor and wakes the session on a match (`t3 thread send`, facts only: who, where, when, event id); wakes
+  a session once when its deadline passes; routes his answers to the cards this POC asked back to the session that
+  asked. Every minute it reads `read_matters`: new or changed matters that no wait and no desk agent covers go to
+  the main session in one batch, once the stream has been quiet 3 minutes and never more than every 10 minutes.
+- **Usage log**: every wake goes to `wakes.jsonl`; `poc.ts summary` prints wakes per day, session and cause, with
+  the time from the event to the wake.
+
+Everything it keeps (token, cursors, waits, logs) is in `~/Library/Application Support/t3-life-poc/`
+(`T3_LIFE_POC_DIR` to move it), outside the repo.
+
+## Life's own agents
+
+The desk's hand-out must stay off (`desk.handOut` unset) while this runs, so nothing is handled twice. Matters a desk
+agent already holds (`agent` on `read_matters`) never reach the main session; check `read_registered_agents` before
+starting, and stop a desk agent whose matter you hand to a session.
+
+## Start
+
+```sh
+P="bun tools/t3-life-poc/poc.ts"
+LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state" bun life pair t3-life-poc   # prints a code
+$P pair <code>                  # once; the token lands in the state dir
+$P install                      # the watcher, kept running by launchd
+$P main <T3 project id or path> # the main session; it opens the outcome sessions itself
+```
+
+If `bun life pair` refuses (a checkout newer than Life.app sees a migration only the app runs), mint the same code
+with `LIFE_STATE_DIR=… bun -e 'import {pair} from "./apps/server/src/host/http/oauth"; console.log(pair("t3-life-poc"))'`.
+
+`$P summary` for usage; `tail -f ~/Library/Application\ Support/t3-life-poc/watcher.log` for errors.
+
+## Stop and remove
+
+- Stop: `$P uninstall` (the sessions stay in T3, asleep: nothing wakes them).
+- Remove entirely: `$P uninstall --all` (also deletes the state dir and its token), archive the `Life:` threads in
+  T3, then delete this folder and its lines in `tsconfig.json`, `.fallowrc.json` and `scripts/check.ts`.
+
+## Known limits
+
+- A new filter starts at the moment the watcher first polls it: a message landing between a session's last read and
+  its wait being saved is missed.
+- Cards asked through Life's own connector (not `poc.ts call`) are the owner's, not this POC's: their answers wake
+  nothing. Sessions are briefed to ask through `poc.ts call --thread`.

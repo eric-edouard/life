@@ -81,12 +81,10 @@ export const personaPath = (ref: string) =>
 export const COMMUNICATION_STYLES = join(MEMORY, "communication-styles");
 export const communicationStylePath = (ref: string) =>
   join(COMMUNICATION_STYLES, `${ref.slice("person:".length)}.json`);
-/** The links between observations (`memory/links.ts`): one line per judged batch, append-only. */
-export const LINKS = join(MEMORY, "links.jsonl");
+/** The matters (`memory/attention-store.ts`): one revision per line, append-only, the latest live revision per id winning. */
+export const ATTENTION_MATTERS = join(MEMORY, "attention-matters.jsonl");
 /** The matters (`memory/matters.ts`): one line per call, append-only, the latest line naming a matter wins. */
 export const MATTERS = join(MEMORY, "matters.jsonl");
-/** Life's drafts of the matters' goals and next steps (`memory/matter-directions.ts`): one line per call, append-only. */
-export const MATTER_DIRECTIONS = join(MEMORY, "matter-directions.jsonl");
 /** Each person's past months with him, summarised once, and their story (`personal/histories.ts`), one file per person. */
 export const HISTORIES = join(MEMORY, "histories");
 export const historyPath = (ref: string) =>

@@ -5,6 +5,7 @@
     "apps/server/src",
     "apps/edge",
     "scripts",
+    "tools/t3-life-poc",
     "apps/voice/apps/server/src",
     "apps/voice/apps/server/scripts",
     "apps/voice/apps/server/fixtures",

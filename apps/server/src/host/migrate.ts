@@ -24,8 +24,12 @@ import { exec } from "../core/proc";
 import { stopRunning } from "../core/service";
 import { Settings, writeSettings } from "../core/settings";
 import {
+  FOLD_APPLIED,
+  FOLD_PLAN,
   hasPendingAttentionMigration,
+  hasPendingFoldPlan,
   runAttentionMigrationInDir,
+  runFoldPlanInDir,
 } from "../memory/attention-migrate";
 import { commitMemory } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
@@ -352,46 +356,69 @@ export async function migrateVoiceDisk(o: VoiceDiskMove = {}) {
 }
 
 /**
- * One-time Phase 4 attention migration in `dir`: seeds open legacy matters into `memory/attention-matters.jsonl`
- * (preserving `matter_*` IDs and `steps[]` anchors) and appends `suppress` replacements for live `what-to-ask`
- * instructions. Runs under memory's lock, committed before and after when `dir` is a git repo; refuses live data
- * from a dev checkout.
+ * One step on his memory in `dir`, only while `isPending`: refused on his live data from a dev checkout, run under
+ * memory's lock, committed before and after when `dir` is a git repo (`paths` beside `memory`).
  */
-export async function migrateAttention(dir: string, now = clock()) {
-  if (!hasPendingAttentionMigration(dir, now)) {
+async function onMemory<T>(
+  dir: string,
+  what: string,
+  isPending: () => boolean,
+  run: () => T,
+  paths: string[] = []
+) {
+  if (!isPending()) {
     return null;
   }
   if (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife(dir)) {
     throw new Error(
-      'his memory still needs the attention migration: only the new Life.app runs it (.claude/rules/memory.md, "A rename or a new field backfills")'
+      `his memory still needs the ${what}: only the new Life.app runs it (.claude/rules/memory.md, "A rename or a new field backfills")`
     );
   }
   const isRepo = existsSync(join(dir, ".git"));
-  const owner = waitFor(LOCK, "attention migration");
+  const owner = waitFor(LOCK, what);
   try {
-    if (!hasPendingAttentionMigration(dir, now)) {
+    if (!isPending()) {
       return null;
     }
     if (isRepo) {
       await commitMemory(
-        ["memory"],
-        "Memory: before attention matters migration",
+        ["memory", ...paths],
+        `Memory: before the ${what}`,
         dir
       );
     }
-    const result = runAttentionMigrationInDir(dir, now);
+    const result = run();
     if (isRepo) {
-      await commitMemory(
-        ["memory"],
-        "Memory: migrated open matters and what-to-ask rules to attention store",
-        dir
-      );
+      await commitMemory(["memory", ...paths], `Memory: the ${what}`, dir);
     }
     return result;
   } finally {
     releasePath(LOCK, owner);
   }
 }
+
+/**
+ * One-time Phase 4 attention migration in `dir`: seeds open legacy matters into `memory/attention-matters.jsonl`
+ * (preserving `matter_*` IDs and `steps[]` anchors) and appends `suppress` replacements for live `what-to-ask`
+ * instructions.
+ */
+export const migrateAttention = (dir: string, now = clock()) =>
+  onMemory(
+    dir,
+    "attention migration",
+    () => hasPendingAttentionMigration(dir, now),
+    () => runAttentionMigrationInDir(dir, now)
+  );
+
+/** The fold of his open matters by ending, his OK of 3 Dec 2026 on the exact list (life#2035), after the attention migration. */
+export const migrateFolds = (dir: string, now = clock()) =>
+  onMemory(
+    dir,
+    "fold by ending",
+    () => hasPendingFoldPlan(dir),
+    () => runFoldPlanInDir(dir, now),
+    [FOLD_PLAN, FOLD_APPLIED]
+  );
 
 /** Every step of this release, on every start (`cli.ts`), before any command reads the settings or his memory. */
 export async function migrateSettings(
@@ -403,6 +430,10 @@ export async function migrateSettings(
   const migratedAttention = await migrateAttention(dir);
   if (migratedAttention) {
     log("run.end", { ...migratedAttention, step: "attention.migrate" });
+  }
+  const folds = await migrateFolds(dir);
+  if (folds) {
+    log("run.end", { ...folds, step: "matters.fold" });
   }
   const moved = await migrateVoiceDisk({
     canMoveFolders: canMoveVoiceFolders(dir),

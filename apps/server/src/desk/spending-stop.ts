@@ -12,6 +12,7 @@ import { assignmentTurnsOf } from "../host/desk-turn-reads";
 import { budgetOf, monthBudgetOf, spendingStopOf } from "../host/spending";
 import { deliveryOf } from "../memory/decision-delivery";
 import { decisionsNow } from "../memory/decisions";
+import { readMatterNow } from "../memory/matter-folds";
 import { readMatterBook } from "../memory/matters";
 import { spendOfTurn, type TurnSpent } from "../memory/spends";
 import { readPeople } from "../memory/who";
@@ -161,8 +162,10 @@ export async function spendingStopNow(
   monthly: number | undefined,
   turnUsd = 0
 ): Promise<SpendingStop | "waits" | null> {
+  // An assignment on a matter since folded works on the matter it went into.
+  const matter = readMatterNow()(s.matter_id ?? undefined);
   const instruction = budgetOf(
-    s.matter_id ?? undefined,
+    matter,
     s.matter_id ? undefined : (agentOf(db, s.agent_id)?.project ?? undefined)
   );
   const spent = spentOf(db, s.id, instruction?.at);
@@ -178,9 +181,9 @@ export async function spendingStopNow(
   // Read only at the stop: whether he marked its matter important, which triples it.
   const isImportant =
     !budget &&
-    s.matter_id !== null &&
+    matter !== undefined &&
     (await readMatterBook(await readPeople(), dayNow())).some(
-      (v) => v.id === s.matter_id && v.important
+      (v) => v.id === matter && v.important
     );
   const step = spendingStopOf(monthly, isImportant, budget) ?? base;
   const stop = step * (spent.approvedStops + 1);

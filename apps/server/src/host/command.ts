@@ -21,6 +21,7 @@ import { readsOnce } from "../memory/find-refs";
 import { DAYS, gather, hearChatVoiceNotes } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
 import { reindex } from "../memory/index-writer";
+import { writeFoldList } from "../memory/matter-endings";
 import { matterSituations } from "../memory/matter-situations";
 import { locked } from "../memory/memory-lock";
 import { readMentions } from "../memory/mentions";
@@ -300,6 +301,9 @@ const HANDLERS: Record<string, Handler> = {
           )
         : null
     ),
+  /** `group-endings <out> [--only <ids>]`: the open matters' groups by ending, as the fold list before and after, written to `out` (`writeFoldList`); a copy's, never memory/. */
+  "group-endings": (values, [out = ""]) =>
+    out ? json(writeFoldList(out, list(values.only))) : usage(),
   /**
    * `hear-voice-notes --from d --to d`: the chat voice notes of those days heard (the voice server, no model). No lock: a line
    * of memory/files.jsonl is a synchronous append. `historical-units` for those months then shows the words in older units.

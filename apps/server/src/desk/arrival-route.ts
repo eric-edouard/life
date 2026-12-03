@@ -4,12 +4,15 @@ import { errorOf } from "../core/log-line";
 import { SourceName } from "../core/names";
 import { markOffered, shouldInterrupt } from "../memory/attention-state";
 import {
-  ATTENTION_MATTERS,
   appendAttentionMatter,
   readAttentionMatters,
 } from "../memory/attention-store";
 import { wroteSince } from "../memory/draft-send";
-import { deletionsNow, readUnitsOf } from "../memory/memory-files";
+import {
+  ATTENTION_MATTERS,
+  deletionsNow,
+  readUnitsOf,
+} from "../memory/memory-files";
 import {
   type ConfirmedArrival,
   readConfirmedArrivals,

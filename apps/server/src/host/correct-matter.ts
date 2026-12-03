@@ -1,10 +1,10 @@
 import { clock } from "../core/clock";
 import {
   endAttentionSteps,
-  findAttentionMatter,
   recordAttentionControl,
   reopenAttentionMatter,
-} from "../memory/attention-store";
+} from "../memory/attention-controls";
+import { findAttentionMatter } from "../memory/attention-store";
 import {
   nextStepContextProblemOf,
   readsOnce,

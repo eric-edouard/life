@@ -8,6 +8,7 @@ import { LIFE_CODE_DIR } from "../core/paths";
 import { readOwnerName } from "../models/prompt-parts";
 import { isoDateTime } from "../records/fields";
 import { type HoldsDeleted, isGone } from "./deletions";
+import { readMatterNow } from "./matter-folds";
 import { deletionsNow, MEMORY } from "./memory-files";
 
 // What he wants of Life, in his words (an instruction: "never draft to my landlord", "keep it short"), each held to a
@@ -98,6 +99,7 @@ export interface InstructionSubject {
 }
 
 const PERSON_PREFIX = /^person:/;
+const MATTER_SCOPE = "matter:";
 const scopesOf = (s: InstructionSubject) =>
   new Set([
     "all",
@@ -116,7 +118,18 @@ function liveOf(now: Date) {
   const all = readInstructions();
   const replaced = new Set(all.flatMap((i) => i.replaces ?? []));
   const d = deletionsNow();
-  return all.filter((i) => isLiveOf(i, replaced, now) && !isGone(i.id, d));
+  const matterNow = readMatterNow(d);
+  // A line on a matter since folded holds on the matter it went into.
+  return all
+    .filter((i) => isLiveOf(i, replaced, now) && !isGone(i.id, d))
+    .map((i) =>
+      i.scope.startsWith(MATTER_SCOPE)
+        ? {
+            ...i,
+            scope: `${MATTER_SCOPE}${matterNow(i.scope.slice(MATTER_SCOPE.length))}`,
+          }
+        : i
+    );
 }
 
 /** His standing intentions in force now, oldest first: each opens one assignment (`openIntentions`, the desk's hand-out tick). */

@@ -24,7 +24,6 @@ import {
 import {
   attentionBookOf,
   attentionMoveHiddenOf,
-  isAttentionBookLive,
   MATTER_BOOK_READS,
 } from "./attention-book";
 import { readAttentionMatters } from "./attention-store";
@@ -78,8 +77,8 @@ import {
   preTickedOf,
 } from "./life-checks";
 import { MATTER_ICON_PICKS } from "./matter-icons";
-import { isAwaitingHisWord, matterBookOf, matterFinderOf } from "./matter-read";
-import { mattersNow, readMatterRecords, readMatters } from "./matters";
+import { isAwaitingHisWord, matterFinderOf } from "./matter-read";
+import { readMatterRecords } from "./matters";
 import {
   APPOINTMENTS,
   CLOSENESS,
@@ -630,21 +629,14 @@ async function readChecks(
     pagedNow(people),
   ]);
   const today = dayNow();
-  const attentionLive = isAttentionBookLive();
-  const attentionMatters = attentionLive
-    ? readAttentionMatters(deletionsNow(), people.refOf)
-    : [];
-  const matters = attentionLive
-    ? attentionBookOf(attentionMatters, records, today)
-    : matterBookOf(mattersNow(readMatters()), records, today);
+  const attentionMatters = readAttentionMatters(deletionsNow(), people.refOf);
+  const matters = attentionBookOf(attentionMatters, records, today);
   const attentionStepRefs = new Set(
     attentionMatters.flatMap((m) => m.steps.map((s) => s.ref))
   );
-  const endings = attentionLive
-    ? new Map(
-        [...records.linkEndings].filter(([ref]) => !attentionStepRefs.has(ref))
-      )
-    : records.linkEndings;
+  const endings = new Map(
+    [...records.linkEndings].filter(([ref]) => !attentionStepRefs.has(ref))
+  );
   const isParked = isParkedMatterOf(people.truth);
   const parked = new Set(matters.filter(isParked).map((v) => v.id));
   const forHandOut = new Set(
@@ -672,9 +664,7 @@ async function readChecks(
     unresolved,
   });
   const ask: StepReadings = {
-    isAttentionHidden: attentionLive
-      ? attentionMoveHiddenOf(attentionMatters, clock())
-      : undefined,
+    isAttentionHidden: attentionMoveHiddenOf(attentionMatters, clock()),
     today,
   };
   const steps = shownStepsOf({
