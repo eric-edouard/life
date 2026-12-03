@@ -1,6 +1,6 @@
 import { realpath, stat } from "node:fs/promises";
 import { basename } from "node:path";
-import { clock, DAY } from "../core/clock";
+import { clock, DAY, readEndOf } from "../core/clock";
 import { digest } from "../core/hash";
 import { log } from "../core/log";
 import type { SourceName } from "../core/names";
@@ -376,7 +376,7 @@ export function wroteSince(
         .filter((c) => c.draft.channel === s.name && c.draft.chat)
         .map((c) => c.since.getTime());
       return since.length > 0
-        ? [[s.name, s.read(new Date(Math.min(...since)))] as const]
+        ? [[s.name, s.read(new Date(Math.min(...since)), readEndOf())] as const]
         : [];
     })
   );

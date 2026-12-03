@@ -473,13 +473,13 @@ first.
   last (never migrated, an older one may not parse), each morning brought to today's shape (`scripts/replay-upgrade.ts`:
   the deleted steps its window spans, then today's), his `deleted` corrections of today laid over, the question-case
   snapshot's settings strip, the index, passages and vectors copied (a replayed copy's `search` ends at the clock's
-  day), and the archive's stores without media (today's: a chat read past the clock can see later messages). Its driver walks the window's arrivals (the last commit's units
-  but the screen's, each at its end) and his answers at their recorded instant, in time order: each morning's commit
+  day), and the archive's stores without media (today's, read only up to the clock). Its driver walks the window's arrivals (the last commit's units
+  but the screen's, each once quiet past its end, `ARRIVAL_QUIET`) and his answers at their recorded instant, in time order: each morning's commit
   swapped in, the clock file moved, each agent's command run on the event (JSON on stdin; the copy's
   `LIFE_OWNER_DATA_DIR`, `LIFE_STATE_DIR`, `LIFE_MACHINE_DIR` and `LIFE_REPLAY_CLOCK` in its environment). In a
   replayed copy every write an agent calls through `tool()` is an intent (`state/replay/intents.jsonl`, by its agent
   claim): at the connector it is only kept (`Recorded (replay): not done.`), at the desk's door it also runs inside the
-  copy; a read's day or instant past the clock is brought back to it, and the event poll stops at the clock. In any
+  copy; a read's day or instant past the clock is brought back to it, and every source read stops at the clock (`readEndOf`). In any
   measured copy (`isMeasuredCopy`: frozen or replayed) the outward exits refuse (`refuseOutwardInCopy`: a send, its
   delete, his to-do list, his calendars, an Apify run, a report, a write to the voice server). The score, per agent, in his data
   (`docs/evals/matters-replay/<run>.json`): on each row its first useful intent (a draft for his tap, a to-do item

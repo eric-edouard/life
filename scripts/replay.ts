@@ -42,6 +42,7 @@ import {
   WakePointer,
 } from "@life/server/src/core/replay";
 import { copyDb } from "@life/server/src/host/export";
+import { ARRIVAL_QUIET } from "@life/server/src/memory/arrival-gate";
 import {
   decidingOf,
   INSTRUCTIONS,
@@ -59,7 +60,12 @@ import {
 import { ARCHIVE } from "@life/server/src/sources/archived";
 import { z } from "zod";
 import { alone, writeMeasuredSettings } from "./question-cases";
-import { columnOf, decisionLogOf, SESSION_READERS } from "./replay-log";
+import {
+  columnOf,
+  decisionLogOf,
+  LIFE_COLUMN,
+  SESSION_READERS,
+} from "./replay-log";
 
 /** His replay cases: his data, never this repo. */
 const CASES = join(OWNER_DATA_DIR, "docs/evals/matters-replay.json");
@@ -140,7 +146,10 @@ export type ReplayEvent =
     }
   | { at: string; kind: "end" };
 
-/** A unit as an arrival: at its end (a unit is a chat's day, so its later lines arrive with its first). */
+/**
+ * A unit as an arrival: once quiet past its end (`ARRIVAL_QUIET`, when Life's arrival gate first reads it; a unit is a
+ * chat's day, so its later lines arrive with its first).
+ */
 const ArrivedUnit = z.looseObject({
   end: z.iso.datetime(),
   id: z.string(),
@@ -162,7 +171,7 @@ export function timelineOf(c: ReplayCases, units: unknown[]): ReplayEvent[] {
       p.data.end <= c.to
       ? [
           {
-            at: p.data.end,
+            at: new Date(Date.parse(p.data.end) + ARRIVAL_QUIET).toISOString(),
             id: p.data.id,
             kind: "arrival" as const,
             people: p.data.people,
@@ -178,6 +187,14 @@ export function timelineOf(c: ReplayCases, units: unknown[]): ReplayEvent[] {
   };
   return [...arrivals, answers].toSorted((a, b) => a.at.localeCompare(b.at));
 }
+
+/** Not a card's preview: Life's desk agents call `request_decision` once to see the card, then again `previewed` to ask it. Pure. */
+export const isAsked = (i: Intent) =>
+  !(
+    columnOf(i.agent) === LIFE_COLUMN &&
+    i.tool === "request_decision" &&
+    !(i.args as { previewed?: unknown } | undefined)?.previewed
+  );
 
 /** A write the replay credits: a draft ready for his tap, a to-do item done, a matter closed. An offer, a wake or a reminder alone earns nothing. */
 export function isUsefulIntent(i: Intent) {
@@ -260,6 +277,9 @@ async function nightlyAt(at: string) {
   return sha;
 }
 
+/** Where the copy's watcher pass (`publishToday`) rewrites today's units: the morning's commit holds them, never a tail. */
+const TODAY_UNITS = "units/";
+
 /** Each file under `dir` and its size in bytes, by its path under `dir`. */
 export const sizesOf = (dir: string) =>
   new Map(
@@ -273,13 +293,13 @@ export const sizesOf = (dir: string) =>
 
 /**
  * What the copy itself appended under `dir` since `sizes` (each file's size then), by path: a grown file's new bytes,
- * a new file whole. A file that shrank was rewritten (a derived folder) and keeps nothing. Reads disk.
+ * a new file whole. A file that shrank was rewritten (a derived folder) and keeps nothing, nor today's units. Reads disk.
  */
 // ponytail: a rewritten file that grew passes for appended; memory's append-only files are the ones the door writes.
 export const ownTailsOf = (dir: string, sizes: Map<string, number>) =>
   [...sizesOf(dir)].flatMap(([p, size]) => {
     const was = sizes.get(p) ?? 0;
-    return size > was
+    return size > was && !p.startsWith(TODAY_UNITS)
       ? [[p, readFileSync(join(dir, p)).subarray(was)] as const]
       : [];
   });
@@ -324,7 +344,7 @@ export async function unpackAt(
  * A new replayed copy at `dir`: its state (measured settings with its desk on pi, the index, passages and vectors; no desk store yet), the
  * archive's stores its units' words are read from (`VACUUM INTO`, his archive opened read-only), its clock file.
  */
-// ponytail: the archive is today's, so a chat read past the clock can see later messages; media is left out.
+// ponytail: the archive is today's, read only up to the clock (`readEndOf`); media is left out.
 function makeCopy(dir: string, at: string) {
   const archive = join(dir, "archive");
   mkdirSync(archive, { mode: 0o700, recursive: true });
@@ -510,7 +530,7 @@ async function runReplay(
     const intents = rowsOf(
       join(dir, "state", REPLAY_INTENTS.slice(LIFE_STATE_DIR.length)),
       Intent
-    );
+    ).filter(isAsked);
     const scores = scoresOf(c.rows, intents);
     writeJson(join(RESULTS, `${run}.json`), { events: events.length, scores });
     writeDecisionLog(c, dir, run, events, intents);

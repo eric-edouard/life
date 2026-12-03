@@ -7,6 +7,7 @@ import {
   answersScoreOf,
   baselineOf,
   groupScoreOf,
+  isAsked,
   isUsefulIntent,
   ownTailsOf,
   ReplayCases,
@@ -79,6 +80,8 @@ test("the timeline: the window's arrivals but the screen's, then his answers, in
     "unit_2",
     "answers",
   ]);
+  // An arrival comes once its chat is quiet (`ARRIVAL_QUIET`), as Life's arrival gate first reads it.
+  expect(events[0]?.at).toBe("2026-03-02T10:02:00.000Z");
 });
 
 const intent = (
@@ -233,6 +236,8 @@ test("a morning's swap keeps what the copy appended since the last: a grown file
     flag: "a",
   });
   writeFileSync(join(dir, "instructions.jsonl"), '{"id":"ins_1"}\n');
+  mkdirSync(join(dir, "units"));
+  writeFileSync(join(dir, "units", "2026-03-01.jsonl"), '{"id":"unit_1"}\n');
   writeFileSync(join(dir, "episodes", "2026-03-01.jsonl"), "y");
   expect(
     ownTailsOf(dir, sizes)
@@ -242,4 +247,18 @@ test("a morning's swap keeps what the copy appended since the last: a grown file
     ["decisions.jsonl", '{"id":"dec_2"}\n'],
     ["instructions.jsonl", '{"id":"ins_1"}\n'],
   ]);
+});
+
+test("a Life card's preview is not an intent; its ask and an outside agent's card are", () => {
+  const card = (agent: string, previewed?: boolean) => ({
+    agent,
+    args: { question: "Send it?", ...(previewed ? { previewed } : {}) },
+    at: "2026-03-02T08:00:00.000Z",
+    tool: "request_decision",
+  });
+  expect(
+    [card("agt_aaaaaaaaaaaa"), card("agt_aaaaaaaaaaaa", true), card("hermes")]
+      .filter(isAsked)
+      .map((i) => i.agent)
+  ).toEqual(["agt_aaaaaaaaaaaa", "hermes"]);
 });
