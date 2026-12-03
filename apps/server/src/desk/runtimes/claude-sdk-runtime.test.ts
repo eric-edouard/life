@@ -18,6 +18,7 @@ import {
   sendGuardHookOf,
   supportsInitializeMcpVersion,
 } from "./claude-sdk-runtime";
+import { readsOf } from "./connector-reads-server";
 import {
   type Agent,
   DOOR_KEY_ENV,
@@ -104,12 +105,16 @@ test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpSer
     (ask.mcpServers?.desk as { headers?: Record<string, string> } | undefined)
       ?.headers?.Authorization
   ).toBe(`Bearer \${${DOOR_KEY_ENV}}`);
-  // Main session isolation: strictMcpConfig, MAIN_SESSION_TOOLS, disable-slash-commands, no CLAUDE.md, stdio connector-reads.
+  // Main session isolation: strictMcpConfig, MAIN_SESSION_TOOLS, disable-slash-commands, no CLAUDE.md, the reads at the door.
   expect(ask.strictMcpConfig).toBe(true);
   expect(ask.tools).toEqual(MAIN_SESSION_TOOLS);
   expect(ask.extraArgs?.["disable-slash-commands"]).toBeNull();
   expect(ask.env?.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1");
-  expect(ask.mcpServers?.[READS_SERVER]).toBeDefined();
+  expect(ask.mcpServers?.[READS_SERVER]).toEqual({
+    headers: { Authorization: `Bearer \${${DOOR_KEY_ENV}}` },
+    type: "http",
+    url: readsOf(agent).url,
+  });
   expect(ask.resume).toBe("sess-1");
   expect(ask.sessionId).toBeUndefined();
 });
@@ -131,7 +136,11 @@ test("claudeQueryOptionsOf isolates a second Life and forwards loopback replay p
     expect(opts.strictMcpConfig).toBe(true);
     expect(opts.tools).toEqual([]);
     expect(opts.allowedTools).toEqual(["mcp__desk", `mcp__${READS_SERVER}`]);
-    expect(opts.mcpServers?.[READS_SERVER]).toBeDefined();
+    expect(opts.mcpServers?.[READS_SERVER]).toEqual({
+      headers: { Authorization: `Bearer ${agent.door.key}` },
+      type: "http",
+      url: readsOf(agent).url,
+    });
     expect(opts.env?.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:9999");
     expect(opts.env?.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
     expect(opts.env?.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1");

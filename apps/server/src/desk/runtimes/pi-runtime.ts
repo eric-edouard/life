@@ -1,11 +1,14 @@
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { clock, DAY } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { LIFE_CODE_DIR, PI_DIR } from "../../core/paths";
 import { HOME, isOwnLife } from "../../core/platform";
@@ -21,10 +24,7 @@ import { ASK_EFFORT, piRouteOf, type RouteSpeed } from "../../models/llm";
 import { MAX_TOKENS, routingOf } from "../../models/routers";
 import { WEB_SEARCH_CHAIN } from "../../web-search/backend";
 import type { ClaudeHookGroup } from "./claude-hooks";
-import {
-  connectorReadsOf,
-  isSecondLifeReading,
-} from "./connector-reads-server";
+import { isSecondLifeReading, readsOf } from "./connector-reads-server";
 import {
   type Agent,
   READS_SERVER,
@@ -230,26 +230,6 @@ const readTextIfThere = (path: string) => {
   }
 };
 
-const LEADING_BANG = /^!/;
-
-/** Values as pi passes them on untouched (`$` doubled, a leading `!` escaped): pi resolves `$NAME` and runs `!command`. */
-const escapedOf = (env: Record<string, string>): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(env).map(([k, v]) => [
-      k,
-      v.replaceAll("$", "$$$$").replace(LEADING_BANG, "$$!"),
-    ])
-  );
-
-/** The connector's reads as pi's MCP entry: pi reads `$NAME` and a leading `!` in its values, so each is escaped. */
-export const piReadsOf = (withSecrets = true) => {
-  const { secrets, ...r } = connectorReadsOf();
-  return {
-    ...r,
-    env: escapedOf(withSecrets ? { ...r.env, ...secrets } : r.env),
-  };
-};
-
 /** How deep `@` imports are followed, as Claude Code follows them. */
 const IMPORT_DEPTH = 5;
 /** A line that is an `@` import: the path it names. */
@@ -314,29 +294,45 @@ function isolationFlagsOf(isOwn: boolean, isMainSession?: boolean): string[] {
   return [];
 }
 
-/** Writes `settings.json` and (for non-main sessions) `AGENTS.md` atomically inside `agentDir`, preserving `results/`. */
-function writeAgentFiles(
-  agentDir: string,
+/** The folder of pi session `ref`'s own config (`PI_CODING_AGENT_DIR`): its settings, instructions and kept results, no other session's. */
+export const sessionConfigOf = (dir: string, ref: string) =>
+  join(dir, "session-config", ref);
+
+/**
+ * Writes session `ref`'s config folder (`sessionConfigOf`) before each of its runs: `settings.json` (its compaction by
+ * its own model's window) and, but for the main session (`--no-context-files`), `AGENTS.md`. One folder per session:
+ * two runs at once never read each other's settings. A folder no run wrote for a day is swept (its kept results are
+ * a day's at most, `pruneResults`); a session resumed later writes its folder again.
+ */
+function writeSessionConfig(
+  dir: string,
+  ref: string,
   claude: string,
   isOwn: boolean,
   isMainSession: boolean | undefined,
   window: number | undefined
 ) {
-  mkdirSync(agentDir, { recursive: true });
+  const parent = join(dir, "session-config");
+  for (const old of existsSync(parent) ? readdirSync(parent) : []) {
+    const written = statSync(join(parent, old, "settings.json"), {
+      throwIfNoEntry: false,
+    });
+    if (old !== ref && clock().getTime() - (written?.mtimeMs ?? 0) > DAY) {
+      rmSync(join(parent, old), { force: true, recursive: true });
+    }
+  }
+  const folder = sessionConfigOf(dir, ref);
+  mkdirSync(folder, { recursive: true });
   writeWhole(
-    join(agentDir, "settings.json"),
+    join(folder, "settings.json"),
     JSON.stringify(settingsOf(isOwn ? claude : undefined, window))
   );
-  // The main session passes `--no-context-files`, so it leaves `AGENTS.md` untouched for concurrent agents.
-  if (isMainSession) {
-    return;
-  }
-  const instructions = isOwn ? readClaudeInstructions(claude) : undefined;
+  const instructions =
+    isOwn && !isMainSession ? readClaudeInstructions(claude) : undefined;
   if (instructions) {
-    writeWhole(join(agentDir, "AGENTS.md"), instructions);
-  } else {
-    rmSync(join(agentDir, "AGENTS.md"), { force: true });
+    writeWhole(join(folder, "AGENTS.md"), instructions);
   }
+  return folder;
 }
 
 /**
@@ -355,7 +351,6 @@ export function piRowOf(
   }
 ): PiRow {
   const sessions = join(place.dir, "sessions");
-  const agentDir = join(place.dir, "agent");
   const providerFor = (a: Agent) =>
     a.routeSpeed === "fast" && place.fastProvider
       ? place.fastProvider
@@ -455,7 +450,14 @@ export function piRowOf(
       isNew,
       isAsk
     );
-    writeAgentFiles(agentDir, place.claude, isOwn, a.isMainSession, window);
+    const agentDir = writeSessionConfig(
+      place.dir,
+      ref,
+      place.claude,
+      isOwn,
+      a.isMainSession,
+      window
+    );
     const inForceFile = join(place.dir, "in-force", `${ref}.md`);
     return {
       command: [
@@ -492,9 +494,7 @@ export function piRowOf(
         // His own Life's agents read it, and a frozen copy's read that copy (`isSecondLifeReading`); a demo's, none.
         ...(isOwn || isSecondLifeReading()
           ? {
-              [PI_EXTENSION_ENV.reads]: JSON.stringify(
-                piReadsOf(!a.isMainSession)
-              ),
+              [PI_EXTENSION_ENV.reads]: readsOf(a).url,
             }
           : {}),
         ...(isOwn

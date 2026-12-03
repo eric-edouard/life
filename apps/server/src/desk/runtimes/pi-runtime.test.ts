@@ -7,7 +7,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { PI_EXTENSION_ENV } from "./pi-extension";
-import { compactAtOf, piRuntime } from "./pi-runtime";
+import { compactAtOf, piRuntime, sessionConfigOf } from "./pi-runtime";
 import { closeDanglingCalls, INTERRUPTED } from "./pi-session-repair";
 import { setupPiRuntime } from "./test-pi-runtime";
 
@@ -48,7 +48,7 @@ test("a turn that ends past its compaction point compacts its session before it 
     ...row,
     async spawn(...args) {
       const s = await row.spawn(...args);
-      const file = join(dir, "agent", "settings.json");
+      const file = join(sessionConfigOf(dir, args[1]), "settings.json");
       const settings = JSON.parse(readFileSync(file, "utf8"));
       writeFileSync(
         file,

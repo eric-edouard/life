@@ -1,7 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { createMcpHandler } from "@modelcontextprotocol/server";
 import { testWorkspace } from "../../../../../scripts/test-workspace";
+import { buildServer } from "../../host/http/mcp";
 import { READS_SERVER } from "./contract";
 import { fakePiProvider, RECORD } from "./fake-pi-provider";
 import lifeExtension, {
@@ -13,7 +15,7 @@ import lifeExtension, {
   PI_PROVIDER,
   recentImagesOf,
 } from "./pi-extension";
-import { PI_CLI, piReadsOf } from "./pi-runtime";
+import { PI_CLI } from "./pi-runtime";
 import { OUTSIDE_NOTICE, outsideDataOf } from "./tool-results";
 
 // Life's pi extension in a real pi (the pinned one, `--mode rpc`, under Bun as the helper runs it) against a made-up
@@ -56,7 +58,17 @@ const provider = fakePiProvider((n, a) => {
 let base = "";
 const { asked } = provider;
 base = `http://127.0.0.1:${provider.port}`;
-afterAll(provider.stop);
+/** The connector's reads as the door serves them (`/reads/<agt_…>`, `desk-door.ts`). */
+const reads = Bun.serve({
+  fetch: (req) => createMcpHandler(() => buildServer(true), {}).fetch(req),
+  hostname: "127.0.0.1",
+  port: 0,
+});
+
+afterAll(async () => {
+  await provider.stop();
+  await reads.stop(true);
+});
 
 interface Event {
   data?: { commands?: { name: string }[]; summary?: string };
@@ -140,11 +152,7 @@ async function runTurn() {
         [PI_EXTENSION_ENV.key]: "life-key",
         [PI_EXTENSION_ENV.own]: "1",
         [PI_EXTENSION_ENV.provider]: JSON.stringify(made),
-        // The real stdio reader starts here too, away from the Mac's shared temp tree.
-        [PI_EXTENSION_ENV.reads]: JSON.stringify({
-          ...piReadsOf(),
-          cwd: agent,
-        }),
+        [PI_EXTENSION_ENV.reads]: `http://127.0.0.1:${reads.port}/reads/agt_1`,
         [PI_EXTENSION_ENV.rules]: "Made-up brief and contract.",
       },
       stderr: "ignore",
@@ -213,7 +221,7 @@ test("guards pi's every call (a subagent's too, a tool neither shell nor MCP), r
         ) && JSON.stringify(a.body.messages).includes("[child]")
     )
   ).toBe(true);
-  // The connector's reads, over stdio from Life's own reader, wrapped where they are made.
+  // The connector's reads, at the door, wrapped where they are made.
   expect(ended("c6")?.isError).toBe(false);
   expect(ended("c6")?.result?.content[0]?.text).toStartWith(
     '<life-data from="read_life_status"'
@@ -268,21 +276,21 @@ test("an earlier turn's tool answers reach the model as a note, the door's and t
   expect(contextOf(messages.slice(3))).toBeUndefined();
 });
 
-test("a second Life's extension takes the reads its spawn gave (a frozen copy's), none of his hooks or search, the reads' entry gone from the environment", () => {
+test("a second Life's extension takes the reads its spawn gave (a frozen copy's), by its door's key, none of his hooks or search, the keys gone from the environment", () => {
   const e = PI_EXTENSION_ENV;
-  const reads = JSON.stringify({ args: ["connector-reads"], command: "bun" });
+  const readsUrl = "http://127.0.0.1:1/reads/agt_1";
   Object.assign(process.env, {
     [e.doorKey]: "k",
     [e.doorUrl]: "http://127.0.0.1:1/mcp",
     [e.facts]: "{}",
     [e.key]: "key",
     [e.provider]: "{}",
-    [e.reads]: reads,
+    [e.reads]: readsUrl,
     [e.hooks]: '["his hook"]',
   });
   try {
     const config = configOfEnv();
-    expect(config.reads).toEqual(JSON.parse(reads));
+    expect(config.reads).toEqual({ key: "k", url: readsUrl });
     expect([config.isOwn, config.hooks, config.search]).toEqual([
       false,
       [],
@@ -312,7 +320,7 @@ test("isolatedBashEnv strips extension secrets and keeps unrelated variables", (
     PATH: "/usr/bin",
     [e.doorKey]: "door-secret",
     [e.key]: "provider-secret",
-    [e.reads]: '{"command":"bun"}',
+    [e.reads]: "http://127.0.0.1:1/reads/agt_1",
   });
   expect(clean).toEqual({ PATH: "/usr/bin" });
 });
@@ -388,10 +396,7 @@ test("live pi main session drops AGENTS.md, skills, and non-main tools while kee
           [PI_EXTENSION_ENV.main]: "1",
           [PI_EXTENSION_ENV.own]: "1",
           [PI_EXTENSION_ENV.provider]: JSON.stringify(made),
-          [PI_EXTENSION_ENV.reads]: JSON.stringify({
-            ...piReadsOf(false),
-            cwd: agent,
-          }),
+          [PI_EXTENSION_ENV.reads]: `http://127.0.0.1:${reads.port}/reads/agt_1`,
           [PI_EXTENSION_ENV.rules]: "Main session brief.",
         },
         stderr: "ignore",

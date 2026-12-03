@@ -5,7 +5,7 @@ import { isFrozenCopy, MIN, realTime } from "../../core/clock";
 import { linesOf } from "../../core/files";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR } from "../../core/paths";
-import { cliEnv, HOME, WINDOWS } from "../../core/platform";
+import { cliEnv, HOME } from "../../core/platform";
 import { exec, firstLine, readLoginEnv, readProgram } from "../../core/proc";
 import { settings } from "../../core/settings";
 import { readOpenSessionRecords } from "../../host/open-session-records";
@@ -13,10 +13,6 @@ import { mailedTo } from "../../host/report";
 import { CODEX_HOME } from "../../models/llm";
 import { readOwnMailAddresses } from "../../sources/mail";
 import { SEND_FACTS_ENV, SEND_GUARD_HOOK, type SendFacts } from "../send-guard";
-import {
-  connectorReadsOf,
-  isSecondLifeReading,
-} from "./connector-reads-server";
 import type { Agent } from "./contract";
 import { CONNECTOR_TOOL, DOOR_TOOL, OUTSIDE_NOTICE } from "./tool-results";
 
@@ -179,43 +175,6 @@ export function readCodexHooksTrust(program: string, env = cliEnv()) {
   })();
   codexTrust.set(at, trust);
   return trust;
-}
-
-/**
- * The connector's reads (`connectorReadsOf`) as a stdio MCP server config for Claude and Codex, started in its own
- * folder by `sh` (neither protocol's stdio MCP entry accepts a `cwd`). When `isMcpConfigAnArgument` is true (Claude
- * CLI `--mcp-config` fallback), secrets go in `processEnv` (the child's env) instead of the server's `env` so they
- * stay off argv.
- */
-export function readsStdioOf(
-  a: Agent,
-  isOwn: boolean,
-  isMcpConfigAnArgument: boolean
-) {
-  if (!(a.isMainSession || (!isOwn && isSecondLifeReading()))) {
-    return;
-  }
-  const r = connectorReadsOf();
-  // His own Life's reads find their secrets themselves (voice's device token, Life's gog keyring file): none goes into
-  // the environment of the main session, whose shell would see it.
-  const secrets = a.isMainSession ? {} : r.secrets;
-  // A folder of their own needs a `sh`, which Windows has none of there: its reads run from the runtime's own folder.
-  const shell = WINDOWS ? undefined : "/bin/sh";
-  const env: Record<string, string> = {
-    ...r.env,
-    ...(isMcpConfigAnArgument ? {} : secrets),
-  };
-  const processEnv: Record<string, string> = isMcpConfigAnArgument
-    ? secrets
-    : {};
-  return {
-    args: shell
-      ? ["-c", 'cd "$0" && exec "$@"', r.cwd, r.command, ...r.args]
-      : [...r.args],
-    command: shell ?? r.command,
-    env,
-    processEnv,
-  };
 }
 
 // ---- claude host sessions

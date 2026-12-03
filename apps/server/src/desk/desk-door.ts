@@ -4,6 +4,7 @@ import { same } from "../core/secret";
 import { agentOf } from "../host/desk-read";
 import { DOOR_PORT, MAIN_SESSION_PATH, text } from "../host/http/http";
 import { keyRefusal } from "../host/http/local-key";
+import { buildServer } from "../host/http/mcp";
 import {
   MainSessionAsk,
   type MainSessionLine,
@@ -17,6 +18,7 @@ import {
   reactToEntry,
   stopMainSession,
 } from "./main-session";
+import { isReadingThisLife } from "./runtimes/connector-reads-server";
 import { readSendFacts } from "./runtimes/host-sessions";
 import { type SendFacts, sendRefusalOf } from "./send-guard";
 import { spendingStopInTurn } from "./spending-stop";
@@ -25,10 +27,11 @@ import { spendingStopInTurn } from "./spending-stop";
 // (its MCP tools in `door-mcp.ts`). An agent is known by its key alone, `HMAC(deskKey, its id)` (`door-keys.ts`):
 // derived, given to the sessions the desk starts in the runtime's environment, and to the Life plugin, for a session of
 // the agent he opens himself, in that session's door file (`writeDoorFile`). Its other path is the main session's
-// (`MAIN_SESSION_PATH`, `main-session.ts`), for the connector, by the local key.
+// (`MAIN_SESSION_PATH`, `main-session.ts`), for the connector, by the local key. It is the one MCP bridge of the
+// sessions the desk starts: their door and the connector's reads (`READS_SERVER`), on every runtime alike.
 
 const BEARER = /^Bearer /;
-const DOOR_PATH = /^\/(mcp|guard|spending)\/(agt_[0-9a-f]+)$/;
+const DOOR_PATH = /^\/(mcp|reads|guard|spending)\/(agt_[0-9a-f]+)$/;
 
 const FACTS_FOR_MS = 10 * MIN;
 let facts: { at: number; facts: SendFacts } | undefined;
@@ -114,7 +117,8 @@ async function spendingFetch(desk: Desk, id: string, req: Request) {
 
 /**
  * The door's requests, each with that agent's key as a bearer (else 401, the same for an unknown agent and a wrong key):
- * `/mcp/<agt_…>`, its tools (`door-mcp.ts`); `POST /guard/<agt_…>`, the send guard's answer for one tool call (`{ refusal }`, null when
+ * `/mcp/<agt_…>`, its tools (`door-mcp.ts`); `/reads/<agt_…>`, the connector's reads (`buildServer(true)`: no tool that
+ * writes is registered), on his own Life and a frozen copy only (`isReadingThisLife`); `POST /guard/<agt_…>`, the send guard's answer for one tool call (`{ refusal }`, null when
  * it may run); `POST /spending/<agt_…>`, `{ usd }` its running turn was billed so far, the spending stop's answer
  * (`{ stop }`, the line that ends the turn, null while under it: `spendingStopInTurn`). `MAIN_SESSION_PATH`, by the
  * local key (`mainSessionFetch`). 404 for any other path: none answers without a key.
@@ -135,6 +139,13 @@ export function doorFetch(desk: Desk, readFacts = guardFacts) {
     }
     if (path === "spending") {
       return await spendingFetch(desk, id, req);
+    }
+    if (path === "reads") {
+      return isReadingThisLife()
+        ? await createMcpHandler(() => buildServer(true), {}).fetch(req, {
+            authInfo: { clientId: `reads:${id}`, scopes: [], token: "" },
+          })
+        : text("not found", 404);
     }
     if (path === "guard") {
       return Response.json({

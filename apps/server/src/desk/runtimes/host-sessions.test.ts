@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { HOME } from "../../core/platform";
 import { CODEX_HOME } from "../../models/llm";
 import { doorOf } from "../door-keys";
+import { hostReadsOf } from "./connector-reads-server";
 import {
   CODEX_GUARD_KEY,
   CODEX_NOTICE_HOOK,
@@ -24,7 +25,6 @@ import {
   readClaudeSessionState,
   readCodexHooksTrust,
   readCodexSessionState,
-  readsStdioOf,
   replayProxyOf,
 } from "./host-sessions";
 import { OUTSIDE_NOTICE } from "./tool-results";
@@ -197,35 +197,18 @@ test("Codex's notice hook reads the tool's name alone: the door stays silent, an
   expect(await run({ tool_name: "Bash", tool_response: "ok" })).not.toBe("");
 });
 
-test("readsStdioOf places secrets in server env off argv, or in processEnv when MCP config is an argument", () => {
-  const wasNow = process.env.LIFE_NOW;
-  const wasVoice = process.env.VOICE_TOKEN;
+test("on Claude and Codex the main session and a frozen copy's agents read the connector beside their door, by its key; his other agents and a demo's none", () => {
+  const door = { key: "k", url: "http://127.0.0.1:1/mcp/agt_1" };
+  const reads = { key: "k", url: "http://127.0.0.1:1/reads/agt_1" };
+  const own = { ...a, door };
+  expect(hostReadsOf({ ...own, isMainSession: true }, true)).toEqual(reads);
+  expect(hostReadsOf(own, true)).toBeUndefined();
+  expect(hostReadsOf(own, false)).toBeUndefined();
+  process.env.LIFE_NOW = "2026-11-10T09:00:00Z";
   try {
-    process.env.LIFE_NOW = "2026-11-10T09:00:00Z";
-    process.env.VOICE_TOKEN = "secret-voice-token";
-    const offArgv = readsStdioOf(a, false, false);
-    expect(offArgv?.env.VOICE_TOKEN).toBe("secret-voice-token");
-    expect(offArgv?.processEnv).toEqual({});
-
-    const onArgv = readsStdioOf(a, false, true);
-    expect(onArgv?.env.VOICE_TOKEN).toBeUndefined();
-    expect(onArgv?.processEnv.VOICE_TOKEN).toBe("secret-voice-token");
-
-    // Main session never receives VOICE_TOKEN in env or processEnv.
-    const main = readsStdioOf({ ...a, isMainSession: true }, true, false);
-    expect(main?.env.VOICE_TOKEN).toBeUndefined();
-    expect(main?.processEnv).toEqual({});
+    expect(hostReadsOf(own, false)).toEqual(reads);
   } finally {
-    if (wasNow === undefined) {
-      delete process.env.LIFE_NOW;
-    } else {
-      process.env.LIFE_NOW = wasNow;
-    }
-    if (wasVoice === undefined) {
-      delete process.env.VOICE_TOKEN;
-    } else {
-      process.env.VOICE_TOKEN = wasVoice;
-    }
+    delete process.env.LIFE_NOW;
   }
 });
 

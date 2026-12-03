@@ -5,12 +5,21 @@ import { clock } from "../core/clock";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
 import { agentInRole, agentOf, runtimeOf } from "../host/desk-read";
-import { agentMoveReadOf } from "../host/move-read";
+import {
+  agentMoveReadOf,
+  parkedSessionOf,
+  runtimeFallbackOf,
+} from "../host/move-read";
 import { insertAgent } from "./agent-actions";
+import { writeRuntimeBlocks } from "./agent-moves";
 import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
 import { type Desk, openDesk } from "./desk-store";
 import { roleAssignmentOf, roleStartBlockOf, standUp } from "./role-agents";
-import { runnableAgentOf, startBlockOf } from "./runtime-fallback";
+import {
+  returnFromFallbacks,
+  runnableAgentOf,
+  startBlockOf,
+} from "./runtime-fallback";
 import { fakeRuntime } from "./runtimes/fake-runtime";
 
 // A runtime per role (`desk.roleRuntimes`): a standing role's agent starts on its role's runtime; a role left out takes
@@ -190,4 +199,38 @@ test("a runtime that can't run: a start goes on pi; an agent with no session tak
   expect(await startBlockOf(d, "claude")).toBe(
     "claude is not signed in; pi: pi needs OPENROUTER_API_KEY"
   );
+});
+
+test("an agent on pi by the fallback goes back home once its runtime runs, between turns, its pi session parked; his move elsewhere ends the fallback", async () => {
+  const claude = fakeRuntime();
+  const pi = fakeRuntime();
+  const d: Desk = {
+    db: desk.db,
+    runtimes: { claude: claude.runtime, pi: pi.runtime },
+  };
+  claude.blocked = "claude is not signed in";
+  const { id } = insertAgent(d.db, { brief: "a fallback", runtime: "claude" });
+  const a = agentOf(d.db, id);
+  await (a && runnableAgentOf(d, a));
+  expect(runtimeFallbackOf(d.db, id)).toBe("claude");
+  // Its pi session, idle between turns.
+  d.db.run("update agent set session = 'ses_pi' where id = ?", [id]);
+  d.db.run(
+    "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'pi', 'ses_pi', '', ?)",
+    [id, clock().toISOString()]
+  );
+  pi.sessions.set("ses_pi", { running: false });
+  // Unchecked or still blocked: it stays on pi.
+  d.db.run("delete from runtime_block");
+  await returnFromFallbacks(d);
+  await writeRuntimeBlocks(d);
+  await returnFromFallbacks(d);
+  expect(agentOf(d.db, id)).toMatchObject({ runtime: "pi", session: "ses_pi" });
+  // Claude runs again: home, a fresh session at its next wake, the pi one parked.
+  claude.blocked = undefined;
+  await writeRuntimeBlocks(d);
+  await returnFromFallbacks(d);
+  expect(agentOf(d.db, id)).toMatchObject({ runtime: "claude", session: null });
+  expect(runtimeFallbackOf(d.db, id)).toBeNull();
+  expect(parkedSessionOf(d.db, id, "pi")?.ref).toBe("ses_pi");
 });

@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { clock, daysBefore } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -53,7 +52,6 @@ import { stage } from "./export";
 import { gateway } from "./gateway";
 import { connectorOrigin, phonePairProblemOf } from "./http/http";
 import { macLinkAddress } from "./http/mac-link";
-import { buildServer } from "./http/mcp";
 import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
 import {
@@ -328,20 +326,6 @@ const commands: Record<string, () => number | Promise<number>> = {
       console.error((e as Error).message);
       return 1;
     }
-  },
-  /**
-   * The connector's reads over stdio, none of its writes (`buildServer(true)`): an agent of his own Life on pi reaches
-   * them so (`desk/runtimes/pi-runtime.ts`), as his Claude agents reach the connector, his main session on any runtime, and a frozen copy's agent on any
-   * runtime (`isSecondLifeReading`). Ends when its client closes.
-   */
-  async "connector-reads"() {
-    const transport = new StdioServerTransport();
-    const closed = new Promise((done) => {
-      transport.onclose = () => done(undefined);
-    });
-    await buildServer(true).connect(transport);
-    await closed;
-    return 0;
   },
   design: () => designCommand(process.argv.slice(3)),
   /** Which engine runs the model steps: `engine [<engine>]`; with no argument, prints the current one. The desk is left alone. */

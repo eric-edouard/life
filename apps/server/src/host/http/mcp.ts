@@ -114,7 +114,7 @@ import {
 // Life's connector: one MCP server, served by the gateway on loopback (`serve`, server.ts; a tunnel forwards
 // the `connector` setting's origin to it) at /mcp, for Claude and ChatGPT. Every tool calls the same read function as the memory CLI (`bun life memory ...`), so there is
 // no second implementation. Life reads; it forwards the owner's explicit corrections (`correct_memory`), on his explicit request in a
-// chat changes his Reminders (`change_todo_item`, through `changeTodoItem`); nothing else. Built with `readsOnly` (`buildServer(true)`), for his own Life's main session and pi agents and a frozen copy's agents over stdio (`isSecondLifeReading`), it registers only the reads, each within `READ_BUDGET`.
+// chat changes his Reminders (`change_todo_item`, through `changeTodoItem`); nothing else. Built with `readsOnly` (`buildServer(true)`), for his own Life's main session and pi agents and a frozen copy's agents at the desk's door (`/reads/<agt_…>`, `isSecondLifeReading`), it registers only the reads, each within `READ_BUDGET`.
 // Auth: a Bearer JWT that the connector's OAuth server issued for this resource (EdDSA, `life:read`), to the owner only.
 
 /** A push's card or appointment id: 16 hex (`pushIdOf`). */
@@ -226,11 +226,11 @@ export async function correct(
 
 /**
  * The connector's tools, without its transport or auth: `createMcp` serves it over HTTP; with `readsOnly` only the
- * tools that read are registered, none that writes or acts, served over stdio to his own Life's pi agents and a frozen
- * copy's agents (`life connector-reads`, `isSecondLifeReading`).
+ * tools that read are registered, none that writes or acts, served by the desk's door (`/reads/<agt_…>`) to his own
+ * Life's main session and pi agents and a frozen copy's agents (`isSecondLifeReading`).
  */
 export function buildServer(readsOnly = false) {
-  // Over stdio (reads only) the connector may be off: no icons.
+  // At the door (reads only) the connector may be off: no icons.
   const origin = connectorOrigin();
   const server = new McpServer(
     {
@@ -318,7 +318,7 @@ export function buildServer(readsOnly = false) {
     deleteFromMemoryTool(server, NOT_HIS);
     mainSessionTool(server, NOT_HIS);
     integrationsTool(server, NOT_HIS);
-    // His thread is his app's alone: never on the reads-only server, whose stdio names no agent.
+    // His thread is his app's alone: never on the reads-only server, whose reads name no agent.
     tool(
       server,
       "read_thread",

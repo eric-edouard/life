@@ -12,15 +12,16 @@ import {
 } from "../host/desk-read";
 import {
   assignmentOnMatter,
-  latestSwitchSessionOf,
   type MatterOfRefs,
   MOVE_REASONS,
   type MoveFailure,
   type MoveRow,
-  moveFirstTurnOf,
+  moveLatestTurnOf,
   moveOf,
   moveScopeOf,
   notesTurnsOf,
+  type ParkedSession,
+  parkedSessionOf,
   runtimeBlocksOf,
   runtimeWordOf,
   shortNameOf,
@@ -36,7 +37,12 @@ import { type AgentChange, hasFixedSubject } from "../records/registered-agent";
 import { insertAgent } from "./agent-actions";
 import { fenceOpenTurn } from "./agent-turns/recover-agent-turns";
 import { type Desk, endWhenIdle, moveAssignment } from "./desk-store";
-import { setRuntime } from "./runtime-fallback";
+import {
+  isSessionDone,
+  returnFromFallbacks,
+  setRuntime,
+  switchRuntime,
+} from "./runtime-fallback";
 
 // A move (decision 78, his `hand_over`): a matter's assignment to a new agent on another runtime or to the agent he
 // names (a matter move), or a whole agent to another runtime (a runtime switch). Every transition is here: apply, the
@@ -213,20 +219,6 @@ function fail(db: Desk["db"], m: MoveRow, failure: MoveFailure) {
   log("desk.move", { ask: m.ask, failure, ok: false });
 }
 
-/**
- * Whether agent `a`'s session is seen stopped (its runtime says idle or gone; none at all is), so a switch of its
- * runtime, either way, never leaves two sessions on one agent's door. Anything else, a failed look included, waits.
- */
-async function isSessionDone(desk: Desk, a: AgentRow) {
-  if (!a.session) {
-    return true;
-  }
-  const state = await desk.runtimes[a.runtime]
-    ?.state(a.session)
-    .catch(() => null);
-  return state === "idle" || state === "gone";
-}
-
 /** A matter move's commit: the agent he named, or a new one on its runtime in the old agent's folder, named after the matter (`name`); the matter's assignment moved to it and due now. */
 function commitMatterMove(
   desk: Desk,
@@ -269,7 +261,7 @@ function commitSwitch(
   desk: Desk,
   m: MoveRow,
   a: AgentRow,
-  reusable: { link: string; ref: string } | null
+  reusable: ParkedSession | null
 ) {
   const { db } = desk;
   const toRuntime = m.to_runtime ?? a.runtime;
@@ -281,21 +273,7 @@ function commitSwitch(
       "update move set from_runtime = ?, from_model = ?, from_effort = ?, from_session = ?, from_link = ?, moved_at = ? where ask = ?",
       [a.runtime, a.model, a.effort, a.session, a.link, now(), m.ask]
     );
-    setRuntime(db, a.id, toRuntime, reusable);
-    db.run(
-      "update session set ended_at = ?, why_ended = 'runtime' where agent_id = ? and ended_at is null",
-      [now(), a.id]
-    );
-    if (reusable) {
-      db.run(
-        "update session set ended_at = null, why_ended = null where agent_id = ? and ref = ? and runtime = ? and why_ended = 'runtime'",
-        [a.id, reusable.ref, toRuntime]
-      );
-    }
-    db.run(
-      "delete from handed_step where assignment_id in (select id from assignment where agent_id = ?)",
-      [a.id]
-    );
+    switchRuntime(db, a.id, toRuntime, reusable);
     dueNow(db, currentAssignmentOf(db, a.id)?.id ?? "", "its runtime changed");
   })();
 }
@@ -360,7 +338,7 @@ async function advanceNotes(desk: Desk, m: MoveRow) {
     const toRuntime = m.to_runtime ?? a.runtime;
     const prior = runtimeBlocksOf(db)[m.to_runtime ?? ""]
       ? null
-      : latestSwitchSessionOf(db, a.id, toRuntime);
+      : parkedSessionOf(db, a.id, toRuntime);
     const reusable =
       prior &&
       (await desk.runtimes[toRuntime]?.state(prior.ref).catch(() => null)) ===
@@ -413,17 +391,61 @@ function rollback(desk: Desk, m: MoveRow, failure: MoveFailure) {
 }
 
 /**
+ * Switch `m`'s reopened parked session `a.session` whose turn ended unbegun (it died between the look and the launch, or
+ * its runtime can't resume it): ended `resume failed` once seen stopped, the agent's next turn on the move starts a fresh
+ * session on the runtime's default; only a fresh one failing rolls the switch back.
+ */
+async function startFresh(desk: Desk, m: MoveRow, a: AgentRow) {
+  const { db } = desk;
+  if (!(await isSessionDone(desk, a))) {
+    return;
+  }
+  db.transaction(() => {
+    db.run(
+      "update session set ended_at = ?, why_ended = 'resume failed' where agent_id = ? and ref = ? and ended_at is null",
+      [now(), a.id, a.session]
+    );
+    setRuntime(db, a.id, a.runtime);
+    dueNow(db, currentAssignmentOf(db, a.id)?.id ?? "", "its runtime changed");
+  })();
+  log("desk.move", { ask: m.ask, ok: false, what: "resume" });
+}
+
+/** Whether switch `m` reopened agent `a`'s parked session `ref` (it started before the commit; a fresh one after). */
+const isReopenedBy = (
+  db: Desk["db"],
+  m: MoveRow,
+  a: AgentRow,
+  ref: string | null
+) =>
+  ref !== null &&
+  a.session === ref &&
+  db
+    .query<{ ok: number }, [string, string, string, string]>(
+      "select 1 as ok from session where agent_id = ? and runtime = ? and ref = ? and started_at < ?"
+    )
+    .get(a.id, a.runtime, ref, m.moved_at ?? "") !== null;
+
+/**
  * The starting phase of committed move `m`: its first turn ended without beginning, its holder stopped, or none began
  * within `STARTING_WITHIN` rolls it back (the turn fenced first). One that began is done (`unfinishedMoves` leaves it).
  */
 async function advanceStarting(desk: Desk, m: MoveRow) {
   const { db } = desk;
   const holder = m.to_agent ?? m.agent_id;
-  const first = moveFirstTurnOf(db, m);
+  const latest = moveLatestTurnOf(db, m);
+  const switched = m.assignment_id ? null : agentOf(db, holder);
+  if (
+    latest?.ended_at &&
+    switched?.status === "active" &&
+    isReopenedBy(db, m, switched, latest.session)
+  ) {
+    return await startFresh(desk, m, switched);
+  }
   const isLate =
     clock().getTime() - Date.parse(m.moved_at ?? "") > STARTING_WITHIN;
   let failure: MoveFailure | null = null;
-  if (first?.ended_at) {
+  if (latest?.ended_at) {
     failure = "not_started";
   } else if (agentOf(db, holder)?.status !== "active") {
     failure = "stopped";
@@ -440,7 +462,6 @@ async function advanceStarting(desk: Desk, m: MoveRow) {
     "its move rolled back"
   );
   // A switch's new session is stopped (again each tick) until seen stopped: only then does the old one take its door back.
-  const switched = m.assignment_id ? null : agentOf(db, holder);
   if (switched?.session) {
     await desk.runtimes[switched.runtime]
       ?.stop(switched.session)
@@ -477,13 +498,14 @@ function endLeftHolders({ db }: Desk) {
   }
 }
 
-/** Each tick, after his asks and before the turns due: every unfinished move one step on, in the order he asked; then the old holders a done move left idle are ended. */
+/** Each tick, after his asks and before the turns due: every unfinished move one step on, in the order he asked; then the old holders a done move left idle are ended, and the agents on pi by the fallback go home when it runs (`returnFromFallbacks`). */
 export async function advanceMoves(desk: Desk) {
   for (const m of unfinishedMoves(desk.db)) {
     // biome-ignore lint/performance/noAwaitInLoops: one move at a time, in his order
     await (m.moved_at ? advanceStarting(desk, m) : advanceNotes(desk, m));
   }
   endLeftHolders(desk);
+  await returnFromFallbacks(desk);
 }
 
 /** Writes why each runtime can't run now (`Runtime.block`, null: it can), once a poll: the host's reads offer a move only to one that runs. */
