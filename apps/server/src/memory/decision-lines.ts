@@ -29,6 +29,8 @@ export const Asked = Ask.extend({
   draft: StoredDraft.optional(),
   /** A batch's drafts as Life stored them, each as `draft` is; never with `draft` (`draftsOf` reads both). */
   drafts: z.array(StoredDraft).min(2).optional(),
+  /** Suggested next asks, written by cards before 3 Dec 2026 and never shown: kept so those lines parse, never read. */
+  follow: z.array(z.string()).optional(),
   id: DecisionId,
   /** The ids of his instructions in force on it when asked (`instructionsFor`), the desk's; cards before it, or with none, have none. */
   instructions: z.array(z.string().regex(/^ins_[0-9a-f]{12}$/)).optional(),
@@ -36,6 +38,8 @@ export const Asked = Ask.extend({
   /** The matter it was asked on, as the ask resolved it: the finder's pick (`prefer`) among the matters its `subject` step rides on; cards before it, or off a matter, have none. */
   matter: z.string().min(1).optional(),
   schemaVersion: z.literal(DECISIONS_VERSION),
+  /** The fingerprint of its matter's cited sources when asked (`sourceVersionsOf`), the desk's: a card on the same matter is asked again unanswered only once it changed (`repeatProblemOf`). Cards before 3 Dec 2026, or off a matter, have none. */
+  sourceVersions: z.string().min(1).optional(),
 }).strict();
 export const Answered = z
   .object({

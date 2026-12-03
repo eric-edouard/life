@@ -25,7 +25,6 @@
     "doneSeen": null,
     "doneSeenBy": "tap",
     "edits": ["More concise", "Warmer"],
-    "follow": ["Book the earliest"],
     "gathered": null,
     "needs": [],
     "notSent": null,
@@ -77,7 +76,6 @@
     "doneSeen": null,
     "doneSeenBy": "tap",
     "edits": ["Warmer"],
-    "follow": ["Book the earliest"],
     "gathered": null,
     "needs": [],
     "notSent": null,
@@ -124,7 +122,6 @@
     "doneSeen": null,
     "doneSeenBy": "tap",
     "edits": null,
-    "follow": ["Book the earliest"],
     "gathered": null,
     "needs": [
       {
@@ -186,7 +183,6 @@
     "doneSeen": null,
     "doneSeenBy": "tap",
     "edits": null,
-    "follow": ["Book the earliest"],
     "gathered": null,
     "needs": [
       {
@@ -242,7 +238,6 @@
     "doneSeen": null,
     "doneSeenBy": "tap",
     "edits": null,
-    "follow": ["Book the earliest"],
     "gathered": null,
     "needs": [
       {

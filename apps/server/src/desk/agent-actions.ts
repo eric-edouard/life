@@ -512,9 +512,12 @@ export async function askDecision(
   const { home, matter, subject } = await cardHomeOf(db, s, ask.subject);
   const steps = anchorsOf(db, home.id);
   const { link, project } = agentOf(db, id) ?? {};
-  const { instructions, problem } = agentCardOf(
+  // He never answered: any agent's card that lapsed, and this assignment's own it withdrew (one Life withdrew is not his silence).
+  const all = decisionsNow();
+  const own = new Set(cardsOf(db, home, all).map((d) => d.id));
+  const { instructions, problem, sourceVersions } = agentCardOf(
     ask,
-    cardsOf(db, home, decisionsNow()),
+    all.filter((d) => d.state === "lapsed" || own.has(d.id)),
     { matter, project }
   );
   if (problem) {
@@ -524,7 +527,7 @@ export async function askDecision(
     on: string | undefined,
     decision: string,
     merging: string | undefined,
-    write: (stamps: { assignment: string }) => void
+    write: (stamps: { assignment: string; sourceVersions?: string }) => void
   ) => {
     if (merging && !isMine(merging, home)) {
       throw new Error(`Not done: ${merging} is no card of ${home.id}.`);
@@ -561,7 +564,7 @@ export async function askDecision(
           [home.id, on, clock().toISOString()]
         );
       }
-      write({ assignment: home.id });
+      write({ assignment: home.id, sourceVersions });
     })();
   };
   return requestDecision(

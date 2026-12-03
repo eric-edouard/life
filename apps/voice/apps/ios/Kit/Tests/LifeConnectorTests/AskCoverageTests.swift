@@ -43,13 +43,13 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     #expect(dropped.isEmpty, "keys no Kit type reads: \(dropped)")
 }
 
-/// A card's parts (flags, edits, follow, changed) all decode from what the server wrote.
+/// A card's parts (flags, edits, changed) all decode from what the server wrote.
 @Test func aCardWithEveryPartDecodes() throws {
     let cards = try decoded([Check].self, "ask_card_parts")
     let options = cards.flatMap(\.options)
     #expect(options.contains { $0.adds == true } && options.contains { $0.runs == true })
     #expect(options.contains { $0.looks == true })
-    #expect(cards.contains { $0.edits != nil } && cards.contains { $0.follow != nil })
+    #expect(cards.contains { $0.edits != nil })
     #expect(cards.contains { !($0.changed ?? []).isEmpty })
 }
 

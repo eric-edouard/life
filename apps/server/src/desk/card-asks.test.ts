@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
 import { DESK_AGENT } from "../core/names";
@@ -15,18 +15,26 @@ import {
 } from "./agent-questions";
 import { endTurnsCutByRestart } from "./agent-turns/recover-agent-turns";
 import { openDesk } from "./desk-store";
-import { ahead, matterView, on, setup, withMatters } from "./test-desk";
+import {
+  advance,
+  ahead,
+  matterView,
+  on,
+  setup,
+  withMatters,
+} from "./test-desk";
 import { turnRefusalOf } from "./turn-refusal";
 
-// An agent's cards (bundle A of v4): no plan card; every card writes `ask`, `recommended` and `follow`; a plan is an
-// optional body; his instructions refuse a draft; the same subject is never asked twice unanswered without `changed`.
+// An agent's cards (bundle A of v4): no plan card; every card writes `ask` and `recommended`; a plan is an
+// optional body; his instructions refuse a draft; the same subject is never asked twice unanswered
+// without a real change (on a matter: one of its sources; off one: `changed`).
 
 afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 
 /** The fields every agent's card writes. */
-const FIELDS = { ask: "Decide it", follow: [], recommended: "go" };
+const FIELDS = { ask: "Decide it", recommended: "go" };
 
-test("an agent's card is refused without `ask`, `recommended` or `follow`, or with a `recommended` no option has; `edits` only with a draft, from any asker", async () => {
+test("an agent's card is refused without `ask` or `recommended`, or with a `recommended` no option has; `edits` only with a draft, from any asker", async () => {
   const { desk } = setup();
   const agent = register(desk, { brief: "Test brief", runtime: "fake" });
   const card = (over: Record<string, unknown> = {}) => ({
@@ -44,11 +52,7 @@ test("an agent's card is refused without `ask`, `recommended` or `follow`, or wi
   });
   const refusals = await Promise.allSettled([
     askDecision(desk, on(desk, agent), card({ ask: undefined })),
-    askDecision(
-      desk,
-      on(desk, agent),
-      card({ follow: undefined, recommended: undefined })
-    ),
+    askDecision(desk, on(desk, agent), card({ recommended: undefined })),
     askDecision(desk, on(desk, agent), card({ recommended: "maybe" })),
     requestDecision(DESK_AGENT, { ...card({ edits: ["Warmer"] }), agent }),
   ]);
@@ -56,7 +60,7 @@ test("an agent's card is refused without `ask`, `recommended` or `follow`, or wi
     refusals.map((r) => r.status === "rejected" && String(r.reason))
   ).toEqual([
     expect.stringContaining("a card writes `ask`:"),
-    expect.stringContaining("a card writes `recommended`, `follow`:"),
+    expect.stringContaining("a card writes `recommended`:"),
     expect.stringContaining("`recommended` is one of the options' ids"),
     expect.stringContaining("`edits` go only with a `draft`"),
   ]);
@@ -170,6 +174,74 @@ test("his `no-drafts` refuses a draft to that person; the same subject unanswere
       askDecision(desk, s, card({ changed: ["deadline"] }))
     )
   ).resolves.toMatchObject({ id: expect.any(String) });
+  setSystemTime();
+});
+
+test("a matter whose card lapsed unanswered is asked again, by any agent, only once one of its sources changed: `changed` alone is not enough", async () => {
+  const { desk } = setup();
+  const onKit = (brief: string) => {
+    const agent = register(desk, { brief, runtime: "fake" });
+    const s = assignmentOf(
+      desk.db,
+      openAssignment(desk, agent, {
+        openedBy: "desk",
+        steps: ["obs_test_deposit"],
+      })
+    );
+    if (!s) {
+      throw new Error("no assignment");
+    }
+    return s;
+  };
+  const first = onKit("Test brief: the watch");
+  const second = onKit("Test brief: the deposit");
+  const views = [matterView("mat_test_deposit", ["obs_test_deposit"])];
+  const sources = [
+    { at: "2026-11-18T08:00:00.000Z", sourceRef: "msg:whatsapp|m1" },
+  ];
+  using found = spyOn(
+    await import("../memory/attention-store"),
+    "findAttentionMatter"
+  ).mockImplementation(() => ({ sources }) as never);
+  const card = (over: Record<string, unknown> = {}) => ({
+    ...FIELDS,
+    context: "Kit asked for the deposit.",
+    deadline: ahead(DAY),
+    onSilence: null,
+    options: [
+      { id: "go", label: "Go" },
+      { id: "no", label: "Not now" },
+    ],
+    question: "Pay the deposit?",
+    subject: "obs_test_deposit",
+    title: "Mend the watch",
+    ...over,
+  });
+  const asked = await withMatters(views, () =>
+    askDecision(desk, first, card())
+  );
+  expect(decisionsNow().find((d) => d.id === asked.id)?.sourceVersions).toEqual(
+    expect.any(String)
+  );
+  advance(2 * DAY); // It lapses unanswered.
+  await expect(
+    withMatters(views, () =>
+      askDecision(desk, second, card({ changed: ["deadline"] }))
+    )
+  ).rejects.toThrow("none of its sources changed since");
+  // A redraft on his edit is his word, not a repeat.
+  const redraft = await withMatters(views, () =>
+    askDecision(desk, second, card({ changed: ["edit:words"] }))
+  );
+  await askDecision(desk, second, { why: "made-up", withdraw: redraft.id });
+  sources.push({
+    at: "2026-11-19T08:00:00.000Z",
+    sourceRef: "msg:whatsapp|m2",
+  });
+  await expect(
+    withMatters(views, () => askDecision(desk, second, card()))
+  ).resolves.toMatchObject({ id: expect.any(String) });
+  expect(found).toHaveBeenCalled();
   setSystemTime();
 });
 

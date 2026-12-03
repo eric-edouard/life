@@ -106,7 +106,6 @@ const ask = (question: string) => ({
   ask: "Decide it",
   context: "A made-up reason to ask.",
   deadline: ahead(DAY),
-  follow: [],
   options: [
     { id: "yes", label: "Yes" },
     { id: "no", label: "No" },
@@ -402,7 +401,6 @@ test("a project's cap is its latest budget: at it the line offers one more step;
       ask: "Keep working on the bakery site?",
       context: "Spent 6.00 of 5.00; next stop 10.00.",
       deadline: new Date(Date.now() + 86_400_000).toISOString(),
-      follow: [],
       options: [
         { id: "keep", label: "Keep going" },
         { id: "stop", label: "Stop here" },

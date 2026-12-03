@@ -44,10 +44,9 @@ export function waitAssignments(desk: Desk, ...ids: string[]) {
   }
 }
 
-/** The fields every agent's card writes (`ask`, `follow`, `recommended`: its best option's id). */
+/** The fields every agent's card writes (`ask`, `recommended`: its best option's id). */
 export const cardFields = (recommended: string) => ({
   ask: "Decide it",
-  follow: [],
   recommended,
 });
 

@@ -4,7 +4,15 @@ import { DAY, HOUR } from "../core/clock";
 import { isOn } from "../core/outputs";
 import { permissionsHelperPath } from "../core/platform";
 import { isLifeActIcon } from "../records/answer-icon";
-import { type Ask, DONE_SEEN_BY, type Option } from "./card-request";
+import type { AttentionSource } from "../records/attention";
+import { sourceVersionsOf } from "./attention-state";
+import { findAttentionMatter } from "./attention-store";
+import {
+  type Ask,
+  DONE_SEEN_BY,
+  isRedraftOf,
+  type Option,
+} from "./card-request";
 import type { Decision } from "./decision-lines";
 import { draftsOf } from "./draft";
 import { effectOf, instructionsFor } from "./instructions";
@@ -311,44 +319,64 @@ const planProblemOf = (ask: z.infer<typeof Ask>) =>
     !ask.plan &&
     '`gathered` goes with `plan`, its steps (fetch("ask/plan"))');
 
-/** What breaks the rules of the fields every agent's card writes (`ask`, `recommended`, `follow`; the desk's door asks it); false when nothing does. */
+/** What breaks the rules of the fields every agent's card writes (`ask`, `recommended`; the desk's door asks it); false when nothing does. */
 function askFieldsProblemOf(ask: {
   ask?: string;
-  follow?: unknown;
   options?: readonly { id: string }[];
   recommended?: string;
 }) {
-  const missing = (["ask", "recommended", "follow"] as const).filter(
+  const missing = (["ask", "recommended"] as const).filter(
     (k) => ask[k] === undefined
   );
   return (
     (missing.length > 0 &&
-      `a card writes ${missing.map((k) => `\`${k}\``).join(", ")}: \`ask\` what he does in one short imperative line, \`recommended\` the id of the option you recommend, \`follow\` 0 to 3 next asks in his voice`) ||
+      `a card writes ${missing.map((k) => `\`${k}\``).join(", ")}: \`ask\` what he does in one short imperative line, \`recommended\` the id of the option you recommend`) ||
     (!ask.options?.some((o) => o.id === ask.recommended) &&
       "`recommended` is one of the options' ids")
   );
 }
 
 /**
- * What refuses a card on the subject of an earlier card of the same asker that he never answered (it lapsed or was
- * withdrawn), unless it says what `changed`: the same subject is never asked twice. `earlier`: the asker's own cards,
- * `matter` the matter the new one rides on. False when nothing does.
+ * What refuses a card on the subject of an earlier card he never answered (it lapsed or was withdrawn), whoever asked
+ * it (`earlier`: the cards the desk counts): the same subject is asked again only on a real change, or redrafted on his
+ * edit (`isRedraftOf`). On a matter (`sources`, its cited sources now), one of its sources changed since that card
+ * (`sourceVersionsOf` against the card's stamp; a card before the stamp: a source newer than it), whatever the new card
+ * says; off a matter, the new card says what `changed`. `matter`: the matter the new one rides on. False when nothing
+ * does.
  */
 function repeatProblemOf(
   ask: Pick<z.infer<typeof Ask>, "changed" | "subject">,
-  earlier: readonly Pick<Decision, "matter" | "state" | "subject">[],
-  matter?: string
+  earlier: readonly Pick<
+    Decision,
+    "at" | "matter" | "sourceVersions" | "state" | "subject" | "withdrawn"
+  >[],
+  matter?: string,
+  sources?: readonly AttentionSource[]
 ) {
   const isSame = (d: Pick<Decision, "matter" | "subject">) =>
     (ask.subject !== undefined &&
       (d.subject === ask.subject || d.matter === ask.subject)) ||
     (matter !== undefined && d.matter === matter);
+  const versions = sources && sourceVersionsOf(sources);
+  const isUnchanged = (d: Pick<Decision, "at" | "sourceVersions">) => {
+    if (!sources) {
+      return !ask.changed;
+    }
+    return d.sourceVersions === undefined
+      ? !sources.some((s) => Date.parse(s.at) > Date.parse(d.at))
+      : d.sourceVersions === versions;
+  };
+  // A card replaced by a newer one, or withdrawn because he wrote in its chat, is not his silence.
+  const isSilence = (d: (typeof earlier)[number]) =>
+    d.state === "lapsed" ||
+    (d.state === "withdrawn" &&
+      !(d.withdrawn?.replacedBy || d.withdrawn?.answeredInChatAt));
   return (
-    !ask.changed &&
-    earlier.some(
-      (d) => (d.state === "lapsed" || d.state === "withdrawn") && isSame(d)
-    ) &&
-    "you asked on this subject before and he never answered: ask again only with `changed`, what changed (a deadline, a condition, an option, the message, an edit)"
+    !isRedraftOf(ask.changed) &&
+    earlier.some((d) => isSilence(d) && isSame(d) && isUnchanged(d)) &&
+    (sources
+      ? "he never answered a card on this matter and none of its sources changed since: ask again only once one does (a new message, a new reading)"
+      : "you asked on this subject before and he never answered: ask again only with `changed`, what changed (a deadline, a condition, an option, the message, an edit)")
   );
 }
 
@@ -393,16 +421,19 @@ const draftsProblemOf = (
 /**
  * What refuses an agent's card at the desk's door beyond `cardProblemOf`, and the ids of his instructions in force on it
  * (`instructionsFor`: its matter, its agent's `project`, its draft's channel, chat and person), kept on its line: a field
- * every agent's card writes missing, a draft he refused, a subject asked again unanswered without `changed` (`earlier`:
- * the assignment's own cards).
+ * every agent's card writes missing, a draft he refused, a subject asked again unanswered with no real change (`earlier`:
+ * any agent's lapsed cards and the assignment's own withdrawn ones), and the stamp of its matter's sources (`sourceVersions`) its line keeps.
  */
 export function agentCardOf(
   ask: Parameters<typeof askFieldsProblemOf>[0] &
     Pick<z.infer<typeof Ask>, "changed" | "draft" | "drafts" | "subject">,
-  earlier: readonly Pick<Decision, "matter" | "state" | "subject">[],
+  earlier: Parameters<typeof repeatProblemOf>[1],
   on: { matter?: string; project?: string | null }
 ) {
   const drafts = draftsOf(ask);
+  const sources = on.matter
+    ? findAttentionMatter(on.matter)?.sources
+    : undefined;
   const inForce = instructionsFor({
     channels: drafts.flatMap((d) =>
       [d.channel, d.to].filter((c) => c !== undefined)
@@ -416,6 +447,7 @@ export function agentCardOf(
     problem:
       askFieldsProblemOf(ask) ||
       draftsProblemOf(ask, inForce) ||
-      repeatProblemOf(ask, earlier, on.matter),
+      repeatProblemOf(ask, earlier, on.matter, sources),
+    sourceVersions: sources && sourceVersionsOf(sources),
   };
 }

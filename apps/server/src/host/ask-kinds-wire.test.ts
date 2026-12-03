@@ -112,7 +112,6 @@ const ask = (title: string, more: object) =>
       ask: "Pick one",
       context: "A made-up reason to ask.",
       deadline: new Date(Date.now() + 2 * DAY).toISOString(),
-      follow: ["Book the earliest"],
       onSilence: null,
       question: "Do it?",
       recommended: "do",
@@ -123,7 +122,7 @@ const ask = (title: string, more: object) =>
     read
   );
 
-test("the card parts beyond its question: quick edits, next asks, what changed, and each option's flag", async () => {
+test("the card parts beyond its question: quick edits, what changed, and each option's flag", async () => {
   using _token = spyOn(
     await import("../apify/backend"),
     "apifyToken"

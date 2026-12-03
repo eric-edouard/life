@@ -261,7 +261,6 @@ test("a matter's card takes its matter as subject (stored as its newest step), r
     ask: "Decide it",
     context: "A made-up reason to ask.",
     deadline: ahead(DAY),
-    follow: [],
     options: [
       { id: "yes", label: "Yes" },
       { id: "no", label: "No" },
@@ -332,7 +331,6 @@ const yesNo = (subject?: string) => ({
   ask: "Decide it",
   context: "A made-up reason to ask.",
   deadline: ahead(DAY),
-  follow: [],
   options: [
     { id: "yes", label: "Yes" },
     { id: "no", label: "No" },

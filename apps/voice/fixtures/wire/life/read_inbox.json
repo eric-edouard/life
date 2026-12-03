@@ -73,7 +73,6 @@
       "doneSeen": null,
       "doneSeenBy": "tap",
       "edits": null,
-      "follow": null,
       "gathered": null,
       "needs": [],
       "notSent": null,
@@ -246,7 +245,6 @@
       },
       "doneSeenBy": "payment",
       "edits": null,
-      "follow": null,
       "gathered": null,
       "needs": [
         {
@@ -348,7 +346,6 @@
       "doneSeen": null,
       "doneSeenBy": "tap",
       "edits": null,
-      "follow": null,
       "gathered": {
         "text": "From Kit's quote and two others"
       },
@@ -1045,5 +1042,5 @@
   },
   "deadlinesToday": 0,
   "total": 11,
-  "version": "204edd625c50d31e"
+  "version": "c65e1fda48a723d6"
 }

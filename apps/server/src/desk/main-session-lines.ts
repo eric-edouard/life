@@ -179,19 +179,14 @@ const STEPS: Record<
     typeof a.name === "string" ? a.name : "your people",
   ],
   request_decision: () => ["Preparing", "an ask"],
-  search: (a) => [
-    "Searching",
-    typeof a.query === "string" ? `for “${a.query}”` : "your life",
-  ],
+  // Never its query: it may hold an address or a number.
+  search: () => ["Searching", "your life"],
   tell_agent: (a) =>
     a.kind === "question"
       ? ["Checking on", "the work"]
       : ["Handing on", "the work"],
   tell_life: () => ["Remembering", "that"],
-  web_search: (a) => [
-    "Searching the web",
-    typeof a.query === "string" ? `for “${a.query}”` : "",
-  ],
+  web_search: () => ["Searching", "the web"],
 };
 
 /** A tool call as a step on his screen, by its tool's name (a runtime's prefix dropped) and its arguments when given. */

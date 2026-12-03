@@ -1,10 +1,16 @@
 import { clock, MIN } from "../core/clock";
-import { isBridgeAdded, readLogins, signInOf } from "../sources/matrix";
+import {
+  isBridgeAdded,
+  type Login,
+  readLogins,
+  signInOf,
+} from "../sources/matrix";
 import { NETWORKS } from "../sources/networks";
 
 // The fix asks (the v4 plan, bundle E): what is broken and needs him, written by code from a fixed list, never by a
 // model: a network's bridge signed out or never linked, and the month's amount about to be passed. The caretaker takes what is not on
-// the list. A health read that fails is never a fix ask: only what the bridge itself says, or what was spent.
+// the list. A health read that fails is never a change: neither a new fix ask nor one gone; only what the bridge itself
+// says, or what was spent.
 
 /** The bridges are asked at most this often: the inbox is read every minute. */
 const BRIDGES_EVERY = 5 * MIN;
@@ -88,23 +94,39 @@ let bridges: { at: number; signIns: SignIn[] } = { at: 0, signIns: [] };
 
 /** Reads the bridges again at the next ask: he just linked one (`afterLinked`), so its card leaves at once. */
 export const forgetBridgeReads = () => {
-  bridges = { at: 0, signIns: [] };
+  bridges = { ...bridges, at: 0 };
 };
 
-/** The networks he must sign in, read at most every 5 minutes; a bridge that can't be read is none. */
+/**
+ * The networks he must sign in after one read of each added bridge (`logins`, undefined when it could not be read):
+ * a failed read keeps that network's last good sign-in (`last`), never a change (Nod's last verified read). Pure.
+ */
+export const signInsOf = (
+  last: readonly SignIn[],
+  reads: readonly { label: string; logins?: Login[]; name: string }[]
+): SignIn[] =>
+  reads.flatMap(({ label, logins, name }) => {
+    if (!logins) {
+      return last.filter((s) => s.name === name);
+    }
+    const state = signInOf(logins);
+    return state ? [{ label, name, state }] : [];
+  });
+
+/** The networks he must sign in, read at most every 5 minutes (`signInsOf`). */
 async function readSignIns() {
   const now = clock().getTime();
   if (now - bridges.at < BRIDGES_EVERY) {
     return bridges.signIns;
   }
-  const read = await Promise.all(
-    NETWORKS.filter((n) => isBridgeAdded(n.name)).map(async (n) => {
-      const logins = await readLogins(n.name).catch(() => undefined);
-      const state = logins && signInOf(logins);
-      return state ? [{ label: n.label, name: n.name, state }] : [];
-    })
+  const reads = await Promise.all(
+    NETWORKS.filter((n) => isBridgeAdded(n.name)).map(async (n) => ({
+      label: n.label,
+      logins: await readLogins(n.name).catch(() => undefined),
+      name: n.name,
+    }))
   );
-  bridges = { at: now, signIns: read.flat() };
+  bridges = { at: now, signIns: signInsOf(bridges.signIns, reads) };
   return bridges.signIns;
 }
 

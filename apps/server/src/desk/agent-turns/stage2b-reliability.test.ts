@@ -64,7 +64,6 @@ const spendingCardInput = (title = "Test bakery spending stop") => ({
   ask: "Keep working on the bakery search?",
   context: "Spent 2.50 of 2.00; next stop 4.00.",
   deadline: new Date(clock().getTime() + 24 * HOUR).toISOString(),
-  follow: [],
   options: [
     { id: "keep", label: "Keep going" },
     { id: "stop", label: "Stop here" },

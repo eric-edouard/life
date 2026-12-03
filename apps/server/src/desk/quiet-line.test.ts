@@ -396,3 +396,28 @@ test.each(["missing table", "missing revision", "current query failure"])(
     expect(lineOf(desk.db, id)).toEqual({ doing: null, eta: null });
   }
 );
+
+test("the quiet line's rules, in code: 80 characters, no link, no tool name; a refused line writes nothing", async () => {
+  const t = setup();
+  const id = register(t.desk, {
+    brief: "Test: tidy the made-up recipe folder",
+    folder: t.dir,
+    project: "test-recipes",
+    runtime: "fake",
+  });
+  const refusals = await Promise.all(
+    [
+      "x".repeat(81),
+      "Reading https://example.com/recipes",
+      "Opening [the folder](life:file_1)",
+      "Calling set_wait on the batch",
+    ].map((doing) => callDoorOf(t, id, "write_notes", { doing, text: "notes" }))
+  );
+  expect(refusals).toEqual([
+    expect.stringContaining("80"),
+    expect.stringContaining("no link"),
+    expect.stringContaining("no link"),
+    expect.stringContaining("names no tool"),
+  ]);
+  expect(lineOf(t.desk.db, id).doing).toBeNull();
+});

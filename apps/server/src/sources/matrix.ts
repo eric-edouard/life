@@ -268,11 +268,11 @@ async function call(url: string, auth: string, init: RequestInit = {}) {
       "Content-Type": "application/json",
     },
   });
-  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok) {
-    throw new Error(`${res.status} ${body.error ?? body.errcode ?? url}`);
+  const body = await res.json().catch(() => undefined); // Unreadable: failed.
+  if (!(res.ok && body)) {
+    throw new Error(`${res.status} ${body?.error ?? body?.errcode ?? url}`);
   }
-  return body;
+  return body as Record<string, unknown>;
 }
 
 /** A call to the bridge's provisioning API, as him. */
@@ -294,7 +294,7 @@ const PASSING = [
 ];
 
 /** One of his logins on a bridge, with the state it last reported (none yet just after a start). */
-interface Login {
+export interface Login {
   state?: { message?: string; state_event?: string };
 }
 

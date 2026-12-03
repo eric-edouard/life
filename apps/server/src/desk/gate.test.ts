@@ -293,7 +293,6 @@ test("a failing gate never keeps a card from him: a failed call delivers it, and
       context: "A made-up reason to ask.",
       // The real clock: requestDecision checks the deadline against now.
       deadline: iso(clock().getTime() + 48 * HOUR),
-      follow: [],
       options: [
         { id: "tue", label: "Tuesday" },
         { id: "wed", label: "Wednesday" },
@@ -340,7 +339,6 @@ test("a burst is gated in one tick: every pending card gets its verdict, none le
         ask: `Pick a day ${n}`,
         context: "A made-up reason to ask.",
         deadline: iso(clock().getTime() + 48 * HOUR),
-        follow: [],
         options: [
           { id: "tue", label: "Tuesday" },
           { id: "wed", label: "Wednesday" },
@@ -373,7 +371,6 @@ test("a bad moment's hold that ended is read again in code, on its stored readin
     ask: "Pick a day",
     context: "A made-up reason to ask.",
     deadline: iso(clock().getTime() + 48 * HOUR),
-    follow: [],
     options: [
       { id: "tue", label: "Tuesday" },
       { id: "wed", label: "Wednesday" },
