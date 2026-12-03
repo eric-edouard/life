@@ -273,14 +273,25 @@ async function runRakazo(
     await onRakazoChat(key, "clear");
   }
   const before = await newest();
-  // A stopped turn ends its task as cancelled; a task that ran nothing is caught below, by its missing session.
   const task =
     Bun.$`rakazo task create ${RAKAZO_BOT} ${text} --wait --json > /dev/null`
       .env({ ...env, RAKAZO_API_KEY: key, RAKAZO_URL })
       .nothrow();
   const budget = Number(process.env.LIFE_REPLAY_WAKE_MINUTES ?? 20) * 60_000;
-  const timer = setTimeout(() => onRakazoChat(key, "stop"), budget);
-  await task.finally(() => clearTimeout(timer));
+  /** The budget's stop, once it fired: its refusal, or nothing. */
+  let stop: Promise<unknown> | undefined;
+  const timer = setTimeout(() => {
+    stop = onRakazoChat(key, "stop").then(
+      () => undefined,
+      (e: unknown) => e
+    );
+  }, budget);
+  const { exitCode } = await task.finally(() => clearTimeout(timer));
+  const refused = await stop;
+  // A stopped turn ends its task cancelled (exit 1); any other failure, or a refused stop of a failed task, fails the wake.
+  if (exitCode !== 0 && !(stop && !refused)) {
+    throw refused ?? new Error(`Rakazo's task failed (exit ${exitCode})`);
+  }
   const session = await newest();
   if (!session || session === before) {
     throw new Error("Rakazo's task wrote no session");
