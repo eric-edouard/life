@@ -103,12 +103,25 @@ export const WebSearchProviderName = z.enum([
 ]);
 export type WebSearchProviderName = z.infer<typeof WebSearchProviderName>;
 
-/** A runtime as he reads it, by its name: the program, as its maker calls it. */
-export const RUNTIME_WORDS: Record<RuntimeName, string> = {
-  claude: "Claude Code",
-  codex: "Codex",
-  pi: "pi",
+/**
+ * What each runtime is and can do, read wherever code would otherwise test a runtime's name: `word`, the program as
+ * its maker calls it (as he reads it); `isInHisClaudeApp`, its sessions listed in his Claude app's sidebar, where the
+ * Life plugin runs in them. What a runtime does (`paused`, `continueOnMac`) is on its `Runtime` (`desk/runtimes/contract.ts`).
+ */
+export const RUNTIME_CAPABILITIES: Record<
+  RuntimeName,
+  { isInHisClaudeApp: boolean; word: string }
+> = {
+  claude: { isInHisClaudeApp: true, word: "Claude Code" },
+  codex: { isInHisClaudeApp: false, word: "Codex" },
+  pi: { isInHisClaudeApp: false, word: "pi" },
 };
+
+/** Runtime `runtime`'s capabilities (`RUNTIME_CAPABILITIES`), none for a runtime the desk doesn't know (a test's). */
+export const capabilitiesOf = (runtime: string) =>
+  RUNTIME_CAPABILITIES[runtime as RuntimeName] as
+    | (typeof RUNTIME_CAPABILITIES)[RuntimeName]
+    | undefined;
 
 /** Where a unit or an observation comes from. */
 export const SourceName = z.enum([

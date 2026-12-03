@@ -1,7 +1,7 @@
 import { clock, DAY, iso } from "../core/clock";
 import { DEFAULT_RADIUS_M } from "../core/distance";
 import { holder } from "../core/lock";
-import type { SourceName } from "../core/names";
+import { capabilitiesOf, type SourceName } from "../core/names";
 import { decisionsNow } from "../memory/decisions";
 import { cardsHearingOf } from "../memory/draft-contest";
 import {
@@ -345,7 +345,8 @@ export async function readRegisteredAgents(
       desk: "ok",
       helper,
       isPluginOn: agents.some(
-        (a) => a.runtime === "claude" && a.status !== "ended"
+        (a) =>
+          capabilitiesOf(a.runtime)?.isInHisClaudeApp && a.status !== "ended"
       )
         ? readIsLifePluginOn()
         : undefined,

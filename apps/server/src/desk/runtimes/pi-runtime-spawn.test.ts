@@ -3,21 +3,21 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LIFE_STATE_DIR } from "../../core/paths";
+import { readsOf } from "./connector-reads";
 import { runHeard } from "./pi-connection";
 import { PI_EXTENSION_ENV } from "./pi-extension";
 import {
   lifeProviderOf,
-  piReadsOf,
   piRowOf,
   readClaudeHooks,
   readClaudeInstructions,
+  sessionConfigOf,
 } from "./pi-runtime";
 import { setupPiRuntime } from "./test-pi-runtime";
 
@@ -69,9 +69,12 @@ test("his own agent's spawn carries his instructions, hooks, own mark and the co
   const own = await piRowOf(true, place).spawn(agent, "ref-own", true);
   expect(own.env[PI_EXTENSION_ENV.own]).toBe("1");
   expect(own.env[PI_EXTENSION_ENV.hooks]).toBe("[]");
-  expect(readFileSync(join(place.dir, "agent", "AGENTS.md"), "utf8")).toBe(
-    "His rules"
-  );
+  expect(
+    readFileSync(
+      join(sessionConfigOf(place.dir, "ref-own"), "AGENTS.md"),
+      "utf8"
+    )
+  ).toBe("His rules");
   const second = await piRowOf(false, place).spawn(agent, "ref-second", true);
   expect(second.env[PI_EXTENSION_ENV.own]).toBeUndefined();
   expect(second.env[PI_EXTENSION_ENV.hooks]).toBeUndefined();
@@ -82,12 +85,14 @@ test("his own agent's spawn carries his instructions, hooks, own mark and the co
   const copy = await asFrozenCopy(() =>
     piRowOf(false, place).spawn(agent, "ref-copy", true)
   );
-  expect(copy.env[PI_EXTENSION_ENV.reads]).toContain('"connector-reads"');
+  expect(copy.env[PI_EXTENSION_ENV.reads]).toBe(readsOf(agent).url);
   expect(copy.command.join(" ")).toContain(
     "--tools mcp__desk__*,mcp__life_connector__*"
   );
-  expect(own.env[PI_EXTENSION_ENV.reads]).toContain('"connector-reads"');
-  expect(existsSync(join(place.dir, "agent", "AGENTS.md"))).toBe(false);
+  expect(own.env[PI_EXTENSION_ENV.reads]).toBe(readsOf(agent).url);
+  expect(
+    existsSync(join(sessionConfigOf(place.dir, "ref-second"), "AGENTS.md"))
+  ).toBe(false);
 });
 
 test("every role's agent on pi gets the same powers: its door, the connector's reads, web_search, subagents and the send guard in Life's extension, no tool cut", async () => {
@@ -117,42 +122,9 @@ test("every role's agent on pi gets the same powers: its door, the connector's r
       true
     );
     expect(keys.filter((k) => !s.env[k])).toEqual([]);
-    expect(s.env[PI_EXTENSION_ENV.reads]).toContain('"connector-reads"');
+    expect(s.env[PI_EXTENSION_ENV.reads]).toBe(readsOf(agent).url);
     expect(s.command).toContain("-e");
     expect(s.command).not.toContain("--tools");
-  }
-});
-
-test("the connector's reader gets its Life's place as it is (the app's code and EventKit tool too), never another of Life's variables: pi's `$NAME` and leading `!` escaped, in Life's state folder", () => {
-  const app = {
-    LIFE_CODE_DIR: process.env.LIFE_CODE_DIR,
-    LIFE_EVENTKIT: process.env.LIFE_EVENTKIT,
-  };
-  process.env.LIFE_NOW = "!a$b";
-  process.env.LIFE_DESK_KEY = "a-made-up-key";
-  process.env.LIFE_CODE_DIR = "/Made Up.app/Contents/Resources";
-  process.env.LIFE_EVENTKIT = "/Made Up.app/Contents/Helpers/life-eventkit";
-  try {
-    const entry = piReadsOf();
-    expect(entry.cwd).toBe(LIFE_STATE_DIR);
-    expect((entry.env as Record<string, string>).LIFE_NOW).toBe("$!a$$b");
-    expect(entry.env.LIFE_CODE_DIR).toBe("/Made Up.app/Contents/Resources");
-    expect(entry.env.LIFE_EVENTKIT).toBe(
-      "/Made Up.app/Contents/Helpers/life-eventkit"
-    );
-    expect(entry.env.LIFE_DESK_KEY).toBeUndefined();
-    expect(entry.env.BUN_BE_BUN).toBe("");
-    expect(entry.args.at(-1)).toBe("connector-reads");
-  } finally {
-    delete process.env.LIFE_NOW;
-    delete process.env.LIFE_DESK_KEY;
-    for (const [k, v] of Object.entries(app)) {
-      if (v === undefined) {
-        delete process.env[k];
-      } else {
-        process.env[k] = v;
-      }
-    }
   }
 });
 
@@ -240,7 +212,7 @@ test("piRowOf routes fast sessions to fastProvider and background sessions to ch
   expect(fg.env[PI_EXTENSION_ENV.provider]).toContain('"morph/fast"');
 });
 
-test("main session on pi runs with isolated tools, no skills or context files, no web search, and leaves AGENTS.md and results/ intact", async () => {
+test("main session on pi runs with isolated tools, no skills or context files, no web search; each session has its own config folder, one untouched a day swept", async () => {
   const claude = mkdtempSync(join(tmpdir(), "life-pi-claude-"));
   writeFileSync(join(claude, "CLAUDE.md"), "His global rules");
   const place = {
@@ -248,13 +220,14 @@ test("main session on pi runs with isolated tools, no skills or context files, n
     dir: mkdtempSync(join(tmpdir(), "life-pi-main-")),
     provider: provider.providerOf({}),
   };
-  const agentDir = join(place.dir, "agent");
-  const resultsDir = join(agentDir, "results");
-  mkdirSync(resultsDir, { recursive: true });
-  writeFileSync(join(resultsDir, "kept.txt"), "prior tool output");
+  const stale = sessionConfigOf(place.dir, "ref-stale");
+  mkdirSync(stale, { recursive: true });
+  writeFileSync(join(stale, "settings.json"), "{}");
+  const dayAgo = (Date.now() - 2 * 24 * 3600 * 1000) / 1000;
+  utimesSync(join(stale, "settings.json"), dayAgo, dayAgo);
 
   const row = piRowOf(true, place);
-  await row.spawn(agent, "ref-regular", true);
+  const regular = await row.spawn(agent, "ref-regular", true);
   const main = await row.spawn(
     { ...agent, isMainSession: true },
     "ref-main",
@@ -268,29 +241,25 @@ test("main session on pi runs with isolated tools, no skills or context files, n
   );
   expect(main.env[PI_EXTENSION_ENV.own]).toBe("1");
   expect(main.env[PI_EXTENSION_ENV.main]).toBe("1");
-  expect(main.env[PI_EXTENSION_ENV.reads]).toContain('"connector-reads"');
+  expect(main.env[PI_EXTENSION_ENV.reads]).toBe(readsOf(agent).url);
   expect(main.env[PI_EXTENSION_ENV.search]).toBeUndefined();
-  // Main session omits reader secrets from LIFE_CONNECTOR_READS (parity with Claude/Codex).
-  const prevVoiceToken = process.env.VOICE_TOKEN;
-  process.env.VOICE_TOKEN = "made-up-voice-token";
-  try {
-    expect(piReadsOf(true).env.VOICE_TOKEN).toBe("made-up-voice-token");
-    expect(piReadsOf(false).env.VOICE_TOKEN).toBeUndefined();
-  } finally {
-    if (prevVoiceToken === undefined) {
-      delete process.env.VOICE_TOKEN;
-    } else {
-      process.env.VOICE_TOKEN = prevVoiceToken;
-    }
-  }
-  // Concurrent regular agents' AGENTS.md and results/ stay intact, with no leftover atomic-write temp files.
-  expect(readFileSync(join(agentDir, "AGENTS.md"), "utf8")).toBe(
-    "His global rules"
+  // Two sessions at once never share a config folder: each its own settings, the main session no AGENTS.md.
+  expect(regular.env.PI_CODING_AGENT_DIR).toBe(
+    sessionConfigOf(place.dir, "ref-regular")
   );
-  expect(readFileSync(join(resultsDir, "kept.txt"), "utf8")).toBe(
-    "prior tool output"
+  expect(main.env.PI_CODING_AGENT_DIR).toBe(
+    sessionConfigOf(place.dir, "ref-main")
   );
-  expect(readdirSync(agentDir).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+  expect(
+    readFileSync(
+      join(sessionConfigOf(place.dir, "ref-regular"), "AGENTS.md"),
+      "utf8"
+    )
+  ).toBe("His global rules");
+  expect(
+    existsSync(join(sessionConfigOf(place.dir, "ref-main"), "AGENTS.md"))
+  ).toBe(false);
+  expect(existsSync(stale)).toBe(false);
 });
 
 test("the failures stop counts only invalid calls and resets on a success (bug A)", () => {

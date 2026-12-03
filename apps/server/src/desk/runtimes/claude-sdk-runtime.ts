@@ -18,7 +18,7 @@ import { cliEnv, isOwnLife, WINDOWS } from "../../core/platform";
 import { exec, readProgram } from "../../core/proc";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
 import { denyPreToolUse, turnHooksOf } from "./claude-turn-hooks";
-import { isSecondLifeReading } from "./connector-reads-server";
+import { hostReadsOf, isSecondLifeReading } from "./connector-reads";
 import {
   type Agent,
   DOOR_KEY_ENV,
@@ -36,7 +36,6 @@ import {
   readClaudeSessionState,
   readCliBlock,
   readSendFacts,
-  readsStdioOf,
   replayProxyOf,
 } from "./host-sessions";
 import { providerPause } from "./provider-pause";
@@ -246,26 +245,25 @@ export interface ClaudeSdkDeps {
 
 function claudeMcpServersOf(
   a: Agent,
-  reads: ReturnType<typeof readsStdioOf>,
+  reads: ReturnType<typeof hostReadsOf>,
   isMcpArgv: boolean
 ): Record<string, McpServerConfig> {
+  // On an older CLI the servers go in its arguments: the key stays in its environment (`DOOR_KEY_ENV`), expanded there.
+  const bearer = isMcpArgv
+    ? `Bearer \${${DOOR_KEY_ENV}}`
+    : `Bearer ${a.door.key}`;
   return {
     desk: {
-      headers: {
-        Authorization: isMcpArgv
-          ? `Bearer \${${DOOR_KEY_ENV}}`
-          : `Bearer ${a.door.key}`,
-      },
+      headers: { Authorization: bearer },
       type: "http",
       url: a.door.url,
     },
     ...(reads
       ? {
           [READS_SERVER]: {
-            args: reads.args,
-            command: reads.command,
-            env: reads.env,
-            type: "stdio",
+            headers: { Authorization: bearer },
+            type: "http",
+            url: reads.url,
           },
         }
       : {}),
@@ -275,14 +273,12 @@ function claudeMcpServersOf(
 async function claudeEnvOf(
   a: Agent,
   isOwn: boolean,
-  isMcpArgv: boolean,
-  reads: ReturnType<typeof readsStdioOf>
+  isMcpArgv: boolean
 ): Promise<Record<string, string | undefined>> {
   const proxy = isOwn ? undefined : replayProxyOf();
   return {
     ...cliEnv(),
     ...(isOwn ? await loginEnvLess(CLAUDE_ENGINE_KEYS) : {}),
-    ...(reads ? reads.processEnv : {}),
     CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS: String(SILENT_MODEL_MS),
     LIFE_DESK_AGENT: a.id,
     ...(isMcpArgv ? { [DOOR_KEY_ENV]: a.door.key } : {}),
@@ -317,7 +313,7 @@ export async function claudeQueryOptionsOf(
   const { isAsk, isOwn, program, ref, resume, turnHooks, useInitializeMcp } =
     opts;
   const isMcpArgv = !useInitializeMcp;
-  const reads = readsStdioOf(a, isOwn, isMcpArgv);
+  const reads = hostReadsOf(a, isOwn);
   const allowedPrefixes = isOwn
     ? undefined
     : [
@@ -329,7 +325,7 @@ export async function claudeQueryOptionsOf(
   pruneResults(CLAUDE_RESULTS, clock().getTime());
   return {
     cwd: a.folder,
-    env: await claudeEnvOf(a, isOwn, isMcpArgv, reads),
+    env: await claudeEnvOf(a, isOwn, isMcpArgv),
     extraArgs: {
       name: a.title,
       ...(isOwn && a.isMainSession ? { "disable-slash-commands": null } : {}),

@@ -31,7 +31,7 @@ import type { Runtime } from "./runtimes/contract";
 export const ONE_AGENT_PER_ROLE =
   "create unique index if not exists one_agent_per_role on agent (role) where role is not null and status in ('active', 'stopped')";
 
-/** A move's tables (`desk/agent-moves.ts`, the store step `stepMoves`): its row, and each runtime's last block. */
+/** A move's tables (`desk/agent-moves.ts`, the store step `stepMoves`): its row, each runtime's last block, and each agent on pi by the fallback (`desk/runtime-fallback.ts`). */
 export const MOVE_TABLES = `
 create table if not exists move (
   ask text primary key,
@@ -55,6 +55,11 @@ create table if not exists runtime_block (
   runtime text primary key,
   why text,
   checked_at text not null
+);
+create table if not exists runtime_fallback (
+  agent_id text primary key,
+  from_runtime text not null,
+  at text not null
 );
 `;
 

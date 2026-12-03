@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { HOUR } from "../core/clock";
-import { RUNTIME_WORDS, RuntimeName } from "../core/names";
+import { clock, DAY, HOUR } from "../core/clock";
+import { capabilitiesOf, RuntimeName } from "../core/names";
 import type { Decision } from "../memory/decision-lines";
 import { isAsked } from "../memory/draft-contest";
 import {
@@ -14,6 +14,7 @@ import {
   runtimeOf,
   type TurnRow,
 } from "./desk-read";
+import { hasColumn } from "./desk-shape";
 
 // A move's reads of the desk's store (decision 78; its transitions are `desk/agent-moves.ts`'s): its row, where it
 // stands (`movePhaseOf`, worked out, never stored), its turns, the sentences the phone shows, and what the fold leaves.
@@ -58,9 +59,9 @@ export type MoveFailure =
 export const shortNameOf = (a: Pick<AgentRow, "brief" | "name">) =>
   a.name ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60);
 
-/** A runtime as he reads it (`RUNTIME_WORDS`), or its name when the desk drives another. */
+/** A runtime as he reads it (`RUNTIME_CAPABILITIES`' `word`), or its name when the desk drives another. */
 export const runtimeWordOf = (runtime: string) =>
-  RUNTIME_WORDS[runtime as RuntimeName] ?? runtime;
+  capabilitiesOf(runtime)?.word ?? runtime;
 
 /** A move's sentences, the phone shows them verbatim: the desk's refusals at apply and its failures after (`MoveFailure`). */
 export const MOVE_REASONS = {
@@ -114,11 +115,11 @@ export const notesTurnsOf = (db: Database, m: MoveRow) =>
     )
     .all(m.agent_id, m.ask);
 
-/** A move's first turn after its commit (its holder's, on the matter or, for a switch, on any assignment), if written. */
-export const moveFirstTurnOf = (db: Database, m: MoveRow) =>
+/** A move's newest turn after its commit (its holder's, on the matter or, for a switch, on any assignment), if written: a switch whose reopened session failed has a fresh one after it. */
+export const moveLatestTurnOf = (db: Database, m: MoveRow) =>
   db
     .query<TurnRow, [string, string]>(
-      `select * from turn where agent_id = ? and move = ? and cause <> '${MOVE_NOTES}' order by id limit 1`
+      `select * from turn t where agent_id = ? and move = ? and cause <> '${MOVE_NOTES}' and not exists (select 1 from session s where s.agent_id = t.agent_id and s.ref = t.session and s.why_ended = 'resume failed') order by id desc limit 1`
     )
     .get(m.to_agent ?? m.agent_id, m.ask) ?? null;
 
@@ -165,9 +166,9 @@ export function movePhaseOf(db: Database, m: MoveRow) {
       reason: failureWordsOf(db, m),
     };
   }
-  const first = moveFirstTurnOf(db, m);
-  if (first?.begun_at) {
-    return { at: first.begun_at, phase: "done" as const };
+  const latest = moveLatestTurnOf(db, m);
+  if (latest?.begun_at) {
+    return { at: latest.begun_at, phase: "done" as const };
   }
   if (m.moved_at) {
     return { at: null, phase: "starting" as const };
@@ -201,17 +202,50 @@ export const latestMoveOf = (
         )
         .get(on.agent);
 
-/** The newest prior session of `agentId` on `runtime` ended by a runtime switch (`why_ended = 'runtime'`), if any. */
-export const latestSwitchSessionOf = (
+/** How long a session a runtime switch parked may be reopened by a switch back: past it, its context has gone stale. */
+export const PARKED_FOR = DAY;
+
+/** A session a runtime switch parked (`why_ended 'runtime'`), with the model and effort it ran on (null: the runtime's default). */
+export interface ParkedSession {
+  effort: string | null;
+  link: string;
+  model: string | null;
+  ref: string;
+}
+
+/**
+ * The session of `agentId` on `runtime` a switch parked most recently, within `PARKED_FOR` of its end, with the model
+ * and effort it ran on (the parking move's `from_model`/`from_effort`), if any: reopened by a switch back as it was.
+ */
+export const parkedSessionOf = (
   db: Database,
   agentId: string,
   runtime: string
 ) =>
   db
-    .query<{ link: string; ref: string }, [string, string]>(
-      "select ref, link from session where agent_id = ? and runtime = ? and why_ended = 'runtime' order by started_at desc, rowid desc limit 1"
+    .query<ParkedSession, [string, string, string]>(
+      `select s.ref, s.link,
+        (select m.from_model from move m where m.agent_id = s.agent_id and m.from_runtime = s.runtime and m.from_session = s.ref and m.moved_at is not null order by m.moved_at desc limit 1) as model,
+        (select m.from_effort from move m where m.agent_id = s.agent_id and m.from_runtime = s.runtime and m.from_session = s.ref and m.moved_at is not null order by m.moved_at desc limit 1) as effort
+      from session s where s.agent_id = ? and s.runtime = ? and s.why_ended = 'runtime' and s.ended_at >= ?
+      order by s.ended_at desc, s.rowid desc limit 1`
     )
-    .get(agentId, runtime) ?? null;
+    .get(
+      agentId,
+      runtime,
+      new Date(clock().getTime() - PARKED_FOR).toISOString()
+    ) ?? null;
+
+/** The runtime agent `agentId` fell back to pi from (`runtime_fallback`, `desk/runtime-fallback.ts`), if it did and is not back yet. */
+export const runtimeFallbackOf = (db: Database, agentId: string) =>
+  // A store the desk hasn't opened since the table came has none yet.
+  hasColumn(db, "runtime_fallback", "agent_id")
+    ? (db
+        .query<{ from_runtime: string }, [string]>(
+          "select from_runtime from runtime_fallback where agent_id = ?"
+        )
+        .get(agentId)?.from_runtime ?? null)
+    : null;
 
 /** How open assignment `s`'s holder got it, when by his move (not failed): the agent it came from, and when it moved. */
 export const movedInOf = (

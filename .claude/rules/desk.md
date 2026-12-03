@@ -58,7 +58,7 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
 - An agent changes a project's repo only on a card he approved, never writes its notes there, and never starts a
   session of its own (20 Nov 2026). The Personal agent may draft to a project's work contacts until it has an agent.
 - The night, the watcher, the connector and recorded content never start an agent.
-- Life gives an agent a brief, the door and the send guard, nothing else (on pi also `life connector-reads`,
+- Life gives an agent a brief, the door and the send guard, nothing else (on pi also the connector's reads at the door,
   `pi-subagent.ts`, `web_search`). The rest is its runtime's permissions and his rules.
 - An agent of his own Life is one of his sessions in full (19, 20 Nov 2026: `readLoginEnv`, `permissionMode: "bypassPermissions"` on Claude, `approvalPolicy: "never"` + `sandbox: "danger-full-access"` on Codex), held back only
   by the send guard (`desk/send-guard.ts`, `claude-sdk-runtime.ts`'s `hooks.PreToolUse`, `codex-app-runtime.ts`'s startup `-c hooks=...` + `readCodexHooksTrust`, `pi-extension.ts`): no send outside a card's draft,

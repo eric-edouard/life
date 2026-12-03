@@ -18,6 +18,7 @@ import {
   codexSessionSpecOf,
   SECOND_LIFE_CODEX,
 } from "./codex-app-runtime";
+import { readsOf } from "./connector-reads";
 import { type Agent, READS_SERVER, type Update } from "./contract";
 import { CODEX_GUARD_KEY } from "./host-sessions";
 
@@ -191,7 +192,10 @@ test("codexSessionSpecOf configures own Life vs second Life isolation, hooks, mc
     expect(
       (second.threadParams.config as { mcp_servers: Record<string, unknown> })
         .mcp_servers[READS_SERVER]
-    ).toBeDefined();
+    ).toEqual({
+      http_headers: { Authorization: `Bearer ${agent.door.key}` },
+      url: readsOf(agent).url,
+    });
   } finally {
     if (wasNow === undefined) {
       delete process.env.LIFE_NOW;

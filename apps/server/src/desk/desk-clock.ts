@@ -36,12 +36,7 @@ import {
   readEndedCalls,
   readMessageEvents,
 } from "../host/events";
-import {
-  MOVE_NOTES,
-  moveFirstTurnOf,
-  moveOn,
-  notesTurnsOf,
-} from "../host/move-read";
+import { MOVE_NOTES, moveOn, notesTurnsOf } from "../host/move-read";
 import { ownerMomentNow } from "../host/owner-state";
 import { monthBudgetOf } from "../host/spending";
 import { MAX_PAGE } from "../memory/changes";
@@ -435,8 +430,8 @@ function dueOf(db: Desk["db"], agent: string, assignment: string) {
           selectedEvents: [] as SelectedEvent[],
         };
   }
-  // A committed move's first turn names it: its holder's first turn on what moved.
-  const move = m && !moveFirstTurnOf(db, m) ? m.ask : null;
+  // A committed move's turns name it until one begins (`unfinishedMoves`): its first, or a fresh one after a failed resume.
+  const move = m ? m.ask : null;
   const turns = lastTurns(db, s.id);
   const selectedEvents = selectQueuedEvents(db, s.id);
   const events: EventRow[] = selectedEvents.map((e) => ({

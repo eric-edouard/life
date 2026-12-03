@@ -75,7 +75,7 @@ async function answer(
   }
 }
 
-/** The most a read gives an agent over stdio (`READERS`), in characters: about 8k tokens, a fraction of its context. */
+/** The most a read gives an agent on the door's reads (`READERS`), in characters: about 8k tokens, a fraction of its context. */
 const READ_BUDGET = 30_000;
 
 /**
@@ -142,7 +142,7 @@ const unchecked = (s: z.ZodObject) => ({
 /** The servers built for his own Life's main session and agents on pi, and a frozen copy's (`buildServer(true)`, `isSecondLifeReading`): a tool that is not `READ_ONLY` is never theirs, and a read stays within `READ_BUDGET`. */
 export const READERS = new WeakSet<McpServer>();
 
-/** A read by his own app: his token (no agent claim), on the full server (the reads-only one serves agents over stdio). */
+/** A read by his own app: his token (no agent claim), on the full server (the reads-only one serves the desk's agents at the door). */
 export const isHisRead = (server: McpServer, agent?: string) =>
   !(agent || READERS.has(server));
 
@@ -165,7 +165,7 @@ export function tool<S extends z.ZodObject>(
   if (READERS.has(server) && annotations !== READ_ONLY) {
     return;
   }
-  // An agent's reads over stdio stay within `READ_BUDGET`; his own app's are whole.
+  // An agent's reads at the door stay within `READ_BUDGET`; his own app's are whole.
   const readsBudget = READERS.has(server)
     ? READ_BUDGET
     : Number.POSITIVE_INFINITY;

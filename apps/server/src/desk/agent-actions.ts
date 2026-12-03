@@ -64,7 +64,7 @@ import {
   othersOnProjectsOf,
   pendingHandedOf,
 } from "./packet-records";
-import { isSecondLifeReading } from "./runtimes/connector-reads-server";
+import { isSecondLifeReading } from "./runtimes/connector-reads";
 import { recordSpendingStopCard } from "./spending-stop";
 
 // What a registered agent does at the desk (the door's tools, `door-mcp.ts`, which checks it is active) and how one is

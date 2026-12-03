@@ -50,7 +50,7 @@ export const PI_EXTENSION_ENV = {
   /** `1` for an agent of his own Life: his hooks and the web tools; a second Life's agent gets neither. */
   own: "LIFE_PI_OWN",
   provider: "LIFE_PI_PROVIDER",
-  /** The connector's reads as a stdio MCP entry (JSON), for his own Life. */
+  /** The connector's reads' address beside the door (`readsOf`), where its agents read; its key is the door's. */
   reads: "LIFE_CONNECTOR_READS",
   /** The agent's rules (`Agent.rules`): a section of every run's system prompt. */
   rules: "LIFE_PI_RULES",
@@ -87,8 +87,8 @@ export interface LifeDeskConfig {
   /** An agent of his own Life: his hooks, `web_fetch`, the connector's reads and subagents. */
   isOwn: boolean;
   provider: PiProvider;
-  /** The connector's reads (`life connector-reads`) as a stdio MCP server; none in a subagent. */
-  reads?: { args: string[]; command: string; env: Record<string, string> };
+  /** The connector's reads beside the door (`readsOf`), by the door's key; none in a subagent. */
+  reads?: { key: string; url: string };
   /** Where long tool results are kept (`tool-results.ts`). */
   results: string;
   /** The agent's rules, pinned as a system prompt section; none in a subagent. */
@@ -150,7 +150,7 @@ export function configOfEnv(): LifeDeskConfig {
     isOwn,
     provider: JSON.parse(required(env.provider)),
     // Given by the spawn only where its agents read (`pi-runtime.ts`).
-    ...(reads ? { reads: JSON.parse(reads) } : {}),
+    ...(reads ? { reads: { key: doorKey, url: reads } } : {}),
     results: join(process.env.PI_CODING_AGENT_DIR ?? ".", "results"),
     ...(rules ? { rules } : {}),
     search: isOwn ? JSON.parse(process.env[env.search] ?? "[]") : [],
@@ -379,7 +379,8 @@ export const lifeDeskOf =
     if (config.reads) {
       pi.registerMcpServer(READS_SERVER, {
         exposure: "direct",
-        ...config.reads,
+        headers: { Authorization: `Bearer ${config.reads.key}` },
+        url: config.reads.url,
       });
     }
     pi.registerCommand(PI_EXTENSION_COMMAND, {

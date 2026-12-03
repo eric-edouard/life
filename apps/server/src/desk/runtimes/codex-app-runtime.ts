@@ -3,6 +3,7 @@ import { RULES_HEADING } from "../../core/names";
 import { isOwnLife } from "../../core/platform";
 import { readProgram } from "../../core/proc";
 import { CODEX_AGENT_OFF, CODEX_HOME, CODEX_OFF } from "../../models/llm";
+import { hostReadsOf } from "./connector-reads";
 import {
   type Agent,
   IN_FORCE_EVERY,
@@ -19,7 +20,6 @@ import {
   readCliBlock,
   readCodexHooksTrust,
   readCodexSessionState,
-  readsStdioOf,
 } from "./host-sessions";
 import { isProviderFailure, providerPause } from "./provider-pause";
 import {
@@ -81,7 +81,7 @@ export async function codexSessionSpecOf(
   deps: CodexAppDeps = {}
 ) {
   const program = (deps.readProgram ?? readProgram)("codex");
-  const reads = readsStdioOf(a, isOwn, false);
+  const reads = hostReadsOf(a, isOwn);
   const mcpServers: Record<string, unknown> = {
     desk: {
       http_headers: { Authorization: `Bearer ${a.door.key}` },
@@ -90,9 +90,8 @@ export async function codexSessionSpecOf(
     ...(reads
       ? {
           [READS_SERVER]: {
-            args: reads.args,
-            command: reads.command,
-            env: reads.env,
+            http_headers: { Authorization: `Bearer ${reads.key}` },
+            url: reads.url,
           },
         }
       : {}),

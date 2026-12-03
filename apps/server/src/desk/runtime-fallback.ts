@@ -1,13 +1,21 @@
+import { clock } from "../core/clock";
 import { log } from "../core/log";
 import { BUILT_IN_RUNTIME } from "../core/names";
-import type { AgentRow } from "../host/desk-read";
+import { type AgentRow, agentOf, openTurn } from "../host/desk-read";
+import {
+  type ParkedSession,
+  runtimeBlocksOf,
+  unfinishedMoves,
+} from "../host/move-read";
 import type { Desk } from "./desk-store";
 
 // The runtime fallback (the owner's word of 22 Nov 2026: a new user may have no Claude or Codex, and everything must
 // still work through pi). A start is refused only when pi can't run either; an agent with no session yet whose runtime
-// can't run takes pi at its wake, for good. An agent with a session never switches here (one agent, one session: a
-// session can't change runtime): it waits on its runtime, its health says so, and his move (`hand_over`) offers another.
-// Back home once its runtime runs again is that same move, offered by `moveToOf`.
+// can't run takes pi at its wake, its home runtime kept (`runtime_fallback`), and goes back home on its own once that
+// runs again (`returnFromFallbacks`). An agent with a session never falls back here (one agent, one session: a session
+// can't change runtime): it waits on its runtime, its health says so, and his move (`hand_over`) offers another.
+
+const now = () => clock().toISOString();
 
 /** Why `runtime` can't run now: its own block, or none the desk drives by that name. */
 export const blockOf = async (desk: Desk, runtime: string) => {
@@ -25,21 +33,75 @@ export async function startBlockOf(desk: Desk, runtime: string) {
   return pi && `${why}; ${BUILT_IN_RUNTIME}: ${pi}`;
 }
 
-/** Agent `id` on `runtime`, with its model and effort cleared and its session/link set to `session` (reused on a runtime switch) or cleared (fresh turn on a switch or fallback). */
+/**
+ * Agent `id` on `runtime`, its session/link `session` (a parked one reused, with the model and effort it ran on) or
+ * cleared with its model and effort (fresh, on the runtime's default).
+ */
 export const setRuntime = (
   db: Desk["db"],
   id: string,
   runtime: string,
-  session?: { link: string; ref: string } | null
+  session?: ParkedSession | null
 ) =>
   db.run(
-    "update agent set runtime = ?, model = null, effort = null, session = ?, link = ? where id = ?",
-    [runtime, session?.ref ?? null, session?.link ?? null, id]
+    "update agent set runtime = ?, model = ?, effort = ?, session = ?, link = ? where id = ?",
+    [
+      runtime,
+      session?.model ?? null,
+      session?.effort ?? null,
+      session?.ref ?? null,
+      session?.link ?? null,
+      id,
+    ]
   );
 
 /**
+ * Agent `id` switched to `runtime`, in the caller's transaction: its open session parked (`why_ended 'runtime'`), the
+ * parked `reusable` one reopened, else a fresh one at its next wake (what was handed to the old session handed again);
+ * a fallback it was on is over.
+ */
+export function switchRuntime(
+  db: Desk["db"],
+  id: string,
+  runtime: string,
+  reusable: ParkedSession | null
+) {
+  setRuntime(db, id, runtime, reusable);
+  db.run(
+    "update session set ended_at = ?, why_ended = 'runtime' where agent_id = ? and ended_at is null",
+    [now(), id]
+  );
+  if (reusable) {
+    db.run(
+      "update session set ended_at = null, why_ended = null where agent_id = ? and ref = ? and runtime = ? and why_ended = 'runtime'",
+      [id, reusable.ref, runtime]
+    );
+  }
+  db.run(
+    "delete from handed_step where assignment_id in (select id from assignment where agent_id = ?)",
+    [id]
+  );
+  db.run("delete from runtime_fallback where agent_id = ?", [id]);
+}
+
+/**
+ * Whether agent `a`'s session is seen stopped (its runtime says idle or gone; none at all is), so a switch of its
+ * runtime, either way, never leaves two sessions on one agent's door. Anything else, a failed look included, waits.
+ */
+export async function isSessionDone(desk: Desk, a: AgentRow) {
+  if (!a.session) {
+    return true;
+  }
+  const state = await desk.runtimes[a.runtime]
+    ?.state(a.session)
+    .catch(() => null);
+  return state === "idle" || state === "gone";
+}
+
+/**
  * Agent `a` as it runs now: on pi when it has no session yet and its runtime can't run while pi can (said once in the
- * log, `desk.runtime_fallback`: after it, its runtime is pi); else as it is. `block` is the caller's, asked once per runtime.
+ * log, `desk.runtime_fallback`; its home runtime kept in `runtime_fallback` until it goes back); else as it is.
+ * `block` is the caller's, asked once per runtime.
  */
 export async function runnableAgentOf(
   desk: Desk,
@@ -53,7 +115,13 @@ export async function runnableAgentOf(
   if (!why || (await block(BUILT_IN_RUNTIME))) {
     return a;
   }
-  setRuntime(desk.db, a.id, BUILT_IN_RUNTIME);
+  desk.db.transaction(() => {
+    setRuntime(desk.db, a.id, BUILT_IN_RUNTIME);
+    desk.db.run(
+      "insert or replace into runtime_fallback (agent_id, from_runtime, at) values (?, ?, ?)",
+      [a.id, a.runtime, now()]
+    );
+  })();
   log("desk.runtime_fallback", {
     agent: a.id,
     from: a.runtime,
@@ -67,4 +135,54 @@ export async function runnableAgentOf(
     model: null,
     runtime: BUILT_IN_RUNTIME,
   };
+}
+
+/**
+ * Each tick: every agent on pi by the fallback goes back to its home runtime once the desk's last look says that runs
+ * (`runtime_block` null, never unchecked), between turns and with no move under way, its pi session parked: its next
+ * wake starts fresh there on its notes. One his move took elsewhere is no longer a fallback.
+ */
+export async function returnFromFallbacks(desk: Desk) {
+  const { db } = desk;
+  const blocks = runtimeBlocksOf(db);
+  const moving = new Set(
+    unfinishedMoves(db).flatMap((m) => [m.agent_id, m.to_agent ?? ""])
+  );
+  const rows = db
+    .query<{ agent_id: string; from_runtime: string }, []>(
+      "select agent_id, from_runtime from runtime_fallback"
+    )
+    .all();
+  for (const f of rows) {
+    const a = agentOf(db, f.agent_id);
+    if (!a || a.status === "ended" || a.runtime !== BUILT_IN_RUNTIME) {
+      db.run("delete from runtime_fallback where agent_id = ?", [f.agent_id]);
+      continue;
+    }
+    if (
+      blocks[f.from_runtime] !== null ||
+      moving.has(a.id) ||
+      openTurn(db, a.id) ||
+      // biome-ignore lint/performance/noAwaitInLoops: one agent at a time, its session looked at before it moves
+      !(await isSessionDone(desk, a))
+    ) {
+      continue;
+    }
+    // His ask may have claimed a turn while the session was looked at: it goes back after that turn.
+    const isBack = db.transaction(() => {
+      if (openTurn(db, a.id)) {
+        return false;
+      }
+      switchRuntime(db, a.id, f.from_runtime, null);
+      return true;
+    })();
+    if (!isBack) {
+      continue;
+    }
+    log("desk.runtime_fallback", {
+      agent: a.id,
+      from: BUILT_IN_RUNTIME,
+      to: f.from_runtime,
+    });
+  }
 }
