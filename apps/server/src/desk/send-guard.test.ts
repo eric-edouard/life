@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { AGENT_POST_SIGNATURE } from "../core/names";
 import { CODEX } from "../core/platform";
 import { exec } from "../core/proc";
-import { readCodexGuardTrust } from "./runtimes/host-sessions";
+import { CODEX_GUARD_KEY, readCodexHooksTrust } from "./runtimes/host-sessions";
 import { type GuardedCall, SEND_GUARD_HOOK, sendRefusalOf } from "./send-guard";
 
 const SHA256 = /^sha256:[0-9a-f]{64}$/;
@@ -232,14 +232,19 @@ test("the hook's own command: exit 2 with the reason for a send, 0 for a read, 2
 });
 
 test.skipIf(!(await Bun.file(CODEX).exists()))(
-  "the pinned Codex gives the guard's hook a hash to trust, from an empty home",
+  "the pinned Codex gives the guard's hook and the notice's a hash to trust, from an empty home",
   async () => {
     const home = mkdtempSync(join(tmpdir(), "life-codex-"));
-    const trust = await readCodexGuardTrust(CODEX, {
+    const trust = await readCodexHooksTrust(CODEX, {
       CODEX_HOME: home,
       HOME: home,
     });
+    expect(Object.keys(trust)).toEqual([
+      CODEX_GUARD_KEY,
+      CODEX_GUARD_KEY.replace("pre_tool_use", "post_tool_use"),
+    ]);
     expect(Object.values(trust)).toEqual([
+      { trusted_hash: expect.stringMatching(SHA256) },
       { trusted_hash: expect.stringMatching(SHA256) },
     ]);
   },

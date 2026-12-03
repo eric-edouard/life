@@ -20,7 +20,7 @@ import {
   isSessionOpen,
   loginEnvLess,
   readClaudeSessionState,
-  readCodexGuardTrust,
+  readCodexHooksTrust,
   readCodexSessionState,
   readsStdioOf,
   replayProxyOf,
@@ -101,7 +101,7 @@ test("guardEnv points LIFE_SEND_GUARD at an existing script and includes facts",
   expect(JSON.parse(env.LIFE_SEND_FACTS)).toHaveProperty("ownAddresses");
 });
 
-test("readCodexGuardTrust asks codex app-server hooks/list and returns trusted_hash", async () => {
+test("readCodexHooksTrust asks codex app-server hooks/list and returns trusted_hash", async () => {
   const fakeCodex = join(fakeDir, "fake-codex-trust");
   const answer = JSON.stringify({
     id: 2,
@@ -116,7 +116,7 @@ test("readCodexGuardTrust asks codex app-server hooks/list and returns trusted_h
     `#!/bin/sh\nwhile read -r l; do case "$l" in *'"id":2'*) echo '${answer}';; esac; done\n`
   );
   chmodSync(fakeCodex, 0o755);
-  expect(await readCodexGuardTrust(fakeCodex)).toEqual({
+  expect(await readCodexHooksTrust(fakeCodex)).toEqual({
     [CODEX_GUARD_KEY]: { trusted_hash: "sha256:made-up" },
   });
 });

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import {
   type HookCallback,
   type McpServerConfig,
@@ -9,8 +10,10 @@ import {
   type SDKResultMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import { clock } from "../../core/clock";
 import { errorOf, fromModel } from "../../core/log-line";
 import { RULES_HEADING } from "../../core/names";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { cliEnv, isOwnLife, WINDOWS } from "../../core/platform";
 import { exec, readProgram } from "../../core/proc";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
@@ -46,6 +49,7 @@ import {
   turnSlot,
   withinLaunch,
 } from "./session-runtime";
+import { pruneResults, resultTextOf } from "./tool-results";
 
 // Claude Code native runtime over `@anthropic-ai/claude-agent-sdk` (`query()`): one subprocess per turn (`start`,
 // `send`), or kept open across prompts (`talk`, `keep`) via streaming input (`AsyncIterable<SDKUserMessage>`).
@@ -152,6 +156,89 @@ export function sendGuardHookOf(
   };
 }
 
+/** Where Claude's long outside results are kept (`tool-results.ts`), a day each. */
+const CLAUDE_RESULTS = join(LIFE_STATE_DIR, "desk", "claude-results");
+
+/** The tools whose output `resultHookOf` rewrites: the shell, the web, and MCP servers. */
+const OUTSIDE_MATCHER = "Bash|WebFetch|WebSearch|mcp__.*";
+
+/** A WebSearch result as Claude gives it: summaries, and each search's titles and links. */
+type SearchResult = string | { content?: { title?: string; url?: string }[] };
+
+/**
+ * `output` of Claude's `tool` with its text rewritten, in the tool's own shape (Claude ignores any other, the spike of
+ * 3 Dec 2026), or none when `rewrite` leaves it as it is.
+ */
+export function claudeOutputOf(
+  tool: string,
+  output: unknown,
+  rewrite: (text: string) => string | undefined
+): unknown {
+  if (tool === "Bash") {
+    const o = output as { isImage?: boolean; stderr?: string; stdout?: string };
+    const text =
+      !o.isImage && rewrite([o.stdout, o.stderr].filter(Boolean).join("\n"));
+    return text ? { ...o, stderr: "", stdout: text } : undefined;
+  }
+  if (tool === "WebFetch") {
+    const o = output as { result?: string };
+    const text = rewrite(o.result ?? "");
+    return text ? { ...o, result: text } : undefined;
+  }
+  if (tool === "WebSearch") {
+    const o = output as { results?: SearchResult[] };
+    const text = rewrite(
+      (o.results ?? [])
+        .map((r) =>
+          typeof r === "string"
+            ? r
+            : (r.content ?? []).map((c) => `${c.title} ${c.url}`).join("\n")
+        )
+        .join("\n\n")
+    );
+    return text ? { ...o, results: [text] } : undefined;
+  }
+  if (Array.isArray(output)) {
+    const parts = output as { text?: string; type: string }[];
+    const text = rewrite(
+      parts
+        .filter((p) => p.type === "text")
+        .map((p) => p.text)
+        .join("\n")
+    );
+    return text
+      ? [{ text, type: "text" }, ...parts.filter((p) => p.type !== "text")]
+      : undefined;
+  }
+}
+
+/** The `PostToolUse` hook passing outside results through `tool-results.ts`: data with its notice, a long one kept in `dir`. */
+export function resultHookOf(dir: string): HookCallback {
+  // biome-ignore lint/suspicious/useAwait: SDK HookCallback returns Promise<HookJSONOutput>
+  return async (input) => {
+    if (input.hook_event_name !== "PostToolUse") {
+      return {};
+    }
+    const output = claudeOutputOf(
+      input.tool_name,
+      input.tool_response,
+      (text) =>
+        resultTextOf(
+          { text, toolCallId: input.tool_use_id, toolName: input.tool_name },
+          dir
+        )
+    );
+    return output === undefined
+      ? {}
+      : {
+          hookSpecificOutput: {
+            hookEventName: "PostToolUse" as const,
+            updatedToolOutput: output,
+          },
+        };
+  };
+}
+
 export interface ClaudeSdkDeps {
   query?: typeof query;
   readProgram?: (name: string) => string;
@@ -236,6 +323,7 @@ export async function claudeQueryOptionsOf(
       ];
   const facts = isOwn ? readSendFacts() : { ownAddresses: [], postRepos: [] };
   const hook = sendGuardHookOf(isOwn, facts, allowedPrefixes);
+  pruneResults(CLAUDE_RESULTS, clock().getTime());
   return {
     cwd: a.folder,
     env: await claudeEnvOf(a, isOwn, isMcpArgv, reads),
@@ -244,6 +332,9 @@ export async function claudeQueryOptionsOf(
       ...(isOwn && a.isMainSession ? { "disable-slash-commands": null } : {}),
     },
     hooks: {
+      PostToolUse: [
+        { hooks: [resultHookOf(CLAUDE_RESULTS)], matcher: OUTSIDE_MATCHER },
+      ],
       PreToolUse: [{ hooks: [hook], matcher: SEND_GUARD_HOOK.matcher }],
     },
     includePartialMessages: true,

@@ -18,6 +18,7 @@ import {
   isSecondLifeReading,
 } from "./connector-reads-server";
 import type { Agent } from "./contract";
+import { DOOR_TOOL, OUTSIDE_NOTICE } from "./tool-results";
 
 // Host-side session, environment, and send-guard helpers shared across the desk's runtimes (`claude-sdk-runtime.ts`,
 // `codex-app-runtime.ts`, `pi-runtime.ts`) and door (`desk-door.ts`).
@@ -82,7 +83,9 @@ export function guardEnv() {
   };
 }
 
-export const CODEX_GUARD_KEY = "/<session-flags>/config.toml:pre_tool_use:0:0";
+/** Where Codex's `hooks/list` keys the hooks of the session's flags (`-c hooks=...`). */
+const SESSION_FLAGS = "/<session-flags>/";
+export const CODEX_GUARD_KEY = `${SESSION_FLAGS}config.toml:pre_tool_use:0:0`;
 const codexTrust = new Map<
   string,
   Promise<Record<string, { trusted_hash: string }>>
@@ -93,27 +96,51 @@ interface HookList {
   result?: { data?: { hooks?: { currentHash?: string; key?: string }[] }[] };
 }
 
-/** The inner `PreToolUse=[...]` TOML body for Life's send guard, shared by trust hashing and Codex startup flags. */
-export const codexGuardHooksBody = () => {
-  const { command, matcher } = SEND_GUARD_HOOK;
-  return `PreToolUse=[{matcher=${JSON.stringify(matcher)},hooks=[{type="command",command=${JSON.stringify(command)}}]}]`;
+/**
+ * The outside-result notice on Codex (`tool-results.ts`): its hooks can't rewrite a result (`updatedMCPToolOutput` is
+ * refused, a block reads as a failed command; Codex 0.172), so a shell's or an MCP server's result but the door's gets
+ * `OUTSIDE_NOTICE` beside it. Its web search runs at OpenAI, where no hook sees it.
+ */
+const CODEX_NOTICE_HOOK = {
+  // No single quote in the notice: it sits in the shell's quotes.
+  command: `grep -q '"tool_name":"${DOOR_TOOL}' || printf '%s' '${JSON.stringify(
+    {
+      hookSpecificOutput: {
+        additionalContext: OUTSIDE_NOTICE,
+        hookEventName: "PostToolUse",
+      },
+    }
+  )}'`,
+  matcher: "Bash|mcp__.*",
 };
 
-/** Codex's startup `-c hooks=...` TOML value for Life's send guard. */
-export const codexGuardHooksToml = () => `{${codexGuardHooksBody()}}`;
+/** The `-c hooks` TOML entry running `hook` on `event`. */
+const codexHookOf = (
+  event: string,
+  hook: { command: string; matcher: string }
+) =>
+  `${event}=[{matcher=${JSON.stringify(hook.matcher)},hooks=[{type="command",command=${JSON.stringify(hook.command)}}]}]`;
+
+/** The inner TOML body of Life's Codex hooks (the send guard, the notice), shared by trust hashing and startup flags. */
+export const codexHooksBody = () =>
+  `${codexHookOf("PreToolUse", SEND_GUARD_HOOK)},${codexHookOf("PostToolUse", CODEX_NOTICE_HOOK)}`;
+
+/** Codex's startup `-c hooks=...` TOML value for Life's hooks. */
+export const codexHooksToml = () => `{${codexHooksBody()}}`;
 
 /**
- * The trust Codex needs to run the guard, a hook of the session's flags: the hash `program` gives it (`hooks/list` of
- * its app server, asked once per process), as `hooks.state`. Throws when it gives none: no agent runs unguarded.
+ * The trust Codex needs to run Life's hooks, hooks of the session's flags: the hashes `program` gives them (`hooks/list`
+ * of its app server, asked once per process), as `hooks.state`. Throws when it gives none for the guard: no agent runs
+ * unguarded.
  */
-export function readCodexGuardTrust(program: string, env = cliEnv()) {
+export function readCodexHooksTrust(program: string, env = cliEnv()) {
   const asked = codexTrust.get(program);
   if (asked) {
     return asked;
   }
   const trust = (async () => {
     const line = await firstLine(
-      [program, "app-server", "-c", `hooks=${codexGuardHooksToml()}`],
+      [program, "app-server", "-c", `hooks=${codexHooksToml()}`],
       [
         {
           id: 1,
@@ -128,16 +155,19 @@ export function readCodexGuardTrust(program: string, env = cliEnv()) {
       (l) => l.includes('"id":2'),
       { env, timeout: 30_000 }
     );
-    const hash = (JSON.parse(line ?? "{}") as HookList).result?.data
-      ?.flatMap((d) => d.hooks ?? [])
-      .find((h) => h.key === CODEX_GUARD_KEY)?.currentHash;
-    if (!hash) {
+    const hashes = Object.fromEntries(
+      ((JSON.parse(line ?? "{}") as HookList).result?.data ?? [])
+        .flatMap((d) => d.hooks ?? [])
+        .filter((h) => h.key?.startsWith(SESSION_FLAGS) && h.currentHash)
+        .map((h) => [h.key, { trusted_hash: h.currentHash as string }])
+    );
+    if (!hashes[CODEX_GUARD_KEY]) {
       codexTrust.delete(program);
       throw new Error(
         "Codex gave no hash for Life's send guard: no agent starts unguarded"
       );
     }
-    return { [CODEX_GUARD_KEY]: { trusted_hash: hash } };
+    return hashes;
   })();
   codexTrust.set(program, trust);
   return trust;
