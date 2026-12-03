@@ -20,16 +20,22 @@ const readFoldedInto = (file = ATTENTION_MATTERS) =>
     }
   );
 
-/** The matter `id` is now: the one it was folded into, through every later fold; itself when never folded. */
-export function matterNowOf(id: string, file = ATTENTION_MATTERS) {
+/** The matter `id` is now: the one it was folded into, through every later fold; itself when never folded (a card's absent matter stays absent). */
+export function matterNowOf<T extends string | undefined>(
+  id: T,
+  file = ATTENTION_MATTERS
+): T {
+  if (id === undefined) {
+    return id;
+  }
   const folds = readFoldedInto(file);
-  let now = id;
-  for (const seen = new Set([id]); folds.has(now); ) {
+  let now: string = id;
+  for (const seen = new Set<string>([id]); folds.has(now); ) {
     now = folds.get(now) as string;
     if (seen.has(now)) {
       break;
     }
     seen.add(now);
   }
-  return now;
+  return now as T;
 }

@@ -60,7 +60,6 @@ const CAPS: Record<string, number> = {
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
   "apps/server/src/memory/decisions.ts": 820,
-  "apps/server/src/memory/delete-from-memory.ts": 804,
   "apps/server/src/memory/memory-files.ts": 829,
   "apps/server/src/memory/units.ts": 855,
   "apps/server/src/memory/words.ts": 853,

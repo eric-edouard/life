@@ -149,8 +149,7 @@ export const actOutcomeOf = (
 
 /** An act with no outcome this long past its own limit never ended (a crash): the reads before it and the line's write. */
 const ACT_GRACE = MIN;
-/** The most an end may take: a tick per to-do item, a minute each (`TICK_LIMIT_MS`, host).
- * ponytail: fixed; a matter of more than 29 open to-do items may read as never ended while it still ticks. */
+/** The most an end may take: a tick per to-do item, a minute each (`TICK_LIMIT_MS`, host). ponytail: fixed; a matter of more than 29 open to-do items may read as never ended while it still ticks. */
 const END_LIMIT_MS = 30 * MIN;
 /** The most a look may take: one read of his accounts (host's payments read gives up at 20 s). */
 export const LOOK_LIMIT_MS = 30_000;
@@ -215,12 +214,7 @@ export type EndByHisWord = (d: Omit<Decision, "state">) => Promise<unknown>;
 export function decisionsNow(now = clock()): Decision[] {
   const own = [...readAll().values()].map((d) => {
     const o = withOutcomeOf(d, now);
-    // A card asked on a matter since folded rides on the matter it went into.
-    return {
-      ...o,
-      state: stateOf(o, now),
-      ...(o.matter ? { matter: matterNowOf(o.matter) } : {}),
-    };
+    return { ...o, matter: matterNowOf(o.matter), state: stateOf(o, now) };
   });
   const byId = new Map(own.map((d) => [d.id, d]));
   const mergers = new Map(
