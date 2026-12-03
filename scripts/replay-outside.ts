@@ -12,16 +12,17 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendJsonl, readJson, writeJson } from "@life/server/src/core/files";
 import { cliEnv } from "@life/server/src/core/platform";
+import { WakePointer } from "@life/server/src/core/replay";
 import { piRouteOf } from "@life/server/src/models/llm";
 import { routingOf } from "@life/server/src/models/routers";
 import type { ReplayEvent } from "./replay";
-import { latestHermesSession, WakePointer } from "./replay-log";
+import { latestHermesSession } from "./replay-log";
 
 /** The pass-through's own path prefix, dropped before OpenRouter's. */
 const V1 = /^\/v1/;
 const OPENROUTER = "https://openrouter.ai/api/v1";
 /** The key the replay's outside agents spend: development work's own, capped, never Life's agents' key. */
-const KEY_ITEM = "op://Agents/OpenRouter work-on-code/credential";
+export const KEY_ITEM = "op://Agents/OpenRouter work-on-code/credential";
 
 type Arrival = Extract<ReplayEvent, { kind: "arrival" }>;
 type Answers = Extract<ReplayEvent, { kind: "answers" }>;
@@ -129,7 +130,7 @@ async function throughLifeRoute<T>(run: (url: string) => Promise<T>) {
 }
 
 /** What the key has spent so far, in dollars. */
-async function spentOf(key: string) {
+export async function spentOf(key: string) {
   const r = await fetch(`${OPENROUTER}/key`, {
     headers: { authorization: `Bearer ${key}` },
   });

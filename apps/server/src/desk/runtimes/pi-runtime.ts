@@ -14,6 +14,7 @@ import { LIFE_CODE_DIR, PI_DIR } from "../../core/paths";
 import { HOME, isOwnLife } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { SECRETS, writeSecret } from "../../core/secret";
+import { piExchangesOf } from "../../core/session-exchanges";
 import { settings } from "../../core/settings";
 import {
   readOpenSessionRecords,
@@ -43,7 +44,6 @@ import { PI_EXTENSION_ENV, PI_PROVIDER, type PiProvider } from "./pi-extension";
 import { closeDanglingCalls } from "./pi-session-repair";
 import type { PiTerminalLaunch } from "./pi-terminal";
 import { providerPause } from "./provider-pause";
-import { piExchangesOf } from "./session-exchanges";
 import { LAUNCH_WITHIN_MS, sessionRuntime } from "./session-runtime";
 
 /** The session file of `ref` under `sessions`, if pi wrote one (`<time>_<ref>.jsonl`). */

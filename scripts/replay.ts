@@ -14,15 +14,18 @@
 
 import { randomBytes } from "node:crypto";
 import {
+  appendFileSync,
   closeSync,
   cpSync,
   mkdirSync,
   openSync,
   readdirSync,
+  readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { clock, daysBefore } from "@life/server/src/core/clock";
 import {
@@ -33,8 +36,13 @@ import {
 } from "@life/server/src/core/files";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { MACHINE_DIR } from "@life/server/src/core/platform";
-import { Intent, REPLAY_INTENTS } from "@life/server/src/core/replay";
+import {
+  Intent,
+  REPLAY_INTENTS,
+  WakePointer,
+} from "@life/server/src/core/replay";
 import { copyDb } from "@life/server/src/host/export";
+import { ARRIVAL_QUIET } from "@life/server/src/memory/arrival-gate";
 import {
   decidingOf,
   INSTRUCTIONS,
@@ -52,7 +60,12 @@ import {
 import { ARCHIVE } from "@life/server/src/sources/archived";
 import { z } from "zod";
 import { alone, writeMeasuredSettings } from "./question-cases";
-import { decisionLogOf, SESSION_READERS, WakePointer } from "./replay-log";
+import {
+  columnOf,
+  decisionLogOf,
+  LIFE_COLUMN,
+  SESSION_READERS,
+} from "./replay-log";
 
 /** His replay cases: his data, never this repo. */
 const CASES = join(OWNER_DATA_DIR, "docs/evals/matters-replay.json");
@@ -133,7 +146,10 @@ export type ReplayEvent =
     }
   | { at: string; kind: "end" };
 
-/** A unit as an arrival: at its end (a unit is a chat's day, so its later lines arrive with its first). */
+/**
+ * A unit as an arrival: once quiet past its end (`ARRIVAL_QUIET`, when Life's arrival gate first reads it; a unit is a
+ * chat's day, so its later lines arrive with its first).
+ */
 const ArrivedUnit = z.looseObject({
   end: z.iso.datetime(),
   id: z.string(),
@@ -155,7 +171,7 @@ export function timelineOf(c: ReplayCases, units: unknown[]): ReplayEvent[] {
       p.data.end <= c.to
       ? [
           {
-            at: p.data.end,
+            at: new Date(Date.parse(p.data.end) + ARRIVAL_QUIET).toISOString(),
             id: p.data.id,
             kind: "arrival" as const,
             people: p.data.people,
@@ -171,6 +187,14 @@ export function timelineOf(c: ReplayCases, units: unknown[]): ReplayEvent[] {
   };
   return [...arrivals, answers].toSorted((a, b) => a.at.localeCompare(b.at));
 }
+
+/** Not a card's preview: Life's desk agents call `request_decision` once to see the card, then again `previewed` to ask it. Pure. */
+export const isAsked = (i: Intent) =>
+  !(
+    columnOf(i.agent) === LIFE_COLUMN &&
+    i.tool === "request_decision" &&
+    !(i.args as { previewed?: unknown } | undefined)?.previewed
+  );
 
 /** A write the replay credits: a draft ready for his tap, a to-do item done, a matter closed. An offer, a wake or a reminder alone earns nothing. */
 export function isUsefulIntent(i: Intent) {
@@ -204,7 +228,7 @@ const firstManualOf = (r: Row) =>
 export function scoresOf(rows: Row[], intents: Intent[]) {
   const byAgent = Map.groupBy(
     intents.filter(isUsefulIntent).toSorted((a, b) => a.at.localeCompare(b.at)),
-    (i) => i.agent ?? "his app"
+    (i) => columnOf(i.agent)
   );
   return [...byAgent].map(([agent, useful]) => {
     const per = rows.map((r) => {
@@ -253,12 +277,59 @@ async function nightlyAt(at: string) {
   return sha;
 }
 
+/** Where the copy's watcher pass (`publishToday`) rewrites today's units: the morning's commit holds them, never a tail. */
+const TODAY_UNITS = "units/";
+
+/** Each file under `dir` and its size in bytes, by its path under `dir`. */
+export const sizesOf = (dir: string) =>
+  new Map(
+    readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => {
+        const p = join(e.parentPath, e.name);
+        return [relative(dir, p), statSync(p).size] as const;
+      })
+  );
+
+/**
+ * What the copy itself appended under `dir` since `sizes` (each file's size then), by path: a grown file's new bytes,
+ * a new file whole. A file that shrank was rewritten (a derived folder) and keeps nothing, nor today's units. Reads disk.
+ */
+// ponytail: a rewritten file that grew passes for appended; memory's append-only files are the ones the door writes.
+export const ownTailsOf = (dir: string, sizes: Map<string, number>) =>
+  [...sizesOf(dir)].flatMap(([p, size]) => {
+    const was = sizes.get(p) ?? 0;
+    return size > was && !p.startsWith(TODAY_UNITS)
+      ? [[p, readFileSync(join(dir, p)).subarray(was)] as const]
+      : [];
+  });
+
+/** `kept` with `tails` added after each path's earlier bytes. Pure. */
+export const keptOf = (
+  kept: Map<string, Buffer>,
+  tails: (readonly [string, Buffer])[]
+) =>
+  new Map([
+    ...kept,
+    ...tails.map(
+      ([p, b]) =>
+        [p, Buffer.concat([kept.get(p) ?? Buffer.alloc(0), b])] as const
+    ),
+  ]);
+
 /**
  * The copy's memory/ as commit `sha` holds it and truth/ as `truthSha` does (the window's last: `truth/` is never
- * migrated, so an older one may not parse with today's code), his deletions of today laid over (`deleted` corrections).
+ * migrated, so an older one may not parse with today's code), his deletions of today laid over (`deleted` corrections),
+ * then what the copy itself wrote since its first morning (`own`, `ownTailsOf` kept by `keptOf`: the door's decisions, instructions…) laid
+ * back on top, so the copy's desk store never points at lines a morning wiped.
  */
 // ponytail: a person he added to truth/ later is known from the first morning; only memory/ is as of the clock.
-async function unpackAt(data: string, sha: string, truthSha = sha) {
+export async function unpackAt(
+  data: string,
+  sha: string,
+  truthSha = sha,
+  own: (readonly [string, Buffer])[] = []
+) {
   for (const p of ["memory", "truth"]) {
     rmSync(join(data, p), { force: true, recursive: true });
   }
@@ -275,13 +346,18 @@ async function unpackAt(data: string, sha: string, truthSha = sha) {
     mkdirSync(dirname(copied), { recursive: true });
     writeFileSync(copied, `${deletions.join("\n")}\n`, { flag: "a" });
   }
+  for (const [p, bytes] of own) {
+    const to = join(data, "memory", p);
+    mkdirSync(dirname(to), { recursive: true });
+    appendFileSync(to, bytes);
+  }
 }
 
 /**
- * A new replayed copy at `dir`: its state (measured settings, the index, passages and vectors; no desk store yet), the
+ * A new replayed copy at `dir`: its state (measured settings with its desk on pi, the index, passages and vectors; no desk store yet), the
  * archive's stores its units' words are read from (`VACUUM INTO`, his archive opened read-only), its clock file.
  */
-// ponytail: the archive is today's, so a chat read past the clock can see later messages; media is left out.
+// ponytail: the archive is today's, read only up to the clock (`readEndOf`); media is left out.
 function makeCopy(dir: string, at: string) {
   const archive = join(dir, "archive");
   mkdirSync(archive, { mode: 0o700, recursive: true });
@@ -290,8 +366,12 @@ function makeCopy(dir: string, at: string) {
   }
   const state = join(dir, "state");
   mkdirSync(state, { mode: 0o700, recursive: true });
-  cpSync(join(LIFE_STATE_DIR, "settings.json"), join(state, "settings.json"));
-  writeMeasuredSettings(join(state, "settings.json"));
+  const settings = join(state, "settings.json");
+  cpSync(join(LIFE_STATE_DIR, "settings.json"), settings);
+  writeMeasuredSettings(settings);
+  // Life's desk on pi: Life's pi route, the outside agents' model (`piRouteOf`).
+  const s = readJson<{ desk?: object }>(settings) ?? {};
+  writeJson(settings, { ...s, desk: { ...s.desk, defaultRuntime: "pi" } });
   for (const p of [INDEX, PASSAGES, VECTORS]) {
     const to = join(state, p.slice(LIFE_STATE_DIR.length));
     mkdirSync(dirname(to), { recursive: true });
@@ -329,7 +409,7 @@ function writeDecisionLog(
 ) {
   const wakes = rowsOf(join(dir, "wakes.jsonl"), WakePointer).map((w) => ({
     ...w,
-    read: SESSION_READERS[w.agent]?.(w.path, w.session) ?? {
+    read: SESSION_READERS[w.agent]?.(w) ?? {
       answer: "",
       calls: [],
     },
@@ -416,6 +496,10 @@ async function runReplay(
   const endAt = timeline.at(-1)?.at ?? c.to;
   const events: ReplayEvent[] = [...timeline, { at: endAt, kind: "end" }];
   let unpacked = "";
+  const memory = join(dir, "data", "memory");
+  let sizes = new Map<string, number>();
+  /** Everything the copy wrote since its first morning: each morning's nightly commit never holds it. */
+  let own = new Map<string, Buffer>();
   /** Each agent's token on the copy's connector: random per run, its claim the agent's name. */
   const tokenOf = new Map(
     agents.map((a) => [a.name, randomBytes(24).toString("base64url")])
@@ -432,10 +516,13 @@ async function runReplay(
       if (sha !== unpacked) {
         connector?.child.kill();
         await connector?.child.exited;
-        await unpackAt(join(dir, "data"), sha, last);
+        own = unpacked ? keptOf(own, ownTailsOf(memory, sizes)) : own;
+        await unpackAt(join(dir, "data"), sha, last, [...own]);
         unpacked = sha;
         writeFileSync(join(dir, "clock"), e.at);
         connector = await startConnector(dir, tokens);
+        // After the connector brought the morning to today's shape: what grows from here is the copy's own.
+        sizes = sizesOf(memory);
       }
       writeFileSync(join(dir, "clock"), e.at);
       for (const a of agents) {
@@ -458,7 +545,7 @@ async function runReplay(
     const intents = rowsOf(
       join(dir, "state", REPLAY_INTENTS.slice(LIFE_STATE_DIR.length)),
       Intent
-    );
+    ).filter(isAsked);
     const scores = scoresOf(c.rows, intents);
     writeJson(join(RESULTS, `${run}.json`), { events: events.length, scores });
     writeDecisionLog(c, dir, run, events, intents);

@@ -7,6 +7,10 @@ import { log } from "../../core/log";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { cliEnv, HOME } from "../../core/platform";
 import { exec, firstLine, readLoginEnv, readProgram } from "../../core/proc";
+import {
+  claudeExchangesOf,
+  codexExchangesOf,
+} from "../../core/session-exchanges";
 import { settings } from "../../core/settings";
 import { readOpenSessionRecords } from "../../host/open-session-records";
 import { mailedTo } from "../../host/report";
@@ -14,7 +18,6 @@ import { CODEX_HOME } from "../../models/llm";
 import { readOwnMailAddresses } from "../../sources/mail";
 import { SEND_FACTS_ENV, SEND_GUARD_HOOK, type SendFacts } from "../send-guard";
 import type { Agent } from "./contract";
-import { claudeExchangesOf, codexExchangesOf } from "./session-exchanges";
 import { CONNECTOR_TOOL, DOOR_TOOL, OUTSIDE_NOTICE } from "./tool-results";
 
 // Host-side session, environment, and send-guard helpers shared across the desk's runtimes (`claude-sdk-runtime.ts`,

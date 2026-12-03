@@ -473,13 +473,13 @@ first.
   last (never migrated, an older one may not parse), each morning brought to today's shape (`scripts/replay-upgrade.ts`:
   the deleted steps its window spans, then today's), his `deleted` corrections of today laid over, the question-case
   snapshot's settings strip, the index, passages and vectors copied (a replayed copy's `search` ends at the clock's
-  day), and the archive's stores without media (today's: a chat read past the clock can see later messages). Its driver walks the window's arrivals (the last commit's units
-  but the screen's, each at its end) and his answers at their recorded instant, in time order: each morning's commit
+  day), and the archive's stores without media (today's, read only up to the clock). Its driver walks the window's arrivals (the last commit's units
+  but the screen's, each once quiet past its end, `ARRIVAL_QUIET`) and his answers at their recorded instant, in time order: each morning's commit
   swapped in, the clock file moved, each agent's command run on the event (JSON on stdin; the copy's
   `LIFE_OWNER_DATA_DIR`, `LIFE_STATE_DIR`, `LIFE_MACHINE_DIR` and `LIFE_REPLAY_CLOCK` in its environment). In a
   replayed copy every write an agent calls through `tool()` is an intent (`state/replay/intents.jsonl`, by its agent
   claim): at the connector it is only kept (`Recorded (replay): not done.`), at the desk's door it also runs inside the
-  copy; a read's day or instant past the clock is brought back to it, and the event poll stops at the clock. In any
+  copy; a read's day or instant past the clock is brought back to it, and every source read stops at the clock (`readEndOf`). In any
   measured copy (`isMeasuredCopy`: frozen or replayed) the outward exits refuse (`refuseOutwardInCopy`: a send, its
   delete, his to-do list, his calendars, an Apify run, a report, a write to the voice server). The score, per agent, in his data
   (`docs/evals/matters-replay/<run>.json`): on each row its first useful intent (a draft for his tap, a to-do item
@@ -496,8 +496,12 @@ first.
   copy: agent, arrivals, session id and path, cost). The run's **decision log** (`docs/evals/matters-replay/<run>/decisions.md`
   in his data, `scripts/replay-log.ts`): per case his steps and its arrivals, then per agent each decision (a draft in
   full with its recipient, a card, any other write) and each wake that saw its arrival and stayed quiet, with the
-  agent's last words from its own session (one reader per log format). Life's own column waits on its desk running in
-  the copy (#2042).
+  agent's last words from its own session (one reader per log format). **Life's own column:** `--agent life='bun
+  scripts/replay-life.ts'` runs Life's desk in the copy on every event (`desk/replay-desk.ts`: the watcher's today, its
+  units published and the attention pass, then the desk's ticks until its turns settle), its desk on pi on the outside
+  agents' route and key; its door's writes are intents (claims `agt_…`, the `life` column) and run in the copy, which
+  each morning's swap keeps (the copy's own appended lines laid back over the new commit). A pointer per turn (pi's own
+  session file, its lines before the turn), or an empty one for an arrival it woke no turn on: it stayed quiet.
 - To trace a wrong observation to its step: `bun life memory observation <obs_id>`, and `day` for an episode.
 
 ## Audits

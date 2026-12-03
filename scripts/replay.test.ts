@@ -1,13 +1,20 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Intent } from "@life/server/src/core/replay";
 import {
   answersScoreOf,
   baselineOf,
   groupScoreOf,
+  isAsked,
   isUsefulIntent,
+  keptOf,
+  ownTailsOf,
   ReplayCases,
   ruleScoreOf,
   scoresOf,
+  sizesOf,
   timelineOf,
 } from "./replay";
 
@@ -74,6 +81,8 @@ test("the timeline: the window's arrivals but the screen's, then his answers, in
     "unit_2",
     "answers",
   ]);
+  // An arrival comes once its chat is quiet (`ARRIVAL_QUIET`), as Life's arrival gate first reads it.
+  expect(events[0]?.at).toBe("2026-03-02T10:02:00.000Z");
 });
 
 const intent = (
@@ -218,4 +227,53 @@ test("a rule's closures scored per row and elsewhere", () => {
     elsewhere: 1,
     rows: [{ closed: 1, key: "plumber", of: 1 }],
   });
+});
+
+test("a morning's swap keeps what the copy appended since the last: a grown file's tail, a new file whole, never a rewrite", () => {
+  const dir = mkdtempSync(join(tmpdir(), "replay-own-"));
+  mkdirSync(join(dir, "episodes"));
+  writeFileSync(join(dir, "decisions.jsonl"), '{"id":"dec_1"}\n');
+  writeFileSync(join(dir, "episodes", "2026-03-01.jsonl"), "x".repeat(40));
+  const sizes = sizesOf(dir);
+  writeFileSync(join(dir, "decisions.jsonl"), '{"id":"dec_2"}\n', {
+    flag: "a",
+  });
+  writeFileSync(join(dir, "instructions.jsonl"), '{"id":"ins_1"}\n');
+  mkdirSync(join(dir, "units"));
+  writeFileSync(join(dir, "units", "2026-03-01.jsonl"), '{"id":"unit_1"}\n');
+  writeFileSync(join(dir, "episodes", "2026-03-01.jsonl"), "y");
+  expect(
+    ownTailsOf(dir, sizes)
+      .map(([p, b]) => [p, b.toString()])
+      .toSorted()
+  ).toEqual([
+    ["decisions.jsonl", '{"id":"dec_2"}\n'],
+    ["instructions.jsonl", '{"id":"ins_1"}\n'],
+  ]);
+});
+
+test("a Life card's preview is not an intent; its ask and an outside agent's card are", () => {
+  const card = (agent: string, previewed?: boolean) => ({
+    agent,
+    args: { question: "Send it?", ...(previewed ? { previewed } : {}) },
+    at: "2026-03-02T08:00:00.000Z",
+    tool: "request_decision",
+  });
+  expect(
+    [card("agt_aaaaaaaaaaaa"), card("agt_aaaaaaaaaaaa", true), card("hermes")]
+      .filter(isAsked)
+      .map((i) => i.agent)
+  ).toEqual(["agt_aaaaaaaaaaaa", "hermes"]);
+});
+
+test("the copy's own lines are kept from its first morning on, never only the last day's", () => {
+  const day1 = keptOf(new Map(), [["decisions.jsonl", Buffer.from("a\n")]]);
+  const day2 = keptOf(day1, [
+    ["decisions.jsonl", Buffer.from("b\n")],
+    ["instructions.jsonl", Buffer.from("c\n")],
+  ]);
+  expect([...day2].map(([p, b]) => [p, b.toString()])).toEqual([
+    ["decisions.jsonl", "a\nb\n"],
+    ["instructions.jsonl", "c\n"],
+  ]);
 });

@@ -1,4 +1,4 @@
-import { HOUR } from "../core/clock";
+import { HOUR, readEndOf } from "../core/clock";
 import { FULL_DISK, unreadable } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -547,13 +547,13 @@ const withFiles =
     showFiles(read(since, before), readFiles());
 
 /**
- * A source's reader with what he deleted applied (`deletedEventsOf`): the one way a source's words come in, the send paths
- * aside (`draft-send.ts`, which must send exactly what he approved).
+ * A source's reader with what he deleted applied (`deletedEventsOf`), never past a replayed copy's clock (`readEndOf`):
+ * the one way a source's words come in, the send paths aside (`draft-send.ts`, which must send exactly what he approved).
  */
 export const deletedReadOf =
   (name: string, read: (since: Date, before?: Date) => SourceEvent[]) =>
   (since: Date, before?: Date): SourceEvent[] =>
-    deletedEventsOf(name, read(since, before), deletionsNow());
+    deletedEventsOf(name, read(since, readEndOf(before)), deletionsNow());
 
 /** Whether search reads a source's text as passages (`passages.ts`): chats, mail, his own writing and his photos, one passage each. */
 export const isSearched = (s: Pick<Descriptor, "kind">) =>
