@@ -338,15 +338,20 @@ Unified attention matters (`records/attention.ts`, `memory/attention-state.ts`, 
 migration), `rev`, `matterKey`, `title`, `goal`, `nextStep`, `people` (folded dynamically via `people.refOf` at read
 time), `projects`, `areas`, `steps` (`obs_…`, to-do ledger keys, or canonical source refs), `impact`
 (`low` | `medium` | `high`), `evidence` (`strong` | `uncertain`), `delivery` (`private` | `offer`), `benefit`,
-`delayCost`, `unknowns`, `sources` (1–6 canonical `sourceRef`s with `at`, optional `channel` and `quote`), `state`
+`delayCost`, `unknowns`, `sources` (canonical `sourceRef`s with `at`, optional `channel` and `quote`: 1–6 from a model,
+every folded matter's after a fold), `state`
 (`open` | `offered` | `probably_done` | `done` | `dismissed`), `materialChange`, `deadline`, `nextCheck`,
 `snoozedUntil`, `notifiedAt`, `notifiedDeadline`, `notifiedVersions`, `closedAt`, `closingRefs`, `rejectedClosures`,
 `policyHash` (per-subject 16-hex SHA-256 of live `suppress`/`catch` rules), `feedback`, `primarySource` (the source
 record the matter is about; with `matterKey` its identity, and a new matter's id hashes both; absent on matters made
-before 3 Dec 2026, whose ids hash the key alone), `at`, `madeBy`, `schemaVersion`. A matter with no `nextCheck` is
+before 3 Dec 2026, whose ids hash the key alone), `foldedInto` (the matter it was folded into, same ending: written only
+by the fold, `foldOf` in `memory/matter-endings.ts`), `at`, `madeBy`, `schemaVersion`. A matter with no `nextCheck` is
 re-checked 1 to 14 days after its last revision, the day fixed by its id (`dueAtOf`).
 Read via `readAttentionMatters`: any revision whose `id`, `sources[].sourceRef`, or `steps[].ref` is deleted or cut
-under `deletionsNow()` is skipped, falling back to an earlier unaffected revision or hiding the matter whole.
+under `deletionsNow()` is skipped, falling back to an earlier unaffected revision or hiding the matter whole. A matter
+whose last revision is a fold reads as gone while the matter it went into is deleted or holds the fold; what was keyed
+to its id (a card's `matter`, a `matter:` instruction, a Later on `move:<id>`, an assignment's matter) holds on that
+matter (`matterNowOf`, `memory/matter-folds.ts`).
 
 ## matters.jsonl (legacy)
 

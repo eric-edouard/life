@@ -22,7 +22,8 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `publications.jsonl`: `publishUnits`.
 - `matter-icons.jsonl`: `pickMatterIcons`. His `matter-icon` or `matter-direction` correction wins.
 - `attention-matters.jsonl`: `appendAttentionMatter` (`memory/attention-store.ts`), single-line synchronous appends
-  outside `memory-lock.ts`; `readAttentionMatters` projects the latest revision per id not citing a deleted/cut source.
+  outside `memory-lock.ts` (the fold migration's under it); `readAttentionMatters` projects the latest revision per id
+  not citing a deleted/cut source, a folded matter gone while its holder holds it (`foldedInto`, `matterNowOf`).
   (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are legacy read-only logs retired in Phase 5.)
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
