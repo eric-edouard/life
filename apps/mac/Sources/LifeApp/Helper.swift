@@ -33,7 +33,10 @@ enum Helper {
     // compiled Bun helpers extract native addons (.node) into TMPDIR at runtime.
     let currentTmp = env["TMPDIR"] ?? ""
     var isDir: ObjCBool = false
-    if currentTmp.isEmpty || !FileManager.default.fileExists(atPath: currentTmp, isDirectory: &isDir) || !isDir.boolValue {
+    if currentTmp.isEmpty
+      || !FileManager.default.fileExists(atPath: currentTmp, isDirectory: &isDir)
+      || !isDir.boolValue
+    {
       env["TMPDIR"] = FileManager.default.temporaryDirectory.path
     }
     env["PATH"] = path

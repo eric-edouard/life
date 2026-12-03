@@ -199,7 +199,8 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
             == client(Integration.State.self))
     #expect(try quoted("host/integrations.ts", /group: ([^;]*);/) == client(Integration.Group.self))
     // The setup interview's tab and the block catalog's version, as the server writes them.
-    let interview = try #require(try source("desk/main-session.ts").firstMatch(of: /SETUP_INTERVIEW = "([^"]*)"/))
+    let prompt = try source("desk/main-session-prompt.ts")
+    let interview = try #require(prompt.firstMatch(of: /SETUP_INTERVIEW = "([^"]*)"/))
     #expect(String(interview.output.1) == Onboarding.setupInterviewTab)
     let catalog = try #require(try source("records/answer-blocks.ts").firstMatch(of: /const CATALOG = (\d+)/))
     #expect(String(catalog.output.1) == String(LifeBlock.catalog))
