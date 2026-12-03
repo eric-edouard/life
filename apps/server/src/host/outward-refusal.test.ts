@@ -3,7 +3,7 @@ import { startRun } from "../apify/backend";
 import { refuseOutwardInCopy } from "../core/replay";
 import { sendOnAnswer } from "../memory/decision-send";
 import { sendDraft } from "../memory/draft-send";
-import { writeVoiceServer } from "../sources/voice-server";
+import { writeVoiceServer } from "../sources/voice-server-call";
 import { changeTodoItem } from "./change-todo-item";
 
 const refused = /refused in a measured copy/;

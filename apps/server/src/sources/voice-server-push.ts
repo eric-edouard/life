@@ -3,8 +3,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { Push } from "../core/push";
 import { secretIn } from "../core/secret";
-import { writeVoiceServer } from "./voice-server";
-import { voiceServerMissing } from "./voice-server-call";
+import { voiceServerMissing, writeVoiceServer } from "./voice-server-call";
 
 /** A card's or an appointment's id for a push (`core/push.ts`): 16 hex of an HMAC of its ref under a key that never leaves the Mac, which the phone reads back from the connector (`read_inbox`, `read_appointments`), never the ref. */
 export const pushIdOf = (ref: string, key = secretIn("pushIdKey")) =>

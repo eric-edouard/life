@@ -65,7 +65,7 @@ const TOTAL_LINE_CAPS: Record<string, number> = {
   "apps/server/src/memory/units.ts": 855,
   "apps/server/src/memory/words.ts": 853,
   "apps/server/src/sources/matrix.ts": 818,
-  "apps/server/src/sources/voice-server.ts": 848,
+  "apps/server/src/sources/voice-server.ts": 842,
 };
 
 let code: Map<string, string> | undefined;

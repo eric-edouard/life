@@ -5,12 +5,15 @@ import { z } from "zod";
 import { clock, HOUR, iso } from "../core/clock";
 import { readJson } from "../core/files";
 import { digest } from "../core/hash";
-import { log } from "../core/log";
 import { LIFE_STATE_DIR } from "../core/paths";
-import { refuseOutwardInCopy } from "../core/replay";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import { isTimeZone } from "../core/time-zone";
-import { call, voiceServerMissing } from "./voice-server-call";
+import {
+  call,
+  voiceServerMissing,
+  type Write,
+  writeVoiceServer,
+} from "./voice-server-call";
 
 // Recorded conversations from the voice server's change feed (GET /changes), read with the owner's device token
 // (VOICE_TOKEN in .env). Reads only (the one read by POST is /search), except through `writeVoiceServer`: `forward` (his explicit corrections), `answerNamingQueue` (his voice answers) and `notifyPhone` (a push, `voice-server-push.ts`). The feed is a gap-free cursor (a seq, maybe marked `.<seq>`, kept as given): `since=0` is the whole archive, then each
@@ -785,7 +788,6 @@ function speakerTarget(a: Fix) {
   throw new Error("speaker needs: to or newName");
 }
 
-type Write = [method: string, path: string, body: unknown];
 /** The corrections Life forwards to the voice server, the owner's explicit ones (its other writes are `notifyPhone` and `answerNamingQueue`, `voice-speakers.ts`). Each names the fields it needs and the request it makes. */
 const FORWARDS: Record<
   string,
@@ -837,14 +839,4 @@ export async function forward(kind: string, a: Fix) {
     throw new Error(`${kind} needs: ${missing.join(", ")}`);
   }
   return await writeVoiceServer(...f.request(a));
-}
-
-/** One write to the voice server, logged before and after: its body's field names, never their values or the voice server's answer. */
-export async function writeVoiceServer(...[method, path, body]: Write) {
-  refuseOutwardInCopy("a write to the voice server");
-  const fields = body && typeof body === "object" ? Object.keys(body) : [];
-  log("voice.write", { fields, method, path, phase: "before" });
-  const after = await call(path, 60, body, method);
-  log("voice.write", { fields, method, path, phase: "after" });
-  return after;
 }
