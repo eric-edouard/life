@@ -1,13 +1,18 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Intent } from "@life/server/src/core/replay";
 import {
   answersScoreOf,
   baselineOf,
   groupScoreOf,
   isUsefulIntent,
+  ownTailsOf,
   ReplayCases,
   ruleScoreOf,
   scoresOf,
+  sizesOf,
   timelineOf,
 } from "./replay";
 
@@ -218,4 +223,23 @@ test("a rule's closures scored per row and elsewhere", () => {
     elsewhere: 1,
     rows: [{ closed: 1, key: "plumber", of: 1 }],
   });
+test("a morning's swap keeps what the copy appended since the last: a grown file's tail, a new file whole, never a rewrite", () => {
+  const dir = mkdtempSync(join(tmpdir(), "replay-own-"));
+  mkdirSync(join(dir, "episodes"));
+  writeFileSync(join(dir, "decisions.jsonl"), '{"id":"dec_1"}\n');
+  writeFileSync(join(dir, "episodes", "2026-03-01.jsonl"), "x".repeat(40));
+  const sizes = sizesOf(dir);
+  writeFileSync(join(dir, "decisions.jsonl"), '{"id":"dec_2"}\n', {
+    flag: "a",
+  });
+  writeFileSync(join(dir, "instructions.jsonl"), '{"id":"ins_1"}\n');
+  writeFileSync(join(dir, "episodes", "2026-03-01.jsonl"), "y");
+  expect(
+    ownTailsOf(dir, sizes)
+      .map(([p, b]) => [p, b.toString()])
+      .toSorted()
+  ).toEqual([
+    ["decisions.jsonl", '{"id":"dec_2"}\n'],
+    ["instructions.jsonl", '{"id":"ins_1"}\n'],
+  ]);
 });

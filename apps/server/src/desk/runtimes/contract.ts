@@ -3,7 +3,7 @@
 // `session-runtime.ts`). Each turn is one run the runtime starts: one subprocess whose turn end (`ended`) the desk's
 // turn lifecycle settles (`settleAgentTurn`, `desk/agent-turns/settle-agent-turn.ts`). The main session's runs (`talk`) share one process kept open across them.
 
-import type { Exchange } from "./session-exchanges";
+import type { Exchange } from "../../core/session-exchanges";
 
 /** The variable a runtime's process gets its door's key in (Claude expands it in the door's header; pi's extension reads it). */
 export const DOOR_KEY_ENV = "LIFE_DESK_KEY";

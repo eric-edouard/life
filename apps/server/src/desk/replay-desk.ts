@@ -1,0 +1,37 @@
+// `bun apps/server/src/desk/replay-desk.ts`: Life's own desk on one event of his matters replay (docs/operations.md,
+// "The replay"), run per event by `scripts/replay-life.ts` inside a replayed copy, its clock at the event. As production
+// runs: the watcher's today (units published, the attention pass on arrival), then the desk's ticks, every poll due
+// (arrivals, messages, calls, answers, deadlines, the dispatch), until a tick ends with none of its turns open, at
+// most `SETTLE_WITHIN`. Its writes go through its door (intents, kept and run in the copy). Refused anywhere but a
+// replayed copy.
+
+import { isReplayedCopy, MIN } from "../core/clock";
+import { publishToday } from "../host/watch";
+import { runAttentionArrival } from "../memory/attention-arrival";
+import { tick } from "./desk-clock";
+import { openDeskHelper } from "./desk-helper";
+
+/** An event's turns past this are left cut; the next event's start ends them (`endTurnsCutByRestart`). */
+const SETTLE_WITHIN = 20 * MIN;
+/** The pause between ticks while a turn runs (the helper's own is 5 s). */
+const TICK_MS = 2000;
+
+if (!isReplayedCopy()) {
+  throw new Error("replay-desk.ts runs in a replayed copy only");
+}
+// ponytail: no voice on the replay's arrival pass (the copy has no watcher store); chats and mail only.
+const today = await publishToday();
+await runAttentionArrival(today.evidence, today.people);
+const d = await openDeskHelper();
+const isTurnOpen = () =>
+  d.db.query("select 1 from turn where ended_at is null limit 1").get() !==
+  null;
+const until = performance.now() + SETTLE_WITHIN;
+// Two quiet ticks in a row: a wake a poll queued is started by the next tick's turns due.
+for (let quiet = 0; quiet < 2 && performance.now() < until; ) {
+  // biome-ignore lint/performance/noAwaitInLoops: one tick at a time, as the helper ticks
+  await tick(d, true);
+  quiet = isTurnOpen() ? 0 : quiet + 1;
+  await Bun.sleep(TICK_MS);
+}
+process.exit(0);

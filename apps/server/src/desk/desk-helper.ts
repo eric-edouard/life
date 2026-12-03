@@ -80,6 +80,29 @@ export async function desk() {
     postReportLine(openDesk(), { ...r, day: r.day ?? dayNow() });
     return 0;
   }
+  const d = await openDeskHelper();
+  let since = performance.now();
+  setInterval(() => {
+    if (performance.now() - since > HUNG_AFTER) {
+      console.error(`${clock().toISOString()} desk: a tick passed 5 minutes`);
+      // A crash like any other, so the crash card counts it.
+      log("run.error", { command: "desk", error: "hung", step: "crash" });
+      process.exit(1);
+    }
+  }, MIN);
+  for (let n = 0; ; n += 1) {
+    since = performance.now();
+    // biome-ignore lint/performance/noAwaitInLoops: one tick at a time, then a pause
+    await tick(d, n % POLL_EVERY === 0).then(() => Bun.sleep(TICK_MS));
+  }
+}
+
+/**
+ * The desk opened as its helper opens it, under its lock: the store brought to its shape (each step once), turns a
+ * restart cut ended, each one-off project's handoff held, then its door. The helper's loop and the replay's one event
+ * (`replay-desk.ts`) both start here.
+ */
+export async function openDeskHelper(): Promise<Desk> {
   await hold("desk");
   // The store's shape, before anything opens it. A refusal or a failure leaves the desk off, saying why, and the helper
   // idle until the app starts it again (its next start, or a change of his settings): one try per start, never a loop.
@@ -114,18 +137,5 @@ export async function desk() {
     log("desk.one_off_project", { ...errorOf(error), ok: false })
   );
   openDoor(d);
-  let since = performance.now();
-  setInterval(() => {
-    if (performance.now() - since > HUNG_AFTER) {
-      console.error(`${clock().toISOString()} desk: a tick passed 5 minutes`);
-      // A crash like any other, so the crash card counts it.
-      log("run.error", { command: "desk", error: "hung", step: "crash" });
-      process.exit(1);
-    }
-  }, MIN);
-  for (let n = 0; ; n += 1) {
-    since = performance.now();
-    // biome-ignore lint/performance/noAwaitInLoops: one tick at a time, then a pause
-    await tick(d, n % POLL_EVERY === 0).then(() => Bun.sleep(TICK_MS));
-  }
+  return d;
 }

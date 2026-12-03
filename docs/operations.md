@@ -496,8 +496,12 @@ first.
   copy: agent, arrivals, session id and path, cost). The run's **decision log** (`docs/evals/matters-replay/<run>/decisions.md`
   in his data, `scripts/replay-log.ts`): per case his steps and its arrivals, then per agent each decision (a draft in
   full with its recipient, a card, any other write) and each wake that saw its arrival and stayed quiet, with the
-  agent's last words from its own session (one reader per log format). Life's own column waits on its desk running in
-  the copy (#2042).
+  agent's last words from its own session (one reader per log format). **Life's own column:** `--agent life='bun
+  scripts/replay-life.ts'` runs Life's desk in the copy on every event (`desk/replay-desk.ts`: the watcher's today, its
+  units published and the attention pass, then the desk's ticks until its turns settle), its desk on pi on the outside
+  agents' route and key; its door's writes are intents (claims `agt_…`, the `life` column) and run in the copy, which
+  each morning's swap keeps (the copy's own appended lines laid back over the new commit). A pointer per turn (pi's own
+  session file, its lines before the turn), or an empty one for an arrival it woke no turn on: it stayed quiet.
 - To trace a wrong observation to its step: `bun life memory observation <obs_id>`, and `day` for an episode.
 
 ## Audits

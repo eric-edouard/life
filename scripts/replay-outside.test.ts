@@ -1,11 +1,15 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReplayEvent } from "./replay";
 import { replayTokens } from "./replay-connector";
-import { decisionLogOf, readHermesSession } from "./replay-log";
+import {
+  decisionLogOf,
+  readHermesSession,
+  readLifeSession,
+} from "./replay-log";
 import { onLifeRoute, wakeOf, wakeTextOf } from "./replay-outside";
 import { voiceLineOf } from "./replay-upgrade";
 
@@ -150,6 +154,12 @@ test("the decision log: per case, his steps and arrivals, then each agent's deci
         at: "2026-03-02T11:00:00.000Z",
         tool: "request_decision",
       },
+      {
+        agent: "agt_aaaaaaaaaaaa",
+        args: { reason: "waits on Kit", sources: ["obs_aaaaaaaaaaaa"] },
+        at: "2026-03-02T08:00:00.000Z",
+        tool: "set_wait",
+      },
     ],
     rows: [
       {
@@ -196,6 +206,15 @@ test("the decision log: per case, his steps and arrivals, then each agent's deci
         read: { answer: "[SILENT]", calls: [] },
         session: "s2",
       },
+      {
+        agent: "life",
+        arrivals: ["unit_9"],
+        at: "2026-03-02T09:00:00.000Z",
+        dollars: 0,
+        path: "",
+        read: { answer: "", calls: [] },
+        session: "",
+      },
     ],
   });
   const [plumber, gift] = log.split("## gift");
@@ -208,6 +227,47 @@ test("the decision log: per case, his steps and arrivals, then each agent's deci
   expect(gift).toContain(
     "2026-03-02T14:00:00.000Z: saw its arrival, stayed quiet\n  - why: [SILENT]"
   );
+  // Life's column: its desk agents' intents (claims `agt_…`) and its wakes, a quiet one with no session.
+  expect(plumber).toContain("### life\n\n- 2026-03-02T08:00:00.000Z: set_wait");
+  expect(gift).toContain(
+    "### life\n\n- 2026-03-02T09:00:00.000Z: saw its arrival, stayed quiet\n"
+  );
+});
+
+test("a Life desk turn reads from pi's session file, only its lines past the wake's start", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "replay-pi-")), "s.jsonl");
+  const said = (text: string, tool?: string) =>
+    JSON.stringify({
+      message: {
+        content: [
+          ...(tool ? [{ arguments: {}, name: tool, type: "toolCall" }] : []),
+          { text, type: "text" },
+        ],
+        role: "assistant",
+      },
+      timestamp: "2026-03-02T08:00:00.000Z",
+      type: "message",
+    });
+  writeFileSync(
+    path,
+    `${said("Earlier turn.", "write_notes")}\n${said("Waiting on Kit.", "set_wait")}\n`
+  );
+  const wake = {
+    agent: "life",
+    arrivals: [],
+    at: "2026-03-02T09:00:00.000Z",
+    dollars: 0,
+    path,
+    session: "s",
+  };
+  expect(readLifeSession({ ...wake, since: 1 })).toEqual({
+    answer: "Waiting on Kit.",
+    calls: ["set_wait"],
+  });
+  expect(readLifeSession({ ...wake, path: "" })).toEqual({
+    answer: "",
+    calls: [],
+  });
 });
 
 test("a replayed copy's old voice lines read with today's source name, other lines byte for byte", () => {
