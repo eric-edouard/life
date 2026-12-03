@@ -96,7 +96,7 @@ test("the desk writes a door file, private, for every session it recorded, an ol
   writeDoorFiles(desk);
   const file = join(DOORS_DIR, "sess-bakery-older.json");
   expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ agent: id });
-  expect(statSync(file).mode & 0o777).toBe(0o600);
+  expect((statSync(file).mode % 0o1000).toString(8)).toBe("600");
 });
 test("his turn outside a desk turn reads the packet and acts on the agent's one open assignment", async () => {
   agentWithSession("sess-bakery-2");
