@@ -113,7 +113,7 @@ Its message poll first hears voice notes with no line (`hearVoiceNotes`): readin
 
 Only `/mcp`, its OAuth, the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
 `voice-forward.ts`), the status reads and local messaging sign-in (`POST /network/sign-in`) behind the local key (loopback `Host`, no `Origin`), and the desk's door on loopback (one key per agent;
-`/guard`, `/spending`, `/session` by a loopback `Host` only; `/main-session` behind the local key). Never take the
+`/guard`, `/spending` by its agent's key; `/main-session` behind the local key). Never take the
 local key on the public port (`docs/architecture.md`, "Pages").
 
 One exception, on Windows: setup's page (`host/windows/setup-server.ts`, its files under `setup/`) on 127.0.0.1, on a port

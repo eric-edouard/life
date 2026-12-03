@@ -76,8 +76,18 @@ export async function rpc(
   );
   const body = res ? await res.text() : "";
   const data = body.split("\n").find((l) => l.startsWith("data:"));
-  return {
-    json: res?.ok ? JSON.parse(data ? data.slice(5) : body) : null,
-    res: res as Response,
-  };
+  const json = res?.ok ? JSON.parse(data ? data.slice(5) : body) : null;
+  // `wire`: each answer's text as it came, before the data tag is taken off (`unwrapped`).
+  const wire: string[] = [];
+  for (const c of json?.result?.content ?? []) {
+    wire.push(c.text);
+    c.text = unwrapped(c.text);
+  }
+  return { json, res: res as Response, wire };
 }
+
+const DATA_TAG =
+  /^<life-data from="[^"]*" note="[^"]*">\n([\s\S]*)\n<\/life-data>$/;
+
+/** A read's answer without its data tag (`core/data-tag.ts`: an agent token's reads are wrapped), for the tests that read its JSON. */
+export const unwrapped = (text: string) => DATA_TAG.exec(text)?.[1] ?? text;

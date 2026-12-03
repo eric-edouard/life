@@ -1,5 +1,5 @@
 // What the Life plugin asks the desk, as plain functions over a fetch passed in (the module's `$.http.fetch`, or a test's
-// handler). The desk decides everything: which session is an agent's, what its door does, what the send guard refuses.
+// handler), and the door files it reads (the module's `$.fs.read`). The desk decides everything: which session is an agent's, what its door does, what the send guard refuses.
 // Nothing here holds a rule of Life's but which turns are his.
 
 /** A fetch as the module's `$.http.fetch` answers: the status and the body read as text. */
@@ -56,16 +56,33 @@ export const FILE_TOOLS = new Set([
 export const isGuarded = (matcher: string, tool: string) =>
   new RegExp(`^(?:${matcher})$`).test(tool);
 
-/** The door of the agent whose session `session` is, or null when it is no agent's. Throws when the desk can't be asked. */
-export async function lookUpSession(fetch: Fetch, session: string) {
-  const r = await fetch(`${DOOR}/session/${encodeURIComponent(session)}`);
-  if (r.status === 404) {
+/** A file's text as the module's `$.fs.read` gives it; rejects when the file is missing. */
+export type ReadFile = (path: string) => Promise<string>;
+
+/**
+ * His own Life's door files under `home`: the desk's `DOORS_DIR` (`apps/server/src/desk/door-keys.ts`), in Life.app's
+ * state folder.
+ */
+export const doorsDirOf = (home: string) =>
+  `${home}/Library/Application Support/Life/state/desk/doors`;
+
+/** A session id a door file may be named by (`writeDoorFile`). */
+const SESSION_ID = /^[\w-]{1,100}$/;
+
+/**
+ * The door of the agent whose session `session` is, from that session's door file in `dir` (the desk writes one for each
+ * session of an agent), or null when it has none: no agent's.
+ */
+export async function lookUpSession(
+  read: ReadFile,
+  dir: string,
+  session: string
+) {
+  if (!SESSION_ID.test(session)) {
     return null;
   }
-  if (r.status !== 200) {
-    throw new Error(`the desk answered ${r.status}`);
-  }
-  return JSON.parse(r.text) as Door;
+  const text = await read(`${dir}/${session}.json`).catch(() => null);
+  return text === null ? null : (JSON.parse(text) as Door);
 }
 
 /** One JSON-RPC call to the door (stateless MCP over HTTP): its result. Throws on any failure. */

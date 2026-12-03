@@ -27,7 +27,7 @@ import {
 } from "../core/paths";
 import { pathInside, slashed } from "../core/platform";
 import { execOk } from "../core/proc";
-import { SECRETS } from "../core/secret";
+import { SECRET_DIRS, SECRETS } from "../core/secret";
 import { openReadOnly } from "../core/sqlite";
 import {
   EXCHANGE_COUNTS,
@@ -67,6 +67,7 @@ const KEPT_OUT = [
   MENTIONS,
   RECORDED_DAYS,
   ...Object.values(SECRETS),
+  ...Object.values(SECRET_DIRS),
 ].map((p) => pathIn(LIFE_STATE_DIR, p));
 /** Whether `p`, a path in Life's state, is kept out or inside a kept-out folder. */
 const isKeptOut = (p: string) =>
@@ -259,7 +260,7 @@ function leftOut(projectFiles: string[]) {
     /** A project's files that could not be copied (a socket, an unreadable file, a store that won't open). */
     projectFiles,
     secrets:
-      "the secret files (SECRETS: Life's own sign-in, the ask cursor, the app's key, the bridges' account, gog's keyring password, and the sign-in keys: OpenRouter's is made again by `life sign-in openrouter`): apps pair again and the bridges' account logs in again, unless they are copied by hand",
+      "the secret files (SECRETS: Life's own sign-in, the ask cursor, the app's key, the agents' door files, the bridges' account, gog's keyring password, and the sign-in keys: OpenRouter's is made again by `life sign-in openrouter`): apps pair again and the bridges' account logs in again, unless they are copied by hand",
   };
 }
 

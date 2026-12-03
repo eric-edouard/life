@@ -59,7 +59,6 @@ const CAPS: Record<string, number> = {
  * length, lowered as it shrinks; once <= 800 it leaves this list.
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
-  "apps/server/src/host/http/mcp.ts": 801,
   "apps/server/src/memory/decisions.ts": 820,
   "apps/server/src/memory/delete-from-memory.ts": 804,
   "apps/server/src/memory/memory-files.ts": 829,

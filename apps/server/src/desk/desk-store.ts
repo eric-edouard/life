@@ -17,6 +17,7 @@ import type { Decision } from "../memory/decision-lines";
 import { askPlaceOf } from "../memory/memory-files";
 import type { LedgerEntry } from "../records/ledger-entry";
 import type { AgentWait, QuietLine } from "../records/registered-agent";
+import { writeDoorFile } from "./door-keys";
 import type { Runtime } from "./runtimes/contract";
 
 // The desk's store (`LIFE_STATE_DIR/desk/desk.sqlite`, WAL): the one state of the desk. Every rule reads its rows and
@@ -542,7 +543,7 @@ export const postReportLine = (
 
 /**
  * Records the fresh session turn `turn` of `a` started (`started`): the one before it ended as `fresh`, the agent and the
- * turn pointed at it. A write that fails is logged: its run goes on, watched.
+ * turn pointed at it, and its door file written (`writeDoorFile`). A write that fails is logged: its run goes on, watched.
  */
 export function recordSession(
   { db }: Desk,
@@ -568,6 +569,7 @@ export function recordSession(
       ]);
       db.run("update turn set session = ? where id = ?", [started.ref, turn]);
     })();
+    writeDoorFile(a.id, started.ref);
   } catch (error) {
     log("desk.runtime", {
       agent: a.id,
