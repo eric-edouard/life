@@ -290,7 +290,8 @@ const reads = new Map<string, Kept<unknown>>();
  * An append-only file as `add` folds its rows, kept per process (`readFolded`): a read parses only the complete lines
  * appended since the last one; a file replaced or rewritten (`writeWhole`: a migration, a restore, a test) is read whole
  * again. A grown file gets a new result (`start(last)` copies the last one, then its new rows are added), so a result
- * already returned never changes: callers only read it. One fold per path.
+ * already returned never changes: callers only read it. Kept per path and fold: two readers folding the same file
+ * differently (the corrections, as matter pins and as a migration's list) never get each other's result.
  */
 // ponytail: the fold stays in memory and grows with its file (verdicts most): keep less state in an only-growing file
 // if that bites.
@@ -301,18 +302,19 @@ export function readAppended<T, F>(
   add: (acc: F, row: T) => void
 ): F {
   const kept = reads as Map<string, Kept<F>>;
+  const key = `${path}\0${start}\0${add}`;
   const s = statSync(path, { throwIfNoEntry: false });
-  const last = kept.get(path);
+  const last = kept.get(key);
   if (s && last && isSameFile(last, s)) {
     return last.acc;
   }
   const fd = openIfThere(path);
   if (fd === undefined) {
-    kept.delete(path);
+    kept.delete(key);
     return start();
   }
   try {
-    return readFolded(kept, path, fd, (before) => {
+    return readFolded(kept, key, fd, (before) => {
       const lines: string[] = [];
       return {
         // Parsed before any is added: a bad line throws and leaves the last read as it was.
