@@ -175,11 +175,7 @@ export const AttentionControl = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("snooze"), until: isoDateTime }).strict(),
   z.object({ kind: z.literal("useful") }).strict(),
   z.object({ kind: z.literal("not_useful") }).strict(),
-  z
-    .object({
-      closingRef: z.string().min(1),
-      kind: z.literal("reject_closure"),
-    })
-    .strict(),
+  /** His Undo of a closure (Reopen, or No on "Is this done?"): every ref that closed it can never close it again. */
+  z.object({ kind: z.literal("reject_closure") }).strict(),
 ]);
 export type AttentionControl = z.infer<typeof AttentionControl>;

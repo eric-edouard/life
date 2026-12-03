@@ -440,11 +440,15 @@ export function applyControl(
     case "reject_closure": {
       const { closedAt: _c, closingRefs: _k, ...openBase } = base;
       const rejected = [
-        ...new Set([...(current.rejectedClosures ?? []), control.closingRef]),
+        ...new Set([
+          ...(current.rejectedClosures ?? []),
+          ...(current.closingRefs ?? []),
+        ]),
       ];
       return {
         ...openBase,
-        rejectedClosures: rejected,
+        ...(rejected.length > 0 ? { rejectedClosures: rejected } : {}),
+        snoozedUntil: null,
         state: "open",
         steps: current.steps.map(({ ending: _e, ...s }) => s),
       };

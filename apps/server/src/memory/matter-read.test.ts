@@ -11,11 +11,6 @@ import { isMailerHandle } from "./units";
 
 const pad = (n: number) => String(n).padStart(12, "0");
 const [GRAN, PARTNER, SHOP] = ["person:gran", "person:partner", "person:shop"];
-const NAMES: Record<string, string> = {
-  [GRAN]: "Gran",
-  [PARTNER]: "Partner",
-  [SHOP]: "Shopkeeper",
-};
 
 const obs = (n: number, day: string, over: Partial<Observation>) =>
   ({

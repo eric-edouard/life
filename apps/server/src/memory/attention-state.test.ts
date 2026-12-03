@@ -263,13 +263,10 @@ test("resolve requires fresh-read verification, enforces two-tier closure, and s
   expect(closed.matter.state).toBe("done");
   expect(closed.matter.closingRefs).toEqual(["msg:gmail|m_paid"]);
 
-  // Owner rejects that specific closure -> reopens and blocks ONLY (matterId, msg:gmail|m_paid).
+  // His Undo rejects that closure -> reopens and blocks ONLY (matterId, msg:gmail|m_paid).
   const reopened = applyControl(
     closed.matter,
-    AttentionControl.parse({
-      closingRef: "msg:gmail|m_paid",
-      kind: "reject_closure",
-    }),
+    AttentionControl.parse({ kind: "reject_closure" }),
     { at: T2, policyHash: POLICY }
   );
   expect(reopened.state).toBe("open");

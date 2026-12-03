@@ -251,40 +251,15 @@ export function endAttentionSteps(
 }
 
 /**
- * Reopens a closed or `probably_done` `AttentionMatter` by owner word: rejects every ref in
- * `closingRefs` (so none of them can re-close the matter) and appends a clean open revision.
+ * Reopens a closed or `probably_done` `AttentionMatter` by his Undo: `reject_closure` (`applyControl`), so none of
+ * its closing refs can close it again. None while it is open.
  */
 export function reopenAttentionMatter(
   matterId: string,
   opts: { file?: string; now?: Date } = {}
 ): AttentionMatter | undefined {
-  const file = opts.file ?? ATTENTION_MATTERS;
-  const current = findAttentionMatter(matterId, file);
-  if (!current || current.state === "open" || current.state === "offered") {
-    return undefined;
-  }
-  const now = opts.now ?? clock();
-  const policyHash = attentionPolicyHash(
-    subjectOfMatter(current),
-    attentionRulesNow(now)
-  );
-  const rejected = [
-    ...new Set([
-      ...(current.rejectedClosures ?? []),
-      ...(current.closingRefs ?? []),
-    ]),
-  ];
-  const { closedAt: _c, closingRefs: _k, ...openBase } = current;
-  const next: AttentionMatter = {
-    ...openBase,
-    at: now.toISOString(),
-    policyHash,
-    ...(rejected.length > 0 ? { rejectedClosures: rejected } : {}),
-    rev: current.rev + 1,
-    snoozedUntil: null,
-    state: "open",
-    steps: current.steps.map(({ ending: _e, ...s }) => s),
-  };
-  appendAttentionMatter(next, file);
-  return next;
+  const current = findAttentionMatter(matterId, opts.file);
+  return current && current.state !== "open" && current.state !== "offered"
+    ? recordAttentionControl(matterId, { kind: "reject_closure" }, opts)
+    : undefined;
 }
