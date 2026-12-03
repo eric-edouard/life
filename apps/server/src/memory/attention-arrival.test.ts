@@ -8,7 +8,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MAX_REJECTED_TRIES, runAttentionArrival } from "./attention-arrival";
+import {
+  MAX_CHUNK_ITEMS,
+  MAX_CHUNKS_PER_TICK,
+  MAX_REJECTED_TRIES,
+  runAttentionArrival,
+} from "./attention-arrival";
 import type { ObserverReaders } from "./attention-observer";
 import { readAttentionMatters } from "./attention-store";
 import { deletionsOf } from "./deletions";
@@ -259,6 +264,45 @@ describe("runAttentionArrival", () => {
     rewrite((v) => `${v.split(" ")[0]} ffffffffffffffff`);
     expect((await run()).items).toBe(1);
     rewrite((v) => v.split(" ")[0] ?? v);
+    expect((await run()).items).toBe(0);
+  });
+
+  test("a unit longer than one tick's chunks screens only its unseen lines on the next tick", async () => {
+    const dir = tempDir();
+    const count = MAX_CHUNK_ITEMS * MAX_CHUNKS_PER_TICK + 1;
+    const base = sampleBuilt();
+    const long: Built = {
+      ...base,
+      messages: Array.from({ length: count }, (_, i) => ({
+        at: new Date(
+          Date.parse("2026-12-02T08:00:00.000Z") + i * 1000
+        ).toISOString(),
+        fromMe: false,
+        id: `m${i}`,
+        sender: "person:p-one",
+        text: `Line ${i}`,
+      })),
+      unit: {
+        ...base.unit,
+        stats: { chars: count * 7, fromMe: 0, items: count },
+      },
+    };
+    const run = () =>
+      runAttentionArrival(
+        { built: [long], fileEvents: [], fileLines: new Map() },
+        people,
+        {
+          appointments: false,
+          file: join(dir, "attention-matters.jsonl"),
+          filterAsk: async () => ({ review: false }),
+          now: new Date("2026-12-02T10:20:00.000Z"),
+          online: async () => true,
+          readers: stubReaders,
+          seenPath: join(dir, "attention-seen.json"),
+        }
+      );
+    expect((await run()).items).toBe(count);
+    expect((await run()).items).toBe(1);
     expect((await run()).items).toBe(0);
   });
 });

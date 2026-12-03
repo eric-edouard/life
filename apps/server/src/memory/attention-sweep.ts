@@ -154,18 +154,25 @@ export async function sweepAttentionMatters(
 
   const applied: AttentionMatter[] = [];
   const failed: string[] = [];
+  // The pool as this sweep leaves it: a look at one matter may revise another that comes later.
+  const pool = new Map(matters.map((x) => [x.id, x]));
   const record = (next: AttentionMatter) => {
     if (opts.persist !== false) {
       appendAttentionMatter(next, file);
     }
     applied.push(next);
+    pool.set(next.id, next);
   };
 
-  for (const m of due) {
+  for (const queued of due) {
+    const m = pool.get(queued.id) ?? queued;
+    if (m.rev !== queued.rev) {
+      continue; // revised earlier in this sweep: its next look waits for its new nextCheck
+    }
     try {
       // biome-ignore lint/performance/noAwaitInLoops: isolated per-matter sweep so one failure never starves the rest
       const res: ObserveResult = await observeAttention(
-        { items: [], lookup: matters, matters: [m] },
+        { items: [], lookup: [...pool.values()], matters: [m] },
         {
           ask: opts.ask,
           engine: opts.engine,

@@ -168,6 +168,10 @@ function collectChatItems(
       formatted.push(lineText);
       keys.push(rawKey);
       itemRefs.push(ref);
+      // A line an earlier tick screened stays out; its unit waits for the rest (`itemRefs`) before its keys are seen.
+      if (ref in seen) {
+        continue;
+      }
       items.push({
         at: l.at,
         channel: a.unit.unit.source,
