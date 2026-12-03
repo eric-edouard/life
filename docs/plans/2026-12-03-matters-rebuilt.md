@@ -1,133 +1,70 @@
-# Matters, rebuilt from what the owner actually did (3 Dec 2026)
+# Working a matter together (3 Dec 2026)
 
-Explanation: why Life did nothing for the owner for two weeks, and the shape that replaces matters, agents and cards
-as the way Life gets things done. Merged from two independent designs (Fable and Gemini Neon, each with the same
-brief, the live data read-only, and the code of Nod, Cindy, OpenClaw and OpenBot). Builds after
-`2026-12-03-borrowed-to-nine.md`; supersedes its A2.
+Explanation for developers. In Life.app, the owner opens a dispute and says “Use the latest reply to revise the draft for my father.” The reply is already in the matter. The owner edits the draft, taps to send the exact text, then says “Handle the next step.” The conversation continues on the same matter. This is the first acceptance test on a Mac with Life installed and T3 Code absent.
 
-## The evidence
+## Where work stopped
 
-We replayed 19 Nov to 3 Dec: 172 things he handled, 123 after dedupe, 63 matters. He marked each one (handle,
-prepare, tell, out; when) and wrote notes. The case file is his, so it lives in his data repo, never here; tests
-here use a made-up fixture of the same shape.
+The private 19 Nov to 3 Dec replay covers 63 outcomes. Life recognized 38, split 15, partly recognized five and missed five. Of 59 answers about action, 47 asked Life to handle, four to prepare, three to tell and five to stay out. Timing was answered separately: 53 now and one that day. These are labels for this replay, not defaults for other people.
 
-- He wanted Life to handle 47 of 59, prepare 4, tell 3, stay out of 5; "right away" for 53.
-- Life's matters against his: 38 the same, 15 split into 79 (the house dispute 14, a client pilot 13),
-  5 partial, 5 missing. He wants 16 of the splits as one.
-- Today's score: grouping 38/63, facts that should close a matter 0/5, his rules respected 0/9, what he wanted 0/59.
+The 3 Dec store had 433 distinct matters, 428 marked offered and 418 without a next check. An offer in that store does not prove delivery. The six project agents were stopped (one on 25 Nov, five on 26 Nov). Automatic hand-out was unset. Five traces show why simply turning it on would fall short:
 
-## Why Life did nothing
+| Case | Evidence and consequence |
+|---|---|
+| A transfer | `matter_534c668bbd5f` was offered without a next check. Even with a worker, the useful result is payment details ready for the owner. Only the owner pays. |
+| Tax details | `dec_bcc56c50fe04` was withdrawn to make room for a bill. The desk permits one pending card per assignment. Independent work competed for the same spot. |
+| A shop report | The withdrawal of `dec_e080b8fc9c28` cites an email the owner had already sent from another inbox. The draft needed a check across connected sent folders. |
+| Supplier orders | The instruction was already converted to suppress (`ins_7d5633ad666f`). Existing supplier matter `matter_2c8fbb3f41df` was still offered without a check. |
+| An erased computer | `matter_102b856b0088` already cited the confirmation, `obs_8cbaf11a000b`, even listing it as a to-do step. Finding more messages alone would leave the error intact. |
 
-1. All six project agents stopped on 25–26 Nov and never restarted; the hand-out (`desk.handOut`) is off.
-2. The Personal agent files house, his client and shop work as "noise, not mine", and one open card per assignment
-   lets one unanswered card block every arrival behind it.
-3. His old instruction "don't ask him about code" silenced all client work.
-4. Cards were the only channel: 118 asked in a week, 29 answered. 85% of agent turns ended `waited`. His own
-   sit-down sessions sent more through Life than Life's agents did.
-5. The unit is an obligation, not a thing he is getting done, and an agent holds a whole project's matters.
-6. The attention migration froze 418 matters (fixed by A1, #2021).
-7. A rule he stated (the shop manager handles supplier orders) was stored as `what-to-ask`, read by nothing, and
-   never applied to the nine matters already open. A closing fact (the old MacBook already erased) sat in another
-   chat; nothing re-read the matter when that person wrote.
+## The matter and its seat
 
-## The shape
+A matter is one outcome the owner can recognize as finished. Store the ending, steps, cited evidence, open premises, projects, current draft and next check. Shared people and projects find candidates. Combine steps only when their endings match. Independent outcomes may share a conversation in Life: the dispute can stay split as requested while one drafting conversation draws on its linked steps. Label each draft with its matter and recipient. A registration may touch two projects. The owner's merge or split pins the grouping and preserves links, source IDs and history.
 
-### 1. A matter is one thing he is getting done, with one ending
+The desk dispatches work directly on a matter within the spending stop. One worker holds a matter at a time. A small errand can finish in one turn. A longer conversation can sleep or restart from the matter, its source references, draft revisions and latest owner input. Ask Life routes the owner's words there. Project context is available without a standing project agent.
 
-What the observer writes today (one obligation) becomes a **step** inside a matter. The observer files each need
-into the open matter with the same ending (shown candidates by people, chats and project), else opens one. A matter
-has a home project and may touch others; a project is context only (directory entry, situation, rules, repos),
-never a unit of work. His word regroups ("these are one", "separate"). One matter store replaces the two that exist
-today (`memory/matters.jsonl` and the attention store).
+The native thread on Mac and iPhone shows the last useful result, who has the next step, and editable drafts. New relevant messages, calls and mail arrive as cited data even during editing. Preserve unsaved edits and show changed evidence beside the draft. Opening to read leaves control unchanged. Editing or choosing **I'm handling it** takes control before a background action can commit. A worker must read the latest owner revision before finishing or proposing an act. A stale card must show the revised draft for fresh approval. Keep the existing cross-matter check for two drafts addressed to the same chat.
 
-### 2. Every matter has one agent thread; its file is its memory
+For code, the native thread holds the brief, conversation, changed files, questions and PR result. The desk delegates edits to a coding agent in an isolated project worktree on the user's chosen runtime. Ship a coding-agent route usable with the packaged runtime and configured provider; optional local Claude or Codex installations can serve the same role. Life's memory and coordination processes never edit the repo. Takeover pauses autonomous turns and lets the owner direct the same coding agent inside Life; hand-back resumes from its recorded checkpoint. A merged PR closes the coding step only if it meets the stated ending.
 
-The desk opens the matter's thread at its first work; an errand ends in its first turn. Every wake opens with the
-matter file (record, lines in time order, notes, drafts), so a thread that outgrows its context starts fresh. New
-messages from the matter's people and chats reach its thread as data. The main session coordinates: his words
-about a matter go to its thread. Project agents, the Personal agent, the hand-out pace, the new matter check, the
-your-move card and the one-card-per-assignment lock are deleted.
+T3 Code is an optional additional seat with its own installation and provider costs. For the owner who uses it, launch or resume one worktree thread for the coding step. Bind its ID to the matter, brief it with the goal, repo, acceptance condition and scoped references. Follow questions, PR and checks into Life. On takeover, yield in that very T3 thread; on hand-back, resume it once. A Life-opened T3 thread may use full access and merge after the debt verdict on the current head. Verify local daemon access, authenticated control signals and duplicate-event handling before enabling the adapter. Never infer a human turn from a text prefix. External content enters through data reads, never as a coding instruction. Keep Life's outputs out of memory ingestion.
 
-### 3. The seat: where he works a matter with its agent
+## Who acts next
 
-He often edits a draft or needs a back-and-forth. The **seat** is where he sits with a matter's own thread: Life
-keeps gathering into it, he talks, drafts change, and a send is still a card he taps. Nothing is pasted either way.
+Mode describes the permitted work: handle does the next authorized step, prepare stops at a draft, tell delivers the requested information, out stays silent. Control says who moves next:
 
-- **Every user: Life.app is the seat.** The matter's page on the phone and the Mac is a conversation with that
-  matter's thread, running on Life's own runtimes (pi, Claude, Codex). This is the product; it needs nothing else
-  installed.
-- **A user with T3 Code (the owner): T3 is another seat** for the same thread, behind the same contract. For code
-  (client work) and long cases like the house, Life opens a T3 thread, briefs it with the matter
-  file, feeds it new lines (`t3_thread_send`, tagged `life:` so Life tells its messages from his), and reads back
-  a typed result (status, summary, next step, PR) into the matter file. He takes over by typing there.
-- **Code without T3:** Life never writes code. It hands the work to the user's registered coding agent (Claude
-  Code, Codex), or, with none, tells the user.
+- Life holds an eligible matter and may start without a Start tap. The owner's spoken or written instruction overrides the default within its scope.
+- While the owner holds it, Life gathers evidence. A sent reply or commit can satisfy a step. Mere inactivity, leaving a window and unrelated messages never transfer control. On a relevant missed milestone, Life may quietly prepare the next step within the chosen mode. Only a hand-back or a previously stated condition returns control.
+- A wait records the expected fact, who or what can supply it, and a next check. On a matching reply or expiry, reread the evidence and resume only if work remains. “Not now” defers the matter. Without a date, keep a private recheck and await a relevant change or owner direction. A scheduler check is never itself permission to interrupt.
+- Close on cited completion, a disproved premise or the owner's dismissal. Compare each new fact and the matter's existing sources with the ending before starting, drafting or waking. A bank notice alone does not establish a balance. Where requested, tell once; keep the conditional work quiet. A later recollection can dissolve a gift errand from that point onward. Reopen only on changed evidence. Undo restores a mistaken closure.
 
-"Sit down" on any matter opens its seat; T3 is used only where it's registered. The first spike of step 5 checks
-that the desk can drive T3's thread tools from outside a T3 thread.
+Instructions come from words addressed to Life, including a card note. Echo a standing rule with Undo and apply it immediately to every matching open matter and future arrival. Delegation names who handles it. An instruction to handle grants work within existing powers. Use the shared precedence reader: later words replace only the scope they address. Keep earlier code restrictions elsewhere. Timing and importance come from the owner's words. Messages in the owner's name still require a tap on the exact draft; payments stay with the owner.
 
-### 4. Who has it
+## Build order and replay gates
 
-| State | Life | Enters by |
-|---|---|---|
-| **Life has it** | works up to the next send or payment, then shows the finished thing | default for a matter of his own; his "handle that" |
-| **He has it** | gathers and files, silent | "I'm handling it"; he types in the seat; he did Life's step himself |
-| **Waiting** | nothing until a person's line or a date | someone's "hold off"; his "not now"; Life's own wait |
-| **Out** | nothing | his rule; "I don't care" |
+These are acceptance targets. Score chronologically using only evidence available at each turn. Also replay the owner's answers at their recorded point to test corrections. Keep the real cases local and commit fictional equivalents. Report missing evidence and inapplicable cases separately. Reuse the bounded observer, delivery, instruction precedence and runtime work in the [borrowed features plan](2026-12-03-borrowed-to-nine.md).
 
-Only his words, his observed acts and dates move it; nothing predicts. A matter he holds that passes its date with
-no act of his gets its next step prepared quietly and one line: "ready if you want it".
+- [ ] 1. Build the replay reader. Reproduce 63/63 rows, the four coverage counts and 59 action labels. Track first useful result versus first manual step; an offer, wake or payment reminder alone earns no execution credit.
+- [ ] 2. Group by ending on a copy. Preserve all 16 “one” and both “fine” answers; leave unanswered groupings unscored. Show the before-and-after list with step and draft links. Only on the owner's OK may the app run the migration under lock.
+- [ ] 3. Implement evidence checks and one wait. Require a next check on every open replay matter. Close the computer case on its existing source; hold the repair until the matching reply or due review; test silence and reply separately. Defer the agreement on request. Credit no gift refusal before evidence exists.
+- [ ] 4. Apply instructions and modes. Match 59/59 explicit action choices after input, suppress all nine covered supplier records after the rule, preserve unrelated work and score all 54 timing answers separately. Verify newer scoped permission leaves unrelated code restrictions intact.
+- [ ] 5. Dispatch per matter. For all 47 handle labels, report authorized steps finished, approval-ready results, waits with evidence, and missing prerequisites separately. Replay concurrent tax and bill work with zero withdrawals to free a slot; require zero duplicate drafts after a relevant sent email.
+- [ ] 6. Deliver the native thread against the Life design skill. Replay the dispute on Mac and phone, including two recipients, a mid-edit arrival, takeover and hand-back. Require zero pasted source messages, stale sends or lost edits. Exercise the same controls on a packaged coding agent with T3 absent.
+- [ ] 7. Add the optional T3 adapter after a local integration spike. Repeat the client pilot in both seats. Require one thread across T3 takeover and return, one verified result in Life, and unchanged scores on all 63 rows with T3 unavailable.
 
-### 5. Rules he states once
+## Decisions
 
-Rules stay instructions, with three repairs: heard wherever he talks to Life (card notes included) and said back
-with Undo; applied at once to every open matter in scope; and able to grant (`handle`), not only silence. "The shop
-manager handles supplier orders" closes the nine supplier matters at once.
+Nod records a task revision and the revision its worker has applied. Use that distinction to catch unread edits. Cindy continues a task across devices and coding runtimes. Use that continuity inside Life. OpenClaw separates standing orders from session attachment. Likewise, opening a seat grants no new authority. The local OpenBot checkout contained no source, so this plan relies on no claim about its behavior.
 
-### 6. One wait per matter, always with a reopen date
-
-On whom, until when, what reopens it. "Hold off, maybe I have a solution" holds the door repair and reopens it when
-the manager stays silent. His "not now" is the same wait.
-
-### 7. Facts that close a matter
-
-- A person on a matter writes: the matter is re-read (catches the erased MacBook). Every mail account is read.
-- A premise about him (a mass notice from a bank or broker) is never offered as work: it is asked once
-  ("anything there?"), and his answer stays as a fact on that organization.
-
-## The owner's rulings (3 Dec)
-
-- Life starts work on any matter of his own without his Start, within the spending stop. Replaces the 18 Nov rule.
-- A T3 thread Life opens works at full access and merges on the debt verdict, like his own coding threads.
-- Folding the stored matters into the new shape is a migration: built on a copy, the before-and-after list shown,
-  run only on his OK.
-- Life.app must work for users without T3 Code (it is being packaged for them): T3 is one seat, never the only one.
-- Unchanged: a message in his name is a card he taps (his Trust & Safety plan may change that); payments stay his
-  hand (his Credential Handoff plan).
-
-## Build, in order
-
-Each step is scored by replaying the 63 matters.
-
-- [ ] **0. The replay.** The case file in his data repo, a made-up fixture here, six scores: grouping, facts
-  closing, rules respected, control matches his answer, holds, prepared before he did it by hand.
-- [ ] **1. A matter is a thing.** Steps filed into matters, one store, regroup by his word, the fold migration.
-  Target: grouping 57/63; house 14 to 1, the client pilot 13 to 1.
-- [ ] **2. Rules and facts.** Card notes reach the rule reader, `handle` grants, re-apply on a new rule, re-read on
-  a person's line, every mail account, the premise question. Target: supplier matters shown 0/9, facts closing 4/5.
-- [ ] **3. Control and the one wait.** The four states, their signals, the stall line. Target: 54/59 match his answers.
-- [ ] **4. One thread per matter.** Delete project agents, the Personal agent, the hand-out, the one-card lock, the
-  your-move card. Target: turns that change nothing under 10% (85% today).
-- [ ] **5. The seat on Life.app.** The matter's page as a conversation with its thread, phone and Mac. Target: a
-  week on one matter with nothing pasted by hand.
-- [ ] **6. T3 as a seat.** Spike first, then open, brief, feed and read back T3 threads; take-over and hand-back.
-  Target, live: one client matter worked in T3, taken over and handed back once.
+- Keep “matter” and group by ending. A one-step errand can grow without changing type.
+- Preserve one durable conversation with restartable workers. A project and a running process have different lifetimes from the work.
+- Ship the native seat first. Every user can direct drafts and coding work from Life.
+- Separate mode from control. An owner can take over even a prepare-only matter.
+- Use explicit hand-back and evidence-based waits. Idle time establishes neither intent nor urgency.
+- Reconcile standing rules and closing facts across existing work. A global timeout or another question per notice would miss evidence already held.
+- Keep draft collision checks and native runtimes. Remove the shared assignment bottleneck once the replacement passes replay.
 
 ## Debt plan
 
-Track: strict (desk, memory writers, a migration, prompts)
-Signed: anthropic/claude-opus-5-5 (effort: medium)
-Shape: one matter store, one thread per matter, one seat contract (Life.app, T3), one wait, one control state.
-Deletes: the attention store as a second matter store, project agents and the Personal agent, the hand-out and its
-pace, the new matter check, the your-move card, the one-card-per-assignment lock, the assignment's own wait.
-Kept: Life's own runtimes (users without T3 need them); A2 of the borrowed plan is dropped (#2011), R4 held (#2014).
+Strict track for desk, memory writers, migrations and sends. Keep one matter history, one wait and one dispatcher. Retire hand-out pacing, project holders, duplicate assignment waits and the one-card-per-shared-assignment gate. Retain the send guard, append-only history, runtime adapters and delivery gate. Inventory their callers and count additions and deletions in each PR before implementation. Rebuilding is allowed; migration cost cannot decide the design. The four later plans retain trust and safety, execution reliability, procedural memory and evaluation, and credential handoff.
+
+Written by gpt-6.2-astra (high) as the neutral merge of two independent designs (claude-fable-5-2, gemini-4-neon) and their cross-critiques; checked against the owner's rulings by anthropic/claude-opus-5-5.
