@@ -103,7 +103,8 @@ interface TurnState {
   /** His words are what he tapped (`MainSessionAsk.tap`). */
   isTap: boolean;
   say: (l: MainSessionLine) => void;
-  words: string;
+  /** His words of the ask, then of each ask steered into its turn. */
+  words: string[];
 }
 const turnsOf = new WeakMap<Desk["db"], Map<number, TurnState>>();
 const turnsIn = (db: Desk["db"]) => {
@@ -120,7 +121,7 @@ const turnsIn = (db: Desk["db"]) => {
 export function hisWordsIn(desk: Desk, turn: number | undefined, said: string) {
   const words =
     turn === undefined ? undefined : turnsIn(desk.db).get(turn)?.words;
-  const found = words === undefined ? null : locate(said, [words]);
+  const found = words === undefined ? null : locate(said, words);
   if (!found) {
     throw new Error(
       "Not done: `said` must be his own words of this ask, verbatim (8 characters at least)."
@@ -280,6 +281,10 @@ async function answer(
     asked();
     handle.phase = "running";
     handle.cancelRun = running.cancelRun;
+    // A Stop that came while the steer was on its way stops the turn it went into.
+    if (handle.abort.signal.aborted) {
+      await handle.cancelRun?.();
+    }
     return steeredEnd(db, entry, await running.ended);
   }
   const before = q.last;
@@ -401,7 +406,7 @@ async function answerNow(
     isSpoken: ask.spoken !== undefined,
     isTap: ask.tap === true,
     say,
-    words: ask.words ?? "",
+    words: [ask.words ?? ""],
   };
   const heard = hearAnswer(desk, entry, ask.catalog, say, (emoji) =>
     lifeReacts(desk, entry, emoji, say)
@@ -440,13 +445,13 @@ async function answerNow(
         handle.cancelRun = cancelRun;
         handle.steer = async (next) => {
           // His words of the steered ask count as this ask's (`hisWordsIn`) from before the turn can act on them.
-          const { words } = state;
-          state.words = `${words}\n${next.words ?? ""}`;
+          const words = next.words ?? "";
+          state.words.push(words);
           const isTaken = await runtime
             .steer(run.ref, steeredOf(db, next))
             .catch(() => false);
           if (!isTaken) {
-            state.words = words;
+            state.words.splice(state.words.lastIndexOf(words), 1);
           }
           return isTaken;
         };

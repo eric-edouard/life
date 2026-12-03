@@ -54,6 +54,8 @@ interface Kept {
   /** It answers him (`talk`, `keep`): opened at an ask's effort; a desk turn's is not. */
   isAsk: boolean;
   isPrompting: boolean;
+  /** The agent's model and effort it was opened with: a change (`change_model`) opens it again. */
+  model: string;
   opening: Opening;
   ready: Promise<Connection>;
   ref?: string;
@@ -380,10 +382,12 @@ export function sessionRuntime(
     }
   }
 
+  const modelKeyOf = (a: Agent) => `${a.model ?? ""}|${a.effort ?? ""}`;
+
   /**
    * Agent `a`'s kept session on `ref` (null: the one kept, or with `isNew` a new one), opened when none fits. It is
    * reserved in `kept` in the same synchronous step as the checks, so a `send`, a `keep` or a `talk` racing it waits on it
-   * or is refused; a session another process runs is refused. A kept session on another ref, or opened at another effort,
+   * or is refused; a session another process runs is refused. A kept session on another ref, or opened at another effort or model,
    * is closed first, unless it is answering.
    */
   async function keptOf(
@@ -399,7 +403,13 @@ export function sessionRuntime(
       throw new PrePromptCancelled("cancelled");
     }
     const k = kept.get(a.id);
-    if (k && !isNew && (ref === null || k.ref === ref) && k.isAsk === isAsk) {
+    if (
+      k &&
+      !isNew &&
+      (ref === null || k.ref === ref) &&
+      k.isAsk === isAsk &&
+      k.model === modelKeyOf(a)
+    ) {
       await awaitReady(k.ready, signal);
       return k;
     }
@@ -416,6 +426,7 @@ export function sessionRuntime(
       id: a.id,
       isAsk,
       isPrompting: false,
+      model: modelKeyOf(a),
       opening: openingOf(),
       ref: ref ?? undefined,
     } as Kept;

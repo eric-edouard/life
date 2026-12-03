@@ -519,8 +519,11 @@ const openOf =
         }
       },
     };
+    /** Set by `close`: a thread `thread/start` gives after it is let go at once. */
+    let isClosed = false;
     /** Lets the thread go: unsubscribed, the server kept for the others. */
     const close = () => {
+      isClosed = true;
       if (ref) {
         server.release(ref);
       }
@@ -543,6 +546,9 @@ const openOf =
       }
       ref = thread.id;
       server.subscribe(ref, ear);
+      if (isClosed) {
+        server.release(ref);
+      }
     })();
     setup.catch(() => undefined);
     await withinLaunch(setup, "codex app-server", launchWithin, close);

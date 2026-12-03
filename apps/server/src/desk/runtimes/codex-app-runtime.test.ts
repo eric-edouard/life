@@ -19,6 +19,7 @@ import {
   codexThreadParamsOf,
   SECOND_LIFE_CODEX,
 } from "./codex-app-runtime";
+import { codexServerOf } from "./codex-server";
 import { readsOf } from "./connector-reads";
 import { type Agent, READS_SERVER, type Update } from "./contract";
 import { CODEX_GUARD_KEY } from "./host-sessions";
@@ -402,4 +403,17 @@ test("two agents' threads share one server, each hears only its own, and a close
     .map((m) => m.params?.threadId);
   expect(unsubscribed).toContain(a.ref);
   await rt.stop(b.ref);
+});
+
+test("a server let go once idle is never handed out again, and a request to it rejects at once", async () => {
+  const serverOf = codexServerOf(
+    () => Promise.resolve({ command: [fakeCodex, "app-server"], env: {} }),
+    () => ({ result: {} }),
+    10,
+    5000
+  );
+  const one = await serverOf();
+  await Bun.sleep(30);
+  await expect(one.request("thread/start", {})).rejects.toThrow("exited");
+  expect(await serverOf()).not.toBe(one);
 });

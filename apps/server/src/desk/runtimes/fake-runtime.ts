@@ -51,6 +51,8 @@ export function fakeRuntime() {
     continued: [] as string[],
     /** Runs inside `send` before it answers: a turn that calls the door before its runtime's CLI returns. */
     duringSend: undefined as (() => Promise<void>) | undefined,
+    /** Runs inside `steer` before it answers: a steer on its way. */
+    duringSteer: undefined as (() => Promise<void>) | undefined,
     /** Runs inside `talk` while opening (before prompting): lets tests race Stop against session opening. */
     duringTalk: undefined as
       | ((signal?: AbortSignal) => Promise<void>)
@@ -150,13 +152,14 @@ export function fakeRuntime() {
         }
         return Promise.resolve(s.running ? "running" : "idle");
       },
-      steer(ref, text) {
+      async steer(ref, text) {
+        await fake.duringSteer?.();
         // A runtime that can't steer (`isSteerless`), or no run: refused.
         if (fake.isSteerless || !sessions.get(ref)?.running) {
-          return Promise.resolve(false);
+          return false;
         }
         fake.steered.push({ ref, text });
-        return Promise.resolve(true);
+        return true;
       },
       stop(ref: string) {
         fake.stopped.push(ref);

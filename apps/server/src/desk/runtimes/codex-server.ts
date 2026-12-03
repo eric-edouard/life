@@ -72,6 +72,15 @@ export function codexServerOf(
     let write: (msg: object) => void = () => undefined;
     let close: () => Promise<void> = () => Promise.resolve();
     let isRetired = false;
+    /** Set once it starts closing: no request is written to it, and it is no longer `current`. */
+    let isClosed = false;
+    const closeNow = () => {
+      isClosed = true;
+      if (current === s) {
+        current = undefined;
+      }
+      return close().catch(() => undefined);
+    };
 
     const s: Server = {
       at: clock().getTime(),
@@ -87,6 +96,10 @@ export function codexServerOf(
       },
       request: (method, params) =>
         new Promise((resolve, reject) => {
+          if (isClosed) {
+            reject(new Error("codex app-server exited"));
+            return;
+          }
           const id = nextId;
           nextId += 1;
           pending.set(id, { reject, resolve });
@@ -108,10 +121,7 @@ export function codexServerOf(
         return;
       }
       clearTimeout(timer);
-      timer = setTimeout(
-        () => close().catch(() => undefined),
-        isRetired ? 0 : keepWarm
-      );
+      timer = setTimeout(closeNow, isRetired ? 0 : keepWarm);
     };
 
     /** The server's reply to request `id`. */
@@ -172,6 +182,7 @@ export function codexServerOf(
         }
       });
       p.exited.then(() => {
+        isClosed = true;
         clearTimeout(timer);
         if (current === s) {
           current = undefined;

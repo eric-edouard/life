@@ -57,8 +57,8 @@ import {
 import { inTurnSpendingStop } from "./spending-in-turn";
 import { pruneResults, resultTextOf } from "./tool-results";
 
-// Claude Code native runtime over `@anthropic-ai/claude-agent-sdk` (`query()`): one subprocess per turn (`start`,
-// `send`), or kept open across prompts (`talk`, `keep`) via streaming input (`AsyncIterable<SDKUserMessage>`).
+// Claude Code native runtime over `@anthropic-ai/claude-agent-sdk` (`query()`): one subprocess per session, kept warm
+// across its runs (`start`, `send`, `talk`, `keep`; `sessionRuntime`) via streaming input (`AsyncIterable<SDKUserMessage>`).
 // Security invariant: `sendRefusalOf` runs in `hooks.PreToolUse` (never `canUseTool`, which `bypassPermissions` skips)
 // and fails closed on any error.
 
@@ -584,7 +584,8 @@ function handleSdkMessage(msg: SDKMessage, turn: ActiveTurn) {
     handleUserToolResults(msg.message, turn);
   } else if (msg.type === "result") {
     const outcome = claudeTurnOutcomeOf(msg, turn);
-    if (!turn.steered) {
+    // A cancelled turn ends now: no steer runs on after a cancel.
+    if (!turn.steered || turn.isCancelled) {
       turn.resolve(outcome);
       return;
     }

@@ -68,3 +68,12 @@ test("a warm session his app opens is let go and reads running; the send is refu
   expect(closes()).toBe(1);
   await expect(rt.send(agent, one.ref, "A wake.")).rejects.toThrow(SessionLive);
 });
+
+test("a warm process is opened again once its agent's model or effort changed", async () => {
+  const { opens, rt } = counted();
+  const one = await rt.start(agent, "Brief.");
+  await one.ended;
+  await (await rt.send({ ...agent, model: "other" }, one.ref, "A wake.")).ended;
+  expect(opens).toEqual([undefined, one.ref]);
+  await rt.stop(one.ref);
+});
