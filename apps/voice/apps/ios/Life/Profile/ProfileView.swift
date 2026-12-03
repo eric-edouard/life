@@ -1,15 +1,33 @@
 import LifeConnector
 import SwiftUI
 
-/// Someone's profile, the phone's answer to a face's tap (`LifeBlock.profile`): their face and what they are to him; his
-/// open asks about them and their open matters, drawn live, a matter unfolding its page in place; Life's reading of them
-/// (their situation, as the night wrote it); their details and how to reach them. What Life's read lacks is left out.
+/// What opens inside the full-screen Person profile view (`OutsideThread.profile`).
+struct ProfilePresentation: Identifiable {
+    let id = UUID()
+    let ref: String
+    let name: String?
+    let sourceID: String?
+}
+
+/// Full-screen Person profile wrapped in `ZoomPageShell`.
+struct ProfileFullScreenView: View {
+    let presentation: ProfilePresentation
+    @Environment(\.zoomNamespace) private var zoomNamespace
+
+    var body: some View {
+        ZoomPageShell(sourceID: presentation.sourceID, namespace: zoomNamespace) {
+            ProfileView(ref: presentation.ref)
+        }
+    }
+}
+
+/// Someone's profile: their face and what they are to him; his open asks about them and their open matters;
+/// Life's reading of them (their situation, as the night wrote it); their details and how to reach them.
 struct ProfileView: View {
     let ref: String
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL
-    /// The matter unfolded under its row.
-    @State private var unfolded: String?
 
     private var read: PersonNow? { life.person[ref]?.value }
 
@@ -43,20 +61,22 @@ struct ProfileView: View {
         .task { await life.refreshPerson(ref) }
     }
 
-    /// Their running matters, each unfolding its page under it.
+    /// Their running matters, each opening its full-screen Matter view.
     @ViewBuilder private func matters(_ open: [MatterRow]) -> some View {
-        RowGroup {
-            ForEach(Array(open.enumerated()), id: \.element.id) { index, matter in
-                Button {
-                    Motion.animate { unfolded = unfolded == matter.id ? nil : matter.id }
-                } label: {
-                    Row(title: matter.name, detail: matter.needsYou == true ? "Needs you" : nil, isInList: true)
+        if !open.isEmpty {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                ForEach(open, id: \.id) { matter in
+                    let sourceID = "profile.matter.\(matter.id)"
+                    ChatLinkRow(
+                        title: matter.name,
+                        summary: matter.needsYou == true ? "Needs you" : nil,
+                        marker: matter.needsYou == true ? .urgent : .bullet,
+                        sourceID: sourceID
+                    ) {
+                        door?.open(.matter(MatterPresentation(matterId: matter.id, title: matter.name, sourceID: sourceID)))
+                    }
                 }
-                .buttonStyle(.groupedRow(at: index, of: open.count))
             }
-        }
-        if let unfolded, open.contains(where: { $0.id == unfolded }) {
-            LinkUnfold(ref: unfolded).transition(Motion.appears)
         }
     }
 

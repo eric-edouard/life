@@ -34,9 +34,7 @@ import SwiftUI
             case ("item state", _), ("check group", _), ("draft field", _), ("card change", _), ("option flag", _),
                 ("need kind", _):
                 if let ask {
-                    ItemRow(
-                        ask: ask,
-                        startsOpen: link.state == "unfolded" || (link.list != "item state" && link.state != "folded"))
+                    ItemRow(ask: ask)
                 } else {
                     notLinkable
                 }

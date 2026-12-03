@@ -76,7 +76,6 @@ struct ThreadTurnQuestion: View {
     @Environment(\.designCatalog) private var catalog
     @Environment(\.colorScheme) private var scheme
 
-    private var centered: Bool { catalog.value("owner.alignment") == "center" }
     private var hasBackground: Bool { catalog.value("owner.background") != "none" }
     private var background: Color {
         let value = catalog.value("owner.background")
@@ -118,7 +117,7 @@ struct ThreadTurnQuestion: View {
     }
 
     var body: some View {
-        VStack(alignment: centered ? .center : .trailing, spacing: catalog.number("owner.statusGap")) {
+        VStack(alignment: .trailing, spacing: catalog.number("owner.statusGap")) {
             question
             if let reaction { ReactionMark(reaction: reaction).frame(width: mark, height: mark) }
             if state == .waiting {
@@ -130,9 +129,8 @@ struct ThreadTurnQuestion: View {
                 .font(.threadCaption).foregroundStyle(Palette.muted)
             }
         }
-        .padding(.leading, centered ? catalog.number("owner.inset") / 2 : catalog.number("owner.inset"))
-        .padding(.trailing, centered ? catalog.number("owner.inset") / 2 : 0)
-        .frame(maxWidth: .infinity, alignment: centered ? .center : .trailing)
+        .padding(.leading, catalog.number("owner.inset"))
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 

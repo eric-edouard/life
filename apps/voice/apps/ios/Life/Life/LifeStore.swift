@@ -51,7 +51,9 @@ final class LifeStore {
     }
     private var pushedCards = PushedCards()
     private(set) var rowSlots = ThreadRowSlots()
-    var opened: String? { rowSlots.opened }
+    /// Ref of the ask currently shown in the full-screen Ask view.
+    var openedAskRef: String?
+    var opened: String? { openedAskRef ?? rowSlots.opened }
     /// An item armed for Tell Life; sending starts a normal visible turn.
     struct Telling: Equatable {
         let ref: String
@@ -417,6 +419,40 @@ final class LifeStore {
     /// The blocking asks' refs, in Life's order.
     var waitingRefs: [String]? {
         items.value.map { read in read.blocking.filter { !queued.holds($0.ref) }.map(\.ref) }
+    }
+
+    /// Instant synchronous lookup for a notification card (cached inbox, held push, or notification payload).
+    func cachedNotifiedAsk(pushId: String, kept: String?, origin: String?) -> ThreadAsk? {
+        if let naming, ask(naming)?.check?.pushId != pushId { self.naming = nil }
+        if let cached = items.value?.asks.first(where: { $0.check?.pushId == pushId }) {
+            pushedCards.hold(cached, at: now())
+            return cached
+        }
+        if let held = pushedCards.asks.first(where: { $0.check?.pushId == pushId }) {
+            return held
+        }
+        if let check = CardNotification.check(kept, pushId: pushId, life: origin, pairedWith: pairedOrigin) {
+            let ask = ThreadAsk(check: check)
+            pushedCards.hold(ask, at: now())
+            return ask
+        }
+        return nil
+    }
+
+    /// Resolves a notification card from Life when not yet cached, refreshing the inbox and falling back to direct fetch.
+    func resolveNotifiedAsk(pushId: String, kept: String?, origin: String?) async -> String? {
+        let at = now()
+        await refreshItems()
+        if let ref = items.value?.asks.first(where: { $0.check?.pushId == pushId })?.ref {
+            return ref
+        }
+        if let result = await notifiedCard(pushId: pushId, kept: kept, life: origin),
+            result.life.generation == parties.generation.current
+        {
+            pushedCards.hold(ThreadAsk(check: result.check), at: at)
+            return result.check.ref
+        }
+        return cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin)?.ref
     }
 
     /// Reserve the focus at the tap, before an asynchronous notification read.

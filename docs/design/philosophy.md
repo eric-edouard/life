@@ -520,6 +520,12 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 3 Dec 2026
+
+- **Chat-first layout & text-first inline links:** Standard right-aligned subtle bubble for the owner and left-aligned plain Markdown (no bubble) for Life; park turn-by-turn and centered-text experiments. Opening screen keeps `"Hi"` plus a compact tappable list of waiting asks. Inside chat, asks and matters render as bold underlined text-first links (`ChatLinkRow`) with an optional trailing chevron that unfolds a quiet two-line muted preview underneath; never unfold full Ask cards inside chat. Keep A2UI baked in for compact semantic blocks (`place`, `phrase`, etc.). Keyboard never auto-opens on launch, Ask open, or notification open, and dragging anywhere on even a short thread (or tapping background) dismisses it smoothly. (owner, 3 Dec 2026) <!-- picks: chat-first-links -->
+- **Proper native Settings screen & top bar (Option A):** Stop injecting settings, connection, diagnostics, backup, or pairing turns into chat. Top bar keeps Settings on the top-left (plus a coral `"!"` connection button only when offline) and the Pendant dot on the top-right; Settings opens a native `NavigationStack` sheet (`SettingsScreen`) hosting all live setting groups plus Connection, Diagnostics, Backup, and Pair with Mac. (owner, 3 Dec 2026) <!-- picks: native-settings-screen -->
+- **Full-screen zoom Asks, Matters & People + instant notification launch:** Tapping any Ask, Matter, or Person link opens a native full-screen `ZoomPageShell` with `.navigationTransition(.zoom)`, global static `ZoomBackdropBlur`, and interactive swipe/drag scale-down dismiss. Custom full-screen Ask screens (`AskFullScreenView`) lead with Draft Messages (spacious chat strip, quick edits, floating bottom action bar). Tapping a push notification opens the full-screen Ask directly with zero flash of chat (showing a calm loading state if the card isn't cached yet) and zero keyboard autofocus. (owner, 3 Dec 2026) <!-- picks: zoom-full-screen-asks -->
+
 ### 2 Dec 2026
 
 - **Dedicated first-run onboarding & radical simplicity:** Launch hands off from a static adaptive `L` splash (`LaunchL`) via a smooth scale-down/fade into a single continuous cinematic onboarding stage (`Pair` → `Notifications` → `Your pendant` → `Location` → `Microphone` → `Apple Health` → `You’re all set` → Thread). No sideways page pushing: background, one calm mist glow, persistent top bar (native Liquid Glass `<` back circle + steady progress dots), and airy floating bottom footer stay anchored while elements exit completely before the next step’s elements stagger in. Confirmed Mac pairing settles for ~2.2 s (tappable immediately if in a rush). The `You’re all set` finale uses one bare drawn sage-green checkmark with zero rings, discs, or gradients above `Open Life`. (owner, 2 Dec 2026) <!-- picks: onboarding-single-stage -->
@@ -563,6 +569,9 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
+| `chat-first-links` | approved | Right-aligned owner bubble, left-aligned plain Life Markdown, text-first bold underlined `ChatLinkRow` links with chevron preview (no inline ask cards), and always-draggable keyboard dismiss. | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
+| `native-settings-screen` | approved | Top-left Settings button opens native `SettingsScreen` sheet (Connection, Diagnostics, Backup, Pair); top-right Pendant dot; no utility settings turns injected into chat. | [SettingsScreen](../../apps/voice/apps/ios/Life/Settings/SettingsScreen.swift) |
+| `zoom-full-screen-asks` | approved | Asks, Matters, and Profiles open in full-screen `ZoomPageShell` with native `.navigationTransition(.zoom)` and backdrop blur; push notifications launch straight into `AskFullScreenView` with zero chat flash or keyboard autofocus. | [AskFullScreenView](../../apps/voice/apps/ios/Life/Items/AskFullScreenView.swift) |
 | `onboarding-single-stage` | approved | Launch splash hands off into one continuous cinematic onboarding stage with anchored safe-area bars and a bare drawn checkmark finale. | [OnboardingFlowView](../../apps/voice/apps/ios/Life/Onboarding/OnboardingFlowView.swift) |
 | `inline-qr-pairing` | approved | Pair embeds a compact borderless inline QR viewfinder, inline vector L mark, Other options sheet, and Mac menu bar `Pair iPhone…` auto-showing the QR code. | [OnboardingPairStage](../../apps/voice/apps/ios/Life/DesignSystem/OnboardingFlowPrimitives.swift) |
 | `sage-brand-green` | approved | Global calm sage `--ok` (`#78b88a` dark / `#2c7a4b` light) synced across brand tokens, iOS, Mac, and email. | [Brand tokens](../../assets/brand/tokens.css) |
@@ -575,9 +584,9 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `dark-only` | superseded by `phone-appearance` | The earlier dark-only phone | [App v4][v4] |
 | `phone-appearance` | approved | The phone applies Auto, Dark and Light. The design tokens support both themes. | [Appearance](2026-12-01-shared-components/index.html) |
 | `decision-follow-up` | approved | 1A · The outcome of a decision stays on the item. | [Decision follow-up][into-chat] |
-| `phone-turn` | approved | 2A · A local command adds an already answered turn without calling Life. | [Phone turns][into-chat] |
-| `waiting-count` | approved | 3A · The round number opens the list locally. The broken connection mark opens connection. | [The count][into-chat] |
-| `settings-turn` | approved | 4A · The settings command opens the live settings block with every default group. | [Settings][into-chat] |
+| `phone-turn` | superseded by `native-settings-screen` | 2A · A local command adds an already answered turn without calling Life. | [Phone turns][into-chat] |
+| `waiting-count` | superseded by `native-settings-screen` | 3A · The round number opens the list locally. The broken connection mark opens connection. | [The count][into-chat] |
+| `settings-turn` | superseded by `native-settings-screen` | 4A · The settings command opens the live settings block with every default group. | [Settings][into-chat] |
 | `tell-life-join` | approved | Join B · The open item arms a single block containing the item bar and field. | [Join B](2026-11-30-tell-life-about-this-v2.html#join-b) |
 | `chat-window` | approved | Relevant messages have a bounded height, open at the bottom, and the arrow opens the real chat. | [Chat card](system/DesignSystem/DraftBlock.js) |
 | `send-cancellation` | approved | The app only offers undo when available and shows the confirmation for deletion. | [Send line](system/DesignSystem/SentLine.js) |

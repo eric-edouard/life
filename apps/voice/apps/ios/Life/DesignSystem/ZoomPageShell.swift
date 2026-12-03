@@ -1,37 +1,60 @@
 import SwiftUI
 import UIKit
 
-/// Reusable zoom-transition page shell for full-focus pages over the thread (e.g. People's Page):
-/// - Native iOS `.navigationTransition(.zoom)` hero expand + interactive drag-from-anywhere scale-down & drop-back
-/// - Truly transparent full-screen cover (`.presentationBackground(.clear)`) so ONLY the static global backdrop blur
-///   behind the presentation forms the background (zero opaque screen edge while open or dragging back)
-/// - Body content fades softly in as the hero settles
-/// - Full vertical scroll when content overflows
-/// - Retains a live bottom bar (such as `AskField`) anchored via `.safeAreaBar(edge: .bottom)`
+extension EnvironmentValues {
+    /// Shared namespace owned by `RootView` so chat links and `ZoomPageShell` pair for native `.navigationTransition(.zoom)`.
+    @Entry var zoomNamespace: Namespace.ID?
+}
+
+/// Reusable full-screen page shell for focused views over the thread (Asks, Matters, People):
+/// - When `sourceID` and `namespace` are provided (opened from chat), applies native iOS `.navigationTransition(.zoom)`
+///   hero expand + interactive sideways/drag scale-down dismiss over `RootView`'s global static `ZoomBackdropBlur`.
+/// - When `sourceID` is `nil` (e.g. instant launch from a push notification), renders on solid `Palette.bg` with zero
+///   chat flash underneath.
+/// - Body content fades softly in as the zoom hero settles; supports full vertical scroll and a floating bottom bar.
 struct ZoomPageShell<Content: View, BottomBar: View>: View {
-    let sourceID: String
-    let namespace: Namespace.ID
+    var sourceID: String?
+    var namespace: Namespace.ID?
+    var title: String?
     @ViewBuilder var bottomBar: () -> BottomBar
     @ViewBuilder var content: () -> Content
     @Environment(\.dismiss) private var dismiss
     @State private var contentSettled = false
 
+    private var usesZoomBlur: Bool { sourceID != nil && namespace != nil }
+
+    init(
+        sourceID: String? = nil,
+        namespace: Namespace.ID? = nil,
+        title: String? = nil,
+        @ViewBuilder bottomBar: @escaping () -> BottomBar = { EmptyView() },
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.sourceID = sourceID
+        self.namespace = namespace
+        self.title = title
+        self.bottomBar = bottomBar
+        self.content = content
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 content()
-                    .opacity(contentSettled ? 1 : 0)
-                    .animation(Motion.standard.delay(0.10), value: contentSettled)
+                    .opacity(usesZoomBlur ? (contentSettled ? 1 : 0) : 1)
+                    .animation(Motion.standard.delay(0.08), value: contentSettled)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Metrics.Spacing.l)
             .padding(.top, Metrics.Spacing.s)
             .padding(.bottom, Metrics.Spacing.xl)
         }
+        .scrollBounceBehavior(.basedOnSize)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaBar(edge: .top, spacing: 0) {
-            HStack {
+            HStack(spacing: Metrics.Spacing.m) {
                 Button {
                     dismiss()
                 } label: {
@@ -42,6 +65,12 @@ struct ZoomPageShell<Content: View, BottomBar: View>: View {
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
                 .accessibilityLabel("Close")
+                if let title, !title.isEmpty {
+                    Text(title)
+                        .font(.bodyStrong)
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Metrics.Spacing.l)
@@ -50,9 +79,32 @@ struct ZoomPageShell<Content: View, BottomBar: View>: View {
         .safeAreaBar(edge: .bottom, spacing: 0) {
             bottomBar()
         }
-        .background(ClearZoomModalHost())
+        .background {
+            if usesZoomBlur {
+                ClearZoomModalHost()
+            } else {
+                Palette.bg.ignoresSafeArea()
+            }
+        }
+        .modifier(ZoomTransitionModifier(sourceID: sourceID, namespace: namespace))
         .onAppear { contentSettled = true }
         .onDisappear { contentSettled = false }
+    }
+}
+
+private struct ZoomTransitionModifier: ViewModifier {
+    let sourceID: String?
+    let namespace: Namespace.ID?
+
+    func body(content: Content) -> some View {
+        if let sourceID, let namespace {
+            content
+                .presentationBackground(.clear)
+                .navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+        } else {
+            content
+                .presentationBackground(Palette.bg)
+        }
     }
 }
 

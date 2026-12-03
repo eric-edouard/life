@@ -211,6 +211,26 @@
                 },
                 Sample("ZoomBackdropBlur") { ZoomBackdropBlur(isPresented: true).frame(height: 100) },
                 Sample("ZoomPageShell") { ZoomPageShellSample() },
+                Sample("ChatLinkRow") {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                        ChatLinkRow(
+                            title: "Reply to Sam about Saturday",
+                            summary: "Sam: “Are we still on for lunch at 12:30?”",
+                            statusLine: "Sam · today",
+                            marker: .urgent
+                        ) {}
+                        ChatLinkRow(
+                            title: "Bangkok trip",
+                            summary: "Hotel booked, flight return still open.",
+                            marker: .bullet
+                        ) {}
+                        ChatLinkRow(
+                            title: "Send invoice to Alex",
+                            statusLine: "Sent to Alex",
+                            marker: .settled
+                        ) {}
+                    }
+                },
             ] + devVariantSamples
         }
 

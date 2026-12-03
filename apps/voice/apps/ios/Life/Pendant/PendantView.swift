@@ -67,7 +67,18 @@ struct PendantScreen: View {
             .padding(.top, Metrics.Spacing.l)
             .background(Palette.sheet)
             .presentationBackground(Palette.sheet)
-            .toolbar { CloseItem { dismiss() } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        dismiss()
+                        door?.open(.settings(nil))
+                    } label: {
+                        Glyph(.settings)
+                    }
+                    .accessibilityLabel("Settings")
+                }
+                CloseItem { dismiss() }
+            }
         }
         .accessibilityIdentifier("pendant.sheet")
     }

@@ -2,16 +2,22 @@ import LifeConnector
 import SwiftUI
 import UniformTypeIdentifiers
 
-// The thread is continuous (docs/design/philosophy.md, "The thread"): nothing draws over it but this file's cases.
-// Everything outside the thread is opened through `OutsideThreadDoor` and presented here, by `outsideThreadDoor()` on
-// the root; `scripts/thread-covers.test.ts` fails on a sheet, cover, alert, dialog, popover or inspector anywhere else
-// under `Life/`. Adding something outside the thread means adding a case here, with the owner's yes. Pairing,
-// settings, a profile and Life out of reach are turns, never here; the share sheet (`ShareLink`) and the Camera are
-// iOS's own.
+// Everything presented over the chat thread goes through `OutsideThreadDoor` and is presented here by
+// `outsideThreadDoor()` on the root; `scripts/thread-covers.test.ts` enforces that no other file under `Life/` calls
+// `.sheet`, `.fullScreenCover`, `.alert`, `.popover`, `.confirmationDialog`, `.inspector`, or file pickers.
 
-/// What may open over the thread: the closed list.
+/// What may open over the thread: sheets (Settings, Pendant, Pairing options), full-screen zoom views (Ask, Matter,
+/// Profile), confirmations, and iOS system pickers.
 enum OutsideThread {
-    /// The Pendant's sheet, from the top control.
+    /// Native Settings sheet (root or pushed to Connection / Diagnostics / Backup / Pair).
+    case settings(SettingsDestination?)
+    /// Full-screen Ask view (zoomed from a chat link, or opened immediately from a push notification).
+    case ask(AskPresentation)
+    /// Full-screen Matter view (zoomed from a chat link or profile).
+    case matter(MatterPresentation)
+    /// Full-screen Person profile view (zoomed from a face or link).
+    case profile(ProfilePresentation)
+    /// The Pendant's sheet, from the top-right control.
     case pendant
     /// Over the Pendant: pairing a pendant, and replacing it (which then pairs).
     case pendantPair, pendantReplace
@@ -33,6 +39,24 @@ enum OutsideThread {
         let action: String
         let act: () -> Void
     }
+
+    /// Full-screen covers use `.fullScreenCover` (supporting `.navigationTransition(.zoom)` and instant notification launch).
+    var isFullScreen: Bool {
+        switch self {
+        case .ask, .matter, .profile: true
+        default: false
+        }
+    }
+
+    /// True when this cover uses a matched zoom source over the thread and needs `ZoomBackdropBlur`.
+    var usesZoomBackdrop: Bool {
+        switch self {
+        case .ask(let p): p.sourceID != nil
+        case .matter(let p): p.sourceID != nil
+        case .profile(let p): p.sourceID != nil
+        default: false
+        }
+    }
 }
 
 /// What is open over the thread, bottom to top: each level is presented over the one under it.
@@ -46,10 +70,21 @@ enum OutsideThread {
 
     private(set) var shown: [Shown] = []
 
-    /// Opens `what` over whatever is open; its id closes it.
-    @discardableResult func open(_ what: OutsideThread, closed: (() -> Void)? = nil) -> UUID {
+    /// Whether a transparent zoom cover is open over the thread (drives `ZoomBackdropBlur`).
+    var isZoomCoverOpen: Bool { shown.contains { $0.what.usesZoomBackdrop } }
+
+    /// Opens `what` over whatever is open; its id closes it. Pass `animated: false` for instant notification launches.
+    @discardableResult func open(
+        _ what: OutsideThread, animated: Bool = true, closed: (() -> Void)? = nil
+    ) -> UUID {
         let new = Shown(what: what, closed: closed)
-        shown.append(new)
+        if animated {
+            shown.append(new)
+        } else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { shown.append(new) }
+        }
         return new.id
     }
 
@@ -59,7 +94,15 @@ enum OutsideThread {
     }
 
     /// Closes everything: back to the thread alone.
-    func closeAll() { close(from: 0) }
+    func closeAll(animated: Bool = true) {
+        if animated {
+            close(from: 0)
+        } else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { close(from: 0) }
+        }
+    }
 
     fileprivate func close(from level: Int) {
         guard shown.indices.contains(level) else { return }
@@ -76,7 +119,7 @@ extension View {
     }
 }
 
-/// One level of the door: what is open at `level`, presented as its kind; each sheet carries the next level.
+/// One level of the door: what is open at `level`, presented as its kind; each presentation carries the next level.
 private struct DoorLevel: ViewModifier {
     let level: Int
     @Environment(OutsideThreadDoor.self) private var door
@@ -91,10 +134,16 @@ private struct DoorLevel: ViewModifier {
         if case .filesPicker(let picked)? = top?.what { picked } else { nil }
     }
 
+    private var fullScreen: OutsideThreadDoor.Shown? {
+        guard let top, top.what.isFullScreen else { return nil }
+        return top
+    }
+
     private var sheet: OutsideThreadDoor.Shown? {
-        switch top?.what {
-        case .confirm?, .filesPicker?, nil: nil
-        default: top
+        guard let top, !top.what.isFullScreen else { return nil }
+        switch top.what {
+        case .confirm, .filesPicker: return nil
+        default: return top
         }
     }
 
@@ -107,6 +156,10 @@ private struct DoorLevel: ViewModifier {
         let picked = picked
         return
             content
+            .fullScreenCover(item: Binding(get: { fullScreen }, set: { if $0 == nil { door.close(from: level) } })) {
+                shown in
+                AnyView(page(shown.what).modifier(DoorLevel(level: level + 1)))
+            }
             .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.close(from: level) } })) { shown in
                 // Type-erased: a level holds the next one.
                 AnyView(page(shown.what).modifier(DoorLevel(level: level + 1)))
@@ -125,6 +178,10 @@ private struct DoorLevel: ViewModifier {
 
     @ViewBuilder private func page(_ what: OutsideThread) -> some View {
         switch what {
+        case .settings(let initial): SettingsScreen(initial: initial)
+        case .ask(let presentation): AskFullScreenView(presentation: presentation)
+        case .matter(let presentation): MatterFullScreenView(presentation: presentation)
+        case .profile(let presentation): ProfileFullScreenView(presentation: presentation)
         case .pendant: PendantView().sheetStack()
         case .pendantPair: PairPendantSheet().sheetStack()
         case .pendantReplace:

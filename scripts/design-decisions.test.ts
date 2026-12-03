@@ -2,17 +2,10 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const ANSWERED_ENTRY =
-  /ThreadEntry\([\s\S]{0,240}phase: \.answered\)[\s\S]{0,240}pending\.append\(entry\)/;
 const CHAT_HEIGHT =
   /\.defaultScrollAnchor\(\.bottom\)\s*\}\s*\.frame\(maxHeight: (?!\.infinity)/;
-const SETTINGS_DISPATCH =
-  /case \.settings\(let keys, let offer\):\s*LiveSettingsBlock\(keys: keys, offer: offer/;
-const OPEN_DETAIL = /if isOpen\s*\{\s*(?:if isCard\s*\{\s*)?detail\b/;
 const JOINED_FIELD =
   /VStack\(spacing: 0\)\s*\{\s*if let telling \{ bar\(telling\) \}\s*DictationField\(/;
-const COUNT_ACTION =
-  /if life.isOutOfReach\s*\{\s*_ = thread.answerOnPhone\("connection"\)\s*\} else \{\s*thread.showWaiting\(life.openRefs/;
 const SCENE_LINK = /^\[.+\](?:\(.+\)|\[.+\])$/;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
 
@@ -21,8 +14,6 @@ const read = (path: string) => readFileSync(join(root, path), "utf8");
 const ios = "apps/voice/apps/ios/";
 const phone = (path: string) => read(ios + path).replace(/^\s*\/\/.*$/gm, "");
 const app = (path: string) => phone(`Life/${path}.swift`);
-const thread = (path: string) =>
-  phone(`Kit/Sources/LifeConnector/Thread/${path}.swift`);
 
 // Scope each assertion to the path that actually handles the interaction. A comment about the pick is not evidence.
 const library = await import(join(root, "docs/design/system/index.js"));
@@ -31,6 +22,18 @@ const checks: Record<string, () => void> = {
     const brief = read(".claude/skills/life-design/SKILL.md");
     expect(brief).toContain("Newest explicit pick wins within scope");
     expect(brief).toContain("Label gaps picked/not built");
+  },
+  "chat-first-links": () => {
+    const linkRow = app("DesignSystem/ChatLinkRow");
+    expect(linkRow).toContain("struct ChatLinkRow");
+    expect(linkRow).toContain(".underline(");
+    expect(linkRow).toContain(".matchedTransitionSource(");
+    const item = app("Items/ItemRow");
+    expect(item).toContain("ChatLinkRow(");
+    expect(item).toContain("door?.open(.ask(");
+    const tv = app("Thread/ThreadView");
+    expect(tv).toContain(".scrollBounceBehavior(.always, axes: .vertical)");
+    expect(tv).toContain(".scrollDismissesKeyboard(.interactively)");
   },
   "chat-window": () => {
     const url = "https://example.org/chat";
@@ -58,10 +61,9 @@ const checks: Record<string, () => void> = {
       state: "settled",
     });
     expect(html).toContain(">Sent</small>");
-    const row = app("Items/ItemRow");
-    expect(row).toContain("case .succeeded(.answered(let result), _) = action");
-    expect(row).toContain("if let outcome { return outcome.line }");
-    expect(row).toContain("line: line, isOpen:");
+    const ask = app("Items/AskFullScreenView");
+    expect(ask).toContain("case .succeeded(.answered(let result), _) = action");
+    expect(ask).toContain("if let outcome = outcome(of: ask)");
   },
   "destination-words": () => {
     const html = library.PlaceBlock({
@@ -118,6 +120,16 @@ const checks: Record<string, () => void> = {
       "follow-ups only under latest answer; no rotating empty-field suggestions"
     );
   },
+  "native-settings-screen": () => {
+    const screen = app("Settings/SettingsScreen");
+    expect(screen).toContain("struct SettingsScreen");
+    expect(screen).toContain("LiveSettingsBlock(");
+    const rootView = app("RootView");
+    expect(rootView).toContain("door.open(.settings(nil))");
+    expect(rootView).toContain("door.open(.settings(.connection))");
+    const door = app("Root/OutsideThread");
+    expect(door).toContain("case settings(SettingsDestination?)");
+  },
   "onboarding-single-stage": () => {
     const flow = app("Onboarding/OnboardingFlowView");
     expect(flow).toContain(".safeAreaBar(edge: .top");
@@ -150,15 +162,6 @@ const checks: Record<string, () => void> = {
       );
     }
   },
-  "phone-turn": () => {
-    expect(app("RootView")).toContain("if thread.send(");
-    const local = thread("LifeThread");
-    expect(local).toContain(
-      "!answerOnPhone(words) && ask(words, screen: target)"
-    );
-    expect(local).toContain("ThreadTurns.phoneAnswer(to: words)");
-    expect(local).toMatch(ANSWERED_ENTRY);
-  },
   "sage-brand-green": () => {
     expect(read("assets/brand/tokens.css")).toContain(
       "--ok: light-dark(#2c7a4b, #78b88a)"
@@ -176,22 +179,13 @@ const checks: Record<string, () => void> = {
     expect(library.SentLine({ phase: "confirming" })).toContain(
       "Delete for both"
     );
-    expect(app("Items/ItemRow")).toContain(
+    expect(app("Items/AskFullScreenView")).toContain(
       "if ask.undoLine?.isEmpty == false, !isConfirmingUndo"
     );
     expect(app("DesignSystem/SentLine")).toContain("if canUndo {");
     expect(app("DesignSystem/SentLine")).toContain(
       "case .confirming(let warning):"
     );
-  },
-  "settings-turn": () => {
-    expect(thread("ThreadTurns")).toContain(
-      'case "settings": PhoneAnswer(answer: "Your settings.\\n\\n```life:settings\\n{}\\n```"'
-    );
-    expect(app("Thread/BlockViews")).toMatch(SETTINGS_DISPATCH);
-    const settings = app("Settings/LiveSettingsBlock");
-    expect(settings).toContain("keys?.filter(Self.known.contains) ?? Self.all");
-    expect(settings).toContain("ForEach(groups, id:");
   },
   "tell-life-join": () => {
     const item = {
@@ -204,8 +198,9 @@ const checks: Record<string, () => void> = {
     expect(library.ItemRow({ ...item, isOpen: false })).not.toContain(
       "Tell Life"
     );
-    expect(app("Items/ItemRow")).toContain("isOpen: canOpen && isOpen");
-    expect(app("DesignSystem/ThreadComponents")).toMatch(OPEN_DETAIL);
+    expect(app("Items/AskFullScreenView")).toContain(
+      "life.telling = .init(ref: ask.ref, title: title)"
+    );
     const field = app("Field/AskField");
     expect(field).toMatch(JOINED_FIELD);
     expect(field).toContain(
@@ -227,7 +222,7 @@ const checks: Record<string, () => void> = {
   },
   "thread-question-bubble": () => {
     expect(app("DesignSystem/ThreadComponents")).toContain(
-      ".frame(maxWidth: .infinity, alignment: centered ? .center : .trailing)"
+      ".frame(maxWidth: .infinity, alignment: .trailing)"
     );
     expect(read("docs/design/system/system.css")).toContain(
       "align-self:flex-end"
@@ -257,14 +252,18 @@ const checks: Record<string, () => void> = {
       "margin:0 0 var(--thread-speaker-gap)"
     );
   },
-  "waiting-count": () => {
-    const controls = app("RootView")
-      .split("private var buttons: some View")[1]
-      ?.split("@ToolbarContentBuilder")[0];
-    expect(controls).toMatch(COUNT_ACTION);
-    expect(controls).toContain(".buttonBorderShape(.circle)");
-    expect(controls).toContain(
-      'Text(life.isOutOfReach ? "!" : "\\(openCount)")'
+  "zoom-full-screen-asks": () => {
+    const shell = app("DesignSystem/ZoomPageShell");
+    expect(shell).toContain(".navigationTransition(.zoom(");
+    const ask = app("Items/AskFullScreenView");
+    expect(ask).toContain("struct AskFullScreenView");
+    expect(ask).toContain("resignKeyboard()");
+    const rootView = app("RootView");
+    expect(rootView).toContain(
+      "ZoomBackdropBlur(isPresented: door.isZoomCoverOpen)"
+    );
+    expect(rootView).toContain(
+      "door.open(.ask(.notification(pushId: pushId, kept: card, origin: origin)), animated: false)"
     );
   },
 };

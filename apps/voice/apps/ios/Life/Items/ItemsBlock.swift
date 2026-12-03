@@ -1,33 +1,32 @@
 import LifeConnector
 import SwiftUI
 
-/// Life's `items` block: the asks its refs name, as live rows. A ref the newest read does not hold shows nothing.
-/// `isOnTheirMatter`: drawn on their matter's page, so each row says its question, not the matter's name again.
+/// Life's `items` block: the asks its refs name, rendered as text-first tappable links (`ItemRow` / `ChatLinkRow`).
+/// Tapping any item opens its full-screen zoom Ask view; never unfolds full Ask cards inside the chat thread.
 struct ItemsBlock: View {
     let refs: [String]
     var isOnTheirMatter = false
     @Environment(LifeStore.self) private var life
 
-    /// The prototype's `.fc` list: one row per ask, top to bottom (`rowHTML`); a single ask in an answer arrives unfolded.
     var body: some View {
-        // Every voice to name folds into the one row, last, as on the opening screen.
         let asks = refs.compactMap { life.ask($0) }.filter { $0.check?.group != .voice }
         let hasVoices = refs.contains { life.ask($0)?.check?.group == .voice } || refs.contains(OpeningScreen.voices)
-        // The prototype's rows sit 7 pt above and below with 2 between (`.fc .fr`): about 12 from row to row.
-        VStack(spacing: Metrics.Spacing.m) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             ForEach(asks) {
-                ItemRow(ask: $0, isOnTheirMatter: isOnTheirMatter, startsOpen: asks.count == 1 && $0.isAnswerable)
+                ItemRow(ask: $0, isOnTheirMatter: isOnTheirMatter)
             }
             if hasVoices { VoicesRow() }
         }
     }
 }
 
-/// Life's `pictures` block: the people and organizations its refs name, as faces whose tap is their profile turn (`RootView.open`, as a `life:` link's).
+/// Life's `pictures` block: the people and organizations its refs name, as faces whose tap opens their full-screen
+/// Profile zoom view.
 struct PicturesBlock: View {
     let refs: [String]
     @Environment(LifeStore.self) private var life
-    @Environment(\.openURL) private var openURL
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.zoomNamespace) private var zoomNamespace
 
     #if DEBUG
         var sampleParties: [String: Party]?
@@ -51,8 +50,9 @@ struct PicturesBlock: View {
             HStack(spacing: Metrics.Spacing.m) {
                 ForEach(Array(refs.enumerated()), id: \.element) { index, ref in
                     if let party = party(for: ref) {
+                        let sourceID = "person.pic.\(ref)"
                         Button {
-                            if let url = URL.lifeOpen(ref, name: party.name) { openURL(url) }
+                            door?.open(.profile(ProfilePresentation(ref: ref, name: party.name, sourceID: sourceID)))
                         } label: {
                             VStack(spacing: Metrics.Spacing.xs) {
                                 Face(party: party, size: index == 0 ? 72 : 56)
@@ -61,9 +61,23 @@ struct PicturesBlock: View {
                             .frame(minWidth: Metrics.tapTarget)
                         }
                         .buttonStyle(.plain)
+                        .modifier(PictureZoomSource(sourceID: sourceID, namespace: zoomNamespace))
                     }
                 }
             }
+        }
+    }
+}
+
+private struct PictureZoomSource: ViewModifier {
+    let sourceID: String
+    let namespace: Namespace.ID?
+
+    func body(content: Content) -> some View {
+        if let namespace {
+            content.matchedTransitionSource(id: sourceID, in: namespace)
+        } else {
+            content
         }
     }
 }

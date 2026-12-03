@@ -552,20 +552,24 @@ extension JSONDecoder {
     #expect(thread.entries.first?.answer == "Done.")
 }
 
-@MainActor @Test func settingsDoesNotAnswerAnOffscreenInterview() async throws {
+@MainActor @Test func typedWordsGoToLifeAndDoNotAnswerAnOffscreenInterview() async throws {
     let life = FakeLife()
     life.asked = { _ in replyText }
     let thread = LifeThread(api: life)
     var setup = Onboarding()
     setup.begin()
     #expect(
-        !thread.send("settings", screen: MainSessionScreen(), asking: setup.next(known: []), isInterviewShown: true))
+        !thread.send(
+            "settings", screen: MainSessionScreen(tab: "thread"),
+            asking: setup.next(known: []), isInterviewShown: false))
     #expect(
         !thread.send(
             "How does this work?", screen: MainSessionScreen(tab: "thread"),
             asking: setup.next(known: []), isInterviewShown: false))
-    try await until { !life.askedRequests.withLock { $0.isEmpty } }
+    try await until { life.askedRequests.withLock { $0.count } == 2 }
+    #expect(life.askedRequests.withLock { $0.first?.words } == "settings")
     #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == "thread")
+    #expect(thread.entries.allSatisfy { $0.isPhoneTurn != true })
     #expect(!setup.answered.contains(.setupInterview))
 }
 

@@ -5,7 +5,8 @@ import SwiftUI
 struct Glyph: View {
     enum Mark {
         case search, mic, send, close, fold, offline, mac, open, tick, bubble, calendar, pin, doc, person, undo, back,
-            stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play, shield
+            stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play, shield,
+            settings
 
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
@@ -63,6 +64,11 @@ struct Glyph: View {
             case .pulse: ("M3 12h4l2.5-6 4 12 2.5-6H21", 1.8)
             case .play: ("M8 6.5 18 12 8 17.5Z", 1.8)
             case .shield: ("M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z", 1.8)
+            case .settings:
+                (
+                    "M4 8h3.5M11.5 8H20M11.5 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM4 16h8.5M16.5 16H20M16.5 16a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
+                    1.8
+                )
             // Life's own mark (`assets/brand/life-l.svg`), filled: a fix of Life's.
             case .life:
                 (
