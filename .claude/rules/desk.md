@@ -30,8 +30,8 @@ paths:
   (`desk/spoken-ask-intake.ts`; 27 Nov 2026), which hands work on with `tell_agent` (`ask.spoken`: facts only).
 - An ended call (`call.ended`, 19 Nov 2026) is queued when its recorded window has ended and overlapping Voice turns have settled. The desk checks ends in the past seven days. Sources with hangup readers (`readEnded` on `Descriptor`: Phone/FaceTime, WhatsApp, LINE, Instagram, Messenger) are queried by hangup; chat readers that only query starts look back eight days. Conflicting or unverified WhatsApp timing supplies no window. The wake carries turn refs.
 - A mark only keeps a unit read. Apple Notes and imported assistant chats are never his words for actions.
-- One fact of a message acts: his writing in an open draft card's chat withdraws the card
-  (`withdrawDraftsAnsweredInChat`, life#731).
+- One fact of a message acts: his writing in an open draft card's chat, or his mail to its recipients, withdraws the
+  card and makes its matter his (`withdrawDraftsAnsweredInChat`, life#731; 4 Dec 2026).
 
 ## Life starts and wakes his registered agents, and nothing else of Life does
 
@@ -53,6 +53,12 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   `desk/hand-out.ts`; 20 Nov 2026), while fewer than `WORKING_AT_ONCE` handed-out assignments still work and within
   the month's amount; no pace setting (4 Dec 2026, #2038). His own new matter gets no Start card; another's waits for
   his Start. A matter waiting on its expected fact (its `wait`, before its next check) is not handed out.
+- Who moves next (plan step 6, 3 Dec 2026): a matter he holds (`ownerHoldsSince`: his "I'm handling it", `matter-holder`
+  on `correct_memory`, or his own send) is never handed out, offered or interrupted about, and its agent wakes only on
+  his own words or answer, handed them alone; the rest waits. Only his hand-back returns it: never idle time or
+  `takeBackIfLeft`, which frees only a session's process. A worker never asks a card or finishes while his words
+  wait unread (`refuseWhileHisWordsUnread`), and his ask for a change (`tell_agent` `redraft`) withdraws the matter's
+  pending cards at once.
 - Cards never block one another: an agent keeps one pending card per matter, any number across matters.
 - The fold (20 Nov 2026): a matter's open assignment moves to its agent; an agent left with nothing open ends. A
   project's agent holds only what is assigned to it.

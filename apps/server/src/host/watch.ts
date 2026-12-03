@@ -9,10 +9,10 @@ import { isOwnLife } from "../core/platform";
 import { readRunning, untilNewCode } from "../core/proc";
 import { rotateProcessLogs } from "../core/service";
 import { readSettings, setSettings, settings } from "../core/settings";
+import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
 import { runAttentionArrival } from "../memory/attention-arrival";
 import { markOfferedForInbox } from "../memory/attention-store";
-import { withdrawDraftsAnsweredInChat } from "../memory/decisions";
 import { gather } from "../memory/gather";
 import {
   readSearchedTexts,

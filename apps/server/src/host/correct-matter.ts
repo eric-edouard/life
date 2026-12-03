@@ -127,6 +127,23 @@ export async function endByHisWord(
 }
 
 /**
+ * His word on who moves next on matter `id` (`matter-holder`): `owner` is his "I'm handling it" (Life starts nothing
+ * on it), `life` his hand-back, the only way control returns. Refused on a matter outside the attention store.
+ */
+function holdByHisWord(id: string, holder: unknown) {
+  if (holder !== "owner" && holder !== "life") {
+    throw new Error("Not done: `holder` is `owner` or `life`.");
+  }
+  const written = recordAttentionControl(id, {
+    kind: holder === "owner" ? "take" : "hand_back",
+  });
+  if (!written) {
+    throw new Error(`Not done: ${id} is not a matter Life works on.`);
+  }
+  return written;
+}
+
+/**
  * His Reopen of the closed matter `v`: its ticked to-do items unticked (`changeMatterTodoItems`), then one
  * `matter-reopened` line pinned to all its steps, which lifts the words and links that closed them. Refused while it
  * is open, and when it would still read closed (`matterBookOf` with the line, its steps ended only by newer records or
@@ -226,12 +243,15 @@ export async function correctMatter(
     report({ step: "recorded" });
     return [written];
   }
+  if (said.kind === "matter-holder") {
+    return [holdByHisWord(v.id, said.holder)];
+  }
   if (said.kind === "matter-reopened") {
     return await reopenMatter(v, said, people, report);
   }
   if (said.kind !== "outdated") {
     throw new Error(
-      "Not done: `matter` goes with kind `outdated` (it is done), `matter-reopened`, `matter-direction`, `matter-important`, `matter-icon` or `matter-project`."
+      "Not done: `matter` goes with kind `outdated` (it is done), `matter-reopened`, `matter-holder`, `matter-direction`, `matter-important`, `matter-icon` or `matter-project`."
     );
   }
   const open = openStepsOf(v);

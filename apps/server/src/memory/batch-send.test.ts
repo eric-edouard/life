@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { HOUR, MIN } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import type { SourceEvent } from "../records/source";
+import { withdrawDraftsAnsweredInChat } from "./answered-himself";
 import { withdrawAnswer } from "./decision-after-answer";
 import { DECISIONS, DECISIONS_VERSION, Line } from "./decision-lines";
 import {
@@ -10,7 +11,6 @@ import {
   answerDecision,
   decisionsNow,
   requestDecision,
-  withdrawDraftsAnsweredInChat,
 } from "./decisions";
 import type { StoredDraft } from "./draft";
 import { isChatTwiceOf } from "./draft-contest";

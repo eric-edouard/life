@@ -135,6 +135,7 @@ const REASONS: readonly [HandOutGate | null, string][] = [
     "move_hidden",
     "its your move card is hidden: his own work elsewhere, someone else's, or his words say not to ask",
   ],
+  ["owner_holds", "he holds it: Life starts nothing until he hands it back"],
   ["waiting", "waits on its expected fact until its next check"],
   ["not_his", "not one of his"],
   ["no_agent", "no agent takes it: no agent of its project, no Personal agent"],

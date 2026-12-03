@@ -209,6 +209,9 @@ export function foldOf(
     ? latest(all.map((m) => m.deferredAt ?? null))
     : null;
   folded.deferredAt = deferredAt ?? undefined;
+  // He holds the fold when he held any member: since the earliest.
+  const [held] = all.flatMap((m) => m.ownerHoldsSince ?? []).toSorted();
+  folded.ownerHoldsSince = held;
   folded.policyHash = policyHashOf(folded);
   return [
     folded,

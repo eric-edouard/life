@@ -54,7 +54,7 @@ import {
 import { clip } from "../memory/units";
 import { nameRefusalOf, readPeople } from "../memory/who";
 import type { EventFilter, OpenedBy } from "../records/registered-agent";
-import { eventLineOf, waitOf } from "./agent-wait";
+import { eventLineOf, refuseWhileHisWordsUnread, waitOf } from "./agent-wait";
 import { cardHomeOf } from "./card-home";
 import { closeAssignmentRow, type Desk, writeWait } from "./desk-store";
 import { firstTurnOf } from "./first-turns";
@@ -410,9 +410,11 @@ export async function closeWithdrawing(
   await withdrawOpenCards(desk.db, s, "its agent finished");
 }
 
-/** `finish`: assignment `s` is closed with its outcome; its turn ends by itself. */
-export const finish = (desk: Desk, s: AssignmentRow, outcome: string) =>
-  closeWithdrawing(desk, s, outcome);
+/** `finish`: assignment `s` is closed with its outcome; its turn ends by itself. Refused while his words wait unread. */
+export async function finish(desk: Desk, s: AssignmentRow, outcome: string) {
+  refuseWhileHisWordsUnread(desk, s);
+  await closeWithdrawing(desk, s, outcome);
+}
 
 /** Stops the desk's own run of agent `id`'s open turn (`turn`, read before whatever closes it), if it has one (`Runtime.stop`): every end, and his stop. A failure is logged. */
 export async function stopOpenRun(
@@ -509,6 +511,7 @@ export async function askDecision(
     }
     return requestDecision(DESK_AGENT, { agent: id, keep, why });
   }
+  refuseWhileHisWordsUnread(desk, s);
   const { home, matter, subject } = await cardHomeOf(db, s, ask.subject);
   const steps = anchorsOf(db, home.id);
   const { link, project } = agentOf(db, id) ?? {};

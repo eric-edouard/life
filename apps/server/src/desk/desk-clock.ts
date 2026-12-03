@@ -39,6 +39,7 @@ import {
 import { moveOn } from "../host/move-read";
 import { ownerMomentNow } from "../host/owner-state";
 import { monthBudgetOf } from "../host/spending";
+import { findAttentionMatter } from "../memory/attention-store";
 import { MAX_PAGE } from "../memory/changes";
 import { decisionsNow } from "../memory/decisions";
 import { onlyDraftOf } from "../memory/draft";
@@ -67,7 +68,12 @@ import {
   type SelectedEvent,
   sessionAgentFor,
 } from "./agent-turns/settle-agent-turn";
-import { eventLineOf, nextWakeOf, STARTS_PER_TICK } from "./agent-wait";
+import {
+  eventLineOf,
+  nextWakeOf,
+  STARTS_PER_TICK,
+  wakingEventsOf,
+} from "./agent-wait";
 import { pollArrivals } from "./arrival-route";
 import {
   CARETAKER_BRIEF,
@@ -413,7 +419,15 @@ function dueOf(db: Desk["db"], agent: string, assignment: string) {
   // A committed move's turns name it until one begins (`unfinishedMoves`): its first, or a fresh one after a failed resume.
   const move = m ? m.ask : null;
   const turns = lastTurns(db, s.id);
-  const selectedEvents = selectQueuedEvents(db, s.id);
+  // On a matter he holds, only his own words or answer wake it and are handed: no deadline, no arrival; the rest stays
+  // queued for after his hand-back.
+  const isOwnerHolding = Boolean(
+    s.matter_id && findAttentionMatter(s.matter_id)?.ownerHoldsSince
+  );
+  const selectedEvents = wakingEventsOf(
+    selectQueuedEvents(db, s.id),
+    isOwnerHolding
+  );
   const events: EventRow[] = selectedEvents.map((e) => ({
     event_id: e.eventId,
     handed: e.handed,
@@ -421,7 +435,8 @@ function dueOf(db: Desk["db"], agent: string, assignment: string) {
     payload: e.payload,
     received_at: e.receivedAt,
   }));
-  const d = nextWakeOf(s, turns, events);
+  const d =
+    isOwnerHolding && events.length === 0 ? null : nextWakeOf(s, turns, events);
   if (!d) {
     return null;
   }

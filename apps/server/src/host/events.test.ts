@@ -5,12 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY, HOUR, iso } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
+import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { DECISIONS } from "../memory/decision-lines";
-import {
-  answerDecision,
-  requestDecision,
-  withdrawDraftsAnsweredInChat,
-} from "../memory/decisions";
+import { answerDecision, requestDecision } from "../memory/decisions";
 import { readPeople } from "../memory/who";
 import type { SourceEvent } from "../records/source";
 import { ARCHIVE, archiveDb } from "../sources/archived";

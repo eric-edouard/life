@@ -1,0 +1,236 @@
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { DAY, MIN } from "../core/clock";
+import type { SourceEvent } from "../records/source";
+import type { Descriptor } from "../sources/contract";
+import { withdrawDraftsAnsweredInChat } from "./answered-himself";
+import { appendAttentionMatter, findAttentionMatter } from "./attention-store";
+import { DECISIONS } from "./decision-lines";
+import {
+  answerDecision,
+  decisionsNow,
+  requestDecision,
+  settledBetween,
+} from "./decisions";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as draftSend from "./draft-send";
+import { ATTENTION_MATTERS } from "./memory-files";
+
+// His own send answers a card (`answered-himself.ts`): his message in its draft's chat, or his mail to its recipients,
+// withdraws it by code, and its matter becomes his. Made-up chats, mail and people.
+
+/** A chat that takes everything besides text. */
+const ALL = { file: true, mentions: true, reaction: true, reply: true };
+const NOW = new Date("2026-11-18T09:00:00.000Z");
+const later = (ms: number) => new Date(NOW.getTime() + ms);
+const ask = (over = {}) => ({
+  context: "Kit's quote came in at 400 euros.",
+  deadline: later(2 * DAY).toISOString(),
+  links: ["https://example.com/session/1"],
+  onSilence: "wait",
+  options: [
+    { id: "yes", label: "Book Kit" },
+    { id: "wait", label: "Wait" },
+  ],
+  question: "Book Kit to fix the boiler?",
+  title: "Fix the boiler",
+  ...over,
+});
+const draft = { channel: "whatsapp", text: "Can you come Friday?", to: "Kit" };
+/** Life's reading of a draft's chat, made up: Kit's one WhatsApp chat. */
+const readChat = () =>
+  Promise.resolve({
+    ...draft,
+    chat: "155@s.whatsapp.net",
+    to: "Kit Moreau",
+  });
+const stateOf = (id: string, at = NOW) =>
+  decisionsNow(at).find((d) => d.id === id)?.state;
+/** A card whose draft Life resolved to a made-up chat, its sending option first. */
+const draftCard = (over = {}) =>
+  requestDecision(
+    "planner",
+    ask({
+      draft,
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      ...over,
+    }),
+    NOW,
+    readChat
+  );
+
+beforeEach(() => {
+  rmSync(DECISIONS, { force: true });
+  rmSync(ATTENTION_MATTERS, { force: true });
+});
+afterEach(() => setSystemTime());
+
+/** Kit's made-up WhatsApp chat holding `messages` (at minutes after the card, his own or Kit's), and a send path that sends. */
+const kitChat = (messages: { fromMe: boolean; min: number }[]) => {
+  const events = messages.map(
+    ({ fromMe, min }): SourceEvent => ({
+      at: later(min * MIN).toISOString(),
+      chat: "155@s.whatsapp.net",
+      chatName: "Kit Moreau",
+      fromMe,
+      id: `m${min}`,
+      sender: fromMe ? "me" : "Kit Moreau",
+      source: "whatsapp",
+      text: "Friday is fine",
+    })
+  );
+  return {
+    kind: "chat",
+    label: "WhatsApp",
+    name: "whatsapp",
+    read: () => events,
+    send: {
+      block: async () => undefined,
+      holds: (chats) => chats,
+      limitMs: () => 1000,
+      refusal: async () => undefined,
+      send: async () => "$sent",
+      takes: () => ALL,
+    },
+    silentAfter: 0,
+  } satisfies Descriptor as Descriptor;
+};
+/** The watcher's step over `chat` alone. */
+const withdrawAt = (min: number, chat: Descriptor) =>
+  withdrawDraftsAnsweredInChat(later(min * MIN), (cards) =>
+    draftSend.wroteSince(cards, [chat])
+  );
+
+test("his own message in a draft's chat after the ask withdraws the card, by code; its asker hears it once", async () => {
+  const { id } = await draftCard();
+  const chat = kitChat([{ fromMe: true, min: 5 }]);
+  expect(withdrawAt(6, chat)).toEqual([id]);
+  const [d] = decisionsNow(later(6 * MIN));
+  expect(d?.state).toBe("withdrawn");
+  expect(d?.withdrawn).toMatchObject({
+    answeredInChatAt: later(5 * MIN).toISOString(),
+    at: later(6 * MIN).toISOString(),
+    why: "he answered in the chat himself",
+  });
+  expect(withdrawAt(7, chat)).toEqual([]);
+  // Settled when withdrawn, not at his message: a poll whose window passed 09:05 still hears it, once.
+  const list = decisionsNow(later(DAY));
+  expect(settledBetween(list, NOW, later(5 * MIN))).toEqual([]);
+  expect(settledBetween(list, later(5 * MIN), later(DAY))).toMatchObject([
+    { id },
+  ]);
+  await expect(
+    answerDecision(id, ["send"], undefined, {
+      now: later(8 * MIN),
+      via: "connector",
+    })
+  ).rejects.toThrow("withdrawn");
+});
+
+test("someone else's message leaves the card open and his tap's send refused; his own before that refusal withdraws nothing", async () => {
+  const { id } = await draftCard();
+  const chat = kitChat([
+    { fromMe: false, min: 3 },
+    { fromMe: true, min: 4 },
+  ]);
+  // Kit's message alone withdraws nothing.
+  expect(withdrawAt(5, kitChat([{ fromMe: false, min: 3 }]))).toEqual([]);
+  expect(stateOf(id, later(5 * MIN))).toBe("open");
+  setSystemTime(later(6 * MIN));
+  const [, outcome] = await answerDecision(id, ["send"], undefined, {
+    deliver: (d, txn, steps) => draftSend.sendDraft(d, txn, steps, [chat]),
+    now: later(6 * MIN),
+    via: "connector",
+  });
+  expect(outcome).toMatchObject({ kind: "send-failed" });
+  expect(String((outcome as { error?: string }).error)).toContain(
+    "someone wrote in"
+  );
+  // The card is open again, and "since" is his tap: his 09:04 message is older, so nothing is withdrawn.
+  expect(withdrawAt(7, chat)).toEqual([]);
+  expect(stateOf(id, later(7 * MIN))).toBe("open");
+  expect(withdrawAt(9, kitChat([{ fromMe: true, min: 8 }]))).toEqual([id]);
+});
+
+test("a card with no draft is untouched, and the same asker's second draft into its open draft's chat is refused with that card's id", async () => {
+  const plain = await requestDecision("planner", ask(), NOW);
+  const { id } = await draftCard();
+  await expect(
+    requestDecision(
+      "planner",
+      ask({
+        draft,
+        options: [
+          { id: "send", label: "Send it", outgoing: true },
+          { id: "wait", label: "Wait" },
+        ],
+      }),
+      NOW,
+      readChat
+    )
+  ).rejects.toThrow(`${id} already asks a draft into Kit Moreau`);
+  // A card with no draft is still allowed beside it.
+  await requestDecision("atlas", ask(), NOW);
+  expect(withdrawAt(6, kitChat([{ fromMe: true, min: 5 }]))).toEqual([id]);
+  expect(stateOf(plain.id, later(6 * MIN))).toBe("open");
+  // Withdrawn, the chat takes a new draft.
+  await expect(draftCard()).resolves.toMatchObject({ id: expect.any(String) });
+});
+
+test("his own mail to a mail draft's recipient after the ask withdraws the card, and his send makes its matter his", async () => {
+  const matterId = "matter_00000000a601";
+  appendAttentionMatter({
+    areas: [],
+    at: NOW.toISOString(),
+    deadline: null,
+    delivery: "offer",
+    evidence: "strong",
+    feedback: null,
+    goal: "The boiler is fixed",
+    id: matterId,
+    impact: "medium",
+    materialChange: "none",
+    matterKey: matterId,
+    nextCheck: null,
+    notifiedAt: null,
+    notifiedDeadline: null,
+    notifiedVersions: null,
+    people: [],
+    policyHash: "0123456789abcdef",
+    projects: [],
+    rev: 1,
+    schemaVersion: 1,
+    snoozedUntil: null,
+    sources: [{ at: NOW.toISOString(), sourceRef: "msg:gmail|a601" }],
+    state: "open",
+    steps: [],
+    title: "Boiler",
+    unknowns: [],
+  });
+  const { id } = await draftCard({ subject: matterId });
+  const none = () => [];
+  const mailAt = (min: number) => () => [
+    {
+      at: later(min * MIN).toISOString(),
+      id: "m1",
+      source: "mail",
+      subject: "Friday",
+    },
+  ];
+  // His mail before the ask is no answer to it.
+  expect(
+    withdrawDraftsAnsweredInChat(later(6 * MIN), none, mailAt(-5))
+  ).toEqual([]);
+  expect(withdrawDraftsAnsweredInChat(later(6 * MIN), none, mailAt(5))).toEqual(
+    [id]
+  );
+  expect(decisionsNow(later(6 * MIN))[0]?.withdrawn).toMatchObject({
+    answeredInChatAt: later(5 * MIN).toISOString(),
+  });
+  expect(findAttentionMatter(matterId)?.ownerHoldsSince).toBe(
+    later(6 * MIN).toISOString()
+  );
+});

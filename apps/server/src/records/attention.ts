@@ -155,6 +155,8 @@ export const AttentionMatter = z
       .regex(/^[0-9a-f]{16}$/)
       .nullable()
       .default(null),
+    /** Since when he holds it (his "I'm handling it", or his own send into its chat): Life starts nothing on it until his hand-back. Absent: Life holds it. */
+    ownerHoldsSince: isoDateTime.optional(),
     people: z.array(PersonRef),
     policyHash: z.string().regex(/^[0-9a-f]{16}$/),
     /** The source record the matter is about (Nod's `primary`): with `matterKey`, its identity. Absent on matters made before 3 Dec 2026. */
@@ -228,6 +230,10 @@ export const AttentionControl = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("snooze"), until: isoDateTime }).strict(),
   z.object({ kind: z.literal("defer") }).strict(),
   z.object({ kind: z.literal("useful") }).strict(),
+  /** He holds it (`ownerHoldsSince`): his "I'm handling it", or his own send. */
+  z.object({ kind: z.literal("take") }).strict(),
+  /** He gives it back to Life: the only way control returns. */
+  z.object({ kind: z.literal("hand_back") }).strict(),
   z.object({ kind: z.literal("not_useful") }).strict(),
   z
     .object({
