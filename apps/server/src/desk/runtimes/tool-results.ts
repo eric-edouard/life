@@ -59,6 +59,10 @@ export const isOutsideTool = (toolName: string) =>
     !toolName.startsWith(DOOR_TOOL) &&
     !isConnectorRead(toolName));
 
+/** An outside result's `text` as the model reads it: data from `toolName`, the notice first. */
+export const outsideDataOf = (toolName: string, text: string) =>
+  asDataOf(toolName, `${OUTSIDE_NOTICE}\n\n${text}`);
+
 /** The longest result the model reads whole on a model of `window` tokens (unknown: `KEEP_OUT_AT`). */
 export const keepOutAtOf = (window: number | undefined) =>
   window ? Math.floor(window * WINDOW_SHARE * CHARS_PER_TOKEN) : KEEP_OUT_AT;
@@ -89,9 +93,7 @@ export function resultTextOf(
     return;
   }
   const shown = isLong ? keptOutOf(call, dir) : text;
-  return isOutsideTool(toolName)
-    ? asDataOf(toolName, `${OUTSIDE_NOTICE}\n\n${shown}`)
-    : shown;
+  return isOutsideTool(toolName) ? outsideDataOf(toolName, shown) : shown;
 }
 
 /** Keeps `call`'s whole text in `dir`; its start and end, and where the rest is. */
