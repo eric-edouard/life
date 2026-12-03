@@ -185,15 +185,16 @@ export function nextBatchAtOf(text: string, now: Date, zone = zoneNow()) {
 }
 
 /** What of his instructions in force on a card the gate's code enforces, by the one precedence (`decidingOf`): `interrupt` or `quiet`, and the next `batch` moment. */
-export function effectsOf(list: readonly Instruction[], now: Date) {
+export function effectsOf(
+  list: readonly Instruction[],
+  now: Date
+): Pick<GateFacts, "batchAt" | "effect"> {
   const interrupt = effectOf(list, "interrupt", "quiet");
   const batch = decidingOf(list, ["batch"]).at(-1);
   return {
     batchAt: batch ? nextBatchAtOf(batch.text, now) : undefined,
     effect:
-      interrupt === undefined
-        ? undefined
-        : ((interrupt ? "interrupt" : "quiet") satisfies GateFacts["effect"]),
+      interrupt === undefined ? undefined : interrupt ? "interrupt" : "quiet",
   };
 }
 
