@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -120,6 +121,15 @@ test("readCodexHooksTrust asks codex app-server hooks/list and returns trusted_h
   chmodSync(fakeCodex, 0o755);
   expect(await readCodexHooksTrust(fakeCodex)).toEqual({
     [CODEX_GUARD_KEY]: { trusted_hash: "sha256:made-up" },
+  });
+  // An updated Codex (the program changed) is asked again at the next start, never trusted from the old answer.
+  writeFileSync(
+    fakeCodex,
+    readFileSync(fakeCodex, "utf8").replace("made-up", "updated")
+  );
+  utimesSync(fakeCodex, new Date(), new Date(Date.now() + 60_000));
+  expect(await readCodexHooksTrust(fakeCodex)).toEqual({
+    [CODEX_GUARD_KEY]: { trusted_hash: "sha256:updated" },
   });
 });
 

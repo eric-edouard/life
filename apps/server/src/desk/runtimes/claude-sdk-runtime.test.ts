@@ -166,6 +166,24 @@ test("sendGuardHookOf denies sends under bypassPermissions, fails closed on erro
       { signal: sig }
     );
 
+  // A helper's (a subagent's: `agent_id`) call to the door is refused; the agent's own goes through.
+  const helperDoor = await ownHook(
+    {
+      agent_id: "sub1",
+      cwd: tmpdir(),
+      hook_event_name: "PreToolUse",
+      session_id: "s1",
+      tool_input: {},
+      tool_name: "mcp__desk__finish",
+      tool_use_id: "t1",
+      transcript_path: "",
+    } as never,
+    "t1",
+    { signal: sig }
+  );
+  expect(JSON.stringify(helperDoor)).toContain("a helper at the door");
+  expect(await call(ownHook, "mcp__desk__finish", {})).toEqual({});
+
   // Refuses send command even under bypassPermissions.
   const refused = await call(ownHook, "Bash", {
     command: 'imsg send +15550100 "hi"',
