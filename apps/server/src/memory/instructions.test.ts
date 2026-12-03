@@ -51,11 +51,12 @@ test("the reader holds an instruction to its scope, its `until` and what replace
 
 test("the narrowest scope given decides; within a scope the latest line; across its scopes a refusal beats a grant", () => {
   let n = 0;
-  const i = (effect: (typeof EFFECTS)[number], scope: string) => ({
-    at: `2026-12-0${(n += 1)}T09:00:00.000Z`,
-    effect,
-    scope,
-  });
+  const atOf = (k: number) =>
+    `2026-12-${String(k).padStart(2, "0")}T09:00:00.000Z`;
+  const i = (effect: (typeof EFFECTS)[number], scope: string) => {
+    n += 1;
+    return { at: atOf(n), effect, scope };
+  };
   expect(effectOf([], "drafts", "no-drafts")).toBeUndefined();
   expect(effectOf([i("drafts", "person:kit")], "drafts", "no-drafts")).toBe(
     true
@@ -93,7 +94,7 @@ test("the narrowest scope given decides; within a scope the latest line; across 
       [i("batch", "all"), i("batch", "all"), i("later", "all")],
       ["batch"]
     ).map((x) => x.at)
-  ).toEqual([`2026-12-0${n - 1}T09:00:00.000Z`]);
+  ).toEqual([atOf(n - 1)]);
   expect(
     effectOf(
       [i("no-drafts", "all"), i("drafts", "person:kit")],
