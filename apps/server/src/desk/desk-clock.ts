@@ -93,6 +93,7 @@ import {
   type WakeWhy,
 } from "./event-queue";
 import { gateCards } from "./gate";
+import { pollHandBacks } from "./hand-back";
 import {
   endAgentsWithoutCard,
   handOutNext,
@@ -693,6 +694,7 @@ export async function tick(desk: Desk, isPollDue = true) {
   // His Undo (or Undo + rapid re-answer) stops any unbegun turn on the superseded answer before new answers queue.
   await stopWithdrawn(desk);
   pollAnswers(desk);
+  pollHandBacks(desk);
   await endUnbegunTurns(desk);
   await wakeDue(desk);
   await gateCards(desk).catch((error: unknown) =>

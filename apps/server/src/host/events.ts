@@ -50,6 +50,8 @@ export const CALL_ENDED = "call.ended";
 export const COMPLAINT_RECEIVED = "complaint.received";
 /** An export copy Life cannot read yet (a shape report: file-name patterns, keys and counts, never words), received for the caretaker: the desk's event alone, its payload the source and the report (`desk/complaint-intake.ts`). */
 export const IMPORT_PAUSED = "import.paused";
+/** His hand-back of a matter he held, to its open assignment: the desk's event alone, facts only (the matter, since when he held it; `desk/hand-back.ts`). */
+export const MATTER_HANDED_BACK = "matter.handed_back";
 /** His words the main session told one agent (`tell_agent`): the desk's event alone, facts only (where his words are, never them; `desk/spoken-ask-intake.ts`). */
 export const ASK_SPOKEN = "ask.spoken";
 /** How far back an ended call can be recovered: the desk asks again each poll, so a late pendant sync still wakes. */

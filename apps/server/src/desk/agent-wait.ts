@@ -13,6 +13,7 @@ import {
   DECISION_EVENTS,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
+  MATTER_HANDED_BACK,
 } from "../host/events";
 import { AgentWait } from "../records/registered-agent";
 import { MAIN_QUESTION } from "./agent-questions";
@@ -96,6 +97,7 @@ const AT_ONCE = [
   DRAFT_KEPT,
   ASK_SPOKEN,
   MAIN_QUESTION,
+  MATTER_HANDED_BACK,
 ];
 
 /** What still wakes an agent on a matter he holds: his own words or answer, never an arrival, a lapse or its deadline. */
