@@ -24,7 +24,7 @@ import { ASK_EFFORT, piRouteOf, type RouteSpeed } from "../../models/llm";
 import { MAX_TOKENS, routingOf } from "../../models/routers";
 import { WEB_SEARCH_CHAIN } from "../../web-search/backend";
 import type { ClaudeHookGroup } from "./claude-hooks";
-import { isSecondLifeReading, readsOf } from "./connector-reads-server";
+import { isSecondLifeReading, readsOf } from "./connector-reads";
 import {
   type Agent,
   READS_SERVER,
@@ -331,6 +331,8 @@ function writeSessionConfig(
     isOwn && !isMainSession ? readClaudeInstructions(claude) : undefined;
   if (instructions) {
     writeWhole(join(folder, "AGENTS.md"), instructions);
+  } else {
+    rmSync(join(folder, "AGENTS.md"), { force: true });
   }
   return folder;
 }

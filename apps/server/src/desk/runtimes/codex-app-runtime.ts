@@ -3,7 +3,7 @@ import { RULES_HEADING } from "../../core/names";
 import { isOwnLife } from "../../core/platform";
 import { readProgram } from "../../core/proc";
 import { CODEX_AGENT_OFF, CODEX_HOME, CODEX_OFF } from "../../models/llm";
-import { hostReadsOf } from "./connector-reads-server";
+import { hostReadsOf } from "./connector-reads";
 import {
   type Agent,
   IN_FORCE_EVERY,

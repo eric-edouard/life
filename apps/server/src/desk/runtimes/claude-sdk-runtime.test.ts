@@ -18,7 +18,7 @@ import {
   sendGuardHookOf,
   supportsInitializeMcpVersion,
 } from "./claude-sdk-runtime";
-import { readsOf } from "./connector-reads-server";
+import { readsOf } from "./connector-reads";
 import {
   type Agent,
   DOOR_KEY_ENV,

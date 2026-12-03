@@ -18,7 +18,7 @@ import {
   codexSessionSpecOf,
   SECOND_LIFE_CODEX,
 } from "./codex-app-runtime";
-import { readsOf } from "./connector-reads-server";
+import { readsOf } from "./connector-reads";
 import { type Agent, READS_SERVER, type Update } from "./contract";
 import { CODEX_GUARD_KEY } from "./host-sessions";
 

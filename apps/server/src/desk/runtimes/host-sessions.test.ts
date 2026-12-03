@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { HOME } from "../../core/platform";
 import { CODEX_HOME } from "../../models/llm";
 import { doorOf } from "../door-keys";
-import { hostReadsOf } from "./connector-reads-server";
+import { hostReadsOf } from "./connector-reads";
 import {
   CODEX_GUARD_KEY,
   CODEX_NOTICE_HOOK,
@@ -30,7 +30,7 @@ import {
 import { OUTSIDE_NOTICE } from "./tool-results";
 
 // Shared host-session helpers: login env filtering, replay proxy loopback gating, send-guard env & Codex trust hash,
-// Claude/Codex session state detection, and connector-reads stdio wrapping.
+// Claude/Codex session state detection, and where the connector's reads are served for a session.
 
 const shellWas = process.env.SHELL;
 let fakeDir = "";

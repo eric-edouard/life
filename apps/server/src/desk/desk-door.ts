@@ -18,7 +18,7 @@ import {
   reactToEntry,
   stopMainSession,
 } from "./main-session";
-import { isReadingThisLife } from "./runtimes/connector-reads-server";
+import { isReadingThisLife } from "./runtimes/connector-reads";
 import { readSendFacts } from "./runtimes/host-sessions";
 import { type SendFacts, sendRefusalOf } from "./send-guard";
 import { spendingStopInTurn } from "./spending-stop";

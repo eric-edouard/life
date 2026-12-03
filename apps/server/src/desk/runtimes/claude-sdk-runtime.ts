@@ -18,7 +18,7 @@ import { cliEnv, isOwnLife, WINDOWS } from "../../core/platform";
 import { exec, readProgram } from "../../core/proc";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
 import { denyPreToolUse, turnHooksOf } from "./claude-turn-hooks";
-import { hostReadsOf, isSecondLifeReading } from "./connector-reads-server";
+import { hostReadsOf, isSecondLifeReading } from "./connector-reads";
 import {
   type Agent,
   DOOR_KEY_ENV,

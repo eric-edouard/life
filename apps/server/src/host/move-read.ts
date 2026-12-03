@@ -14,6 +14,7 @@ import {
   runtimeOf,
   type TurnRow,
 } from "./desk-read";
+import { hasColumn } from "./desk-shape";
 
 // A move's reads of the desk's store (decision 78; its transitions are `desk/agent-moves.ts`'s): its row, where it
 // stands (`movePhaseOf`, worked out, never stored), its turns, the sentences the phone shows, and what the fold leaves.
@@ -118,7 +119,7 @@ export const notesTurnsOf = (db: Database, m: MoveRow) =>
 export const moveLatestTurnOf = (db: Database, m: MoveRow) =>
   db
     .query<TurnRow, [string, string]>(
-      `select * from turn where agent_id = ? and move = ? and cause <> '${MOVE_NOTES}' order by id desc limit 1`
+      `select * from turn t where agent_id = ? and move = ? and cause <> '${MOVE_NOTES}' and not exists (select 1 from session s where s.agent_id = t.agent_id and s.ref = t.session and s.why_ended = 'resume failed') order by id desc limit 1`
     )
     .get(m.to_agent ?? m.agent_id, m.ask) ?? null;
 
@@ -237,11 +238,14 @@ export const parkedSessionOf = (
 
 /** The runtime agent `agentId` fell back to pi from (`runtime_fallback`, `desk/runtime-fallback.ts`), if it did and is not back yet. */
 export const runtimeFallbackOf = (db: Database, agentId: string) =>
-  db
-    .query<{ from_runtime: string }, [string]>(
-      "select from_runtime from runtime_fallback where agent_id = ?"
-    )
-    .get(agentId)?.from_runtime ?? null;
+  // A store the desk hasn't opened since the table came has none yet.
+  hasColumn(db, "runtime_fallback", "agent_id")
+    ? (db
+        .query<{ from_runtime: string }, [string]>(
+          "select from_runtime from runtime_fallback where agent_id = ?"
+        )
+        .get(agentId)?.from_runtime ?? null)
+    : null;
 
 /** How open assignment `s`'s holder got it, when by his move (not failed): the agent it came from, and when it moved. */
 export const movedInOf = (
