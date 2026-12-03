@@ -8,7 +8,6 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import { isOnline } from "../models/llm";
 import { ARRIVAL_APPOINTMENT_READ } from "../records/read-reply";
 import { eventKey } from "../records/source";
-import type { AttentionMatter } from "../records/attention";
 import type { VoiceTurn } from "../sources/voice-server";
 import { checkedAppointmentReply } from "./arrival-appointments";
 import { arrivalsDue } from "./arrival-gate";
@@ -21,7 +20,7 @@ import {
   type AttentionBatchItem,
   type FilterAsk,
   filterAttentionBatch,
-  touchOf,
+  relevantMattersOf,
 } from "./attention-filter";
 import {
   type ObserverAsk,
@@ -62,10 +61,6 @@ export const MAX_CHUNK_CHARS = 48_000;
 export const MAX_CHUNKS_PER_TICK = 4;
 /** Times a chunk whose every change was rejected runs again before its items count as seen. */
 export const MAX_REJECTED_TRIES = 3;
-/** Matters one call sees at most: the safety net, not the rule (the owner's choice of 3 Dec 2026). */
-export const MAX_MATTERS_PER_CALL = 60;
-/** How long after closing a matter an item touching it may still reopen it. */
-const REOPEN_WINDOW_MS = 30 * DAY;
 
 /** Seen source refs: `<when seen> <rules print>` (an entry from before 3 Dec 2026 holds the time alone). */
 type SeenMap = Record<string, string>;
@@ -289,45 +284,6 @@ async function runAppointmentReads(
     step.end({ error: (e as Error).message });
     throw e;
   }
-}
-
-const isActive = (m: AttentionMatter) =>
-  m.state === "open" || m.state === "offered" || m.state === "probably_done";
-
-/**
- * The matters one call sees, most relevant first, at most `MAX_MATTERS_PER_CALL`: those whose sources or steps the
- * items cite or whose unit they come from (`touched`), then those sharing a person with them, then those with a
- * due `nextCheck`. A closed one only when the items touch it within `REOPEN_WINDOW_MS` of its closing. Any other
- * matter stays in reach through the observer's `matter` read. `screened` is what the filter's bypass weighs: the
- * ones the items touch, never one merely due.
- */
-export function relevantMattersOf(
-  items: readonly AttentionBatchItem[],
-  all: readonly AttentionMatter[],
-  now: Date
-): { matters: AttentionMatter[]; screened: AttentionMatter[] } {
-  const nowMs = now.getTime();
-  const touches = touchOf(items);
-  const ranked = all.flatMap((m) => {
-    const touch = touches(m);
-    if (!isActive(m)) {
-      const isRecent = nowMs - Date.parse(m.closedAt ?? m.at) <= REOPEN_WINDOW_MS;
-      return touch && isRecent ? [{ m, rank: touch === "ref" ? 0 : 1 }] : [];
-    }
-    if (touch) {
-      return [{ m, rank: touch === "ref" ? 0 : 1 }];
-    }
-    return m.nextCheck !== null && Date.parse(m.nextCheck) <= nowMs
-      ? [{ m, rank: 2 }]
-      : [];
-  });
-  const kept = ranked
-    .toSorted((a, b) => a.rank - b.rank || b.m.at.localeCompare(a.m.at))
-    .slice(0, MAX_MATTERS_PER_CALL);
-  return {
-    matters: kept.map((x) => x.m),
-    screened: kept.filter((x) => x.rank < 2).map((x) => x.m),
-  };
 }
 
 /** Cuts `items` in order into chunks of at most `MAX_CHUNK_ITEMS` items and `MAX_CHUNK_CHARS` characters of words. */

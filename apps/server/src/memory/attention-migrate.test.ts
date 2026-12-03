@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendJsonl } from "../core/files";
 import { MatterBatch, MatterDirectionBatch } from "../records/matter";
-import { Correction } from "../records/observation";
+import { AttentionMatter } from "../records/attention";
+import { Correction, Observation } from "../records/observation";
 import {
   hasPendingAttentionMigration,
   migratedWhatToAskOf,
@@ -166,7 +167,11 @@ describe("attention migration", () => {
 
     expect(hasPendingAttentionMigration(dir, now)).toBe(true);
     const first = runAttentionMigrationInDir(dir, now);
-    expect(first).toEqual({ instructionsMigrated: 1, mattersSeeded: 1 });
+    expect(first).toEqual({
+      instructionsMigrated: 1,
+      mattersRestored: 1,
+      mattersSeeded: 1,
+    });
     expect(existsSync(join(mem, "attention-matters.jsonl"))).toBe(true);
 
     const seeded = readAttentionMatters(
@@ -185,6 +190,97 @@ describe("attention migration", () => {
     // Second run is a complete no-op.
     expect(hasPendingAttentionMigration(dir, now)).toBe(false);
     const second = runAttentionMigrationInDir(dir, now);
-    expect(second).toEqual({ instructionsMigrated: 0, mattersSeeded: 0 });
+    expect(second).toEqual({
+      instructionsMigrated: 0,
+      mattersRestored: 0,
+      mattersSeeded: 0,
+    });
+  });
+
+  test("the restore puts back the seed's dropped due days, kinds, people and a deadline still ahead, once", () => {
+    const dir = tempDir();
+    const mem = join(dir, "memory");
+    const now = new Date("2026-12-03T12:00:00.000Z");
+    const observation = (id: string, when: string): Observation => ({
+      area: null,
+      at: "2026-11-20T10:00:00.000Z",
+      confidence: 1,
+      date: "2026-11-20",
+      id,
+      importance: 2,
+      madeBy: {
+        engine: "openrouter" as const,
+        model: "test",
+        prompt: "memory-extract.v8",
+        run: "r",
+        unitHash: "h",
+      },
+      quote: "I'll send it",
+      schemaVersion: 1,
+      source: { channel: "whatsapp", ref: "m1" },
+      speaker: "person:ana-test",
+      subjects: [],
+      text: "Promised to send the form",
+      type: "promise",
+      tz: "UTC",
+      unit: "unit_000000000001",
+      validFrom: null,
+      validTo: null,
+      when,
+    });
+    mkdirSync(join(mem, "observations"));
+    appendJsonl(join(mem, "observations", "2026-11.jsonl"), Observation, [
+      observation("obs_111111111111", "2026-12-20"),
+      observation("obs_222222222222", "2026-11-25"),
+    ]);
+    const seeded = {
+      areas: [],
+      at: "2026-12-02T12:00:00.000Z",
+      deadline: null,
+      delivery: "offer" as const,
+      evidence: "strong" as const,
+      feedback: null,
+      goal: "Send the form",
+      id: "matter_cccccccccccc",
+      impact: "medium" as const,
+      materialChange: "none" as const,
+      matterKey: "migrated:matter_cccccccccccc",
+      nextCheck: null,
+      notifiedAt: "2026-12-02T12:00:00.000Z",
+      notifiedDeadline: null,
+      notifiedVersions: null,
+      people: [],
+      policyHash: "0000000000000000",
+      projects: [],
+      rev: 1,
+      schemaVersion: 1 as const,
+      snoozedUntil: null,
+      sources: [
+        { at: "2026-11-20T00:00:00.000Z", sourceRef: "obs_111111111111" },
+      ],
+      state: "offered" as const,
+      steps: [
+        { kind: "to_do" as const, ref: "obs_111111111111" },
+        { kind: "to_do" as const, ref: "obs_222222222222" },
+      ],
+      title: "Send the form",
+      unknowns: [],
+    };
+    const file = join(mem, "attention-matters.jsonl");
+    appendJsonl(file, AttentionMatter, [seeded]);
+
+    expect(hasPendingAttentionMigration(dir, now)).toBe(true);
+    expect(runAttentionMigrationInDir(dir, now).mattersRestored).toBe(1);
+    const [restored] = readAttentionMatters(deletionsOf([]), undefined, file);
+    expect(restored?.rev).toBe(2);
+    expect(restored?.people).toEqual(["person:ana-test"]);
+    expect(restored?.steps).toEqual([
+      { due: "2026-12-20", kind: "promise", ref: "obs_111111111111" },
+      { due: "2026-11-25", kind: "promise", ref: "obs_222222222222" },
+    ]);
+    // The passed day stays on its step; the deadline is the one still ahead, checked a day before.
+    expect(restored?.deadline).toBe("2026-12-20T12:00:00.000Z");
+    expect(restored?.nextCheck).toBe("2026-12-19T12:00:00.000Z");
+    expect(hasPendingAttentionMigration(dir, now)).toBe(false);
   });
 });

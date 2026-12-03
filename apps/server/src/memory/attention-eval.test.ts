@@ -290,6 +290,8 @@ test("runAttentionFixture gates offers via shouldInterrupt/markOffered across ba
         {
           at: "2026-12-02T09:45:00Z",
           channel: "gmail",
+          // Shares its person with initialOpen, so the call is shown it (`relevantMattersOf`).
+          people: ["person:p-one"],
           sourceRef: "msg:gmail|pre-2",
           text: "Still waiting on pre-1.",
         },

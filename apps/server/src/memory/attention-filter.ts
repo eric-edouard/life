@@ -87,6 +87,50 @@ export function touchOf(
   };
 }
 
+/** Matters one call sees at most: the safety net, not the rule (the owner's choice of 3 Dec 2026). */
+export const MAX_MATTERS_PER_CALL = 60;
+/** How long after closing a matter an item touching it may still reopen it. */
+const REOPEN_WINDOW_MS = 30 * DAY;
+
+const isActive = (m: AttentionMatter) =>
+  m.state === "open" || m.state === "offered" || m.state === "probably_done";
+
+/**
+ * The matters one call sees, most relevant first, at most `MAX_MATTERS_PER_CALL`: those whose sources or steps the
+ * items cite or whose unit they come from (`touched`), then those sharing a person with them, then those with a
+ * due `nextCheck`. A closed one only when the items touch it within `REOPEN_WINDOW_MS` of its closing. Any other
+ * matter stays in reach through the observer's `matter` read. `screened` is what the filter's bypass weighs: the
+ * ones the items touch, never one merely due.
+ */
+export function relevantMattersOf(
+  items: readonly AttentionBatchItem[],
+  all: readonly AttentionMatter[],
+  now: Date
+): { matters: AttentionMatter[]; screened: AttentionMatter[] } {
+  const nowMs = now.getTime();
+  const touches = touchOf(items);
+  const ranked = all.flatMap((m) => {
+    const touch = touches(m);
+    if (!isActive(m)) {
+      const isRecent = nowMs - Date.parse(m.closedAt ?? m.at) <= REOPEN_WINDOW_MS;
+      return touch && isRecent ? [{ m, rank: touch === "ref" ? 0 : 1 }] : [];
+    }
+    if (touch) {
+      return [{ m, rank: touch === "ref" ? 0 : 1 }];
+    }
+    return m.nextCheck !== null && Date.parse(m.nextCheck) <= nowMs
+      ? [{ m, rank: 2 }]
+      : [];
+  });
+  const kept = ranked
+    .toSorted((a, b) => a.rank - b.rank || b.m.at.localeCompare(a.m.at))
+    .slice(0, MAX_MATTERS_PER_CALL);
+  return {
+    matters: kept.map((x) => x.m),
+    screened: kept.filter((x) => x.rank < 2).map((x) => x.m),
+  };
+}
+
 export type BypassResult =
   | { bypass: false }
   | {

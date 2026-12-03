@@ -297,7 +297,11 @@ test("migrateAttention runs idempotently inside dir without touching OWNER_DATA_
   );
   const now = new Date("2026-12-02T12:00:00.000Z");
   const first = await migrateAttention(dir, now);
-  expect(first).toEqual({ instructionsMigrated: 1, mattersSeeded: 0 });
+  expect(first).toEqual({
+    instructionsMigrated: 1,
+    mattersRestored: 0,
+    mattersSeeded: 0,
+  });
   const second = await migrateAttention(dir, now);
   expect(second).toBeNull();
   rmSync(dir, { force: true, recursive: true });

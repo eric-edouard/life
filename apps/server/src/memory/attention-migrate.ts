@@ -1,5 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { DAY, iso, MIN } from "../core/clock";
 import { appendJsonl, readAppended, writeWhole } from "../core/files";
 import { newId } from "../core/hash";
 import {
@@ -9,7 +10,7 @@ import {
   AttentionStepKind,
 } from "../records/attention";
 import { FactCheckAnswer } from "../records/fact-check";
-import { PersonRef, slug } from "../records/fields";
+import { isoDate, PersonRef, slug } from "../records/fields";
 import { LedgerEntry } from "../records/ledger-entry";
 import { LinkBatch } from "../records/link";
 import {
@@ -26,6 +27,7 @@ import {
 } from "../todo-list/todo-items-from-ledger";
 import { subjectOfMatter } from "./attention-filter";
 import { sourceVersionsOf } from "./attention-state";
+import { readAttentionMatters } from "./attention-store";
 import { deletionsOf } from "./deletions";
 import {
   attentionPolicyHash,
@@ -43,6 +45,8 @@ import { clip } from "./units";
 // 1) Seed currently open legacy matters into `memory/attention-matters.jsonl`,
 //    preserving `matter_*` IDs, `steps[]` anchors, people, and owner goals without flooding the inbox.
 // 2) Replace live `what-to-ask` instructions with append-only `suppress` instructions.
+// 3) Restore what the seed of 2 Dec 2026 dropped from the migrated matters (it read observations from a file that
+//    does not exist): each open step's due date and kind, the matter's deadline and people (the owner's OK, 3 Dec 2026).
 
 /** Minimal shape of a stored instruction needed for `what-to-ask` -> `suppress` migration. */
 export interface MigratableInstruction {
@@ -107,7 +111,7 @@ const readDirCorrections = (dir: string) =>
 const readDirInstructions = (dir: string) =>
   readJsonlList(join(dir, "memory", "instructions.jsonl"), OwnerInstruction);
 
-/** Whether `dir` still needs either the open-matters seed or `what-to-ask` -> `suppress` migration. */
+/** Whether `dir` still needs the open-matters seed, the `what-to-ask` -> `suppress` migration or the restore. */
 export function hasPendingAttentionMigration(dir: string, now: Date): boolean {
   const mem = join(dir, "memory");
   if (
@@ -116,12 +120,120 @@ export function hasPendingAttentionMigration(dir: string, now: Date): boolean {
   ) {
     return true;
   }
+  const corrections = readDirCorrections(dir);
+  if (unrestoredOf(dir, corrections).length > 0) {
+    return true;
+  }
   const instructionsPath = join(mem, "instructions.jsonl");
   if (!existsSync(instructionsPath)) {
     return false;
   }
-  const deleted = deletionsOf(readDirCorrections(dir)).refs;
+  const deleted = deletionsOf(corrections).refs;
   return migratedWhatToAskOf(readDirInstructions(dir), deleted, now).length > 0;
+}
+
+const MIGRATED_KEY = "migrated:";
+/** A restored deadline is a day: noon UTC keeps it on that day in every zone. */
+const dayDeadlineOf = (day: string) => Date.parse(`${day}T12:00:00.000Z`);
+
+/** The live migrated matters still as the seed wrote them (rev 1, open): what the restore rewrites, each once. */
+function unrestoredOf(
+  dir: string,
+  corrections: readonly Correction[]
+): AttentionMatter[] {
+  const path = join(dir, "memory", "attention-matters.jsonl");
+  return existsSync(path)
+    ? readAttentionMatters(deletionsOf(corrections), undefined, path).filter(
+        (m) =>
+          m.matterKey.startsWith(MIGRATED_KEY) &&
+          m.rev === 1 &&
+          (m.state === "open" || m.state === "offered")
+      )
+    : [];
+}
+
+/**
+ * A migrated matter with what the seed dropped put back: each open step's due day (its observation's `when`, its
+ * to-do item's `due`) and kind, the people of its steps when it has none, and a deadline from the earliest open
+ * due day still ahead (a passed one stays on its step only: a past deadline would refuse every later update).
+ */
+export function restoredMatterOf(
+  m: AttentionMatter,
+  ctx: LegacyContext,
+  rules: Parameters<typeof attentionPolicyHash>[1],
+  now: Date
+): AttentionMatter {
+  const nowMs = now.getTime();
+  const steps = m.steps.map((step) => {
+    const due =
+      step.due ??
+      (isStepOpen(step.ref, ctx)
+        ? (ctx.obsById.get(step.ref)?.when ?? ctx.todoDue.get(step.ref))
+        : undefined);
+    return {
+      ...step,
+      kind: legacyStepKindOf(step.ref, ctx),
+      ...(due ? { due } : {}),
+    };
+  });
+  const ahead = steps
+    .flatMap((step) => (step.due && !step.ending ? [dayDeadlineOf(step.due)] : []))
+    .filter((ms) => ms > nowMs);
+  const deadline =
+    m.deadline ?? (ahead.length > 0 ? iso(Math.min(...ahead)) : null);
+  const checkMs = deadline ? Date.parse(deadline) - DAY : null;
+  const nextCheck =
+    m.nextCheck ??
+    (checkMs !== null && checkMs > nowMs + 15 * MIN ? iso(checkMs) : null);
+  const draft = {
+    ...m,
+    at: now.toISOString(),
+    deadline,
+    nextCheck,
+    people: m.people.length > 0 ? m.people : peopleOfLegacySteps(m.steps, ctx),
+    rev: m.rev + 1,
+    steps,
+  };
+  return AttentionMatter.parse({
+    ...draft,
+    policyHash: attentionPolicyHash(subjectOfMatter(draft), rules),
+  });
+}
+
+/** His `suppress` and `catch` rules in force at `now` among `all` (the dir-scoped `attentionRulesNow`). */
+const liveRulesOf = (
+  all: readonly OwnerInstruction[],
+  deleted: ReadonlySet<string>,
+  now: Date
+) => {
+  const replaced = new Set(all.flatMap((i) => (i.replaces ? [i.replaces] : [])));
+  return all.filter(
+    (i) =>
+      (i.effect === "suppress" || i.effect === "catch") &&
+      !replaced.has(i.id) &&
+      !deleted.has(i.id) &&
+      !(i.until && Date.parse(i.until) <= now.getTime())
+  );
+};
+
+/** Appends one restored revision for each migrated matter still as seeded (`restoredMatterOf`). */
+function restoreMigratedMattersInDir(
+  dir: string,
+  corrections: Correction[],
+  rules: Parameters<typeof attentionPolicyHash>[1],
+  now: Date
+): number {
+  const unrestored = unrestoredOf(dir, corrections);
+  if (unrestored.length === 0) {
+    return 0;
+  }
+  const ctx = readLegacyContext(dir, corrections);
+  appendJsonl(
+    join(dir, "memory", "attention-matters.jsonl"),
+    AttentionMatter,
+    unrestored.map((m) => restoredMatterOf(m, ctx, rules, now))
+  );
+  return unrestored.length;
 }
 
 const ACTIONABLE_OBS = new Set(["promise", "to_do", "waiting_on_someone"]);
@@ -131,7 +243,20 @@ interface LegacyContext {
   closedRefs: ReadonlySet<string>;
   obsById: ReadonlyMap<string, Observation>;
   reopened: ReadonlyMap<string, string>;
+  /** Each to-do item's due day, by ledger key. */
+  todoDue: ReadonlyMap<string, string>;
   todoKeys: ReadonlySet<string>;
+}
+
+/** Every observation in `dir`, oldest month first (`memory/observations/<yyyy-mm>.jsonl`). */
+function readDirObservations(dir: string): Observation[] {
+  const folder = join(dir, "memory", "observations");
+  return existsSync(folder)
+    ? readdirSync(folder)
+        .filter((n) => n.endsWith(".jsonl"))
+        .toSorted()
+        .flatMap((n) => readJsonlList(join(folder, n), Observation))
+    : [];
 }
 
 function readLegacyContext(
@@ -146,6 +271,12 @@ function readLegacyContext(
   const ledger = readJsonlList(join(mem, "ledger.jsonl"), LedgerEntry);
   const todos = [...todoItemsOf(ledger).values()];
   const todoKeys = new Set(todos.map((t) => t.key));
+  const todoDue = new Map(
+    todos.flatMap((t) => {
+      const day = isoDate.safeParse(String(t.fields.due ?? "").slice(0, 10));
+      return day.success ? [[t.key, day.data] as const] : [];
+    })
+  );
 
   const latestAnswers = new Map<string, FactCheckAnswer>();
   for (const a of readJsonlList(
@@ -180,12 +311,13 @@ function readLegacyContext(
     ...linkedClosed,
   ]);
 
-  const obs = readJsonlList(join(mem, "observations.jsonl"), Observation);
+  const obs = readDirObservations(dir);
   return {
     byUnit: Map.groupBy(obs, (o) => o.unit),
     closedRefs,
     obsById: new Map(obs.map((o) => [o.id, o])),
     reopened,
+    todoDue,
     todoKeys,
   };
 }
@@ -429,16 +561,7 @@ function seedOpenMattersInDir(
     return 0;
   }
   const at = now.toISOString();
-  const replaced = new Set(
-    allInstructions.flatMap((i) => (i.replaces ? [i.replaces] : []))
-  );
-  const liveRules = allInstructions.filter(
-    (i) =>
-      (i.effect === "suppress" || i.effect === "catch") &&
-      !replaced.has(i.id) &&
-      !deleted.has(i.id) &&
-      !(i.until && Date.parse(i.until) <= now.getTime())
-  );
+  const liveRules = liveRulesOf(allInstructions, deleted, now);
   const legacy = mattersNow(
     readJsonlList(mattersPath, MatterBatch),
     deleted
@@ -489,7 +612,11 @@ function seedOpenMattersInDir(
 export function runAttentionMigrationInDir(
   dir: string,
   now: Date
-): { instructionsMigrated: number; mattersSeeded: number } {
+): {
+  instructionsMigrated: number;
+  mattersRestored: number;
+  mattersSeeded: number;
+} {
   const mem = join(dir, "memory");
   const at = now.toISOString();
   const corrections = readDirCorrections(dir);
@@ -516,5 +643,15 @@ export function runAttentionMigrationInDir(
     allInstructions,
     now
   );
-  return { instructionsMigrated: replacements.length, mattersSeeded };
+  const mattersRestored = restoreMigratedMattersInDir(
+    dir,
+    corrections,
+    liveRulesOf(allInstructions, deleted, now),
+    now
+  );
+  return {
+    instructionsMigrated: replacements.length,
+    mattersRestored,
+    mattersSeeded,
+  };
 }
