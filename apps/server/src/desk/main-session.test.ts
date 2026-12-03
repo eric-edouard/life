@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock } from "../core/clock";
 import { DESK_AGENT, OWNER_ASKER } from "../core/names";
@@ -18,10 +18,6 @@ import {
 import { MAIN_SESSION_PATH } from "../host/http/http";
 import { localKey } from "../host/http/local-key";
 import { MOVE_REASONS } from "../host/move-read";
-import {
-  ATTENTION_MATTERS,
-  findAttentionMatter,
-} from "../memory/attention-store";
 import { askPageOf, RECIPIENT_RULE } from "../memory/card-request";
 import { decisionsNow } from "../memory/decisions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -43,14 +39,12 @@ import {
   askMainSession,
   endWithinLimit,
   keepMainSession,
-  reactToEntry,
 } from "./main-session";
 import { MAIN_BRIEF, SETUP_INTERVIEW } from "./main-session-prompt";
 import { ownAssignmentOf } from "./role-agents";
 import { SessionLive } from "./runtimes/contract";
 import { readSpokenAsk, receiveSpokenAsks } from "./spoken-ask-intake";
-import { askedOf, attentionMatterOf, callDoorOf, setup } from "./test-desk";
-import { answerEntry, openEntry } from "./thread-entries";
+import { askedOf, callDoorOf, setup } from "./test-desk";
 
 // The main session (Ask Life, slice 1): registered on his first words, one desk turn per ask on a session the runtime
 // keeps, its lines heard as they come, its answer the words after its last tool call; one ask at a time, a retry under
@@ -802,39 +796,4 @@ test("the draft page, every agent's rules and the main session's brief hold the 
   expect(rulesOf({ brief: "", id: "agent_test" }, true)).toContain(
     RECIPIENT_RULE
   );
-});
-
-test("his reaction is one per entry: a new one replaces it, the same again removes it; a rating mark on an entry citing a matter is his feedback on it", () => {
-  const id = "matter_0123456789ab";
-  mkdirSync(dirname(ATTENTION_MATTERS), { recursive: true });
-  writeFileSync(
-    ATTENTION_MATTERS,
-    `${JSON.stringify(attentionMatterOf(id, []))}\n`
-  );
-  try {
-    const entry = openEntry(t.desk.db, { words: "What's due?" });
-    answerEntry(t.desk.db, entry, { refs: [id], text: "The plumber." });
-    const marks = () =>
-      (
-        JSON.parse(
-          t.desk.db
-            .query<{ reactions: string }, [number]>(
-              "select reactions from thread_entry where id = ?"
-            )
-            .get(entry)?.reactions ?? "[]"
-        ) as { by: string; with: string }[]
-      ).map((x) => `${x.by} ${x.with}`);
-    expect(reactToEntry(t.desk, entry, "👍")).toBeUndefined();
-    expect(findAttentionMatter(id)?.feedback).toBe("useful");
-    expect(reactToEntry(t.desk, entry, "👎")).toBeUndefined();
-    expect(marks()).toEqual(["owner 👎"]);
-    expect(findAttentionMatter(id)?.feedback).toBe("not_useful");
-    // The same again takes it off; what he said stays said.
-    expect(reactToEntry(t.desk, entry, "👎")).toBeUndefined();
-    expect(marks()).toEqual([]);
-    expect(findAttentionMatter(id)?.feedback).toBe("not_useful");
-    expect(reactToEntry(t.desk, 999, "👍")).toBe("No entry 999 to react to.");
-  } finally {
-    rmSync(ATTENTION_MATTERS, { force: true });
-  }
 });

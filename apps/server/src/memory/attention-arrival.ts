@@ -1,10 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { clock, DAY } from "../core/clock";
+import { clock } from "../core/clock";
 import { writeWhole } from "../core/files";
-import { digest } from "../core/hash";
 import { isOn } from "../core/outputs";
-import { LIFE_STATE_DIR } from "../core/paths";
 import { isOnline } from "../models/llm";
 import type { AttentionMatter } from "../records/attention";
 import { ARRIVAL_APPOINTMENT_READ } from "../records/read-reply";
@@ -26,7 +22,6 @@ import {
   type AttentionBatchItem,
   type FilterAsk,
   filterAttentionBatch,
-  POLICY_LOOKBACK_DAYS,
   relevantMattersOf,
 } from "./attention-filter";
 import {
@@ -34,6 +29,14 @@ import {
   type ObserverReaders,
   observeAttention,
 } from "./attention-observer";
+import {
+  checkedOf,
+  readSeen,
+  rulesPrintOf,
+  SEEN_PATH,
+  type SeenMap,
+  writeSeenIfChecked,
+} from "./attention-seen";
 import {
   ATTENTION_MATTERS,
   appendAttentionMatter,
@@ -58,12 +61,6 @@ import { dayNow, localDate, time, zoneNow } from "./zones";
 // (`relevantMattersOf`), persists validated revisions via single-line `appendAttentionMatter`
 // (never holding `memory-lock.ts`), and preserves real-time `arrival_appointment` calendar sync.
 
-/** How long a seen ref is kept: the reach of a new `catch` rule's re-check (`POLICY_LOOKBACK_DAYS`). */
-const SEEN_RETENTION_MS = POLICY_LOOKBACK_DAYS * DAY;
-/** A `catch` rule whose re-check of the last 14 days is done: its key in the seen map, kept whatever the rules. */
-const CATCH_DONE = "catch:";
-const DEFAULT_SEEN_PATH = join(LIFE_STATE_DIR, "watch", "attention-seen.json");
-
 /** Items one call reads, and their words' total (Nod reads at most 96,000 characters per check; the matters share it). */
 export const MAX_CHUNK_ITEMS = 40;
 export const MAX_CHUNK_CHARS = 48_000;
@@ -72,49 +69,8 @@ export const MAX_CHUNKS_PER_TICK = 4;
 /** Times a chunk whose every change was rejected runs again before its items count as seen. */
 export const MAX_REJECTED_TRIES = 3;
 
-/** Seen source refs: `<when seen> <rules print>` (an entry from before 3 Dec 2026 holds the time alone). */
-type SeenMap = Record<string, string>;
-
-/** A print of his attention rules in force: an item seen under other rules is screened again (Nod's `screen_policy`). */
-export const rulesPrintOf = (rules: ReturnType<typeof attentionRulesNow>) =>
-  digest(
-    "sha256",
-    JSON.stringify(rules.map((r) => [r.id, r.until ?? null])),
-    16
-  );
-
 // ponytail: in-process count, lost when the watcher restarts (at most MAX_REJECTED_TRIES more runs then).
 const rejectedTries = new Map<string, number>();
-
-function readSeen(path: string, now: Date, print: string): SeenMap {
-  if (!existsSync(path)) {
-    return {};
-  }
-  try {
-    const raw = JSON.parse(readFileSync(path, "utf8")) as unknown;
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-      return {};
-    }
-    const cutoff = now.getTime() - SEEN_RETENTION_MS;
-    const kept: SeenMap = {};
-    for (const [k, v] of Object.entries(raw)) {
-      if (typeof v !== "string") {
-        continue;
-      }
-      const [stamp = "", seenUnder] = v.split(" ");
-      if (
-        k.startsWith(CATCH_DONE) ||
-        (Date.parse(stamp) >= cutoff &&
-          (seenUnder === undefined || seenUnder === print))
-      ) {
-        kept[k] = v;
-      }
-    }
-    return kept;
-  } catch {
-    return {};
-  }
-}
 
 interface AppointmentCandidate {
   at: string;
@@ -189,17 +145,6 @@ export function todoItemBatchOf(
         text: said.join("; "),
       };
     });
-}
-
-/** His `catch` rules in force whose 14-day re-check is not done yet (`CATCH_DONE` in the seen map at `seenPath`). */
-export function catchRulesUncheckedOf(
-  now = clock(),
-  seenPath = DEFAULT_SEEN_PATH
-): string[] {
-  const seen = readSeen(seenPath, now, "");
-  return attentionRulesNow(now)
-    .filter((r) => r.effect === "catch" && !(`${CATCH_DONE}${r.id}` in seen))
-    .map((r) => r.id);
 }
 
 function collectChatItems(
@@ -335,17 +280,6 @@ async function collectVoiceItems(
   return items;
 }
 
-/** Writes the seen map with the re-checks `checked` done, when any. */
-function writeSeenIfChecked(
-  path: string,
-  seen: SeenMap,
-  checked: Record<string, string>
-) {
-  if (Object.keys(checked).length > 0) {
-    writeWhole(path, `${JSON.stringify({ ...seen, ...checked }, null, 2)}\n`);
-  }
-}
-
 async function runAppointmentReads(
   candidates: readonly AppointmentCandidate[],
   where: string
@@ -479,6 +413,39 @@ async function screenChunk(
 }
 
 /**
+ * A unit's appointment read runs once all its items are seen (`next` stamped `stamp`, or `seen` before); its keys are
+ * then seen too. None when `where` is undefined. How many it ran.
+ */
+async function readAppointmentsWhenSeen(
+  candidates: readonly AppointmentCandidate[],
+  { next, seen, stamp }: { next: SeenMap; seen: SeenMap; stamp: string },
+  where: string | undefined
+) {
+  const ready = candidates.filter((c) =>
+    c.itemRefs.every((r) => next[r] === stamp || r in seen)
+  );
+  const reads =
+    where !== undefined && ready.length > 0
+      ? await runAppointmentReads(ready, where)
+      : 0;
+  for (const c of ready) {
+    for (const k of c.keys) {
+      next[k] = stamp;
+    }
+  }
+  return reads;
+}
+
+/** `items`, today's first: a re-check's older days never hold back what arrives now. */
+const todayFirstOf = (items: AttentionBatchItem[], now: Date) => {
+  const today = dayNow(now);
+  return [
+    ...items.filter((i) => localDate(i.at) >= today),
+    ...items.filter((i) => localDate(i.at) < today),
+  ];
+};
+
+/**
  * Runs one real-time attention pass over today's gathered chat/mail/voice arrivals, at most
  * `MAX_CHUNKS_PER_TICK` chunks. A chunk's items are seen once Stage 1 (+ Stage 2 when triggered) completes, or
  * once every change it proposed was rejected `MAX_REJECTED_TRIES` times; offline or failed runs retry on the
@@ -518,7 +485,7 @@ export async function runAttentionArrival(
   if (!(await online())) {
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }
-  const seenPath = opts.seenPath ?? DEFAULT_SEEN_PATH;
+  const seenPath = opts.seenPath ?? SEEN_PATH;
   const file = opts.file ?? ATTENTION_MATTERS;
   const print = rulesPrintOf(attentionRulesNow(now));
   const seen = readSeen(seenPath, now, print);
@@ -542,20 +509,13 @@ export async function runAttentionArrival(
     matters,
     seen
   );
-  // Today's first: a re-check's older days never hold back what arrives now.
-  const today = dayNow(now);
-  const all = [...chatItems, ...voiceItems, ...todoItems];
-  const items = [
-    ...all.filter((i) => localDate(i.at) >= today),
-    ...all.filter((i) => localDate(i.at) < today),
-  ];
+  const items = todayFirstOf([...chatItems, ...voiceItems, ...todoItems], now);
   const chunks = chunksOf(items);
   const stamp = `${now.toISOString()} ${print}`;
   // A re-check is done once one pass reaches every item it holds.
-  const checked = Object.fromEntries(
-    chunks.length <= MAX_CHUNKS_PER_TICK
-      ? (opts.recheck ?? []).map((id) => [`${CATCH_DONE}${id}`, stamp])
-      : []
+  const checked = checkedOf(
+    chunks.length <= MAX_CHUNKS_PER_TICK ? (opts.recheck ?? []) : [],
+    stamp
   );
   if (items.length === 0) {
     writeSeenIfChecked(seenPath, seen, checked);
@@ -577,19 +537,11 @@ export async function runAttentionArrival(
     }
   }
 
-  // A unit's appointment read runs once all its items are seen; its keys are then seen too.
-  const ready = candidates.filter((c) =>
-    c.itemRefs.every((r) => nextSeen[r] === stamp || r in seen)
+  const appointmentReads = await readAppointmentsWhenSeen(
+    candidates,
+    { next: nextSeen, seen, stamp },
+    opts.appointments === false ? undefined : (opts.where ?? READ_REPLIES)
   );
-  const appointmentReads =
-    opts.appointments !== false && ready.length > 0
-      ? await runAppointmentReads(ready, opts.where ?? READ_REPLIES)
-      : 0;
-  for (const c of ready) {
-    for (const k of c.keys) {
-      nextSeen[k] = stamp;
-    }
-  }
   writeWhole(seenPath, `${JSON.stringify(nextSeen, null, 2)}\n`);
 
   return { applied, appointmentReads, items: items.length, reviewed };

@@ -10,11 +10,9 @@ import { readRunning, untilNewCode } from "../core/proc";
 import { rotateProcessLogs } from "../core/service";
 import { readSettings, setSettings, settings } from "../core/settings";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
-import {
-  catchRulesUncheckedOf,
-  runAttentionArrival,
-} from "../memory/attention-arrival";
+import { runAttentionArrival } from "../memory/attention-arrival";
 import { POLICY_LOOKBACK_DAYS } from "../memory/attention-filter";
+import { catchRulesUncheckedOf } from "../memory/attention-seen";
 import { markOfferedForInbox } from "../memory/attention-store";
 import { withdrawDraftsAnsweredInChat } from "../memory/decisions";
 import { gather } from "../memory/gather";
