@@ -17,7 +17,7 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `ledger.jsonl`: `changeTodoItem`, `setAutoAdd`, `ask`, the sync pass (`inbound`). The `read_memory_changes` cursor
   counts its lines: a line never moves.
 - `instructions.jsonl`: `recordInstruction` (`memory/instructions.ts`; a correction `replaces` a line), read only by
-  `instructionsFor` and `inForceOf`.
+  `instructionsFor` and `inForceOf`, and whole by the action log (`readActionLog`, each line with his words).
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
 - `publications.jsonl`: `publishUnits`.
 - `matter-icons.jsonl`: `pickMatterIcons`. His `matter-icon` or `matter-direction` correction wins.

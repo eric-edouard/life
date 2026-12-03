@@ -3,6 +3,7 @@
 declare module "claude-code" {
   export interface EngineInterface {
     env: { get: (name: string) => Promise<string | undefined> };
+    fs: { read: (path: string) => Promise<string> };
     http: {
       fetch: (
         url: string,

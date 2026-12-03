@@ -263,7 +263,10 @@ test("the caretaker reads a complaint through its door only on the assignment th
     };
   };
   const mine = await call("read_complaint", { ask: fourth?.event_id });
-  expect(JSON.parse(mine.content[0]?.text ?? "")).toMatchObject({
+  // A door read is data: its JSON inside the data tag's two lines.
+  const [open, ...inside] = (mine.content[0]?.text ?? "").split("\n");
+  expect(open).toStartWith('<life-data from="read_complaint"');
+  expect(JSON.parse(inside.slice(0, -1).join("\n"))).toMatchObject({
     card: CARD,
     ref: "name:dre",
     report: false,

@@ -259,7 +259,7 @@ function leftOut(projectFiles: string[]) {
     /** A project's files that could not be copied (a socket, an unreadable file, a store that won't open). */
     projectFiles,
     secrets:
-      "the secret files (SECRETS: Life's own sign-in, the ask cursor, the app's key, the bridges' account, gog's keyring password, and the sign-in keys: OpenRouter's is made again by `life sign-in openrouter`): apps pair again and the bridges' account logs in again, unless they are copied by hand",
+      "the secret files (SECRETS: Life's own sign-in, the ask cursor, the app's key, the agents' door files, the bridges' account, gog's keyring password, and the sign-in keys: OpenRouter's is made again by `life sign-in openrouter`): apps pair again and the bridges' account logs in again, unless they are copied by hand",
   };
 }
 

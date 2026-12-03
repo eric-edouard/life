@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   callDoor,
   DOOR,
+  doorsDirOf,
   doorTools,
   type Fetch,
   guardRefusalOf,
@@ -22,8 +23,9 @@ import { clock, HOUR, iso } from "../core/clock";
 import { AGENTS_GROUP } from "../host/claude-app-listing";
 import { DOOR_PORT } from "../host/http/http";
 import { openAssignment, register } from "./agent-actions";
-import { doorFetch } from "./desk-door";
+import { doorFetch, writeDoorFiles } from "./desk-door";
 import { type Desk, openDesk } from "./desk-store";
+import { DOORS_DIR, writeDoorFile } from "./door-keys";
 import { fakeRuntime } from "./runtimes/fake-runtime";
 
 // The Life plugin (door.ts, and life.ts through a fake engine) against the desk's own door (`doorFetch`): a session he opened himself finds its agent's door, its
@@ -57,28 +59,48 @@ function agentWithSession(ref: string) {
     [id, ref, `fake://${ref}`, clock().toISOString()]
   );
   desk.db.run("update agent set session = ? where id = ?", [ref, id]);
+  writeDoorFile(id, ref, doors);
   return id;
 }
+
+/** His home here: the door files the plugin reads are under it, as Life.app keeps them under his. */
+const home = mkdtempSync(join(tmpdir(), "life-plugin-home-"));
+const doors = doorsDirOf(home);
+const readText = (path: string) => Bun.file(path).text();
+/** The plugin's lookup of session `ref`, from the door files. */
+const lookUp = (ref: string) => lookUpSession(readText, doors, ref);
 
 test("the plugin reaches his own Life's door", () => {
   expect(DOOR).toBe(`http://127.0.0.1:${DOOR_PORT}`);
 });
 
-test("a session is an agent's only when the desk holds it, and only from a loopback host", async () => {
+test("a session is an agent's only by its door file: no route answers without a key", async () => {
   const id = agentWithSession("sess-bakery-1");
-  expect(await lookUpSession(fetch, "sess-unknown")).toBeNull();
-  const door = await lookUpSession(fetch, "sess-bakery-1");
+  expect(await lookUp("sess-unknown")).toBeNull();
+  expect(await lookUp("../sess-bakery-1")).toBeNull();
+  const door = await lookUp("sess-bakery-1");
   expect(door?.agent).toBe(id);
   expect(door?.url).toBe(`${DOOR}/mcp/${id}`);
-  const foreign = await handle(
-    new Request("http://evil.test/session/sess-bakery-1")
+  const keyless = await handle(
+    new Request("http://127.0.0.1/session/sess-bakery-1")
   );
-  expect(foreign.status).toBe(404);
+  expect(keyless.status).toBe(404);
 });
 
+test("the desk writes a door file, private, for every session it recorded, an old one too", () => {
+  const id = agentWithSession("sess-bakery-old");
+  desk.db.run(
+    "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'fake', 'sess-bakery-older', 'fake://x', ?)",
+    [id, clock().toISOString()]
+  );
+  writeDoorFiles(desk);
+  const file = join(DOORS_DIR, "sess-bakery-older.json");
+  expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ agent: id });
+  expect(statSync(file).mode & 0o777).toBe(0o600);
+});
 test("his turn outside a desk turn reads the packet and acts on the agent's one open assignment", async () => {
   agentWithSession("sess-bakery-2");
-  const door = await lookUpSession(fetch, "sess-bakery-2");
+  const door = await lookUp("sess-bakery-2");
   if (!door) {
     throw new Error("no door");
   }
@@ -108,7 +130,7 @@ test("with several assignments open, his turn names one: none named lists them",
     openedBy: "owner",
     steps: ["obs_test_cake"],
   });
-  const door = await lookUpSession(fetch, "sess-bakery-3");
+  const door = await lookUp("sess-bakery-3");
   if (!door) {
     throw new Error("no door");
   }
@@ -124,7 +146,7 @@ test("with several assignments open, his turn names one: none named lists them",
 
 test("the send guard answers his turn's calls, and refuses when it can't be asked", async () => {
   agentWithSession("sess-bakery-4");
-  const door = await lookUpSession(fetch, "sess-bakery-4");
+  const door = await lookUp("sess-bakery-4");
   if (!door) {
     throw new Error("no door");
   }
@@ -171,8 +193,9 @@ function engineOf(
   const $ = {
     env: {
       get: async (name: string) =>
-        name === "LIFE_DESK_AGENT" ? opts.env : undefined,
+        ({ HOME: home, LIFE_DESK_AGENT: opts.env })[name],
     },
+    fs: { read: readText },
     http: {
       fetch: opts.down
         ? () => Promise.reject(new Error("connection refused"))
@@ -213,7 +236,7 @@ function engineOf(
 
 test("the plugin's module: a known session with Life down denies every call but the file tools, which the guard never refuses", async () => {
   agentWithSession("sess-plugin-1");
-  const door = await lookUpSession(fetch, "sess-plugin-1");
+  const door = await lookUp("sess-plugin-1");
   const e = engineOf("sess-plugin-1", { down: true });
   e.kept.set("agent-session:sess-plugin-1", door?.matcher);
   expect(await e.call("Bash", { command: "ls" })).toHaveProperty("deny");

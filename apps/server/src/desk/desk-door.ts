@@ -1,7 +1,7 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { clock, MIN } from "../core/clock";
 import { same } from "../core/secret";
-import { agentOf, agentOfSession } from "../host/desk-read";
+import { agentOf } from "../host/desk-read";
 import { DOOR_PORT, MAIN_SESSION_PATH, text } from "../host/http/http";
 import { keyRefusal } from "../host/http/local-key";
 import {
@@ -9,7 +9,7 @@ import {
   type MainSessionLine,
 } from "../records/main-session-wire";
 import type { Desk } from "./desk-store";
-import { doorOf, keyOf } from "./door-keys";
+import { keyOf, writeDoorFile } from "./door-keys";
 import { doorServer } from "./door-mcp";
 import {
   askMainSession,
@@ -18,19 +18,17 @@ import {
   stopMainSession,
 } from "./main-session";
 import { readSendFacts } from "./runtimes/host-sessions";
-import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "./send-guard";
+import { type SendFacts, sendRefusalOf } from "./send-guard";
 import { spendingStopInTurn } from "./spending-stop";
 
 // The door (the desk spec, 5.2): the desk's HTTP server for its registered agents, on loopback only, at `/mcp/<agt_…>`
 // (its MCP tools in `door-mcp.ts`). An agent is known by its key alone, `HMAC(deskKey, its id)` (`door-keys.ts`):
-// derived, never stored, given to the sessions the desk starts in the runtime's environment, and to the Life plugin for
-// a session of the agent he opens himself (`/session`, below). Its other path is the main session's
+// derived, given to the sessions the desk starts in the runtime's environment, and to the Life plugin, for a session of
+// the agent he opens himself, in that session's door file (`writeDoorFile`). Its other path is the main session's
 // (`MAIN_SESSION_PATH`, `main-session.ts`), for the connector, by the local key.
 
 const BEARER = /^Bearer /;
 const DOOR_PATH = /^\/(mcp|guard|spending)\/(agt_[0-9a-f]+)$/;
-const SESSION_PATH = /^\/session\/([\w-]{1,100})$/;
-const LOOPBACK = new Set(["127.0.0.1", "localhost"]);
 
 const FACTS_FOR_MS = 10 * MIN;
 let facts: { at: number; facts: SendFacts } | undefined;
@@ -118,26 +116,14 @@ async function spendingFetch(desk: Desk, id: string, req: Request) {
  * The door's requests, each with that agent's key as a bearer (else 401, the same for an unknown agent and a wrong key):
  * `/mcp/<agt_…>`, its tools (`door-mcp.ts`); `POST /guard/<agt_…>`, the send guard's answer for one tool call (`{ refusal }`, null when
  * it may run); `POST /spending/<agt_…>`, `{ usd }` its running turn was billed so far, the spending stop's answer
- * (`{ stop }`, the line that ends the turn, null while under it: `spendingStopInTurn`). And one without a key, for the Life plugin: `/session/<ref>`, the door of the agent whose session that
- * is (`{ agent, key, url, matcher }`, the guard's tool matcher), else 404; by a loopback `Host` only, so no web page
- * reaches it. `MAIN_SESSION_PATH`, by the local key (`mainSessionFetch`). 404 for any other path.
+ * (`{ stop }`, the line that ends the turn, null while under it: `spendingStopInTurn`). `MAIN_SESSION_PATH`, by the
+ * local key (`mainSessionFetch`). 404 for any other path: none answers without a key.
  */
 export function doorFetch(desk: Desk, readFacts = guardFacts) {
   return async (req: Request, server?: Bun.Server<undefined>) => {
     const url = new URL(req.url);
     if (url.pathname === MAIN_SESSION_PATH) {
       return await mainSessionFetch(desk, req, server);
-    }
-    const ref = SESSION_PATH.exec(url.pathname)?.[1];
-    if (ref) {
-      const agent = LOOPBACK.has(url.hostname) && agentOfSession(desk.db, ref);
-      return agent
-        ? Response.json({
-            agent,
-            ...doorOf(agent),
-            matcher: SEND_GUARD_HOOK.matcher,
-          })
-        : text("not found", 404);
     }
     const [, path, id] = DOOR_PATH.exec(url.pathname) ?? [];
     if (!id) {
@@ -166,8 +152,20 @@ export function doorFetch(desk: Desk, readFacts = guardFacts) {
   };
 }
 
-/** Serves the door on loopback (`DOOR_PORT`). */
+/** Writes the door file of every session the desk recorded (`writeDoorFile`): those it started before they existed too. */
+export function writeDoorFiles(desk: Desk) {
+  for (const s of desk.db
+    .query<{ agent_id: string; ref: string }, []>(
+      "select agent_id, ref from session union select id, session from agent where session is not null"
+    )
+    .all()) {
+    writeDoorFile(s.agent_id, s.ref);
+  }
+}
+
+/** Serves the door on loopback (`DOOR_PORT`), its sessions' door files written first (`writeDoorFiles`). */
 export function openDoor(desk: Desk) {
+  writeDoorFiles(desk);
   Bun.serve({
     development: false,
     fetch: doorFetch(desk),

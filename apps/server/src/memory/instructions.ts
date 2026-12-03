@@ -30,11 +30,12 @@ export const EFFECTS = [
   "style",
   "sensitive",
   "budget",
-  "what-to-ask",
   "suppress",
   "catch",
 ] as const;
-type Effect = (typeof EFFECTS)[number];
+/** A stored line's effects: `EFFECTS`, and `what-to-ask`, no longer asked for (the start migration turns each into `suppress`). */
+const STORED_EFFECTS = [...EFFECTS, "what-to-ask"] as const;
+type Effect = (typeof STORED_EFFECTS)[number];
 
 /** Where an instruction holds: everything, or one person, project, matter or channel (a source, or a chat by its key). */
 const SCOPE = /^(all|(person|project|matter|channel):\S+)$/;
@@ -58,6 +59,7 @@ export const InstructionRequest = z
   .strict();
 export const OwnerInstruction = InstructionRequest.extend({
   at: isoDateTime,
+  effect: z.enum(STORED_EFFECTS).optional(),
   id: z.string().regex(/^ins_[0-9a-f]{12}$/),
   schemaVersion: z.literal(1),
 }).strict();
@@ -76,7 +78,8 @@ export function recordInstruction(r: z.input<typeof InstructionRequest>) {
   return line;
 }
 
-const readAll = () =>
+/** Every instruction line as recorded, oldest first, replaced and deleted ones too: the action log's (`action-log.ts`). */
+export const readInstructions = () =>
   readAppended(
     INSTRUCTIONS,
     OwnerInstruction,
@@ -110,7 +113,7 @@ const isLiveOf = (i: Instruction, replaced: ReadonlySet<string>, now: Date) =>
 
 /** Every instruction in force now, oldest first: one he deleted (a `deleted` correction naming its id) is none. */
 function liveOf(now: Date) {
-  const all = readAll();
+  const all = readInstructions();
   const replaced = new Set(all.flatMap((i) => i.replaces ?? []));
   const d = deletionsNow();
   return all.filter((i) => isLiveOf(i, replaced, now) && !isGone(i.id, d));

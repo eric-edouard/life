@@ -1,6 +1,7 @@
 import type { AuthInfo, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { isFrozenCopy } from "../../core/clock";
+import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { IDS, refusalClassOf } from "../../core/log-line";
 import { clip } from "../../memory/units";
@@ -50,16 +51,25 @@ const respond = (body: string, isError: boolean) => ({
   isError,
 });
 
-/** The answer as text, JSON sent once as text (null: the question named nothing to look for); a throw is an error to the client. */
+/**
+ * The answer as text, JSON sent once as text (null: the question named nothing to look for), in the data tag as tool
+ * `dataOf` when given (`asDataOf`); a throw is an error to the client, never wrapped: its words are Life's.
+ */
 async function answer(
   run: () => ReturnType<Tool<z.ZodObject>>,
-  budget: number
+  budget: number,
+  dataOf?: string
 ) {
+  const shown = (text: string) => (dataOf ? asDataOf(dataOf, text) : text);
   try {
     const a = await run();
-    return a !== null && typeof a === "object"
-      ? respond(withinBudgetOf(a, budget), false)
-      : respond(a ?? "Give more to look for.", a === null);
+    if (a === null) {
+      return respond("Give more to look for.", true);
+    }
+    return respond(
+      shown(typeof a === "object" ? withinBudgetOf(a, budget) : a),
+      false
+    );
   } catch (e) {
     return respond((e as Error).message, true);
   }
@@ -136,14 +146,21 @@ export const READERS = new WeakSet<McpServer>();
 export const isHisRead = (server: McpServer, agent?: string) =>
   !(agent || READERS.has(server));
 
-/** Registers one tool. Each call logs who asked (OAuth client, agent claim), its arguments' names, whether the tool only reads (`read`), and what surfaced without its text: length, cited ids, error and, for an error, its class (`refused`), and the steps it reported with their ms. */
+/**
+ * Registers one tool; `isData`: its answers are data, wrapped as such where they are made (`asDataOf`); by default each
+ * read an agent makes (a reads-only server's, `READERS`, or a paired agent's token), his own app's staying plain JSON. Each call logs
+ * who asked (OAuth client, agent claim), its arguments' names, whether the tool only reads (`read`), and what surfaced
+ * without its text: length, cited ids, error and, for an error, its class (`refused`), and the steps it reported with
+ * their ms.
+ */
 export function tool<S extends z.ZodObject>(
   server: McpServer,
   name: string,
   description: string,
   inputSchema: S,
   run: Tool<S>,
-  annotations = READ_ONLY
+  annotations = READ_ONLY,
+  isData?: boolean
 ) {
   if (READERS.has(server) && annotations !== READ_ONLY) {
     return;
@@ -197,19 +214,22 @@ export function tool<S extends z.ZodObject>(
           }
         },
       };
+      const agent = agentIn(ctx.http?.authInfo);
+      const isDataCall =
+        isData ?? (annotations === READ_ONLY && !isHisRead(server, agent));
       const parsed = inputSchema.safeParse(args);
-      const result = await answer(() => {
-        if (!parsed.success) {
-          throw new Error(
-            `Invalid arguments: ${z.prettifyError(parsed.error)}`
-          );
-        }
-        return run(
-          parsed.data as z.infer<S>,
-          agentIn(ctx.http?.authInfo),
-          call
-        );
-      }, readsBudget);
+      const result = await answer(
+        () => {
+          if (!parsed.success) {
+            throw new Error(
+              `Invalid arguments: ${z.prettifyError(parsed.error)}`
+            );
+          }
+          return run(parsed.data as z.infer<S>, agent, call);
+        },
+        readsBudget,
+        isDataCall ? name : undefined
+      );
       await sent;
       const body = result.content.map((c) => c.text).join("");
       log("mcp.call", {

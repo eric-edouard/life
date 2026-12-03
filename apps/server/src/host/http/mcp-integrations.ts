@@ -1,10 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { readResourceSamples } from "../../memory/run-log";
 import { integrationsNow } from "../integrations";
 import { tool } from "./mcp-tool";
 
-// The connector's integrations (`host/integrations.ts`): `read_integrations`, his token only, for his app's setup and
-// onboarding. The same read Life.app's menu and setup and `bun life bridge` use; nothing stored.
+// The connector's reads of his Mac's setup, his token only: `read_integrations` (`host/integrations.ts`), for his app's
+// setup and onboarding, the same read Life.app's menu and setup and `bun life bridge` use; and `read_resource_samples`,
+// what loads his Mac. Nothing stored.
 
 export function integrationsTool(server: McpServer, notHis: string) {
   tool(
@@ -17,6 +19,18 @@ export function integrationsTool(server: McpServer, notHis: string) {
         throw new Error(notHis);
       }
       return integrationsNow();
+    }
+  );
+  tool(
+    server,
+    "read_resource_samples",
+    "His token only. What loads his Mac, for his app, not for questions about his life (JSON): `hour`, the last hour's samples at one a minute, oldest first, and `latest`. A sample: `time`; `procs`, per group of Life's processes (`life.<command>`, `voice.<helper>`, `embedder`, `describer`, `homeserver`, `bridge.<network>`, `agent.<id>`) `[cpu %, rss MB]`; `load` (1, 5, 15 min), `memFree` (%), `swapMb`, `diskFreeGb`, `battery` (%), `power` (`ac`, `battery`), `thermal` (`nominal` or a warning level); any of them null when its tool failed.",
+    z.object({}),
+    async (_, agent) => {
+      if (agent) {
+        throw new Error(notHis);
+      }
+      return await readResourceSamples();
     }
   );
 }

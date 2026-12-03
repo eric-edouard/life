@@ -146,6 +146,16 @@ function assignmentOfCall(desk: Desk, id: string, named?: string) {
 }
 
 /**
+ * Whether door tool `name` answers with data, wrapped as such (`tool()`): its reads, but `read_packet`, which holds
+ * Life's contract with the agent; the Apify store's search; and `tell_agent`, whose answer holds another agent's reply.
+ * Its other answers and its refusals are Life's own words.
+ */
+const isDataRead = (name: string) =>
+  (name.startsWith("read_") && name !== "read_packet") ||
+  name === "find_apify_actors" ||
+  name === "tell_agent";
+
+/**
  * Agent `id`'s door: its tools, registered as the connector's are (`tool()`), each refused unless the agent is active
  * (`read_packet` aside), and each acting on the assignment its call is on (`assignmentOfCall`): its desk turn's, or,
  * outside one, the one named.
@@ -207,7 +217,8 @@ export function doorServer(desk: Desk, id: string) {
           ? `${NO_TURN}\n\n${done}`
           : done;
       },
-      name.startsWith("read_") ? READ_ONLY : WRITES
+      name.startsWith("read_") ? READ_ONLY : WRITES,
+      isDataRead(name)
     );
   // Validate at submission, before writing the wait or notes.
   const quietLineAt = (line: QuietLine) => {
@@ -499,7 +510,7 @@ export function doorServer(desk: Desk, id: string) {
   );
   door(
     "record_instruction",
-    'The main session only, on his words (`said`, his own words of this ask, verbatim): how he wants Life to behave from now on. `scope`: `all`, or `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `text`: the instruction as Life holds it, one or two lines; `effect`, when code enforces it: `quiet` or `interrupt` (pushes), `batch` (held to set moments), `later` (what Later means), `drafts` or `no-drafts`, `hands-off` (Life helps on that project only when asked), `intention`, `style` (how Life talks to him), `sensitive` (a subject never brought up), `budget`, `what-to-ask` (which of his open steps Life asks him about: "don\'t ask me about code work", "stock orders are the shop manager\'s"; never hides a promise, a due day or money unless its words plainly cover it), `suppress` (do not create attention matters or interrupt about this topic), `catch` (always catch and surface this topic in attention matters); `until`, when it ends (ISO); `replaces`, the id of one it corrects. Returns the line kept.',
+    "The main session only, on his words (`said`, his own words of this ask, verbatim): how he wants Life to behave from now on. `scope`: `all`, or `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `text`: the instruction as Life holds it, one or two lines; `effect`, when code enforces it: `quiet` or `interrupt` (pushes), `batch` (held to set moments), `later` (what Later means), `drafts` or `no-drafts`, `hands-off` (Life helps on that project only when asked), `intention`, `style` (how Life talks to him), `sensitive` (a subject never brought up), `budget`, `suppress` (do not create attention matters or interrupt about this topic), `catch` (always catch and surface this topic in attention matters); `until`, when it ends (ISO); `replaces`, the id of one it corrects. Returns the line kept.",
     InstructionRequest,
     ({ said, ...r }, _, turn) => {
       const line = recordInstruction({ ...r, said: hisWordsOf(turn, said) });
