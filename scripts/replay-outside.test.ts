@@ -14,6 +14,7 @@ import {
 import {
   atReplayInstant,
   onLifeRoute,
+  throughPass,
   wakeOf,
   wakeTextOf,
 } from "./replay-outside";
@@ -160,6 +161,61 @@ test("a model request tells the wake's replay instant, never the real present", 
   expect(out.match(/2026-03-02T08:00:00.000Z \(UTC\)\. Use it/g)).toHaveLength(
     2
   );
+});
+
+test("the pass-through adds the key on /v1, the token on /mcp, whatever the agent sent, and serves nothing else", async () => {
+  const upstream = Bun.serve({
+    async fetch(req) {
+      return Response.json({
+        auth: req.headers.get("authorization"),
+        body: await req.text(),
+        path: new URL(req.url).pathname,
+      });
+    },
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const base = `http://127.0.0.1:${upstream.port}`;
+  try {
+    await throughPass(
+      {
+        at: "2026-03-02T08:00:00.000Z",
+        key: "or-key",
+        mcpToken: "mcp-token",
+        mcpUrl: `${base}/mcp`,
+      },
+      async (pass) => {
+        const post = (path: string, body: unknown) =>
+          fetch(`${pass}${path}`, {
+            body: JSON.stringify(body),
+            headers: { authorization: "Bearer agent-own" },
+            method: "POST",
+          }).then((r) => (r.ok ? r.json() : r.status));
+        const model = (await post("/v1/chat/completions", {
+          messages: [
+            {
+              content:
+                "Current date and time: Thursday, 2026-12-03T15:44:56Z (UTC).",
+            },
+          ],
+          model: "any",
+        })) as { auth: string; body: string; path: string };
+        expect(model.path).toBe("/api/chat/completions");
+        expect(model.auth).toBe("Bearer or-key");
+        expect(model.body).toContain("2026-03-02T08:00:00.000Z (UTC).");
+        expect(JSON.parse(model.body).model).toBe(onLifeRoute({}).model);
+        expect(await post("/mcp", { method: "tools/list" })).toMatchObject({
+          auth: "Bearer mcp-token",
+          path: "/mcp",
+        });
+        expect(await post("/v1foo", {})).toBe(404);
+        expect(await post("/other", {})).toBe(404);
+      },
+      { openRouter: `${base}/api`, port: 0 }
+    );
+  } finally {
+    upstream.stop(true);
+  }
 });
 
 test("a Rakazo pi session reads as the tools its model called and its last words", () => {

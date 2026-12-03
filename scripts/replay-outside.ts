@@ -20,13 +20,12 @@ import type { ReplayEvent } from "./replay";
 import { latestHermesSession } from "./replay-log";
 
 /** The pass-through's model prefix, dropped before OpenRouter's path. */
-const V1 = /^\/v1/;
+const V1 = /^\/v1(?=\/|$)/;
 /** The pass-through's fixed loopback port: Rakazo's `.env` names it (`RAKAZO_LOCAL_MODELS_URL`, its MCP's endpoint). */
 const PASS_PORT = 8791;
 /** Rakazo's web address on this Mac, and its bot for the replay (docs/operations.md, "The replay"). */
 const RAKAZO_URL = "http://127.0.0.1:5173";
 const RAKAZO_BOT = "life";
-const RAKAZO_BOT_ID = "cmx7q4bc8yfu0e9fp3qvjzmf5";
 /** Rakazo's worker container, where its pi sessions are written (`PI_SESSION_RECORDING`). */
 const RAKAZO_WORKER = "rakazo-worker-1";
 const OPENROUTER = "https://openrouter.ai/api/v1";
@@ -123,9 +122,10 @@ export function atReplayInstant(body: string, at: string) {
  * `/v1` to OpenRouter on `onLifeRoute` with the key, at the wake's instant. Whatever the agent sends as its own
  * credentials is replaced.
  */
-async function throughPass<T>(
+export async function throughPass<T>(
   to: { at: string; key: string; mcpToken: string; mcpUrl: string },
-  run: (url: string) => Promise<T>
+  run: (url: string) => Promise<T>,
+  { openRouter = OPENROUTER, port = PASS_PORT } = {}
 ) {
   const server = Bun.serve({
     async fetch(req) {
@@ -152,7 +152,7 @@ async function throughPass<T>(
               to.at
             )
           : undefined;
-      return fetch(`${OPENROUTER}${path.replace(V1, "")}`, {
+      return fetch(`${openRouter}${path.replace(V1, "")}`, {
         body,
         headers,
         method: req.method,
@@ -160,10 +160,10 @@ async function throughPass<T>(
     },
     hostname: "127.0.0.1",
     idleTimeout: 255,
-    port: PASS_PORT,
+    port,
   });
   try {
-    return await run(`http://127.0.0.1:${PASS_PORT}`);
+    return await run(`http://127.0.0.1:${server.port}`);
   } finally {
     server.stop(true);
   }
@@ -208,7 +208,16 @@ async function runHermes(
 }
 
 /** Rakazo's bot keeps one chat across runs: a run's first wake empties it, so each run starts fresh like Hermes'. */
-async function clearRakazoChat() {
+async function clearRakazoChat(key: string) {
+  const bots = (await (
+    await fetch(`${RAKAZO_URL}/api/v1/models`, {
+      headers: { authorization: `Bearer ${key}` },
+    })
+  ).json()) as { data: { id: string; name: string }[] };
+  const bot = bots.data.find((b) => b.name === RAKAZO_BOT);
+  if (!bot) {
+    throw new Error(`Rakazo has no bot ${RAKAZO_BOT}`);
+  }
   const password = (
     await Bun.$`op read ${`${RAKAZO_ITEM}/password`}`.text()
   ).trim();
@@ -232,7 +241,7 @@ async function clearRakazoChat() {
     .join("; ");
   const cleared = await post(
     "/rpc/threads/clear",
-    { json: { botId: RAKAZO_BOT_ID } },
+    { json: { botId: bot.id } },
     cookie
   );
   if (!cleared.ok) {
@@ -254,12 +263,12 @@ async function runRakazo(
     (
       await Bun.$`docker exec ${RAKAZO_WORKER} sh -c ${"ls -t /data/pi-sessions/*/*/*.jsonl 2>/dev/null | head -1"}`.text()
     ).trim();
+  const key = (await Bun.$`op read ${`${RAKAZO_ITEM}/api key`}`.text()).trim();
   const sessions = join(dir, "rakazo.sessions");
   if (!existsSync(sessions)) {
-    await clearRakazoChat();
+    await clearRakazoChat(key);
   }
   const before = await newest();
-  const key = (await Bun.$`op read ${`${RAKAZO_ITEM}/api key`}`.text()).trim();
   await Bun.$`rakazo task create ${RAKAZO_BOT} ${text} --wait --json > /dev/null`.env(
     { ...env, RAKAZO_API_KEY: key, RAKAZO_URL }
   );
