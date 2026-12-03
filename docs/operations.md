@@ -15,7 +15,8 @@ Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/co
 | `MACHINE_DIR` (env `LIFE_MACHINE_DIR`) | Fixed per computer (`apps/server/src/core/platform.ts`): `~/Library/Application Support/Life` on the Mac, `%LOCALAPPDATA%\Life` on Windows, shared by every install: the archive, the backup's staging, Codex's home, the service locks; a second Life (a demo) sets its own, and `LIFE_PORT` for its ports | |
 
 - `LIFE_NOW` (an ISO instant) freezes `clock()` for a second Life, so a question case's copy reads the same "now" on
-  every run; refused with his own data.
+  every run; refused with his own data. `LIFE_REPLAY_CLOCK` (a file holding an ISO instant) moves it instead, for a
+  replayed copy (`scripts/replay.ts`); refused with his own data too, and never with `LIFE_NOW`.
 - `LIFE_UPDATE_FEED` names a local folder holding `releases.win.json` and its packages, which a Windows `life.exe` reads as
   its update feed instead of the release's (`host/windows/update.ts`): a test of an update needs no release.
 - `OWNER_DATA_DIR` is a git repository of its own with no remote. The nightly commits there and pushes nothing (`commitMemory`
@@ -463,6 +464,25 @@ first.
   their marks in every run, and how many are `ok` in two of the later runs. Ids and numbers only, printed and written to
   `docs/evals/question-cases/across-<first file of the last run>.json`. A regression case of status `scenario` may name a question case
   as its `check`.
+- **The replay:** `bun scripts/replay.ts --baseline | --run --agent <name>=<command> … [--keep]` scores his agents
+  and outside ones the same way on his matters replay (`docs/evals/matters-replay.json` in his data: each outcome he can
+  recognise as finished, its steps with their evidence and how he did them, Life's coverage on the last day, his
+  answers; `docs/plans/2026-12-03-matters-rebuilt.md`). `--baseline` counts the cases as labelled. `--run` makes a
+  replayed copy in Life's folder on this Mac (`MACHINE_DIR/replay/<run>/`, removed after unless `--keep`): memory/ and
+  truth/ from his data repo's nightly commit at or before its clock (`git archive`, .git read only), his `deleted`
+  corrections of today laid over, the question-case snapshot's settings strip, the index, passages and vectors copied
+  (a replayed copy's `search` ends at the clock's day). Its driver walks the window's arrivals (the last commit's units
+  but the screen's, each at its end) and his answers at their recorded instant, in time order: each morning's commit
+  swapped in, the clock file moved, each agent's command run on the event (JSON on stdin; the copy's
+  `LIFE_OWNER_DATA_DIR`, `LIFE_STATE_DIR`, `LIFE_MACHINE_DIR` and `LIFE_REPLAY_CLOCK` in its environment). In a
+  replayed copy every write an agent calls through `tool()` is an intent (`state/replay/intents.jsonl`, by its agent
+  claim): at the connector it is only kept (`Recorded (replay): not done.`), at the desk's door it also runs inside the
+  copy; a read's day or instant past the clock is brought back to it, and the event poll stops at the clock. In any
+  measured copy (`isMeasuredCopy`: frozen or replayed) the outward exits refuse (`refuseOutwardInCopy`: a send, its
+  delete, his to-do list, his calendars, an Apify run, a report, a write to the voice server). The score, per agent, in his data
+  (`docs/evals/matters-replay/<run>.json`): on each row its first useful intent (a draft for his tap, a to-do item
+  done, a matter closed; an offer, a wake or a reminder alone earns nothing) citing one of the row's ids, against his
+  first step by hand: `ahead`, `late` or `none`. About 1.5 minutes for the 15 days with a no-op agent, no model.
 - To trace a wrong observation to its step: `bun life memory observation <obs_id>`, and `day` for an episode.
 
 ## Audits

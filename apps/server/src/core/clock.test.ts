@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { homedir } from "node:os";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildNumber, MIN, minutes } from "./clock";
 import { LIFE_CODE_DIR } from "./paths";
@@ -52,6 +53,41 @@ test("LIFE_NOW freezes a second Life's clock and is refused on his own data", ()
   });
   expect(own.exitCode).not.toBe(0);
   expect(own.stderr.toString()).toContain("never his own data");
+});
+
+test("LIFE_REPLAY_CLOCK moves a replayed copy's clock, alone, never on his own data", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "replay-clock-")), "clock");
+  const run = (env: Record<string, string>) =>
+    Bun.spawnSync(
+      [
+        "bun",
+        "-e",
+        `require("./platform"); const c = require("./clock"); const fs = require("node:fs");
+        const a = c.clock().toISOString(); fs.writeFileSync(${JSON.stringify(file)}, "2026-11-20T08:00:00Z");
+        console.log(a, c.clock().toISOString(), c.isMeasuredCopy())`,
+      ],
+      { cwd: import.meta.dir, env: { ...process.env, NODE_ENV: "", ...env } }
+    );
+  writeFileSync(file, "2026-11-19T06:00:00.000Z");
+  const copy = run({
+    LIFE_OWNER_DATA_DIR: "/tmp/a-copy",
+    LIFE_REPLAY_CLOCK: file,
+  });
+  expect(copy.stdout.toString().trim()).toBe(
+    "2026-11-19T06:00:00.000Z 2026-11-20T08:00:00.000Z true"
+  );
+  writeFileSync(file, "2026-11-19T06:00:00.000Z");
+  const own = run({
+    LIFE_OWNER_DATA_DIR: join(homedir(), "Life"),
+    LIFE_REPLAY_CLOCK: file,
+  });
+  expect(own.stderr.toString()).toContain("never his own data");
+  const both = run({
+    LIFE_NOW: "2026-11-19T06:00:00.000Z",
+    LIFE_OWNER_DATA_DIR: "/tmp/a-copy",
+    LIFE_REPLAY_CLOCK: file,
+  });
+  expect(both.stderr.toString()).toContain("one clock at a time");
 });
 
 const BUILD_NUMBER = /^\d{8}\.\d{4}$/;

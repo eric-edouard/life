@@ -338,28 +338,35 @@ const makeSnapshot = (name: string) =>
     });
     // A key of the copy's own, made once (`stage()` leaves secrets out): every clone then shows the same push ids.
     secretIn("pushIdKey", inStaged(life, SECRETS.pushIdKey));
-    const file = join(life, "state", "settings.json");
-    const {
-      appointmentsCalendar: _a,
-      backup: _b,
-      mail: _m,
-      pastCalendar: _p,
-      todoList: _t,
-      ...kept
-    } = readJson<Record<string, unknown>>(file) ?? {};
-    // Its desk: no hand-out, no agents repo, every agent on Claude, whose model requests the proxy answers.
-    if (kept.desk) {
-      kept.desk = {
-        ...kept.desk,
-        agentsRepo: undefined,
-        defaultRuntime: "claude",
-        handOut: undefined,
-        roleRuntimes: undefined,
-      };
-    }
-    writeJson(file, kept);
+    writeMeasuredSettings(join(life, "state", "settings.json"));
     return made;
   });
+
+/**
+ * A measured copy's settings, rewritten in place at `file`: no writer outward (his to-do list, calendars, mail,
+ * backup) and its desk with no hand-out, no agents repo, every agent on Claude, whose model requests the proxy answers.
+ * The question cases' snapshot and the replay's copy (`replay.ts`) share it.
+ */
+export function writeMeasuredSettings(file: string) {
+  const {
+    appointmentsCalendar: _a,
+    backup: _b,
+    mail: _m,
+    pastCalendar: _p,
+    todoList: _t,
+    ...kept
+  } = readJson<Record<string, unknown>>(file) ?? {};
+  if (kept.desk) {
+    kept.desk = {
+      ...kept.desk,
+      agentsRepo: undefined,
+      defaultRuntime: "claude",
+      handOut: undefined,
+      roleRuntimes: undefined,
+    };
+  }
+  writeJson(file, kept);
+}
 
 /** A snapshot: its folder and name, its instant and his local day then. */
 interface Snapshot {
@@ -395,7 +402,7 @@ export const readSnapshot = (name?: string, root = SNAPSHOTS): Snapshot => {
  * Runs `run` as the one question-case process on this Mac (a lock file in `SNAPSHOTS`, stale once its process is
  * gone): a snapshot being made, a run's clones and its second Life's ports are never shared.
  */
-async function alone<T>(run: () => Promise<T>) {
+export async function alone<T>(run: () => Promise<T>) {
   mkdirSync(SNAPSHOTS, { mode: 0o700, recursive: true });
   const lock = join(SNAPSHOTS, "run.lock");
   const owner = takeOwned(lock);

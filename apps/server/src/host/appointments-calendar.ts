@@ -7,6 +7,7 @@ import { oneAtATimeAcross } from "../core/lock";
 import { log } from "../core/log";
 import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
+import { refuseOutwardInCopy } from "../core/replay";
 import { settings } from "../core/settings";
 import {
   isAppointmentEvent,
@@ -273,6 +274,7 @@ async function sync(now: Date) {
   if (!(appointments && isOn("appointmentsCalendar"))) {
     return null;
   }
+  refuseOutwardInCopy("a write to his calendar");
   const file = readAppointments();
   if (!file && existsSync(APPOINTMENTS)) {
     return null;
@@ -438,6 +440,7 @@ export const removeAppointment = (id: string, now = clock()) =>
     if (!(s && isOn("appointmentsCalendar"))) {
       return failed("the calendar is off");
     }
+    refuseOutwardInCopy("a write to his calendar");
     if (last?.op !== "created") {
       return last?.op === "refused"
         ? { result: "removed" }

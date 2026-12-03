@@ -1,5 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { log } from "../core/log";
 import { isOwnLife, WINDOWS } from "../core/platform";
+import { refuseOutwardInCopy } from "../core/replay";
 import { SECRETS } from "../core/secret";
 import { settings } from "../core/settings";
 
@@ -92,4 +94,16 @@ export async function call(
     );
   }
   return (await res.json()) as unknown;
+}
+
+export type Write = [method: string, path: string, body: unknown];
+
+/** One write to the voice server, logged before and after: its body's field names, never their values or the voice server's answer. */
+export async function writeVoiceServer(...[method, path, body]: Write) {
+  refuseOutwardInCopy("a write to the voice server");
+  const fields = body && typeof body === "object" ? Object.keys(body) : [];
+  log("voice.write", { fields, method, path, phase: "before" });
+  const after = await call(path, 60, body, method);
+  log("voice.write", { fields, method, path, phase: "after" });
+  return after;
 }

@@ -5,7 +5,7 @@
 // the answer with the reads' `mcp.call` lines it made written to the out file. Refused anywhere but a frozen copy. Its
 // desk drives Claude alone, the one runtime whose model requests go through the replay proxy: no fallback to pi.
 
-import { clock, isFrozenCopy } from "../core/clock";
+import { clock, isMeasuredCopy } from "../core/clock";
 import { writeJson } from "../core/files";
 import { logEvents, logFileOf } from "../core/log";
 import { endWithDriver } from "../core/proc";
@@ -17,7 +17,7 @@ import { openDesk } from "./desk-store";
 endWithDriver(Number(process.env.LIFE_DRIVER_PID));
 const [out] = process.argv.slice(2);
 const words = await Bun.stdin.text();
-if (!(isFrozenCopy() && words && out)) {
+if (!(isMeasuredCopy() && words && out)) {
   throw new Error(
     "usage, in a frozen copy only: ask-in-copy.ts <out file>, the question on stdin"
   );

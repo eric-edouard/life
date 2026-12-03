@@ -5,6 +5,7 @@ import { appendJsonl } from "../core/files";
 import { digest } from "../core/hash";
 import { oneAtATime, oneAtATimeAcross } from "../core/lock";
 import { LIFE_STATE_DIR } from "../core/paths";
+import { refuseOutwardInCopy } from "../core/replay";
 import { LEDGER, readLedger } from "../memory/memory-files";
 import { kindOf } from "../memory/sources";
 import { normalize } from "../memory/units";
@@ -78,6 +79,7 @@ export async function changeTodoItem(
   a: InstructedChange
 ): Promise<LedgerEntry> {
   const { change: c, instruction } = a;
+  refuseOutwardInCopy("a change to his to-do list");
   // Refused before anything is recorded; a target it cannot read fails as usual, below.
   const b = backend();
   const no = lacks(c, b);

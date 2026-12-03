@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { clock, HOUR, isFrozenCopy, MIN } from "../core/clock";
+import {
+  clock,
+  HOUR,
+  isMeasuredCopy,
+  isReplayedCopy,
+  MIN,
+} from "../core/clock";
 import { hold } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -64,8 +70,8 @@ export async function desk() {
   }
   const [verb, json] = process.argv.slice(3);
   // A frozen copy's clock never moves, so its deadlines (a turn that never began, a wait) would never come: it runs no
-  // desk, only a question case's one ask (`ask-in-copy.ts`).
-  if (isFrozenCopy() && verb !== "report-line") {
+  // desk, only a question case's one ask (`ask-in-copy.ts`). A replayed copy's clock moves: its desk runs.
+  if (isMeasuredCopy() && !isReplayedCopy() && verb !== "report-line") {
     console.error("a frozen copy runs no desk");
     return 1;
   }

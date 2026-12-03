@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
+import { refuseOutwardInCopy } from "../core/replay";
 import { sendOf } from "./decision-fold";
 import {
   DECISIONS,
@@ -56,6 +57,7 @@ export async function sendOnAnswer(
   d: Omit<Decision, "state">,
   steps: { deliver: typeof sendDraft; onStep?: OnStep }
 ) {
+  refuseOutwardInCopy("a card's send");
   const sends: Send[] = [];
   for (const [i, draft] of d.drafts.entries()) {
     // biome-ignore lint/performance/noAwaitInLoops: a batch's drafts go one at a time, in order

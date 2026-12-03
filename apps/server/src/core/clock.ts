@@ -1,21 +1,39 @@
+import { readFileSync } from "node:fs";
+
+/** An ISO instant, else a throw naming where it came from. */
+const instantOf = (set: string, from: string) => {
+  const at = Date.parse(set);
+  if (Number.isNaN(at)) {
+    throw new Error(`${from} is not an instant: ${set}`);
+  }
+  return at;
+};
+
 /**
  * A second Life's frozen instant (`LIFE_NOW`, an ISO instant): a question case's copy reads the same "now" on every
  * run, so the same ask reads the same lines. Never with his own data (`platform.ts` refuses it there).
  */
-const FROZEN = (() => {
-  const set = process.env.LIFE_NOW;
-  if (!set) {
-    return null;
-  }
-  const at = Date.parse(set);
-  if (Number.isNaN(at)) {
-    throw new Error(`LIFE_NOW is not an instant: ${set}`);
-  }
-  return at;
-})();
+const FROZEN = process.env.LIFE_NOW
+  ? instantOf(process.env.LIFE_NOW, "LIFE_NOW")
+  : null;
+/**
+ * A replayed copy's clock (`LIFE_REPLAY_CLOCK`, a file holding an ISO instant): the replay's driver moves it through the
+ * arrivals (`scripts/replay.ts`), and every process of the copy reads it at each `clock()`. Never with his own data.
+ */
+if (FROZEN !== null && process.env.LIFE_REPLAY_CLOCK) {
+  throw new Error("LIFE_NOW and LIFE_REPLAY_CLOCK: one clock at a time");
+}
+const replayed = (file: string) =>
+  instantOf(readFileSync(file, "utf8").trim(), file);
 
 // Life's one clock: every read of "now" goes through `clock()`, so a test can stop it.
-export const clock = () => (FROZEN === null ? new Date() : new Date(FROZEN));
+export const clock = () => {
+  const replay = process.env.LIFE_REPLAY_CLOCK;
+  if (replay) {
+    return new Date(replayed(replay));
+  }
+  return FROZEN === null ? new Date() : new Date(FROZEN);
+};
 /**
  * The Mac's real time in ms, a frozen copy's too: what timers, timeouts and files' times are measured on. The life's
  * "now" (what day it is in the memory) is `clock()`.
@@ -50,5 +68,11 @@ export function minutes(ms: number) {
     : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
 }
 
-/** Whether this Life is a frozen copy measured (`LIFE_NOW`: a question case's second Life), never his own. */
-export const isFrozenCopy = () => Boolean(process.env.LIFE_NOW);
+/** Whether this Life is a copy replayed (`LIFE_REPLAY_CLOCK`: a replay's second Life), its clock moving. */
+export const isReplayedCopy = () => Boolean(process.env.LIFE_REPLAY_CLOCK);
+/**
+ * Whether this Life is a copy measured, never his own: frozen (`LIFE_NOW`, a question case's second Life) or replayed
+ * (`isReplayedCopy`). Nothing it does leaves the Mac or reaches his own Life.
+ */
+export const isMeasuredCopy = () =>
+  Boolean(process.env.LIFE_NOW) || isReplayedCopy();

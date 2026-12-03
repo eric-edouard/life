@@ -1,10 +1,12 @@
 import type { AuthInfo, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { isFrozenCopy } from "../../core/clock";
+import { clock, isMeasuredCopy, isReplayedCopy } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { IDS, refusalClassOf } from "../../core/log-line";
+import { recordIntent } from "../../core/replay";
 import { clip } from "../../memory/units";
+import { dayNow } from "../../memory/zones";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
 // The connector (`mcp.ts`) and the desk's door (`desk/door-mcp.ts`) both register theirs through `tool()`.
@@ -120,12 +122,51 @@ export const argNamesOf = (args: unknown) =>
 
 /**
  * The arguments with every string clipped to 200 chars: kept only in a frozen Life's log (a question case's clone,
- * `isFrozenCopy`, removed after the case; its bench reads them back, `openedOf` in scripts/question-cases.ts), never his Life's.
+ * `isMeasuredCopy`, removed after the case; its bench reads them back, `openedOf` in scripts/question-cases.ts), never his Life's.
  */
 const cut = (args: unknown) =>
   JSON.parse(
     JSON.stringify(args, (_, v) => (typeof v === "string" ? clip(v, 200) : v))
   );
+
+/** What a write answers in a replayed copy: kept as an intent, never done. */
+export const RECORDED = "Recorded (replay): not done.";
+
+/** The arguments a read may name a day or an instant in. */
+const TIME_ARGS = new Set([
+  "after",
+  "at",
+  "before",
+  "date",
+  "day",
+  "from",
+  "since",
+  "to",
+  "until",
+]);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * `args` with every day or instant past the replay's clock brought back to it (`now`, his day `today`): in a replayed
+ * copy no read reaches past its instant by asking. Pure.
+ */
+export function boundedByClockOf(args: unknown, now: Date, today: string) {
+  if (!args || typeof args !== "object") {
+    return args;
+  }
+  return Object.fromEntries(
+    Object.entries(args).map(([k, v]) => {
+      if (!(TIME_ARGS.has(k) && typeof v === "string")) {
+        return [k, v];
+      }
+      if (DAY.test(v)) {
+        return [k, v > today ? today : v];
+      }
+      const at = Date.parse(v);
+      return [k, at > now.getTime() ? now.toISOString() : v];
+    })
+  );
+}
 
 /** Who asked, on every `mcp.call` line: the OAuth client and its grant's agent claim. */
 export const callerOf = (auth?: AuthInfo) => ({
@@ -141,6 +182,12 @@ const unchecked = (s: z.ZodObject) => ({
 
 /** The servers built for his own Life's main session and agents on pi, and a frozen copy's (`buildServer(true)`, `isSecondLifeReading`): a tool that is not `READ_ONLY` is never theirs, and a read stays within `READ_BUDGET`. */
 export const READERS = new WeakSet<McpServer>();
+
+/**
+ * The desk's doors (`desk/door-mcp.ts`): in a replayed copy their writes are its agents' own state (a card, a wait, a
+ * note), so they run there as well as being kept as intents; a write at the connector is only kept, never done.
+ */
+export const DOORS = new WeakSet<McpServer>();
 
 /** A read by his own app: his token (no agent claim), on the full server (the reads-only one serves the desk's agents at the door). */
 export const isHisRead = (server: McpServer, agent?: string) =>
@@ -217,9 +264,22 @@ export function tool<S extends z.ZodObject>(
       const agent = agentIn(ctx.http?.authInfo);
       const isDataCall =
         isData ?? (annotations === READ_ONLY && !isHisRead(server, agent));
-      const parsed = inputSchema.safeParse(args);
+      const isReplayed = isReplayedCopy();
+      const parsed = inputSchema.safeParse(
+        isReplayed && annotations.readOnlyHint
+          ? boundedByClockOf(args, clock(), dayNow())
+          : args
+      );
       const result = await answer(
         () => {
+          // A replayed copy keeps every write as an intent, as sent (what an agent tried is the replay's score); only a
+          // door's runs, inside the copy, whose outward exits all refuse (`refuseOutwardInCopy`).
+          if (isReplayed && !annotations.readOnlyHint) {
+            recordIntent({ agent, args, tool: name });
+            if (!DOORS.has(server)) {
+              return Promise.resolve(RECORDED);
+            }
+          }
           if (!parsed.success) {
             throw new Error(
               `Invalid arguments: ${z.prettifyError(parsed.error)}`
@@ -234,7 +294,7 @@ export function tool<S extends z.ZodObject>(
       const body = result.content.map((c) => c.text).join("");
       log("mcp.call", {
         ...callerOf(ctx.http?.authInfo),
-        args: isFrozenCopy() ? cut(args) : argNamesOf(args),
+        args: isMeasuredCopy() ? cut(args) : argNamesOf(args),
         chars: body.length,
         error: result.isError,
         ids: [...new Set(body.match(IDS))],

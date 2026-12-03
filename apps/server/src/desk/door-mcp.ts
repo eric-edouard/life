@@ -39,7 +39,7 @@ import {
 } from "../host/desk-read";
 import { HANDED_KINDS } from "../host/desk-turn-reads";
 import { EVENT_CHANNELS } from "../host/event-channels";
-import { READ_ONLY, tool, WRITES } from "../host/http/mcp-tool";
+import { DOORS, READ_ONLY, tool, WRITES } from "../host/http/mcp-tool";
 import { shortNameOf } from "../host/move-read";
 import { CardPreview } from "../memory/card-preview";
 import { CARD, DecisionRequest } from "../memory/card-request";
@@ -162,6 +162,7 @@ const isDataRead = (name: string) =>
  */
 export function doorServer(desk: Desk, id: string) {
   const server = new McpServer({ name: "desk", version: "1" });
+  DOORS.add(server);
   /** What the main session did on its turn, as its answer's kind (`keepAct`). */
   const acted = (
     turn: { id: number } | null | undefined,

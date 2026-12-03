@@ -1,0 +1,68 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { rowsOf } from "../../core/files";
+import { CONNECTOR_WRITES } from "../../core/names";
+import { Intent, REPLAY_INTENTS } from "../../core/replay";
+import { rpc, token } from "./mcp-test-harness";
+import { boundedByClockOf, RECORDED } from "./mcp-tool";
+
+const AT = "2026-11-20T08:00:00.000Z";
+const dir = mkdtempSync(join(tmpdir(), "replay-"));
+
+beforeAll(() => {
+  writeFileSync(join(dir, "clock"), AT);
+  process.env.LIFE_REPLAY_CLOCK = join(dir, "clock");
+  rmSync(REPLAY_INTENTS, { force: true });
+});
+afterAll(() => {
+  delete process.env.LIFE_REPLAY_CLOCK;
+  rmSync(REPLAY_INTENTS, { force: true });
+  rmSync(dir, { force: true, recursive: true });
+});
+
+test("in a replayed copy every connector write is kept as an intent, as sent, and never done", async () => {
+  const bearer = await token({});
+  for (const name of CONNECTOR_WRITES) {
+    // biome-ignore lint/performance/noAwaitInLoops: one call per write, in order
+    const { json } = await rpc(bearer, "tools/call", {
+      arguments: { said: "x" },
+      name,
+    });
+    expect(json.result.content[0].text).toBe(RECORDED);
+  }
+  expect(rowsOf(REPLAY_INTENTS, Intent)).toEqual(
+    CONNECTOR_WRITES.map((tool) => ({
+      agent: "Orbit",
+      args: { said: "x" },
+      at: AT,
+      tool,
+    }))
+  );
+});
+
+test("a read past the replay's clock is brought back to it; earlier ones and other arguments stay", () => {
+  const now = new Date(AT);
+  expect(
+    boundedByClockOf(
+      {
+        before: "2026-12-01T00:00:00Z",
+        from: "2026-11-19",
+        id: "2026-12-02",
+        limit: 5,
+        to: "2026-12-03",
+        until: "2026-11-20T07:00:00Z",
+      },
+      now,
+      "2026-11-20"
+    )
+  ).toEqual({
+    before: AT,
+    from: "2026-11-19",
+    id: "2026-12-02",
+    limit: 5,
+    to: "2026-11-20",
+    until: "2026-11-20T07:00:00Z",
+  });
+});

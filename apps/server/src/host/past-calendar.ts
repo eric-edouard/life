@@ -5,6 +5,7 @@ import { isOn } from "../core/outputs";
 import { permissionsHelperPath } from "../core/platform";
 import { execOk } from "../core/proc";
 import { redact } from "../core/redact";
+import { refuseOutwardInCopy } from "../core/replay";
 import { settings } from "../core/settings";
 import { type Draft, heldOf, reconcile } from "../memory/calendar-events";
 import { described, readPastEvents } from "../memory/past-events";
@@ -152,6 +153,7 @@ export async function syncPast(since: Date | undefined, now = clock()) {
   if (!(past && isOn("pastCalendar"))) {
     return null;
   }
+  refuseOutwardInCopy("a write to his calendar");
   // On: an account, else the app's permissions helper.
   const cal = past.account
     ? pastCalendar(past.calendar, past.account)

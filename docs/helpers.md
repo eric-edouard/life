@@ -4,6 +4,7 @@ Reference: the existing helper for each need in the server. Before adding a help
 
 | Need | Use |
 |---|---|
+| Refusing an outward act (a send, his to-do list, his calendars, an Apify run, a report) in a measured copy | `refuseOutwardInCopy` (`core/replay.ts`), first thing in the exit; a replayed copy's writes are kept by `tool()` (`recordIntent`) |
 | What running things of the owner's life exist and what belongs to each | unified attention matters (`memory/attention-store.ts`, `memory/attention-book.ts`): `readAttentionMatters` projected via `attentionBookOf` / `liveMatterBook` |
 | Which matter some refs name (an agent's anchors, a direction's pinned steps, a matter or step id the owner gives) | `matterOfSteps`, or `matterFinderOf` for many lookups (`memory/matter-read.ts`): the matter holding the most of the refs (as its id or its steps; a unit can be a step of several), on a tie the matter it was given (`prefer`: a pin's `matter`, an assignment's `matter_id`), then the one with the fewest steps |
 | A matter's goal and next step | its `goal` and `nextStep` on `AttentionMatter` (`memory/attention-book.ts`), with the owner's `matter-direction` correction winning over Life's draft; `nextStepNow` adds `wait_decision` when read |
