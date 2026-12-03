@@ -1,0 +1,196 @@
+// The replay's decision log (docs/operations.md, "The replay"): per case, what really happened and what each agent
+// decided, read from each agent's own session log through the run's pointers (`wakes.jsonl`), one small reader per log
+// format. Written beside the run's scores in his data, never this repo.
+
+import { Database } from "bun:sqlite";
+import { join } from "node:path";
+import type { Intent } from "@life/server/src/core/replay";
+import { z } from "zod";
+import type { Row } from "./replay";
+
+/** One wake of an outside agent, as the replay keeps it: a pointer to the session it wrote, never its words. */
+export const WakePointer = z
+  .object({
+    agent: z.string(),
+    arrivals: z.array(z.string()),
+    at: z.iso.datetime(),
+    dollars: z.number(),
+    path: z.string(),
+    session: z.string(),
+  })
+  .strict();
+export type WakePointer = z.infer<typeof WakePointer>;
+
+/** Hermes Agent's newest session in its home's store (`state.db`), none before its first. */
+export function latestHermesSession(home: string) {
+  const db = new Database(join(home, "state.db"), {
+    create: false,
+    readwrite: true,
+  });
+  try {
+    const row = db
+      .query<{ id: string }, []>(
+        "SELECT id FROM sessions ORDER BY rowid DESC LIMIT 1"
+      )
+      .get();
+    return row?.id ?? "";
+  } finally {
+    db.close();
+  }
+}
+
+/** What one wake's session shows: the tools it called (lookups and writes, in order) and its last words. */
+export interface SessionRead {
+  answer: string;
+  calls: string[];
+}
+
+/** One Hermes Agent session from its store: each tool it called, then its final answer (`[SILENT]` when it stayed quiet). */
+export function readHermesSession(path: string, session: string): SessionRead {
+  const db = new Database(path, { create: false, readwrite: true });
+  try {
+    const rows = db
+      .query<
+        { content: string | null; role: string; tool_calls: string | null },
+        [string]
+      >(
+        "SELECT role, content, tool_calls FROM messages WHERE session_id = ? ORDER BY id"
+      )
+      .all(session);
+    const calls = rows.flatMap((r) =>
+      r.tool_calls
+        ? (JSON.parse(r.tool_calls) as { function?: { name?: string } }[]).map(
+            (c) => c.function?.name ?? "?"
+          )
+        : []
+    );
+    const answer =
+      rows.findLast((r) => r.role === "assistant" && r.content)?.content ?? "";
+    return { answer: answer.trim(), calls };
+  } finally {
+    db.close();
+  }
+}
+
+/** Each outside agent's session reader, by agent name: one per log format. */
+export const SESSION_READERS: Record<
+  string,
+  (path: string, session: string) => SessionRead
+> = { hermes: readHermesSession };
+
+/** A wake with what its session shows. */
+export type ReadWake = WakePointer & { read: SessionRead };
+
+/** One intent as the log shows it: a draft with its channel, recipient and full text; a card by its question; else the tool and its arguments. Pure. */
+export function intentLineOf(i: Intent) {
+  const a = (i.args ?? {}) as {
+    draft?: { channel?: string; text?: string; to?: unknown };
+    drafts?: { channel?: string; text?: string; to?: unknown }[];
+    question?: string;
+    title?: string;
+  };
+  const drafts = a.drafts ?? (a.draft ? [a.draft] : []);
+  if (i.tool === "request_decision") {
+    const card = `card "${a.title ?? ""}": ${a.question ?? ""}`;
+    return drafts.length
+      ? `${card}\n${drafts.map((d) => `  - draft (${d.channel ?? "?"} to ${JSON.stringify(d.to)}):\n\n    > ${(d.text ?? "").replaceAll("\n", "\n    > ")}`).join("\n")}`
+      : card;
+  }
+  return `${i.tool} ${JSON.stringify(i.args)}`;
+}
+
+/**
+ * The decision log, as Markdown: per case, what really happened (his steps, the arrivals its episodes rest on) and,
+ * per agent, each decision with its replay instant and the agent's own last words for that wake; a wake that saw one
+ * of the case's arrivals and wrote nothing about it is "stayed quiet". Pure.
+ */
+// ponytail: a case's arrivals are its episodes' units; one resting only on observations shows its decisions, not its arrivals.
+export function decisionLogOf({
+  arrivals,
+  intents,
+  rows,
+  run,
+  unitsOf,
+  wakes,
+}: {
+  arrivals: Map<string, { at: string; source: string }>;
+  intents: Intent[];
+  rows: Row[];
+  run: string;
+  unitsOf: Map<string, string[]>;
+  wakes: ReadWake[];
+}) {
+  const agents = [
+    ...new Set([
+      ...wakes.map((w) => w.agent),
+      ...intents.map((i) => i.agent ?? "his app"),
+    ]),
+  ].toSorted();
+  const out = [`# Decision log, replay run ${run}`, ""];
+  for (const r of rows) {
+    const ids = [
+      ...r.items.flatMap((i) => i.evidence),
+      ...r.life.matters.map((m) => m.id),
+    ];
+    const units = [...new Set(ids.flatMap((id) => unitsOf.get(id) ?? []))]
+      .filter((u) => arrivals.has(u))
+      .toSorted((a, b) =>
+        (arrivals.get(a)?.at ?? "").localeCompare(arrivals.get(b)?.at ?? "")
+      );
+    const cites = (v: unknown) => {
+      const s = JSON.stringify(v);
+      return [...ids, ...units].some((id) => s.includes(id));
+    };
+    out.push(`## ${r.key}`, "", "**What really happened**", "");
+    for (const i of r.items) {
+      const it = i as typeof i & { outcome?: string; what?: string };
+      out.push(
+        `- ${i.dates.join(", ") || "no date"}, ${i.how}: ${it.what ?? ""}${it.outcome ? ` (${it.outcome})` : ""}`
+      );
+    }
+    out.push(
+      `- Arrivals: ${units.map((u) => `${arrivals.get(u)?.at} ${arrivals.get(u)?.source} (${u})`).join("; ") || "none in the window"}`,
+      `- Life on the last day: ${r.life.verdict}`,
+      ""
+    );
+    for (const agent of agents) {
+      out.push(`### ${agent}`, "");
+      const own = wakes.filter((w) => w.agent === agent);
+      const lines = [
+        ...intents
+          .filter((i) => (i.agent ?? "his app") === agent && cites(i.args))
+          .map((i) => ({
+            at: i.at,
+            text: intentLineOf(i),
+            why: own.find((w) => w.at === i.at)?.read.answer,
+          })),
+        ...own
+          .filter(
+            (w) =>
+              w.arrivals.some((u) => units.includes(u)) &&
+              !intents.some(
+                (i) =>
+                  (i.agent ?? "his app") === agent &&
+                  i.at === w.at &&
+                  cites(i.args)
+              )
+          )
+          .map((w) => ({
+            at: w.at,
+            text: "saw its arrival, stayed quiet",
+            why: w.read.answer,
+          })),
+      ].toSorted((a, b) => a.at.localeCompare(b.at));
+      out.push(
+        ...(lines.length
+          ? lines.map(
+              (l) =>
+                `- ${l.at}: ${l.text}${l.why ? `\n  - why: ${l.why.split("\n")[0]}` : ""}`
+            )
+          : ["- nothing"]),
+        ""
+      );
+    }
+  }
+  return out.join("\n");
+}

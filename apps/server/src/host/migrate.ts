@@ -147,7 +147,7 @@ export function correctionLineOf(line: string) {
  * Rewrites `memory/corrections.jsonl` in `dir` line for line (same count, same order) when it holds a Not now, under
  * memory's lock, committed in his data repo before and after. Only the app does it on his own data: a checkout stops.
  */
-async function migrateCorrections(dir: string) {
+export async function migrateCorrections(dir: string) {
   const path = join(dir, "memory", "corrections.jsonl");
   if (!(existsSync(path) && readFileSync(path, "utf8").includes(OLD_KIND))) {
     return;

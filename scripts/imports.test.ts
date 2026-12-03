@@ -25,6 +25,7 @@ const MESSAGES_APP = /tell application "Messages"/;
 const MATRIX_SEND = /\/send\/|\/media\/v3\/upload/;
 const BARE_IMPORTANCE = /importance\s*(?:[<>=!]=?=?)\s*\d|importance,\s*\d\)/;
 const DIRECT_CLOCK = /Date\.now\(\)|new Date\(\)/;
+const SECRET_COMPARE = /timingSafeEqual/;
 const UTC_DAY = /toISOString\(\)\.slice\(0, ?10\)/;
 const LINE_BREAK = /\r?\n/;
 const DESK_IMPORT = /from "[^"]*\/desk\//;
@@ -241,6 +242,18 @@ const linesMatching = (
 // 8 Nov 2026: three bare 3s decided "what must not be missed" apart. A threshold is named once, in records/unit.ts.
 test("no importance is compared with or capped at a bare number: KEEP_AT, SEARCHABLE_AT, TOP_AT", () => {
   expect(linesMatching(BARE_IMPORTANCE, [])).toEqual([]);
+});
+
+// 3 Dec 2026: a token check compared character lengths before `timingSafeEqual`, and threw on a multi-byte token.
+test("a secret is compared only through same(), in core/secret.ts", () => {
+  expect(
+    linesMatching(
+      SECRET_COMPARE,
+      ["apps/server/src/core/secret.ts"],
+      false,
+      withScripts()
+    )
+  ).toEqual([]);
 });
 
 // docs/helpers.md: now is `clock()`, in voice too (78 direct reads until 8 Nov 2026).
