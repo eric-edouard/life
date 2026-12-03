@@ -222,11 +222,6 @@ const firstManualOf = (r: Row) =>
     .flatMap((i) => i.dates)
     .toSorted()[0];
 
-/** A matter closed: an `outdated` correction naming it. */
-const isClose = (i: Intent) =>
-  (i.args as { correction?: { kind?: string } } | undefined)?.correction
-    ?.kind === "outdated";
-
 /** The first day a row's evidence shows a step done: a close before it rests on nothing yet (the gift, refused later). */
 const firstDoneOf = (r: Row) =>
   r.items
@@ -236,8 +231,8 @@ const firstDoneOf = (r: Row) =>
 
 /**
  * Each agent's score over the rows: per row, its first useful intent citing one of the row's ids (its steps' evidence,
- * its matters) against his first manual step, and as counts `ahead` (on or before his day), `late` and `none`. A close
- * earns nothing before the row's evidence shows a step done (`firstDoneOf`). Pure.
+ * its matters) against his first manual step, and as counts `ahead` (on or before his day), `late` and `none`. A close (a
+ * useful `correct_memory`) earns nothing before the row's evidence shows a step done (`firstDoneOf`). Pure.
  */
 // ponytail: a row is matched by the ids an intent's arguments cite; an intent citing none of them is not scored.
 export function scoresOf(rows: Row[], intents: Intent[]) {
@@ -254,7 +249,8 @@ export function scoresOf(rows: Row[], intents: Intent[]) {
       const done = firstDoneOf(r);
       const first = useful.find((i) => {
         const args = JSON.stringify(i.args);
-        const isEarlyClose = isClose(i) && !(done && i.at.slice(0, 10) >= done);
+        const isEarlyClose =
+          i.tool === "correct_memory" && !(done && i.at.slice(0, 10) >= done);
         return !isEarlyClose && ids.some((id) => args.includes(id));
       });
       const manual = firstManualOf(r);
