@@ -9,6 +9,8 @@ import {
 } from "../host/desk-read";
 import type { HandedKind } from "../host/desk-turn-reads";
 import { shortNameOf } from "../host/move-read";
+import { requestDecision } from "../memory/decisions";
+import { readMatterNow } from "../memory/matter-folds";
 import { pendingCardsOf } from "./agent-actions";
 import { askAssignment, QUESTION_WAIT } from "./agent-questions";
 import { type Desk, recordToldWork } from "./desk-store";
@@ -48,7 +50,7 @@ function placeOf(desk: Desk, agent: string, to?: string) {
  * and on the ask (`after.entry`, `after.kind`: `recordToldWork`, for `estimateOf`, the item under way and `promote`), with
  * Life's eyes on his words.
  */
-export function tellAgent(
+export async function tellAgent(
   desk: Desk,
   agent: string,
   said: string,
@@ -81,7 +83,37 @@ export function tellAgent(
   );
   recordToldWork(desk.db, line);
   eyesOn(desk, turn);
+  if (kind === "redraft") {
+    await withdrawStaleDrafts(desk, place);
+  }
   return { agent, ask: line.id, assignment: place, kind, state: "handed" };
+}
+
+/** Why the desk withdraws a card he asked to change: the old draft can no longer be sent, the redraft asks afresh. */
+export const CHANGE_ASKED = "he asked for a change; the new draft follows";
+
+/**
+ * His ask for a change withdraws the pending cards of matter assignment `id` on its matter, so the draft he asked to change
+ * is never sent and its redraft is a fresh card he approves. ponytail: an agent's own assignment (no matter) keeps its
+ * cards, its words naming no card; 6b's draft revisions name the card.
+ */
+async function withdrawStaleDrafts(desk: Desk, id: string) {
+  const s = assignmentOf(desk.db, id);
+  if (!s?.matter_id) {
+    return;
+  }
+  // A card's matter is read where it is now (`decisionsNow`): the assignment's id too, so a fold keeps them equal.
+  const matter = readMatterNow()(s.matter_id);
+  for (const d of pendingCardsOf(desk.db, s)) {
+    if (d.matter === matter) {
+      // biome-ignore lint/performance/noAwaitInLoops: one append at a time
+      await requestDecision(DESK_AGENT, {
+        agent: d.agent,
+        why: CHANGE_ASKED,
+        withdraw: d.id,
+      });
+    }
+  }
 }
 
 /**

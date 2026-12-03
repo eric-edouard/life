@@ -100,13 +100,13 @@ test("durable askLifeRefOf keys handoffs by durable ask key rather than numeric 
   expect(refA).toContain("ask:ask-durable-1");
   expect(refA).not.toContain(`:${turn1}:`);
 
-  const told1 = tellAgent(
+  const told1 = await tellAgent(
     t.desk,
     worker,
     "Ask the worker to check bakery hours",
     turn1
   );
-  const told2 = tellAgent(
+  const told2 = await tellAgent(
     t.desk,
     worker,
     "Ask the worker to check bakery hours",

@@ -41,7 +41,7 @@ export function recheckOf(m: Pick<AttentionMatter, "at" | "id">): string {
 /** `m` as stored: an open matter always carries its next check (`recheckOf` when none was set), a closed one none. Pure. */
 export function withNextCheck(m: AttentionMatter): AttentionMatter {
   if (!isOpen(m)) {
-    const { deferredAt: _d, wait: _w, ...closed } = m;
+    const { deferredAt: _d, ownerHoldsSince: _o, wait: _w, ...closed } = m;
     return { ...closed, nextCheck: null };
   }
   return m.nextCheck === null ? { ...m, nextCheck: recheckOf(m) } : m;
@@ -185,12 +185,14 @@ function resolveNextCheck(
 
 /**
  * Server-enforced delivery gate: returns true iff `m` should interrupt the inbox or wake an agent at `now`.
- * Requires `delivery === "offer"`, `evidence === "strong"`, `impact !== "low"`, not snoozed, and either
+ * Requires `delivery === "offer"`, `evidence === "strong"`, `impact !== "low"`, not snoozed, not his to move
+ * (`ownerHoldsSince`), and either
  * never offered before, snooze just ended, or a real material change with new source versions.
  */
 export function shouldInterrupt(m: AttentionMatter, now: Date): boolean {
   if (
     !isOpen(m) ||
+    m.ownerHoldsSince ||
     m.delivery !== "offer" ||
     m.evidence !== "strong" ||
     m.impact === "low"
@@ -328,13 +330,14 @@ const optionalUpsertFieldsOf = (
   opts: { at: string; madeBy?: MadeBy }
 ) => {
   const wait = waitOf(upsert, current, opts.at);
-  const deferredAt =
-    current && isOpen(current) ? current.deferredAt : undefined;
+  const { deferredAt, ownerHoldsSince } =
+    current && isOpen(current) ? current : {};
   return {
     ...(upsert.benefit ? { benefit: upsert.benefit } : {}),
     ...(upsert.delayCost ? { delayCost: upsert.delayCost } : {}),
     ...(deferredAt ? { deferredAt } : {}),
     ...(opts.madeBy ? { madeBy: opts.madeBy } : {}),
+    ...(ownerHoldsSince ? { ownerHoldsSince } : {}),
     ...(upsert.nextStep ? { nextStep: upsert.nextStep } : {}),
     ...(current?.rejectedClosures?.length
       ? { rejectedClosures: current.rejectedClosures }
@@ -428,7 +431,7 @@ export function sourcesCheckedOf(
 
 /** `m` without what only an open matter holds: its wait and his deferral. */
 const openPartsDropped = (m: AttentionMatter) => {
-  const { deferredAt: _d, wait: _w, ...rest } = m;
+  const { deferredAt: _d, ownerHoldsSince: _o, wait: _w, ...rest } = m;
   return rest;
 };
 
@@ -539,7 +542,7 @@ export function onWaitMatched(
     : { ...current, at: opts.at, nextCheck: opts.at, rev: current.rev + 1 };
 }
 
-/** Pure reducer applying an owner control (`handled`, `dismiss`, `snooze`, `defer`, `useful`, `not_useful`, `reject_closure`). */
+/** Pure reducer applying an owner control (`handled`, `dismiss`, `snooze`, `defer`, `take`, `hand_back`, `useful`, `not_useful`, `reject_closure`); `take` and `hand_back` return `current` itself when they change nothing. */
 export function applyControl(
   current: AttentionMatter,
   control: AttentionControl,
@@ -587,6 +590,14 @@ export function applyControl(
         notifiedVersions: sourceVersionsOf(current.sources),
         snoozedUntil: null,
       };
+    case "take":
+      return current.ownerHoldsSince || !isOpen(current)
+        ? current
+        : { ...base, ownerHoldsSince: opts.at };
+    case "hand_back": {
+      const { ownerHoldsSince: _o, ...handed } = base;
+      return current.ownerHoldsSince ? handed : current;
+    }
     case "useful":
     case "not_useful":
       return {

@@ -359,10 +359,10 @@ const HIS_MAIL_DAYS = 14;
  * His own mail to any of a mail draft's recipients (`to`, `cc`) in the last `HIS_MAIL_DAYS`, from every source that
  * reads his sent mail (`readSentTo`: Mail's every account, the Gmail archive's), newest first, at most 3; none for a
  * chat draft. Read before a card is asked, so he is never asked to send what he already sent from another inbox (the
- * shop report, 3 Dec 2026). A source that can't read now says nothing.
+ * shop report, 3 Dec 2026), and by the watcher to withdraw an open card he answered himself (`withdrawDraftsAnsweredInChat`). A source that can't read now says nothing.
  */
 export function readHisMailTo(
-  drafts: readonly MessageDraft[],
+  drafts: readonly Pick<MessageDraft, "cc" | "channel" | "to">[],
   now = clock(),
   sources = enabledSources()
 ): HisMail[] {

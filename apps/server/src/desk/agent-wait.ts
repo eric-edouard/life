@@ -4,16 +4,19 @@ import {
   type AssignmentRow,
   type EventRow,
   filtersOf,
+  openTurn,
   type TurnRow,
 } from "../host/desk-read";
 import {
   ASK_SPOKEN,
+  DECISION_ANSWERED,
   DECISION_EVENTS,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
 } from "../host/events";
 import { AgentWait } from "../records/registered-agent";
 import { MAIN_QUESTION } from "./agent-questions";
+import type { Desk } from "./desk-store";
 
 // The wait contract's rules (docs: the desk spec, section 6), pure: rows and the time in, a decision out. The clock
 // (`desk-clock.ts`) and the agent's actions (`agent-actions.ts`) apply them.
@@ -95,6 +98,16 @@ const AT_ONCE = [
   MAIN_QUESTION,
 ];
 
+/** What still wakes an agent on a matter he holds: his own words or answer, never an arrival, a lapse or its deadline. */
+const HIS_OWN = [DECISION_ANSWERED, ASK_SPOKEN, MAIN_QUESTION];
+
+/** The events that may wake an agent on a matter: all, or on one he holds (`ownerHoldsSince`) his own alone (`HIS_OWN`); the rest stay queued until his hand-back. Pure. */
+export const wakingEventsOf = <E extends Pick<EventRow, "name">>(
+  events: E[],
+  isOwnerHolding: boolean
+): E[] =>
+  isOwnerHolding ? events.filter((e) => HIS_OWN.includes(e.name)) : events;
+
 /**
  * When an assignment's next turn is due and why, from its own turns and events, or null while its turn runs: a failed
  * turn's retry; else the soonest of his answer (at once, or, its retries spent, the last retry's gap after the last
@@ -145,4 +158,33 @@ export function nextWakeOf(
     cause: "event",
   };
   return event.at < deadline.at ? event : deadline;
+}
+
+/**
+ * Refuses an act of a desk turn on assignment `s` while his words wait unread (an `ask.spoken` queued since the turn
+ * began, never handed to it): the worker reads his latest words before it proposes or finishes. His own session on
+ * the Mac (no desk turn) is never refused. Its next turn reads them.
+ */
+export function refuseWhileHisWordsUnread({ db }: Desk, s: AssignmentRow) {
+  const turn = openTurn(db, s.agent_id);
+  if (turn?.assignment_id !== s.id) {
+    return;
+  }
+  // Queued and never handed, or handed on by the main session since the turn began and not queued yet (the intake's next tick).
+  const unread =
+    db
+      .query<{ n: number }, [string, string]>(
+        "select 1 as n from event where assignment_id = ? and name = ? and handed = 0 and consumed_at is null and dropped_at is null"
+      )
+      .get(s.id, ASK_SPOKEN) ??
+    db
+      .query<{ n: number }, [string, string]>(
+        "select 1 as n from handed_work where assignment_id = ? and handed_at > ?"
+      )
+      .get(s.id, turn.started_at);
+  if (unread) {
+    throw new Error(
+      "Not done: he said more since this turn began. End this turn with `set_wait`: his words wake your next one at once."
+    );
+  }
 }

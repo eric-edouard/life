@@ -71,6 +71,8 @@ export interface CheckInputs {
   isAttentionHidden?: YourMoveInputs["isAttentionHidden"];
   /** Whether the hand-out takes a matter (by its id): the desk is on and it is one of his (`isOneOfHis`); it then gets no Start. */
   isForHandOut: (matter: string) => boolean;
+  /** Whether he holds a matter (by its id, `ownerHeldIdsOf`): not offered until his hand-back, as the hand-out. */
+  isOwnerHolding?: (matter: string) => boolean;
   /** Whether a matter (by its id) is of a parked or done project (`isParkedMatterOf`): the hand-out starts none, nor is one offered, nor is his move asked. */
   isParked: (matter: string) => boolean;
   /** Whether a matter (by its id) waits on its expected fact (`waitingIdsOf`): not offered until its next check, as the hand-out. */
