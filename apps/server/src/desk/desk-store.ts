@@ -419,7 +419,7 @@ export const endWhenIdle = (
       and not exists (select 1 from assignment s where s.agent_id = agent.id and s.closed_at is null)
       and not exists (select 1 from move m join agent_change c on c.ask = m.ask where m.agent_id = agent.id
         and m.assignment_id is not null and m.moved_at is not null and c.error is null and m.failed is null
-        and not exists (select 1 from turn t where t.move = m.ask and t.cause <> 'move_notes' and t.begun_at is not null))`,
+        and not exists (select 1 from turn t where t.move = m.ask and t.begun_at is not null))`,
     [status, clock().toISOString(), outcome, agent]
   );
 

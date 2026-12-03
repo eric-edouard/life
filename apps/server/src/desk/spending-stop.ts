@@ -9,7 +9,6 @@ import {
   SPENDING_STOP,
 } from "../host/desk-read";
 import { assignmentTurnsOf } from "../host/desk-turn-reads";
-import { MOVE_NOTES } from "../host/move-read";
 import { budgetOf, monthBudgetOf, spendingStopOf } from "../host/spending";
 import { deliveryOf } from "../memory/decision-delivery";
 import { decisionsNow } from "../memory/decisions";
@@ -27,9 +26,6 @@ import type { Desk } from "./desk-store";
 export interface SpendingStop {
   line: string;
 }
-
-/** Whether a turn of cause `cause` may be held or ended at the spending stop: never a move's notes (it can ask no card, and the handover would wait on it). */
-export const isStoppable = (cause: string) => cause !== MOVE_NOTES;
 
 const SPENDING_STOP_DECLINE = /\b(stop|cancel|drop|no|don't|abort|halt)\b/i;
 
@@ -210,7 +206,7 @@ export async function spendingStopInTurn(
   const t = openTurn(db, agent);
   const s = t && assignmentOf(db, t.assignment_id);
   if (
-    !(t && s && isStoppable(t.cause)) ||
+    !(t && s) ||
     t.stopped_spending !== null ||
     agentOf(db, agent)?.role === "main"
   ) {

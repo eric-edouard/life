@@ -1,0 +1,70 @@
+import { expect, test } from "bun:test";
+import { type Agent, SessionLive } from "./contract";
+import type { SessionState } from "./host-sessions";
+import { type Connection, sessionRuntime } from "./session-runtime";
+
+// Warm processes (3 Dec 2026): an agent's process is kept across its desk turns, and let go once another holds its session.
+
+const agent: Agent = {
+  door: { key: "k", url: "http://127.0.0.1:1" },
+  effort: null,
+  folder: "/tmp",
+  id: "agt_test",
+  model: null,
+  title: "Test agent",
+};
+
+/** A runtime whose every open is counted, each run ending at once; `held` says what another process does with a session. */
+function counted() {
+  const opens: (string | undefined)[] = [];
+  let closes = 0;
+  const held: { state: SessionState } = { state: "idle" };
+  const rt = sessionRuntime(
+    {
+      block: () => Promise.resolve(undefined),
+      link: (ref) => `test://${ref}`,
+      readExchanges: () => Promise.resolve([]),
+      readSessionState: () => Promise.resolve(held.state),
+    },
+    (_, resume) => {
+      opens.push(resume);
+      const exited = Promise.withResolvers<void>();
+      return Promise.resolve({
+        close: () => {
+          closes += 1;
+          exited.resolve();
+          return Promise.resolve();
+        },
+        exited: exited.promise,
+        prompt: () => ({
+          begun: Promise.resolve(),
+          ended: Promise.resolve({ ok: true }),
+        }),
+        ref: resume ?? "sess_new",
+        steer: () => Promise.resolve(false),
+        stop: () => Promise.resolve(),
+      } satisfies Connection);
+    }
+  );
+  return { closes: () => closes, held, opens, rt };
+}
+
+test("a desk turn's process stays warm: the next send on its session opens nothing", async () => {
+  const { opens, rt } = counted();
+  const one = await rt.start(agent, "Brief.");
+  await one.ended;
+  expect(await rt.state(one.ref)).toBe("idle");
+  await (await rt.send(agent, one.ref, "A wake.")).ended;
+  expect(opens).toEqual([undefined]);
+  await rt.stop(one.ref);
+});
+
+test("a warm session his app opens is let go and reads running; the send is refused", async () => {
+  const { closes, held, rt } = counted();
+  const one = await rt.start(agent, "Brief.");
+  await one.ended;
+  held.state = "running";
+  expect(await rt.state(one.ref)).toBe("running");
+  expect(closes()).toBe(1);
+  await expect(rt.send(agent, one.ref, "A wake.")).rejects.toThrow(SessionLive);
+});

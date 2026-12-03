@@ -15,7 +15,8 @@ import {
   approvalReplyOf,
   codexAppRuntime,
   codexHooksArgOf,
-  codexSessionSpecOf,
+  codexServerSpecOf,
+  codexThreadParamsOf,
   SECOND_LIFE_CODEX,
 } from "./codex-app-runtime";
 import { readsOf } from "./connector-reads";
@@ -117,6 +118,8 @@ process.stdin.on("data", (chunk) => {
       send({ method: "item/agentMessage/delta", params: { delta: "codex:" + text, itemId: "i1", threadId: msg.params.threadId, turnId } });
       send({ method: "thread/tokenUsage/updated", params: { threadId: msg.params.threadId, tokenUsage: { last: { cachedInputTokens: 10, cacheWriteInputTokens: 0, inputTokens: 60, outputTokens: 8, reasoningOutputTokens: 3, totalTokens: 68 }, modelContextWindow: 200000, total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId } });
       send({ method: "turn/completed", params: { threadId: msg.params.threadId, turn: { error: null, id: turnId, status: "completed" } } });
+    } else if (msg.method === "thread/unsubscribe") {
+      send({ id: msg.id, result: { status: "unsubscribed" } });
     } else if (msg.method === "turn/interrupt") {
       send({ id: msg.id, result: {} });
       if (activeTurn && activeTurn.turnId === msg.params.turnId) {
@@ -148,8 +151,8 @@ test("codexHooksArgOf formats startup -c hooks=... matching CODEX_GUARD_KEY", ()
   expect(arg).toContain('trusted_hash="sha256:abc"');
 });
 
-test("codexSessionSpecOf configures own Life vs second Life isolation, hooks, mcp_servers, and developerInstructions", async () => {
-  const own = await codexSessionSpecOf(agent, true, {
+test("the server's spec and a thread's params configure own Life vs second Life isolation, hooks, mcp_servers, developerInstructions and the thread's agent", async () => {
+  const own = await codexServerSpecOf(true, {
     readCodexHooksTrust: async () => ({
       [CODEX_GUARD_KEY]: { trusted_hash: "sha256:abc" },
     }),
@@ -163,14 +166,24 @@ test("codexSessionSpecOf configures own Life vs second Life isolation, hooks, mc
   expect(own.env.CODEX_API_KEY).toBeUndefined();
   expect(own.env.OPENAI_API_KEY).toBeUndefined();
   expect(own.env.LIFE_SEND_GUARD).toBeTruthy();
-  expect(own.threadParams.approvalPolicy).toBe("never");
-  expect(own.threadParams.sandbox).toBe("danger-full-access");
-  expect(own.threadParams.developerInstructions).toBe(
+  expect(own.env.LIFE_DESK_AGENT).toBeUndefined();
+  const ownThread = codexThreadParamsOf(agent, true);
+  expect(
+    (ownThread.config as { shell_environment_policy: object })
+      .shell_environment_policy
+  ).toEqual({
+    ignore_default_excludes: true,
+    inherit: "all",
+    set: { LIFE_DESK_AGENT: agent.id },
+  });
+  expect(ownThread.approvalPolicy).toBe("never");
+  expect(ownThread.sandbox).toBe("danger-full-access");
+  expect(ownThread.developerInstructions).toBe(
     `${RULES_HEADING}\n\n${agent.rules}`
   );
   expect(
-    (own.threadParams.config as { mcp_servers: Record<string, unknown> })
-      .mcp_servers.desk
+    (ownThread.config as { mcp_servers: Record<string, unknown> }).mcp_servers
+      .desk
   ).toEqual({
     http_headers: { Authorization: `Bearer ${agent.door.key}` },
     url: agent.door.url,
@@ -180,17 +193,22 @@ test("codexSessionSpecOf configures own Life vs second Life isolation, hooks, mc
   const wasNow = process.env.LIFE_NOW;
   try {
     process.env.LIFE_NOW = "2026-11-10T09:00:00Z";
-    const second = await codexSessionSpecOf(agent, false, {
+    const second = await codexServerSpecOf(false, {
       readProgram: () => "/usr/local/bin/codex",
     });
+    const secondThread = codexThreadParamsOf(agent, false);
+    expect(
+      (secondThread.config as { shell_environment_policy: object })
+        .shell_environment_policy
+    ).toEqual({ set: { LIFE_DESK_AGENT: agent.id } });
     expect(second.command).toEqual(["/usr/local/bin/codex", "app-server"]);
     expect(second.env.CODEX_HOME).toBe(CODEX_HOME);
     expect(second.env.LIFE_SEND_GUARD).toBeUndefined();
-    expect(second.threadParams.approvalPolicy).toBe("on-request");
-    expect(second.threadParams.sandbox).toBe("workspace-write");
-    expect(second.threadParams.config).toMatchObject(SECOND_LIFE_CODEX);
+    expect(secondThread.approvalPolicy).toBe("on-request");
+    expect(secondThread.sandbox).toBe("workspace-write");
+    expect(secondThread.config).toMatchObject(SECOND_LIFE_CODEX);
     expect(
-      (second.threadParams.config as { mcp_servers: Record<string, unknown> })
+      (secondThread.config as { mcp_servers: Record<string, unknown> })
         .mcp_servers[READS_SERVER]
     ).toEqual({
       http_headers: { Authorization: `Bearer ${agent.door.key}` },
@@ -310,7 +328,9 @@ test("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, a
           msg: { method?: string; params?: Record<string, unknown> };
         }
     );
-  expect(entries.every((e) => e.agent === agent.id)).toBe(true);
+  // One server for every thread: spawned once, of no one agent; each thread names its agent for its tools.
+  expect(entries.filter((e) => e.msg.method === "initialize")).toHaveLength(1);
+  expect(entries.every((e) => e.agent === undefined)).toBe(true);
   expect(
     entries.some(
       (e) =>
@@ -334,4 +354,52 @@ test("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, a
         | undefined
     )?.mcp_servers?.desk
   ).toBeDefined();
+});
+
+test("two agents' threads share one server, each hears only its own, and a closed one is unsubscribed while the other runs on", async () => {
+  writeFileSync(logFile, "");
+  const rt = codexAppRuntime(false, 5000, 5000, {
+    readProgram: () => fakeCodex,
+  });
+  const other: Agent = {
+    ...agent,
+    door: doorOf("agt_ba9876543210"),
+    id: "agt_ba9876543210",
+  };
+  const heardA: Update[] = [];
+  const heardB: Update[] = [];
+  const [a, b] = await Promise.all([
+    rt.start(agent, "for A"),
+    rt.start(other, "for B"),
+  ]);
+  await Promise.all([a.ended, b.ended]);
+  expect(a.ref).not.toBe(b.ref);
+  const ta = await rt.talk(agent, a.ref, "again A", (u) => heardA.push(u));
+  const tb = await rt.talk(other, b.ref, "again B", (u) => heardB.push(u));
+  await Promise.all([ta.ended, tb.ended]);
+  expect(heardA).toContainEqual({ kind: "words", text: "codex:again A" });
+  expect(heardA).not.toContainEqual({ kind: "words", text: "codex:again B" });
+  expect(heardB).toContainEqual({ kind: "words", text: "codex:again B" });
+  await rt.stop(a.ref);
+  const tb2 = await rt.talk(other, b.ref, "still B", () => undefined);
+  expect((await tb2.ended).ok).toBe(true);
+  const methods = readFileSync(logFile, "utf8")
+    .trim()
+    .split("\n")
+    .map(
+      (l) =>
+        (
+          JSON.parse(l) as {
+            msg: { method?: string; params?: { threadId?: string } };
+          }
+        ).msg
+    );
+  expect(methods.filter((m) => m.method === "initialize")).toHaveLength(1);
+  // An earlier test's warm thread (each fake server counts its ids from 1) may let go into the same log; B running on
+  // is its talk above.
+  const unsubscribed = methods
+    .filter((m) => m.method === "thread/unsubscribe")
+    .map((m) => m.params?.threadId);
+  expect(unsubscribed).toContain(a.ref);
+  await rt.stop(b.ref);
 });

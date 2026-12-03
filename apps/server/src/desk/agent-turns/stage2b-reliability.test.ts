@@ -478,6 +478,7 @@ test("wedged begun-turn recovery: reconciles watched begun turn whose transport 
     {
       block: () => Promise.resolve(undefined),
       link: (ref) => `test://${ref}`,
+      readExchanges: () => Promise.resolve([]),
       readSessionState: () => Promise.resolve("idle"),
     },
     () => {
@@ -494,6 +495,7 @@ test("wedged begun-turn recovery: reconciles watched begun turn whose transport 
           ended,
         }),
         ref,
+        steer: () => Promise.resolve(false),
         stop: () => Promise.resolve(),
       };
       return Promise.resolve(conn);
@@ -571,7 +573,7 @@ test("stopWithdrawn preserves doneSeen (state === 'seen') delivery after a prior
   expect(rows.map((r) => r.event_id)).toEqual([`${card.id}.answered#v1`]);
 });
 
-test("sessionRuntime.start keeps live held through listInApp when process exit resolves a multi-hop run.ended chain", async () => {
+test("a new session whose process is gone before its run ended is listed in his app, and its turn settles with real usage", async () => {
   const { desk } = setup();
   const exited = Promise.withResolvers<void>();
   const done = Promise.withResolvers<{
@@ -609,6 +611,7 @@ test("sessionRuntime.start keeps live held through listInApp when process exit r
         listStarted = true;
         await listGate.promise;
       },
+      readExchanges: () => Promise.resolve([]),
       readSessionState: () => Promise.resolve("idle"),
     },
     () =>
@@ -620,6 +623,7 @@ test("sessionRuntime.start keeps live held through listInApp when process exit r
           ended,
         }),
         ref: "sess_list_race",
+        steer: () => Promise.resolve(false),
         stop: () => Promise.resolve(),
       } satisfies Connection)
   );
@@ -635,12 +639,6 @@ test("sessionRuntime.start keeps live held through listInApp when process exit r
   exited.resolve();
   await Bun.sleep(10);
   expect(listStarted).toBe(true);
-  // While listInApp is still awaiting, live is STILL held so runtime.state is "running" and endLostTurns does not race it!
-  expect(await rt.state("sess_list_race")).toBe("running");
-  await endLostTurns(desk);
-  expect(openTurn(desk.db, agent)?.id).toBe(turn?.id);
-
-  // Once listInApp finishes, live releases and watchTurnRun settles with real usage.
   listGate.resolve();
   await Bun.sleep(15);
   expect(await rt.state("sess_list_race")).toBe("idle");

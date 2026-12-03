@@ -1,0 +1,61 @@
+import { join } from "node:path";
+import { LIFE_STATE_DIR } from "../../core/paths";
+
+// Claude's outside results (the shell, the web, MCP servers) as `claude-sdk-runtime.ts`'s `PostToolUse` hook rewrites
+// them, in each tool's own shape.
+
+/** Where Claude's long outside results are kept (`tool-results.ts`), a day each. */
+export const CLAUDE_RESULTS = join(LIFE_STATE_DIR, "desk", "claude-results");
+
+/** The tools whose output `resultHookOf` rewrites: the shell, the web, and MCP servers. */
+export const OUTSIDE_MATCHER = "Bash|WebFetch|WebSearch|mcp__.*";
+
+/** A WebSearch result as Claude gives it: summaries, and each search's titles and links. */
+type SearchResult = string | { content?: { title?: string; url?: string }[] };
+
+/**
+ * `output` of Claude's `tool` with its text rewritten, in the tool's own shape (Claude ignores any other, the spike of
+ * 3 Dec 2026), or none when `rewrite` leaves it as it is.
+ */
+export function claudeOutputOf(
+  tool: string,
+  output: unknown,
+  rewrite: (text: string) => string | undefined
+): unknown {
+  if (tool === "Bash") {
+    const o = output as { isImage?: boolean; stderr?: string; stdout?: string };
+    const text =
+      !o.isImage && rewrite([o.stdout, o.stderr].filter(Boolean).join("\n"));
+    return text ? { ...o, stderr: "", stdout: text } : undefined;
+  }
+  if (tool === "WebFetch") {
+    const o = output as { result?: string };
+    const text = rewrite(o.result ?? "");
+    return text ? { ...o, result: text } : undefined;
+  }
+  if (tool === "WebSearch") {
+    const o = output as { results?: SearchResult[] };
+    const text = rewrite(
+      (o.results ?? [])
+        .map((r) =>
+          typeof r === "string"
+            ? r
+            : (r.content ?? []).map((c) => `${c.title} ${c.url}`).join("\n")
+        )
+        .join("\n\n")
+    );
+    return text ? { ...o, results: [text] } : undefined;
+  }
+  if (Array.isArray(output)) {
+    const parts = output as { text?: string; type: string }[];
+    const text = rewrite(
+      parts
+        .filter((p) => p.type === "text")
+        .map((p) => p.text)
+        .join("\n")
+    );
+    return text
+      ? [{ text, type: "text" }, ...parts.filter((p) => p.type !== "text")]
+      : undefined;
+  }
+}

@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
 import {
   type HookCallback,
   type McpServerConfig,
@@ -13,10 +12,14 @@ import {
 import { clock } from "../../core/clock";
 import { errorOf, fromModel } from "../../core/log-line";
 import { RULES_HEADING } from "../../core/names";
-import { LIFE_STATE_DIR } from "../../core/paths";
 import { cliEnv, isOwnLife, WINDOWS } from "../../core/platform";
 import { exec, readProgram } from "../../core/proc";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
+import {
+  CLAUDE_RESULTS,
+  claudeOutputOf,
+  OUTSIDE_MATCHER,
+} from "./claude-result-hook";
 import { denyPreToolUse, turnHooksOf } from "./claude-turn-hooks";
 import { hostReadsOf, isSecondLifeReading } from "./connector-reads";
 import {
@@ -33,6 +36,7 @@ import {
   continueInClaudeApp,
   listInClaudeApp,
   loginEnvLess,
+  readClaudeExchanges,
   readClaudeSessionState,
   readCliBlock,
   readSendFacts,
@@ -152,62 +156,6 @@ export function sendGuardHookOf(
       );
     }
   };
-}
-
-/** Where Claude's long outside results are kept (`tool-results.ts`), a day each. */
-const CLAUDE_RESULTS = join(LIFE_STATE_DIR, "desk", "claude-results");
-
-/** The tools whose output `resultHookOf` rewrites: the shell, the web, and MCP servers. */
-const OUTSIDE_MATCHER = "Bash|WebFetch|WebSearch|mcp__.*";
-
-/** A WebSearch result as Claude gives it: summaries, and each search's titles and links. */
-type SearchResult = string | { content?: { title?: string; url?: string }[] };
-
-/**
- * `output` of Claude's `tool` with its text rewritten, in the tool's own shape (Claude ignores any other, the spike of
- * 3 Dec 2026), or none when `rewrite` leaves it as it is.
- */
-export function claudeOutputOf(
-  tool: string,
-  output: unknown,
-  rewrite: (text: string) => string | undefined
-): unknown {
-  if (tool === "Bash") {
-    const o = output as { isImage?: boolean; stderr?: string; stdout?: string };
-    const text =
-      !o.isImage && rewrite([o.stdout, o.stderr].filter(Boolean).join("\n"));
-    return text ? { ...o, stderr: "", stdout: text } : undefined;
-  }
-  if (tool === "WebFetch") {
-    const o = output as { result?: string };
-    const text = rewrite(o.result ?? "");
-    return text ? { ...o, result: text } : undefined;
-  }
-  if (tool === "WebSearch") {
-    const o = output as { results?: SearchResult[] };
-    const text = rewrite(
-      (o.results ?? [])
-        .map((r) =>
-          typeof r === "string"
-            ? r
-            : (r.content ?? []).map((c) => `${c.title} ${c.url}`).join("\n")
-        )
-        .join("\n\n")
-    );
-    return text ? { ...o, results: [text] } : undefined;
-  }
-  if (Array.isArray(output)) {
-    const parts = output as { text?: string; type: string }[];
-    const text = rewrite(
-      parts
-        .filter((p) => p.type === "text")
-        .map((p) => p.text)
-        .join("\n")
-    );
-    return text
-      ? [{ text, type: "text" }, ...parts.filter((p) => p.type !== "text")]
-      : undefined;
-  }
 }
 
 /** The `PostToolUse` hook passing outside results through `tool-results.ts`: data with its notice, a long one kept in `dir`. */
@@ -429,10 +377,21 @@ interface ActiveTurn extends ActiveTurnBase {
   apiError?: string;
   /** The main thread's tool calls so far (`IN_FORCE_EVERY`). */
   calls: number;
+  /** Its end held while a steer may run on (`STEER_RUNS_ON_MS`). */
+  held?: Timer;
   /** Each answer's usage by its message id (an answer comes once per block, with the same usage). */
   spent: Map<string, Usage>;
+  /** Steers given since its last result: one past its last tool call runs on as a run of its own. */
+  steered: number;
   toolTitles: Map<string, string>;
 }
+
+/**
+ * How long a steered turn's end waits for a run to start: a steer that came after its last tool call runs on as a run of
+ * its own (its `init` 12 ms after the result, live, 3 Dec 2026), which is the same turn. ponytail: a window, since the
+ * SDK says nothing of a steer it folded in; an SDK echo of the steer would end it.
+ */
+const STEER_RUNS_ON_MS = 1000;
 
 /** Claude's answer errors that are its provider's: the account, the plan's limits, an overload, the API's own fault. */
 const CLAUDE_PROVIDER_ERRORS = new Set([
@@ -624,7 +583,17 @@ function handleSdkMessage(msg: SDKMessage, turn: ActiveTurn) {
   } else if (msg.type === "user" && msg.parent_tool_use_id === null) {
     handleUserToolResults(msg.message, turn);
   } else if (msg.type === "result") {
-    turn.resolve(claudeTurnOutcomeOf(msg, turn));
+    const outcome = claudeTurnOutcomeOf(msg, turn);
+    if (!turn.steered) {
+      turn.resolve(outcome);
+      return;
+    }
+    turn.steered = 0;
+    turn.held = setTimeout(() => turn.resolve(outcome), STEER_RUNS_ON_MS);
+  } else if (msg.type === "system" && msg.subtype === "init" && turn.held) {
+    // The steer runs on: the turn ends with that run's result.
+    clearTimeout(turn.held);
+    turn.held = undefined;
   }
 }
 
@@ -709,6 +678,7 @@ const openOf =
       const { begun, ended } = turns.begin(onUpdate, {
         calls: 0,
         spent: new Map(),
+        steered: 0,
         toolTitles: new Map(),
       });
       input.push({
@@ -739,6 +709,24 @@ const openOf =
       await Promise.race([exited, Bun.sleep(EXIT_WITHIN_MS)]);
     };
 
+    /** His words into the running turn at its next step (`priority: "next"`); none once it has ended. */
+    // biome-ignore lint/suspicious/useAwait: one shape for every runtime's steer
+    const steer = async (text: string) => {
+      const turn = turns.current;
+      if (!turn || turn.held) {
+        return false;
+      }
+      turn.steered += 1;
+      input.push({
+        message: { content: text, role: "user" },
+        parent_tool_use_id: null,
+        priority: "next",
+        session_id: ref,
+        type: "user",
+      });
+      return true;
+    };
+
     return {
       close,
       exited,
@@ -747,6 +735,7 @@ const openOf =
       },
       prompt,
       ref,
+      steer,
       stop,
     };
   };
@@ -757,6 +746,7 @@ const claudeSessionRow = (isOwn: boolean): SessionRow => ({
   continueOnMac: isOwn && !WINDOWS ? continueInClaudeApp : undefined,
   link: (ref) => `claude://claude.ai/epitaxy/local_${ref}`,
   listInApp: isOwn && !WINDOWS ? listInClaudeApp : undefined,
+  readExchanges: readClaudeExchanges,
   readSessionState: readClaudeSessionState,
 });
 

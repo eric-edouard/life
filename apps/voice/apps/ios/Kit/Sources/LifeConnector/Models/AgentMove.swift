@@ -2,30 +2,27 @@ import Foundation
 import Library
 
 /// Where a move stands (decision 78: a matter move or a runtime switch), as Life works it out when read (`movePhaseOf`,
-/// `host/move-read.ts`): the old agent writing its notes, the new holder starting, done, or failed (refused, or rolled
-/// back: the old holder holds it).
+/// `host/move-read.ts`): the new holder starting, done, or failed (refused, or rolled back: the old holder holds it).
 public enum MovePhase: String, UnknownTolerant, Sendable {
-    case notes, starting, done, failed
+    case starting, done, failed
     case unknown
 
-    public var isUnderWay: Bool { self == .notes || self == .starting }
+    public var isUnderWay: Bool { self == .starting }
 }
 
 /// A move as a read shows it, while under way and for an hour after: a matter move's `move`, or a runtime switch's
-/// `switch` (with how many of its matters' notes are written, `done` of `total`, while in `notes`), and why it failed.
+/// `switch`, and why it failed.
 public struct AgentMove: Decodable, Sendable, Equatable {
     public let id: String
     public let phase: MovePhase
     public let reason: String?
-    public let done: Int?
-    public let total: Int?
 
-    public init(id: String, phase: MovePhase, reason: String? = nil, done: Int? = nil, total: Int? = nil) {
-        (self.id, self.phase, self.reason, self.done, self.total) = (id, phase, reason, done, total)
+    public init(id: String, phase: MovePhase, reason: String? = nil) {
+        (self.id, self.phase, self.reason) = (id, phase, reason)
     }
 
     /// The move a screen shows. With his `receipt`: the read's move of its id; else its ask refused before the desk
-    /// wrote a move (`refused`), failed with the desk's words; else asked and not applied yet, as its notes, for
+    /// wrote a move (`refused`), failed with the desk's words; else asked and not applied yet, as starting, for
     /// `MoveReceipt.patience`. Past that, or with none, the read's own move (one asked from another app shows too), so
     /// a page opened after the move's hour, or after a newer move, never waits on it. A receipt whose id was lost
     /// (`id` nil) takes the read's move under way as its own.
@@ -35,13 +32,13 @@ public struct AgentMove: Decodable, Sendable, Equatable {
         guard let receipt else { return read }
         guard let id = receipt.id else {
             if read?.phase.isUnderWay == true { return read }
-            return receipt.isPending(now) ? AgentMove(id: "", phase: .notes) : read
+            return receipt.isPending(now) ? AgentMove(id: "", phase: .starting) : read
         }
         if read?.id == id { return read }
         if let refusal = refused.first(where: { $0.ask == id }) {
             return AgentMove(id: id, phase: .failed, reason: refusal.error)
         }
-        return receipt.isPending(now) ? AgentMove(id: id, phase: .notes) : read
+        return receipt.isPending(now) ? AgentMove(id: id, phase: .starting) : read
     }
 }
 
@@ -162,25 +159,19 @@ public enum MoveWords {
         case .runtime(let runtime):
             (
                 "Move \(matter) to \(runtime.name)?",
-                "The \(holder) writes its notes first. A new \(runtime.name) agent takes the matter until it's done."
+                "The \(holder)'s latest work goes with it. A new \(runtime.name) agent takes the matter until it's done."
             )
         case .back(_, let name):
             (
                 "Move \(matter) back to the \(name)?",
-                "The \(holder) writes its notes first. The \(name) takes the matter again until it's done."
+                "The \(holder)'s latest work goes with it. The \(name) takes the matter again until it's done."
             )
         }
     }
 
-    /// What a move under way is doing, on `runtime` (the holder's once it starts): a switch counts the notes it is on.
+    /// What a move under way is doing, on `runtime` (the holder's once it starts).
     public static func underWay(_ move: AgentMove, runtime: RuntimeName) -> String? {
         switch move.phase {
-        case .notes:
-            if let done = move.done, let total = move.total, total > 1 {
-                "Writing notes, \(min(done + 1, total)) of \(total)…"
-            } else {
-                "Writing its notes…"
-            }
         case .starting: "Starting on \(runtime.name)…"
         default: nil
         }
@@ -194,7 +185,7 @@ public enum MoveWords {
     public static func switchAsk(_ agent: String, to runtime: RuntimeName) -> (title: String, message: String) {
         (
             "Switch the \(agent) to \(runtime.name)?",
-            "It writes its notes on each of its matters, then continues on \(runtime.name). Its cards stay open."
+            "It continues on \(runtime.name). Its cards stay open."
         )
     }
 

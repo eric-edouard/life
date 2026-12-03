@@ -36,7 +36,7 @@ import {
   readEndedCalls,
   readMessageEvents,
 } from "../host/events";
-import { MOVE_NOTES, moveOn, notesTurnsOf } from "../host/move-read";
+import { moveOn } from "../host/move-read";
 import { ownerMomentNow } from "../host/owner-state";
 import { monthBudgetOf } from "../host/spending";
 import { MAX_PAGE } from "../memory/changes";
@@ -55,12 +55,7 @@ import {
 import { recordingsOf } from "../sources/voice-server-speech";
 import { readPacket } from "./agent-actions";
 import { applyAgentChanges } from "./agent-changes";
-import {
-  advanceMoves,
-  movedLineOf,
-  notesMessageOf,
-  writeRuntimeBlocks,
-} from "./agent-moves";
+import { advanceMoves, movedLinesOf, writeRuntimeBlocks } from "./agent-moves";
 import {
   deleteStaleDecisionAnswers,
   endLostTurns,
@@ -111,11 +106,7 @@ import { resumedRecordOf } from "./packet-records";
 import { standUp } from "./role-agents";
 import { blockOf, runnableAgentOf } from "./runtime-fallback";
 import { PrePromptCancelled } from "./runtimes/contract";
-import {
-  isStoppable,
-  type SpendingStop,
-  spendingStopNow,
-} from "./spending-stop";
+import { type SpendingStop, spendingStopNow } from "./spending-stop";
 import { receiveSpokenAsks } from "./spoken-ask-intake";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 
@@ -416,19 +407,8 @@ function dueOf(db: Desk["db"], agent: string, assignment: string) {
   }
   const m = moveOn(db, s);
   if (m && !m.moved_at) {
-    // A move's notes phase: one notes turn on each assignment it covers, at once; then nothing until the commit.
-    return notesTurnsOf(db, m).some((t) => t.assignment_id === s.id)
-      ? null
-      : {
-          a,
-          at: Date.parse(m.asked_at),
-          cause: MOVE_NOTES,
-          events: [],
-          move: m.ask,
-          rank: 1,
-          s,
-          selectedEvents: [] as SelectedEvent[],
-        };
+    // Before a move's commit nothing runs on what it moves.
+    return null;
   }
   // A committed move's turns name it until one begins (`unfinishedMoves`): its first, or a fresh one after a failed resume.
   const move = m ? m.ask : null;
@@ -490,12 +470,8 @@ async function wake(
   if (!found || found.at > clock().getTime()) {
     return false;
   }
-  const cause =
-    stop && found.rank > 0 && isStoppable(found.cause)
-      ? SPENDING_STOP
-      : found.cause;
+  const cause = stop && found.rank > 0 ? SPENDING_STOP : found.cause;
   const due = { ...found, cause };
-  const isNotes = due.cause === MOVE_NOTES;
   const result = await runAgentTurn(desk, {
     agent: due.a,
     assignmentId: s.id,
@@ -504,46 +480,29 @@ async function wake(
       return Boolean(again && again.at <= clock().getTime());
     },
     cause: due.cause,
-    dispatch: isNotes
-      ? async ({ signal }) => {
-          if (signal.aborted) {
-            throw new PrePromptCancelled("cancelled");
-          }
-          const session = state === "gone" ? null : due.a.session;
-          const rt = desk.runtimes[due.a.runtime];
-          if (!(session && rt)) {
-            return { end: { ok: true }, kind: "skipped" };
-          }
-          const agent = sessionAgentFor(db, due.a, { session });
-          const msg = notesMessageOf(db, due.move ?? "", s.id);
-          return {
-            kind: "launched",
-            run: await rt.send(agent, session, msg),
-          };
-        }
-      : async ({ events, signal, turn }) =>
-          await dispatchWake(
-            desk,
-            {
-              a: due.a,
-              cause: due.cause,
-              events,
-              move: due.move,
-              s,
-              said: due.cause === SPENDING_STOP ? stop?.line : undefined,
-              signal,
-              turn,
-            },
-            state
-          ),
-    logWhat: isNotes ? "notes" : "wake",
+    dispatch: async ({ events, signal, turn }) =>
+      await dispatchWake(
+        desk,
+        {
+          a: due.a,
+          cause: due.cause,
+          events,
+          move: due.move,
+          s,
+          said: due.cause === SPENDING_STOP ? stop?.line : undefined,
+          signal,
+          turn,
+        },
+        state
+      ),
+    logWhat: "wake",
     move: due.move,
-    selectedEvents: isNotes ? [] : due.selectedEvents,
+    selectedEvents: due.selectedEvents,
   });
   return result.kind === "started" || result.kind === "settled";
 }
 
-/** Dispatches a non-notes wake turn in its runtime using the frozen, revalidated `events`. */
+/** Dispatches a wake turn in its runtime using the frozen, revalidated `events`. */
 async function dispatchWake(
   desk: Desk,
   {
@@ -587,7 +546,7 @@ async function dispatchWake(
   const { session } = a;
   const isFresh = !session || state === "gone";
   const moved = [
-    ...(move ? movedLineOf(db, move) : []),
+    ...(move ? await movedLinesOf(desk, move, s, a) : []),
     ...(said ? [said] : []),
   ];
   const record = isFresh
@@ -676,9 +635,7 @@ export async function wakeDue(desk: Desk) {
     const a = await runnableAgentOf(desk, d.a, blockOnce);
     // A runtime paused on its failing provider waits too (`Runtime.paused`): only here, never for his own asks.
     const stop =
-      d.rank > 0 && isStoppable(d.cause)
-        ? await spendingStopNow(desk.db, d.s, month?.monthly)
-        : null;
+      d.rank > 0 ? await spendingStopNow(desk.db, d.s, month?.monthly) : null;
     if (
       stop !== "waits" &&
       !(

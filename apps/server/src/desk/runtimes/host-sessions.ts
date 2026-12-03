@@ -14,6 +14,7 @@ import { CODEX_HOME } from "../../models/llm";
 import { readOwnMailAddresses } from "../../sources/mail";
 import { SEND_FACTS_ENV, SEND_GUARD_HOOK, type SendFacts } from "../send-guard";
 import type { Agent } from "./contract";
+import { claudeExchangesOf, codexExchangesOf } from "./session-exchanges";
 import { CONNECTOR_TOOL, DOOR_TOOL, OUTSIDE_NOTICE } from "./tool-results";
 
 // Host-side session, environment, and send-guard helpers shared across the desk's runtimes (`claude-sdk-runtime.ts`,
@@ -196,23 +197,36 @@ export const transcriptOf = (ref: string) => {
 /**
  * Whether a process runs Claude on session `ref`: Claude's own record names a live one (his app, a terminal or the
  * desk's own run, between his turns too, however it was opened; `readOpenSessionRecords`), or a Claude command line
- * names it after a resume or session flag. A child naming the id only in a path (a dev server under its scratchpad) is neither.
+ * names it after a resume or session flag; Life's own warm process is neither. A child naming the id only in a path (a dev server under its scratchpad) is neither.
  * ponytail: a record left by a crash whose pid is reused holds the session until that process ends (a wait, never a loss).
  */
 export async function isSessionOpen(ref: string) {
-  if (readOpenSessionRecords().has(ref)) {
-    return true;
-  }
-  const { code, stderr } = await exec([
-    "pgrep",
-    "-f",
-    `claude.*(--resume|--session-id|-r)[= ]${ref}`,
-  ]);
+  const own = await readOwnChildren();
+  const r = readOpenSessionRecords().get(ref);
+  return (
+    (r !== undefined && !own.has(r.pid)) ||
+    (await isRunByAnother(
+      ["-f", `claude.*(--resume|--session-id|-r)[= ]${ref}`],
+      own
+    ))
+  );
+}
+
+/** This process's own children: Life's warm sessions (`session-runtime.ts`), never another process holding one. */
+async function readOwnChildren() {
+  const { stdout } = await exec(["pgrep", "-P", String(process.pid)]);
+  return new Set(stdout.split("\n").filter(Boolean).map(Number));
+}
+
+/** Whether a process `pgrep args` finds runs, not one of `own` (this process's children, read when not given). */
+export async function isRunByAnother(args: string[], own?: Set<number>) {
+  const mine = own ?? (await readOwnChildren());
+  const { code, stderr, stdout } = await exec(["pgrep", ...args]);
   // 1: no process; anything else (-1: pgrep could not start) is no answer, never "free".
   if (code !== 0 && code !== 1) {
     throw new Error(`pgrep: ${stderr}`);
   }
-  return code === 0;
+  return stdout.split("\n").some((pid) => pid.trim() && !mine.has(Number(pid)));
 }
 
 /** Opens his Claude app (`desk.claudeApp`) on session `ref` by its own import of a CLI session (`claude://resume`), in front or not: `open`'s exit code. */
@@ -250,6 +264,13 @@ export async function listInClaudeApp(a: Agent, ref: string) {
   if (code !== 0) {
     log("desk.runtime", { agent: a.id, code, ok: false, what: "list" });
   }
+}
+
+/** Claude session `ref`'s exchanges (`claudeExchangesOf`), none when it has no transcript. */
+// biome-ignore lint/suspicious/useAwait: async, so a read that throws is a rejected read
+export async function readClaudeExchanges(ref: string) {
+  const file = transcriptOf(ref);
+  return file ? claudeExchangesOf(linesOf(file)) : [];
 }
 
 /** Whether Claude session `ref` is running elsewhere, idle on disk, or gone. */
@@ -300,6 +321,41 @@ export const isRolloutTurnOpen = (lines: string[]) =>
 /** Whether `e` is a file or folder that is not there. */
 const isMissing = (e: unknown) => (e as { code?: string }).code === "ENOENT";
 
+/** Codex session `ref`'s rollout file, if Codex wrote one (`.zst` once Codex compressed it). */
+function codexRolloutOf(ref: string, isOwn: boolean) {
+  const sessions = join(isOwn ? join(HOME, ".codex") : CODEX_HOME, "sessions");
+  try {
+    const path = new Bun.Glob(`*/*/*/rollout-*-${ref}.jsonl{,.zst}`)
+      .scanSync(sessions)
+      .next().value;
+    return path ? join(sessions, path) : undefined;
+  } catch (e) {
+    if (!isMissing(e)) {
+      throw e;
+    }
+    // no sessions folder yet
+  }
+}
+
+/** A rollout's lines, decompressed when Codex compressed it. */
+const rolloutLinesOf = (file: string) => {
+  if (!file.endsWith(".zst")) {
+    return linesOf(file);
+  }
+  const all = new TextDecoder()
+    .decode(Bun.zstdDecompressSync(readFileSync(file)))
+    .split("\n");
+  all.pop();
+  return all;
+};
+
+/** Codex session `ref`'s exchanges (`codexExchangesOf`), none when it has no rollout. */
+// biome-ignore lint/suspicious/useAwait: async, so a read that throws is a rejected read
+export async function readCodexExchanges(ref: string, isOwn: boolean) {
+  const file = codexRolloutOf(ref, isOwn);
+  return file ? codexExchangesOf(rolloutLinesOf(file)) : [];
+}
+
 /**
  * Whether Codex session `ref` is running his turn (rollout's last turn open and written within `OPEN_FOR`), idle on
  * disk, or gone.
@@ -309,36 +365,15 @@ export async function readCodexSessionState(
   ref: string,
   isOwn: boolean
 ): Promise<SessionState> {
-  const home = isOwn ? join(HOME, ".codex") : CODEX_HOME;
-  let path: string | undefined;
-  try {
-    path = new Bun.Glob(`*/*/*/rollout-*-${ref}.jsonl{,.zst}`)
-      .scanSync(join(home, "sessions"))
-      .next().value;
-  } catch (e) {
-    if (!isMissing(e)) {
-      throw e;
-    }
-    // no sessions folder yet
-  }
-  if (!path) {
+  const file = codexRolloutOf(ref, isOwn);
+  if (!file) {
     return "gone";
   }
-  const file = join(home, "sessions", path);
   try {
     if (realTime() - statSync(file).mtimeMs >= OPEN_FOR) {
       return "idle";
     }
-    const lines = path.endsWith(".zst")
-      ? (() => {
-          const all = new TextDecoder()
-            .decode(Bun.zstdDecompressSync(readFileSync(file)))
-            .split("\n");
-          all.pop();
-          return all;
-        })()
-      : linesOf(file);
-    return isRolloutTurnOpen(lines) ? "running" : "idle";
+    return isRolloutTurnOpen(rolloutLinesOf(file)) ? "running" : "idle";
   } catch (e) {
     if (isMissing(e)) {
       return "idle";

@@ -9,8 +9,8 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { RULES_HEADING } from "../../core/names";
 import { doorOf } from "../door-keys";
+import { claudeOutputOf } from "./claude-result-hook";
 import {
-  claudeOutputOf,
   claudeQueryOptionsOf,
   claudeSdkRuntime,
   MAIN_SESSION_TOOLS,

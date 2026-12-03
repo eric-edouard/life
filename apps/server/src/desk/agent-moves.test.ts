@@ -1,12 +1,10 @@
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, utimesSync } from "node:fs";
 import { dirname } from "node:path";
-import { clock, DAY, iso, MIN } from "../core/clock";
-import { setSettings } from "../core/settings";
+import { clock, DAY, HOUR, iso, MIN } from "../core/clock";
 import { openReadOnly } from "../core/sqlite";
-import { agentOf, assignmentOf } from "../host/desk-read";
+import { agentOf, assignmentOf, resolveNotesPath } from "../host/desk-read";
 import { isOldShape } from "../host/desk-shape";
-import { stepTurnsOf } from "../host/desk-turn-reads";
 import {
   assignmentOnMatter,
   MOVE_REASONS,
@@ -33,7 +31,6 @@ import { readPeopleOnce, wakeDue } from "./desk-clock";
 import { type Desk, openDesk } from "./desk-store";
 import { foldAssignments } from "./matter-net";
 import { fakeRuntime } from "./runtimes/fake-runtime";
-import { spendingStopInTurn } from "./spending-stop";
 import { stepMoves } from "./store-step";
 import {
   ANA,
@@ -47,7 +44,7 @@ import {
   withMatters,
 } from "./test-desk";
 
-// Moving a matter between runtimes (decision 78): its old agent's notes turn, the commit, the new agent's first turn,
+// Moving a matter between runtimes (decision 78): the commit, the new agent's first turn told the move delta,
 // done or rolled back; never half-moved. Made-up agents and matters.
 
 afterEach(() => {
@@ -115,18 +112,30 @@ const phaseOf = (desk: Desk) =>
     () => undefined
   );
 
-test("a matter moves: the old agent writes its notes in its own session, then a new agent on the other runtime takes it, and the old one ends at done", async () => {
+test("a matter moves: a new agent on the other runtime takes it, told its notes and what the old session did since them, and the old one ends at done", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
-    const { assignment, desk, end, fake, old, other } = await holding();
+    const { assignment, desk, fake, old, other } = await holding();
+    writeNotes(desk, on(desk, old), "Test notes: the plumber comes Tuesday");
+    // The notes' time is their file's: on the test's clock.
+    const notes = resolveNotesPath(on(desk, old).notes_path) ?? "";
+    utimesSync(notes, clock(), clock());
+    const ref = agentOf(desk.db, old)?.session ?? "";
+    const at = (ms: number) => iso(clock().getTime() + ms);
+    // A turn on the matter, after the notes: what the delta carries; one before them is not.
+    desk.db.run(
+      "insert into turn (agent_id, assignment_id, cause, session, started_at, begun_at, ended_at) values (?, ?, 'deadline', ?, ?, ?, ?)",
+      [old, assignment, ref, at(-DAY), at(-DAY), at(2 * MIN)]
+    );
+    fake.exchanges.set(ref, [
+      { at: at(-HOUR), kind: "said", text: "Test: an old reply" },
+      { at: at(MIN), kind: "did", text: 'call_plumber {"day":"Tuesday"}' },
+      { at: at(MIN), kind: "said", text: "Test: the plumber said yes" },
+    ]);
+    advance(3 * MIN);
     expect(move(desk, { runtime: "other", steps: [STEP] })).toEqual({
       id: old,
     });
-    await advanceMoves(desk);
-    await wakeDue(desk);
-    expect(fake.said.at(-1)?.message).toContain("write_notes");
-    expect(phaseOf(desk).move?.phase).toBe("notes");
-    writeNotes(desk, on(desk, old), "Test notes: the plumber comes Tuesday");
-    await end(old);
+    expect(phaseOf(desk).move?.phase).toBe("starting");
     await advanceMoves(desk);
     const to = assignmentOf(desk.db, assignment)?.agent_id ?? "";
     expect(to).not.toBe(old);
@@ -136,8 +145,17 @@ test("a matter moves: the old agent writes its notes in its own session, then a 
     });
     expect(agentOf(desk.db, old)?.status).toBe("active");
     await wakeDue(desk);
-    expect(other.said[0]?.message).toContain("moved to you");
-    expect(other.said[0]?.message).toContain("the plumber comes Tuesday");
+    const first = other.said[0]?.message ?? "";
+    expect(first).toContain("moved to you");
+    expect(first).toContain("the plumber comes Tuesday");
+    expect(first).toContain("Test: the plumber said yes");
+    expect(first).toContain("call_plumber");
+    expect(first).toContain("<life-data");
+    expect(first).not.toContain("Test: an old reply");
+    // No turn of the old agent's was asked for its notes.
+    expect(fake.said.some((x) => x.message.includes("write_notes"))).toBe(
+      false
+    );
     await Bun.sleep(1);
     await advanceMoves(desk);
     expect(agentOf(desk.db, old)?.status).toBe("ended");
@@ -148,53 +166,23 @@ test("a matter moves: the old agent writes its notes in its own session, then a 
   });
 });
 
-test("a move's notes turn is never held or replaced at the spending stop: the old agent still writes its notes", async () => {
+test("a move waits for the turn running on its matter to end, then commits", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
-    const { desk, fake, old } = await holding();
-    setSettings({ budget: { monthlyUsd: 100 } });
-    try {
-      // Billed past its stop (2% of 100).
-      desk.db.run("update turn set cost_usd = 3 where agent_id = ?", [old]);
-      move(desk, { runtime: "other", steps: [STEP] });
-      await advanceMoves(desk);
-      await wakeDue(desk);
-      expect(fake.said.at(-1)?.message).toContain("write_notes");
-      expect(phaseOf(desk).move?.phase).toBe("notes");
-      // Nor ended inside it (pi's `/spending`): it could ask no card, and the new holder would wait forever.
-      expect(await spendingStopInTurn(desk, old, 1)).toBeNull();
-      expect(
-        desk.db
-          .query(
-            "select count(*) as n from turn where stopped_spending is not null"
-          )
-          .get()
-      ).toEqual({ n: 0 });
-    } finally {
-      setSettings({ budget: null });
-    }
-  });
-});
-
-test("his answer during the notes turn is not handed to it, and wakes the new holder", async () => {
-  await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
-    const { assignment, desk, end, eventRow, old, queue } = await holding();
+    const { assignment, desk, end, fake, old, queue } = await holding();
+    queue(old, "dec_test.answered", "decision.answered");
+    await wakeDue(desk);
     move(desk, { runtime: "other", steps: [STEP] });
     await advanceMoves(desk);
-    await wakeDue(desk);
-    queue(old, "dec_test.answered", "decision.answered");
-    await Bun.sleep(1);
-    expect(eventRow(old, "dec_test.answered")?.handed).toBe(0);
+    expect(assignmentOf(desk.db, assignment)?.agent_id).toBe(old);
+    await setWait(desk, on(desk, old), {
+      events: [ANA],
+      reason: "Ana's reply",
+      until: ahead(DAY),
+    });
     await end(old);
     await advanceMoves(desk);
-    await wakeDue(desk);
-    const to = assignmentOf(desk.db, assignment)?.agent_id ?? "";
-    expect(
-      desk.db
-        .query<{ cause: string }, [string]>(
-          "select cause from turn where agent_id = ?"
-        )
-        .all(to)
-    ).toEqual([{ cause: "answer" }]);
+    expect(assignmentOf(desk.db, assignment)?.agent_id).not.toBe(old);
+    expect(fake.stopped).toHaveLength(0);
   });
 });
 
@@ -260,11 +248,8 @@ test("a second move while one is under way is refused", async () => {
 
 test("a new agent whose first turn never begins rolls the move back: the old one holds it all again, the new one ends", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
-    const { assignment, desk, end, old, other } = await holding();
+    const { assignment, desk, old, other } = await holding();
     move(desk, { runtime: "other", steps: [STEP] });
-    await advanceMoves(desk);
-    await wakeDue(desk);
-    await end(old);
     await advanceMoves(desk);
     const to = assignmentOf(desk.db, assignment)?.agent_id ?? "";
     other.isFailing = true;
@@ -283,12 +268,13 @@ test("a new agent whose first turn never begins rolls the move back: the old one
   });
 });
 
-test("the notes turn is best effort: past 10 minutes its run is stopped and the matter moves on the notes it has", async () => {
+test("a turn running on what moves past 10 minutes is stopped, and the matter moves", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
-    const { assignment, desk, fake, old } = await holding();
+    const { assignment, desk, fake, old, queue } = await holding();
+    queue(old, "dec_test.answered", "decision.answered");
+    await wakeDue(desk);
     move(desk, { runtime: "other", steps: [STEP] });
     await advanceMoves(desk);
-    await wakeDue(desk);
     advance(11 * MIN);
     await advanceMoves(desk);
     expect(fake.stopped).toHaveLength(1);
@@ -321,7 +307,7 @@ test("a move or a read of a matter never takes an assignment of another matter s
 
 test("a moved matter stays with its new agent: the fold leaves it, and its new holder asks its plan first", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
-    const { assignment, desk, dir, end, old } = await holding();
+    const { assignment, desk, dir, old } = await holding();
     const s = on(desk, old);
     const card = await askDecision(desk, s, {
       ask: "Decide it",
@@ -338,9 +324,6 @@ test("a moved matter stays with its new agent: the fold leaves it, and its new h
       title: "a test",
     });
     move(desk, { runtime: "other", steps: [STEP] });
-    await advanceMoves(desk);
-    await wakeDue(desk);
-    await end(old);
     await advanceMoves(desk);
     const moved = assignmentOf(desk.db, assignment);
     if (!moved) {
@@ -361,14 +344,11 @@ test("a moved matter stays with its new agent: the fold leaves it, and its new h
   });
 });
 
-test("a whole agent switches runtime after its notes, its model and session cleared; one that never starts gets them back", async () => {
-  const { desk, end, old, other } = await holding();
+test("a whole agent switches runtime, its model and session cleared; one that never starts gets them back", async () => {
+  const { desk, old, other } = await holding();
   desk.db.run("update agent set model = 'test-model' where id = ?", [old]);
   const before = agentOf(desk.db, old);
   expect(move(desk, { agent: old, runtime: "other" })).toEqual({ id: old });
-  await advanceMoves(desk);
-  await wakeDue(desk);
-  await end(old);
   await advanceMoves(desk);
   expect(agentOf(desk.db, old)).toMatchObject({
     model: null,
@@ -389,11 +369,8 @@ test("a whole agent switches runtime after its notes, its model and session clea
 // Verdict (decision 78, PR A): a failed look at the old session, or a stop that left the new one running, let two
 // sessions share one agent's door.
 test("a switch waits until the session it leaves is seen stopped, at its commit and at its rollback", async () => {
-  const { desk, end, fake, old, other } = await holding();
+  const { desk, fake, old, other } = await holding();
   expect(move(desk, { agent: old, runtime: "other" })).toEqual({ id: old });
-  await advanceMoves(desk);
-  await wakeDue(desk);
-  await end(old);
   const look = spyOn(fake.runtime, "state").mockRejectedValue(
     new Error("test: no answer")
   );
@@ -418,15 +395,12 @@ test("a switch waits until the session it leaves is seen stopped, at its commit 
 // so a rollback gave the matter back to an ended agent; and a stopped old holder was never ended after a move done.
 test("the old holder is kept until the move is done: a rollback finds it active, and a stopped one ends once done", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
-    const { assignment, desk, end, old, other } = await holding();
+    const { assignment, desk, old, other } = await holding();
     const second = openAssignment(desk, old, {
       openedBy: "owner",
       steps: ["obs_00000000a079"],
     });
     move(desk, { runtime: "other", steps: [STEP] });
-    await advanceMoves(desk);
-    await wakeDue(desk);
-    await end(old);
     await advanceMoves(desk);
     other.holdBegun();
     await closeAssignment(desk, second, "test: done");
@@ -438,9 +412,6 @@ test("the old holder is kept until the move is done: a rollback finds it active,
     // Moved again, and this time it starts: the old holder, stopped meanwhile, ends at done.
     other.isFailing = false;
     move(desk, { runtime: "other", steps: [STEP] }, "entry_test_move_2");
-    await advanceMoves(desk);
-    await wakeDue(desk);
-    await end(old);
     await advanceMoves(desk);
     desk.db.run("update agent set status = 'stopped' where id = ?", [old]);
     const to = assignmentOf(desk.db, assignment)?.agent_id ?? "";
@@ -456,16 +427,13 @@ test("the old holder is kept until the move is done: a rollback finds it active,
 // as the agent that takes the matter.
 test("the old holder's cards on a matter moved away are refused, though its agent takes that matter", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
-    const { assignment, desk, end, old } = await holding();
+    const { assignment, desk, old } = await holding();
     const own = openAssignment(desk, old, { openedBy: "owner" });
     const takes = spyOn(readMatters, "agentForMatterOf").mockReturnValue(
       () => old
     );
     try {
       move(desk, { runtime: "other", steps: [STEP] });
-      await advanceMoves(desk);
-      await wakeDue(desk);
-      await end(old);
       await advanceMoves(desk);
       const s = assignmentOf(desk.db, own);
       if (!s) {
@@ -486,51 +454,11 @@ test("the old holder's cards on a matter moved away are refused, though its agen
   });
 });
 
-// Verdict (decision 78, PR A): a notes send that failed threw out of the tick, and every notes turn of a switch was told
-// the same words.
-test("a notes turn whose send fails ends without stopping the tick; each of a switch's notes turns names its own work", async () => {
-  const { desk, dir, fake, old } = await holding();
-  const second = openAssignment(desk, old, {
-    openedBy: "owner",
-    steps: ["obs_00000000a079"],
-  });
-  move(desk, { agent: old, runtime: "other" });
-  const send = spyOn(fake.runtime, "send").mockRejectedValueOnce(
-    new Error("test: send failed")
-  );
-  const other = register(desk, {
-    brief: "Test brief: another",
-    folder: dir,
-    runtime: "fake",
-  });
-  await advanceMoves(desk);
-  await wakeDue(desk);
-  send.mockRestore();
-  expect(fake.said.some((x) => x.rules?.includes("Test brief: another"))).toBe(
-    true
-  );
-  expect(agentOf(desk.db, other)?.session).toBeTruthy();
-  for (let i = 0; i < 3; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: one tick after another
-    await advanceMoves(desk);
-    await wakeDue(desk);
-    const ref = agentOf(desk.db, old)?.session ?? "";
-    if (fake.sessions.get(ref)?.running) {
-      fake.exit(ref);
-      await Bun.sleep(1);
-    }
-  }
-  const notes = fake.said.filter((x) =>
-    x.message.includes("This turn's notes")
-  );
-  expect(notes.some((x) => x.message.includes(second))).toBe(true);
-});
-
 // Verdict (decision 78, PR A): a card whose step Life saw done before the move still counted as asked, and an assignment
 // the desk opened, once he moved it, could not ask a plan.
 test("after a move, a card seen done before it does not count as asked, and a desk-opened assignment opens with a plan", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
-    const { assignment, desk, end, old } = await holding();
+    const { assignment, desk, old } = await holding();
     desk.db.run("update assignment set opened_by = 'desk' where id = ?", [
       assignment,
     ]);
@@ -550,9 +478,6 @@ test("after a move, a card seen done before it does not count as asked, and a de
     recordDoneSeen(card.id, { state: "seen" });
     advance(MIN);
     move(desk, { runtime: "other", steps: [STEP] });
-    await advanceMoves(desk);
-    await wakeDue(desk);
-    await end(old);
     await advanceMoves(desk);
     const moved = assignmentOf(desk.db, assignment);
     if (!moved) {
@@ -588,11 +513,8 @@ test("a matter's new agent is named after the open matter the move found, never 
     { ...matterView("matter_00000000000b", [STEP]), open: false },
   ];
   await withMatters(views, async () => {
-    const { assignment, desk, end, old } = await holding();
+    const { assignment, desk, old } = await holding();
     move(desk, { runtime: "other", steps: [STEP] });
-    await advanceMoves(desk);
-    await wakeDue(desk);
-    await end(old);
     await advanceMoves(desk);
     const to = assignmentOf(desk.db, assignment)?.agent_id ?? "";
     expect(to).not.toBe(old);
@@ -600,31 +522,14 @@ test("a matter's new agent is named after the open matter the move found, never 
   });
 });
 
-// Confirming round (decision 78, PR A): a matter that closed during the notes kept its old holder active, holding nothing.
-test("a matter that closes during the notes fails the move, and its old holder, left with nothing, ends", async () => {
+// Confirming round (decision 78, PR A): a matter that closed before the commit kept its old holder active, holding nothing.
+test("a matter that closes before the commit fails the move, and its old holder, left with nothing, ends", async () => {
   const { assignment, desk, old } = await holding();
   move(desk, { runtime: "other", steps: [STEP] });
   await closeAssignment(desk, assignment, "test: done");
   await advanceMoves(desk);
   expect(phaseOf(desk).move).toBeUndefined();
   expect(agentOf(desk.db, old)?.status).toBe("ended");
-});
-
-// Catch-up review (#915): a notes turn that ran nothing (its old session gone) counted as a model call of unknown usage.
-test("a notes turn that never ran is not counted as spent", async () => {
-  const { desk, fake, old } = await holding();
-  fake.sessions.delete(agentOf(desk.db, old)?.session ?? "");
-  move(desk, { runtime: "other", steps: [STEP] });
-  await advanceMoves(desk);
-  await wakeDue(desk);
-  expect(
-    desk.db
-      .query(
-        "select 1 from turn where cause = 'move_notes' and ended_at is not null"
-      )
-      .all()
-  ).toHaveLength(1);
-  expect(stepTurnsOf(desk.db, [STEP])).toHaveLength(1);
 });
 
 test("the store step gives a store of the shape before moves its tables, behind a dated copy; openDesk refuses it before", () => {

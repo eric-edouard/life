@@ -83,6 +83,8 @@ test("a session left with a call that has no result resumes with that call close
   const pi = piRuntime(row);
   const first = await pi.start(agent, "Your brief.");
   await first.ended;
+  // Its process gone (a crash), the session file as it left it.
+  await pi.stop(first.ref);
   const sessions = join(dir, "sessions");
   const file = join(
     sessions,

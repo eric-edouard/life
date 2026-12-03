@@ -79,6 +79,8 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   event or the hand-out; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
   session's opens with his last exchanges, as data). It stays small and quick (glossary, "main session"): on Claude and pi,
   never give it his connectors, global instruction files or skills back (only shell/read tools: `MAIN_SESSION_TOOLS` on Claude, `bash`/`read` + `LIFE_PI_MAIN` on pi); a session that outgrows itself starts fresh, never compacted.
+  A written ask while its turn runs steers that turn (`steeredOf`, Nod's wrapper sentence; 3 Dec 2026) when the runtime
+  takes it, its words then the turn's `said`; else, and a spoken ask, it waits its turn.
   Its door's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`, `record_instruction`) are no other
   agent's, but the caretaker's `correct_memory`.
 - Each such act takes `said` from his words of that ask (`hisWordsIn`): proof the words are his, not that the act
@@ -97,7 +99,7 @@ not. One over an hour old (`SPOKEN_ASK_FRESH`) or already received never runs (`
 ## Sessions on his Mac
 
 - Never resume a Claude session a live process holds: the wake waits (`isSessionOpen`, `host-sessions.ts`). One
-  session, one process.
+  session, one process. Life's own warm process (a kept session) is let go the moment another holds it (3 Dec 2026).
 - Each fresh Claude session is listed in his app's sidebar once (`listInApp`; 26 Nov 2026); the import starts no process.
 - It comes to the front only on his "Continue on your Mac" (`desk/continue-on-mac.ts`), guard loaded.
 - A holder quiet 10 minutes when a wake is due (the main session: always) is ended (`takeBackIfLeft`; 22 Nov 2026).

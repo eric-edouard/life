@@ -23,6 +23,7 @@ function fakePiRow(script: string): PiRow {
   return {
     block: () => Promise.resolve(undefined),
     link: (ref) => `pi://${ref}`,
+    readExchanges: () => Promise.resolve([]),
     readSessionState: () => Promise.resolve("idle"),
     spawn: () =>
       Promise.resolve({

@@ -461,6 +461,10 @@ export const piOpenOf =
       mkdirSync(dirname(inForceFile), { recursive: true });
       writeFileSync(inForceFile, text, { mode: 0o600 });
     };
+    /** His words into the running turn, after its tools' calls, before its next model call (pi's `steer`). */
+    const steer = async (text: string) =>
+      turns.current !== undefined &&
+      (await ask({ message: text, type: "steer" })).success === true;
     return {
       close,
       exited,
@@ -468,6 +472,7 @@ export const piOpenOf =
       isInForceOnEveryRequest: true,
       prompt,
       ref,
+      steer,
       stop,
     };
   };
