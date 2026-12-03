@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock, DAY } from "../core/clock";
@@ -7,17 +7,20 @@ import { LedgerEntry } from "../records/ledger-entry";
 import { readActionLog } from "./action-log";
 import { DECISIONS } from "./decision-lines";
 import { answerDecision, requestDecision } from "./decisions";
+import { cutOf, deletionsOf } from "./deletions";
 import { INSTRUCTIONS, recordInstruction } from "./instructions";
 import { LEDGER } from "./memory-files";
 import { action } from "./record-fixtures";
 
 // The action log: each act with the owner's words that allowed it. Made-up people.
 
-afterEach(() => {
+const clear = () => {
   for (const f of [LEDGER, INSTRUCTIONS, DECISIONS]) {
     rmSync(f, { force: true });
   }
-});
+};
+beforeEach(clear);
+afterEach(clear);
 
 test("each act carries his words, newest first; a failed change or a card that did nothing is no act", async () => {
   mkdirSync(dirname(LEDGER), { recursive: true });
@@ -72,5 +75,39 @@ test("each act carries his words, newest first; a failed change or a card that d
   });
   expect(readActionLog({ before: rule.at }).acts.map((a) => a.ref)).toEqual([
     "entry_0123456789ab",
+  ]);
+});
+
+test("what he deleted or cut is no act: an instruction by its id, a ledger line by the words it quotes", () => {
+  mkdirSync(dirname(LEDGER), { recursive: true });
+  appendJsonl(LEDGER, LedgerEntry, [action()]);
+  const rule = recordInstruction({
+    said: "keep it short",
+    scope: "all",
+    text: "Short",
+  });
+  const quote = action().instruction?.ref ?? "";
+  const correction = (over: object) => ({
+    at: "2026-12-01T11:00:00Z",
+    cuts: [],
+    kind: "deleted" as const,
+    oldHashes: [],
+    refs: [],
+    said: "remove that",
+    schemaVersion: 1 as const,
+    shown: [],
+    withSources: false,
+    ...over,
+  });
+  expect(
+    readActionLog({}, deletionsOf([correction({ refs: [rule.id] })])).acts.map(
+      (a) => a.act
+    )
+  ).toEqual(["todo add"]);
+  const cut = deletionsOf([
+    correction({ cuts: [cutOf(quote, "write that down", 0, "write".length)] }),
+  ]);
+  expect(readActionLog({}, cut).acts.map((a) => a.act)).toEqual([
+    "instruction",
   ]);
 });

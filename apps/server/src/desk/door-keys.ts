@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { join } from "node:path";
-import { SECRETS, secretIn, writeSecret } from "../core/secret";
+import { SECRET_DIRS, secretIn, writePrivate } from "../core/secret";
 import { DOOR_PORT } from "../host/http/http";
 import { SEND_GUARD_HOOK } from "./send-guard";
 
@@ -22,9 +22,9 @@ export const doorOf = (id: string) => ({
  * The door files: one per session of an agent, `<session ref>.json`, beside the desk's key and as private (0600): its
  * agent's door (`{ agent, key, url, matcher }`, the send guard's tool matcher), which the Life plugin reads in a session
  * he opens himself (`apps/claude-plugin/hooks/door.ts`). Derived from the desk's key: deleting one loses nothing, the
- * door rewrites them all at its start (`openDoor`); a secret, never exported (`SECRETS`).
+ * door rewrites them all at its start (`openDoor`); a secret, never exported (`SECRET_DIRS`).
  */
-export const DOORS_DIR = SECRETS.deskDoors;
+export const DOORS_DIR = SECRET_DIRS.deskDoors;
 /** A session ref a door file may be named by: a runtime's session id. */
 const REF = /^[\w-]{1,100}$/;
 
@@ -34,5 +34,5 @@ export function writeDoorFile(agent: string, ref: string, dir = DOORS_DIR) {
     return;
   }
   const door = { agent, ...doorOf(agent), matcher: SEND_GUARD_HOOK.matcher };
-  writeSecret("deskDoors", JSON.stringify(door), join(dir, `${ref}.json`));
+  writePrivate(join(dir, `${ref}.json`), JSON.stringify(door));
 }

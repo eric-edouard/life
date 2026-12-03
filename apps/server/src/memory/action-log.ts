@@ -1,7 +1,6 @@
-import { clock } from "../core/clock";
 import { isListed, stands } from "../records/ledger-entry";
 import { decisionsNow } from "./decisions";
-import { type Deletions, isGone } from "./deletions";
+import { type Deletions, isCut, isGone } from "./deletions";
 import { readInstructions } from "./instructions";
 import { deletionsNow, readLedger } from "./memory-files";
 import { clip } from "./units";
@@ -22,13 +21,14 @@ export interface Act {
 
 const MAX_WHAT = 300;
 
-/** The acts of the ledger: each listed line that stands and quotes his words, unless the words it quotes were deleted. */
+/** The acts of the ledger: each listed line that stands and quotes his words, unless he deleted or cut the words it quotes. */
 const ledgerActs = (deleted: Deletions): Act[] =>
   readLedger().flatMap((e) =>
     isListed(e) &&
     stands(e) &&
     e.instruction &&
-    !isGone(e.instruction.ref, deleted)
+    !isGone(e.instruction.ref, deleted) &&
+    !isCut(e.instruction.ref, deleted)
       ? [
           {
             act:
@@ -92,15 +92,16 @@ const cardActs = (): Act[] =>
   });
 
 /**
- * The action log, newest first: at most `limit` acts before `before` (an instant, ISO; default now), and whether older
+ * The action log, newest first: at most `limit` acts before `before` (an instant, ISO; default: every one), and whether older
  * ones remain (`more`: read on with `before` the last one's `at`).
  */
-export function readActionLog(q: { before?: string; limit?: number } = {}) {
-  const before = q.before ?? clock().toISOString();
+export function readActionLog(
+  q: { before?: string; limit?: number } = {},
+  deleted = deletionsNow()
+) {
   const limit = q.limit ?? 50;
-  const deleted = deletionsNow();
   const acts = [...ledgerActs(deleted), ...instructionActs(), ...cardActs()]
-    .filter((a) => a.at < before && !isGone(a.ref, deleted))
+    .filter((a) => (!q.before || a.at < q.before) && !isGone(a.ref, deleted))
     .sort((a, b) => b.at.localeCompare(a.at));
   return { acts: acts.slice(0, limit), more: acts.length > limit };
 }

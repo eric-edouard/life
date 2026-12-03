@@ -27,7 +27,7 @@ import {
 } from "../core/paths";
 import { pathInside, slashed } from "../core/platform";
 import { execOk } from "../core/proc";
-import { SECRETS } from "../core/secret";
+import { SECRET_DIRS, SECRETS } from "../core/secret";
 import { openReadOnly } from "../core/sqlite";
 import {
   EXCHANGE_COUNTS,
@@ -67,6 +67,7 @@ const KEPT_OUT = [
   MENTIONS,
   RECORDED_DAYS,
   ...Object.values(SECRETS),
+  ...Object.values(SECRET_DIRS),
 ].map((p) => pathIn(LIFE_STATE_DIR, p));
 /** Whether `p`, a path in Life's state, is kept out or inside a kept-out folder. */
 const isKeptOut = (p: string) =>
