@@ -461,5 +461,13 @@ export const piOpenOf =
       mkdirSync(dirname(inForceFile), { recursive: true });
       writeFileSync(inForceFile, text, { mode: 0o600 });
     };
-    return { close, exited, inForce, prompt, ref, stop };
+    return {
+      close,
+      exited,
+      inForce,
+      isInForceOnEveryRequest: true,
+      prompt,
+      ref,
+      stop,
+    };
   };

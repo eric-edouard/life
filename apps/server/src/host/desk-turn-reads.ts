@@ -59,6 +59,14 @@ export function sessionTurnsOf(db: Database, agentIds: string[]) {
   return { sessions, turns };
 }
 
+/** The ended turns of assignment `id`, as spends read them: what its spending stop counts (`spentOf`). */
+export const assignmentTurnsOf = (db: Database, id: string) =>
+  db
+    .query<TurnSpent, [string]>(
+      `select ${SPENT} where ended_at is not null and ${RAN} and assignment_id = ?`
+    )
+    .all(id);
+
 /** The ended turns of every assignment anchored on any of `steps` (a matter's). */
 export const stepTurnsOf = (db: Database, steps: string[]) =>
   steps.length === 0

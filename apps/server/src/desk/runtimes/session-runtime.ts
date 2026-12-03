@@ -69,8 +69,10 @@ export interface Connection {
   close: () => Promise<void>;
   /** Settles when the adapter's process is gone. */
   exited: Promise<void>;
-  /** Sets what holds on every request of the session (`Agent.inForce`); none: the runtime puts it ahead of each message. */
+  /** Sets what holds on every request of the session (`Agent.inForce`), set before each prompt. */
   inForce?: (text: string) => void;
+  /** The runtime puts `inForce` on every request itself (pi); else it leads each message. */
+  isInForceOnEveryRequest?: boolean;
   /** Sends `message` as one run on the session; `onUpdate` hears what its model says and does. */
   prompt: (message: string, onUpdate?: (u: Update) => void) => Run;
   ref: string;
@@ -268,13 +270,12 @@ export type Open = (
   isAsk?: boolean
 ) => Promise<Connection>;
 
-/** `message` as the session is sent it: on a runtime that adds `Agent.inForce` itself, as it is; else after it. */
+/** `message` as the session is sent it: on a runtime that adds `Agent.inForce` to every request itself, as it is; else after it. */
 function promptOf(c: Connection, a: Agent, message: string) {
-  if (c.inForce) {
-    c.inForce(a.inForce ?? "");
-    return message;
-  }
-  return a.inForce ? `${a.inForce}\n\n${message}` : message;
+  c.inForce?.(a.inForce ?? "");
+  return a.inForce && !c.isInForceOnEveryRequest
+    ? `${a.inForce}\n\n${message}`
+    : message;
 }
 
 /** Logs an ask's timings (`desk.runtime`, `what: "ask"`): to its first step, its first words and its whole answer, in ms; nothing waits on them. */

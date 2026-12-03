@@ -8,11 +8,13 @@ import {
   openTurn,
   SPENDING_STOP,
 } from "../host/desk-read";
+import { assignmentTurnsOf } from "../host/desk-turn-reads";
 import { MOVE_NOTES } from "../host/move-read";
 import { budgetOf, monthBudgetOf, spendingStopOf } from "../host/spending";
 import { deliveryOf } from "../memory/decision-delivery";
 import { decisionsNow } from "../memory/decisions";
 import { readMatterBook } from "../memory/matters";
+import { spendOfTurn, type TurnSpent } from "../memory/spends";
 import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
 import type { Desk } from "./desk-store";
@@ -104,19 +106,20 @@ export function recordSpendingStopCard(
   }
 }
 
+/** What turn `t` cost: what its provider billed (pi on OpenRouter, its searches too), else its model's list price (a plan's runtime: Claude, Codex). */
+const turnUsdOf = (t: TurnSpent) =>
+  t.cost_usd === null
+    ? (spendOfTurn(t).equivalentUsd ?? 0)
+    : t.cost_usd + (t.search_usd ?? 0);
+
 /**
- * What assignment `id` was billed across its turns, whether it currently awaits his answer on a visible
+ * What assignment `id` cost across its turns (billed, else its models' list price), whether it currently awaits his answer on a visible
  * `spending_stop_card` owned by `id` (never a sent-back, withdrawn, lapsed, or missing card), and how many visible
  * `spending_stop_card`s of `id` he approved with their `approve_option` on or after `since` (a new budget instruction
  * starts its own count).
  */
 function spentOf(db: Desk["db"], id: string, since = "") {
-  const usd =
-    db
-      .query<{ usd: number }, [string]>(
-        "select coalesce(sum(cost_usd), 0) + coalesce(sum(search_usd), 0) as usd from turn where assignment_id = ?"
-      )
-      .get(id)?.usd ?? 0;
+  const usd = assignmentTurnsOf(db, id).reduce((n, t) => n + turnUsdOf(t), 0);
   const bound = db
     .query<{ approve_option: string; decision_id: string }, [string]>(
       "select decision_id, approve_option from spending_stop_card where assignment_id = ?"

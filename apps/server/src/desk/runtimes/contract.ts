@@ -14,6 +14,9 @@ export const DOOR_KEY_ENV = "LIFE_DESK_KEY";
  */
 export const SILENT_MODEL_MS = 30_000;
 
+/** Every this many tool calls of a turn's own thread, `Agent.inForce` is said again (Claude, Codex), so a long turn keeps his context fresh. */
+export const IN_FORCE_EVERY = 20;
+
 /** The MCP server name of the connector's reads in an agent's session (`mcp__life_connector__<tool>`); `life` is the door's in his own sessions. */
 export const READS_SERVER = "life_connector";
 

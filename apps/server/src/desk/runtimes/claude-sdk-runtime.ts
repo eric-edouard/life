@@ -17,6 +17,7 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { cliEnv, isOwnLife, WINDOWS } from "../../core/platform";
 import { exec, readProgram } from "../../core/proc";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
+import { denyPreToolUse, turnHooksOf } from "./claude-turn-hooks";
 import { isSecondLifeReading } from "./connector-reads-server";
 import {
   type Agent,
@@ -50,6 +51,7 @@ import {
   turnSlot,
   withinLaunch,
 } from "./session-runtime";
+import { spendingStopOf } from "./spending-in-turn";
 import { pruneResults, resultTextOf } from "./tool-results";
 
 // Claude Code native runtime over `@anthropic-ai/claude-agent-sdk` (`query()`): one subprocess per turn (`start`,
@@ -109,14 +111,6 @@ function supportsInitializeMcp(program: string): Promise<boolean> {
   initMcpSupport.set(program, check);
   return check;
 }
-
-const denyPreToolUse = (reason: string) => ({
-  hookSpecificOutput: {
-    hookEventName: "PreToolUse" as const,
-    permissionDecision: "deny" as const,
-    permissionDecisionReason: reason,
-  },
-});
 
 /**
  * The `PreToolUse` hook enforcing Life's send guard (for `isOwn`) or the second-Life tool prefix allowlist (for
@@ -315,10 +309,13 @@ export async function claudeQueryOptionsOf(
     program: string;
     ref: string;
     resume?: string;
+    /** The connection's own hooks on the running turn (`turnHooksOf`): its spending stop, his context again. */
+    turnHooks?: { post: HookCallback; pre: HookCallback };
     useInitializeMcp: boolean;
   }
 ): Promise<Options> {
-  const { isAsk, isOwn, program, ref, resume, useInitializeMcp } = opts;
+  const { isAsk, isOwn, program, ref, resume, turnHooks, useInitializeMcp } =
+    opts;
   const isMcpArgv = !useInitializeMcp;
   const reads = readsStdioOf(a, isOwn, isMcpArgv);
   const allowedPrefixes = isOwn
@@ -340,8 +337,12 @@ export async function claudeQueryOptionsOf(
     hooks: {
       PostToolUse: [
         { hooks: [resultHookOf(CLAUDE_RESULTS)], matcher: OUTSIDE_MATCHER },
+        ...(turnHooks ? [{ hooks: [turnHooks.post], matcher: ".*" }] : []),
       ],
-      PreToolUse: [{ hooks: [hook], matcher: SEND_GUARD_HOOK.matcher }],
+      PreToolUse: [
+        { hooks: [hook], matcher: SEND_GUARD_HOOK.matcher },
+        ...(turnHooks ? [{ hooks: [turnHooks.pre], matcher: ".*" }] : []),
+      ],
     },
     includePartialMessages: true,
     mcpServers: claudeMcpServersOf(a, reads, isMcpArgv),
@@ -430,6 +431,10 @@ function userMessageQueue() {
 interface ActiveTurn extends ActiveTurnBase {
   /** The last API error an answer of the turn carried (`SDKAssistantMessage.error`). */
   apiError?: string;
+  /** The main thread's tool calls so far (`IN_FORCE_EVERY`). */
+  calls: number;
+  /** Each answer's usage by its message id (an answer comes once per block, with the same usage). */
+  spent: Map<string, Usage>;
   toolTitles: Map<string, string>;
 }
 
@@ -521,6 +526,7 @@ function handleAssistantMessage(message: unknown, turn: ActiveTurn) {
   turn.onBegun();
   const msg = message as
     | {
+        id?: string;
         content?: {
           id?: string;
           input?: unknown;
@@ -531,6 +537,7 @@ function handleAssistantMessage(message: unknown, turn: ActiveTurn) {
           cache_creation_input_tokens?: number;
           cache_read_input_tokens?: number;
           input_tokens?: number;
+          output_tokens?: number;
         };
       }
     | undefined;
@@ -552,6 +559,13 @@ function handleAssistantMessage(message: unknown, turn: ActiveTurn) {
   if (!u) {
     return;
   }
+  turn.spent.set(msg?.id ?? crypto.randomUUID(), {
+    contextFirst: null,
+    contextLast: null,
+    tokensCached: u.cache_read_input_tokens ?? 0,
+    tokensIn: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
+    tokensOut: u.output_tokens ?? 0,
+  });
   const used =
     (u.input_tokens ?? 0) +
     (u.cache_read_input_tokens ?? 0) +
@@ -619,12 +633,24 @@ const openOf =
       deps.supportsInitialize ?? supportsInitializeMcp
     )(program);
     const ref = resume ?? randomUUID();
+    const spending = spendingStopOf(a.door);
+    let inForce = "";
+    const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
     const options = await claudeQueryOptionsOf(a, {
       isAsk,
       isOwn,
       program,
       ref,
       resume,
+      turnHooks: turnHooksOf(
+        a,
+        () => turns.current,
+        () => inForce,
+        spending,
+        () => {
+          q.interrupt().catch(() => undefined);
+        }
+      ),
       useInitializeMcp,
     });
     const input = userMessageQueue();
@@ -647,8 +673,6 @@ const openOf =
       input.end();
       q.close();
     });
-
-    const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
 
     const exited = (async () => {
       try {
@@ -673,7 +697,10 @@ const openOf =
     })();
 
     const prompt = (message: string, onUpdate?: (u: Update) => void): Run => {
+      spending.begin();
       const { begun, ended } = turns.begin(onUpdate, {
+        calls: 0,
+        spent: new Map(),
         toolTitles: new Map(),
       });
       input.push({
@@ -704,7 +731,16 @@ const openOf =
       await Promise.race([exited, Bun.sleep(EXIT_WITHIN_MS)]);
     };
 
-    return { close, exited, prompt, ref, stop };
+    return {
+      close,
+      exited,
+      inForce: (text: string) => {
+        inForce = text;
+      },
+      prompt,
+      ref,
+      stop,
+    };
   };
 
 /** Claude Code's host row (`SessionRow`). */
