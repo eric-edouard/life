@@ -467,7 +467,8 @@ async function startConnector(dir: string, tokens: Record<string, string>) {
 
 /**
  * The run: a copy made, every event in time order (each morning's commit swapped in first, the clock moved), each
- * agent's command run on it, then the intents scored and kept in his data. The copy is removed unless `keep`.
+ * agent's command run on it, then the intents scored and kept in his data. The copy is removed unless `keep` or an
+ * agent failed (its log stays to be read).
  */
 async function runReplay(
   c: ReplayCases,
@@ -541,8 +542,9 @@ async function runReplay(
           stdout: "ignore",
         });
         // biome-ignore lint/performance/noAwaitInLoops: agents take each event in turn, on one copy
-        const code = await child.exited.finally(() => closeSync(log));
-        failed.set(a.name, (failed.get(a.name) ?? 0) + Number(code !== 0));
+        if ((await child.exited.finally(() => closeSync(log))) !== 0) {
+          failed.set(a.name, (failed.get(a.name) ?? 0) + 1);
+        }
       }
     }
     const intents = rowsOf(
@@ -554,7 +556,7 @@ async function runReplay(
     writeDecisionLog(c, dir, run, events, intents);
     console.table({ events: events.length, intents: intents.length });
     console.table(Object.fromEntries(scores.map((s) => [s.agent, s.counts])));
-    for (const [name, n] of [...failed].filter(([, k]) => k > 0)) {
+    for (const [name, n] of failed) {
       console.error(
         `${name} failed on ${n} of ${events.length} events (${dir}/${name}.log)`
       );
@@ -562,7 +564,7 @@ async function runReplay(
     }
   } finally {
     connector?.child.kill();
-    if (!keep) {
+    if (!keep && failed.size === 0) {
       rmSync(dir, { force: true, recursive: true });
     }
   }
