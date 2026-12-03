@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { APIFY_KEY_ENV } from "../../apify/backend";
-import { isFrozenCopy, MIN, realTime } from "../../core/clock";
+import { isMeasuredCopy, MIN, realTime } from "../../core/clock";
 import { linesOf } from "../../core/files";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR } from "../../core/paths";
@@ -293,7 +293,7 @@ const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "[::1]"];
  */
 export const replayProxyOf = () => {
   const set = process.env.ANTHROPIC_BASE_URL;
-  const host = set && isFrozenCopy() ? URL.parse(set)?.hostname : undefined;
+  const host = set && isMeasuredCopy() ? URL.parse(set)?.hostname : undefined;
   return host && LOOPBACK_HOSTS.includes(host) ? set : undefined;
 };
 

@@ -7,6 +7,7 @@ import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { notifyArgs } from "../core/platform";
 import { execOk } from "../core/proc";
+import { refuseOutwardInCopy } from "../core/replay";
 import { settings } from "../core/settings";
 import { draftsOf, draftWords } from "../memory/draft";
 import {
@@ -407,6 +408,7 @@ export async function sendReport(id: string | string[], mail: Mail) {
     return null;
   }
   try {
+    refuseOutwardInCopy("a report");
     const to = mailedTo();
     const sentAs = await (to ? byMail(keys, mail, to) : onMac(keys, mail));
     for (const k of keys) {

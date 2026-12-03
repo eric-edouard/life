@@ -3,6 +3,8 @@
 // `apify` need, and a run read back. Prices are Apify's own, per actor: a run's cost is what Apify bills (`usageTotalUsd`),
 // never a price of Life's.
 
+import { refuseOutwardInCopy } from "../core/replay";
+
 const API = "https://api.apify.com/v2";
 export const APIFY_KEY_ENV = "APIFY_TOKEN";
 
@@ -153,6 +155,7 @@ export async function startRun(
   input: unknown,
   maxUsd: number
 ): Promise<string> {
+  refuseOutwardInCopy("an Apify run");
   const path = `/acts/${encodeURIComponent(actor.replace("/", "~"))}`;
   const [tier, act] = await Promise.all([
     readTier(),

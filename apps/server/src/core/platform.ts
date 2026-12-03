@@ -106,9 +106,11 @@ export const MACHINE_DIR = (() => {
   return set ?? APP_MACHINE_DIR;
 })();
 
-// A frozen clock (`clock.ts`, which imports nothing, so pi's extension can load it) is a second Life's alone.
-if (process.env.LIFE_NOW && isOwnLife()) {
-  throw new Error("LIFE_NOW is for a second Life, never his own data");
+// A frozen or replayed clock (`clock.ts`, which imports only node's own, so pi's extension can load it) is a second Life's alone.
+for (const clockSet of ["LIFE_NOW", "LIFE_REPLAY_CLOCK"]) {
+  if (process.env[clockSet] && isOwnLife()) {
+    throw new Error(`${clockSet} is for a second Life, never his own data`);
+  }
 }
 
 /**

@@ -1,16 +1,16 @@
 // The connector's reads for the desk's sessions (`READS_SERVER`): served by the door at `/reads/<agt_…>` (`desk-door.ts`),
 // given by every runtime the same way (`readsOf`), and to whom.
 
-import { isFrozenCopy } from "../../core/clock";
+import { isMeasuredCopy } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
 import type { Agent } from "./contract";
 
 /**
  * Whether a second Life's agents read that Life (the connector's reads beside their door): only a frozen copy measured
- * (a question case's, `isFrozenCopy`). A demo's made-up Life keeps its door alone: some reads reach the Mac's own
+ * (a question case's, `isMeasuredCopy`). A demo's made-up Life keeps its door alone: some reads reach the Mac's own
  * stores (its contacts), which are his, not the demo's.
  */
-export const isSecondLifeReading = () => isFrozenCopy();
+export const isSecondLifeReading = () => isMeasuredCopy();
 
 /** Whether the door serves the connector's reads at all: his own Life, or a frozen copy measured (`isSecondLifeReading`). */
 export const isReadingThisLife = () => isOwnLife() || isSecondLifeReading();

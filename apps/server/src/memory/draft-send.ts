@@ -5,6 +5,7 @@ import { digest } from "../core/hash";
 import { log } from "../core/log";
 import type { SourceName } from "../core/names";
 import { redact } from "../core/redact";
+import { refuseOutwardInCopy } from "../core/replay";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { takesWordsOf } from "../sources/chat-takes";
 import type { Descriptor, Outgoing, SendPath } from "../sources/contract";
@@ -456,6 +457,7 @@ export async function sendDraft(
       outcome,
     });
   try {
+    refuseOutwardInCopy("a send");
     const { outgoing, path } = await readySend(draft, steps, sources).catch(
       (e: Error) => {
         throw e.message.startsWith("not sent:")
@@ -507,6 +509,7 @@ export async function unsendDraft(
   sentAt: string,
   sources = enabledSources()
 ) {
+  refuseOutwardInCopy("a delete of a sent message");
   const path = unsendingOf(draft, sources);
   if (!(draft.chat && path?.unsendLine(draft.chat, sentAt, clock()))) {
     throw new Error("not deleted: this chat allows no delete now");
