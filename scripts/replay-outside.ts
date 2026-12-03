@@ -207,8 +207,11 @@ async function runHermes(
   return { path: join(home, "state.db"), session: latestHermesSession(home) };
 }
 
-/** Rakazo's bot keeps one chat across runs: a run's first wake empties it, so each run starts fresh like Hermes'. */
-async function clearRakazoChat(key: string) {
+/**
+ * One of the app's acts on the bot's chat, signed in as its account: `clear` (it keeps one chat across runs: a run's
+ * first wake empties it, so each run starts fresh like Hermes') or `stop` (its running turn).
+ */
+async function onRakazoChat(key: string, act: "clear" | "stop") {
   const bots = (await (
     await fetch(`${RAKAZO_URL}/api/v1/models`, {
       headers: { authorization: `Bearer ${key}` },
@@ -239,20 +242,21 @@ async function clearRakazoChat(key: string) {
     .getSetCookie()
     .map((c) => c.split(";")[0])
     .join("; ");
-  const cleared = await post(
-    "/rpc/threads/clear",
+  const done = await post(
+    `/rpc/threads/${act}`,
     { json: { botId: bot.id } },
     cookie
   );
-  if (!cleared.ok) {
-    throw new Error(`Rakazo's chat was not cleared (${cleared.status})`);
+  if (!done.ok) {
+    throw new Error(`Rakazo's chat: ${act} refused (${done.status})`);
   }
 }
 
 /**
  * Rakazo, its bot `life` set up once on this Mac with only the Life MCP (docs/operations.md, "The replay"): one task,
  * waited on, then its newest pi session (this wake's: one bot, one wake at a time) copied into the copy. Its chat
- * carries the run's earlier wakes, as Rakazo's bots work.
+ * carries the run's earlier wakes, as Rakazo's bots work. Rakazo caps no turn (a first morning's wake ran past 90
+ * minutes), so a wake's turn is stopped after `LIFE_REPLAY_WAKE_MINUTES` (20): what it decided by then is its wake.
  */
 async function runRakazo(
   text: string,
@@ -266,12 +270,17 @@ async function runRakazo(
   const key = (await Bun.$`op read ${`${RAKAZO_ITEM}/api key`}`.text()).trim();
   const sessions = join(dir, "rakazo.sessions");
   if (!existsSync(sessions)) {
-    await clearRakazoChat(key);
+    await onRakazoChat(key, "clear");
   }
   const before = await newest();
-  await Bun.$`rakazo task create ${RAKAZO_BOT} ${text} --wait --json > /dev/null`.env(
-    { ...env, RAKAZO_API_KEY: key, RAKAZO_URL }
-  );
+  // A stopped turn ends its task as cancelled; a task that ran nothing is caught below, by its missing session.
+  const task =
+    Bun.$`rakazo task create ${RAKAZO_BOT} ${text} --wait --json > /dev/null`
+      .env({ ...env, RAKAZO_API_KEY: key, RAKAZO_URL })
+      .nothrow();
+  const budget = Number(process.env.LIFE_REPLAY_WAKE_MINUTES ?? 20) * 60_000;
+  const timer = setTimeout(() => onRakazoChat(key, "stop"), budget);
+  await task.finally(() => clearTimeout(timer));
   const session = await newest();
   if (!session || session === before) {
     throw new Error("Rakazo's task wrote no session");

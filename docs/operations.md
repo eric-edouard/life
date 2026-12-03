@@ -503,7 +503,8 @@ first.
   one bot `life` with the MCP `http://host.docker.internal:8791/mcp` only, every built-in tool off, approvals off
   (`/rpc/autoReview/set` `never`), and `bun add -g @rakazo/cli`. A run's first wake empties the bot's one chat; each wake
   is one `rakazo task create life … --wait`, its newest pi session copied into the copy. The pass-through swaps
-  Rakazo's line of the real present for the wake's instant. A wake can run long: Rakazo has no cap on tool calls. The run's **decision log** (`docs/evals/matters-replay/<run>/decisions.md`
+  Rakazo's line of the real present for the wake's instant. Rakazo caps no turn (a first morning's wake ran past 90 minutes
+  and 2,000 reads), so its turn is stopped after `LIFE_REPLAY_WAKE_MINUTES` (20); what it decided by then is its wake. The run's **decision log** (`docs/evals/matters-replay/<run>/decisions.md`
   in his data, `scripts/replay-log.ts`): per case his steps and its arrivals, then per agent each decision (a draft in
   full with its recipient, a card, any other write) and each wake that saw its arrival and stayed quiet, with the
   agent's last words from its own session (one reader per log format). **Life's own column:** `--agent life='bun
