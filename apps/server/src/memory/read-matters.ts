@@ -493,8 +493,9 @@ export async function readHandOutMatters(
   const outIds = ids(
     ranked.filter((v) => {
       const m = byId.get(v.id);
+      // Its projects as the book reads them (his pin, its steps'), the rest as every mode reader builds it.
       const subject = m
-        ? subjectOfMatter(m)
+        ? { ...subjectOfMatter(m), projects: v.projects }
         : { matter: v.id, people: v.with, projects: v.projects };
       return modeOf(instructionsOn(live, subject)) === "out";
     })

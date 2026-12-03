@@ -10,6 +10,7 @@ import { instructionsOn, type OwnerInstruction } from "./instructions";
 import { oneCallOf } from "./matter-endings";
 import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
 import { begin, readsOf } from "./run";
+import { readPeople } from "./who";
 
 // A standing rule applies at once to the work already open (plan step 4, 3 Dec 2026): his `suppress` ("close and don't
 // ask me about X") closes every open matter it covers the moment it is recorded, each closure citing the rule
@@ -65,12 +66,22 @@ export async function matchesOfRule(
  */
 export async function applyRuleToOpenMatters(
   line: OwnerInstruction,
-  { file = ATTENTION_MATTERS, match = matchesOfRule } = {}
+  {
+    file = ATTENTION_MATTERS,
+    match = matchesOfRule,
+    refOf,
+  }: {
+    file?: string;
+    match?: typeof matchesOfRule;
+    /** People as folded now (`readPeople`), so a rule on a person reaches a matter that names an older ref of them. */
+    refOf?: (ref: string) => string;
+  } = {}
 ) {
   if (line.effect !== "suppress") {
     return [];
   }
-  const live = readAttentionMatters(deletionsNow(), undefined, file).filter(
+  const fold = refOf ?? (await readPeople()).refOf;
+  const live = readAttentionMatters(deletionsNow(), fold, file).filter(
     (m) =>
       isOpen(m) &&
       !m.rejectedClosures?.includes(line.id) &&
