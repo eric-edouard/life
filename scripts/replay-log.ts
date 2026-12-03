@@ -87,6 +87,17 @@ export function readHermesSession(path: string, session: string): SessionRead {
   }
 }
 
+/** What a pi session's exchanges show: each tool it called, then its last words. Pure. */
+const piReadOf = (lines: string[]): SessionRead => {
+  const exchanges = piExchangesOf(lines);
+  return {
+    answer: exchanges.findLast((e) => e.kind === "said")?.text ?? "",
+    calls: exchanges
+      .filter((e) => e.kind === "did")
+      .map((e) => e.text.split(" ")[0] ?? "?"),
+  };
+};
+
 /**
  * One of Life's desk turns from pi's own session file (`piExchangesOf`), its lines past `since` (a session lives across
  * wakes): each tool it called, then its last words. A wake that woke no turn reads as nothing.
@@ -95,15 +106,31 @@ export function readLifeSession(w: WakePointer): SessionRead {
   if (!w.path) {
     return { answer: "", calls: [] };
   }
-  const exchanges = piExchangesOf(
-    readFileSync(w.path, "utf8").split("\n").slice(w.since)
+  return piReadOf(readFileSync(w.path, "utf8").split("\n").slice(w.since));
+}
+
+/**
+ * One Rakazo wake's pi session (`PI_SESSION_RECORDING`), read as pi's: Rakazo writes a line as one entry or an array
+ * of them, each message's time inside it.
+ */
+export function readRakazoSession(w: WakePointer): SessionRead {
+  return piReadOf(
+    readFileSync(w.path, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .flatMap((l) => [JSON.parse(l) as RakazoEntry | RakazoEntry[]].flat())
+      .map((e) =>
+        JSON.stringify({
+          ...e,
+          timestamp: new Date(e.message?.timestamp ?? 0).toISOString(),
+        })
+      )
   );
-  return {
-    answer: exchanges.findLast((e) => e.kind === "said")?.text ?? "",
-    calls: exchanges
-      .filter((e) => e.kind === "did")
-      .map((e) => e.text.split(" ")[0] ?? "?"),
-  };
+}
+
+/** A Rakazo session entry, as far as the log reads it. */
+interface RakazoEntry {
+  message?: { timestamp?: number };
 }
 
 /** Each agent's session reader, by its column: one per log format. */
@@ -111,6 +138,7 @@ export const SESSION_READERS: Record<string, (w: WakePointer) => SessionRead> =
   {
     hermes: (w) => readHermesSession(w.path, w.session),
     [LIFE_COLUMN]: readLifeSession,
+    rakazo: readRakazoSession,
   };
 
 /** A wake with what its session shows. */

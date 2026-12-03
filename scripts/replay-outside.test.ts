@@ -9,8 +9,14 @@ import {
   decisionLogOf,
   readHermesSession,
   readLifeSession,
+  readRakazoSession,
 } from "./replay-log";
-import { onLifeRoute, wakeOf, wakeTextOf } from "./replay-outside";
+import {
+  atReplayInstant,
+  onLifeRoute,
+  wakeOf,
+  wakeTextOf,
+} from "./replay-outside";
 import { voiceLineOf } from "./replay-upgrade";
 
 // Made-up arrivals, people and drafts.
@@ -133,6 +139,65 @@ test("a Hermes session reads as the tools it called and its last words", () => {
   expect(readHermesSession(path, "s1")).toEqual({
     answer: "[SILENT]",
     calls: ["mcp_life_read_matters"],
+  });
+});
+
+test("a model request tells the wake's replay instant, never the real present", () => {
+  const body = JSON.stringify({
+    messages: [
+      {
+        content:
+          "Hi\n\nCurrent date and time: Thursday, 2026-12-03T15:44:56Z (UTC). Use it to judge.",
+      },
+      {
+        content:
+          "Current date and time for the user: Thursday 3 December, 22:44 (Asia/Bangkok). That is 2026-12-03T15:44:56Z (UTC). Use it.",
+      },
+    ],
+  });
+  const out = atReplayInstant(body, "2026-03-02T08:00:00.000Z");
+  expect(out).not.toContain("2026-12-03");
+  expect(out.match(/2026-03-02T08:00:00.000Z \(UTC\)\. Use it/g)).toHaveLength(
+    2
+  );
+});
+
+test("a Rakazo pi session reads as the tools its model called and its last words", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "rakazo-")), "run.jsonl");
+  const entry = (role: string, content: unknown[]) => ({
+    kind: "entry",
+    message: { content, role },
+    type: "message",
+  });
+  writeFileSync(
+    path,
+    [
+      { id: "run_1", kind: "header", v: 4 },
+      [entry("user", [{ text: "It is …", type: "text" }])],
+      [
+        entry("assistant", [
+          { arguments: {}, name: "read_matters", type: "toolCall" },
+        ]),
+        { key: "main", kind: "value" },
+      ],
+      [entry("toolResult", [{ text: "…", type: "text" }])],
+      [entry("assistant", [{ text: "[SILENT]", type: "text" }])],
+    ]
+      .map((l) => JSON.stringify(l))
+      .join("\n")
+  );
+  expect(
+    readRakazoSession({
+      agent: "rakazo",
+      arrivals: [],
+      at: "2026-03-02T08:00:00.000Z",
+      dollars: 0,
+      path,
+      session: "run_1",
+    })
+  ).toEqual({
+    answer: "[SILENT]",
+    calls: ["read_matters"],
   });
 });
 
