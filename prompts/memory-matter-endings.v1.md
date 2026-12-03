@@ -19,6 +19,8 @@ Group two or more matters when they are parts of one effort {{owner}} would tick
 - One request: the to-dos one message or digest asked of {{owner}} at once, and {{owner}} answered as a whole, are one matter.
 - Several matters that say the same thing (the same ad group, the same question) are one.
 
+A group has no size limit: every part of one effort goes in one group, however many there are. Never split one effort into several groups by trade, room or phase (a house's windows, bathrooms, roof and electrics are one finishing works; a dispute's lawyer, payments, notices and dossier are one dispute).
+
 Keep apart:
 
 - A dispute, a claim or a formal notice: each stays its own matter, and apart from the works it is about.
