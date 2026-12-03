@@ -58,6 +58,8 @@ export interface State {
   matters: Record<string, string>;
   mattersVersion?: string;
   pending: Record<string, { at: number; line: string }>;
+  /** Thread → the refusal it was already told of (its filters and Life's reason). */
+  refused: Record<string, string>;
 }
 
 /** Written by the CLI only (the watcher owns state.json): the main session and its project. */
@@ -94,6 +96,7 @@ const readState = (): State => ({
   fired: {},
   matters: {},
   pending: {},
+  refused: {},
   ...readJson<Partial<State>>(statePath, {}),
 });
 
@@ -307,7 +310,7 @@ async function send(thread: string, message: string) {
 
 export interface Wake {
   at: string;
-  cause: "deadline" | "decision" | "matters" | "message";
+  cause: "deadline" | "decision" | "matters" | "message" | "refused";
   events: string[];
   lagMs?: number;
   thread: string;
@@ -473,8 +476,21 @@ async function tick(state: State, readMatters: boolean) {
   const now = Date.now();
   const waits = readWaits();
   for (const { thread, wait } of waits) {
-    // biome-ignore lint/performance/noAwaitInLoops: one session at a time keeps the connector calm
-    await wakeOnMessages(state, thread, wait);
+    try {
+      // biome-ignore lint/performance/noAwaitInLoops: one session at a time keeps the connector calm
+      await wakeOnMessages(state, thread, wait);
+    } catch (e) {
+      // A filter Life refuses (a person nobody is) stalls only its own wait; its session hears it once.
+      const why = (e as Error).message;
+      const key = `${JSON.stringify(wait.events)} ${why}`;
+      if (state.refused[thread] !== key) {
+        await wake(
+          { cause: "refused", events: [], thread },
+          `Life refused your wait (${why}). Nothing wakes you on messages until you save a wait Life accepts: check the names with read_people_and_organizations, then run the wait command again.`
+        );
+        state.refused[thread] = key;
+      }
+    }
     if (isDue(wait, state.fired[thread], now)) {
       await wake(
         { cause: "deadline", events: [], thread },
@@ -651,11 +667,15 @@ const COMMANDS: Record<string, (rest: string[]) => unknown> = {
     console.log(summaryOf(lines).join("\n"));
   },
   uninstall: (rest) => uninstall(rest.includes("--all")),
-  wait(rest) {
+  async wait(rest) {
     const wait = JSON.parse(rest[1] ?? "{}") as Wait;
     if (wait.until && Number.isNaN(Date.parse(wait.until))) {
       throw new Error("until: an ISO instant");
     }
+    // Each filter is tried once (no cursor: from now, nothing read), so Life's refusal reaches the session now.
+    await Promise.all(
+      (wait.events ?? []).map((f) => poll("message.received", f, undefined))
+    );
     mkdirSync(WAITS, { recursive: true });
     writeJson(join(WAITS, `${rest[0]}.json`), wait);
   },
