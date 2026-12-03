@@ -4,15 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AttentionUpsert } from "../records/attention";
 import { attentionBookOf } from "./attention-book";
+import { endAttentionSteps, reopenAttentionMatter } from "./attention-controls";
 import { applyUpsert } from "./attention-state";
 import {
   appendAttentionMatter,
   attentionDeletionLayers,
   attentionShownLayers,
-  endAttentionSteps,
   markOfferedForInbox,
   readAttentionMatters,
-  reopenAttentionMatter,
 } from "./attention-store";
 import { isInboxCheck } from "./check-urgency";
 import { checksOf, checksOnMatterOf } from "./checks";

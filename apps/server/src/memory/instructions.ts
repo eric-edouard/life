@@ -8,7 +8,7 @@ import { LIFE_CODE_DIR } from "../core/paths";
 import { readOwnerName } from "../models/prompt-parts";
 import { isoDateTime } from "../records/fields";
 import { type HoldsDeleted, isGone } from "./deletions";
-import { matterNowOf } from "./matter-folds";
+import { readMatterNow } from "./matter-folds";
 import { deletionsNow, MEMORY } from "./memory-files";
 
 // What he wants of Life, in his words (an instruction: "never draft to my landlord", "keep it short"), each held to a
@@ -118,6 +118,7 @@ function liveOf(now: Date) {
   const all = readInstructions();
   const replaced = new Set(all.flatMap((i) => i.replaces ?? []));
   const d = deletionsNow();
+  const matterNow = readMatterNow(d);
   // A line on a matter since folded holds on the matter it went into.
   return all
     .filter((i) => isLiveOf(i, replaced, now) && !isGone(i.id, d))
@@ -125,7 +126,7 @@ function liveOf(now: Date) {
       i.scope.startsWith(MATTER_SCOPE)
         ? {
             ...i,
-            scope: `${MATTER_SCOPE}${matterNowOf(i.scope.slice(MATTER_SCOPE.length))}`,
+            scope: `${MATTER_SCOPE}${matterNow(i.scope.slice(MATTER_SCOPE.length))}`,
           }
         : i
     );

@@ -55,7 +55,7 @@ import {
 } from "./draft-contest";
 import { resolveDraft, sendDraft, sendLimitMs, wroteSince } from "./draft-send";
 import { cardRefsProblemOf, readsOnce } from "./find-refs";
-import { matterNowOf } from "./matter-folds";
+import { readMatterNow } from "./matter-folds";
 import { isAwaitingHisWord, matterOfSteps, openStepsOf } from "./matter-read";
 import { apifyRunOf, eventOf } from "./needs";
 
@@ -212,9 +212,10 @@ export type EndByHisWord = (d: Omit<Decision, "state">) => Promise<unknown>;
 
 /** Every decision with where it stands at `now`: open, waiting (on another card holding its chat), answered, seen (Life saw its step done, no answer of his), lapsed (its deadline passed) or withdrawn. */
 export function decisionsNow(now = clock()): Decision[] {
+  const matterNow = readMatterNow();
   const own = [...readAll().values()].map((d) => {
     const o = withOutcomeOf(d, now);
-    return { ...o, matter: matterNowOf(o.matter), state: stateOf(o, now) };
+    return { ...o, matter: matterNow(o.matter), state: stateOf(o, now) };
   });
   const byId = new Map(own.map((d) => [d.id, d]));
   const mergers = new Map(
@@ -766,8 +767,7 @@ export async function answerDecision(
   if (act !== "send") {
     return [line];
   }
-  // His Send withdraws every other card into its chats first, open or waiting (the one it `replaces`, any other a
-  // contest opened): one draft per chat when it goes.
+  // His Send withdraws every other card into its chats first, open or waiting (the one it `replaces`, any other a contest opened): one draft per chat when it goes.
   appendWithdrawals(
     decisionsNow(now)
       .filter((x) => x.id !== id && isPending(x) && isSameChat(x, d))

@@ -320,7 +320,7 @@ test("migrateFolds applies the approved plan once: a group still open folds, one
   mkdirSync(join(dir, "memory"), { recursive: true });
   mkdirSync(join(dir, "docs"), { recursive: true });
   const file = join(dir, "memory", "attention-matters.jsonl");
-  const [a, b, c] = [1, 2, 3].map((n) => {
+  const [a, b, c, e] = [1, 2, 3, 4].map((n) => {
     const r = applyUpsert(
       undefined,
       AttentionUpsert.parse({
@@ -353,15 +353,17 @@ test("migrateFolds applies the approved plan once: a group still open folds, one
           title: "Fix the card",
         },
         { goal: "g", matters: [c?.id, "matter_000000000000"], title: "t" },
+        // A matter in an earlier group, repeated, or gone folds no further: c and e still fold.
+        { goal: "g", matters: [a?.id, c?.id, c?.id, e?.id], title: "t2" },
       ],
       madeBy,
     })
   );
   const now = new Date("2026-12-04T09:00:00.000Z");
   expect(await migrateFolds(dir, now)).toEqual({
-    folded: 1,
-    groups: 1,
-    planned: 2,
+    folded: 2,
+    groups: 2,
+    planned: 3,
   });
   expect(await migrateFolds(dir, now)).toBeNull();
   expect(

@@ -85,8 +85,6 @@ export const communicationStylePath = (ref: string) =>
 export const ATTENTION_MATTERS = join(MEMORY, "attention-matters.jsonl");
 /** The matters (`memory/matters.ts`): one line per call, append-only, the latest line naming a matter wins. */
 export const MATTERS = join(MEMORY, "matters.jsonl");
-/** Life's drafts of the matters' goals and next steps (`memory/matter-directions.ts`): one line per call, append-only. */
-export const MATTER_DIRECTIONS = join(MEMORY, "matter-directions.jsonl");
 /** Each person's past months with him, summarised once, and their story (`personal/histories.ts`), one file per person. */
 export const HISTORIES = join(MEMORY, "histories");
 export const historyPath = (ref: string) =>

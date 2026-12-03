@@ -1,9 +1,11 @@
 import { readAppended } from "../core/files";
 import { AttentionMatter } from "../records/attention";
-import { ATTENTION_MATTERS } from "./memory-files";
+import { readAttentionMatters } from "./attention-store";
+import type { Deletions } from "./deletions";
+import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
 
 // Where a folded matter went (`foldedInto`, `memory/matter-endings.ts`): what was keyed to its id before the fold (a
-// card's `matter`, an instruction's `matter:` scope) holds on the matter it went into. A later revision of its own undoes it.
+// card's `matter`, an instruction's `matter:` scope) holds on the matter it went into. A later revision of its own, or a deletion taking the holder back before the fold, undoes it: the same rule as `readAttentionMatters`, which decides it.
 
 /** Each matter whose last revision folds it, and the matter it was folded into. */
 const readFoldedInto = (file = ATTENTION_MATTERS) =>
@@ -20,22 +22,29 @@ const readFoldedInto = (file = ATTENTION_MATTERS) =>
     }
   );
 
-/** The matter `id` is now: the one it was folded into, through every later fold; itself when never folded (a card's absent matter stays absent). */
-export function matterNowOf<T extends string | undefined>(
-  id: T,
+/**
+ * Where each matter is now, read once: the one it was folded into (through every later fold), only while
+ * `readAttentionMatters` hides it as held; itself otherwise. An absent matter (a card on none) stays absent.
+ */
+export function readMatterNow(
+  d: Deletions = deletionsNow(),
   file = ATTENTION_MATTERS
-): T {
-  if (id === undefined) {
-    return id;
-  }
-  const folds = readFoldedInto(file);
-  let now: string = id;
-  for (const seen = new Set<string>([id]); folds.has(now); ) {
-    now = folds.get(now) as string;
-    if (seen.has(now)) {
-      break;
+) {
+  const live = new Set(
+    readAttentionMatters(d, undefined, file).map((m) => m.id)
+  );
+  const folds = new Map(
+    [...readFoldedInto(file)].filter(([id]) => !live.has(id))
+  );
+  return <T extends string | undefined>(id: T): T => {
+    let now = id;
+    for (const seen = new Set([id]); now !== undefined && folds.has(now); ) {
+      now = folds.get(now) as T;
+      if (seen.has(now)) {
+        break;
+      }
+      seen.add(now);
     }
-    seen.add(now);
-  }
-  return now as T;
+    return now;
+  };
 }

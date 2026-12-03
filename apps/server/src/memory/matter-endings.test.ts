@@ -7,7 +7,13 @@ import { applyUpsert } from "./attention-state";
 import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
 import { deletionsOf, NO_DELETIONS } from "./deletions";
 import { foldOf, oneCallOf } from "./matter-endings";
-import { matterNowOf } from "./matter-folds";
+import { readMatterNow } from "./matter-folds";
+import { laterUntilOf } from "./matters";
+import {
+  ATTENTION_MATTERS,
+  CORRECTIONS,
+  recordCorrection,
+} from "./memory-files";
 
 const dirs: string[] = [];
 const tempFile = () => {
@@ -109,8 +115,8 @@ test("a fold keeps the oldest id and every step, source and person; the other re
   expect(survivor.people).toEqual(["person:p1", "person:p2"]);
   expect(survivor.impact).toBe("high");
   expect(survivor.policyHash).toBe("0123456789abcdef");
-  expect(matterNowOf(b.id, file)).toBe(a.id);
-  expect(matterNowOf(c.id, file)).toBe(c.id);
+  expect(readMatterNow(NO_DELETIONS, file)(b.id)).toBe(a.id);
+  expect(readMatterNow(NO_DELETIONS, file)(c.id)).toBe(c.id);
 });
 
 test("a fold of a matter no longer open, or of one matter, writes nothing", () => {
@@ -148,6 +154,9 @@ test("a deletion taking the survivor back before its fold brings the folded matt
     [b.id, 1],
     [c.id, 1],
   ]);
+  // What is keyed to b (a card, a Later) holds on b again, as the read does.
+  const d = deleted(["obs_000000000001"]);
+  expect(readMatterNow(d, file)(b.id)).toBe(b.id);
 });
 
 test("deleting the survivor hides what it absorbed", () => {
@@ -169,7 +178,7 @@ test("the absorbed matter's own later revision brings it back", () => {
       (m) => m.id === b.id
     )
   ).toBe(true);
-  expect(matterNowOf(b.id, file)).toBe(b.id);
+  expect(readMatterNow(NO_DELETIONS, file)(b.id)).toBe(b.id);
 });
 
 // Regression (the legacy matters step, 19 Nov handover "Seen, not fixed"): a size cap opened new matters for one ending.
@@ -232,4 +241,33 @@ test("a step joins a matter only on its own ending, never because it shares a so
     "obs_000000000002",
   ]);
   expect(live.find((m) => m.id === rider.id)?.steps).toEqual(rider.steps);
+});
+
+test("his Later on a matter folded since holds on the matter it went into, even read before the fold in one process", async () => {
+  try {
+    const [a, b] = [matterOf(1), matterOf(2)];
+    await recordCorrection({
+      kind: "deferred",
+      ref: `move:${b.id}/obs_000000000002`,
+      until: "2099-01-01T00:00:00.000Z",
+    });
+    expect(laterUntilOf(`move:${b.id}/obs_000000000002`)).toBeDefined();
+    for (const m of [
+      a,
+      b,
+      ...foldOf(
+        { goal: "g", matters: [a.id, b.id], title: "t" },
+        [a, b],
+        FOLD_AT,
+        MADE_BY,
+        () => POLICY
+      ),
+    ]) {
+      appendAttentionMatter(m, ATTENTION_MATTERS);
+    }
+    expect(laterUntilOf(`move:${a.id}/obs_000000000001`)).toBeDefined();
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(ATTENTION_MATTERS, { force: true });
+  }
 });

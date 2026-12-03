@@ -12,7 +12,7 @@ import { assignmentTurnsOf } from "../host/desk-turn-reads";
 import { budgetOf, monthBudgetOf, spendingStopOf } from "../host/spending";
 import { deliveryOf } from "../memory/decision-delivery";
 import { decisionsNow } from "../memory/decisions";
-import { matterNowOf } from "../memory/matter-folds";
+import { readMatterNow } from "../memory/matter-folds";
 import { readMatterBook } from "../memory/matters";
 import { spendOfTurn, type TurnSpent } from "../memory/spends";
 import { readPeople } from "../memory/who";
@@ -163,7 +163,7 @@ export async function spendingStopNow(
   turnUsd = 0
 ): Promise<SpendingStop | "waits" | null> {
   // An assignment on a matter since folded works on the matter it went into.
-  const matter = s.matter_id ? matterNowOf(s.matter_id) : undefined;
+  const matter = readMatterNow()(s.matter_id ?? undefined);
   const instruction = budgetOf(
     matter,
     s.matter_id ? undefined : (agentOf(db, s.agent_id)?.project ?? undefined)

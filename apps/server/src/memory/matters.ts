@@ -14,7 +14,7 @@ import { Correction } from "../records/observation";
 import { todoItemsOf } from "../todo-list/todo-items-from-ledger";
 import { liveMatterBook } from "./attention-book";
 import { readHomeArrival } from "./home-arrival";
-import { matterNowOf } from "./matter-folds";
+import { readMatterNow } from "./matter-folds";
 import { episodeAt } from "./matter-read";
 import {
   CORRECTIONS,
@@ -100,7 +100,7 @@ function addDeferred(
   pins: HisPins,
   c: Extract<Correction, { kind: "deferred" }>
 ) {
-  const key = laterKeyOf(c.ref);
+  const key = c.ref.replace(MOVE_STEP, "$1");
   pins.deferred.set(key, c.until);
   if (c.home) {
     pins.deferredHome.set(key, c.at);
@@ -157,8 +157,26 @@ export function readMatterPins(
       }
     }
   );
+  // Read outside the cached fold above, which sees only the corrections file: a fold since moves his Later along.
+  const matterNow = readMatterNow();
+  const now = <V>(
+    m: ReadonlyMap<string, V>,
+    isNewer: (a: V, b: V) => boolean
+  ) => {
+    const out = new Map<string, V>();
+    for (const [k, v] of m) {
+      const key = laterKeyOf(k, matterNow);
+      const had = out.get(key);
+      if (had === undefined || isNewer(v, had)) {
+        out.set(key, v);
+      }
+    }
+    return out;
+  };
   return {
     ...his,
+    deferred: now(his.deferred, (a, b) => a > b),
+    deferredHome: now(his.deferredHome, (a, b) => a > b),
     directions: pinned(his.directions),
     icons: pinned(his.icons),
     important: pinned(his.important),
@@ -169,10 +187,10 @@ export function readMatterPins(
 const MOVE = "move:";
 const MOVE_STEP = /^(move:[^/]*)\/.*$/;
 /** The key his Later holds on: a your move check's matter (`move:<matter>`, the matter it was folded into since), else the check. */
-const laterKeyOf = (ref: string) => {
+const laterKeyOf = (ref: string, matterNow = readMatterNow()) => {
   const key = ref.replace(MOVE_STEP, "$1");
   return key.startsWith(MOVE)
-    ? `${MOVE}${matterNowOf(key.slice(MOVE.length))}`
+    ? `${MOVE}${matterNow(key.slice(MOVE.length))}`
     : key;
 };
 

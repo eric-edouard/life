@@ -23,7 +23,7 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `matter-icons.jsonl`: `pickMatterIcons`. His `matter-icon` or `matter-direction` correction wins.
 - `attention-matters.jsonl`: `appendAttentionMatter` (`memory/attention-store.ts`), single-line synchronous appends
   outside `memory-lock.ts` (the fold migration's under it); `readAttentionMatters` projects the latest revision per id
-  not citing a deleted/cut source, a folded matter gone while its holder holds it (`foldedInto`, `matterNowOf`).
+  not citing a deleted/cut source, a folded matter gone while its holder holds it (`foldedInto`, `readMatterNow`).
   (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are legacy read-only logs retired in Phase 5.)
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
@@ -113,6 +113,8 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   Only an explicit backfill reads the whole history. A digest holds refs, never names.
 - `callCharsOf` bounds one call; it is not a budget. A summary growing with the years is built from closed periods'
   summaries or its last version plus what is new.
+- A `readAppended` fold reads only its own file: its cache keys on that file alone, so anything from another file (a
+  fold's `readMatterNow`) is applied after it, never inside.
 - Readers (a connector call, the status snapshot, the watcher's tick, the desk's poll, the withdrawal step) read an
   index, a cursor or a window, never a whole `memory/` folder or every recorded turn.
 - Model output is cached by unit hash and prompt version (`docs/architecture.md`). Bump a version only when its meaning

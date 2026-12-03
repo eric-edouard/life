@@ -145,7 +145,7 @@ export function foldOf(
   policyHashOf: (m: AttentionMatter) => string
 ): AttentionMatter[] {
   const byId = new Map(live.map((m) => [m.id, m]));
-  const members = group.matters.map((id) => byId.get(id));
+  const members = [...new Set(group.matters)].map((id) => byId.get(id));
   const [survivor, ...absorbed] = members;
   if (
     !survivor ||

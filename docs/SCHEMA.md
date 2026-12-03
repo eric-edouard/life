@@ -351,7 +351,7 @@ Read via `readAttentionMatters`: any revision whose `id`, `sources[].sourceRef`,
 under `deletionsNow()` is skipped, falling back to an earlier unaffected revision or hiding the matter whole. A matter
 whose last revision is a fold reads as gone while the matter it went into is deleted or holds the fold; what was keyed
 to its id (a card's `matter`, a `matter:` instruction, a Later on `move:<id>`, an assignment's matter) holds on that
-matter (`matterNowOf`, `memory/matter-folds.ts`).
+matter (`readMatterNow`, `memory/matter-folds.ts`).
 
 ## matters.jsonl (legacy)
 

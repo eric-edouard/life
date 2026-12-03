@@ -10,7 +10,7 @@ import {
   matterFinderOf,
 } from "./matter-read";
 import { readMatterPins } from "./matters";
-import { CORRECTIONS, MATTER_DIRECTIONS } from "./memory-files";
+import { CORRECTIONS } from "./memory-files";
 import { OWNER } from "./read-truth";
 
 // His marks on a matter (20 Nov 2026), his word only, pinned to the matter's steps like his directions: important, on
@@ -176,7 +176,6 @@ test("his project for a matter is its one project, the latest by instant; a re-g
 
 afterEach(() => {
   rmSync(CORRECTIONS, { force: true });
-  rmSync(MATTER_DIRECTIONS, { force: true });
 });
 
 test("one read of his corrections gives every pin: his partial direction, a false mark, his icons; never the legacy drafts", () => {

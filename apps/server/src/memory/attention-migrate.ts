@@ -682,22 +682,35 @@ export const hasPendingFoldPlan = (dir: string) =>
 
 /**
  * Folds each group of the approved plan in `dir` (`foldOf`; caller holds `memory-lock.ts`, after the attention
- * migration): a group whose matters are no longer all live and open folds what is, or nothing under two. What it did
- * goes to `FOLD_APPLIED`, so it runs once.
+ * migration): of each group, the matters still live, open and in no earlier group fold, or nothing under two. What it
+ * did goes to `FOLD_APPLIED`, so it runs once.
  */
 export function runFoldPlanInDir(dir: string, now: Date) {
-  const path = join(dir, FOLD_PLAN);
-  const plan = FoldPlan.parse(JSON.parse(readFileSync(path, "utf8")));
+  const plan = FoldPlan.parse(
+    JSON.parse(readFileSync(join(dir, FOLD_PLAN), "utf8"))
+  );
   const file = join(dir, "memory", "attention-matters.jsonl");
   const deletions = deletionsOf(readDirCorrections(dir));
   const rules = liveRulesOf(readDirInstructions(dir), deletions.refs, now);
   const live = readAttentionMatters(deletions, undefined, file);
+  const open = new Set(
+    live
+      .filter((m) => m.state === "open" || m.state === "offered")
+      .map((m) => m.id)
+  );
   let groups = 0;
   let folded = 0;
   for (const g of plan.groups) {
-    const revs = foldOf(g, live, now.toISOString(), plan.madeBy, (m) =>
-      attentionPolicyHash(subjectOfMatter(m), rules)
-    );
+    const matters = [...new Set(g.matters)].filter((id) => open.has(id));
+    for (const id of matters.length < 2 ? [] : matters) {
+      open.delete(id);
+    }
+    const revs =
+      matters.length < 2
+        ? []
+        : foldOf({ ...g, matters }, live, now.toISOString(), plan.madeBy, (m) =>
+            attentionPolicyHash(subjectOfMatter(m), rules)
+          );
     for (const r of revs) {
       appendAttentionMatter(r, file);
     }

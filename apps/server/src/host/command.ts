@@ -202,6 +202,7 @@ const HANDLERS: Record<string, Handler> = {
   "communication-styles": step(async () =>
     communicationStyles(await readWithPeople(new Date(0)))
   ),
+  /** `contact-people`: names the senders his Contacts know (the night does; this is its first build and a replay). */
   "contact-people": step(() => writeContactPeople()),
   /**
    * `conversation-summaries [--from day] [--force]`: what the conversation summaries would write (conversations and
@@ -300,7 +301,6 @@ const HANDLERS: Record<string, Handler> = {
           )
         : null
     ),
-  /** `contact-people`: names the senders his Contacts know (the night does; this is its first build and a replay). */
   /** `group-endings <out> [--only <ids>]`: the open matters' groups by ending, as the fold list before and after, written to `out` (`writeFoldList`); a copy's, never memory/. */
   "group-endings": (values, [out = ""]) =>
     out ? json(writeFoldList(out, list(values.only))) : usage(),
