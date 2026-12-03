@@ -2,9 +2,9 @@ import SwiftUI
 
 /// Text-first bulleted link row inside chat for an ask, matter, or voice item:
 /// - Normal crisp white Markdown bullet (`•`, coral when urgent/today, sage tick when settled)
-/// - Bold underlined title in matching foreground color, with ZERO subtitle shown by default
+/// - Bold title with a clean breathing underline offset below the baseline (`OffsetUnderlineRenderer`), zero subtitle by default
 /// - Compact vertically-centered chevron (`›` → `⌄`) that unfolds a quiet 2-line muted preview underneath
-/// - Tight natural line spacing like real Markdown prose, with a unique per-instance `.matchedTransitionSource`
+/// - Tight natural Markdown spacing and maximum horizontal width, with a unique per-instance `.matchedTransitionSource`
 ///   so tapping scales smoothly into `ZoomPageShell`.
 struct ChatLinkRow: View {
     enum Marker: Equatable {
@@ -35,7 +35,7 @@ struct ChatLinkRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+            HStack(alignment: .center, spacing: Metrics.Spacing.xs) {
                 Button {
                     onOpen(zoomID)
                 } label: {
@@ -44,10 +44,11 @@ struct ChatLinkRow: View {
                         Text(title)
                             .font(.threadStrong)
                             .foregroundStyle(Palette.fg)
-                            .underline(true, color: Palette.fg)
-                            .lineSpacing(2)
+                            .textRenderer(OffsetUnderlineRenderer(color: Palette.fg.opacity(0.82)))
+                            .lineSpacing(4)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
+                            .padding(.bottom, Metrics.Spacing.xs)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.vertical, Metrics.Spacing.xs)
@@ -63,7 +64,7 @@ struct ChatLinkRow: View {
                         Glyph(.fold, size: 13)
                             .foregroundStyle(Palette.muted)
                             .rotationEffect(.degrees(isExpanded ? 180 : 90))
-                            .frame(width: 28, height: 32)
+                            .frame(width: 22, height: 32)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -118,6 +119,29 @@ struct ChatLinkRow: View {
                 .font(.threadStrong)
                 .foregroundStyle(Palette.fg)
                 .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Draws a clean per-line underline slightly lower below the baseline so it breathes beneath wrapped text instead of
+/// hugging the glyphs tightly.
+private struct OffsetUnderlineRenderer: TextRenderer {
+    let color: Color
+    var offsetFromBaseline: CGFloat = 4.2
+    var thickness: CGFloat = 1.15
+
+    func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
+        for line in layout {
+            ctx.draw(line)
+            let bounds = line.typographicBounds
+            let rect = bounds.rect
+            guard rect.width > 0 else { continue }
+            let baseline = rect.minY + bounds.ascent
+            let y = baseline + offsetFromBaseline
+            var path = Path()
+            path.move(to: CGPoint(x: rect.minX, y: y))
+            path.addLine(to: CGPoint(x: rect.maxX, y: y))
+            ctx.stroke(path, with: .color(color), lineWidth: thickness)
         }
     }
 }

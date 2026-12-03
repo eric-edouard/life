@@ -85,6 +85,7 @@ struct RootView: View {
                         Palette.bg.ignoresSafeArea()
                         ThreadView(
                             thread: thread, screen: screen, actions: actions,
+                            hasTrailingSideBar: sideBar == .trailing,
                             onDismissKeyboard: dismissKeyboard,
                             top: { topControls }, field: { askField },
                             isInterviewShown: $isInterviewShown
@@ -196,7 +197,9 @@ struct RootView: View {
             stop: { Task { await thread.stop() } }, cancelTelling: { life.telling = nil }
         )
         .sendFlightSource(sendFlight)
-        .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.s)
+        .padding(.leading, Metrics.Spacing.l)
+        .padding(.trailing, sideBar == .trailing ? Metrics.Spacing.xs : Metrics.Spacing.l)
+        .padding(.vertical, Metrics.Spacing.s)
         .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
     }
 

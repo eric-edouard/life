@@ -7,12 +7,13 @@ extension EnvironmentValues {
 }
 
 /// Reusable full-screen page shell for focused views over the thread (Asks, Matters, People):
+/// - Uses a native `NavigationStack` + `.toolbar` back chevron so regular iPhones show it top-left and iPhone Duo
+///   automatically places it on the right-side vertical system bar reachable with one thumb.
 /// - When `sourceID` is provided (opened from chat), renders transparently over `RootView`'s static `ZoomBackdropBlur`
 ///   while `OutsideThread` attaches native iOS `.navigationTransition(.zoom)` for hero expand + interactive
 ///   sideways/drag scale-down dismiss.
 /// - When `sourceID` is `nil` (e.g. instant launch from a push notification), renders on solid `Palette.bg` with zero
 ///   chat flash underneath.
-/// - Body content fades softly in as the hero settles; supports full vertical scroll and a floating bottom bar.
 struct ZoomPageShell<Content: View, BottomBar: View>: View {
     var sourceID: String?
     var namespace: Namespace.ID?
@@ -39,56 +40,65 @@ struct ZoomPageShell<Content: View, BottomBar: View>: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                content()
-                    .opacity(usesZoomBlur ? (contentSettled ? 1 : 0) : 1)
-                    .animation(Motion.standard.delay(0.06), value: contentSettled)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Metrics.Spacing.l)
-            .padding(.top, Metrics.Spacing.s)
-            .padding(.bottom, Metrics.Spacing.xl)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollContentBackground(.hidden)
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaBar(edge: .top, spacing: 0) {
-            HStack(spacing: Metrics.Spacing.m) {
-                Button {
-                    dismiss()
-                } label: {
-                    Glyph(.close, size: 15)
-                        .foregroundStyle(Palette.fg)
-                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    if let trailingLabel, !trailingLabel.isEmpty {
+                        Text(trailingLabel)
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                    }
+                    content()
+                        .opacity(usesZoomBlur ? (contentSettled ? 1 : 0) : 1)
+                        .animation(Motion.standard.delay(0.06), value: contentSettled)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .accessibilityLabel("Close")
-                Spacer(minLength: 0)
-                if let trailingLabel, !trailingLabel.isEmpty {
-                    Text(trailingLabel)
-                        .font(.line)
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Metrics.Spacing.l)
+                .padding(.top, Metrics.Spacing.s)
+                .padding(.bottom, Metrics.Spacing.xl)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollContentBackground(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaBar(edge: .bottom, spacing: 0) {
+                bottomBar()
+            }
+            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+            .toolbar {
+                if #available(iOS 27.1, *) {
+                    backToolbarItem.axisBehavior(.verticalPreferred)
+                } else {
+                    backToolbarItem
                 }
             }
-            .padding(.horizontal, Metrics.Spacing.l)
-            .padding(.vertical, Metrics.Spacing.xs)
-        }
-        .safeAreaBar(edge: .bottom, spacing: 0) {
-            bottomBar()
-        }
-        .background {
-            if usesZoomBlur {
-                ClearZoomModalHost()
-            } else {
-                Palette.bg.ignoresSafeArea()
+            .background {
+                if usesZoomBlur {
+                    ClearZoomModalHost()
+                } else {
+                    Palette.bg.ignoresSafeArea()
+                }
             }
         }
         .onAppear { contentSettled = true }
         .onDisappear { contentSettled = false }
+    }
+
+    @ToolbarContentBuilder private var backToolbarItem: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button {
+                dismiss()
+            } label: {
+                Label {
+                    Text("Back")
+                } icon: {
+                    Glyph(.back, size: 17)
+                }
+                .labelStyle(.iconOnly)
+                .foregroundStyle(Palette.fg)
+            }
+            .accessibilityLabel("Back")
+        }
     }
 }
 

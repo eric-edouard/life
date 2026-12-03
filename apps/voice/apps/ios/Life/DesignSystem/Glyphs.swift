@@ -11,7 +11,7 @@ struct Glyph: View {
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
             case .search: ("M16.5 16.5 21 21M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z", 1.8)
-            case .mic: ("M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3", 1.6)
+            case .mic: ("M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3", 2.0)
             case .send: ("m6 14 6-6 6 6M12 8v10", 2)
             case .close: ("M6 6l12 12M18 6 6 18", 2)
             case .fold: ("m6 15 6-6 6 6", 2)

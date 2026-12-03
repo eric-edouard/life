@@ -26,7 +26,7 @@ const checks: Record<string, () => void> = {
   "chat-first-links": () => {
     const linkRow = app("DesignSystem/ChatLinkRow");
     expect(linkRow).toContain("struct ChatLinkRow");
-    expect(linkRow).toContain(".underline(");
+    expect(linkRow).toContain("OffsetUnderlineRenderer");
     expect(linkRow).toContain(".matchedTransitionSource(");
     const item = app("Items/ItemRow");
     expect(item).toContain("ChatLinkRow(");

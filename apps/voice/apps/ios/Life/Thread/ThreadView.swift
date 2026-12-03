@@ -6,6 +6,7 @@ struct ThreadView<Top: View, Field: View>: View {
     let thread: LifeThread
     let screen: MainSessionScreen
     let actions: BlockActions
+    var hasTrailingSideBar = false
     var onDismissKeyboard: () -> Void = {}
     @ViewBuilder var top: () -> Top
     @ViewBuilder var field: () -> Field
@@ -267,7 +268,9 @@ struct ThreadView<Top: View, Field: View>: View {
                 Notices()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(catalog.number("thread.gutter"))
+            .padding(.leading, catalog.number("thread.gutter"))
+            .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"))
+            .padding(.vertical, catalog.number("thread.gutter"))
             .contentShape(.rect)
             .onTapGesture { onDismissKeyboard() }
             .coordinateSpace(name: "threadContent")
