@@ -1,0 +1,366 @@
+// `bun scripts/replay.ts --baseline` | `--run --agent <name>=<command> … [--keep]`: his matters replay
+// (docs/operations.md, "The replay"), the question cases' sibling (`question-cases.ts`: its settings strip and lock).
+// A replayed copy of his Life, in Life's folder on this Mac, reads as of a clock the driver moves: memory/ and truth/
+// from his data repo's nightly commit at or before the clock (`git archive`, .git read only), his deletions of today
+// laid over, the index, passages and vectors copied (search ends at the clock's day). The driver walks the window's
+// arrivals in time order, each morning's commit swapped in, his answers fed at their recorded instant, and runs each
+// agent's command per event (the event as JSON on stdin, the copy in its environment). Every write an agent calls is
+// kept as an intent (`core/replay.ts`), nothing outward ever goes. The cases (`docs/evals/matters-replay.json` in his
+// data) are scored per agent: its first useful result on each row against his first step by hand. `--baseline`
+// counts the cases as labelled (rows, Life's coverage, his action labels). Prints counts, never his words.
+
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { parseArgs } from "node:util";
+import { clock, daysBefore } from "@life/server/src/core/clock";
+import {
+  linesOf,
+  readJson,
+  rowsOf,
+  writeJson,
+} from "@life/server/src/core/files";
+import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
+import { MACHINE_DIR } from "@life/server/src/core/platform";
+import { Intent, REPLAY_INTENTS } from "@life/server/src/core/replay";
+import { copyDb } from "@life/server/src/host/export";
+import {
+  CORRECTIONS,
+  INDEX,
+  PASSAGES,
+  VECTORS,
+} from "@life/server/src/memory/memory-files";
+import { z } from "zod";
+import { alone, writeMeasuredSettings } from "./question-cases";
+
+/** His replay cases: his data, never this repo. */
+const CASES = join(OWNER_DATA_DIR, "docs/evals/matters-replay.json");
+/** Where each run's scores go: his data. */
+const RESULTS = join(OWNER_DATA_DIR, "docs/evals/matters-replay");
+/** The replayed copies, in Life's folder on this Mac: never in a checkout. */
+const COPIES = join(MACHINE_DIR, "replay");
+/** A unit's sources that are not arrivals: the Mac's own screen time. */
+const NOT_ARRIVALS = new Set(["screen"]);
+
+const Day = z.iso.date();
+/** One step of an outcome: when, how he did it (`not done` when he did not) and the ids it rests on. */
+const Item = z.looseObject({
+  dates: z.array(Day),
+  evidence: z.array(z.string()),
+  how: z.enum(["by hand", "with an AI session", "not done"]),
+});
+/**
+ * One outcome he can recognise as finished: its steps, Life's coverage on the replay's last day (`verdict`, the matters
+ * that cover it) and his answers (`act`: what Life may do; `when`; `group`: his word on its grouping).
+ */
+const Row = z.looseObject({
+  answer: z
+    .object({
+      act: z.enum(["handle", "prepare", "tell", "out"]).optional(),
+      group: z.enum(["one", "fine"]).optional(),
+      when: z.string().optional(),
+    })
+    .strict(),
+  items: z.array(Item),
+  key: z.string(),
+  life: z.looseObject({
+    matters: z.array(z.looseObject({ id: z.string() })),
+    verdict: z.enum(["has it", "split", "partial", "missing"]),
+  }),
+});
+type Row = z.infer<typeof Row>;
+/** The replay's cases: its window (the first and last nightly commits' instants), his answers' instant and the rows. */
+export const ReplayCases = z.looseObject({
+  answeredAt: z.iso.datetime(),
+  from: z.iso.datetime(),
+  rows: z.array(Row),
+  to: z.iso.datetime(),
+});
+export type ReplayCases = z.infer<typeof ReplayCases>;
+
+/** How many of `values` take each value, sorted; an absent one is `-`. */
+const countOf = (values: (string | undefined)[]) =>
+  Object.fromEntries(
+    [...Map.groupBy(values, (v) => v ?? "-")]
+      .map(([k, list]) => [k, list.length] as const)
+      .sort(([a], [b]) => a.localeCompare(b))
+  );
+
+/** The cases as labelled, in counts: rows, Life's coverage, his action and timing labels, his grouping answers. */
+export const baselineOf = (c: ReplayCases) => ({
+  act: countOf(c.rows.map((r) => r.answer.act)),
+  acts: c.rows.filter((r) => r.answer.act).length,
+  coverage: countOf(c.rows.map((r) => r.life.verdict)),
+  group: countOf(c.rows.map((r) => r.answer.group)),
+  rows: c.rows.length,
+  when: countOf(c.rows.map((r) => r.answer.when)),
+});
+
+/** One event the driver hands each agent: an arrival (a unit's facts, never its words) or his answers. */
+export type ReplayEvent =
+  | {
+      at: string;
+      id: string;
+      kind: "arrival";
+      people: string[];
+      source: string;
+    }
+  | {
+      answers: (Row["answer"] & { key: string })[];
+      at: string;
+      kind: "answers";
+    };
+
+/** A unit as an arrival: at its end (a unit is a chat's day, so its later lines arrive with its first). */
+const ArrivedUnit = z.looseObject({
+  end: z.iso.datetime(),
+  id: z.string(),
+  people: z.array(z.string()).default([]),
+  source: z.string(),
+});
+
+/**
+ * The replay's events in time order: the units `units` (the last commit's) that ended in the window, then his answers
+ * at their instant. Pure.
+ */
+// ponytail: a unit arrives whole at its end; a message-by-message timeline needs the archive's own times.
+export function timelineOf(c: ReplayCases, units: unknown[]): ReplayEvent[] {
+  const arrivals = units.flatMap((u) => {
+    const p = ArrivedUnit.safeParse(u);
+    return p.success &&
+      !NOT_ARRIVALS.has(p.data.source) &&
+      p.data.end > c.from &&
+      p.data.end <= c.to
+      ? [
+          {
+            at: p.data.end,
+            id: p.data.id,
+            kind: "arrival" as const,
+            people: p.data.people,
+            source: p.data.source,
+          },
+        ]
+      : [];
+  });
+  const answers: ReplayEvent = {
+    answers: c.rows.map((r) => ({ ...r.answer, key: r.key })),
+    at: c.answeredAt,
+    kind: "answers",
+  };
+  return [...arrivals, answers].toSorted((a, b) => a.at.localeCompare(b.at));
+}
+
+/** A write the replay credits: a draft ready for his tap, a to-do item done, a matter closed. An offer, a wake or a reminder alone earns nothing. */
+export function isUsefulIntent(i: Intent) {
+  const a = (i.args ?? {}) as {
+    change?: { kind?: string };
+    draft?: unknown;
+    drafts?: unknown;
+    matter?: unknown;
+  };
+  return (
+    (i.tool === "request_decision" && Boolean(a.draft || a.drafts)) ||
+    (i.tool === "change_todo_item" && a.change?.kind === "done") ||
+    (i.tool === "correct_memory" && Boolean(a.matter))
+  );
+}
+
+/** His first step on a row, by hand or with an AI session: its day, none when he did nothing yet. */
+const firstManualOf = (r: Row) =>
+  r.items
+    .filter((i) => i.how !== "not done")
+    .flatMap((i) => i.dates)
+    .toSorted()[0];
+
+/**
+ * Each agent's score over the rows: per row, its first useful intent citing one of the row's ids (its steps' evidence,
+ * its matters) against his first manual step, and as counts `ahead` (on or before his day), `late` and `none`. Pure.
+ */
+// ponytail: a row is matched by the ids an intent's arguments cite; an intent citing none of them is not scored.
+export function scoresOf(rows: Row[], intents: Intent[]) {
+  const byAgent = Map.groupBy(
+    intents.filter(isUsefulIntent).toSorted((a, b) => a.at.localeCompare(b.at)),
+    (i) => i.agent ?? "his app"
+  );
+  return [...byAgent].map(([agent, useful]) => {
+    const per = rows.map((r) => {
+      const ids = [
+        ...r.items.flatMap((i) => i.evidence),
+        ...r.life.matters.map((m) => m.id),
+      ];
+      const first = useful.find((i) => {
+        const args = JSON.stringify(i.args);
+        return ids.some((id) => args.includes(id));
+      });
+      const manual = firstManualOf(r);
+      const isAhead = first && (!manual || first.at.slice(0, 10) <= manual);
+      const late = first ? "late" : "none";
+      const mark = isAhead ? "ahead" : late;
+      return { at: first?.at, key: r.key, manual, mark, tool: first?.tool };
+    });
+    return { agent, counts: countOf(per.map((p) => p.mark)), rows: per };
+  });
+}
+
+/** The local days a unit of the window may be filed under: a day either side of its UTC days. */
+const daysOf = (c: ReplayCases) => {
+  const days: string[] = [];
+  for (
+    let d = daysBefore(c.from.slice(0, 10), 1);
+    d <= daysBefore(c.to.slice(0, 10), -1);
+    d = daysBefore(d, -1)
+  ) {
+    days.push(d);
+  }
+  return days;
+};
+
+/** The subject of his data repo's nightly commit, `Memory: <day>`, as `git log --grep` takes it. */
+const NIGHTLY = "^Memory: 20";
+
+/** His data repo's nightly commit (`Memory: <day>`) at or before `at`. */
+async function nightlyAt(at: string) {
+  const sha = (
+    await Bun.$`git -C ${OWNER_DATA_DIR} log -1 --format=%H --before=${at} --grep=${NIGHTLY}`.text()
+  ).trim();
+  if (!sha) {
+    throw new Error(`no nightly commit at or before ${at}`);
+  }
+  return sha;
+}
+
+/** The copy's memory/ and truth/ as commit `sha` holds them, his deletions of today laid over (`deleted` corrections). */
+async function unpackAt(data: string, sha: string) {
+  for (const p of ["memory", "truth"]) {
+    rmSync(join(data, p), { force: true, recursive: true });
+  }
+  mkdirSync(data, { recursive: true });
+  await Bun.$`git -C ${OWNER_DATA_DIR} archive ${sha} memory truth | tar -x -C ${data}`.quiet();
+  const copied = join(data, "memory", "corrections.jsonl");
+  const kept = new Set(linesOf(copied));
+  const deletions = linesOf(CORRECTIONS).filter(
+    (l) =>
+      !kept.has(l) && (JSON.parse(l) as { kind?: string }).kind === "deleted"
+  );
+  if (deletions.length > 0) {
+    mkdirSync(dirname(copied), { recursive: true });
+    writeFileSync(copied, `${deletions.join("\n")}\n`, { flag: "a" });
+  }
+}
+
+/** A new replayed copy at `dir`: its state (measured settings, the index, passages and vectors; no desk store yet), its clock file. */
+function makeCopy(dir: string, at: string) {
+  const state = join(dir, "state");
+  mkdirSync(state, { mode: 0o700, recursive: true });
+  cpSync(join(LIFE_STATE_DIR, "settings.json"), join(state, "settings.json"));
+  writeMeasuredSettings(join(state, "settings.json"));
+  for (const p of [INDEX, PASSAGES, VECTORS]) {
+    const to = join(state, p.slice(LIFE_STATE_DIR.length));
+    mkdirSync(dirname(to), { recursive: true });
+    copyDb(p, to);
+  }
+  writeFileSync(join(dir, "clock"), at);
+}
+
+/** The copy's environment: a second Life of its own, its clock the driver's. */
+const envOf = (dir: string) => ({
+  LIFE_MACHINE_DIR: dir,
+  LIFE_OWNER_DATA_DIR: join(dir, "data"),
+  LIFE_REPLAY_CLOCK: join(dir, "clock"),
+  LIFE_STATE_DIR: join(dir, "state"),
+});
+
+/** One agent: its name and the command run per event. */
+interface ReplayAgent {
+  command: string;
+  name: string;
+}
+
+/**
+ * The run: a copy made, every event in time order (each morning's commit swapped in first, the clock moved), each
+ * agent's command run on it, then the intents scored and kept in his data. The copy is removed unless `keep`.
+ */
+async function runReplay(c: ReplayCases, agents: ReplayAgent[], keep: boolean) {
+  const run = clock().toISOString().replaceAll(":", "-");
+  const dir = join(COPIES, run);
+  const last = await nightlyAt(c.to);
+  const units = await Promise.all(
+    daysOf(c).map((d) =>
+      Bun.$`git -C ${OWNER_DATA_DIR} show ${last}:memory/units/${d}.jsonl`
+        .nothrow()
+        .quiet()
+        .text()
+    )
+  );
+  const events = timelineOf(
+    c,
+    units
+      .join("\n")
+      .split("\n")
+      .flatMap((l) => (l ? [JSON.parse(l) as unknown] : []))
+  );
+  let unpacked = "";
+  try {
+    makeCopy(dir, c.from);
+    for (const e of events) {
+      // biome-ignore lint/performance/noAwaitInLoops: one event at a time, in time order: the clock only moves forward
+      const sha = await nightlyAt(e.at);
+      if (sha !== unpacked) {
+        await unpackAt(join(dir, "data"), sha);
+        unpacked = sha;
+      }
+      writeFileSync(join(dir, "clock"), e.at);
+      for (const a of agents) {
+        const child = Bun.spawn(["sh", "-c", a.command], {
+          env: { ...process.env, ...envOf(dir) },
+          stderr: Bun.file(join(dir, `${a.name}.log`)),
+          stdin: new Blob([JSON.stringify(e)]),
+          stdout: "ignore",
+        });
+        // biome-ignore lint/performance/noAwaitInLoops: agents take each event in turn, on one copy
+        await child.exited;
+      }
+    }
+    const intents = rowsOf(
+      join(dir, "state", REPLAY_INTENTS.slice(LIFE_STATE_DIR.length)),
+      Intent
+    );
+    const scores = scoresOf(c.rows, intents);
+    writeJson(join(RESULTS, `${run}.json`), { events: events.length, scores });
+    console.table({ events: events.length, intents: intents.length });
+    console.table(Object.fromEntries(scores.map((s) => [s.agent, s.counts])));
+  } finally {
+    if (!keep) {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  }
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({
+    options: {
+      agent: { multiple: true, type: "string" },
+      baseline: { type: "boolean" },
+      keep: { type: "boolean" },
+      run: { type: "boolean" },
+    },
+  });
+  const cases = ReplayCases.parse(readJson(CASES));
+  if (values.baseline) {
+    const b = baselineOf(cases);
+    console.table({ acts: b.acts, rows: b.rows });
+    for (const k of ["coverage", "act", "when", "group"] as const) {
+      console.table(b[k]);
+    }
+  } else if (values.run) {
+    const agents = (values.agent ?? []).map((a) => {
+      const [name, ...command] = a.split("=");
+      if (!(name && command.length)) {
+        throw new Error(`not an agent: ${a} (name=command)`);
+      }
+      return { command: command.join("="), name };
+    });
+    await alone(() => runReplay(cases, agents, Boolean(values.keep)));
+  } else {
+    console.log("--baseline, or --run --agent <name>=<command> … [--keep]");
+  }
+}

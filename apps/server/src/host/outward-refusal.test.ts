@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { startRun } from "../apify/backend";
-import { changeTodoItem } from "../host/change-todo-item";
+import { changeTodoItem } from "./change-todo-item";
 import { sendOnAnswer } from "../memory/decision-send";
 import { sendDraft } from "../memory/draft-send";
-import { refuseOutwardInCopy } from "./replay";
+import { refuseOutwardInCopy } from "../core/replay";
 
 const refused = /refused in a measured copy/;
 
