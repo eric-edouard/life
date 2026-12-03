@@ -15,6 +15,7 @@ const fresh = (): State => ({
   fired: {},
   matters: {},
   pending: {},
+  refused: {},
 });
 const matter = (id: string, status = "moving") => ({
   id,
