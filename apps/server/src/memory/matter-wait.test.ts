@@ -97,7 +97,7 @@ test("the awaited reply makes the repair due now, no model call; silence leaves 
   ).toBeUndefined();
 });
 
-test("a wait that ends the matter closes it on the match, strong, citing the event; never on one before it began or he rejected", () => {
+test("a wait that ends the matter closes it on the match, strong, citing the event; never on one he rejected; a closed matter keeps no wait", () => {
   const ends = { ...REPLY, ends: true };
   const m = created(ends);
   const closed = onWaitMatched(m, reply(T1), { at: T1, policyHash: POLICY });
@@ -105,12 +105,9 @@ test("a wait that ends the matter closes it on the match, strong, citing the eve
   expect(closed?.evidence).toBe("strong");
   expect(closed?.closingRefs).toEqual(["msg:whatsapp|r1"]);
   expect(closed?.wait).toBeUndefined();
-  expect(
-    onWaitMatched(m, reply("2026-11-28T09:30:00.000Z"), {
-      at: T1,
-      policyHash: POLICY,
-    })
-  ).toBeUndefined();
+  const handled = withNextCheck({ ...m, deferredAt: T1, state: "done" });
+  expect(handled.wait).toBeUndefined();
+  expect(handled.deferredAt).toBeUndefined();
   expect(
     onWaitMatched({ ...m, rejectedClosures: ["msg:whatsapp|r1"] }, reply(T1), {
       at: T1,

@@ -45,6 +45,9 @@ export const waitingOf = (
   people?: People
 ) =>
   matters.flatMap((matter): Waiting[] => {
+    if (matter.state !== "open" && matter.state !== "offered") {
+      return [];
+    }
     const matchers = (matter.wait?.events ?? []).flatMap(
       (f) => matcherOf(f, people) ?? []
     );
@@ -53,32 +56,41 @@ export const waitingOf = (
       : [];
   });
 
+/** An event as a wait sees it: what a filter tests, the source it would cite, and when it happened (a payment booked
+ * without an instant: its day alone, `when`). */
+export interface WaitEvent {
+  matchable: Matchable;
+  source: AttentionSource;
+  when?: { at?: string; day: string };
+}
+
 /**
- * The first event each waiting matter's wait matches, at or after its `since`, in the events' order: one event per
- * matter and one matter per payment (a payment settles one thing). Pure.
+ * The first event each waiting matter's wait matches, at or after its `since` (by day when the event has no instant),
+ * in the events' order: one event per matter; a message may answer every matter waiting on it, a payment settles one.
+ * The one place a wait's `since` is tested. Pure.
  */
 export function matchesOf(
   waiting: readonly Waiting[],
-  events: readonly { matchable: Matchable; source: AttentionSource }[],
+  events: readonly WaitEvent[],
   claimed: ReadonlySet<string> = new Set()
 ) {
   const taken = new Set(claimed);
   const found = new Map<string, AttentionSource>();
   for (const e of events) {
     const isPayment = e.matchable.channel === PAYMENTS.name;
-    if (isPayment && taken.has(e.source.sourceRef)) {
-      continue;
-    }
-    const w = waiting.find(
-      (x) =>
+    for (const x of waiting) {
+      if (isPayment && taken.has(e.source.sourceRef)) {
+        break;
+      }
+      if (
         !found.has(x.matter.id) &&
-        isOnOrAfter(e.source, x.matter.wait?.since ?? "") &&
+        isOnOrAfter(e.when ?? e.source, x.matter.wait?.since ?? "") &&
         x.isMatch(e.matchable)
-    );
-    if (w) {
-      found.set(w.matter.id, e.source);
-      if (isPayment) {
-        taken.add(e.source.sourceRef);
+      ) {
+        found.set(x.matter.id, e.source);
+        if (isPayment) {
+          taken.add(e.source.sourceRef);
+        }
       }
     }
   }
@@ -96,7 +108,10 @@ let paymentsReadAt = Number.NEGATIVE_INFINITY;
 let looking = false;
 
 /** The payments since the channel's last read here (at most once a beat), none when no wait names them or they are off. */
-async function readPaymentsFor(waiting: readonly Waiting[], now: number) {
+async function readPaymentsFor(
+  waiting: readonly Waiting[],
+  now: number
+): Promise<WaitEvent[]> {
   const named = waiting.some((w) =>
     w.matter.wait?.events.some((f) => f.channels?.includes(PAYMENTS.name))
   );
@@ -104,10 +119,13 @@ async function readPaymentsFor(waiting: readonly Waiting[], now: number) {
     return [];
   }
   paymentsReadAt = now;
-  return (await PAYMENTS.read(now)).map((e) => ({
-    matchable: e.matchable,
-    source: paymentSourceOf(e),
-  }));
+  return (await PAYMENTS.read(now)).map(
+    (e): WaitEvent => ({
+      matchable: e.matchable,
+      source: paymentSourceOf(e),
+      when: { at: e.at, day: e.day },
+    })
+  );
 }
 
 /**

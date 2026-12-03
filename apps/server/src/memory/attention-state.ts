@@ -41,7 +41,8 @@ export function recheckOf(m: Pick<AttentionMatter, "at" | "id">): string {
 /** `m` as stored: an open matter always carries its next check (`recheckOf` when none was set), a closed one none. Pure. */
 export function withNextCheck(m: AttentionMatter): AttentionMatter {
   if (!isOpen(m)) {
-    return { ...m, nextCheck: null };
+    const { deferredAt: _d, wait: _w, ...closed } = m;
+    return { ...closed, nextCheck: null };
   }
   return m.nextCheck === null ? { ...m, nextCheck: recheckOf(m) } : m;
 }
@@ -487,8 +488,8 @@ export function applyResolve(
 /**
  * The revision when event `source` matches `current`'s wait (`host/matter-waits.ts` matched it): closed, strong, on it
  * when the wait `ends` the matter; else due now, so the observer rereads the evidence and resumes only if work remains.
- * None when the matter is not open, has no wait, the event came before the wait began, or he rejected closing on it.
- * No model call. Pure.
+ * None when the matter is not open, has no wait, or he rejected closing on it (that the event came at or after the wait
+ * began is `matchesOf`'s test, by day for a payment booked without an instant). No model call. Pure.
  */
 export function onWaitMatched(
   current: AttentionMatter,
@@ -498,7 +499,6 @@ export function onWaitMatched(
   const { wait } = current;
   if (
     !(isOpen(current) && wait) ||
-    source.at < wait.since ||
     current.rejectedClosures?.includes(source.sourceRef)
   ) {
     return;

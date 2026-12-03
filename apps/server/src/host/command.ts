@@ -308,6 +308,10 @@ const HANDLERS: Record<string, Handler> = {
   /** `group-endings <out> [--only <ids>]`: the open matters' groups by ending, as the fold list before and after, written to `out` (`writeFoldList`); a copy's, never memory/. */
   "group-endings": (values, [out = ""]) =>
     out ? json(writeFoldList(out, list(values.only))) : usage(),
+  /**
+   * `hear-voice-notes --from d --to d`: the chat voice notes of those days heard (the voice server, no model). No lock: a line
+   * of memory/files.jsonl is a synchronous append. `historical-units` for those months then shows the words in older units.
+   */
   "hear-voice-notes": async (v) => {
     const to = v.to ?? v.from;
     if (!(v.from && isDay(v.from) && to && isDay(to))) {
@@ -415,10 +419,6 @@ const HANDLERS: Record<string, Handler> = {
       : printed(readSourceUse(days).then((u) => sourceUseText(u, days)));
   },
   status: () => json(lifeStatus()),
-  /**
-   * `hear-voice-notes --from d --to d`: the chat voice notes of those days heard (the voice server, no model). No lock: a line
-   * of memory/files.jsonl is a synchronous append. `historical-units` for those months then shows the words in older units.
-   */
   /** `sweep-matters <out> --only <ids> [--defer <ids>]`: a measured copy's matters looked at now, their waits written to `out` (`writeWaitChecks`). */
   "sweep-matters": (values, [out = ""]) =>
     out && values.only

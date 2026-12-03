@@ -71,3 +71,37 @@ test("silence matches nothing; a payment by its amount settles one matter only, 
   );
   expect(claimed.size).toBe(0);
 });
+
+test("one message answers every matter waiting on its chat; a closed matter waits for nothing", () => {
+  const waiting = waitingOf([
+    matter("matter_000000000004", [{ chat: "chat-locksmith", from_me: false }]),
+    matter("matter_000000000005", [{ chat: "chat-locksmith", from_me: false }]),
+    {
+      ...matter("matter_000000000006", [
+        { chat: "chat-locksmith", from_me: false },
+      ]),
+      state: "done",
+    },
+  ]);
+  const found = matchesOf(waiting, [
+    message("chat-locksmith", "2026-11-28T12:00:00.000Z", "r1"),
+  ]);
+  expect([...found.keys()]).toEqual([
+    "matter_000000000004",
+    "matter_000000000005",
+  ]);
+});
+
+test("a payment booked without an instant matches a wait begun the same day, by day; never one begun after it", () => {
+  const waiting = waitingOf([matter("matter_000000000007", DEPOSIT, true)]);
+  const dateOnly = (day: string) => ({
+    ...payment(250, `d-${day}`),
+    source: { at: `${day}T00:00:00.000Z`, sourceRef: `payments:d-${day}` },
+    when: { day },
+  });
+  expect(matchesOf(waiting, [dateOnly("2026-11-27")]).size).toBe(0);
+  expect(
+    matchesOf(waiting, [dateOnly("2026-11-28")]).get("matter_000000000007")
+      ?.sourceRef
+  ).toBe("payments:d-2026-11-28");
+});
