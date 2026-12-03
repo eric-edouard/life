@@ -25,6 +25,7 @@ const MESSAGES_APP = /tell application "Messages"/;
 const MATRIX_SEND = /\/send\/|\/media\/v3\/upload/;
 const BARE_IMPORTANCE = /importance\s*(?:[<>=!]=?=?)\s*\d|importance,\s*\d\)/;
 const DIRECT_CLOCK = /Date\.now\(\)|new Date\(\)/;
+const SECRET_COMPARE = /timingSafeEqual/;
 const UTC_DAY = /toISOString\(\)\.slice\(0, ?10\)/;
 const LINE_BREAK = /\r?\n/;
 const DESK_IMPORT = /from "[^"]*\/desk\//;
@@ -248,7 +249,7 @@ test("no importance is compared with or capped at a bare number: KEEP_AT, SEARCH
 test("a secret is compared only through same(), in core/secret.ts", () => {
   expect(
     linesMatching(
-      /timingSafeEqual/,
+      SECRET_COMPARE,
       ["apps/server/src/core/secret.ts"],
       false,
       withScripts()
