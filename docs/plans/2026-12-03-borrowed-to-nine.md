@@ -23,7 +23,7 @@ procedures; leave credential handover parked (#981, scored n/a).
   - Batches are capped and chunked.
   - A run with every change rejected still saves its seen list, with a retry cap.
   - The sweep treats a missing `nextCheck` as due, spread by id. No migration is needed for that.
-  - **Migration (his OK, 3 Dec):** restore the deadlines dropped from the 429 migrated matters.
+  - **Migration (the owner's OK, 3 Dec):** restore the deadlines dropped from the 429 migrated matters.
   - Bugs:
     - The sweep passes matters by key, so a colliding key can't reopen a closed one.
     - An invented id is refused.
@@ -106,10 +106,10 @@ procedures; leave credential handover parked (#981, scored n/a).
   - A daily cap on `set_wait` turns.
   - Lock reclaim keyed on the boot session id.
 - [ ] **G4, trust check and mail check.** Waits for R2.
-  - An isolated judge behind `POST /guard` for every outside act. It sees only the owner's authority (his words, his
-    instructions, his card answers) and the proposed arguments; code verifies the quote it cites. In the background,
+  - An isolated judge behind `POST /guard` for every outside act. It sees only the owner's authority (the owner's words,
+    instructions and card answers) and the proposed arguments; code verifies the quote it cites. In the background,
     unsure means refuse. Replaces `hisWordsIn`'s quote-only check.
-  - A mail check on arrival, once per message and cached, on his chosen provider. It fails closed on timeout. Old
+  - A mail check on arrival, once per message and cached, on the provider the owner chose. It fails closed on timeout. Old
     mail is never re-run.
   - Updates `SECURITY.md` ("Agents", "What leaves the Mac").
   - A model-judged injection set, run as an eval script.

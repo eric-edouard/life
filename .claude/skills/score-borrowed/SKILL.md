@@ -10,11 +10,13 @@ score every item out of 10. Last results: `docs/research/*-borrowed-features/rep
 
 ## Run
 
-1. Clone the references once, at the pinned commits (bump a pin only on purpose, and say so in the report):
+1. Check out the references at the pinned commits (safe to rerun; bump a pin only on purpose, and say so in the
+   report):
    ```sh
    R=~/Library/Caches/life-references
-   git clone -q https://github.com/n8n-io/nod "$R/nod" && git -C "$R/nod" checkout -q d651cfb0bdc8f219a3acb5f7be9a312d95290226
-   git clone -q https://github.com/makecindy/cindy "$R/cindy" && git -C "$R/cindy" checkout -q 664534a3c58524c2280757537c46b14909f316f0
+   pin() { [ -d "$R/$1" ] || git clone -q "$2" "$R/$1"; git -C "$R/$1" fetch -q origin "$3" && git -C "$R/$1" checkout -q "$3"; }
+   pin nod https://github.com/n8n-io/nod d651cfb0bdc8f219a3acb5f7be9a312d95290226
+   pin cindy https://github.com/makecindy/cindy 664534a3c58524c2280757537c46b14909f316f0
    ```
 2. Start the seven areas as parallel background subagents. Each prompt is: the **Shared brief** below, then that area's
    section of `areas.md`, with `$LIFE` = this checkout and `$NOD`, `$CINDY` = the clones.

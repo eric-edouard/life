@@ -76,7 +76,7 @@ Life: `desk/runtimes/`, `desk/agent-moves.ts`, `host/move-read.ts`. Cindy: `pack
 
 Nod: `src/server/thread.ts`, `tasks.ts`, `trust.ts` (`outside_action_at`, `fence_token`, leases). Cindy: `loop-guard.ts`,
 `tool-loop-review.ts`, `session.ts` (stall), `schemaMigrationBootIdentity.ts`. Life: `desk/` (`desk-clock.ts`,
-`agent-actions.ts`, `settle-agent-turn.ts`, `recover-agent-turns.ts`, `door-mcp.ts`), `core/lock.ts`.
+`agent-actions.ts`, `agent-turns/settle-agent-turn.ts`, `agent-turns/recover-agent-turns.ts`, `door-mcp.ts`), `core/lock.ts`.
 
 1. Turn fencing: a stale run's late calls are refused.
 2. A turn that acted outside is marked uncertain and never retried blind.

@@ -172,6 +172,13 @@ await cp(
   join(contents, "Helpers", "life-eventkit")
 );
 
+// Life's notice and the Apache licence of the logic it adapts (Apache-2.0 §4(d)).
+await cp(join(ROOT, "NOTICE"), join(contents, "Resources", "NOTICE"));
+await cp(
+  join(ROOT, "licenses", "Apache-2.0.txt"),
+  join(contents, "Resources", "Apache-2.0.txt")
+);
+
 // llama.cpp's server for the describer (photo descriptions), with the libraries it loads from beside it, signed.
 await bundleLlama(
   join(contents, "Helpers", "llama"),

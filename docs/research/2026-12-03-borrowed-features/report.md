@@ -123,4 +123,4 @@ judgment (`attentionBookOf`).
 | Learned procedures | 0 | Low | |
 | Wake checks without a model | 0 | Low | |
 
-Licence: logic adapted from Nod carries no Apache notice (global audit, 26 Nov).
+Licence: the Apache notice for logic adapted from Nod, missing since the 26 Nov global audit, is added with this report (`NOTICE`, `licenses/Apache-2.0.txt`, shipped in Life.app).
