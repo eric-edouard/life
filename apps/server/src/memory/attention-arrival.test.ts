@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runAttentionArrival } from "./attention-arrival";
+import { MAX_REJECTED_TRIES, runAttentionArrival } from "./attention-arrival";
 import type { ObserverReaders } from "./attention-observer";
 import { readAttentionMatters } from "./attention-store";
 import { deletionsOf } from "./deletions";
@@ -181,27 +181,40 @@ describe("runAttentionArrival", () => {
     expect(existsSync(seenPath)).toBe(false);
   });
 
-  test("does not persist seen keys when observer rejects all mutations", async () => {
+  test("an all-rejected chunk runs again up to MAX_REJECTED_TRIES, then its items are seen", async () => {
     const dir = tempDir();
     const file = join(dir, "attention-matters.jsonl");
     const seenPath = join(dir, "attention-seen.json");
     const now = new Date("2026-12-02T10:20:00.000Z");
-
-    const res = await runAttentionArrival(
-      { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
-      people,
-      {
-        appointments: false,
-        file,
-        filterAsk: async () => ({ review: true }),
-        now,
-        observerAsk: async () => ({ resolves: [{ bad: true }], upserts: [] }),
-        online: async () => true,
-        readers: stubReaders,
-        seenPath,
-      }
-    );
-    expect(res.applied).toBe(0);
-    expect(existsSync(seenPath)).toBe(false);
+    let observed = 0;
+    const run = () =>
+      runAttentionArrival(
+        { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+        people,
+        {
+          appointments: false,
+          file,
+          filterAsk: async () => ({ review: true }),
+          now,
+          observerAsk: async () => {
+            observed += 1;
+            return { resolves: [{ bad: true }], upserts: [] };
+          },
+          online: async () => true,
+          readers: stubReaders,
+          seenPath,
+        }
+      );
+    const seenCount = () =>
+      Object.keys(JSON.parse(readFileSync(seenPath, "utf8"))).length;
+    for (let i = 1; i < MAX_REJECTED_TRIES; i += 1) {
+      // biome-ignore lint/performance/noAwaitInLoops: each run must see the last one's seen file
+      expect((await run()).applied).toBe(0);
+      expect(seenCount()).toBe(0);
+    }
+    await run();
+    expect(seenCount()).toBeGreaterThan(0);
+    expect(observed).toBe(MAX_REJECTED_TRIES);
+    expect((await run()).items).toBe(0);
   });
 });

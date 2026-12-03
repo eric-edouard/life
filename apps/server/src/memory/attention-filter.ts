@@ -60,6 +60,33 @@ export function isPolicyStale(
   return m.policyHash !== policyHashFor(m);
 }
 
+/**
+ * How a batch touches a matter: `ref` when the matter's sources or steps cite an item or its unit, `person` when
+ * they share someone (people folded through `refOf`), else undefined. The one test of "the items touch this matter".
+ */
+export function touchOf(
+  items: readonly AttentionBatchItem[],
+  refOf: (ref: string) => string = (r) => r
+): (m: AttentionMatter) => "person" | "ref" | undefined {
+  const refs = new Set(
+    items.flatMap((i) => [
+      i.sourceRef,
+      sourceRefOf(i.channel, i.sourceRef),
+      ...(i.unitId ? [i.unitId] : []),
+    ])
+  );
+  const people = new Set(items.flatMap((i) => i.people.map(refOf)));
+  return (m) => {
+    if (
+      m.sources.some((s) => refs.has(s.sourceRef)) ||
+      m.steps.some((s) => refs.has(s.ref))
+    ) {
+      return "ref";
+    }
+    return m.people.some((p) => people.has(refOf(p))) ? "person" : undefined;
+  };
+}
+
 export type BypassResult =
   | { bypass: false }
   | {
@@ -87,22 +114,11 @@ export function shouldBypassFilter(
   if (active.length === 0) {
     return { bypass: false };
   }
-  const fold = opts.refOf ?? ((r: string) => r);
   const nowMs = opts.now.getTime();
-  const itemRefs = new Set(
-    items.flatMap((i) => {
-      const q = sourceRefOf(i.channel, i.sourceRef);
-      return q && q !== i.sourceRef ? [i.sourceRef, q] : [i.sourceRef];
-    })
-  );
-  const itemPeople = new Set(items.flatMap((i) => i.people.map(fold)));
+  const touches = touchOf(items, opts.refOf);
 
   for (const m of active) {
-    if (
-      m.sources.some((s) => itemRefs.has(s.sourceRef)) ||
-      m.steps.some((s) => itemRefs.has(s.ref)) ||
-      m.people.some((p) => itemPeople.has(fold(p)))
-    ) {
+    if (touches(m)) {
       return { bypass: true, reason: "open_matter_match" };
     }
     if (m.nextCheck !== null && Date.parse(m.nextCheck) <= nowMs) {

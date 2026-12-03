@@ -101,7 +101,7 @@ describe("sweepAttentionMatters (#1951)", () => {
     expect(second.checked).toBe(0);
   });
 
-  test("does NOT clear nextCheck or advance policyHash when observer rejects a mutation", async () => {
+  test("a rejected inspection pushes nextCheck a day on instead of staying due every night", async () => {
     const file = tempFile();
     const now = new Date("2026-12-02T12:00:00.000Z");
     appendAttentionMatter(dueMatter(), file);
@@ -115,9 +115,9 @@ describe("sweepAttentionMatters (#1951)", () => {
       refOf: (r) => r,
     });
     expect(res.checked).toBe(1);
-    expect(res.applied).toHaveLength(0);
+    expect(res.applied).toHaveLength(1);
     const [latest] = readAttentionMatters(deletionsOf([]), undefined, file);
-    expect(latest?.rev).toBe(1);
-    expect(latest?.nextCheck).toBe("2026-12-02T08:00:00.000Z");
+    expect(latest?.rev).toBe(2);
+    expect(latest?.nextCheck).toBe("2026-12-03T12:00:00.000Z");
   });
 });

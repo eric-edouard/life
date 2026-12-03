@@ -17,17 +17,22 @@ Skip ideas, casual remarks, routine chatter, general opportunities, automated no
 
 ## Cross-channel verification (read requests)
 
-Before creating, resurfacing, or closing a matter when facts could live in another channel, request up to 6 bounded reads in `need` (max 3 rounds total):
+`matters` holds only the matters these items touch (by source, unit or person) and those due now, not every matter. Before creating a matter, look for an existing one with a `matter` read when it may already exist.
+
+Before creating, resurfacing, or closing a matter when facts could live in another channel, request bounded reads in `need`: at most 12 reads in the whole run (`readsRemaining` says how many are left), max 3 rounds:
 - `{"kind": "unit", "unitId": "unit_…"}` — read full lines of a unit
 - `{"kind": "search", "query": "…", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` — search across channels to check whether {{owner}} already handled it
 - `{"kind": "payments", "query": "…", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` — check booked payments or refunds
 - `{"kind": "appointments"}` — read local scheduled appointments
+- `{"kind": "matter", "query": "…", "person": "person:…"}` — look up any other matter (closed ones too) by words of its title, goal or key, or by a person; `query` and `person` are each optional, give at least one. A matter it returns may be updated in this run.
 
 Do not repeat a read already returned in `reads`. Once you have enough evidence (or on the final round), return `upserts` and `resolves` with no `need`.
 
 ## Upserts, delivery, and closure
 
-- Reuse `id` and `matterKey` for existing matters. Wording changes are not material (`materialChange: "none"`).
+- Reuse `id` and `matterKey` for existing matters. An `id` must be one from `matters` or a `matter` read: never invent one, never reuse an id seen elsewhere; omit `id` for a new matter.
+- `primary`: the `sourceRef` of the one source record the matter is about (one of its `sources`); with `matterKey`, it is the matter's identity. Keep it and `matterKey` unchanged on every later update. Different requests in one record get different keys.
+- Wording changes are not material (`materialChange: "none"`).
 - `materialChange`: `"none"`, `"deadline_advanced"` (only when the deadline moved strictly earlier), `"condition_changed"`, or `"new_option"`.
 - `delivery`: `"private"` for needed work that can wait; `"offer"` ONLY when a concrete consequence makes interrupting {{owner}} now worth it.
 - `impact`: `"high"` (material consequence), `"medium"` (real commitment or useful effort saved), `"low"` (stays private).
@@ -53,6 +58,7 @@ Allowed `need` shapes:
 - `{ "kind": "search", "query": "…", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD" }` (`from`/`to` optional)
 - `{ "kind": "payments", "query": "…", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD" }` (`query`/`from`/`to` optional)
 - `{ "kind": "appointments" }`
+- `{ "kind": "matter", "query": "…", "person": "person:…" }` (give `query`, `person` or both)
 
 Option B — final mutations (empty arrays when nothing changes; omit `need`):
 ```json
@@ -61,6 +67,7 @@ Option B — final mutations (empty arrays when nothing changes; omit `need`):
     {
       "id": "matter_0123456789ab",
       "matterKey": "stable-short-key",
+      "primary": "msg:whatsapp|123",
       "title": "Short title",
       "goal": "What needs to happen",
       "impact": "high",
@@ -93,5 +100,5 @@ Option B — final mutations (empty arrays when nothing changes; omit `need`):
   ]
 }
 ```
-Required fields on each `upserts[]` item: `matterKey`, `title`, `goal`, `impact` (`"high" | "medium" | "low"`), `evidence` (`"strong" | "uncertain"`), `sources` (1–6 entries; each needs `sourceRef` and ISO datetime `at`; `channel` and `quote` optional). All other fields on `upserts[]` are optional: `id` (`"matter_<12 hex>"`, only when updating an existing matter), `delivery` (`"private" | "offer"`), `materialChange` (`"none" | "deadline_advanced" | "condition_changed" | "new_option"`), `deadline`/`nextCheck` (ISO datetime or `null`), `nextStep` (`{ "kind": "do" | "wait_event" | "wait_owner", "text": "…", "waitsOn": "…" }` where `waitsOn` is required for `wait_*`), `people` (`"person:<slug>"` array), `projects`/`areas` (lowercase slug arrays, no prefixes), `steps` (`{ "kind": "to_do" | "promise" | "waiting_on_someone" | "todo_item" | "episode" | "fact", "ref": "…", "due": "YYYY-MM-DD" }`), `unknowns` (string array). Do not add extra keys.
+Required fields on each `upserts[]` item: `matterKey`, `title`, `goal`, `impact` (`"high" | "medium" | "low"`), `evidence` (`"strong" | "uncertain"`), `sources` (1–6 entries; each needs `sourceRef` and ISO datetime `at`; `channel` and `quote` optional). All other fields on `upserts[]` are optional: `id` (`"matter_<12 hex>"`, only when updating a matter from `matters` or a `matter` read), `primary` (one of its `sources[].sourceRef`; the first source when omitted), `delivery` (`"private" | "offer"`), `materialChange` (`"none" | "deadline_advanced" | "condition_changed" | "new_option"`), `deadline`/`nextCheck` (ISO datetime or `null`), `nextStep` (`{ "kind": "do" | "wait_event" | "wait_owner", "text": "…", "waitsOn": "…" }` where `waitsOn` is required for `wait_*`), `people` (`"person:<slug>"` array), `projects`/`areas` (lowercase slug arrays, no prefixes), `steps` (`{ "kind": "to_do" | "promise" | "waiting_on_someone" | "todo_item" | "episode" | "fact", "ref": "…", "due": "YYYY-MM-DD" }`), `unknowns` (string array). Do not add extra keys.
 Required fields on each `resolves[]` item: `id` (`"matter_<12 hex>"`), `evidence` (`"strong" | "uncertain"`), `sources` (1–6 fresh entries read in this run). Do not add extra keys.

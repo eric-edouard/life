@@ -102,7 +102,11 @@ export function attentionArrivalFactsOf(
   units: readonly Unit[],
   refOf: (ref: string) => string
 ): ArrivalFacts | undefined {
-  const newest = m.sources.at(-1);
+  // The newest by time, never by list order: a re-offer's new source may sit anywhere in the list.
+  const newest = m.sources.reduce<AttentionMatter["sources"][number] | undefined>(
+    (best, s) => (!best || Date.parse(s.at) > Date.parse(best.at) ? s : best),
+    undefined
+  );
   if (!newest) {
     return;
   }
