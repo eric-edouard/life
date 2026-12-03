@@ -95,16 +95,21 @@ test("only a draft, a to-do item done or a closed matter earns credit; an offer 
         question: "Start?",
       }),
       intent("2026-03-02T00:00:00.000Z", "change_todo_item", {
-        change: { kind: "add" },
+        kind: "add",
       }),
       intent("2026-03-02T00:00:00.000Z", "change_todo_item", {
-        change: { kind: "done" },
+        kind: "done",
       }),
       intent("2026-03-02T00:00:00.000Z", "correct_memory", {
-        matter: "matter_x",
+        correction: { kind: "outdated", matter: "matter_x" },
+        kind: "memory",
+      }),
+      intent("2026-03-02T00:00:00.000Z", "correct_memory", {
+        correction: { kind: "matter-icon", matter: "matter_x" },
+        kind: "memory",
       }),
     ].map(isUsefulIntent)
-  ).toEqual([true, false, false, true, true]);
+  ).toEqual([true, false, false, true, true, false]);
 });
 
 test("each agent's first useful result on a row, against his first step by hand", () => {
@@ -120,7 +125,7 @@ test("each agent's first useful result on a row, against his first step by hand"
       "2026-03-04T09:00:00.000Z",
       "change_todo_item",
       {
-        change: { kind: "done" },
+        kind: "done",
         ref: "obs_aaaaaaaaaaaa",
       },
       "late-agent"

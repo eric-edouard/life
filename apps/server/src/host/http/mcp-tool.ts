@@ -266,7 +266,9 @@ export function tool<S extends z.ZodObject>(
         isData ?? (annotations === READ_ONLY && !isHisRead(server, agent));
       const isReplayed = isReplayedCopy();
       const parsed = inputSchema.safeParse(
-        isReplayed ? boundedByClockOf(args, clock(), dayNow()) : args
+        isReplayed && annotations.readOnlyHint
+          ? boundedByClockOf(args, clock(), dayNow())
+          : args
       );
       const result = await answer(
         () => {

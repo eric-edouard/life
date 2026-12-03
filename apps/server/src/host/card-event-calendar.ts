@@ -1,3 +1,4 @@
+import { refuseOutwardInCopy } from "../core/replay";
 import { settings } from "../core/settings";
 import { DESCRIPTION_MAX, mapLinksOf } from "../memory/calendar-events";
 import type { AddEventByHisWord } from "../memory/decision-add";
@@ -19,6 +20,7 @@ export const addEventByHisWord: AddEventByHisWord = async (d) => {
   if (!event) {
     throw new Error("the card holds no event");
   }
+  refuseOutwardInCopy("a card's calendar event");
   return await googleCalendar(s.calendar, s.account).create(
     {
       allDay: false,

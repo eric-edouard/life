@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, setSystemTime, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY, HOUR, iso } from "../core/clock";
@@ -771,5 +771,25 @@ test("Instagram call recovery finds a 10-hour start almost seven days after hang
     ]);
   } finally {
     rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("in a replayed copy a message past the clock waits for it, and is no page left", async () => {
+  const { cursor, lists, sources } = await stores();
+  lists.mail.push(message("mail"), message("mail"));
+  const dir = mkdtempSync(join(tmpdir(), "replay-clock-"));
+  const file = join(dir, "clock");
+  writeFileSync(file, lists.mail[0]?.at ?? "");
+  process.env.LIFE_REPLAY_CLOCK = file;
+  try {
+    const page = await at({}, cursor, sources);
+    expect(page.events.map((e) => e.eventId)).toEqual([lists.mail[0]?.id]);
+    expect(page.hasMore).toBe(false);
+    writeFileSync(file, lists.mail[1]?.at ?? "");
+    const next = await at({}, page.cursor, sources);
+    expect(next.events.map((e) => e.eventId)).toEqual([lists.mail[1]?.id]);
+  } finally {
+    delete process.env.LIFE_REPLAY_CLOCK;
+    rmSync(dir, { recursive: true });
   }
 });

@@ -3,6 +3,7 @@ import { startRun } from "../apify/backend";
 import { refuseOutwardInCopy } from "../core/replay";
 import { sendOnAnswer } from "../memory/decision-send";
 import { sendDraft } from "../memory/draft-send";
+import { writeVoiceServer } from "../sources/voice-server";
 import { changeTodoItem } from "./change-todo-item";
 
 const refused = /refused in a measured copy/;
@@ -26,4 +27,5 @@ test("an outward act is refused in a measured copy, before it reads anything", a
     refused
   );
   await expect(startRun("a~b", {}, 1)).rejects.toThrow(refused);
+  await expect(writeVoiceServer("POST", "/x")).rejects.toThrow(refused);
 });

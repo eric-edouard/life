@@ -7,6 +7,7 @@ import { readJson } from "../core/files";
 import { digest } from "../core/hash";
 import { log } from "../core/log";
 import { LIFE_STATE_DIR } from "../core/paths";
+import { refuseOutwardInCopy } from "../core/replay";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import { isTimeZone } from "../core/time-zone";
 import { call, voiceServerMissing } from "./voice-server-call";
@@ -840,6 +841,7 @@ export async function forward(kind: string, a: Fix) {
 
 /** One write to the voice server, logged before and after: its body's field names, never their values or the voice server's answer. */
 export async function writeVoiceServer(...[method, path, body]: Write) {
+  refuseOutwardInCopy("a write to the voice server");
   const fields = body && typeof body === "object" ? Object.keys(body) : [];
   log("voice.write", { fields, method, path, phase: "before" });
   const after = await call(path, 60, body, method);

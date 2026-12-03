@@ -479,10 +479,11 @@ first.
   claim): at the connector it is only kept (`Recorded (replay): not done.`), at the desk's door it also runs inside the
   copy; a read's day or instant past the clock is brought back to it, and the event poll stops at the clock. In any
   measured copy (`isMeasuredCopy`: frozen or replayed) the outward exits refuse (`refuseOutwardInCopy`: a send, its
-  delete, his to-do list, his calendars, an Apify run, a report). The score, per agent, in his data
+  delete, his to-do list, his calendars, an Apify run, a report, a write to the voice server). The score, per agent, in his data
   (`docs/evals/matters-replay/<run>.json`): on each row its first useful intent (a draft for his tap, a to-do item
   done, a matter closed; an offer, a wake or a reminder alone earns nothing) citing one of the row's ids, against his
-  first step by hand: `ahead`, `late` or `none`. About 1.5 minutes for the 15 days with a no-op agent, no model. `bun life memory observation <obs_id>`, and `day` for an episode.
+  first step by hand: `ahead`, `late` or `none`. About 1.5 minutes for the 15 days with a no-op agent, no model.
+- To trace a wrong observation to its step: `bun life memory observation <obs_id>`, and `day` for an episode.
 
 ## Audits
 

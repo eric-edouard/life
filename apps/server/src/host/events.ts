@@ -407,7 +407,8 @@ function readNewMessages(s: Messaging, from: number | undefined) {
   // A measured copy reads up to its clock: a later message waits for the clock to pass it.
   const now = clock().toISOString();
   const later = isMeasuredCopy() ? rows.findIndex((r) => r.at > now) : -1;
-  const kept = (later === -1 ? rows : rows.slice(0, later)).slice(0, MAX_PAGE);
+  const visible = later === -1 ? rows : rows.slice(0, later);
+  const kept = visible.slice(0, MAX_PAGE);
   const since = kept.reduce((t, r) => (r.at < t ? r.at : t), kept[0]?.at ?? "");
   // ponytail: `read` has no upper bound, so a cursor far behind (an agent's first, a long backlog) reads from its oldest
   // kept row to now on each page; give `read` an `until` if an agent ever pages through months.
@@ -417,9 +418,10 @@ function readNewMessages(s: Messaging, from: number | undefined) {
       e,
     ])
   );
-  const isCut = rows.length > kept.length;
+  // Rows past the clock are not a cut page: `hasMore` would spin on them until the clock passes.
+  const isCut = visible.length > kept.length;
   return {
-    end: isCut ? (kept.at(-1)?.row ?? from - 1) + 1 : end,
+    end: isCut || later !== -1 ? (kept.at(-1)?.row ?? from - 1) + 1 : end,
     from,
     isCut,
     messages: kept.flatMap((r) => {

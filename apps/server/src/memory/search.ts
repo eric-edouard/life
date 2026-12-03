@@ -307,7 +307,11 @@ function textCandidates(
 /** `from`/`to` (local days, both included) bound every section. Each ranks by meaning and by words, fused (`fuse`). */
 export async function search(words: string, asked: DayRange = {}) {
   // A replayed copy's search ends at its clock's day, asked or not: nothing later is found.
-  const o = isReplayedCopy() && !asked.to ? { ...asked, to: dayNow() } : asked;
+  const today = dayNow();
+  const o =
+    isReplayedCopy() && (!asked.to || asked.to > today)
+      ? { ...asked, to: today }
+      : asked;
   const ranges = dayRanges(o.from, o.to);
   const { note, vector } = await embedQuery(words);
   const holds = holdsAll(words);

@@ -152,15 +152,17 @@ export function timelineOf(c: ReplayCases, units: unknown[]): ReplayEvent[] {
 /** A write the replay credits: a draft ready for his tap, a to-do item done, a matter closed. An offer, a wake or a reminder alone earns nothing. */
 export function isUsefulIntent(i: Intent) {
   const a = (i.args ?? {}) as {
-    change?: { kind?: string };
+    correction?: { kind?: string; matter?: unknown };
     draft?: unknown;
     drafts?: unknown;
-    matter?: unknown;
+    kind?: string;
   };
   return (
     (i.tool === "request_decision" && Boolean(a.draft || a.drafts)) ||
-    (i.tool === "change_todo_item" && a.change?.kind === "done") ||
-    (i.tool === "correct_memory" && Boolean(a.matter))
+    (i.tool === "change_todo_item" && a.kind === "done") ||
+    (i.tool === "correct_memory" &&
+      a.correction?.kind === "outdated" &&
+      Boolean(a.correction.matter))
   );
 }
 
