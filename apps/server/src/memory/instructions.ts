@@ -170,21 +170,41 @@ const NARROWNESS: Record<string, number> = {
 const narrowness = (scope: string) =>
   NARROWNESS[scope.split(":")[0] ?? ""] ?? 3;
 
+type Ranked = Pick<Instruction, "at" | "effect" | "scope">;
+
 /**
- * Whether the grant (`drafts`) or its refusal (`no-drafts`) holds among `list`: the narrowest scope that has either
- * decides, and within it a refusal beats a grant; undefined when neither is given. Pure.
+ * The one precedence among his instructions (pure): of those in `list` with one of `effects`, only the narrowest scope
+ * kind given counts, and in each of its scopes only the latest line (a later correction changes only what it
+ * addresses: "no drafts to Kit", then "you can draft to Kit again", grants). Oldest first; none given, none.
+ */
+export function decidingOf<I extends Ranked>(
+  list: readonly I[],
+  effects: readonly Effect[]
+) {
+  const given = list.filter((i) => i.effect && effects.includes(i.effect));
+  const n = Math.min(...given.map((i) => narrowness(i.scope)));
+  const latest = new Map<string, I>();
+  for (const i of given.toSorted((a, b) => a.at.localeCompare(b.at))) {
+    if (narrowness(i.scope) === n) {
+      latest.set(i.scope, i);
+    }
+  }
+  return [...latest.values()].toSorted((a, b) => a.at.localeCompare(b.at));
+}
+
+/**
+ * Whether the grant (`drafts`, `interrupt`) or its refusal (`no-drafts`, `quiet`) holds among `list` (`decidingOf`):
+ * across the deciding scopes a refusal beats a grant; undefined when neither is given. Pure.
  */
 export function effectOf(
-  list: readonly Pick<Instruction, "effect" | "scope">[],
+  list: readonly Ranked[],
   grant: Effect,
   refusal: Effect
 ) {
-  const given = list.filter((i) => i.effect === grant || i.effect === refusal);
-  if (given.length === 0) {
-    return;
-  }
-  const n = Math.min(...given.map((i) => narrowness(i.scope)));
-  return !given.some((i) => i.effect === refusal && narrowness(i.scope) === n);
+  const deciding = decidingOf(list, [grant, refusal]);
+  return deciding.length === 0
+    ? undefined
+    : !deciding.some((i) => i.effect === refusal);
 }
 
 /** Life's voice (`prompts/life-voice.md`), his name in it: how Life talks to him, an ask in the same voice as an answer. */

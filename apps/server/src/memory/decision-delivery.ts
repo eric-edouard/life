@@ -1,4 +1,4 @@
-import { clock, MIN } from "../core/clock";
+import { clock, HOUR, MIN } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import {
   DECISIONS,
@@ -17,8 +17,10 @@ import {
  * one rule: a held or sent-back card is in none of his lists or counts (`decisionsNow`); a pending one stays open there
  * until the gate's tick reads it (no push skips it yet: the gate's bundle adds that, by this function).
  */
-/** How long an agent's card waits for the gate before it counts as delivered all the same. */
-const PENDING_FOR = 2 * MIN;
+/** How long an agent's card waits for the gate before it counts as delivered all the same: the desk off or failing, never a slow tick (the gate reads a whole burst at once). */
+const PENDING_FOR = 10 * MIN;
+/** A hold for a bad moment is read again by the gate when it ends, until this long after the card was asked. */
+const BAD_MOMENT_FOR = 12 * HOUR;
 
 export function deliveryOf(
   d: Pick<Decision, "agent" | "ask" | "at" | "delivered">,
@@ -37,6 +39,14 @@ export function deliveryOf(
   }
   if (l.verdict === "hold" && l.until && Date.parse(l.until) > now.getTime()) {
     return { state: "held", until: l.until };
+  }
+  // A bad moment's hold ended: the gate looks again (in code, on its readings), never a push while he still sleeps.
+  if (
+    l.verdict === "hold" &&
+    l.rules?.includes("bad moment") &&
+    now.getTime() - Date.parse(d.at) < BAD_MOMENT_FOR
+  ) {
+    return { state: "pending" };
   }
   if (l.verdict === "send_back") {
     return { state: "sent_back", ...(l.note ? { note: l.note } : {}) };

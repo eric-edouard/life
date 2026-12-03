@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { clock, HOUR, iso } from "../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as deskRead from "../host/desk-read";
+import { recordDelivered } from "../memory/decision-delivery";
 import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow, requestDecision } from "../memory/decisions";
 import { replyHourOf } from "../memory/exchange-counts";
@@ -22,6 +23,7 @@ const now = new Date("2026-11-25T12:00:00.000Z");
 const at = (hours: number) => iso(now.getTime() + hours * HOUR);
 const fine: GateReadings = {
   canActNow: true,
+  evidence: "strong",
   goodMoment: true,
   importance: "normal",
   sendBack: null,
@@ -31,6 +33,7 @@ const fine: GateReadings = {
 const verdict = (
   readings: Partial<GateReadings> | null,
   more: {
+    badUntil?: number;
     batchAt?: number;
     deadline?: string;
     effect?: "interrupt" | "quiet";
@@ -43,6 +46,7 @@ const verdict = (
     readings: readings && { ...fine, ...readings },
     wasSentBack: more.wasSentBack ?? false,
     ...(more.batchAt === undefined ? {} : { batchAt: more.batchAt }),
+    ...(more.badUntil === undefined ? {} : { badUntil: more.badUntil }),
     ...(more.effect ? { effect: more.effect } : {}),
   }).verdict;
 
@@ -201,6 +205,80 @@ test("his quiet beats the model's urgency: held, unless the deadline is within 3
   expect(verdict(urgent)).toBe("deliver");
 });
 
+test("a failed call still keeps his quiet, his batch moment and a bad moment; only with none does it fail open", () => {
+  expect(verdict(null, { effect: "quiet" })).toBe("hold");
+  expect(verdict(null, { batchAt: now.getTime() + 2 * HOUR })).toBe("hold");
+  expect(
+    gateVerdictOf({
+      badUntil: now.getTime() + HOUR,
+      deadline: at(48),
+      now,
+      readings: null,
+      wasSentBack: false,
+    })
+  ).toMatchObject({ rules: ["failed", "bad moment"], until: at(1) });
+  expect(verdict(null, { effect: "interrupt" })).toBe("deliver");
+  expect(verdict(null, { deadline: at(2), effect: "quiet" })).toBe("deliver");
+});
+
+test("low importance and weak evidence never push; weak evidence is sent back once first; his interrupt still pushes a low one", () => {
+  expect(
+    gateVerdictOf({
+      deadline: at(48),
+      now,
+      readings: { ...fine, importance: "low" },
+      wasSentBack: false,
+    })
+  ).toMatchObject({ silent: true, verdict: "deliver" });
+  expect(verdict({ evidence: "weak" })).toBe("send_back");
+  expect(
+    gateVerdictOf({
+      deadline: at(48),
+      now,
+      readings: { ...fine, evidence: "weak" },
+      wasSentBack: true,
+    })
+  ).toMatchObject({ rules: ["weak evidence: no push"], silent: true });
+  expect(
+    gateVerdictOf({
+      deadline: at(48),
+      effect: "interrupt",
+      now,
+      readings: { ...fine, importance: "low" },
+      wasSentBack: false,
+    })
+  ).toMatchObject({ rules: ["interrupt"], verdict: "deliver" });
+  // A sensitive card never pushes, even under his interrupt.
+  expect(
+    gateVerdictOf({
+      deadline: at(48),
+      effect: "interrupt",
+      now,
+      readings: { ...fine, sensitive: true },
+      wasSentBack: true,
+    })
+  ).toMatchObject({ silent: true });
+});
+
+test('a bad moment holds a card until it ends, never stretched by the model\'s own "not now"', () => {
+  expect(verdict({}, { badUntil: now.getTime() + 2 * HOUR })).toBe("hold");
+  expect(
+    gateVerdictOf({
+      badUntil: now.getTime() + HOUR / 4,
+      deadline: at(48),
+      now,
+      readings: { ...fine, goodMoment: false },
+      wasSentBack: false,
+    })
+  ).toMatchObject({
+    rules: ["bad moment"],
+    until: iso(now.getTime() + HOUR / 4),
+  });
+  expect(
+    verdict({ urgency: "high" }, { badUntil: now.getTime() + 2 * HOUR })
+  ).toBe("deliver");
+});
+
 afterEach(() => rmSync(DECISIONS, { force: true }));
 
 test("a failing gate never keeps a card from him: a failed call delivers it, and so does a card whose gating throws", async () => {
@@ -248,4 +326,78 @@ test("a failing gate never keeps a card from him: a failed call delivers it, and
     [a.id, "deliver", ["gate failed"]],
     [b.id, "deliver", ["failed open"]],
   ]);
+});
+
+test("a burst is gated in one tick: every pending card gets its verdict, none left to pass ungated", async () => {
+  const desk = {
+    db: openDesk(join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")),
+    runtimes: {},
+  };
+  const cards = await Promise.all(
+    Array.from({ length: 15 }, (_, n) =>
+      requestDecision("desk", {
+        agent: "agt_0123456789ab",
+        ask: `Pick a day ${n}`,
+        context: "A made-up reason to ask.",
+        deadline: iso(clock().getTime() + 48 * HOUR),
+        follow: [],
+        options: [
+          { id: "tue", label: "Tuesday" },
+          { id: "wed", label: "Wednesday" },
+        ],
+        question: `Which day suits you, ${n}?`,
+        recommended: "tue",
+        title: `Book the plumber ${n}`,
+      })
+    )
+  );
+  const failing = spyOn(run, "begin").mockRejectedValue(new Error("down"));
+  try {
+    await gateCards(desk);
+  } finally {
+    failing.mockRestore();
+  }
+  const ids = new Set(cards.map((c) => c.id));
+  expect(
+    decisionsNow().filter((d) => ids.has(d.id) && d.delivered).length
+  ).toBe(15);
+});
+
+test("a bad moment's hold that ended is read again in code, on its stored readings: no second model call", async () => {
+  const desk = {
+    db: openDesk(join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")),
+    runtimes: {},
+  };
+  const d = await requestDecision("desk", {
+    agent: "agt_0123456789ab",
+    ask: "Pick a day",
+    context: "A made-up reason to ask.",
+    deadline: iso(clock().getTime() + 48 * HOUR),
+    follow: [],
+    options: [
+      { id: "tue", label: "Tuesday" },
+      { id: "wed", label: "Wednesday" },
+    ],
+    question: "Which day suits you?",
+    recommended: "tue",
+    title: "Book the plumber",
+  });
+  recordDelivered(d.id, {
+    // Its moment readings were of the bad moment: they never hold it again.
+    readings: { ...fine, canActNow: false, goodMoment: false },
+    rules: ["bad moment"],
+    until: iso(clock().getTime() - 1000),
+    verdict: "hold",
+  });
+  const calls = spyOn(run, "begin");
+  try {
+    await gateCards(desk);
+    expect(calls).not.toHaveBeenCalled();
+  } finally {
+    calls.mockRestore();
+  }
+  expect(decisionsNow().find((x) => x.id === d.id)?.delivered).toMatchObject({
+    rules: ["good moment"],
+    verdict: "deliver",
+  });
 });

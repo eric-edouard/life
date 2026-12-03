@@ -70,6 +70,18 @@ test("an agent's card not gated yet is pending yet open; held it is in no list u
   );
   expect(stateOf(id)).toBe("held");
   expect(stateOf(id, later(HOUR))).toBe("open");
+  // A bad moment's hold that ended goes back to the gate (pending), never straight to his phone; 12 hours on, delivered.
+  recordDelivered(
+    id,
+    {
+      rules: ["bad moment"],
+      until: later(HOUR).toISOString(),
+      verdict: "hold",
+    },
+    NOW
+  );
+  expect(deliveryOf(read(), later(HOUR))).toEqual({ state: "pending" });
+  expect(deliveryOf(read(), later(13 * HOUR))).toEqual({ state: "delivered" });
   recordDelivered(id, { silent: true, verdict: "deliver" }, NOW);
   expect(deliveryOf(read(), NOW)).toEqual({
     silent: true,
