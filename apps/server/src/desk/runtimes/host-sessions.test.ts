@@ -175,6 +175,8 @@ test("Codex's notice hook reads the tool's name alone: the door stays silent, an
     return new Response(p.stdout).text();
   };
   expect(await run({ tool_name: "mcp__desk__set_wait" })).toBe("");
+  // The connector's reads come wrapped from their source.
+  expect(await run({ tool_name: "mcp__life_connector__read_chats" })).toBe("");
   const out = await run({
     tool_name: "mcp__made_up__read",
     tool_response: '{"tool_name":"mcp__desk__x"}',

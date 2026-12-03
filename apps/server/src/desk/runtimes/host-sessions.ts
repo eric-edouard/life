@@ -18,7 +18,7 @@ import {
   isSecondLifeReading,
 } from "./connector-reads-server";
 import type { Agent } from "./contract";
-import { DOOR_TOOL, OUTSIDE_NOTICE } from "./tool-results";
+import { CONNECTOR_TOOL, DOOR_TOOL, OUTSIDE_NOTICE } from "./tool-results";
 
 // Host-side session, environment, and send-guard helpers shared across the desk's runtimes (`claude-sdk-runtime.ts`,
 // `codex-app-runtime.ts`, `pi-runtime.ts`) and door (`desk-door.ts`).
@@ -99,14 +99,15 @@ interface HookList {
 /**
  * The outside-result notice on Codex (`tool-results.ts`): its hooks can't rewrite a result (`updatedMCPToolOutput` is
  * refused, a block reads as a failed command; Codex 0.172), so a shell's or an MCP server's result but the door's gets
- * `OUTSIDE_NOTICE` beside it. Its web search runs at OpenAI, where no hook sees it.
+ * `OUTSIDE_NOTICE` beside it (the connector's reads come wrapped from their source: none). Its web search runs at OpenAI, where no hook sees it.
  */
 export const CODEX_NOTICE_HOOK = {
   // The call's JSON parsed for its tool's name alone (its input and result are content); no single quote in the script,
   // which sits in the shell's quotes.
   command: `BUN_BE_BUN=1 "$LIFE_BUN" -e '${[
     "const c = JSON.parse(await Bun.stdin.text());",
-    `if (!String(c.tool_name).startsWith(${JSON.stringify(DOOR_TOOL)})) {`,
+    "const t = String(c.tool_name);",
+    `if (!(t.startsWith(${JSON.stringify(DOOR_TOOL)}) || t.startsWith(${JSON.stringify(CONNECTOR_TOOL)}))) {`,
     `process.stdout.write(${JSON.stringify(
       JSON.stringify({
         hookSpecificOutput: {
