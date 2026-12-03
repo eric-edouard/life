@@ -34,4 +34,6 @@ for (let quiet = 0; quiet < 2 && performance.now() < until; ) {
   quiet = isTurnOpen() ? 0 : quiet + 1;
   await Bun.sleep(TICK_MS);
 }
+// Checkpointed before the driver reads its turns.
+d.db.close();
 process.exit(0);

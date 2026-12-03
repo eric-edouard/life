@@ -201,8 +201,11 @@ const isSending = (s: Descriptor): s is Sending =>
 
 interface ChatSource {
   name: string;
-  read: (since: Date) => SourceEvent[];
+  read: (since: Date, before?: Date) => SourceEvent[];
 }
+
+/** A send path's raw read of `s` (no deletions applied: it sends exactly what he approved), never past a replayed copy's clock. */
+const readRaw = (s: ChatSource, since: Date) => s.read(since, readEndOf());
 
 /** The one chat a draft names on source `s`, and the events read to find it. Throws `Not done: …`. */
 async function chatOf(
@@ -211,7 +214,7 @@ async function chatOf(
   send: SendPath,
   now: Date
 ) {
-  const events = s.read(new Date(now.getTime() - KNOWN_FOR));
+  const events = readRaw(s, new Date(now.getTime() - KNOWN_FOR));
   const byKey = events.filter((e) => e.chat === draft.to);
   const [person] = byKey.length
     ? []
@@ -257,7 +260,7 @@ async function readWhere(
     ? {
         chat: undefined,
         events: draft.onMessage
-          ? s.read(new Date(now.getTime() - KNOWN_FOR))
+          ? readRaw(s, new Date(now.getTime() - KNOWN_FOR))
           : [],
         name: draft.to,
       }
@@ -376,7 +379,7 @@ export function wroteSince(
         .filter((c) => c.draft.channel === s.name && c.draft.chat)
         .map((c) => c.since.getTime());
       return since.length > 0
-        ? [[s.name, s.read(new Date(Math.min(...since)), readEndOf())] as const]
+        ? [[s.name, readRaw(s, new Date(Math.min(...since)))] as const]
         : [];
     })
   );

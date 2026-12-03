@@ -304,10 +304,23 @@ export const ownTailsOf = (dir: string, sizes: Map<string, number>) =>
       : [];
   });
 
+/** `kept` with `tails` added after each path's earlier bytes. Pure. */
+export const keptOf = (
+  kept: Map<string, Buffer>,
+  tails: (readonly [string, Buffer])[]
+) =>
+  new Map([
+    ...kept,
+    ...tails.map(
+      ([p, b]) =>
+        [p, Buffer.concat([kept.get(p) ?? Buffer.alloc(0), b])] as const
+    ),
+  ]);
+
 /**
  * The copy's memory/ as commit `sha` holds it and truth/ as `truthSha` does (the window's last: `truth/` is never
  * migrated, so an older one may not parse with today's code), his deletions of today laid over (`deleted` corrections),
- * then what the copy itself wrote since its last morning (`own`, `ownTailsOf`: the door's decisions, instructions…) laid
+ * then what the copy itself wrote since its first morning (`own`, `ownTailsOf` kept by `keptOf`: the door's decisions, instructions…) laid
  * back on top, so the copy's desk store never points at lines a morning wiped.
  */
 // ponytail: a person he added to truth/ later is known from the first morning; only memory/ is as of the clock.
@@ -485,6 +498,8 @@ async function runReplay(
   let unpacked = "";
   const memory = join(dir, "data", "memory");
   let sizes = new Map<string, number>();
+  /** Everything the copy wrote since its first morning: each morning's nightly commit never holds it. */
+  let own = new Map<string, Buffer>();
   /** Each agent's token on the copy's connector: random per run, its claim the agent's name. */
   const tokenOf = new Map(
     agents.map((a) => [a.name, randomBytes(24).toString("base64url")])
@@ -501,8 +516,8 @@ async function runReplay(
       if (sha !== unpacked) {
         connector?.child.kill();
         await connector?.child.exited;
-        const own = unpacked ? ownTailsOf(memory, sizes) : [];
-        await unpackAt(join(dir, "data"), sha, last, own);
+        own = unpacked ? keptOf(own, ownTailsOf(memory, sizes)) : own;
+        await unpackAt(join(dir, "data"), sha, last, [...own]);
         unpacked = sha;
         writeFileSync(join(dir, "clock"), e.at);
         connector = await startConnector(dir, tokens);

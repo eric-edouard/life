@@ -9,6 +9,7 @@ import {
   groupScoreOf,
   isAsked,
   isUsefulIntent,
+  keptOf,
   ownTailsOf,
   ReplayCases,
   ruleScoreOf,
@@ -261,4 +262,16 @@ test("a Life card's preview is not an intent; its ask and an outside agent's car
       .filter(isAsked)
       .map((i) => i.agent)
   ).toEqual(["agt_aaaaaaaaaaaa", "hermes"]);
+});
+
+test("the copy's own lines are kept from its first morning on, never only the last day's", () => {
+  const day1 = keptOf(new Map(), [["decisions.jsonl", Buffer.from("a\n")]]);
+  const day2 = keptOf(day1, [
+    ["decisions.jsonl", Buffer.from("b\n")],
+    ["instructions.jsonl", Buffer.from("c\n")],
+  ]);
+  expect([...day2].map(([p, b]) => [p, b.toString()])).toEqual([
+    ["decisions.jsonl", "a\nb\n"],
+    ["instructions.jsonl", "c\n"],
+  ]);
 });
