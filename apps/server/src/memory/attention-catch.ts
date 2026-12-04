@@ -3,9 +3,9 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOnline } from "../models/llm";
 import {
+  chatItemOf,
   chunkCharsOf,
   chunksOf,
-  collectChatItems,
   screenChunk,
   screenChunks,
 } from "./attention-arrival";
@@ -22,6 +22,7 @@ import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
 import { quietly } from "./sources";
 import type { Resolve } from "./units";
 import { readPeople } from "./who";
+import { chatLines } from "./words";
 import { dayNow } from "./zones";
 
 // His `catch` rule ("tell me about X", Nod's "catch this next time") reaches what Life already screened: when he
@@ -43,8 +44,7 @@ const UNIT_BLIND = /^(project|matter):/;
  */
 export async function catchUpOnRule(
   line: Pick<OwnerInstruction, "scope">,
-  evidence: Pick<Evidence, "built" | "fileEvents"> &
-    Partial<Pick<Evidence, "fileLines">>,
+  evidence: Pick<Evidence, "built">,
   people: {
     nameOf: (ref: string) => string;
     refOf: (ref: string) => string;
@@ -69,7 +69,13 @@ export async function catchUpOnRule(
             people: unit.people.map(people.refOf),
           }).length > 0
       );
-  const { items } = collectChatItems({ ...evidence, built }, people, {}, now);
+  // Every line, not only what the arrival's gate lets through: his reply in a chat, or a group he never wrote in, may
+  // still hold what his rule asks to catch.
+  const items = built
+    .filter((b) => !b.unit.drop)
+    .flatMap((b) =>
+      chatLines(b, people.resolve).map((l) => chatItemOf(b, l, people))
+    );
   const chars = chunkCharsOf(
     readAttentionMatters(deletionsNow(), people.refOf, file),
     attentionRulesNow(now)

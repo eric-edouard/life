@@ -127,7 +127,30 @@ interface AppointmentCandidate {
   unitId: string;
 }
 
-export function collectChatItems(
+/** One line of a chat or mail unit as the stages read it: its source ref, its words with time and speaker, the people. */
+export function chatItemOf(
+  b: Built,
+  l: ReturnType<typeof chatLines>[number],
+  people: { nameOf: (ref: string) => string; refOf: (ref: string) => string }
+): AttentionBatchItem {
+  const { source } = b.unit;
+  return {
+    at: l.at,
+    channel: source,
+    people: [
+      ...new Set(
+        [l.speaker, ...b.unit.people]
+          .map((p) => people.refOf(p))
+          .filter((p) => p !== OWNER)
+      ),
+    ],
+    sourceRef: sourceRefOf(source, l.ref) || eventKey({ id: l.ref, source }),
+    text: messageLine(time(l.at), people.nameOf(l.speaker), l.text),
+    unitId: b.unit.id,
+  };
+}
+
+function collectChatItems(
   evidence: Pick<Evidence, "built" | "fileEvents"> &
     Partial<Pick<Evidence, "fileLines">>,
   people: {
@@ -169,34 +192,14 @@ export function collectChatItems(
     const keys: string[] = [];
     const itemRefs: string[] = [];
     for (const l of lines) {
-      const rawKey = eventKey({ id: l.ref, source: a.unit.unit.source });
-      const ref = sourceRefOf(a.unit.unit.source, l.ref) || rawKey;
-      const lineText = messageLine(
-        time(l.at),
-        people.nameOf(l.speaker),
-        l.text
-      );
-      formatted.push(lineText);
-      keys.push(rawKey);
-      itemRefs.push(ref);
+      const item = chatItemOf(a.unit, l, people);
+      formatted.push(item.text);
+      keys.push(eventKey({ id: l.ref, source: a.unit.unit.source }));
+      itemRefs.push(item.sourceRef);
       // A line an earlier tick screened stays out; its unit waits for the rest (`itemRefs`) before its keys are seen.
-      if (ref in seen) {
-        continue;
+      if (!(item.sourceRef in seen)) {
+        items.push(item);
       }
-      items.push({
-        at: l.at,
-        channel: a.unit.unit.source,
-        people: [
-          ...new Set(
-            [l.speaker, ...a.unit.unit.people]
-              .map((p) => people.refOf(p))
-              .filter((p) => p !== OWNER)
-          ),
-        ],
-        sourceRef: ref,
-        text: lineText,
-        unitId: a.unit.unit.id,
-      });
     }
     candidates.push({
       at: lines.at(-1)?.at ?? a.unit.unit.end,

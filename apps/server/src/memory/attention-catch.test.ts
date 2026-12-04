@@ -57,15 +57,32 @@ test("a catch rule screens again the days already seen, in its scope only, newes
           "The boiler quote is 900."
         ),
         unitOf("2", "person:p-two", "2026-11-30T10:00:00.000Z", "Lunch?"),
-        unitOf(
-          "3",
-          "person:p-one",
-          "2026-12-01T10:00:00.000Z",
-          "The plumber comes Friday."
-        ),
+        // He replied after it: the arrival's gate would drop the line; a catch reads it.
+        {
+          ...unitOf(
+            "3",
+            "person:p-one",
+            "2026-12-01T10:00:00.000Z",
+            "The plumber comes Friday."
+          ),
+          messages: [
+            {
+              at: "2026-12-01T10:00:00.000Z",
+              fromMe: false,
+              id: "3",
+              sender: "person:p-one",
+              text: "The plumber comes Friday.",
+            },
+            {
+              at: "2026-12-01T10:05:00.000Z",
+              fromMe: true,
+              id: "3b",
+              sender: "owner",
+              text: "Ok",
+            },
+          ],
+        },
       ],
-      fileEvents: [],
-      fileLines: new Map(),
     },
     people,
     {
@@ -79,9 +96,10 @@ test("a catch rule screens again the days already seen, in its scope only, newes
       now: new Date("2026-12-04T10:00:00.000Z"),
     }
   );
-  expect(res).toEqual({ applied: 0, items: 2 });
+  expect(res).toEqual({ applied: 0, items: 3 });
   expect(screened).toHaveLength(1);
-  const [first, second] = screened[0] ?? [];
+  const [reply, first, second] = screened[0] ?? [];
+  expect(reply).toContain("Ok");
   expect(first).toContain("plumber");
   expect(second).toContain("boiler");
 });
