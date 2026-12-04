@@ -91,4 +91,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
     public let doneSeen: Check.DoneSeen?
     /// The lines the answer wrote, in order.
     public let done: [Line]?
+
+    /// Whether Life kept the ask open after it: a look that saw nothing sure (he reads its line and may tap again).
+    public var leavesOpen: Bool { doneSeen.map { $0.state != .seen } ?? false }
 }
