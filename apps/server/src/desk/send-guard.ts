@@ -265,7 +265,7 @@ const SETS_ENV = /^\w+=/;
 const COMMANDS = /&&|\|\||[;|\n()`]|(?<!>)&(?!>)/;
 const SPACES = /\s+/;
 /** A write to a file by redirection (`>`, `>>`), never an fd duplication (`2>&1`) or `/dev/null`; quoted text is one word, never shell. */
-const FILE_REDIRECT = /(^|[^<>&\d-])\d*>>?\s*(?!&|\/dev\/null\b)[^\s|;&]/;
+const FILE_REDIRECT = /(^|[^<>\d-])\d*>>?\s*(?!&|\/dev\/null\b)[^\s|;&]/;
 const QUOTED = /'[^']*'|"[^"]*"/g;
 /** How a redirection's write is named in the action log: never its path. */
 const REDIRECT_WRITE = "> file";

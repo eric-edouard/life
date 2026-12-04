@@ -393,6 +393,11 @@ test("an agent's act names the programs a shell ran and the files written, never
   // A write by redirection is an act, named without its path; fd duplications, /dev/null and quoted text are not.
   expect(programsOf("echo x >> notes.md")).toEqual(["> file"]);
   expect(programsOf('echo x > "my notes.md"')).toEqual(["> file"]);
+  expect(programsOf("make &> out.log; make &>> out.log")).toEqual([
+    "make",
+    "> file",
+  ]);
+  expect(programsOf("make &> /dev/null")).toEqual(["make"]);
   expect(programsOf("cat a>b && ls 2> err.log")).toEqual(["> file"]);
   expect(
     programsOf('ls 2>&1 >/dev/null; rg x 2> /dev/null; echo "a > b"')
