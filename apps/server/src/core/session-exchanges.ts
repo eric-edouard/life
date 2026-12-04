@@ -98,7 +98,7 @@ const didOf = (
   name: string | undefined,
   args: unknown,
   id: unknown
-): Parsed[] => {
+): (Exchange & { id?: string })[] => {
   const parsedArgs = typeof args === "string" ? (parsed(args) ?? args) : args;
   return one(at, "did", `${name} ${argsOf(args)}`).map((e) => ({
     ...e,
@@ -252,19 +252,125 @@ type CodexItem = Omit<Block, "content"> & {
   role?: string;
 };
 
-/** A Codex tool item: a call (`local_shell_call`'s command its `action`'s) or its output; none for anything else. */
+const ESCAPED: Record<string, string> = { n: "\n", r: "\r", t: "\t" };
+
+/** The JavaScript string literal opening at `src[i]` (`"`, `'` or a backquote; a template's `${…}` kept as written): its value and closing index. */
+function literalAt(src: string, i: number) {
+  const quote = src[i];
+  if (!(quote === '"' || quote === "'" || quote === "`")) {
+    return;
+  }
+  let value = "";
+  let j = i + 1;
+  while (j < src.length && src[j] !== quote) {
+    const isEscape = src[j] === "\\";
+    const c = src[isEscape ? j + 1 : j] ?? "";
+    value += isEscape ? (ESCAPED[c] ?? c) : c;
+    j += isEscape ? 2 : 1;
+  }
+  return j < src.length ? { end: j, value } : undefined;
+}
+
+/** `src` with every string literal's contents blanked, same length: what is left is code. */
+function codeOnlyOf(src: string) {
+  let code = "";
+  while (code.length < src.length) {
+    const quoted = literalAt(src, code.length);
+    code += quoted
+      ? `${src[code.length]}${" ".repeat(quoted.end - code.length - 1)}${src[quoted.end]}`
+      : src[code.length];
+  }
+  return code;
+}
+
+/** The index of the `)` closing the parenthesis open just before `from` in `code` (string literals blanked). */
+function closingOf(code: string, from: number) {
+  let depth = 1;
+  let i = from;
+  while (i < code.length) {
+    depth += Number(code[i] === "(") - Number(code[i] === ")");
+    if (depth === 0) {
+      return i;
+    }
+    i += 1;
+  }
+  return i;
+}
+
+/** A key of an object literal followed by a string literal (`cmd:"…"`, `'path': '…'`). */
+const LITERAL_KEY = /["']?(\w+)["']?\s*:\s*(?=["'`])/g;
+/** A tool call in code mode's script: `tools.<name>(`. */
+const TOOL_CALL = /(?<![\w.$])tools\.(\w+)\s*\(/g;
+
+/** A call's arguments as `changesOf` reads them: a first string argument (a patch's text), else each key given a string literal (its first). */
+function literalArgsOf(source: string) {
+  const first = literalAt(source, 0);
+  if (first) {
+    return first.value;
+  }
+  const args: Record<string, string> = {};
+  for (const k of source.matchAll(LITERAL_KEY)) {
+    const v = literalAt(source, (k.index ?? 0) + k[0].length);
+    if (k[1] && v && !Object.hasOwn(args, k[1])) {
+      args[k[1]] = v.value;
+    }
+  }
+  return args;
+}
+
+/**
+ * The tool calls a Codex code mode script makes (0.173: one `exec` call, its input JavaScript calling
+ * `tools.<name>(…)`), read from its source with string literals blanked, so a command's text never reads as a call:
+ * each one's name, its arguments' source, and those arguments as `changesOf` reads them (`literalArgsOf`).
+ */
+export function scriptCallsOf(script: string) {
+  const code = codeOnlyOf(script);
+  return [...code.matchAll(TOOL_CALL)].map((m) => {
+    const from = (m.index ?? 0) + m[0].length;
+    const source = script.slice(from, closingOf(code, from)).trim();
+    return { args: literalArgsOf(source), name: m[1] ?? "", source };
+  });
+}
+
+/** A code mode `exec`'s exchanges: one per tool call its script makes (`scriptCallsOf`), the call id kept only by a lone command (its output can't say whose outcome it holds); the script whole when it calls none. */
+function codeModeOf(at: unknown, script: string, id: unknown): Parsed[] {
+  const calls = scriptCallsOf(script);
+  if (!calls.length) {
+    return didOf(at, "exec", script, id);
+  }
+  const dids = calls.flatMap((c) =>
+    didOf(at, c.name, c.args, undefined).map((d) => ({
+      ...d,
+      text: cut(`${c.name} ${c.source}`),
+    }))
+  );
+  const commands = dids.filter((d) => d.command);
+  return commands.length === 1 && typeof id === "string"
+    ? dids.map((d) => (d === commands[0] ? { ...d, id } : d))
+    : dids;
+}
+
+/** A Codex tool item: a call (`local_shell_call`'s command its `action`'s; code mode's `exec` read by `codeModeOf`) or its output (code mode's `Script failed` its error flag); none for anything else. */
 function codexToolOf(at: unknown, p: CodexItem): Parsed[] | undefined {
+  if (p.type === "custom_tool_call" && p.name === "exec") {
+    return codeModeOf(
+      at,
+      typeof p.input === "string" ? p.input : "",
+      p.call_id
+    );
+  }
   if (p.type === "function_call" || p.type === "custom_tool_call") {
     return didOf(at, p.name, p.arguments ?? p.input, p.call_id);
   }
   if (p.type === "local_shell_call") {
     return didOf(at, p.type, p.action, p.call_id);
   }
-  if (
-    p.type === "function_call_output" ||
-    p.type === "custom_tool_call_output"
-  ) {
+  if (p.type === "function_call_output") {
     return resultOf(p.call_id, p.output);
+  }
+  if (p.type === "custom_tool_call_output") {
+    const failed = resultTextOf(p.output).startsWith("Script failed");
+    return resultOf(p.call_id, p.output, failed || undefined);
   }
 }
 

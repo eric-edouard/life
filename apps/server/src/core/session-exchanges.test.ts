@@ -379,3 +379,112 @@ test("replay-reason-of-its-turn: a session's turns cut at each message it was to
     { calls: [], said: "The gift is bought." },
   ]);
 });
+
+// codex-code-mode-delta (life#2187): Codex 0.173 runs in code mode, every call one `exec` script calling
+// `tools.<name>(…)`; the handoff reads the commands, edits and outcomes inside it as for bare tools.
+test("codex-code-mode-delta: an exec script's commands, patches and outcomes read as bare tools'", () => {
+  const item = (payload: unknown) =>
+    line({ payload, timestamp: AT, type: "response_item" });
+  const exec = (call_id: string, input: string) =>
+    item({ call_id, input, name: "exec", type: "custom_tool_call" });
+  const output = (call_id: string, head: string, body: string) =>
+    item({
+      call_id,
+      output: [
+        {
+          text: `${head}\nWall time 0.1 seconds\nOutput:\n`,
+          type: "input_text",
+        },
+        { text: body, type: "input_text" },
+      ],
+      type: "custom_tool_call_output",
+    });
+  const codex = codexExchangesOf([
+    exec(
+      "e1",
+      'text(await tools.exec_command({cmd:"bun test src/a.test.ts"}))\n'
+    ),
+    output(
+      "e1",
+      "Script completed",
+      '{"exit_code":1,"output":"FAIL src/a.test.ts"}'
+    ),
+    exec(
+      "e2",
+      'text(await tools.apply_patch("*** Begin Patch\\n*** Update File: src/a.ts\\n@@\\n-x\\n+y\\n*** End Patch"))'
+    ),
+    output("e2", "Script completed", "Success."),
+    // Two commands: the output can't say whose outcome it is; a command naming `tools.x(` is no call.
+    exec(
+      "e3",
+      "const r=await Promise.allSettled([tools.exec_command({cmd:`rg 'tools.fake(' src`,workdir:'/w'}),tools.exec_command({'cmd':'git status'})]);text(r)"
+    ),
+    output("e3", "Script failed", "boom"),
+    exec(
+      "e4",
+      'const r=await tools.exec_command({cmd:"ls nope"});text(r.output)'
+    ),
+    output("e4", "Script failed", "TypeError"),
+    exec("e5", 'await tools.mcp__desk__finish({said:"done"})'),
+    exec("e6", "text(ALL_TOOLS.length)"),
+  ]);
+  expect(
+    codex.map(({ command, failing, files, outcome, text }) => ({
+      command,
+      failing,
+      files,
+      outcome,
+      text: text.split(" ")[0],
+    }))
+  ).toEqual([
+    {
+      command: "bun test src/a.test.ts",
+      failing: ["src/a.test.ts"],
+      files: undefined,
+      outcome: "exit 1",
+      text: "exec_command",
+    },
+    {
+      command: undefined,
+      failing: undefined,
+      files: ["src/a.ts"],
+      outcome: undefined,
+      text: "apply_patch",
+    },
+    {
+      command: "rg 'tools.fake(' src",
+      failing: undefined,
+      files: undefined,
+      outcome: undefined,
+      text: "exec_command",
+    },
+    {
+      command: "git status",
+      failing: undefined,
+      files: undefined,
+      outcome: undefined,
+      text: "exec_command",
+    },
+    {
+      command: "ls nope",
+      failing: undefined,
+      files: undefined,
+      outcome: "failed",
+      text: "exec_command",
+    },
+    {
+      command: undefined,
+      failing: undefined,
+      files: undefined,
+      outcome: undefined,
+      text: "mcp__desk__finish",
+    },
+    {
+      command: undefined,
+      failing: undefined,
+      files: undefined,
+      outcome: undefined,
+      text: "exec",
+    },
+  ]);
+});

@@ -644,7 +644,7 @@ async function deltaOf(
   }
   const { isWhole, text } = deltaTextOf(exchanges, deltaCharsOf(to.runtime));
   return [
-    `What its last session did since those notes (${isWhole ? "all of it" : "the newest of it"}: the files it changed, the commands it ran, what it was told, what it said, what it did), read from that session:`,
+    `What its last session did since those notes (${isWhole ? "all of it" : "the newest of it"}: the files it changed, the commands it ran, what it was told, what it said, what it did), read from that session. Where you work in files, read \`git status\` and \`git diff\` first: the workspace beats this record.`,
     asDataOf("move_delta", text),
   ];
 }
