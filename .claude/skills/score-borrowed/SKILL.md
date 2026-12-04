@@ -14,7 +14,9 @@ score every item out of 10. Last results: `docs/research/*-borrowed-features/rep
    report):
    ```sh
    R=~/Library/Caches/life-references
-   pin() { [ -d "$R/$1" ] || git clone -q "$2" "$R/$1"; git -C "$R/$1" fetch -q origin "$3" && git -C "$R/$1" checkout -q "$3"; }
+   # Shallow, and LFS skipped: a full fetch of Cindy (2.5 GB) took over 10 minutes.
+   pin() { [ -d "$R/$1" ] || git init -q "$R/$1"; git -C "$R/$1" fetch -q --depth 1 "$2" "$3" &&
+     GIT_LFS_SKIP_SMUDGE=1 git -C "$R/$1" -c filter.lfs.process= -c filter.lfs.required=false checkout -q -f "$3"; }
    pin nod https://github.com/n8n-io/nod d651cfb0bdc8f219a3acb5f7be9a312d95290226
    pin cindy https://github.com/makecindy/cindy 664534a3c58524c2280757537c46b14909f316f0
    ```
