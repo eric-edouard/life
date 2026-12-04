@@ -13,6 +13,12 @@ import { clock, daysBefore, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
 import { setSettings } from "../core/settings";
 import { queuedEvents } from "../host/desk-read";
+import { recordAttentionControl } from "../memory/attention-controls";
+import {
+  appendAttentionMatter,
+  readAttentionMatters,
+} from "../memory/attention-store";
+import { NO_DELETIONS } from "../memory/deletions";
 import { UNITS } from "../memory/memory-files";
 import { dayStart, localDate } from "../memory/zones";
 import type { AttentionMatter } from "../records/attention";
@@ -370,6 +376,31 @@ test("a message already queued for any agent wakes no one again; else Personal o
     "people",
     "source",
   ]);
+});
+
+test("a mark of a matter he moved since the poll read it is dropped: his Dismiss stands", async () => {
+  const s = setup();
+  const agent = await s.waiting();
+  advance(5 * MIN);
+  const arrivals = arrivalsOf(
+    [["whatsapp|whatsapp:9", ["person:ana"], clock().toISOString()]],
+    [unitOf()]
+  );
+  const m = arrivals.attentionMatters[0] as AttentionMatter;
+  appendAttentionMatter(m, ARRIVAL_FILE);
+  queue(s.desk.db, "message.received", [
+    { assignment: asgOf(s.desk, agent), eventId: "whatsapp:9", payload: {} },
+  ]);
+  const states = () =>
+    readAttentionMatters(NO_DELETIONS, undefined, ARRIVAL_FILE).map(
+      (x) => x.state
+    );
+  await pollArrivals(s.desk, readPeopleOnce(), arrivals);
+  expect(states()).toEqual(["offered"]);
+  recordAttentionControl(m.id, { kind: "dismiss" }, { file: ARRIVAL_FILE });
+  // The same poll's read, from before his Dismiss: its mark is stale.
+  await pollArrivals(s.desk, readPeopleOnce(), arrivals);
+  expect(states()).toEqual(["dismissed"]);
 });
 
 test("a desk tick's confirmed arrivals of several people, from chat, mail and voice, each wake Personal once with its facts", async () => {

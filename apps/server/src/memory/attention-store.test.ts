@@ -470,6 +470,22 @@ test("markOfferedForInbox advances state and notifiedAt when Desk is off (#1980)
   expect(live?.notifiedAt).toBe(now.toISOString());
 });
 
+test("markOfferedForInbox drops a mark on a matter he moved since it was read: his Dismiss stands", () => {
+  const file = tempFile();
+  const { rev1 } = deletedSecondRevision(file);
+  const read = readAttentionMatters(NO_DELETIONS, undefined, file).map((m) => ({
+    ...m,
+    delivery: "offer" as const,
+    impact: "high" as const,
+  }));
+  recordAttentionControl(rev1.id, { kind: "dismiss" }, { file });
+  expect(
+    markOfferedForInbox(new Date("2026-12-01T12:00:00.000Z"), file, read)
+  ).toBe(0);
+  const [live] = readAttentionMatters(NO_DELETIONS, undefined, file);
+  expect(live?.state).toBe("dismissed");
+});
+
 test("probably_done attention matter emits an ending check (#1988)", () => {
   const created = applyUpsert(
     undefined,

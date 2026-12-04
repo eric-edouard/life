@@ -167,15 +167,17 @@ export function readAttentionMatters(
 
 /**
  * Advances `notifiedAt` / `notifiedVersions` / `state: "offered"` for offerable attention matters
- * when Desk is off, so inbox-only users do not re-trigger `shouldInterrupt` indefinitely.
+ * when Desk is off, so inbox-only users do not re-trigger `shouldInterrupt` indefinitely. A mark on a matter moved since
+ * `matters` was read is dropped (`appendUnlessMoved`).
  */
 export function markOfferedForInbox(
   now: Date = clock(),
-  file = ATTENTION_MATTERS
+  file = ATTENTION_MATTERS,
+  matters = readAttentionMatters(deletionsNow(), undefined, file)
 ): number {
   let count = 0;
   const at = now.toISOString();
-  for (const m of readAttentionMatters(deletionsNow(), undefined, file)) {
+  for (const m of matters) {
     if (
       shouldInterrupt(m, now) &&
       appendUnlessMoved(markOffered(m, at), file)
