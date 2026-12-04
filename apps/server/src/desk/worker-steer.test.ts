@@ -1,0 +1,54 @@
+import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { agentOf } from "../host/desk-read";
+import { register, setWait } from "./agent-actions";
+import { steerRunningTurns } from "./agent-turns/run-agent-turn";
+import { wakeDue } from "./desk-clock";
+import { ANA, ahead, on, setup } from "./test-desk";
+
+// A message arriving while a worker's turn runs steers that turn (Nod's steer), not only the main session's.
+
+afterEach(() => setSystemTime());
+
+/** A worker whose first turn is under way. */
+async function running() {
+  const t = setup();
+  const id = register(t.desk, {
+    brief: "Test brief: follow up with Ana",
+    folder: t.dir,
+    runtime: "fake",
+  });
+  await wakeDue(t.desk);
+  // Its run's `begun` settles: the turn is under way.
+  await Bun.sleep(0);
+  return { ...t, id, ref: agentOf(t.desk.db, id)?.session ?? "" };
+}
+
+test("an event queued mid-turn steers the running turn, once, and its end consumes it", async () => {
+  const { desk, end, eventRow, fake, id, queue, ref } = await running();
+  queue(id, "whatsapp:m1");
+  await steerRunningTurns(desk);
+  await steerRunningTurns(desk);
+  expect(fake.steered).toHaveLength(1);
+  expect(fake.steered[0]?.ref).toBe(ref);
+  expect(fake.steered[0]?.text).toContain("message.received {}");
+  expect(eventRow(id, "whatsapp:m1")?.handed).toBe(1);
+  await setWait(desk, on(desk, id), {
+    events: [ANA],
+    reason: "Ana's reply",
+    until: ahead(60_000 * 60),
+  });
+  await end(id);
+  expect(eventRow(id, "whatsapp:m1")?.consumed_at).not.toBeNull();
+});
+
+test("a refused steer leaves the event queued for the next wake", async () => {
+  const { desk, eventRow, fake, id, queue } = await running();
+  fake.isSteerless = true;
+  queue(id, "whatsapp:m1");
+  await steerRunningTurns(desk);
+  expect(fake.steered).toHaveLength(0);
+  expect(eventRow(id, "whatsapp:m1")).toMatchObject({
+    consumed_at: null,
+    handed: 0,
+  });
+});

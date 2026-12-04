@@ -5,9 +5,15 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { PI_EXTENSION_ENV } from "./pi-extension";
-import { compactAtOf, piRuntime, sessionConfigOf } from "./pi-runtime";
+import {
+  compactAtOf,
+  compactionOf,
+  PI_CLI,
+  piRuntime,
+  sessionConfigOf,
+} from "./pi-runtime";
 import { closeDanglingCalls, INTERRUPTED } from "./pi-session-repair";
 import { setupPiRuntime } from "./test-pi-runtime";
 
@@ -77,6 +83,46 @@ test("a turn's end compacts at a share of the model's window; with no window kno
   expect(COMPACT_AT).toBe(419_430);
   expect(compactAtOf(300_000)).toBe(120_000);
   expect(compactAtOf(undefined)).toBe(Number.POSITIVE_INFINITY);
+});
+
+test("a rate limit, a quota or a server error is never read as a context overflow; an overflow still is (the patched pi)", async () => {
+  // The chunk of pi's bundle that holds pi-ai's `isContextOverflow`, as root `patchedDependencies` patches it.
+  const { isContextOverflow } = await import(
+    join(dirname(PI_CLI), "chunks", "chunk-P5VHIEWH.js")
+  );
+  const isOverflow = (errorMessage: string) =>
+    isContextOverflow({
+      errorMessage,
+      stopReason: "error",
+      usage: { cacheRead: 0, input: 0, output: 0 },
+    });
+  expect(
+    isOverflow("429 Too many tokens, please wait before trying again.")
+  ).toBe(false);
+  expect(
+    isOverflow("openai API error (503): token limit exceeded upstream")
+  ).toBe(false);
+  expect(isOverflow("Error: insufficient_quota, too many tokens")).toBe(false);
+  expect(isOverflow("prompt is too long: 213462 tokens > 200000 maximum")).toBe(
+    true
+  );
+});
+
+test("a small window compacts inside its window and keeps only part of it whole; a large one as before", () => {
+  // 32k: pi's 16k reserve, an eighth kept whole (pi's 20k would keep everything and summarize nothing).
+  expect(compactionOf(32_768)).toEqual({
+    keepRecentTokens: 4096,
+    reserveTokens: 16_384,
+  });
+  // 8k: pi's 16k reserve would trigger at once; half of it instead.
+  expect(compactionOf(8192)).toEqual({
+    keepRecentTokens: 1024,
+    reserveTokens: 4096,
+  });
+  expect(compactionOf(1_048_576)).toEqual({
+    keepRecentTokens: 20_000,
+    reserveTokens: 1_048_576 - 2 * COMPACT_AT,
+  });
 });
 
 test("a session left with a call that has no result resumes with that call closed as interrupted, its outcome unknown", async () => {

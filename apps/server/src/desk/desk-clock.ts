@@ -58,7 +58,11 @@ import {
   endUnbegunTurns,
   stopWithdrawn,
 } from "./agent-turns/recover-agent-turns";
-import { runAgentTurn, selectQueuedEvents } from "./agent-turns/run-agent-turn";
+import {
+  runAgentTurn,
+  selectQueuedEvents,
+  steerRunningTurns,
+} from "./agent-turns/run-agent-turn";
 import {
   type SelectedEvent,
   sessionAgentFor,
@@ -638,7 +642,7 @@ export async function wakeDue(desk: Desk) {
 }
 
 /**
- * One tick of the clock: his word about his agents, each move one step on (`advanceMoves`), his complaints for the caretaker and his spoken asks for the main session (before the hand-out may take the last place), his intentions (`openIntentions`), when the poll is due the one-off projects still waiting for their agent (`openOneOffProjects`, before the turns due: a crash's catch-up), the hand-out (at most one start, a look every 10 minutes), his answers, the turns that never began, then the turns due (a new
+ * One tick of the clock: his word about his agents, each move one step on (`advanceMoves`), his complaints for the caretaker and his spoken asks for the main session (before the hand-out may take the last place), his intentions (`openIntentions`), when the poll is due the one-off projects still waiting for their agent (`openOneOffProjects`, before the turns due: a crash's catch-up), the hand-out (at most one start, a look every 10 minutes), his answers, the turns that never began, what came for the running turns (`steerRunningTurns`), then the turns due (a new
  * agent's first turn never waits behind the polls), then, when their poll is due, what each runtime's block is, the messages, the calls that ended, the recordings, the
  * assignments whose matter is over for them, the fold (each matter to the agent that takes it), the hand-outs with no card in time and the turns lost to a restart (what they queue is woken next tick). The calls come after the messages, so a chat's messages and its call that ended are one burst; the event channels a wait names after the calls (`pollChannels`).
  */
@@ -669,6 +673,8 @@ export async function tick(desk: Desk, isPollDue = true) {
   pollAnswers(desk);
   pollHandBacks(desk);
   await endUnbegunTurns(desk);
+  // What came for a running worker turn reaches it now, not at its next wake.
+  await steerRunningTurns(desk);
   await wakeDue(desk);
   await gateCards(desk).catch((error: unknown) =>
     log("desk.gate", { ...errorOf(error), ok: false })

@@ -236,23 +236,32 @@ export const markTurnBegun = (db: Desk["db"], turn: number) =>
     }
     db.run("update turn set begun_at = ? where id = ?", [now(), turn]);
     log("desk.turn", { assignment: t.assignment_id, phase: "begun", turn });
-    const selected = activeTurnOf(db, turn)?.selectedEvents;
-    if (selected && selected.length > 0) {
-      for (const e of selected) {
-        const { changes } = db.run(
-          "update event set handed = handed + 1 where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null",
-          [e.assignmentId, e.rowid, e.eventId, e.receivedAt]
-        );
-        if (changes > 0) {
-          db.run(
-            "insert or ignore into turn_event (turn_id, assignment_id, event_rowid, event_id, received_at) values (?, ?, ?, ?, ?)",
-            [turn, e.assignmentId, e.rowid, e.eventId, e.receivedAt]
-          );
-        }
-      }
-    }
+    handEventsTo(db, turn, activeTurnOf(db, turn)?.selectedEvents ?? []);
     return true;
   })();
+
+/**
+ * Hands the exact event rows `events` to turn `turn` (call inside a transaction): `handed` + 1 on each still queued,
+ * and a `turn_event` row, so the turn's settlement consumes or drops only them.
+ */
+export function handEventsTo(
+  db: Desk["db"],
+  turn: number,
+  events: readonly SelectedEvent[]
+) {
+  for (const e of events) {
+    const { changes } = db.run(
+      "update event set handed = handed + 1 where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null",
+      [e.assignmentId, e.rowid, e.eventId, e.receivedAt]
+    );
+    if (changes > 0) {
+      db.run(
+        "insert or ignore into turn_event (turn_id, assignment_id, event_rowid, event_id, received_at) values (?, ?, ?, ?, ?)",
+        [turn, e.assignmentId, e.rowid, e.eventId, e.receivedAt]
+      );
+    }
+  }
+}
 
 /** Watches `run` of turn `turn`, marking begun and settling when it ends. */
 export function watchTurnRun(desk: Desk, turn: number, run: Run) {
