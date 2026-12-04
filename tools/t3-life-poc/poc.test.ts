@@ -189,4 +189,7 @@ test("a filter polls its events: payments alone their own, a chat its messages a
   );
   expect(names({ channels: ["mail"], person: "Test Ana" })).toHaveLength(1);
   expect(names({ chat: "x", text_matches: "zort" })).toHaveLength(1);
+  expect(names({ channels: ["phone"], person: "Test Ana" })).toEqual([
+    ["call.ended", { channels: ["phone"], person: "Test Ana" }],
+  ]);
 });

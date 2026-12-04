@@ -2,9 +2,10 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, iso, MIN } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import type { Payment } from "../payments/contract";
+import type { Stay } from "../sources/voice-server";
 import { pollChannelEvents } from "./channel-events-poll";
 import type { CallPayload } from "./ended-calls";
-import { paymentsChannelOf } from "./event-channels";
+import { paymentsChannelOf, placesChannelOf } from "./event-channels";
 import { listEvents } from "./event-poll";
 
 // The connector's calls, payments and arrivals: each polls past its cursor, once per event, by the same filters as a
@@ -210,4 +211,34 @@ test("events/list names calls, payments and arrivals, never the watched pages", 
     expect.arrayContaining(["call.ended", "payment.booked", "stay.arrived"])
   );
   expect(names).not.toContain("watch.changed");
+});
+
+test("stay.arrived: an arrival near the point named comes once, its coordinates and never the place's name", async () => {
+  setSystemTime(START);
+  const stays: Stay[] = [];
+  const at = (latitude: number, place: string): Stay => ({
+    arrivedAt: clock().toISOString(),
+    latitude,
+    leftAt: null,
+    longitude: 2,
+    place,
+  });
+  const channels = [placesChannelOf(async () => stays)];
+  const poll = async (cursor: string | null) =>
+    await pollChannelEvents(
+      {
+        arguments: { latitude: 1, longitude: 2, radius_m: 200 },
+        cursor,
+        name: "stay.arrived",
+      },
+      channels
+    );
+  const first = await poll(null);
+  setSystemTime(START + 10 * MIN);
+  stays.push(at(1.0001, "Test Site"), at(1.1, "Test Elsewhere"));
+  const got = await poll(first.cursor);
+  expect(got.events).toHaveLength(1);
+  expect(got.events[0]?.data).toMatchObject({ latitude: 1.0001, longitude: 2 });
+  expect(JSON.stringify(got.events)).not.toContain("Test Site");
+  expect((await poll(got.cursor)).events).toEqual([]);
 });

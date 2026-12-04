@@ -13,10 +13,12 @@ const CHANNEL_EVENTS: Record<string, string> = {
   places: "stay.arrived",
 };
 const MAIL = new Set(["gmail", "mail"]);
+/** Apps that only hold calls: never `message.received`'s. */
+const CALLS_ONLY = new Set(["phone"]);
 
 /**
  * What one filter polls, with the arguments each event takes: a filter on payments or places alone polls their event;
- * any other polls `message.received`, and `call.ended` too when it could match a call (no words, not his own, a chat
+ * any other polls `message.received` (never for `phone`, calls only), and `call.ended` too when it could match a call (no words, not his own, a chat
  * app). As a desk wait: a filter naming a chat or person also wakes on its calls.
  */
 export function pollsOf(filter: Record<string, unknown>) {
@@ -39,5 +41,15 @@ export function pollsOf(filter: Record<string, unknown>) {
             name: "call.ended",
           },
         ];
-  return [{ args: filter, name: "message.received" }, ...call];
+  const messageApps = channels?.filter((c) => !CALLS_ONLY.has(c));
+  const message =
+    messageApps && messageApps.length === 0
+      ? []
+      : [
+          {
+            args: messageApps ? { ...filter, channels: messageApps } : filter,
+            name: "message.received",
+          },
+        ];
+  return [...message, ...call];
 }

@@ -35,8 +35,8 @@ import { filterRefusalOf } from "./wait-filters";
 // category; an arrival's time and coordinates. Never words: the agent reads them itself (`fetch`, `read_payments`,
 // `read_places_visited`), as it already may.
 // Each read looks back (calls 7 days, payments 35, arrivals 48 h) since a sync can come late, so the cursor is not an
-// instant: it is when the poll started (`since`) and the ids it already handed (`seen`), each dropped once the read no
-// longer returns it. Life keeps nothing.
+// instant: it is when the poll started (`since`) and the ids it already handed (`seen`), each kept past every read's
+// look-back (`SEEN_FOR`). Life keeps nothing.
 
 /** How often an agent should poll these: they come minutes after the fact. */
 const CHANNEL_POLL_MS = 60_000;
@@ -243,20 +243,20 @@ export async function pollChannelEvents(
     resultType: "complete",
     truncated: false,
   });
-  let read: ReadEvent[];
+  let matching: ReadEvent[];
+  let handed: ReadEvent[];
   try {
-    read = await poll.read(now, people);
+    matching = (await poll.read(now, people)).filter(
+      (e) => isOnOrAfter(e, iso(since)) && isMatch(e.matchable)
+    );
+    handed = cursor
+      ? await heardOf(matching.filter((e) => !(e.eventId in cursor.seen)))
+      : [];
   } catch (error) {
     log("source.read", { ...errorOf(error), ok: false, what: p.name });
     // A first poll that could not read starts again from no cursor, so nothing before it is ever handed.
     return answer(cursor?.seen ?? null, []);
   }
-  const matching = read.filter(
-    (e) => isOnOrAfter(e, iso(since)) && isMatch(e.matchable)
-  );
-  const handed = cursor
-    ? await heardOf(matching.filter((e) => !(e.eventId in cursor.seen)))
-    : [];
   // A first poll only marks what matches already. An id is kept past every read's look-back, never by its presence
   // in this read: a source unreadable for a while would hand its events again.
   const kept = Object.entries(cursor?.seen ?? {}).filter(

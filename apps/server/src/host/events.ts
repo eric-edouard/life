@@ -85,7 +85,7 @@ const DECISION_EVENT_OF: Record<
 /** The decision events, the one list (the connector's poll, the desk's wake at once). */
 export const DECISION_EVENTS = Object.keys(DECISION_EVENT_OF);
 /** How often an agent should poll when nothing is waiting. */
-export const NEXT_POLL_MS = 30_000;
+const NEXT_POLL_MS = 30_000;
 /** How long a poll waits for its page's voice notes to be heard. */
 const HEAR_VOICE_NOTES_MS = 60_000;
 // The extension's provisional error code for an unknown event name.
