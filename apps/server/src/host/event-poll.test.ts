@@ -9,7 +9,7 @@ import * as platform from "../core/platform";
 import { setSettings } from "../core/settings";
 import { recordDelivered } from "../memory/decision-delivery";
 import { DECISIONS, DECISIONS_VERSION, Line } from "../memory/decision-lines";
-import { answerDecision } from "../memory/decisions";
+import { answerDecision, withdrawDeletedCards } from "../memory/decisions";
 import { pollEvents } from "./event-poll";
 
 // `ask.received`: his asks still waiting, past the cursor, for the answerer alone, each with his words and the talk
@@ -83,12 +83,16 @@ test("only the answerer the setting names polls his asks", async () => {
 
 // Regression (4 Dec 2026): he answered a card, then asked "send it on WhatsApp too"; the answerer saw only the talk,
 // not the card, so it could not know what "it" was.
-test("each ask carries the cards around it: what was asked, his answer and the drafts", async () => {
+test("each ask carries the cards around it: what was asked, his answer and the drafts; none withdrawn", async () => {
   const first = await poll(null);
   const asked = new Date(Date.now() - 60_000);
   const id = "dec_0000000000c1";
-  appendJsonl(DECISIONS, Line, [
-    {
+  // Regression (PR review, 4 Dec): a withdrawn card read "not answered yet" though gone from his thread.
+  const gone = "dec_0000000000c2";
+  appendJsonl(
+    DECISIONS,
+    Line,
+    [id, gone].map((cardId) => ({
       asker: "planner",
       at: asked.toISOString(),
       context: "",
@@ -99,7 +103,7 @@ test("each ask carries the cards around it: what was asked, his answer and the d
         text: "Quick update: all green.",
         to: "Team",
       },
-      id,
+      id: cardId,
       kind: "asked",
       links: [],
       onSilence: null,
@@ -110,10 +114,13 @@ test("each ask carries the cards around it: what was asked, his answer and the d
       question: "Send this update?",
       schemaVersion: DECISIONS_VERSION,
       title: "Send the status update in LINE",
-    },
-  ]);
-  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
+    }))
+  );
+  for (const c of [id, gone]) {
+    recordDelivered(c, { rules: ["good moment"], verdict: "deliver" }, asked);
+  }
   await answerDecision(id, ["skip"], undefined, { via: "connector" });
+  withdrawDeletedCards([gone]);
   db.run(
     "insert into thread_entry (asked_at, words, screen) values (?, ?, ?)",
     [
@@ -127,7 +134,6 @@ test("each ask carries the cards around it: what was asked, his answer and the d
   expect(e?.data).toHaveProperty("cards", [
     {
       answer: { at: expect.any(String), note: null, options: ["Skip"] },
-      ask: "Send this update?",
       at: asked.toISOString(),
       drafts: [
         { channel: "line", text: "Quick update: all green.", to: "Team" },

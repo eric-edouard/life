@@ -436,8 +436,8 @@ export function conversationAroundOf(db: Database, entry: number) {
 
 /**
  * The cards in his thread around his ask at `at` (`ask.received`'s `cards`): delivered, asked before it, asked or
- * answered within `DAY` before it, up to `AROUND` by latest, oldest first; none he deleted, as `readThread` hides them.
- * Each: what was asked, his answer (its options' labels and his note), whether every draft went, and its drafts (where, and the
+ * answered within `DAY` before it, up to `AROUND` by latest, oldest first; none he deleted, withdrawn or lapsed (gone from
+ * his thread). Each: its title, his answer (its options' labels and his note), whether every draft went, and its drafts (where, and the
  * words), so "send it there too" finds what he just sent (4 Dec 2026).
  */
 export function cardsAroundOf(at: string) {
@@ -451,6 +451,8 @@ export function cardsAroundOf(at: string) {
         d.at <= at &&
         lastOf(d) >= from &&
         deliveryOf(d, now).state === "delivered" &&
+        d.state !== "withdrawn" &&
+        d.state !== "lapsed" &&
         !gone.has(d.id)
     )
     .toSorted((a, b) => lastOf(a).localeCompare(lastOf(b)))
@@ -465,7 +467,6 @@ export function cardsAroundOf(at: string) {
               .map((o) => o.label),
           }
         : null,
-      ask: d.ask ?? d.question,
       at: d.at,
       drafts: d.drafts.map((x) => ({
         channel: x.channel ?? null,

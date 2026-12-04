@@ -11,7 +11,7 @@ import { join } from "node:path";
 // `ask.received`, polled every second, goes to the main thread as one turn; its reply text goes back by `answer_ask` as
 // T3 writes it (read from T3's store: its CLI streams nothing), then whole when the turn ends.
 
-/** A card in his thread around his ask, as `ask.received` carries it: what was asked, his answer, and its drafts. */
+/** A card in his thread around his ask, as `ask.received` carries it: its title, his answer, and its drafts. */
 interface CardAround {
   answer: { at: string; note: string | null; options: string[] } | null;
   at: string;
