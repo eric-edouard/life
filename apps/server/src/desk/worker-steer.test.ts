@@ -52,3 +52,24 @@ test("a refused steer leaves the event queued for the next wake", async () => {
     handed: 0,
   });
 });
+
+test("his own ask is never steered: it waits for the fresh wake that reads it", async () => {
+  const { desk, eventRow, fake, id, queue } = await running();
+  queue(id, "ask_1", "ask.spoken");
+  await steerRunningTurns(desk);
+  expect(fake.steered).toHaveLength(0);
+  expect(eventRow(id, "ask_1")?.handed).toBe(0);
+});
+
+test("a turn that already set its wait takes no steer: the event stays for its next wake", async () => {
+  const { desk, eventRow, fake, id, queue } = await running();
+  await setWait(desk, on(desk, id), {
+    events: [ANA],
+    reason: "Ana's reply",
+    until: ahead(60_000 * 60),
+  });
+  queue(id, "whatsapp:m1");
+  await steerRunningTurns(desk);
+  expect(fake.steered).toHaveLength(0);
+  expect(eventRow(id, "whatsapp:m1")?.handed).toBe(0);
+});

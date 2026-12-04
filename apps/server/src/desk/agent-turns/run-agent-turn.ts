@@ -10,6 +10,8 @@ import {
   turnModelOf,
   turnOf,
 } from "../../host/desk-read";
+import { ASK_SPOKEN } from "../../host/events";
+import { moveOn } from "../../host/move-read";
 import { readIsOwnerHolding } from "../../memory/matter-folds";
 import {
   isWokenOnlyByHisWords,
@@ -398,10 +400,21 @@ export const steeredEventsOf = (events: readonly SelectedEvent[]) =>
     ...events.map(eventLineOf),
   ].join("\n");
 
+/** Whether turn `t` may still take a steer: under way, no act has ended it (`set_wait`, `finish`), no reminder runs. */
+const isSteerableTurn = (db: Desk["db"], id: number) => {
+  const t = turnOf(db, id);
+  return Boolean(
+    t?.begun_at &&
+      !(t.ended_at || t.outcome || t.reminded_at) &&
+      !activeTurnOf(db, id)?.isReminding
+  );
+};
+
 /**
- * Steers each running worker turn this process drives (begun, not ended; the main session steers its own) with the
- * events queued for its assignment that would wake it and it was not handed (`wakingEventsOf`, `turn_event`). Taken,
- * they are handed to that turn (`handEventsTo`), so its settlement consumes them; refused, they wait for its next wake.
+ * Steers each running worker turn this process drives (the main session steers its own) with the events queued for
+ * its assignment that would wake it and it was not handed (`wakingEventsOf`, `turn_event`), but his own asks: those
+ * reach a worker by `refuseWhileHisWordsUnread` and a fresh wake. Taken, they are handed to that turn
+ * (`handEventsTo`), so its settlement consumes them; refused, they wait for its next wake.
  */
 export async function steerRunningTurns(desk: Desk) {
   const { db } = desk;
@@ -422,13 +435,20 @@ export async function steerRunningTurns(desk: Desk) {
     const a = agentOf(db, t.agent_id);
     const s = assignmentOf(db, t.assignment_id);
     const runtime = a && desk.runtimes[a.runtime];
-    if (!(a?.session && s && runtime) || isWokenOnlyByHisWords(a.role)) {
+    const move = s && moveOn(db, s);
+    if (
+      !(a?.session && a.status === "active" && runtime) ||
+      isWokenOnlyByHisWords(a.role) ||
+      !(s && s.closed_at === null && s.agent_id === a.id) ||
+      (move && !move.moved_at) ||
+      !isSteerableTurn(db, t.id)
+    ) {
       continue;
     }
     const events = wakingEventsOf(
       selectQueuedEvents(db, s.id),
       isOwnerHolding(s.matter_id)
-    ).filter((e) => !handed.get(t.id, e.rowid));
+    ).filter((e) => e.name !== ASK_SPOKEN && !handed.get(t.id, e.rowid));
     if (events.length === 0) {
       continue;
     }
@@ -436,13 +456,17 @@ export async function steerRunningTurns(desk: Desk) {
     const isTaken = await runtime
       .steer(a.session, steeredEventsOf(events))
       .catch(() => false);
-    if (isTaken) {
+    // A turn that ended or acted meanwhile settles without them: they stay queued for the next wake.
+    const isHanded =
+      isTaken &&
       db.transaction(() => {
-        // A turn that ended meanwhile has settled: its events stay queued for the next wake.
-        if (!turnOf(db, t.id)?.ended_at) {
-          handEventsTo(db, t.id, events);
+        if (!isSteerableTurn(db, t.id)) {
+          return false;
         }
+        handEventsTo(db, t.id, events);
+        return true;
       })();
+    if (isHanded) {
       log("desk.turn", { events: events.length, phase: "steered", turn: t.id });
     }
   }
