@@ -59,8 +59,8 @@ struct ThreadView: View {
         if !(opening.broken + opening.top).isEmpty {
             Text("Here's what's waiting on you").font(.threadBody).foregroundStyle(Palette.fg)
         }
-        rowBlock(opening.broken)
-        rowBlock(opening.top + (showsMore ? opening.more : []))
+        // One list: rows space alike whichever kind they are (the thread's item gap never falls between two runs).
+        rowBlock(opening.broken + opening.top + (showsMore ? opening.more : []))
         if !showsMore, !opening.more.isEmpty {
             Button {
                 Motion.animate { showsMore = true }
@@ -100,14 +100,15 @@ struct ThreadView: View {
         }
     }
 
-    @ViewBuilder private func rowBlock(_ refs: [String]) -> some View {
+    /// A run of ask rows: the one list every run goes through, so rows sit the same distance apart everywhere.
+    @ViewBuilder private func rowBlock(_ refs: [String], isBrought: Bool = false) -> some View {
         if !refs.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(refs, id: \.self) { ref in
                     if ref == OpeningScreen.voices {
                         VoicesRow().id(ref).appears(Motion.arrives)
                     } else if let ask = life.ask(ref) {
-                        ItemRow(ask: ask).id(ref).appears(Motion.arrives)
+                        ItemRow(ask: ask, isBrought: isBrought).id(ref).appears(Motion.arrives)
                     }
                 }
             }
@@ -116,14 +117,9 @@ struct ThreadView: View {
 
     /// Asks Life brought between two rows of the sitting (`upTo` nil: after the last), rendered as text-first links.
     @ViewBuilder private func broughtRows(after: Date?, upTo: Date?) -> some View {
-        ForEach(
-            opening.brought.filter { b in after.map { b.at >= $0 } ?? true && upTo.map { b.at < $0 } ?? true },
-            id: \.ref
-        ) { b in
-            if let ask = life.ask(b.ref) {
-                ItemRow(ask: ask, isBrought: true).appears(Motion.arrives)
-            }
-        }
+        rowBlock(
+            opening.brought.filter { b in after.map { b.at >= $0 } ?? true && upTo.map { b.at < $0 } ?? true }.map(\.ref),
+            isBrought: true)
     }
 
     /// A quiet line: a day, or an earlier greeting's time.
