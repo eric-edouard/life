@@ -53,7 +53,13 @@ struct SelectableText: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: UITextView, context: Context) -> CGSize? {
         let width = proposal.width ?? UIView.layoutFittingExpandedSize.width
-        return CGSize(width: width, height: view.sizeThatFits(CGSize(width: width, height: .infinity)).height)
+        // Measuring lays the text out: a page's redraw (an overlay starting to close) must not pay it again.
+        if let last = context.coordinator.measured, last.width == width, last.text.isEqual(to: text) {
+            return CGSize(width: width, height: last.height)
+        }
+        let height = view.sizeThatFits(CGSize(width: width, height: .infinity)).height
+        context.coordinator.measured = (text, width, height)
+        return CGSize(width: width, height: height)
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -61,6 +67,7 @@ struct SelectableText: UIViewRepresentable {
     @MainActor final class Coordinator: NSObject, UITextViewDelegate {
         var openURL: OpenURLAction?
         var selectionMenu: SelectionMenu?
+        var measured: (text: NSAttributedString, width: CGFloat, height: CGFloat)?
 
         func textView(
             _ view: UITextView, primaryActionFor item: UITextItem, defaultAction: UIAction
