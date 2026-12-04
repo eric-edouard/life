@@ -223,6 +223,9 @@ test("words with an item open must change its matter, not only the card", () => 
   expect(
     askMessageOf({ ...asked, screen: { open: "dec_1", tab: "thread" } })
   ).toContain("must change it, never only the card");
+  expect(
+    askMessageOf({ ...asked, screen: { open: "dec_1", tab: "thread" } })
+  ).toContain("Not now: `matter-later`");
   expect(askMessageOf(asked)).not.toContain("must change it");
 });
 
