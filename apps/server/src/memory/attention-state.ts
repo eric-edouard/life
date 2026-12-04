@@ -540,14 +540,15 @@ export function applyResolve(
 
 /**
  * The revision when event `source` matches `current`'s wait (`host/matter-waits.ts` matched it): closed, strong, on it
- * when the wait `ends` the matter; else due now, so the observer rereads the evidence and resumes only if work remains.
+ * when the wait `ends` the matter; else due now, so the observer rereads the evidence and resumes only if work remains,
+ * its wait holding from `after` (`sinceAfterOf`: just past the event).
  * None when the matter is not open, has no wait, or he rejected closing on it (that the event came at or after the wait
  * began is `matchesOf`'s test, by day for a payment booked without an instant). No model call. Pure.
  */
 export function onWaitMatched(
   current: AttentionMatter,
   source: AttentionSource,
-  opts: { at: string; policyHash: string }
+  opts: { after: string; at: string; policyHash: string }
 ): AttentionMatter | undefined {
   const { wait } = current;
   if (
@@ -563,9 +564,18 @@ export function onWaitMatched(
       policyHash: opts.policyHash,
     });
   }
-  return current.nextCheck !== null && current.nextCheck <= opts.at
+  // The wait now holds past the event it matched, so the same event (a payment read again each beat) never matches twice.
+  const since = opts.after > wait.since ? opts.after : wait.since;
+  const isDue = current.nextCheck !== null && current.nextCheck <= opts.at;
+  return isDue && since === wait.since
     ? undefined
-    : { ...current, at: opts.at, nextCheck: opts.at, rev: current.rev + 1 };
+    : {
+        ...current,
+        at: opts.at,
+        nextCheck: isDue ? current.nextCheck : opts.at,
+        rev: current.rev + 1,
+        wait: { ...wait, since },
+      };
 }
 
 /** Pure reducer applying an owner control (`handled`, `dismiss`, `snooze`, `defer`, `take`, `hand_back`, `useful`, `not_useful`, `reject_closure`); `take` and `hand_back` return `current` itself when they change nothing. */

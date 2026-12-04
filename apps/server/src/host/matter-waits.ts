@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { clock } from "../core/clock";
+import { clock, daysBefore, iso } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -14,6 +14,7 @@ import { MAX_PAGE } from "../memory/changes";
 import { sourceRefOf } from "../memory/deletions";
 import { attentionPolicyHash, attentionRulesNow } from "../memory/instructions";
 import { type People, readPeople } from "../memory/who";
+import { dayStart } from "../memory/zones";
 import type { AttentionMatter, AttentionSource } from "../records/attention";
 import {
   type ChannelEvent,
@@ -65,6 +66,15 @@ export interface WaitEvent {
 }
 
 /**
+ * The instant a wait holds from once `e` matched it: just past its instant; for a payment booked without one, the next
+ * local day (a second payment of that day is then seen only by the observer's reread of the day).
+ */
+export const sinceAfterOf = (e: WaitEvent) =>
+  e.when && !e.when.at
+    ? dayStart(daysBefore(e.when.day, -1)).toISOString()
+    : iso(Date.parse(e.when?.at ?? e.source.at) + 1);
+
+/**
  * The first event each waiting matter's wait matches, at or after its `since` (by day when the event has no instant),
  * in the events' order: one event per matter; a message may answer every matter waiting on it, a payment settles one.
  * The one place a wait's `since` is tested. Pure.
@@ -75,7 +85,7 @@ export function matchesOf(
   claimed: ReadonlySet<string> = new Set()
 ) {
   const taken = new Set(claimed);
-  const found = new Map<string, AttentionSource>();
+  const found = new Map<string, WaitEvent>();
   for (const e of events) {
     const isPayment = e.matchable.channel === PAYMENTS.name;
     for (const x of waiting) {
@@ -87,7 +97,7 @@ export function matchesOf(
         isOnOrAfter(e.when ?? e.source, x.matter.wait?.since ?? "") &&
         x.isMatch(e.matchable)
       ) {
-        found.set(x.matter.id, e.source);
+        found.set(x.matter.id, e);
         if (isPayment) {
           taken.add(e.source.sourceRef);
         }
@@ -168,11 +178,12 @@ export async function lookForMatterWaits(now = clock()) {
     ];
     const at = now.toISOString();
     const rules = attentionRulesNow(now);
-    for (const [id, source] of matchesOf(waiting, events, claimed)) {
+    for (const [id, event] of matchesOf(waiting, events, claimed)) {
       const m = waiting.find((w) => w.matter.id === id)?.matter;
       const next =
         m &&
-        onWaitMatched(m, source, {
+        onWaitMatched(m, event.source, {
+          after: sinceAfterOf(event),
           at,
           policyHash: attentionPolicyHash(subjectOfMatter(m), rules),
         });
