@@ -75,7 +75,12 @@ async function mainSessionFetch(
     const { answer, react, stop } = ask.data;
     let why: string | undefined;
     if (answer) {
-      why = receiveOutsideAnswer(desk, answer.entry, answer.text);
+      why = receiveOutsideAnswer(
+        desk,
+        answer.entry,
+        answer.text,
+        answer.partial
+      );
     } else if (stop) {
       why = await stopMainSession(desk, ask.data.key);
     } else if (react) {

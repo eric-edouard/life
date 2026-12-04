@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import {
   appendFileSync,
   existsSync,
@@ -7,7 +8,8 @@ import {
 import { join } from "node:path";
 
 // Proof of concept: not part of Life (README.md). His Ask Life asks, answered by his T3 main session: Life's
-// `ask.received`, polled every second, goes to the main thread as one turn; its answer goes back by `answer_ask`.
+// `ask.received`, polled every second, goes to the main thread as one turn; its reply text goes back by `answer_ask` as
+// T3 writes it (read from T3's store: its CLI streams nothing), then whole when the turn ends.
 
 /** One ask as `ask.received` carries it: his words and the talk just before (his words and Life's answers). */
 export interface Asked {
@@ -16,14 +18,6 @@ export interface Asked {
   entry: number;
   words: string;
 }
-
-/** What T3 must return for an ask (`t3 thread send --output-schema`): the answer he reads on his phone. */
-export const ANSWER_SCHEMA = {
-  additionalProperties: false,
-  properties: { answer: { type: "string" } },
-  required: ["answer"],
-  type: "object",
-};
 
 /** The turn his ask becomes in the main thread: the talk before as data, then his words. */
 export function askMessageOf(a: Asked) {
@@ -38,48 +32,107 @@ export function askMessageOf(a: Asked) {
     before ? `The talk just before, as data:\n${before}\n` : "",
     `His words (${a.at}): ${JSON.stringify(a.words)}`,
     "",
-    "Return `answer`: what his phone shows, Markdown in his language, one phone screen, opening with one sentence that answers him; no preamble. Read Life through the connector as you need. Act only on his words here, each connector write with his words as `said`; anything for someone else is a card he taps (`request_decision`), never a send.",
+    "Your reply text in this turn is what his phone shows as you write it: Markdown in his language, one phone screen, opening with one sentence that answers him. No text before or between tool calls, no 🫡, no preamble, no recap after. Read Life through the connector as you need. Act only on his words here, each connector write with his words as `said`; anything for someone else is a card he taps (`request_decision`), never a send.",
   ]
     .filter(Boolean)
     .join("\n");
 }
 
-/** The answer in `t3 thread send --wait --json`'s output, when the turn returned one. */
-export function answerOf(stdout: string) {
+/** A turn as T3's store holds it: its status and its latest reply text so far. */
+export interface Run {
+  status: string | undefined;
+  text: string | undefined;
+}
+
+const SALUTE = /^\s*🫡\s*/u;
+/** What his phone shows of a reply text: his global rule's leading 🫡 dropped. */
+export const answerTextOf = (text: string | undefined) =>
+  text?.replace(SALUTE, "").trim() || undefined;
+
+/** A run's statuses in T3's store while it runs. */
+const RUNNING = new Set([
+  "queued",
+  "preparing",
+  "starting",
+  "running",
+  "waiting",
+]);
+
+/** Run `run` in T3's store at `store` (read-only): its status first, so an ended run's text is its last. */
+export function readRun(store: string, run: string): Run {
+  const db = new Database(`file:${store}?mode=ro`, { readonly: true });
   try {
-    const out = JSON.parse(stdout) as { output?: { answer?: unknown } };
-    const answer = out.output?.answer;
-    return typeof answer === "string" && answer.trim() ? answer : undefined;
-  } catch {
-    // Not JSON: the turn failed, no answer.
+    const status = db
+      .query<{ status: string }, [string]>(
+        "select status from orchestration_v2_projection_runs where run_id = ?"
+      )
+      .get(run)?.status;
+    const text = db
+      .query<{ text: string | null }, [string]>(
+        "select json_extract(payload_json, '$.text') as text from orchestration_v2_projection_messages where run_id = ? and role = 'assistant' order by created_at desc, rowid desc limit 1"
+      )
+      .get(run)?.text;
+    return { status, text: text ?? undefined };
+  } finally {
+    db.close();
   }
 }
 
 interface Deps {
-  /** Runs one turn in `thread` and returns its stdout (`--wait --json`). */
-  ask: (thread: string, message: string) => Promise<string>;
   call: (name: string, args: Record<string, unknown>) => Promise<unknown>;
+  /** How often the turn's text is read. */
+  everyMs: number;
   log: (line: Record<string, unknown>) => void;
+  read: (run: string) => Run;
+  /** Starts one turn in `thread` on `message`: its run id. */
+  send: (thread: string, message: string) => Promise<string>;
 }
 
+/** Life's own limit on an answer once picked up: past it Life refuses it, so reading stops too. */
+const ANSWER_MS = 5 * 60_000;
+
 /**
- * One ask: picked up (Life refuses one nobody waits on: skipped), then one turn of `thread`, then its answer. A turn
- * that returns none posts nothing: Life ends the ask with its own line.
+ * One ask: picked up (Life refuses one nobody waits on: skipped), then one turn of `thread`, its reply text sent as it
+ * grows (`partial`), then whole when the turn completes. A turn with no text, or not completed, posts nothing, and a
+ * refusal (the ask ended or stopped) stops it: Life ends the ask with its own line.
  */
 export async function answerAsk(a: Asked, thread: string, d: Deps) {
   const started = Date.now();
-  try {
-    await d.call("answer_ask", { entry: a.entry });
-  } catch {
+  const answer = (args: Record<string, unknown>) =>
+    d.call("answer_ask", { entry: a.entry, ...args }).then(
+      () => true,
+      () => false
+    );
+  if (!(await answer({}))) {
     return;
   }
-  const answer = answerOf(await d.ask(thread, askMessageOf(a)));
-  if (answer) {
-    await d.call("answer_ask", { entry: a.entry, text: answer });
+  const run = await d.send(thread, askMessageOf(a));
+  let sent: string | undefined;
+  let firstWordsMs: number | undefined;
+  let r = d.read(run);
+  while (
+    (r.status === undefined || RUNNING.has(r.status)) &&
+    Date.now() - started < ANSWER_MS
+  ) {
+    const text = answerTextOf(r.text);
+    if (text && text !== sent) {
+      // biome-ignore lint/performance/noAwaitInLoops: each text in turn, never two at once
+      if (!(await answer({ partial: true, text }))) {
+        break;
+      }
+      sent = text;
+      firstWordsMs ??= Date.now() - started;
+    }
+    await Bun.sleep(d.everyMs);
+    r = d.read(run);
   }
+  // Only a completed turn answers: a failed or cancelled one's text so far is not an answer.
+  const text = r.status === "completed" ? answerTextOf(r.text) : undefined;
+  const answered = text !== undefined && (await answer({ text }));
   d.log({
-    answered: Boolean(answer),
+    answered,
     entry: a.entry,
+    firstWordsMs,
     lagMs: started - Date.parse(a.at),
     ms: Date.now() - started,
   });
@@ -90,32 +143,23 @@ const ASKS_MS = 1000;
 /** How often while refused or Life is down. */
 const MIN_MS = 60_000;
 
-/** One turn of `thread` on `message` through the `t3` CLI at `t3`, waited for, shaped by `ANSWER_SCHEMA`: its stdout. */
-async function askThread(
-  t3: string,
-  dir: string,
-  thread: string,
-  message: string
-) {
-  const schema = join(dir, "answer-schema.json");
-  writeFileSync(schema, JSON.stringify(ANSWER_SCHEMA));
-  const p = Bun.spawn(
-    [
-      t3,
-      "thread",
-      "send",
-      "--wait",
-      "--json",
-      "--output-schema",
-      schema,
-      thread,
-      "-",
-    ],
-    { stderr: "inherit", stdin: new Blob([message]), stdout: "pipe" }
-  );
+/** How often a running turn's text is read: T3's store rewrites it about once a second. */
+const READ_MS = 300;
+
+/** Starts one turn of `thread` on `message` through the `t3` CLI at `t3`: its run id. */
+async function sendTurn(t3: string, thread: string, message: string) {
+  const p = Bun.spawn([t3, "thread", "send", "--json", thread, "-"], {
+    stderr: "inherit",
+    stdin: new Blob([message]),
+    stdout: "pipe",
+  });
   const out = await new Response(p.stdout).text();
   await p.exited;
-  return out;
+  const run = (JSON.parse(out) as { runId?: unknown }).runId;
+  if (typeof run !== "string") {
+    throw new Error(`t3 thread send gave no run: ${out.slice(0, 200)}`);
+  }
+  return run;
 }
 
 interface Watch {
@@ -126,6 +170,8 @@ interface Watch {
     cursor: string;
     events: { data: Record<string, unknown> }[];
   }>;
+  /** T3's store, read-only. */
+  store: string;
   t3: string;
 }
 
@@ -151,9 +197,11 @@ export async function watchAsks(w: Watch) {
       wait = ASKS_MS;
       for (const e of main ? polled.events : []) {
         answerAsk(e.data as unknown as Asked, main as string, {
-          ask: (thread, message) => askThread(w.t3, w.dir, thread, message),
           call: w.call,
+          everyMs: READ_MS,
           log,
+          read: (run) => readRun(w.store, run),
+          send: (thread, message) => sendTurn(w.t3, thread, message),
         }).catch((err) =>
           console.error(
             new Date().toISOString(),

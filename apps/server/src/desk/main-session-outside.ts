@@ -12,9 +12,10 @@ import { answerEntry, endEntryWith } from "./thread-entries";
 
 // Ask Life answered from outside (his T3 trial, his yes of 4 Dec 2026): while `desk.asksAnsweredBy` names a paired
 // agent, his ask runs no turn of the main session. Life's eyes go on his words at once; the agent finds the ask by
-// polling `ask.received` (`host/event-poll.ts`), says it picked it up, then answers it, both through the connector's
-// `answer_ask` (`receiveOutsideAnswer`), once per ask. Its answer is heard like a native one (`hearAnswer`: blocks
-// checked, a reaction read) and stored the same way. Nothing picks it up within 20 s, or no answer within 5
+// polling `ask.received` (`host/event-poll.ts`), says it picked it up, may send its answer so far as it grows (`partial`),
+// then answers it, all through the connector's `answer_ask` (`receiveOutsideAnswer`), once per ask. Each text is the
+// whole answer so far: Life hears only what it adds (`hearSoFar`), like a native turn's words (`hearAnswer`: blocks
+// checked as they close, a reaction read), and stores the final one the same way. Nothing picks it up within 20 s, or no answer within 5
 // minutes of the pick-up (`LIMITS`): the ask ends with `NO_ANSWER`, so his phone never hangs. What waits lives in this process
 // only: after a restart the entry reads as unanswered, like a turn a restart cut.
 // Privacy: his words of each ask and the talk just before go to the paired agent the setting names (his T3 on this
@@ -30,6 +31,7 @@ export const NO_ANSWER = "T3 didn't answer: say it again.";
 
 interface Waiting {
   answer: (text: string) => void;
+  hearSoFar: (text: string) => void;
   isPickedUp: boolean;
   pickUp: () => void;
 }
@@ -56,6 +58,23 @@ export async function answerOutside(
 ): Promise<MainSessionAnswer> {
   const { db } = desk;
   const heard = hearAnswer(desk, entry, ask.catalog, say, react);
+  let heardText = "";
+  /**
+   * Hears `soFar`, the whole answer so far, as what it adds to what was heard. One that doesn't extend it starts the
+   * words again, as a native tool call does; a partial that is an older, shorter copy is dropped.
+   */
+  const hearSoFar = (soFar: string, isFinal: boolean) => {
+    if (soFar === heardText || (!isFinal && heardText.startsWith(soFar))) {
+      return;
+    }
+    if (soFar.startsWith(heardText)) {
+      heard.hear({ kind: "words", text: soFar.slice(heardText.length) });
+    } else {
+      heard.hear({ id: "", kind: "working", state: "in_progress", title: "" });
+      heard.hear({ kind: "words", text: soFar });
+    }
+    heardText = soFar;
+  };
   const waiting = waitingIn(db);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -73,6 +92,7 @@ export async function answerOutside(
     signal.addEventListener("abort", onAbort, { once: true });
     const w: Waiting = {
       answer: (answer) => finish({ text: answer }),
+      hearSoFar: (soFar) => hearSoFar(soFar, false),
       isPickedUp: false,
       pickUp: () => {
         w.isPickedUp = true;
@@ -94,7 +114,7 @@ export async function answerOutside(
     endEntryWith(db, entry, ended, true);
     return { entry, kind: "error", what: ended };
   }
-  heard.hear({ kind: "words", text: ended.text });
+  hearSoFar(ended.text, true);
   const text = await heard.text();
   if (!(text || heard.reaction)) {
     endEntryWith(db, entry, NO_ANSWER, true);
@@ -117,23 +137,31 @@ export async function answerOutside(
 }
 
 /**
- * The answerer's word on entry `entry` (`answer_ask`): with no `text`, it picked the ask up; with `text`, its answer,
- * taken once. Why not, when no ask waits on that entry (unknown, answered, ended or Life restarted).
+ * The answerer's word on entry `entry` (`answer_ask`): with no `text`, it picked the ask up; with `text` and
+ * `isPartial`, its answer so far (a pick-up too); with `text` alone, its answer, taken once. Why not, when no ask waits
+ * on that entry (unknown, answered, ended or Life restarted).
  */
 export function receiveOutsideAnswer(
   desk: Desk,
   entry: number,
-  text: string | undefined
+  text: string | undefined,
+  isPartial = false
 ) {
   const w = waitingIn(desk.db).get(entry);
   if (!w) {
     return `Not done: no ask waits on entry ${entry} (answered, ended, or Life restarted).`;
   }
-  if (text === undefined) {
-    if (!w.isPickedUp) {
-      w.pickUp();
-    }
+  if (isPartial && text === undefined) {
+    return "Not done: `partial` goes with `text`.";
+  }
+  if (text !== undefined && !isPartial) {
+    w.answer(text);
     return;
   }
-  w.answer(text);
+  if (!w.isPickedUp) {
+    w.pickUp();
+  }
+  if (text !== undefined) {
+    w.hearSoFar(text);
+  }
 }

@@ -152,7 +152,8 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   `host/event-poll.ts`): his Ask Life words, spoken or typed, and the talk just before them (his words and Life's
   answers, deleted ones hidden), to the one paired agent the setting names, through its `ask.received` poll; here his
   T3 main session on this Mac, and from it to the provider his T3 runs on. That agent alone may post the answer
-  (`answer_ask`, once per ask), shown to him as Life's, its blocks checked first; it sends nothing to anyone. Life's
+  (`answer_ask`, once per ask, its words streamed to his phone as they grow), shown to him as Life's, its blocks
+  checked first; it sends nothing to anyone. Life's
   main session then runs no turn. Off: unset `desk.asksAnsweredBy`.
 - In development only, the matters replay's outside agents (`scripts/replay-outside.ts`: Hermes Agent and Rakazo) on a
   replayed copy of his Life on this Mac: what they read through the copy's connector reaches OpenRouter

@@ -107,7 +107,7 @@ const PhoneChange = z
   .strict();
 export type PhoneChange = z.infer<typeof PhoneChange>;
 
-/** The outside answerer's word on his ask (`answer_ask`): picked up, or with `text` its answer. */
+/** The outside answerer's word on his ask (`answer_ask`): picked up, or with `text` its answer (so far, with `partial`). */
 export const OutsideAnswer = z
   .object({
     entry: z
@@ -115,13 +115,17 @@ export const OutsideAnswer = z
       .int()
       .min(1)
       .describe("The ask's entry, from `ask.received`"),
+    partial: z
+      .literal(true)
+      .optional()
+      .describe("`text` is the answer so far: more comes, then the whole"),
     text: z
       .string()
       .trim()
       .min(1)
       .max(40_000)
       .optional()
-      .describe("Your answer (Markdown)"),
+      .describe("Your answer (Markdown): the whole of it so far"),
   })
   .strict();
 
