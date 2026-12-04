@@ -25,6 +25,7 @@
                     }
                 },
                 Sample("Caps") { Caps("Earlier") },
+                Sample("RowValue") { RowValue(text: "On") },
                 Sample("BadgedIcon") {
                     ForEach([0, 1, 100], id: \.self) {
                         BadgedIcon(title: "Inbox", symbol: "tray", count: $0, color: Palette.fg)
