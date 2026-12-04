@@ -93,7 +93,8 @@ import {
   writeOneOffProject,
 } from "./one-off-projects";
 import { readSpokenAsk } from "./spoken-ask-intake";
-import { codeInT3, readT3Seat, readT3ThreadOf } from "./t3-thread";
+import { readT3Seat } from "./t3-seat";
+import { codeInT3, readT3ThreadOf } from "./t3-thread";
 import {
   admitAssignmentCall,
   isCaretakerFix,

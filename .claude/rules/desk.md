@@ -71,7 +71,7 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
 - A matter's coding step (6c, 4 Dec 2026): a pi agent whose folder is one of his repos works in its own worktree
   (`codingFolderOf`, `desk/coding-worktree.ts`), never his checkout; made failing, the session does not start. pi starts
   no run whose route may keep data (`zdr`, `data_collection: deny`; `pi-runtime.ts`). T3 Code is never needed.
-- His T3 seat (step 7, 4 Dec 2026; `desk.t3Seat`, `desk/t3-thread.ts`): only while set, a project's agent on one of his
+- His T3 seat (step 7, 4 Dec 2026; `desk.t3Seat`, `desk/t3-thread.ts`): only while set, and never a second Life's, a project's agent on one of his
   repos may hand its edits to one T3 thread per assignment (`code_in_t3`), never a runtime of Life's (T3 spawns its own
   agent: no door, no send guard). The desk follows it by reading (`t3_thread.changed`, facts only), sends at most once
   per turn and never while it runs or he holds the matter; his typing there (T3's store, `createdBy`, read-only; never

@@ -21,7 +21,7 @@ import { readIsOwnerHolding } from "../memory/matter-folds";
 import { ATTENTION_MATTERS } from "../memory/memory-files";
 import type { AttentionMatter } from "../records/attention";
 import { register } from "./agent-actions";
-import type { T3 } from "./t3-seat";
+import { readT3Seat, type T3 } from "./t3-seat";
 import { codeInT3, pollT3Threads, readT3ThreadOf } from "./t3-thread";
 import { asgOf, setup } from "./test-desk";
 
@@ -59,7 +59,7 @@ const matter = (): AttentionMatter => ({
 });
 
 /** A made-up T3: `thread start` makes `t-1` (its arguments kept), `send` appends to `sends`, `show t-1` prints `shown.json`. */
-function fakeT3() {
+function fakeT3(seat?: T3["seat"]) {
   const dir = mkdtempSync(join(tmpdir(), "t3-thread-"));
   const bin = join(dir, "t3");
   writeFileSync(
@@ -81,7 +81,7 @@ esac
     "create table orchestration_v2_projection_messages (message_id text primary key, thread_id text not null, role text not null, created_at text not null, payload_json text not null)"
   );
   db.close();
-  const t3: T3 = { bin, store };
+  const t3: T3 = { bin, seat, store };
   return {
     dir,
     /** The thread as T3 shows it now. */
@@ -167,7 +167,7 @@ function onSeat(isOn = true) {
     asg,
   ]);
   appendAttentionMatter(matter());
-  const t = fakeT3();
+  const t = fakeT3(isOn ? SEAT : undefined);
   const call = (turn: number, brief: string) =>
     codeInT3(
       desk,
@@ -279,4 +279,21 @@ test("with the seat unset, or T3 not answering, nothing runs", async () => {
       { ...down.t.t3, bin: "/nonexistent/t3" }
     )
   ).rejects.toThrow("does not answer");
+});
+
+test("his typing between two polls takes the matter at Life's next send, which goes nowhere", async () => {
+  const { call, t } = onSeat();
+  await call(1, "Fix the export button");
+  t.show("completed", "run-1");
+  t.typed(new Date(Date.now() + 60_000).toISOString());
+  setSystemTime(new Date(Date.now() + 120_000));
+  await expect(call(2, "go on")).rejects.toThrow("he holds this matter");
+  expect(readIsOwnerHolding()(MATTER)).toBe(true);
+  expect(existsSync(join(t.dir, "sends"))).toBe(false);
+});
+
+test("a second Life never gets his T3 seat", () => {
+  onSeat();
+  expect(readT3Seat(true)).toEqual(SEAT);
+  expect(readT3Seat(false)).toBeUndefined();
 });

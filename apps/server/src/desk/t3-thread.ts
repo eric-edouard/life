@@ -1,7 +1,6 @@
 import { realTime } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { readSettings } from "../core/settings";
 import type { AgentRow, AssignmentRow } from "../host/desk-read";
 import { T3_THREAD_CHANGED } from "../host/events";
 import { recordAttentionControl } from "../memory/attention-controls";
@@ -29,9 +28,6 @@ import {
 // his own typing in it (T3's record of who wrote it, never the text) is his "I'm handling it" on the matter. Only his
 // hand-back returns it, as for any matter he holds. Seat unset: none of this runs and neither tool is offered.
 
-/** His T3 seat (`desk.t3Seat`), read afresh: set or unset without a restart of the desk's polls. */
-export const readT3Seat = () => readSettings().desk?.t3Seat;
-
 interface T3ThreadRow {
   assignment_id: string;
   link: string;
@@ -56,6 +52,51 @@ const T3_OPENING =
 
 const WAIT = "wait for `t3_thread.changed`";
 
+const HE_HOLDS =
+  "Not done: he holds this matter: Life sends its T3 thread nothing until his hand-back.";
+
+/** What `codeInT3` sends with, or why it may not send now (each refusal its own error). */
+async function readSendable(
+  desk: Desk,
+  a: AgentRow,
+  s: AssignmentRow,
+  turn: number | undefined,
+  t3: T3
+) {
+  const { seat } = t3;
+  if (!seat) {
+    throw new Error("Not done: his T3 seat is off: make the edits yourself.");
+  }
+  const repo = codingRepoOf(a);
+  if (!repo) {
+    throw new Error(
+      "Not done: only a project's agent whose folder is in one of his repos codes in T3."
+    );
+  }
+  if (readIsOwnerHolding()(s.matter_id)) {
+    throw new Error(HE_HOLDS);
+  }
+  const blocked = await readT3Block(t3);
+  if (blocked) {
+    throw new Error(`Not done: ${blocked}. Make the edits yourself.`);
+  }
+  const row = rowOf(desk.db, s.id);
+  if (row && turn !== undefined && row.sent_turn === turn) {
+    throw new Error(
+      `Not done: you sent its T3 thread a brief this turn: ${WAIT}.`
+    );
+  }
+  const live = row && (await readT3Thread(t3, row.thread_id));
+  if (row && live && hasTypedSince(row, live)) {
+    takeIfHeTyped(desk.db, row, live);
+    throw new Error(HE_HOLDS);
+  }
+  if (live?.status === "running") {
+    throw new Error(`Not done: its T3 thread is working: ${WAIT}.`);
+  }
+  return { live, repo, row, seat };
+}
+
 /**
  * `code_in_t3`: `brief` to assignment `s`'s T3 thread, started on its first call in a new worktree of agent `a`'s repo.
  * Refused with the seat unset or blocked, outside one of his repos, while he holds the matter, while the thread runs,
@@ -69,35 +110,7 @@ export async function codeInT3(
   brief: string,
   t3: T3 = t3Of()
 ) {
-  const seat = readT3Seat();
-  if (!seat) {
-    throw new Error("Not done: his T3 seat is off: make the edits yourself.");
-  }
-  const repo = codingRepoOf(a);
-  if (!repo) {
-    throw new Error(
-      "Not done: only a project's agent whose folder is in one of his repos codes in T3."
-    );
-  }
-  if (readIsOwnerHolding()(s.matter_id)) {
-    throw new Error(
-      "Not done: he holds this matter: Life sends its T3 thread nothing until his hand-back."
-    );
-  }
-  const blocked = await readT3Block(t3);
-  if (blocked) {
-    throw new Error(`Not done: ${blocked}. Make the edits yourself.`);
-  }
-  const row = rowOf(desk.db, s.id);
-  if (row && turn !== undefined && row.sent_turn === turn) {
-    throw new Error(
-      `Not done: you sent its T3 thread a brief this turn: ${WAIT}.`
-    );
-  }
-  const live = row && (await readT3Thread(t3, row.thread_id));
-  if (live?.status === "running") {
-    throw new Error(`Not done: its T3 thread is working: ${WAIT}.`);
-  }
+  const { live, repo, row, seat } = await readSendable(desk, a, s, turn, t3);
   const sentAt = new Date(realTime()).toISOString();
   if (row && live) {
     await sendT3(t3, row.thread_id, brief);
@@ -144,16 +157,21 @@ export async function readT3ThreadOf(
   return { thread: row.thread_id, ...data };
 }
 
-/** His typing in thread row `r` after Life's last send and after his last typing Life saw: the matter is his, once. */
+/** Whether he typed in thread row `r` after Life's last send and after his last typing Life saw (instants, not strings). */
+const hasTypedSince = (r: T3ThreadRow, th: T3Thread) =>
+  !!th.ownerTypedAt &&
+  Date.parse(th.ownerTypedAt) >
+    Math.max(Date.parse(r.sent_at), r.taken_at ? Date.parse(r.taken_at) : 0);
+
+/** His typing in thread row `r` since Life last looked: the matter is his, once. */
 function takeIfHeTyped(
   db: Desk["db"],
   r: T3ThreadRow,
   th: T3Thread,
-  holders: ReadonlyMap<string, string | null>,
-  matterNow: (id: string) => string
+  holders: ReadonlyMap<string, string | null> = readOpenMatterHolders(),
+  matterNow: (id: string) => string = readMatterNow()
 ) {
-  const lastSeen = [r.sent_at, r.taken_at ?? ""].toSorted().at(-1) ?? "";
-  if (!th.ownerTypedAt || th.ownerTypedAt <= lastSeen) {
+  if (!hasTypedSince(r, th)) {
     return;
   }
   const matter = r.matter_id ? matterNow(r.matter_id) : undefined;
@@ -217,7 +235,7 @@ export async function pollT3Threads(
       "select t.*, a.matter_id from t3_thread t join assignment a on a.id = t.assignment_id where a.closed_at is null"
     )
     .all();
-  if (!(readT3Seat() && rows.length) || (await readT3Block(t3))) {
+  if (!(t3.seat && rows.length) || (await readT3Block(t3))) {
     return;
   }
   const threads = await Promise.all(

@@ -1,13 +1,14 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { cliEnv, HOME } from "../core/platform";
+import { cliEnv, HOME, isOwnLife } from "../core/platform";
 import { exec, execOk, readProgram } from "../core/proc";
+import { readSettings } from "../core/settings";
 
 // The coding seat in T3 Code (plan step 7, #2040): the only code of Life that knows T3. A matter's agent may hand its
 // coding step to one T3 thread, through the `t3` CLI of his own T3 install, and Life follows that thread by reading it.
 // Privacy: the brief (the goal, the repo, the acceptance condition and the references the agent gives) goes to the
-// local T3 server, and from there to the provider his T3 runs that thread on; off when `desk.codingSeat` is unset.
+// local T3 server, and from there to the provider his T3 runs that thread on; off when `desk.t3Seat` is unset.
 // Who wrote a message (his typing vs. Life's sends) is on no T3 interface Life can call: it is read from T3's own store,
 // read-only, and any change to that store's shape turns the seat off (`readT3Block`), never a guess from the text.
 
@@ -22,13 +23,22 @@ const T3_STORE = join(
 const OWNER_TYPED_AT =
   "select max(created_at) as at from orchestration_v2_projection_messages where thread_id = ? and role = 'user' and json_extract(payload_json, '$.createdBy') = 'user'";
 
-/** Where Life reaches T3: its CLI and its store; a test points both at fakes. */
+/** Where Life reaches T3: its CLI, its store and his seat (none: off); a test points them at fakes. */
 export interface T3 {
   bin: string;
+  seat?: Seat;
   store: string;
 }
 
-export const t3Of = (): T3 => ({ bin: readProgram("t3"), store: T3_STORE });
+/** His T3 seat (`desk.t3Seat`), read afresh: set or unset without a restart of the desk's polls. Never a second Life's: his T3 is his. */
+export const readT3Seat = (isOwn = isOwnLife()) =>
+  isOwn ? readSettings().desk?.t3Seat : undefined;
+
+export const t3Of = (): T3 => ({
+  bin: readProgram("t3"),
+  seat: readT3Seat(),
+  store: T3_STORE,
+});
 
 /** A T3 thread as Life follows it: none when T3 no longer knows it. */
 export interface T3Thread {
@@ -84,7 +94,7 @@ export async function readT3Block(t = t3Of()) {
   }
 }
 
-/** The seat's thread settings (`desk.codingSeat`): T3's provider instance, model and model options. */
+/** The seat's thread settings (`desk.t3Seat`): T3's provider instance, model and model options. */
 export interface Seat {
   model: string;
   options?: Record<string, string>;
