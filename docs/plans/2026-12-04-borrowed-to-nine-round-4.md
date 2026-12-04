@@ -19,7 +19,7 @@ rewritten or a prompt in `prompts/` changed, the PR stops at that part and asks.
 
 ## A4: attention (`memory/attention-store.ts`, `attention-controls.ts`, `attention-catch.ts`, `attention-arrival.ts`, `attention-eval.ts`, `scripts/eval-attention.ts`, `desk/arrival-route.test.ts`, `host/matter-waits.test.ts`)
 
-- [ ] **Bug 1, a deletion freezes a matter.** A deletion hides revisions by key `attention:<id>:<rev>` with no time
+- [x] **Bug 1, a deletion freezes a matter.** A deletion hides revisions by key `attention:<id>:<rev>` with no time
   check (`attention-store.ts:91`, `d.hidden.has`). The read falls back to the earlier revision, and the next write
   computes the same `rev` (`attention-controls.ts:80`, `current.rev + 1`; the same in `attention-state.ts`), which the
   stored key then hides. His Done and every later write stay hidden. Both fixes (Gemini plan review): new revisions
@@ -28,44 +28,44 @@ rewritten or a prompt in `prompts/` changed, the PR stops at that part and asks.
   and the hidden-key check compares times (`isHiddenUntilRedone`), so a matter already frozen on disk reads again with
   no migration. A revision citing a deleted source stays hidden by its sources check, which has no time check.
   Regression test: delete a source, then Done, and the matter reads done; a later deletion never hides a newer rev.
-- [ ] Catch-up keeps what a stale write drops: `screenChunk`'s `isSeen: false` is read (`attention-catch.ts:115-117`),
+- [x] Catch-up keeps what a stale write drops: `screenChunk`'s `isSeen: false` is read (`attention-catch.ts:115-117`),
   so a chunk dropped as stale is screened again, never lost. A stale chunk re-screened by arrivals rewrites only the
   dropped matters, not every matter of the chunk (`attention-arrival.ts:397-401`).
-- [ ] The eval gate skips a fixture the provider refused, names it, and fails only when too few were judged; it also
+- [x] The eval gate skips a fixture the provider refused, names it, and fails only when too few were judged; it also
   gates unwanted interrupts and duplicate nudges, as Nod's sum does (`evals/src/proactivity.ts`).
-- [ ] Stale-write tests for every non-owner writer: arrivals, the arrival mark, the matter waits, the inbox mark (only
+- [x] Stale-write tests for every non-owner writer: arrivals, the arrival mark, the matter waits, the inbox mark (only
   the sweep has one).
 
 ## B4: the desk (`desk/agent-wait.ts`, `desk/agent-actions.ts` contract, `desk/send-guard.ts`, `desk/send-guard-hook.ts`, `desk/runtimes/host-sessions.ts`)
 
-- [ ] **Bug 4, a reaction is finished away.** `refuseWhileHisWordsUnread` (`agent-wait.ts:200-206`) checks only
+- [x] **Bug 4, a reaction is finished away.** `refuseWhileHisWordsUnread` (`agent-wait.ts:200-206`) checks only
   `ask.spoken`. Read every type in `HIS_WORDS` (`reply.reacted`, `main_question` too), keeping `handed = 0`: one
   helper shared with `isHoldingHisWords`, which differs only by counting words already handed to the running turn
   (else a turn woken by his words would refuse its own `finish`). Regression test: he reacts mid-turn, `finish` is refused, the next turn gets it.
-- [ ] The agent's contract (`contractOf`, `agent-actions.ts`) says what a `reply.reacted` event is and what to do with
+- [x] The agent's contract (`contractOf`, `agent-actions.ts`) says what a `reply.reacted` event is and what to do with
   it, as it does for `ask.spoken`.
-- [ ] Shell writes by redirection are acts: `programsOf` (`send-guard.ts:273`) counts `>` and `>>` to a file (not fd
+- [x] Shell writes by redirection are acts: `programsOf` (`send-guard.ts:273`) counts `>` and `>>` to a file (not fd
   duplications like `2>&1`, nor `/dev/null`), so `echo x >> file` reaches the action log. `tee` is already logged.
-- [ ] Codex logs an act once it ran, not when it was asked (the guard's pre-call hook today): on its `PostToolUse` or
+- [x] Codex logs an act once it ran, not when it was asked (the guard's pre-call hook today): on its `PostToolUse` or
   the item's completion: Codex already runs a `PostToolUse` hook (`host-sessions.ts:113-142`, `CODEX_NOTICE_HOOK`,
   matcher `Bash|mcp__.*`, which misses `apply_patch`); else say why in the PR.
 
 ## C4: the handoff (`core/session-exchanges.ts`, `desk/agent-moves.ts`, `host/move-read.ts`, `desk/runtime-fallback.ts`)
 
-- [ ] **Codex code mode is read.** Codex 0.173 runs in code mode by default: every call is `custom_tool_call`
+- [x] **Codex code mode is read.** Codex 0.173 runs in code mode by default: every call is `custom_tool_call`
   `name: "exec"`, its input JavaScript calling `tools.exec_command(...)`, `tools.apply_patch(...)` and MCP tools; the
   output is `custom_tool_call_output` text. `core/session-exchanges.ts:49,257` unwraps it into files touched, commands
   run and their outcomes, as for bare tools. Proved on a copy of a real 0.173 session, made-up data in the test.
-- [ ] The move and return lines tell the receiver to read `git status` and `git diff` first: the workspace beats the
+- [x] The move and return lines tell the receiver to read `git status` and `git diff` first: the workspace beats the
   record (Cindy `agentHandoff.ts:1200-1225`; `agent-moves.ts:647,676,708`).
-- [ ] An old move never reads as a fallback: `parkedBeforeOf` (`move-read.ts:213`) keys on a trip home made by
+- [x] An old move never reads as a fallback: `parkedBeforeOf` (`move-read.ts:213`) keys on a trip home made by
   `returnFromFallbacks`, not on any session ended `runtime`, now the day bound is gone: the trip home ends its
   session with `why_ended = 'fallback'` (no store step), which `parkedBeforeOf` reads and `parkedSessionOf` accepts
   beside `'runtime'`.
 
 ## Then
 
-- [ ] Rerun `score-borrowed`; write the new report. Every area at 9 or more, or the gap comes back.
+- [x] Rerun `score-borrowed`; write the new report. Every area at 9 or more, or the gap comes back.
 
 ## Debt plan
 
