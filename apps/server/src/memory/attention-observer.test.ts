@@ -21,7 +21,7 @@ import { applyUpsert, attentionMatterIdOf } from "./attention-state";
 import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
 import {
   dueAttentionMatters,
-  MAX_SWEEP_MATTERS,
+  MIN_SWEEP_MATTERS,
   SWEEP_NIGHTS,
   sweepAttentionMatters,
 } from "./attention-sweep";
@@ -299,7 +299,7 @@ test("Stage 2 observer rejects unverified closures when reads are unavailable an
 
 test("dueAttentionMatters sets its cap from the due count: every due matter within SWEEP_NIGHTS", () => {
   const many = Array.from(
-    { length: MAX_SWEEP_MATTERS * SWEEP_NIGHTS + 7 },
+    { length: MIN_SWEEP_MATTERS * SWEEP_NIGHTS + 7 },
     (_, i) =>
       makeMatter(
         `due-${i}`,

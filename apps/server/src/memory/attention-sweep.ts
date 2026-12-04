@@ -23,7 +23,7 @@ import { readPeople } from "./who";
 // set from the due count and per-matter error isolation, so every due matter is looked at within `SWEEP_NIGHTS`.
 
 /** The fewest matters one night looks at. */
-export const MAX_SWEEP_MATTERS = 25;
+export const MIN_SWEEP_MATTERS = 25;
 /** Nights within which every matter due tonight is looked at: the cap grows with the due count to keep it. */
 export const SWEEP_NIGHTS = 7;
 /** How far a rejected inspection pushes the matter's next look. */
@@ -39,7 +39,7 @@ export const dueAtOf = (m: AttentionMatter) =>
  * - Orders deterministically: due `nextCheck` matters first, oldest due first (a look moves a matter's next check
  *   on, a rejected one by `RETRY_AFTER`, so none starves), then policy-stale matters (oldest `at` first). A look that
  *   throws moves nothing: that matter keeps its place and its one slot.
- * - Caps output at `cap`, by default the due count over `SWEEP_NIGHTS`, never under `MAX_SWEEP_MATTERS`.
+ * - Caps output at `cap`, by default the due count over `SWEEP_NIGHTS`, never under `MIN_SWEEP_MATTERS`.
  */
 export function dueAttentionMatters(
   matters: readonly AttentionMatter[],
@@ -69,7 +69,7 @@ export function dueAttentionMatters(
 
   const cap =
     opts.cap ??
-    Math.max(MAX_SWEEP_MATTERS, Math.ceil(due.length / SWEEP_NIGHTS));
+    Math.max(MIN_SWEEP_MATTERS, Math.ceil(due.length / SWEEP_NIGHTS));
   return due
     .toSorted(
       (a, b) =>
