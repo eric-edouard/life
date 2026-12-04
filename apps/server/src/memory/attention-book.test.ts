@@ -5,6 +5,7 @@ import {
   attentionMoveHiddenOf,
   isAttentionMoveHidden,
 } from "./attention-book";
+import { sourceVersionsOf } from "./attention-state";
 import type { MatterRecords } from "./matter-read";
 import { threadPlanOf } from "./matter-thread";
 
@@ -228,5 +229,31 @@ describe("attentionMoveHiddenOf", () => {
     expect(isHidden("matter_444444444444")).toBe(true);
     expect(isHidden("matter_555555555555")).toBe(true);
     expect(isHidden("matter_999999999999")).toBe(false);
+  });
+
+  test("his Later with no time hides the move until something material changes", () => {
+    const { sources } = baseAttention();
+    const deferred = baseAttention({
+      deferredAt: "2026-12-02T09:00:00.000Z",
+      materialChange: "condition_changed",
+      notifiedVersions: sourceVersionsOf(sources),
+    });
+    expect(isAttentionMoveHidden(deferred, now)).toBe(true);
+    const changed = {
+      ...deferred,
+      sources: [
+        ...sources,
+        {
+          at: "2026-12-02T11:00:00.000Z",
+          channel: "whatsapp" as const,
+          quote: "The bill went up, pay by tomorrow",
+          sourceRef: "msg:whatsapp|m2",
+        },
+      ],
+    };
+    expect(isAttentionMoveHidden(changed, now)).toBe(false);
+    expect(
+      isAttentionMoveHidden({ ...changed, materialChange: "none" }, now)
+    ).toBe(true);
   });
 });

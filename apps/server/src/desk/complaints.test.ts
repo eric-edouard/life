@@ -313,6 +313,13 @@ test("the caretaker reads a complaint through its door only on the assignment th
     expect(holder.content[0]?.text).toContain(
       "who moves next on a matter is his word"
     );
+    const later = await call("correct_memory", {
+      correction: { kind: "matter-later", matter: "matter_00000000c001" },
+      said: "Dre is my cousin Mina",
+    });
+    expect(later.content[0]?.text).toContain(
+      "when a matter comes back is his word"
+    );
   } finally {
     recorded.mockRestore();
   }

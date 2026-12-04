@@ -61,7 +61,7 @@ const lateOf = (wroteAt?: string) => {
  * change it, the moves through the door he already has on the matter's page (4 Dec 2026).
  */
 const matterLineOf = (id: string) =>
-  `He wrote this on the page of matter \`${id}\` (\`read_matter\`), which no agent works on: his words are about it and must change it, never only an answer. Done: \`correct_memory\` kind \`outdated\` on it. Someone else handles it, or it is not his: the same with \`outcome\` \`dropped\`, off his list. He will do it himself: \`matter-holder\` \`owner\`. Work for Life: start it like any ask. Then say in one short sentence what changed ("Off your list: Sam is on it.").`;
+  `He wrote this on the page of matter \`${id}\` (\`read_matter\`), which no agent works on: his words are about it and must change it, never only an answer. Done: \`correct_memory\` kind \`outdated\` on it. Someone else handles it, or it is not his: the same with \`outcome\` \`dropped\`, off his list. He will do it himself: \`matter-holder\` \`owner\`. Not now: \`matter-later\`, with \`until\` when he named a time. Work for Life: start it like any ask. Then say in one short sentence what changed ("Off your list: Sam is on it.").`;
 
 /**
  * His reactions put since his ask before entry `entry`, on any entry (Life's answers and agents' late replies alike),
