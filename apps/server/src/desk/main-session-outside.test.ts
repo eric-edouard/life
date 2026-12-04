@@ -378,6 +378,13 @@ test("a follow-up lands under the ask it answered, through the door; never on on
   const native = ask("Where?", "Here.");
   t.desk.db.run("update thread_entry set turn_id = 1 where id = ?", [native]);
   expect(await refused(native)).toStartWith("Not done");
+  // Nor his words told to a matter's agent (`tellMatter`: "Told the … agent."), which it never answered.
+  const told = ask("Sam has it", "Told the Personal agent.");
+  t.desk.db.run(
+    "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (?, 'a1', 'other', ?)",
+    [told, new Date().toISOString()]
+  );
+  expect(await refused(told)).toStartWith("Not done");
   expect(await refused(ask("Old", "Yes.", 2 * FOLLOW_UPS.within))).toStartWith(
     "Not done"
   );
