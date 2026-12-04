@@ -24,6 +24,7 @@ type LogKind =
   | "desk.arrivals"
   | "desk.asks"
   | "desk.change"
+  | "desk.close_deferred"
   | "desk.complaints"
   | "desk.fold"
   | "desk.gate"

@@ -1,9 +1,11 @@
 import { clock } from "../core/clock";
+import { REPLY_REACTED } from "../host/events";
 import type { MainSessionAsk } from "../records/main-session-wire";
 import type { Desk } from "./desk-store";
+import { queue } from "./event-queue";
 
 // The thread entries of his asks (`thread_entry`, the desk's store: `desk-store.ts`): the one place that opens one,
-// reads one by its key, ends one with a line and puts a reaction on one. The main session writes its answers
+// reads one by its key, ends one with a line and puts a reaction on one (his, on an agent's late reply, also to that agent). The main session writes its answers
 // (`main-session.ts`); a late reply of an agent and his deletions have their own writers (`agent-questions.ts`,
 // `thread-deletions.ts`).
 
@@ -65,7 +67,9 @@ export const endEntryWith = (
 
 /**
  * Puts reaction `r` by `by` on entry `entry`'s words (Life's) or answer (his): one each, a new one replacing it, null
- * taking it off. Whether it changed it, or `missing` when there is no such entry.
+ * taking it off. His, on an agent's late reply its desk turn wrote, also reaches that assignment as `reply.reacted`,
+ * which wakes its next turn (the main session hears his reactions at his next ask). Whether it changed it, or `missing`
+ * when there is no such entry.
  */
 export function react(
   db: Desk["db"],
@@ -74,8 +78,11 @@ export function react(
   r: string | null
 ): "changed" | "missing" | "unchanged" {
   const row = db
-    .query<{ reactions: string }, [number]>(
-      "select reactions from thread_entry where id = ? and deleted_at is null"
+    .query<
+      { answer: string | null; assignment: string | null; reactions: string },
+      [number]
+    >(
+      "select e.reactions, e.answer, t.assignment_id as assignment from thread_entry e left join turn t on t.id = e.turn_id and e.follows is not null where e.id = ? and e.deleted_at is null"
     )
     .get(entry);
   if (!row) {
@@ -90,13 +97,21 @@ export function react(
   if (reactions.find((x) => x.by === by)?.with === (r ?? undefined)) {
     return "unchanged";
   }
-  db.run("update thread_entry set reactions = ? where id = ?", [
-    JSON.stringify(
-      r === null
-        ? others
-        : [...others, { at: clock().toISOString(), by, with: r }]
-    ),
-    entry,
-  ]);
+  const at = clock().toISOString();
+  db.transaction(() => {
+    db.run("update thread_entry set reactions = ? where id = ?", [
+      JSON.stringify(r === null ? others : [...others, { at, by, with: r }]),
+      entry,
+    ]);
+    if (by === "owner" && r !== null && row.assignment) {
+      queue(db, REPLY_REACTED, [
+        {
+          assignment: row.assignment,
+          eventId: `reaction:${entry}:${at}`,
+          payload: { entry, reply: row.answer, with: r },
+        },
+      ]);
+    }
+  })();
   return "changed";
 }

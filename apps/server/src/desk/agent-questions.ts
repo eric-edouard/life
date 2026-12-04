@@ -163,12 +163,14 @@ export async function answerQuestion(
     }
     return (
       db.run(
-        "insert into thread_entry (asked_at, answer, refs, answered_at, follows) select ?1, ?2, ?3, ?1, id from thread_entry where id = ?4 and deleted_at is null",
+        // Its `turn_id`, the agent's desk turn that wrote it (none from its own session on the Mac): his reaction on it reaches that assignment (`react`).
+        "insert into thread_entry (asked_at, answer, refs, answered_at, follows, turn_id) select ?1, ?2, ?3, ?1, id, (select id from turn where assignment_id = ?5 and ended_at is null) from thread_entry where id = ?4 and deleted_at is null",
         [
           clock().toISOString(),
           checked.text,
           JSON.stringify(checked.refs),
           q.entry,
+          s.id,
         ]
       ).changes > 0
     );
