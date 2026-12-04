@@ -11,7 +11,7 @@ import {
   recordAttentionControl,
   reopenAttentionMatter,
 } from "./attention-controls";
-import { applyUpsert } from "./attention-state";
+import { applyUpsert, shouldInterrupt } from "./attention-state";
 import {
   appendAllUnlessMoved,
   appendAttentionMatter,
@@ -484,6 +484,100 @@ test("markOfferedForInbox drops a mark on a matter he moved since it was read: h
   ).toBe(0);
   const [live] = readAttentionMatters(NO_DELETIONS, undefined, file);
   expect(live?.state).toBe("dismissed");
+});
+
+const threadMatterOf = (ref: string, at: string, people: string[]) => {
+  const res = applyUpsert(
+    undefined,
+    AttentionUpsert.parse({
+      delivery: "offer",
+      evidence: "strong",
+      goal: "Pay the plumber",
+      impact: "high",
+      matterKey: `plumber-${ref}`,
+      people,
+      sources: [{ at, channel: "whatsapp", quote: "Pay me", sourceRef: ref }],
+      steps: [{ kind: "to_do", ref }],
+      title: "Pay the plumber",
+    }),
+    { at, policyHash: POLICY }
+  );
+  if (!res.ok) {
+    throw new Error("expected ok");
+  }
+  return res.matter;
+};
+
+// Regression case attention-hidden-close-pings-again: deleting a closed matter's first source hid it whole, and the
+// next message on its thread made a new matter that was pushed again.
+test("a matter he closed, hidden whole by a deletion, keeps a new matter on its thread with its people quiet: it shows, never pushed", () => {
+  const file = tempFile();
+  const people = ["person:ana-test"];
+  const first = threadMatterOf(
+    "msg:whatsapp|w1",
+    "2026-12-01T08:00:00.000Z",
+    people
+  );
+  appendAttentionMatter(first, file);
+  recordAttentionControl(
+    first.id,
+    { kind: "handled" },
+    {
+      file,
+      now: new Date("2026-12-01T09:00:00.000Z"),
+    }
+  );
+  const d = deletionsOf([
+    {
+      at: "2026-12-02T08:00:00.000Z",
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: ["msg:whatsapp|w1"],
+      said: "delete that",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
+  const again = threadMatterOf(
+    "msg:whatsapp|w2",
+    "2026-12-03T08:00:00.000Z",
+    people
+  );
+  appendAttentionMatter(again, file);
+  const other = threadMatterOf("msg:whatsapp|w3", "2026-12-03T08:00:00.000Z", [
+    "person:bo-test",
+  ]);
+  appendAttentionMatter(other, file);
+  const now = new Date("2026-12-03T08:05:00.000Z");
+  const live = readAttentionMatters(d, undefined, file);
+  expect(live.map((m) => m.id).toSorted()).toEqual(
+    [again.id, other.id].toSorted()
+  );
+  const shown = live.find((m) => m.id === again.id) as AttentionMatter;
+  expect(shown.matterKey).toBe(again.matterKey);
+  expect(shouldInterrupt(shown, now)).toBe(false);
+  // Someone else on the same channel is no echo of his closure.
+  expect(
+    shouldInterrupt(live.find((m) => m.id === other.id) as AttentionMatter, now)
+  ).toBe(true);
+  // Past the span, the same people's new matter on that thread may push again.
+  const late = threadMatterOf(
+    "msg:whatsapp|w4",
+    "2027-01-15T08:00:00.000Z",
+    people
+  );
+  expect(
+    shouldInterrupt(
+      readAttentionMatters(
+        d,
+        undefined,
+        (appendAttentionMatter(late, file), file)
+      ).find((m) => m.id === late.id) as AttentionMatter,
+      now
+    )
+  ).toBe(true);
 });
 
 test("probably_done attention matter emits an ending check (#1988)", () => {

@@ -28,7 +28,9 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   through `appendUnlessMoved` (a batch: `appendAllUnlessMoved`, which also drops the later revisions of a stale id), which
   drops a stale write so his controls always win; single-line synchronous appends
   outside `memory-lock.ts`; `readAttentionMatters` projects the latest revision per id
-  not citing a deleted/cut source, a folded matter gone while its holder holds it (`foldedInto`, `readMatterNow`).
+  not citing a deleted/cut source, a folded matter gone while its holder holds it (`foldedInto`, `readMatterNow`); a
+  matter he closed that a deletion hid whole leaves a mark of ids only, derived at read, never stored (`ClosedMark`: its
+  channels and people, never `matterKey`), so a new matter there with those people within 30 days reads `private`.
   (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are retired; only the replay's past
   step reads the first three, `scripts/replay-attention-migrate.ts`, deleted once the replay window starts after 4 Dec 2026.)
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming

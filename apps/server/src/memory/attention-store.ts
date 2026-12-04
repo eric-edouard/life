@@ -1,4 +1,4 @@
-import { clock } from "../core/clock";
+import { clock, DAY } from "../core/clock";
 import { appendJsonl, readAppended } from "../core/files";
 import { log } from "../core/log";
 import { AttentionMatter } from "../records/attention";
@@ -132,6 +132,8 @@ export function isAttentionRevisionDeleted(
  * revision holds the fold (is as new as it); when a deletion takes the survivor back before its fold, the folded
  * matter reads again as it was. A later revision of its own (the same arrival again) brings it back.
  * When `refOf` is provided, `people[]` are dynamically folded at read time.
+ * A matter he closed (Done, dismissed, not useful) that a deletion hid whole leaves a mark of ids only (`ClosedMark`): a
+ * new matter on its thread with its people within `QUIET_AFTER_HIDDEN_CLOSE_MS` reads `private`, shown, never pushed.
  */
 export function readAttentionMatters(
   d: Deletions = deletionsNow(),
@@ -146,23 +148,68 @@ export function readAttentionMatters(
   }
   const latestOf = (revs: readonly AttentionMatter[] = []) =>
     revs.findLast((r) => !isAttentionRevisionDeleted(r, d));
+  const fold = (m: AttentionMatter) =>
+    refOf ? resolveAttentionPeople(m, refOf) : m;
   const live: AttentionMatter[] = [];
+  const marks: ClosedMark[] = [];
   for (const [id, revs] of byId) {
     if (isGone(id, d)) {
       continue;
     }
-    const fold = revs.at(-1)?.foldedInto ? revs.at(-1) : undefined;
-    const into = fold?.foldedInto ?? "";
+    const folded = revs.at(-1)?.foldedInto ? revs.at(-1) : undefined;
+    const into = folded?.foldedInto ?? "";
     const holder = latestOf(byId.get(into));
-    if (fold && (isGone(into, d) || (holder && holder.at >= fold.at))) {
+    if (folded && (isGone(into, d) || (holder && holder.at >= folded.at))) {
       continue;
     }
     const rev = latestOf(revs.filter((r) => !r.foldedInto));
+    const last = revs.at(-1);
     if (rev) {
-      live.push(refOf ? resolveAttentionPeople(rev, refOf) : rev);
+      live.push(fold(rev));
+    } else if (last && isClosedByHim(last)) {
+      marks.push(closedMarkOf(fold(last)));
     }
   }
-  return live;
+  return live.map((m) =>
+    marks.some((k) => isEchoOf(m, k, byId.get(m.id)?.[0]?.at ?? m.at))
+      ? { ...m, delivery: "private" }
+      : m
+  );
+}
+
+/** How long a closed matter hidden whole by a deletion keeps a new one on its thread with its people quiet. */
+const QUIET_AFTER_HIDDEN_CLOSE_MS = 30 * DAY;
+
+/** The ids a closed matter a deletion hid whole leaves (never `matterKey`, title or quotes: the model wrote them from the deleted words). */
+interface ClosedMark {
+  channels: Set<string>;
+  closedAt: number;
+  people: Set<string>;
+}
+
+const isClosedByHim = (m: AttentionMatter) =>
+  m.state === "done" || m.state === "dismissed" || m.feedback === "not_useful";
+
+const closedMarkOf = (m: AttentionMatter): ClosedMark => ({
+  channels: new Set(m.sources.flatMap((s) => (s.channel ? [s.channel] : []))),
+  closedAt: Date.parse(m.closedAt ?? m.at),
+  people: new Set(m.people),
+});
+
+/**
+ * Whether live matter `m`, first written at `firstAt`, echoes mark `k`: made within the span after his closure, on one of
+ * its channels (the thread, as the ids a matter holds), with exactly its people (some). Pure.
+ */
+function isEchoOf(m: AttentionMatter, k: ClosedMark, firstAt: string) {
+  const madeMs = Date.parse(firstAt);
+  return (
+    madeMs > k.closedAt &&
+    madeMs <= k.closedAt + QUIET_AFTER_HIDDEN_CLOSE_MS &&
+    k.people.size > 0 &&
+    m.people.length === k.people.size &&
+    m.people.every((p) => k.people.has(p)) &&
+    m.sources.some((s) => s.channel && k.channels.has(s.channel))
+  );
 }
 
 /**
