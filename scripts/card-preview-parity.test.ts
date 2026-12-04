@@ -112,7 +112,10 @@ test("cardShownOf stays aligned with iOS option hiding, footers, and bank apps",
     expect(cardShownOf(ask, [], doneSeenBy)).toContain(`Footer: ${line}`);
   }
 
-  // Bank app scheme mapping in `Payment.swift` matches `cardShownOf`.
+  // Bank app scheme mapping and gating guard in `Payment.swift` match `cardShownOf`.
+  expect(paymentSwift).toContain(
+    "guard filled?.role != .start else { return nil }"
+  );
   expect(paymentSwift).toContain("case .thAccount?, .promptpay?: .kplus");
   expect(paymentSwift).toContain("case .iban?, .swift?: .revolut");
   for (const [scheme, app] of [

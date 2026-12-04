@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { z } from "zod";
+import { planRoleOf } from "./card-problems";
 import {
   type Ask,
   CARD_SELF_CHECK,
@@ -62,9 +63,12 @@ const hiddenReasonOf = (
   }
 };
 
-/** Bank app card inferred on iOS from the first `account` need's `scheme` (`Payment.swift:bankApp`), suppressed on plan cards. */
+/** Bank app card inferred on iOS from the first `account` need's `scheme` (`Payment.swift:bankApp`), suppressed only on legacy `start` plan cards (`filled?.role == .start`). */
 const bankAppLineOf = (ask: z.infer<typeof Ask>): string | undefined => {
-  if (ask.plan?.length) {
+  if (
+    ask.plan?.length &&
+    ask.options.some((o) => planRoleOf(o.id) === "start")
+  ) {
     return;
   }
   const scheme = ask.needs?.find((n) => n.kind === "account")?.scheme;
@@ -152,7 +156,7 @@ function answerLinesOf(ask: z.infer<typeof Ask>, isPaymentLookedFor: boolean) {
   ];
 }
 
-/** Body tile lines in phone order: plan, gathered source, drafts, quick edits, needs, bank app, and footer. */
+/** Body tile lines in phone order: plan, drafts, quick edits, needs, bank app, and footer. */
 function tileLinesOf(
   ask: z.infer<typeof Ask>,
   drafts: StoredDraft[],
@@ -165,7 +169,6 @@ function tileLinesOf(
       (p, i) =>
         `${i + 1}. ${p.text} (${p.by === "owner" ? "you" : "Life"})${p.when ? `, ${p.when}` : ""}`
     ),
-    ...(ask.gathered ? [`Source: ${ask.gathered.text}`] : []),
     ...drafts.flatMap(draftLinesOf),
     ...(ask.edits?.length
       ? [`Quick edits: ${ask.edits.map((e) => `[${e}]`).join(" ")}`]

@@ -250,15 +250,23 @@ test("cardShownOf mirrors phone hiding of put-off options, recommended ordering,
   expect(shownFileOnly).toContain("File: lease.pdf (2.5 MB)");
   expect(shownFileOnly).not.toContain("  > ");
 
-  // Plan suppresses Bank app (`Payment.swift:56`) and renders `gathered`.
+  // Plan suppresses Bank app only when it has a `start` option (`Payment.swift:56`, `filled?.role == .start`).
   const planWithAccount = baseAsk({
-    gathered: { text: "From Kit's quote" },
+    needs: [{ kind: "account", number: "FR76...", scheme: "iban" }],
+    options: [
+      { id: "start", label: "Start" },
+      { id: "drop", label: "Drop it" },
+    ],
+    plan: [{ by: "agent", text: "Send the transfer details" }],
+  });
+  expect(cardShownOf(planWithAccount, [], "tap")).not.toContain("Bank app:");
+  const planWithoutStart = baseAsk({
     needs: [{ kind: "account", number: "FR76...", scheme: "iban" }],
     plan: [{ by: "agent", text: "Send the transfer details" }],
   });
-  const shownPlan = cardShownOf(planWithAccount, [], "tap");
-  expect(shownPlan).toContain("Source: From Kit's quote");
-  expect(shownPlan).not.toContain("Bank app:");
+  expect(cardShownOf(planWithoutStart, [], "tap")).toContain(
+    "Bank app: Revolut"
+  );
 
   // `adds` and `runs` footers.
   expect(
