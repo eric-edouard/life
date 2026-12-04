@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
-import { onWaitMatched } from "../memory/attention-state";
 import type { AttentionMatter } from "../records/attention";
-import { matchesOf, sinceAfterOf, waitingOf } from "./matter-waits";
+import { matchesOf, seenKeyOf, waitingOf } from "./matter-waits";
 
 // The code that runs matters' waits (plan step 3): made-up chats and amounts.
 
@@ -52,9 +51,7 @@ test("a matter's wait matches the first event from its chat at or after its sinc
     message("chat-locksmith", "2026-11-28T12:00:00.000Z", "r1"),
     message("chat-locksmith", "2026-11-28T13:00:00.000Z", "r2"),
   ]);
-  expect(found.get("matter_000000000001")?.source.sourceRef).toBe(
-    "msg:whatsapp|r1"
-  );
+  expect(found.get("matter_000000000001")?.sourceRef).toBe("msg:whatsapp|r1");
 });
 
 test("silence matches nothing; a payment by its amount settles one matter only, and never one already claimed", () => {
@@ -66,7 +63,7 @@ test("silence matches nothing; a payment by its amount settles one matter only, 
   const one = matchesOf(waiting, [payment(250, "p1"), payment(80, "p2")]);
   expect([...one.keys()]).toEqual(["matter_000000000002"]);
   const two = matchesOf(waiting, [payment(250, "p1"), payment(250, "p3")]);
-  expect(two.get("matter_000000000003")?.source.sourceRef).toBe("payments:p3");
+  expect(two.get("matter_000000000003")?.sourceRef).toBe("payments:p3");
   const claimed = matchesOf(
     waiting,
     [payment(250, "p1")],
@@ -105,31 +102,26 @@ test("a payment booked without an instant matches a wait begun the same day, by 
   expect(matchesOf(waiting, [dateOnly("2026-11-27")]).size).toBe(0);
   expect(
     matchesOf(waiting, [dateOnly("2026-11-28")]).get("matter_000000000007")
-      ?.source.sourceRef
+      ?.sourceRef
   ).toBe("payments:d-2026-11-28");
 });
 
-test("a wait that does not end its matter holds past the event it matched: a payment read again each beat matches once", () => {
-  const AT = "2026-11-29T09:00:00.000Z";
-  const opts = { at: AT, policyHash: "p" };
-  const dateOnly = {
-    ...payment(250, "d1"),
-    source: { at: "2026-11-29T00:00:00.000Z", sourceRef: "payments:d1" },
-    when: { day: "2026-11-29" },
+test("a wait that does not end its matter never matches the same payment twice, yet still hears an earlier one booked late", () => {
+  const waiting = waitingOf([matter("matter_000000000008", DEPOSIT)]);
+  const late = {
+    ...payment(250, "p0"),
+    source: { at: "2026-11-28T11:00:00.000Z", sourceRef: "payments:p0" },
   };
-  for (const e of [payment(250, "p1"), dateOnly]) {
-    const m = matter("matter_000000000008", DEPOSIT);
-    const first = matchesOf(waitingOf([m]), [e]).get(m.id);
-    expect(first?.source.sourceRef).toBe(e.source.sourceRef);
-    const next =
-      first &&
-      onWaitMatched(m, first.source, { ...opts, after: sinceAfterOf(first) });
-    expect(next?.nextCheck).toBe(AT);
-    // The observer reread it (not due any more); the next read of payments still lists it.
-    const reread = {
-      ...next,
-      nextCheck: "2026-11-30T09:00:00.000Z",
-    } as AttentionMatter;
-    expect(matchesOf(waitingOf([reread]), [e]).size).toBe(0);
-  }
+  const first = matchesOf(waiting, [payment(250, "p1")]);
+  expect(first.get("matter_000000000008")?.sourceRef).toBe("payments:p1");
+  const seen = new Set([seenKeyOf("matter_000000000008", "payments:p1")]);
+  // The next beat reads the payments again, now with one imported late.
+  expect(matchesOf(waiting, [payment(250, "p1")], new Set(), seen).size).toBe(
+    0
+  );
+  expect(
+    matchesOf(waiting, [payment(250, "p1"), late], new Set(), seen).get(
+      "matter_000000000008"
+    )?.sourceRef
+  ).toBe("payments:p0");
 });

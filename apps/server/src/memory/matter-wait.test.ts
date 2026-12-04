@@ -89,28 +89,19 @@ test("the awaited reply makes the repair due now, no model call; silence leaves 
   // Silence: nothing matched, nothing written; it waits for its next check.
   expect(Date.parse(m.nextCheck ?? "")).toBeGreaterThan(Date.parse(T1));
   // The reply: due now, still open, so the observer rereads and resumes only if work remains.
-  const due = onWaitMatched(m, reply(T1), {
-    after: T1,
-    at: T1,
-    policyHash: POLICY,
-  });
+  const due = onWaitMatched(m, reply(T1), { at: T1, policyHash: POLICY });
   expect(due?.state).toBe("open");
   expect(due?.nextCheck).toBe(T1);
   // Already due: nothing more to write.
   expect(
-    due &&
-      onWaitMatched(due, reply(T1), { after: T1, at: T1, policyHash: POLICY })
+    due && onWaitMatched(due, reply(T1), { at: T1, policyHash: POLICY })
   ).toBeUndefined();
 });
 
 test("a wait that ends the matter closes it on the match, strong, citing the event; never on one he rejected; a closed matter keeps no wait", () => {
   const ends = { ...REPLY, ends: true };
   const m = created(ends);
-  const closed = onWaitMatched(m, reply(T1), {
-    after: T1,
-    at: T1,
-    policyHash: POLICY,
-  });
+  const closed = onWaitMatched(m, reply(T1), { at: T1, policyHash: POLICY });
   expect(closed?.state).toBe("done");
   expect(closed?.evidence).toBe("strong");
   expect(closed?.closingRefs).toEqual(["msg:whatsapp|r1"]);
@@ -120,18 +111,12 @@ test("a wait that ends the matter closes it on the match, strong, citing the eve
   expect(handled.deferredAt).toBeUndefined();
   expect(
     onWaitMatched({ ...m, rejectedClosures: ["msg:whatsapp|r1"] }, reply(T1), {
-      after: T1,
       at: T1,
       policyHash: POLICY,
     })
   ).toBeUndefined();
   expect(
-    closed &&
-      onWaitMatched(closed, reply(T2), {
-        after: T2,
-        at: T2,
-        policyHash: POLICY,
-      })
+    closed && onWaitMatched(closed, reply(T2), { at: T2, policyHash: POLICY })
   ).toBeUndefined();
 });
 

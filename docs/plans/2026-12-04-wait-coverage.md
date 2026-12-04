@@ -117,6 +117,6 @@ One issue per PR, in order. Each change goes to all three listeners through the 
    control above, and `after`/`before` on every filter (his yes of 4 Dec 2026).
 4. **Accounts and groups.** `is_group` where the source can tell (`isDirect`), and an `account` filter (the mailbox's address of his a mail reached; a chat app's account), once the
    readers carry it on `SourceEvent`.
-5. ~~**Page watching for paired agents and matter waits** (#2103)~~: withdrawn by the owner's ruling below.
+5. ~~**Page watching for paired agents and matter waits** (#2103)~~: withdrawn by the owner's ruling above.
 
 Later, when asked: calendar and to-do events, departures from a place.
