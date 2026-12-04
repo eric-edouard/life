@@ -12,6 +12,7 @@ import {
   type Deletions,
   isCut,
   isGone,
+  isHiddenUntilRedone,
   shownKeyOf,
   sourceRefOf,
 } from "./deletions";
@@ -22,12 +23,22 @@ import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
 // and read-time projection that hides any revision citing a deleted or cut source
 // so deleted words never leak through model-authored paraphrases.
 
-/** Single-line synchronous append of one validated `AttentionMatter` revision, an open one with its next check (`withNextCheck`); returns it as stored. */
+/**
+ * Single-line synchronous append of one validated `AttentionMatter` revision, an open one with its next check
+ * (`withNextCheck`); returns it as stored. Its `rev` is past every stored revision of the matter: a writer counts from
+ * the live one, which a deletion may have taken back, and a repeated number would fall under that deletion's hidden key.
+ */
 export function appendAttentionMatter(
   m: AttentionMatter,
   file = ATTENTION_MATTERS
 ) {
-  const stored = withNextCheck(m);
+  const stored = withNextCheck({
+    ...m,
+    rev: readAllRevisions(file).reduce(
+      (rev, r) => (r.id === m.id ? Math.max(rev, r.rev + 1) : rev),
+      m.rev
+    ),
+  });
   appendJsonl(file, AttentionMatter, [stored]);
   return stored;
 }
@@ -53,19 +64,26 @@ export function appendUnlessMoved(
 
 /**
  * One run's revisions in order through `appendUnlessMoved`; once one of a matter is stale, every later one of that
- * matter is dropped too (an upsert then a resolve: the resolve would otherwise sit on his control). The written ones.
+ * matter is dropped too (an upsert then a resolve: the resolve would otherwise sit on his control). A later revision
+ * of a matter whose earlier one was stored renumbered moves by as much. The written ones, as stored.
  */
 export function appendAllUnlessMoved(
   revs: readonly AttentionMatter[],
   file = ATTENTION_MATTERS
 ): AttentionMatter[] {
   const stale = new Set<string>();
-  return revs.filter((next) => {
-    if (!stale.has(next.id) && appendUnlessMoved(next, file)) {
-      return true;
+  const shift = new Map<string, number>();
+  return revs.flatMap((next) => {
+    const moved = shift.get(next.id) ?? 0;
+    const written =
+      !stale.has(next.id) &&
+      appendUnlessMoved({ ...next, rev: next.rev + moved }, file);
+    if (!written) {
+      stale.add(next.id);
+      return [];
     }
-    stale.add(next.id);
-    return false;
+    shift.set(next.id, written.rev - next.rev);
+    return [written];
   });
 }
 
@@ -82,13 +100,16 @@ const readAllRevisions = (file = ATTENTION_MATTERS) =>
 /**
  * Whether revision `m` cites any deleted or cut ref under `d`:
  * checks the matter's own id, every `sources[].sourceRef` (raw and channel-qualified),
- * and every `steps[].ref`.
+ * and every `steps[].ref`; and whether a deletion hid it by key before it was written (`isHiddenUntilRedone`).
  */
 export function isAttentionRevisionDeleted(
   m: AttentionMatter,
   d: Deletions
 ): boolean {
-  if (isGone(m.id, d) || d.hidden.has(shownKeyOf.attention(m.id, m.rev))) {
+  if (
+    isGone(m.id, d) ||
+    isHiddenUntilRedone(shownKeyOf.attention(m.id, m.rev), m.at, d)
+  ) {
     return true;
   }
   for (const s of m.sources) {

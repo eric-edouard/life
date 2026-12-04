@@ -2,14 +2,22 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AttentionUpsert } from "../records/attention";
+import { appendJsonl } from "../core/files";
+import { AttentionMatter, AttentionUpsert } from "../records/attention";
+import { Correction } from "../records/observation";
 import { attentionBookOf } from "./attention-book";
-import { endAttentionSteps, reopenAttentionMatter } from "./attention-controls";
+import {
+  endAttentionSteps,
+  recordAttentionControl,
+  reopenAttentionMatter,
+} from "./attention-controls";
 import { applyUpsert } from "./attention-state";
 import {
+  appendAllUnlessMoved,
   appendAttentionMatter,
   attentionDeletionLayers,
   attentionShownLayers,
+  findAttentionMatter,
   markOfferedForInbox,
   readAttentionMatters,
 } from "./attention-store";
@@ -24,6 +32,7 @@ import {
   shownKeyOf,
 } from "./deletions";
 import { attentionPolicyHash } from "./instructions";
+import { CORRECTIONS } from "./memory-files";
 
 const dirs: string[] = [];
 const tempFile = () => {
@@ -288,8 +297,8 @@ test("endAttentionSteps closes only named steps on multi-step matters and reopen
   ]);
 });
 
-test("unit-deletion shown key hides only citing attention revisions and falls back to rev1 (#1943)", () => {
-  const file = tempFile();
+/** A matter of two revisions in `file`, the second citing a unit he then deleted (at 10:00): rev 2 is hidden by key. */
+function deletedSecondRevision(file: string) {
   const rev1 = applyUpsert(
     undefined,
     AttentionUpsert.parse({
@@ -355,26 +364,74 @@ test("unit-deletion shown key hides only citing attention revisions and falls ba
     todoItems: [],
     units: [{ id: "unit_000000000099", refs: ["msg:whatsapp|deleted99"] }],
   });
-  expect(reached.shown).toEqual([
-    shownKeyOf.attention(rev2.matter.id, rev2.matter.rev),
-  ]);
-  const d = deletionsOf([
-    {
-      at: "2026-12-01T10:00:00.000Z",
-      cuts: [],
-      kind: "deleted",
-      oldHashes: [],
-      refs: ["unit_000000000099"],
-      said: "0123456789abcdef",
-      schemaVersion: 1,
-      shown: reached.shown,
-      withSources: false,
-    },
-  ]);
+  const deletion = {
+    at: "2026-12-01T10:00:00.000Z",
+    cuts: [],
+    kind: "deleted" as const,
+    oldHashes: [],
+    refs: ["unit_000000000099"],
+    said: "0123456789abcdef",
+    schemaVersion: 1 as const,
+    shown: reached.shown,
+    withSources: false,
+  };
+  return {
+    d: deletionsOf([deletion]),
+    deletion,
+    reached,
+    rev1: rev1.matter,
+    rev2: rev2.matter,
+  };
+}
+
+test("unit-deletion shown key hides only citing attention revisions and falls back to rev1 (#1943)", () => {
+  const file = tempFile();
+  const { d, reached, rev2 } = deletedSecondRevision(file);
+  expect(reached.shown).toEqual([shownKeyOf.attention(rev2.id, rev2.rev)]);
   const live = readAttentionMatters(d, undefined, file);
   expect(live).toHaveLength(1);
   expect(live[0]?.rev).toBe(1);
   expect(live[0]?.goal).toBe("Send contract");
+});
+
+// Regression case attention-deletion-freezes-matter: the next write took the hidden rev's number, so his Done stayed hidden.
+test("his Done after a deletion reads done: its revision is numbered past every stored one, never the hidden key", () => {
+  const file = tempFile();
+  const { deletion, rev1 } = deletedSecondRevision(file);
+  appendJsonl(CORRECTIONS, Correction, [deletion]);
+  try {
+    expect(findAttentionMatter(rev1.id, file)?.rev).toBe(rev1.rev);
+    const done = recordAttentionControl(rev1.id, { kind: "handled" }, { file });
+    expect(done?.matter.rev).toBe(3);
+    expect(findAttentionMatter(rev1.id, file)?.state).toBe("done");
+    // A run's two revisions of one matter, worked out from the live rev 3: both written, the second past the first.
+    const live = findAttentionMatter(rev1.id, file) as AttentionMatter;
+    const written = appendAllUnlessMoved(
+      [
+        { ...live, rev: 4, title: "Contract, again" },
+        { ...live, rev: 5, title: "Contract, settled" },
+      ],
+      file
+    );
+    expect(written.map((m) => m.rev)).toEqual([4, 5]);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
+
+test("a revision written after the deletion under the hidden key (a matter frozen on disk) reads again; one before stays hidden", () => {
+  const file = tempFile();
+  const { d, rev1, rev2 } = deletedSecondRevision(file);
+  const frozen = {
+    ...rev1,
+    at: "2026-12-01T11:00:00.000Z",
+    rev: rev2.rev,
+    state: "done" as const,
+  };
+  appendJsonl(file, AttentionMatter, [frozen]);
+  const [live] = readAttentionMatters(d, undefined, file);
+  expect(live?.state).toBe("done");
+  expect(live?.at).toBe(frozen.at);
 });
 
 test("markOfferedForInbox advances state and notifiedAt when Desk is off (#1980)", () => {
