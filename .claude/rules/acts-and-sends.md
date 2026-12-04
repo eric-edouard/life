@@ -110,7 +110,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   that matter's worker); his complaint reaches the caretaker only this way
 - `answer_ask` (his T3 trial, his yes of 4 Dec 2026): only the paired agent `desk.asksAnsweredBy` names, over the door's
   loopback: picks up, may send its answer so far as it grows (`partial`, only his phone's words of that ask), then
-  answers, his ask once (`desk/main-session-outside.ts`); it sends nothing
+  answers, his ask once (`desk/main-session-outside.ts`); with `follows` (his yes of 4 Dec 2026), up to 5 follow-ups
+  under an ask it answered, within a day of it (`followOutsideAnswer`: work it started brought back); it sends nothing
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session at the door on his words; preview,
   then the write on its digest)
 

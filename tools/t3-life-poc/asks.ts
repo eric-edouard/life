@@ -30,6 +30,9 @@ export interface Asked {
 const cardLineOf = (c: CardAround) =>
   `- ${c.answer?.at ?? c.at} card ${c.ref} ${JSON.stringify(c.title)}: ${c.answer ? `he answered ${JSON.stringify([...c.answer.options, ...(c.answer.note ? [c.answer.note] : [])].join(", "))}${c.sent ? ", sent" : ""}` : "not answered yet"}${c.drafts.map((d) => `\n  draft to ${JSON.stringify(d.to)}${d.channel ? ` on ${d.channel}` : ""}: ${JSON.stringify(d.text ?? "")}`).join("")}`;
 
+/** The command any T3 thread runs to bring work started from his ask back under it (`poc.ts follow-up`). */
+const FOLLOW_UP_COMMAND = `${join(import.meta.dir, "poc.ts")} follow-up`;
+
 /** The turn his ask becomes in the main thread: the talk and cards before as data, by time, then his words. */
 export function askMessageOf(a: Asked) {
   const before = [
@@ -58,6 +61,8 @@ export function askMessageOf(a: Asked) {
     a.screen?.open
       ? `If the item open is a matter, or a card on one (\`fetch\` it), his words are about that matter and must change it, never only the card or an answer. Done: \`correct_memory\` kind \`outdated\` on it. Someone else handles it, or it is not his: the same with \`outcome\` \`dropped\`, off his list. He will do it himself: \`matter-holder\` \`owner\`. Not now: \`matter-later\`, with \`until\` when he named a time. Work for Life: start it like any ask. Then say in one short sentence what changed ("Off your list: Sam is on it.").`
       : "",
+    // Regression (4 Dec 2026): ask 61's thread ended with a question to him in a thread he never reads.
+    `Work you start from this ask that ends after this turn (a thread, a delegate): its task must say to end by bringing its result back to him under this ask, phrased for his phone (his language, one screen, any question for him included: he answers it in Ask Life), by running \`bun ${FOLLOW_UP_COMMAND} ${a.entry}\` with that Markdown on stdin (a quoted heredoc). It never ends in a thread he doesn't read.`,
     "",
     "Your reply text in this turn is what his phone shows as you write it: Markdown in his language, one phone screen, opening with one sentence that answers him. No text before or between tool calls, no 🫡, no preamble, no recap after. Read Life through the connector as you need. Act only on his words here, each connector write with his words as `said`; anything for someone else is a card he taps (`request_decision`), never a send. If Life can't be reached (it is restarting), end your turn with no text: you will be given his ask again once Life is back. Never answer that you have no access.",
   ]

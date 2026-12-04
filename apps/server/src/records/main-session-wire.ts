@@ -107,7 +107,10 @@ const PhoneChange = z
   .strict();
 export type PhoneChange = z.infer<typeof PhoneChange>;
 
-/** The outside answerer's word on his ask (`answer_ask`): picked up, or with `text` its answer (so far, with `partial`). */
+/**
+ * The outside answerer's word on his ask (`answer_ask`): picked up, or with `text` its answer (so far, with `partial`),
+ * or with `follows` a follow-up to the ask it answered (his yes of 4 Dec 2026).
+ */
 export const OutsideAnswer = z
   .object({
     entry: z
@@ -115,6 +118,12 @@ export const OutsideAnswer = z
       .int()
       .min(1)
       .describe("The ask's entry, from `ask.received`"),
+    follows: z
+      .literal(true)
+      .optional()
+      .describe(
+        "`text` follows the ask you answered: work you started from it brought back, shown under it"
+      ),
     partial: z
       .literal(true)
       .optional()
@@ -127,7 +136,10 @@ export const OutsideAnswer = z
       .optional()
       .describe("Your answer (Markdown): the whole of it so far"),
   })
-  .strict();
+  .strict()
+  .refine((a) => !a.follows || (a.text !== undefined && !a.partial), {
+    message: "`follows` goes with `text`, never `partial`",
+  });
 
 /** A reaction: one emoji. */
 const Reaction = z.string().min(1).max(16);

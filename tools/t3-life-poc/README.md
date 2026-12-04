@@ -24,6 +24,8 @@ Life.app never ships it, never depends on it, and nothing in `apps/` imports it.
   text back as it grows (`answer_ask` with `text` and `partial`, read every 300 ms from T3's store, read-only: the CLI
   streams nothing), then whole when the turn completes: it shows in his Ask thread as T3 writes it. Each ask runs on its own; a busy
   main thread takes it as its next turn. `asks.jsonl` logs each ask's wait, its first words' time and its whole time.
+  Work T3 starts from an ask (a thread, a delegate) ends by `poc.ts follow-up <entry>` (Markdown on stdin): its result,
+  any question for him included, shown under his ask (`answer_ask` with `follows`), never left in a thread he doesn't read.
 - **Life down** (an update, a restart): the watcher sees it at its next tick, logs it and wakes no session, deadlines
   included, until Life answers again. Waits live here, not in Life, so none is lost: once Life is back each one is
   polled again past its cursor (what came meanwhile is caught up), and a wait Life now refuses wakes its session to set
