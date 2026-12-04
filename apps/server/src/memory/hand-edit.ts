@@ -2,6 +2,7 @@ import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { newId } from "../core/hash";
 import { log } from "../core/log";
+import { mentionsAt } from "../sources/matrix-content";
 import { recordAttentionControl } from "./attention-controls";
 import { readAll } from "./decision-fold";
 import {
@@ -36,9 +37,14 @@ export function editDraftByHand(id: string, text: string, now = clock()) {
     throw new Error(`Not done: ${id} is ${d ? d.state : "no card"}.`);
   }
   const [draft, ...more] = d.drafts;
-  if (!draft?.text || more.length > 0 || draft.file || draft.reaction) {
+  if (
+    !(draft?.text && text.trim()) ||
+    more.length > 0 ||
+    draft.file ||
+    draft.reaction
+  ) {
     throw new Error(
-      "Not done: only a card with one text draft is edited by hand."
+      "Not done: only a card with one text draft is edited by hand, into words."
     );
   }
   const stored = readAll().get(id);
@@ -51,12 +57,24 @@ export function editDraftByHand(id: string, text: string, now = clock()) {
       ([k]) => k in Asked.shape && !NOT_COPIED.has(k)
     )
   );
+  // A mention his text no longer names is dropped, in order, so the send never fails on it.
+  const mentions: NonNullable<typeof draft.mentions> = [];
+  for (const m of draft.mentions ?? []) {
+    if (mentionsAt(text, [...mentions, m]).length > mentions.length) {
+      mentions.push(m);
+    }
+  }
   const next = newId("dec");
   const copy = Line.parse({
     ...asked,
-    at: now.toISOString(),
+    // The card's own ask time: "someone wrote since" still counts from it (`sinceOf`), never from his edit.
+    at: stored.at,
     changed: ["edit:hand"],
-    draft: StoredDraft.parse({ ...draft, text }),
+    draft: StoredDraft.parse({
+      ...draft,
+      mentions: mentions.length > 0 ? mentions : undefined,
+      text,
+    }),
     id: next,
     kind: "asked",
     schemaVersion: DECISIONS_VERSION,
@@ -64,6 +82,16 @@ export function editDraftByHand(id: string, text: string, now = clock()) {
   appendJsonl(DECISIONS, Line, [
     withdrawnOf(id, now, EDITED_BY_HAND, { replacedBy: next }),
     copy,
+    // His own card is never gated, held or pushed: delivered, silent, at his edit (the instant the unread refusal reads).
+    {
+      at: now.toISOString(),
+      id: next,
+      kind: "delivered",
+      rules: ["hand edit"],
+      schemaVersion: DECISIONS_VERSION,
+      silent: true,
+      verdict: "deliver",
+    },
   ]);
   log("decision.withdrawn", { by: "owner", id });
   log("decision.asked", {
@@ -73,8 +101,8 @@ export function editDraftByHand(id: string, text: string, now = clock()) {
     id: next,
     options: d.options.length,
   });
-  if (stored.matter) {
-    recordAttentionControl(stored.matter, { kind: "take" }, { now });
+  if (d.matter) {
+    recordAttentionControl(d.matter, { kind: "take" }, { now });
   }
   return next;
 }

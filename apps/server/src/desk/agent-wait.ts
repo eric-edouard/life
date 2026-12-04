@@ -190,7 +190,7 @@ export function refuseWhileHisWordsUnread({ db }: Desk, s: AssignmentRow) {
     decisionsNow().find(
       (d) =>
         d.changed?.includes("edit:hand") &&
-        d.at > turn.started_at &&
+        (d.delivered?.at ?? d.at) > turn.started_at &&
         assignmentOfCard(db, d) === s.id
     );
   if (unread) {

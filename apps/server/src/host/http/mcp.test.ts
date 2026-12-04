@@ -558,6 +558,14 @@ test("an agent asks a decision; only he answers it, through answer_check; the ag
   expect(
     await call("answer_check", { options: ["yes"], ref: id })
   ).toMatchObject({ isError: true });
+  // His edit comes alone: never silently beside a pick.
+  expect(
+    await call(
+      "answer_check",
+      { edit: "Hi Kit", options: ["yes"], ref: id },
+      { agent: undefined }
+    )
+  ).toMatchObject({ isError: true });
   expect(
     await call(
       "answer_check",

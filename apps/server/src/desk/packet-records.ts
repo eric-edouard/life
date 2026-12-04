@@ -175,7 +175,7 @@ async function matterRecordOf({ db }: Desk, s: AssignmentRow, turn: number) {
  * Every change he asked of matter `matter`'s drafts, oldest first (his words told as `redraft`, as data), and the card of
  * assignment `asg` holding his own text (`edit:hand`), if one does: a redraft keeps them all, so none is lost.
  */
-function hisDraftChangesOf(db: Desk["db"], matter: string, asg: string) {
+export function hisDraftChangesOf(db: Desk["db"], matter: string, asg: string) {
   const changes = toldOnMatterOf(db, matter).filter(
     (t) => t.kind === "redraft"
   );

@@ -7,8 +7,13 @@ import {
   appendAttentionMatter,
   findAttentionMatter,
 } from "../memory/attention-store";
+import { deliveryOf } from "../memory/decision-delivery";
 import { DECISIONS } from "../memory/decision-lines";
-import { decisionsNow, requestDecision } from "../memory/decisions";
+import {
+  answerDecision,
+  decisionsNow,
+  requestDecision,
+} from "../memory/decisions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "../memory/draft-send";
 import { EDITED_BY_HAND, editDraftByHand } from "../memory/hand-edit";
@@ -22,6 +27,7 @@ import {
   NO_WORKER,
   tellMatter,
 } from "./main-session-handed-work";
+import { hisDraftChangesOf } from "./packet-records";
 import {
   advance,
   cardFields,
@@ -152,7 +158,7 @@ async function dispute() {
 }
 
 test("the dispute, replayed: two recipients, arrivals, his changes, his hand edit, his own reply, take and hand-back", async () => {
-  const { ask, desk, resolved } = await dispute();
+  const { ask, desk, resolved, s } = await dispute();
   const tell = (key: string, words: string) =>
     withMatters([view], () => tellMatter(desk, { key, matter: MATTER, words }));
 
@@ -218,6 +224,31 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   );
   expect(mine?.drafts[0]?.chat).toBe(CHATS.Ana);
   expect(findAttentionMatter(MATTER)?.ownerHoldsSince).toBeDefined();
+  // His own card is never gated or pushed; the worker's next wake lists every change and points at his text.
+  expect(deliveryOf(mine as never)).toEqual({
+    silent: true,
+    state: "delivered",
+  });
+  const record = hisDraftChangesOf(desk.db, MATTER, s.id).join("\n");
+  expect(record).toContain('"Mention the inspection photos"');
+  expect(record).toContain('"And keep it short"');
+  expect(record).toContain(`Its card ${edited} holds his own text`);
+  // The replaced card never sends; his pick sends exactly his text, "someone wrote since" counted from the card's ask.
+  await expect(answerDecision(third.id, ["send"])).rejects.toThrow();
+  const sent: { since: Date; text?: string }[] = [];
+  await answerDecision(edited, ["send"], undefined, {
+    deliver: (d, _txn, { since }) => {
+      sent.push({ since, text: d.text });
+      return Promise.resolve("$mine");
+    },
+    via: "connector",
+  });
+  expect(sent).toEqual([
+    {
+      since: new Date(now.find((d) => d.id === third.id)?.at ?? ""),
+      text: "Hi Ana, the photos show it clean. When does the deposit come back?",
+    },
+  ]);
 
   // The second recipient: his own reply to the agency from his messaging app withdraws its draft and keeps the matter his.
   advance(MIN);
@@ -287,6 +318,7 @@ test("no asker writes his hand edit; a worker never proposes past it; only one t
     [clock().toISOString(), on(desk, id).id]
   );
   advance(MIN);
+  expect(() => editDraftByHand(card.id, "   ")).toThrow("into words");
   const edited = editDraftByHand(card.id, "Hi Ana, any news on the deposit?");
   expect(() => refuseWhileHisWordsUnread(desk, on(desk, id))).toThrow(
     "he said more"

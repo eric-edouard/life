@@ -116,6 +116,7 @@ create table if not exists assignment (
   check (closed_at is not null or wait_until is not null)
 );
 create index if not exists assignment_by_agent on assignment (agent_id, closed_at);
+create index if not exists assignment_by_matter on assignment (matter_id);
 create table if not exists session (
   agent_id text not null,
   runtime text not null,
@@ -245,6 +246,7 @@ create table if not exists handed_work (
   primary key (entry_id, assignment_id)
 );
 create index if not exists handed_work_by_kind on handed_work (kind, handed_at);
+create index if not exists handed_work_by_assignment on handed_work (assignment_id, handed_at);
 create table if not exists quiet_line (
   assignment_id text primary key,
   doing text not null,
