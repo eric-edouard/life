@@ -13,6 +13,7 @@ import { replyHourOf } from "../memory/exchange-counts";
 import * as run from "../memory/run";
 import { openDesk } from "./desk-store";
 import {
+  effectsOf,
   type GateReadings,
   gateCards,
   gateVerdictOf,
@@ -197,6 +198,27 @@ test("a batch instruction's next moment, in his zone", () => {
     Date.parse("2026-11-26T02:00:00.000Z")
   );
   expect(nextBatchAtOf("whenever", now, zone)).toBeUndefined();
+});
+
+test("an earlier batch on a matter and a later one on everything both stand: the card waits for the later moment", () => {
+  const line = (scope: string, text: string, day: number) => ({
+    at: `2026-11-0${day}T00:00:00.000Z`,
+    effect: "batch" as const,
+    id: `ins_00000000000${day}`,
+    said: "made up",
+    schemaVersion: 1 as const,
+    scope,
+    text,
+  });
+  const both = effectsOf(
+    [line("matter:m1", "at 23:00", 1), line("all", "at 13:00", 2)],
+    now
+  ).batchAt;
+  const alone = [
+    effectsOf([line("matter:m1", "at 23:00", 1)], now).batchAt ?? 0,
+    effectsOf([line("all", "at 13:00", 2)], now).batchAt ?? 0,
+  ];
+  expect(both).toBe(Math.max(...alone));
 });
 
 test("his quiet beats the model's urgency: held, unless the deadline is within 3 hours", () => {

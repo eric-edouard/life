@@ -310,10 +310,13 @@ export function laterTimeOf(text: string) {
   return TIMES_OF_DAY.find(([re]) => re.test(text))?.[1];
 }
 
-/** His newest `later` instruction in force on check `c`, its words. */
-const laterInstructionOf = (c: Pick<Check, "matter">, now = clock()) =>
-  decidingOf(instructionsFor({ matter: c.matter?.id }, now), ["later"]).at(-1)
-    ?.text;
+/** His `later` instruction in force on check `c` (`decidingOf`), its words: the matter's when both it and an older or newer one on everything stand. */
+function laterInstructionOf(c: Pick<Check, "matter">, now = clock()) {
+  const lines = decidingOf(instructionsFor({ matter: c.matter?.id }, now), [
+    "later",
+  ]);
+  return (lines.findLast((i) => i.scope !== "all") ?? lines.at(-1))?.text;
+}
 
 /** Life's time for his Later before a deadline: 3 hours before it, never sooner than 30 minutes from now. */
 const BEFORE_DEADLINE_MS = 3 * 3_600_000;

@@ -285,6 +285,9 @@ export const billedOf = (d: Pick<DaySpending, "byProvider">) =>
 const STOP_SHARE = 0.02;
 const IMPORTANT_TIMES = 3;
 const AMOUNT = /\d+(?:[.,]\d+)?/;
+/** A budget line's first number, none read as no cap. */
+const amountOf = (text: string) =>
+  Number(AMOUNT.exec(text)?.[0]?.replace(",", ".") ?? Number.POSITIVE_INFINITY);
 
 /**
  * Where one piece of work stops and asks him (the v4 plan, bundle E), in billed dollars: what a `budget` instruction on
@@ -306,8 +309,9 @@ export function spendingStopOf(
 }
 
 /**
- * The `budget` on a piece of work, read by its spending stop: the latest on its `matter`, or with none on its `project`
- * (the project's cap), else the latest on everything (`decidingOf`); none with neither: the default stop.
+ * The `budget` on a piece of work, read by its spending stop: of the lines the one precedence leaves on its `matter`, its
+ * `project` and everything (`decidingOf`), the smallest amount (a later, broader cap never lifts a narrower one); none:
+ * the default stop.
  * ponytail: the desk passes the agent's project now, so a re-point puts past spend under the new project's cap.
  */
 export function budgetOf(matter?: string, project?: string) {
@@ -317,5 +321,5 @@ export function budgetOf(matter?: string, project?: string) {
   return decidingOf(
     instructionsFor({ matter, projects: project ? [project] : [] }),
     ["budget"]
-  ).at(-1);
+  ).toSorted((x, y) => amountOf(x.text) - amountOf(y.text))[0];
 }

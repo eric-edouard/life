@@ -211,11 +211,11 @@ export function decidingOf<I extends Ranked>(
   for (const i of list
     .filter((x) => x.effect && effects.includes(x.effect))
     .toSorted((x, y) => x.at.localeCompare(y.at))) {
+    // Moved to the end: lines of the same instant keep their file order.
+    latest.delete(i.scope);
     latest.set(i.scope, i);
   }
-  const lines = [...latest.values()].toSorted((x, y) =>
-    x.at.localeCompare(y.at)
-  );
+  const lines = [...latest.values()];
   return lines.filter(
     (i, k) =>
       !lines

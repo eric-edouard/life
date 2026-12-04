@@ -3,7 +3,12 @@ import { clock, daysBefore, HOUR, iso } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { Level } from "../core/names";
-import { assignmentOfCard, lastTurns, MAIN_ASK } from "../host/desk-read";
+import {
+  agentOf,
+  assignmentOfCard,
+  lastTurns,
+  MAIN_ASK,
+} from "../host/desk-read";
 import { ownerMomentNow } from "../host/owner-state";
 import { recordArrivalHome } from "../memory/arrival-home";
 import { cardInstructionsOf } from "../memory/card-problems";
@@ -202,9 +207,12 @@ export function effectsOf(
   now: Date
 ): Pick<GateFacts, "batchAt" | "effect"> {
   const interrupt = effectOf(list, "interrupt", "quiet");
-  const batch = decidingOf(list, ["batch"]).at(-1);
+  // Of the batch lines the precedence leaves, the most restrained: the latest next moment.
+  const batches = decidingOf(list, ["batch"]).flatMap(
+    (b) => nextBatchAtOf(b.text, now) ?? []
+  );
   return {
-    batchAt: batch ? nextBatchAtOf(batch.text, now) : undefined,
+    batchAt: batches.length > 0 ? Math.max(...batches) : undefined,
     ...(interrupt === undefined
       ? {}
       : { effect: interrupt ? "interrupt" : "quiet" }),
@@ -399,6 +407,7 @@ async function gateCard(
   const instructions = cardInstructionsOf({
     drafts: d.drafts,
     matter: d.matter,
+    project: d.agent ? agentOf(desk.db, d.agent)?.project : undefined,
   });
   const readings = d.delivered?.rules?.includes("bad moment")
     ? momentReadAgainOf(d.delivered.readings)
