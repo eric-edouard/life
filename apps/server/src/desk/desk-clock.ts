@@ -26,6 +26,7 @@ import {
   readEndedCalls,
 } from "../host/ended-calls";
 import { isOnOrAfter } from "../host/event-channels";
+import { matcherOf } from "../host/event-match";
 import {
   CALL_ENDED,
   DECISION_ANSWERED,
@@ -34,7 +35,6 @@ import {
   DRAFT_KEPT,
   decisionAnswerEventIdOf,
   MESSAGE_RECEIVED,
-  matcherOf,
   messageMatchableOf,
   pollDecisions,
   readMessageEvents,

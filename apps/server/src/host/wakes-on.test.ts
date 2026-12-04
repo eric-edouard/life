@@ -3,13 +3,9 @@ import { meant, type People, readPeople } from "../memory/who";
 import type { EventFilter } from "../records/registered-agent";
 import type { SourceEvent } from "../records/source";
 import { callMatchableOf } from "./ended-calls";
-import { EVENT_CHANNELS, type Matchable } from "./event-channels";
-import {
-  matcherOf,
-  messageMatchableOf,
-  messagePayloadOf,
-  unknownInFilterOf,
-} from "./events";
+import { EVENT_CHANNELS } from "./event-channels";
+import { type Matchable, matcherOf, unknownInFilterOf } from "./event-match";
+import { messageMatchableOf, messagePayloadOf } from "./events";
 import { type WakesOnContext, wakesOnOf } from "./registered-agents";
 
 // What will wake an agent (`wakesOn`): each line is checked against the real `matcherOf`, over made-up people, chats
@@ -334,6 +330,44 @@ test("a narrowed line says so: the mail account it waits on, and group chats or 
       kind: "message",
       party: ana,
       personAsWritten: "Test Ana",
+    },
+  ]);
+});
+
+test("a voice filter with a person and a window is one voice line with the party, the window and the words; no one gives a broken line", () => {
+  const f = filter({
+    after: "2026-11-20T09:00:00.000Z",
+    before: "2026-11-20T18:00:00.000Z",
+    channels: ["voice"],
+    person: "Test Ana",
+    text_matches: "boat",
+  });
+  expect(wakesOnOf([f], ctx())).toEqual([
+    {
+      after: "2026-11-20T09:00:00.000Z",
+      before: "2026-11-20T18:00:00.000Z",
+      kind: "voice",
+      party: ana,
+      personAsWritten: "Test Ana",
+      words: "boat",
+    },
+  ]);
+  const conversation: Matchable = {
+    at: "2026-11-20T10:00:00.000Z",
+    channel: "voice",
+    isNamedOnly: true,
+    people: [`person:${meant("Test Ana", people).known}`],
+    text: "the boat leaves at noon",
+    until: "2026-11-20T10:30:00.000Z",
+  };
+  expect(fires(f, conversation)).toBe(true);
+  expect(
+    wakesOnOf([filter({ channels: ["voice"], person: "Nobody Madeup" })], ctx())
+  ).toEqual([
+    {
+      broken: "unknown_person",
+      kind: "voice",
+      personAsWritten: "Nobody Madeup",
     },
   ]);
 });

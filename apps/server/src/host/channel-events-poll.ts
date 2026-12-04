@@ -17,24 +17,22 @@ import {
   EVENT_CHANNELS,
   type EventChannel,
   isOnOrAfter,
-  type Matchable,
   SEEN_FOR,
 } from "./event-channels";
+import { type Matchable, matcherOf, unknownInFilterOf } from "./event-match";
 import {
   CALL_ENDED,
   isWaitable,
   MessagePayload,
-  matcherOf,
   NOT_FOUND,
-  unknownInFilterOf,
   waitChannelsOf,
 } from "./events";
 import { filterRefusalOf } from "./wait-filters";
 
-// The connector's `call.ended`, `payment.booked` and `stay.arrived` (his yes of 4 Dec 2026): what Life's own agents
+// The connector's `call.ended`, `payment.booked`, `stay.arrived` and `conversation.recorded` (his yes of 4 Dec 2026): what Life's own agents
 // wait on, for a paired agent, over the same readers, the same filter check (`filterRefusalOf`) and the same matcher.
 // Facts only, as the desk's wakes: a call's chat, people, span and turn refs; a payment's amount, currency and
-// category; an arrival's time and coordinates. Never words: the agent reads them itself (`fetch`, `read_payments`,
+// category; an arrival's time and coordinates; a conversation's span, people and first turn. Never words: the agent reads them itself (`fetch`, `read_payments`,
 // `read_places_visited`), as it already may.
 // Each read looks back (calls 7 days, payments 35, arrivals 48 h) since a sync can come late, so the cursor is not an
 // instant: it is when the poll started (`since`) and the ids it already handed (`seen`), each kept past every read's
@@ -87,7 +85,13 @@ const callAppsOf = () =>
     .map((s) => s.name);
 
 const callArgumentsOf = (apps: string[]) =>
-  EventFilter.pick({ chat: true, is_group: true, person: true })
+  EventFilter.pick({
+    after: true,
+    before: true,
+    chat: true,
+    is_group: true,
+    person: true,
+  })
     .extend({
       channels: z
         .array(apps.length ? z.enum(apps as [string, ...string[]]) : z.never())
@@ -96,10 +100,13 @@ const callArgumentsOf = (apps: string[]) =>
     })
     .strict();
 
-/** An event channel's arguments: its words, its quantities, a place when its events hold one. */
+/** An event channel's arguments: its words, a window, its quantities, a place when its events hold one, a person when they say who was on them. */
 const channelArgumentsOf = (c: EventChannel) =>
   EventFilter.pick({
+    after: true,
+    before: true,
     text_matches: true,
+    ...(c.hasPeople ? { person: true } : {}),
     ...(c.quantities.length ? { above: true, below: true } : {}),
     ...(c.hasPoint ? { latitude: true, longitude: true, radius_m: true } : {}),
   })
@@ -118,6 +125,8 @@ const channelArgumentsOf = (c: EventChannel) =>
     .strict();
 
 const CHANNEL_ABOUT: Record<string, string> = {
+  "conversation.recorded":
+    "A recorded conversation of his (the lifelog): its id, its span (`at` to `until`), who was on it (person:<id>) and its first turn's ref (`turn`), never a word.",
   "payment.booked":
     "A payment booked in his accounts, money out or in: its amount, currency, EUR, whether it is spending, the money app's category, its day (and time when known), never the merchant or his note.",
   "stay.arrived":
@@ -179,17 +188,19 @@ function pollOf(
   if (!c) {
     throw new ProtocolError(NOT_FOUND, `No event ${name}`, { kind: "event" });
   }
+  const filter = EventFilter.parse({
+    ...parse(channelArgumentsOf(c)),
+    channels: [c.name],
+  });
   return {
-    filter: EventFilter.parse({
-      ...parse(channelArgumentsOf(c)),
-      channels: [c.name],
-    }),
-    read: (now: number): Promise<ReadEvent[]> => c.read(now),
+    filter,
+    read: (now: number, people: People): Promise<ReadEvent[]> =>
+      c.read(now, [filter], people),
   };
 }
 
 /**
- * `events/poll` for `call.ended`, `payment.booked` and `stay.arrived`: the events matching `arguments` since the
+ * `events/poll` for `call.ended` and the event channels' events (`payment.booked`, `stay.arrived`, `conversation.recorded`): the events matching `arguments` since the
  * cursor's start, each once. No cursor starts at now: what matches already is only marked seen. A call goes out once
  * its words are heard (`heardCallsOf`); until then it is asked again. A read that fails keeps the cursor.
  */

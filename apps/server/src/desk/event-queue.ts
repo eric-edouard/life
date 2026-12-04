@@ -7,12 +7,8 @@ import {
   filtersOf,
   openAssignments,
 } from "../host/desk-read";
-import {
-  EVENT_CHANNELS,
-  isOnOrAfter,
-  type Matchable,
-} from "../host/event-channels";
-import { matcherOf } from "../host/events";
+import { EVENT_CHANNELS, isOnOrAfter } from "../host/event-channels";
+import { type Matchable, matcherOf } from "../host/event-match";
 import type { People } from "../memory/who";
 import type { Desk } from "./desk-store";
 
@@ -212,7 +208,7 @@ export async function pollChannels(desk: Desk, readPeopleNow: ReadPeople) {
     // biome-ignore lint/performance/noAwaitInLoops: one channel at a time, each read bounded by its own timeout
     const people = await readPeopleNow();
     try {
-      const events = await c.read(t);
+      const events = await c.read(t, naming, people);
       reads.set(c.name, { at: t });
       const wakes = agentWakesOf(db, assignments, people, events);
       queue(db, c.event, wakes);

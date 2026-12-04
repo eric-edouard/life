@@ -134,7 +134,7 @@ A wait's filter is the connector poll's (`EventFilter`, `text_matches` included)
 
 What will wake a waiting agent is read, not stored: its **wake list** (`wakesOn`, with `statusSince`) on each agent of `read_registered_agents` and of `read_matter`, from its wait's filters (`wakesOnOf`; docs/glossary.md). A chat's name there comes from his directory, else from the newest event the desk queued for that agent in it, else none.
 
-A wait may also name an event channel (`EVENT_CHANNELS`, `host/event-channels.ts`), today `payments` and `places`: the desk reads the
+A wait may also name an event channel (`EVENT_CHANNELS`, `host/event-channels.ts`), today `payments`, `places`, `pages` and `voice`: the desk reads the
 payments of the last 35 days every 5 minutes while some wait names it, and queues `payment.booked` once per agent for
 each payment its wait wants (by `quantity` `eur_out` or `eur_in` with `above` and `below`, or by `text_matches` on the
 merchant, the category and his note), paid since the agent was created. `set_wait` refuses a channel that is unknown,
@@ -145,6 +145,13 @@ near the wait's `latitude` and `longitude` (within `radius_m`, 100 by default) o
 `arrived <place>`; one real arrival can wake an agent more than once. Departures are not events yet: the voice server ends a
 stay after 2 hours without a point, and the phone sends positions only near the pendant, so a silent phone would read
 as a departure; they come once the voice server says why a stay ended.
+For `voice` (the lifelog, `voiceChannelOf`, `host/event-channels.ts`) the desk reads the watcher's own store at every poll while some wait
+names it, and queues `conversation.recorded` once per agent for each conversation the voice server closed in the last
+48 hours, after the agent was created: its id, span, who was on it and its first turn's ref (the event's id, which
+survives regrouping), never words. A filter on it must name `person`, `text_matches` or a window (`after`, `before`),
+else it is refused as too wide; its words are read from the voice server on the Mac only for `text_matches`, only for
+a conversation the filter's other keys already pass, once per conversation. Every filter, on any channel, takes
+`after` and `before`: only events overlapping that window.
 
 The connector's `read_people_and_organizations` with a name returns the `now` part as JSON (`personNowOf`, `memory/person-now.ts`): their party and closeness level, the last exchange, `needsYou`, their reach, details (a work line with the `ref` of the organization of his directory it names, a family line with the `ref` of the person its name resolves to: `detailRefOf`), the first picture of each source (`pictures`, what his pick can name, only for someone of his directory; the one in use their `picture`), communication style, what their time together was about (the titles of the last 60 episodes they took part in, by month, `episodeTitlesOf`), the Situation, the parts Life holds (`knows`), an organization's people and domains, and their running matters as `read_matters` rows (host reads them once, `readMatterRowsNow`, the most pressing first). The whole answer keeps within `PART_CHARS`: its lists are cut from their ends, the episodes first, and `more` counts what each left out (`read_matters` with `person` for the matters, the `evidence` part for the episodes); `reach` keeps to a third of the room, the accounts it has no room for listed in `details`, and `moreReach` is the ref of the `reach` part that opens every account, a page at a time (`fetch person:ana/reach`, then each page's `next`, `person:ana/reach/18`: the span is how many accounts to skip); a shared name's `candidates` take a quarter of the room at most (the list with `query` gives them all). The other parts are `page`, `persona`, `story`, `year` and `month` and `evidence` (the observations, episodes and conversations), prose of about 6,000 characters each ending with the refs of its deeper reads, which `fetch` opens (`openById`, `read-part.ts`), and `latest`, their newest one-to-one exchanges and conversations in person as JSON, five a page (`readLatest`, through `readPersonUnits`). A person only heard has no parts: their read is the evidence, paged with `before`. With no name it is the list, by closeness. `fetch person:me/conversation/<first turn ref>` opens one conversation summary: the summary, its subjects (each with the `fetch` of the turn it opens), quotes checked against their lines, doubts about who spoke and the next part. `read_day` lists the day's summaries after its episodes, and `search` its best matches after the episodes, each with the ref that opens it; a subject whose line is out of range and a quote not on its line are never shown.
 
@@ -257,7 +264,7 @@ permission.
 - **Events:** MCP's Events extension (`io.modelcontextprotocol/events`, a draft), by poll: `events/list` names
   `message.received` with the arguments an agent filters on (`person`, `channels`, `chat`, `from_me`, `account`, `is_group`, `text_matches`),
   `events/poll` returns what matched past the agent's cursor: who, where and when, never the text (`events.ts`).
-  `call.ended`, `payment.booked` and `stay.arrived` are the desk's own events, for any paired agent (his yes of 4 Dec
+  `call.ended`, `payment.booked`, `stay.arrived` and `conversation.recorded` are the desk's own events, for any paired agent (his yes of 4 Dec
   2026; `channel-events-poll.ts`): the same readers, filter check (`filterRefusalOf`, `wait-filters.ts`) and facts as
   a desk wake; a call goes once its words are heard, with its turn refs (`fetch` one with `at`/`until`). Their reads
   look back days, so their cursor is the poll's start and the ids already handed, each kept 36 days. Its

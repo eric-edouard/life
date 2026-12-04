@@ -1,7 +1,6 @@
 import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { clock, isMeasuredCopy } from "../core/clock";
-import { DEFAULT_RADIUS_M, distanceM } from "../core/distance";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { SourceName } from "../core/names";
@@ -29,16 +28,17 @@ import {
   sourceOf,
 } from "../memory/sources";
 import { isLifeOutput, speakerOf } from "../memory/units";
-import { meant, nameRefusalOf, type People, readPeople } from "../memory/who";
+import { type People, readPeople } from "../memory/who";
 import { EventFilter } from "../records/registered-agent";
 import { eventKey, type SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
 import {
-  accountOf,
   accountsLineOf,
   latestOwnMailAccounts,
 } from "../sources/mail-accounts";
-import { EVENT_CHANNELS, type Matchable } from "./event-channels";
+import { EVENT_CHANNELS } from "./event-channels";
+import { type Matchable, matcherOf, unknownInFilterOf } from "./event-match";
+import { windowRefusalOf } from "./wait-filters";
 
 // Events: what an agent can wait for, MCP's Events extension (SEP-3415, a draft; `io.modelcontextprotocol/events`),
 // served by poll only. The agent picks its own arguments and Life matches them by code. An event is computed when it
@@ -460,87 +460,6 @@ function readNewMessages(s: Messaging, from: number | undefined) {
   };
 }
 
-/** Who `filter.person` means, as a person id: none when it names no one (or no people are given). */
-const wantedOf = (filter: EventFilter, people?: People) =>
-  filter.person && people ? meant(filter.person, people).known : undefined;
-
-/** Why a filter can match nothing: it names someone Life doesn't know, or an address that is no account of his (his listed); null when it can. */
-export function unknownInFilterOf(
-  filter: EventFilter,
-  people: People,
-  accounts = latestOwnMailAccounts
-) {
-  if (filter.person && !wantedOf(filter, people)) {
-    return nameRefusalOf(filter.person, people);
-  }
-  if (filter.account === undefined) {
-    return null;
-  }
-  const his = accounts();
-  return accountOf(filter.account, his)
-    ? null
-    : `${filter.account} is no account of his; his accounts: ${accountsLineOf(his)}`;
-}
-
-/**
- * Whether an event is one `filter` wants, decided here only (the connector's polls and the desk's agent waits), by the
- * rules of `Matchable`: by app or channel, chat, his account it reached, group or 1:1, his own or others', who (a message's writer, or who was on a call,
- * whoever placed it), a pattern on its text, a quantity's range, and a place: the event's own point within `radius_m`
- * weighs each fix's accuracy). Null when its person is no one Life knows, or its account no account of his (`unknownInFilterOf`).
- */
-export function matcherOf(
-  filter: EventFilter,
-  people?: People,
-  accounts = latestOwnMailAccounts
-) {
-  const wanted = wantedOf(filter, people);
-  const account =
-    filter.account === undefined
-      ? undefined
-      : accountOf(filter.account, accounts());
-  if (
-    (filter.person && !wanted) ||
-    (filter.account !== undefined && !account)
-  ) {
-    return null;
-  }
-  const text = filter.text_matches
-    ? new RegExp(filter.text_matches, "i")
-    : undefined;
-  const { above, below, quantity } = filter;
-  return (x: Matchable) =>
-    (x.fromMe ?? false) === filter.from_me &&
-    isWhere(x, filter, account) &&
-    (!wanted || (x.people ?? []).includes(`person:${wanted}`)) &&
-    // ponytail: a backtracking pattern stalls the desk's message poll for every agent (200 characters and a compile check bound its size, not its match time; the author is his own agent or paired app). A linear-time engine at this one call if it ever bites.
-    (!text || (x.text !== undefined && text.test(x.text))) &&
-    (!quantity || isInRange(x.quantities?.[quantity], above, below)) &&
-    isNear(x.point, filter);
-}
-
-/** Whether an event is where `f` looks: its app or channel, its chat, the account of his it reached (`account`), group or 1:1. */
-const isWhere = (x: Matchable, f: EventFilter, account?: string) =>
-  (f.channels ? f.channels.includes(x.channel) : !x.isNamedOnly) &&
-  (!f.chat || x.chat === f.chat) &&
-  (!account || x.account === account) &&
-  (f.is_group === undefined || x.isGroup === f.is_group);
-
-/** Whether a point lies within `radius_m` of the filter's coordinates; true when it names none. */
-const isNear = (
-  point: Matchable["point"],
-  { latitude, longitude, radius_m = DEFAULT_RADIUS_M }: EventFilter
-) =>
-  latitude === undefined ||
-  longitude === undefined ||
-  (point !== undefined &&
-    distanceM({ latitude, longitude }, point) <= radius_m);
-
-/** Whether a quantity is known and lies strictly between `above` and `below` (each optional). */
-const isInRange = (n: number | undefined, above?: number, below?: number) =>
-  n !== undefined &&
-  (above === undefined || n > above) &&
-  (below === undefined || n < below);
-
 /** Whether a chat is a group, as its source tells by its id alone (`group`); nothing for a source that can't tell. */
 export const isGroupOf = (source: SourceName, chat: string) => {
   const { group } = sourceOf(source);
@@ -553,6 +472,7 @@ export const messageMatchableOf = (
   e: SourceEvent
 ): Matchable => ({
   ...(e.account ? { account: e.account } : {}),
+  at: m.at,
   channel: m.source,
   chat: m.chat,
   fromMe: e.fromMe,
@@ -648,6 +568,10 @@ export async function pollMessagesReceived(
   const parsed = argumentsOf(names).safeParse(p.arguments);
   if (!parsed.success) {
     throw new ProtocolError(INVALID_PARAMS, z.prettifyError(parsed.error));
+  }
+  const window = windowRefusalOf(parsed.data);
+  if (window) {
+    throw new ProtocolError(INVALID_PARAMS, window);
   }
   const people = await readPeople();
   const isMatch = matcherOf(parsed.data, people);

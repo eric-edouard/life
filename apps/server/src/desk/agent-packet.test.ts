@@ -6,11 +6,8 @@ import { clock, DAY, iso } from "../core/clock";
 import { writeJson } from "../core/files";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { agentOf } from "../host/desk-read";
-import {
-  matcherOf,
-  messageMatchableOf,
-  messagePayloadOf,
-} from "../host/events";
+import { matcherOf } from "../host/event-match";
+import { messageMatchableOf, messagePayloadOf } from "../host/events";
 import { projectSituationPath } from "../memory/situation-parts";
 import { readPeople } from "../memory/who";
 import { promptNameOf } from "../models/prompt-parts";

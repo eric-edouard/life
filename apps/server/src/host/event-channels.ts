@@ -1,37 +1,33 @@
+import { existsSync } from "node:fs";
 import { DAY, daysBefore, HOUR, iso, MIN } from "../core/clock";
+import { deletedWordsOf } from "../memory/deletions";
+import { deletionsNow } from "../memory/memory-files";
 import { paymentDayOf, paymentWordsOf } from "../memory/payments";
+import { enabledSources } from "../memory/sources";
+import { type People, voicePersonOf } from "../memory/who";
+import { transcripts } from "../memory/words";
 import { localDate } from "../memory/zones";
 import { payments } from "../payments/backend";
 import type { Payment, PaymentsBackend } from "../payments/contract";
-import { type Stay, visits } from "../sources/voice-server";
+import type { EventFilter } from "../records/registered-agent";
+import {
+  LIVE,
+  readStore,
+  type Stay,
+  type Store,
+  storeFiles,
+  turnRef,
+  turnsBetween,
+  type VoiceTurn,
+  visits,
+  WATCH,
+  withStore,
+} from "../sources/voice-server";
+import { type Matchable, matcherOf } from "./event-match";
 
 // Event channels: what a wait's `channels` may name besides a message app, each read by the desk only for the waits
 // that name it (`pollChannels`), and what a filter matches: one shape for every event (`Matchable`), so one matcher
-// (`matcherOf`, `events.ts`) decides.
-
-/**
- * An event as a filter sees it: a message, a call or a channel's event, each adapted where it is read. Its rules,
- * written once (`matcherOf`): no `fromMe` counts as not his, so `from_me: false` passes it and `from_me: true` does
- * not; a `chat`, `account`, `isGroup`, `people`, `text`, quantity or `point` an event cannot answer matches nothing (a
- * call has no text, a payment no chat, people or point, a chat no account, mail and the bridged networks no `isGroup`). An event channel's event is matched only by a filter whose `channels` names it. The text is only
- * tested: an event never carries it.
- */
-export interface Matchable {
-  /** A mail's: the address of his account it reached (`SourceEvent.account`). */
-  account?: string;
-  channel: string;
-  chat?: string;
-  fromMe?: boolean;
-  /** A chat's, when its source tells by its id (`Descriptor.group`): whether it is a group. */
-  isGroup?: boolean;
-  /** An event channel's: matched only by a filter whose `channels` names it. */
-  isNamedOnly?: boolean;
-  people?: string[];
-  /** Where it happened: a filter's coordinates match it within their radius. */
-  point?: { latitude: number; longitude: number };
-  quantities?: Record<string, number>;
-  text?: string;
-}
+// (`matcherOf`, `event-match.ts`) decides.
 
 /** Whether an event came at or after the instant `since`: by its own instant when known, else by its local day against `since`'s. */
 export const isOnOrAfter = (e: { at?: string; day?: string }, since: string) =>
@@ -57,13 +53,21 @@ export interface EventChannel {
   block: () => string | null;
   /** The event it queues. */
   event: string;
+  /** Whether its events say who was on them (`Matchable.people`): only then may a filter on it take `person`. */
+  hasPeople: boolean;
   /** Whether its events hold a point (`Matchable.point`): only then may a filter on it take coordinates. */
   hasPoint: boolean;
+  /** Whether it records all day (the lifelog): a filter on it must narrow by `person`, `text_matches` or a window, else it is refused as too wide. */
+  isBusy: boolean;
   name: string;
   /** The quantities its events hold, by name. */
   quantities: string[];
-  /** Its events over its look-back to `now`; throws when it cannot be read. */
-  read: (now: number) => Promise<ChannelEvent[]>;
+  /** Its events over its look-back to `now`, given the open waits' filters that name it and who people are; throws when it cannot be read. */
+  read: (
+    now: number,
+    filters?: EventFilter[],
+    people?: People
+  ) => Promise<ChannelEvent[]>;
 }
 
 const PAYMENTS_OFF = "payments are off in his settings";
@@ -125,6 +129,7 @@ function paymentEventOf(p: Payment): ChannelEvent {
     day,
     eventId: id,
     matchable: {
+      ...(at ? { at } : {}),
       channel: "payments",
       isNamedOnly: true,
       quantities,
@@ -154,7 +159,9 @@ export const paymentsChannelOf = (
   beat: 5 * MIN,
   block: () => (backend() ? null : PAYMENTS_OFF),
   event: "payment.booked",
+  hasPeople: false,
   hasPoint: false,
+  isBusy: false,
   name: "payments",
   quantities: ["eur_out", "eur_in"],
   read: async (now) => {
@@ -188,6 +195,7 @@ function arrivalOf(s: Stay): ChannelEvent {
     day: localDate(at),
     eventId: id,
     matchable: {
+      at,
       channel: "places",
       isNamedOnly: true,
       point,
@@ -227,7 +235,9 @@ export const placesChannelOf = (
   // The voice server is Life's own service on the Mac: a failing read is the poll's "could not be read" line.
   block: () => null,
   event: "stay.arrived",
+  hasPeople: false,
   hasPoint: true,
+  isBusy: false,
   name: "places",
   quantities: [],
   read: async (now) => {
@@ -240,4 +250,165 @@ export const placesChannelOf = (
   },
 });
 
-export const EVENT_CHANNELS = [paymentsChannelOf(payments), placesChannelOf()];
+// The lifelog as an event channel (`conversation.recorded`, his yes of 4 Dec 2026): one event per recorded
+// conversation once the voice server closed it (the contract's `closed`, never a timing rule of Life's), read from the
+// watcher's own store. Facts only: its id, span, who was on it and its first turn's ref. Its words are fetched from the
+// voice server on the Mac only while a wait on it names `text_matches`, only for a conversation that already passes
+// that filter's other keys, once per conversation, and only tested.
+
+/** How far back a read of conversations looks: one the voice server closes late (a pendant synced late) still wakes. */
+const VOICE_BACK = 48 * HOUR;
+
+const VOICE_OFF = "the lifelog is off";
+
+/** A closed conversation as the channel reads it: its turns, in order. */
+interface Closed {
+  endAt: string;
+  id: string;
+  startAt: string;
+  turns: VoiceTurn[];
+}
+
+/** The live conversations the voice server closed that ended in `[from, to]`, each with its turns; none without turns. */
+function readClosed(store: Store, from: string, to: string): Closed[] {
+  return store.db
+    .query<{ end_at: string; id: string; start_at: string }, [string, string]>(
+      `select c.id, c.start_at, c.end_at from conversations c where ${LIVE} and c.closed = 1 and c.end_at >= ? and c.end_at <= ? order by c.end_at`
+    )
+    .all(from, to)
+    .flatMap((c) => {
+      const turns = turnsBetween(store, c.id);
+      return turns.length > 0
+        ? [{ endAt: c.end_at, id: c.id, startAt: c.start_at, turns }]
+        : [];
+    });
+}
+
+/** Each conversation's turns' words, by `id@end`: fetched once per conversation as it stands (late audio that reopens it is a new key). */
+type WordsRead = Map<string, { text: string; turn: string }[]>;
+
+/** The words of `c`, from the cache or the voice server, with what he deleted since applied again (`deletedWordsOf`). */
+async function wordsOf(
+  c: Closed,
+  readWords: typeof transcripts,
+  wordsRead: WordsRead
+) {
+  const key = `${c.id}@${c.endAt}`;
+  let said = wordsRead.get(key);
+  if (!said) {
+    const jobs = await readWords(c.turns);
+    said = c.turns.map((t) => ({
+      text: jobs.get(t.jobId)?.[t.turnIndex]?.text ?? "",
+      turn: `${t.jobId}:${t.turnIndex}`,
+    }));
+    wordsRead.set(key, said);
+  }
+  const deletions = deletionsNow();
+  return said
+    .map((t) => deletedWordsOf(t.turn, t.text, deletions))
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** Keeps only the words of the conversations this read holds: the cache is at most the look-back's. */
+const keepOnly = (wordsRead: WordsRead, closed: Closed[]) => {
+  const held = new Set(closed.map((c) => `${c.id}@${c.endAt}`));
+  for (const key of wordsRead.keys()) {
+    if (!held.has(key)) {
+      wordsRead.delete(key);
+    }
+  }
+};
+
+/** A closed conversation as an event: its first turn's ref is its id, so a regrouped conversation keeps it. */
+async function recordedOf(
+  c: Closed,
+  people: People | undefined,
+  texted: EventFilter[],
+  words: (c: Closed) => Promise<string>
+): Promise<ChannelEvent> {
+  const first = c.turns[0] as VoiceTurn;
+  const turn = turnRef(first.jobId, first.turnIndex, first.at);
+  const on = [
+    ...new Set(
+      c.turns.flatMap((t) =>
+        t.owner || !people
+          ? []
+          : (voicePersonOf(people.resolve, t.personId, t.name) ?? [])
+      )
+    ),
+  ];
+  const matchable = {
+    at: c.startAt,
+    channel: "voice",
+    isNamedOnly: true,
+    people: on,
+    until: c.endAt,
+  };
+  // Words only for a filter whose other keys pass: never fetched for a conversation no wait could want.
+  const isWanted = texted.some((f) =>
+    matcherOf({ ...f, text_matches: undefined }, people)?.(matchable)
+  );
+  return {
+    at: c.endAt,
+    day: localDate(c.endAt),
+    eventId: turn,
+    matchable: isWanted ? { ...matchable, text: await words(c) } : matchable,
+    payload: {
+      at: c.startAt,
+      id: c.id,
+      people: on,
+      source: "voice",
+      turn,
+      until: c.endAt,
+    },
+  };
+}
+
+/** The lifelog channel over the watcher's store in `watchDir`, its words read by `readWords`. */
+export const voiceChannelOf = (
+  watchDir = WATCH,
+  readWords = transcripts
+): EventChannel => {
+  const wordsRead: WordsRead = new Map();
+  return {
+    about:
+      "a recorded conversation, once the voice server closes it (`conversation.recorded`, minutes after it ends): name `person` (someone on it), `text_matches` (tested on its words, never handed) or a window (`after`, `before`): a bare filter is refused as too wide. A wake hands its id, span, people and first turn's ref (`turn`), never words: `fetch` the `turn` ref for what was said. A past call or conversation is a read, not a wait: `fetch` with `at` and `until`, or `read_day`",
+    // Every poll, only while a wait names it: a read of the local store.
+    beat: 0,
+    block: () =>
+      enabledSources().some((s) => s.kind === "voice") ? null : VOICE_OFF,
+    event: "conversation.recorded",
+    hasPeople: true,
+    hasPoint: false,
+    isBusy: true,
+    name: "voice",
+    quantities: [],
+    read: async (now, filters, people) => {
+      if (!existsSync(storeFiles(watchDir).file)) {
+        return [];
+      }
+      const closed = await withStore(
+        (store) => readClosed(store, iso(now - VOICE_BACK), iso(now)),
+        () => readStore(watchDir)
+      );
+      keepOnly(wordsRead, closed);
+      const texted = (filters ?? []).filter((f) => f.text_matches);
+      const events: ChannelEvent[] = [];
+      for (const c of closed) {
+        // biome-ignore lint/performance/noAwaitInLoops: one conversation's words at a time, each fetched once
+        const e = await recordedOf(c, people, texted, (x) =>
+          wordsOf(x, readWords, wordsRead)
+        );
+        events.push(e);
+      }
+      return events;
+    },
+  };
+};
+
+export const EVENT_CHANNELS = [
+  paymentsChannelOf(payments),
+  placesChannelOf(),
+  voiceChannelOf(),
+];

@@ -16,7 +16,7 @@ import {
   withStore,
 } from "../sources/voice-server";
 import { recordingsOf } from "../sources/voice-server-speech";
-import type { Matchable } from "./event-channels";
+import type { Matchable } from "./event-match";
 import {
   isGroupOf,
   isWaitable,
@@ -40,10 +40,12 @@ export interface CallPayload extends MessagePayload {
 
 /** A call as a filter sees it: who was on it, never who dialed; not his own message and no text. */
 export const callMatchableOf = (c: CallPayload): Matchable => ({
+  at: c.at,
   channel: c.source,
   chat: c.chat,
   ...isGroupOf(c.source as SourceName, c.chat),
   people: c.people,
+  until: c.until,
 });
 
 /** The chat apps that are on, readable and waitable: where calls are, whether or not they say what came after a row (the phone's don't). */
