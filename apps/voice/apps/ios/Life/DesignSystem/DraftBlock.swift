@@ -1,5 +1,7 @@
 import LifeConnector
+import NaturalLanguage
 import SwiftUI
+import Translation
 import UIKit
 
 /// The exact message he approves, as a strip of the chat it goes into (decision 82, `gen_drafts.py`): the chat's head,
@@ -139,6 +141,7 @@ struct DraftBlock: View {
                     Text(line.at.clock(in: calendar.atZone(line.timeZone).timeZone)).font(.meta).foregroundStyle(
                         Palette.muted)
                 }
+                if let text = line.text, !line.isMine { LineTranslation(text: text) }
             }
             .font(.line).foregroundStyle(Palette.fg)
             .padding(.horizontal, 11).padding(.vertical, 7)
@@ -454,4 +457,41 @@ extension FileKind {
 
 extension Check.Draft.File {
     fileprivate var glyph: String { isPhoto ? "photo" : "doc" }
+}
+
+/// A message in a language his phone isn't set to, translated to English (Life's memory language) under its words,
+/// muted, inside its bubble. On the phone, by Apple's on-device Translation: the words never leave it. Nothing shows
+/// while the language is unsure, the same as his, or not downloaded for Translation on his phone.
+private struct LineTranslation: View {
+    let text: String
+    @State private var english: String?
+
+    var body: some View {
+        Group {
+            if let english {
+                Text(english).font(.line).foregroundStyle(Palette.muted).textSelection(.enabled)
+            }
+        }
+        .task(id: text) { english = await Self.translated(text) }
+    }
+
+    /// Its English, from a language his phone already holds for Translation; none when it holds none.
+    private static func translated(_ text: String) async -> String? {
+        guard let source = foreignLanguage(of: text) else { return nil }
+        let session = TranslationSession(installedSource: source, target: english)
+        return try? await session.translate(text).targetText
+    }
+
+    private static let english = Locale.Language(identifier: "en")
+
+    /// The text's language when sure of it (80 %) and it is none of his phone's languages nor English, else nil.
+    private static func foreignLanguage(of text: String) -> Locale.Language? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first, confidence >= 0.8
+        else { return nil }
+        let his = Set(Locale.preferredLanguages.map { Locale.Language(identifier: $0).languageCode }).union([english.languageCode])
+        let found = Locale.Language(identifier: language.rawValue)
+        return his.contains(found.languageCode) ? nil : found
+    }
 }
