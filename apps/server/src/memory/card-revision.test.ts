@@ -66,7 +66,7 @@ test("his change goes to the card's own asker, and its revision takes the card's
     state: "redoing",
     words: "In Thai, please: it's not my decision",
   });
-  expect(() => answerDecision(id, ["send"])).toThrow(/change its draft/);
+  expect(() => answerDecision(id, ["send"])).toThrow("change its draft");
 
   // Its asker hears his words, and only its asker.
   setSystemTime(at(2));
@@ -81,7 +81,7 @@ test("his change goes to the card's own asker, and its revision takes the card's
   // Another asker can't revise it; its own asker does, in its place.
   await expect(
     card("another-agent", { changed: ["edit:words"], revises: id })
-  ).rejects.toThrow(/no open card of yours/);
+  ).rejects.toThrow("no open card of yours");
   const revised = (
     await card(AGENT, {
       changed: ["edit:words"],
@@ -119,12 +119,12 @@ test("with no revision in 10 minutes the card shows not changed and his Send is 
 
 test("a card no agent asked can't be sent back to one", async () => {
   const own = (await card("owner")).id;
-  expect(() => askRevision(own, "Warmer")).toThrow(/no agent asked it/);
+  expect(() => askRevision(own, "Warmer")).toThrow("no agent asked it");
 });
 
 test("an agent can't swap a card he never asked to change", async () => {
   const { id } = await card(AGENT);
   await expect(
     card(AGENT, { changed: ["edit:words"], revises: id })
-  ).rejects.toThrow(/no open card of yours he asked to change/);
+  ).rejects.toThrow("no open card of yours he asked to change");
 });
