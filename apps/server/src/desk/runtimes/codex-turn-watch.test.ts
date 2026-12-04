@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { watchTurnOf } from "./codex-app-runtime";
+import { watchTurnOf } from "./codex-turn-watch";
 import type { Agent } from "./contract";
 import { invalidCallsOf } from "./invalid-calls";
 import { EXIT_WITHIN_MS } from "./session-runtime";

@@ -19,8 +19,8 @@ import { contextTokensOf } from "../../models/llm";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
 import {
   CLAUDE_RESULTS,
-  claudeOutputOf,
   OUTSIDE_MATCHER,
+  resultHookOf,
 } from "./claude-result-hook";
 import { denyPreToolUse, turnHooksOf } from "./claude-turn-hooks";
 import { hostReadsOf, isSecondLifeReading } from "./connector-reads";
@@ -57,7 +57,7 @@ import {
   withinLaunch,
 } from "./session-runtime";
 import { inTurnSpendingStop } from "./spending-in-turn";
-import { pruneResults, resultTextOf } from "./tool-results";
+import { pruneResults } from "./tool-results";
 
 // Claude Code native runtime over `@anthropic-ai/claude-agent-sdk` (`query()`): one subprocess per session, kept warm
 // across its runs (`start`, `send`, `talk`, `keep`; `sessionRuntime`) via streaming input (`AsyncIterable<SDKUserMessage>`).
@@ -170,37 +170,6 @@ export function sendGuardHookOf(
         `Life's send guard failed, so this call is refused: ${String(error)}`
       );
     }
-  };
-}
-
-/**
- * The `PostToolUse` hook passing outside results through `tool-results.ts`: data with its notice, a long one (past its
- * share of a model of `window` tokens) kept in `dir`.
- */
-export function resultHookOf(dir: string, window?: number): HookCallback {
-  // biome-ignore lint/suspicious/useAwait: SDK HookCallback returns Promise<HookJSONOutput>
-  return async (input) => {
-    if (input.hook_event_name !== "PostToolUse") {
-      return {};
-    }
-    const output = claudeOutputOf(
-      input.tool_name,
-      input.tool_response,
-      (text) =>
-        resultTextOf(
-          { text, toolCallId: input.tool_use_id, toolName: input.tool_name },
-          dir,
-          window
-        )
-    );
-    return output === undefined
-      ? {}
-      : {
-          hookSpecificOutput: {
-            hookEventName: "PostToolUse" as const,
-            updatedToolOutput: output,
-          },
-        };
   };
 }
 
