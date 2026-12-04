@@ -419,7 +419,11 @@ export function waitingPhotos(
 /** The image files Photos holds of an asset under the library's `root`: its original when it is on this Mac, its preview when Photos made one. */
 function imageFilesOf(
   root: string,
-  { directory, file, uuid }: { directory: string; file: string; uuid: string }
+  {
+    directory,
+    file,
+    uuid,
+  }: { directory: string | null; file: string | null; uuid: string }
 ): Omit<Waiting, "uuid"> {
   const preview = PREVIEWS.map((suffix) =>
     join(
@@ -428,9 +432,10 @@ function imageFilesOf(
       `${uuid}${suffix}.jpeg`
     )
   ).find((p) => existsSync(p));
-  const original = join(root, "originals", directory, file);
+  const original =
+    directory && file ? join(root, "originals", directory, file) : undefined;
   return {
-    ...(existsSync(original) ? { original } : {}),
+    ...(original && existsSync(original) ? { original } : {}),
     ...(preview ? { preview } : {}),
   };
 }
@@ -443,12 +448,12 @@ export interface Slip {
   savedBy?: string;
 }
 
-/** A word Photos found that reads as `amount`: `4,500.00`, `4500`, `4500thb`, `฿4,500` (never `14500`). */
+/** A word Photos found that reads as `amount`, its currency on either side: `4,500.00`, `4500thb`, `฿4,500`, `€450`, `4,500.00บาท` (never `14500`). */
 const isAmountWord = (word: string, amount: number) => {
   const bare = word.toLowerCase().replace(CURRENCY, "");
   return NUMBER.test(bare) && Number(bare) === amount;
 };
-const CURRENCY = /^฿|฿$|thb$|baht$|,/g;
+const CURRENCY = /^\D+|\D+$|,/g;
 const NUMBER = /^\d+(\.\d{1,2})?$/;
 
 /**
@@ -469,8 +474,8 @@ export function readSlips(
         .query<
           {
             date: number;
-            directory: string;
-            file: string;
+            directory: string | null;
+            file: string | null;
             savedBy: string | null;
             uuid: string;
           },

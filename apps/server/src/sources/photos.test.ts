@@ -41,6 +41,8 @@ interface Asset {
   lexemes?: number[];
   lon?: number;
   moment?: number;
+  /** Photos holds no file name for it (an asset not fully synced). */
+  noFile?: boolean;
   offset?: number;
   screenshot?: number;
   trashed?: number;
@@ -63,7 +65,7 @@ const assetRow = (pk: number, a: Asset) => [
   a.screenshot ?? 0,
   a.burst ? 2 : 0,
   a.uuid.slice(0, 1).toUpperCase(),
-  `${a.uuid}.heic`,
+  a.noFile ? null : `${a.uuid}.heic`,
 ];
 
 /** An asset's `ZADDITIONALASSETATTRIBUTES` row: its zone, address and the app that saved it (the camera by default). */
@@ -108,7 +110,7 @@ function library(assets: Asset[], faces: [string, number][] = []) {
   );
   search.run(`insert into lexicon values
     (1, 4000, 'Beach'), (2, 4000, 'Sunset'), (3, 4120, 'open'), (4, 4120, 'daily'), (5, 3000, 'ignored'),
-    (6, 4120, '4,500.00'), (7, 4120, '14500thb'), (8, 4120, 'paid')`);
+    (6, 4120, '4,500.00'), (7, 4120, '14500thb'), (8, 4120, 'paid'), (9, 4120, '€4,500.00บาท')`);
   for (const [i, a] of assets.entries()) {
     const pk = i + 1;
     db.run(
@@ -382,6 +384,8 @@ test("a payment's slips: a screenshot showing the amount, or an image a bank app
     { app: bank, date: "2026-10-10T10:30:00Z", uuid: "SL6" },
     { app: bank, date: "2026-10-10T10:10:00Z", trashed: 1, uuid: "SL7" },
     { app: bank, date: "2026-10-10T10:11:00Z", uuid: "SL8" },
+    { app: bank, date: "2026-10-10T10:12:00Z", noFile: true, uuid: "SL9" },
+    { date: "2026-10-10T10:13:00Z", lexemes: [9], screenshot: 1, uuid: "SS10" },
   ]);
   const original = keep(dir, "originals", "S", "SL1.heic");
   const preview = keep(
@@ -391,7 +395,7 @@ test("a payment's slips: a screenshot showing the amount, or an image a bank app
     "S",
     "SS2_1_105_c.jpeg"
   );
-  for (const uuid of ["SS3", "SS4", "CA5", "SL6", "SL7"]) {
+  for (const uuid of ["SS3", "SS4", "CA5", "SL6", "SL7", "SS10"]) {
     keep(dir, "originals", uuid.slice(0, 1), `${uuid}.heic`);
   }
   const q = {
@@ -399,8 +403,13 @@ test("a payment's slips: a screenshot showing the amount, or an image a bank app
     from: new Date("2026-10-10T10:00:00Z"),
     until: new Date("2026-10-10T10:20:00Z"),
   };
-  // SL8 has no file on this Mac: left out.
+  // SL8 has no file on this Mac, SL9 no file name in Photos: both left out. SS10's amount has its currency on both sides.
   expect(readSlips(q, dir)).toEqual([
+    {
+      amount: "seen",
+      at: "2026-10-10T10:13:00.000Z",
+      path: join(dirname(dir), "originals", "S", "SS10.heic"),
+    },
     {
       amount: "seen",
       at: "2026-10-10T10:06:00.000Z",
@@ -416,6 +425,7 @@ test("a payment's slips: a screenshot showing the amount, or an image a bank app
   // Before Photos read any words, a screenshot is unread too.
   rmSync(join(dir, "search", "leo.sqlite"));
   expect(readSlips(q, dir).map((s) => [s.amount, s.path])).toEqual([
+    ["unread", join(dirname(dir), "originals", "S", "SS10.heic")],
     ["unread", join(dirname(dir), "originals", "S", "SS4.heic")],
     ["unread", join(dirname(dir), "originals", "S", "SS3.heic")],
     ["unread", preview],

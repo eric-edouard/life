@@ -161,7 +161,7 @@ test("a slip opens only for a paid payment card", async () => {
       Promise.resolve("")
     );
   const { id } = await transfer();
-  expect(await openSlip(id)).toContain(`${id} is not paid yet`);
+  expect(await openSlip(id)).toContain(`${id} is not a paid payment card`);
   const plain = await transfer({
     doneSeenBy: undefined,
     needs: undefined,
@@ -170,9 +170,9 @@ test("a slip opens only for a paid payment card", async () => {
       { id: "no", label: "No" },
     ],
   });
-  expect(await openSlip(plain.id)).toContain("is not a payment card");
+  expect(await openSlip(plain.id)).toContain("is not a paid payment card");
   expect(await openSlip("dec_000000000000")).toContain(
-    "no card dec_000000000000"
+    "dec_000000000000 is not a paid payment card"
   );
   expect(await openSlip("dec_x")).toContain("is not a slip ref");
 });

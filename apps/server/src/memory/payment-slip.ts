@@ -1,6 +1,6 @@
 import { MIN } from "../core/clock";
 import { LIBRARY, readSlips, type Slip } from "../sources/photos";
-import type { Decision } from "./decision-lines";
+import { isPaidCardOf } from "./decision-fold";
 import { decisionsNow, settledAtOf } from "./decisions";
 import { amountOf } from "./needs";
 import { enabledSources } from "./sources";
@@ -14,15 +14,6 @@ export const slipRefOf = (card: string) => `payment-slip:${card}`;
 /** A slip is saved from when the card was asked until this long after it was paid. */
 const AFTER_PAID = 15 * MIN;
 
-/** Whether `d` is a payment card he paid: Life saw the payment, or (payments off) he answered with its `looks` option alone. */
-export const isPaidCardOf = (d: Decision) =>
-  d.doneSeenBy === "payment" &&
-  (d.state === "seen" ||
-    (d.state === "answered" &&
-      !d.answer?.note &&
-      d.answer?.options.length === 1 &&
-      d.options.some((o) => o.id === d.answer?.options[0] && o.looks)));
-
 /** `card`'s slips, newest first, or why there are none (yet); a card that isn't a paid payment card is refused. */
 export function readPaymentSlip(
   card: string,
@@ -30,16 +21,10 @@ export function readPaymentSlip(
   decisions = decisionsNow()
 ): { slips: Slip[]; why?: string } | { refused: string } {
   const d = decisions.find((x) => x.id === card);
-  if (!d) {
-    return { refused: `no card ${card}` };
-  }
-  const amount = amountOf(d.needs);
-  if (!(amount && d.doneSeenBy === "payment")) {
-    return { refused: `${card} is not a payment card` };
-  }
-  const paidAt = settledAtOf(d);
-  if (!(isPaidCardOf(d) && paidAt)) {
-    return { refused: `${card} is not paid yet` };
+  const amount = d && amountOf(d.needs);
+  const paidAt = d && isPaidCardOf(d) && settledAtOf(d);
+  if (!(amount && paidAt)) {
+    return { refused: `${card} is not a paid payment card` };
   }
   if (!enabledSources().some((s) => s.name === "photos")) {
     return { slips: [], why: "the Photos source is off" };
