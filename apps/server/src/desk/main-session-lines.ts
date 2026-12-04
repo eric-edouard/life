@@ -201,14 +201,14 @@ const LIFE_REACTION = /^\s*(👍)\s*/u;
 /**
  * How a turn's updates reach his phone: a step for each tool call, its words as they come and each block once checked
  * (`checkedBlockOf`), in order. A step after words starts them, and the blocks, again: the answer is its text after
- * its last tool call. Its leading 👍 (an act done) is Life's reaction to his words, never words; 👀 is code's alone
- * (`eyesOn`, work handed on).
+ * its last tool call. A step equal to the last one said, nothing said between, is said once. Its leading 👍 (an act
+ * done) is Life's reaction to his words, never words; 👀 is code's alone (`eyesOn`, work handed on).
  */
 export function hearAnswer(
   desk: Desk,
   entry: number,
   catalog: number | undefined,
-  say: (l: MainSessionLine) => void,
+  sayLine: (l: MainSessionLine) => void,
   onReaction: (emoji: string) => void
 ) {
   const reads = readsOnce();
@@ -217,6 +217,16 @@ export function hearAnswer(
   let reaction: string | undefined;
   let generation = 0;
   let pending = 0;
+  /** The last step said, until words or a block are said after it. */
+  let lastStep: string | undefined;
+  const say = (l: MainSessionLine) => {
+    if (l.kind === "step") {
+      lastStep = `${l.verb} ${l.what}`;
+    } else if (l.kind === "words" || l.kind === "block") {
+      lastStep = undefined;
+    }
+    sayLine(l);
+  };
   let out: Promise<void> = Promise.resolve();
   /** Runs `f` now when nothing heard before it is still checked, else after it, unless a step started the words again since. */
   const inOrder = (f: (g: number) => void | Promise<void>) => {
@@ -280,8 +290,13 @@ export function hearAnswer(
         generation += 1;
         parts = [];
         refs = [];
-        if (u.state === "in_progress" || u.state === "pending") {
-          say(stepOf(u.title, (u.args ?? {}) as Record<string, unknown>));
+        const step = stepOf(u.title, (u.args ?? {}) as Record<string, unknown>);
+        // Nod's `task-ack.ts`: a step he already sees, with nothing said since, is not said again.
+        if (
+          (u.state === "in_progress" || u.state === "pending") &&
+          `${step.verb} ${step.what}` !== lastStep
+        ) {
+          say(step);
         }
         return;
       }

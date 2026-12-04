@@ -810,24 +810,3 @@ struct TintPill: View {
     }
 }
 
-/// The reactions to an entry in a glass bar (the prototype's), each mark 40 square.
-struct ReactionBar: View {
-    let reactions: [String]
-    let pick: (String) -> Void
-
-    var body: some View {
-        GlassEffectContainer {
-            HStack(spacing: 0) {
-                ForEach(reactions, id: \.self) { e in
-                    Button {
-                        pick(e)
-                    } label: {
-                        Text(e).font(.heading).saturation(0).frame(width: 40, height: 40)
-                    }
-                    .buttonStyle(.plain).accessibilityLabel(e)
-                }
-            }
-            .padding(.horizontal, Metrics.Spacing.xs).glassEffect(.regular, in: .capsule)
-        }
-    }
-}

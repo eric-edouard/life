@@ -62,13 +62,18 @@ import { agentMoveReadOf, matterMoveReadOf } from "./move-read";
 
 /**
  * One line of what will wake an agent (`wakesOnOf`), beside its deadline (`wait.until`): `kind` is `message` (a message,
- * and with `calls` the calls of the same people or chat), an event channel's name (`payments`, `places`), `answer` (his answer to
+ * and with `calls` the calls of the same people or chat), an event channel's name (`payments`, `places`, `voice`), `answer` (his answer to
  * its open card, or its deadline) or `wide_net` (anything new close to its matter). Only the fields a kind has.
  */
 interface ListenLine {
   above?: number;
+  /** The mail account a message line is limited to (the filter's `account`, as the agent wrote it). */
+  account?: string;
+  /** The window a line is limited to (`after`, `before`, ISO), when its filter names one. */
+  after?: string;
   /** The apps a message line is limited to; none: every app. */
   apps?: string[];
+  before?: string;
   below?: number;
   /** Why the line can never fire, as a code the app words: `unknown_person` (the filter's `person`, `personAsWritten`, no longer resolves). */
   broken?: "unknown_person";
@@ -76,6 +81,8 @@ interface ListenLine {
   calls?: boolean;
   chat?: { app: string | null; group: boolean | null; name: string | null };
   fromHim?: true;
+  /** Group chats only (true) or one-to-one only (false); absent: both. */
+  isGroup?: boolean;
   kind: string;
   /** The place an event channel's line is limited to (a channel whose events hold a point). */
   near?: { latitude: number; longitude: number; radius_m: number };
@@ -100,7 +107,10 @@ export type WakeLine = AnswerLine | ListenLine;
 /** What `wakesOnOf` reads besides the filters: the event channels, who people are, the chats the agent has heard from, its open card and whether it has a wide net. */
 export interface WakesOnContext {
   cards: { check: string; deadline: string; question: string }[];
-  channels: Pick<EventChannel, "hasPoint" | "name" | "quantities">[];
+  channels: Pick<
+    EventChannel,
+    "hasPeople" | "hasPoint" | "name" | "quantities"
+  >[];
   hasNet: boolean;
   people: People;
   seen: AgentRead["chatsSeen"];
@@ -136,26 +146,37 @@ function messageLineOf(f: EventFilter, c: WakesOnContext): ListenLine[] {
   if (f.quantity || placeOf(f) || apps?.length === 0) {
     return [];
   }
-  const known = f.person ? meant(f.person, people).known : undefined;
   return [
     {
+      ...(f.account ? { account: f.account } : {}),
       ...(apps ? { apps } : {}),
-      ...(f.person && !known ? { broken: "unknown_person" as const } : {}),
       calls: !(f.text_matches || f.from_me || f.account),
       ...(f.chat ? { chat: chatOf(f.chat, apps, c) } : {}),
       ...(f.from_me ? { fromHim: true as const } : {}),
+      ...(f.is_group === undefined ? {} : { isGroup: f.is_group }),
       kind: "message",
-      ...(known ? { party: people.partyOf(`person:${known}`) } : {}),
-      ...(f.person ? { personAsWritten: f.person } : {}),
-      ...(f.text_matches ? { words: f.text_matches } : {}),
+      ...sharedOf(f, people),
     },
   ];
 }
 
-/** The event channel lines of `f`: one per channel it names whose events can match it (a quantity it holds, a point when `f` names a place); none when `f` names a message's keys. */
+/** What every line of `f` shows alike: who (`party`, as written, `broken` when no one), its words and its window. */
+function sharedOf(f: EventFilter, people: People) {
+  const known = f.person ? meant(f.person, people).known : undefined;
+  return {
+    ...(f.after ? { after: f.after } : {}),
+    ...(f.before ? { before: f.before } : {}),
+    ...(f.person && !known ? { broken: "unknown_person" as const } : {}),
+    ...(known ? { party: people.partyOf(`person:${known}`) } : {}),
+    ...(f.person ? { personAsWritten: f.person } : {}),
+    ...(f.text_matches ? { words: f.text_matches } : {}),
+  };
+}
+
+/** The event channel lines of `f`: one per channel it names whose events can match it (a quantity it holds, a point when `f` names a place, people when it names a person); none when `f` names a key only a message answers (`hasMessageKeys`). */
 function eventLinesOf(
   f: EventFilter,
-  channels: WakesOnContext["channels"]
+  { channels, people }: WakesOnContext
 ): ListenLine[] {
   const near = placeOf(f);
   if (hasMessageKeys(f)) {
@@ -166,7 +187,8 @@ function eventLinesOf(
       (x) =>
         f.channels?.includes(x.name) &&
         (!f.quantity || x.quantities.includes(f.quantity)) &&
-        (!near || x.hasPoint)
+        (!near || x.hasPoint) &&
+        (!f.person || x.hasPeople)
     )
     .map((x) => ({
       ...(f.quantity ? { quantity: f.quantity } : {}),
@@ -174,7 +196,7 @@ function eventLinesOf(
       ...(f.quantity && f.below !== undefined ? { below: f.below } : {}),
       kind: x.name,
       ...(near ? { near } : {}),
-      ...(f.text_matches ? { words: f.text_matches } : {}),
+      ...sharedOf(f, people),
     }));
 }
 
@@ -182,16 +204,16 @@ function eventLinesOf(
  * What will wake an agent waiting on `filters`, one line per filter that can fire (a filter naming message apps and an
  * event channel gives a line for each side), in its order, then its open card, then its wide net. The rules are
  * `matcherOf`'s over `Matchable`: a `quantity` or a place stops every message (a place, every event with no point), a
- * `person`, `chat` or `from_me` every event channel's event, and a person no one goes by never matches (`broken`).
+ * `chat` or `from_me` every event channel's event, a `person` every one whose events say no one, and a person no one goes by never matches (`broken`).
  */
 export function wakesOnOf(
   filters: EventFilter[],
   c: WakesOnContext
 ): WakeLine[] {
-  const { cards, channels, hasNet } = c;
+  const { cards, hasNet } = c;
   const lines = filters.flatMap((f): ListenLine[] => [
     ...messageLineOf(f, c),
-    ...eventLinesOf(f, channels),
+    ...eventLinesOf(f, c),
   ]);
   return [
     ...lines,

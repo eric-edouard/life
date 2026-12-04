@@ -26,6 +26,7 @@ import {
   readEndedCalls,
 } from "../host/ended-calls";
 import { isOnOrAfter } from "../host/event-channels";
+import { matcherOf } from "../host/event-match";
 import {
   CALL_ENDED,
   DECISION_ANSWERED,
@@ -34,13 +35,11 @@ import {
   DRAFT_KEPT,
   decisionAnswerEventIdOf,
   MESSAGE_RECEIVED,
-  matcherOf,
   messageMatchableOf,
   pollDecisions,
   readMessageEvents,
 } from "../host/events";
 import { moveOn } from "../host/move-read";
-import { ownerMomentNow } from "../host/owner-state";
 import { monthBudgetOf } from "../host/spending";
 import { MAX_PAGE } from "../memory/changes";
 import { decisionsNow } from "../memory/decisions";
@@ -59,7 +58,11 @@ import {
   endUnbegunTurns,
   stopWithdrawn,
 } from "./agent-turns/recover-agent-turns";
-import { runAgentTurn, selectQueuedEvents } from "./agent-turns/run-agent-turn";
+import {
+  runAgentTurn,
+  selectQueuedEvents,
+  steerRunningTurns,
+} from "./agent-turns/run-agent-turn";
 import {
   type SelectedEvent,
   sessionAgentFor,
@@ -592,14 +595,9 @@ async function dispatchWake(
 /** How much later a wake that is not his answer comes once the month's amount is passed. */
 const SLOW_BY = HOUR;
 
-/** Background work, Nod's `due()`: an agent's own scheduled wake (its `deadline`, not a first turn), which waits out a bad moment. */
-const isBackground = (d: { cause: string; rank: number }) =>
-  d.rank > 1 && d.cause === "deadline";
-
 /**
  * Starts the turns due now: his answers and new assignments' first turns first, then the oldest deadline, until 3 have
- * started this tick; background work (`isBackground`) waits while now is a bad moment for him (`ownerMomentNow`, read
- * at most once a tick, only when such a wake is due) (an agent whose session runs a turn, of the desk's or his, or whose runtime is blocked, takes no
+ * started this tick (an agent whose session runs a turn, of the desk's or his, or whose runtime is blocked, takes no
  * place; one with no session yet takes pi first, `runnableAgentOf`). Each is read again as its turn is written.
  */
 export async function wakeDue(desk: Desk) {
@@ -621,15 +619,10 @@ export async function wakeDue(desk: Desk) {
     blocks.set(runtime, b);
     return b;
   };
-  const isBad =
-    due.some(isBackground) && (await ownerMomentNow()).badUntil !== undefined;
   let started = 0;
   for (const d of due) {
     if (started === STARTS_PER_TICK) {
       break;
-    }
-    if (isBad && isBackground(d)) {
-      continue;
     }
     // biome-ignore lint/performance/noAwaitInLoops: whether one started decides whether the next may
     const a = await runnableAgentOf(desk, d.a, blockOnce);
@@ -649,7 +642,7 @@ export async function wakeDue(desk: Desk) {
 }
 
 /**
- * One tick of the clock: his word about his agents, each move one step on (`advanceMoves`), his complaints for the caretaker and his spoken asks for the main session (before the hand-out may take the last place), his intentions (`openIntentions`), when the poll is due the one-off projects still waiting for their agent (`openOneOffProjects`, before the turns due: a crash's catch-up), the hand-out (at most one start, a look every 10 minutes), his answers, the turns that never began, then the turns due (a new
+ * One tick of the clock: his word about his agents, each move one step on (`advanceMoves`), his complaints for the caretaker and his spoken asks for the main session (before the hand-out may take the last place), his intentions (`openIntentions`), when the poll is due the one-off projects still waiting for their agent (`openOneOffProjects`, before the turns due: a crash's catch-up), the hand-out (at most one start, a look every 10 minutes), his answers, the turns that never began, what came for the running turns (`steerRunningTurns`), then the turns due (a new
  * agent's first turn never waits behind the polls), then, when their poll is due, what each runtime's block is, the messages, the calls that ended, the recordings, the
  * assignments whose matter is over for them, the fold (each matter to the agent that takes it), the hand-outs with no card in time and the turns lost to a restart (what they queue is woken next tick). The calls come after the messages, so a chat's messages and its call that ended are one burst; the event channels a wait names after the calls (`pollChannels`).
  */
@@ -680,6 +673,8 @@ export async function tick(desk: Desk, isPollDue = true) {
   pollAnswers(desk);
   pollHandBacks(desk);
   await endUnbegunTurns(desk);
+  // What came for a running worker turn reaches it now, not at its next wake.
+  await steerRunningTurns(desk);
   await wakeDue(desk);
   await gateCards(desk).catch((error: unknown) =>
     log("desk.gate", { ...errorOf(error), ok: false })

@@ -433,7 +433,7 @@
       "onSilence": null,
       "options": [
         {
-          "ends": "matter",
+          "ends": "step",
           "id": "done",
           "label": "Mark as done",
           "takes": null,
@@ -452,7 +452,7 @@
           "takes": null
         },
         {
-          "ends": "matter",
+          "ends": "step",
           "icon": "drop",
           "id": "drop",
           "label": "Drop",
@@ -476,7 +476,7 @@
       },
       "since": null,
       "subject": "obs_000000000010",
-      "title": "Renew the lease",
+      "title": "Sign the lease renewal",
       "lifeLinks": [],
       "matter": {
         "id": "matter_bbbbbbbbbbbb",
@@ -1042,5 +1042,5 @@
   },
   "deadlinesToday": 0,
   "total": 11,
-  "version": "c65e1fda48a723d6"
+  "version": "f16e1bc738626d4f"
 }

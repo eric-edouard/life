@@ -733,9 +733,9 @@ test("a voice card's tap: refused with no write once its group grew, accepted wh
   }
 });
 
-// Regression case mark-done-closes-matter (his data, docs/evals/cases): a your move card is titled by its matter, so his
-// Mark as done is about the matter; closing only the card's step drew the same matter's card again for the next step.
-test("your move: Mark as done closes its matter, every open step; Drop closes another the same way, recorded as dropped; each fresh Not now press is its own answer, the same press retried writes once", async () => {
+// A your move card is titled by its step (his word, 4 Dec 2026, replacing mark-done-closes-matter of 30 Nov): his Mark as
+// done or Drop is about that step; the matter's next step of his is asked next.
+test("your move: Mark as done ends its step alone; Drop ends another's the same way, recorded as dropped; each fresh Not now press is its own answer, the same press retried writes once", async () => {
   const step = (ref: string, text: string) => ({
     at: "2026-11-01T09:00:00.000Z",
     day: "2026-11-01",
@@ -757,7 +757,7 @@ test("your move: Mark as done closes its matter, every open step; Drop closes an
       options: LIFE_CHECKS["your move"].options.filter((o) => o.id !== "start"),
       ref: `move:${matter}/${subject}`,
       subject,
-      title: name,
+      title: subject,
     });
   const move = moveCard("matter_000000000007", "Garden gate", paint.ref);
   const drop = moveCard("matter_000000000008", "Garden shed", sell.ref);
@@ -777,12 +777,7 @@ test("your move: Mark as done closes its matter, every open step; Drop closes an
       readCorrections().map((c) =>
         c.kind === "outdated" ? [...c.observations, c.outcome] : c.kind
       )
-    ).toEqual([
-      [paint.ref, oil.ref, undefined],
-      [clear.ref, sell.ref, "dropped"],
-      nn,
-      nn,
-    ]);
+    ).toEqual([[paint.ref, undefined], [sell.ref, "dropped"], nn, nn]);
   } finally {
     restoreBook();
   }

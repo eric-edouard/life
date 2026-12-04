@@ -586,12 +586,23 @@ export function buildServer(readsOnly = false) {
     server,
     "change_setting",
     "His app's token only, on his word: the monthly amount Life may spend, in billed dollars (`monthlyUsd`; his subscriptions don't count; past it, background work slows; one piece of work stops and asks at 2% of it), or the edge's look as his halo settings save it (`aura`, every value whole), or the apps he pays with (`payWith`, the whole list: each `{currency, app: {name, url}, payer?}`, `url` an https link into the app, `payer` a `project:` or `person:` ref of his directory when he pays as it, absent for himself; a payment card in that currency for that payer shows the app), or the local day the backfill reads his history from (`backfillFrom`, `YYYY-MM-DD`; his pick of a range in setup is its approval, bounded by the monthly amount and his quota; `null` stops the backfill). Returns the settings as they now stand.",
-    SettingChange,
-    (a, agent) => {
+    SettingChange.extend({
+      said: z
+        .string()
+        .min(1)
+        .max(2000)
+        .optional()
+        .describe(
+          "His words of this ask, verbatim; left out: his tap in his app"
+        ),
+    }),
+    ({ said, ...change }, agent) => {
       if (agent) {
         throw new Error(NOT_HIS);
       }
-      return Promise.resolve(changeSetting(a));
+      return Promise.resolve(
+        changeSetting(change, said ?? "his tap in his app")
+      );
     },
     REVERSIBLE
   );
@@ -639,7 +650,7 @@ export function buildServer(readsOnly = false) {
   tool(
     server,
     "read_new_events",
-    `To be woken when something happens (a reply you wait on), when your client can't send MCP's \`events/poll\`: what happened past your cursor that you watch (JSON), the same poll. No cursor starts at now. \`event\`: \`message.received\`, a message in a chat app or mail, who wrote it, where and when, never its text (\`fetch\` it). Its \`arguments\`, each optional: \`person\` (a name, handle or person id: who wrote it; on his own, the 1:1 chat's person), \`channels\` (apps), \`chat\` (a chat key), \`from_me\` (his own instead of others'), \`account\` (one of his mail addresses: mail that reached that account; an unknown one is refused with his accounts), \`is_group\` (group chats or 1:1 only), \`text_matches\` (a regular expression, any case). Or \`call.ended\` (a call of his that ended, once its words are recorded: the chat, who was on it, its span and its turn refs; \`fetch\` a turn ref with \`at\` and \`until\` set to the span for what was said; \`arguments\` \`person\`, \`channels\`, \`chat\`, \`is_group\`), \`payment.booked\` (\`text_matches\` on the merchant, category and note, \`quantity\` \`eur_out\` or \`eur_in\` with \`above\`/\`below\`) and \`stay.arrived\` (\`latitude\`, \`longitude\`, \`radius_m\`, or \`text_matches\` on \`arrived <place>\`): facts only. Or, as a paired agent, \`${DECISION_ANSWERED}\` (his answer to a decision you asked) and \`${DECISION_LAPSED}\` (one that lapsed unanswered), from the cursor \`request_decision\` returned. Poll again from the returned \`cursor\` while \`hasMore\`, else after \`nextPollMs\`.`,
+    `To be woken when something happens (a reply you wait on), when your client can't send MCP's \`events/poll\`: what happened past your cursor that you watch (JSON), the same poll. No cursor starts at now. \`event\`: \`message.received\`, a message in a chat app or mail, who wrote it, where and when, never its text (\`fetch\` it). Its \`arguments\`, each optional: \`person\` (a name, handle or person id: who wrote it; on his own, the 1:1 chat's person), \`channels\` (apps), \`chat\` (a chat key), \`from_me\` (his own instead of others'), \`account\` (one of his mail addresses: mail that reached that account; an unknown one is refused with his accounts), \`is_group\` (group chats or 1:1 only), \`text_matches\` (a regular expression, any case), \`after\`/\`before\` (ISO: only events overlapping that window; every event takes them). Or \`call.ended\` (a call of his that ended, once its words are recorded: the chat, who was on it, its span and its turn refs; \`fetch\` a turn ref with \`at\` and \`until\` set to the span for what was said; \`arguments\` \`person\`, \`channels\`, \`chat\`, \`is_group\`), \`payment.booked\` (\`text_matches\` on the merchant, category and note, \`quantity\` \`eur_out\` or \`eur_in\` with \`above\`/\`below\`) and \`stay.arrived\` (\`latitude\`, \`longitude\`, \`radius_m\`, or \`text_matches\` on \`arrived <place>\`) and \`conversation.recorded\` (a recorded conversation once the voice server closes it: its id, span, people and first turn's ref, never words; name \`person\`, \`text_matches\` on its words or a window, a bare filter is refused): facts only. A past call or conversation is a read, not a wait (\`fetch\` with \`at\`/\`until\`, \`read_day\`). Or, as a paired agent, \`${DECISION_ANSWERED}\` (his answer to a decision you asked) and \`${DECISION_LAPSED}\` (one that lapsed unanswered), from the cursor \`request_decision\` returned. Poll again from the returned \`cursor\` while \`hasMore\`, else after \`nextPollMs\`.`,
     z.object({
       arguments: z.record(z.string(), z.unknown()).optional(),
       cursor: z
@@ -649,7 +660,7 @@ export function buildServer(readsOnly = false) {
       event: z
         .string()
         .describe(
-          "`message.received`, `call.ended`, `payment.booked`, `stay.arrived`, `decision.answered` or `decision.lapsed`"
+          "`message.received`, `call.ended`, `payment.booked`, `stay.arrived`, `conversation.recorded`, `decision.answered` or `decision.lapsed`"
         ),
       limit: z.int().min(1).max(MAX_PAGE).optional().describe("Default 50"),
     }),

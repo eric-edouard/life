@@ -82,7 +82,7 @@ export function recordInstruction(r: z.input<typeof InstructionRequest>) {
   return line;
 }
 
-/** Every instruction line as recorded, oldest first, replaced and deleted ones too: the action log's (`action-log.ts`). */
+/** Every instruction line as recorded, oldest first, replaced and deleted ones too: the action log's (`host/action-log.ts`). */
 export const readInstructions = () =>
   readAppended(
     INSTRUCTIONS,
@@ -196,28 +196,37 @@ const narrowness = (scope: string) =>
 type Ranked = Pick<Instruction, "at" | "effect" | "scope">;
 
 /**
- * The one precedence among his instructions (pure): of those in `list` with one of `effects`, only the narrowest scope
- * kind given counts, and in each of its scopes only the latest line (a later correction changes only what it
- * addresses: "no drafts to Kit", then "you can draft to Kit again", grants). Oldest first; none given, none.
+ * The one precedence among his instructions (pure), in time order (Nod's "a later correction changes only what it
+ * addresses"): of those in `list` with one of `effects`, in each scope only its latest line stands ("no drafts to Kit",
+ * then "you can draft to Kit again", grants), and a later line of a narrower scope kind replaces an earlier broader one
+ * ("quiet this week", then "always interrupt me about the visa"). A later broader line never lifts an earlier narrower
+ * one: both stand, and the reader's refusal-beats-grant decides (a later "quiet on everything" holds over an older
+ * matter's "interrupt"; a later "drafts on the boat" never undoes "no drafts to Kit"). Oldest first; none given, none.
  */
 export function decidingOf<I extends Ranked>(
   list: readonly I[],
   effects: readonly Effect[]
 ) {
-  const given = list.filter((i) => i.effect && effects.includes(i.effect));
-  const n = Math.min(...given.map((i) => narrowness(i.scope)));
   const latest = new Map<string, I>();
-  for (const i of given.toSorted((a, b) => a.at.localeCompare(b.at))) {
-    if (narrowness(i.scope) === n) {
-      latest.set(i.scope, i);
-    }
+  for (const i of list
+    .filter((x) => x.effect && effects.includes(x.effect))
+    .toSorted((x, y) => x.at.localeCompare(y.at))) {
+    // Moved to the end: lines of the same instant keep their file order.
+    latest.delete(i.scope);
+    latest.set(i.scope, i);
   }
-  return [...latest.values()].toSorted((a, b) => a.at.localeCompare(b.at));
+  const lines = [...latest.values()];
+  return lines.filter(
+    (i, k) =>
+      !lines
+        .slice(k + 1)
+        .some((later) => narrowness(later.scope) < narrowness(i.scope))
+  );
 }
 
 /**
  * Whether the grant (`drafts`, `interrupt`) or its refusal (`no-drafts`, `quiet`) holds among `list` (`decidingOf`):
- * across the deciding scopes a refusal beats a grant; undefined when neither is given. Pure.
+ * across the lines left a refusal beats a grant; undefined when neither is given. Pure.
  */
 export function effectOf(
   list: readonly Ranked[],
@@ -239,7 +248,7 @@ export const MODES = ["out", "tell", "prepare", "handle"] as const;
 export type Mode = (typeof MODES)[number];
 
 /**
- * The mode in force among `list` (`decidingOf`): across the deciding scopes the most restrained; `handle` when he gave
+ * The mode in force among `list` (`decidingOf`): across the lines left the most restrained; `handle` when he gave
  * none (he wants everything handled, his word of 3 Dec 2026). Other effects (`no-drafts`, `quiet`) are untouched by a
  * mode: each is its own precedence. Pure.
  */

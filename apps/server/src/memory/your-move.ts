@@ -306,7 +306,7 @@ export function yourMoveChecksOf(
         : saidOfQuote(step.quote, step.day),
       since: null,
       subject: step.ref,
-      title: v.name,
+      title: step.text,
     };
     const quote: Quote = {
       text: step.quote,

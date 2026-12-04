@@ -193,3 +193,23 @@ test("a filter polls its events: payments alone their own, a chat its messages a
     ["call.ended", { channels: ["phone"], person: "Test Ana" }],
   ]);
 });
+
+test("a mixed filter polls each event channel that can match it, without a message's keys, and its apps as before", () => {
+  const names = (f: Record<string, unknown>) =>
+    pollsOf(f).map((p) => [p.name, p.args]);
+  expect(
+    names({
+      channels: ["whatsapp", "voice", "payments"],
+      from_me: false,
+      person: "Test Ana",
+    })
+  ).toEqual([
+    ["conversation.recorded", { person: "Test Ana" }],
+    [
+      "message.received",
+      { channels: ["whatsapp"], from_me: false, person: "Test Ana" },
+    ],
+    ["call.ended", { channels: ["whatsapp"], person: "Test Ana" }],
+  ]);
+  expect(names({ channels: ["voice"], chat: "x" })).toEqual([]);
+});

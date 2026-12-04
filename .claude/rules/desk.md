@@ -19,7 +19,8 @@ paths:
   (`resumedRecordOf`), never the event's text (20 Nov 2026).
 - Words choose a wake in three ways only; code only tests the text and queues the wake, never runs or hands it over:
   - the wait's pattern (`text_matches`; `EventFilter`, `matcherOf`, shared with the connector's poll) on a message as
-    its readers see it, a payment's merchant, category and note, or an arrival's line (20 Nov 2026).
+    its readers see it, a payment's merchant, category and note, an arrival's line (20 Nov 2026), or a closed recorded
+    conversation's words (`conversation.recorded`, read on the Mac only for a filter whose other keys pass; 4 Dec 2026).
   - closeness in meaning to its matter (`desk/matter-net.ts`, the Mac's embedder; 18 Nov 2026).
   - the attention pipeline's real-time arrival observer (`memory/attention-arrival.ts`, `memory/attention-observer.ts`,
     `desk/arrival-route.ts`): an open attention matter with `shouldInterrupt: true` wakes one agent, chosen in code
@@ -104,6 +105,9 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   takes it, its words then the turn's `said`; else, and a spoken ask, it waits its turn.
   Its door's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`, `record_instruction`) are no other
   agent's, but the caretaker's `correct_memory`.
+- A worker's running turn is steered too: its assignment's queued events that would wake it but his own asks (those wait for
+  `refuseWhileHisWordsUnread` and a fresh wake), as facts
+  (`steerRunningTurns`, 4 Dec 2026), handed to that turn once its runtime takes them.
 - Each such act takes `said` from his words of that ask (`hisWordsIn`): proof the words are his, not that the act
   matches them. `tell_agent` goes to one assignment, never routed by meaning. The send guard still applies.
 - Its answer's blocks are checked as they close and dropped when wrong (`records/answer-blocks.ts`).

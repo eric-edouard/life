@@ -74,7 +74,7 @@ export type AddOrganizationPerson = (
   role: string
 ) => Promise<string>;
 
-/** Closes by his word every open step of a your move card's matter, on its Mark as done or Drop (read by host before the plan: host's `closingOf` and `endByHisWord`); gives the lines written. */
+/** Ends by his word a your move card's step (its matter with it when the last open one), on its Mark as done or Drop (read by host before the plan: host's `closingOf` and `endByHisWord`); gives the lines written. */
 export type EndYourMove = () => Promise<unknown[]>;
 
 /** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the desk's start and a your move's end (his own token's `answer_check` only). */
@@ -310,10 +310,13 @@ export function laterTimeOf(text: string) {
   return TIMES_OF_DAY.find(([re]) => re.test(text))?.[1];
 }
 
-/** His newest `later` instruction in force on check `c`, its words. */
-const laterInstructionOf = (c: Pick<Check, "matter">, now = clock()) =>
-  decidingOf(instructionsFor({ matter: c.matter?.id }, now), ["later"]).at(-1)
-    ?.text;
+/** His `later` instruction in force on check `c` (`decidingOf`), its words: the matter's when both it and an older or newer one on everything stand. */
+function laterInstructionOf(c: Pick<Check, "matter">, now = clock()) {
+  const lines = decidingOf(instructionsFor({ matter: c.matter?.id }, now), [
+    "later",
+  ]);
+  return (lines.findLast((i) => i.scope !== "all") ?? lines.at(-1))?.text;
+}
 
 /** Life's time for his Later before a deadline: 3 hours before it, never sooner than 30 minutes from now. */
 const BEFORE_DEADLINE_MS = 3 * 3_600_000;
@@ -468,12 +471,15 @@ const WRITERS: {
     keep: (c, a) =>
       correct([{ kind: "deferred", ref: c.ref, until: monthEndOf() }], a),
     later: deferOf,
-    raise: () => {
+    raise: (c) => {
       const monthly = readMonthlyUsd();
       if (monthly === undefined) {
         throw new Error("Not done: no monthly amount is set.");
       }
-      changeSetting({ monthlyUsd: monthly * 2 });
+      changeSetting(
+        { monthlyUsd: monthly * 2 },
+        `his answer "Raise" to "${c.question}"`
+      );
       return Promise.resolve([]);
     },
   },

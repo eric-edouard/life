@@ -219,6 +219,16 @@ test("readMail reads every account, dedupes, skips junk and drafts, and knows th
       new Date("2026-10-09T08:03:00Z")
     )
   ).toHaveLength(2);
+  // An account gog reads is left to Gmail.
+  expect(
+    readMail(
+      new Date("2026-10-08T00:00:00Z"),
+      root,
+      join(base, "none.sqlite"),
+      undefined,
+      ["me@mine.test"]
+    ).filter((e) => e.account === "me@mine.test")
+  ).toEqual([]);
   expect(
     readSentMailDates(
       new Date("2026-10-08T00:00:00Z"),

@@ -17,7 +17,7 @@ import {
   type EventChannel,
   isOnOrAfter,
 } from "./event-channels";
-import { matcherOf } from "./events";
+import { matcherOf } from "./event-match";
 import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 
 // Life seeing a card's step done itself (`doneSeenBy`, the asks contract): the card's filter, built from its needs, is

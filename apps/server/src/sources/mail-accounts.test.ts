@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { accountOf, readOwnMailAccounts } from "./mail-accounts";
 
-test("his mail accounts: Mail's by their sign-in address, then the ones Gmail reads that Mail doesn't", () => {
+test("his mail accounts: the ones Gmail reads, with Mail's aliases, then Mail's others", () => {
   const mail = () => [
     {
       address: "me@work.test",
@@ -9,18 +9,25 @@ test("his mail accounts: Mail's by their sign-in address, then the ones Gmail re
       id: "A",
       name: "Work",
     },
-    { addresses: [], id: "B", name: "On a server with no address" },
+    // iCloud signed in with his Gmail address: that one is Gmail's.
+    {
+      address: "me@icloud.test",
+      addresses: ["me@home.test", "me@icloud.test"],
+      id: "B",
+      name: "iCloud",
+    },
+    { addresses: [], id: "C", name: "On a server with no address" },
   ];
   const gmail = () => ["me@work.test", "me@home.test"];
   expect(readOwnMailAccounts(gmail, mail)).toEqual([
     { address: "me@work.test", addresses: ["alias@work.test", "me@work.test"] },
     { address: "me@home.test", addresses: ["me@home.test"] },
+    { address: "me@icloud.test", addresses: ["me@icloud.test"] },
   ]);
-  // Mail unreadable (none, `readMailAccountsOrNone`): Gmail reads every account it holds.
-  expect(readOwnMailAccounts(gmail, () => [])).toEqual([
-    { address: "me@work.test", addresses: ["me@work.test"] },
-    { address: "me@home.test", addresses: ["me@home.test"] },
-  ]);
+  // Mail unreadable (none, `readMailAccountsOrNone`): Gmail's alone.
+  expect(readOwnMailAccounts(gmail, () => []).map((a) => a.address)).toEqual(
+    gmail()
+  );
 });
 
 test("an address is the account it names before one it is an alias of", () => {

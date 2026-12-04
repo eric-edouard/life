@@ -96,9 +96,6 @@
                     NavigationStack { Color.clear.toolbar { CloseItem {} } }.frame(height: 96)
                 },
                 Sample("TintPill") { TintPill(title: "Later") },
-                Sample("ReactionBar") {
-                    ReactionBar(reactions: Reaction.allCases.map(\.rawValue)) { _ in }
-                },
                 Sample("DecorativeIconLabelStyle") {
                     Label("Calendar", systemImage: "calendar").labelStyle(.decorativeIcon)
                 },

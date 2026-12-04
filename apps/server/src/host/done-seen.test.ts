@@ -18,12 +18,8 @@ import { money } from "../payments/money";
 import { answerWithResult } from "./answer-result";
 import { lookForDone, lookForPaymentsDone, readSeenDone } from "./done-seen";
 import { EVENT_CHANNELS, type EventChannel } from "./event-channels";
-import {
-  DECISION_ANSWERED,
-  decisionCursorOf,
-  matcherOf,
-  pollDecisions,
-} from "./events";
+import { matcherOf } from "./event-match";
+import { DECISION_ANSWERED, decisionCursorOf, pollDecisions } from "./events";
 import { expectWire } from "./http/wire-fixture";
 
 // A payment card (the asks contract, step 1): Life looks in his accounts for the amount on his "I've paid", and while

@@ -194,28 +194,33 @@ function refuseKeepingData(model: NonNullable<PiProvider["models"]>[number]) {
  */
 const COMPACT_SHARE = 0.4;
 
-/** pi's default reserve (`compaction.md`): never less, so a small window still compacts as pi would. */
+/** pi's defaults (`compaction.md`): its reserve, and the recent tokens a compaction keeps whole. */
 const PI_RESERVE_TOKENS = 16_384;
+const PI_KEEP_RECENT_TOKENS = 20_000;
 
 /** Where a turn's end compacts on a model of `window` tokens (unknown: never at the end, pi's own trigger alone). */
 export const compactAtOf = (window: number | undefined) =>
   window ? Math.floor(window * COMPACT_SHARE) : Number.POSITIVE_INFINITY;
+
+/**
+ * pi's compaction on a model of `window` tokens: its own trigger at twice the turn's end point (`compactAtOf`), never
+ * past pi's reserve; on a small window (below about 64k) half of it, and it keeps an eighth of it whole, never pi's
+ * 20k, which would leave nothing to summarize (as Nod's `modelContext`).
+ */
+export const compactionOf = (window: number) => ({
+  keepRecentTokens: Math.min(PI_KEEP_RECENT_TOKENS, Math.floor(window / 8)),
+  reserveTokens: Math.max(
+    Math.min(PI_RESERVE_TOKENS, Math.floor(window / 2)),
+    window - 2 * compactAtOf(window)
+  ),
+});
 
 /** The settings of Life's agent folder for pi, written whole at each spawn: `window` is the model's context, if known. */
 const settingsOf = (
   claude: string | undefined,
   window: number | undefined
 ) => ({
-  ...(window
-    ? {
-        compaction: {
-          reserveTokens: Math.max(
-            PI_RESERVE_TOKENS,
-            window - 2 * compactAtOf(window)
-          ),
-        },
-      }
-    : {}),
+  ...(window ? { compaction: compactionOf(window) } : {}),
   // A repo's own `.pi` never loads (the extension refuses it too): it could rewrite a request.
   defaultProjectTrust: "never",
   extensions: [

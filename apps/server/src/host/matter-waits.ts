@@ -15,24 +15,18 @@ import { sourceRefOf } from "../memory/deletions";
 import { attentionPolicyHash, attentionRulesNow } from "../memory/instructions";
 import { type People, readPeople } from "../memory/who";
 import type { AttentionMatter, AttentionSource } from "../records/attention";
-import {
-  type ChannelEvent,
-  EVENT_CHANNELS,
-  type EventChannel,
-  isOnOrAfter,
-  type Matchable,
-  SEEN_FOR,
-} from "./event-channels";
-import { matcherOf, messageMatchableOf, readMessageEvents } from "./events";
+import { EVENT_CHANNELS, isOnOrAfter, SEEN_FOR } from "./event-channels";
+import { type Matchable, matcherOf } from "./event-match";
+import { messageMatchableOf, readMessageEvents } from "./events";
 
 // A matter's evidence checks, run by code (plan step 3, docs/glossary.md "matter wait"): on the watcher's minute, the new
-// messages and, while a wait names them, the payments, each tested against every open matter's wait by the one matcher
+// messages and, while a wait names them, the event channels' events (payments, arrivals, conversations), each tested against every open matter's wait by the one matcher
 // (`matcherOf`). A match ends the matter when its wait says so, else makes it due now for the observer to reread; no
 // model call either way. Writes only `attention-matters.jsonl`, by its one single-line appender; nothing leaves the Mac.
 
 const CURSOR = join(LIFE_STATE_DIR, "watch", "matter-waits.json");
 /** What the watcher keeps: the message cursor, and each matter and event it matched (`seenKeyOf`) with when, since
- * payments are read again each beat over a look-back. */
+ * the event channels are read again each beat over a look-back. */
 interface Cursor {
   cursor: string | null;
   seen?: Record<string, string>;
@@ -41,9 +35,8 @@ interface Cursor {
 /** A matter and an event it matched, kept so the same event never matches it again. */
 export const seenKeyOf = (matterId: string, sourceRef: string) =>
   `${matterId} ${sourceRef}`;
-const PAYMENTS = EVENT_CHANNELS.find(
-  (c) => c.name === "payments"
-) as EventChannel;
+/** The channel whose event settles one matter at most: one payment pays one thing. */
+const PAYMENTS = "payments";
 
 export interface Waiting {
   isMatch: (x: Matchable) => boolean;
@@ -90,7 +83,7 @@ export function matchesOf(
   const taken = new Set(claimed);
   const found = new Map<string, AttentionSource>();
   for (const e of events) {
-    const isPayment = e.matchable.channel === PAYMENTS.name;
+    const isPayment = e.matchable.channel === PAYMENTS;
     for (const x of waiting) {
       if (isPayment && taken.has(e.source.sourceRef)) {
         break;
@@ -113,35 +106,50 @@ export function matchesOf(
   return found;
 }
 
-/** A payment as a matter's source: its channel event's id (`payments:<id>`), the one ref a deletion of it names. */
-const paymentSourceOf = (e: ChannelEvent): AttentionSource => ({
-  at: e.at ?? `${e.day}T00:00:00.000Z`,
-  channel: PAYMENTS.name,
-  sourceRef: e.eventId,
-});
-
-let paymentsReadAt = Number.NEGATIVE_INFINITY;
+const channelReadAt = new Map<string, number>();
 let looking = false;
 
-/** The payments since the channel's last read here (at most once a beat), none when no wait names them or they are off. */
-async function readPaymentsFor(
+/**
+ * The events of each event channel a wait names, at most once a beat, as a matter cites them (the event's id, the one
+ * ref a deletion of it names: a payment's `payments:<id>`, a conversation's first turn).
+ * A channel off or failing is skipped, a failure logged, so the messages still go on.
+ */
+async function readChannelsFor(
   waiting: readonly Waiting[],
-  now: number
+  now: number,
+  people: People,
+  channels = EVENT_CHANNELS
 ): Promise<WaitEvent[]> {
-  const named = waiting.some((w) =>
-    w.matter.wait?.events.some((f) => f.channels?.includes(PAYMENTS.name))
-  );
-  if (!named || now - paymentsReadAt < PAYMENTS.beat || PAYMENTS.block()) {
-    return [];
+  const filters = waiting.flatMap((w) => w.matter.wait?.events ?? []);
+  const out: WaitEvent[] = [];
+  for (const c of channels) {
+    const naming = filters.filter((f) => f.channels?.includes(c.name));
+    const last = channelReadAt.get(c.name) ?? Number.NEGATIVE_INFINITY;
+    if (naming.length === 0 || now - last < c.beat || c.block()) {
+      continue;
+    }
+    channelReadAt.set(c.name, now);
+    try {
+      // biome-ignore lint/performance/noAwaitInLoops: one channel at a time, each read bounded by its own timeout
+      const events = await c.read(now, naming, people);
+      out.push(
+        ...events.map(
+          (e): WaitEvent => ({
+            matchable: e.matchable,
+            source: {
+              at: e.at ?? `${e.day}T00:00:00.000Z`,
+              channel: c.name,
+              sourceRef: e.eventId,
+            },
+            when: { at: e.at, day: e.day },
+          })
+        )
+      );
+    } catch (error) {
+      log("source.read", { ...errorOf(error), ok: false, what: c.name });
+    }
   }
-  paymentsReadAt = now;
-  return (await PAYMENTS.read(now)).map(
-    (e): WaitEvent => ({
-      matchable: e.matchable,
-      source: paymentSourceOf(e),
-      when: { at: e.at, day: e.day },
-    })
-  );
+  return out;
 }
 
 /**
@@ -186,7 +194,7 @@ export async function lookForMatterWaits(now = clock()) {
     const claimed = new Set(matters.flatMap((m) => m.closingRefs ?? []));
     const events = [
       ...read.items,
-      ...(await readPaymentsFor(waiting, now.getTime())),
+      ...(await readChannelsFor(waiting, now.getTime(), people)),
     ];
     const at = now.toISOString();
     const rules = attentionRulesNow(now);

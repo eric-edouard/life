@@ -1,5 +1,16 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Puts words in the persistent `AskField` and focuses it: his question to edit and send again, or the words he
+    /// selected to ask about (set by `RootView`).
+    @Entry var fillAsk: FillAsk?
+}
+
+struct FillAsk {
+    let fill: @MainActor (String) -> Void
+    @MainActor func callAsFunction(_ words: String) { fill(words) }
+}
+
 /// The one persistent field at the bottom of the app (chat, Ask, Matter, Profile): type, or hold the microphone to
 /// talk, then send. Adapts its placeholder to the open overlay, or joins a bar above the field when hand-editing a
 /// draft or armed with Tell Life. While Life answers and the field is empty, its keys are one Stop.

@@ -2,6 +2,7 @@ import { expect, setSystemTime, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { writeWhole } from "../core/files";
 import { answerCheck, laterOf } from "./answer-check";
+import { INSTRUCTIONS, recordInstruction } from "./instructions";
 import type { Check } from "./life-checks";
 import { CORRECTIONS, readCorrections, ZONES } from "./memory-files";
 import { localDate, noteZones } from "./zones";
@@ -51,5 +52,20 @@ test("keeping a fix ask holds it until next month in the new owner zone", async 
     setSystemTime();
     rmSync(CORRECTIONS, { force: true });
     writeWhole(ZONES, saved);
+  }
+});
+
+test("his Later on a matter holds over a later one on everything (a broader line never lifts a narrower one)", () => {
+  const now = new Date("2026-11-02T08:00:00.000Z");
+  const later = (scope: string, text: string) =>
+    recordInstruction({ effect: "later", said: "made up", scope, text });
+  try {
+    later("matter:m1", "tonight");
+    later("all", "morning");
+    const c = { deadline: null, matter: { id: "m1" } } as never;
+    expect(laterOf(c, now)).toBe(laterOf(c, now, "tonight"));
+    expect(laterOf(c, now)).not.toBe(laterOf(c, now, "morning"));
+  } finally {
+    rmSync(INSTRUCTIONS, { force: true });
   }
 });

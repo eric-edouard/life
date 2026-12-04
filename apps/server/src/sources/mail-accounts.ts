@@ -1,6 +1,5 @@
 import { clock } from "../core/clock";
-import { ARCHIVE } from "./archived";
-import { accountsIn, readGmailAccounts } from "./gmail-archive";
+import { accountsGmailReads } from "./gmail-archive";
 import { type MailAccount, readMailAccountsOrNone } from "./mail";
 
 // His mail accounts, each as the address mail reaching it carries (`SourceEvent.account`): what a wait's `account` names.
@@ -12,23 +11,33 @@ export interface OwnMailAccount {
 }
 
 /**
- * His mail accounts, the one reader of them: Apple Mail's (none while Mail can't be read), then the ones Gmail reads
- * (`readGmail`: the archive's accounts Mail doesn't read), read on the Mac with no network, so a fresh process knows them.
+ * His mail accounts, the one reader of them: the ones Gmail reads (`accountsGmailReads`), with Mail's aliases of each,
+ * then Mail's others (none while Mail can't be read), read on the Mac with no network, so a fresh process knows them.
  */
 export function readOwnMailAccounts(
-  gmail: () => string[] = () => accountsIn(ARCHIVE),
+  gmail: () => string[] = accountsGmailReads,
   mail: () => MailAccount[] = readMailAccountsOrNone
 ): OwnMailAccount[] {
-  const fromMail = mail();
-  const inMail = fromMail.flatMap((a) => a.addresses);
+  const fromMail = mail().map((a) => ({
+    address: a.address?.toLowerCase(),
+    addresses: a.addresses.map((x) => x.toLowerCase()),
+  }));
+  const read = gmail().map((a) => a.toLowerCase());
+  // Each address is one account's: an address Gmail reads is never another's alias.
+  const own = (address: string, addresses: string[]) => ({
+    address,
+    addresses: addresses.filter((x) => x === address || !read.includes(x)),
+  });
   return [
-    ...fromMail.flatMap(({ address, addresses }) =>
-      address ? [{ address, addresses }] : []
+    ...read.map((address) =>
+      own(
+        address,
+        fromMail.find((a) => a.address === address)?.addresses ?? [address]
+      )
     ),
-    ...readGmailAccounts(gmail(), () => inMail).map((address) => ({
-      address,
-      addresses: [address],
-    })),
+    ...fromMail.flatMap(({ address, addresses }) =>
+      address && !read.includes(address) ? [own(address, addresses)] : []
+    ),
   ];
 }
 

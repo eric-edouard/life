@@ -155,11 +155,13 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   (`answer_ask`, once per ask, its words streamed to his phone as they grow), shown to him as Life's, its blocks
   checked first; it sends nothing to anyone. Life's
   main session then runs no turn. Off: unset `desk.asksAnsweredBy`.
-- To a paired agent that polls the connector's `call.ended`, `payment.booked` or `stay.arrived` (his yes of 4 Dec 2026;
-  `host/channel-events-poll.ts`): the facts a desk wake hands, which its reads already give (`fetch`, `read_payments`,
-  `read_places_visited`): a call's chat, who was on it, its span and turn refs; a payment's amount, currency, EUR,
-  category and day; an arrival's time and coordinates. Never words, a merchant or a place's name. Nothing new leaves
-  beyond those reads. Off: unpair the agent.
+- To a paired agent that polls the connector's `call.ended`, `payment.booked`, `stay.arrived` or
+  `conversation.recorded` (his yes of 4 Dec 2026; `host/channel-events-poll.ts`, `voiceChannelOf`, `host/event-channels.ts`): the facts
+  a desk wake hands, which its reads already give (`fetch`, `read_payments`, `read_places_visited`, `read_day`): a
+  call's chat, who was on it, its span and turn refs; a payment's amount, currency, EUR, category and day; an
+  arrival's time and coordinates; a recorded conversation's id, span, who was on it and first turn's ref. Never words,
+  a merchant or a place's name: a wait's `text_matches` on a conversation is tested on the Mac, its words read from the
+  voice server there. Nothing new leaves beyond those reads. Off: unpair the agent.
 - In development only, the matters replay's outside agents (`scripts/replay-outside.ts`: Hermes Agent and Rakazo) on a
   replayed copy of his Life on this Mac: what they read through the copy's connector reaches OpenRouter
   (`openrouter.ai`) only on Life's pi route (`piRouteOf`: its model and hosts, `zdr`, no fallback), set on every request

@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY } from "../core/clock";
+import { appendAttentionMatter } from "../memory/attention-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../memory/checks";
 import { recordDelivered } from "../memory/decision-delivery";
 import { DECISIONS } from "../memory/decision-lines";
 import { requestDecision } from "../memory/decisions";
+import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
+import { ATTENTION_MATTERS } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../memory/memory-lock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -48,6 +51,8 @@ let push: ReturnType<typeof spyOn<typeof voiceServerPush, "notifyPhone">>;
 const clean = () => {
   rmSync(SEEN, { force: true });
   rmSync(DECISIONS, { force: true });
+  rmSync(INSTRUCTIONS, { force: true });
+  rmSync(ATTENTION_MATTERS, { force: true });
 };
 beforeEach(() => {
   clean();
@@ -140,8 +145,12 @@ test("a delivered card's push: time-sensitive within 3 hours of its deadline, el
   expect(pushLevelOf(at(2), [quiet], now)).toBe("time-sensitive");
   expect(pushLevelOf(at(5), [], now)).toBe("active");
   expect(pushLevelOf(at(5), [quiet], now)).toBe("passive");
-  // Later on the same scope, his `interrupt` corrects his `quiet`; on a narrower one it wins whenever given.
+  // Later on the same scope, or later on a narrower one, his `interrupt` corrects his `quiet`; a later, broader `quiet`
+  // holds over an older, narrower `interrupt`.
   expect(pushLevelOf(at(5), [quiet, interrupt], now)).toBe("time-sensitive");
+  expect(
+    pushLevelOf(at(5), [quiet, { ...interrupt, scope: "matter:visa" }], now)
+  ).toBe("time-sensitive");
   expect(
     pushLevelOf(
       at(5),
@@ -151,7 +160,7 @@ test("a delivered card's push: time-sensitive within 3 hours of its deadline, el
       ],
       now
     )
-  ).toBe("time-sensitive");
+  ).toBe("passive");
   expect(pushLevelOf(at(5), [interrupt], now)).toBe("time-sensitive");
   expect(pushLevelOf({ deadline: null }, [], now)).toBe("active");
 });
@@ -330,4 +339,52 @@ test("an agent's card pushes once the gate delivered it, never before, and never
   expect(
     push.mock.calls.map(([p]) => ("pushId" in p ? p.pushId : null))
   ).toEqual([voiceServerPush.pushIdOf(a.id)]);
+});
+
+test('a project\'s "never push" reaches the push of a card on a matter of that project (one reader with the gate and the card door)', async () => {
+  open = cards(1);
+  await pushNewCards();
+  const now = clock().toISOString();
+  appendAttentionMatter({
+    areas: [],
+    at: now,
+    deadline: null,
+    delivery: "offer",
+    evidence: "strong",
+    feedback: null,
+    goal: "The made-up deposit is returned",
+    id: "matter_00000000c701",
+    impact: "medium",
+    materialChange: "none",
+    matterKey: "matter_00000000c701",
+    nextCheck: null,
+    notifiedAt: null,
+    notifiedDeadline: null,
+    notifiedVersions: null,
+    people: [],
+    policyHash: "0123456789abcdef",
+    projects: ["made-up-flat"],
+    rev: 1,
+    schemaVersion: 1,
+    snoozedUntil: null,
+    sources: [{ at: now, sourceRef: "msg:gmail|c701" }],
+    state: "open",
+    steps: [],
+    title: "Deposit",
+    unknowns: [],
+  });
+  recordInstruction({
+    effect: "quiet",
+    said: "never push me about the flat",
+    scope: "project:made-up-flat",
+    text: "Never push about the flat.",
+  });
+  open = [
+    ...cards(1),
+    { ...card(7), matter: { id: "matter_00000000c701" } } as checks.InboxCheck,
+  ];
+  await pushNewCards();
+  expect(push.mock.calls.map(([p]) => p)).toEqual([
+    { kind: "card.new", level: "passive", pushId: card(7).pushId },
+  ]);
 });

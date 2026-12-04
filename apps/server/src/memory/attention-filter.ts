@@ -91,11 +91,16 @@ const REOPEN_WINDOW_MS = 30 * DAY;
 const isActive = (m: AttentionMatter) =>
   m.state === "open" || m.state === "offered" || m.state === "probably_done";
 
+/** A word worth matching between items and a matter: four letters or digits and more, any script. */
+const WORD = /[\p{L}\p{N}]{4,}/gu;
+const wordsOf = (text: string) => new Set(text.toLowerCase().match(WORD));
+
 /**
  * The matters one call sees, most relevant first, at most `MAX_MATTERS_PER_CALL`: those whose sources or steps the
- * items cite or whose unit they come from (`touched`), then those sharing a person with them, then those with a
- * due `nextCheck`. A closed one only when the items touch it within `REOPEN_WINDOW_MS` of its closing. Any other
- * matter stays in reach through the observer's `matter` read.
+ * items cite or whose unit they come from, then those sharing a person with them and a word of their title, goal or
+ * key with the items' text (most shared words first). A closed one only when the items touch it within
+ * `REOPEN_WINDOW_MS` of its closing. A matter sharing only a person, or merely due (the sweep's to look at), stays
+ * in reach through the open index and the observer's `matter` read.
  */
 export function relevantMattersOf(
   items: readonly AttentionBatchItem[],
@@ -104,22 +109,26 @@ export function relevantMattersOf(
 ): AttentionMatter[] {
   const nowMs = now.getTime();
   const touches = touchOf(items);
+  const itemWords = wordsOf(items.map((i) => i.text).join(" "));
+  const sharedWordsOf = (m: AttentionMatter) =>
+    [...wordsOf(`${m.title} ${m.goal} ${m.matterKey}`)].filter((w) =>
+      itemWords.has(w)
+    ).length;
   const ranked = all.flatMap((m) => {
     const touch = touches(m);
-    if (!isActive(m)) {
-      const isRecent =
-        nowMs - Date.parse(m.closedAt ?? m.at) <= REOPEN_WINDOW_MS;
-      return touch && isRecent ? [{ m, rank: touch === "ref" ? 0 : 1 }] : [];
+    const isShown =
+      isActive(m) || nowMs - Date.parse(m.closedAt ?? m.at) <= REOPEN_WINDOW_MS;
+    if (!(touch && isShown)) {
+      return [];
     }
-    if (touch) {
-      return [{ m, rank: touch === "ref" ? 0 : 1 }];
+    if (touch === "ref") {
+      return [{ m, shared: Number.POSITIVE_INFINITY }];
     }
-    return m.nextCheck !== null && Date.parse(m.nextCheck) <= nowMs
-      ? [{ m, rank: 2 }]
-      : [];
+    const shared = sharedWordsOf(m);
+    return shared > 0 ? [{ m, shared }] : [];
   });
   return ranked
-    .toSorted((a, b) => a.rank - b.rank || b.m.at.localeCompare(a.m.at))
+    .toSorted((a, b) => b.shared - a.shared || b.m.at.localeCompare(a.m.at))
     .slice(0, MAX_MATTERS_PER_CALL)
     .map((x) => x.m);
 }

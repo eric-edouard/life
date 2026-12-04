@@ -4,6 +4,7 @@ import { apifyToken, findActors } from "../apify/backend";
 import { clock } from "../core/clock";
 import { OWNER_ASKER } from "../core/names";
 import { isOn } from "../core/outputs";
+import { recordOwnerChange } from "../core/owner-changes";
 import { isOwnLife } from "../core/platform";
 import { changeSetting, SettingChange } from "../core/settings";
 import {
@@ -247,7 +248,7 @@ export function doorServer(desk: Desk, id: string) {
     writeQuietLine(desk.db, s.id, line, at);
   door(
     "set_wait",
-    `Set what you wait for before you stop: \`events\` (filters on new messages, any one matching wakes you: \`person\`, \`channels\`, \`chat\`, \`from_me\`, \`account\` (one of his mail addresses: mail that reached that account), \`is_group\` (group chats or 1:1 only), \`text_matches\`, a regular expression on the text, any case, 200 characters at most: keep it to plain words, such as \`zort|invitation\`; a filter with only \`text_matches\` matches a message from anyone but him), \`until\` (5 minutes to 7 days ahead, ISO), \`reason\`. The desk wakes you at \`until\`, on a matching message, on a call that ended in a chat or with a person a filter names, on his answer to your decision, or on its withdrawal when he answered in its draft's chat himself (read the chat again). A wake names the message, never its text: read it yourself. Other channels wake you only when a filter names them: ${EVENT_CHANNELS.map((c) => `\`${c.name}\` (${c.quantities.length ? `quantities ${c.quantities.map((q) => `\`${q}\``).join(", ")}; ` : ""}${c.about})`).join(", ")}. \`quantity\` with \`above\` and/or \`below\` compares. A channel that is off or unknown is refused. A wake hands facts and quantities, never text. Waits cover only Life's own sources; watch anything else yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait. ${QUIET_LINE}`,
+    `Set what you wait for before you stop: \`events\` (filters on new messages, any one matching wakes you: \`person\`, \`channels\`, \`chat\`, \`from_me\`, \`account\` (one of his mail addresses: mail that reached that account), \`is_group\` (group chats or 1:1 only), \`text_matches\`, a regular expression on the text, any case, 200 characters at most: keep it to plain words, such as \`zort|invitation\`; a filter with only \`text_matches\` matches a message from anyone but him; \`after\`/\`before\`, ISO, keep only events overlapping that window), \`until\` (5 minutes to 7 days ahead, ISO), \`reason\`. The desk wakes you at \`until\`, on a matching message, on a call that ended in a chat or with a person a filter names, on his answer to your decision, or on its withdrawal when he answered in its draft's chat himself (read the chat again). A wake names the message, never its text: read it yourself. Other channels wake you only when a filter names them: ${EVENT_CHANNELS.map((c) => `\`${c.name}\` (${c.quantities.length ? `quantities ${c.quantities.map((q) => `\`${q}\``).join(", ")}; ` : ""}${c.about})`).join(", ")}. \`quantity\` with \`above\` and/or \`below\` compares. A channel that is off or unknown is refused. A wake hands facts and quantities, never text. Waits cover only Life's own sources; watch anything else yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait. ${QUIET_LINE}`,
     AgentWait.extend(QuietLine.shape),
     async ({ doing, eta, ...w }, s) => {
       const at = quietLineAt({ doing, eta });
@@ -492,7 +493,7 @@ export function doorServer(desk: Desk, id: string) {
         );
       }
       const isMacChange = Object.values(change).some((v) => v !== undefined);
-      const now = isMacChange || !phone ? changeSetting(change) : {};
+      const now = isMacChange || !phone ? changeSetting(change, said) : {};
       if (isMacChange) {
         acted(turn, { kind: "done" });
       }
@@ -503,6 +504,12 @@ export function doorServer(desk: Desk, id: string) {
         return now;
       }
       acted(turn, { kind: "setting", ...phone });
+      recordOwnerChange({
+        act: "setting",
+        allowedBy: said,
+        ref: `phone.${phone.key}`,
+        what: `his phone's ${phone.key} set to ${JSON.stringify(phone.value)}, applied by his phone`,
+      });
       return {
         ...now,
         phone:
