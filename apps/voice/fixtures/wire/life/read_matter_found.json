@@ -151,6 +151,7 @@
   "blockingChecks": 0,
   "needsYou": false,
   "holder": null,
+  "told": [],
   "checks": [
     {
       "said": {
@@ -224,6 +225,5 @@
       "pushId": "47c2deda3a5b51cd",
       "urgency": "improves"
     }
-  ],
-  "told": []
+  ]
 }

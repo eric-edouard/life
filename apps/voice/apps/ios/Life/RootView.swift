@@ -99,7 +99,7 @@ struct RootView: View {
                     .environment(\.fillAsk, FillAsk(fill: fillAsk))
                     .selectionMenu { words in
                         [
-                            UIAction(title: "Ask Life about this", image: UIImage(systemName: "bubble.left")) { _ in
+                            UIAction(title: "Ask Life about this") { _ in
                                 fillAsk("> " + words.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n")
                             }
                         ]

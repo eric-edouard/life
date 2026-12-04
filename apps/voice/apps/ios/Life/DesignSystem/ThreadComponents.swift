@@ -115,9 +115,9 @@ struct ThreadTurnQuestion: View {
             // A long press lifts the bubble with the system's menu.
             .contentShape(.contextMenuPreview, .rect(cornerRadius: Metrics.Radius.block))
             .contextMenu {
-                Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = words }
+                Button("Copy") { UIPasteboard.general.string = words }
                 if let fillAsk {
-                    Button("Edit and ask again", systemImage: "pencil") { fillAsk(words) }
+                    Button("Edit and ask again") { fillAsk(words) }
                 }
             }
             // Only a failed question is a button: a disabled one would dim his words.

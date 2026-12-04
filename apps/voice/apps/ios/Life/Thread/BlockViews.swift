@@ -42,10 +42,10 @@ struct BlockView: View {
             )
             .contextMenu {
                 if let url = maps(place, at: "https://maps.apple.com/", key: "q") {
-                    Button("Open in Apple Maps", systemImage: "map") { openURL(url) }
+                    Button("Open in Apple Maps") { openURL(url) }
                 }
                 if let url = maps(place, at: "https://www.google.com/maps/search/", key: "api=1&query") {
-                    Button("Open in Google Maps", systemImage: "globe") { openURL(url) }
+                    Button("Open in Google Maps") { openURL(url) }
                 }
                 copy([place.name, place.address], title: "Copy address")
             }
@@ -68,7 +68,7 @@ private func maps(_ place: LifeBlock.Place, at base: String, key: String) -> URL
 
 /// A block's Copy, its lines one under another.
 private func copy(_ lines: [String], title: String = "Copy") -> some View {
-    Button(title, systemImage: "doc.on.doc") { UIPasteboard.general.string = lines.joined(separator: "\n") }
+    Button(title) { UIPasteboard.general.string = lines.joined(separator: "\n") }
 }
 
 /// A phrase is shown to someone: `RootView` fades the field and its top controls.

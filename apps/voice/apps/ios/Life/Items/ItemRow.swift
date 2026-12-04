@@ -76,14 +76,14 @@ struct ItemRow: View {
     /// A long press: open it, answer what ends it or put it off, without opening; never a send, nor an answer that
     /// needs more than the tap.
     @ViewBuilder private var menu: some View {
-        Button("Open", systemImage: "arrow.up.forward") { door?.open(.ask(.ref(ask.ref))) }
+        Button("Open") { door?.open(.ask(.ref(ask.ref))) }
         if let check = ask.check, ask.isAnswerable, !life.isOutOfReach {
             ForEach(check.options.filter { $0.ends != nil && $0.takes == nil && $0.outgoing != true }, id: \.id) { o in
                 Button(o.label) { Task { await life.answer(AnswerRequest(ref: ask.ref, options: [o.id])) } }
             }
-            Button("Later", systemImage: "clock") { Task { await life.later(ask.ref) } }
+            Button(UICopy.later) { Task { await life.later(ask.ref) } }
         }
-        Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = title }
+        Button("Copy") { UIPasteboard.general.string = title }
     }
 
     var body: some View {
