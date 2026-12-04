@@ -254,10 +254,16 @@ private struct ModalLevel: ViewModifier {
         if case .filesPicker(let picked)? = top?.what { picked } else { nil }
     }
 
+    private var fullScreen: OutsideThreadDoor.Shown? {
+        guard let top else { return nil }
+        if case .pendant = top.what { return top }
+        return nil
+    }
+
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .confirm, .filesPicker: return nil
+        case .pendant, .confirm, .filesPicker: return nil
         default: return top
         }
     }
@@ -270,6 +276,11 @@ private struct ModalLevel: ViewModifier {
         let picked = picked
         return
             content
+            .fullScreenCover(
+                item: Binding(get: { fullScreen }, set: { if $0 == nil { door.closeModal(from: level) } })
+            ) { shown in
+                AnyView(sheetPage(shown.what).modifier(ModalLevel(level: level + 1)))
+            }
             .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.closeModal(from: level) } })) { shown in
                 AnyView(sheetPage(shown.what).modifier(ModalLevel(level: level + 1)))
             }
@@ -288,7 +299,7 @@ private struct ModalLevel: ViewModifier {
     @ViewBuilder private func sheetPage(_ what: OutsideThread) -> some View {
         switch what {
         case .settings(let initial): SettingsScreen(initial: initial)
-        case .pendant: PendantView().sheetStack()
+        case .pendant: PendantView()
         case .pendantPair: PairPendantSheet().sheetStack()
         case .pendantReplace:
             ReplaceSheet {

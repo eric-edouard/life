@@ -137,9 +137,15 @@ const checks: Record<string, () => void> = {
   "native-settings-screen": () => {
     const screen = app("Settings/SettingsScreen");
     expect(screen).toContain("struct SettingsScreen");
+    expect(screen).toContain("struct SettingsContent");
     expect(screen).toContain("LiveSettingsBlock(");
+    const pendant = app("Pendant/PendantView");
+    expect(pendant).toContain("case settings");
+    expect(pendant).toContain("SettingsContent {");
     const rootView = app("RootView");
-    expect(rootView).toContain("door.open(.settings(nil))");
+    expect(rootView).toContain("GlassEffectContainer(");
+    expect(rootView).toContain('.glassEffectID("primary-nav", in: navGlass)');
+    expect(rootView).toContain("door.open(.pendant)");
     expect(rootView).toContain("door.open(.settings(.connection))");
     const door = app("Root/OutsideThread");
     expect(door).toContain("case settings(SettingsDestination?)");

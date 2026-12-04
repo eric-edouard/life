@@ -2,13 +2,12 @@ import LifeConnector
 import SwiftUI
 
 /// The opening screen and the conversation in one continuous chat-first scroll view.
-struct ThreadView<Top: View>: View {
+struct ThreadView: View {
     let thread: LifeThread
     let screen: MainSessionScreen
     let actions: BlockActions
     var hasTrailingSideBar = false
     var onDismissKeyboard: () -> Void = {}
-    @ViewBuilder var top: () -> Top
     @Binding var isInterviewShown: Bool
     @State private var opening = OpeningScreen()
     /// The rest of the opening's asks, shown on the pill's tap.
@@ -274,7 +273,6 @@ struct ThreadView<Top: View>: View {
             .onTapGesture { onDismissKeyboard() }
             .coordinateSpace(name: "threadContent")
         }
-        .safeAreaBar(edge: .top, spacing: 0) { top() }
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollBounceBehavior(.always, axes: .vertical)
         .defaultScrollAnchor(isOpeningOnly ? .top : .bottom, for: .alignment)
