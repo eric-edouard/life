@@ -443,6 +443,7 @@ export async function runAttentionArrival(
   for (const chunk of chunksOf(items).slice(0, MAX_CHUNKS_PER_TICK)) {
     // A chunk that throws stops the tick, keeping what the earlier chunks saw: they never run twice.
     // ponytail: the failed chunk retries every tick, no backoff; add one if a chunk keeps throwing while online.
+    // biome-ignore lint/performance/noAwaitInLoops: chunks run in order, each seeing the last one's revisions
     const res = await screenChunk(chunk, file, people.refOf, {
       ...opts,
       now,
